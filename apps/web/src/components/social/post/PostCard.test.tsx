@@ -164,10 +164,13 @@ test("unknown kinds render nothing; the permalink page shows the one card with a
   const page = at(<PostPage postId="fixture" loaded={{ post: { item: feedItem(), as_of: { checkpoint: 1, timestamp_ms: FIXTURE_NOW, lag_ms: 0 } }, nowMs: FIXTURE_NOW }} />);
   assert.match(page, /aria-label="Back to Home"[^>]*href="\/">/);
   // The title is the shared page header's.
-  assert.match(page, /<header class="phead" data-page-head=""><div><h1>Thesis<\/h1>/);
+  assert.match(page, /<header class="phead" data-page-head=""><div><h1>Post<\/h1>/);
   assert.equal(page.match(/<article /g)?.length, 1);
+  // Your own post has nothing to copy: on its page it leads to its coin.
+  const mine = at(<PostPage postId="fixture" loaded={{ post: { item: feedItem({ kind: "trade_buy" }), as_of: { checkpoint: 1, timestamp_ms: FIXTURE_NOW, lag_ms: 0 } }, nowMs: FIXTURE_NOW }} />, "mirachen");
+  assert.match(mine, />View coin</);
   const failed = at(<PostPage postId="fixture" loaded={null} />);
-  assert.match(failed, /<div class="empty card"[^>]* role="alert"><p class="title">This thesis couldn’t load<\/p>/);
+  assert.match(failed, /<div class="empty card"[^>]* role="alert"><p class="title">This post couldn’t load<\/p>/);
 });
 
 test("T-021: the author's own item without words offers Add thesis (collapsed to the one button); nobody else sees it", () => {

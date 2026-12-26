@@ -6,6 +6,8 @@
 
 /* Five rows tall in every state, so an empty tab and a loading one stand where a full one does. */
 [data-blast-ui] .frame.frame { padding: 0 .25rem .25rem; border-radius: var(--rd-l); min-block-size: calc(2.5rem + 5 * var(--list-row) + .25rem); display: flex; flex-direction: column; }
+/* With nothing to search the toolbar goes, and the frame takes its place, so nothing under the list moves. */
+[data-blast-ui] .frame.frame[data-bare]:not([data-short]) { min-block-size: calc(5.75rem + 5 * var(--list-row) + .25rem); }
 .head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 2.5rem; padding-inline: var(--list-edge); font-size: .8125rem; line-height: 1.25rem; font-weight: 500; color: var(--muted); }
 .heads > .head ~ .head { display: none; }
 [data-action] > .heads > .head { padding-inline-end: calc(.5rem + var(--list-action) + .5rem); }

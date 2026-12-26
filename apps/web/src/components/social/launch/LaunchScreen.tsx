@@ -5,6 +5,7 @@ import { Suspense, use, useCallback, useEffect, useMemo, useRef, useLayoutEffect
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { RocketIcon } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { diagnosticMessage, PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { coinName, coinTickers, publishingNote } from "./launch-review-model";
@@ -49,7 +50,7 @@ function LaunchOff({ reason }: Readonly<{ reason: string | undefined }>) {
 /** The page's body: one card, or the state card that stands in for it. */
 export function StepBody({ state, payment, ...images }: LaunchImageActions & Readonly<{ state: LaunchState; payment: LaunchPayment }>) {
   const issues = useMemo(() => issuesOf(state), [state]);
-  if (state.phase === "visitor") return <EmptyState action={<SignInLink />} framed title="Sign in to launch a coin" />;
+  if (state.phase === "visitor") return <EmptyState action={<SignInLink />} framed icon={<RocketIcon />} title="Sign in to launch a coin" />;
   if (state.phase === "error") {
     return (
       <EmptyState action={<KitButton size="sm" onClick={() => location.reload()}>Try again</KitButton>} framed role="alert" title="Your draft couldn’t load">

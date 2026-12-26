@@ -92,6 +92,7 @@ export function ProfileCalls({ callsign, loading = false, nowMs }: Readonly<{ ca
     pending={calls.pending}
     search={{ placeholder: "Search calls", value: query, onChange: calls.pending ? undefined : text => set({ view, query: text }) }}
     filter={<ListSwitch aria-label="Calls shown" items={VIEWS} value={view} onValueChange={next => set({ view: next, query })} />}
+    nothing={!calls.all.length}
     empty={<NoCalls {...calls} />}
     end={endOf(calls)}
     virtual={shown.length > 60}

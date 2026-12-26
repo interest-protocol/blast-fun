@@ -10,8 +10,8 @@ import { MISSING_LAUNCH_ID } from "../stub/coin-page.ts";
  */
 const PAGES = [
   ["/no-such-page", 404, "Off the board"],
-  [`/coin/${MISSING_LAUNCH_ID}`, 404, "Off the board"],
-  ["/coin/no-such-coin", 404, "Off the board"],
+  [`/coin/${MISSING_LAUNCH_ID}`, 404, "Coin not found"],
+  ["/coin/no-such-coin", 404, "Coin not found"],
   ["/presale/tools", 200, ""],
   ["/", 200, ""],
 ] as const;

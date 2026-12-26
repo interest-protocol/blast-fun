@@ -1,27 +1,25 @@
 "use client";
 
 import { CoinFollow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
-import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
-import clsx from "clsx";
-import { FollowIcon, FollowingIcon } from "#web/components/blast-ui/Icons.tsx";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useState } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useSocialViewer } from "../SignInGate";
 import { followErrorMessage } from "../viewer-state-client";
 import { useViewerFollow, useViewerStateStore } from "../ViewerState";
-import styles from "./PostFollow.module.css";
 
 /**
  * Follow in a post (FEATURE-MAP §3.3): shown to a signed-in viewer for a
  * named author they do not follow, never on their own posts and never to a
  * visitor. It appears once the viewer state says "not following" (no flash
  * for an author already followed), and after a tap it stays in place as
- * "Following" (hover: "Unfollow"), so the card does not jump. Writes go
+ * "Following", so the card does not jump. Writes go
  * through the follow routes; the label changes once the route accepts; a
  * toast explains a failed action.
  */
-export function PostFollow({ callsign, iconOnly = false, persistent = false }: Readonly<{ callsign: string; iconOnly?: boolean; persistent?: boolean }>) {
+export function PostFollow({ callsign, persistent = false }: Readonly<{ callsign: string; persistent?: boolean }>) {
   const viewer = useSocialViewer();
   const store = useViewerStateStore();
   const following = useViewerFollow({ kind: "account", callsign });
@@ -41,20 +39,6 @@ export function PostFollow({ callsign, iconOnly = false, persistent = false }: R
   }
 
   const label = on ? `Following @${callsign}. Unfollow` : `Follow @${callsign}`;
-  if (persistent && !iconOnly) return <CoinFollow following={on} callsign={callsign} onToggle={toggle} />;
-  return (
-    <BoardAction surface="plain"
-      aria-label={label}
-      aria-pressed={on}
-      className={clsx(styles.follow, on && styles.on)}
-      data-follow-button=""
-      onClick={toggle}
-    >
-      {iconOnly ? (on ? <FollowingIcon /> : <FollowIcon />) : <>
-      <span aria-hidden="true" className={styles.lOff}>Follow</span>
-      <span aria-hidden="true" className={styles.lOn}>Following</span>
-      <span aria-hidden="true" className={styles.lHover}>Unfollow</span>
-      </>}
-    </BoardAction>
-  );
+  if (persistent) return <CoinFollow following={on} callsign={callsign} onToggle={toggle} />;
+  return <KitButton className={styles.follow} aria-label={label} aria-pressed={on} data-follow-button="" onClick={toggle} size="sm">{on ? "Following" : "Follow"}</KitButton>;
 }

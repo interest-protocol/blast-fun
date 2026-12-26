@@ -9,11 +9,12 @@ import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { HoverTip } from "#web/components/blast-ui/kit/HoverTip.tsx";
 import hoverTipStyles from "#web/components/blast-ui/kit/HoverTip.module.css";
 import { VERIFIED_CHECK_PATH } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CopyLabel, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
-import { PencilIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
+import { LockIcon, PencilIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
@@ -176,11 +177,11 @@ export function ProfileScreen({ profile, data, nowMs, onEdit, onShare, loading =
     {tool ? <ProfileTools tool={tool} nowMs={nowMs} callsign={callsign} address={portfolio?.address} /> : null}
     <PnlCardDialog value={props => <CardSheet {...props} avatar={profile.avatar_url} publicOnly={!own || !!data.preview} />}>
       <div hidden={!!tool} className={styles.overview}>
-        <ProfileRecordCard callsign={read.unlinked ? undefined : callsign} claimable={data.claimable} hidden={hidden} onClaim={openProfileTool}
+        {read.withheld ? <EmptyState framed icon={<LockIcon />} title={profile.private ? "This profile is private" : "PnL and trades are private"} /> : <ProfileRecordCard callsign={read.unlinked ? undefined : callsign} claimable={data.claimable} hidden={hidden} onClaim={openProfileTool}
           onLink={read.unlinked ? openProfileTool : undefined} period={read.period}
-          pnl={read.pnl} retry={read.retry} subcent={data.subcent} wallet={wallets.selected || undefined} withheld={read.withheld} worth={read.worth} />
-        <ProfileTabs key={callsign + (portfolio?.positionOwner ?? "")} callsign={callsign} hidden={hidden} loading={!!loading} nowMs={nowMs} own={own}
-          portfolio={portfolio} read={read} wallets={wallets} />
+          pnl={read.pnl} retry={read.retry} subcent={data.subcent} wallet={wallets.selected || undefined} worth={read.worth} />}
+        {read.withheld && profile.private ? null : <ProfileTabs key={callsign + (portfolio?.positionOwner ?? "")} callsign={callsign} hidden={hidden} loading={!!loading} nowMs={nowMs} own={own}
+          portfolio={portfolio} read={read} wallets={wallets} />}
       </div>
     </PnlCardDialog>
   </ProfileBoard>;

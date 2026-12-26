@@ -136,8 +136,7 @@ function excludedFlag({ excluded, approximate }: ReturnType<typeof recordState>)
 }
 
 /** Why a range has no figure, in the headline's place, instead of an empty card. */
-function unavailableStatus({ untotaled, total, value, slice, failed }: ReturnType<typeof recordState>, withheld: boolean, period?: RecordPeriod) {
-  if (withheld) return "This trader keeps their PnL private.";
+function unavailableStatus({ untotaled, total, value, slice, failed }: ReturnType<typeof recordState>, period?: RecordPeriod) {
   if (!value && !slice && !failed) return "No trading record yet.";
   if (!untotaled || total.text !== NO_VALUE) return null;
   const range = !period || period.range === "all" ? "all-time" : period.range === "1w" ? "7-day" : "30-day";
@@ -212,7 +211,7 @@ const SCOPE = "Trades in Blast coins since Blast launched. Gas isn’t counted."
  * How much money this person made, first and largest, for one wallet or all of them. The card is
  * always here and always one height: no trades reads $0.00, so nothing under it moves.
  */
-export function ProfileRecordCard({ onClaim, onLink, pnl, period, hidden, callsign, claimable = null, subcent, retry, worth = null, wallet, withheld = false }: Readonly<{
+export function ProfileRecordCard({ onClaim, onLink, pnl, period, hidden, callsign, claimable = null, subcent, retry, worth = null, wallet }: Readonly<{
   onClaim?: MouseEventHandler<HTMLAnchorElement>;
   /** Set when these are the figures of a wallet your account has not linked: opens Settings, where it can be. */
   onLink?: MouseEventHandler<HTMLAnchorElement>;
@@ -229,8 +228,6 @@ export function ProfileRecordCard({ onClaim, onLink, pnl, period, hidden, callsi
   worth?: string | null;
   /** One wallet's record, by its address, rather than an account's across its linked wallets. */
   wallet?: string;
-  /** This account does not share its results. */
-  withheld?: boolean;
 }>) {
   const selected = period && period.range !== "all" ? period : undefined;
   const record = recordState(pnl, hidden, period);
@@ -243,7 +240,7 @@ export function ProfileRecordCard({ onClaim, onLink, pnl, period, hidden, callsi
     change={returnText(record, hidden)}
     tone={record.waiting ? null : record.total.tone}
     second={hidden ? null : breakdown(record, Boolean(selected), worth)}
-    status={quiet ? null : unavailableStatus(record, withheld, selected)}
+    status={quiet ? null : unavailableStatus(record, selected)}
     note={hidden ? null : recordNote(record, selected?.retry ?? retry, onLink)}
     controls={recordControls(share, period)}
     aside={hidden ? null : recordAside(record, claimRow(claimText(claimable, subcent), onClaim))}

@@ -133,6 +133,8 @@ export function PositionList({ coins, closed = [], pending = false, action, clos
   const { big, small } = useMemo(() => split(matching(coins, query)), [coins, query]);
   const gone = useMemo(() => closed.filter(sold), [closed]);
   const exits = useMemo(() => byResult(matching(gone, query)), [gone, query]);
+  // Nothing held and nothing sold: no search and no switch. While the record is on its way, Closed may still fill.
+  const nothing = !coins.length && !gone.length && !closedPending;
   /** `all` is what a search looks through. With nothing there, the reason stands, whatever was typed. */
   const list = (all: readonly unknown[], total: number, dust: number, none: ReactNode, pending: boolean) => ({
     label: "Positions",
@@ -140,6 +142,7 @@ export function PositionList({ coins, closed = [], pending = false, action, clos
     // Kept whether or not a row has one, so no figure moves between Open and Closed, or as rows arrive.
     action: Boolean(action),
     pending,
+    nothing,
     search: { placeholder: "Search positions", value: query, onChange: pending ? undefined : (text: string) => change({ query: text }) },
     filter: <ListSwitch aria-label="Positions shown" items={VIEWS} value={view} onValueChange={next => change({ view: next })} />,
     empty: searching && all.length ? <NoMatches what="positions" onClear={() => change({ query: "" })} /> : none,

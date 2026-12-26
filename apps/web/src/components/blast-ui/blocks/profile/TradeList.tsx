@@ -128,7 +128,7 @@ export function TradeList({ rows, wallets, results, nowMs, ...list }: Readonly<{
   /** What each sale made, by trade id. */
   results?: ReadonlyMap<string, SaleResult>;
   nowMs: number;
-}> & Pick<DataListProps<TradeRow>, "search" | "filter" | "pending" | "empty" | "end">) {
+}> & Pick<DataListProps<TradeRow>, "search" | "filter" | "pending" | "empty" | "end" | "nothing">) {
   const { explorer } = useDevicePrefs();
   // The sheet keeps its trade through the closing motion; `open` drops first.
   const [opened, setOpened] = useState<Readonly<{ row: TradeRow; open: boolean }> | null>(null);

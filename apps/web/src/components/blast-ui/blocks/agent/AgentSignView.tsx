@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { useId, type MouseEvent } from "react";
 
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
@@ -45,25 +46,26 @@ type Props = Readonly<{
  */
 export function AgentSignView(props: Props) {
   const { action, step } = props;
-  return <>
+  return <div className={styles.page}>
     <PageHeader title={action.op === "withdraw" ? "Withdraw from your sniper" : "Revoke a sniper strategy"} />
-    <AgentSignFacts action={action} sender={props.sender} gasText={props.gasText} />
-    {step.phase === "done" ? <AgentSignDone step={step} /> : <AgentSignAct {...props} />}
-  </>;
+    <section className={clsx(uiSlots.card, styles.card)} aria-label="What you’re signing">
+      <AgentSignFacts action={action} sender={props.sender} gasText={props.gasText} />
+      {step.phase === "done" ? <AgentSignDone step={step} /> : <AgentSignAct {...props} />}
+    </section>
+  </div>;
 }
 
 function AgentSignFacts({ action, sender, gasText }: Pick<Props, "action" | "sender" | "gasText">) {
-  return <section className={uiSlots.card} aria-label="What you’re signing">
-    <dl className={styles.facts}>
-      {action.op === "withdraw"
-        ? <><dt>Amount</dt><dd className={styles.hero}>{action.amountText}{"\u00a0"}SUI</dd></>
-        : <><dt>Strategy</dt><dd className={styles.hero}>{action.venue}</dd><dt>Buys with</dt><dd>{action.quote}</dd></>}
+  return <dl className={styles.facts}>
+    {action.op === "withdraw"
+      ? <div className={styles.hero}><dt>Amount</dt><dd>{action.amountText}{"\u00a0"}SUI</dd></div>
+      : <><div className={styles.hero}><dt>Strategy</dt><dd>{action.venue}</dd></div><div><dt>Buys with</dt><dd>{action.quote}</dd></div></>}
+    <div>
       <dt>{action.op === "withdraw" ? "To" : "Vault owner"}</dt>
       <dd><CopyAddress label="AI wallet" copyLabel="Copy AI wallet address" value={sender} /></dd>
-      <dt>Gas</dt>
-      <dd>Up to {gasText}{"\u00a0"}SUI, from the AI wallet</dd>
-    </dl>
-  </section>;
+    </div>
+    <div><dt>Network fee, from the AI wallet</dt><dd>Up to {gasText}{"\u00a0"}SUI</dd></div>
+  </dl>;
 }
 
 function AgentSignDone({ step }: Readonly<{ step: Extract<AgentSignStep, { phase: "done" }> }>) {

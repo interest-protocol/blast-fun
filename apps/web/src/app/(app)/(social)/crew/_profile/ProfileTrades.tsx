@@ -28,24 +28,18 @@ export function useTradeFilter(ready: boolean) {
 
 export const AMOUNTS_HIDDEN = <EmptyState title="Amounts hidden" />;
 
-/** An account that keeps its money to itself: say so, never that there is nothing. */
-export function Withheld({ what }: Readonly<{ what: string }>) {
-  return <EmptyState title={what + " are private"} />;
-}
-
 /** The list's own frame with no trade in it: still reading, or hidden on this device. */
 export function TradesFrame({ pending = false, empty }: Readonly<{ pending?: boolean; empty?: ReactNode }>) {
   const { search, filter } = useTradeFilter(false);
-  return <TradeList rows={[]} nowMs={0} pending={pending} search={search} filter={filter} empty={empty} />;
+  return <TradeList rows={[]} nowMs={0} pending={pending} search={search} filter={filter} empty={empty} nothing />;
 }
 
 type Props = Readonly<{ wallets: ProfileWallets; pnl?: SocialPnl; nowMs: number }>;
 
 /** Every buy and sale of the chosen wallets as one list, with what each sale made. */
-export function ProfileTrades({ hidden, withheld, ...props }: Props & Readonly<{ hidden: boolean; withheld?: boolean }>) {
+export function ProfileTrades({ hidden, ...props }: Props & Readonly<{ hidden: boolean }>) {
   // The frame alone: rows, and a trade left open, go with the amounts.
   if (hidden) return <TradesFrame empty={AMOUNTS_HIDDEN} />;
-  if (withheld) return <TradesFrame empty={<Withheld what="Trades" />} />;
   return <Trades {...props} />;
 }
 
@@ -57,7 +51,7 @@ function Trades({ wallets, pnl, nowMs }: Props) {
   const loading = pending || (scope.length > 0 && feed.isPending);
   const { view, query, active, search, filter } = useTradeFilter(!loading);
   const shown = matchingTrades(rows, view, query);
-  return <TradeList rows={shown} wallets={scope} results={results} nowMs={now} pending={loading || (!rows.length && !wallets.failed && readsOn(feed))} search={search} filter={filter}
+  return <TradeList rows={shown} wallets={scope} results={results} nowMs={now} pending={loading || (!rows.length && !wallets.failed && readsOn(feed))} search={search} filter={filter} nothing={!active}
     empty={wallets.failed ? <ActivityError title="Trades couldn’t load" retry={wallets.retry} />
       : feed.isError && !rows.length ? <ActivityError title="Trades couldn’t load" retry={feed.hasNextPage ? undefined : () => readAgain(feed)} />
       : active ? <NoMatches what="trades" /> : <EmptyActivity title="No trades yet" />}

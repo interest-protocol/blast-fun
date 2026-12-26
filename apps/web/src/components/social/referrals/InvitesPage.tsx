@@ -11,6 +11,7 @@ import { INVITE_NAMES, INVITE_TABS, type InviteTab } from "#web/components/blast
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
+import { InvitesIcon } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { PageTabs } from "#web/components/blast-ui/PageTabs.tsx";
@@ -37,7 +38,7 @@ export function InvitesPage({ embedded = false, pending = false }: Readonly<{ em
     link = undefined;
     content = <InvitesFrame />;
   } else if (!signedIn) {
-    content = <EmptyState action={<SignInLink />} framed title="Sign in to see your invites" />;
+    content = <EmptyState action={<SignInLink />} framed icon={<InvitesIcon />} title="Sign in to see your invites" />;
   } else if (callsign === null) {
     content = <EmptyState action={<KitButtonLink href="/sign-in?next=%2Finvites" variant="primary">Finish setup</KitButtonLink>} framed title="Finish setting up your account" />;
   } else {
