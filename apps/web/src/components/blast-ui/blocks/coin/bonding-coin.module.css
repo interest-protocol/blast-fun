@@ -97,12 +97,12 @@
    column before Buy and Sell so a changing level never moves them. */
 .dockVerdict {
   display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
-  min-block-size: 2.75rem; padding-inline: .5rem; border: 0; line-height: 1rem;
+  min-block-size: 3rem; padding-inline: .5rem; border: 0; line-height: 1rem;
   font-family: inherit; font-size: .8125rem; cursor: pointer;
 }
 .dockLabel { font-size: .75rem; font-weight: 500; color: var(--muted); }
 .dockVerdict[aria-hidden="true"] { cursor: default; padding-inline: 0; }
-.dockVerdict > .dockSkeleton { inline-size: 100%; block-size: 2.75rem; border-radius: var(--rd-m); }
+.dockVerdict > .dockSkeleton { inline-size: 100%; block-size: 3rem; border-radius: var(--rd-m); }
 .dockVerdict:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
 .tradeDock:has(> .dockVerdict) { grid-template-columns: 5.5rem repeat(2, minmax(0, 1fr)); }
 .tradeDock > .dockVerdict { width: 100%; }

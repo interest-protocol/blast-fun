@@ -74,13 +74,15 @@ export function CopyLabel({ copied, children, done = COPIED, center = false }: R
  * With no words it is the copy sign, or an icon button when `icon` says what is copied.
  * `size`: xs 32 (default), sm 36, md 40, as the kit's buttons.
  */
-export function CopyButton({ onCopy, label, title = label, children, className, disabled = false, variant = "text", size = "xs", failureMessage = "Copying is blocked here. Select the address instead.", icon, tip }: Readonly<{
+export function CopyButton({ onCopy, label, done = COPIED, title = label, children, className, disabled = false, variant = "text", size = "xs", failureMessage = "Copying is blocked here. Select the address instead.", icon, tip }: Readonly<{
   onCopy: CopyAction;
   /** What is copied, when the copy glyph would not say it: a link icon for a page's address. Turns into the check the same way. */
   icon?: ReactNode;
   /** A styled hover note in place of the browser's slow title: what the button copies, "Copy link: blast.fun/c/7Qm2xK". */
   tip?: string;
   label: string;
+  /** Its name while the check shows. */
+  done?: string;
   title?: string;
   children?: ReactNode;
   className?: string;
@@ -93,7 +95,7 @@ export function CopyButton({ onCopy, label, title = label, children, className, 
   const glyph = <CopyGlyph copied={copied} icon={icon} plain={variant === "primary"} />;
   const props = {
     size, className, disabled,
-    "aria-label": copied ? COPIED : label,
+    "aria-label": copied ? done : label,
     "data-copied": copied || undefined,
     title: tip ? undefined : copied ? COPIED : hoverExcerpt(title),
     onClick: () => { void copy(); },

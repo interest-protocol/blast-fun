@@ -40,7 +40,7 @@ export function WalletDeposit({ address, qr, problem = null, onBridge }: WalletD
           <span className="ws-k">Your Sui address</span>
           <span className={clsx("num ws-av", styles.address)}>{address ?? (problem ? <span aria-hidden="true" className={styles.blank}>{ADDRESS_SHAPE}</span> : <SkeletonText>{ADDRESS_SHAPE}</SkeletonText>)}</span>
         </span>
-        <CopyButton label="Copy your Sui address" disabled={address === null} failureMessage="Couldn’t copy the address." size="sm" variant="default"
+        <CopyButton label="Copy your Sui address" done="Address copied" disabled={address === null} failureMessage="Couldn’t copy the address." size="sm" variant="default"
           onCopy={async () => { if (address === null) return false; await navigator.clipboard.writeText(address); return true; }}>Copy</CopyButton>
       </div>
       <p className="ws-note">
