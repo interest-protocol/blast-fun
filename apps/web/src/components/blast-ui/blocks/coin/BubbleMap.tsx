@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useId, type RefObject } from "react";
 import type { ZoomTransform } from "d3-zoom";
-import type { CoinLinks, LinkedHolder, MediumGroup } from "@blast/core/modules/launchpad-contract/links.ts";
+import type { CoinLinks, LinkedHolder } from "@blast/core/modules/launchpad-contract/links.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import type { Frame } from "./bubble-layout.ts";
 import { holderAddress } from "./holder-address.ts";
@@ -11,12 +11,11 @@ import { heldText, keptShare, linkedHeadline, mediumKey, type LinkedUnits } from
 import { Back, Bodies, Gloss, Glow, Ring } from "./MapRing.tsx";
 import { SERIES, seriesTone } from "./map-series.ts";
 import { BubbleLabel, MapStage } from "./MapStage.tsx";
-import { flowPath, groupLabels, segment, type Place } from "./map-drawing.ts";
+import { flowPath, groupLabels, tieShapes, type Place, type TieShapes } from "./map-drawing.ts";
 import { light, type MapNode, type Placed } from "./map-placing.ts";
-import { narrowed, type MapFilter, type ShownLinks } from "./map-view.ts";
+import { drawsTies, keptWallets, type MapFilter, type ShownLinks } from "./map-view.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
 import { useBubbleDrag } from "./use-bubble-drag.ts";
-import { sharedWallet } from "./wallet-layers.ts";
 import styles from "./BubbleMap.module.css";
 
 /**
@@ -25,51 +24,6 @@ import styles from "./BubbleMap.module.css";
  *
  * It is a picture. The list beside it is the keyboard and screen-reader path to every wallet on it.
  */
-
-const middle = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
-
-/** The free spot nearest to `at`, so a small mark never lands on a bubble. */
-function freeSpot(at: { x: number; y: number }, r: number, taken: readonly Place[]) {
-  for (let step = 0; step < 160; step++) {
-    const reach = 1.25 * Math.sqrt(step);
-    const spot = { x: at.x + reach * Math.cos(step * 2.4), y: at.y + reach * Math.sin(step * 2.4) };
-    if (taken.every(node => Math.hypot(spot.x - node.x, spot.y - node.y) > node.r + r + .5)) return spot;
-  }
-  return at;
-}
-
-type Hub = Place & Readonly<{ address: string }>;
-
-/** The wallet a tie runs through, between the ones it ties, when it is not on the map itself. */
-function between(group: MediumGroup, drawn: readonly MapNode[], taken: readonly Place[]): Hub | null {
-  const wallet = sharedWallet(group);
-  if (!wallet || drawn.length < 2) return null;
-  const centre = { x: middle(drawn.map(node => node.x)), y: middle(drawn.map(node => node.y)) };
-  return { address: wallet.address, r: 1.1, ...freeSpot(centre, 1.1, taken) };
-}
-
-/** The other ties as thin broken lines. A tie that runs through a wallet outside the top holders draws
- * that wallet between them: it may hold nothing now, and it is what ties them. Only the payments the filters keep are drawn. */
-function tieShapes(ties: readonly MediumGroup[], legs: ShownLinks["legs"], nodes: readonly MapNode[]) {
-  const byAddress = new Map(nodes.map(node => [node.address, node]));
-  const lines = new Map<string, Readonly<{ tie: string; line: NonNullable<ReturnType<typeof segment>> }>>();
-  const shared: Readonly<{ tie: string; node: Hub }>[] = [];
-  for (const group of ties) {
-    const tie = mediumKey(group);
-    const drawn = group.members.flatMap(address => byAddress.get(address) ?? []);
-    const hub = between(group, drawn, [...nodes, ...shared.map(other => other.node)]);
-    if (hub) shared.push({ tie, node: hub });
-    const at = (address: string) => byAddress.get(address) ?? (address === hub?.address ? hub : undefined);
-    for (const { from, to } of group.proofs.filter(leg => legs.has(leg))) {
-      const source = at(from);
-      const target = at(to);
-      const key = [tie, from, to].join("|");
-      const line = source && target && !lines.has(key) ? segment(source, target) : null;
-      if (line) lines.set(key, { tie, line });
-    }
-  }
-  return { lines, shared };
-}
 
 /** What the reader has open: a group (by one of its wallets), another tie (by `mediumKey`) or one wallet. */
 export type LinkedSelection =
@@ -92,7 +46,7 @@ const Wallet = memo(function Wallet({ x, y, r, index, address, cluster, defs, sh
   return <g className={clsx(styles.node, seriesTone)} transform={`translate(${x} ${y})`} data-series={hue} data-id={address} data-dim={dim || undefined}>
     <g className={styles.face}>
       {hue === "none" || hue === "rest" ? null : <Glow r={r} fill={`${defs}-${hue}`} />}
-    <Back r={r} />
+      <Back r={r} />
       <circle r={r} data-wallet="" data-index={index} className={styles.bubble} fill={service ? undefined : `url(#${defs}-${hue})`}
         data-selected={selected || undefined} data-dev={dev || undefined} data-service={service || undefined} data-new={joined || undefined} />
       {cluster === null ? null : <Ring x={0} y={0} r={r} kept={kept} />}
@@ -146,10 +100,13 @@ function placeTip(tip: HTMLElement | null, { width, height }: Frame, at: ZoomTra
   if (!tip) return;
   const [x, y] = at.apply([Number(tip.dataset.x), Number(tip.dataset.y)]);
   const r = Number(tip.dataset.r) * at.k;
+  // Zoomed in, a bubble's middle or both its ends can be off the map while part of it is under the pointer.
+  const beside = Math.min(width, Math.max(0, x));
   const below = (y - r) * pixels < TIP_ROOM;
-  tip.style.translate = `${x * pixels}px ${(below ? y + r : y - r) * pixels}px`;
-  tip.style.transform = `translate(${-Math.min(100, Math.max(0, 100 * x / width))}%, ${below ? ".5rem" : "calc(-100% - .5rem)"})`;
-  tip.inert = x < 0 || x > width || y < 0 || y > height;
+  const edge = !below ? Math.min(height, y - r) : (height - y - r) * pixels < TIP_ROOM ? 0 : y + r;
+  tip.style.translate = `${beside * pixels}px ${edge * pixels}px`;
+  tip.style.transform = `translate(${-100 * beside / width}%, ${below ? ".5rem" : "calc(-100% - .5rem)"})`;
+  tip.inert = x + r < 0 || x - r > width || y + r < 0 || y - r > height;
 }
 
 /** Moves the tags to their bubbles. They are HTML at their own size, whatever the zoom. */
@@ -160,6 +117,12 @@ function follow(elements: readonly HTMLElement[], { width, height }: Frame, at: 
     element.style.translate = `${x * pixels}px ${top * pixels}px`;
     element.inert = x < 0 || x > width || y < 0 || y > height;
   }
+}
+
+/** The ties in sight where a pull has taken them, and the hidden ones where they were. */
+function pulledTies(resting: TieShapes, moved: TieShapes, seen: ReadonlySet<string>): TieShapes {
+  const hidden = ({ tie }: Readonly<{ tie: string }>) => !seen.has(tie);
+  return { lines: new Map([...[...resting.lines].filter(([, line]) => hidden(line)), ...moved.lines]), shared: [...resting.shared.filter(hidden), ...moved.shared] };
 }
 
 export function BubbleMap({ links, units, transform, placed, series, names, dev, listed, filter, selected, joined, linked, onSelect, onBusy, svg }: Readonly<{
@@ -218,17 +181,24 @@ export function BubbleMap({ links, units, transform, placed, series, names, dev,
   useLayoutEffect(() => placeTip(tip.current, { width, height }, transform.current, scale.current), [hover, transform, width, height]);
 
   const crowds = useMemo(() => byCluster(nodes), [nodes]);
-  const labels = useMemo(() => groupLabels(links, units, nodes, series), [links, units, nodes, series]);
+  const labels = useMemo(() => groupLabels(links, units, nodes, series, dev), [links, units, nodes, series, dev]);
   const developer = dev === null ? undefined : byAddress.get(dev);
-  const lit = useMemo(() => narrowed(filter) ? new Set([...listed.clusters, ...listed.ties].flatMap(group => group.members)) : null, [filter, listed]);
+  const lit = useMemo(() => keptWallets(filter, listed), [filter, listed]);
   const dimmed = (address: string) => (selected !== null && address !== selected) || (lit !== null && !lit.has(address));
-  // Lines that never join a group stay off a map that has groups, until asked for or a wallet they touch is pointed at.
-  const allTies = filter.ties || narrowed(filter) || !links.clusters.length;
-  const ties = useMemo(() => tieShapes(listed.ties, listed.legs, nodes), [listed, nodes]);
+  // One off the map shows while a wallet it touches is pointed at.
+  const allTies = drawsTies(filter, links);
+  const resting = useMemo(() => tieShapes(listed.ties, listed.legs, placed.nodes), [listed, placed]);
   const touched = useMemo(() => allTies || hover === null ? null
     : new Set(listed.ties.filter(({ members, via }) => members.includes(hover) || via === hover).map(mediumKey)), [allTies, hover, listed]);
   const hiddenTie = (tie: string) => (!allTies && !touched?.has(tie)) || undefined;
-  const drawn = useMemo(() => ({ nodes, links, labels, names }), [nodes, links, labels, names]);
+  // A pull works out only the ties in sight, on every frame of it.
+  const ties = useMemo(() => {
+    if (nodes === placed.nodes || (!allTies && !touched)) return resting;
+    if (!touched) return tieShapes(listed.ties, listed.legs, nodes);
+    return pulledTies(resting, tieShapes(listed.ties.filter(tie => touched.has(mediumKey(tie))), listed.legs, nodes), touched);
+  }, [allTies, listed, nodes, placed, resting, touched]);
+  const { services } = filter;
+  const drawn = useMemo(() => ({ nodes, links, labels, names, services }), [nodes, links, labels, names, services]);
   const turn = placed.layout.turn;
 
   return <MapStage frame={placed.layout.frame} shape={placed.shape} label={linkedHeadline(links)} transform={transform} ref={svg} drawn={drawn} className={styles.map}

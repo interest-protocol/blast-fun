@@ -183,7 +183,7 @@ function useMapLink({ links, filter, target }: Pick<ToolsProps, "links" | "filte
 
 function ShareMap({ links, units, dev, filter, target }: ToolsProps) {
   const url = useMapLink({ links, filter, target });
-  return <MapShare model={{ links, units, dev, target, url }} />;
+  return <MapShare model={{ links, units, dev, target, filter, url }} />;
 }
 
 function MapMenu({ links, units, names, dev, filter, target, past }: ToolsProps) {

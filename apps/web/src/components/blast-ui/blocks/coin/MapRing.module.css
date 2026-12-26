@@ -31,4 +31,4 @@
 .series[data-series="2"] { --hue-ink: var(--series-2-ink); color: var(--series-2); }
 .series[data-series="3"] { --hue-ink: var(--series-3-ink); color: var(--series-3); }
 .series[data-series="4"] { --hue-ink: var(--series-4-ink); color: var(--series-4); }
-.series[data-series="rest"] { color: var(--ink-tint-2); }
+.series[data-series="rest"] { color: var(--series-rest); }

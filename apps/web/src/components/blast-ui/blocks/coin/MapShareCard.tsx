@@ -8,11 +8,12 @@ import { IconButton } from "../../kit/IconButton.tsx";
 import { KitWindow, KitWindowPopup } from "../../kit/KitWindow.tsx";
 import { QrCode } from "../../QrCode.tsx";
 import { CardActions } from "./CardActions.tsx";
-import { keptShare, heldText } from "./linked-holders.ts";
-import { flowPath, GLOSS, groupLabels } from "./map-drawing.ts";
+import { heldText, keptShare, mediumKey } from "./linked-holders.ts";
+import { flowPath, GLOSS, groupLabels, tieShapes } from "./map-drawing.ts";
 import { placeHolders, type MapNode } from "./map-placing.ts";
 import { SERIES, seriesByCluster } from "./map-series.ts";
 import { litWallets, mapCardText, mapFileName, type MapShareModel } from "./map-share-card.ts";
+import { coinInfo, drawsTies, keptWallets, shownLinks } from "./map-view.ts";
 import { SHARE_FIELD } from "./share-field.ts";
 import { useCardFile } from "./use-card-file.ts";
 import styles from "./CoinShareCard.module.css";
@@ -33,7 +34,7 @@ function CardWallet({ node, hue, defs, share, kept, service, dim }: Readonly<{
   const size = Math.min(26, r * SCALE * .62, 1.62 * r * SCALE / (.6 * share.length));
   const line = r * .13;
   const round = 2 * Math.PI * (r - line / 2);
-  return <g transform={`translate(${x} ${y})`} opacity={dim ? DIM : undefined}>
+  return <g data-wallet="" transform={`translate(${x} ${y})`} opacity={dim ? DIM : undefined}>
     {hue === "none" || hue === "rest" ? null : <circle r={r * 1.36} fill={`url(#${defs}-${hue}-glow)`} />}
     <circle r={r} fill={mapPaint.well} />
     {service ? <circle r={r} fill={mapPaint.well} stroke={ink.subtle} strokeWidth=".3" strokeDasharray=".8 .6" />
@@ -50,18 +51,27 @@ function CardWallet({ node, hue, defs, share, kept, service, dim }: Readonly<{
 /** The map alone, on ground lit from the middle. */
 function CardMap({ model }: Readonly<{ model: MapShareModel }>) {
   const defs = "m" + useId().replace(/[^\w-]/g, "");
-  const { links, units, dev } = model;
+  const { links, units, dev, target, filter } = model;
+  const open = target.kind === "wallet" ? target.address : null;
   // The card's own frame, so a picture is the same whatever screen it was made on.
   const { nodes, edges, series, labels } = useMemo(() => {
-    const placed = placeHolders(links, 1, null);
+    const placed = placeHolders(links, 1, null, open);
     const series = seriesByCluster(links);
-    return { ...placed, series, labels: groupLabels(links, units, placed.nodes, series) };
-  }, [links, units]);
-  const lit = useMemo(() => litWallets(model), [model]);
+    return { ...placed, series, labels: groupLabels(links, units, placed.nodes, series, dev) };
+  }, [links, units, dev, open]);
+  // What the page's filters keep, so the picture shows what its link opens.
+  const listed = useMemo(() => shownLinks(links, filter, coinInfo(filter.coin, units, links).decimals), [links, units, filter]);
+  const lit = useMemo(() => litWallets(model) ?? keptWallets(filter, listed), [model, filter, listed]);
+  const tieOpen = target.kind === "tie" ? target.key : null;
+  // An open tie is drawn alone, as the page opens it.
+  const ties = useMemo(() => tieShapes(tieOpen !== null ? listed.ties.filter(tie => mediumKey(tie) === tieOpen) : drawsTies(filter, links) ? listed.ties : [], listed.legs, nodes),
+    [links, tieOpen, filter, listed, nodes]);
   const holders = useMemo(() => new Map(links.holders.map(holder => [holder.address, holder])), [links]);
   const hueOf = (cluster: number | null) => cluster === null ? "none" : series.get(cluster) ?? "rest";
   const dimmed = (address: string) => lit !== null && !lit.has(address);
-  const developer = dev === null ? undefined : nodes.find(({ address }) => address === dev);
+  const hidden = (address: string) => !filter.services && address !== open && Boolean(holders.get(address)?.service);
+  const developer = dev === null ? undefined : nodes.find(({ address }) => address === dev && !hidden(address));
+  const chosen = open === null ? undefined : nodes.find(({ address }) => address === open);
   return <g transform={`translate(${MAP.x} ${MAP.y})`}>
     <defs>
       <radialGradient id={`${defs}-none`} fx=".34" fy=".26"><stop offset=".6" stopColor={mapPaint.plain.lit} /><stop offset="1" stopColor={mapPaint.plain.deep} /></radialGradient>
@@ -86,19 +96,23 @@ function CardMap({ model }: Readonly<{ model: MapShareModel }>) {
           {of.map(node => <circle key={node.address} cx={node.x} cy={node.y} r={node.r + 1.5} stroke="none" />)}
         </g> : null;
       })}
+      {[...ties.lines].map(([key, { line }]) => <line key={key} data-tie="" {...line} stroke={ink.subtle} strokeWidth=".22" strokeDasharray=".6 .6" strokeOpacity=".7" />)}
       {edges.map(edge => {
-        const flow = flowPath(edge);
+        const flow = listed.links.has(edge.key) ? flowPath(edge) : null;
         const { line } = toneOf(hueOf(edge.cluster));
-        return flow ? <g key={edge.key} opacity={dimmed(edge.source.address) ? DIM : undefined}>
+        return flow ? <g key={edge.key} data-payment="" opacity={dimmed(edge.source.address) ? DIM : undefined}>
           <path d={flow.line} fill="none" stroke={line} strokeWidth=".32" strokeLinecap="round" /><path d={flow.head} fill={line} />
         </g> : null;
       })}
       {nodes.map(node => {
+        if (hidden(node.address)) return null;
         const holder = holders.get(node.address)!;
         const group = node.cluster === null ? undefined : links.clusters.find(({ id }) => id === node.cluster);
         return <CardWallet key={node.address} node={node} hue={hueOf(node.cluster)} defs={defs} share={heldText(holder.balance, links, units)}
           kept={group ? keptShare(group.soldBps) : null} service={Boolean(holder.service)} dim={dimmed(node.address)} />;
       })}
+      {ties.shared.map(({ tie, node }) => <circle key={tie} cx={node.x} cy={node.y} r={node.r} fill={mapPaint.well} stroke={ink.label} strokeWidth=".25" />)}
+      {chosen ? <circle data-chosen="" cx={chosen.x} cy={chosen.y} r={chosen.r + .7} fill="none" stroke={ink.white} strokeWidth=".4" /> : null}
       {labels.filter(({ anchor }) => !dimmed(anchor)).map(({ anchor, cluster, share, x, y, below }) => {
         const width = (share.length * 12.5 + 18) / SCALE;
         const top = below ? y + .8 : y - .8 - 4.6;

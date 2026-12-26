@@ -16,15 +16,15 @@ const DUST_BPS = 1n;
 const MIN_DRAWN = 3;
 
 /** The wallets the map draws. Linked and tied wallets always are, dust or not: the link is the finding. */
-function drawnHolders(links: CoinLinks): readonly LinkedHolder[] {
+function drawnHolders(links: CoinLinks, open: string | null): readonly LinkedHolder[] {
   const tied = new Set(links.mediumGroups.flatMap(({ members }) => members));
-  const visible = links.holders.filter(({ address, cluster, shareBps }) => cluster !== null || links.liveSupply === 0n || shareBps >= DUST_BPS || tied.has(address));
+  const visible = links.holders.filter(({ address, cluster, shareBps }) => cluster !== null || links.liveSupply === 0n || shareBps >= DUST_BPS || tied.has(address) || address === open);
   return links.clusters.length > 0 || visible.length >= MIN_DRAWN ? visible : links.holders;
 }
 
-/** Lays an answer out, from where an earlier one left each wallet. */
-export function placeHolders(links: CoinLinks, shape: Shape, previous: Placed | null): Placed {
-  const holders = drawnHolders(links);
+/** Lays an answer out, from where an earlier one left each wallet. `open` is a wallet to draw however little it holds. */
+export function placeHolders(links: CoinLinks, shape: Shape, previous: Placed | null, open: string | null = null): Placed {
+  const holders = drawnHolders(links, open);
   const tied = new Set(links.mediumGroups.flatMap(({ members }) => members));
   // Cluster ids are positions in one answer, so a group is known by who is in it.
   const groups = new Map(links.clusters.map(({ id, members }) => [id, [...members].sort().join(",")]));

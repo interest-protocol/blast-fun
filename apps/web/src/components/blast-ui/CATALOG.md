@@ -1715,6 +1715,8 @@ The card as an image, for the catalog and for checks.
 | --- | --- | --- |
 | `map-share-card` | The picture of a crowded map | both |
 | `map-share-card-group` | One group open: the rest dims | both |
+| `map-share-card-tie` | Another tie open: its wallets and lines | both |
+| `map-share-card-reading` | No groups yet, while wallets are still read | both |
 | `map-share-card-none` | No linked groups, a long ticker | both |
 | `map-share-open` | Share button | both |
 

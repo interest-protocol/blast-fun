@@ -127,6 +127,16 @@ export function shownLinks(links: CoinLinks, filter: MapFilter, decimals: number
   return { clusters, ties: shown, total, links: kept, legs, unsized: unknown };
 }
 
+/** The wallets of the groups and ties a filter keeps. Null while nothing narrows the lists, when every wallet stays lit. */
+export function keptWallets(filter: MapFilter, listed: ShownLinks): ReadonlySet<string> | null {
+  return narrowed(filter) ? new Set([...listed.clusters, ...listed.ties].flatMap(group => group.members)) : null;
+}
+
+/** Lines that never join a group stay off a map that has groups, until asked for. */
+export function drawsTies(filter: MapFilter, links: CoinLinks): boolean {
+  return filter.ties || narrowed(filter) || !links.clusters.length;
+}
+
 /** Every coin a listed payment moved, this coin first, then SUI, then by how often each appears. */
 export function movedCoins(rows: readonly Flow[], coin: string): string[] {
   const seen = new Map<string, number>();

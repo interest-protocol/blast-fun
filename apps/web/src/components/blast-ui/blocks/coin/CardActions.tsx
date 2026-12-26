@@ -23,6 +23,6 @@ export function CardActions({ made, target, name }: Readonly<{ made: MadeCard | 
       <KitButton size="lg" icon={<DownloadIcon />} disabled={!made?.url} {...waits}
         onClick={() => setFeedback(download(made, name))}>Download</KitButton>
     </div>
-    <div className={styles.feedback} role="status">{failed ? "The image could not be drawn. Close and try again." : feedback}</div>
+    <div className={styles.feedback} role="status">{[failed ? "The image could not be drawn. Close and try again." : "", feedback].filter(Boolean).join(" ")}</div>
   </>;
 }

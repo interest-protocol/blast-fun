@@ -1,48 +1,67 @@
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
 import { countWords } from "@blast/core/web/format.ts";
-import { headlineFigures, heldText, linkedHeadline, mediumKey, soldText, type LinkedUnits } from "./linked-holders.ts";
-import type { MapTarget } from "./map-view.ts";
+import { groupsCaveat, headlineFigures, heldText, linkedHeadline, mediumKey, noGroups, soldText, sortedMedium, tieLabel, type LinkedUnits } from "./linked-holders.ts";
+import { coinInfo, connectedWallets, narrowed, shownLinks, type MapFilter, type MapTarget } from "./map-view.ts";
 
 /** What a picture of a holder map says beside the map. */
 export type MapShareModel = Readonly<{
-  links: CoinLinks; units: LinkedUnits; dev: string | null; target: MapTarget; url: string;
+  links: CoinLinks; units: LinkedUnits; dev: string | null; target: MapTarget; filter: MapFilter; url: string;
 }>;
 
 type Headline = Readonly<{ label: string; figure: string; notes: readonly string[] }>;
 
-/** The figure of whatever is open: a wallet, a group, a tie, or the largest group of the whole map. */
-function headline({ links, units, target }: MapShareModel): Headline {
-  if (target.kind === "wallet") {
-    const held = links.holders.find(({ address }) => address === target.address);
-    if (held) return { label: "This wallet holds", figure: heldText(held.balance, links, units), notes: [] };
-  }
-  const group = target.kind === "group" ? links.clusters.find(({ members }) => members.includes(target.address)) : undefined;
-  if (group) return { label: "This group holds", figure: heldText(group.balance, links, units),
-    notes: [countWords(group.members.length, "linked wallet", "linked wallets"), ...group.soldBps === null ? [] : [`Sold ${soldText(group.soldBps)} of its buys`]] };
-  const [largest, sold] = headlineFigures(links, units);
-  if (!largest) return { label: "Linked groups", figure: "None", notes: [`Top ${links.holders.length} holders checked`] };
-  return { label: largest.label, figure: largest.held, notes: [
-    countWords(links.clusters.length, "linked group", "linked groups") + ` in the top ${links.holders.length}`, ...sold ? [`Sold ${sold.held} of its buys`] : []] };
+type Open = Pick<MapShareModel, "links" | "target">;
+
+/** The tie that is open, as the page reads it: a busy wallet with all its neighbours is one. */
+function openTie({ links, target }: Open) {
+  return target.kind === "tie" ? sortedMedium(links).find(group => mediumKey(group) === target.key) : undefined;
 }
 
-/** The wallets the picture leaves lit. Null when all of them are. */
-export function litWallets({ links, target }: Pick<MapShareModel, "links" | "target">): ReadonlySet<string> | null {
-  if (target.kind === "all") return null;
-  if (target.kind === "tie") {
-    const tie = links.mediumGroups.find(group => mediumKey(group) === target.key);
-    return tie ? new Set(tie.members) : null;
-  }
+/** What is open that has a figure of its own, and the wallets it lights. Null for the whole map. */
+function opened(model: MapShareModel): (Headline & Readonly<{ wallets: readonly string[] }>) | null {
+  const { links, units, target } = model;
+  const tie = openTie(model);
+  if (tie) return { label: "Tied wallets hold", figure: heldText(tie.balance, links, units),
+    notes: [`${countWords(tie.members.length, "wallet", "wallets")}, not a linked group`, tieLabel(tie)], wallets: tie.members };
+  if (target.kind === "all" || target.kind === "tie") return null;
   const { kind, address } = target;
-  if (kind === "wallet") return links.holders.some(holder => holder.address === address) ? new Set([address]) : null;
-  const members = links.clusters.find(group => group.members.includes(address))?.members;
-  return members ? new Set(members) : null;
+  if (kind === "group") {
+    const group = links.clusters.find(({ members }) => members.includes(address));
+    return group ? { label: "This group holds", figure: heldText(group.balance, links, units), wallets: group.members,
+      notes: [countWords(group.members.length, "linked wallet", "linked wallets"), ...group.soldBps === null ? [] : [`Sold ${soldText(group.soldBps)} of its buys`]] } : null;
+  }
+  const held = links.holders.find(holder => holder.address === address);
+  if (held) return { label: "This wallet holds", figure: heldText(held.balance, links, units), notes: [], wallets: [address] };
+  const ties = connectedWallets(links).get(address);
+  return ties ? { label: "This wallet", figure: "Off the map", notes: [`Not in the top ${links.holders.length} holders`, `Tied to ${ties.size} of them`], wallets: [...ties] } : null;
+}
+
+/** The whole map: its largest group, then what matters most about it. A filter or an unfinished read comes before what was sold. */
+function wholeMap({ links, units, filter }: MapShareModel): Headline {
+  const [largest, sold] = headlineFigures(links, units);
+  if (!largest) {
+    const { found, note } = noGroups(links);
+    return { label: "Linked groups", figure: found, notes: [note] };
+  }
+  const groups = links.clusters.length;
+  const kept = narrowed(filter) ? shownLinks(links, filter, coinInfo(filter.coin, units, links).decimals).clusters.length : null;
+  const caveat = groupsCaveat(links) ?? (sold ? `Sold ${sold.held} of its buys` : null);
+  return { label: largest.label, figure: largest.held, notes: [
+    kept === null ? `${countWords(groups, "linked group", "linked groups")} in the top ${links.holders.length}` : `${kept} of ${countWords(groups, "group", "groups")} match the filter`,
+    ...caveat === null ? [] : [caveat]] };
+}
+
+/** The wallets the picture leaves lit for what is open. Null when all of them are. */
+export function litWallets(model: MapShareModel): ReadonlySet<string> | null {
+  const open = opened(model);
+  return open && new Set(open.wallets);
 }
 
 /** The words of the card, sized for its left column. */
 export function mapCardText(model: MapShareModel) {
   const { symbol } = model.units;
   const ticker = "$" + (symbol.length <= 14 ? symbol : symbol.slice(0, 12) + "…");
-  const { label, figure, notes } = headline(model);
+  const { label, figure, notes } = opened(model) ?? wholeMap(model);
   return {
     ticker, label, figure, notes,
     tickerSize: Math.min(48, 330 / (ticker.length * .64)),
