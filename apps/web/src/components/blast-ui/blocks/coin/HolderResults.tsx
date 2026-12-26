@@ -51,7 +51,7 @@ export function HolderResults({ mode, dev, launcher, ...props }: HolderResultsPr
     {dev && <HoldingLine name="Dev" wallet={dev} own={props.own} />}
     {launcher && <HoldingLine name="Launcher" wallet={launcher} own={props.own} />}
     {mode && <div className={styles.holderModes}>
-      <Seg aria-label="Group holders by" size="md" className={clsx(styles.modePicker, toolbar.control)}
+      <Seg aria-label="Group holders by" className={clsx(styles.modePicker, toolbar.control)}
         items={[
           { value: "wallets", label: mode.count ? `Wallets · ${mode.count}` : "Wallets", icon: <CheckIcon /> },
           { value: "accounts", label: mode.accountCount ? `Accounts · ${mode.accountCount}` : "Accounts", icon: <CheckIcon /> },

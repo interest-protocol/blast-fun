@@ -96,7 +96,7 @@ function TradeSheet({ row, result, nowMs, open, onClose, onClosed }: Readonly<{
       line("wallet", "Wallet", <CopyAddress value={row.wallet} copyLabel="Copy wallet address" inline fullValueTip />),
     ]}
     actions={<>
-      {url ? <KitButtonLink block href={url} rel="noopener noreferrer" target="_blank" variant="line">Transaction</KitButtonLink> : null}
+      {url ? <KitButtonLink block href={url} rel="noopener noreferrer" target="_blank">Transaction</KitButtonLink> : null}
       <KitButtonLink block href={coinPagePath(row.coin.type)} variant="primary">Trade</KitButtonLink>
     </>}
     open={open}

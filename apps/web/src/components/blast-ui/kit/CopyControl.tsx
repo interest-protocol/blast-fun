@@ -1,6 +1,7 @@
 "use client";
 
-import { CopySign, CopyStatus, useCopy, type CopySignSize } from "../CopyButton.tsx";
+import { CopyStatus, useCopy } from "../CopyButton.tsx";
+import { CopySign, type CopySignSize } from "./CopySign.tsx";
 
 export type CopyControlProps = Readonly<{
   /** The exact text copied: a coin's whole type or a wallet address. */

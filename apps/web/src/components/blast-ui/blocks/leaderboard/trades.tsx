@@ -561,7 +561,7 @@ export function History({
       <div className={styles.tradeTools} ref={tabs}>
         <h2>{TITLE[list]}</h2>
         <SegTabs
-          size="lg"
+         
           fit
           className={clsx(toolbar.control, styles.outcomes)}
           aria-label="Results"

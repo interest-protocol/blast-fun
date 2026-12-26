@@ -12,7 +12,7 @@ export function ExamplePositions({ coins, closed, opens = false }: Readonly<{ co
     <PositionList
       closed={closed}
       coins={coins}
-      action={opens ? () => <KitButton size="sm" variant="line">Sell</KitButton> : undefined}
+      action={opens ? () => <KitButton size="sm">Sell</KitButton> : undefined}
       onOpen={opens ? () => undefined : undefined}
       empty={<EmptyActivity title="No open positions" />}
       hideSmallBalances={hidden}

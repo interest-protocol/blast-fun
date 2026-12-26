@@ -13,7 +13,8 @@ import { focusForTyping } from "../focus-for-typing.ts";
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { CoinLine } from "../../../CoinLine.tsx";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
-import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
+import { Chip } from "../../../kit/Chip.tsx";
+import { Seg } from "../../../kit/Seg.tsx";
 import { Delta, type Move } from "../../../kit/Delta.tsx";
 import { AmountField, AmountOutput, FieldBox, FieldBoxIcon, FieldBoxInput } from "../../../kit/Field.tsx";
 import { ClockIcon, CoinCaretIcon, SearchIcon, TrendIcon, WalletIcon } from "../../../Icons.tsx";
@@ -31,7 +32,6 @@ import { AmountPresets } from "../../coin/AmountPresets.tsx";
 import { SlippageChoices, TradeBalance } from "../../coin/CoinTradeCard.tsx";
 import { quoteRows, type QuoteRows } from "../../coin/quote-rows.tsx";
 import { HotCoins, type HotCoinCard } from "../search/HotCoins.tsx";
-import retryStyles from "../HomeRetry.module.css";
 import { swapDock } from "./swap-dock.tsx";
 import styles from "./SwapDialog.module.css";
 
@@ -392,10 +392,10 @@ function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, 
           </Chip>
         ))}
       </div>
-      <ChipGroup aria-label="Browse coins" className={styles.pickerScopes} onValueChange={(next) => {
+      <Seg aria-label="Browse coins" className={styles.pickerScopes} onValueChange={(next) => {
         setScope(next);
         if (!browsing) onQuery("");
-      }} options={PICKER_SCOPES} value={shownScope} />
+      }} items={PICKER_SCOPES} value={shownScope} />
       <div aria-label="Coin list" className={clsx("sw-list", styles.pickList)} ref={listRef} role="region" tabIndex={0}>
         {hot.length ? <HotCoins coins={hot} onChoose={(coin) => onChoose(coin.key, picker.side)} title={hotTitle} /> : null}
         {replacedTrending && picker.trendingFeedback
@@ -484,7 +484,6 @@ function TrendingPickerFeedback({ feedback, hasRows, onRetry }: Readonly<{
         <KitButton
           aria-disabled={waiting || undefined}
           aria-label="Try again: Trending"
-          className={retryStyles.delayedSpinner}
           onClick={() => void onRetry()}
           size="sm"
           status={fetching && !waiting ? "busy" : "idle"}

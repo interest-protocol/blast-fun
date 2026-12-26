@@ -74,3 +74,12 @@ test('a variant leaves the catalog once its component stops offering it, and not
   // A value list kept in another file proves nothing either way.
   assert.match(issues('import type { Tone } from "./tones.ts"; export function Badge(props: { tone: Tone }) { return <span/>; }')[0], /Badge tone=up/);
 });
+
+test('a state leaves with the component or the prop it drew, and not before', () => {
+  const imported = 'import { Badge } from "./Badge.tsx"; ' + example;
+  const issues = component => catalogIssues(fixture, imported, 'export default [{id:"badge-other", render:()=><Badge/>}]', path => path === file ? component : '');
+  assert.deepEqual(issues('export function Tag() { return <span/>; }'), []);
+  assert.deepEqual(issues('export function Badge(props: { count: number }) { return <span/>; }'), []);
+  assert.match(issues(src)[0], /state badge-up/);
+  assert.match(issues('export function Badge(props: BadgeProps) { return <span/>; }')[0], /state badge-up/);
+});

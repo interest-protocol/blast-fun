@@ -954,7 +954,7 @@ function LatestButton({ away, priceRange, onLatest }: Readonly<{ away: Signal<nu
   const axis = priceAxis ?? timeAxis;
   if (axis === null) return null;
   return <div className={styles.latest} {...dyn({ insetInlineEnd: axis + 8 })}>
-    <KitButton variant="ink" size="xs" onClick={onLatest} aria-label={priceAxis === null ? "Back to the newest bar" : "Reset chart view"}>
+    <KitButton size="xs" onClick={onLatest} aria-label={priceAxis === null ? "Back to the newest bar" : "Reset chart view"}>
       {priceAxis === null ? "Latest" : "Reset"}
     </KitButton>
   </div>;

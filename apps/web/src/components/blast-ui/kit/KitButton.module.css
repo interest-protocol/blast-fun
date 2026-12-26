@@ -28,14 +28,6 @@
 @keyframes parts-hold { from { opacity: 1; } }
 @keyframes ring-wait { from { opacity: 0; } }
 
-/* Ink fill. The hover and press tint is the paper's colour, since ink on ink would not show. */
-:global([data-blast-ui] .k-btn).ink:not(:disabled, [aria-disabled="true"]) { color: var(--card); background: var(--ink); box-shadow: none; }
-:global([data-blast-ui] .k-btn).ink::before { background: var(--card); }
-:global([data-blast-ui] .k-btn).ink:not(:disabled, [aria-disabled="true"]):active::before { opacity: .14; }
-@media (hover: hover) and (pointer: fine) {
-  :global([data-blast-ui] .k-btn).ink:not(:disabled, [aria-disabled="true"]):hover::before { opacity: .14; }
-}
-
 /* Closely spaced text links keep a full-height touch target. */
 @media (max-width: 47.5rem) {
   :global([data-blast-ui] .k-btn).compactOnPhone { --px: .25rem; min-height: 2.75rem; gap: .25rem; }

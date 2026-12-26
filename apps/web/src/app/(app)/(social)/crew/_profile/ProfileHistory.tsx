@@ -63,7 +63,7 @@ function ExportHistory() {
   }
   return <>
     {failure ? <span role="alert"><DiagnosticText message={failure} /></span> : null}
-    <KitButton loading={running} loadingLabel="Preparing CSV" onClick={() => void save()} className={toolbar.action} size="sm" variant="line">
+    <KitButton loading={running} loadingLabel="Preparing CSV" onClick={() => void save()} className={toolbar.action} size="sm">
       Export CSV
     </KitButton>
   </>;
@@ -86,7 +86,7 @@ function HistoryExport() {
   const { signedIn } = useSocialViewer();
   if (!signedIn || hidden) return null;
   // While the account reads, the button holds its place (disabled) so the title row never changes when it lands.
-  if (status === "loading") return <KitButton disabled className={toolbar.action} size="sm" variant="line">Export CSV</KitButton>;
+  if (status === "loading") return <KitButton disabled className={toolbar.action} size="sm">Export CSV</KitButton>;
   return status === "ready" ? <ExportHistory /> : null;
 }
 

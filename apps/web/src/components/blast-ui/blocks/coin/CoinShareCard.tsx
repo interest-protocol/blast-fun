@@ -12,7 +12,6 @@ import { DownloadIcon, ShareIcon } from "../../Icons.tsx";
 import { KitWindow, KitWindowPopup } from "../../kit/KitWindow.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
-import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { BAR, CARD_NOTE_LIMIT, CHIP, NOTE_WIDTH, cardFileName, cardText, type CardProgress, type CoinShareModel } from "./coin-share-card.ts";
 import { riskFileName, type CoinRiskModel } from "./coin-risk-card.ts";
 import { CoinRiskCard } from "./CoinRiskCard.tsx";
@@ -240,7 +239,6 @@ function useShareSheet(model: CoinShareModel, risk: CoinRiskModel | null) {
  * inside the press, as Safari requires.
  */
 export function CoinShare({ model, risk = null, triggerClassName }: Readonly<{ model: CoinShareModel; risk?: CoinRiskModel | null; triggerClassName?: string }>) {
-  const phone = usePhoneLayout();
   const sheet = useShareSheet(model, risk);
   const { shown, card, riskCard, logo, ref } = sheet;
   return <>
@@ -251,7 +249,7 @@ export function CoinShare({ model, risk = null, triggerClassName }: Readonly<{ m
     </HoverTip>
     <KitWindow open={shown !== null} onOpenChange={(open) => { if (!open) sheet.close(); }}>
       <KitWindowPopup title={`Share $${card.symbol}`}>
-        {shown?.risk && <Seg aria-label="Card" className={styles.kind} size={phone ? "lg" : "sm"} fit items={CARD_KINDS} value={sheet.kind} onValueChange={sheet.setKind} />}
+        {shown?.risk && <Seg aria-label="Card" className={styles.kind} fit items={CARD_KINDS} value={sheet.kind} onValueChange={sheet.setKind} />}
         {riskCard ? <CoinRiskCard model={riskCard} logo={logo} art={ref} /> : <CoinShareArtwork model={card} note={sheet.note} logo={logo} art={ref} />}
         {!riskCard && <CardNote note={sheet.note} setNote={sheet.setNote} />}
         <CardActions key={sheet.key ?? "closed"} made={sheet.made} target={shown ? card : null} name={sheet.name} />

@@ -96,7 +96,7 @@ function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonl
   </>;
 }
 
-const addLinks = (onEdit: EditAction) => <KitButton icon={<PlusIcon />} onClick={() => onEdit("links")} size="sm" variant="line">Add links</KitButton>;
+const addLinks = (onEdit: EditAction) => <KitButton icon={<PlusIcon />} onClick={() => onEdit("links")} size="sm">Add links</KitButton>;
 
 /** Where else to find them. Yours offers the ones you can add until you add one, beside "Add a bio" while you have neither. */
 function linksOf({ bio, x_handle, links }: ProfileScreenProfile, own: boolean, onEdit: EditAction) {
@@ -118,7 +118,7 @@ function bioOf({ bio, links }: ProfileScreenProfile, own: boolean, loading: Load
   if (bio) return bio;
   if (own && loading === "profile") return <SkeletonText>One or two short lines on what you buy, and why</SkeletonText>;
   return own ? <>
-    <KitButton icon={<PencilIcon />} onClick={() => onEdit("bio")} size="sm" variant="line">Add a bio</KitButton>
+    <KitButton icon={<PencilIcon />} onClick={() => onEdit("bio")} size="sm">Add a bio</KitButton>
     {links ? null : addLinks(onEdit)}
   </> : null;
 }

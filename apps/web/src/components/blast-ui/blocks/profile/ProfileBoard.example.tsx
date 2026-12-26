@@ -16,7 +16,7 @@ import { ExampleRecord } from "./ProfileRecordCard.example.client.tsx";
 
 const WALLET = `0x${"3c".repeat(32)}`;
 const avatar = <AvatarBall decorative name="Kai" size="xl" toneKey="kai" />;
-const button = (label: string) => <KitButton className={toolbar.action} size="lg" variant="line">{label}</KitButton>;
+const button = (label: string) => <KitButton className={toolbar.action} size="lg">{label}</KitButton>;
 const stats = <><Link href="/crew/kai/followers"><b>128</b> followers</Link><Link href="/crew/kai/following"><b>12</b> following</Link></>;
 const x = <ProfileLinks x="kai_trades" />;
 const everywhere = <ProfileLinks links={{ telegram: "kai_moreno", youtube: "@kai", pump: "kai", fomo: "kai" }} x="kai_trades" />;

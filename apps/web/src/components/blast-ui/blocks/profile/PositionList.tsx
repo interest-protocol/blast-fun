@@ -119,7 +119,7 @@ type ListProps = Readonly<{
 /** "Show more", and the small balances kept out of the way. */
 function End({ more, dust, folded, onFold }: Readonly<{ more?: () => void; dust: number; folded: boolean; onFold: (hidden: boolean) => void }>) {
   return <>
-    {more ? <KitButton onClick={more} size="sm" variant="line">Show more</KitButton> : null}
+    {more ? <KitButton onClick={more} size="sm">Show more</KitButton> : null}
     {dust ? <KitButton onClick={() => onFold(!folded)} size="sm" variant="text">{folded ? "Show" : "Hide"} {dust} small</KitButton> : null}
   </>;
 }

@@ -23,13 +23,13 @@ const CREATING = "Creating PnL card…";
 const MAKING = "Making your video";
 
 function PendingVideo() {
-  return <KitButton variant="line" disabled><LoadingIndicator label={MAKING}>Video</LoadingIndicator></KitButton>;
+  return <KitButton disabled><LoadingIndicator label={MAKING}>Video</LoadingIndicator></KitButton>;
 }
 
 function MakingVideo() {
   return <>
     <PendingVideo />
-    <KitButton variant="line" disabled><LoadingIndicator label={MAKING}>Share</LoadingIndicator></KitButton>
+    <KitButton disabled><LoadingIndicator label={MAKING}>Share</LoadingIndicator></KitButton>
   </>;
 }
 
@@ -38,8 +38,8 @@ function SaveActions({ file, recording, sharing, share }: Readonly<{ file: CardI
   if (recording) return <MakingVideo />;
   const canShare = typeof navigator !== "undefined" && navigator.canShare?.({ files: [file.file] });
   return <>
-    <KitButtonLink variant="line" prefetch={false} download={file.file.name} href={file.url}>{file.file.type === "video/mp4" ? "Video" : "PNG"}</KitButtonLink>
-    {canShare ? <KitButton variant="line" disabled={sharing} onClick={share}>{sharing ? <LoadingIndicator label="Sharing card">Share</LoadingIndicator> : "Share"}</KitButton> : null}
+    <KitButtonLink prefetch={false} download={file.file.name} href={file.url}>{file.file.type === "video/mp4" ? "Video" : "PNG"}</KitButtonLink>
+    {canShare ? <KitButton disabled={sharing} onClick={share}>{sharing ? <LoadingIndicator label="Sharing card">Share</LoadingIndicator> : "Share"}</KitButton> : null}
   </>;
 }
 
@@ -55,12 +55,12 @@ function CardActions({ plays, image, video, recording, sharing, failed, share, s
   if (failed && !image) return <RetryCard retry={retry} />;
   if (!image) return <SheetCta className={styles.pnlCardActions}>
     <KitButton variant="primary" disabled>Share on X</KitButton>
-    <KitButton variant="line" disabled>PNG</KitButton>
+    <KitButton disabled>PNG</KitButton>
     {plays ? <MakingVideo /> : null}
   </SheetCta>;
   return <SheetCta className={styles.pnlCardActions}>
     <KitButton variant="primary" loading={sharing} loadingLabel="Preparing your card link" onClick={shareOnX}>Share on X</KitButton>
-    {video || recording ? <KitButtonLink variant="line" prefetch={false} download={image.file.name} href={image.url}>PNG</KitButtonLink> : null}
+    {video || recording ? <KitButtonLink prefetch={false} download={image.file.name} href={image.url}>PNG</KitButtonLink> : null}
     <SaveActions file={video ?? image} recording={recording} sharing={sharing} share={share} />
   </SheetCta>;
 }
@@ -73,7 +73,7 @@ function VisitorActions({ plays, image, video, recording, failed, retry }: Reado
   return <SheetCta className={styles.pnlCardActions}>
     {image ? <KitButtonLink variant="primary" prefetch={false} download={image.file.name} href={image.url}>Download PNG</KitButtonLink>
       : <KitButton variant="primary" disabled>Download PNG</KitButton>}
-    {video ? <KitButtonLink variant="line" prefetch={false} download={video.file.name} href={video.url}>Video</KitButtonLink> : null}
+    {video ? <KitButtonLink prefetch={false} download={video.file.name} href={video.url}>Video</KitButtonLink> : null}
     {!video && (recording || (plays && !image)) ? <PendingVideo /> : null}
   </SheetCta>;
 }

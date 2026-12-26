@@ -276,7 +276,7 @@ test("R3-33-AC-3: the picker — search, the three preferred chips, Your coins w
     );
   const html = picker();
   assert.match(html, /<input[^>]*role="combobox"[^>]*aria-label="Search coins" maxLength="200" placeholder="Search name, ticker or coin type"/);
-  assert.match(html, /<div aria-label="Quick choices" class="tpChips" role="group"><button aria-pressed="false" class="tokChip tpChip" type="button">.*SUI<\/button><button aria-pressed="true" class="tokChip tpChip on" type="button">.*USDC<\/button><button aria-pressed="false" class="tokChip tpChip" type="button">.*BUCK<\/button><\/div>/);
+  assert.match(html, /<div aria-label="Quick choices" class="tpChips" role="group"><button aria-pressed="false" class="[^"]*tokChip tpChip" type="button">.*SUI<\/button><button aria-pressed="true" class="[^"]*tokChip tpChip on" type="button">.*USDC<\/button><button aria-pressed="false" class="[^"]*tokChip tpChip" type="button">.*BUCK<\/button><\/div>/);
   assert.match(html, /role="listbox"[^>]*aria-label="Coins"/);
   const container = swapDom.document.createElement("div");
   container.innerHTML = html;
@@ -377,7 +377,7 @@ test("Swap board: the flip and the action keep the board's geometry", () => {
   const css = readFileSync(new URL("./coins.module.css", import.meta.url), "utf8");
   assert.match(css, /\.swapDialog\.screen \{ gap: 16px; \}/);
   assert.match(css, /\.swapFlip \{[^}]*width: 36px; height: 36px; border-radius: 12px; background: var\(--chip\); color: var\(--muted\);/);
-  assert.match(button(render([{ kind: "trade", key: "usdc", out: "sui" }])), /class="k-btn xl block/, "the kit’s largest action, quiet while it asks for an amount");
+  assert.match(button(render([{ kind: "trade", key: "usdc", out: "sui" }])), /class="k-btn lg block/, "the kit’s large action, quiet while it asks for an amount");
 });
 
 test("typing is priced from the browser's route; a press asks the server once", async (t) => {

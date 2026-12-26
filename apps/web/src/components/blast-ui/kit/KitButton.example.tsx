@@ -41,7 +41,6 @@ const examples: KitExample[] = [
           hotkey="S"
           icon={<SwapIcon />}
           size="xs"
-          variant="line"
         >
           Swap
         </KitButton>
@@ -72,7 +71,7 @@ const examples: KitExample[] = [
       <div className={styles.row}>
         <KitButton>Reset</KitButton>
         <KitButton variant="primary">Apply</KitButton>
-        <KitButton variant="line">Deposit</KitButton>
+        <KitButton>Deposit</KitButton>
         <KitButton variant="text">Reset</KitButton>
       </div>
     ),

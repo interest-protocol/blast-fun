@@ -137,7 +137,7 @@ export function SignInContent({
         onClick={() => onMethod?.(method)}
         size="xl"
         aria-busy={isWaiting}
-        variant={method === "x" ? "ink" : "default"}
+        variant={method === "x" ? "primary" : "default"}
       >
         {isWaiting ? <Spinner /> : icon}
         <span className={styles.methodLabel}>{label}</span>

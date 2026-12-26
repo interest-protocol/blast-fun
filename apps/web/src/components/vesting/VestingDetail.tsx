@@ -758,7 +758,7 @@ function ManageVestingActions({ view }: Readonly<{ view: DetailView }>) {
       schedule.refund_recipient === null &&
       BigInt(schedule.released) === BigInt(schedule.total) ? (
         <KitButton
-          variant="line" size="lg"
+          size="lg"
           disabled={wallet.viewer.sessionPending || !wallet.viewer.signedIn || wallet.walletLoading || wallet.walletError || !wallet.wallet || preparing !== null || wallet.busy || view.attempt !== null}
           onClick={() => void prepare("close")}
         >
@@ -819,7 +819,7 @@ function CancelAction({ view }: Readonly<{ view: DetailView }>) {
     <>
       {cancellationVerified(view) ? (
         <KitButton
-          variant="line" size="lg" danger
+          size="lg" danger
           aria-describedby={eligibility.isFetching ? "vesting-cancel-explanation" : undefined}
           aria-busy={eligibility.isFetching}
           disabled={

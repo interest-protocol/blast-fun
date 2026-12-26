@@ -285,7 +285,7 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
   // The word names the menu wherever it fits (down to a 360 px phone): a lone people icon reads as a profile or follow
   // button. The chart's phone row falls back to the icon alone only when nothing else fits beside it.
   const trigger = <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={hidden ? <EyeOffIcon /> : <PeopleIcon />} aria-label={label} title={label} data-overlays-off={hidden || undefined}>{word}</DisclosureButton>;
-  const controls = <TraderChoices key={title} info={info} phone={phone} allVenues={allVenues} {...overlays} levels={linkedDisplays(levels)} />;
+  const controls = <TraderChoices key={title} info={info} allVenues={allVenues} {...overlays} levels={linkedDisplays(levels)} />;
   const footer = info ? null : <OverlayFooter visibility={visibility} reset={reset} />;
   if (phone) return <KitSheet onOpenChange={onOpenChange}>
     <KitSheetTrigger render={trigger} />
@@ -303,18 +303,18 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
 }
 
 /** The smallest trade the chart marks, or what that choice means in the guide. */
-function TradeSize({ info, phone, size }: Readonly<{ info: boolean; phone: boolean; size: MinTradeChoice }>) {
+function TradeSize({ info, size }: Readonly<{ info: boolean; size: MinTradeChoice }>) {
   return <>
     <h3>Trade size</h3>
     {info ? <div className={styles.definition}><span>Markers show trades at least this size. Dev sells and your own trades always show.</span></div>
-      : <Seg aria-label="Smallest trade shown" size={phone ? "md" : "sm"} fit items={MIN_TRADE_SIZES.map(value => ({ value: String(value), label: minTradeLabel(value) }))}
+      : <Seg aria-label="Smallest trade shown" fit items={MIN_TRADE_SIZES.map(value => ({ value: String(value), label: minTradeLabel(value) }))}
         value={String(size.value)} onValueChange={value => size.set(Number(value) as MinTradeChoice["value"])} />}
   </>;
 }
 
-function TraderChoices({ info, phone, visibility, dev, levels, wallets, allVenues, size, own, lines }: Overlays & Readonly<{ info: boolean; phone: boolean; allVenues?: boolean }>) {
+function TraderChoices({ info, visibility, dev, levels, wallets, allVenues, size, own, lines }: Overlays & Readonly<{ info: boolean; allVenues?: boolean }>) {
   return <div className={styles.controls} inert={!info && visibility?.on === false}>
-    {size ? <TradeSize info={info} phone={phone} size={size} /> : null}
+    {size ? <TradeSize info={info} size={size} /> : null}
     <h3>Who{!info && <span className={styles.key} aria-hidden="true"><span>Buy</span><span>Sell</span></span>}</h3>
     {own && <Choice info={info} title="Your trades" hint="Your linked wallets' buys and sells" setting={own} />}
     {dev && <Choice info={info} title="Dev" hint="Dev buys and sells, vesting and transfers" setting={dev} />}

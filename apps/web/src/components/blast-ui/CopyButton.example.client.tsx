@@ -1,6 +1,7 @@
 "use client";
 
-import { CopyButton, CopyGlyph, CopyLabel, CopyStatus } from "./CopyButton.tsx";
+import { CopyButton, CopyLabel, CopyStatus } from "./CopyButton.tsx";
+import { CopyGlyph } from "./kit/CopySign.tsx";
 import { LinkIcon } from "./Icons.tsx";
 
 const copied = () => Promise.resolve(true);

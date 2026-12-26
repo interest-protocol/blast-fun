@@ -680,7 +680,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --blast-light-faint: #a1a1a6;
   --blast-light-hair: #e8e8ed;
   --blast-color-surface: #f3ecdc;
-  --blast-color-ink: #171216;
   --blast-space-1: 0.25rem;
   --blast-space-2: 0.5rem;
   --row-inset: var(--blast-space-2);

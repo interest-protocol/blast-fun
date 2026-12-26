@@ -36,7 +36,7 @@ export function PhoneWalletSheet({ open, onOpenChange, onAction, wallet }: Phone
   const actions = (
     <div className={clsx("wl-acts", styles.actions)}>
       {useContext(WalletTabs).map((tab) => (
-        <KitButton aria-haspopup="dialog" key={tab} onClick={() => onAction(tab)} variant="line">
+        <KitButton aria-haspopup="dialog" key={tab} onClick={() => onAction(tab)}>
           <ActionGlyph tab={tab} />
           {WALLET_TAB_LABEL[tab]}
         </KitButton>

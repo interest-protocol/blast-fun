@@ -5,7 +5,7 @@ import { KitButton } from "./kit/KitButton.tsx";
 import { IconButton } from "./kit/IconButton.tsx";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CheckIcon, CopyIcon } from "./Icons";
+import { CopyGlyph, CopySign } from "./kit/CopySign.tsx";
 import { HoverTip } from "./kit/HoverTip.tsx";
 import { COPY_TOAST, useToast } from "./Toasts";
 import styles from "./CopyButton.module.css";
@@ -90,7 +90,7 @@ export function CopyButton({ onCopy, label, title = label, children, className, 
   size?: "xs" | "sm" | "md";
 }>) {
   const { copied, copy } = useCopy(onCopy, failureMessage);
-  const glyph = <CopyGlyph copied={copied} icon={icon} />;
+  const glyph = <CopyGlyph copied={copied} icon={icon} plain={variant === "primary"} />;
   const props = {
     size, className, disabled,
     "aria-label": copied ? COPIED : label,
@@ -107,51 +107,6 @@ export function CopyButton({ onCopy, label, title = label, children, className, 
       {tip ? <HoverTip say={tip}>{control}</HoverTip> : control}
       <CopyStatus copied={copied} />
     </>
-  );
-}
-
-/**
- * The one copy sign: a small quiet glyph after a name or address, with a finger-sized press on touch.
- * `inline` is the 22 px slot of a coin row on Home; `avatar` and `tile` cover the picture beside them.
- */
-export function CopySign({ copied, label, title, size = "row", className, onCopy, disabled, tabIndex }: Readonly<{
-  copied: boolean;
-  label: string;
-  title?: string;
-  size?: CopySignSize;
-  className?: string;
-  onCopy: () => void;
-  disabled?: boolean;
-  /** -1 inside a composite widget (a listbox option) whose own keyboard model owns focus. */
-  tabIndex?: number;
-}>) {
-  return <button
-    aria-label={label}
-    className={clsx("lr2-cp", styles.sign, size !== "inline" && styles[size], className)}
-    data-copied={copied || undefined}
-    disabled={disabled}
-    onClick={(event) => {
-      // It never triggers the link or the row around it.
-      event.preventDefault();
-      event.stopPropagation();
-      onCopy();
-    }}
-    // On iOS a listbox option picks on mouseup.
-    onMouseUp={(event) => event.stopPropagation()}
-    tabIndex={tabIndex}
-    title={title}
-    type="button"
-  ><CopyGlyph copied={copied} /></button>;
-}
-export type CopySignSize = "inline" | "row" | "avatar" | "tile";
-
-/** The copy glyph that turns into a check in place (Reduce Motion: an instant swap). */
-export function CopyGlyph({ copied, icon }: Readonly<{ copied: boolean; icon?: ReactNode }>) {
-  return (
-    <span aria-hidden="true" className={styles.icon}>
-      <span data-visible={!copied}>{icon ?? <CopyIcon />}</span>
-      <span data-visible={copied}><CheckIcon strokeWidth={2.6} /></span>
-    </span>
   );
 }
 

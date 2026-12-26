@@ -106,7 +106,7 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
       {query && listed.length === 0 ? <p className={styles.rowsMore}>No wallet matches “{query}”.</p> : null}
       {pages > 1 ? <Pager page={shownPage} pages={pages} total={listed.length} onPage={setPage} /> : null}
       <div className={styles.rowActions}>
-        <KitButton disabled={disabled || !appendable} icon={<PlusIcon />} onClick={add} size="sm" type="button" variant="line">Add wallet</KitButton>
+        <KitButton disabled={disabled || !appendable} icon={<PlusIcon />} onClick={add} size="sm" type="button">Add wallet</KitButton>
         {filled ? <KitButton disabled={disabled} onClick={handlers.onClear} size="sm" type="button" variant="text">Clear all</KitButton> : null}
         {undo && handlers.onUndo ? (
           <span className={styles.undo} role="status">
@@ -203,7 +203,7 @@ function RowTools({ search, query, onQuery, amounts, fixCount, checkCount, view,
           <TextField aria-label="Find a wallet" autoCapitalize="off" autoComplete="off" onChange={(event) => onQuery(event.currentTarget.value)} placeholder="Find a wallet" spellCheck={false} type="search" value={query} />
         </FieldGroup>
       ) : null}
-      {views.length > 1 ? <Seg aria-label="Order" className={styles.rowViews} items={views} size="sm" value={view} onValueChange={(next: string) => onView(next as RowsView)} /> : null}
+      {views.length > 1 ? <Seg aria-label="Order" className={styles.rowViews} items={views} value={view} onValueChange={(next: string) => onView(next as RowsView)} /> : null}
     </div>
   );
 }

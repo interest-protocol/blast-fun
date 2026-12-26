@@ -43,7 +43,7 @@ export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref"
 }>;
 
 /** The kit look of each state; a reason sits on the quiet fill. */
-const VARIANTS = { blocked: "default", wrong: "default", waiting: "default", fix: "ink", done: "primary" } as const;
+const VARIANTS = { blocked: "default", wrong: "default", waiting: "default", fix: "primary", done: "primary" } as const;
 
 /** A finger's click may come this long after it lifts. */
 const TAP_DELAY_MS = 500;

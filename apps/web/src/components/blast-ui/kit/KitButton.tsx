@@ -12,14 +12,14 @@ import styles from "./KitButton.module.css";
 
 type KitButtonLook = {
   /**
-   * `default`: the raised grey pill. `primary`: pink (`.pri`). `line`:
-   * outlined (`.line`). `text`: no fill (`.txt`). `ink`: a strong choice that is
-   * not the page's pink action (Continue with X, Follow).
+   * `default`: grey, for every action that is not the main one. `primary`: pink (`.pri`), one on a screen.
+   * `text`: no fill (`.txt`), for a small action inside a line. `line` is the default until the trade and
+   * presale pages stop passing it.
    */
-  variant?: "default" | "primary" | "line" | "text" | "ink";
+  variant?: "default" | "primary" | "text" | "line";
   /** Red text (`.danger`) for a destructive action. */
   danger?: boolean;
-  /** `xs` 32, `sm` 36, `md` 40 (the default), `lg` 44, `xl` 48 px tall. */
+  /** Two heights: 36 px, and `lg` 48 for the action that ends a form or a sheet. The other names draw one of the two. */
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   /** `.block`: full width. */
   block?: boolean;
@@ -49,11 +49,9 @@ function classes(
   return clsx(
     "k-btn",
     variant === "primary" && "pri",
-    variant === "line" && "line",
     variant === "text" && "txt",
-    variant === "ink" && styles.ink,
     danger && "danger",
-    size !== "md" && size,
+    (size === "lg" || size === "xl") && "lg",
     block && "block",
     wrap && styles.wrap,
     start && "start",

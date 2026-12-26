@@ -269,7 +269,7 @@ function RoundsList({
           <KitButton size="sm" className={styles.more} onClick={loadMore}>Try again</KitButton>
         </div>
       ) : rounds.status === "ready" && rounds.more ? (
-        <KitButton className={styles.more} loading={rounds.loadingMore} loadingLabel="Loading more payouts" onClick={rounds.loadingMore ? undefined : loadMore} size="sm" variant="line">
+        <KitButton className={styles.more} loading={rounds.loadingMore} loadingLabel="Loading more payouts" onClick={rounds.loadingMore ? undefined : loadMore} size="sm">
           {/* The count comes from the cached summary, so it can lag the pages: the read's cursor decides, the count only says. */}
           Show more{left > 0 ? ` (${left.toLocaleString("en-US")} left)` : ""}
         </KitButton>

@@ -588,8 +588,6 @@ The board's pill chip (`.k-chip`): a small action or an on/off filter.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `chip-scope-desktop` | Chip group (coin scope) | desktop |
-| `chip-sort-phone` | Chip group that wraps (sort) | phone |
 | `chip-toggles` | Toggle chips (lane filter) | desktop |
 
 ### CopyControl
@@ -602,6 +600,16 @@ Copies `value`.
 | --- | --- | --- |
 | `copy-adjacent` | Avatar and coin tile sizes | both |
 | `copy-control-row` | Idle, desktop rich row | desktop |
+
+### CopySign
+
+[kit/CopySign.tsx](kit/CopySign.tsx) · examples [kit/CopySign.example.tsx](kit/CopySign.example.tsx) · `/dev/ui#kit/CopySign`
+
+The one copy sign: a small quiet glyph after a name or address, with a finger-sized press on touch.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `copy-sign` | Copy sign: ready, copied and off | both |
 
 ### CopyValue
 

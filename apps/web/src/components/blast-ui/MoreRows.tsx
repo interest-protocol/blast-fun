@@ -78,7 +78,7 @@ type MoreButtonProps = Readonly<{
 export function MoreButton({ onMore, loading = false, disabled = false, failed = false }: MoreButtonProps) {
   const keys = use(RowKeys);
   // `aria-disabled` keeps the focus on the button while it waits.
-  return <KitButton size="sm" variant="line" loading={loading} loadingLabel="Loading more" aria-disabled={disabled}
+  return <KitButton size="sm" loading={loading} loadingLabel="Loading more" aria-disabled={disabled}
     onClick={event => void bringRows(event.currentTarget, () => keys?.current() ?? [], onMore)}>{failed ? "Try again" : "Show more"}</KitButton>;
 }
 

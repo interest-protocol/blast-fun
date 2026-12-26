@@ -14,16 +14,12 @@ import styles from "./Seg.module.css";
 type AccessibleName = { "aria-label": string } | { "aria-labelledby": string };
 
 type SegLook = {
-  /** `sm` 28 px tall segments (toolbars), `md` 32 (the default), `lg` 40. */
+  /** @deprecated One height now: 36, and 44 to a finger. Leaves once the trade and presale pages stop passing it. */
   size?: "sm" | "md" | "lg";
   /** `.fit`: equal segments sized to the widest label. */
   fit?: boolean;
-  /** `.float`: a larger control for floating over content. */
-  float?: boolean;
   /** Segments padded to their labels, for many short labels in one row (a chart's 1m to 1w intervals). */
   tight?: boolean;
-  /** 44 px tall on a phone, like the search field or button beside it. */
-  touch?: boolean;
   /** `.in-glass`: kept for existing glass layouts. The segment surface is opaque in all contexts. */
   inGlass?: boolean;
   /** Layout only (flex basis, margins). */
@@ -94,22 +90,16 @@ function useSelection<V extends string>({
 }
 
 function segClasses({
-  size = "md",
   fit = false,
-  float = false,
   tight = false,
-  touch = false,
   inGlass = false,
   className,
 }: SegLook) {
   return clsx(
     "k-seg",
     styles.seg,
-    size !== "md" && size,
     fit && "fit",
-    float && "float",
     tight && styles.tight,
-    touch && styles.touch,
     inGlass && "in-glass",
     className,
   );
@@ -141,11 +131,8 @@ export function Seg<V extends string>({
   onValueChange,
   onRepick,
   hotkey,
-  size,
   fit,
-  float,
   tight,
-  touch,
   plain,
   inGlass,
   className,
@@ -164,7 +151,7 @@ export function Seg<V extends string>({
   return (
     <RadioGroup
       {...props}
-      className={segClasses({ size, fit, float, tight, touch, inGlass, className: clsx(plain && styles.plain, className) })}
+      className={segClasses({ fit, tight, inGlass, className: clsx(plain && styles.plain, className) })}
       data-i={index}
       data-n={items.length}
       onValueChange={(next) => { if (!items.some((item) => item.value === next && item.disabled)) select(next as V); }}
@@ -221,11 +208,8 @@ export function SegTabs<V extends string>({
   value,
   defaultValue,
   onValueChange,
-  size,
   fit,
-  float,
   tight,
-  touch,
   inGlass,
   className,
   hotkeyPlacement = "inline",
@@ -246,7 +230,7 @@ export function SegTabs<V extends string>({
       <Tabs.List
         {...props}
         activateOnFocus
-        className={segClasses({ size, fit, float, tight, touch, inGlass, className })}
+        className={segClasses({ fit, tight, inGlass, className })}
         data-i={index}
         data-n={items.length}
       >
@@ -294,7 +278,6 @@ export type SegLink = Readonly<{
  */
 export function SegLinks({
   items,
-  size,
   fit,
   className,
   ...props
@@ -303,7 +286,7 @@ export function SegLinks({
   return (
     <nav
       {...props}
-      className={segClasses({ size, fit, className })}
+      className={segClasses({ fit, className })}
       data-i={Math.max(0, index)}
       data-n={items.length}
     >

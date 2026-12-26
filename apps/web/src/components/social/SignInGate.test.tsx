@@ -77,7 +77,7 @@ test("a signed-in viewer gets a button that acts instead of a sign-in link", () 
       <SignInLink />
     </SocialViewerProvider>,
   );
-  assert.match(html, /^<button type="button"[^>]*>Follow<\/button>$/);
+  assert.match(html, /^<button [^>]*type="button">Follow<\/button>$/);
   // Explicitly a visitor: the gate again.
   const visitor = at("/crew/kai", <SocialViewerProvider signedIn={false}><GatedAction>Follow</GatedAction></SocialViewerProvider>);
   assert.deepEqual(hrefs(visitor), ["/sign-in?next=%2F%40kai"]);

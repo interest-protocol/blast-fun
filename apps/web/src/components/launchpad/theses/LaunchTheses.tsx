@@ -92,7 +92,7 @@ function PostStamp({ post: { author, disclosure } }: Readonly<{ post: PublicPost
     facts={[
       ...(observedAt ? [{ label: "Checked", value: <DateStamp at={observedAt} label="check time" /> }] : []),
       // A writer shown by their wallet has it on their name.
-      ...(author?.type === "account" && walletAddress ? [{ label: "Wallet", value: <CopyAddress copyLabel="Copy wallet address" inline name={shortAddress(walletAddress)} title value={walletAddress} /> }] : []),
+      ...(author?.type === "account" && walletAddress ? [{ label: "Wallet", value: <CopyAddress copyLabel="Copy wallet address" inline name={shortAddress(walletAddress)} asName value={walletAddress} /> }] : []),
     ]} />;
 }
 

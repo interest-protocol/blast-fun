@@ -175,7 +175,7 @@ function RecipientsSection({ form, locked, request, onFix }: Readonly<{ form: Ai
           {parsed.notWallets ? <span className={styles.caution}>{parsed.notWallets.toLocaleString("en-US")} not {parsed.notWallets === 1 ? "a wallet" : "wallets"}</span> : null}
           {parsed.repeated ? <span>{parsed.repeated.toLocaleString("en-US")} {parsed.repeated === 1 ? "repeat" : "repeats"} merged</span> : null}
         </span>
-        <KitButton disabled={locked} size="sm" type="button" variant="line" onClick={() => file.current?.click()}>Upload CSV</KitButton>
+        <KitButton disabled={locked} size="sm" type="button" onClick={() => file.current?.click()}>Upload CSV</KitButton>
         <FileField accept=".csv,.txt,text/csv,text/plain" aria-hidden="true" hidden onChange={(event) => void upload(event)} ref={file} tabIndex={-1} />
       </div>
       <WalletRows

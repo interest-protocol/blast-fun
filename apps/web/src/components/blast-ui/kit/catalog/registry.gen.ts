@@ -47,6 +47,7 @@ import kitCheckbox from "#web/components/blast-ui/kit/Checkbox.example.tsx";
 import kitCheckboxInput from "#web/components/blast-ui/kit/CheckboxInput.example.tsx";
 import kitChip from "#web/components/blast-ui/kit/Chip.example.tsx";
 import kitCopyControl from "#web/components/blast-ui/kit/CopyControl.example.tsx";
+import kitCopySign from "#web/components/blast-ui/kit/CopySign.example.tsx";
 import kitCopyValue from "#web/components/blast-ui/kit/CopyValue.example.tsx";
 import kitDelta from "#web/components/blast-ui/kit/Delta.example.tsx";
 import kitDisclosureButton from "#web/components/blast-ui/kit/DisclosureButton.example.tsx";
@@ -306,6 +307,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitCheckboxInput, { component: "CheckboxInput", path: "src/components/blast-ui/kit/CheckboxInput.tsx", layer: 2 }),
   ...withSource(kitChip, { component: "Chip", path: "src/components/blast-ui/kit/Chip.tsx", layer: 2 }),
   ...withSource(kitCopyControl, { component: "CopyControl", path: "src/components/blast-ui/kit/CopyControl.tsx", layer: 2 }),
+  ...withSource(kitCopySign, { component: "CopySign", path: "src/components/blast-ui/kit/CopySign.tsx", layer: 2 }),
   ...withSource(kitCopyValue, { component: "CopyValue", path: "src/components/blast-ui/kit/CopyValue.tsx", layer: 2 }),
   ...withSource(kitDelta, { component: "Delta", path: "src/components/blast-ui/kit/Delta.tsx", layer: 2 }),
   ...withSource(kitDisclosureButton, { component: "DisclosureButton", path: "src/components/blast-ui/kit/DisclosureButton.tsx", layer: 2 }),

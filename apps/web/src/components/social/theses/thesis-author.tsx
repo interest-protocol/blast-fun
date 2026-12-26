@@ -17,5 +17,5 @@ export function thesisAuthor(author: Pick<CoinThesis["author"], "callsign" | "di
 /** A writer known only by their wallet: one tap copies it. */
 export function walletAuthor(address: string) {
   const name = shortAddress(address);
-  return { avatar: <AvatarBall decorative name={name} toneKey={address} />, author: <CopyAddress copyLabel="Copy wallet address" inline name={name} title value={address} /> };
+  return { avatar: <AvatarBall decorative name={name} toneKey={address} />, author: <CopyAddress copyLabel="Copy wallet address" inline name={name} asName value={address} /> };
 }

@@ -180,15 +180,32 @@ function allowed(type, field, tree) {
   return parts.includes(null) ? null : parts.flat();
 }
 
-// Whether the component's own props list their values and no longer list this one, so nothing can draw it.
+// Whether a component a story imported is gone from its file. A file that cannot be read proves nothing.
+function componentGone(file, source, tag, read) {
+  const component = importOf(file, source, tag);
+  if (!component?.path.startsWith(ui)) return false;
+  const code = read(component.path);
+  return Boolean(code) && !components(parse(component.path, code)).has(component.name);
+}
+
+// Whether the component is gone, dropped the prop, or lists its values and no longer lists this one, so nothing can draw it.
 function retired(file, source, pair, read) {
   const [tag, field, value] = pair.split(/[ =]/);
   const component = importOf(file, source, tag);
   if (!component) return false;
+  if (componentGone(file, source, tag, read)) return true;
   const tree = parse(component.path, read(component.path));
   const props = propsOf(tree, component.name);
   const values = props && allowed(props, field, tree);
-  return Boolean(values) && !values.includes(value);
+  return values === undefined || Boolean(values) && !values.includes(value);
+}
+
+// Whether a state drew a component or a variant that no longer exists, so the state goes with it.
+function stateRetired(file, source, id, read) {
+  const item = exportedArray(source).elements.map(unwrap).find(object =>
+    ts.isObjectLiteralExpression(object) && literalProperty(object, 'id') === id);
+  const { tags, values } = exampleUsage(item);
+  return [...tags].some(tag => componentGone(file, source, tag, read)) || [...values].some(pair => retired(file, source, pair, read));
 }
 
 // A state may move between an example file and its `.client` sibling; both together are the coverage.
@@ -197,7 +214,7 @@ function retired(file, source, pair, read) {
 function removedStates(file, previous, current, read) {
   const sibling = read(siblingOf(file));
   const ids = exampleIds(current);
-  const issues = [...exampleIds(previous)].filter(id => !ids.has(id)).map(id =>
+  const issues = [...exampleIds(previous)].filter(id => !ids.has(id) && !stateRetired(file, previous, id, read)).map(id =>
     'Restore removed catalog state ' + id + ' or migrate its coverage explicitly.');
   const currentUsage = exampleUsage(sibling ? parse('sibling.tsx', current.getFullText() + '\n' + sibling) : current);
   for (const pair of exampleUsage(previous).values) {

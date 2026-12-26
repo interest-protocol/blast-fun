@@ -129,7 +129,7 @@ export function MissingRows({ text = "Some rows couldn’t load.", retry }: Read
 
 /** The one switch beside a list's search. */
 export function ListSwitch<V extends string>(props: Readonly<Pick<SegProps<V>, "items" | "value" | "onValueChange" | "disabled"> & { "aria-label": string }>) {
-  return <Seg className={toolbar.control} fit tight touch {...props} />;
+  return <Seg className={toolbar.control} fit tight {...props} />;
 }
 
 function PendingRows({ label, count, figures, button }: Readonly<{ label: string; count: number; figures: boolean; button: boolean }>) {

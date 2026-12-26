@@ -16,7 +16,8 @@ import {
   BlastMenuRadioGroup,
   BlastMenuRadioItem,
 } from "#web/components/blast-ui/BlastMenu.tsx";
-import { CopyGlyph, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
+import { CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
+import { CopyGlyph } from "#web/components/blast-ui/kit/CopySign.tsx";
 import { CheckIcon, GoogleLogo, HelmetMark, LogOutIcon, MahaloLogo, NightlyLogo, ScallopLogo, SlushLogo, WalletIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { MENU_PHONE_QUERY } from "#web/components/blast-ui/menu-motion.ts";
 import type { HomeWallet } from "#web/components/blast-ui/portfolio.ts";

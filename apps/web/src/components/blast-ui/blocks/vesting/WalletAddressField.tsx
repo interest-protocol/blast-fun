@@ -44,7 +44,7 @@ export function WalletAddressField({
         <label htmlFor={`vesting-${field}`}>{label}</label>
         <KitButton
           type="button"
-          variant="line" size="sm"
+          size="sm"
           disabled={!address}
           title={address ? undefined : "Connect a wallet first"}
           onClick={() => {

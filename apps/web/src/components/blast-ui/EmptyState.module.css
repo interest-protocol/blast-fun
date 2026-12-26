@@ -26,6 +26,8 @@
 /* Only a hidden code (DiagnosticCode): no line, and no gap for one. */
 .body:has([hidden]:only-child) { display: none; }
 .action { max-width: 100%; margin-top: 0.5rem; }
+/* On its own card, with nothing around it, it needs room inside. */
+.empty:global(.card) { padding: 2rem 1rem; }
 /*
  * `page`: the message IS the page — a 404, a load that failed — not a slot inside one. No tonal
  * box, figures a reader takes at page distance (28/16 against the box's 15/13), and an action row
@@ -62,8 +64,8 @@
   justify-content: center;
 }
 .page .action :is(a, button) {
-  --h: 2.75rem;
-  --px: 1.5rem;
+  --h: 3rem;
+  --px: 1rem;
   --fs: 0.9375rem;
 }
 

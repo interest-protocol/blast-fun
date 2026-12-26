@@ -243,7 +243,7 @@ function People({ people, person, onPerson, pending }: Pick<SignalsViewProps, "p
     {people.map(({ callsign, name, src }) => <Chip className={styles.personPick} key={callsign} onClick={() => onPerson(person?.callsign === callsign ? null : callsign)} pressed={person?.callsign === callsign}>
       <AvatarBall decorative name={name} size="xs" src={src} toneKey={callsign} />{name}
     </Chip>)}
-    {people.length ? null : <KitButtonLink href={LEADERBOARD_PATH} size="lg" variant="line">Find traders to follow</KitButtonLink>}
+    {people.length ? null : <KitButtonLink href={LEADERBOARD_PATH} size="lg">Find traders to follow</KitButtonLink>}
   </div>;
 }
 
@@ -321,12 +321,12 @@ export function SignalsView(props: SignalsViewProps) {
   return <div className={styles.page}>
     <div className={styles.head}>
       <PageHeader title="Signals" actions={<>
-        <span aria-live="polite" className={styles.show}>{waiting ? <KitButton onClick={() => restart(onShow)} size="lg" variant="line">Show {waiting} new</KitButton> : null}</span>
+        <span aria-live="polite" className={styles.show}>{waiting ? <KitButton onClick={() => restart(onShow)} size="lg">Show {waiting} new</KitButton> : null}</span>
         {filterable ? <Search {...search} /> : null}
       </>} />
     </div>
     {filterable ? <div className={styles.filters} ref={filters}>
-      <Seg aria-label="Signals shown" className={clsx(toolbar.control, styles.kinds)} fit items={SIGNAL_KINDS} onValueChange={onKind} tight touch value={kind} />
+      <Seg aria-label="Signals shown" className={clsx(toolbar.control, styles.kinds)} fit items={SIGNAL_KINDS} onValueChange={onKind} tight value={kind} />
       {empty ? null : <People onPerson={onPerson} pending={mode === "loading"} people={people} person={person} />}
     </div> : null}
     {person && week ? <PersonWeek person={person} week={week} /> : null}

@@ -87,7 +87,7 @@ function BubblePlot({ rows, selected, onChange, supply }: Choice & Readonly<{ ro
   const [basis, setBasis] = useState<Measure>("balance");
   const { bubbles, bind, onPointerDownCapture } = useBubbleDrag(useMemo(() => place(rows), [rows]), 360);
   return <div className={styles.plot}>
-    <Seg aria-label="Bubble size" size="sm" value={basis} onValueChange={setBasis}
+    <Seg aria-label="Bubble size" value={basis} onValueChange={setBasis}
       items={[{ value: "balance", label: "Held" }, { value: "received", label: "Received" }]} />
     {/* The adjacent recipient selector gives every tiny bubble a keyboard and touch equivalent. */}
     <ZoomPlot onPointerDownCapture={onPointerDownCapture} label="Recipients by share of launch supply">
@@ -260,8 +260,8 @@ export function CurrentHolderMap({ holders, units }: Readonly<{ holders: readonl
               <div><dt>Held</dt><dd>{quantity(chosen.balance, units) ?? "—"}</dd></div>
               <div><dt>Supply share</dt><dd>{chosen.share ?? "—"}</dd></div>
             </dl>
-            {chosen.path ? <KitButtonLink href={chosen.path} variant="line">Open profile</KitButtonLink>
-              : chosen.address && <KitButtonLink href={walletPagePath(chosen.address)} variant="line">Open wallet</KitButtonLink>}
+            {chosen.path ? <KitButtonLink href={chosen.path}>Open profile</KitButtonLink>
+              : chosen.address && <KitButtonLink href={walletPagePath(chosen.address)}>Open wallet</KitButtonLink>}
           </> : <p>The selected holder is no longer in this group.</p>}
         </div>
       </div>

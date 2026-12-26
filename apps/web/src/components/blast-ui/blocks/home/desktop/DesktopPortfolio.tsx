@@ -181,7 +181,7 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
     if (loading) return <span aria-hidden="true" className={clsx("k-sk k-sk-visual", styles.pillSkeleton)} data-header-balance="loading" />;
     return (
       <HoverTip say={UNAVAILABLE_NOTE}>
-        <KitButton aria-label={`${UNAVAILABLE_NOTE} ${holdingsLabel(header, tokens)} Open wallet.`} className={clsx(styles.pill, toolbar.action)} data-header-balance="unavailable" onClick={onWallet} size="sm" variant="line">
+        <KitButton aria-label={`${UNAVAILABLE_NOTE} ${holdingsLabel(header, tokens)} Open wallet.`} className={clsx(styles.pill, toolbar.action)} data-header-balance="unavailable" onClick={onWallet} size="sm">
           <BalanceFace header={header} tokens={tokens} />
         </KitButton>
       </HoverTip>
@@ -432,7 +432,7 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
         {portfolio.presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{portfolio.presaleFunds}</p> : null}
         <div className={styles.io}>
           {offered.map((tab) => (
-            <KitButton data-pf-io={tab} icon={<ActionGlyph tab={tab} />} key={tab} onClick={() => onPage(tab)} size="md" variant="line">{WALLET_TAB_LABEL[tab]}</KitButton>
+            <KitButton data-pf-io={tab} icon={<ActionGlyph tab={tab} />} key={tab} onClick={() => onPage(tab)} size="md">{WALLET_TAB_LABEL[tab]}</KitButton>
           ))}
         </div>
         {portfolio.orders && <div className={styles.orderInset}>{portfolio.orders}</div>}
@@ -556,7 +556,7 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
   if (!buy) {
     return (
       <span className={clsx("pf-a", tradeStyles.portfolio)}>
-        {onSwap ? <KitButton aria-haspopup="dialog" aria-label={`Swap ${coin.symbol}`} icon={<SwapIcon />} onClick={() => onSwap(coin.key)} size="xs" variant="line">Swap</KitButton> : null}
+        {onSwap ? <KitButton aria-haspopup="dialog" aria-label={`Swap ${coin.symbol}`} icon={<SwapIcon />} onClick={() => onSwap(coin.key)} size="xs">Swap</KitButton> : null}
       </span>
     );
   }
