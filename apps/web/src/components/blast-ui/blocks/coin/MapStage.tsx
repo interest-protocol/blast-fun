@@ -104,6 +104,8 @@ type StageProps = Readonly<{
 export function MapStage({ frame, shape, label, transform: kept, onView, onGesture, defs, over, drawn, children, className, ref, ...props }: StageProps) {
   const own = useRef<SVGSVGElement>(null);
   const svg = ref ?? own;
+  /** The map's width on the page. Kept, because reading it back in the middle of a zoom lays the whole map out twice. */
+  const wide = useRef(0);
   const scene = useRef<SVGGElement>(null);
   const first = useRef<ZoomTransform>(zoomIdentity);
   const transform = kept ?? first;
@@ -114,12 +116,15 @@ export function MapStage({ frame, shape, label, transform: kept, onView, onGestu
   const draw = useEffectEvent(() => {
     const element = svg.current;
     if (!element) return;
-    const pixels = element.clientWidth / frame.width;
+    const pixels = wide.current / frame.width;
     const at = transform.current;
     if (pixels) for (const each of element.querySelectorAll<SVGGElement>("[data-label]")) fitLabel(each, pixels * at.k);
     onView?.(at, pixels);
   });
-  useLayoutEffect(() => draw(), [drawn]);
+  useLayoutEffect(() => {
+    wide.current ||= svg.current?.clientWidth ?? 0;
+    draw();
+  }, [drawn, svg]);
 
   const gesture = useEffectEvent((on: boolean, byUser: boolean) => {
     onGesture?.(on);
@@ -151,14 +156,17 @@ export function MapStage({ frame, shape, label, transform: kept, onView, onGestu
     zoomer.current = behavior;
     const selection = select(element).call(behavior);
     if (transform.current !== zoomIdentity) selection.call(behavior.transform, transform.current);
-    const observer = new ResizeObserver(() => draw());
+    const observer = new ResizeObserver(() => {
+      wide.current = element.clientWidth;
+      draw();
+    });
     observer.observe(element);
     return () => {
       observer.disconnect();
       selection.interrupt().on(".zoom", null);
     };
   }, [svg, transform, width, height]);
-  const onPan = useEffectEvent((next: ZoomTransform) => onView?.(next, (svg.current?.clientWidth ?? 0) / frame.width));
+  const onPan = useEffectEvent((next: ZoomTransform) => onView?.(next, wide.current / frame.width));
 
   // The buttons, Fit and double-click glide like a pinch does (instant with reduced motion).
   function animateTo(next: ZoomTransform | number) {

@@ -51,5 +51,6 @@ export function light(map: SVGSVGElement | null, lit: Lit) {
   for (const element of map.querySelectorAll("[data-lit]")) element.removeAttribute("data-lit");
   const found = !lit ? [] : [...map.querySelectorAll("cluster" in lit ? `[data-cluster="${lit.cluster}"]` : `[data-id="${CSS.escape(lit.address)}"]`)];
   for (const element of found) element.setAttribute("data-lit", "");
-  map.toggleAttribute("data-focus", found.length > 0);
+  map.toggleAttribute("data-focus", found.length > 0 && lit !== null && "cluster" in lit);
+  map.toggleAttribute("data-alone", found.length > 0 && lit !== null && "address" in lit);
 }

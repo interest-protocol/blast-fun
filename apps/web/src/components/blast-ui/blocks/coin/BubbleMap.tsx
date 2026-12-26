@@ -89,7 +89,7 @@ type WalletProps = Readonly<{
 
 /** One wallet. It takes plain values, so a refresh or a pull redraws only the bubbles it changed. */
 const Wallet = memo(function Wallet({ x, y, r, index, address, cluster, defs, share, name, hue, kept, dim, selected, dev, service, large, joined }: WalletProps) {
-  return <g className={clsx(styles.node, seriesTone)} transform={`translate(${x} ${y})`} data-series={hue} data-cluster={cluster ?? undefined} data-id={address} data-dim={dim || undefined}>
+  return <g className={clsx(styles.node, seriesTone)} transform={`translate(${x} ${y})`} data-series={hue} data-id={address} data-dim={dim || undefined}>
     <Back r={r} />
     <circle r={r} data-wallet="" data-index={index} className={styles.bubble} fill={service ? undefined : `url(#${defs}-${hue === "none" && large ? "large" : hue})`}
       data-selected={selected || undefined} data-dev={dev || undefined} data-service={service || undefined} data-new={joined || undefined} />
@@ -98,6 +98,17 @@ const Wallet = memo(function Wallet({ x, y, r, index, address, cluster, defs, sh
     <BubbleLabel r={r} share={share} name={name} />
   </g>;
 });
+
+/** The wallets of each group, and those in none: dimming all but one group sets a handful of elements, not two hundred. */
+function byCluster(nodes: readonly MapNode[]) {
+  const crowds = new Map<number | null, { node: MapNode; index: number }[]>();
+  nodes.forEach((node, index) => {
+    const crowd = crowds.get(node.cluster);
+    if (crowd) crowd.push({ node, index });
+    else crowds.set(node.cluster, [{ node, index }]);
+  });
+  return [...crowds].map(([cluster, members]) => ({ cluster, members }));
+}
 
 /** The ground a group stands on: every wallet and the way between them, in one shape. */
 function Ground({ members, hue, cluster }: Readonly<{ members: readonly MapNode[]; hue: string; cluster: number }>) {
@@ -109,23 +120,38 @@ function Ground({ members, hue, cluster }: Readonly<{ members: readonly MapNode[
   </g>;
 }
 
-/** Who the pointer is on. It stays in the page while nobody is: adding an element there restyles the whole map. */
-function Tip({ pointed, at, links, units, name, dev, ref }: Readonly<{
-  pointed?: Readonly<{ holder: LinkedHolder; rank: number }>; at?: Place; links: CoinLinks; units: LinkedUnits; name?: string; dev: boolean; ref: RefObject<HTMLDivElement | null>;
+/** Who the pointer is on, or was: it is hidden, never emptied, because a node added to the page makes the browser
+ * check the whole page's styles again and changed text does not. */
+function Tip({ shown, pointed, at, links, units, name, dev, ref }: Readonly<{
+  shown: boolean; pointed: Readonly<{ holder: LinkedHolder; rank: number }>; at?: Place; links: CoinLinks; units: LinkedUnits; name?: string; dev: boolean; ref: RefObject<HTMLDivElement | null>;
 }>) {
-  const holder = pointed?.holder;
-  return <div ref={ref} className={styles.tip} data-x={at?.x ?? 0} data-y={at ? at.y - at.r : 0} data-shown={Boolean(holder && at) || undefined} aria-hidden="true">
-    <span className={styles.tipRank}>#{pointed?.rank}</span>
-    <span className={name ? undefined : styles.mono}>{name ?? (holder && holderAddress(holder.address))}</span>
-    <span className={styles.badge} data-dev={dev || undefined}>{dev ? "DEV" : holder?.service ? SERVICE_LABELS[holder.service.kind] : ""}</span>
-    <b>{holder ? heldText(holder.balance, links, units) : ""}</b>
+  const { holder, rank } = pointed;
+  const badge = dev ? "DEV" : holder.service ? SERVICE_LABELS[holder.service.kind] : null;
+  return <div ref={ref} className={styles.tip} data-x={at?.x ?? 0} data-y={at?.y ?? 0} data-r={at?.r ?? 0} data-shown={(shown && at !== undefined) || undefined} aria-hidden="true">
+    <span className={styles.tipRank}>{`#${rank}`}</span>
+    <span className={name ? undefined : styles.mono}>{name ?? holderAddress(holder.address)}</span>
+    <span className={styles.badge} data-dev={dev || undefined} data-none={badge === null || undefined}>{badge ?? "DEV"}</span>
+    <b>{heldText(holder.balance, links, units)}</b>
   </div>;
 }
 
-/** Moves the tags and the tip to their bubbles. They are HTML at their own size, whatever the zoom. */
-function follow([over, tip]: readonly [HTMLElement | null, HTMLElement | null], { width, height }: Frame, at: ZoomTransform, pixels: number) {
-  for (const element of [...over?.children ?? [], tip] as (HTMLElement | null)[]) {
-    if (!element) continue;
+/** Room the tip needs above a bubble, in page pixels. Without it, it goes under. */
+const TIP_ROOM = 44;
+
+/** Puts the tip beside its bubble and inside the map: under one at the top, and towards the middle from one at a side. */
+function placeTip(tip: HTMLElement | null, { width, height }: Frame, at: ZoomTransform, pixels: number) {
+  if (!tip) return;
+  const [x, y] = at.apply([Number(tip.dataset.x), Number(tip.dataset.y)]);
+  const r = Number(tip.dataset.r) * at.k;
+  const below = (y - r) * pixels < TIP_ROOM;
+  tip.style.translate = `${x * pixels}px ${(below ? y + r : y - r) * pixels}px`;
+  tip.style.transform = `translate(${-Math.min(100, Math.max(0, 100 * x / width))}%, ${below ? ".5rem" : "calc(-100% - .5rem)"})`;
+  tip.inert = x < 0 || x > width || y < 0 || y > height;
+}
+
+/** Moves the tags to their bubbles. They are HTML at their own size, whatever the zoom. */
+function follow(elements: readonly HTMLElement[], { width, height }: Frame, at: ZoomTransform, pixels: number) {
+  for (const element of elements) {
     const [x, y] = at.apply([Number(element.dataset.x), Number(element.dataset.y)]);
     const top = element.hasAttribute("data-dev-tag") ? y + Number(element.dataset.r) * at.k : y;
     element.style.translate = `${x * pixels}px ${top * pixels}px`;
@@ -158,9 +184,13 @@ export function BubbleMap({ links, units, transform, placed, series, names, dev,
   const kept = useMemo(() => new Map(links.clusters.map((cluster) => [cluster.id, keptShare(cluster.soldBps)])), [links]);
   const over = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
+  /** Page pixels in one unit of the map, as the last draw had them. */
+  const scale = useRef(0);
   const [hover, setHover] = useState<string | null>(null);
-  const pointed = hover === null ? undefined : holders.get(hover);
-  const spot = hover === null ? undefined : byAddress.get(hover);
+  /** The last wallet pointed at: the tip keeps its words while it is hidden. */
+  const [last, setLast] = useState<string | null>(null);
+  const pointed = holders.get(last ?? "") ?? holders.values().next().value;
+  const spot = pointed && byAddress.get(pointed.holder.address);
 
   // Busy is a bubble under the pointer or a gesture in progress, tracked apart so one ending does not clear the other.
   const busy = useRef({ hover: false, gesture: false });
@@ -174,6 +204,7 @@ export function BubbleMap({ links, units, transform, placed, series, names, dev,
   const point = (address: string | null) => {
     if (address === hover) return;
     setHover(address);
+    if (address !== null) setLast(address);
     setBusy("hover", address !== null);
     const cluster = address === null ? null : byAddress.get(address)?.cluster ?? null;
     light(svg.current, cluster === null ? null : { cluster });
@@ -181,21 +212,28 @@ export function BubbleMap({ links, units, transform, placed, series, names, dev,
   const addressOf = (target: EventTarget) => target instanceof Element && target.closest("[data-wallet]")
     ? target.closest<SVGGElement>("[data-id]")?.dataset.id ?? null : null;
 
-  useLayoutEffect(() => { if (svg.current) follow([over.current, tip.current], { width, height }, transform.current, svg.current.clientWidth / width); }, [hover, svg, transform, width, height]);
+  useLayoutEffect(() => placeTip(tip.current, { width, height }, transform.current, scale.current), [hover, transform, width, height]);
 
+  const crowds = useMemo(() => byCluster(nodes), [nodes]);
   const labels = useMemo(() => groupLabels(links, units, nodes, series), [links, units, nodes, series]);
   const developer = dev === null ? undefined : byAddress.get(dev);
   const lit = useMemo(() => narrowed(filter) ? new Set([...listed.clusters, ...listed.ties].flatMap(group => group.members)) : null, [filter, listed]);
   const dimmed = (address: string) => (selected !== null && address !== selected) || (lit !== null && !lit.has(address));
   // Lines that never join a group stay off a map that has groups, until asked for or a wallet they touch is pointed at.
   const allTies = filter.ties || narrowed(filter) || !links.clusters.length;
-  const ties = useMemo(() => tieShapes(allTies ? listed.ties : hover === null ? [] : listed.ties.filter(({ members, via }) => members.includes(hover) || via === hover),
-    listed.legs, nodes), [allTies, hover, listed, nodes]);
-  const drawn = useMemo(() => ({ nodes, links, labels, hover, names }), [nodes, links, labels, hover, names]);
+  const ties = useMemo(() => tieShapes(listed.ties, listed.legs, nodes), [listed, nodes]);
+  const touched = useMemo(() => allTies || hover === null ? null
+    : new Set(listed.ties.filter(({ members, via }) => members.includes(hover) || via === hover).map(mediumKey)), [allTies, hover, listed]);
+  const hiddenTie = (tie: string) => (!allTies && !touched?.has(tie)) || undefined;
+  const drawn = useMemo(() => ({ nodes, links, labels, names }), [nodes, links, labels, names]);
   const turn = placed.layout.turn;
 
   return <MapStage frame={placed.layout.frame} shape={placed.shape} label={linkedHeadline(links)} transform={transform} ref={svg} drawn={drawn} className={styles.map}
-    onView={(at, pixels) => follow([over.current, tip.current], { width, height }, at, pixels)} onGesture={on => setBusy("gesture", on)} onPointerDownCapture={onPointerDownCapture}
+    onView={(at, pixels) => {
+      scale.current = pixels;
+      follow([...over.current?.children ?? []] as HTMLElement[], { width, height }, at, pixels);
+      placeTip(tip.current, { width, height }, at, pixels);
+    }} onGesture={on => setBusy("gesture", on)} onPointerDownCapture={onPointerDownCapture}
     onPointerOver={event => { if (event.pointerType === "mouse") point(addressOf(event.target)); }} onPointerLeave={() => point(null)}
     onClick={event => {
       const address = addressOf(event.target);
@@ -214,13 +252,13 @@ export function BubbleMap({ links, units, transform, placed, series, names, dev,
           data-dev-tag="" data-dim={dimmed(developer.address) || undefined} aria-label="Show developer wallet"
           onClick={() => onSelect({ kind: "wallet", address: developer.address })}>DEV</BoardAction> : null}
       </div>
-      <Tip ref={tip} pointed={pointed} at={spot} links={links} units={units} dev={hover !== null && hover === dev}
-        name={pointed ? pointed.holder.service?.name ?? names.get(pointed.holder.address) : undefined} />
+      {pointed ? <Tip ref={tip} shown={hover !== null} pointed={pointed} at={spot} links={links} units={units} dev={pointed.holder.address === dev}
+        name={pointed.holder.service?.name ?? names.get(pointed.holder.address)} /> : null}
     </>}>
     <g key={turn} className={styles.links} data-pulling={pulling || undefined}>
       {links.clusters.map((cluster) => <Ground key={cluster.members[0]} cluster={cluster.id} hue={series.get(cluster.id) ?? "rest"}
         members={cluster.members.flatMap(address => byAddress.get(address) ?? []).sort((a, b) => b.r - a.r)} />)}
-      {[...ties.lines].map(([key, { tie, line }]) => <g key={key} className={styles.edge} onClick={() => onSelect({ kind: "medium", key: tie })}>
+      {[...ties.lines].map(([key, { tie, line }]) => <g key={key} className={styles.edge} data-off={hiddenTie(tie)} onClick={() => onSelect({ kind: "medium", key: tie })}>
         <line {...line} className={styles.hit} />
         <line {...line} className={styles.tie} data-tie="" />
       </g>)}
@@ -236,7 +274,7 @@ export function BubbleMap({ links, units, transform, placed, series, names, dev,
       })}
     </g>
     <g {...grip} data-press="" data-pulling={pulling || undefined}>
-      {nodes.map((node, index) => {
+      {crowds.map(({ cluster, members }) => <g key={cluster ?? "none"} className={styles.crowd} data-cluster={cluster ?? undefined}>{members.map(({ node, index }) => {
         const { holder } = holders.get(node.address)!;
         if (!filter.services && holder.service) return null;
         return <Wallet key={node.address} x={node.x} y={node.y} r={node.r} index={index} address={node.address} cluster={node.cluster} defs={defs}
@@ -244,9 +282,9 @@ export function BubbleMap({ links, units, transform, placed, series, names, dev,
           hue={node.cluster === null ? "none" : series.get(node.cluster) ?? "rest"} kept={node.cluster === null ? undefined : kept.get(node.cluster)}
           dim={dimmed(node.address)} selected={selected === node.address} dev={node.address === dev} service={holder.service !== null}
           large={holder.shareBps >= LARGE_BPS} joined={joined.has(node.address)} />;
-      })}
+      })}</g>)}
     </g>
-    {ties.shared.map(({ tie, node }) => <circle key={tie} cx={node.x} cy={node.y} r={node.r} className={styles.shared} onClick={() => onSelect({ kind: "medium", key: tie })}>
+    {ties.shared.map(({ tie, node }) => <circle key={tie} cx={node.x} cy={node.y} r={node.r} className={styles.shared} data-off={hiddenTie(tie)} onClick={() => onSelect({ kind: "medium", key: tie })}>
       <title>{"Shared wallet " + holderAddress(node.address)}</title>
     </circle>)}
   </MapStage>;

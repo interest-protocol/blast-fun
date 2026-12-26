@@ -141,7 +141,7 @@ test("wallets in an opened group keep their relative size, and the smallest stil
 test("ties that join no group are drawn only where there is no group, or when asked for", () => {
   const drawn = (links: CoinLinks, ties?: boolean) => {
     const initial = ties === undefined ? undefined : { target: { kind: "all" as const }, filter: { ...NO_FILTER, ties } };
-    return new JSDOM(renderToStaticMarkup(<LinkedHolders links={links} units={LINKED_UNITS} initial={initial} />)).window.document.querySelectorAll("line[data-tie]").length;
+    return new JSDOM(renderToStaticMarkup(<LinkedHolders links={links} units={LINKED_UNITS} initial={initial} />)).window.document.querySelectorAll(":not([data-off]) > line[data-tie]").length;
   };
   assert.equal(drawn(evidenceFixture()), 0);
   assert.ok(drawn(evidenceFixture(), true) > 0);
@@ -150,7 +150,7 @@ test("ties that join no group are drawn only where there is no group, or when as
 
 test("a tie to a wallet too small to draw still shows both ends", () => {
   const data = evidenceFixture({ groups: [] });
-  const drawn = (links: CoinLinks) => new JSDOM(renderToStaticMarkup(<LinkedHolders links={links} units={LINKED_UNITS} />)).window.document.querySelectorAll("line[data-tie]").length;
+  const drawn = (links: CoinLinks) => new JSDOM(renderToStaticMarkup(<LinkedHolders links={links} units={LINKED_UNITS} />)).window.document.querySelectorAll(":not([data-off]) > line[data-tie]").length;
   const speck = data.mediumGroups.find(group => group.relation === "one_way_transfer")!.members[1];
   const holders = data.holders.map(holder => holder.address === speck ? { ...holder, balance: 1n, shareBps: 0n } : holder);
   assert.equal(drawn({ ...data, holders }), drawn(data));
@@ -229,7 +229,7 @@ test("a filter reads every payment a trail lists: lines, loose legs, first fundi
   const spread = links.mediumGroups.find(row => row.relation === "received_from")!;
   const mixed = { ...links, clusters: [], links: [], mediumGroups: [{ ...spread, proofs: spread.proofs.map((leg, i) => i ? leg : { ...leg, coinType: usdc }) }] };
   const lines = (change: Partial<MapFilter>) => new JSDOM(renderToStaticMarkup(<LinkedHolders links={mixed} units={LINKED_UNITS}
-    initial={{ target: { kind: "all" }, filter: { ...NO_FILTER, ...change } }} />)).window.document.querySelectorAll("line[data-tie]").length;
+    initial={{ target: { kind: "all" }, filter: { ...NO_FILTER, ...change } }} />)).window.document.querySelectorAll(":not([data-off]) > line[data-tie]").length;
   assert.deepEqual([lines({}), lines({ coin: usdc })], [3, 1]);
 });
 
