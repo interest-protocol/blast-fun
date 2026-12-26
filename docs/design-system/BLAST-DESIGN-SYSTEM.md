@@ -116,10 +116,9 @@ is not from the kit yet.
 | `Checkbox` | Ticking what to include. The whole line is pressed | Something that turns on at once: `Switch`. One out of a few: `Seg` |
 | `UnderlineTabs` | The sections of a page | A choice that changes what one list or form shows: `Seg` |
 | `EmptyState` | A read that worked and found nothing, or one that failed, with the next step | While loading: `SkeletonRows`. A line on a page that has content: `Notice` |
-| `Notice` | Losing money, not being able to undo, getting stuck, or how that ended. One short sentence, always with its icon | An outcome that needs no place on the page: a toast. Detail: `MoreInfo` |
-| `MoreInfo` | Detail a reader can do without, behind dotted words | What a reader must know first: `Notice`. Finding a better name comes before both |
+| `Notice` | Losing money, not being able to undo, getting stuck, or how that ended. One short sentence, always with its icon | An outcome that needs no place on the page: a toast. Detail: `KitPopover` |
 | `AvatarBall`, `Avatar` | A person. Without a picture, their first letter on a tint | A coin: `CoinMark` |
-| `KitWindow` | A window: a sheet on a phone, a dialog on a computer | A short note: `MoreInfo`. A list of actions: `KitMenu` |
+| `KitWindow` | A window: a sheet on a phone, a dialog on a computer | A short note: `KitPopover`. A list of actions: `KitMenu` |
 
 A page supplies content, state and layout. Choose a named variant for the
 control's appearance. Add a missing variant inside the kit with a test covering

@@ -13,9 +13,12 @@ function StatusText({ status }: Readonly<{ status: PurchaseStatusLine }>) {
 /**
  * The one line under what is being bought (`CoinNameForm`, `BoostForm`), its
  * height held for two lines. With `input`, a to-do (amber) is a label for that
- * field, so pressing it puts the cursor back there.
+ * field, so pressing it puts the cursor back there. The live region stays while
+ * its words change, so each change is spoken.
  */
 export function PurchaseStatus({ id, input, status }: Readonly<{ id?: string; input?: string; status: PurchaseStatusLine | null }>) {
-  if (!status || status.tone === "ink") return <p id={id} role="status" className={styles.status} data-tone={status?.tone}>{status && <StatusText status={status} />}</p>;
-  return <Notice id={id} role="status" tone={status.tone} className={styles.status} htmlFor={status.tone === "warn" ? input : undefined}><StatusText status={status} /></Notice>;
+  const text = status && <StatusText status={status} />;
+  return <div id={id} role="status" className={styles.status} data-tone={status?.tone}>
+    {!status || status.tone === "ink" ? text : <Notice tone={status.tone} htmlFor={status.tone === "warn" ? input : undefined}>{text}</Notice>}
+  </div>;
 }

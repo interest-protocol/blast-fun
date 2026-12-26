@@ -23,5 +23,7 @@ test("a virtual list on a wide screen draws lines of two, and every record is st
   const items = [...host.querySelectorAll('[role="listitem"]')];
   assert.deepEqual(items.map(item => item.textContent), names);
   assert.deepEqual(items.map(item => item.getAttribute("aria-posinset") + "/" + item.getAttribute("aria-setsize")), ["1/5", "2/5", "3/5", "4/5", "5/5"]);
+  // "Show more" finds the first new record by this number.
+  assert.deepEqual([...host.querySelectorAll<HTMLElement>("[data-item-index]")].map(item => item.dataset.itemIndex + item.textContent!), names.map((name, index) => index + name));
   assert.deepEqual([...host.querySelectorAll("li")].map(line => line.querySelectorAll('[role="listitem"]').length), [2, 2, 1]);
 });

@@ -68,7 +68,6 @@ import kitKitWindow from "#web/components/blast-ui/kit/KitWindow.example.tsx";
 import kitLiveRollText from "#web/components/blast-ui/kit/LiveRollText.example.tsx";
 import kitMainAction from "#web/components/blast-ui/kit/MainAction.example.tsx";
 import kitMetricButton from "#web/components/blast-ui/kit/MetricButton.example.tsx";
-import kitMoreInfo from "#web/components/blast-ui/kit/MoreInfo.example.tsx";
 import kitNotice from "#web/components/blast-ui/kit/Notice.example.tsx";
 import kitPasteChip from "#web/components/blast-ui/kit/PasteChip.example.tsx";
 import kitPrice from "#web/components/blast-ui/kit/Price.example.tsx";
@@ -333,7 +332,6 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitLiveRollText, { component: "LiveRollText", path: "src/components/blast-ui/kit/LiveRollText.tsx", layer: 2 }),
   ...withSource(kitMainAction, { component: "MainAction", path: "src/components/blast-ui/kit/MainAction.tsx", layer: 2 }),
   ...withSource(kitMetricButton, { component: "MetricButton", path: "src/components/blast-ui/kit/MetricButton.tsx", layer: 2 }),
-  ...withSource(kitMoreInfo, { component: "MoreInfo", path: "src/components/blast-ui/kit/MoreInfo.tsx", layer: 2 }),
   ...withSource(kitNotice, { component: "Notice", path: "src/components/blast-ui/kit/Notice.tsx", layer: 2 }),
   ...withSource(kitPasteChip, { component: "PasteChip", path: "src/components/blast-ui/kit/PasteChip.tsx", layer: 2 }),
   ...withSource(kitPrice, { component: "Price", path: "src/components/blast-ui/kit/Price.tsx", layer: 2 }),

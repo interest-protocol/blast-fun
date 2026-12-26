@@ -9,7 +9,7 @@ export type NoticeTone = "warn" | "down" | "up";
 /**
  * The one line that warns, says what failed or says it worked: the icon and the colour together, then one short
  * sentence. It stands only where someone could lose money, can't undo a choice or gets stuck without it. An
- * outcome that needs no place on the page is a toast; detail is a `MoreInfo`.
+ * outcome that needs no place on the page is a toast; detail is a `KitPopover`.
  */
 export function Notice({ tone = "warn", id, role = "note", htmlFor, className, children }: Readonly<{
   tone?: NoticeTone;

@@ -49,9 +49,9 @@ const lines: Components<unknown, number, HTMLUListElement> = {
     const hydrated = useHydrated();
     return <ul className={styles.lines} style={hydrated ? style : undefined} ref={ref}>{children}</ul>;
   },
-  Item: function Line({ children, style, "data-index": index, "data-item-index": itemIndex, "data-known-size": size }) {
+  Item: function Line({ children, style, "data-index": index, "data-known-size": size }) {
     const hydrated = useHydrated();
-    return <li role="presentation" style={hydrated ? style : undefined} data-index={index} data-item-index={itemIndex} data-known-size={size}>{children}</li>;
+    return <li role="presentation" style={hydrated ? style : undefined} data-index={index} data-known-size={size}>{children}</li>;
   },
 };
 
@@ -79,7 +79,7 @@ function Lines<T>({ items, itemKey, row, columns }: Pick<DataListProps<T>, "item
     initialItemCount={Math.min(starts.length, FIRST_ROWS)} increaseViewportBy={480}
     computeItemKey={(_, start) => itemKey(items[start]!)}
     itemContent={(_, start) => <div className={styles.line} role="presentation">
-      {items.slice(start, start + columns).map((item, place) => <div aria-posinset={start + place + 1} aria-setsize={items.length} key={itemKey(item)} role="listitem">{row(item)}</div>)}
+      {items.slice(start, start + columns).map((item, place) => <div aria-posinset={start + place + 1} aria-setsize={items.length} data-item-index={start + place} key={itemKey(item)} role="listitem">{row(item)}</div>)}
     </div>} />;
 }
 

@@ -866,16 +866,6 @@ A selectable figure with a short label above it, for equal-width dashboard colum
 | `coin-metric` | Selected range | both |
 | `coin-metric-compact` | Slim row under a chart | both |
 
-### MoreInfo
-
-[kit/MoreInfo.tsx](kit/MoreInfo.tsx) · examples [kit/MoreInfo.example.tsx](kit/MoreInfo.example.tsx) · `/dev/ui#kit/MoreInfo`
-
-Words with a dotted line under them: a hover, a tap or the keyboard opens one short note.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `more-info` | Words that open a note | both |
-
 ### Notice
 
 [kit/Notice.tsx](kit/Notice.tsx) · examples [kit/Notice.example.tsx](kit/Notice.example.tsx) · `/dev/ui#kit/Notice`

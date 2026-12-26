@@ -144,7 +144,7 @@ export function CreateView({
           </div>
         )}
         {/* It comes once the account is read, so it stands under the form and moves nothing. */}
-        {state.phase === "visitor" ? <EmptyState action={signIn} framed title="Sign in to save your draft" /> : null}
+        {state.phase === "visitor" ? <EmptyState action={signIn} framed icon={null} title="Sign in to save your draft" /> : null}
       </div>
       <CreateReview onPublish={onPublish} state={state} />
       <QuotePicker state={state} />
