@@ -30,7 +30,7 @@ import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.
 import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, heldPerson, unnamedFaces, countText, rememberProfiles, tradeTotals, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, currentRows, unnamedFaces, countText, rememberProfiles, tradeTotals, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { followedAsks, followedTrader, useAskFollowed, useFollowedNames, useFollowedTraders } from "./followed-traders.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
 import { useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
@@ -412,9 +412,8 @@ const TraderMark = memo(function TraderMark({ bubble: { people, side, x, y, doll
   const { positioner, onOpenChange } = useCardPosition();
   // Keep the wallet under the pointer stable while live trades change the group.
   const [rows, setRows] = useState<readonly Person[] | null>(null);
-  // Kept once seen, so a name taken back stays gone when its trade later leaves the chart.
-  const named = rows?.map((held) => heldPerson(held, current));
-  if (named?.some((person, index) => person !== rows![index])) setRows(named);
+  const named = rows && currentRows(rows, current);
+  if (named !== rows) setRows(named);
   // A pointer on its way over the marks opens cards too: only one that stays open asks.
   useEffect(() => {
     if (!rows) return;

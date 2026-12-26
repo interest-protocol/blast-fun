@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { DEV_PIN, GAP, MERGE_BARS, MOST_MARKS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, layoutBubbles, tradeMarkerInset, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, heldPerson, rememberProfiles, RING, tradeTotals, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { DEV_PIN, GAP, MERGE_BARS, MOST_MARKS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, layoutBubbles, tradeMarkerInset, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, currentRows, rememberProfiles, RING, tradeTotals, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -495,23 +495,28 @@ test("a trader who takes their name back is forgotten, and a time before their l
   assert.deepEqual(profileAt(rememberProfiles(forgotten, [withdrawn, named]), A, T0 + 200), cat, "a later answer names them again");
 });
 
-test("an open list drops a name the history has taken back, and keeps its row", () => {
-  const cat = { callsign: "cat", avatarUrl: null };
-  const id = "123:3:2:0";
-  const sale = { ...trade(A, 1, "sell", 5, ["deployer"]), id };
-  const [held] = barPeople([{ ...sale, address: null, profile: cat }], bars, new Set());
-  const now = barPeople([trade(B, 1, "sell"), { ...sale, anonymous: true }], bars, new Set());
-  assert.equal(bubbleProfile(held!, new Map(), null)?.callsign, "cat");
-  const shown = heldPerson(held!, now);
-  assert.equal(shown.address, A);
-  assert.equal(bubbleProfile(shown, new Map([[A, { profile: cat, sinceMs: 0 }]]), null), null);
-  assert.deepEqual([shown.lastMs, shown.sold], [held!.lastMs, held!.sold]);
-  assert.equal(heldPerson(held!, []), held, "a trade the chart no longer holds");
-  assert.equal(heldPerson(shown, now), shown, "nothing more to change");
-  assert.equal(heldPerson(shown, []), shown, "and the name stays gone");
-  const other = { ...sale, id: "123:4:0:0", address: null, profile: cat } as const;
-  const [both] = barPeople([{ ...sale, address: null, profile: cat }, other], bars, new Set());
-  const lost = heldPerson(both!, [...barPeople([other], bars, new Set()), ...now]);
-  assert.equal(lost.address, A, "one of two trades lost its name");
-  assert.equal(heldPerson(lost, barPeople([other], bars, new Set())).address, A, "also once that trade is gone");
+test("an open list drops a name the history has taken back, and shows whose trades they are now", () => {
+  const cat = { address: null, profile: { callsign: "cat", avatarUrl: null } } as const;
+  const sale = (address: string, id: string, usd: number) => ({ ...trade(address, 1, "sell", usd), id });
+  const [first, second] = [sale(A, "1", 5), sale(B, "2", 7)];
+  const draw = (...trades: PersonTrade[]) => barPeople(trades, bars, new Set());
+  const other = draw(sale(C, "3", 1))[0]!;
+  const rows = [draw({ ...first, ...cat }, { ...second, ...cat })[0]!, other];
+  assert.equal(rows[0]!.sold, 12, "two wallets under one name");
+  assert.equal(currentRows(rows, [...draw({ ...first, ...cat }, { ...second, ...cat }), other]), rows, "nothing taken back");
+  assert.equal(currentRows(rows, []), rows, "trades the chart no longer holds");
+  const now = currentRows(rows, draw(first, second));
+  assert.deepEqual(now.map(({ address, sold }) => [address, sold]).sort(), [[A, 5], [B, 7], [C, 1]], "each wallet with its own trades");
+  assert.equal(currentRows(now, draw(second)), now, "still so once one of them is gone");
+  const third = sale(A, "4", 2);
+  const beside = currentRows([rows[0]!, draw(third)[0]!], draw(first, second, third));
+  assert.deepEqual(beside.map(({ address, sold }) => [address, sold]).sort(), [[A, 7], [B, 7]], "a wallet already listed is not counted twice");
+  // The launch's own history says it on the trade instead.
+  const named = draw(first);
+  const hidden = currentRows(named, draw({ ...first, anonymous: true }));
+  assert.equal(bubbleProfile(hidden[0]!, new Map([[A, { profile: cat.profile, sinceMs: 0 }]]), null), null);
+  assert.equal(currentRows(hidden, draw({ ...first, anonymous: true })), hidden);
+  const follow = (followed: boolean) => barPeople([first], bars, new Set(), undefined, undefined, () => followed);
+  const known = currentRows(named, follow(true));
+  assert.deepEqual([known[0]!.followed, currentRows(known, follow(true)) === known, currentRows(known, follow(false))[0]!.followed], [true, true, false]);
 });

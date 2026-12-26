@@ -1400,7 +1400,7 @@ async function afterTrade(t: test.TestContext, seed: ChartPoolRead, part = 2) {
   t.after(() => next.client.stop());
   next.client.start([[CURVE, seed]]);
   const price = () => { const read = chartPriceRead(CURVE); return [read?.price, read?.provenance.checkpoint]; };
-  return { next, price };
+  return { next, price, lastPrices };
 }
 
 test("a change of candle size keeps the newest price until its history reaches that trade", async (t) => {
@@ -1436,4 +1436,19 @@ test("a failed read after a change of candle size leaves the price, and candles 
 test("candles that hold only the first trades of the known price's checkpoint do not replace it", async (t) => {
   const { price } = await afterTrade(t, { ...answer(12), unsettled: true });
   assert.deepEqual(price(), ["2", 12]);
+});
+
+test("a price from before a trade without one does not come back with the next candle size", async (t) => {
+  for (const painted of [true, false]) {
+    const { next, lastPrices } = await afterTrade(t, answer(12));
+    assert.equal(lastPrices.has(CURVE), true);
+    next.source().ready(12);
+    // The second trade waits for the next paint.
+    next.source().emit("market", trade(13));
+    next.source().emit("market", { ...trade(14), trade: { ...trade(14).trade, price: null } });
+    if (painted) next.flush();
+    assert.equal(chartPriceRead(CURVE), null);
+    next.client.stop();
+    assert.equal(lastPrices.has(CURVE), false, painted ? "painted" : "before the next paint");
+  }
 });

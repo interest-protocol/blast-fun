@@ -206,7 +206,7 @@ export function MapStage({ frame, shape, wide, label, transform: kept, onView, o
   /** A new width or frame. A gesture counts from where it began, so it waits for the gesture's end. */
   const resize = useEffectEvent(() => {
     const element = box.current;
-    if (held.current || !element) return;
+    if (held.current || !element || !zoomer.current) return;
     const same = drawnWide.current === element.clientWidth && fitted.current.width === width && fitted.current.height === height;
     if (same) return;
     wide.current = element.clientWidth;
@@ -241,7 +241,7 @@ export function MapStage({ frame, shape, wide, label, transform: kept, onView, o
       selection.interrupt().on(".zoom", null);
     };
   }, [transform, wide]);
-  useEffect(() => resize(), [width, height]);
+  useLayoutEffect(() => resize(), [width, height]);
 
   // The buttons, Fit and double-click glide like a pinch does (instant with reduced motion).
   function animateTo(next: ZoomTransform | number) {
