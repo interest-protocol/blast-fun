@@ -1,7 +1,7 @@
 "use client";
 
-import { usePathname } from "next/navigation";
 import { NotFoundPanel, type MissingThing } from "#web/components/blast-ui/NotFoundPanel.tsx";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 
 const LAUNCH = { href: "/launch", label: "Launch a coin" } as const;
 
@@ -20,5 +20,5 @@ export function missingAt(path: string | null): MissingThing | undefined {
 }
 
 export function MissingPage() {
-  return <NotFoundPanel missing={missingAt(usePathname())} />;
+  return <NotFoundPanel missing={missingAt(usePublicPathname())} />;
 }
