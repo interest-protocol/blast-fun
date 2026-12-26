@@ -9,10 +9,14 @@ const ON_THE_MAP: Tones = [...SERIES, "rest", "none", "large"].map(name => [name
 
 /** The body of a bubble in each colour, lit from the upper left. The browser paints a gradient once, where a blur would repaint with everything that moves. */
 export function Bodies({ id, tones = ON_THE_MAP }: Readonly<{ id: string; tones?: Tones }>) {
-  return <>{tones.map(([name, tone]) => <radialGradient key={name} id={`${id}-${name}`} cx=".36" cy=".28" r=".85" className={clsx(styles.body, tone)} data-series={name}>
-    <stop offset="0" className={styles.near} />
+  return <>{tones.map(([name, tone]) => <radialGradient key={name} id={`${id}-${name}`} className={clsx(styles.body, tone)} data-series={name}>
+    <stop offset=".5" className={styles.near} />
     <stop offset="1" className={styles.far} />
-  </radialGradient>)}</>;
+  </radialGradient>)}
+    {tones.map(([name, tone]) => <radialGradient key={name} id={`${id}-${name}-glow`} className={clsx(styles.body, tone)} data-series={name}>
+      <stop offset=".66" className={styles.halo} />
+      <stop offset="1" className={styles.gone} />
+    </radialGradient>)}</>;
 }
 
 /** The light on a bubble. */

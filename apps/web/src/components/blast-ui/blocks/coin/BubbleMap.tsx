@@ -91,11 +91,12 @@ type WalletProps = Readonly<{
 const Wallet = memo(function Wallet({ x, y, r, index, address, cluster, defs, share, name, hue, kept, dim, selected, dev, service, large, joined }: WalletProps) {
   return <g className={clsx(styles.node, seriesTone)} transform={`translate(${x} ${y})`} data-series={hue} data-id={address} data-dim={dim || undefined}>
     <g className={styles.face}>
-      <Back r={r} />
-      <circle r={r} data-wallet="" data-index={index} className={styles.bubble} fill={service ? undefined : `url(#${defs}-${hue === "none" && large ? "large" : hue})`}
+      {cluster === null ? null : <circle r={r * 1.5} fill={`url(#${defs}-${hue}-glow)`} pointerEvents="none" />}
+    <Back r={r} />
+      <circle r={r} data-wallet="" data-index={index} className={styles.bubble} fill={service ? undefined : hue === "none" ? "transparent" : `url(#${defs}-${hue === "none" && large ? "large" : hue})`}
         data-selected={selected || undefined} data-dev={dev || undefined} data-service={service || undefined} data-new={joined || undefined} />
       {cluster === null ? null : <Ring x={0} y={0} r={r} kept={kept} />}
-      {cluster === null || r < SHINES ? null : <Gloss r={r} />}
+      {null}
       <BubbleLabel r={r} share={share} name={name} />
     </g>
   </g>;

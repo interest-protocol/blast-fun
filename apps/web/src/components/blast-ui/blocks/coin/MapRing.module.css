@@ -8,8 +8,10 @@
 /* A wallet's role is a tint of its colour. A group, or nobody in particular, is solid. */
 .body { --lit: currentColor; --deep: currentColor; --near: .62; --far: .26; }
 .body[data-series]:is([data-series="1"], [data-series="2"], [data-series="3"], [data-series="4"], [data-series="rest"], [data-series="none"], [data-series="large"]) { --near: 1; --far: 1; }
-.near { stop-color: var(--lit); stop-opacity: var(--near); }
-.far { stop-color: var(--deep); stop-opacity: var(--far); }
+.near { stop-color: currentColor; stop-opacity: 0; }
+.far { stop-color: currentColor; stop-opacity: .34; }
+.halo { stop-color: currentColor; stop-opacity: .5; }
+.gone { stop-color: currentColor; stop-opacity: 0; }
 .body[data-series="1"] { --lit: var(--series-1-lit); --deep: var(--series-1-deep); }
 .body[data-series="2"] { --lit: var(--series-2-lit); --deep: var(--series-2-deep); }
 .body[data-series="3"] { --lit: var(--series-3-lit); --deep: var(--series-3-deep); }
