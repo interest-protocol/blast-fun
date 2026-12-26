@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { Page } from "playwright-core";
 
 import { COINS, openHome, stub, type Frame } from "../lib/home.ts";
+import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
 
 /*
  * Pressing a mark opens a card on top of the chart, and nothing under it moves (Jose, 2026-12-25): no candle, no
@@ -19,6 +20,11 @@ async function openBusyCoin(t: TestContext, frame: Frame) {
   const { page } = home;
   await stub.busyChart("AUG");
   await page.route("**/api/social/me/following/wallets", (route) => route.fulfill({ json: { wallets: [FRIEND], people: [] } }));
+  // The stub's live line names another deployment than its coin page expects, and the page drops what a stranger sends.
+  await page.routeWebSocket(/\/v1\/socket/, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => socket.send(typeof message === "string" ? message.replaceAll("a".repeat(64), FIXTURE_DEPLOYMENT) : message));
+  });
   await page.goto(path, { waitUntil: "load" });
   await page.locator("[data-kline-plot][data-timing-state=settled] canvas").first().waitFor({ timeout: 30_000 });
   await page.locator("[data-traders]").nth(2).waitFor({ timeout: 30_000 });
