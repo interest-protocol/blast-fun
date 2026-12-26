@@ -77,6 +77,16 @@ test("a card never states a cap the page only keeps from before, and takes the l
   await act(async () => waited());
   await sheet.page({ ownTrade: 3, capPending: true, cap: "$8K" });
   assert.match(sheet.card(), /Market cap —/, "nor the page's first figure, once the kept one ends");
+  // Opened as the kept price is about to end: its wait ends on the page's first figure, which is old too.
+  const old = { ...RISK, facts: [{ label: "Market cap", value: "$9K" }, { label: "Holders", value: "12" }] };
+  await sheet.page({ ownTrade: 4, capPending: true, capLate: true, cap: "$9K" }, old);
+  await sheet.page({ ownTrade: 4, capPending: true, cap: "$8K" }, old);
+  await act(async () => waited());
+  assert.match(sheet.card(), /Market cap —/);
+  await sheet.chooseRisk();
+  assert.match(sheet.card(), /Market cap —, Holders 12/, "the risk card leaves it out too");
+  await sheet.page({ ownTrade: 4, cap: "$12K" }, { ...old, facts: [{ label: "Market cap", value: "$12K" }] });
+  assert.match(sheet.card(), /Market cap \$12K/);
 });
 
 test("the risk card stays chosen while the page's checks are away", async (t) => {

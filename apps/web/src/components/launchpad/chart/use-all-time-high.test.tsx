@@ -282,6 +282,28 @@ test("a trade at an old rate raises no dollar high", async () => {
   await unmount();
 });
 
+// This fails if the history read on a return, whose last trade can be hours old, counts as a trade at the quote coin's price now.
+test("the first price after one kept from before the tab was away raises no dollar high", async (t) => {
+  t.mock.method(Date, "now", () => 5);
+  const { priceInView } = await import("./chart-live-price.ts");
+  const client = new QueryClient();
+  const { render, unmount } = await mount(client);
+  function Header({ price, retained }: Readonly<{ price: string; retained?: true }>) {
+    useRaiseAllTimeHigh("0x1::a::A", priceInView({ price, retained } as never), .003);
+    return null;
+  }
+  const at = async (price: string, retained?: true) => {
+    await render(<Header price={price} retained={retained} />);
+    return client.getQueryData(key);
+  };
+  client.setQueryData(key, { price: "10", usd: .01 });
+  await at("9");
+  await at("9", true);
+  assert.deepEqual(await at("12"), { price: "12", usd: .01 });
+  assert.deepEqual(await at("11"), { price: "12", usd: 11 * .003, usdAt: 5 }, "a trade in view counts");
+  await unmount();
+});
+
 test("a visit keeps the highs it saw before the one now: the first read's, and the last of each hour that raised it", async () => {
   const client = new QueryClient();
   const { act, render, unmount } = await mount(client);

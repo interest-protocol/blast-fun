@@ -92,7 +92,7 @@ import { useCreatorWithdrawal } from "./creator-rewards.ts";
 import { useDevProfile } from "./use-dev-profile.ts";
 import { CoinFeeTotals, CreatorFees } from "./CreatorFees.tsx";
 import { useTradedSince } from "#web/components/launchpad/trade-figures.ts";
-import { ChartPriceLaunch, openingCurvePrice, useChartPriceRead, useOwnTradeCheckpoint, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { ChartPriceLaunch, openingCurvePrice, priceInView, useChartPriceRead, useOwnTradeCheckpoint, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { CoinSounds } from "#web/components/launchpad/chart/CoinSounds.tsx";
@@ -919,7 +919,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
           share={share} sharePending={currency?.reading} risk={risk} />}
         price={<MarketPrice priced={poolKey !== null} units={units} read={priceRead} tradeId={tradeId ? livePriceCursor(price) : null}
-          facts={inHeader ? <CoinHeaderFacts view={view} streamed={live.stats} graduated={graduated} price={price?.price} tradeId={tradeId} /> : null}
+          facts={inHeader ? <CoinHeaderFacts view={view} streamed={live.stats} graduated={graduated} price={priceInView(price)} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={changeBps} dayPeriod={dayPeriod} coinType={view.identity.coinType}
           quoteType={view.identity.quoteType} activity={recent} />}
         foot={<span className={styles.byline}><CreatorByline page={page} view={view} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />

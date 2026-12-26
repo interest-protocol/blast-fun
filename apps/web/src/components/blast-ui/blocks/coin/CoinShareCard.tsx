@@ -101,19 +101,21 @@ type Shown = Readonly<{ coin: CoinShareModel; risk: CoinRiskModel | null }>;
 /** How long an open card holds the market cap's place for the headline's price; then it takes the page's figures as they are, but none that is old (`capLate`). */
 const CAP_WAIT_MS = 5_000;
 
-/** The cards without their leading figure, which the page only keeps from before. */
+/** The cards without a market cap, which the page only keeps from before. They stay late: the live one still replaces them. */
 function withoutLead({ coin, risk }: Shown): Shown {
   const byPrice = coin.cap === null && coin.price != null;
-  return { risk, coin: { ...coin, capPending: false, cap: null, price: byPrice ? "—" : null } };
+  const facts = risk?.facts.map((fact) => fact.label === "Market cap" ? { ...fact, value: "—" } : fact);
+  return { risk: risk && facts ? { ...risk, facts } : null, coin: { ...coin, capPending: false, capLate: true, cap: null, price: byPrice ? "—" : null } };
 }
 
 /** An open sheet's cards once the page has something newer they must state; null while they stand as they are. */
 function retakenCards(shown: Shown, page: Shown, kind: CardKind, waitedOut: boolean): Shown | null {
   if (page.coin.ownTrade !== shown.coin.ownTrade) return page;
   if ((shown.coin.capPending || shown.coin.capLate) && !page.coin.capPending) return page;
-  if (shown.coin.capPending && waitedOut) return page.coin.capLate ? withoutLead(page) : { ...page, coin: { ...page.coin, capPending: false } };
+  const late = shown.coin.capLate || page.coin.capLate;
+  if (shown.coin.capPending && waitedOut) return late ? withoutLead(page) : { ...page, coin: { ...page.coin, capPending: false } };
   // The page had no checks when the cards were last taken: the chosen risk card returns with them.
-  if (kind === "risk" && !shown.risk && page.risk) return { ...shown, risk: page.risk };
+  if (kind === "risk" && !shown.risk && page.risk) return { ...shown, risk: late ? withoutLead(page).risk : page.risk };
   return null;
 }
 

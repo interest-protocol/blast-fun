@@ -12,6 +12,9 @@ export type ChartPriceUpdate = Readonly<{ price: string; poolKey: string; cursor
  * last one from before the tab was away, shown until live data replaces it.
  */
 export type KnownChartPrice = ChartPriceUpdate & Readonly<{ behindFence?: true; coveredByLive?: true; retained?: true }>;
+/** The price as trades set it in view: none for one kept from before the tab was away, so the next price is no trade at today's rate. */
+export const priceInView = (read: KnownChartPrice | null | undefined): string | null => read && !read.retained ? read.price : null;
+
 export type ChartPriceRead = KnownChartPrice |
   Readonly<{ price: null; provenance: Provenance; coveredByLive?: true; behindFence?: true; retained?: true }>;
 
