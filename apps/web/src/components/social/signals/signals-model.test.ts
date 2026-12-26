@@ -78,7 +78,7 @@ test("bonding shows the curve now: its fill, what is left, who is in, or where i
   const launched = row(`bonding:${COINS.QUANTUM.coin_key}`);
   assert.deepEqual([launched.sub, launched.faces.length], ["Jose launched it · 1h", 1]);
   const bonded = row(`bonding:${COINS.JOEY.coin_key}`);
-  assert.deepEqual([bonded.value, bonded.note, bonded.ring], ["Graduated", "Now trading on Bluefin", null]);
+  assert.deepEqual([bonded.value, bonded.note, bonded.ring], ["Graduated", "On Bluefin", null]);
 });
 
 test("a presale shows its clock and how full it is", () => {

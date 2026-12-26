@@ -290,7 +290,7 @@ function noteMark(note: Note): SignalMark {
 
 /** Where a curve stands now: its fill over what is left, or where the coin trades since. */
 function curveFigures(curve: Bonding["curve"], note: Note): Readonly<{ value: string; note: string; ring: number | null }> {
-  if (note.kind === "graduated" || curve?.lifecycle === "migrated") return { value: "Graduated", note: note.kind === "graduated" ? note.sub : "", ring: null };
+  if (note.kind === "graduated" || curve?.lifecycle === "migrated") return { value: "Graduated", note: note.kind === "graduated" ? note.sub.replace("Now trading on", "On") : "", ring: null };
   if (curve?.lifecycle === "migration_ready") return { value: "100%", note: "Graduating", ring: 100 };
   if (curve === null || curve.progress_bps === null) return { value: "", note: "", ring: null };
   const progress = curve.progress_bps / 100;

@@ -94,7 +94,7 @@
   .row { --list-mark: 2.25rem; --list-ring: .9; gap: .5rem; padding-inline-start: .5rem; }
   .inset { margin-inline-start: -.5rem; }
   .head, .day { padding-inline-start: .5rem; }
-  .bar > .search { flex-basis: 7rem; }
+  .bar > .search { flex-basis: 9rem; }
 }
 /* Beside a long name the percent speaks alone, never a cut figure. */
 @container data-list (width < 22rem) {
