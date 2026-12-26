@@ -57,7 +57,7 @@ function ShowLimits({ address }: Readonly<{ address: string }>) {
     } catch { set("failed"); }
   }
   return <EmptyState compact role={state === "failed" ? "alert" : "status"} title={state === "failed" ? "Limits couldn’t load" : "Sign once to see your limits"}
-    action={<KitButton size="sm" status={state === "busy" ? "busy" : "idle"} onClick={() => void show()}>{state === "failed" ? "Try again" : "Show limits"}</KitButton>} />;
+    action={<KitButton size="sm" loading={state === "busy"} onClick={() => void show()}>{state === "failed" ? "Try again" : "Show limits"}</KitButton>} />;
 }
 
 const known = (type: string) => createQuoteOf(type) ?? coreCoin(type);

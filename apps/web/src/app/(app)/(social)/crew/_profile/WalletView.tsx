@@ -45,11 +45,11 @@ export function WalletActions({ address }: Readonly<{ address: string }>) {
     return true;
   }, "Copying is blocked here. Copy the address from the bar.");
   return <>
-    <KitButton aria-label={copied ? "Address copied" : "Copy address"} className={toolbar.action} onClick={() => void copy()} size="lg" variant="line">
+    <KitButton aria-label={copied ? "Address copied" : "Copy address"} className={toolbar.action} onClick={() => void copy()} size="lg">
       <CopyLabel center copied={copied}>Copy</CopyLabel>
     </KitButton>
     <CopyStatus copied={copied} />
-    {explorer ? <KitButtonLink aria-label={explorer.label} className={toolbar.action} href={explorer.url} rel="noopener noreferrer" size="lg" target="_blank" icon={<ExternalIcon />} variant="line">{explorer.name}</KitButtonLink> : null}
+    {explorer ? <KitButtonLink aria-label={explorer.label} className={toolbar.action} href={explorer.url} rel="noopener noreferrer" size="lg" target="_blank" icon={<ExternalIcon />}>{explorer.name}</KitButtonLink> : null}
   </>;
 }
 

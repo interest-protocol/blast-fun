@@ -571,7 +571,7 @@ function ServiceDetail({ links, holder, units, names, dev }: Omit<GroupProps, "m
     </div>
     <p className={styles.status}><LinkIcon aria-hidden="true" />{serviceStatus(holder)}</p>
     {inflows.length > 0 ? <Inflows inflows={inflows} units={units} links={links} names={names} dev={dev} limit={3} /> : null}
-    <KitButtonLink className={styles.open} href={walletPagePath(holder.address)} size="md" variant="line">Open wallet</KitButtonLink>
+    <KitButtonLink className={styles.open} href={walletPagePath(holder.address)} size="md">Open wallet</KitButtonLink>
   </div>;
 }
 
@@ -697,7 +697,7 @@ function SidePanel({ links, units, listed, filter, onFilter, list, onList, allHo
   if (!links.clusters.length && !hasTies(links)) return wallets;
   const { clusters, ties, total } = listed;
   return <div className={styles.lists} data-sales={salesKnown(links) ? "" : undefined}>
-    <SegTabs size="lg" aria-label="Map lists" value={list} onValueChange={onList}
+    <SegTabs aria-label="Map lists" value={list} onValueChange={onList}
       items={[{ value: "links", label: links.clusters.length ? "Groups · " + links.clusters.length : countLabel("Other ties", total, links.mediumGroupsOmitted) }, { value: "wallets", label: "Wallets · " + ranked.length }]} />
     {list === "wallets" ? wallets : <>
       {narrowed(filter) && <FilterNote shown={clusters.length + ties.length} total={total} unsized={listed.unsized} what="links" onReset={() => onFilter(NO_FILTER)} />}
@@ -1007,7 +1007,7 @@ function useTrailHistory({ wallet, side, mapColumn, onCenter, tools }: Pick<Trai
 
 /** Which of an open wallet's payments show. */
 function WalletScope({ all, count, onChange }: Readonly<{ all: boolean; count: number; onChange: (value: string) => void }>) {
-  return <Seg size="lg" tight aria-label="Wallet filter" value={all ? "all" : "key"} onValueChange={onChange}
+  return <Seg tight aria-label="Wallet filter" value={all ? "all" : "key"} onValueChange={onChange}
     items={[{ value: "key", label: "Key wallets" }, { value: "all", label: "All wallets · " + count }]} />;
 }
 
@@ -1141,7 +1141,7 @@ function TrailStatus({ view, layers, service }: Readonly<{ view: ActiveTrail; la
   return <div className={styles.trailStatus}>
     <span role="status">{summary}</span>
     {/* A balance that did not answer reads itself again; only payments leave the reader something to press. */}
-    {view.failed && view.retry && <KitButton size="sm" variant="line" onClick={view.retry}>Try again</KitButton>}
+    {view.failed && view.retry && <KitButton size="sm" onClick={view.retry}>Try again</KitButton>}
   </div>;
 }
 
@@ -1173,7 +1173,7 @@ function TrailDetail(props: DetailProps & { totals: ActiveTrail; initialRows: nu
     <MapNotice away={props.away} />
     {props.group && !props.center && <GroupWhy {...props} group={props.group} />}
     {props.note}
-    <SegTabs size="lg" aria-label="Map details" value={transfers ? "transfers" : "wallets"}
+    <SegTabs aria-label="Map details" value={transfers ? "transfers" : "wallets"}
       onValueChange={value => { onMember(undefined); setTab(value); }}
       items={[{ value: "wallets", label: "Wallets · " + view.members.length },
         { value: "transfers", label: member ? "Wallet activity" : "Transfers · " + props.count }]} />
@@ -1198,7 +1198,7 @@ function TrailTransfers({ view, beside, member, center, focus, names, dev, units
     <div className={styles.part}>
       {member && <div className={styles.detailHead}>
         <BackButton aria-label={`Back from ${names.get(member) ?? holderAddress(member)}`} label={names.get(member) ?? holderAddress(member)} onClick={() => onMember(undefined)} />
-        {member !== center && <KitButton size="sm" variant="line" onClick={() => focus(member)}>Trace wallet</KitButton>}
+        {member !== center && <KitButton size="sm" onClick={() => focus(member)}>Trace wallet</KitButton>}
       </div>}
       {center && services}
       {!visible.length && !legs.length && !funded.length && !inflows.length && <NoTransfers loading={view.loading} partial={view.partial} filtered={Boolean(note)} />}

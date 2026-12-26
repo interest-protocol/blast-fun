@@ -306,7 +306,7 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
   const laneSelector = <Seg aria-label="Lane" fit onValueChange={(next) => {
     pickPinnedLane(lanePanel.current, () => home.pickLane(next));
     setFiltersOpen(null);
-  }} size="sm" value={lane} items={LANE_ITEMS} />;
+  }} value={lane} items={LANE_ITEMS} />;
 
   if (view === "grid") {
     const rows = visible(lane);

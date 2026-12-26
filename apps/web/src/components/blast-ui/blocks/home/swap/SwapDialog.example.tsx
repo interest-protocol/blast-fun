@@ -1,5 +1,6 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { SwapExample } from "./example-swap.tsx";
+import { SwapPanelExample } from "./SwapDialog.example.client.tsx";
 
 const examples: KitExample[] = [
   { id: "swap-empty", title: "Swap (board: opened from Swap, no coin yet)", frame: "desktop", height: 900, render: () => <SwapExample state="empty" /> },
@@ -16,6 +17,7 @@ const examples: KitExample[] = [
   { id: "swap-failed", title: "Swap, a failed press", frame: "both", height: 900, render: () => <SwapExample state="failed" /> },
   { id: "swap-busy", title: "Swap, signing", frame: "desktop", height: 900, render: () => <SwapExample state="busy" /> },
   { id: "swap-done", title: "Swap, bought", frame: "both", height: 900, render: () => <SwapExample state="done" /> },
+  { id: "swap-panel", title: "Swap on a page, STONE picked (Trade)", frame: "both", height: 700, render: () => <SwapPanelExample /> },
 ];
 
 export default examples;

@@ -324,7 +324,7 @@ function More({
         </p>
       ) : null}
       {view.next ? (
-        <KitButton variant="line" onClick={onMore} disabled={pending} aria-busy={pending || undefined}>
+        <KitButton onClick={onMore} disabled={pending} aria-busy={pending || undefined}>
           {pending ? <LoadingIndicator label={`Loading older ${subject}`}>Load older {subject}</LoadingIndicator> : `Load older ${subject}`}
         </KitButton>
       ) : null}
@@ -426,7 +426,7 @@ export function ActivityView(props: ActivityViewProps): ReactNode {
     return <>
       <LaunchActivity props={props} />
       {(display.kind === "unavailable" || (display.kind === "rows" && display.stale)) &&
-        <KitButton variant="line" onClick={props.onRefresh} disabled={props.pending === "refresh"}>Try again</KitButton>}
+        <KitButton onClick={props.onRefresh} disabled={props.pending === "refresh"}>Try again</KitButton>}
     </>;
   }
   const { flow, window, units, pending } = props;
@@ -445,7 +445,6 @@ export function ActivityView(props: ActivityViewProps): ReactNode {
       </section>
       <LaunchActivity props={props} />
       <KitButton
-        variant="line"
         onClick={props.onRefresh}
         disabled={pending === "refresh"}
         aria-busy={pending === "refresh" || undefined}

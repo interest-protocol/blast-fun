@@ -5,6 +5,7 @@ import { useId, useRef, type ChangeEvent, type RefObject } from "react";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { FileField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import type { GuestDraftRestore, GuestDraftSnapshot } from "./guest-draft-storage.ts";
@@ -62,7 +63,7 @@ export function GuestDraftRecovery({
       {error ? <p className={styles.error} role="alert"><AlertCircleIcon /><span><DiagnosticText message={error} /></span></p> : null}
       <div className={styles.main}>
         {recovered ? <RecoveredDraftAction
-          activeOperation={activeOperation} busy={busy} descriptionId={`${inputId}-adoption`} onUse={onUse}
+          activeOperation={activeOperation} busy={busy} onUse={onUse}
           separateDraft={separateDraft} unsavedDraft={unsavedDraft}
         /> : null}
         {onKeepCurrent ? main(onKeepCurrent, "Keep my account draft", !recovered) : null}
@@ -118,23 +119,18 @@ function recoveryCopy(restored: GuestDraftRestore): Readonly<{ title: string; de
   };
 }
 
-function RecoveredDraftAction({ busy, unsavedDraft, activeOperation, separateDraft, descriptionId, onUse }: Readonly<{
+function RecoveredDraftAction({ busy, unsavedDraft, activeOperation, separateDraft, onUse }: Readonly<{
   busy: boolean;
   unsavedDraft: boolean;
   activeOperation: boolean;
   separateDraft: boolean;
-  descriptionId: string;
   onUse: () => void;
 }>) {
-  const explanation = activeOperation
-    ? "Finish publishing and uploads first."
-    : unsavedDraft ? "Save your current draft to your account first." : null;
-  return <>
-    <KitButton aria-describedby={explanation ? descriptionId : undefined} block disabled={busy || unsavedDraft || activeOperation} onClick={onUse} size="xl" variant="primary">
-      {separateDraft ? "Open as a new draft" : "Open this draft"}
-    </KitButton>
-    {explanation ? <p id={descriptionId}>{explanation}</p> : null}
-  </>;
+  const reason = activeOperation
+    ? "Finish publishing and uploads first"
+    : unsavedDraft ? "Save your current draft first" : null;
+  return <MainAction block={reason === null ? null : { reason }} onPress={onUse} type="button"
+    verb={separateDraft ? "Open as a new draft" : "Open this draft"} waiting={busy} />;
 }
 
 /** Each copy as a file, byte for byte. Two copies say which is which. */

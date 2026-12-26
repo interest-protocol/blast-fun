@@ -98,14 +98,15 @@ test("a recovered file needs explicit adoption and protects unsaved account edit
       [...container.querySelectorAll<HTMLButtonElement>("button")].find(
         (item) => item.textContent === "Open as a new draft",
       )!;
-    assert.equal(button().disabled, true);
-    await act(async () => button().click());
+    const saveFirst = [...container.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === "Save your current draft first")!;
+    assert.equal(saveFirst.getAttribute("aria-disabled"), "true");
+    await act(async () => saveFirst.click());
     assert.equal(uses, 0);
     await render(true, false, null);
     assert.ok(
       container.querySelector('[aria-label="Checking recovered draft"]'),
     );
-    assert.equal(button().disabled, true);
+    assert.equal(button().getAttribute("aria-disabled"), "true");
     await render(
       false,
       false,
@@ -153,17 +154,15 @@ test("unavailable, conflicting and already saved browser copies offer a non-dest
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
 
-test("active publishing or uploads disables adoption with an associated explanation while export remains available", async () => {
+test("active publishing or uploads keeps adoption off and says why on the button while export remains available", async () => {
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   const root = createRoot(container);
   try {
     await act(async () => root.render(<GuestDraftRecovery signedIn restored={{ status: "canonical", snapshot: { retainedRaw: "raw", canonicalRaw: "canonical" }, draft: blankDraft(), recoveredFrom: "source" }} busy={false} activeOperation error={null} unsavedDraft={false} separateDraft={false} onExport={() => {}} onImport={async () => {}} onUse={() => assert.fail("active operation")} onRetry={() => {}} />));
-    const use = [...container.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === "Open this draft")!;
-    assert.equal(use.disabled, true);
-    const description = use.getAttribute("aria-describedby");
-    assert.ok(description);
-    assert.match(dom.document.getElementById(description)!.textContent!, /Finish publishing and uploads first/);
+    const use = [...container.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === "Finish publishing and uploads first")!;
+    assert.equal(use.getAttribute("aria-disabled"), "true");
+    await act(async () => use.click());
     assert.equal([...container.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === "Download old copy")!.disabled, false);
     assert.equal(container.querySelector('[aria-label="Checking recovered draft"]'), null);
   } finally { await act(async () => root.unmount()); container.remove(); }

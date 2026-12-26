@@ -14,8 +14,6 @@ import styles from "./Seg.module.css";
 type AccessibleName = { "aria-label": string } | { "aria-labelledby": string };
 
 type SegLook = {
-  /** @deprecated One height now: 36, and 44 to a finger. Leaves once the trade and presale pages stop passing it. */
-  size?: "sm" | "md" | "lg";
   /** `.fit`: equal segments sized to the widest label. */
   fit?: boolean;
   /** Segments padded to their labels, for many short labels in one row (a chart's 1m to 1w intervals). */
@@ -281,7 +279,7 @@ export function SegLinks({
   fit,
   className,
   ...props
-}: Pick<SegLook, "size" | "fit" | "className"> & AccessibleName & { items: readonly SegLink[] }) {
+}: Pick<SegLook, "fit" | "className"> & AccessibleName & { items: readonly SegLink[] }) {
   const index = items.findIndex((item) => item.current);
   return (
     <nav

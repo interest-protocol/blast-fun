@@ -121,7 +121,6 @@ export function FeedbackSheetView({ open, onClose, finalFocus, draft, sending, e
         value={kind}
         disabled={sending}
         onValueChange={(next) => onEdit({ ...draft, kind: next })}
-        size={phone ? "md" : "lg"}
       />
       <div className={styles.field}>
         <div className={styles.caption}>

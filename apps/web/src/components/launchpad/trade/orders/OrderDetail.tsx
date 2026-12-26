@@ -220,14 +220,14 @@ function Cancel({ address, order, reserved }: Readonly<{ address: string; order:
     await refresh(address);
   }
   if (wallet?.address !== address) return <p className={styles.note}>Switch to the order wallet to cancel.</p>;
-  if (state === "idle") return <KitButton variant="line" block onClick={() => set("confirm")}>Cancel order</KitButton>;
+  if (state === "idle") return <KitButton block onClick={() => set("confirm")}>Cancel order</KitButton>;
   if (state === "checking") return <p role="status">Cancellation requested. Check History for the final amount.</p>;
   return <div ref={question}>
     <p role="status">{state === "failed" ? "Cancellation unconfirmed. Check the order before retrying." :
       <>{reserved} reserved. Unspent funds return to your wallet. Trades can still happen until cancellation.</>}</p>
     <div className={styles.axis}>
       <KitButton disabled={state === "busy"} onClick={() => set("idle")}>Keep order</KitButton>
-      <KitButton danger variant="line" status={state === "busy" ? "busy" : "idle"} onClick={() => void cancel()}>Confirm cancel</KitButton>
+      <KitButton danger loading={state === "busy"} onClick={() => void cancel()}>Confirm cancel</KitButton>
     </div>
   </div>;
 }

@@ -10,7 +10,7 @@ import { tickerAmount } from "#web/lib/market-format.ts";
 
 import type { OpeningCoin } from "../../../opening-coin.ts";
 import { SkeletonBox } from "../../../Skeleton.tsx";
-import type { PersonTone } from "../../../kit/person-tone.ts";
+import type { PersonTone } from "../../../kit/AvatarBall.tsx";
 import { kitSlots } from "../../../kit/board-slots.ts";
 import { Delta, type Move } from "../../../kit/Delta.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";

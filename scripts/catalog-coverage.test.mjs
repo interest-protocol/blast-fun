@@ -76,6 +76,15 @@ test('a variant leaves the catalog once its component stops offering it, and not
   assert.deepEqual(issues('export function Badge(props: Omit<ComponentPropsWithRef<"span">, "style">) { return <span/>; }'), []);
   assert.deepEqual(issues('import { Switch as Base } from "@base-ui/react/switch"; type Props = Omit<Base.Root.Props, "style"> & { ref?: string }; export function Badge(props: Props) { return <span/>; }'), []);
   assert.match(issues('export function Badge(props: ComponentProps<typeof Tag>) { return <span/>; }')[0], /Badge tone=up/);
+  // A generic type is read through, and a field or a whole part that hangs on its parameter stays unknown.
+  assert.deepEqual(issues('type Props<V extends string> = { fit?: boolean } & Readonly<{ value: V }>; export function Badge<V extends string>(props: Props<V>) { return <span/>; }'), []);
+  assert.match(issues('type Props<V extends string> = { tone: V }; export function Badge(props: Props<"up">) { return <span/>; }')[0], /Badge tone=up/);
+  assert.match(issues('type Props<P> = P & { id: string }; export function Badge(props: Props<{ tone: "up" }>) { return <span/>; }')[0], /Badge tone=up/);
+  // Fields picked by name from a type kept elsewhere are only those.
+  const picked = keys => 'import type { Look } from "./look.ts"; export function Badge(props: Pick<Look, ' + keys + '> & { id: string }) { return <span/>; }';
+  assert.deepEqual(issues(picked('"steps" | "wide"')), []);
+  assert.match(issues(picked('"steps" | "tone"'))[0], /Badge tone=up/);
+  assert.match(issues(picked('Fields'))[0], /Badge tone=up/);
   // A value list kept in another file proves nothing either way.
   assert.match(issues('import type { Tone } from "./tones.ts"; export function Badge(props: { tone: Tone }) { return <span/>; }')[0], /Badge tone=up/);
 });
