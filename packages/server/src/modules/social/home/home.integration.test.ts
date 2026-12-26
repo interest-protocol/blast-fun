@@ -43,7 +43,7 @@ import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/ho
 import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
-import { coreCoin, ecosystemListCoins, indexedPoolCoin, listedCoins, trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coreCoin, ecosystemListCoins, indexedPoolCoin, listedMeme, trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { promotionEligibility } from "@blast/server/modules/social/promotions/eligibility.ts";
@@ -3360,17 +3360,17 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.equal(all.coins.some((coin) => ["SEVENTY", "LOW", "DORMANT", "READY", "NOTARGET"].includes(coin.symbol)), false, "no curve still filling outside Graduating");
     assert.ok(all.coins.every((coin) => !("curve" in coin)), "the curve fields are opt-in");
     // A coin on the tracked pool list that also launched on Blast is a real graduate: its launch vault wins over the tracked row.
-    const ecosystemGraduate = TRACKED.find((coin) => coin.kind !== "blast_v1")!;
+    const ecosystemGraduate = TRACKED.find((coin) => !listedMeme(coin.coinType))!;
     await insert(hex("ec1"), ecosystemGraduate.coinType, "cetus", ecosystemGraduate.symbol);
     const graduated = await ok<HomeCoinsPage>(await discover("?stage=graduated&sort=market_cap&curve=1&limit=50"), "home-coins-page");
     assert.ok(graduated.coins.every((coin) => coin.lifecycle === "migrated" && coin.curve?.lifecycle !== "live"), "no sale and no curve still filling");
     assert.deepEqual(graduated.coins.find((coin) => coin.coin_type === native)?.curve, { lifecycle: "migrated", progress_bps: 10_000, quote_remaining: "0" });
     assert.equal(graduated.coins.find((coin) => coin.coin_type === native)?.graduated_ms, now - 2 * DAY);
     assert.equal(graduated.coins.find((coin) => coin.symbol === "BLUE")?.curve, null, "a coin that never had a curve");
-    // Graduated is Blast's own: migrated curves, migrated sales and V1 coins, never an ecosystem coin, which Trending still lists.
-    const v1: readonly string[] = listedCoins().filter((coin) => coin.kind === "blast_v1").map((coin) => coin.symbol);
-    const ecosystem = TRACKED_SYMBOLS.filter((symbol) => !v1.includes(symbol));
-    assert.deepEqual(graduated.coins.filter((coin) => TRACKED_SYMBOLS.includes(coin.symbol)).map((coin) => coin.symbol).sort(), [...v1, ecosystemGraduate.symbol].sort());
+    // Graduated holds migrated curves, migrated sales and the listed meme coins, never another ecosystem coin, which Trending still lists.
+    const memes: readonly string[] = TRACKED.filter((coin) => listedMeme(coin.coinType)).map((coin) => coin.symbol);
+    const ecosystem = TRACKED_SYMBOLS.filter((symbol) => !memes.includes(symbol));
+    assert.deepEqual(graduated.coins.filter((coin) => TRACKED_SYMBOLS.includes(coin.symbol)).map((coin) => coin.symbol).sort(), [...memes, ecosystemGraduate.symbol].sort());
     assert.ok(["NATIVE", "ORBIT"].every((symbol) => symbols(graduated.coins).includes(symbol)), "a curve graduate and a sale graduate");
     // A sale that migrated graduated here too, so it carries when: its own DEX pool, or its migration event while no pool is indexed.
     assert.equal(graduated.coins.find((coin) => coin.symbol === "CROWD")?.graduated_ms, now - 4 * DAY, "the sale's pool, not its settlement");
