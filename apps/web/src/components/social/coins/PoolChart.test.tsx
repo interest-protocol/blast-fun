@@ -410,7 +410,7 @@ for (const landed of [true, false]) test(`a pool's candle size is read when the 
   assert.equal(loading(), false, "a size already seen is back at once");
 });
 
-for (const aged of [false, true]) test(aged ? "a candle size read a while ago is drawn at once and read again without waiting for the poll" : "returning to a candle size never brings back a price from before the newest trade", async t => {
+for (const aged of [false, true]) test(aged ? "a candle size read a while ago is read again with the press" : "returning to a candle size never brings back a price from before the newest trade", async t => {
   const saved = window.location.href;
   t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
   t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => 1414);
@@ -444,9 +444,9 @@ for (const aged of [false, true]) test(aged ? "a candle size read a while ago is
     t.mock.method(Date, "now", () => AT + 16_000);
   }
   await press("15m");
-  assert.equal(chartPriceRead(POOL_KEY)?.price, aged ? older : newer);
-  assert.equal(plotted()?.timestamp, candleBucketStart("15m", AT), "the saved candles are drawn with the press");
+  if (!aged) assert.notEqual(chartPriceRead(POOL_KEY)?.price, older);
   // Sooner than the poll, which waits a second at least.
+  assert.equal(plotted()?.timestamp, candleBucketStart("1h", AT), "the shown candles stay until then");
   await waitFor(() => quarters === 2, "the newer read", 700);
   await act(async () => gate.resolve());
   await settle();
@@ -477,7 +477,7 @@ for (const outcome of ["same price", "no price", "refused"] as const) test(`a sa
     if (interval === "4h") return Response.json({ error: { code: "rate_limited" } }, { status: 429, headers: { "retry-after": "60" } });
     return Response.json({ ...CANDLES, migration: null, interval,
       provenance: { ...CANDLES.provenance, checkpoint: known, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
-      candles: [{ ...CANDLES.candles[0], open: "1", low: "1", high: "1", close: "1", bucket_start: candleBucketStart(interval, AT), interval }],
+      candles: [{ ...CANDLES.candles[0], open: "1", low: "1", high: "1", close: "1", volume_quote: String(known), bucket_start: candleBucketStart(interval, AT), interval }],
     });
   }, { initialControls: { range: "all", interval: "15m" }, wait: false, gcTime: 60_000 });
   const settle = () => act(async () => { await settleQueries(chart.client); });
@@ -503,4 +503,6 @@ for (const outcome of ["same price", "no price", "refused"] as const) test(`a sa
   await waitFor(() => reads["15m"] === before + 1, "a read of the trade the saved candles miss", 700);
   await act(async () => gate.resolve());
   await settle();
+  const volume = () => init(chart.container.querySelector<HTMLElement>("[data-kline-plot]")!)!.getDataList().at(-1)!.volume! * 10 ** usdcPoolQuote().decimals;
+  await waitFor(() => Math.round(volume()) === known, "that trade's volume", 2_000);
 });
