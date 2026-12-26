@@ -168,7 +168,10 @@ function LinksForm({ launchId, links, close }: Readonly<{ launchId: string; link
       setMessage((saved.status === "refused" && LINK_REFUSALS[saved.code]) || "Couldn't save the links. Try again.");
       return;
     }
-    client.setQueryData(queryKeys.me.creatorLinks(walletIdentityScope(viewer), launchId), (now: CreatorLinks | null | undefined) =>
+    const key = queryKeys.me.creatorLinks(walletIdentityScope(viewer), launchId);
+    // A reread still on its way knows the links from before this save.
+    await client.cancelQueries({ queryKey: key });
+    client.setQueryData(key, (now: CreatorLinks | null | undefined) =>
       // A banner changed while the links were saved is newer than the one this answer carries.
       now ? { ...saved.body, cover: now.cover } : saved.body);
     toast("Links saved", { sub: "They appear on the coin page within a minute." });

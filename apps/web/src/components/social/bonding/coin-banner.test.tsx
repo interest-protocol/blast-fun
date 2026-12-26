@@ -58,10 +58,17 @@ test("the creator replaces and removes the live banner; a server that can't chan
   let answer: { cover?: ReturnType<typeof cover> | null } = {};
   const unmounts: (() => void)[] = [];
   let changed: () => Response | Promise<Response> = () => Response.json({ launch_id: launchId, cover: cover("new") });
+  let slow: Promise<void> | null = null;
+  const links = () => Response.json({ launch_id: launchId, site: "", x_handle: "", telegram: "", docs_url: "", audit_url: "", ...answer });
   t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
     const path = new URL(input, "http://localhost").pathname;
     if (path.endsWith("/creator-caps")) return Response.json({ launch_id: launchId, claimant: launchId });
-    if (path.endsWith("/creator-links")) return Response.json({ launch_id: launchId, site: "", x_handle: "", telegram: "", docs_url: "", audit_url: "", ...answer });
+    if (path.endsWith("/creator-links") && slow) {
+      const before = links();
+      await slow;
+      return before;
+    }
+    if (path.endsWith("/creator-links")) return links();
     return init.method === "DELETE" ? Response.json({ launch_id: launchId, cover: null }) : changed();
   });
   let refreshed = 0;
@@ -97,6 +104,8 @@ test("the creator replaces and removes the live banner; a server that can't chan
   assert.equal(refreshed, 1, "the page rereads its banner");
 
   answer = { cover: cover("new") };
+  let reread = () => {};
+  slow = new Promise<void>((resolve) => { reread = resolve; });
   changed = () => Response.json({ error: { code: "rate_limited" } }, { status: 429 });
   await pick();
   await waitFor(() => /Too many changes/.test(box.textContent ?? ""), "the refusal");
@@ -106,6 +115,8 @@ test("the creator replaces and removes the live banner; a server that can't chan
   await waitFor(() => box.querySelector('button[aria-label="Upload banner"]'), "the empty box");
   assert.doesNotMatch(box.textContent ?? "", /Too many changes/);
   assert.equal(refreshed, 2);
+  await act(async () => { reread(); await new Promise((resolve) => setTimeout(resolve, 20)); });
+  assert.equal(shown(), null, "a reread from before the removal does not bring the banner back");
 
   let answered: (answer: Response) => void = () => {};
   const late = new Promise<Response>((resolve) => { answered = resolve; });
