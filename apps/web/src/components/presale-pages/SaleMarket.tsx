@@ -57,6 +57,7 @@ import { coinMarketFacts, windowPressure } from "#web/components/social/bonding/
 import { PressureBar, ChartCard, MarketOverview, type MarketFact } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { CoinCapFigure, CoinPriceFigure, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "#web/components/social/bonding/CoinHeaderParts.tsx";
 import { CoinHeaderFactRow } from "#web/components/social/bonding/coin-header-facts.tsx";
+import { priceInView, useChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
@@ -73,7 +74,7 @@ import { holderReadOf, newestHolders } from "#web/components/social/bonding/coin
 import { cx, presaleSlots } from "./cx";
 import { answeredAt, marketPoll, statsRetrying, traderStatsPoll } from "./sale-market-poll";
 import { useCoinOpenedAt } from "./coin-opened-at.tsx";
-import { usePresalePoolRead } from "./presale-pool-read.ts";
+import { presaleDelayRead, usePresalePoolRead } from "./presale-pool-read.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { atomsText, NO_VALUE } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactAtoms, shortFloorExact } from "@blast/core/web/exact-amount.ts";
@@ -708,7 +709,7 @@ function SaleChartCard({ market, launchedMs, symbol, move, activity, showCurrenc
   const live = liveUsdPrice({ memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }, headline.currency, headline.live);
   const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, day: headline.dayMove?.bps, hour: market.windows["1h"].change_bps, stats: null, live, launchedMs });
   const price = <PresaleMarketPrice coinHeader={!!content} market={market} symbol={symbol} headline={headline} activity={activity} showCurrency={showCurrency}
-    facts={content && <SaleHeaderFacts content={content} market={market} price={headline.live?.price ?? null} charted={!showCurrency} />} />;
+    facts={content && <SaleHeaderFacts content={content} market={market} price={priceInView(headline.live)} charted={!showCurrency} />} />;
   const foot = <PresaleMarketMove market={market} headline={headline} />;
   if (content) return <CoinTerminal {...content} price={price} foot={foot} returns={returns} chart={children} />;
   return <div className={coinStyles.market} data-sale-market="">
@@ -738,7 +739,7 @@ function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, 
   const { currency, live, last, prices, caps, leads, priceEmpty, change } = headline;
   const quoteSymbol = prices.usd ? undefined : market.quote.symbol;
   const shown = currency?.pending ? null : live;
-  const delayed = usePriceDelay(market.coin_type, live);
+  const delayed = usePriceDelay(market.coin_type, presaleDelayRead(useChartPriceRead(chartedPoolKey(market.pool)), live, market.pool?.as_of_ms));
   const held = !shown && !currency?.pending && last != null;
   const timing = {
     pending: shown ? shown.behindFence === true : [held, currency?.pending, !priceEmpty].some(Boolean),

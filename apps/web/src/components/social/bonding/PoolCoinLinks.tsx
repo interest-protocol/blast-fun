@@ -28,8 +28,8 @@ function usePoolCoinShare(coin: PoolCoin, units: PoolUnits | null, read: ChartPr
   const capLeads = useMarketCapLeads() === true;
   const currency = useCoinPriceCurrency();
   const priceRate = currency?.rate ?? null;
-  // A card is a picture that stays: it waits for a live price, not one kept from before the tab was away.
-  const late = currency?.late === true || (read?.price != null && read.retained === true);
+  // A card is a picture that stays: it waits for a price live data confirms.
+  const late = currency?.late === true || read?.behindFence === true;
   function priceAt(rate: string | null): string | null {
     return units && close != null ? poolPrices(units.memeDecimals, units.quoteDecimals, rate).price(close) : null;
   }
@@ -41,6 +41,7 @@ function usePoolCoinShare(coin: PoolCoin, units: PoolUnits | null, read: ChartPr
   return {
     ...poolCoinShareModel({ ...coin, url }, capRate ? priceAt(capRate) : null, capLeads ? null : priceText()),
     // A listed coin's supply can land after its price.
+    capLate: late,
     capPending: read === null || late || (capLeads && !capRate),
   };
 }

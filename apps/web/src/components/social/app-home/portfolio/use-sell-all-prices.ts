@@ -49,6 +49,8 @@ export type SellAllPrices = Readonly<{
   estimates: ReadonlyMap<string, SellAllEstimate>;
   /** The payout coin in dollars. */
   payoutUsd: number | null;
+  /** That rate is an old one, so no price judged by it can be sold at. */
+  late: boolean;
   /** Asks again for these coins where no newer price comes by itself: a sale kept them, so the price was old. */
   askAgain: (coinTypes: readonly string[]) => void;
 }>;
@@ -133,5 +135,5 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
     // No other price of dust comes by itself.
     for (const coin of coins) if (again.has(coin.coinType) && isDust(coin)) void client.resetQueries({ queryKey: queryKeys.me.sellAllPrice("list", payout, slippageBps, coin.coinType, coin.atoms) });
   };
-  return { estimates, payoutUsd, askAgain };
+  return { estimates, payoutUsd, late, askAgain };
 }

@@ -4,6 +4,7 @@ import { candleBucketStart, readPoolCandles, type CandleRequest, type PoolCandle
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { barReader, dollarHighs, dollarOpen, dollarPeak, firstRate, opensAtTrade, preciseDollars, type Bar, type DollarPeak } from "#web/components/charts/kline/candle-bars.ts";
+import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import type { CandleTrade } from "#web/components/charts/candle-trade.ts";
 import { QueryRefusal, QueryTransientError } from "#web/lib/query/client.ts";
@@ -248,15 +249,16 @@ function raisedBy(known: LifetimeHigh, price: string, rate: number | null, at: n
  * spike after the daily read answered shows in both, and stays after the price falls back.
  *
  * `quoteUsd` is the dollars per quote atom now. A price that moves while the page is open was just traded, so it counts
- * at that. The price the page opened with can be hours old, and a tick of the quote coin alone raises nothing.
+ * at that, unless that rate is an old one (`late`). The price the page opened with can be hours old, and a tick of the quote coin alone raises nothing.
  */
 export function useRaiseAllTimeHigh(coinType: string | null, price: string | null | undefined, quoteUsd: number | null) {
   const client = useAppQueryClient();
+  const late = useCoinPriceCurrency()?.late === true;
   const last = useRef({ coinType, price });
   const raise = useEffectEvent((traded: string, moved: boolean) => {
     // Only a proven lifetime high is raised: a missing or unprovable one stays unknown.
     client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (known) =>
-      known ? raisedBy(known, traded, moved ? known.par ?? quoteUsd : null, Date.now()) : undefined);
+      known ? raisedBy(known, traded, moved ? known.par ?? (late ? null : quoteUsd) : null, Date.now()) : undefined);
   });
   useEffect(() => {
     const before = last.current;
@@ -272,10 +274,11 @@ export function useRaiseAllTimeHigh(coinType: string | null, price: string | nul
  */
 export function useRaiseHighByTrade(coinType: string | null, trade: CandleTrade | null, quoteUsd: string | null | undefined, quoteDecimals: number | null, known: boolean) {
   const client = useAppQueryClient();
+  const late = useCoinPriceCurrency()?.late === true;
   const raise = useEffectEvent(() => {
     if (!trade?.trade.price) return;
     const { price, timestampMs } = trade.trade;
-    const rate = quoteUsd && quoteDecimals !== null ? Number(quoteUsd) / 10 ** quoteDecimals : null;
+    const rate = quoteUsd && !late && quoteDecimals !== null ? Number(quoteUsd) / 10 ** quoteDecimals : null;
     client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (high) => high ? raisedBy(high, price, high.par ?? rate, timestampMs) : undefined);
   });
   const cursor = trade?.trade.cursor;
