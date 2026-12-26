@@ -117,9 +117,13 @@ test("the way back stays while a presale opens under the reader", async (t) => {
   const back = () => container.querySelector("header a")?.getAttribute("href");
   await show("pending");
   assert.equal(back(), "/?w=7d");
+  // The skeleton stands 200 ms: on a busy machine drawing the page can take longer, so the time here is the test's own.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   await show("open");
   assert.ok(container.querySelector('[data-sale-transition="loading"]'));
   assert.equal(back(), "/?w=7d", "while the skeleton stands over the page");
+  await act(async () => t.mock.timers.tick(200));
+  t.mock.timers.reset();
   await waitFor(() => container.querySelector('[data-sale-transition="ready"]') !== null, "the opened presale");
   assert.equal(back(), "/?w=7d");
 });

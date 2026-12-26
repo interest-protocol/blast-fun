@@ -342,7 +342,7 @@ export function mergeTraders(people: readonly Person[]): readonly Person[] {
   return [...traders.values()].map((runs) => leader(mergeRuns(runs))).sort(leads).map(({ person }) => person);
 }
 
-/** One trader's runs on one side as a single entry, named by its wallet when any run has one. */
+/** One trader's runs on one side as a single entry, named by its wallet when any run has one, and followed when every run is. */
 function mergeRuns(runs: readonly Person[]): Person {
   if (runs.length === 1) return runs[0]!;
   const total = (side: "bought" | "sold") => runs.map((run) => run[side]).reduce(addUsd, 0);
@@ -353,6 +353,7 @@ function mergeRuns(runs: readonly Person[]): Person {
     high: Math.max(...runs.map((run) => run.high)), low: Math.min(...runs.map((run) => run.low)),
     bought: buy ? total("bought") : null, sold: buy ? null : total("sold"),
     buys: runs.reduce((sum, run) => sum + run.buys, 0), sells: runs.reduce((sum, run) => sum + run.sells, 0),
+    followed: runs.every((run) => run.followed),
     labels: LABEL_ORDER.filter((label) => runs.some((run) => run.labels.includes(label))),
     firstMs: Math.min(...runs.map((run) => run.firstMs)), lastMs: Math.max(...runs.map((run) => run.lastMs)),
     trades: runs.flatMap((run) => run.trades).sort((a, b) => b.timestampMs - a.timestampMs),

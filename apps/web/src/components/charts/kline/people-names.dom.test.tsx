@@ -213,6 +213,18 @@ test("a name taken back leaves an open card at once, with the word that the view
   assert.equal(card!.children.length, 2, "both rows stay");
 });
 
+test("the card of a single trader does not say Following beside a bare wallet", async (t) => {
+  const { client, show, marks } = openChart(t);
+  const rows = [row(1, 1, 22, 500)];
+  await show(rows, { traders: false, follows: [wallet(1)] });
+  await waitFor(() => /@mika/.test(marks()[0]?.getAttribute("aria-label") ?? ""), "the named mark", 3_000);
+  await act(async () => marks()[0]!.click());
+  const card = await waitFor(() => dom.document.querySelector('[role="dialog"]'), "the card", 2_000);
+  assert.match(card!.textContent!, /mika.*Following/);
+  await act(async () => { client.setQueryData([TRADER_PROFILES_QUERY, "a later read"], { [`${wallet(1)}:${rows[0]!.timestampMs}`]: null }, { updatedAt: Date.now() + 1_000 }); });
+  await waitFor(() => !/mika|Following/.test(dom.document.querySelector('[role="dialog"]')?.textContent ?? ""), "the name to go", 2_000);
+});
+
 test("a server that refuses leaves the icons, and is not asked again this visit", async (t) => {
   const { asked, show, pass, marks, says } = openChart(t, () => Response.json({ error: { code: "invalid_parameter" } }, { status: 400 }));
   // An older server names four at a time, so only a longer ask tells one.

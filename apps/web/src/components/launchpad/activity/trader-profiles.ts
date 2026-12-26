@@ -92,6 +92,19 @@ function namelessWallets(client: QueryClient): ReadonlySet<string> {
   return wallets;
 }
 
+/**
+ * An answer of nobody says a trader took their name back, also for the earlier trades it was given for: those answers go,
+ * or a chart opened later would name them again.
+ */
+export function dropTakenBack(client: QueryClient, answers: TraderProfiles): void {
+  for (const [key, profile] of Object.entries(answers)) {
+    if (profile) continue;
+    const split = key.lastIndexOf(":"), wallet = key.slice(0, split), until = Number(key.slice(split + 1));
+    client.removeQueries({ queryKey: [TRADER_PROFILES_QUERY, "trade"], type: "inactive", predicate: ({ state }) =>
+      Object.entries((state.data ?? {}) as TraderProfiles).some(([known, named]) => named && known.startsWith(`${wallet}:`) && Number(known.slice(wallet.length + 1)) <= until) });
+  }
+}
+
 type TradeOfTrader = Pick<ActivityRow, "actor" | "timestampMs" | "kind" | "position">;
 
 function traderOf({ actor, timestampMs }: TradeOfTrader): TraderProfileRequest {
@@ -226,6 +239,7 @@ function useProfileBatch(launchId: string, active: boolean, traders: readonly Tr
       const details = await loadTradeDetails(traders, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
       // A new trade pushes the last of these down the list: it keeps its answer there, and is not asked for again.
       for (const trader of traders) client.setQueryData(traderQueryKey(trader), oneAnswer(trader, details.profiles));
+      dropTakenBack(client, details.profiles);
       return { ...details, positions: traders.flatMap(({ position }) => position ?? []) };
     },
     enabled: active && traders.length > 0,

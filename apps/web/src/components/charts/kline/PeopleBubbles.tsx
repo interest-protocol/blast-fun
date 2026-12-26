@@ -99,11 +99,11 @@ function useCreatorHistory(coin: string | null) {
   return data;
 }
 
-/** Tells whether someone the viewer follows made a trade, by the names answered so far, and asks for the ones still missing. */
-function useFollowedTrades(following: boolean, wallets: ReturnType<typeof useFollowedTraders>, recent: readonly PersonTrade[]) {
+/** Tells whether someone the viewer follows made a trade, by the names answered so far, and asks for the ones still missing once no earlier trade is on its way (`waiting`). */
+function useFollowedTrades(following: boolean, wallets: ReturnType<typeof useFollowedTraders>, recent: readonly PersonTrade[], waiting: boolean) {
   const followed = useFollowedNames(wallets, recent, following);
   const seen = useSeenTraderProfiles(following);
-  const asks = useMemo(() => following ? followedAsks(recent, followed, seen) : [], [following, recent, followed, seen]);
+  const asks = useMemo(() => following && !waiting ? followedAsks(recent, followed, seen) : [], [following, waiting, recent, followed, seen]);
   useAskFollowed(asks);
   return useCallback((trade: PersonTrade) => following && followedTrader(trade, followed, seen) !== null, [following, followed, seen]);
 }
@@ -137,10 +137,10 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const any = wider || mine || (showDev && !!launch);
   const tape = useMemo(() => any && coinTrades === null
     ? personTrades(activity, deployer, quoteDecimals, quoteUsd) : [], [activity, deployer, quoteDecimals, quoteUsd, any, coinTrades]);
-  const { trades: wide, sinceMs } = useWiderTrades(coinTrades ?? tape, min, wider, { decimals: quoteDecimals, usd: quoteUsd });
+  const { trades: wide, sinceMs, waiting } = useWiderTrades(coinTrades ?? tape, min, wider, { decimals: quoteDecimals, usd: quoteUsd });
   const recent = useWithOwnTrades(wide, coinTrades !== null, mine);
   const kept = useContext(CreatorMarks);
-  const isFollowed = useFollowedTrades(following, followed, recent);
+  const isFollowed = useFollowedTrades(following, followed, recent, waiting);
   const sized = useMemo(() => {
     if (!any) return null;
     const merged = coinTrades ? recent : includeCreatorTrades(recent, history?.trades, deployer, kept);
@@ -494,7 +494,7 @@ function SingleSaleReturn({ person }: Readonly<{ person: Person }>) {
 function PersonCard({ person, who }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity> }>) {
   // Without a name the wallet's own line is the title: the card shows the address once.
   const wallet = who.anonymous && person.address !== null;
-  const tag = (person.own || person.followed) && <span className={styles.you}>{person.own ? "You" : "Following"}</span>;
+  const tag = (person.own || (person.followed && !who.anonymous)) && <span className={styles.you}>{person.own ? "You" : "Following"}</span>;
   return <>
     <p className={styles.cardKind}><span>{personKind(person)}</span> · <span data-side={person.side}>{person.side === "buy" ? "Buy ▲" : "Sell ▼"}</span></p>
     <Popover.Title className={wallet ? "sr-only" : styles.cardName}>

@@ -71,8 +71,11 @@ test("the marks reach past the tape, once per size, and say where they begin", a
   }
   const show = async (tape: readonly PersonTrade[], min: MinTradeSize, enabled = true, from = FROM) => {
     await act(async () => root.render(withQueryClient(client, <ChartCoin value={COIN}><ChartTradesFrom value={from}><Probe tape={tape} min={min} enabled={enabled} /></ChartTradesFrom></ChartCoin>)));
+    waited.push(seen!.waiting);
     await act(async () => settleQueries(client));
+    assert.equal(seen!.waiting, false);
   };
+  const waited: boolean[] = [];
   try {
     const tape = [live("999999999:0:0:0", 60)];
     await show(tape, 10, false);
@@ -96,6 +99,7 @@ test("the marks reach past the tape, once per size, and say where they begin", a
     await show(rolled, 0);
     assert.equal(paths.at(-1), `/api/launchpad/market/coins/${COIN}/trades?limit=150`);
     assert.equal(seen!.sinceMs, null, "every size, back to the first trade");
+    assert.deepEqual([waited[0], waited[1], waited[2], waited.at(-1)], [false, true, false, true], "earlier trades are on their way for a new size only");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previous;

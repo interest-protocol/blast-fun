@@ -147,6 +147,8 @@ test("one trader's trades close together are one entry, so the face with the mos
   const [mark] = layoutBubbles(twice, place, 1_000, 400, SIZE);
   assert.deepEqual(addresses(mark!), [A, B]);
   assert.deepEqual([mark!.people[0]!.bought, mark!.people[0]!.buys], [600, 2]);
+  const linked = (first: boolean) => layoutBubbles([person(A, 0, { followed: first }), person(A, 2, { followed: true })], place, 1_000, 400, SIZE)[0]!.people[0]!.followed;
+  assert.deepEqual([linked(true), linked(false)], [true, false], "a trade from before the wallet had its name is not told as a followed person's");
 });
 
 test("the trader with the most dollars has the face, also next to someone the viewer follows", () => {
