@@ -36,10 +36,11 @@ test("presale navigation preserves separate trade and purchase drafts and restor
   const pending = Promise.withResolvers<Awaited<ReturnType<CommitKit["send"]>>>();
   let sends = 0;
   let closes = 0;
+  const deposits: number[] = [];
   const detail = { ...alonRead, presale: { ...alonRead.presale, end_ms: Date.now() + 86400000 } };
   const sale = commitSaleOf(detail, { suiUsd: null });
   const quotes = createCommitQuotes<CommitFacts>({ client, read: async () => ({ detail, sale, viewer: { ...commitViewerOf({ sale, wallet: null, entry: null, allowlist: null }), quoteBalance: 50 }, wallet: { ...WALLET_FACTS, address: WALLET }, blockers: [], proof: null }) });
-  const kit: CommitKit = { quotes, quotePayment: async () => assert.fail("unexpected swap quote"), signedIn: true, signIn: () => {}, deposit: () => {}, send: async () => { sends++; return pending.promise; } };
+  const kit: CommitKit = { quotes, quotePayment: async () => assert.fail("unexpected swap quote"), signedIn: true, signIn: () => {}, deposit: () => { deposits.push(closes); }, send: async () => { sends++; return pending.promise; } };
   const container = document.createElement("div"); container.setAttribute("data-blast-ui", ""); document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); quotes.dispose(); client.clear(); container.remove(); });
@@ -89,6 +90,9 @@ test("presale navigation preserves separate trade and purchase drafts and restor
   await act(async () => root.render(render({ kind: "trade", key: quoteCoin.key, out: ALON_ID }, 2)));
   await settle();
   assert.equal($("h2")?.textContent, "Buy $ALON");
+  await type($('input[inputmode="decimal"]'), "60");
+  await click([...container.querySelectorAll("button")].find(button => /^Add .*SUI/.test(button.textContent ?? "")) ?? null);
+  assert.deepEqual(deposits, [1], "the sheet closes before Deposit, which it would cover");
   await click($('[aria-label="Back"]'));
   assert.equal($("h2")?.textContent, "Swap", "a directly opened Buy can return to Swap");
 });

@@ -9,7 +9,7 @@ import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { useQuery } from "@tanstack/react-query";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -39,14 +39,11 @@ import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } f
 import { clearWithdrawReceipt, rememberWithdrawDigest, sendOnce, STILL_SENDING, withdrawAttempt, type SendReservation, type WithdrawAttempt } from "./withdraw-attempt";
 import { runWithdraw } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
+import { useDepositWatch } from "./use-deposit-watch";
 import { readWalletOnce, rereadCancelled } from "./wallet-read";
 import { useWalletActionDraft, type WalletActionDraft } from "./wallet-action-draft";
 import { CoinTradeResume } from "./coin-trade-visibility.ts";
 import { viewerSession } from "../viewer-session";
-
-/** How often an open deposit screen reads the wallet again, and for how long at most. */
-export const DEPOSIT_POLL_MS = 5_000;
-export const DEPOSIT_POLL_LIMIT_MS = 10 * 60_000;
 
 const mainnet = () => new SuiGrpcClient({ network: "mainnet", baseUrl: SUI_MAINNET_GRPC_URL });
 
@@ -276,31 +273,14 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     return () => controller.abort();
   }, [open, viewer.signedIn, viewer.sessionPending, accountId, load, inline]);
 
-  // "It shows up here in a few seconds": while a deposit screen is open, read the wallet again and move the balances when a coin grew.
   const depositing = open && viewer.signedIn && !viewer.sessionPending && showsDepositAddress(screen);
-  useEffect(() => {
-    if (!depositing) return;
-    const controller = new AbortController();
-    const started = Date.now();
-    let before = read.status === "ready" ? walletCoinViews(read.wallet) : null;
-    const timer = setInterval(async () => {
-      if (Date.now() - started > DEPOSIT_POLL_LIMIT_MS || document.visibilityState !== "visible") return;
-      const wallet = await readWallet(true, controller.signal);
-      if (controller.signal.aborted || wallet === null || !wallet.coins) return;
-      // The first read only seeds the comparison when the sheet had none yet.
-      const currentCoins = walletCoinViews(wallet);
-      const grew = before !== null && currentCoins.some(coin => coin.atoms > (before?.find(old => old.coinType === coin.coinType)?.atoms ?? BigInt(0)));
-      before = currentCoins;
-      setRead({ status: "ready", wallet, owner: accountId });
-      if (grew) balances.changed();
-    }, DEPOSIT_POLL_MS);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-    };
-    // Starts once per deposit screen; `read` seeds the comparison only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [depositing, readWallet, balances.changed, accountId]);
+  const readDeposits = useCallback(async (signal: AbortSignal) => {
+    const wallet = await readWallet(true, signal);
+    if (signal.aborted || !wallet?.coins) return null;
+    setRead({ status: "ready", wallet, owner: accountId });
+    return walletCoinViews(wallet);
+  }, [readWallet, setRead, accountId]);
+  useDepositWatch(depositing, read.status === "ready" ? walletCoinViews(read.wallet) : null, readDeposits);
 
   const sheetWallet = coinSheetWallet(viewer, read, unheldKey !== null && !selectedCoin.data, selectedCoin.isPending, selectedCoin.error);
 

@@ -34,6 +34,7 @@ import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { usePhoneLayout, useRememberedAmounts } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { shellHeaderSession } from "./use-header-account-state.ts";
 import { ShellPhone } from "./ShellPhone";
+import { PageWallet } from "./app-home/wallet";
 import { ShellDesktopHeader } from "./ShellDesktopHeader.tsx";
 
 import { AccountAvatar } from "./AccountAvatar";
@@ -263,6 +264,7 @@ function SocialShellContent({
             walletReady={desktopSession.accountState === "signed-in" && !desktopSession.switchingWallet} />}
           <ShellSwap home={home} key={home ? "home-swap" : "page-swap"} />
           <CoinsOverlay />
+          <PageWallet home={home} />
           <CelebrationHost />
           <ThesisWindow />
           <LiveQueries />

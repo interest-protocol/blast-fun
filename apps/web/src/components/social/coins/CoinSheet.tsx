@@ -554,7 +554,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
     const sale = presaleOf(outCoin);
     if (sale) return <>
       <CoinHead canBack={canBack} coin={outCoin} id={props.titleId} pending={purchasePending} onBack={() => back()} onChangeCoin={() => go({ kind: "pickt", side: "out" })} title={`Buy $${outCoin.symbol}`} />
-      <PresaleForm active={props.open} closes={!props.inline} coin={outCoin} draft={purchaseDrafts[outCoin.key]} onClose={props.onClose} onDraftChange={savePurchaseDraft} onPendingChange={onPendingChange} payCoin={inCoin} sale={sale} />
+      <PresaleForm active={props.open} closes={!props.inline} inSheet={!props.inline} coin={outCoin} draft={purchaseDrafts[outCoin.key]} onClose={props.onClose} onDraftChange={savePurchaseDraft} onPendingChange={onPendingChange} payCoin={inCoin} sale={sale} />
     </>;
     return (
       <>

@@ -20,13 +20,15 @@ const focusFirst = () => document.querySelector<HTMLElement>("#ws-sheet .ws-pn :
 
 export type PhoneWalletFlowSheetProps = Readonly<{
   open: boolean;
-  /** Closing (Back, the scrim, Escape, a pull down, Done) returns to the wallet sheet. */
+  /** Closing (Back, the scrim, Escape, a pull down, Done) returns to the wallet sheet, or to the page when `alone`. */
   onOpenChange: (open: boolean) => void;
   tab: WalletTab;
   /** Named above the panel. Null while it is read: its line keeps its place. */
   activeWallet?: HomeWallet | null;
   /** The flow's panel: {@link WalletDeposit}, {@link WalletWithdraw} or the Bridge panel. */
   children: ReactNode;
+  /** Opened from a page, with no wallet sheet to go back to. */
+  alone?: boolean;
   /** Deposit ends with Done, as the board draws it; Withdraw and Bridge carry their own main button. */
   done?: boolean;
 }>;
@@ -35,11 +37,11 @@ export type PhoneWalletFlowSheetProps = Readonly<{
  * The phone wallet's flow sheet (Mobile.dc.html `#ws-sheet`): opened from the wallet sheet's Deposit,
  * Withdraw or Bridge, with "Back to wallet" and the flow's glyph in the title.
  */
-export function PhoneWalletFlowSheet({ open, onOpenChange, tab, children, activeWallet, done = false }: PhoneWalletFlowSheetProps) {
+export function PhoneWalletFlowSheet({ open, onOpenChange, tab, children, activeWallet, alone = false, done = false }: PhoneWalletFlowSheetProps) {
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
       <KitSheetPopup className={clsx(!done && styles.docked, tab === "bridge" && styles.bridge)} finalFocus={open ? noReturn : undefined} id="ws-sheet" initialFocus={focusFirst}>
-        <KitSheetHeader back closeLabel="Back to wallet" icon={<ActionGlyph tab={tab} title />} title={WALLET_TAB_LABEL[tab]} />
+        <KitSheetHeader back closeLabel={alone ? "Back" : "Back to wallet"} icon={<ActionGlyph tab={tab} title />} title={WALLET_TAB_LABEL[tab]} />
         <div className="ws-pn">
           {activeWallet === undefined || tab === "bridge" ? null : <ActiveWalletLine wallet={activeWallet} />}
           {children}

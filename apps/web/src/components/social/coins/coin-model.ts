@@ -81,9 +81,8 @@ export function parseSavedCoinScreen(screen: string | undefined): CoinScreen | n
   catch { return null; }
 }
 
-/** What the shell opens: `openDeposit()`, `openWithdraw()`, `openBridge()`, `openCoin(key)`, `openCoin("all")`. */
-export function firstScreen(action: "deposit" | "withdraw" | "bridge" | "coin", key: string | null): CoinScreen {
-  if (action === "deposit") return { kind: "dep" };
+/** What the shell opens here: `openWithdraw()`, `openBridge()`, `openCoin(key)`, `openCoin("all")`. */
+export function firstScreen(action: "withdraw" | "bridge" | "coin", key: string | null): CoinScreen {
   if (action === "bridge") return { kind: "bridge" };
   if (action === "withdraw") return { kind: "pick", mode: "withdraw" };
   return key && key !== ALL_COINS_KEY ? { kind: "coin", key } : { kind: "all" };

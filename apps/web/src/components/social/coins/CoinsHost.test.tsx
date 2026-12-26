@@ -22,7 +22,8 @@ const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge.tsx");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { fixtureDetail } = await import("../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts");
 const { saveSignInDraft } = await import("../sign-in-draft.ts");
-const { CoinsHost, DEPOSIT_POLL_MS } = await import("./CoinsHost.tsx");
+const { CoinsHost } = await import("./CoinsHost.tsx");
+const { DEPOSIT_POLL_MS } = await import("./use-deposit-watch.ts");
 const { CoinsOverlay } = await import("./CoinsOverlay.tsx");
 const { BridgeProvider } = await import("../bridge/bridge-context.tsx");
 const { SocialAccountContext } = await import("../use-social-account.ts");
@@ -499,7 +500,11 @@ for (const from of ["the wallet sheet", "the wallet window"] as const) {
         await waitFor(() => go() && !isOff(go()), "the window's button");
         await act(async () => go()!.click());
       },
-      close: () => act(async () => closeWallet("sheet")),
+      // On its way out the window still has a Withdraw tab: the sheet's press would find it and open the window again.
+      close: async () => {
+        await act(async () => closeWallet("sheet"));
+        await waitFor(() => !document.getElementById("wal-sheet"), "the window gone");
+      },
       said: () => document.getElementById("ws-wd-line")?.textContent ?? "",
     };
     const [first, second] = from === "the wallet sheet" ? [sheet, window] : [window, sheet];

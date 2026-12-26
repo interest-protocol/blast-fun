@@ -24,6 +24,7 @@ import { walletCoinViews, type WalletCoinView } from "../../coins/coin-model.ts"
 import { qrMatrix } from "#web/lib/qr.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../../coins/signers.tsx";
 import { walletSessionSigner } from "../../coins/signers-model.ts";
+import { useDepositWatch } from "../../coins/use-deposit-watch.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
 import { clearWithdrawReceipt, rememberWithdrawDigest, sendOnce, STILL_SENDING, type WithdrawAttempt, withdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import type { WithdrawResult } from "../../coins/withdraw-flow.ts";
@@ -197,6 +198,14 @@ export function OpenWallet({ active, finalFocus, frame, place, view }: Readonly<
     await queries.cancelQueries({ queryKey: queryKeys.me.wallet(), exact: true });
     return refetch();
   }, [refetch, refreshAccount, queries, walletScope]);
+
+  // The desktop shows Deposit for "wallet" (`WalletFrame`).
+  const depositing = active && address !== null && (view === "deposit" || (frame === "desktop" && view === "wallet"));
+  const readDeposits = useCallback(async () => {
+    const { data, isSuccess } = await refetch({ cancelRefetch: false });
+    return isSuccess && data.coins ? walletCoinViews(data) : null;
+  }, [refetch]);
+  useDepositWatch(depositing, coins, readDeposits);
 
   const addressProblem = useMissingAddress(read, readsWallet, privy, refreshWallet);
 

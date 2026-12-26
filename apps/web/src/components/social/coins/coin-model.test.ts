@@ -32,7 +32,6 @@ test("OAuth navigation restores only recognized screens and discards account dat
 });
 
 test("the shell opens the address for deposits and a coin picker for withdrawals", () => {
-  assert.deepEqual(firstScreen("deposit", null), { kind: "dep" });
   assert.deepEqual(firstScreen("withdraw", null), { kind: "pick", mode: "withdraw" });
   assert.deepEqual(firstScreen("bridge", null), { kind: "bridge" });
   assert.deepEqual(firstScreen("coin", "kstl"), { kind: "coin", key: "kstl" });
