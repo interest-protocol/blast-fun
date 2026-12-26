@@ -20,12 +20,8 @@
     "why": "Bubbles placed from measured chart geometry, after mount."
   },
   "apps/web/src/components/presale-pages/RaiseChartPlot.tsx": {
-    "dyn": 3,
+    "dyn": 1,
     "why": "Rendered inside ClientOnly (RaiseChart.tsx), never in server HTML."
-  },
-  "apps/web/src/components/presale-pages/SaleView.tsx": {
-    "dyn": 2,
-    "why": "Two dyn spreads sit under the sale page's mounted CspStyles."
   },
   "apps/web/src/components/presale-pages/bits.tsx": {
     "dyn": 1,
