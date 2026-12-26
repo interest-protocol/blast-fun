@@ -169,7 +169,7 @@ test("a sale under way: its page says how many are sold, and a message takes ove
   assert.match(container.textContent ?? "", /Sold 1 of 2…/);
   assert.doesNotMatch(container.textContent ?? "", /before network fees/);
   await show("list", { ...running, step: { ...running.step!, walletPays: true } });
-  assert.match(container.textContent ?? "", /At least, before network fees/);
+  assert.match(container.textContent ?? "", /You get, before network fees.*At least, before network fees/);
   assert.deepEqual(messages(), []);
   await show("none");
   assert.deepEqual(messages(), ["sell-all:1"]);

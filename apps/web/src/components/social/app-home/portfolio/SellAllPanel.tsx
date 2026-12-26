@@ -222,7 +222,7 @@ function factsOf(picks: Parameters<typeof sellAllTotals>[0], waiting: boolean, {
   // USDC says its dollars itself.
   const dollars = payout === "sui" ? saleDollars(usd(out)) : null;
   return [
-    { label: "You get", value: waiting ? null : `${dollars ? `${dollars} · ` : ""}${coins(out)}`, total: true },
+    { label: walletPays ? "You get, before network fees" : "You get", value: waiting ? null : `${dollars ? `${dollars} · ` : ""}${coins(out)}`, total: true },
     { label: walletPays ? "At least, before network fees" : "At least", value: waiting ? null : coins(minOut) },
   ];
 }

@@ -149,7 +149,21 @@ test("a second sale that uses none of the first one's coins is not sent while th
   assert.equal(world.sent.length, 1);
   assert.deepEqual((await sellAllCoins({ batch: async () => world.deps }, { ...input, coins: input.coins.slice(1) })).sold, [NOVA, KITE], "coins it does not hold can go");
 
-  // The first one fails for good while the wallet still asks about the second.
+  // The first one goes through while the wallet still asks about the second.
+  world.sign = async () => { world.outcome = () => RAN_WELL; };
+  const before = world.sent.length;
+  assert.match(((await sell()).stopped as { message: string }).message, /last sale of MOON/);
+  assert.equal(world.sent.length, before, "the second is not sent on top of it");
+});
+
+test("a sale that fails for good while the wallet still asks holds up nothing", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const { world, sell } = seller("0xe4");
+  world.outcome = () => null;
+  const first = sell();
+  await pass(t.mock.timers, 50_000);
+  assert.equal((await first).stopped?.kind, "unsettled");
+  t.mock.timers.tick(3 * 60_000);
   world.sign = async () => { world.outcome = (digest) => digest === world.signed[0] ? stoppedAt(0) : RAN_WELL; };
   assert.deepEqual((await sell()).sold, [MOON, NOVA, KITE]);
 });
