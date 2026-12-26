@@ -1000,6 +1000,7 @@ The board's on/off control (`.k-sw`): a native `button` with `role="switch"` fro
 | `switch-on` | On | both |
 | `switch-settings` | Settings row (Sound mixer) | both |
 | `switch-sound-sm` | Small, on (Sound) | desktop |
+| `switch-menu-xs` | Extra small, on (chart Overlays) | both |
 | `switch-busy` | Saving | both |
 | `switch-disabled` | Unavailable | both |
 
@@ -1244,6 +1245,25 @@ Paying for a coin's boost on Home (`contracts/promotions.ts`).
 | `boost-form-unconfirmed` | Paid, but the answer never came: only checks, never pays again | both |
 | `boost-form-taken` | Other coins took every spot | both |
 | `boost-form-closed` | Someone else paid for the next day first | both |
+
+### BubbleMap
+
+[blocks/coin/BubbleMap.tsx](blocks/coin/BubbleMap.tsx) · examples [blocks/coin/BubbleMap.example.tsx](blocks/coin/BubbleMap.example.tsx) · `/dev/ui#blocks/coin/BubbleMap`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `bubble-map` | Wallet map: groups, a developer, services and holders in no group | both |
+
+### CardActions
+
+[blocks/coin/CardActions.tsx](blocks/coin/CardActions.tsx) · examples [blocks/coin/CardActions.example.tsx](blocks/coin/CardActions.example.tsx) · `/dev/ui#blocks/coin/CardActions`
+
+Share, Copy image and Download for the PNG as drawn, with what happened said under them.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `card-actions-drawing` | While the picture is drawn | both |
+| `card-actions-failed` | The picture could not be drawn: the link still copies | both |
 
 ### ChartIndicatorsMenu
 
@@ -1660,6 +1680,7 @@ The whole view: headline, map and groups.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `linked-holders-identity` | Wallet name, developer tag and copy control | both |
+| `linked-holders-crowded` | Two hundred holders and ten groups | both |
 | `linked-holders-clusters` | Three clusters of possibly linked wallets | both |
 | `linked-holders-small` | One small cluster | both |
 | `linked-holders-evidence` | Groups, weaker ties, services, funders and transfers in | both |
@@ -1710,11 +1731,35 @@ Picks the day the map shows, from the coin's first day to now.
 | `map-ring-sold` | Map rings: nothing sold, a third sold, all sold, unknown | both |
 | `map-ring-marks` | Map ring marks beside a group's name, and the key | both |
 
+### MapShareCard
+
+[blocks/coin/MapShareCard.tsx](blocks/coin/MapShareCard.tsx) · examples [blocks/coin/MapShareCard.example.tsx](blocks/coin/MapShareCard.example.tsx) · `/dev/ui#blocks/coin/MapShareCard`
+
+The card as an image, for the catalog and for checks.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `map-share-card` | The picture of a crowded map | both |
+| `map-share-card-group` | One group open: the rest dims | both |
+| `map-share-card-tie` | Another tie open: its wallets and lines | both |
+| `map-share-card-reading` | No groups yet, while wallets are still read | both |
+| `map-share-card-none` | No linked groups, a long ticker | both |
+| `map-share-open` | Share button | both |
+
+### MapStage
+
+[blocks/coin/MapStage.tsx](blocks/coin/MapStage.tsx) · examples [blocks/coin/MapStage.example.tsx](blocks/coin/MapStage.example.tsx) · `/dev/ui#blocks/coin/MapStage`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `map-stage` | Map surface: bubbles, their words, zoom and pan | both |
+| `map-well` | The empty well a map is drawn into | both |
+
 ### MapTools
 
 [blocks/coin/MapTools.tsx](blocks/coin/MapTools.tsx) · examples [blocks/coin/MapTools.example.tsx](blocks/coin/MapTools.example.tsx) · `/dev/ui#blocks/coin/MapTools`
 
-Find a wallet, filter the payments, share or export: one row above the map and above an open trail.
+Find a wallet, filter the payments, share, copy or export: one row above the map and above an open trail.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1954,7 +1999,7 @@ The one thesis, everywhere it appears: Home, a coin, a profile, its own page.
 
 [blocks/coin/TradeLevelSettings.tsx](blocks/coin/TradeLevelSettings.tsx) · examples [blocks/coin/TradeLevelSettings.example.tsx](blocks/coin/TradeLevelSettings.example.tsx) · `/dev/ui#blocks/coin/TradeLevelSettings`
 
-Trade averages and markers in the Traders popover and phone sheet.
+The trader groups in the Overlays popover and phone sheet: whose trades the chart marks.
 
 | Example | Title | Frame |
 | --- | --- | --- |

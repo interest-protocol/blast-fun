@@ -111,6 +111,33 @@ export function evidenceFixture({ groups = [[0, 3, 7, 11], [1, 4, 19]] as readon
   };
 }
 
+/** Shares of supply in millionths, base 36, largest first: the shape of a graduated coin with 200 mapped holders. */
+const CROWD = `zfm wcq v2i tpk sae hau h15 gmj g0c dwj dcb d2a chc bsp ad3 a1t 9yr 9nt 96s 94s 8c1 88y 88c 83s 7n5 70g 6uw 6j9 6cz 6b2 5yj 5bh 5ae 57h 561 53m 4vu 4uy
+ 3wi 3vn 3od 3js 3h6 3gf 3cq 3bd 3ab 34i 30m 2ya 2ts 2iz 2c6 2bv 2b8 278 1xu 1vj 1ub 1qt 1pl 1aj 1aa 182 16b z1 w8 uc t2 q2 pq or nj n7 kd k2 jd gs g8 fp ej d9 cx c7 bx bo aw 9y 9r 9o 9i 9d 99
+ 94 90 87 7v 6f 61 5i 5h 5b 4k 4k 48 45 3a 3a 35 33 2z 2w 2n 2k 2a 28 26 26 22 1y 1r 1n 1n 1d 1c 18 17 17 15 12 12 y x v u u r r o k k k i h g g g d c c b a 9 9 8 7 7 7 7 6 6 5 5 5 4 4 4 4 4
+ 3 3 3 3 3 3 3 2 2 2 2 2 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1`.trim().split(/\s+/).map((share) => BigInt(Number.parseInt(share, 36)));
+
+/** A busy coin: 200 holders, ten groups from two wallets to six, an exchange, a router and payments both ways. */
+export function crowdedFixture(): CoinLinks {
+  const groups: readonly (readonly [members: readonly number[], soldBps: bigint])[] = [
+    [[1, 46], 494n], [[11, 23, 43, 62, 131, 144], 1_114n], [[10, 37], 2_471n], [[25, 53, 63], 674n], [[26, 59], 0n],
+    [[41, 89, 92], 3_567n], [[40, 193], 0n], [[187, 51], 6_317n], [[72, 127], 0n], [[153, 195], 9_978n]];
+  const pairs: readonly (readonly [from: number, to: number])[] = [[11, 62], [59, 26], [26, 59], [127, 72], [10, 37], [37, 10], [53, 25], [25, 53], [63, 53], [53, 63],
+    [62, 11], [89, 41], [41, 89], [153, 195], [41, 92], [11, 23], [1, 46], [187, 51], [131, 11], [193, 40], [43, 144], [63, 25], [62, 43]];
+  const base = linksFixture(groups.map(([members]) => members), CROWD.length);
+  const holders = base.holders.map((holder, index): LinkedHolder => {
+    const balance = (SUPPLY * CROWD[index]!) / 1_000_000n;
+    return { ...holder, balance, shareBps: (balance * 10_000n) / SUPPLY, bundled: false, service: index === 0 ? { kind: "exchange", name: "Binance" } : index === 80 ? { kind: "router", name: "Aggregator fees" } : null };
+  });
+  const clusters = base.clusters.map((cluster, id): HolderCluster => {
+    const balance = groups[id]![0].reduce((sum, member) => sum + holders[member]!.balance, 0n);
+    return { ...cluster, balance, shareBps: (balance * 10_000n) / SUPPLY, soldBps: groups[id]![1] };
+  });
+  const links = pairs.map(([from, to], index): HolderLink => ({ ...base.links[0]!, from: holders[from]!.address, to: holders[to]!.address, amount: holders[to]!.balance / 2n + BigInt(index + 1) }));
+  const linked = clusters.reduce((sum, { balance }) => sum + balance, 0n);
+  return { ...base, holders, clusters, links, linkedShareBps: (linked * 10_000n) / SUPPLY, serviceShareBps: holders[0]!.shareBps + holders[80]!.shareBps };
+}
+
 /** An old presale: holders listed, no transfer history to read. */
 export function presaleNoHistoryFixture(): CoinLinks {
   return { ...linksFixture([], 24), balanceHistory: "none", history: { watched: 0, complete: 0, partial: 0, pending: 0, asOfMs: null } };

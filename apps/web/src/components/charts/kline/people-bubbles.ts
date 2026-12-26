@@ -127,13 +127,6 @@ export function isOwnTrade(trader: TraderIdentity, wallets: ReadonlySet<string>,
   return trader.address === null ? trader.profile.callsign === callsign : wallets.has(trader.address.toLowerCase());
 }
 
-const NOBODY: ReadonlySet<string> = new Set();
-
-/** Whether the viewer follows a trader: `followed` holds wallets and callsigns, in lower case. */
-export function isFollowed(trader: TraderIdentity, followed: ReadonlySet<string>): boolean {
-  return followed.has(traderKey(trader).toLowerCase());
-}
-
 export function traderKey(trader: TraderIdentity) {
   return trader.address ?? trader.profile.callsign;
 }
@@ -146,7 +139,7 @@ export const MERGE_BARS = 3;
  * run started on join that marker, with a count and a total; its sells form their own. Coin-wide trades land only on
  * the bar for their own time bucket.
  */
-export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], own: ReadonlySet<string>, callsign?: string, interval?: CandleInterval, followed: ReadonlySet<string> = NOBODY): Person[] {
+export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], own: ReadonlySet<string>, callsign?: string, interval?: CandleInterval, followed: (trade: PersonTrade) => boolean = () => false): Person[] {
   type Held = { identity: TraderIdentity; index: number; side: Person["side"]; total: number | null; count: number; labels: Set<WalletLabel>; firstMs: number; lastMs: number; trades: PersonTrade[] };
   const held: Held[] = [];
   const open = new Map<string, Held>();
@@ -180,7 +173,7 @@ export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], 
       bought: buy ? person.total : null, sold: buy ? null : person.total, buys: buy ? person.count : 0, sells: buy ? 0 : person.count,
       labels: LABEL_ORDER.filter((label) => person.labels.has(label)),
       own: isOwnTrade(person.identity, own, callsign),
-      followed: isFollowed(person.identity, followed),
+      followed: followed(person.trades[0]!),
       firstMs: person.firstMs,
       lastMs: person.lastMs,
       trades: [...person.trades].sort((a, b) => b.timestampMs - a.timestampMs),
@@ -195,7 +188,7 @@ export function personKey(person: Pick<Person, "bar" | "side"> & TraderIdentity)
 }
 
 function priority(person: Person): number {
-  return person.own ? 2 : Number(person.labels.includes("deployer"));
+  return person.own ? 2 : Number(isDev(person));
 }
 
 /** A bar on screen: its x, and the y of its high (`top`) and low (`bottom`), in px. */
@@ -639,32 +632,34 @@ export type SeenProfile = Readonly<{ profile: TraderProfile; sinceMs: number }>;
 /**
  * Folds trader-profile answers (keyed `address:timestampMs`) into what is known per
  * wallet. A profile counts from the earliest trade time it was returned for, so an
- * older trade is never credited to a profile linked after it. Returns `seen` itself
- * when nothing changed.
+ * older trade is never credited to a profile linked after it. A later answer of nobody for a
+ * time the profile covered says the trader took their name back: it is forgotten. `answers`
+ * come oldest first. Returns `seen` itself when nothing changed.
  */
 export function rememberProfiles(seen: ReadonlyMap<string, SeenProfile>, answers: readonly unknown[]): ReadonlyMap<string, SeenProfile> {
-  let next: Map<string, SeenProfile> | null = null;
-  for (const answer of answers) {
-    const parsed = traderProfilesSchema.safeParse(answer && typeof answer === "object" && "profiles" in answer ? answer.profiles : answer);
-    if (!parsed.success) continue;
-    for (const [key, profile] of Object.entries(parsed.data)) {
-      const split = key.lastIndexOf(":");
-      const address = key.slice(0, split).toLowerCase();
-      const sinceMs = Number(key.slice(split + 1));
-      if (!profile || split < 0 || !Number.isSafeInteger(sinceMs)) continue;
-      const merged = mergeProfile((next ?? seen).get(address), profile, sinceMs);
-      if (!merged) continue;
-      next ??= new Map(seen);
-      next.set(address, merged);
-    }
+  const next = new Map(seen);
+  for (const answer of answers) for (const { address, sinceMs, profile } of namedTimes(answer)) {
+    if (profile) next.set(address, mergeProfile(next.get(address), profile, sinceMs));
+    else if (profileAt(next, address, sinceMs)) next.delete(address);
   }
-  return next ?? seen;
+  // An answer still cached can name a trader a later one forgets, so compare where it ended.
+  return next.size === seen.size && [...next].every(([address, known]) => seen.get(address) === known) ? seen : next;
 }
 
-/** What a new answer changes for one wallet, or null when it adds nothing. A changed profile (new avatar, new callsign) replaces the old one from its own time. */
-function mergeProfile(known: SeenProfile | undefined, profile: TraderProfile, sinceMs: number): SeenProfile | null {
+/** One answer's wallets, each with the time asked about and who the naming rule says it was then. */
+function namedTimes(answer: unknown) {
+  const parsed = traderProfilesSchema.safeParse(answer && typeof answer === "object" && "profiles" in answer ? answer.profiles : answer);
+  return Object.entries(parsed.data ?? {}).flatMap(([key, profile]) => {
+    const split = key.lastIndexOf(":");
+    const sinceMs = Number(key.slice(split + 1));
+    return split < 0 || !Number.isSafeInteger(sinceMs) ? [] : [{ address: key.slice(0, split).toLowerCase(), sinceMs, profile }];
+  });
+}
+
+/** One wallet after a new answer: `known` itself when it adds nothing. A changed profile (new avatar, new callsign) replaces the old one from its own time. */
+function mergeProfile(known: SeenProfile | undefined, profile: TraderProfile, sinceMs: number): SeenProfile {
   const same = known?.profile.callsign === profile.callsign;
-  if (known && same && known.sinceMs <= sinceMs && known.profile.avatarUrl === profile.avatarUrl) return null;
+  if (known && same && known.sinceMs <= sinceMs && known.profile.avatarUrl === profile.avatarUrl) return known;
   return { profile, sinceMs: known && same ? Math.min(known.sinceMs, sinceMs) : sinceMs };
 }
 
@@ -673,7 +668,8 @@ export function bubbleProfile(person: Person, seen: ReadonlyMap<string, SeenProf
   if (person.address === null) return person.profile;
   const first = person.trades.at(-1);
   if (!first || person.trades.some(trade => trade.anonymous)) return null;
-  return person.own ? own : profileAt(seen, person.address, first.timestampMs);
+  if (person.own) return own;
+  return profileAt(seen, person.address, first.timestampMs);
 }
 
 /**

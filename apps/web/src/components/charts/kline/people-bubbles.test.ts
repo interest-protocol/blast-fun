@@ -341,10 +341,10 @@ test("trades off the plot draw nothing, a plot too short for a mark draws none, 
   assert.equal(tradeMarkerInset(32, 0, 200, 44), 32);
 });
 
-test("a followed person is known by wallet or by callsign, whatever the case", () => {
-  const named: PersonTrade = { id: "named", address: null, profile: { callsign: "Maralin", avatarUrl: null }, timestampMs: T0 + 1, side: "buy", usd: 10, labels: [] };
-  const people = barPeople([trade(A, 0, "buy"), trade(B, 0, "buy"), named], bars, new Set(), undefined, undefined, new Set([A, "maralin"]));
-  assert.deepEqual(people.filter((one) => one.followed).map((one) => one.address ?? one.profile.callsign).sort(), [A, "Maralin"].sort());
+test("a run of trades is a followed person's only when its first trade is", () => {
+  const people = (since: number) => barPeople([trade(A, 0, "buy"), trade(A, 1, "buy")], bars, new Set(), undefined, undefined, ({ timestampMs }) => timestampMs >= since);
+  assert.deepEqual(people(0).map(({ followed }) => followed), [true]);
+  assert.deepEqual(people(T0 + 60_000).map(({ followed }) => followed), [false], "the wallet was linked midway: its mark stays unnamed");
 });
 
 test("no profile shows an anonymous circle and a short address", () => {
@@ -482,4 +482,15 @@ test("a dev pin sits on the floor under its candles, lifts over candles that rea
       assert.ok(y + DEV_PIN <= span.top || y >= span.bottom, `${span.top}-${span.bottom} → ${y}`);
     }
   }
+});
+
+test("a trader who takes their name back is forgotten, and a time before their link says nothing", () => {
+  const cat = { callsign: "cat", avatarUrl: null };
+  const named = { [`${A}:${T0 + 100}`]: cat }, before = { [`${A}:${T0}`]: null }, withdrawn = { [`${A}:${T0 + 200}`]: null };
+  const seen = rememberProfiles(new Map(), [named, before]);
+  assert.deepEqual(profileAt(seen, A, T0 + 200), cat, "nobody was named before the link");
+  const forgotten = rememberProfiles(seen, [named, before, withdrawn]);
+  assert.equal(profileAt(forgotten, A, T0 + 200), null);
+  assert.equal(rememberProfiles(forgotten, [named, before, withdrawn]), forgotten, "the older cached answer does not bring the name back");
+  assert.deepEqual(profileAt(rememberProfiles(forgotten, [withdrawn, named]), A, T0 + 200), cat, "a later answer names them again");
 });

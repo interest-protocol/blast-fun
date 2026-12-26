@@ -1,4 +1,4 @@
-import { BLAST_PRICE_NOW, KEY_CHIP_PAD, KEY_CHIP_TEXT, KEY_NAME_INSET, keyChipRows, keyLevelName, priceTagRow, registerLevelStudy } from "./level-study.ts";
+import { BLAST_PRICE_NOW, KEY_CHIP_PAD, KEY_CHIP_TEXT, drawnNameBox, keyChipRows, keyLevelName, priceTagRow, registerLevelStudy } from "./level-study.ts";
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
@@ -149,7 +149,8 @@ export function registerStudies() {
   // A reference price (ATH, graduation, your entry): a quiet dashed line, and two chips that read as one at the plot's
   // right edge: its name against its value on the price axis. Overlays never widen the price scale, so a level outside
   // the view is pinned to the edge it lies beyond, with an arrow, instead of squeezing the candles to fit it. The chips
-  // keep clear of the bar readout in the top left corner, which covered the names when they sat there.
+  // keep clear of the bar readout in the top left corner. On a phone a name that would cover the newest candles stands
+  // at the plot's left edge instead (`clearOfCandles`).
   registerOverlay<KeyLevelText>({
     name: BLAST_KEY_LEVEL,
     totalStep: 2,
@@ -161,7 +162,7 @@ export function registerStudies() {
       const text = overlay.extendData;
       if (y === undefined || !text) return [];
       const at = keyLevelChip(chart, y, bounding.height, text, yAxis);
-      const name = { type: "text", attrs: { x: bounding.width - KEY_NAME_INSET, y: at.y, text: at.text, align: "right", baseline: "middle" }, styles: chipText(chart), ignoreEvent: true };
+      const name = { type: "text", attrs: { x: drawnNameBox(chart, at, value => yAxis?.convertToPixel(value) ?? 0, bounding.width).left, y: at.y, text: at.text, align: "left", baseline: "middle" }, styles: chipText(chart), ignoreEvent: true };
       if (at.pinned) return [name];
       const { color } = chart.getStyles().yAxis.tickText;
       return [{ type: "line", attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: { color, style: "dashed", dashedValue: [2, 4] }, ignoreEvent: true }, name];

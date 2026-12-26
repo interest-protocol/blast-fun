@@ -28,6 +28,12 @@ const row = (id: number, trader: number, bar: number, usd = 500, kind = "venue_b
 const ROWS = [row(1, 1, 4), row(2, 2, 13), row(3, 3, 22), row(4, 4, 22, 200), row(5, 5, 31), row(6, 1, 40)];
 const NAMED = new Map([[wallet(1), "mika"], [wallet(3), "rui"], [wallet(4), "kato"]]);
 
+const { ShowFollowedTrades } = await import("./chart-coin.ts");
+const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
+const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
+const { queryKeys } = await import("#web/lib/query/keys.ts");
+const VIEWER = { status: "ready", account: { account_id: "viewer", callsign: "maralin", avatar_url: null, wallets: [] }, refresh() {} } as never;
+
 type Asked = readonly { address: string; timestampMs: number }[];
 const names = (traders: Asked) => Response.json(Object.fromEntries(traders.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, NAMED.has(address) ? { callsign: NAMED.get(address), avatarUrl: null } : null])));
 
@@ -53,10 +59,13 @@ function openChart(t: TestContext, answer: (traders: Asked) => Response | Promis
   container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  const show = (rows: readonly ActivityRow[], { traders = true, coin = "a" } = {}) => act(async () => root.render(withQueryClient(client,
+  const show = (rows: readonly ActivityRow[], { traders = true, coin = "a", follows }: { traders?: boolean; coin?: string; follows?: readonly string[] } = {}) => act(async () => {
+    client.setQueryData(queryKeys.me.followingWallets("viewer"), { wallets: follows ?? [], people: [] });
+    root.render(withQueryClient(client, <SocialViewerProvider signedIn={!!follows} getAccessToken={async () => "token"}><SocialAccountContext value={VIEWER}><ShowFollowedTrades value={!!follows}>
     <WalletTradesProvider key={coin} deployer={null}><Published rows={rows} /><MinTrade value={{ value: 100, set() {} }}>
       <KLineCoinChart sources={SOURCES} interval="1h" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable label="Price" traders={traders} />
-    </MinTrade></WalletTradesProvider>)));
+    </MinTrade></WalletTradesProvider></ShowFollowedTrades></SocialAccountContext></SocialViewerProvider>));
+  });
   /** Real time in which nothing may be asked: the chart counts 300 ms of rest. */
   const pass = async (ms: number) => { const until = performance.now() + ms; await waitFor(() => performance.now() >= until, "time to pass"); };
   const marks = () => [...container.querySelectorAll<HTMLElement>("[data-traders]")];
@@ -171,6 +180,23 @@ test("with the marks off nobody is asked for", async (t) => {
   assert.ok(chart(), "the chart itself is there");
   await pass(900);
   assert.deepEqual([marks().length, asked.length], [0, 0]);
+});
+
+test("with only Following on, one read of twenty names the ten who traded last, and a mark waits for the name", async (t) => {
+  const linkedLate = wallet(211);
+  // Everyone is named, but this wallet only from its newer trade on.
+  const { asked, show, pass, marks, says } = openChart(t, (traders) => Response.json(Object.fromEntries(traders.map(({ address, timestampMs }) =>
+    [`${address}:${timestampMs}`, address === linkedLate && timestampMs < START + 20 * HOUR ? null : { callsign: `p${parseInt(address, 16)}`, avatarUrl: null }]))));
+  const people = Array.from({ length: 12 }, (_, index) => index);
+  const rows = people.flatMap((index) => [row(300 + index, 200 + index, 3 + index, 400), row(400 + index, 200 + index, 30 + index, 400)]);
+  await show([...rows, row(500, 99, 25, 900)], { traders: false, follows: people.map((index) => wallet(200 + index)) });
+  await waitFor(() => marks().length > 0, "the followed people's marks", 3_000);
+  assert.deepEqual([asked.length, asked[0]!.length, new Set(asked[0]!.map(({ address }) => address)).size], [1, 20, 10]);
+  assert.ok(!asked[0]!.some(({ address }) => [wallet(200), wallet(201), wallet(99)].includes(address)), "not the two who traded longest ago, nor a stranger");
+  assert.ok(says().every((name) => /@p2(0[2-9]|1[01])$/.test(name ?? "")), says().join());
+  assert.equal(marks().filter((mark) => mark.getAttribute("aria-label")!.endsWith("@p211")).length, 1, "the trade before the wallet was linked shows nobody");
+  await pass(700);
+  assert.equal(asked.length, 1, "the marks have their faces already");
 });
 
 test("a server that refuses leaves the icons, and is not asked again this visit", async (t) => {

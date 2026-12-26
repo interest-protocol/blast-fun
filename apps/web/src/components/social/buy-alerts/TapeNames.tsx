@@ -5,8 +5,7 @@ import { useEffect } from "react";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 
 import { useViewerStateStore } from "../ViewerState";
-import type { TokenSource } from "../social-api";
-import { useFollowingWallets } from "./following-wallets.ts";
+import { useFollowingWallets, type FollowingAccount } from "./use-following-wallets.ts";
 import { EXPIRE_EVERY_MS, LOOKUP_SPREAD_MS, LOOKUP_SWEEP_MS, LOOKUP_TIMEOUT_MS, LOOKUP_WAIT_MS, nameReadWait } from "./tape-name-pacing.ts";
 import { loadTraderName, TraderNameMissing, TraderNameRefused } from "./trader-name-read.ts";
 import { expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, learnTapeName, missTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNameWants, tapeNamesWanted, wantsSellReturn } from "./tape-names";
@@ -67,15 +66,14 @@ async function answerOf(tradeId: string, read: typeof loadTraderName): Promise<N
  * read. Asleep while the tab is hidden: a tape nobody is looking at needs no names.
  */
 export function TapeNames({ account, read: readName = loadTraderName }: Readonly<{
-  account: Readonly<{ accountId: string; getAccessToken: TokenSource }> | null;
+  account: FollowingAccount | null;
   /** Tests: the one read this host makes on its own behalf. */
   read?: typeof loadTraderName;
 }>) {
   const { buyAlerts } = useDevicePrefs();
   const viewer = useViewerStateStore();
   const accountId = account?.accountId ?? null;
-  const getAccessToken = account?.getAccessToken;
-  const read = useFollowingWallets(accountId, getAccessToken, buyAlerts);
+  const { people, dataUpdatedAt } = useFollowingWallets(account);
 
   // Before the reads below, so a switch turned off collects no wallets in the meantime.
   useEffect(() => {
@@ -83,18 +81,13 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
     return () => setTapeNamesEnabled(false);
   }, [buyAlerts]);
 
-  // Not while the read has given up: React Query keeps the last answer through an error, and a
-  // followed name is the one kind the public lookup cannot correct, because it wins over it. So an
-  // outage would otherwise keep naming someone who has gone private since. `isError` is already past
-  // its retries, so a blip does not blank the tape; the public lookup still names whoever is public.
-  const people = buyAlerts && !read.isError ? read.data?.people : undefined;
   // `dataUpdatedAt` as well as the people themselves: an unfollow drops a name below (and so does a
   // failed refresh), and the next answer may be the very array we already had, which React Query hands
   // back by the same reference. Every landed read reconciles; an answer that changes nothing is a no-op.
   useEffect(() => {
     if (people) setFollowedNames(people);
     else forgetFollowedNames();
-  }, [people, read.dataUpdatedAt]);
+  }, [people, dataUpdatedAt]);
   // An unfollow here takes the followed fill's name off at once; the invalidated read then confirms it.
   useEffect(() => viewer?.subscribeFollowWrites((target, following) => {
     if (!following && target.kind === "account") forgetFollowedName(target.callsign);

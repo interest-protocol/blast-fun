@@ -15,7 +15,7 @@ export const EarlierCandlesFrom = createContext<number | undefined>(undefined);
 export const ShowDevTrades = createContext(true);
 /** The viewer's own buys and sells, drawn whatever the size filter and the wallet-bubbles switch say. */
 export const ShowOwnTrades = createContext(true);
-/** The trades of people the viewer follows, also while the other traders are off. */
+/** Buys and sells by people the viewer follows, drawn even with everyone else's off. */
 export const ShowFollowedTrades = createContext(false);
 /** The upright line where the coin graduated. */
 export const ShowGraduated = createContext(true);

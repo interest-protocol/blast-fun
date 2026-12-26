@@ -11,7 +11,7 @@ const dom = installTestDom();
 installNoopCanvas(dom, (text) => text.length * 8);
 const { act, Suspense } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { init } = await import("klinecharts");
+const { dispose, init } = await import("klinecharts");
 const { default: KLineCoinChart } = await import("./KLineCoinChart.tsx");
 const NOW = 1_795_188_300_000;
 
@@ -217,6 +217,16 @@ test("a live trade on a coin quiet for weeks opens its candle at today's dollars
   assert.deepEqual(await show([old, small], null, "0.8"), { ...live, tag: .84 }, "a tick of the quote coin moves the tag, and no candle");
 });
 
+test("the library takes the width a few bars are given", async () => {
+  const { FEW_BARS_SPACE } = await import("./kline-model.ts");
+  const element = dom.document.body.appendChild(dom.document.createElement("div"));
+  const chart = init(element)!;
+  chart.setBarSpace(FEW_BARS_SPACE);
+  assert.equal(chart.getBarSpace().bar, FEW_BARS_SPACE, "a wider one is ignored and the bars stay at the default");
+  dispose(element);
+  element.remove();
+});
+
 test("today's candle closes at the dollars of the last trade in the coin's list, as the tag, and only a trade moves it", async t => {
   const { WalletTradesProvider, usePublishWalletTrades } = await import("#web/components/launchpad/activity/wallet-trades.tsx");
   const DAY = 86_400_000;
@@ -292,7 +302,7 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   const point = { timestampMs: 120001, value: 1.5 };
   act(() => {
     study.draw!({
-      indicator: { extendData: { ...study.extendData as object, interval: "1m", floor: 0, levels: [{ ...levels[0], group: "Whale", hideLine: true, marks: [point] }, { ...levels[0], hideLine: true, marks: [point] }] } },
+      indicator: { extendData: { ...study.extendData as object, interval: "1m", floor: 0, levels: [{ ...levels[0], group: "Whale", marks: [point] }, { ...levels[0], marks: [point] }] } },
       chart: { getDataList: () => [{ timestamp: 120000, volume: 1 }], getVisibleRange: () => ({ realFrom: 0, realTo: 1 }), getBarSpace: () => ({ halfGapBar: 2 }) },
       ctx: canvas, bounding: { width: 320, height: 160 }, xAxis: { convertToPixel: () => 310 }, yAxis: { convertToPixel: () => 80 },
     } as unknown as Parameters<NonNullable<typeof study.draw>>[0]);

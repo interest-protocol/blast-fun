@@ -184,6 +184,23 @@ export function bundleFact(read: LinksRead): CoinRiskFact | null {
 /** The oldest payments of a very busy wallet are out of reach, so a link behind them can be missing for good. */
 const LINKS_MAY_BE_MISSING = "May miss links";
 
+/** What the read behind a "no linked groups" can say: that it found none, that it found none yet, or nothing at all. */
+export function noGroups(links: CoinLinks): Readonly<{ found: string; note: string }> {
+  const { balanceHistory, history, holders } = links;
+  if (balanceHistory === "none") return { found: "Unknown", note: "No history for this presale" };
+  if (!holders.length) return { found: "None", note: "No holders yet" };
+  if (history ? history.complete + history.partial === 0 : balanceHistory === "snapshot") return { found: "Unknown", note: history?.pending ? readProgress(history) : "Wallet history unavailable" };
+  if (unfinished(links)) return { found: "None so far", note: howFar(links) };
+  return balanceHistory === "snapshot" ? { found: "None found", note: "In available receipts" } : { found: "None", note: `Top ${holders.length} holders checked` };
+}
+
+/** What a map with groups cannot rule out, or null when the whole read is in. */
+export function groupsCaveat(links: CoinLinks): string | null {
+  return unfinished(links) ? howFar(links) : links.balanceHistory === "snapshot" ? WALLET_EVIDENCE : null;
+}
+
+const WALLET_EVIDENCE = "Wallet evidence only";
+
 /** What an answer that is not whole means for the trader: how far the read is, or that it cannot see every link. */
 function howFar({ history }: CoinLinks): string {
   return history?.pending ? readProgress(history) : LINKS_MAY_BE_MISSING;
@@ -192,7 +209,7 @@ function howFar({ history }: CoinLinks): string {
 /** Under the figure: what it is ("largest of 3 groups"), what a group too small for a "Yes" holds, or how much was read when that is not all.
  * The map's largest group also counts one-off transfers, so a smaller figure here never calls itself that. */
 export function linkedDetail(links: CoinLinks): string {
-  if (links.balanceHistory === "snapshot") return "Wallet evidence only";
+  if (links.balanceHistory === "snapshot") return WALLET_EVIDENCE;
   if (links.balanceHistory === "none") return "no history";
   const found = bundles(links);
   const [top] = found;

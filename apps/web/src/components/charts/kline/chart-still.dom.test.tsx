@@ -151,3 +151,44 @@ test("an unnamed trader wears the face of the wallet their card names", async (t
     await waitFor(() => !document.querySelector('[role="dialog"]'), "the card to close", 2_000);
   }
 });
+
+test("a trade that lifts the newest candle moves the prices once, and its mark clears the candle from the start", async (t) => {
+  const { window, document } = dom;
+  t.mock.method(Date, "now", () => FIXTURE_NOW);
+  for (const [side, size] of [["clientWidth", 1_000], ["offsetWidth", 1_000], ["clientHeight", 460], ["offsetHeight", 460]] as const) t.mock.getter(window.HTMLElement.prototype, side, () => size);
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
+  const client = createTestQueryClient();
+  const container = document.body.appendChild(document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const frames = () => act(async () => { for (let frame = 0; frame < 5; frame++) await new Promise((done) => window.requestAnimationFrame(done)); });
+  const show = async (newest: Partial<(typeof candles)[number]>, trades: readonly PersonTrade[]) => {
+    const page = { ...SOURCES[0]!.page, candles: [...candles.slice(0, -1), { ...candles.at(-1)!, ...newest }] };
+    await act(async () => root.render(withQueryClient(client, <ChartPeopleTrades value={trades}>
+      <KLineCoinChart sources={[{ ...SOURCES[0]!, page }] as DrawnSeries[]} interval="1h" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable label="Price" traders />
+    </ChartPeopleTrades>)));
+    await frames();
+  };
+  await show({}, []);
+  const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  const range = () => { const { from, to } = chart.getYAxes({ paneId: "candle_pane" })[0]!.getRange(); return [from, to]; };
+  const before = range();
+  const sale = trade(5, { usd: 900, side: "sell", timestampMs: START + 47 * HOUR + 120_000 });
+  await show({ high: "200", close: "200", volumeQuote: 20n, sells: 2, trades: 3 }, [sale]);
+  const mark = await waitFor(() => container.querySelector<HTMLElement>("[data-traders]"), "the sale's mark", 2_000);
+  const place = () => ({ range: range(), left: mark!.style.left, top: mark!.style.top });
+  const started = place();
+  assert.ok(chart.getDataList().at(-1)!.high < 200, "the candle has only set off");
+  assert.notDeepEqual(started.range, before);
+  clock += 100;
+  await frames();
+  assert.deepEqual(place(), started, "midway");
+  clock += 1_000;
+  await frames();
+  assert.equal(chart.getDataList().at(-1)!.high, 200);
+  assert.deepEqual(place(), started, "arrived");
+  const [top] = [chart.convertToPixel([{ value: 200 }], { paneId: "candle_pane" })].flat();
+  assert.ok(parseFloat(started.top) + parseFloat(mark!.style.height || mark!.style.width) <= top!.y!, "the mark stands over the candle's high");
+});

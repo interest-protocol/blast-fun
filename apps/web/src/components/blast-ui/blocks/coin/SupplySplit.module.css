@@ -20,5 +20,5 @@
 .part[data-tone="rest"] { color: var(--muted); }
 /* Quieter the less they say about one owner. */
 .part[data-tone="service"] { color: var(--ink-tint-2); }
-.part[data-tone="other"] { color: var(--ink-tint-3); }
+.part[data-tone="other"] { color: var(--bubble-edge); }
 .part[data-tone="none"] { color: var(--hair-2); }

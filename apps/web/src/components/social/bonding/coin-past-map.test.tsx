@@ -109,7 +109,7 @@ test("the slider reads the day a drag lets go on once, says which day shows, and
   assert.deepEqual(days, ["2026-12-15"], "the days a drag passed are never read");
   assert.equal(count(), drawn + 1, "that day's own holders");
   assert.ok(host.querySelector("[data-past]"), "what is about now steps aside");
-  await click("Share or export");
+  await click("Copy or export");
   assert.doesNotMatch(document.body.textContent!, /Copy link to this map/, "a link opens the map as it is now");
 
   assert.ok(host.textContent!.includes("Dec 15 UTC"), "the slider says whose day it is");

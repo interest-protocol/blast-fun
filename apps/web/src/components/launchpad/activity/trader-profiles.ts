@@ -66,17 +66,20 @@ const resting = new WeakMap<QueryClient, number>();
 
 /**
  * Asks who the traders on a chart are, all in one read, and leaves the answers where the trade list keeps its own, so
- * neither asks for what the other knows. A failed read changes nothing on the page.
+ * neither asks for what the other knows. A failed read changes nothing on the page. `named`: these wallets have a name
+ * now, so an older trade answered without one leaves none of them out.
  */
-export function askTraderNames(client: QueryClient, traders: readonly TraderProfileRequest[]): void {
+export function askTraderNames(client: QueryClient, traders: readonly TraderProfileRequest[], named = false): void {
   if (Date.now() < (resting.get(client) ?? 0)) return;
-  const nameless = namelessWallets(client);
+  const nameless = named ? NO_WALLETS : namelessWallets(client);
   for (const trader of traders) {
     if (nameless.has(trader.address.toLowerCase())) continue;
     client.fetchQuery({ queryKey: traderQueryKey(trader), queryFn: () => loadFace(trader), staleTime: Infinity, gcTime: Infinity, retry: false })
       .catch((error: unknown) => { resting.set(client, error instanceof TooManyTraders ? Infinity : Date.now() + FAILED_REST_MS); });
   }
 }
+
+const NO_WALLETS: ReadonlySet<string> = new Set();
 
 /** Wallets some read answered without a name. */
 function namelessWallets(client: QueryClient): ReadonlySet<string> {
