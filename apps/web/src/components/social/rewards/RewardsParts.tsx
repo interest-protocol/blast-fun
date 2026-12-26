@@ -330,8 +330,8 @@ export function CoinGroup({
           {showHistorySummary ? <span>{coinSub(coin, ctx.nowMs)}</span> : null}
         </span>
         <span className={styles.v}>
-          <b aria-label={ctx.hidden ? undefined : exactAmountsText(coin.received, coin.symbol, coin.quoteSymbol)} className="num"><AmountParts amounts={coin.received} hidden={ctx.hidden} {...unitsOf(coin)} /></b>
-          {value.bottom ? <span className={clsx("num", styles.muted)}>{value.bottom}</span> : null}
+          {value.bottom ? <b className="num">{value.bottom}</b> : null}
+          <span aria-label={ctx.hidden ? undefined : exactAmountsText(coin.received, coin.symbol, coin.quoteSymbol)} className={clsx("num", styles.got, value.bottom && styles.muted)}><AmountParts amounts={coin.received} hidden={ctx.hidden} {...unitsOf(coin)} /></span>
         </span>
       </DisclosureButton>
       <Collapse aria-label={`${coin.name} rewards`} id={id} open={open} role="region">

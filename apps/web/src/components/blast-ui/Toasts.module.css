@@ -192,7 +192,7 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
   padding: 0.5rem 0.5rem 0.5rem 0.75rem;
 
   .text { padding-right: 0; }
-  .retry { border: 0; color: var(--toast-link); font-size: inherit; }
+  .retry { padding-inline: .25rem; border: 0; color: var(--toast-link); font-size: inherit; }
   .close { position: static; flex: none; }
 }
 

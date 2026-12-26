@@ -1,6 +1,7 @@
 "use client";
 import styles from "./Leaderboard.module.css";
 import clsx from "clsx";
+import { agoText } from "@blast/core/web/format.ts";
 import {
   useCallback,
   useMemo,
@@ -102,20 +103,13 @@ function Pnl({ value }: { value: string | null }) {
   );
 }
 
-// Wraps between "as of", the day and the time, never inside them, so the
-// other-day form fits the phone's score column.
+/** How old a figure from an earlier read is, on one line; the whole time shows on hover. */
 function AsOf({ t, clockMs }: { t: HomeTrader; clockMs: number }) {
   const at = pnlAsOf(t.pnl_as_of_ms, clockMs);
   if (!at) return null;
   return (
-    <small className={styles.asOf}>
-      <span className={styles.keep}>as of</span>{" "}
-      {at.day && (
-        <>
-          <span className={styles.keep}>{at.day},</span>{" "}
-        </>
-      )}
-      <span className={styles.keep}>{at.time}</span>
+    <small className={styles.asOf} title={`As of ${at.day ? at.day + ", " : ""}${at.time}`}>
+      {agoText(t.pnl_as_of_ms!, clockMs)}
     </small>
   );
 }

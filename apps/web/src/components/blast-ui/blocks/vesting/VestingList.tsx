@@ -131,7 +131,7 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
           aria-label={explore ? `View ${symbol} schedule ${shortAddress(row.schedule_id, 5, 4)}` : undefined}
           href={onCoin || explore ? href : "/vesting?coin=" + encodeURIComponent(row.coin_type)}>
           <CoinMark coin={{ key: row.coin_type, symbol, iconUrl: row.coin_icon_url }} size={32} />
-          {onCoin ? shortAddress(row.schedule_id, 5, 3) : symbol}
+          {onCoin ? shortAddress(row.schedule_id, 5, 3) : <span className={styles.symbolName} title={symbol}>{symbol}</span>}
         </IntentLink>
         {!onCoin && (explore || assets.size === 1) && <CopyControl size="avatar" value={row.coin_type} aria-label={`Copy ${symbol} coin type`} done="Coin type copied" />}
         <RiskBadge row={row} />
