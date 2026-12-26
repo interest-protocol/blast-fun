@@ -5,7 +5,7 @@ import type { LaunchAssetRemover, LaunchAssetStore } from "@blast/server/modules
 import { SALE_COVER_FIELD, SALE_COVER_HEIGHT, SALE_COVER_MAX_BYTES, SALE_COVER_TYPES, SALE_COVER_WIDTH } from "@blast/core/modules/social/contracts/sales.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { readSocialBody } from "@blast/server/modules/social/route-kit/route.ts";
-import { squareImageContentKey, storeSquareImage, type SquareImageLimits } from "@blast/server/modules/social/square-image.ts";
+import { sniffSquareImageType, squareImageContentKey, storeSquareImage, type SquareImageLimits } from "@blast/server/modules/social/square-image.ts";
 
 const coverPartsSchema = z.tuple([z.tuple([z.literal(SALE_COVER_FIELD), z.instanceof(File)])]);
 
@@ -77,6 +77,8 @@ export async function readCoverUpload(request: Request): Promise<Readonly<{ byte
   if (!parts.success) throw new SocialRouteError("invalid_request");
   const [[, file]] = parts.data;
   if (file.size > SALE_COVER_MAX_BYTES) throw new SocialRouteError("body_too_large");
-  const declared = file.type ? file.type.split(";", 1)[0]!.trim().toLowerCase() : null;
-  return { bytes: new Uint8Array(await file.arrayBuffer()), declared };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  // Bun reads a part's type from its file name, and drops the declared type of a name without an extension.
+  const declared = file.type ? file.type.split(";", 1)[0]!.trim().toLowerCase() : sniffSquareImageType(bytes);
+  return { bytes, declared };
 }
