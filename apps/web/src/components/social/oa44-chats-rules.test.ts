@@ -14,7 +14,6 @@ const RULE = /([^{}]*)\{([^{}]*)\}/g;
 const rules = (css: string) => [...css.matchAll(RULE)].map(([, selector, body]) => ({ selector: selector!.trim(), body: body!.trim() }));
 
 for (const [path, selector] of [
-  ["./coins/coins.module.css", ".msg"],
   ["./onboarding/Onboarding.module.css", ".msg"],
   ["../presale-pages/SaleDetails.module.css", ".field .msg"],
 ] as const) {

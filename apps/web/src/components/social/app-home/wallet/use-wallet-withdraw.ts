@@ -87,7 +87,7 @@ function doneView(done: Done, fee: SocialTransferFee, onDone: () => void): Walle
 /** A form that is ready still waits for the account's Undo choice: sending without it would skip an Undo the trader asked for. */
 function withdrawAction({ verb, block, waiting, working, ready }: WithdrawFormView, preference: WithdrawalPreference) {
   if (ready === null || preference.status === "ready") return { verb, block, waiting, working };
-  if (preference.status === "error") return { verb, block: { reason: "Settings didn’t load. Try again", fix: preference.retry }, working };
+  if (preference.status === "error") return { verb, block: { reason: "Settings couldn’t load. Try again", fix: preference.retry }, working };
   return { verb, waiting: "Checking your settings", working };
 }
 
@@ -119,6 +119,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const [failure, setFailure] = useState<WithdrawFailure | null>(null);
   const [sent, setSent] = useState<Unconfirmed | null>(null);
   const [done, setDone] = useState<Done | null>(null);
+  const [wasActive, setWasActive] = useState(active);
   const timer = useRef<number | null>(null);
   const mounted = useRef(true);
   /** True from Withdraw's press until its send ends: a clipboard read that lands then changes nothing. */
@@ -155,6 +156,18 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     };
   }, [active, own, undoAccount, undo]);
 
+  // Closing Withdraw while one waits to be confirmed: its form goes, so its toast stays until it is read.
+  const left = useRef({ sent, onResult });
+  useLayoutEffect(() => { left.current = { sent, onResult }; });
+  useLayoutEffect(() => {
+    if (!active) return;
+    return () => {
+      const { sent: waiting, onResult: tell } = left.current;
+      // A check that is still out tells its own answer.
+      if (waiting && !held.current) tell(waiting.result, waiting.ready.amountText, false);
+    };
+  }, [active]);
+
   const name = dotSuiName(to);
   useEffect(() => {
     if (name === null) return;
@@ -170,6 +183,18 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
       window.clearTimeout(wait);
     };
   }, [name, lookups]);
+
+  // Sent stays while the wallet closes; coming back to Withdraw starts a new one.
+  if (active !== wasActive) {
+    setWasActive(active);
+    if (active && done) {
+      setDone(null);
+      setCoinKey(null);
+      setAmount("");
+      setPreset(null);
+      setTo("");
+    }
+  }
 
   if (done) return doneView(done, fee, onDone);
 

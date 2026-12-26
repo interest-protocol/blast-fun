@@ -14,7 +14,7 @@ Object.assign(window, { getSelection: () => ({ rangeCount: 0, anchorNode: null, 
 const { act, startTransition, Suspense, use, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
-const { ShellActionsProvider, useShellAction, useShellActions } = await import("#web/components/blast-ui/shell-actions.tsx");
+const { ShellActionsProvider, useShellActions } = await import("#web/components/blast-ui/shell-actions.tsx");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { coinsByIdsQuery } = await import("../coin-home/home-client.ts");
@@ -33,14 +33,12 @@ const ANSWER: SocialSearchResponse = {
   people: [],
   as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 },
 };
-function CoinOpener({ opened }: Readonly<{ opened: (string | undefined)[] }>) {
-  useShellAction("openCoin", (key) => void opened.push(key));
+function SearchOpener() {
   const run = useShellActions();
   return <ButtonBase data-open-search onClick={() => run("openSearch")}>Search</ButtonBase>;
 }
 
 async function mount(t: TestContext, coin: SocialTradeCoin, changeBps: number | null = null, cap?: string) {
-  const opened: (string | undefined)[] = [];
   const pushed: string[] = [];
   const destination = Promise.withResolvers<void>();
   function Router() {
@@ -53,7 +51,7 @@ async function mount(t: TestContext, coin: SocialTradeCoin, changeBps: number | 
     return <AppRouterContext value={router}>
       <SocialViewerProvider callsign="kaimoreno" signedIn>
         <ShellActionsProvider>
-          <CoinOpener opened={opened} />
+          <SearchOpener />
           <SearchSheet />
         </ShellActionsProvider>
       </SocialViewerProvider>
@@ -95,7 +93,7 @@ async function mount(t: TestContext, coin: SocialTradeCoin, changeBps: number | 
     queries.clear();
     container.parentNode?.removeChild(container);
   });
-  return { opened, pushed, destination, queries };
+  return { pushed, destination, queries };
 }
 
 const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]');
@@ -155,7 +153,7 @@ for (const failure of ["failed refetch", "retained price"] as const) {
 }
 
 test("a coin without a Blast page is displayed without a wallet sheet action", async (t) => {
-  const { opened, pushed } = await mount(t, NIMBUS, 500);
+  const { pushed } = await mount(t, NIMBUS, 500);
   const row = coinRow() as TestElement | null;
   assert.ok(row, "Nimbus is listed under Coins");
   assert.match(row.textContent, /\+5(?:\.0+)?%/, "missing market rows keep the history move");
@@ -166,19 +164,17 @@ test("a coin without a Blast page is displayed without a wallet sheet action", a
   const input = document.querySelector<HTMLElement>('input[role="combobox"]') as TestElement;
   await act(async () => void input.dispatchEvent(testEvent("keydown", { key: "Enter", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })));
   await act(async () => motion.finishAll());
-  assert.deepEqual(opened, []);
   assert.ok(sheet(), "search stays open");
   assert.deepEqual(pushed, [], "no navigation");
 });
 
 test("opening a coin keeps search over Home until the destination is ready", async (t) => {
-  const { opened, pushed, destination } = await mount(t, { ...NIMBUS, launch_id: hex(25) });
+  const { pushed, destination } = await mount(t, { ...NIMBUS, launch_id: hex(25) });
   const input = document.querySelector<HTMLElement>('input[role="combobox"]') as TestElement;
   input.focus();
   await act(async () => void input.dispatchEvent(testEvent("keydown", { key: "Enter", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })));
   await act(async () => motion.finishAll());
   assert.deepEqual(pushed, [`/coin/${encodeURIComponent(NIMBUS.coin_type)}`]);
-  assert.deepEqual(opened, []);
   assert.ok(sheet(), "Home stays covered while the coin route is pending");
   await act(async () => void input.dispatchEvent(testEvent("keydown", { key: "Enter" })));
   assert.equal(pushed.length, 1, "one navigation while the destination is pending");

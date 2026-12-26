@@ -2,10 +2,9 @@ import { PublicError } from "#web/lib/errors.ts";
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SuiGrpcClient } from "@mysten/sui/grpc";
 
-import { installTestDom, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
-import { ACCESS_TOKEN, WALLET_FACTS, installWalletReads, walletReads } from "../../../../test/fixtures/social/commit/wallet-reads.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { ACCESS_TOKEN, WALLET_FACTS, installWalletReads } from "../../../../test/fixtures/social/commit/wallet-reads.ts";
 
 const { document, window } = installTestDom();
 const { act } = await import("react");
@@ -23,7 +22,7 @@ const trading = {
   trade: async () => ({ status: "traded" as const }),
 };
 
-test("a rejected withdrawal clears Sending and lets the same request be checked again", async (t) => {
+test("Deposit keeps its layout mounted as the wallet loads and balances refresh", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.appendChild(container);
@@ -32,176 +31,7 @@ test("a rejected withdrawal clears Sending and lets the same request be checked 
     await act(async () => root.unmount());
     container.remove();
   });
-  let attempts = 0;
-  const onWithdraw = async () => {
-    attempts += 1;
-    if (attempts === 1) throw new Error("connection lost");
-    return true;
-  };
-  await act(async () => root.render(<CoinSheet first={{ kind: "wd", key: "usdc" }} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={onWithdraw} open session={1} trading={trading} wallet={{ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: FIXTURE_COINS }} />));
-  await act(async () => {
-    for (const [input, value] of [[container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!, "10"], [container.querySelector<HTMLInputElement>('input[aria-describedby$="-msg"]')!, `0x${"a3".repeat(32)}`]] as const) {
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(input, value);
-      input.dispatchEvent(new window.Event("input", { bubbles: true }));
-    }
-  });
-  const send = [...document.querySelectorAll("button")].find((button) => button.textContent === "Withdraw 10\u00a0USDC");
-  assert.ok(send);
-  await act(async () => send.click());
-  assert.equal(send.hasAttribute("disabled"), false);
-  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /could not be confirmed/);
-  await act(async () => send.click());
-  assert.equal(attempts, 2);
-  assert.equal(document.querySelector('[role="alert"]'), null);
-  assert.equal(send.textContent, "Sending", "the phase stays in words");
-  assert.ok(send.querySelector(".k-spin"));
-  assert.equal(send.querySelector('[role="status"]'), null, "not the label the ring hides");
-  assert.equal(send.hasAttribute("disabled"), true, "a completed send stays blocked until the host closes");
-});
-
-test("a pending withdrawal stays checkable after its exact balance falls to zero", async (t) => {
-  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
-  const { SocialViewerProvider } = await import("../SignInGate");
-  const { queryKeys } = await import("#web/lib/query/keys.ts");
-  const reads = walletReads(FIXTURE_COINS);
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = reads.wrap(originalFetch);
-  const client = createTestQueryClient();
-  const container = document.createElement("div");
-  container.setAttribute("data-blast-ui", "");
-  document.body.appendChild(container);
-  const root = createRoot(container as unknown as Element);
-  t.after(async () => {
-    await act(async () => root.unmount());
-    globalThis.fetch = originalFetch;
-    client.clear();
-    container.remove();
-  });
-  const requests: Parameters<Parameters<typeof CoinSheet>[0]["onWithdraw"]>[0][] = [];
-  const onWithdraw: Parameters<typeof CoinSheet>[0]["onWithdraw"] = async (request) => {
-    requests.push(request);
-    return requests.length === 1 ? "pending" : true;
-  };
-  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={ACCESS_TOKEN}>
-    <CoinSheet first={{ kind: "wd", key: "usdc" }} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={onWithdraw} open session={1} trading={{ ...trading, walletAddress: FIXTURE_WALLET_ADDRESS }} wallet={{ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: FIXTURE_COINS }} />
-  </SocialViewerProvider>)));
-  const button = (text: string) => [...container.querySelectorAll("button")].find((each) => each.textContent === text);
-  const amount = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
-  const destination = container.querySelector<HTMLInputElement>('input[aria-describedby$="-msg"]')!;
-  await act(async () => {
-    for (const [input, value] of [[amount, "10"], [destination, `0x${"a3".repeat(32)}`]] as const) {
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(input, value);
-      input.dispatchEvent(new window.Event("input", { bubbles: true }));
-    }
-  });
-  const ready = await waitFor(() => button("Withdraw 10\u00a0USDC"), "withdrawal is funded");
-  await act(async () => ready.click());
-  reads.state.coins = [];
-  await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.me.wallet() }); });
-  await waitFor(() => container.textContent?.includes("Available 0\u00a0USDC"), "withdrawal balance has updated");
-  assert.equal(amount.disabled, true);
-  assert.equal(destination.disabled, true);
-  const check = button("Check withdrawal")!;
-  assert.equal(check.disabled, false);
-  await act(async () => check.click());
-  assert.equal(requests.length, 2);
-  assert.deepEqual(requests[1], requests[0]);
-});
-
-test("a withdrawal uses the current SuiNS destination and ignores a late result for an edited name", async (t) => {
-  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
-  const { SocialViewerProvider } = await import("../SignInGate");
-  const reads = walletReads(FIXTURE_COINS);
-  t.mock.method(globalThis, "fetch", reads.wrap(globalThis.fetch));
-  const client = createTestQueryClient();
-  const stale = Promise.withResolvers<{ address: string }>();
-  const recipient = `0x${"a3".repeat(32)}`;
-  const typedAddress = `0x${"b4".repeat(32)}`;
-  const lookup = t.mock.method(SuiGrpcClient.prototype, "resolveNameServiceAddress", async ({ name }: { name: string }) =>
-    name === "first.sui" ? stale.promise : { address: name === "kotaro.sui" ? recipient : null }
-  );
-  const container = document.createElement("div");
-  container.setAttribute("data-blast-ui", "");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  t.after(async () => {
-    await act(async () => root.unmount());
-    client.clear();
-    container.remove();
-  });
-  const sent: string[] = [];
-  const onWithdraw: Parameters<typeof CoinSheet>[0]["onWithdraw"] = async ({ recipient }) => {
-    sent.push(recipient);
-    return true;
-  };
-  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={ACCESS_TOKEN}>
-    <CoinSheet first={{ kind: "wd", key: "usdc" }} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={onWithdraw} open session={1} trading={{ ...trading, walletAddress: FIXTURE_WALLET_ADDRESS }} wallet={{ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: [] }} />
-  </SocialViewerProvider>)));
-  const to = container.querySelector<HTMLInputElement>('input[aria-describedby$="-msg"]')!;
-  const amount = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
-  const edit = (input: HTMLInputElement, value: string) => {
-    setInputValue(input, value);
-    input.dispatchEvent(new window.Event("input", { bubbles: true }));
-  };
-  await act(async () => {
-    edit(amount, "10");
-    to.focus();
-    edit(to, "first.sui");
-    to.blur();
-  });
-  const withdrawButton = () => [...container.querySelectorAll("button")].find((button) => /Withdraw 10/.test(button.textContent ?? ""));
-  assert.ok(container.querySelector('[aria-label="Looking up SuiNS name"]'));
-  assert.equal(withdrawButton(), undefined, "an unresolved name cannot be submitted");
-
-  await act(async () => {
-    to.focus();
-    edit(to, typedAddress);
-    stale.resolve({ address: `0x${"c5".repeat(32)}` });
-  });
-  assert.equal(to.value, typedAddress);
-
-  // On Blast @kotaro is a trader, and kotaro.sui can belong to somebody else.
-  await act(async () => {
-    to.focus();
-    edit(to, "@kotaro");
-    to.blur();
-  });
-  assert.deepEqual([to.value, to.getAttribute("aria-invalid"), withdrawButton()], ["@kotaro", "true", undefined]);
-  assert.match(container.textContent!, /Use a 0x address or name\.sui/);
-  assert.equal(lookup.mock.callCount(), 1, "only first.sui was looked up");
-
-  // `onBlur` is the only thing that starts a SuiNS lookup (`CoinSheet.tsx`), so this step owns the
-  // focus it blurs, as the two steps above do. It used to rely on the focus the previous step left,
-  // and the withdraw form takes that focus back: its mount effect calls `focusAfterDelay` on the
-  // amount field with a 60 ms delay, which is a plain `setTimeout`, and `act` does not hold real
-  // timers back. When that timer landed between the previous step and this one, `to.blur()` fired no
-  // event, no lookup began, and the wait below sat on an idle sheet for its full 30 s while the DOM
-  // read "Press Enter or leave the field to look up the name."
-  await act(async () => {
-    to.focus();
-    edit(to, "KOTARO.SUI");
-    to.blur();
-  });
-  await waitFor(() => to.value === recipient, "SuiNS resolves the edited destination");
-  assert.equal(container.querySelector('.sr-only[role="status"]')?.textContent, `SuiNS name resolved to ${recipient}.`);
-  const send = await waitFor(() => {
-    const button = withdrawButton();
-    return button && !button.disabled ? button : null;
-  }, "exact balance and resolved recipient make the withdrawal actionable");
-  await act(async () => send.click());
-  assert.deepEqual(sent, [recipient]);
-});
-
-test("Fund keeps its layout mounted as the wallet loads and balances refresh", async (t) => {
-  const container = document.createElement("div");
-  container.setAttribute("data-blast-ui", "");
-  document.body.appendChild(container);
-  const root = createRoot(container as unknown as Element);
-  t.after(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-  });
-  const render = (wallet: Parameters<typeof CoinSheet>[0]["wallet"]) => <CoinSheet first={{ kind: "fund" }} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={async () => false} open session={1} trading={trading} wallet={wallet} />;
+  const render = (wallet: Parameters<typeof CoinSheet>[0]["wallet"]) => <CoinSheet first={{ kind: "dep" }} onClose={noop} onCopy={noop} onRetry={noop} open session={1} trading={trading} wallet={wallet} />;
   await act(async () => root.render(render({ status: "loading" })));
   const pendingContent = document.querySelector("[data-coin-ready]");
   assert.ok(pendingContent);
@@ -302,7 +132,7 @@ test("a confirmed presale buy closes the coin window, and a failed read behind i
   const render = (wallet: Parameters<typeof CoinSheet>[0]["wallet"], open = true) => withQueryClient(client,
     <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><FeedOverlaysProvider value={{ commitKit: kit }}>
       <CoinSheet first={{ kind: "trade", key: TSUI.key, out: ALON_ID, focus: "buy" }} extraCoins={[TSUI, coin]} onClose={() => { dismissed++; }}
-        onCopy={noop} onRetry={noop} onWithdraw={async () => false} open={open} session={1} trading={trading} wallet={wallet} />
+        onCopy={noop} onRetry={noop} open={open} session={1} trading={trading} wallet={wallet} />
     </FeedOverlaysProvider></SocialViewerProvider>);
   await act(async () => root.render(render({ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "wallet", coins: [TSUI] })));
   const amount = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
@@ -316,22 +146,6 @@ test("a confirmed presale buy closes the coin window, and a failed read behind i
   await act(async () => root.render(render({ status: "error" }, false)));
   assert.equal(container.querySelector('[role="alert"]')?.textContent, undefined);
   assert.doesNotMatch(container.textContent!, /couldn’t load|could not be confirmed|didn’t load|Not enough|Choose another coin/);
-});
-
-test("a searched holding outside the initial wallet page opens its withdrawal form", async (t) => {
-  Object.assign(window, { reducedMotion: true });
-  t.after(() => Reflect.deleteProperty(window, "reducedMotion"));
-  const container = document.createElement("div"); container.setAttribute("data-blast-ui", ""); document.body.append(container);
-  const root = createRoot(container);
-  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
-  const coin = { ...FIXTURE_COINS[0]!, key: "unseen", coinType: "unseen", symbol: "UNSEEN", name: "Unseen coin" };
-  await act(async () => root.render(<CoinSheet first={{ kind: "pick", mode: "withdraw" }} listHoldings={async () => ({ coins: [coin], total: 1, page: 1 })} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={async () => false} open session={1} trading={trading} wallet={{ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: FIXTURE_COINS }} />));
-  await act(async () => new Promise(resolve => setTimeout(resolve, 30)));
-  const row = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.includes("Unseen coin"))!;
-  assert.ok(row);
-  await act(async () => row.click());
-  assert.match(container.textContent!, /Withdraw UNSEEN/);
-  assert.ok(container.querySelector('input[aria-describedby$="-msg"]'), "the selected row remains available before a fresh wallet read");
 });
 
 test("a catalog miss waits for the same query in wallet holdings", async (t) => {

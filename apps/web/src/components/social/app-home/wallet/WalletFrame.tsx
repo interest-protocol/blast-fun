@@ -8,7 +8,7 @@ import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wall
 import type { HomeWallet } from "#web/components/blast-ui/portfolio.ts";
 
 import type { WalletHostProps } from "./WalletHost.tsx";
-import { closeWallet, showWallet, type MoneyView, type WalletPlace } from "./wallet-store.ts";
+import { closeWallet, showWallet, useWallet, type MoneyView, type WalletPlace } from "./wallet-store.ts";
 
 /** Where the open wallet page shows: the drawer's page, the desktop dialog, or the phone's flow sheet over its wallet sheet. */
 export function WalletFrame({ frame, place, view, activeWallet = null, finalFocus, panel }: Readonly<{
@@ -20,6 +20,7 @@ export function WalletFrame({ frame, place, view, activeWallet = null, finalFocu
   finalFocus: WalletReturnFocus;
   panel: (shown: WalletTab) => ReactNode;
 }>) {
+  const { fromWallet } = useWallet();
   const tab: WalletTab = view === null || view === "wallet" ? "deposit" : view;
   if (place === "drawer") {
     // The drawer draws the page's back arrow and tabs. Each panel names the wallet where it uses it: Deposit's
@@ -35,7 +36,7 @@ export function WalletFrame({ frame, place, view, activeWallet = null, finalFocu
   }
   const flow = view !== null && view !== "wallet";
   return (
-    <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(next) => { if (!next) showWallet("wallet"); }} open={flow} tab={tab} activeWallet={activeWallet}>
+    <PhoneWalletFlowSheet alone={!fromWallet} done={tab === "deposit"} onOpenChange={(next) => { if (!next) showWallet(fromWallet ? "wallet" : null); }} open={flow} tab={tab} activeWallet={activeWallet}>
       {flow ? panel(tab) : null}
     </PhoneWalletFlowSheet>
   );

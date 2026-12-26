@@ -28,7 +28,7 @@ const { BridgeProvider } = await import("../../bridge/bridge-context.tsx");
 const { SocialViewerProvider } = await import("../../SignInGate.tsx");
 const { SocialAccountContext } = await import("../../use-social-account.ts");
 const { WalletHost } = await import("./WalletHost.tsx");
-const { closeWallet, openWallet } = await import("./wallet-store.ts");
+const { closeWallet, openWallet, showWallet } = await import("./wallet-store.ts");
 
 const ADDRESS = `0x${"ab".repeat(32)}`;
 const EMBEDDED = { type: "wallet", chainType: "sui", connectorType: "embedded", walletClientType: "privy", imported: false, id: "embedded", recoveryMethod: "privy-v2", address: ADDRESS };
@@ -279,7 +279,10 @@ for (const [late, checks] of [["by the next press", 0], ["only by a second check
     const { button, close, fill, press, text } = await withdrawal(t);
     const first = await press();
     await waitFor(() => button().textContent === "Check withdrawal", "the way to check it");
+    const receipt = () => toasts().find(({ id }) => id === `withdraw:${DIGEST}`)?.duration;
+    assert.notEqual(receipt(), Infinity, "the form itself says it");
     await close();
+    assert.equal(receipt(), Infinity, "with the form gone, its message stays until it is read");
     await fill();
     assert.equal(button().textContent, "Withdraw 1 SUI");
     const asked = { requestId: first.requestId, knownDigest: DIGEST };
@@ -296,6 +299,19 @@ for (const [late, checks] of [["by the next press", 0], ["only by a second check
     await close();
   });
 }
+
+test("coming back to Withdraw after a sent one starts a new one", async (t) => {
+  answers.push(sent, sent);
+  const { close, fill, press, text } = await withdrawal(t);
+  const first = await press();
+  await waitFor(() => /Sent/.test(text()) && !document.getElementById("ws-wd-go"), "the Sent screen");
+  await act(async () => showWallet("deposit"));
+  await act(async () => showWallet("withdraw"));
+  await waitFor(() => document.querySelector('ul[aria-label="Your coins"] button'), "the coins to pick from");
+  await fill();
+  assert.notEqual((await press()).requestId, first.requestId);
+  await close();
+});
 
 for (const [how, result] of [["landed", sent()], ["failed", { status: "failed", message: "Withdrawals are paused.", digest: null }]] as const satisfies readonly (readonly [string, WithdrawResult])[]) {
   test(`a withdrawal still on its way when its window closed is not sent beside itself, and once it has ${how} the next one goes`, async (t) => {

@@ -27,12 +27,13 @@ registerHooks({ resolve(specifier, context, next) {
 } });
 
 installTestDom();
-const { act } = await import("react");
+const { act, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
-const { ShellActionsProvider, useShellAction } = await import("#web/components/blast-ui/shell-actions.tsx");
+const { ShellActionsProvider } = await import("#web/components/blast-ui/shell-actions.tsx");
+const { showWallet, useWallet } = await import("#web/components/social/app-home/wallet/wallet-store.ts");
 const { FeedOverlaysProvider } = await import("#web/components/social/feed-ui/shell-bridge.tsx");
 const { PortalHost } = await import("#web/components/ui-libraries/portal.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
@@ -56,7 +57,7 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   let owner = "";
   let claimed = false;
   let walletReady = false;
-  let fundOpens = 0;
+  const opened: string[] = [];
   let refreshed = 0;
   let eligibilityReads = 0;
   const actions: string[] = [];
@@ -89,7 +90,7 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
     return Response.json({ error: { code: "not_found" } }, { status: 404 });
   });
   t.after(async () => {
-    await act(async () => root.unmount());
+    await act(async () => { showWallet(null); root.unmount(); });
     client.clear();
     container.remove();
     delete chain.readFeeTestRewards;
@@ -113,11 +114,14 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   const router = { bfcacheId: "test", push() {}, replace() {}, back() {}, forward() {}, prefetch() {}, hmrRefresh() {}, refresh() { refreshed += 1; } };
   const panel = () => container.querySelector('section[aria-label="Creator fees"]');
   const button = () => panel()?.querySelector<HTMLButtonElement>("button:not([aria-expanded])");
-  function Fund() {
-    useShellAction("openFund", () => {
-      fundOpens += 1;
+  /** The wallet Home shares: opening it is what makes the missing Blast wallet. */
+  function Wallet() {
+    const { view } = useWallet();
+    useEffect(() => {
+      if (view === null) return;
+      opened.push(view);
       walletReady = true;
-    });
+    }, [view]);
     return null;
   }
   async function render(account?: "launcher" | "recipient") {
@@ -126,7 +130,7 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
         <QueryProvider client={client}>
           <SocialViewerProvider signedIn={!!account} sessionIdentity={account} getAccessToken={async () => account ?? null}>
             <ShellActionsProvider>
-              <Fund />
+              <Wallet />
               <FeedOverlaysProvider value={{ claimPath }}>
               <CreatorFees launch={{ launchId, name: "Test" }} recipientPending={!claimed}
                 capId={claimed ? normalizeSuiAddress("0x4") : null} expected={null}
@@ -159,7 +163,7 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   assert.equal(feeReads, 1, "wallet changes reuse public figures");
   assert.equal(button()?.textContent, "Set up wallet");
   await act(async () => button()?.click());
-  assert.equal(fundOpens, 1);
+  assert.deepEqual(opened, ["deposit"]);
   await act(async () => [...(panel()?.querySelectorAll("button") ?? [])].find((action) => action.textContent === "Check again")?.click());
   await waitFor(() => button()?.textContent === "Claim creator rights", "claim after the Blast wallet is ready");
   await act(async () => button()?.click());

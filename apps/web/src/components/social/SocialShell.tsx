@@ -28,6 +28,7 @@ import { SoundChoice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
 import { useSwapHotkey } from "./app-home/desktop/desktop-prefs.ts";
 import { ShellSwap } from "./app-home/swap/ShellSwap.tsx";
+import { ShellWallet } from "./app-home/wallet/ShellWallet.tsx";
 import { DesktopHealth } from "#web/components/blast-ui/service-notices.ts";
 import { ServiceNotices, useServiceHealth } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
@@ -262,6 +263,7 @@ function SocialShellContent({
           {panel && <BoardSettings panel={panel} close={closePanel}
             walletReady={desktopSession.accountState === "signed-in" && !desktopSession.switchingWallet} />}
           <ShellSwap home={home} key={home ? "home-swap" : "page-swap"} />
+          {!home && <ShellWallet />}
           <CoinsOverlay />
           <CelebrationHost />
           <ThesisWindow />

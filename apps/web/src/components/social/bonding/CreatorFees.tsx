@@ -17,9 +17,9 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitWindow, KitWindowPopup, KitWindowTrigger } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
+import { openWallet } from "#web/components/social/app-home/wallet/index.ts";
 import { ClaimButton, useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { claimPathSupports, creatorCapsClaimTarget, launchClaimTarget } from "#web/components/social/claim/claims.ts";
 import { useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
@@ -49,7 +49,6 @@ function ClaimRights({ launch }: Readonly<{ launch: Launch }>) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   const router = useRouter();
-  const runShellAction = useShellActions();
   const path = useShellClaimPath();
   const eligibility = useQuery({ ...creatorCapsEligibilityQuery(viewer, launch.launchId), refetchOnMount: "always" }, client);
   const claims = useToastedClaims(path, { onSettled: () => router.refresh() });
@@ -58,7 +57,7 @@ function ClaimRights({ launch }: Readonly<{ launch: Launch }>) {
   if (eligibility.data === null) {
     return <>
       <p>Set up your Blast wallet to claim your creator rights.</p>
-      <KitButton variant="primary" onClick={() => runShellAction("openFund")}>Set up wallet</KitButton>
+      <KitButton variant="primary" onClick={() => openWallet("deposit")}>Set up wallet</KitButton>
       <KitButton variant="text" loading={eligibility.isFetching} loadingLabel="Checking wallet" onClick={() => void eligibility.refetch()}>Check again</KitButton>
     </>;
   }
