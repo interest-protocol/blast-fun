@@ -18,6 +18,15 @@ const STEPS = 300;
 
 const dollars = (amount: number) => `$${exactRangeText(amount)}`;
 
+const claimMove = (event: TouchEvent) => { if (event.cancelable) event.preventDefault(); };
+
+/** Chrome on a phone reads a quick drag it may not scroll as a throw, and spends the next tap, such as Apply, on stopping it.
+    A drag the page claims throws nothing. React's own `onTouchMove` is passive and can't claim it. */
+function claimDrag(control: HTMLElement | null) {
+  control?.addEventListener("touchmove", claimMove, { passive: false });
+  return () => control?.removeEventListener("touchmove", claimMove);
+}
+
 /** Put more of the rail where smaller coins trade, while keeping both endpoints selectable. */
 function scale(low: number, high: number) {
   const offset = low === 0 ? 100 : 0;
@@ -88,7 +97,7 @@ export function MoneyRangeField({ range, bounds, onChange, error, maxRef }: Read
           const amount = draggedAmount(index, next[index]!);
           if (amount !== (end === "min" ? min : max)) onChange(end, exactRangeText(amount));
         }}>
-        <Slider.Control className={clsx("no-drag", styles.control)}>
+        <Slider.Control className={clsx("no-drag", styles.control)} ref={claimDrag}>
           <Slider.Track className={styles.track}>
             <Slider.Indicator className={styles.fill} />
             {ENDS.map((end, index) => (
