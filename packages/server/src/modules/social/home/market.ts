@@ -101,8 +101,7 @@ function marketCoinSql({ returns, poolPrice }: Readonly<{ returns: boolean; pool
     trim_scale(pr.usd_price)::text AS price_usd, pr.as_of_ms::text AS price_as_of_ms,
     trim_scale(qp.usd_price)::text AS quote_price_usd, qp.as_of_ms::text AS quote_price_as_of_ms,
     reserves.pool_id, reserves.venue, reserves.coin_reserve, reserves.quote_reserve, reserves.reserves_as_of_ms,
-    ${poolPrice ? "trim_scale(pool_price.price_quote * ('1e' || (c.quote_decimals - c.sale_decimals))::numeric)::text AS pool_price," : ""}
-    ${HOME_MARKET_WINDOWS.map((_, index) => `trim_scale(open_${index}.usd_price)::text AS open_usd_${index}, open_${index}.as_of_ms::text AS open_as_of_ms_${index}`).join(",\n    ")},
+    ${poolPrice ? "trim_scale(pool_price.price_quote * ('1e' || (c.quote_decimals - c.sale_decimals))::numeric)::text AS pool_price,\n    " : ""}${HOME_MARKET_WINDOWS.map((_, index) => `trim_scale(open_${index}.usd_price)::text AS open_usd_${index}, open_${index}.as_of_ms::text AS open_as_of_ms_${index}`).join(",\n    ")},
     ${returns ? "six_open.usd_price::text AS six_open_usd, coalesce(week_open.usd_price, prior_mark.usd_price)::text AS week_open_usd, coalesce(first_close.usd_price, launch_mark.usd_price)::text AS first_usd," : ""}
     escrow.escrowed, cs.supply::text AS supply, coalesce(cs.total_supply, ps.total_supply)::text AS total_supply
   FROM ${HOME_MARKET_COIN_SOURCES} c
@@ -116,13 +115,12 @@ function marketCoinSql({ returns, poolPrice }: Readonly<{ returns: boolean; pool
     ${outstandingSaleTokensSql("c.presale_id")}
   ) escrow ON c.presale_id IS NOT NULL
   LEFT JOIN LATERAL (
-    SELECT r.pool_id, r.presale_id, r.venue, r.coin_reserve::text AS coin_reserve, r.quote_reserve::text AS quote_reserve,
-      r.timestamp_ms::text AS reserves_as_of_ms
+    SELECT r.pool_id, r.venue, r.coin_reserve::text AS coin_reserve, r.quote_reserve::text AS quote_reserve,
+      r.timestamp_ms::text AS reserves_as_of_ms${poolPrice ? ", r.presale_id" : ""}
     FROM chain_read_v1.pool_reserves r
     WHERE r.coin_type = c.sale_token AND r.quote_type = c.quote_type
     LIMIT 1
-  ) reserves ON TRUE
-  ${poolPrice ? "LEFT JOIN chain_read_v1.presale_pool_prices pool_price ON pool_price.presale_id = reserves.presale_id AND pool_price.coin_type = c.sale_token AND pool_price.quote_type = c.quote_type" : ""}
+  ) reserves ON TRUE${poolPrice ? "\n  LEFT JOIN chain_read_v1.presale_pool_prices pool_price ON pool_price.presale_id = reserves.presale_id AND pool_price.coin_type = c.sale_token AND pool_price.quote_type = c.quote_type" : ""}
   WHERE c.sale_token = $1
   LIMIT 1`;
 }
