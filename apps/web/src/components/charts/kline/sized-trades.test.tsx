@@ -65,17 +65,17 @@ test("the marks reach past the tape, once per size, and say where they begin", a
   const host = document.createElement("div");
   const root = createRoot(host);
   let seen: ReturnType<typeof useWiderTrades> | undefined;
+  // Kept from every render: the answer can land within the one `act` below.
+  let everWaited = false;
   function Probe({ tape, min, enabled }: Readonly<{ tape: readonly PersonTrade[]; min: MinTradeSize; enabled: boolean }>) {
     const wider = useWiderTrades(tape, min, enabled, SUI);
-    return <output ref={() => { seen = wider; asked ||= wider.waiting; }} />;
+    return <output ref={() => { seen = wider; everWaited ||= wider.waiting; }} />;
   }
-  // Every render counts: a quick answer can land before the first one is read back.
-  let asked = false;
   const show = async (tape: readonly PersonTrade[], min: MinTradeSize, enabled = true, from = FROM) => {
-    asked = false;
+    everWaited = false;
     await act(async () => root.render(withQueryClient(client, <ChartCoin value={COIN}><ChartTradesFrom value={from}><Probe tape={tape} min={min} enabled={enabled} /></ChartTradesFrom></ChartCoin>)));
+    waited.push(everWaited);
     await act(async () => settleQueries(client));
-    waited.push(asked);
     assert.equal(seen!.waiting, false);
   };
   const waited: boolean[] = [];

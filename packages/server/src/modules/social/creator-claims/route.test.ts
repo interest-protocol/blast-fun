@@ -6,13 +6,14 @@ import test from "node:test";
 import { bcs } from "@mysten/sui/bcs";
 import { Ed25519Keypair, Ed25519PublicKey } from "@mysten/sui/keypairs/ed25519";
 import { toHex } from "@mysten/sui/utils";
+import sharp from "sharp";
 import type { Pool, QueryResult, QueryResultRow } from "pg";
 import { encodeCreatorClaimMessage, type CreatorRecipient, type LaunchState } from "@interest-protocol/blast-sdk/launchpad";
 
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import type { RateBucket, RateLimitDecision, RateLimitPort, RateLimitSubject } from "@blast/core/lib/web-security/rate-limits.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
-import { CREATOR_CAPS_PATH, CREATOR_COMMITMENT_PATH, CREATOR_LINKS_PATH, type CreatorCapsClaim } from "@blast/core/modules/social/contracts/creator-claims.ts";
+import { CREATOR_BANNER_PATH, CREATOR_CAPS_PATH, CREATOR_COMMITMENT_PATH, CREATOR_LINKS_PATH, type CreatorCapsClaim } from "@blast/core/modules/social/contracts/creator-claims.ts";
 import { SOCIAL_ERRORS, type SocialErrorCode } from "@blast/core/modules/social/contracts/errors.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { SOCIAL_WALLET_SESSION_COOKIE } from "@blast/core/modules/social/contracts/wallet-sign-in.ts";
@@ -38,6 +39,7 @@ const LAUNCH_ID = `0x${"1a".repeat(32)}`;
 const MEME = `0x${"c0".repeat(32)}::meme::MEME`;
 const OWN = new Uint8Array(32).fill(7);
 const OTHER = new Uint8Array(32).fill(9);
+const DRAFT_ID = "00000000-0000-4000-8000-0000000d0001";
 const X_RECIPIENT = "18934567890123456789";
 const keys = generateKeyPairSync("ec", { namedCurve: "P-256" });
 
@@ -102,6 +104,9 @@ type Options = Readonly<{
   wallets?: readonly string[];
   /** Who holds the claimed metadata cap. */
   capOwner?: string;
+  noStore?: boolean;
+  /** The database refuses the banner's write. */
+  coverWriteFails?: boolean;
   /** The launch's Blast publication body; absent: none. */
   draft?: Record<string, string>;
 }>;
@@ -114,13 +119,20 @@ function harness(options: Options = {}) {
   const minted: unknown[][] = [];
   const signed: Uint8Array[] = [];
   let draft = options.draft;
+  let coverUrl: string | null = null;
+  const retired: unknown[] = [];
+  const files = new Map<string, Buffer>();
   // The published launch draft and the account's wallets: what the links editor reads and writes.
   const linkQuery = (text: string, values: readonly unknown[]) => {
     if (text.includes("SELECT mine.address")) return rows((options.wallets ?? []).map((address) => ({ address })));
     const published = Boolean(draft) && values[0] === LAUNCH_ID;
     if (text.startsWith("UPDATE social_launch_drafts SET body") && published) draft = { ...draft, ...JSON.parse(values[1] as string) };
-    if (text.startsWith("SELECT body FROM social_launch_drafts") || text.startsWith("UPDATE social_launch_drafts SET body")) {
-      return { ...rows(published ? [{ body: draft }] : []), command: "UPDATE" };
+    if (text.startsWith("SELECT draft_id::text")) return rows(published ? [{ draft_id: DRAFT_ID, cover_url: coverUrl }] : []);
+    if (text.startsWith("UPDATE social_launch_drafts SET cover_key") && options.coverWriteFails) throw new Error("write refused");
+    if (text.startsWith("UPDATE social_launch_drafts SET cover_key")) coverUrl = values[2] as string | null;
+    if (text.startsWith("INSERT INTO social_launch_retired_media")) retired.push(values[1]);
+    if (text.startsWith("SELECT body, cover_key") || text.startsWith("UPDATE social_launch_drafts SET body")) {
+      return { ...rows(published ? [{ body: draft, cover_key: null, cover_url: null, cover_width: null, cover_height: null, cover_source_width: null, cover_source_height: null }] : []), command: "UPDATE" };
     }
     return null;
   };
@@ -189,6 +201,13 @@ function harness(options: Options = {}) {
     database: () => ({ async read<Row extends QueryResultRow>(text: string, values?: readonly unknown[]) { return (await query(text, values)) as unknown as QueryResult<Row>; } }),
     chain: async () => (options.chain === "off" ? null : chain),
     readPublishedLaunch: async () => null,
+    launchAssets: () => options.noStore ? null : {
+      async write(key, bytes) {
+        files.set(key, bytes);
+        return { url: `https://blob.example/${key}` };
+      },
+      async remove() {},
+    },
     signer: () => signer && {
       publicKey: signer.publicKey,
       sign(message) {
@@ -208,6 +227,17 @@ function harness(options: Options = {}) {
     as === "embedded" ? { authorization: bearer() } : as === "session" ? { cookie: `${SOCIAL_WALLET_SESSION_COOKIE}=${SESSION}`, "sec-fetch-site": "same-origin" } : {};
   return {
     draft: () => draft,
+    files,
+    retired,
+    coverUrl: () => coverUrl,
+    banner(picture: Blob | null, as: "embedded" | "session" | "none" = "embedded") {
+      const body = new FormData();
+      if (picture) body.set("cover", picture, "banner");
+      const url = `${ORIGIN}${CREATOR_BANNER_PATH}?launch_id=${LAUNCH_ID}`;
+      const headers = { origin: ORIGIN, ...auth(as) };
+      return picture ? routes.uploadBanner(new Request(url, { method: "POST", headers, body }), testClient())
+        : routes.removeBanner(new Request(url, { method: "DELETE", headers }), testClient());
+    },
     links: (as: "embedded" | "session" | "none" = "embedded") =>
       routes.readLinks(new Request(`${ORIGIN}${CREATOR_LINKS_PATH}?launch_id=${LAUNCH_ID}`, { headers: { origin: ORIGIN, ...auth(as) } }), testClient()),
     editLinks: (body: unknown, as: "embedded" | "session" | "none" = "embedded") =>
@@ -487,7 +517,7 @@ test("the private inbox checks the live X link, assignment and current recipient
 
 test("whoever can claim the caps, or holds the claimed metadata cap, edits the launch's links; nobody else", async () => {
   const draft = { name: "Meme", site: "https://old.example", x_handle: "old", telegram: "", docs_url: "", audit_url: "", tagline: "Kept" };
-  const empty = { launch_id: LAUNCH_ID, site: "https://old.example", x_handle: "old", telegram: "", docs_url: "", audit_url: "" };
+  const empty = { cover: null, launch_id: LAUNCH_ID, site: "https://old.example", x_handle: "old", telegram: "", docs_url: "", audit_url: "" };
   // The account creator itself (its own commitment), before any claim.
   const own = harness({ draft });
   const read = await own.links();
@@ -530,4 +560,45 @@ test("whoever can claim the caps, or holds the claimed metadata cap, edits the l
   await assertError(await own.editLinks({ launch_id: LAUNCH_ID, site: "not a link" }), "invalid_link");
   await assertError(await own.editLinks({ launch_id: LAUNCH_ID, tagline: "not a link field" }), "invalid_request");
   await assertError(await own.editLinks({ launch_id: "0x1", site: "" }), "invalid_request");
+});
+
+test("the same creator replaces and removes a live coin's banner; a stranger's picture is never stored", async () => {
+  const draft = { name: "Meme" };
+  const photo = await sharp({ create: { width: 900, height: 600, channels: 3, background: "#ff4fa3" } }).jpeg().withExif({ IFD0: { Copyright: "secret" } }).toBuffer();
+  const picture = new Blob([new Uint8Array(photo)], { type: "image/jpeg" });
+  const own = harness({ draft });
+
+  const first = await (await own.banner(picture)).json();
+  assert.match(first.cover.url, new RegExp(`^https://blob\\.example/launch-draft-covers/${DRAFT_ID}/[0-9a-f]{64}\\.webp$`));
+  assert.deepEqual([first.cover.width, first.cover.height, first.cover.source], [1536, 512, { width: 900, height: 600 }]);
+  const stored = await sharp([...own.files.values()][0]).metadata();
+  assert.deepEqual([stored.format, stored.width, stored.height, stored.exif], ["webp", 1536, 512, undefined]);
+  assert.deepEqual(own.retired, []);
+
+  const second = await (await own.banner(picture)).json();
+  assert.notEqual(second.cover.url, first.cover.url, "the same picture again gets its own file, so removing the old one never removes it");
+  assert.deepEqual(own.retired, [first.cover.url]);
+  assert.deepEqual(await (await own.banner(null)).json(), { launch_id: LAUNCH_ID, cover: null });
+  assert.deepEqual([own.coverUrl(), own.retired], [null, [first.cover.url, second.cover.url]]);
+
+  assert.equal((await harness({ draft, recipient: null, capOwner: SESSION_WALLET, wallets: [SESSION_WALLET] }).banner(picture, "session")).status, 200);
+  for (const options of [
+    { draft, recipient: { kind: "account", accountCommitment: OTHER } },
+    { draft, recipient: null, capOwner: SESSION_WALLET, wallets: [EMBEDDED] },
+  ] satisfies Options[]) {
+    const stranger = harness(options);
+    await assertError(await stranger.banner(picture), "not_creator_recipient");
+    await assertError(await stranger.banner(null), "not_creator_recipient");
+    assert.equal(stranger.files.size, 0);
+  }
+  const unwritten = harness({ draft, coverWriteFails: true });
+  assert.ok((await unwritten.banner(picture)).status >= 500);
+  assert.deepEqual(unwritten.retired, [...unwritten.files.keys()].map((key) => `https://blob.example/${key}`), "a stored picture no page got is left for the cleanup");
+  assert.equal(unwritten.retired.length, 1);
+  await assertError(await own.banner(picture, "none"), "unauthorized");
+  await assertError(await harness({}).banner(picture), "not_found");
+  await assertError(await harness({ draft, noStore: true }).banner(picture), "cover_upload_unavailable");
+  await assertError(await own.banner(new Blob(["<svg/>"], { type: "image/svg+xml" })), "invalid_cover");
+  await assertError(await own.banner(new Blob(["not an image"], { type: "image/png" })), "invalid_cover");
+  await assertError(await own.banner(new Blob([new Uint8Array(4_000_001)], { type: "image/png" })), "body_too_large");
 });

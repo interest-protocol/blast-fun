@@ -7,12 +7,15 @@ import type { SponsorResponse } from "@blast/core/modules/presale/contracts/web-
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import type { SocialTransferFee } from "@blast/core/modules/social/contracts/coins.ts";
 import {
+  CREATOR_BANNER_DELETE_ROUTE,
+  CREATOR_BANNER_UPLOAD_ROUTE,
   CREATOR_CAPS_ELIGIBILITY_ROUTE,
   CREATOR_CAPS_ROUTE,
   CREATOR_COMMITMENT_ROUTE,
   CREATOR_LINK_FIELDS,
   CREATOR_LINKS_READ_ROUTE,
   CREATOR_LINKS_ROUTE,
+  type CreatorBanner,
   type CreatorCapsClaim,
   type CreatorLinks,
   type CreatorCapsEligibility,
@@ -26,15 +29,18 @@ import type { SponsorCaller } from "@blast/server/modules/sponsor/caller.ts";
 import type { CreatorCapsChain } from "./chain.ts";
 import type { ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { readLaunchCreatorXRecipient, recordLaunchPublished } from "@blast/server/modules/social/launch/store.ts";
-import { scheduleRetiredLaunchMedia, type ReserveMediaCleanup } from "@blast/server/modules/social/launch/media.ts";
-import type { LaunchAssetRemover } from "@blast/server/modules/launch-assets/store.ts";
+import { draftImageKeyPrefix, launchDraftCoverFolder, newDraftImageKey, retireReplacedLaunchCover, scheduleRetiredLaunchMedia, type ReserveMediaCleanup } from "@blast/server/modules/social/launch/media.ts";
+import type { StoredCover } from "@blast/server/modules/social/sales/contracts.ts";
+import { SALE_COVER_IMAGE, readCoverUpload, storeCover, type SaleCoverStore } from "@blast/server/modules/social/sales/cover.ts";
+import { publicCover } from "@blast/server/modules/social/sales/store.ts";
+import { sanitizeSquareImage } from "@blast/server/modules/social/square-image.ts";
 import { assignedCreatorCaps, hasCreatorAssignment } from "./inbox.ts";
 import { creatorCommitmentOf, readCreatorCommitment } from "./commitment.ts";
 import type { CreatorClaimSigner } from "./signer.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { normalizeSaleMetadata } from "@blast/core/modules/social/sales/validate.ts";
 import { readAccountAddresses } from "@blast/server/modules/social/accounts/read-wallet-addresses.ts";
-import { readCreatorLinks, writeCreatorLinks } from "./links.ts";
+import { publicationDraftId, readCreatorLinks, writeCreatorBanner, writeCreatorLinks } from "./links.ts";
 
 /**
  * The creator commitment and creator-caps routes (contract in `contracts/creator-claims.ts`).
@@ -55,7 +61,7 @@ export type CreatorClaimRouteDependencies = Readonly<{
   blastWallet: (caller: SocialCaller) => Promise<string | null>;
   linkedXSubject: (did: string) => Promise<string | null>;
   readPublishedLaunch: ReadPublishedLaunch;
-  launchAssets?: () => LaunchAssetRemover | null;
+  launchAssets?: () => SaleCoverStore | null;
   reserveMediaCleanup?: ReserveMediaCleanup;
   /** The presale sponsor's server-built `creator_caps`; throws its `PresaleRouteError`s. */
   sponsor: (request: CreatorCapsSponsorRequest) => Promise<SponsorResponse>;
@@ -271,7 +277,7 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
   }
 
   /**
-   * The launch whose links the caller may edit: the caller can claim its creator caps (the address
+   * The launch whose links and banner the caller may edit: the caller can claim its creator caps (the address
    * creator is one of the account's wallets, or the account creator is the account itself or its
    * verified X assignment), or one of the account's wallets holds its claimed metadata cap. A write
    * records an X assignment's publication to the account first, as the claim does; a read never
@@ -327,7 +333,49 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
     },
   );
 
-  return Object.freeze({ commitment, eligibility, caps, readLinks, writeLinks });
+  /** Who may edit is settled before the upload is read: a stranger's picture is never decoded or stored. */
+  async function bannerDraft(context: SocialRequestContext) {
+    const params = new URL(context.request.url).searchParams;
+    if (params.size !== 1) throw new SocialRouteError("invalid_request");
+    const { launch } = await linkEditor(context, params.get("launch_id"), true);
+    const draftId = await publicationDraftId(database(), launch.objectId);
+    if (draftId === null) throw new SocialRouteError("not_found");
+    return { launchId: launch.objectId, draftId };
+  }
+
+  async function setBanner(context: SocialRequestContext, launchId: string, cover: StoredCover | null) {
+    const stored = await context.transaction((social) => writeCreatorBanner(social, launchId, cover), { label: "social.creator_banner_write" });
+    if (!stored) throw new SocialRouteError("not_found");
+    recordMetric("social.creator_banner", { outcome: cover ? "written" : "removed" });
+    return context.json({ launch_id: launchId, cover: publicCover(cover) } satisfies CreatorBanner);
+  }
+
+  const uploadBanner = kit.route(
+    { name: CREATOR_BANNER_UPLOAD_ROUTE, auth: "account", account: "required", bucket: "social_create_logo", cache: "private" },
+    async (context) => {
+      const store = dependencies.launchAssets?.() ?? null;
+      if (!store) throw new SocialRouteError("cover_upload_unavailable");
+      const { launchId, draftId } = await bannerDraft(context);
+      const { bytes, declared } = await readCoverUpload(context.request);
+      const sanitized = await sanitizeSquareImage(bytes, declared, SALE_COVER_IMAGE);
+      if (!sanitized.ok) throw new SocialRouteError("invalid_cover", { extra: { reason: sanitized.reason } });
+      const folder = launchDraftCoverFolder(draftId);
+      const cover = await storeCover(store, folder, sanitized, newDraftImageKey(draftImageKeyPrefix(folder, sanitized.bytes)));
+      if (!cover) throw new SocialRouteError("cover_upload_unavailable");
+      return setBanner(context, launchId, cover).catch(async (error: unknown) => {
+        // A later drain removes the picture, unless the write did land and the page shows it.
+        await context.transaction((social) => retireReplacedLaunchCover(social, draftId, cover.url), { label: "social.creator_banner_unused" }).catch(() => undefined);
+        throw error;
+      });
+    },
+  );
+
+  const removeBanner = kit.route(
+    { name: CREATOR_BANNER_DELETE_ROUTE, auth: "account", account: "required", bucket: "social_create_logo", cache: "private" },
+    async (context) => setBanner(context, (await bannerDraft(context)).launchId, null),
+  );
+
+  return Object.freeze({ commitment, eligibility, caps, readLinks, writeLinks, uploadBanner, removeBanner });
 }
 
 export type CreatorClaimRoutes = ReturnType<typeof createCreatorClaimRoutes>;
