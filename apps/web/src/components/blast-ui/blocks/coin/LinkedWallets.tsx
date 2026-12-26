@@ -96,7 +96,7 @@ function Ownership({ read, units, initial, onShown }: BodyProps) {
 
 /** The answer's own frame, headline, map and rows, so nothing moves when the read lands. */
 function MapLoading() {
-  const [measure, shape] = useMapShape();
+  const { box, shape } = useMapShape();
   return <SkeletonRegion label="Loading linked wallets" className={styles.frame}><div className={styles.view} data-whole="" aria-hidden="true">
     <div className={styles.head}>
       <dl className={styles.figures}>
@@ -106,7 +106,7 @@ function MapLoading() {
     </div>
     <div className={styles.toolsWait} />
     <div className={styles.mapColumn}>
-      <div ref={measure}><MapWell shape={shape}><SkeletonBox className={styles.mapSkeleton} /></MapWell></div>
+      <div ref={box}><MapWell shape={shape}><SkeletonBox className={styles.mapSkeleton} /></MapWell></div>
       <div className={styles.legend}>
         <SupplySplit parts={NO_PARTS} />
         <div className={styles.meta}><SkeletonText>Other top 200 00.00% Services 0.00%</SkeletonText></div>

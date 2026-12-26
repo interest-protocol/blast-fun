@@ -9,7 +9,7 @@ import { MapDay } from "./MapDay.tsx";
 import { BubbleMap, type LinkedSelection } from "./BubbleMap.tsx";
 import { light, placeHolders, type Lit, type Placed } from "./map-placing.ts";
 import type { Shape } from "./bubble-layout.ts";
-import { useMapShape } from "./MapStage.tsx";
+import { MapWell, useMapShape } from "./MapStage.tsx";
 import { useDayPick, type DayPick } from "./use-day-pick.ts";
 import { FilterNote, MapTools } from "./MapTools.tsx";
 import {
@@ -847,7 +847,7 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
 }>) {
   const displayed = useMemo(() => withMapSupply(links, units.circulating), [links, units.circulating]);
   const pick = useDayPick(days?.choose);
-  const [measure, shape] = useMapShape();
+  const { box, shape, measured, wide } = useMapShape();
   const { view: { shown, past, fresh, placed }, onBusy } = useLinkedView(displayed, links === days?.links, pick.busy, shape);
   const map = useRef<SVGSVGElement>(null);
   const { frame, calendar, today } = calendarOf(days, past, pick);
@@ -898,8 +898,8 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
     </Headline>
     <MapTools {...tools} rows={rows} target={shareTarget(shown, null, service?.address)} />
     <div ref={mapColumn} className={styles.mapColumn}>
-      <div ref={measure}><BubbleMap svg={map} transform={transform} links={shown} units={units} placed={placed} series={series} names={names} dev={dev}
-        joined={fresh.members} linked={fresh.links} onBusy={onBusy} listed={listed} filter={filter} selected={service?.address ?? null} onSelect={open} /></div>
+      <div ref={box}>{measured ? <BubbleMap svg={map} wide={wide} transform={transform} links={shown} units={units} placed={placed} series={series} names={names} dev={dev}
+        joined={fresh.members} linked={fresh.links} onBusy={onBusy} listed={listed} filter={filter} selected={service?.address ?? null} onSelect={open} /> : <MapWell shape={shape} />}</div>
       {calendar}
       <Legend links={shown} series={series} age={age} />
       <Omitted count={shown.linksOmitted} one="link" many="links" />

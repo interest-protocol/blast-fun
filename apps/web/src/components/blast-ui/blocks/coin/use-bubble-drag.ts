@@ -1,6 +1,6 @@
-import { forceCollide } from "d3-force";
 import { pointer } from "d3-selection";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { discs, part } from "./bubble-layout.ts";
 import { canPullWallet } from "./wallet-map-zoom.ts";
 import { T3 } from "../../motion-tokens.ts";
 
@@ -13,20 +13,14 @@ export function pullBubbles<T extends Disc>(nodes: readonly T[], width: number, 
   if (!pull || !nodes[pull.index]) return nodes;
   const { index, dx, dy } = pull;
   const inside = (value: number, r: number, size: number) => Math.max(r, Math.min(size - r, value));
-  const moving = nodes.map(({ x = 0, y = 0, r }, i) => ({
-    index: i, r, x: inside(x + (i === index ? dx : 0), r, width), y: inside(y + (i === index ? dy : 0), r, height),
-    vx: 0, vy: 0,
-  }));
-  const collide = forceCollide<typeof moving[number]>(node => node.r);
-  collide.initialize(moving, () => .75);
+  const moving = discs(nodes.map(({ x = 0, y = 0, r }, i) =>
+    ({ r, x: inside(x + (i === index ? dx : 0), r, width), y: inside(y + (i === index ? dy : 0), r, height) })));
   for (let step = 0; step < 3; step++) {
-    collide(1);
-    moving[index]!.vx = moving[index]!.vy = 0;
+    part(moving);
+    moving.vx[index] = moving.vy[index] = 0;
   }
-  return nodes.map((node, i) => {
-    const { x, y, vx, vy, r } = moving[i]!;
-    return { ...node, x: inside(x + vx, r, width), y: inside(y + vy, r, height) };
-  });
+  return nodes.map((node, i) => ({ ...node,
+    x: inside(moving.x[i]! + moving.vx[i]!, node.r, width), y: inside(moving.y[i]! + moving.vy[i]!, node.r, height) }));
 }
 
 /** The bubble under the pointer: an element with `data-wallet` and its place in the list as `data-index`. */

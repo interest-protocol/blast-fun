@@ -16,15 +16,27 @@
 .well[data-shape="1.5"] { aspect-ratio: 1.5; }
 .well[data-shape="1.75"] { aspect-ratio: 1.75; }
 
+/* The box a gesture is measured in. It never moves. */
+.view { block-size: 100%; }
+/* One picture on the screen while a gesture moves it, drawn again when that stops. */
+.picture { block-size: 100%; transform-origin: 0 0; }
+.picture[data-moving] { will-change: transform; }
+
 /* One finger scrolls the page until the map is zoomed in; then it pans. */
 .map {
   display: block;
   inline-size: 100%;
   block-size: 100%;
   touch-action: pan-y;
+  /* What a pan or a zoom out brings in is already drawn; the well cuts it off. */
+  overflow: visible;
 }
-.map[data-zoomed] { touch-action: none; cursor: var(--blast-cursor-grab, grab); }
-.map[data-zoomed]:active { cursor: var(--blast-cursor-grabbing, grabbing); }
+.map[data-zoomed] { touch-action: none; }
+/* A cursor is inherited, so changing it styles every bubble again: not where there is no pointer. */
+@media (hover: hover) {
+  .map[data-zoomed] { cursor: var(--blast-cursor-grab, grab); }
+  .map[data-zoomed]:active { cursor: var(--blast-cursor-grabbing, grabbing); }
+}
 .map [data-wallet] { cursor: var(--blast-cursor-grab, grab); }
 .map [data-wallet]:active { cursor: var(--blast-cursor-grabbing, grabbing); }
 
@@ -55,4 +67,4 @@
 }
 /* Above the kit button's own display, so Fit stays hidden until the map is zoomed. */
 [data-blast-ui] .zoom .fit { display: none; }
-[data-blast-ui] .map[data-off-fit] ~ .zoom .fit { display: inline-flex; }
+[data-blast-ui] .zoom[data-off-fit] .fit { display: inline-flex; }
