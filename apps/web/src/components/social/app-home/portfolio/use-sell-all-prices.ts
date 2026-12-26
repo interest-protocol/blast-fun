@@ -46,7 +46,7 @@ const knownFrom = (state: QueryState<SellAllEstimate> | undefined): Known => sta
 /** A price judged before the coin's value or the payout coin's rate went away: what it pays stands, and what it loses is unknown. */
 function unjudged(state: QueryState<SellAllEstimate> | undefined): Known {
   const known = knownFrom(state);
-  return known.initialData?.status === "priced" ? { ...known, initialData: { ...known.initialData, share: null } } : known;
+  return known.initialData?.status === "priced" ? { ...known, initialData: { ...known.initialData, share: null, impactBps: known.initialData.routeBps ?? null } } : known;
 }
 /** The browser has no route for it, and our server may. */
 const forServer = (estimate: SellAllEstimate | undefined) => estimate?.status === "unread" && estimate.serverMay === true;
@@ -146,7 +146,12 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
   });
   const askAgain = (coinTypes: readonly string[]) => {
     const again = new Set(coinTypes);
-    for (const coinType of again) void client.resetQueries({ queryKey: queryKeys.me.sellAllServerPrices(opening, coinType) });
+    for (const coinType of again) {
+      const queryKey = queryKeys.me.sellAllServerPrices(opening, coinType);
+      // One not in use can have begun from the refused price, and a reset would bring that back.
+      client.removeQueries({ queryKey, type: "inactive" });
+      void client.resetQueries({ queryKey });
+    }
     // No other price of dust comes by itself.
     for (const coin of coins) if (again.has(coin.coinType) && isDust(coin)) void client.resetQueries({ queryKey: queryKeys.me.sellAllPrice("list", payout, rated(coin), slippageBps, coin.coinType, coin.atoms) });
   };
