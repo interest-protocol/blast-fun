@@ -23,7 +23,6 @@ export function useLogoPick(getAccessToken: TokenSource | undefined, iconUrl: st
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    setRefusal(null);
     setPreview(URL.createObjectURL(file));
     let timer: ReturnType<typeof setTimeout> | undefined;
     // The whole upload ends in time, also when reading the picture or the session never does.
@@ -38,5 +37,9 @@ export function useLogoPick(getAccessToken: TokenSource | undefined, iconUrl: st
     if ("error" in result) setRefusal({ text: result.error, iconUrl });
     else onStored(result.url);
   }
-  return { preview, uploading: preview !== null, error: refusal?.iconUrl === iconUrl ? refusal.text : "", onPick: file => void upload(file) };
+  function onPick(file: File) {
+    setRefusal(null);
+    void upload(file);
+  }
+  return { preview, uploading: preview !== null, error: refusal?.iconUrl === iconUrl ? refusal.text : "", onPick };
 }
