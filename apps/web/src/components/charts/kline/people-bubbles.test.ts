@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { edgePriceBoxes, DEV_PIN, GAP, MERGE_BARS, MOST_MARKS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, layoutBubbles, tradeMarkerInset, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, currentRows, rememberProfiles, RING, tradeTotals, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { edgePriceBoxes, DEV_PIN, GAP, MERGE_BARS, MOST_MARKS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleFootroom, bubbleHeadroom, layoutBubbles, tradeMarkerInset, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, currentRows, rememberProfiles, RING, tradeTotals, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -112,11 +112,14 @@ test("on a 390 px phone a counted sell stands over the highest price and a count
   assert.ok(y("buy") + hit / 2 <= height && y("buy") - face / 2 - RING - face * GAP >= bottom, String(y("buy")));
 });
 
+/** Px of a price as the chart writes it. */
+const WIDE = { high: 46, low: 46 };
+
 test("no mark or its dollars covers the price the chart writes at its highest and lowest candle", () => {
   for (const [size, face, width] of [[28, 28, 900], [44, 18, 390]] as const) {
-    const inset = 20, height = 400, room = bubbleHeadroom(face, size), top = inset + room, bottom = height - room - 4;
+    const inset = 20, height = 400, room = bubbleHeadroom(face, size), top = inset + room, bottom = height - bubbleFootroom(face, size);
     const spans = [{ x: 200, top, bottom: top + 40 }, { x: 260, top: bottom - 40, bottom }];
-    const prices = edgePriceBoxes(spans, width);
+    const prices = edgePriceBoxes(spans, width, WIDE);
     const crowd = [person(A, 0, { ...sell, sold: 5_000 }), person(B, 1, { bought: 5_000 })];
     const options = { faceSize: face, topInset: inset, spans, prices };
     const marks = layoutBubbles(crowd, ({ bar }) => spans[(bar - T0) / MINUTE]!, width, height, size, options);
@@ -132,12 +135,27 @@ test("no mark or its dollars covers the price the chart writes at its highest an
   }
   // A plot with room for nothing else: the trade shows.
   const flat = [{ x: 50, top: 20, bottom: 40 }];
-  assert.equal(everyone(layoutBubbles([person(A, 0)], () => flat[0]!, 100, 78, 28, { spans: flat, prices: edgePriceBoxes(flat, 100) })), 1);
+  assert.equal(everyone(layoutBubbles([person(A, 0)], () => flat[0]!, 100, 78, 28, { spans: flat, prices: edgePriceBoxes(flat, 100, WIDE) })), 1);
+});
+
+test("a neighbour's dollars leave their side for the price, and so does its count on a phone", () => {
+  const spans = [{ x: 170, top: 116, bottom: 160 }, { x: 200, top: 104, bottom: 200 }], prices = edgePriceBoxes(spans, 900, WIDE).slice(0, 1);
+  const one = (extra: Parameters<typeof person>[2], size: number, face: number, drawn: typeof prices) => layoutBubbles([person(A, 0, { ...sell, ...extra })], () => spans[0]!, 900, 400, size, { faceSize: face, spans, prices: drawn })[0]!;
+  assert.equal(one({ sold: 5_000 }, 28, 28, []).dollars?.at, "right");
+  assert.equal(one({ sold: 5_000 }, 28, 28, prices).dollars?.at, "left");
+  // The count reaches past the ring, up to the price: the face steps up until both are clear.
+  const near = [{ left: 183, right: 240, top: 86, bottom: 100 }];
+  const free = one({ sells: 12, sold: 500 }, 44, 18, []), met = one({ sells: 12, sold: 500 }, 44, 18, near);
+  assert.ok(free.y + 11 > 86, "it would stand beside the price");
+  assert.ok(met.y + 11 <= 86, String(met.y));
 });
 
 test("the prices at the highest and lowest candle stand where the chart writes them", () => {
-  const spans = [{ x: -5, top: 0, bottom: 300 }, { x: 40, top: 50, bottom: 90 }, { x: 180, top: 70, bottom: 120 }];
-  assert.deepEqual(edgePriceBoxes(spans, 200), [{ left: 40, right: 96, top: 36, bottom: 50 }, { left: 124, right: 180, top: 120, bottom: 134 }]);
+  const spans = [{ x: 40, top: 50, bottom: 90 }, { x: 180, top: 70, bottom: 120 }];
+  assert.deepEqual(edgePriceBoxes(spans, 200, { high: 60, low: 30 }), [{ left: 40, right: 110, top: 36, bottom: 50 }, { left: 140, right: 180, top: 120, bottom: 134 }]);
+  // The library names a candle the plot's left edge cuts too.
+  assert.equal(edgePriceBoxes([{ x: -5, top: 0, bottom: 60 }, ...spans], 200, WIDE)[0]!.left, -5);
+  assert.deepEqual(edgePriceBoxes([], 200, WIDE), []);
 });
 
 test("a buyer and a seller on one busy bar split: the buy under the low, the sell over the high", () => {

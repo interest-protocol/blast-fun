@@ -6,7 +6,7 @@ import { PortalHost } from "#web/components/ui-libraries/portal.ts";
 import { ChartCoin, CreatorMarks, ShowDevTrades, ShowFollowedTrades, ShowOwnTrades } from "./chart-coin.ts";
 import { MinTrade, filterPersonTrades } from "./marker-filter.ts";
 import Link from "next/link";
-import type { Chart } from "klinecharts";
+import { utils, type Chart } from "klinecharts";
 import type { BaseUIEvent } from "@base-ui/react/types";
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
@@ -294,7 +294,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       const taken = [...signalStore?.getSnapshot() ?? [], ...marks(false)];
       const pixel = (value: number) => [target.convertToPixel([{ value }], { paneId: "candle_pane" })].flat()[0]?.y ?? 0;
       setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, touch ? 44 : bubble, { faceSize: bubble, topInset, most: touch || bubble < BUBBLE_SIZE ? MOST_MARKS.narrow : MOST_MARKS.wide,
-        spans: visible, pins: taken, floorPins: marks(true), prices: edgePriceBoxes(visible, size.width), names: [...drawnNameBoxes(target, keyNames, pixel, size), ...legend ? [{ left: 0, right: legend.right, top: legend.top, bottom: size.height }] : []], halfBar }) });
+        spans: visible, pins: taken, floorPins: marks(true), prices: edgePrices(target, arriving(), size.width), names: [...drawnNameBoxes(target, keyNames, pixel, size), ...legend ? [{ left: 0, right: legend.right, top: legend.top, bottom: size.height }] : []], halfBar }) });
     };
     // A drag that starts on the chart keeps following the pointer outside it, as the chart does.
     const move = () => request();
@@ -365,6 +365,20 @@ function barSpans(chart: Chart, bars: readonly PricedBar[]): (BarSpan | null)[] 
 function barsInView(chart: Chart, arriving: Bar | null): readonly PricedBar[] {
   const { realFrom, realTo } = chart.getVisibleRange();
   return chart.getDataList().slice(Math.max(0, realFrom - 1), Math.max(0, realTo + 1)).map((bar) => bar.timestamp === arriving?.timestamp ? arriving : bar);
+}
+
+/** The two prices the chart library writes on the plot. It reads them over `[realFrom, realTo)`, a bar cut by the plot's edge included, and so does this. */
+function edgePrices(chart: Chart, arriving: Bar | null, width: number) {
+  const { realFrom, realTo } = chart.getVisibleRange();
+  const bars = chart.getDataList().slice(Math.max(0, realFrom), Math.max(0, realTo)).map((bar) => bar.timestamp === arriving?.timestamp ? arriving : bar);
+  const { high, low } = chart.getStyles().candle.priceMark;
+  const wide = (price: number, { textSize, textWeight, textFamily }: typeof high) => {
+    const text = chart.getThousandsSeparator().format(utils.formatPrecision(price, chart.getSymbol()?.pricePrecision));
+    return Math.ceil(utils.calcTextWidth(chart.getDecimalFold().format(text), textSize, textWeight, textFamily));
+  };
+  return edgePriceBoxes(barSpans(chart, bars).filter((span) => span !== null), width, {
+    high: wide(Math.max(...bars.map((bar) => bar.high)), high), low: wide(Math.min(...bars.map((bar) => bar.low)), low),
+  });
 }
 
 /** A trader without a name wears the face of their wallet, whose address the card shows too; without an address, a plain icon. */

@@ -241,7 +241,7 @@ function OverlayFooter({ visibility, reset }: Pick<Overlays, "visibility" | "res
 }
 
 /** Px between the Overlays button and its panel: past the price axis. The panel's own width, and its room to the window's edge. */
-const PANEL_OFFSET = 64, PANEL_WIDTH = 320, PANEL_EDGE = 12;
+const PANEL_OFFSET = 64, PANEL_WIDTH = 320, PANEL_EDGE = 13;
 
 /**
  * Where the panel hangs. It stands beside the chart where there is room; on a tablet the chart ends at the window's edge,
@@ -260,6 +260,8 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
   const turn = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const [anchor] = useState(() => ({
+    // The panel follows the button's own moves too, as when a notice comes in over the chart.
+    get contextElement() { return opener.current ?? undefined; },
     getBoundingClientRect: () => {
       const button = opener.current;
       const { x = 0, y = 0, width = 0, height = 0 } = button ? panelAnchor(button.getBoundingClientRect(), button.closest("[data-compact-chart]")?.getBoundingClientRect(), window.innerWidth) : {};

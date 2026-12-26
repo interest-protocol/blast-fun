@@ -40,7 +40,7 @@ import { CHART_INDICATORS, INDICATOR_PANE, indicatorRoom, type ChartIndicatorId 
 import { KEY_LEVEL_LABELS, KeyLevels, type KeyLevel } from "./key-levels.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
 import { signalHitSize } from "./trader-marks.ts";
-import { bubbleHeadroom, tradeMarkerInset } from "./people-bubbles.ts";
+import { bubbleFootroom, bubbleHeadroom, tradeMarkerInset } from "./people-bubbles.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import { bindChartTouch } from "./chart-touch.ts";
 import { MinTrade, marksNote, type MinTradeSize } from "./marker-filter.ts";
@@ -150,7 +150,7 @@ function chartSpacing({ phone, touch, volumePane, priceHeight, showReadout, show
   const { readoutSpace, bubbleInset } = readoutLayout(showReadout, showPrint);
   const face = phone ? PHONE_BUBBLE_SIZE : BUBBLE_SIZE;
   const traderRoom = bubbleHeadroom(face, touch ? 44 : face);
-  const under = phone ? Math.max(floor + 10, traderRoom) : floor + traderRoom;
+  const under = phone ? Math.max(floor + 10, bubbleFootroom(face, touch ? 44 : face)) : floor + traderRoom;
   return { floor, under, readoutSpace, bubbleInset, traderRoom };
 }
 
