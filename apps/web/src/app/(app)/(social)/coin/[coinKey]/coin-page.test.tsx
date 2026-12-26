@@ -502,6 +502,20 @@ function marketDexName(dom: DocumentFragment) {
   return Array.from(labels).find(label => label.textContent === "DEX")?.nextElementSibling?.textContent;
 }
 
+test("a listed coin's first draw opens on the viewer's saved range", async (t) => {
+  const state = globalThis as { coinPageChartControls?: string };
+  t.after(() => { delete state.coinPageChartControls; });
+  state.coinPageChartControls = "range=7d&interval.7d=4h";
+  const open = async (search = {}) => {
+    const screen = await CoinPage(params(encodeURIComponent(listedType("Visor")), search));
+    assert.ok(isValidElement<{ chartLoading: ReactElement<{ controls: ChartControls }> }>(screen));
+    const legacy = screen.props.chartLoading ? screen : (screen.props as unknown as { children: ReactElement<{ chartLoading: ReactElement<{ controls: ChartControls }> }> }).children;
+    return legacy.props.chartLoading.props.controls;
+  };
+  assert.deepEqual(await open(), { range: "7d", interval: "4h" });
+  assert.deepEqual(await open({ range: "24h" }), { range: "24h", interval: "15m" });
+});
+
 test("every legacy coin page show the verified check, shared chart and their DEX", async () => {
   const expected = ["Oldie/Bluefin", "Blast Visor/Cetus"];
   const actual = await Promise.all(listedCoins().filter((coin) => coin.kind === "blast_v1").map(async ({ coinType, name, symbol, dev = "" }) => {
@@ -882,6 +896,12 @@ test("the first quiet saved chart retains verified older trades, while a linked 
     assert.ok(candles.some((candle) => candle.bucketStart < from && candle.volumeQuote > 0n), "older trades are real data");
     assert.ok(candles.some((candle) => candle.bucketStart >= from && candle.volumeQuote > 0n), "recent trades are retained");
     assert.deepEqual(intervals, new Set(["1m"]));
+
+    testPage.coinPageChartControls = `range=1h&coin.${COIN_FIXTURE.launchId.slice(-10)}=all~15m`;
+    const own = await chart({});
+    assert.deepEqual(own.controls, { range: "all", interval: "15m" }, "this coin's own choice opens as it was left");
+    assert.equal(own.snapshot.key, chartKey(own.controls));
+    testPage.coinPageChartControls = "range=1h";
 
     intervals.clear();
     const linked = await chart({ range: "1h" });
