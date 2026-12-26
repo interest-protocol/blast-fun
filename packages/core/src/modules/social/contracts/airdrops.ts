@@ -33,7 +33,7 @@ export const airdropSendResponse = z.discriminatedUnion("status", [
   z.object({ status: z.literal("paid_before"), ...earlier }),
   /** This very batch already paid its wallets, in the transaction named here. */
   z.object({ status: z.literal("paid"), digest: socialDigestSchema }),
-  /** A later airdrop took this one's place. */
-  z.object({ status: z.literal("replaced") }),
+  /** A later airdrop took this one's place. `sent` counts this one's own batches that paid. */
+  z.object({ status: z.literal("replaced"), ...earlier }),
 ]);
 export type AirdropSendResponse = z.infer<typeof airdropSendResponse>;

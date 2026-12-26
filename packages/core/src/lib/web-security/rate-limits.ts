@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { WebSecurityError } from "./errors.ts";
 
-export const RATE_POLICY_REGISTRY_VERSION = 31;
+export const RATE_POLICY_REGISTRY_VERSION = 32;
 
 /** A server-owned capacity window refused; commercial quota was not consumed. */
 export class OperationalRateLimited extends Error {

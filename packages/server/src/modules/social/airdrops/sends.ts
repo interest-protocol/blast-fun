@@ -65,9 +65,9 @@ export async function claimAirdropSend(context: Context, ask: AirdropSendRequest
       [sender, runId, nowMs - AIRDROP_ANSWER_WAIT_MS, send?.batch ?? null, send?.digest ?? null],
     );
     const own = runs.find((run) => run.run_id === runId);
-    if (own?.closed) return { status: "replaced" };
+    const told = (status: "waiting" | "paid_before" | "replaced", run: Run) => ({ status, run_id: run.run_id, sent: run.landed, batches: run.batches });
+    if (own?.closed) return told("replaced", own);
     if (own && own.batches !== batches) throw new SocialRouteError("invalid_request");
-    const told = (status: "waiting" | "paid_before", run: Run) => ({ status, run_id: run.run_id, sent: run.landed, batches: run.batches });
     // The browser lost sight of it and signed another: that one would pay the same wallets again.
     if (send && own?.paid && own.paid !== send.digest) return { status: "paid", digest: own.paid };
     const waiting = runs.find((run) => run.waiting);

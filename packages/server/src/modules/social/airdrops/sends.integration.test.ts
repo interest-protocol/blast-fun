@@ -86,7 +86,7 @@ test("a hanging airdrop holds back the same wallet's next one, whichever browser
   assert.deepEqual(await ask({ run_id: first, send: { batch: 1, digest: lost } }), { status: "go" }, "a look alone closes nothing");
   sui.set(lost, { missingAtMs: NOW + SEND_SETTLES_WITHIN_MS + 1 });
   assert.deepEqual(await ask({ run_id: second, replaces: first, send: { batch: 0, digest: digest() } }), { status: "go" });
-  assert.deepEqual(await ask({ run_id: first, send: { batch: 1, digest: lost } }), { status: "replaced" }, "the first browser cannot send its bytes any more");
+  assert.deepEqual(await ask({ run_id: first, send: { batch: 1, digest: lost } }), { status: "replaced", run_id: first, sent: 1, batches: 2 }, "the first browser cannot send its bytes any more");
 }));
 
 test("of two started in the same moment, one goes", { skip }, () => withServer(async ({ web, ask }) => {

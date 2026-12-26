@@ -375,6 +375,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       social_watchlist: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       social_mayan_bridge_out_ip: { scope: "ip", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
       social_transfer: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 600 }] },
+      social_airdrop: { scope: "account", version: 1, windows: [{ limit: 240, windowSeconds: 600 }] },
       social_promotion_ip: { scope: "ip", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
       social_promotion_settle_ip: { scope: "ip", version: 1, windows: [{ limit: 120, windowSeconds: 600 }] },
       social_coin_name_ip: { scope: "ip", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
@@ -421,8 +422,8 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
   );
   assert.equal(
     RATE_POLICY_REGISTRY_VERSION,
-    31,
-    "adding the trade quote bucket (15), the claim transaction's bucket (16), the server-built commit's bucket (17), the deposit's bucket (18), the cross-chain withdrawal's bucket (19), the coin page's market route buckets with WP3's bot-protection buckets (20), the sponsor's per-account daily share and wrong-signature count (21), the API key lookup and card image buckets (22), and the security review's per-IP wallet, recovery, owner-write, deposit-registration and failed-session buckets (23), PnL card publishing (24), partner reads (25), partner key lookups (26), shared partner admission (28), distributed registry admission (29), isolated admin login buckets (30), and the reverse Bridge buckets (31) bump the registry version",
+    32,
+    "adding the trade quote bucket (15), the claim transaction's bucket (16), the server-built commit's bucket (17), the deposit's bucket (18), the cross-chain withdrawal's bucket (19), the coin page's market route buckets with WP3's bot-protection buckets (20), the sponsor's per-account daily share and wrong-signature count (21), the API key lookup and card image buckets (22), and the security review's per-IP wallet, recovery, owner-write, deposit-registration and failed-session buckets (23), PnL card publishing (24), partner reads (25), partner key lookups (26), shared partner admission (28), distributed registry admission (29), isolated admin login buckets (30), the reverse Bridge buckets (31), and the airdrop's bucket (32) bump the registry version",
   );
   // A wrong-signature count is keyed by the reservation alone.
   assert.equal(rateLimitSubjectKey(DEFAULT_RATE_POLICIES.presale_sponsor_bad_signature, { attemptId: "r-1", ip: "203.0.113.7" }), "attempt:r-1");
