@@ -14,7 +14,7 @@ import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { assertLaunchRowLayout } from "../../test/fixtures/phone-coin-row.ts";
-import { openHome, stub } from "../lib/home.ts";
+import { openHome, stub, swipe } from "../lib/home.ts";
 import { COINS, launchIdOf } from "../stub/board.ts";
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
@@ -56,22 +56,6 @@ async function answerTrending(page: Page, total = POPULATED.length): Promise<URL
     return route.fulfill({ json: { ...homePage(query.get("community_only") === "1" ? coins.filter(coin => coin.coin_type !== brook.coinType) : coins), window: windowOf(query), total, pages: Math.ceil(total / 10) } });
   });
   return asked;
-}
-
-/**
- * A finger dragging across the screen: raw touch points, so Chrome scrolls whichever way the drag goes
- * (headless Chrome's synthesized scroll gesture does not move the nested horizontal pager).
- */
-async function swipe(page: Page, x: number, y: number, dx: number, dy: number) {
-  const cdp = await page.context().newCDPSession(page);
-  const steps = 12;
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-  for (let i = 1; i <= steps; i++) {
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / steps, y: y + (dy * i) / steps }] });
-    await page.waitForTimeout(16);
-  }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await cdp.detach();
 }
 
 test("phone: Home ignores old lane cookies and remembers a newly chosen lane", async (t) => {
@@ -239,8 +223,7 @@ test("phone: touch-dragging the market cap handles filters the Launches lane", a
   assert.ok(boxes.every((box) => box.width >= 44 && box.height >= 44));
   await swipe(page, left, y, (right - left) * 0.22, 0);
   await swipe(page, right, y, (right - left) * -0.75, 0);
-  // Chrome drops a tap within 300 ms of a drag's end.
-  await page.waitForTimeout(400);
+  // Straight after the drag, as a quick thumb does.
   await page.getByRole("button", { name: "Apply", exact: true }).tap();
   await cap.waitFor({ state: "hidden" });
   await row("MOON").waitFor({ state: "hidden" });

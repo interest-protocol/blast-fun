@@ -553,3 +553,19 @@ export async function expectTradeReceipt(page: Page, text: RegExp, signed: SignR
   await link.click({ trial: true, timeout: 2500 });
   return toast;
 }
+
+/**
+ * A finger dragging across the screen: raw touch points, so Chrome scrolls whichever way the drag goes
+ * (headless Chrome's synthesized scroll gesture does not move the nested horizontal pager).
+ */
+export async function swipe(page: Page, x: number, y: number, dx: number, dy: number) {
+  const cdp = await page.context().newCDPSession(page);
+  const steps = 12;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  for (let i = 1; i <= steps; i++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / steps, y: y + (dy * i) / steps }] });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}

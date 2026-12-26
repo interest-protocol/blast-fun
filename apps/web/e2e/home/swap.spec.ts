@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import type { Locator, Page } from "playwright-core";
 
-import { CURVE_COIN, eventually, expectTradeReceipt, leastOut, openHome, passDoubleTap, readLeastOut, typeSlippage, waitForPress, type Home } from "../lib/home.ts";
+import { CURVE_COIN, eventually, expectTradeReceipt, leastOut, openHome, passDoubleTap, readLeastOut, swipe, typeSlippage, waitForPress, type Home } from "../lib/home.ts";
 import { STUB_URL, stub } from "../lib/stub.ts";
 import { COINS, launchIdOf, POOL_COIN } from "../stub/board.ts";
 
@@ -329,6 +329,31 @@ test("desktop: the signing request carries the right coins and amount; success a
   assert.ok(created.length >= 1 && created.every((each) => each.amount_in === "10000000000"), "the trade is for 10 SUI");
   const kinds = (await stub.trades()).filter((each) => each.symbol === POOL_COIN).map((each) => each.kind);
   assert.ok(kinds.includes("create"), `the trade was built (${kinds.join(", ")})`);
+});
+
+test("phone: dragging the swap sheet by its Buy button never buys, and a tap after it buys once", async (t) => {
+  const home = await openHome(t, { frame: "phone", signedIn: true });
+  const page = await swapFor(home, CURVE_COIN);
+  const dialog = swapDialog(page);
+  const action = dialog.locator("[data-trade]");
+  await leastOut(dialog, CURVE_COIN).waitFor({ timeout: 15_000 });
+  await dialog.getByRole("textbox", { name: "You pay", exact: true }).fill("10");
+  await leastOut(dialog, CURVE_COIN).waitFor();
+  await passDoubleTap(page);
+  const box = (await action.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  // Down within the button, down past it, and sideways along it.
+  for (const [dx, dy] of [[0, 18], [0, 60], [40, 0]] as const) {
+    await swipe(page, x, y, dx, dy);
+    await page.waitForTimeout(500);
+    assert.equal(home.wallet.requests().length, 0, `a drag of ${dx}, ${dy} px from Buy asks the wallet for nothing`);
+    assert.ok(await dialog.isVisible(), "the sheet springs back");
+  }
+  await swipe(page, x, y, 0, 60);
+  await page.touchscreen.tap(x, y);
+  await home.wallet.next(15_000);
+  assert.equal(home.wallet.requests().length, 1);
+  await home.wallet.reject();
 });
 
 test("phone: messages and a confirmed curve swap keep the form in place", async (t) => {
