@@ -1383,8 +1383,8 @@
   .marketChart:has(.headerPrice [data-chart-last-trade="headline"]) {
     --coin-heading-height: 5.25rem;
   }
-  /* With no market cap, the price stands over its own longer label and the move. */
-  .marketChart:has(.headerPrice .quoteLabel:not([data-cap-label])) { --coin-heading-height: 4.5rem; }
+  /* With no market cap, the price stands over its own longer label: that fits the same room, but a move under it does not. */
+  .marketChart:has(.headerPrice .quoteLabel:not([data-cap-label])):has(.headerPrice .quote > .priceChange) { --coin-heading-height: 4.5rem; }
   .page[data-coin-page] .headerPrice .quote { display: contents; }
   .page[data-coin-page] .headerPrice .quoteLead {
     grid-area: price; align-self: end;

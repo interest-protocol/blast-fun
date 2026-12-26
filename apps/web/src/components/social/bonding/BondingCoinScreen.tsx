@@ -131,7 +131,7 @@ import { CoinTradePlacement, CoinTerminal, useNarrowCoin } from "#web/components
 import { coinMarketFacts, rowFacts, windowPressure } from "./coin-market-facts.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
 import { bundleFact, linkedCheckState, withFewHolders, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
-import { ChecksLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
+import { ChecksLoading, TradeLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import { ABSENT, type ActivityTab, ChecksPanel, CoinCover, CoinTradingActivity, Fact, MarketOverview, PressureBar, type MarketFact } from "./CoinPageParts.tsx";
 import { CoinCapFigure, CoinIdentityHeader, CoinPriceFigure, MarketPriceRow, useLastPrice, type CapFigure, type PriceMoveLabel } from "./CoinHeaderParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
@@ -1660,7 +1660,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
           </div>
         </CoinPriceCurrencyProvider>
       </WalletTradesProvider>
-      {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol}
+      {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution" loading={<TradeLoading />}>{trade}</SectionBoundary>} symbol={symbol}
         {...tradeChecks} />}
       <LegacyMarketDetails promotions={promotions.card} market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
     </div>
@@ -1744,7 +1744,9 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
   const visit = useListVisit<ActivityTab>();
   const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, quoteType, showTheses, checkpoint } = coinPageMarket(page, view);
   const fees = <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />;
-  const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} loading={name === "chart" ? slots.chartLoading : undefined} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
+  // The chart and the ticket hold their own room until they stream in. A launch nobody could verify has a short reason for a ticket.
+  const loading: Partial<Record<keyof TerminalSlots, ReactNode>> = { chart: slots.chartLoading, execution: page.availability.kind === "unverified" ? undefined : <TradeLoading /> };
+  const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} loading={loading[name]} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
   const charted = showMarket && !marketOffline && slots.chart != null;
   const ticket = <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={slot("execution")} symbol={view.identity.symbol}
     verdict={<BondingCheckVerdict view={view} page={page} poolKey={poolKey} expected={expected} />}
