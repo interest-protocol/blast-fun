@@ -1786,3 +1786,57 @@ test("after a drop only newer history confirms the price, and polls alone bring 
   assert.equal(await read(10), true);
   assert.equal(await read(11), undefined);
 });
+
+// Fails if a candle size loaded just before the connection dropped, newer than the one on screen, confirms its old price.
+test("after a drop only history from after it confirms the price or its absence", async (t) => {
+  for (const empty of [false, true]) {
+    const read = (checkpoint: number): ChartPoolRead => empty ? { page: { ...page(), candles: [] }, section: { state: "empty", provenance: provenance(checkpoint) } } : answer(checkpoint);
+    const lastPrices = new Map<string, KnownChartPrice>();
+    const s = setup([CURVE], undefined, null, undefined, lastPrices);
+    s.client.start([[CURVE, read(10)]]);
+    s.source().ready(10);
+    s.advance(12);
+    s.network(false);
+    s.client.stop();
+    const next = setup([CURVE], undefined, null, undefined, lastPrices);
+    t.after(() => next.client.stop());
+    next.client.start([[CURVE, read(11)]]);
+    assert.equal(chartPriceRead(CURVE)?.behindFence, true, "loaded before the drop");
+    void next.client.refresh();
+    next.loads.at(-1)!.resolve(read(12));
+    await settle();
+    assert.equal(chartPriceRead(CURVE)?.behindFence, undefined, "history from after it, with no stream");
+    next.client.stop();
+  }
+});
+
+// Fails if a trade that waits for the next paint shows as current after the stream said more trades are missing.
+test("a trade still waiting for a frame does not clear the mark of a newer fence", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.client.start([[CURVE, answer(10)]]);
+  s.source().ready(10);
+  s.source().emit("market", trade(11));
+  s.source().emit("market", trade(12));
+  s.source().ready(14);
+  s.flush();
+  assert.deepEqual([chartPriceRead(CURVE)?.provenance.checkpoint, chartPriceRead(CURVE)?.behindFence], [12, true]);
+});
+
+// Fails if a price ended by a trade without one never returns on polls alone, though a priced trade has followed.
+test("history that holds the priced trade after one without a price brings the price back with no stream", async (t) => {
+  const { next: ended, lastPrices } = await afterTrade(t, answer(10));
+  ended.client.stop();
+  const loading = setup([CURVE], undefined, null, undefined, lastPrices);
+  loading.client.start();
+  loading.source().ready(13);
+  loading.source().emit("market", { ...trade(14), trade: { ...trade(14).trade, price: null } });
+  loading.source().emit("market", trade(15));
+  loading.client.stop();
+  const next = setup([CURVE], undefined, null, undefined, lastPrices);
+  t.after(() => next.client.stop());
+  next.client.start();
+  const read = async (checkpoint: number) => { void next.client.refresh(); next.loads.splice(0).at(-1)!.resolve(answer(checkpoint)); await settle(); return chartPriceRead(CURVE); };
+  assert.equal(await read(14), null);
+  assert.deepEqual([(await read(15))?.provenance.checkpoint, chartPriceRead(CURVE)?.behindFence], [15, undefined]);
+});

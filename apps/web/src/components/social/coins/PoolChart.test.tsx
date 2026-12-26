@@ -4,7 +4,7 @@ import test from "node:test";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { usdcPoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
-import type { ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { chartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { MarketStreamHub, type MarketStreamRequest } from "#web/components/launchpad/market-stream-hub.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
@@ -134,6 +134,38 @@ test("a pool chart reads again when live data returns, whatever its first read i
   assert.equal(reads(), 2);
   assert.equal(chart.client.isFetching(), 0);
   assert.match(chart.text(), /USDC/);
+});
+
+// Fails if a candle size loaded before the last trade shows the price from before it, as nothing marks it old.
+test("a pool chart keeps the newest price it heard when the candle size changes with no live data", async (t) => {
+  let request: MarketStreamRequest | undefined;
+  const saved = window.location.href;
+  const socket = installLiveSocket();
+  t.after(() => { socket.restore(); window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
+  t.mock.method(MarketStreamHub.prototype, "subscribe", (next: MarketStreamRequest) => {
+    if (next.listener.fence) request = next;
+    return { state: () => "connecting", ready: () => false, stop: () => {} };
+  });
+  const { checkpoint } = CANDLES.provenance;
+  const chart = await mount(t, (path, url) => path === CANDLE_PATH
+    ? Response.json({ ...CANDLES, interval: url.searchParams.get("interval"), provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 }, migration: null, candles: CANDLES.candles.map((candle) => ({ ...candle, interval: url.searchParams.get("interval"), bucket_start: candleBucketStart(url.searchParams.get("interval") as CandleInterval, AT) })).slice(-1) })
+    : Response.json({}, { status: 404 }));
+  const { listener } = request!;
+  await act(async () => {
+    listener.pool!(POOL_KEY, "live");
+    listener.fence!(POOL_KEY, checkpoint, { lastEvent: checkpoint });
+  });
+  assert.equal(chartPriceRead(POOL_KEY)?.price, CANDLES.candles.at(-1)!.close);
+  const cursor = `${checkpoint + 5}:1:0:0`;
+  const provenance = { source: "blast-infra", network: "mainnet", deployment: null, checkpoint: checkpoint + 5, timestampMs: AT, observedAt: AT, lagMs: 0 } as const;
+  await act(async () => {
+    listener.frame!({ type: "trade", cursor, checkpoint: checkpoint + 5, timestampMs: AT, poolKey: POOL_KEY, provenance, trade: { cursor, timestampMs: AT, digest: "1".repeat(32), poolKey: POOL_KEY, venue, trader: null, side: "buy", kind: "buy", quoteAmount: 5n, memeAmount: 3n, price: "3", volumeUsd: null, venueSwap: null } } as unknown as Parameters<NonNullable<typeof listener.frame>>[0], 1);
+    listener.pool!(POOL_KEY, "reconnecting");
+  });
+  const other = await waitFor(() => [...chart.container.querySelectorAll("button")].find(({ textContent }) => textContent === "15m"), "the candle sizes", 3_000);
+  await act(async () => other!.click());
+  await act(async () => settleQueries(chart.client));
+  assert.deepEqual([chartPriceRead(POOL_KEY)?.price, chartPriceRead(POOL_KEY)?.behindFence], ["3", true]);
 });
 
 test("a page that holds its price to its own rule decides the chart's current price", async (t) => {

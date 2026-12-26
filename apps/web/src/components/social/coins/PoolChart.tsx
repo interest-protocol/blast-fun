@@ -7,7 +7,7 @@ import { suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/c
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
 import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
-import { ChartStream } from "#web/components/launchpad/chart/chart-stream.ts";
+import { ChartStream, type LastPrices } from "#web/components/launchpad/chart/chart-stream.ts";
 import { canWidenPool, chartReadAtLeast, chartTailRequest, readChartPool, type ChartPoolRead, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { useChartOverview } from "#web/components/launchpad/chart/use-chart-overview.ts";
@@ -75,6 +75,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     enabled: false,
   }, client);
   const handoff = useRef<{ key: string; read: ChartPoolRead } | undefined>(undefined);
+  const [lastPrices] = useState((): LastPrices => new Map());
   const checkpoint = useRef<{ key: string; poolKey: string; value: number } | undefined>(undefined);
   // A sale's live pool chart draws the coin's ATH line, as a bonding coin's chart does. On a listed coin's page the same
   // read only gives the first price, which the move since then compares with.
@@ -176,6 +177,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
       request: () => chartTailRequest(controls, Date.now()),
       load: async (_, at, supersedes) => chartReadAtLeast(await load(at, supersedes), plotted),
       pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false,
+      lastPrices,
       onSection: (_, section) => {
         if (stream.current !== client) return;
         if (section.state !== "unavailable" && section.provenance.checkpoint !== null) {
@@ -194,7 +196,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
       if (stream.current === client) stream.current = null;
       client.stop();
     };
-  }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen, contextRetry]);
+  }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen, contextRetry, lastPrices]);
 
   if (unknown) return frame(uncovered);
   const view = <div ref={host} className={styles.chartHost} {...gestures}><ChartView
