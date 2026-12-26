@@ -90,12 +90,14 @@ type WalletProps = Readonly<{
 /** One wallet. It takes plain values, so a refresh or a pull redraws only the bubbles it changed. */
 const Wallet = memo(function Wallet({ x, y, r, index, address, cluster, defs, share, name, hue, kept, dim, selected, dev, service, large, joined }: WalletProps) {
   return <g className={clsx(styles.node, seriesTone)} transform={`translate(${x} ${y})`} data-series={hue} data-id={address} data-dim={dim || undefined}>
-    <Back r={r} />
-    <circle r={r} data-wallet="" data-index={index} className={styles.bubble} fill={service ? undefined : `url(#${defs}-${hue === "none" && large ? "large" : hue})`}
-      data-selected={selected || undefined} data-dev={dev || undefined} data-service={service || undefined} data-new={joined || undefined} />
-    {cluster === null ? null : <Ring x={0} y={0} r={r} kept={kept} />}
-    {service || r < SHINES ? null : <Gloss r={r} />}
-    <BubbleLabel r={r} share={share} name={name} />
+    <g className={styles.face}>
+      <Back r={r} />
+      <circle r={r} data-wallet="" data-index={index} className={styles.bubble} fill={service ? undefined : `url(#${defs}-${hue === "none" && large ? "large" : hue})`}
+        data-selected={selected || undefined} data-dev={dev || undefined} data-service={service || undefined} data-new={joined || undefined} />
+      {cluster === null ? null : <Ring x={0} y={0} r={r} kept={kept} />}
+      {service || r < SHINES ? null : <Gloss r={r} />}
+      <BubbleLabel r={r} share={share} name={name} />
+    </g>
   </g>;
 });
 

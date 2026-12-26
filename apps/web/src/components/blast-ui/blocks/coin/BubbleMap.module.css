@@ -17,9 +17,9 @@
 .node .bubble[data-selected] { stroke: var(--ink); stroke-width: .1875rem; }
 .node .bubble[data-new] { animation: pulse .6s var(--ease-std) 2; }
 
-/* A press answers at once. The parts of a bubble are drawn around its middle, so each shrinks into it. */
-.node > * { transition: scale var(--t1) var(--ease-std); }
-[data-press]:not([data-pulling]) .node:active > * { scale: .97; }
+/* A press answers at once. A bubble is drawn around its own middle, so it shrinks into it. */
+.face { transition: transform var(--t1) var(--ease-std); }
+[data-press]:not([data-pulling]) .node:active .face { transform: scale(.97); }
 
 /* Drawn as one flat shape, then thinned, so where a line meets a bubble nothing shows twice. */
 .ground { opacity: .2; fill: currentColor; stroke: currentColor; pointer-events: none; }
@@ -124,7 +124,7 @@
 @media (hover: none) { .tip { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .node, .node > *, .tag { transition: none; }
-  [data-press] .node:active > * { scale: none; }
+  .node, .face, .tag { transition: none; }
+  [data-press]:not([data-pulling]) .node:active .face { transform: none; opacity: .7; }
   .links, .edge[data-new], .node .bubble[data-new] { animation: none; }
 }
