@@ -37,7 +37,7 @@ export function bridgeOutBalanceNote({ balance, sender }: Readonly<{ balance: Wa
 }
 
 function balanceBlock(retry: (() => void) | null): ActionBlock {
-  return retry ? { reason: BALANCE_FAILED, fix: retry } : { reason: "Balance didn’t load", tone: "wrong" };
+  return retry ? { reason: BALANCE_FAILED, fix: retry } : { reason: "Balance couldn’t load", tone: "wrong" };
 }
 
 /** Into Sui: each step of `bridgeAction` in the button's words. `press` runs that step. */

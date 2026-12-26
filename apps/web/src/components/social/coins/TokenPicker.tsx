@@ -26,10 +26,11 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import type { CoinSheetTrading } from "./SwapForm";
-import type { HoldingsLoader, HoldingsPage } from "./CoinBrowser";
 import {
   rowMarks,
   withPreferredCoins,
+  type HoldingsLoader,
+  type HoldingsPage,
   type WalletCoinCatalogPage,
   type WalletCoinView,
 } from "./coin-model";

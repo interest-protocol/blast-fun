@@ -198,7 +198,7 @@ test("every payment selector opens the shared modal and remains honest about una
   await render({ walletCoinsState: "loading" });
   assert.doesNotMatch(container.querySelector(".balance")?.textContent ?? "", /\d/, "no figure before the wallet is read");
   await render({ walletCoinsState: "unavailable" });
-  assert.match(container.textContent!, /Balance didn’t load/);
+  assert.match(container.textContent!, /Balance couldn’t load/);
   assert.doesNotMatch(container.textContent!, /swap route/);
   await render({ active: false });
   assert.ok(goOf(container).closest("[inert]"), "a dismissing modal cannot submit");

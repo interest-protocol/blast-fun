@@ -5,7 +5,6 @@ import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsL
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useAmountsHidden, useHydrated } from "#web/components/social/profile/use-profile-data.ts";
 import { RewardRoundsProvider, RewardsSection } from "#web/components/social/rewards/RewardsPage.tsx";
@@ -13,6 +12,7 @@ import { usePayoutToasts, useRewards } from "#web/components/social/rewards/use-
 import { claimView, claimWord } from "#web/components/social/signals/use-claims-to-do.ts";
 import type { ToDo } from "#web/components/social/signals/signals-model.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { openWallet } from "#web/components/social/app-home/wallet/wallet-store.ts";
 import { useSocialAccount, type UseSocialAccount } from "#web/components/social/use-social-account.ts";
 import { ClaimsView, type ClaimsMode } from "./ClaimsView.tsx";
 import { useClaimsPage } from "./use-claims-page.ts";
@@ -26,7 +26,6 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
   const ready = hydrated && !viewer.sessionPending;
   const account = ready && viewer.signedIn ? live : null;
   const hidden = useAmountsHidden();
-  const run = useShellActions();
   const { claims, page: read } = useClaimsPage(account, now);
   const rewards = useRewards();
   usePayoutToasts(rewards.view?.latest ?? null, hidden);
@@ -36,7 +35,7 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
   if (mode === "error") return <ClaimsLoadError message={message} retry={refresh} title="Your account couldn’t load" />;
 
   const act = ({ act: press, name, href, mark }: ToDo) => {
-    if (press.kind === "wallet") return <KitButton aria-label={`Set up your wallet to claim: ${name}, ${mark.symbol}`} className={styles.do} onClick={() => { run("openFund"); }} size="sm" variant="primary">Set up</KitButton>;
+    if (press.kind === "wallet") return <KitButton aria-label={`Set up your wallet to claim: ${name}, ${mark.symbol}`} className={styles.do} onClick={() => openWallet("deposit")} size="sm" variant="primary">Set up</KitButton>;
     if (press.kind !== "claim") return <KitButtonLink aria-label={`View claim: ${name}, ${mark.symbol}`} className={styles.do} href={href} size="sm">View</KitButtonLink>;
     const view = claimView(claims, press.target);
     const word = claimWord(view);

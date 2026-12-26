@@ -64,7 +64,7 @@ test("while something is read the button waits, and a failed read is one press a
   const retry = () => { read.push("balance"); };
   assert.deepEqual(said({}, { balance: { status: "unavailable", retry } }), [BALANCE_FAILED, null]);
   assert.deepEqual(read, ["balance"]);
-  assert.deepEqual(said({}, { balance: { status: "unavailable", retry: null } }), ["Balance didn’t load", null]);
+  assert.deepEqual(said({}, { balance: { status: "unavailable", retry: null } }), ["Balance couldn’t load", null]);
   assert.deepEqual(said({ viewer: { ...KAI, usdc: 1 } }, { balance: { status: "loading" } }), ["… Checking your balance", null], "an old balance never asks for a deposit");
 });
 

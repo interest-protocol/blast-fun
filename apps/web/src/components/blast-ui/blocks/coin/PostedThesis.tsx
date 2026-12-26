@@ -4,6 +4,7 @@ import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import { RollText } from "../../kit/Delta.tsx";
+import type { OpeningCoin } from "../../opening-coin.ts";
 import { PositionWell } from "./PositionWell.tsx";
 import { ThesisPost, type ThesisOpen } from "./ThesisPost.tsx";
 import styles from "./PostedThesis.module.css";
@@ -40,8 +41,8 @@ export function PostedThesis({ thesis, avatar, author, verified, role, coin, pre
   verified?: boolean;
   /** Who the author is to the coin ("Dev"). */
   role?: string;
-  /** The coin's art and page, where the list is not about one coin. */
-  coin?: Readonly<{ mark: ReactNode; href: string }>;
+  /** The coin's art, page and what that page's loading picture shows, where the list is not about one coin. */
+  coin?: Readonly<{ mark: ReactNode; href: string; destinationCoin: OpeningCoin }>;
   /** Opens long words in place, in a grid of cards of one height. */
   press?: ThesisOpen;
   actions?: ReactNode;
@@ -55,7 +56,7 @@ export function PostedThesis({ thesis, avatar, author, verified, role, coin, pre
       stamp={<Result thesis={thesis} span={!coin} />}
       body={thesis.text} press={press} actions={actions} buy={buy}
       well={coin ? (
-        <PositionWell compact href={coin.href} label={[`$${symbol}`, from && `posted at ${from}`, to && `now ${to}`].filter(Boolean).join(", ")}
+        <PositionWell compact destinationCoin={coin.destinationCoin} href={coin.href} label={[`$${symbol}`, from && `posted at ${from}`, to && `now ${to}`].filter(Boolean).join(", ")}
           position={{ mark: coin.mark, title: <span className={styles.ticker}>{`$${symbol}`}</span>, stats: [
             { label: "Posted at", value: from },
             { label: "Now", value: to && <RollText text={to} /> },

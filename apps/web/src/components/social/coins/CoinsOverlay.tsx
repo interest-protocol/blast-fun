@@ -9,7 +9,7 @@ import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-tr
 import { useToast, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useSignInDraft } from "../sign-in-draft";
 import { useSocialViewer } from "../SignInGate";
-import { coinDraftKey, firstScreen, parseSavedCoinScreen, type CoinOpening, type CoinScreen, type WalletCoinView } from "./coin-model";
+import { coinDraftKey, parseSavedCoinScreen, type CoinOpening, type CoinScreen, type WalletCoinView } from "./coin-model";
 import type { CoinsHost } from "./CoinsHost";
 import type { CurveBuyRequest, CurveBuySheet } from "./CurveBuySheet";
 import { curveBuyOf, encodeTradeAction, tradableCoinView, tradeOpening } from "./swap-model";
@@ -60,18 +60,12 @@ export function CoinsOverlay() {
 
   function open(screen: CoinScreen, coins?: readonly WalletCoinView[], walletDraft?: WalletActionDraft) {
     setOpening(current => {
-      const retry = (screen.kind === "pick" && current?.screen.kind === "wd")
-        || (screen.kind === "trade" && current?.screen.kind === "trade" && !coins?.length);
+      const retry = screen.kind === "trade" && current?.screen.kind === "trade" && !coins?.length;
       return !Host && !walletDraft && current?.walletDraft && retry ? current : { screen, coins, walletDraft };
     });
     if (!Host) loadCoinsHost(loading, toast, loaded => setHost(() => loaded));
   }
 
-  useShellAction("openFund", () => open({ kind: "fund" }));
-  useShellAction("openWithdraw", () => open(firstScreen("withdraw", null)));
-  useShellAction("openBridge", () => open(firstScreen("bridge", null)));
-  useShellAction("openCoin", (key) => open(firstScreen("coin", key ?? null)));
-  useShellAction("openAllCoins", () => open({ kind: "all" }));
   function openTrade(argument: string | undefined) {
     const trade = tradeOpening(argument);
     if (trade) open(trade.screen, [tradableCoinView(trade.action.coin)]);

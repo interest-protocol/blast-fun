@@ -7,7 +7,7 @@ import { inputDecimals, type CurveTradeInput, type TradeDirection } from "./curv
 import { minimumOut } from "@blast/core/lib/bps.ts";
 import type { Curve } from "./curve-read";
 
-import { curveFeeValue, quoteAmount } from "./quote-asset";
+import { curveBurnRate, curveFeeValue, quoteAmount } from "./quote-asset";
 import { atomsGrouped } from "@blast/core/web/format.ts";
 
 export type BondProjection = Readonly<{ reserve: bigint; target: bigint; afterBps: bigint }>;
@@ -43,6 +43,7 @@ export function indicativeEstimate(curve: Curve, input: CurveTradeInput, directi
       minimumAtomic: minimumOut(preview.quoteOutNet, input.slippageBps),
       detail: curveFeeValue(preview.quoteFee, preview.memeFee, formatQuote, coin),
       burn: preview.pendingBurnDelta > 0n ? coin(preview.pendingBurnDelta) : undefined,
+      burnRate: curveBurnRate(preview.burnBps),
     };
   } catch {
     return null;

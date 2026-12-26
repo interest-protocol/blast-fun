@@ -21,15 +21,26 @@ function dockAfter(field: HTMLElement, layer: HTMLElement): HTMLElement | undefi
     .find((dock) => drawn(dock) && Boolean(field.compareDocumentPosition(dock) & Node.DOCUMENT_POSITION_FOLLOWING));
 }
 
-/** Scrolls the sheet just enough to show the whole field: under its top edge and above the bar at its foot. */
+/** The room the browser itself keeps round a field it scrolls to, as it does at the first typed letter. */
+function browserRoom(field: HTMLElement, scroller: HTMLElement): Readonly<{ top: number; bottom: number }> {
+  const [own, around] = [getComputedStyle(field), getComputedStyle(scroller)];
+  const size = (value: string) => Number.parseFloat(value) || 0;
+  return {
+    top: size(own.scrollMarginTop) + size(around.scrollPaddingTop),
+    bottom: size(own.scrollMarginBottom) + size(around.scrollPaddingBottom),
+  };
+}
+
+/** Scrolls the sheet just enough to show the whole field: under its top edge and above the bar at its foot, where typing leaves it. */
 function showField(field: HTMLElement, layer: HTMLElement): void {
   const scroller = scrollerOf(field, layer);
   if (!scroller) return;
   const box = field.getBoundingClientRect();
   const edge = scroller.getBoundingClientRect();
   const foot = Math.min(edge.bottom, dockAfter(field, layer)?.getBoundingClientRect().top ?? edge.bottom);
-  const over = edge.top + ROOM - box.top;
-  const under = box.bottom + ROOM - foot;
+  const room = browserRoom(field, scroller);
+  const over = edge.top + Math.max(ROOM, room.top) - box.top;
+  const under = box.bottom + Math.max(ROOM - foot, room.bottom - edge.bottom);
   // Where both can't be had, the field's top wins.
   if (over > 0) scroller.scrollTop -= over;
   else if (under > 0) scroller.scrollTop += Math.min(under, -over);

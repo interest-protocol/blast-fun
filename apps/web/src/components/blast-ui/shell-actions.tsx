@@ -15,12 +15,10 @@ export type { ShellActionName } from "./nav.ts";
  *
  * - `openSignIn` falls back to the `/sign-in` page (the control is a link);
  * - `openSearch` (rail Search, top-bar search icon, `/`),
- *   `openFund` (creator fees), `openDeposit` (a payment that needs money first), `openWithdraw`
- *   (the wallet's and Settings' Withdraw), `openBridge` (Bridge beside them) and `openCoin` (a coin row of the profile's holdings) do nothing.
+ *   and `openDeposit` (a payment that needs money first) do nothing. The one wallet opens with `openWallet` (`app-home/wallet`).
  *
- * An action may take one argument: `openCoin`
- * the coin's key (UI-14), `openTrade` the side and the sale's coin
- * (`coins/swap-model.ts` `encodeTradeAction`, R3-34).
+ * An action may take one argument: `openTrade`
+ * the side and the sale's coin (`coins/swap-model.ts` `encodeTradeAction`, R3-34).
  */
 
 /** A registered action: the argument is the caller's (a coin key), or none. */

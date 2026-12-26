@@ -247,7 +247,7 @@ test("switching wallets never shows the previous wallet's balance", async (t) =>
 test("while the wallet address is still being read the balance is loading, not unavailable", async (t) => {
   const panel = await mount(t, ok);
   await panel.render(null, "loading");
-  assert.doesNotMatch(panel.text(), /Balance didn’t load/);
+  assert.doesNotMatch(panel.text(), /Balance couldn’t load/);
   assert.ok(panel.max().disabled);
   assert.ok(isOff(panel.buy()));
   await panel.render(WALLET_ADDRESS);
@@ -259,8 +259,8 @@ test("a balance that did not load is said beside the amount, and the button read
   await panel.type("6");
   panel.wallet.state.fail = true;
   await panel.reread();
-  await waitFor(() => panel.buy().textContent === "Balance didn’t load. Try again", "the button offers a retry");
-  assert.equal(panel.balance(), "Balance didn’t load");
+  await waitFor(() => panel.buy().textContent === "Balance couldn’t load. Try again", "the button offers a retry");
+  assert.equal(panel.balance(), "Balance couldn’t load");
   assert.ok(panel.max().disabled);
   panel.wallet.state.fail = false;
   await panel.press();

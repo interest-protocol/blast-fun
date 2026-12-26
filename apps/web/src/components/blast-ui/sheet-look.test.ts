@@ -56,7 +56,6 @@ test("the shared head holds against the kit's title and what a screen draws unde
 
 /** Heads that say more than a title: a coin beside its mark, and the big step title of a launch or a publish. */
 const OWN_HEADS = [
-  "components/social/coins/CoinSheet.tsx: <h2 id={props.titleId}>",
   "components/social/launch/LaunchReview.tsx: <h2 aria-live=\"polite\" className={clsx(cx(\"cr-launch-title\"), lcx(\"lc-deposit-title\"))} id=\"lc-sheet-title\" ref={titleRef} tabIndex={-1}>",
   "components/social/launch/LaunchReview.tsx: <h2 aria-live=\"polite\" className={cx(\"cr-launch-title\")} id=\"lc-sheet-title\" ref={titleRef} tabIndex={-1}>",
 ];

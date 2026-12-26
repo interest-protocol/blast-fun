@@ -230,3 +230,12 @@ test("Buy and Sell draw the same rows, so switching sides never moves the button
   assert.equal(rows(buy.html), rows(sell.html));
   assert.match(sell.text, /You get Balance 20 TSUI .* TSUI You get at least/, "a curve sell receives the quote, named as the card names it");
 });
+
+test("a typed amount fills rows that were there already, on Buy and on Sell", () => {
+  const labels = (html: string) => [...html.matchAll(/<dt>([^<]*)</g)].map(([, label]) => label);
+  const estimate = { receive: "1 TOAD", minimum: "1 TOAD", detail: "0.1 TEST_SUI", minimumAtomic: 1_000_000n };
+  const [buy, sell] = [labels(render(editing).html), labels(render(editing, { direction: "sell" }).html)];
+  assert.deepEqual([buy.slice(-2), sell.slice(-2)], [["Bonded after buy", "Refund"], ["Burned", "Burn rate"]]);
+  assert.deepEqual(labels(render(editing, { estimate }).html), buy);
+  assert.deepEqual(labels(render(editing, { direction: "sell", estimate }).html), sell);
+});

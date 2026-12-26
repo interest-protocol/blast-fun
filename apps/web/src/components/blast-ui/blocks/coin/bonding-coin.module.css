@@ -597,8 +597,8 @@
   gap: .5rem;
   padding-block: 1rem;
 }
-.feeSummary > div + div { padding-block-start: 0; }
-.feeSummary > div + div strong { font-size: .875rem; color: var(--ink-2); }
+.feeSummary > div:not(:first-child) { padding-block-start: 0; }
+.feeSummary > div:not(:first-child) strong { font-size: .875rem; color: var(--ink-2); }
 .feeSummary dt { font-size: .875rem; color: var(--ink-2); }
 .feeSummary dd {
   display: grid;

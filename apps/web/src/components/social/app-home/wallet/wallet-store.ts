@@ -46,7 +46,7 @@ export function openWallet(page?: WalletPage, place: WalletPlace = "sheet"): voi
   set({ view: page ?? "wallet", place, alone: page !== undefined });
 }
 
-/** Shows another part of the open wallet, where it already is, or closes it (`null`). */
+/** Shows another part of the open wallet, where it already is, or closes it (`null`). A closing window keeps its header. */
 export function showWallet(next: WalletView): void {
   set(next === null ? CLOSED : { ...state, view: next });
 }
@@ -58,7 +58,7 @@ export function leaveFlow(): void {
 
 /** Close a wallet only if it still belongs to the surface that is closing. */
 export function closeWallet(place: WalletPlace): void {
-  if (state.place === place) set(CLOSED);
+  if (state.place === place) showWallet(null);
 }
 
 /** The open part of the wallet and where it shows. */

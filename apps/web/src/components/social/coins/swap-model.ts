@@ -6,7 +6,7 @@ import { canTrade, openPresaleOf } from "./pay-route";
 import { atomsToField } from "#web/components/social/trade/trade-ticket.ts";
 import { isRecord } from "../social-api.ts";
 import { listedCoins, blastV1Coin, coinNameMatches, coinPriority, coinDisplayAlias, coreCoin, preferredCoins, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { amtExact, exactText, divideExact, exactDecimal, fixedExact, groupDigits, pxNumExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
+import { amtExact, atLeastPow10, exactText, divideExact, exactDecimal, fixedExact, groupDigits, pxNumExact, shortFloorExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
 import { dollarsText, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
@@ -94,10 +94,14 @@ export function pxRatio(num: bigint, den: bigint): string {
   return value === null ? "$0" : `$${pxNumExact(value)}`;
 }
 
-/** A USD decimal string as the gate writes it, cents rounded down: `$342.00`, `$1,410.34`; anything else reads `—`. */
+/**
+ * A USD decimal string as the gate writes it, cents rounded down: `$342.00`, `$1,410.34`; anything else reads `—`.
+ * From a million up it is short, rounded down too (`$3.19B`): under an amount it shares one line with the presets.
+ */
 export function usdText(value: string | null): string {
   const usd = exactDecimal(value);
-  return usd === null ? NO_VALUE : `$${groupDigits(fixedExact(usd, 2, "floor"))}`;
+  if (usd === null) return NO_VALUE;
+  return `$${atLeastPow10(usd, 6) ? shortFloorExact(usd) : groupDigits(fixedExact(usd, 2, "floor"))}`;
 }
 
 /** Atoms as a traded amount (`amtExact`): `47,619`, `341.99`, `0.292`, `0`. */

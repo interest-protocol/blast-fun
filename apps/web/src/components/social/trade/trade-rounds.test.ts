@@ -8,8 +8,10 @@ import { leftOpen } from "#web/components/launchpad/trade/open-trade.ts";
 import { installTransactionDelay } from "#web/components/social/transaction-delay.ts";
 import { WALLET_SIGN_IN_STORAGE_KEY } from "#web/components/sign-in/wallet-sign-in-client.ts";
 
+import { countdownOn } from "../../../../test/fixtures/social/escape-key.ts";
 import { batchAsk, batchWorld, browserStorage, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
+import { TRADE_NOT_SIGNED } from "../trades/trade-flow.ts";
 import "./batch-send.ts";
 import { dropPress, dropWaitingBuys, pressTrade, tradeRounds, type PressEnd } from "./trade-rounds.ts";
 import { inTurn } from "./trade-turns.ts";
@@ -188,6 +190,108 @@ test("a no in the wallet ends every coin of the round, sends nothing, and the ne
   await pass(1_000);
   assert.deepEqual([world.signed.length, world.sent.length], [2, 1]);
   assert.deepEqual(ends["buy MOON"]?.map(({ kind }) => kind), ["ok"]);
+});
+
+const STOPPED: PressEnd = { kind: "cancelled", message: TRADE_NOT_SIGNED };
+const TAKEN_OUT: PressEnd = { kind: "cancelled", message: "Waiting buys canceled", together: true };
+
+test("Escape before the countdown stops the round that is built and the clicks behind it, and the next click trades", async (t) => {
+  const { counted, escape } = countdownOn(t);
+  const { world, ends, rounds, press, pass } = trader(t, "wallet");
+  world.answer = (build) => {
+    press("CC", { priceMs: null });
+    escape();
+    return { ...build, trades: without(build, "BB"), later: [fixtureCoinType("BB")] };
+  };
+  press("AA");
+  press("BB");
+  await pass(1_500);
+  assert.deepEqual({ ...ends }, { "buy AA": [TAKEN_OUT], "buy BB": [TAKEN_OUT], "buy CC": [TAKEN_OUT] });
+  assert.deepEqual([counted, world.signed, world.requests.length, rounds().next], [[], [], 1, null]);
+  world.answer = (build) => build;
+  press("DD");
+  await pass(1_500);
+  assert.deepEqual([ends["buy DD"]?.map(({ kind }) => kind), counted], [["ok"], ["Trade"]]);
+});
+
+test("once the wallet asks, Escape is the page's, and stops only a click that waits behind it", async (t) => {
+  const { escape } = countdownOn(t);
+  const { world, ends, press, pass } = trader(t, "wallet");
+  const heard: boolean[] = [];
+  world.sign = async () => {
+    heard.push(escape());
+    press("BB");
+    heard.push(escape());
+  };
+  press("AA");
+  await pass(1_500);
+  assert.deepEqual(heard, [true, false]);
+  assert.deepEqual([ends["buy AA"]?.map(({ kind }) => kind), ends["buy BB"]], [["ok"], [TAKEN_OUT]]);
+
+  press("CC", { priceMs: null });
+  await pass(5_100);
+  assert.deepEqual([ends["buy CC"]?.length, escape()], [1, true], "a click whose price never came is over");
+});
+
+test("Escape stops the second try of a round Sui refused, and a build that then fails is no failure", async (t) => {
+  const { counted, escape } = countdownOn(t);
+  const { world, ends, press, pass } = trader(t, "privy");
+  world.outcome = () => stoppedAt(0);
+  world.answer = (build) => {
+    if (world.requests.length === 1) return build;
+    escape();
+    throw new Error("offline");
+  };
+  press("AA");
+  await pass(1_500);
+  assert.deepEqual([ends["buy AA"], counted, world.signed.length], [[STOPPED], ["Trade"], 1]);
+});
+
+test("with the countdown on, Escape takes out every waiting buy of one coin with one message, and the next click buys", async (t) => {
+  const { counted, escape } = countdownOn(t);
+  const { wallet, world, ends, press, pass } = trader(t, "privy");
+  const clicks: PressEnd[][] = [];
+  for (let click = 0; click < 3; click += 1) {
+    press("MOON");
+    clicks.push(ends["buy MOON"]!);
+  }
+  press("SOL", { side: "sell" });
+  escape();
+  assert.deepEqual([clicks, ends["sell SOL"]], [[[TAKEN_OUT], [TAKEN_OUT], [TAKEN_OUT]], [STOPPED]]);
+  assert.equal(dropWaitingBuys(wallet), false, "nothing is left for Blast mode's own Escape");
+  await pass(1_500);
+  assert.deepEqual([world.requests, counted], [[], []]);
+  press("MOON");
+  await pass(1_500);
+  assert.deepEqual([ends["buy MOON"]?.map(({ kind }) => kind), symbols(world.requests)], [["ok"], [["MOON"]]]);
+});
+
+test("a no on the countdown of one buy leaves a waiting sell, and a late answer takes no newer click with it", async (t) => {
+  let stop = true;
+  const { counted, escape } = countdownOn(t, () => { if (stop) escape(); });
+  const { world, ends, press, pass } = trader(t, "privy");
+  const clicks: PressEnd[][] = [];
+  for (let click = 0; click < 4; click += 1) {
+    press("MOON");
+    clicks.push(ends["buy MOON"]!);
+  }
+  press("SOL", { side: "sell", priceMs: null });
+  await pass(1_500);
+  assert.deepEqual([clicks, ends["sell SOL"]], [clicks.map(() => [TAKEN_OUT]), []]);
+  assert.deepEqual([counted, world.requests.length, world.signed.length], [["Trade"], 1, 0], "no second countdown");
+
+  // Escape while a buy is built: its answer comes late, and must not take a newer click with it.
+  world.answer = (build) => {
+    if (world.requests.length === 2) {
+      escape();
+      press("NOVA");
+    }
+    return build;
+  };
+  press("MOON");
+  stop = false;
+  await pass(3_000);
+  assert.deepEqual([ends["buy MOON"], ends["buy NOVA"]?.map(({ kind }) => kind)], [[STOPPED], ["ok"]]);
 });
 
 test("a round Sui refuses names the coin that stopped it, and asks the trader's wallet for nothing more", async (t) => {
@@ -449,20 +553,24 @@ test("a round Sui had no room for says so to every coin, and blames none", async
   assert.deepEqual(ends["sell NOVA"], [{ kind: "failed", message: "Sui was too busy. Nothing was sold." }]);
 });
 
-/** The page a countdown stands on, for tests without a DOM. */
+/** The page a countdown stands on, for tests without a DOM. What `leave` is given ends before the page does. */
 function pageOf(t: TestContext) {
   const { window: windowBefore, document: documentBefore } = globalThis;
   const page = Object.assign(new EventTarget(), { location: { href: "https://blast.test/" } });
   Object.assign(globalThis, { window: page, document: Object.assign(new EventTarget(), { hidden: false }) });
-  t.after(() => { Object.assign(globalThis, { window: windowBefore, document: documentBefore }); });
-  return page;
+  const ends: (() => void)[] = [];
+  t.after(() => {
+    for (const end of ends) end();
+    Object.assign(globalThis, { window: windowBefore, document: documentBefore });
+  });
+  return { page, leave: (end: () => void) => { ends.push(end); } };
 }
 
 test("a no to the countdown of one buy stops every buy that waits behind it, and a click made after it buys", async (t) => {
-  const page = pageOf(t);
+  const { page, leave } = pageOf(t);
   const counted: string[] = [];
   let answer: "escape" | "cancel" | "proceed" = "escape";
-  t.after(installTransactionDelay(true, (request) => {
+  leave(installTransactionDelay(true, (request) => {
     if (!request) return;
     counted.push(request.action);
     if (answer === "escape") page.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" }));
@@ -491,10 +599,10 @@ test("a no to the countdown of one buy stops every buy that waits behind it, and
 });
 
 test("a buy refused while the trader's settings are still read takes no other buy with it", async (t) => {
-  pageOf(t);
+  const { leave } = pageOf(t);
   const account = new AbortController().signal;
   // The first look starts the read; it is there, with no countdown, for the next buy.
-  t.after(installTransactionDelay(undefined, () => undefined, () => { t.after(installTransactionDelay(false, () => undefined, () => undefined, account)); }, account));
+  leave(installTransactionDelay(undefined, () => undefined, () => { leave(installTransactionDelay(false, () => undefined, () => undefined, account)); }, account));
   const { world, ends, press, pass } = trader(t, "privy");
   const clicks: PressEnd[][] = [];
   for (let click = 0; click < 3; click += 1) {

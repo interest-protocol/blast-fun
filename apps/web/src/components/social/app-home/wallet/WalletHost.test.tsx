@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import type { ReactElement } from "react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
+import { SHELL_PHONE_QUERY } from "#web/components/blast-ui/nav.ts";
 import { slowCode } from "../../../../../test/fixtures/social/slow-code.ts";
 import { installTestDom, recordAnimations, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const formsCode = slowCode({ loader: "wallet-code.ts", load: "loadWallet", warm: "warmWallet", code: new URL("./OpenWallet.tsx", import.meta.url) });
 
-const { document } = installTestDom();
+const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { useState } = await import("react");
@@ -184,3 +186,15 @@ test("a payment's Deposit is called off when its sheet comes back, or the page c
   assert.equal(document.querySelector("#payment-title"), null);
   assert.equal(document.querySelector("#wal-sheet"), null, "another page did not ask");
 });
+
+for (const phone of [false, true]) {
+  test(phone ? "outside Home the phone's header keeps the one wallet" : "outside Home a press opens Home's wallet on a desktop", async (t) => {
+    const match = window.matchMedia;
+    t.mock.method(window, "matchMedia", (query: string) => query === SHELL_PHONE_QUERY ? { ...match(query), matches: phone } : match(query));
+    await mountHost(t, "desktop", <PageWallet home={false} />);
+    assert.equal(openWindows().length, 0);
+    act(() => openWallet("withdraw"));
+    assert.equal(openWindows().length, phone ? 0 : 1);
+    if (!phone) assert.match(openWindows()[0]!.textContent!, /Withdraw/);
+  });
+}

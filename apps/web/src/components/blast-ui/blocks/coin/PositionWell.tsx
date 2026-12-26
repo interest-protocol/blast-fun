@@ -1,7 +1,8 @@
 import clsx from "clsx";
-import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { IntentLink } from "../../NavigationLink.tsx";
+import type { OpeningCoin } from "../../opening-coin.ts";
 import styles from "./ThesisPost.module.css";
 
 export type ThesisStat = Readonly<{
@@ -24,12 +25,13 @@ export type ThesisPosition = Readonly<{
 /**
  * A thesis's well: what the position or coin is on the left, up to three figures in columns of one
  * width on the right, so the figures of every thesis line up. `href` makes the whole well the coin's
- * link (its `label` speaks the figures); `foot` spans the well under them (a curve bar). `compact`
+ * link (its `label` speaks the figures) and `destinationCoin` its loading picture; `foot` spans the well under them (a curve bar). `compact`
  * narrows the figure columns for a feed, where a phone keeps the figures beside the coin.
  */
-export function PositionWell({ position, href, label, foot, compact }: Readonly<{
+export function PositionWell({ position, href, destinationCoin, label, foot, compact }: Readonly<{
   position: ThesisPosition;
   href?: string;
+  destinationCoin?: OpeningCoin;
   label?: string;
   foot?: ReactNode;
   compact?: boolean;
@@ -56,6 +58,6 @@ export function PositionWell({ position, href, label, foot, compact }: Readonly<
     </>
   );
   const footed = foot ? "" : undefined;
-  return href ? <Link aria-label={label} className={clsx(className, styles.link)} data-foot={footed} href={href}>{body}</Link>
+  return href ? <IntentLink aria-label={label} className={clsx(className, styles.link)} data-foot={footed} destinationCoin={destinationCoin} href={href}>{body}</IntentLink>
     : <div className={className} data-foot={footed}>{body}</div>;
 }

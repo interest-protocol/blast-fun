@@ -17,5 +17,5 @@ const SAMPLES: readonly Sample[] = [
 /** A card's props each: a win, a loss, long words, nothing known. `home` names the coin, as a list over every coin does. */
 export const thesisSamples = (home: boolean): ComponentProps<typeof PostedThesis>[] => SAMPLES.map(({ author, verified, thesis }) => ({
   thesis, author, verified, avatar: <AvatarBall decorative name={author} toneKey={author} />,
-  coin: home ? { href: `#${thesis.symbol}`, mark: <CoinMark coin={{ key: thesis.symbol, symbol: thesis.symbol, iconUrl: null }} size={28} /> } : undefined,
+  coin: home ? { href: `#${thesis.symbol}`, destinationCoin: { symbol: thesis.symbol, name: thesis.symbol, logo: null }, mark: <CoinMark coin={{ key: thesis.symbol, symbol: thesis.symbol, iconUrl: null }} size={28} /> } : undefined,
 }));

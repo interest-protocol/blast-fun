@@ -1,10 +1,12 @@
+/* On a line too narrow for all of it, the change gives way before the coin's ticker does; the count itself stays. */
 .count {
   display: inline-flex;
-  flex: none;
+  flex: 0 9999 auto;
   align-items: center;
   gap: .25rem;
   /* The icon and "9,999", the widest count before the short form. */
   inline-size: 3rem;
+  min-inline-size: 3rem;
   min-block-size: 1rem;
   color: var(--muted);
   font-size: .75rem;
@@ -30,6 +32,18 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* The change leaves in whole words, "in 5m" first: what no longer fits wraps to a line that is out of sight.
+   The empty first item lets the amount wrap too. */
+.count > .change { flex: 0 1 auto; min-inline-size: 0; }
+.count .words {
+  display: flex;
+  flex-wrap: wrap;
+  block-size: 1rem;
+  overflow: hidden;
+  white-space: pre;
+}
+.count .words::before { content: ""; block-size: 1rem; }
 
 .change[data-direction="up"] { color: var(--up); }
 .change[data-direction="down"] { color: var(--down); }

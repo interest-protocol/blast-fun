@@ -47,7 +47,7 @@ test("into Sui, the button names the next step or why there is none, in order", 
     [{ atoms: null }, "Enter an amount", "amount"],
     [{ atoms: null }, "Check the amount", "amount", { invalid: true }],
     [{ balanceReady: false }, "Bridge…", null],
-    [{ balanceReady: false }, "Balance didn’t load. Try again", "balance", { balanceFailed: true }],
+    [{ balanceReady: false }, "Balance couldn’t load. Try again", "balance", { balanceFailed: true }],
     [{ insufficient: true }, "Not enough USDC", "amount"],
     [{ quoting: true }, "Bridge…", null],
     [{ hasQuote: false }, "Bridge…", null],
@@ -90,7 +90,7 @@ test("out of Sui, the wallet comes first, then the amount, then its price", () =
     [{ short: true, quoteIssue: { retry: false }, ready: false }, "Not enough SUI", "amount"],
     [{ quoteIssue: { retry: false }, ready: false }, "Change the amount or the coin", "amount"],
     [{ accountReady: false, balance: { status: "loading" }, ready: false }, "Bridge…", null],
-    [{ balance: { status: "unavailable", retry: press("balance") } }, "Balance didn’t load. Try again", "balance"],
+    [{ balance: { status: "unavailable", retry: press("balance") } }, "Balance couldn’t load. Try again", "balance"],
     [{ balance: { status: "unavailable", retrying: true, retry: press("balance") } }, "Bridge…", null],
     [{ balance: { status: "loading" } }, "Bridge…", null],
     [{ ready: false }, "Bridge…", null],
@@ -100,7 +100,7 @@ test("out of Sui, the wallet comes first, then the amount, then its price", () =
     [{}, "Bridge", "send"],
   ];
   for (const [change, words, does] of cases) assert.deepEqual(read(button(change)), [words, does], JSON.stringify(change));
-  assert.deepEqual(read(bridgeOutButton({ ...READY_OUT, balance: { status: "unavailable", retry: null } }, paths)), ["Balance didn’t load", null]);
+  assert.deepEqual(read(bridgeOutButton({ ...READY_OUT, balance: { status: "unavailable", retry: null } }, paths)), ["Balance couldn’t load", null]);
 });
 
 test("the amount says it is too much only while the button speaks of something else", () => {

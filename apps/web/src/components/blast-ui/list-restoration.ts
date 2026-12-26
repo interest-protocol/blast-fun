@@ -8,6 +8,8 @@ type Position = Readonly<{ top: number; left: number; row: string | null; offset
 type SavedList<T> = Readonly<{ value: T; position: Position; positionKey?: string }>;
 const STATE_KEY = "blastLists";
 const LIST_TRAVERSAL_EVENT = "blast:list-traversal";
+/** Scroll events this close together are one gesture. */
+const SCROLL_SETTLES_MS = 150;
 const pendingScrollPositions = new Map<string, Position>();
 export const captureLists = () => window.dispatchEvent(new window.Event("blast:capture-lists"));
 
@@ -205,6 +207,7 @@ export function useListRestoration<T>(
     let observer: MutationObserver | undefined;
     let frame = 0;
     let scrollTimer = 0;
+    let scrolling: Readonly<{ scroll: HTMLElement; at: number }> | undefined;
     let keepEntryCurrent = false;
     let waitingForPosition = false;
     const writeEntry = (target?: Element | null, retainPosition = false) => {
@@ -225,7 +228,9 @@ export function useListRestoration<T>(
     };
     const saveScroll = (event: Event) => {
       if (!keepEntryCurrent) return;
-      const scroll = scroller(element);
+      // Finding the scroller asks for fresh styles all the way up: once per gesture, not once per event.
+      const scroll = scrolling && event.timeStamp - scrolling.at < SCROLL_SETTLES_MS ? scrolling.scroll : scroller(element);
+      scrolling = { scroll, at: event.timeStamp };
       if (event.target !== scroll && event.target !== document) return;
       const entry = savedList<T>(identity);
       if (!entry?.positionKey) return;
@@ -241,7 +246,7 @@ export function useListRestoration<T>(
       } else if (!("onscrollend" in document)) {
         scrollTimer = window.setTimeout(() => {
           if (entry === savedList<T>(identity)) saveCurrent();
-        }, 150);
+        }, SCROLL_SETTLES_MS);
       }
     };
     const startSaving = () => {

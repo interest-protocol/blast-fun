@@ -130,7 +130,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .inlineHolders:not(:empty) { display: inline-flex; }
+  .inlineHolders:not(:empty) { display: contents; }
 }
 
 @container (max-width: 640px) {
@@ -327,7 +327,7 @@
 @container (740px < width <= 960px) {
   :global([data-blast-ui]) .withStats { --t-hold: ; }
   :global([data-blast-ui]) .withStats.withStats.withStats :global(.tr-hold) { display: none; }
-  :global([data-blast-ui]) .withStats .inlineHolders:not(:empty) { display: inline-flex; }
+  :global([data-blast-ui]) .withStats .inlineHolders:not(:empty) { display: contents; }
   :global([data-blast-ui]) .withStats .bylineSort { display: inline-flex; }
 }
 /* Net and Dev give the coin its name and ticker back, which a 900 px window cut to a letter. They stay while

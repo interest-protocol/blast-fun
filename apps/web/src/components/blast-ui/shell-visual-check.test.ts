@@ -46,7 +46,4 @@ test("FOCUS-1: main, focused from script when Blast mode closes, draws no ring, 
 test("SIGN-1: a sheet's lead wraps `pretty` like the gate's `.sheet .lead`", () => {
   const sheet = rules("./Sheet.module.css");
   assert.match(body(sheet, ".lead"), /text-wrap: pretty;/);
-  // The coins sheet's head (the gate's `coinHead`: a coin, Deposit, Withdraw) is a `.sheet .lead` too.
-  const coins = rules("../social/coins/coins.module.css");
-  assert.match(body(coins, ".lead"), /text-wrap: pretty;/);
 });

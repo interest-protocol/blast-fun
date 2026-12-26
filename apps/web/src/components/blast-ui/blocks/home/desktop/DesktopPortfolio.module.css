@@ -168,16 +168,15 @@
 /* The dash is the tip's trigger, so the whole cell answers the cursor rather than the glyph alone. */
 .noGain { cursor: var(--blast-cursor-arrow, default); }
 
-@container home-header (width < 32rem) {
-  [data-blast-ui] .pill .tokens { display: none; }
-  [data-blast-ui] .pill.pill, .pillSkeleton { min-inline-size: 8.5rem; }
-}
-
 [data-shell-desk-header] .pill.pill, [data-shell-desk-header] .pillSkeleton { min-inline-size: 12.75rem; }
 [data-shell-desk-header] .pill .tokens { display:none; }
 [data-shell-desk-header] .pill .move::after { content:"24h"; margin-left:.375rem; color:var(--muted); font-size:.75rem; }
-/* With large text on a tablet the balance takes only the room it needs, so the account stays on the screen. */
+/* Where large text leaves the header no room, the balance gives way: its 24h move first, then its icon, and only then the end of the figure.
+   The tight header starts at 40rem (DesktopHeader.module.css); down to 32rem the balance still fits there at its usual width. */
 @container home-header (width < 32rem) {
-  [data-shell-desk-header] .pill.pill, [data-shell-desk-header] .pillSkeleton { min-inline-size: 8.5rem; }
-  [data-shell-desk-header] .pill .move::after { content: none; }
+  [data-shell-desk-header] .pill.pill, [data-shell-desk-header] .pillSkeleton { inline-size: 13.25rem; min-inline-size: 2.25rem; max-inline-size: 100%; }
+  [data-shell-desk-header] .pill.pill { flex-shrink: 1; padding-inline: .25rem; container: header-balance / inline-size; }
+  .total { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 }
+@container header-balance (width < 12rem) { [data-shell-desk-header] .pill .move { display: none; } }
+@container header-balance (width < 6.75rem) { .pill .drawerIcon { display: none; } }

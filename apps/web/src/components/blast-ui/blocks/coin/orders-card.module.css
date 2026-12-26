@@ -28,7 +28,7 @@
 .quiet { min-inline-size: 0; padding: .25rem 1.5rem; }
 
 .rows { display: grid; margin: 0; padding: 0; list-style: none; }
-.rows > li + li { border-block-start: 1px solid var(--hair); }
+.rows > li:not(:first-child) { border-block-start: 1px solid var(--hair); }
 
 /*
  * First what it does and its size, then how it stands: two columns and two lines on every row,

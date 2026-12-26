@@ -1,4 +1,4 @@
-import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
+import { beforeTransaction, stoppable, type TransactionPress } from "#web/components/social/transaction-delay.ts";
 import { ObjectError, TransactionError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
@@ -76,6 +76,8 @@ type PublishSend = Readonly<{
   api: SocialApiOptions;
   client: ClientWithCoreApi;
   sign: PublishSigner["sign"];
+  /** Escape stops the publish while a step is being built. */
+  press?: TransactionPress;
 }>;
 
 /** Reads a draft's saved progress; every saved digest must match its bytes. */
@@ -186,12 +188,21 @@ export function publishStopped(error: unknown, fallback: string, code: string): 
  * expired reservation drops the step, so the next try asks for a fresh one.
  */
 export async function sendPublishTransaction(input: PublishSend, prepared: SavedTransaction, options: PublishSendOptions): Promise<TransactionResult> {
+  try {
+    return await signAndSend(input, prepared, options);
+  } finally {
+    // The next step is built from here on, also after a registration that someone else made first.
+    stoppable(input.press);
+  }
+}
+
+async function signAndSend(input: PublishSend, prepared: SavedTransaction, options: PublishSendOptions): Promise<TransactionResult> {
   // Before the wallet opens: a sponsored flow must never fall through to the
   // creator's own gas because a saved step lost its reservation.
   if (prepared.reservationId === undefined && options.fee === "sponsored") {
     throw new PublicError("Saved progress uses wallet gas. Keep this draft and contact support.", { code: "publish_progress_invalid" });
   }
-  if (!await beforeTransaction("Publish", input.api.signal)) {
+  if (!await beforeTransaction("Publish", input.api.signal, input.press)) {
     throw new PublicError(options.cancelled, { code: "wallet_rejected" });
   }
   const signed = await input.sign(fromBase64(prepared.bytes)).catch((error: unknown) => {

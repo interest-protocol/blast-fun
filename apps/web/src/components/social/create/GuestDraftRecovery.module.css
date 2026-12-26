@@ -26,5 +26,5 @@
 .file { position: relative; display: inline-flex; }
 .file input { position: absolute; inset: 0; inline-size: 100%; opacity: 0; cursor: pointer; }
 .file label { display: inline-flex; align-items: center; block-size: 100%; padding-inline: 0.75rem; border-radius: var(--r-sm); background: var(--raised); color: var(--ink); font-size: 0.8125rem; font-weight: 600; pointer-events: none; }
-.file input:focus-visible + label { outline: .125rem solid var(--ink); outline-offset: .125rem; }
-.file input:disabled + label { opacity: 0.5; }
+.file:has(input:focus-visible) label { outline: .125rem solid var(--ink); outline-offset: .125rem; }
+.file:has(input:disabled) label { opacity: 0.5; }
