@@ -260,7 +260,7 @@ for (const [frame, theme] of [["desktop", "light"], ["desktop", "dark"], ["phone
     await home.live();
     const copy = await stub.addCoin({ lane: "new", symbol: "HARBOR", name: "Harbor copy" });
     // Home holds a new coin back until it is asked for, so nothing moves under a thumb.
-    await showNewCoin(page, home.row("HARBOR"));
+    await showNewCoin(page, page.getByRole("link", { name: /Harbor copy/ }).first());
     const nav = page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" });
     await nav.getByRole("button", { name: "Search" }).click();
     const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });

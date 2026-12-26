@@ -566,7 +566,11 @@ for (const theme of ["dark", "light"] as const) {
       has: page.getByRole("button", { name: "Sell August", exact: true }),
     });
     await august.hover();
-    await aligned(august, 26);
+    // Trending puts Buy beside the name and Sell under it, so a long name keeps its room.
+    const over = (await buyOf(august).boundingBox())!;
+    const under = (await sellOf(august).boundingBox())!;
+    assert.deepEqual([over.height, under.height], [24, 24]);
+    assert.ok(under.y >= over.y + over.height && Math.abs(under.x + under.width - over.x - over.width) < 1, "Sell stands under Buy");
 
     await openSheet(page);
     await aligned(holding(page, "AUG"), 36);
