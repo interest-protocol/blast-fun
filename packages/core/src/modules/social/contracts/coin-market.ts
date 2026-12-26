@@ -130,10 +130,19 @@ export type HomeChartTradesPage = HomeWire<
   z.infer<typeof homeChartTradesPageSchema>
 >;
 
+/**
+ * Asks the market read for `pool.price`: a graduated sale's pool price after its latest swap, in raw
+ * quote atoms per coin atom, the exact text its candles and trades carry. It comes from the same
+ * snapshot as the pool's `as_of_ms` and counts a swap that moved none of one coin, which no candle
+ * or trade shows. Null when the pool has no such price; absent from a backend older than this.
+ */
+export const HOME_MARKET_POOL_PRICE_PARAM = "pool_price";
+
 /** `GET /api/social/home/market` for one coin. */
-export function socialHomeMarketPath(coinType: string, returns = false): string {
+export function socialHomeMarketPath(coinType: string, returns = false, poolPrice = false): string {
   const params = new URLSearchParams({ coin: coinType });
   if (returns) params.set("returns", "1");
+  if (poolPrice) params.set(HOME_MARKET_POOL_PRICE_PARAM, "1");
   return `${SOCIAL_HOME_MARKET_PATH}?${params.toString()}`;
 }
 
