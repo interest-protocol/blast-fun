@@ -8,7 +8,9 @@
 .identity > * { grid-column: 1 / -1; }
 .portrait { grid-area: 1 / 1; place-self: start; }
 .acts { display: flex; align-items: center; gap: .5rem; margin-block-start: .75rem; }
-.acts > * { flex: 1 1 auto; min-width: 0; }
+.acts > * { flex: 1 1 0; min-width: 0; }
+/* Follow stands in a wrapper: the button fills it, so the row's buttons are one width. */
+.acts > div { display: grid; }
 .identity .doors { display: flex; flex-wrap: wrap; background: var(--card); border-radius: var(--rd-l); padding: .25rem; margin-block-start: 1rem; }
 .identity .doors a {
   flex: 1 1 auto;

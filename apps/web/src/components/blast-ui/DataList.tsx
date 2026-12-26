@@ -168,7 +168,7 @@ export function DataList<T>({ label, items, itemKey, row, columns, search, filte
   return <section aria-label={label} className={styles.list}>
     {bare ? null : <Bar filter={filter} search={search} />}
     <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-bare={(bare && !!(search || filter)) || undefined} data-short={short ? (kept ? "kept" : "") : undefined} data-slot="data-list">
-      {inset || bare || !columns ? null : <div className={styles.head}><span>{columns[0]}</span><span>{columns[1]}</span></div>}
+      {inset || !columns || (!pending && !items.length) ? null : <div className={styles.head}><span>{columns[0]}</span><span>{columns[1]}</span></div>}
       {pending ? <PendingRows button={typeof action === "string"} count={short ?? (inset ? 1 : 5)} figures={columns?.[1] !== ""} label={label} />
         : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />
         : <div className={styles.empty}>{empty}</div>}
