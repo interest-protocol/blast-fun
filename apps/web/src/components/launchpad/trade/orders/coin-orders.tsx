@@ -27,7 +27,7 @@ type Units = Readonly<{ symbol: string; memeDecimals: number; quoteDecimals: num
  * returns the wallet's open orders for the position slot. Pages without a
  * position slot get neither.
  */
-export function useCoinOrdersLink({ coinType: pageCoin, quoteType, capUsd, quotePerToken, quoteUsd, units, retained = false }: Readonly<{
+export function useCoinOrdersLink({ coinType: pageCoin, quoteType, capUsd, quotePerToken, quoteUsd, units, behind = false }: Readonly<{
   coinType: string | null;
   /** The coin the page's market ticket pays with; orders trade against it too. */
   quoteType: string | null | undefined;
@@ -36,8 +36,8 @@ export function useCoinOrdersLink({ coinType: pageCoin, quoteType, capUsd, quote
   quotePerToken: string | null;
   quoteUsd: string | null;
   units: Units | null;
-  /** The price is the last one from before the tab was away: the ticket waits for a live one. */
-  retained?: boolean;
+  /** The price waits for live data to confirm it (`behindFence`), and so does the ticket. */
+  behind?: boolean;
 }>): ReactNode {
   const placed = useHasOrdersPlace();
   const coinType = pageCoin;
@@ -45,7 +45,7 @@ export function useCoinOrdersLink({ coinType: pageCoin, quoteType, capUsd, quote
   const perToken = Number(quotePerToken);
   const usd = quoteUsd === null ? null : Number(quoteUsd);
   const rateLate = useCoinPriceCurrency()?.late === true;
-  const live = placed && !rateLate && !retained && coinType !== null && Boolean(quoteType) && units !== null && cap > 0 && perToken > 0;
+  const live = placed && !rateLate && !behind && coinType !== null && Boolean(quoteType) && units !== null && cap > 0 && perToken > 0;
   const quoteSymbol = units?.quoteSymbol ?? "";
   const quoteDecimals = units?.quoteDecimals ?? 0;
   useEffect(() => {

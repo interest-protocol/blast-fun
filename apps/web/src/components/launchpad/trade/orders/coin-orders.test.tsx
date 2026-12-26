@@ -16,17 +16,17 @@ const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 const COIN = "0x5::coin::COIN";
 const UNITS = { symbol: "COIN", memeDecimals: 6, quoteDecimals: 9, quoteSymbol: "SUI" };
 
-function Page({ retained }: Readonly<{ retained?: boolean }>) {
-  useCoinOrdersLink({ coinType: COIN, quoteType: "0x2::sui::SUI", capUsd: "20000", quotePerToken: "0.1", quoteUsd: "3", units: UNITS, retained });
+function Page({ behind }: Readonly<{ behind?: boolean }>) {
+  useCoinOrdersLink({ coinType: COIN, quoteType: "0x2::sui::SUI", capUsd: "20000", quotePerToken: "0.1", quoteUsd: "3", units: UNITS, behind });
   const ticket = useTicketMarket(COIN);
   return <output>{`${useMarketFigures(COIN)?.cap ?? "none"}, ticket ${ticket?.cap ?? "none"}${ticket?.late ? " late" : ""}`}</output>;
 }
 
-// This fails if an order can be worked out from the price a tab shown again keeps from before it was away.
-test("while the price is one kept from before the tab was away, an open ticket waits for a live one", async () => {
+// This fails if an order can be worked out from a price that live data has not confirmed, as after a drop or a return.
+test("while the price is behind the stream, an open ticket waits for a live one", async () => {
   const container = document.createElement("div");
   const root = createRoot(container);
-  const show = (retained: boolean) => act(async () => root.render(<CoinPositionProvider><Page retained={retained} /></CoinPositionProvider>));
+  const show = (behind: boolean) => act(async () => root.render(<CoinPositionProvider><Page behind={behind} /></CoinPositionProvider>));
   const said = () => container.querySelector("output")?.textContent;
   await show(false);
   assert.equal(said(), "20000, ticket 20000");

@@ -1155,6 +1155,46 @@ test("a tab shown again keeps its last price, marked, for up to 30 seconds while
   }
 });
 
+// This fails if a trade still waiting for a frame when the tab was hidden shows on return as current, or blanks the price.
+test("a trade that a hidden tab never painted is the price it keeps", async () => {
+  const s = setup([CURVE], undefined, null, false);
+  s.client.start();
+  s.source().ready(10);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  s.loads.shift()!.resolve(answer(10));
+  await settle();
+  s.source().emit("market", trade(11));
+  const next = trade(12);
+  Object.assign(next.trade, { price: "3" });
+  s.show(false);
+  s.source().emit("market", next);
+  assert.equal(chartPriceRead(CURVE)?.price, "2", "the second waits for a frame");
+  fire(s, 15_000);
+  s.advance(150_000);
+  s.show(true);
+  s.flush();
+  const kept = chartPriceRead(CURVE);
+  assert.deepEqual([kept?.price, kept?.price != null && kept.retained], ["3", true]);
+  s.client.stop();
+});
+
+// This fails if hiding the tab again while it reconnects lets the first return's 30 seconds end the price unseen.
+test("a tab hidden again while it reconnects still has its last price on the next return", async () => {
+  for (const parked of [true, false]) {
+    const s = await returned(150_000, true);
+    s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+    s.show(false);
+    if (parked) fire(s, 15_000);
+    fire(s, 30_000);
+    assert.equal(chartPriceRead(CURVE)?.price, "1");
+    s.show(true);
+    assert.equal(chartPriceRead(CURVE)?.price, "1");
+    fire(s, parked ? 30_000 : 5_000);
+    assert.equal(chartPriceRead(CURVE), null, "in view it still ends");
+    s.client.stop();
+  }
+});
+
 // This fails if the kept price's mark, which stops orders, stays on the price that live data brings.
 test("the first proven read after a return replaces the kept price and its mark", async () => {
   const s = await returned(150_000, true);

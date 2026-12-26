@@ -280,6 +280,8 @@ export class ChartStream {
     const lostSocket = socketLost(state, this.visible());
     // Nobody sees a hidden tab: the screen stays as it was, and the read after its return replaces it.
     if (state === "paused" && !lostSocket) {
+      // A hidden tab paints nothing, so trades since it was hidden still wait for a frame: they are the last price.
+      this.publishPool(key);
       this.voidReads(pool);
       pool.away = true;
       pool.parkedAt ??= this.now() - silentMs;
@@ -311,12 +313,15 @@ export class ChartStream {
     if (pool.priced && read?.price != null) publishChartPrice(key, { ...read, behindFence: true, quiet: true, retained: true });
   }
 
-  /** The shown price stays for `ms` with no live data behind it. */
+  /** The shown price stays for `ms` in view with no live data behind it. Out of sight again, it waits for the next return. */
   private keepPrice(key: string, ms: number): void {
     const pool = this.pools.get(key)!;
     pool.cancelPriceExpiry?.();
     pool.priceKept = true;
-    pool.cancelPriceExpiry = this.schedule(() => this.endPrice(key), ms);
+    pool.cancelPriceExpiry = this.schedule(() => {
+      if (this.visible()) this.endPrice(key);
+      else if (pool.parkedAt === null) this.keepPrice(key, RETURN_MS);
+    }, ms);
   }
 
   private endPrice(key: string): void {

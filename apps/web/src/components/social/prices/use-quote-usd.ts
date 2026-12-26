@@ -17,9 +17,9 @@ import { priceQuery } from "./price-client.ts";
 /**
  * A quote coin's rate on the tab's stream: its latest dollar price, whether that price is still inside the
  * freshness limit, and whether the stream is live. `held`: the hub ends the price, so it outlives a short drop.
- * `late`: the hub ended it for lack of live data, and it only stands in.
+ * `late`: the hub ended it for lack of live data, and it only stands in. `away`: it is from before the tab was away.
  */
-type StreamedRate = Readonly<{ usd: string | null; fresh: boolean; live: boolean; held?: boolean; removed?: boolean; late?: boolean }>;
+type StreamedRate = Readonly<{ usd: string | null; fresh: boolean; live: boolean; held?: boolean; removed?: boolean; late?: boolean; away?: boolean }>;
 
 type Entry = {
   readers: number;
@@ -33,7 +33,7 @@ const NONE: StreamedRate = { usd: null, fresh: false, live: false };
 const entries = new Map<string, Entry>();
 
 function publish(entry: Entry, rate: StreamedRate): void {
-  if (rate.removed === entry.rate.removed && rate.late === entry.rate.late && rate.held === entry.rate.held && rate.usd === entry.rate.usd && rate.fresh === entry.rate.fresh && rate.live === entry.rate.live) return;
+  if (rate.removed === entry.rate.removed && rate.late === entry.rate.late && rate.away === entry.rate.away && rate.held === entry.rate.held && rate.usd === entry.rate.usd && rate.fresh === entry.rate.fresh && rate.live === entry.rate.live) return;
   entry.rate = rate;
   for (const notify of entry.notify) notify();
 }
@@ -93,7 +93,8 @@ function open(coin: string): Entry {
     priceCoins: [coin],
     expected: null,
     listener: {
-      state: (state) => publish(entry, { ...entry.rate, live: state === "live" }),
+      // A new price ends `away`, and so does `live`, which waits for this socket's own answer.
+      state: (state) => publish(entry, { ...entry.rate, live: state === "live", away: state === "paused" || (state !== "live" && entry.rate.away) }),
       prices: (frame) => takePrice(entry, coin, frame),
     },
   });
@@ -202,7 +203,7 @@ export function useQuoteUsdState(quoteType: string | null, { live = false }: Rea
   // mount's read, even though no read has answered since mount.
   const [ratedType, setRatedType] = useState<string | null>(null);
   if (rate !== null && type !== null && ratedType !== type) setRatedType(type);
-  return { rate, pending: rate === null && read.pending && ratedType !== type, late: streamed.late === true && read.price === null };
+  return { rate, pending: rate === null && read.pending && ratedType !== type, late: (streamed.late === true && read.price === null) || (streamed.away === true && currentRate(streamed) !== null) };
 }
 
 /** Launch sizes and the 500-SUI minimum share one price snapshot per coin.

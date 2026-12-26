@@ -625,6 +625,9 @@ test("a graduated pool waits for proof of its price and names its move as the la
   assert.equal(headline()?.getAttribute("data-timing-state"), "pending", "expired proof no longer counts");
   await publish("0.0004127", -1, true, true);
   assert.equal(container.querySelector("[data-cap-price]")?.textContent, "Price $0.4127", "a tab shown again keeps its last price, whatever the pool did since");
+  await publish("0.0004127", -1);
+  assert.equal(container.querySelector("[data-cap-price]")?.textContent, "Price $0.4127", "a first answer from before the pool's last change does not blank it");
+  assert.equal(headline()?.getAttribute("data-timing-state"), "pending", "and does not confirm it");
   await publish("0.0004127", 5, true);
   assert.equal(container.querySelector("[data-cap-price]")?.textContent, "Price $0.4127", "the last price stays visible while the feed catches up");
   assert.equal(headline()?.getAttribute("data-timing-state"), "pending");
