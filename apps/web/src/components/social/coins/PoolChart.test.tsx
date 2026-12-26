@@ -537,20 +537,30 @@ test("a new candle size the server is behind on draws what it has, waits as long
     if (interval === "15m" && at) return Response.json({ error: { code: "rate_limited" } }, { status: 429, headers: { "retry-after": "60" } });
     return Response.json({ ...CANDLES, migration: null, interval,
       provenance: { ...CANDLES.provenance, checkpoint: interval === "1h" || at ? known : checkpoint, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
-      candles: [{ ...CANDLES.candles[0], open: "1", low: "1", high: "1", close: "1", bucket_start: candleBucketStart(interval, AT), interval }],
+      candles: [{ ...CANDLES.candles[0], open: "1", low: "1", high: "1", close: "1", volume_quote: String(interval === "1h" || at ? known : checkpoint), bucket_start: candleBucketStart(interval, AT), interval }],
     });
   }, { initialControls: { range: "all", interval: "1h" }, wait: false, gcTime: 60_000 });
-  const period = () => init(chart.container.querySelector<HTMLElement>("[data-kline-plot]")!)!.getPeriod();
+  const drawn = () => {
+    const plot = chart.container.querySelector<HTMLElement>("[data-kline-plot]");
+    if (!plot) return null;
+    const { type, span } = init(plot)!.getPeriod()!;
+    return `${span} ${type}, volume ${Math.round(init(plot)!.getDataList().at(-1)!.volume! * 10 ** usdcPoolQuote().decimals)}`;
+  };
   const press = (interval: string) => act(async () => [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === interval)!.click());
   await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "pool plot", 3_000);
   await act(async () => { await settleQueries(chart.client); });
   await press("15m");
   await act(async () => request!.listener.fence!(POOL_KEY, known, { lastEvent: known }));
-  await waitFor(() => period()?.type === "minute", "the older candles rather than an error", 2_000);
+  const older = `15 minute, volume ${checkpoint}`;
+  await waitFor(() => drawn() === older, "the older candles rather than an error", 2_000);
+  // The hub gives the pool up during the wait: nothing vouches for the candles then but the read itself.
+  await act(async () => request!.listener.pool!(POOL_KEY, "unavailable", 0));
   // The stream would ask again within three seconds; it must let that time pass.
   const refused = performance.now();
   await waitFor(() => performance.now() - refused > 3_300, "the stream's own retry time", 6_000);
   assert.deepEqual(asked.filter(read => read.startsWith("15m")), ["15m any", `15m ${known}`]);
+  assert.equal(drawn(), older, "waiting never takes the candles away");
+  assert.doesNotMatch(chart.container.textContent!, /Reconnecting/, "nor does the wait read as a lost connection");
   await press("4h");
   await waitFor(() => asked.includes(`4h ${known}`), "the next size still reaches the newest trade seen", 2_000);
 });
