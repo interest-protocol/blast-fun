@@ -2088,7 +2088,7 @@ export class MarketStreamHub {
     this.deliverMarketTrade(connection, pool, frame, subscribers, current, historical, hidden && !replayed);
   }
 
-  /** An opening round's state is no chart's business, unless it ends the replay they wait for. */
+  /** Charts take nothing from an opening round's state but that it ends the replay they wait for. */
   private roundPassed(pool: Pool, cursor: string, frames: readonly (readonly [Subscriber, ChartFrame])[], chars: number): void {
     if (!pool.replaying || cursor !== pool.replayThrough || pool.cursor === cursor) return;
     pool.cursor = cursor;
