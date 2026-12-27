@@ -231,7 +231,7 @@ for (const [name, frame, size] of VIEWS) {
   });
 }
 
-test("drawing takes only its own presses: marks, moving, zooming and the reset work with a tool in hand and after", async (t) => {
+test("drawing takes only its own presses: a mark under a tool in hand gets the point, and marks, moving, zooming and the reset work after", async (t) => {
   const { page } = await openBusyCoin(t, "desktop");
   const plot = page.locator("[data-kline-plot]");
   const card = page.getByRole("dialog");
@@ -277,16 +277,17 @@ test("drawing takes only its own presses: marks, moving, zooming and the reset w
   const still = await settled(page);
   await draw("Price line");
   await picture("in-hand");
-  await pressMark("a tool in hand");
   const cancel = page.getByRole("button", { name: "Cancel", exact: true });
-  assert.ok(await cancel.isVisible(), "Escape closed the card and left the tool in hand");
+  assert.ok(await cancel.isVisible(), "the tool stays in hand until it is used or put down");
   await page.keyboard.press("Escape");
   await cancel.waitFor({ state: "hidden" });
   const box = (await plot.boundingBox())!;
   const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
   await draw("Price line");
-  await page.mouse.click(...at(.3, .25));
+  const mark = (await page.locator("[data-traders]").last().boundingBox())!;
+  await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
   await said(1);
+  assert.equal(await card.count(), 0, "the click placed the line and opened no card");
   await draw("Measure");
   await page.mouse.click(...at(.3, .6));
   await page.mouse.move(...at(.5, .4), { steps: 5 });
