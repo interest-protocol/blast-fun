@@ -1816,31 +1816,18 @@ test("a replayed trade with no price does not outlast the priced one replayed af
   assert.equal(chartPriceRead(CURVE)?.price, "3");
 });
 
-// This fails if the header stays blank after such a replay because the history on screen already held both trades.
-test("a replay that history already holds leaves its price", async (t) => {
-  const { s, send } = await resumed(t, false);
+// This fails if a replay makes history give a price from before an unpriced trade it already holds.
+test("a replayed trade that history already holds brings no price while a newer one may have none", async (t) => {
+  const { s, send } = await resumed(t, true);
   const read = s.client.refresh();
-  s.loads.shift()!.resolve(answer(13));
+  s.loads.shift()!.resolve(answer(15));
   await read;
-  s.flush();
-  assert.equal(chartPriceRead(CURVE)?.provenance.checkpoint, 13);
-  send(12, null);
-  send(13, "1");
-  assert.deepEqual([chartPriceRead(CURVE)?.price, chartPriceRead(CURVE)?.provenance.checkpoint], ["1", 13]);
-});
-
-// This fails if such a replay brings the price of history from before the last trade that is still to come.
-test("a replay with trades still to come does not bring an older price its history holds", async (t) => {
-  const { s, send } = await resumed(t, false);
-  const read = s.client.refresh();
-  s.loads.shift()!.resolve(answer(12));
-  await read;
-  s.flush();
-  const unpriced = trade(12, 1);
-  s.source().emit("market", { ...unpriced, trade: { ...unpriced.trade, cursor: "12:0:0:0", price: null } });
-  send(12, "1");
+  send(13, null);
+  send(14, "1");
+  assert.equal(chartPriceRead(CURVE), null, "trade 15 has none");
+  send(15, null);
   assert.equal(chartPriceRead(CURVE), null);
-  send(13, "3");
+  send(16, "3");
   assert.equal(chartPriceRead(CURVE)?.price, "3");
 });
 
@@ -1867,26 +1854,29 @@ test("a saved page from before the pool was refused does not confirm its price",
   assert.deepEqual(shown(), ["1", 10, false], "the live stream does");
 });
 
-// This fails if a refusal makes the chart forget how recent its price was, so an older answer passes an older price for confirmed.
-test("after a refusal, an answer no newer than the last known price confirms nothing", async () => {
+// This fails if a refusal makes the chart forget its newest price, so a resumed fence confirms an older one before the trades since are replayed.
+test("after a refusal, the next candle size shows no price older than the last known one", async () => {
   const refused: ChartPoolRead = { page: null, section: { state: "unavailable", reason: "refused:unknown-pool" } };
-  for (const checkpoint of [10, 12]) {
+  for (const fenced of [true, false]) {
     const lastPrices = new Map<string, KnownChartPrice>();
     const before = setup([CURVE], undefined, null, false, lastPrices);
     before.client.start();
+    if (fenced) before.source().ready(14);
     before.loads.shift()!.resolve(answer(12));
     await settle();
+    before.flush();
+    assert.equal(chartPriceRead(CURVE)?.provenance.checkpoint, 12);
     const refresh = before.client.refresh();
     before.loads.shift()!.resolve(refused);
     await refresh;
-    assert.equal(chartPriceRead(CURVE), null);
+    if (fenced) assert.equal(chartPriceRead(CURVE), null, "the refusal ends it here");
     before.client.stop();
     const last = setup([CURVE], undefined, null, false, lastPrices);
-    last.client.start();
-    last.loads.shift()!.resolve(answer(checkpoint));
+    last.client.start([[CURVE, answer(11)]]);
+    last.source().ready(11);
     await settle();
-    const read = chartPriceRead(CURVE);
-    assert.deepEqual([read?.provenance.checkpoint, read?.behindFence === true], [checkpoint, true]);
+    last.flush();
+    assert.equal(chartPriceRead(CURVE)?.provenance.checkpoint, 12);
     last.client.stop();
   }
 });

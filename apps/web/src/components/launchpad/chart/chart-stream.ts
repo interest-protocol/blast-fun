@@ -447,15 +447,12 @@ export class ChartStream {
     this.heardAt(frame.provenance);
     // A frame after the pool lost its fence: the next fence and its read cover it.
     if (pool.fence === null) return;
-    const wasMissing = pool.priceMissing;
     if (frame.type === "trade" && frame.trade.kind !== "opening_round_fill") {
       pool.priceMissing = frame.trade.price === null || frame.priceMissing === true;
       pool.pricedFrom = Infinity;
       if (pool.priceMissing) this.invalidatePrice(frame.poolKey);
     }
     if (pool.cutoff === null) this.buffer(pool, frame, chars);
-    // History already holds all that the fence spoke for: with an unpriced trade before this one out of the way, it gives the price again.
-    else if (wasMissing && !pool.priceMissing && frame.checkpoint <= pool.cutoff && pool.fence <= pool.cutoff && pool.page && pool.section) this.acceptRead(frame.poolKey, pool.page, pool.section, pool.cutoff, "current", pool.untouched);
     else this.apply(frame.poolKey, frame, chars);
   }
 
@@ -775,17 +772,21 @@ export class ChartStream {
     else lastPrices.until?.delete(key);
   }
 
-  /** A saved page that no fence stands behind yet follows nothing, so a refusal still ends its price. */
+  /** A saved page that no fence stands behind yet follows nothing, so a refusal still ends a price kept past its own time. */
   private unfencedRefusal(key: string, pool: Pool, section: ChartPoolRead["section"]): void {
-    if (pool.fence === null && refusedRead(section)) this.priceUnread(key, true);
+    if (pool.fence === null && pool.priceKept && refusedRead(section)) this.priceUnread(key, true);
   }
 
   /** A read brought no history. A kept price has its own deadline, unless the server refused the pool: then the next stream gives it no more time either, though it still knows of it. */
   private priceUnread(key: string, refused: boolean): void {
     const pool = this.pools.get(key)!;
     if (pool.priceKept && !refused) return;
-    // History from before now, such as another candle size's saved page, does not confirm one either.
-    if (refused) this.doubt(key, pool);
+    if (refused) {
+      // History from before now, such as another candle size's saved page, does not confirm one either.
+      this.doubt(key, pool);
+      this.keepLastPrice(key, pool);
+      this.options.lastPrices?.until?.delete(key);
+    }
     this.invalidatePrice(key);
   }
 
