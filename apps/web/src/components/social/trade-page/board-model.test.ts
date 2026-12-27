@@ -94,6 +94,7 @@ test("a DCA's result is what it bought against what that cost", () => {
   assert.equal(result.made.toFixed(2), "10.00");
   assert.equal(amountText(-result.made, UNITS.quote!), "10 USDC");
   assert.equal(dcaResult(dca(0n), UNITS), null, "nothing bought yet");
+  assert.equal(dcaResult(traded, { ...UNITS, old: true }), null, "an old price tells nothing about now");
 });
 
 test("search finds a ticker or a name, with or without its dollar sign", () => {

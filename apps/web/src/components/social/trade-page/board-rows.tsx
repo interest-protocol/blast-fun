@@ -51,12 +51,18 @@ export function Gain({ position, amount = false }: Readonly<{ position: Position
   return <span data-tone={gain.dir}>{amount ? [usd, pct].filter(Boolean).join(" · ") : pct ?? usd}</span>;
 }
 
-/** What a buying DCA made so far, in the coin it pays with. */
+/** An amount won or lost, in the coin it was paid with. */
+function Made({ made, unit, hidden }: Readonly<{ made: number; unit: NonNullable<OrderUnits["quote"]>; hidden: boolean }>) {
+  return <span data-tone={hidden ? "flat" : deltaDir(made)}>{hidden ? "" : made < 0 ? "−" : "+"}{amountText(made, unit, hidden)}</span>;
+}
+
+/** What a buying DCA made so far, in the coin it pays with. An old price can't tell. */
 export function DcaResult({ order, board, hidden }: Pick<Telling, "board" | "hidden"> & Readonly<{ order: Order }>) {
+  if (!order.buy || !order.received) return NO_VALUE;
   const units = board.orderUnits(order);
-  const result = order.buy ? dcaResult(order, units) : null;
-  if (!result || !units.quote) return NO_VALUE;
-  return <span data-tone={hidden ? "flat" : deltaDir(result.made)}>{hidden ? "" : result.made < 0 ? "−" : "+"}{amountText(result.made, units.quote, hidden)}</span>;
+  const result = dcaResult(order, units);
+  if (result && units.quote) return <Made hidden={hidden} made={result.made} unit={units.quote} />;
+  return units.old && units.price ? <Caution>Old price</Caution> : NO_VALUE;
 }
 
 /** The coin's day: its line and its move. */

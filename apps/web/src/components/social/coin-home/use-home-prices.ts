@@ -14,7 +14,9 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 
 /** Receipt stamp and direction from a confirmed trade event. */
 export type HomeTrade = Readonly<{ at: number; direction: 1 | -1 }>;
-type Observation = (DisplayPrice | { removed: true } | { lapsed: true }) & Readonly<{ checkpoint: number }>;
+/** `left`: the stream gave its place to another coin, so this price stands only until the next read. */
+type LivePrice = DisplayPrice & Readonly<{ left?: true }>;
+type Observation = (LivePrice | { removed: true } | { lapsed: true }) & Readonly<{ checkpoint: number }>;
 
 /**
  * The coins a Home list streams prices for, up to the requested number of migrated coins on the page. Sticky,
@@ -57,7 +59,7 @@ export function useHomePrices(coins: readonly Pick<HomeCoin, "lifecycle" | "coin
     // The stream is up, and other coins took the place of a row's: its last price stays until the list's next read.
     let crowded = false;
     const receive = ({ lapsed, ...frame }: StreamPriceFrame) =>
-      setLatest((previous) => observeFrame(previous, priceCoins, lapsed && !crowded ? { ...frame, lapsed } : frame));
+      setLatest((previous) => observeFrame(previous, priceCoins, lapsed ? { ...frame, [crowded ? "left" : "lapsed"]: lapsed } : frame));
     const subscription = tabMarketStream()?.subscribe({
       pools: [],
       priceCoins,
@@ -74,7 +76,7 @@ export function useHomePrices(coins: readonly Pick<HomeCoin, "lifecycle" | "coin
 export function observeFrame(
   previous: ReadonlyMap<string, Observation>,
   priceCoins: readonly string[],
-  { checkpoint, prices, removed, lapsed }: StreamPriceFrame,
+  { checkpoint, prices, removed, lapsed, left }: StreamPriceFrame & Readonly<{ left?: readonly string[] }>,
 ): ReadonlyMap<string, Observation> {
   const next = new Map(priceCoins.flatMap((type) => {
     const price = previous.get(type);
@@ -89,16 +91,18 @@ export function observeFrame(
     next.set(price.coin_type, { ...price, checkpoint });
     changed = true;
   }
-  for (const coin of removed ?? []) {
-    if (checkpoint < (next.get(coin)?.checkpoint ?? 0)) continue;
-    next.set(coin, { checkpoint, removed: true });
-    changed = true;
-  }
-  for (const coin of lapsed ?? []) {
-    if (checkpoint < (next.get(coin)?.checkpoint ?? 0)) continue;
-    next.set(coin, { checkpoint, lapsed: true });
-    changed = true;
-  }
+  const withoutPrice = (coins: readonly string[] = [], say: (last: Observation | undefined) => Observation | undefined) => {
+    for (const coin of coins) {
+      const last = next.get(coin);
+      const now = checkpoint < (last?.checkpoint ?? 0) ? undefined : say(last);
+      if (!now) continue;
+      next.set(coin, now);
+      changed = true;
+    }
+  };
+  withoutPrice(removed, () => ({ checkpoint, removed: true }));
+  withoutPrice(lapsed, () => ({ checkpoint, lapsed: true }));
+  withoutPrice(left, (last) => last && "usd_price" in last ? { ...last, left: true } : undefined);
   return changed ? next : previous;
 }
 
@@ -107,7 +111,7 @@ export function newerHomePrice(
   latest: ReadonlyMap<string, Observation>,
   coin: HomeCoin,
   checkpoint: number,
-): DisplayPrice | null | undefined {
+): LivePrice | null | undefined {
   if (coin.lifecycle !== "migrated" || !latest.size) return undefined;
   const type = coinKey(coin.coin_type);
   const price = type ? latest.get(type) : undefined;

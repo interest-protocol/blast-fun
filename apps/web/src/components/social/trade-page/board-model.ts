@@ -233,10 +233,10 @@ export function endOf(expiry: number, now: number): Readonly<{ text: string | nu
 
 /**
  * What a DCA's trades made so far, in its quote coin: what it bought is worth now, less what that cost. Dollars would need
- * the quote coin's price at every trade. `move` is the coin's own since the average trade.
+ * the quote coin's price at every trade. `move` is the coin's own since the average trade. Null without a price of now.
  */
-export function dcaResult(order: Order, { asset, quote, price }: OrderUnits): Readonly<{ move: number; made: number }> | null {
-  if (!asset || !quote || !price) return null;
+export function dcaResult(order: Order, { asset, quote, price, old }: OrderUnits): Readonly<{ move: number; made: number }> | null {
+  if (!asset || !quote || !price || old) return null;
   const { average } = orderPrices(order, asset.decimals, quote.decimals);
   const got = atomsValue(String(order.received), (order.buy ? asset : quote).decimals);
   if (!average || got === null) return null;

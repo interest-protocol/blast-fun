@@ -106,7 +106,8 @@
   .told > * { min-inline-size: 0; }
   .told .facts, .told .what { margin-block-start: 0; }
   /* The chart leaves room for what the row is about, and its actions stay in the thumb's reach. */
-  .told.told.told [data-coin-page] [data-compact-chart]:not(dialog *) { --kline-grow: calc(clamp(9rem, 27svh, 18rem) - 428px); }
+  /* Set on the plot and on what stands in for it: only they know the height they start from. */
+  .told.told.told [data-coin-page] [data-compact-chart]:not(dialog *) * { --kline-grow: calc(clamp(9rem, 27svh, 18rem) - var(--kline-plot-height)); }
   .told .identity h1 small { display: none; }
 /* Two facts a line, each under its name. */
   .told .facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(calc(50% - 0.5rem), max-content); gap: 0.5rem 1rem; }
