@@ -136,7 +136,7 @@ export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: Publi
     const key = cacheKey(input, init);
     if (!key) return source(input, init);
     // Its own key: a page kept for the usual time is too old for this reader.
-    if (sharedFor !== undefined) return shared(`${key}#for=${sharedFor}`, input, init, answers, undefined, sharedFor);
+    if (sharedFor !== undefined && at === undefined) return shared(`${key}#for=${sharedFor}`, input, init, answers, undefined, sharedFor);
     const reply = await shared(key, input, init, answers);
     if (at === undefined || reply.status !== 200 || !behind(reply.text, at)) return reply;
     return shared(`${key}#at=${at}`, input, init, answers, at);

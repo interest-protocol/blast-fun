@@ -104,8 +104,6 @@ const ROUTES: readonly [MarketRouteName, string, string][] = [
   ["partner", `/partners/${PARTNER}`, `/v1/partners/${PARTNER}`],
   ["partner_launches", `/partners/${PARTNER}/launches?limit=100`, `/v1/partners/${PARTNER}/launches?limit=100`],
   ["policy", "/launchpad/policy", "/v1/launchpad/policy"],
-  ["coin", `/pads/coins?sort=volume&pad=blast&q=caf%C3%A9%20%26&limit=100`, `/v1/pads/coins?pad=blast&sort=volume&q=caf%C3%A9+%26&limit=100`],
-  ["coin", `/pads/coins?ungraduated=blast,suipump`, `/v1/pads/coins?ungraduated=blast%2Csuipump`],
   ["coin", `/pads/coins/${LAUNCH}`, `/v1/pads/coins/${LAUNCH}`],
   ["candles", `/pads/coins/${LAUNCH}/candles?interval=1m`, `/v1/pads/coins/${LAUNCH}/candles?interval=1m&limit=500`],
   ["trades", `/pads/coins/${LAUNCH}/trades?before=9-1-2-3`, `/v1/pads/coins/${LAUNCH}/trades?before=9-1-2-3`],
@@ -523,5 +521,20 @@ test("an open coin's answer fails whole when one of its reads fails, and is neve
     const response = await testMarketRoutes(INFRA, { fetch: blast.fetcher }).handle(get(`/pads/coins/${LAUNCH}/live?interval=1m`), testClient());
     assert.equal(response.headers.get("Cache-Control"), PRIVATE);
     assert.equal(response.status, answered);
+  }
+});
+
+test("the app's list of coins names its pace and is never public for longer", async () => {
+  for (const [query, upstream] of [
+    ["?sort=volume&pad=blast&q=caf%C3%A9%20%26&limit=100", "?pad=blast&sort=volume&q=caf%C3%A9+%26&limit=100"],
+    ["?ungraduated=blast,suipump", "?ungraduated=blast%2Csuipump"],
+  ]) {
+    const blast = infra(() => ({ status: 200, body: JSON.stringify({ coins: [], provenance: { checkpoint: 5 } }) }));
+    const routes = testMarketRoutes(INFRA, { fetch: blast.fetcher });
+    const response = await routes.handle(get(`/pads/coins${query}`), testClient());
+    assert.equal(response.headers.get("Cache-Control"), "public, max-age=0, s-maxage=5");
+    assert.deepEqual(await response.json(), { coins: [], provenance: { checkpoint: 5 }, next_read_ms: 5_000 });
+    assert.deepEqual(blast.seen.map(({ path }) => path), [`/v1/pads/coins${upstream}`]);
+    assert.equal((await routes.handle(get(`/pads/coins${query}&at=6`), testClient())).headers.get("Cache-Control"), PRIVATE, "short of the checkpoint asked for");
   }
 });
