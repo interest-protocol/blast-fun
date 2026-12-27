@@ -224,3 +224,33 @@ export function strangeFocusRing(): string[] {
   if (!node || node === document.body || !node.matches(":focus-visible")) return [];
   return getComputedStyle(node).outlineStyle === "auto" ? [`the browser's own focus ring: ${nameOf(node as HTMLElement)}`] : [];
 }
+
+/** The least a finger hits: the kit draws 36 px high and pads it to 44, and a row of choices may stand closer side by side. */
+const FINGER = { down: 40, across: 32 };
+
+/** How far a press lands on the control, from its middle out: a pad around it counts, a neighbour's pad over it does not. */
+function reach(control: Element, box: DOMRect, across: 0 | 1): number {
+  const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+  const lands = (step: number) => {
+    const hit = document.elementFromPoint(x + step * across, y + step * (1 - across));
+    return hit !== null && control.contains(hit);
+  };
+  // Something stands on its middle: `coveredControl` says so when that is a fault.
+  if (!lands(0)) return Infinity;
+  let size = 1;
+  for (const way of [-1, 1]) for (let step = 1; step <= 22 && lands(way * step); step++) size++;
+  return size;
+}
+
+/** Controls a thumb misses. Links inside a sentence are as high as their line. */
+export function smallTargets(): string[] {
+  const margin = 24;
+  const faults = [...document.querySelectorAll<HTMLElement>(CONTROLS)].flatMap((control) => {
+    if (!isRead(control) || control.matches(":disabled") || getComputedStyle(control).display === "inline") return [];
+    const box = control.getBoundingClientRect();
+    if (box.top < margin || box.left < 0 || box.bottom > innerHeight - margin || box.right > innerWidth || box.width < 2) return [];
+    const small = [reach(control, box, 0) < FINGER.down && "low", reach(control, box, 1) < FINGER.across && "narrow"].filter(Boolean);
+    return small.length ? [`a control too ${small.join(" and ")} for a finger: ${nameOf(control)}`] : [];
+  });
+  return [...new Set(faults)];
+}

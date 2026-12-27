@@ -16,6 +16,9 @@ export async function motionThatStays(page: Page): Promise<string[]> {
   return page.evaluate(`(() => {${inPage}\nreturn motionThatStays();})()`);
 }
 
+/** Names the controls a thumb misses. The page has to be a touch screen, where the kit's wider press areas apply. */
+export const smallTargets = (page: Page): Promise<string[]> => page.evaluate(`(() => {${inPage}\nreturn smallTargets();})()`);
+
 /** Stops of the Tab key that one screen is walked through. */
 const MOST_STOPS = 25;
 

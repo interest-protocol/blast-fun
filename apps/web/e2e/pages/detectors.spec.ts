@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium, type Browser } from "playwright-core";
 
-import { choicesThatMove, layoutFaults, motionThatStays, strangeFocusRings } from "../../scripts/layout-faults.ts";
+import { choicesThatMove, layoutFaults, motionThatStays, smallTargets, strangeFocusRings } from "../../scripts/layout-faults.ts";
 
 let browser: Browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true }); });
@@ -58,4 +58,9 @@ test("sees the browser's own focus ring", async () => {
   const ours = "<style>:focus-visible{outline:2px solid red}</style><button>Buy</button>";
   assert.deepEqual(await strangeFocusRings(await open(ours)), []);
   assert.equal((await strangeFocusRings(await open(`${ours}<div tabindex="0" style="outline:auto">Results</div>`))).length, 1);
+});
+
+test("sees a control too small for a finger, and counts the room around it", async () => {
+  const page = await open('<style>button{border:0;padding:0;display:block;margin:40px;height:28px;width:60px;position:relative}.pad::after{content:"";position:absolute;inset:-8px}</style><button>Copy</button><button class="pad">Sell</button>');
+  assert.deepEqual(await smallTargets(page), ['a control too low for a finger: button "Copy"']);
 });

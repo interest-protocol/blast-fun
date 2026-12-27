@@ -14,7 +14,7 @@ import { catalogExamples } from './catalog-source.mjs';
 import { checkModalFocus } from './check-modal-focus.mjs';
 import { checkLaunchStory, launchStates } from './check-launch-stories.mjs';
 import { checkMarketStory } from './check-market-stories.mjs';
-import { choicesThatMove, layoutFaults, motionThatStays, strangeFocusRings } from './layout-faults.ts';
+import { choicesThatMove, layoutFaults, motionThatStays, smallTargets, strangeFocusRings } from './layout-faults.ts';
 import { HOME_PALETTES } from '../src/components/blast-ui/prefs.ts';
 
 const web = fileURLToPath(new URL('../', import.meta.url));
@@ -419,15 +419,22 @@ function freshFaults(id, faults) {
 }
 
 /** What any screen can get wrong, at each width the frame is for. */
-async function checkFaults(page, id, widths) {
-  const fresh = freshFaults(id, await faultsAt(page, widths));
+async function checkFaults(page, thumb, id, widths) {
+  const all = async () => [...await faultsAt(page, widths), ...widths[0] === WIDTHS.phone[0] ? await missedByThumb(thumb, id) : []];
+  const fresh = freshFaults(id, await all());
   if (!fresh.length) return;
   // A screen still on its way in can look cut or covered for a moment: a fault counts when a second look finds it too.
   await page.goto(frameUrl(id), { waitUntil: 'domcontentloaded' });
   await hydrated(page);
-  const again = new Set(await faultsAt(page, widths));
+  const again = new Set(await all());
   const both = fresh.filter(fault => again.has(fault));
   if (both.length) throw new Error(both.join('; '));
+}
+
+async function missedByThumb(thumb, id) {
+  await thumb.goto(frameUrl(id), { waitUntil: 'domcontentloaded' });
+  await hydrated(thumb);
+  return smallTargets(thumb);
 }
 
 async function faultsAt(page, widths) {
@@ -483,6 +490,8 @@ async function worker() {
     if (new URL(location.href).searchParams.get('motion') === 'Off') localStorage.setItem('blast.animations', '"Off"');
     else localStorage.removeItem('blast.animations');
   });
+  const thumb = await browser.newPage({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { width: WIDTHS.phone[0], height: 900 } });
+  await thumb.route('**/*', localOnly);
   const target = page.locator('[data-kit] > *, [role=dialog]').first();
   /** Opens a frame and answers what is wrong with it, or nothing. */
   async function opened(id, width) {
@@ -513,7 +522,7 @@ async function worker() {
     try {
       await page.goto(frameUrl(id), { waitUntil: 'domcontentloaded' });
       await hydrated(page);
-      await checkFaults(page, id, widths);
+      await checkFaults(page, thumb, id, widths);
     } catch (error) {
       errors.push(id + ' ' + error.message.slice(0, 400));
     }
