@@ -18,6 +18,7 @@ REF = "refs/remotes/origin/main"
 CONTEXT = "Production partner API (Render)"
 SCOPE = "interest-protocol"
 PROJECT_ID = "prj_frlZoERr2mIHMvaRv65hQCTNhtcW"
+REPO_ID = 1469519870
 CLI = str(CONFIG / "cli/node_modules/.bin/vercel")
 DOMAINS = ("www.blast.fun", "blast.fun")
 WORKSPACE = Path.home() / "blast-home"
@@ -31,9 +32,9 @@ def git(*args):
     return capture("git", "-C", str(MIRROR), *args)
 
 
-def provider(method, path):
+def provider(method, path, body=None):
     from provider import api
-    return api(method, path)
+    return api(method, path, json=body)
 
 
 def deployment(host_or_id):
@@ -57,7 +58,7 @@ def verify_project():
     project = provider("GET", f"/v9/projects/{PROJECT_ID}")
     require(
         project["name"] == "blast-v2"
-        and project["link"]["repoId"] == 1469519870
+        and project["link"]["repoId"] == REPO_ID
         and project["link"]["productionBranch"] == "main"
         and project["autoAssignCustomDomains"] is False,
         "Expected the Blast production project with domain auto-assignment disabled",
@@ -101,11 +102,11 @@ def run_step(run_dir, worktree, label, *command):
     with (run_dir / f"{label}.log").open("w") as log:
         subprocess.run(
             command, cwd=worktree, stdout=log, stderr=subprocess.STDOUT,
-            timeout=30 * 60 if label == "build" else 5 * 60, check=True,
+            timeout=5 * 60, check=True,
         )
 
 
-def report(path, sha, ingress):
+def report(path, sha):
     records = [
         json.loads(line) for line in path.read_text().splitlines()
         if line.startswith('{"gate":"partner-api-live"')
@@ -114,7 +115,7 @@ def report(path, sha, ingress):
     result = records[0]
     require(
         result["commit"] == sha
-        and result["candidateIngress"] == ingress
+        and result["candidateIngress"] == "actual-hosted-ingress"
         and result["passed"] is True
         and result["cleanupConfirmed"] is True
         and result["checks"],
@@ -123,59 +124,89 @@ def report(path, sha, ingress):
     return len(result["checks"])
 
 
-def release(run_dir, worktree, sha):
+def start_build(sha):
+    """Vercel builds the commit from GitHub. No domain moves: verify_project() proved auto-assignment is off."""
+    return provider("POST", "/v13/deployments", {
+        "name": "blast-v2", "project": PROJECT_ID, "target": "production",
+        "gitSource": {"type": "github", "repoId": REPO_ID, "ref": "main", "sha": sha},
+    })["id"]
+
+
+def finished_build(deployment_id, sha):
+    deadline = time.monotonic() + 20 * 60
+    while (candidate := deployment(deployment_id))["readyState"] not in ("READY", "ERROR", "CANCELED"):
+        require(time.monotonic() < deadline, "The Vercel build did not finish in 20 minutes")
+        time.sleep(5)
+    require(
+        candidate["readyState"] == "READY"
+        and candidate["projectId"] == PROJECT_ID
+        and candidate["target"] == "production"
+        and candidate["gitSource"]["sha"] == sha
+        and commit_of(candidate) == sha,
+        f"Vercel build {deployment_id} failed or does not match the commit",
+    )
+    log = provider("GET", f"/v3/deployments/{deployment_id}/events?builds=1&limit=-1")
+    records = [json.loads(line["text"]) for line in log if line.get("text", "").startswith('{"gate":"partner-api-live"')]
+    require(
+        len(records) == 1 and records[0].get("skipped") == "checked_on_staged_site" and records[0]["commit"] == sha,
+        f"Vercel build {deployment_id} has no record of its credential search",
+    )
+    return candidate
+
+
+def partner_check(run_dir, worktree, sha, label, origin):
+    run_step(
+        run_dir, worktree, label, "node", "--env-file=.vercel/.env.production.local",
+        "apps/web/scripts/partner-api-live/run.mjs", "--origin", origin,
+    )
+    return report(run_dir / f"{label}.log", sha)
+
+
+def stage(run_dir, worktree, sha):
+    """Build and check the commit beside the live site. Nothing is live after this."""
     verify_project()
     previous = live_deployment()
     require(commit_of(previous), "Live deployment has no recorded commit")
     # Stop an older queued commit from replacing a newer or unrelated live build.
     git("merge-base", "--is-ancestor", commit_of(previous), sha)
 
+    candidate_id = start_build(sha)
+    print(f"{sha} building {candidate_id}", flush=True)
+    # The check's own packages and settings, while Vercel builds.
     link = {"projectId": PROJECT_ID, "orgId": previous["ownerId"], "projectName": "blast-v2"}
     (worktree / ".vercel").mkdir()
     (worktree / ".vercel/project.json").write_text(json.dumps(link))
     run_step(run_dir, worktree, "pull", CLI, "pull", "--environment=production", "--scope", SCOPE, "--yes")
     run_step(run_dir, worktree, "prepare", "python3", str(CONFIG / "prepare.py"))
-    run_step(run_dir, worktree, "build", CLI, "build", "--prod", "--scope", SCOPE)
-    compiled_checks = report(run_dir / "build.log", sha, "verifier-local-platform-simulation")
+    run_step(run_dir, worktree, "install", "npx", "--yes", "--ignore-scripts", "--package", "npm@12.0.2",
+             "npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund")
 
-    run_step(
-        run_dir, worktree, "stage", "env",
-        f"BLAST_RELEASE_BUILD_LOG={run_dir / 'build.log'}", f"BLAST_RELEASE_VERCEL_CLI={CLI}",
-        "python3", str(CONFIG / "publish.py"), previous["id"],
-    )
-    stage_log = (run_dir / "stage.log").read_text()
-    urls = set(re.findall(r"https://(blast-v2-[a-z0-9]+-interest-protocol\.vercel\.app)\b", stage_log))
-    require(len(urls) == 1, "Expected one staged deployment URL")
-    candidate = deployment(urls.pop())
-    require(
-        candidate["id"] != previous["id"]
-        and candidate["projectId"] == PROJECT_ID
-        and candidate["target"] == "production"
-        and candidate["readyState"] == "READY"
-        and candidate["source"] == "cli"
-        and commit_of(candidate) == sha
-        and candidate["meta"]["githubCommitRef"] == "main",
-        "Staged deployment does not match the tested artifact and commit",
-    )
-
+    candidate = finished_build(candidate_id, sha)
+    staged_checks = partner_check(run_dir, worktree, sha, "staged", f"https://{candidate['url']}")
     verify_project()
     require(live_deployment()["id"] == previous["id"], "Production changed before promotion")
-    write_atomically(run_dir.parent / "promotion.json", json.dumps({
-        "previous": previous["id"], "candidate": candidate["id"],
-    }))
-    run_step(run_dir, worktree, "promote", CLI, "promote", candidate["id"], "--scope", SCOPE, "--yes")
-    print(f"{sha} promoted {candidate['id']} (previous {previous['id']})", flush=True)
+    return previous["id"], candidate_id, staged_checks
 
-    verify_live(candidate["id"], sha)
-    run_step(
-        run_dir, worktree, "hosted", "node", "--env-file=.vercel/.env.production.local",
-        "apps/web/scripts/partner-api-live/run.mjs", "--origin", "https://www.blast.fun",
-    )
-    hosted_checks = report(run_dir / "hosted.log", sha, "actual-hosted-ingress")
+
+def promote(run_dir, worktree, sha, previous_id, candidate_id):
+    write_atomically(run_dir.parent / "promotion.json", json.dumps({
+        "previous": previous_id, "candidate": candidate_id,
+    }))
+    run_step(run_dir, worktree, "promote", CLI, "promote", candidate_id, "--scope", SCOPE, "--yes")
+    print(f"{sha} promoted {candidate_id} (previous {previous_id})", flush=True)
+
+    verify_live(candidate_id, sha)
+    hosted_checks = partner_check(run_dir, worktree, sha, "hosted", "https://www.blast.fun")
     verify_project()
-    verify_live(candidate["id"], sha)
-    print(f"{sha} {candidate['id']} compiled={compiled_checks} hosted={hosted_checks} cleanup=true", flush=True)
-    return candidate["id"]
+    verify_live(candidate_id, sha)
+    return hosted_checks
+
+
+def release(run_dir, worktree, sha):
+    previous_id, candidate_id, staged_checks = stage(run_dir, worktree, sha)
+    hosted_checks = promote(run_dir, worktree, sha, previous_id, candidate_id)
+    print(f"{sha} {candidate_id} staged={staged_checks} hosted={hosted_checks} cleanup=true", flush=True)
+    return candidate_id
 
 
 def write_atomically(path, content):
@@ -250,7 +281,7 @@ def release_main():
         except ReleaseGateError:
             status(sha, "failure", "Production changed before GitHub status publication", target)
         else:
-            status(sha, "success", "Compiled and www checks passed; fixtures cleaned; live SHA verified", target)
+            status(sha, "success", "Staged and www checks passed; fixtures cleaned; live SHA verified", target)
     elif promotion.exists():
         candidate = json.loads(promotion.read_text())["candidate"]
         status(sha, "failure", "Promotion or hosted verification failed; see OVH logs", deployment_link(candidate))

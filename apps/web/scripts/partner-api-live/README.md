@@ -5,8 +5,11 @@ docs playground with it, revokes it, and proves that it stops working. It writes
 production key registry, so run it by hand only with authorization. `npm run
 test:partner-live` runs its local tests with made-up credentials.
 
-- `--built` tests the compiled app on this machine. It imitates Vercel's client address, so
-  it does not prove real ingress. `--origin <url>` tests a hosted site.
+- `--origin <url>` is the check. The release tool runs it on the staged site before promotion
+  and on www.blast.fun after it.
+- `--built` ends every Vercel build and calls nothing. It refuses settings the server cannot
+  read, and searches `.next` for the values of the build's variables whose names mark a credential
+  (`built-secrets.mjs`).
 - Run `--origin` against a preview from a trusted machine only. Previews must never hold
   `PRESALE_ADMIN_TOKEN`, `CRON_SECRET`, or production values of `DATABASE_URL`,
   `BLAST_BACKEND_GATEWAY_SECRET` or `BLAST_GATE_SECRET`: any branch can read them.
