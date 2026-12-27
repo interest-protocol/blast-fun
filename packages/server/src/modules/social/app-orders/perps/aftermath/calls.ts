@@ -1,6 +1,6 @@
 import { coinWithBalance, Transaction, type TransactionArgument, type TransactionObjectArgument } from "@mysten/sui/transactions";
 
-import { ACCOUNT_CAP_TYPE, ADMIN_TYPE, AFTERMATH_PACKAGE, CLOCK, INTEGRATOR_INFO_TYPE, PERPS_MONEY, REGISTRY, USDC_PRICE, type SharedRef } from "./contract.ts";
+import { ACCOUNT_CAP_TYPE, ADMIN_TYPE, AFTERMATH_PACKAGE, CLOCK, INTEGRATOR_INFO_TYPE, MONEY_PRICE, PERPS_MONEY, REGISTRY, type SharedRef } from "./contract.ts";
 import { CLOSING_TICKET, stopHash, TICKET_SUI, type StopTicket } from "./stops.ts";
 
 /** The steps that our Aftermath transactions are put together from. */
@@ -12,7 +12,7 @@ export type PerpsAccount = Readonly<{ account: SharedRef; cap: SharedRef }>;
 export type PartnerFee = Readonly<{ integratorId: number; fee: number }>;
 
 const ONE = 10n ** 18n;
-export const USDC = [PERPS_MONEY];
+export const MONEY = [PERPS_MONEY];
 export const OWNER = [PERPS_MONEY, ADMIN_TYPE];
 
 /** An account inside a transaction, from its objects or just made. */
@@ -44,12 +44,12 @@ export function allocate(tx: Transaction, clearingHouse: TransactionObjectArgume
 
 export function deallocate(tx: Transaction, market: PerpsMarket, clearingHouse: TransactionObjectArgument, { account, cap }: Held, atoms: bigint): void {
   call(tx, "clearing_house::deallocate_collateral", OWNER, [
-    clearingHouse, cap, account, shared(tx, market.price, false), shared(tx, USDC_PRICE, false), tx.pure.u64(atoms), shared(tx, CLOCK, false),
+    clearingHouse, cap, account, shared(tx, market.price, false), shared(tx, MONEY_PRICE, false), tx.pure.u64(atoms), shared(tx, CLOCK, false),
   ]);
 }
 
 export function withdrawn(tx: Transaction, { account, cap }: Held, atoms: TransactionArgument) {
-  return call(tx, "account::withdraw_collateral", USDC, [account, cap, shared(tx, REGISTRY, false), atoms]);
+  return call(tx, "account::withdraw_collateral", MONEY, [account, cap, shared(tx, REGISTRY, false), atoms]);
 }
 
 /** The account to trade with. `made` is there when it was made just now, and must then go to `keepAccount` at the end. */
@@ -57,7 +57,7 @@ export type Begun = Readonly<{ own: Held; made: TransactionObjectArgument | null
 
 /** Uses the account or makes one, puts the money in, and allows Blast's fee. */
 export function beginAccount(tx: Transaction, ask: Readonly<{ account: PerpsAccount | null; spend: bigint; approveFee: PartnerFee | null }>): Begun {
-  const made = ask.account ? null : call(tx, "account::create_account", USDC, [shared(tx, REGISTRY, true)]);
+  const made = ask.account ? null : call(tx, "account::create_account", MONEY, [shared(tx, REGISTRY, true)]);
   const own: Held = ask.account ? held(tx, ask.account) : { account: made![0]!, cap: made![2]! };
   deposit(tx, own, ask.spend);
   if (ask.approveFee) {
@@ -71,7 +71,7 @@ export function beginAccount(tx: Transaction, ask: Readonly<{ account: PerpsAcco
 /** A new account becomes usable by later transactions, and its key goes to the person. */
 export function keepAccount(tx: Transaction, { own, made }: Begun, sender: string): void {
   if (!made) return;
-  call(tx, "account::consume_policy_and_share_account", USDC, [own.account, made]);
+  call(tx, "account::consume_policy_and_share_account", MONEY, [own.account, made]);
   const owner = tx.moveCall({ target: "0x2::party::single_owner", arguments: [tx.pure.address(sender)] });
   // Unlike a plain object of the wallet, two open transactions can use it without blocking each other.
   tx.moveCall({ target: "0x2::transfer::public_party_transfer", typeArguments: [ACCOUNT_CAP_TYPE], arguments: [own.cap, owner] });
@@ -115,9 +115,9 @@ export function trade(tx: Transaction, market: PerpsMarket, clearingHouse: Trans
     ? call(tx, "account::create_integrator_info", [], [tx.pure.u32(order.fee.integratorId), tx.pure.u32(order.fee.fee)])
     : tx.moveCall({ target: "0x1::option::none", typeArguments: [INTEGRATOR_INFO_TYPE] });
   const session = call(tx, "clearing_house::start_session", OWNER, [
-    clearingHouse, cap, account, shared(tx, market.price, false), shared(tx, USDC_PRICE, false), fee, shared(tx, CLOCK, false),
+    clearingHouse, cap, account, shared(tx, market.price, false), shared(tx, MONEY_PRICE, false), fee, shared(tx, CLOCK, false),
   ]);
-  call(tx, "clearing_house::place_limit_order", USDC, [
+  call(tx, "clearing_house::place_limit_order", MONEY, [
     session, tx.pure.bool(sells), tx.pure.u64(order.size), tx.pure.u64(order.worstPrice), tx.pure.u64(order.type),
     tx.pure.option("u64", order.clientId), tx.pure.bool(order.reduce), tx.pure.option("u64", order.expiresAtMs),
   ]);
@@ -126,7 +126,7 @@ export function trade(tx: Transaction, market: PerpsMarket, clearingHouse: Trans
 }
 
 export function shareMarket(tx: Transaction, clearingHouse: TransactionObjectArgument): void {
-  call(tx, "clearing_house::share", USDC, [clearingHouse]);
+  call(tx, "clearing_house::share", MONEY, [clearingHouse]);
 }
 
 export function setStop(tx: Transaction, { account, cap }: Held, stop: StopTicket, ticketId: string | null): void {
