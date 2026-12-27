@@ -485,8 +485,8 @@ function readyCommitments(portfolio: SocialPortfolio | null) {
   return portfolio?.wallet_sync?.status === "ready" ? portfolio.commitments : null;
 }
 
-// Match HomeDock.module.css. A visible quote needs SUI alone while holdings are closed.
-const wideDock = mediaStore("(min-width: 970px)");
+// The dock shows its quote wherever it stands (HomeDock.module.css). A visible quote needs SUI alone while holdings are closed.
+const wideDock = mediaStore("(width > 760px)");
 const noHoldingsPrices: LivePrices = new Map();
 
 /** The newest read came without its prices. The last full one keeps the total until the next is in; without one there is no total. */
