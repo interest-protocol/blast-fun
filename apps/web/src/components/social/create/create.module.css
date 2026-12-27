@@ -167,7 +167,7 @@
 :global([data-blast-ui]) .cr-logo-badge svg { width: 0.9375rem; height: 0.9375rem; }
 @media (hover: hover) and (pointer: fine) { :global([data-blast-ui]) .cr-logo:hover .cr-logo-badge { transform: scale(1.08); } }
 :global([data-blast-ui]) .cr-logo-title { margin-top: 0.25rem; font-size: 0.8125rem; font-weight: 600; }
-:global([data-blast-ui]) .cr-logo-note { max-width: 7.5rem; font-size: 0.75rem; line-height: 1.45; color: var(--muted); text-align: center; }
+:global([data-blast-ui]) .cr-logo-note { max-width: 7rem; font-size: 0.75rem; line-height: 1.45; color: var(--muted); text-align: center; }
 :global([data-blast-ui]) .cr-ident-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.875rem; }
 
 /* ---------- the coin's marks ---------- */

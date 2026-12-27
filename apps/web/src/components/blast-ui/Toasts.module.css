@@ -4,6 +4,8 @@ ol.toasts[data-sonner-toaster] {
   position: fixed;
   top: auto;
   right: 1rem;
+  --dock-clear: inherit;
+  --toast-foot: inherit;
   bottom: calc(var(--dock-clear, 0rem) + 1rem + env(safe-area-inset-bottom, 0px));
   left: auto;
   z-index: 90;

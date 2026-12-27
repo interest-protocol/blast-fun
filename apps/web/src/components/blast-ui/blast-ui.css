@@ -594,26 +594,33 @@ body[data-sheet-open] { overflow: hidden; }
 @media (hover: hover) and (pointer: fine) {
   [data-blast-ui] :is(.k-sheet, .k-dialog)[data-starting-style][aria-hidden] { visibility: visible; }
   /* Closed with Escape and opened again with the mouse, the browser would still ring what the window focuses. */
-  html[data-blast-input="pointer"] [data-blast-ui] :is(.k-sheet, .k-dialog) :focus-visible:not(input, textarea) { outline: none; }
+  html[data-blast-input="pointer"] [data-blast-ui] :is(.k-sheet, .k-dialog) :is(a, button, select, summary, [tabindex]:not(input, textarea)):focus-visible { outline: none; }
 }
 
 /* ---------- the bars at the page's foot, and the toasts above them (Toasts.module.css) ---------- */
-/* On html itself: `html:has(…) .toasts` would make the browser restyle the whole page each time anything is added to it. */
+/*
+ * On body itself: `body:has(…) .toasts` would make the browser restyle the whole page each time anything is added to it.
+ * On html, or inherited, a window that opens would restyle every element before it shows, so only the toasts' own
+ * ancestors hand these two down.
+ */
+@property --dock-clear { syntax: "*"; inherits: false; }
+@property --toast-foot { syntax: "*"; inherits: false; }
+body > [data-blast-ui], [data-blast-ui] > section[aria-label="Notifications"] { --dock-clear: inherit; --toast-foot: inherit; }
 @media (min-width: 761px) {
-  html:has([data-shell-dock]) { --dock-clear: 4rem; }
+  body:has([data-shell-dock]) { --dock-clear: 4rem; }
   /* A narrow coin page keeps its Buy and Sell in a bar in that corner: right above it. */
-  html:has([data-coin-trade-dock]) { --dock-clear: 7.75rem; }
+  body:has([data-coin-trade-dock]) { --dock-clear: 7.75rem; }
 }
 @media (max-width: 760px) {
   /* A second bar over the tab bar: Home's lanes, a profile's sections, a coin's trade bar. */
-  html:has([data-second-bar], [data-coin-trade-dock]) { --toast-foot: 9rem; }
+  body:has([data-second-bar], [data-coin-trade-dock]) { --toast-foot: 9rem; }
   /* What a phone list keeps back floats there too (HeldNews): the toast stands over it, so both can be pressed. */
-  html:has([data-held-news]) { --toast-foot: 7.5rem; }
-  html:has([data-second-bar]):has([data-held-news]) { --toast-foot: 11.25rem; }
+  body:has([data-held-news]) { --toast-foot: 7.5rem; }
+  body:has([data-second-bar]):has([data-held-news]) { --toast-foot: 11.25rem; }
   /* A centred dialog (Swap) covers both bars, so the toast takes their place and leaves the dialog's button clear. */
-  html:has(.k-dialog[role="dialog"]:not([aria-hidden="true"])) { --toast-foot: 1rem; }
+  body:has(.k-dialog[role="dialog"]:not([aria-hidden="true"])) { --toast-foot: 1rem; }
   /* Home's guide stands right above the tab bar (home-guide.ts), up to 14rem tall: the toast goes over it, clear of Skip and Next. */
-  html:has(.k-dialog[role="dialog"]:not([aria-hidden="true"])):has([data-home-spotlight]) { --toast-foot: 22rem; }
+  body:has(.k-dialog[role="dialog"]:not([aria-hidden="true"])):has([data-home-spotlight]) { --toast-foot: 22rem; }
   /* A coin opening over the page (CoinOpening.tsx): that bar floats above every page layer, and the coin has Buy and Sell in its place. */
   #main[data-covered] [data-second-bar] { visibility: hidden; }
 }
@@ -636,8 +643,12 @@ html.blast-theming::view-transition-new(root) { animation: none; mix-blend-mode:
 /* The attribution link keeps a full touch target without moving the line. */
 @media (pointer: coarse) { [data-blast-ui] > [data-chart-attribution] a { display: inline-block; padding-block: 16px; margin-block: -16px; } }
 
-/* Keyboard selection is immediate, including CSS feedback in shared controls. */
-html[data-blast-input="keyboard"] [data-blast-ui] :is(.k-thumb, [data-tab-indicator], button, button *, summary, summary::before) { transition: none !important; }
+/*
+ * Keyboard selection is immediate, including CSS feedback in shared controls. The attribute turns with every change
+ * from keys to touch, so each rule on it names what it styles: one that ends in `*` restyles the whole page on a press.
+ */
+html[data-blast-input="keyboard"] [data-blast-ui] :is(.k-thumb, [data-tab-indicator], button, summary, summary::before) { transition: none !important; }
+[data-blast-ui] button:focus-visible * { transition: none !important; }
 html[data-blast-input="keyboard"] [data-blast-ui] button:active { transform: none; }
 
 html[data-blast-input="keyboard"] { scroll-behavior: auto; }
@@ -1050,12 +1061,10 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
 }
 
 /* The active portal keeps its own motion. Pause ambient loops in place,
-   including generated content. modal-focus.ts consumes finite cues once. */
-:is([data-modal-background], [data-modal-background] *) {
-  &, &::before, &::after {
-    animation-play-state: paused !important;
-    transition: none !important;
-  }
+   including generated content. modal-focus.ts marks them and consumes finite cues once:
+   a rule for everything under the background restyled the whole page before the window showed. */
+[data-modal-paused] {
+  &, &::before, &::after { animation-play-state: paused !important; }
 }
 [data-modal-background] :is([data-home-live-trade], [data-home-trade-flash], .hm-pop) {
   visibility: hidden !important;

@@ -118,7 +118,7 @@
 :global([data-blast-ui]) .picker .action > svg { inline-size: .875rem; block-size: .875rem; flex: none; color: currentColor; }
 
 :global(html[data-blast-input="keyboard"] [data-blast-ui]) .picker :is(.choice.choice, .tool.tool, .action.action) { transition: none; }
-:global(html[data-blast-input="keyboard"]) .tool > span > span { transition: none; transform: none; filter: none; }
+:global(html[data-blast-input="keyboard"]) .tool > span > [data-visible] { transition: none; transform: none; filter: none; }
 @media (prefers-reduced-motion: reduce) {
   :global([data-blast-ui]) .picker :is(.choice.choice, .tool.tool, .action.action) { transition: none; }
   /* The press rule's own selector, later, so it wins: a dip instead of the scale, as every Blast press does. */

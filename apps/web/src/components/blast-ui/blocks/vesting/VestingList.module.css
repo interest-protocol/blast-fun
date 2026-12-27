@@ -112,7 +112,7 @@
 .filters, .options { display: flex; align-items: center; gap: .5rem; }
 .filters { margin-bottom: 1rem; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
 .search { margin-left: auto; width: min(100%, 20rem); }
-.search > div > button:first-child { margin-inline-start: -.75rem; }
+.search > div > button:first-child { margin-inline: -.75rem -.5rem; }
 @media (pointer: coarse), (max-width: 760px) {
   .filters { --toolbar-control-height: 44px; }
   .search > div { min-height: 44px; }

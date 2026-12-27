@@ -963,7 +963,7 @@ function RaiseCoinField({ form }: Readonly<{ form: Form }>) {
           onClick={() => createStore.set({ quoteOpen: true })}
         >
           <QuoteMark symbol={quoteSymbol(draft)} />
-          {quoteProblem ? "Choose a coin" : quoteSymbol(draft)}
+          {quoteProblem ? "Select a coin" : quoteSymbol(draft)}
         </DisclosureButton>
       )}
     </CrField>

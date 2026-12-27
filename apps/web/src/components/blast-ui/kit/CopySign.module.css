@@ -3,7 +3,7 @@
 /* WebKit can give these flex items zero width when the SVGs are auto-sized. */
 .icon > span > svg { width: 100%; height: 100%; }
 .icon > [data-visible="true"] { opacity: 1; transform: scale(1); filter: blur(0); }
-:global(html[data-blast-input="keyboard"]) .icon > span { transition: none; transform: none; filter: none; }
+:global(html[data-blast-input="keyboard"]) .icon > [data-visible] { transition: none; transform: none; filter: none; }
 @media (prefers-reduced-motion: reduce) { .icon > span { transition: none; transform: none; filter: none; } }
 .sign > .icon { width: auto; height: auto; }
 .sign > .icon > span { justify-content: center; }

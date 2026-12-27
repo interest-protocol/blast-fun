@@ -13,7 +13,7 @@ export type HoldersHold = "filling" | "other-list" | null;
 const counted = (verb: string, { length }: readonly unknown[], one: string, many: string) => `${verb} ${length.toLocaleString("en-US")} ${length === 1 ? one : many}`;
 
 const ISSUE: Readonly<Record<AirdropDraftIssue, Readonly<{ text: (form: AirdropForm) => string; tone?: ActionBlock["tone"]; target?: IssueTarget }>>> = {
-  coin: { text: () => "Choose a coin", target: "coin" },
+  coin: { text: () => "Select a coin", target: "coin" },
   amount: { text: () => "Enter an amount", target: "amount" },
   recipients: { text: () => "Add a wallet", target: "rows" },
   list: { text: (form) => counted("Fix", form.parsed.issues, "row", "rows"), tone: "wrong", target: "fix" },

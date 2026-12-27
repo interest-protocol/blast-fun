@@ -157,6 +157,11 @@ test("only pages with a populated right rail reserve a desktop column", () => {
   assert.match(shell({ aside: <p>Page rail</p> }, "/presale/project"), /Page rail/);
 });
 
+test("the toasts stand right under the page's root, where their place above the bars is handed down", () => {
+  const page = new JSDOM(at("/feed", <div data-blast-ui=""><FeelProvider><AppShell notificationsHref="/notifications" phoneChrome={null} signedIn viewer={KAI}><p>page</p></AppShell></FeelProvider></div>)).window.document;
+  assert.ok(page.querySelector('[data-blast-ui] > section[aria-label="Notifications"]'));
+});
+
 test("a right column with nothing in it is not kept, except beside a presale whose side box is on its way", () => {
   const css = readFileSync(new URL("./AppShell.module.css", import.meta.url), "utf8");
   const selectors = [...css.matchAll(/^ {2}(\.(?:shell|main):has\([^{]*\.asideCards:empty[^{]*) \{/gm)].map(([, selector]) => selector!.replace(/:global\((\[[^\]]*\])\)/g, "$1"));
@@ -171,6 +176,7 @@ test("a right column with nothing in it is not kept, except beside a presale who
   assert.deepEqual(full({ aside: null }, "/presale/0x1/receipt/0x2"), [true, true], "a receipt");
   assert.deepEqual(full({ aside: <p>Side box</p> }, "/presale/0x1"), [false, false], "a presale");
   assert.deepEqual(full({ aside: <Nothing />, children: <div data-sale-page="" /> }, "/presale/0x1"), [false, false], "a presale still opening");
+  assert.deepEqual(full({ aside: <Nothing />, children: <div data-coin-page="" /> }, "/presale/0x1"), [true, false], "a graduated coin at its sale's address keeps the page's gutter");
 });
 
 test("the public leaderboard has its own rail selection and the full page column", () => {

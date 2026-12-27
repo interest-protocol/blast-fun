@@ -21,12 +21,13 @@
 .board > [data-group="do"]:not(:has(+ [data-group="you"])) ~ [data-group]:last-child:nth-child(even) { grid-column: 1 / -1; }
 .opened { margin-block-end: 1.75rem; }
 
-.heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 2rem; margin-block-end: .5rem; }
+.heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 2.25rem; margin-block-end: .5rem; }
 .heading h2 { margin: 0; display: flex; align-items: baseline; gap: .5rem; font-size: 1.125rem; line-height: 1.75rem; font-weight: 650; letter-spacing: -.01em; }
 .fresh { font-size: .8125rem; line-height: 1.25rem; font-weight: 600; letter-spacing: 0; color: var(--pink-text); }
 .sum { font-size: .875rem; line-height: 1.25rem; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .sum > b, .all > b { color: var(--ink); font-weight: 700; }
 [data-blast-ui] .all.all { margin-inline-end: -.5rem; padding-inline: .5rem; gap: .25rem; font-size: .875rem; color: var(--ink-2); }
+[data-blast-ui] .all.all > svg { inline-size: .875rem; block-size: .875rem; color: var(--muted); }
 .all::after { content: ""; position: absolute; inset: -.375rem 0; }
 
 /* The button stands where it stood when a line comes under it. */

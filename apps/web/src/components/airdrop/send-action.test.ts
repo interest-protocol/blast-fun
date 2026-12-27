@@ -14,7 +14,7 @@ const actionOf = (change: object, goTo: (target: IssueTarget) => void = () => {}
 
 test("the button says what an airdrop waits for, and a press goes there", () => {
   const cases: [change: object, reason: string, target: IssueTarget | null][] = [
-    [{ issue: "coin" }, "Choose a coin", "coin"],
+    [{ issue: "coin" }, "Select a coin", "coin"],
     [{ issue: "amount" }, "Enter an amount", "amount"],
     [{ issue: "recipients" }, "Add a wallet", "rows"],
     [{ issue: "list", parsed: { recipients: [], issues: [1] } }, "Fix 1 row", "fix"],

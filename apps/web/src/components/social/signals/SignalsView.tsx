@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useRef, useState, type ReactNode } from "react";
 import { DataList, DataRow, ListDay, MissingRows, NoMatches } from "#web/components/blast-ui/DataList.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { BellIcon, BoltIcon, CloseIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { BellIcon, BoltIcon, ChevronIcon, CloseIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { AvatarBall, AvatarStack } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
@@ -142,7 +142,7 @@ function Heading({ title, fresh = 0, children }: Readonly<{ title: string; fresh
 function DoNow({ todo, toClaim, allClaims, act, pending = false }: Pick<SignalsViewProps, "todo" | "toClaim" | "allClaims" | "act"> & Readonly<{ pending?: boolean }>) {
   return <div data-group="do">
     <Heading title="Do now">
-      {allClaims ? <KitButtonLink className={styles.all} href={allClaims} size="xs" variant="text">{toClaim ? <><b>{toClaim}</b> to claim</> : "All claims"} ›</KitButtonLink>
+      {allClaims ? <KitButtonLink className={styles.all} href={allClaims} size="xs" variant="text">{toClaim ? <><b>{toClaim}</b> to claim</> : "All claims"}<ChevronIcon /></KitButtonLink>
         : toClaim ? <span className={styles.sum}><b>{toClaim}</b> to claim</span> : null}
     </Heading>
     <DataList action="word" itemKey={keyOf} items={todo} label="Do now" pending={pending} row={item => <DoRow act={act} todo={item} />} short={PLACE_ROWS} />
@@ -167,7 +167,7 @@ function Group({ section, buy, onOpen, older = false, pending = false, kept, mis
   return <div data-group={group}>
     <Heading title={title} fresh={pending ? 0 : fresh}>
       {/* Moves has no place in the switch: this is the only way to its older weeks. */}
-      {more || (group === "moves" && older) ? <KitButton aria-label={`See all ${title.toLowerCase()}`} className={styles.all} onClick={() => onOpen(group)} size="xs" variant="text">See all ›</KitButton> : null}
+      {more || (group === "moves" && older) ? <KitButton aria-label={`See all ${title.toLowerCase()}`} className={styles.all} onClick={() => onOpen(group)} size="xs" variant="text">See all<ChevronIcon /></KitButton> : null}
     </Heading>
     <DataList action={BUYABLE.has(group)} columns={COLUMNS[group]} empty={kept} end={rows.length ? missing : undefined} itemKey={keyOf} items={rows} kept={kept !== undefined} label={title} pending={pending}
       row={row => <Row buy={buy} group={group} row={row} />} short={PLACE_ROWS} />

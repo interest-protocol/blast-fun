@@ -12,6 +12,11 @@
   font-variant-numeric: tabular-nums;
   border-radius: var(--rd-xs);
 }
+/* The line keeps its look and answers a thumb's 44px, downward only: the label above it is the amount's. */
+@media (pointer: coarse) {
+  .balance { position: relative; }
+  .balance::after { content: ""; position: absolute; inset: 0 0 -1.25rem; }
+}
 .balance > svg { width: .875rem; height: .875rem; flex: none; }
 .balance > span { white-space: nowrap; }
 .balance:focus-visible { outline: .125rem solid var(--ink); outline-offset: .125rem; }

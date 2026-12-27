@@ -2,7 +2,7 @@
 .page { padding: 0 0 3.5rem; color: var(--ink); }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 21.25rem; gap: 1.5rem; align-items: start; }
 .fields { display: grid; gap: 1rem; min-width: 0; padding: 0; margin: 0; border: 0; }
-.section { composes: surface from "../../FadeCard.module.css"; display: grid; gap: 0.75rem; min-width: 0; padding: 1rem; }
+.section { composes: surface solid from "../../FadeCard.module.css"; display: grid; gap: 0.75rem; min-width: 0; padding: 1rem; }
 /* A CSV held over the wallets: the card lifts a tone, as a pressed row does. */
 :global([data-blast-ui]) .fields .section[data-dragging] { background: var(--raised); }
 .section h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.02em; }

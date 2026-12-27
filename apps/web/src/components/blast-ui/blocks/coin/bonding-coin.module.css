@@ -982,7 +982,6 @@
 @container (width > 44rem) {
   .holderGrid[data-has-thesis] .rank [data-ui-chevron] { position: absolute; inset-inline-end: 0; }
   .holderGrid:not([data-has-thesis]) .rank button { display: none; }
-  .holderDetails { font-size: .8125rem; }
 }
 @container (44rem < width <= 51rem) {
   .holdersTape .holderGrid {

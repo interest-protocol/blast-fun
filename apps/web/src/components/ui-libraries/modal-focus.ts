@@ -7,6 +7,7 @@
  */
 const holds = new Map<Element, number>();
 const background = "data-modal-background";
+const paused = "data-modal-paused";
 export const modalFocusChange = "blast-modal-focus";
 
 export function modalOpen(): boolean {
@@ -17,11 +18,15 @@ export function behindModal(element: Element): boolean {
   return modalOpen() && !!element.closest("[data-modal-background]");
 }
 
-// Settle one-shot feedback, including already running Web Animations. CSS
-// suspends loops and playback clocks at their current position instead.
+// Settle one-shot feedback, including already running Web Animations. A loop is
+// marked, and CSS suspends it at its current position instead.
 function settle(animation: Animation) {
   const effect = animation.effect as KeyframeEffect | null;
-  if (!effect?.target || effect.getComputedTiming().endTime === Infinity || effect.target.hasAttribute("data-playback-clock")) return;
+  if (!effect?.target) return;
+  if (effect.getComputedTiming().endTime === Infinity) {
+    effect.target.setAttribute(paused, "");
+    return;
+  }
   if (animation.playbackRate && animation.playState !== "finished") animation.finish();
 }
 
@@ -32,8 +37,12 @@ function settleBackground() {
   }
 }
 
+const STARTS = ["animationstart", "transitionrun"];
+
 function onStart(event: Event) {
-  if (event.target instanceof Element) event.target.getAnimations?.().forEach(settle);
+  // An element's own animations leave out the ones of its generated content.
+  const subtree = !!(event as AnimationEvent | TransitionEvent).pseudoElement;
+  if (event.target instanceof Element) event.target.getAnimations?.({ subtree }).forEach(settle);
 }
 
 function hold(element: Element) {
@@ -41,7 +50,7 @@ function hold(element: Element) {
   holds.set(element, count + 1);
   if (count) return;
   element.setAttribute(background, "");
-  element.addEventListener("animationstart", onStart, true);
+  for (const start of STARTS) element.addEventListener(start, onStart, true);
 }
 
 function release(element: Element) {
@@ -51,7 +60,7 @@ function release(element: Element) {
     return;
   }
   holds.delete(element);
-  element.removeEventListener("animationstart", onStart, true);
+  for (const start of STARTS) element.removeEventListener(start, onStart, true);
   element.removeAttribute(background);
 }
 
@@ -72,10 +81,11 @@ export function focusModal(layer: HTMLElement | null) {
   settleBackground();
   document.dispatchEvent(new window.Event(modalFocusChange));
   return () => {
-    // A row added with a staggered delay never reached animationstart while
-    // paused. Finish it now so closing the dialog cannot replay the arrival.
+    // A row added with a staggered delay may not have reached animationstart.
+    // Finish it now so closing the dialog cannot replay the arrival.
     settleBackground();
     covered.forEach(release);
+    for (const loop of document.querySelectorAll(`[${paused}]`)) if (!behindModal(loop)) loop.removeAttribute(paused);
     document.dispatchEvent(new window.Event(modalFocusChange));
   };
 }

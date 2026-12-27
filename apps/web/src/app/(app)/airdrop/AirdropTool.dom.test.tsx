@@ -339,7 +339,7 @@ test("an answer about one wallet's airdrop never shows beside another wallet", a
   air.sender = wallet(7);
   await act(async () => air.switched!());
   await act(async () => { answer.resolve({ status: "replaced", run_id: air.asks[0]!.run_id, sent: 1, batches: 2 }); await answer.promise; });
-  await waitFor(() => page.button("Choose a coin"), "the other wallet's own, empty form");
+  await waitFor(() => page.button("Select a coin"), "the other wallet's own, empty form");
   assert.doesNotMatch(page.container.textContent!, /newer airdrop/);
   assert.ok(readSavedRun(SENDER), "the first wallet's airdrop is kept");
 });
@@ -356,7 +356,7 @@ test("a payment refused after a switch of wallets says nothing beside the other 
   air.sender = wallet(7);
   await act(async () => air.switched!());
   await act(async () => { answer.resolve({ status: "go" }); await answer.promise; });
-  await waitFor(() => page.button("Choose a coin"), "the other wallet's own, empty form");
+  await waitFor(() => page.button("Select a coin"), "the other wallet's own, empty form");
   assert.equal(page.container.querySelectorAll('[role="alert"]').length, before);
   assert.doesNotMatch(page.container.textContent!, /cancel|declin|refus|not sent|stopped/i);
   assert.deepEqual(air.paid, []);
