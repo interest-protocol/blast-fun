@@ -20,18 +20,11 @@
   "desktop /history": [
     "it moves while the page loads: div.stats"
   ],
-  "desktop /launch": [
-    "it moves while the page loads: dl.facts"
-  ],
   "desktop /p/[postId]": [
     "it moves while the page loads: div.view"
   ],
   "desktop /presale/[presaleId]": [
-    "it moves while the page loads: div.sale-grid",
-    "it moves while the page loads: main.main",
-    "it moves while the page loads: section.card",
-    "it moves while the page loads: span.balance",
-    "it moves while the page loads: span.creator"
+    "it moves while the page loads: span.balance"
   ],
   "desktop /vesting": [
     "it moves while the page loads: div.card",
@@ -51,8 +44,7 @@
     "it says that something failed: Try again"
   ],
   "no answer in the stub": [
-    "GET /api/social/sales/\u2026/metadata",
-    "POST /api/social/presales/viewer"
+    "GET /api/social/sales/\u2026/metadata"
   ],
   "phone /coin/[coinKey]": [
     "it moves while the page loads: div.end",
@@ -74,11 +66,6 @@
   ],
   "phone /p/[postId]": [
     "it moves while the page loads: main.main"
-  ],
-  "phone /presale/[presaleId]": [
-    "it moves while the page loads: div.sale-grid",
-    "it moves while the page loads: section.card",
-    "it moves while the page loads: span.creator"
   ],
   "phone /settings": [
     "it moves while the page loads: section.group"

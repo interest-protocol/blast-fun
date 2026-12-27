@@ -1,12 +1,16 @@
 /** What the pages of one wallet, sale, schedule and coin read, and the lists a trader keeps: watchlist, drafts and payouts. */
 import { readFileSync } from "node:fs";
 
+import { z } from "zod";
+
 import { COIN_NAME_READ_PATH, coinNameRead } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { createDraftPageSchema, SOCIAL_CREATE_DRAFTS_PATH } from "@blast/core/modules/social/contracts/create.ts";
 import { HISTORY_API, savedSchema } from "@blast/core/modules/social/contracts/history.ts";
 import { homeTradersPageSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { socialPnlSchema } from "@blast/core/modules/social/contracts/pnl.ts";
 import { SOCIAL_PORTFOLIO_POSITION_PATH, socialPortfolioPositionSchema } from "@blast/core/modules/social/contracts/portfolio-position.ts";
+import { socialPresaleViewerResponseSchema } from "@blast/core/modules/social/contracts/presale-schemas.ts";
+import { SOCIAL_PRESALE_VIEWER_PATH } from "@blast/core/modules/social/contracts/presales.ts";
 import { PROMOTION_READ_PATH, PROMOTIONS_PATH, promotionRead, promotionsList } from "@blast/core/modules/social/contracts/promotions.ts";
 import { SOCIAL_REWARDS_PATH, socialRewardsResponseSchema } from "@blast/core/modules/social/contracts/rewards.ts";
 import { routedHistorySchema, routedTradesSchema } from "@blast/core/modules/social/contracts/routed-trades.ts";
@@ -81,6 +85,15 @@ export const pageRoutes: Route[] = [
   // The browser's own read, and the page's while it renders.
   { method: "GET", path: "/api/social/presales/:presaleId", handle: sale },
   { method: "GET", path: "/internal/public-read/api/v1/presales/:presaleId", handle: sale },
+  // The trader has put nothing in, and follows nobody who has.
+  {
+    method: "POST", path: SOCIAL_PRESALE_VIEWER_PATH, handle: signedIn(async ({ request }) => {
+      const ids = z.object({ presale_ids: z.array(z.string()) }).safeParse(await request.json().catch(() => null)).data?.presale_ids;
+      if (!ids) return missing();
+      const nothing = { following: [], following_total_usd: "0.00", following_total_atoms: "0", mine: null };
+      return json(checked(socialPresaleViewerResponseSchema, { presales: Object.fromEntries(ids.map((id) => [id, nothing])), rows: null }));
+    }),
+  },
   { method: "GET", path: COIN_NAME_READ_PATH, handle: () => json(checked(coinNameRead, { sale: null, offer: null, name: null })) },
   { method: "GET", path: PROMOTIONS_PATH, handle: () => json(checked(promotionsList, { promotions: [], offer: null })) },
   { method: "GET", path: PROMOTION_READ_PATH, handle: () => json(checked(promotionRead, { ends_at_ms: null, offer: null })) },

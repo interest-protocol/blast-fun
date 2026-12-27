@@ -48,14 +48,15 @@
 /* One line a row, always. Only a coin's own name can be too long for it, and that alone is cut. */
 .facts > div { display: flex; justify-content: space-between; column-gap: var(--blast-space-3); min-block-size: 1.5rem; align-items: center; }
 .facts dt { flex: none; color: var(--muted); white-space: nowrap; }
-.facts dd { min-inline-size: 0; margin: 0; color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; text-align: end; text-overflow: ellipsis; white-space: nowrap; }
+/* As wide as the row leaves, so an amount that arrives late moves nothing. */
+.facts dd { flex: 1; min-inline-size: 0; margin: 0; color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; text-align: end; text-overflow: ellipsis; white-space: nowrap; }
 .facts dd:not(:has(button, a)) { overflow: hidden; }
 .facts dd :global(.coin-amount) { max-inline-size: 100%; vertical-align: bottom; }
 .facts dd :global(.coin-amount) > :last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 /* The one exception: an address is never shortened, so it goes under its name. */
 .facts > [data-wide] { flex-direction: column; align-items: stretch; padding-block: var(--blast-space-1); }
 .facts > [data-wide] dt { overflow: hidden; text-overflow: ellipsis; }
-.facts > [data-wide] dd { text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.facts > [data-wide] dd { flex: none; text-align: start; white-space: normal; overflow-wrap: anywhere; }
 .facts > [data-total] > * { color: var(--ink); font-weight: 650; }
 .facts dd[data-tone="warn"] { color: var(--warn); }
 .facts dd[data-tone="down"] { color: var(--down); }
