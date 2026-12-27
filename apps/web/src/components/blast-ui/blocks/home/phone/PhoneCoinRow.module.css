@@ -301,14 +301,14 @@
 }
 [data-phone-home] .wrap .row .tile {
   zoom:1; --picture:2.75rem; width:3rem; height:3rem; justify-content:center; align-items:center;
+  align-self:center; /* As much room under the picture as over it. */
 }
-[data-phone-home] .row .tile :global(.k-tile) { --k-s:var(--picture); --k-r:20%; width:var(--picture); height:var(--picture); }
+[data-phone-home] .row .tile :global(.k-tile) { --k-s:var(--art, var(--picture)); --k-r:20%; width:var(--k-s); height:var(--k-s); }
 [data-density="focus"] [data-phone-home] .wrap .row .tile { --picture:2.5rem; }
 [data-phone-home] .row .verified { left:0; right:auto; }
 /* The Boosted mark stands on the picture's other lower corner. Its 44px end before the words, and the corner over the
    picture's middle is cut from them, so a press there still opens the coin. */
-[data-phone-home] .row .paid { inset:auto auto 0 1rem; place-items:start end; inline-size:2.75rem; block-size:2.75rem; padding:.75rem .25rem 0 0; clip-path:polygon(1rem 0, 100% 0, 100% 100%, 0 100%, 0 .75rem, 1rem .75rem); }
-[data-density="focus"] [data-phone-home] .row .paid { padding-block-start:1rem; clip-path:polygon(1rem 0, 100% 0, 100% 100%, 0 100%, 0 1.25rem, 1rem 1.25rem); }
+[data-phone-home] .row .paid { inset:auto auto 0 1rem; place-items:start end; inline-size:2.75rem; block-size:2.75rem; padding:1rem .25rem 0 0; clip-path:polygon(1rem 0, 100% 0, 100% 100%, 0 100%, 0 1.25rem, 1rem 1.25rem); }
 [data-phone-home] .row .copy {
   position:relative; z-index:2; flex:0 0 44px;
   width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--muted);
@@ -357,17 +357,24 @@
 }
 [data-phone-home] .row .copy svg { width:.8125rem; height:.8125rem; }
 [data-phone-home] .row .tile :is(:global(.lr-r40), :global(.lr-ring)) {
-  display:flex; align-items:center; justify-content:center; flex:0 0 var(--picture); width:var(--picture); height:var(--picture); margin:0; position:relative;
+  /* The picture and the ring around it keep the size of a picture without one. */
+  --art:var(--picture);
+  display:flex; align-items:center; justify-content:center; flex:0 0 var(--art); width:var(--art); height:var(--art); margin:0; position:relative;
 }
+[data-phone-home] .row .tile :is(:global(.lr-r40), :global(.lr-ring)):has(> :global(.lr-rsvg)) { --art:calc(var(--picture) - .25rem); }
+[data-phone-home] .row .tile :global(.lr-rsvg .tr) { stroke:var(--board-tint-16); }
 [data-phone-home] .row .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
 
 [data-phone-home] .wrap .row :global(.lr-l1) { height:1.5rem; }
+/* The second line stands level with Buy, as the first does with the market cap. Focus has no room for that. */
+[data-density="standard"] [data-phone-home] .wrap .row :global(.k-row-main) > :last-child:not(:first-child) { margin-block-start:.25rem; }
 /* A block line, so a long graduated ticker is cut at its column instead of running into the market cap. */
 [data-phone-home] .wrap .row :global(.k-row-title) { display:flex; }
 /* The glyph stands beside the ticker it copies. The rest of its 44px runs over the empty space after it. */
 [data-phone-home] .wrap .row .copy { display:inline-flex; align-items:center; justify-content:flex-start; padding-inline-start:.25rem; }
 [data-phone-home] .wrap .tile :global(.k-tile) { font-size:.8125rem; font-weight:600; }
-[data-phone-home] .wrap .tile { transform:translateX(1px); }
+[data-phone-home] .wrap .tile { transform:translateX(2px); } /* On the page's left line, with the tabs and buttons above. */
+[data-density="focus"] [data-phone-home] .wrap .tile { transform:none; }
 [data-phone-home] .wrap .row .tile :global(.k-tile) { flex-shrink:0; }
 
 [data-phone-home] .tile :global(.lr-ring > .lr-rsvg) { width:125%; height:125%; inset:-12.5%; }
