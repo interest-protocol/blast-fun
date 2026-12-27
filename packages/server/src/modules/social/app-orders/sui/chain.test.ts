@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { bcs } from "@mysten/sui/bcs";
+import { TransactionError } from "@mysten/sui/client";
+import { RpcError } from "@mysten/sui/grpc";
+import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
+
+import type { SponsorExecutionState } from "@blast/server/modules/sponsor/executions.ts";
+
+import { SUI_MAINNET_CHAIN_IDENTIFIER } from "../../../../../../core/test/fixtures/modules/presale/deployment/fixtures.ts";
+import { createSuiChain, type SuiChainDependencies } from "./chain.ts";
+import { suiTransaction } from "./gas.ts";
+
+const SENDER = normalizeSuiAddress("0x51");
+const EPOCH_STARTED_MS = 1_000_000;
+const signal = new AbortController().signal;
+const during = { minEpoch: "7", maxEpoch: "8", minTimestamp: null, maxTimestamp: null, chain: SUI_MAINNET_CHAIN_IDENTIFIER, nonce: 1 };
+
+function bytesWith(expiration: Parameters<typeof bcs.TransactionExpiration.serialize>[0]): string {
+  const kind = bcs.TransactionKind.serialize({ ProgrammableTransaction: { inputs: [], commands: [] } }).toBytes();
+  return toBase64(bcs.TransactionData.serialize({ V1: {
+    kind: bcs.TransactionKind.parse(kind), sender: SENDER, gasData: { payment: [], owner: SENDER, price: 1, budget: 1 }, expiration,
+  } }).toBytes());
+}
+const amounts = { pay: { assetId: "sui:a", atoms: 1n }, receive: { assetId: "sui:b", minAtoms: 1n, to: SENDER, promised: true } };
+const builtFor = (reservationId: string | null) => suiTransaction(SENDER, bytesWith({ ValidDuring: during }), reservationId, 1, amounts);
+
+test("a transaction for the phone always ends with this epoch or the next", () => {
+  assert.deepEqual(builtFor(null).facts, { reservationId: null, lastEpoch: 8 });
+  for (const expiration of [
+    { None: true as const }, { Epoch: "8" }, { ValidDuring: { ...during, maxEpoch: null } }, { ValidDuring: { ...during, minEpoch: null } }, { ValidDuring: { ...during, maxEpoch: "9" } },
+  ]) assert.throws(() => suiTransaction(SENDER, bytesWith(expiration), null, 1, amounts), /must end/);
+});
+
+/** What the server says of a transaction that Sui's node does not have. */
+async function missing({ state, epoch = 8, nodeAtMs = EPOCH_STARTED_MS }: Readonly<{ state: SponsorExecutionState | null; epoch?: number; nodeAtMs?: number | null }>) {
+  const built = builtFor(state && "r1");
+  const { digest } = built.payload as unknown as { digest: string };
+  const { chain } = createSuiChain({
+    client: () => ({ core: {
+      async getTransaction() {
+        throw new TransactionError("notFound", digest, { cause: new RpcError("not found", "NOT_FOUND", nodeAtMs === null ? {} : { "x-sui-timestamp-ms": String(nodeAtMs) }) });
+      },
+      getCurrentSystemState: async () => ({ systemState: { epoch: String(epoch), epochStartTimestampMs: String(EPOCH_STARTED_MS) } }),
+    } }),
+    executions: () => ({ find: async () => ({ state }) }),
+    ownerOf: async () => "did:privy:me",
+  } as unknown as SuiChainDependencies);
+  return (await chain.outcome({ reference: digest, sendable: Buffer.alloc(0) }, built, signal)).status;
+}
+
+test("an order is only over when its transaction can never run any more", async () => {
+  assert.equal(await missing({ state: "expired" }), "never", "Blast never signed it, and Sui needs that signature");
+  // Blast's signature may be out: only the end of the last epoch closes it, however long that takes.
+  for (const state of ["reserved", "submitted", "unconfirmed", null] as const) {
+    assert.equal(await missing({ state }), "unknown", `${state}: it can still run in its last epoch`);
+    assert.equal(await missing({ state, epoch: 9 }), "never", `${state}: its last epoch is over`);
+    assert.equal(await missing({ state, epoch: 9, nodeAtMs: EPOCH_STARTED_MS - 1 }), "unknown", `${state}: the node was still in the last epoch`);
+    assert.equal(await missing({ state, epoch: 9, nodeAtMs: null }), "unknown", `${state}: the node did not say its time`);
+    assert.equal(await missing({ state, epoch: 16 }), "unknown", `${state}: nodes may have dropped it`);
+  }
+});
