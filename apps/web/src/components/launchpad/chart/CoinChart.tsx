@@ -8,7 +8,7 @@ import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser"
 import { useIntervalPrefetch } from "./interval-prefetch";
 import { ChartHistory } from "./chart-history.ts";
 import type { KnownChartPrice } from "./chart-live-price.ts";
-import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, readChartSnapshot, type ChartSnapshot, type ChartSource } from "./chart-client";
+import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartsVenue, chartTailRequest, readChartPool, readChartSnapshot, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, sparseVenue, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { useChartOverview } from "./use-chart-overview.ts";
 import { AllTimeHigh, useAllTimeHigh } from "./use-all-time-high.ts";
@@ -36,7 +36,7 @@ function coversRoute(candidate: ChartSnapshot, pools: readonly string[], marker:
 
 function plotForControls(state: ReturnType<typeof initialChart>, source: ChartSource, controls: ChartControls, committed: ChartSource["migration"], venuePoolKey: string | null, requestAt: number, compact?: boolean) {
   const key = chartKey(controls);
-  const shown = state.key === key ? state : initialChart(key, venuePoolKey !== null, committed ?? state.migration);
+  const shown = state.key === key ? state : initialChart(key, chartsVenue(venuePoolKey), committed ?? state.migration);
   const plotCurve = chartPoolKeys({ ...source, venuePoolKey, migration: shown.migration }, controls, requestAt).includes(source.curvePoolKey);
   const curveContext = compact && sparseVenue(shown.venue) && shown.curve.state !== "unavailable";
   return { shown, plotCurve: plotCurve || curveContext };
@@ -234,7 +234,7 @@ export function CoinChart({
         if (seed?.pools.some(([key, read]) => key === pool && read.section === section)) return;
         const name = pool === curvePoolKey ? "curve" : "venue";
         setState((shown) => {
-          const current = shown.key === key ? shown : initialChart(key, venuePoolKey !== null, marker);
+          const current = shown.key === key ? shown : initialChart(key, chartsVenue(venuePoolKey), marker);
           return afterChartSourceRead(current, key, name, section, marker);
         });
         setRequestAt(Date.now());
