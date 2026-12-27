@@ -156,11 +156,14 @@ test("an approved step ends only by its chain, also when nobody answers", { skip
   await approve(id, 1);
   await assert.rejects(engine.cancel(id, ACCOUNT), code("order_sent"));
   await later(3_600_000);
-  assert.equal((await read(id)).state, "checking");
+  const checking = await read(id);
+  assert.deepEqual([checking.state, checking.next_read_ms], ["checking", 15_000]);
+  assert.equal(typeof checking.checking_until_ms, "number", "the app says until when");
   // Written down and maybe not sent: every look sends the same transaction again.
   assert.ok(chains.sent.length > 1 && new Set(chains.sent).size === 1);
   chains.outcomes.set(`${id}:1:1`, { status: "never" });
   const order = await read(id);
+  assert.equal(order.checking_until_ms, null);
   assert.deepEqual([order.state, order.reason, order.can_retry, order.dollars_now], ["not_bridged", "expired", false, { chain: "sui", usd: "20.00" }]);
 }));
 

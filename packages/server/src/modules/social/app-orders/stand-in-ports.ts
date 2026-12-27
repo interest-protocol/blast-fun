@@ -17,7 +17,7 @@ export function standInPorts() {
   let clock = () => Date.now();
 
   const built = (pay: { assetId: string; atoms: bigint }, receive: { assetId: string; minAtoms: bigint; to: string }): BuildResult =>
-    refusals.shift() ?? { payload: { type: "sui_transaction", bytes: "AA==" }, approveByMs: clock() + lifetimeMs, facts: {}, pay, receive: { ...receive, promised: true } };
+    refusals.shift() ?? { payload: { type: "sui_transaction", bytes: "AA==" }, approveByMs: clock() + lifetimeMs, settledByMs: clock() + 150_000, facts: {}, pay, receive: { ...receive, promised: true } };
 
   const chain = (name: AppChain): ChainPort => ({
     chain: name,

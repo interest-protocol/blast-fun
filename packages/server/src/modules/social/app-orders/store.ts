@@ -92,6 +92,7 @@ function builtToJson(built: BuiltTransaction) {
   return {
     payload: built.payload,
     approveByMs: built.approveByMs,
+    settledByMs: built.settledByMs,
     facts: built.facts,
     pay: { assetId: built.pay.assetId, atoms: built.pay.atoms.toString() },
     receive: { ...built.receive, minAtoms: built.receive.minAtoms.toString() },

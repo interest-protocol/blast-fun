@@ -13,6 +13,7 @@ import { tradeQuoteKey } from "@blast/server/modules/social/trades/quote-token.t
 import type { TradeRoute, TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import { createTradeFixtureChain, TRADE_LAUNCH_ID, TRADE_MEME_TYPE } from "../../../../../../core/test/fixtures/launchpad/trade/trade-fixtures.ts";
 import { NON_PRODUCTION_MANIFEST } from "../../../../../../core/test/fixtures/modules/launchpad-coin/manifest-fixtures.ts";
+import { SUI_MAINNET_CHAIN_IDENTIFIER } from "../../../../../../core/test/fixtures/modules/presale/deployment/fixtures.ts";
 import { AGGREGATOR_PACKAGE, balanceKey, offlineTradeChain, replayRouter, SENDER, SUI, USDC } from "../../../../../test/fixtures/modules/social/trades/fixtures.ts";
 import type { TradeAsk } from "../chains.ts";
 import { createSuiGas, type SuiFacts } from "./gas.ts";
@@ -62,7 +63,7 @@ async function world(quoteType = SUI, published?: string) {
     if (refusal) throw refusal;
     reserved.push(kindBytes);
     const bytes = TransactionDataBuilder.fromKindBytes(kindBytes).build({ overrides: {
-      sender, gasData: { budget: "1000", price: "1000", owner: normalizeSuiAddress("0x9a5"), payment: [] }, expiration: { $kind: "None", None: true },
+      sender, gasData: { budget: "1000", price: "1000", owner: normalizeSuiAddress("0x9a5"), payment: [] }, expiration: { $kind: "ValidDuring", ValidDuring: { minEpoch: "7", maxEpoch: "8", minTimestamp: null, maxTimestamp: null, chain: SUI_MAINNET_CHAIN_IDENTIFIER, nonce: 1 } },
     } });
     return { reservation_id: "r1", transaction_bytes: toBase64(bytes), expires_at_ms: 100_000 };
   };
@@ -74,7 +75,7 @@ async function world(quoteType = SUI, published?: string) {
     launchRouter: () => router(null, "free"),
     coins: async (types) => new Map(types.map((type) => [type, coin(type)])),
     launchOf: async (type) => (type === TRADE_MEME_TYPE ? TRADE_LAUNCH_ID : null),
-    gas: createSuiGas({ sponsor: () => ({ sponsor: sponsorBatch, sponsorBatch }), ownerOf: async () => "did:privy:me" }),
+    gas: createSuiGas({ sponsor: () => ({ sponsor: sponsorBatch, sponsorBatch }), ownerOf: async () => "did:privy:me", now: () => 10_000 }),
   });
   return { trades, asked, reserved, refuse: (error: PresaleRouteError) => { refusal = error; } };
 }
@@ -110,8 +111,10 @@ test("a built trade holds the least amount, and pays the fee of the app's own co
       { assetId: `sui:${side === "buy" ? USDC : POOL_COIN}`, atoms: 20_000_000n },
       { assetId: `sui:${side === "buy" ? POOL_COIN : USDC}`, minAtoms: 39_000_000n, to: SENDER, promised: true },
     ]);
-    assert.deepEqual([built.payload.type, built.approveByMs, built.facts], ["sui_transaction", 90_000, { reservationId: "r1", sendByMs: 100_000 } satisfies SuiFacts]);
+    assert.deepEqual([built.payload.type, built.approveByMs, built.facts], ["sui_transaction", 90_000, { reservationId: "r1", lastEpoch: 8, endMs: 160_000 } satisfies SuiFacts]);
+    assert.equal(built.settledByMs, 170_000);
     const { commands, inputs } = bcs.TransactionKind.parse(reserved.at(-1)!).ProgrammableTransaction!;
+    assert.deepEqual(commands.slice(-3).map((command) => command.MoveCall?.function), ["timestamp_ms", "checked_sub", "destroy_some"], "the trade stops itself");
     const swap = commands.find((command) => command.MoveCall?.function === "new_swap_context_v3")!.MoveCall!;
     const number = (at: number) => BigInt(bcs.u64().fromBase64(inputs[swap.arguments[at]!.Input!]!.Pure!.bytes));
     assert.equal(number(2), 20_000_000n, "another amount here would shrink the least one");
