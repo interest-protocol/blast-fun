@@ -220,16 +220,16 @@ async function sharePage(t: TestContext, launchId: string) {
   };
 }
 
-/** Holds the card's five-second wait until the returned call ends it. */
+/** Holds the card's five-second wait until the returned call ends it. The page's own five-second clock ticks through the same timer, so every one held since ends. */
 function holdCapWait(t: TestContext) {
   const later = globalThis.setTimeout;
-  let end = () => {};
+  const held: (() => void)[] = [];
   t.mock.method(globalThis, "setTimeout", (run: () => void, ms?: number) => {
     if (ms !== 5_000) return later(run, ms);
-    end = run;
+    held.push(run);
     return later(() => {}, 0);
   });
-  return () => act(async () => end());
+  return () => act(async () => held.splice(0).forEach((run) => run()));
 }
 
 /** On 2026-12-23 a card opened right after a buy kept the market cap from before it. */
