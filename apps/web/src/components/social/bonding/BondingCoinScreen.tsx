@@ -1378,6 +1378,8 @@ function pageSlots(page: CoinPage, slots: CoinScreenSlots) {
   return (name: keyof TerminalSlots) => <SectionBoundary subject={name} loading={loading[name]} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
 }
 
+const deployerOf = (view: View) => view.coin?.dev ?? null;
+
 /** Without the coin's units there is no price line, and so no orders. */
 const takesOrders = (view: View) => view.identity.coinType !== null && priceUnits(view) !== null;
 
@@ -1404,7 +1406,7 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
     <CoinPageHeader page={page} view={view} details={details} marks={marks} marketCatchingUp={marketCatchingUp} compact={charted} />
     <CurveSplitVisit>
     <BondPreview key={page.launchId}>
-    <WalletTradesProvider key={page.launchId} deployer={view.coin?.dev ?? null}>
+    <WalletTradesProvider key={page.launchId} deployer={deployerOf(view)}>
     <CoinPositionProvider ordersExpected={ordersExpected}>
     <CoinPriceCurrencyProvider quoteType={quoteType} quoteSymbol={view.identity.quoteSymbol}>
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>
