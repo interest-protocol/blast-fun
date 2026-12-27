@@ -4,6 +4,9 @@ import { bpsOrNull } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
+import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
+
+import type { ChartPriceUpdate } from "../chart/chart-live-price.ts";
 import { frameHolders, frameTradedSince, type HolderRead } from "./frame-evidence.ts";
 import { coinKey, tabMarketStream, type FenceDetail, type MarketStreamListener, type MarketStreamState } from "../market-stream-hub.ts";
 
@@ -54,6 +57,10 @@ export type LiveHealth = Readonly<{
 export type LiveCoinStats = Readonly<{
   poolKey: string;
   checkpoint: number;
+  /** The checkpoint's own time: a coin without an event gets no newer frame, and its moves age. */
+  asOfMs: number;
+  /** The pool's price that the moves are of, in the text its trades carry. */
+  price: string | null;
   lifecycle: string | null;
   holders: number | null;
   /** The reader could not count holders for this checkpoint: absent is not the same as zero. */
@@ -108,6 +115,8 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
   return {
     poolKey: frame.pool_key,
     checkpoint: frame.checkpoint,
+    asOfMs: frame.timestamp_ms,
+    price: frame.price ?? null,
     lifecycle: frame.lifecycle ?? null,
     holders: holderRead?.holders ?? null,
     holdersUnavailable: frame.holders_unavailable === true,
@@ -145,6 +154,20 @@ export function newerStats(current: LiveCoinStats | null, next: LiveCoinStats): 
 /** Stats newer than a server read answered at `checkpoint`; null keeps the read. */
 export function statsAfterRead(stats: LiveCoinStats | null, checkpoint: number | null): LiveCoinStats | null {
   return stats && (checkpoint === null || stats.checkpoint > checkpoint) ? stats : null;
+}
+
+/**
+ * The stream's move over a period (`changeBps`, of `stats`) for the pool's price `shown`. A trade can come up to a second
+ * before the stats that count it: until then the move follows the price by the same open. Null once the stats are two
+ * minutes old, since the open has rolled on, or where they are of another pool than a newer price.
+ */
+export function streamedMove(stats: LiveCoinStats | null, changeBps: number | null | undefined, shown: ChartPriceUpdate | null, now: number | null): number | null {
+  if (!stats || changeBps == null) return null;
+  const shownAsOf = shown?.provenance.timestampMs ?? 0;
+  if (Math.max(now ?? 0, shownAsOf) - stats.asOfMs >= PORTFOLIO_PRICE_MAX_AGE_MS) return null;
+  if (!shown || shown.price === stats.price || (shown.provenance.checkpoint ?? -1) <= stats.checkpoint) return changeBps;
+  if (stats.price === null || shown.poolKey !== stats.poolKey || !(Number(stats.price) > 0)) return null;
+  return Math.round((10_000 + changeBps) * (Number(shown.price) / Number(stats.price)) - 10_000);
 }
 
 export type LiveCoin = Readonly<{

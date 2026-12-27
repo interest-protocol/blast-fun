@@ -5,10 +5,10 @@ import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
-import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
+import { atCheckpoint, browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartStream, type LastPrices } from "#web/components/launchpad/chart/chart-stream.ts";
-import { canWidenPool, chartReadAtLeast, chartTailRequest, readChartPool, type ChartPoolRead, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
+import { canWidenPool, chartReadAtLeast, chartTailRequest, readChartPool, readNewestTrade, type ChartPoolRead, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { useChartOverview } from "#web/components/launchpad/chart/use-chart-overview.ts";
 import { useCoinChartControls, useEntryRange } from "#web/components/launchpad/chart/chart-preferences.ts";
@@ -218,6 +218,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
       pools: [poolKey], ...(coinType ? { coin: coinType } : {}), expected: null, migration: () => null,
       request: () => chartTailRequest(controls, Date.now()),
       load: async (_, at, supersedes) => chartReadAtLeast(await reachingShown(await load(at, supersedes), shown, () => load(shown, true)), plotted),
+      ...(controls.range !== "live" && { newestTrade: (pool, at) => readNewestTrade(pool, atCheckpoint(browserMarketDependencies(null), at)) }),
       pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices,
       onSection: (_, section) => {
         if (stream.current !== client) return;

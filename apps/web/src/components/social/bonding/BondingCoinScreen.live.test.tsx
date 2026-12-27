@@ -548,7 +548,7 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
     client.clear();
   });
   const coin = read.data.launch.coinType;
-  client.setQueryData(coinOpensQuery(coin).queryKey, { clockMs: Date.now(), checkpoint: 0, price: {
+  client.setQueryData(coinOpensQuery(coin).queryKey, { clockMs: Date.now(), checkpoint: 0, lagMs: 0, price: {
     presale_id: null, coin_type: coin, tier: "5m", from_ms: 0, points: [], price_usd: null, price_as_of_ms: 1,
     price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
     opens: { "1h": null, "6h": null, "24h": "0.001", "7d": "0.001", "30d": null },
@@ -597,7 +597,7 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
   assert.match(move("all"), /\+100(\.0+)?%/);
   await act(async () => {
     for (const listener of listeners) {
-      listener.stats?.({ type: "coin_stats", coin: read.data.launch.coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, holders: 1_204,
+      listener.stats?.({ type: "coin_stats", coin: read.data.launch.coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, holders: 1_204, price: "0.5",
         windows: { "1h": { change_bps: "310" }, "6h": { change_bps: "-720" } },
         volume_24h: { usd: "42000", usd_complete: true },
       });
@@ -666,7 +666,7 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
     client.clear();
   });
   // Its header left the move out whenever the page had a chart, while a listed coin's showed it (2026-12-23).
-  const slots = { activity: null, chart: <p>Chart</p>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  const slots = { activity: null, chart: <CoinReturnStrip active="all" onRange={() => {}} />, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   await act(async () => root.render(
     <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}>
       <QueryProvider client={client}>
@@ -690,6 +690,7 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   assert.match(text(), /Only 1/);
   // The slot of a move still to come holds a hidden sample.
   const move = () => /\S\d+\.\d\d%/.exec(container.querySelector('[class*="priceChange"]:not([data-held])')?.textContent ?? "")?.[0];
+  const tile = () => container.querySelector('[data-return-window="24h"]')?.textContent ?? "";
   // A chart seed older than Home cannot revalue its move. A newer $0.0022 observation can.
   const publish = (timestampMs: number, checkpoint: number, price = "1.1") => act(async () => publishChartPrice(CURVE_POOL_KEY, {
     provenance: { ...read.provenance, checkpoint, timestampMs }, poolKey: CURVE_POOL_KEY, cursor: null, price,
@@ -732,6 +733,31 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await waitFor(() => /\+12\.50%/.test(row()), "the newer streamed move", 5_000);
   assert.match(text(), /Holders40/);
   assert.doesNotMatch(text(), /Only 1/);
+  // The next trade comes before the stats that count it: the move follows it. From a pool price of 0.8: 1.125 times the open at 0.9.
+  await frame(homeAt + 3, { change_24h_bps: "1250" }, { price: "0.9" });
+  await publish(Date.now(), homeAt + 4, "0.4");
+  await waitFor(() => move() === "−50.00%", "the streamed move at the next trade's price", 5_000);
+  // A price nothing confirms yet still leads the header, and measures no day for the tile.
+  assert.equal(tile(), "1D−50%");
+  await act(async () => publishChartPrice(CURVE_POOL_KEY, {
+    provenance: { ...read.provenance, checkpoint: homeAt + 5, timestampMs: Date.now() }, poolKey: CURVE_POOL_KEY, cursor: null, price: "1.6", behindFence: true,
+  }));
+  await waitFor(() => move() === "+100.00%", "the header's move at the price it shows", 5_000);
+  assert.equal(tile(), "1D+12.5%", "the stream's own, of a confirmed price");
+  await publish(Date.now(), homeAt + 6, "0.4");
+  await waitFor(() => tile() === "1D−50%", "the tile once the price is confirmed", 5_000);
+  // Two minutes after its frame the stream's move is too old, and so is the last thing Home said.
+  await act(async () => query.setState({ dataUpdatedAt: Date.now() - 130_000 }));
+  await frame(homeAt + 7, { change_24h_bps: "1250" }, { price: "0.4", timestamp_ms: Date.now() - 130_000 });
+  await waitFor(() => move() === undefined, "no move from stats of over two minutes ago", 5_000);
+  assert.doesNotMatch(tile(), /\d%/);
+  // Home answers, and still has no price for the coin: what it kept from before is no newer for that.
+  const day = { ...quiet, change_24h_from_ms: Date.now() - 3_600_000, live_inputs: { ...quiet.live_inputs, open_24h_until_ms: Date.now() + 60_000 } };
+  await homeRead(day);
+  await waitFor(() => move() !== undefined, "Home's move again", 5_000);
+  const kept = { ...day, retainedMarketAsOf: Date.now() - 130_000 };
+  await homeRead(kept);
+  await waitFor(() => container.querySelector('[class*="priceChange"]') === null, "no move from values kept for over two minutes", 5_000);
 });
 
 test("the market cap leads in USD whichever currency the price line shows", async (t) => {
@@ -906,7 +932,7 @@ test("a bonding page keeps one day tile across pending, missing and streaming pr
   const at = read.provenance.checkpoint! + 2;
   await frame(at, { change_24h_bps: null });
   assert.equal(footMove()?.textContent, "1D", "the opening prices are still read");
-  await act(async () => { client.setQueryData(coinOpensQuery(coinType).queryKey, { clockMs: Date.now(), checkpoint: 0, price: null }); });
+  await act(async () => { client.setQueryData(coinOpensQuery(coinType).queryKey, { clockMs: Date.now(), checkpoint: 0, lagMs: 0, price: null }); });
   await waitFor(() => footMove()?.textContent === "1D—", "keep the shortcut for a known-absent move", 5_000);
   await frame(at + 1, { change_24h_bps: "500" });
   await waitFor(() => /^1D\+5\.00%$/.test(footMove()?.textContent ?? ""), "the streamed move", 5_000);
