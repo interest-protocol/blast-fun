@@ -451,6 +451,7 @@ for (const sameSize of [true, false]) test(`on the coin page a pending market ke
   installNoopCanvas({ window: testWindow }, (text) => text.length * 8);
   const { saleOpeningControls } = await import("#web/components/launchpad/chart/chart-model.ts");
   const { poolCandlesKey, readPoolCandles } = await import("../social/coins/pool-candles.ts");
+  const { chartPriceRead } = await import("#web/components/launchpad/chart/chart-live-price.ts");
   const { priceQuery } = await import("../social/prices/price-client.ts");
   const { quotePriceType } = await import("@blast/core/web/contracts/create.ts");
   const answer = JSON.parse(readFileSync(new URL("../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-candles-cetus.json", import.meta.url), "utf8"));
@@ -466,15 +467,18 @@ for (const sameSize of [true, false]) test(`on the coin page a pending market ke
   const market = Promise.withResolvers<Response>();
   const seen: number = answer.provenance.checkpoint;
   const asked: (string | null)[] = [];
-  const page = (interval: CandleInterval, checkpoint: number) => Response.json({ ...answer, migration: null, interval, provenance: { ...answer.provenance, checkpoint, observed_ms: now, lag_ms: 400 },
-    candles: Array.from({ length: 12 }, (_, index) => ({ ...answer.candles[0], open: answer.candles[0].close, bucket_start: candleBucketStart(interval, now) - (11 - index) * candleIntervalMs(interval), interval })) });
+  const recovery = Promise.withResolvers<void>();
+  const page = (interval: CandleInterval, checkpoint: number, close: string = answer.candles[0].close) => Response.json({ ...answer, migration: null, interval, provenance: { ...answer.provenance, checkpoint, observed_ms: now, lag_ms: 400 },
+    candles: Array.from({ length: 12 }, (_, index) => ({ ...answer.candles[0], open: close, high: close, low: close, close, bucket_start: candleBucketStart(interval, now) - (11 - index) * candleIntervalMs(interval), interval })) });
   const fetch = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const { pathname, searchParams } = new URL(String(input), "https://blast.test");
     requests.push(pathname);
     if (pathname === "/api/social/home/market") return market.promise;
     if (sameSize || !pathname.endsWith("/candles") || searchParams.get("interval") !== "15m") return new Promise<Response>(() => {});
     asked.push(searchParams.get("at"));
-    return page("15m", searchParams.has("at") ? seen + 1 : seen - 5);
+    if (!searchParams.has("at")) return page("15m", seen - 5, "1");
+    await recovery.promise;
+    return page("15m", seen + 1, "3");
   });
   const { interval } = controls;
   assert.notEqual(interval, "15m", "a listed coin's size would not do");
@@ -498,10 +502,19 @@ for (const sameSize of [true, false]) test(`on the coin page a pending market ke
   assert.ok(!requests.some((path) => path.endsWith("/candles")), "the picture reads nothing");
   assert.ok(container.querySelector("[inert] [data-kline-plot]"));
   await act(async () => { market.resolve(Response.json(fixtureCoinMarket({ quote: coin.quote, pool: { id: poolKey.slice("cetus:".length), venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: now } }))); });
+  if (!sameSize) {
+    const prices = new Set<string | null>();
+    const price = () => { const shown = chartPriceRead(poolKey)?.price ?? null; prices.add(shown); return shown; };
+    await waitFor(() => { price(); return asked.length === 2; }, "the second read", 3_000);
+    assert.deepEqual(asked, [null, String(seen)], "an older answer is asked for again, up to what the picture showed");
+    assert.equal(price(), null, "the older answer names no price while the newer one is on its way");
+    await act(async () => recovery.resolve());
+    await waitFor(() => price() === "3", "the current price", 3_000);
+    assert.deepEqual([...prices], [null, "3"]);
+  }
   await waitFor(() => { const plot = container.querySelector("[data-kline-plot]"); return plot && !plot.closest("[inert]"); }, "the live chart", 3_000);
   assert.equal(container.querySelectorAll("[data-kline-plot]").length, 1);
-  assert.ok(container.textContent!.includes(interval), "on the size the picture had");
-  if (!sameSize) assert.deepEqual(asked.slice(0, 2), [null, String(seen)], "an older answer is asked for again, up to what the picture showed");
+  if (sameSize) assert.ok(container.textContent!.includes(interval), "on the size the picture had");
 });
 
 // A graduated sale's Checks need Top 10 and the dev, which ride only the row details. The market

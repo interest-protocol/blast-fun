@@ -23,7 +23,7 @@ import { useHeldQuoteUsd } from "#web/components/social/prices/use-quote-usd.ts"
 import type { MarketPage } from "#web/components/social/coin-home/market-batch.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useCacheValue, useSharedRead } from "#web/lib/query/use-shared-read.ts";
-import { candlesAge, candlesAt, EARLY_CANDLES_MS, earlyCandlesKey, edgeCheckpoint, POOL_REFRESH_MS, poolCandlesKey, refreshingRead } from "./pool-candles.ts";
+import { candlesAge, candlesAt, currentPoolCandles, EARLY_CANDLES_MS, earlyCandlesKey, edgeCheckpoint, POOL_REFRESH_MS, poolCandlesKey, refreshingRead } from "./pool-candles.ts";
 import { saleWatch, type SalePool } from "./sale-pool.ts";
 
 const NO_RETURNS = {};
@@ -75,6 +75,7 @@ function RatedOpening({ coin, atoms, waiting }: OpeningProps & Readonly<{ atoms:
 const openingControls = ({ launchedMs }: OpeningPool): ChartControls => launchedMs === undefined ? DEFAULT_CHART_CONTROLS : saleOpeningControls(launchedMs, Date.now());
 
 function OpeningPlot({ coin, waiting }: OpeningProps) {
+  const client = useAppQueryClient();
   const { poolKey, symbol, decimals, quote } = coin;
   const [{ controls, chosen }] = useState(() => savedPoolControls(poolKey, openingControls(coin)));
   const key = chartKey(controls);
@@ -83,7 +84,7 @@ function OpeningPlot({ coin, waiting }: OpeningProps) {
   const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });
   // The press's own read may have come from a server behind the edge's: the newer candles stay.
   const newest = own && early && reach(own) < reach(early) ? early : own ?? early;
-  const { read, late } = useYoung(newest, newest !== own);
+  const { read, late } = useYoung(newest, newest !== currentPoolCandles(client, poolKey, controls));
   const state = useMemo(() => {
     if (!read) return;
     const { section } = refreshingRead(read);
@@ -97,7 +98,6 @@ function OpeningPlot({ coin, waiting }: OpeningProps) {
     if (times?.length) fit(times, controls);
   }, [drawn, read, fit, controls, chosen]);
   // What it drew is what the page's own chart must reach before it names a price, also when that opens on another size.
-  const client = useAppQueryClient();
   useEffect(() => {
     if (drawn && read && reach(read) >= edgeCheckpoint(client, poolKey, controls)) client.setQueryData(earlyCandlesKey(poolKey, controls), read);
   }, [drawn, read, client, poolKey, controls]);

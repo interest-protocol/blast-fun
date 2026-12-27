@@ -27,7 +27,7 @@ const { SocialViewerProvider } = await import("#web/components/social/SignInGate
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { priceQuery } = await import("#web/components/social/prices/price-client.ts");
-const { EARLY_CANDLES_MS, earlyCandlesKey, poolCandlesKey, poolCandlesQuery, readPoolCandles, warmPoolCandles } = await import("./pool-candles.ts");
+const { EARLY_CANDLES_MS, earlyCandlesKey, leavePool, POOL_REFRESH_MS, poolCandlesKey, poolCandlesQuery, readPoolCandles, warmPoolCandles } = await import("./pool-candles.ts");
 const { OpeningPoolChart } = await import("./OpeningPoolChart.tsx");
 const { init } = await import("klinecharts");
 const { LAST_TRADE_WAIT_MS } = await import("#web/components/launchpad/chart/last-trade-wait.ts");
@@ -140,6 +140,23 @@ test("candles the edge calls old say so as soon as on the page, though their tim
   await give(earlyCandlesKey, old);
   await waitFor(() => plot(host), "the candles", 2_000);
   await waitFor(() => /Reconnecting/.test(host.textContent), "the notice", 2_000);
+});
+
+for (const behind of [true, false]) test(`a coin pressed again three seconds later ${behind ? "says soon that its candles wait, when its last chart had newer trades" : "does not call its candles late, when nothing newer was seen"}`, async (t) => {
+  const { client, host, read, give, fetch, render } = await frame(t);
+  const last = await read(3_000);
+  await give(poolCandlesKey, last);
+  if (behind) leavePool(client, coin.poolKey, CANDLES.provenance.checkpoint + 5, new Map());
+  fetch.mock.mockImplementation(() => new Promise<Response>(() => {}));
+  warmPoolCandles(client, coin.poolKey, DEFAULT_CHART_CONTROLS, true);
+  const waits = t.mock.method(globalThis, "setTimeout");
+  await render();
+  await waitFor(() => plot(host), "the candles", 3_000);
+  if (behind) {
+    await waitFor(() => /Reconnecting/.test(host.textContent), "the notice", 2_000);
+    return;
+  }
+  assert.ok(waits.mock.calls.some((call) => (call.arguments as unknown[])[1] === POOL_REFRESH_MS - 3_000), "its notice waits until they are old");
 });
 
 test("a coin pressed again keeps its last visit's candles when the press's read is from before them", async (t) => {
