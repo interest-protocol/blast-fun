@@ -1,5 +1,4 @@
-import type { Transaction } from "@mysten/sui/transactions";
-import { normalizeStructTag, normalizeSuiAddress, fromBase64, toHex } from "@mysten/sui/utils";
+import { fromBase64, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { AFTERMATH_ORIGIN } from "./aftermath-origin.ts";
 
@@ -196,16 +195,6 @@ export function unexpectedCommand(kind: "limit" | "dca", commands: readonly Orde
   return null;
 }
 
-/** The pinned DCA package takes its output address as argument seven. */
-export function matchesDcaRecipient(tx: Transaction, recipient: string) {
-  const { commands, inputs } = tx.getData();
-  const calls = commands.filter(command => command.MoveCall?.module === "order");
-  const arg = calls[0]?.MoveCall?.arguments[6];
-  const index = arg?.$kind === "Input" ? arg.Input : undefined;
-  const bytes = index === undefined ? undefined : inputs[index]?.Pure?.bytes;
-  return calls.length === 1 && !!bytes && "0x" + toHex(fromBase64(bytes)) === normalizeSuiAddress(recipient);
-}
-
 function callTarget(call: MoveCall): string {
   return `${normalizeSuiAddress(call.package)}::${call.module}::${call.function}`;
 }
@@ -216,7 +205,7 @@ const credentialKey = (address: string) => `blast.aftermath-credential.${normali
 export function savedCredential(address: string, storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage): Credential | null {
   try {
     const saved: unknown = JSON.parse(storage?.getItem(credentialKey(address)) ?? "null");
-    if (saved && typeof saved === "object" && "bytes" in saved && "signature" in saved && typeof saved.bytes === "string" && typeof saved.signature === "string") {
+    if (saved && typeof saved === "object" && "bytes" in saved && "signature" in saved && typeof saved.bytes === "string" && typeof saved.signature === "string" && fromBase64(saved.signature).length > 0) {
       return { bytes: saved.bytes, signature: saved.signature };
     }
   } catch {
