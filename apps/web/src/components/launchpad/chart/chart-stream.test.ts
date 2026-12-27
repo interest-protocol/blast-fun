@@ -9,7 +9,7 @@ import type { ChartPoolRead, NewestTrade } from "./chart-client.ts";
 import { chartPriceRead, priceCoversHeader, subscribeChartPrice, type ChartPriceUpdate, type KnownChartPrice } from "./chart-live-price.ts";
 import { subscribeChartRound, type ChartRoundUpdate } from "./chart-live-round.ts";
 import { candlesFromTrades } from "./chart-live-model.ts";
-import { ChartStream, type ChartStreamStatus } from "./chart-stream.ts";
+import { ChartStream, lastTradeUnpriced, type ChartStreamStatus } from "./chart-stream.ts";
 import { LINGER_MS, MarketStreamHub, type MarketEventSource } from "../market-stream-hub.ts";
 import { chartRequest } from "./chart-model.ts";
 import { PublicError } from "#web/lib/errors.ts";
@@ -2867,17 +2867,48 @@ test("a trade without a price that an older list names still holds the close onc
 
 // This fails if screens hear only of trades announced ahead while the pool waits for its next fence: history read meanwhile leaves out one without a price.
 for (const lost of [false, true]) test(`a trade without a price that comes in a re-fence's wait holds the price${lost ? " after its connection is lost" : ""}`, async (t) => {
-  const { s, announce, list, read } = await announced(t);
+  const { s, announce, list, read, asksAgain } = await announced(t);
   assert.deepEqual(await list(11, { at: 11, price: "1" }), ["1", 11, false]);
   announce(12);
-  const frame = trade(12);
-  s.source().emit("market", frame);
+  assert.deepEqual(asksAgain(), [12]);
+  await list(12, { at: 12, price: "1" });
   const unpriced = trade(13);
   s.source().emit("market", { ...unpriced, trade: { ...unpriced.trade, price: null } });
   if (lost) s.source().emit("error");
   void s.client.refresh();
   s.loads.splice(0, s.loads.length - 1);
-  assert.equal((await read(50))?.[2] ?? true, true);
+  assert.deepEqual(await read(50), ["1", 50, true]);
+});
+
+// This fails if the chart of the next candle size asks again about a trade that the list has answered for: the same socket still names it.
+test("what the list has answered for stays answered at the next candle size", async (t) => {
+  const { s, list, resize, read, current } = await announced(t);
+  assert.deepEqual(await list(12, { at: 10, price: "1" }), ["1", 11, false]);
+  resize();
+  assert.deepEqual(await read(12), ["1", 12, false]);
+  assert.equal(current().asks.length, 0);
+  assert.ok(!s.timers.some(({ ms }) => ms === 6_000));
+});
+
+// This fails if a fence from before a trade without a price counts as word of what came after that trade, though its stream stands still.
+test("with its stream standing still, history past a trade without a price asks whether a later one has it", async (t) => {
+  const { s, list, read, asksAgain } = await announced(t);
+  assert.equal(await list(11, { at: 11, price: null }), null);
+  s.source().emit("status", { state: "stale" });
+  void s.client.refresh();
+  assert.equal(await read(14), null);
+  assert.deepEqual(asksAgain(), [14]);
+  assert.deepEqual(await list(14, { at: 13, price: "1" }), ["1", 14, false]);
+});
+
+// This fails if a coin left before its list has answered for good is remembered as one whose last price is known.
+test("a trade without a price that an older list named is remembered when the coin is left", async (t) => {
+  const { s, list, read } = await announced(t);
+  void s.client.refresh();
+  assert.deepEqual(await read(13), ["1", 13, true]);
+  assert.deepEqual(await list(12, { at: 12, price: null }), ["1", 13, true]);
+  s.client.stop();
+  assert.equal(lastTradeUnpriced(s.client.leftPrices(), CURVE), true);
 });
 
 // This fails if a trade announced again after the list has answered holds the price, and asks, once more.
