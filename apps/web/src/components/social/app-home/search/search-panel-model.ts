@@ -158,14 +158,6 @@ export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {
 /** How many cards the Hot strip holds: what fits a scan without becoming a list. */
 export const HOT_COINS_MAX = 8;
 
-/** On a phone the cards are rows. Above other groups five of them leave those groups in the first screen. */
-const HOT_ROWS_ABOVE_GROUPS = 5;
-
-/** The cards Search shows, and so the ones the arrow keys walk. `alone`: no other group stands under them, or is on its way. */
-export function shownHotCoins(hot: readonly HotCoinCard[], { phone, alone }: Readonly<{ phone: boolean; alone: boolean }>): readonly HotCoinCard[] {
-  return phone && !alone ? hot.slice(0, HOT_ROWS_ABOVE_GROUPS) : hot;
-}
-
 /**
  * The Hot strip's cards: Home's coins in the order Home ranks them, each with the line and
  * figures its row already carries.
