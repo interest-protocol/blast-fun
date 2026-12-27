@@ -60,7 +60,7 @@ function everything(state: TradePortfolio["state"], inside: number) {
   return { total: headerDollars(wallet + inside), move: move === null ? null : (move < 0 ? "" : "+") + headerDollars(move) };
 }
 
-function Figures({ portfolio, switching, orders }: WalletProps & Readonly<{ orders: OpenOrders | undefined }>) {
+function Figures({ portfolio, switching, orders, ordersFailed }: WalletProps & Readonly<{ orders: OpenOrders | undefined; /** The orders could not be read: money inside them is missing. */ ordersFailed: boolean }>) {
   const { state, hidden, coins, suiPrice, retryHoldings } = portfolio;
   if (switching || state.status === "loading") return <span className={styles.total}><SkeletonText>$0,000</SkeletonText></span>;
   const { value, today, hasUnpricedAssets } = headerWallet(state, hidden);
@@ -68,7 +68,7 @@ function Figures({ portfolio, switching, orders }: WalletProps & Readonly<{ orde
   const parts = walletParts(state);
   const waiting = orders && orderMoney(orders, coinRates(coins ?? [], suiPrice));
   const { total, move } = everything(state, waiting?.usd ?? 0);
-  const more = hasUnpricedAssets || waiting?.more;
+  const more = hasUnpricedAssets || waiting?.more || (ordersFailed && !orders);
   const moved = move && `${move} today`;
   return <>
     <p className={clsx("num", styles.total)}>

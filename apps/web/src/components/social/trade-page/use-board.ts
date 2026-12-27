@@ -114,18 +114,19 @@ export function useBoard({ orders, portfolio, switching, charted }: Readonly<{ o
     const usd = holdingUsd(coin);
     return { item: { id: type, kind: "coin", coinType: type, order: null }, rank: usd === null ? null : -usd };
   }));
-  const small = all.filter(({ coinType }) => {
+  const small = new Set(all.filter(({ coinType }) => {
     const coin = held.get(coinType)!;
     return isSmallBalance(coin.balance, coin.decimals ?? null, coin.coin_type);
-  });
+  }));
   // The small coin on the chart keeps its row.
-  const lists: BoardLists = { dca, limit, coin: hideSmallBalances ? all.filter((item) => item.coinType === charted || !small.includes(item)) : all };
+  const lists: BoardLists = { dca, limit, coin: hideSmallBalances ? all.filter((item) => item.coinType === charted || !small.has(item)) : all };
 
   return {
-    ...coins, lists, small: small.length, holdingOf: (type: string) => held.get(type),
+    ...coins, lists, small: small.size, holdingOf: (type: string) => held.get(type),
     /** What a list still waits for, and what stops it. */
     ordersPending: switching || (open === undefined && !orders.isError),
-    ordersFailed: !switching && open === undefined && orders.isError,
+    /** Also after a good read: what is listed may then be old. */
+    ordersFailed: !switching && orders.isError,
     limitsLocked: open?.limit === null,
     coinsPending: switching || portfolio.positions === "pending" || (portfolio.coins === null && portfolio.positions !== "unavailable"),
     coinsFailed: !switching && portfolio.positions === "unavailable",

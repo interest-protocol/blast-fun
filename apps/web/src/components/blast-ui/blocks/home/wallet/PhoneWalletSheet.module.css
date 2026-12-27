@@ -15,3 +15,5 @@
 /* The way to the whole page, under what can be done here. */
 .whole { flex: none; margin-block-start: .5rem; }
 .whole:empty { display: none; }
+/* The link has its own room, so as many coins stand over it as before. */
+.sheet.sheet:has(.whole:not(:empty)) { max-block-size: min(38.5rem, calc(100% - 4rem)); }

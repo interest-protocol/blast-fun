@@ -7,7 +7,7 @@ import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.t
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import type { DcaOrder, LimitOrder } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
 import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
-import { coinRates, dearestFirst, limitLines, orderMoney, typeNote, walletParts } from "./trade-money.ts";
+import { coinRates, dearestFirst, limitLines, orderMoney, walletParts } from "./trade-money.ts";
 
 const MOON = coinKey("0xa1::moon::MOON")!;
 const STRAY = coinKey("0xb2::stray::STRAY")!;
@@ -40,15 +40,6 @@ test("money in orders is what they still hold, and an order without a price is n
   assert.deepEqual(orderMoney({ dca: [stray], limit: [] }, rates), { usd: null, more: true });
   assert.deepEqual(orderMoney({ dca: [stray, dca(USDC_COIN_TYPE, 3_000_000n, 0n, NOW)], limit: [] }, rates), { usd: 3, more: true });
   assert.deepEqual(orderMoney({ dca: [dca(USDC_COIN_TYPE, 3_000_000n, 0n, NOW)], limit: null }, rates), { usd: 3, more: true }, "limits the wallet has not shown yet");
-});
-
-test("a type says when its next trade comes, never a time that has passed", () => {
-  const at = (...times: number[]) => ({ limit: null, dca: times.map((time) => dca(SUI_COIN_TYPE, 1n, 0n, time)) });
-  assert.equal(typeNote("DCA", at(NOW + 9 * 3_600_000, NOW + 4 * 3_600_000, NOW - 1), NOW), "next in 4h");
-  assert.equal(typeNote("DCA", at(NOW - 1), NOW), "1 open");
-  assert.equal(typeNote("DCA", at(), NOW), null);
-  assert.equal(typeNote("Limit", at(NOW + 1), NOW), null, "not known without the wallet's signature");
-  assert.equal(typeNote("Limit", undefined, NOW), null);
 });
 
 test("a limit's line is SUI atoms for one coin atom, on its own side and coin", () => {

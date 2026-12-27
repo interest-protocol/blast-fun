@@ -38,13 +38,15 @@ type TabsProps = Readonly<{
  * three, so the page below never moves, and it is where it was when the trader comes back to it.
  */
 export function CoinTabs({ coin, view, expected, supply, address, nowMs, children }: TabsProps) {
-  const [tab, setTab] = useState<Tab>("chart");
+  const [asked, setTab] = useState<Tab>("chart");
   const names = usePhoneLayout() ? SHORT : NAMES;
   const { coinType, decimals, launch, major } = view;
   const page = launch && sectionData(launch.coin);
   const dev = page?.dev ?? null;
   const units: LinkedUnits = { symbol: coin.symbol, decimals, iconUrl: coin.iconUrl, circulating: supply };
   const items = TABS.filter((id) => (id !== "trades" || address) && (!major || id === "chart" || id === "trades")).map((value) => ({ value, label: names[value] }));
+  // A tab that went with the wallet or the coin gives the chart back.
+  const tab = items.some(({ value }) => value === asked) ? asked : "chart";
   return <div className={styles.tabbed} data-tab={tab}>
     <Seg aria-label="About this coin" className={styles.tabs} items={items} onValueChange={setTab} tight value={tab} />
     <div className={styles.plot} inert={tab !== "chart"}>{children}</div>
@@ -55,7 +57,7 @@ export function CoinTabs({ coin, view, expected, supply, address, nowMs, childre
         launcher: page.launcher && page.launcher !== dev ? { address: page.launcher, symbol: coin.symbol } : undefined,
       } : { symbol: coin.symbol }} /> : null}
       {tab === "map" ? <BubbleMap coinType={coinType} dev={dev} expected={expected} units={units} /> : null}
-      {tab === "trades" ? <WalletTrades address={address} coinType={coinType} nowMs={nowMs} symbol={coin.symbol} /> : null}
+      {tab === "trades" ? <WalletTrades address={address} coinType={coinType} key={address} nowMs={nowMs} symbol={coin.symbol} /> : null}
     </section>}
   </div>;
 }

@@ -12,13 +12,14 @@ import { CloseIcon, HistoryIcon, PlusIcon, SearchIcon } from "#web/components/bl
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { RetryButton } from "#web/components/blast-ui/kit/RetryButton.tsx";
 import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 import { OrdersFrame } from "#web/components/launchpad/trade/orders/OrdersFrame.tsx";
 import { ShowLimits } from "#web/components/launchpad/trade/orders/ShowLimits.tsx";
 
 import { usePositionPreferences } from "../profile/use-marked-holdings.ts";
-import { BOARD_NAMES, type BoardItem, type BoardKind, matchesCoin } from "./board-model.ts";
+import { BOARD_NAMES, type BoardItem, type BoardKind, matchesCoin, WHAT } from "./board-model.ts";
 import { BoardRow, type Telling } from "./board-rows.tsx";
 import styles from "./board.module.css";
 import { SignInToSee } from "./TradeWallet.tsx";
@@ -41,13 +42,13 @@ export type BoardProps = Telling & Readonly<{
 const GLANCE = 6;
 
 const NONE: Readonly<Record<BoardKind, string>> = { dca: "No DCAs running", limit: "No limits waiting", coin: "No coins yet" };
-export const WHAT: Readonly<Record<BoardKind, string>> = { dca: "your DCAs", limit: "your limits", coin: "your coins" };
 
 /** The rows of one list, or the one thing that stands for them. */
 export function BoardRows({ kind, query = "", notice, address, chosen, onPick, retryOrders, retryCoins, ...telling }: Omit<BoardProps, "onNew" | "guest"> & Readonly<{ kind: BoardKind; query?: string }>) {
   const { board } = telling;
   const [pending, failed] = kind === "coin" ? [board.coinsPending, board.coinsFailed] : [board.ordersPending, board.ordersFailed];
-  if (failed) return <ActivityError retry={kind === "coin" ? retryCoins : retryOrders} title={`${BOARD_NAMES[kind]} couldn’t load`} />;
+  const retry = kind === "coin" ? retryCoins : retryOrders;
+  if (failed && !board.lists[kind].length) return <ActivityError retry={retry} title={`${BOARD_NAMES[kind]} couldn’t load`} />;
   if (pending) return <SkeletonRegion className={styles.waits} label={`Loading ${WHAT[kind]}`}>{Array.from({ length: 5 }, (_, row) => <SkeletonBox className={styles.wait} key={row} />)}</SkeletonRegion>;
   if (kind === "limit" && board.limitsLocked) return address ? <ShowLimits address={address} /> : null;
   const items = board.lists[kind].filter(({ coinType }) => {
@@ -56,13 +57,14 @@ export function BoardRows({ kind, query = "", notice, address, chosen, onPick, r
   });
   if (!items.length) return <EmptyState compact title={query ? "No coin by that name" : NONE[kind]} />;
   return <>
+    {failed ? <div className={styles.notice}>These may be out of date <RetryButton retry={() => void retry()} /></div> : null}
     {kind === "coin" && notice ? <div className={styles.notice}>{notice}</div> : null}
     {items.map((item) => <BoardRow {...telling} chosen={item.id === chosen?.id} item={item} key={item.id} onPick={onPick} />)}
   </>;
 }
 
 /** What stands in the orders of one kind, in dollars: "$2,337 inside". */
-export function insideOf(kind: "dca" | "limit", { board, hidden }: Pick<Telling, "board" | "hidden">): string | null {
+function insideOf(kind: "dca" | "limit", { board, hidden }: Pick<Telling, "board" | "hidden">): string | null {
   const values = board.lists[kind].map(({ order }) => order && board.worthOf(order.remaining, order.buy ? order.quote : order.asset));
   const known = values.filter((value) => value !== null);
   if (!known.length) return null;
@@ -83,11 +85,12 @@ function Column({ kind, note, actions, children, ...props }: BoardProps & Readon
 }
 
 /** The orders of one kind that are over. */
-export function PastOrders({ kind, address }: Readonly<{ kind: "dca" | "limit"; address: string }>) {
+export function PastOrders({ kind, address, worded = false }: Readonly<{ kind: "dca" | "limit"; address: string; /** Its name in words, where it stands alone. */ worded?: boolean }>) {
   const [open, setOpen] = useState(false);
   const title = `Past ${BOARD_NAMES[kind]}`;
   return <>
-    <IconButton aria-haspopup="dialog" aria-label={title} onClick={() => setOpen(true)} size="sm" title={title} tone="muted"><HistoryIcon size={18} /></IconButton>
+    {worded ? <KitButton aria-haspopup="dialog" block icon={<HistoryIcon size={18} />} onClick={() => setOpen(true)} variant="text">{title}</KitButton>
+      : <IconButton aria-haspopup="dialog" aria-label={title} onClick={() => setOpen(true)} size="sm" title={title} tone="muted"><HistoryIcon size={18} /></IconButton>}
     <KitWindow onOpenChange={setOpen} open={open}>
       <KitWindowPopup title={title} wide>
         <Suspense fallback={<OrdersFrame />}><OrderBook address={address} kind={kind === "dca" ? "DCA" : "Limit"} showing="past" /></Suspense>

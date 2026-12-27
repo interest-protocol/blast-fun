@@ -11,6 +11,8 @@
 /* A finger opens "Market cap" from the figure under it as well. */
 .coin.coin [data-cap-label] button { position: relative; }
 .coin.coin [data-cap-label] button::before { content: ""; position: absolute; inset: -0.5rem -0.5rem -1.25rem; }
+.front { display: contents; }
+.behind { display: none; }
 .picker { display: flex; flex-direction: column; block-size: min(34rem, calc(var(--sheet-viewport-height, 100dvh) - 9rem)); min-block-size: 0; }
 
 /* As tall as a limit, so its fields land where they were waited for. */

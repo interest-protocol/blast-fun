@@ -19,7 +19,7 @@ const KNOWN = [...FIXTURE_COINS, ALON];
 const WALLET = `0x${"1".repeat(64)}`;
 
 const { document, window } = installTestDom(`http://127.0.0.1/trade?coin=${KESTREL.coinType}`);
-const { act, useState } = await import("react");
+const { act, useEffect, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { SearchParamsContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
@@ -49,7 +49,7 @@ type Asking = "buy" | "limit" | "dca";
 /** The page's coin and its windows, with a wallet to change. The chart and the board around them are not here. */
 function Page({ owner, onHold }: Readonly<{ owner: string; onHold: (hold: (held: boolean) => void) => void }>) {
   const [held, setHeld] = useState(false);
-  onHold(setHeld);
+  useEffect(() => onHold(setHeld), [onHold]);
   const { state, openCoin, followForm } = useTradePage({ owner, held });
   const { coin } = useTradeCoin(state.coin, KNOWN);
   const windows = useTradeWindows({ state, coin });
@@ -85,6 +85,7 @@ async function open(t: TestContext, commitKit?: CommitKit) {
   });
   const motion = recordAnimations();
   let hold: (held: boolean) => void = ignore;
+  const keep = (set: typeof hold) => { hold = set; };
   const container = document.body.appendChild(document.createElement("div"));
   container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
@@ -100,7 +101,7 @@ async function open(t: TestContext, commitKit?: CommitKit) {
   const render = (owner: string) => act(async () => root.render(withQueryClient(client, (
     <AppRouterContext value={{} as never}><SearchParamsContext value={new URLSearchParams(window.location.search)}>
       <SocialViewerProvider signedIn getAccessToken={async () => null}>
-        <FeedOverlaysProvider value={{ tradeKit: { send }, commitKit } as never}><LaunchpadSignerSourceProvider source={signers.source}><Page onHold={(set) => { hold = set; }} owner={owner} /></LaunchpadSignerSourceProvider></FeedOverlaysProvider>
+        <FeedOverlaysProvider value={{ tradeKit: { send }, commitKit } as never}><LaunchpadSignerSourceProvider source={signers.source}><Page onHold={keep} owner={owner} /></LaunchpadSignerSourceProvider></FeedOverlaysProvider>
       </SocialViewerProvider>
     </SearchParamsContext></AppRouterContext>
   ))));
@@ -114,7 +115,7 @@ async function open(t: TestContext, commitKit?: CommitKit) {
     await act(async () => motion.finishAll());
   };
   return {
-    sent, quoted, traded, render, button, dialog,
+    sent, quoted, traded, render, button, dialog, click,
     ask: (asking: Asking) => click(container.querySelector<HTMLElement>(`[data-ask="${asking}"]`)),
     close: () => click(dialog()?.querySelector<HTMLElement>('[aria-label="Close"]')),
     hold: (held: boolean) => act(async () => hold(held)),
@@ -200,4 +201,17 @@ test("an amount goes from Swap to Limit and back, stays with its coin, and is go
   await waitFor(() => page.pays() === "3", "what was typed for this coin", 5_000);
   await page.render(`0x${"2".repeat(64)}`);
   await waitFor(() => page.pays() === "", "nothing of the last wallet", 5_000);
+});
+
+test("the coin list over a limit keeps all that was typed under it", async (t) => {
+  const page = await open(t);
+  await act(async () => publishMarket(KESTREL.coinType, { observed: Date.now(), poolKey: "cetus:0x9", cap: 20_000, quotePerToken: 0.1, quoteUsd: 3, quote: SUI }));
+  t.after(() => publishMarket(KESTREL.coinType, null));
+  await page.ask("limit");
+  await page.type("2.5");
+  const field = page.dialog()!.querySelector('input[inputmode="decimal"]');
+  await page.click(page.dialog()!.querySelector<HTMLElement>('[aria-label="KSTL. Change coin"]'));
+  await page.click(page.dialog()!.querySelector<HTMLElement>('[aria-label="Back"]'));
+  assert.equal(page.dialog()!.querySelector('input[inputmode="decimal"]'), field, "the same form");
+  assert.equal(page.pays(), "2.5");
 });

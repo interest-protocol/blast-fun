@@ -92,7 +92,7 @@ test("Withdraw opens the one wallet", async (t) => {
     await act(async () => { showWallet(null); root.unmount(); });
     container.remove();
   });
-  await act(async () => root.render(<><MoneyLine orders={undefined} portfolio={portfolio} switching={false} /><Open /></>));
+  await act(async () => root.render(<><MoneyLine orders={undefined} ordersFailed={false} portfolio={portfolio} switching={false} /><Open /></>));
   assert.equal(container.querySelector("output")!.textContent, "false");
   await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Withdraw")!.click());
   assert.equal(container.querySelector("output")!.textContent, "true");

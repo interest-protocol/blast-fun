@@ -112,7 +112,7 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
   const phone = usePhoneLayout();
 
   return <div className={styles.page} data-trade-page="">
-    <div className={styles.top}>{guest ? <p className={styles.total}>Portfolio</p> : <MoneyLine orders={orders.data} portfolio={portfolio} switching={switching} />}</div>
+    <div className={styles.top}>{guest ? <p className={styles.total}>Portfolio</p> : <MoneyLine orders={orders.data} ordersFailed={orders.isError} portfolio={portfolio} switching={switching} />}</div>
     <ActiveWalletAlone value>
       {phone ? <PhoneBoard {...lists} {...actions} card={card} /> : <div className={styles.layout}>
         <div className={styles.view}>{card}</div>

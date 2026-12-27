@@ -12,9 +12,10 @@ import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindo
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 
 import { useOpenSignIn } from "../SignInGate.tsx";
-import { Facts, factsOf, ItemAction, NewButtons, type DetailProps } from "./BoardDetail.tsx";
-import { BoardRows, PastOrders, Search, type BoardProps, WHAT } from "./BoardLists.tsx";
-import { BOARD_KINDS, BOARD_NAMES, type BoardItem, type BoardKind, steppedInList } from "./board-model.ts";
+import { Facts, ItemAction, NewButtons, type DetailProps } from "./BoardDetail.tsx";
+import { BoardRows, PastOrders, Search, type BoardProps } from "./BoardLists.tsx";
+import { factsOf } from "./board-facts.tsx";
+import { BOARD_KINDS, BOARD_NAMES, type BoardItem, type BoardKind, steppedInList, WHAT } from "./board-model.ts";
 import { OrderLine } from "./board-rows.tsx";
 import styles from "./board.module.css";
 import { SignInToSee } from "./TradeWallet.tsx";
@@ -41,6 +42,7 @@ export function PhoneBoard({ card, held, onSwap, onSell, onOrder, onNew, ...prop
   };
   const late = waiting ? board.lists[kind][0] : undefined;
   const arrive = useEffectEvent((item: BoardItem) => { setWaiting(false); onPick(item); });
+  // react-doctor-disable-next-line react-doctor/no-pass-data-to-parent, react-doctor/no-pass-live-state-to-parent, react-doctor/no-prop-callback-in-effect, react-hooks-js/set-state-in-effect -- The page's address follows a list that was asked for before it was read; no press is left to do it.
   useEffect(() => { if (late) arrive(late); }, [late]);
   const pick = (next: BoardItem) => { setTab(next.kind); onPick(next); };
   if (guest) return <div className={styles.phone}>
@@ -52,7 +54,10 @@ export function PhoneBoard({ card, held, onSwap, onSell, onOrder, onNew, ...prop
     <Seg aria-label="Your portfolio" className={styles.kinds} items={BOARD_KINDS.map((value) => ({ value, label: <>{BOARD_NAMES[value]}<Count of={board.lists[value].length} /></> }))} onValueChange={show} value={kind} />
     {item ? <Stepper board={board} hidden={props.hidden} item={item} onOpen={() => setOpen(true)} onStep={(by) => onPick(steppedInList(board.lists, item, by))} />
       : board.lists[kind].length ? <KitButton block onClick={() => setOpen(true)}>See {WHAT[kind]}</KitButton>
-        : <BoardRows {...props} kind={kind} onPick={pick} />}
+        : <div>
+          <BoardRows {...props} kind={kind} onPick={pick} />
+          {address && kind !== "coin" ? <PastOrders address={address} key={kind} kind={kind} worded /> : null}
+        </div>}
     {card}
     {item ? <div className={styles.told}>
       <Facts facts={factsOf(item, telling).filter(({ first }) => first)} />

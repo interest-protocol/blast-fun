@@ -61,7 +61,8 @@ export function placeOf(lists: BoardLists, { id, kind }: BoardItem): string {
  */
 export type Ranked = Readonly<{ ids: readonly string[]; unknown: readonly string[] }>;
 export function keptRanks(held: Ranked | null, items: readonly Readonly<{ id: string; rank: number | null }>[]): Ranked {
-  const known = held && items.every(({ id, rank }) => held.ids.includes(id) && (rank === null || !held.unknown.includes(id)));
+  const [ids, unknown] = [new Set(held?.ids), new Set(held?.unknown)];
+  const known = held && items.every(({ id, rank }) => ids.has(id) && (rank === null || !unknown.has(id)));
   if (known) return held;
   const sorted = [...items].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity));
   return { ids: sorted.map(({ id }) => id), unknown: items.flatMap(({ id, rank }) => (rank === null ? id : [])) };
@@ -109,17 +110,25 @@ export function orderWords(order: Order, units: OrderUnits, hidden = false, name
   return { verb: order.buy ? "Buy" : "Sell", rest: [spendText(order, units, hidden, named), when].filter(Boolean).join(" ") };
 }
 
-/** How far the price still has to go, in percent; 0 once it is there. Null without a price. */
+/** Where a sale gives up on its price and sells anyway, in its quote coin; null without a stop loss. */
+export function stopOf({ limit, buy }: Order): number | null {
+  const rate = limit?.outputToInputStopLossExchangeRate ?? 0;
+  return !buy && rate > 0 ? rate : null;
+}
+
+/** How far the price still has to go until the order trades, at its limit or at its stop loss, in percent; 0 once it is there. Null without a price. */
 export function limitAway(order: Order, units: OrderUnits): number | null {
   const target = targetOf(order, units);
   if (target === null || !units.price) return null;
   const move = (target / units.price - 1) * 100;
-  return (order.buy ? move >= 0 : move <= 0) ? 0 : Math.abs(move);
+  const away = (order.buy ? move >= 0 : move <= 0) ? 0 : Math.abs(move);
+  const stop = stopOf(order);
+  return stop === null ? away : Math.min(away, Math.max(0, (1 - stop / units.price) * 100));
 }
 
 export function awayText(away: number | null): string {
   if (away === null) return "No price";
-  if (away === 0) return "At its limit";
+  if (away === 0) return "At its price";
   if (away < 0.1) return "<0.1% away";
   return `${away >= 100 ? Math.round(away).toLocaleString("en-US") : away.toFixed(1)}% away`;
 }
@@ -181,11 +190,22 @@ export function endOf(expiry: number, now: number): Readonly<{ text: string | nu
   return { text: left > 0 ? leftText(left) : null, soon: left < SOON_MS };
 }
 
-/** What a DCA's trades made so far, against what the coin is worth now. `average` and `current` in one measure. */
-export function dcaResult({ received, average, current }: Readonly<{ /** What it bought, in dollars now. */ received: number | null; average: number | null; current: number | null }>) {
-  if (!average || !current) return null;
-  const move = current / average - 1;
-  return { move, usd: received === null ? null : received * (1 - average / current) };
+/**
+ * What a DCA's trades made so far, in its quote coin: what it bought is worth now, less what that cost. Dollars would need
+ * the quote coin's price at every trade. `move` is the coin's own since the average trade.
+ */
+export function dcaResult(order: Order, { asset, quote, price }: OrderUnits): Readonly<{ move: number; made: number }> | null {
+  if (!asset || !quote || !price) return null;
+  const { average } = orderPrices(order, asset.decimals, quote.decimals);
+  const got = atomsValue(String(order.received), (order.buy ? asset : quote).decimals);
+  if (!average || got === null) return null;
+  return { move: price / average - 1, made: got * (price - average) };
+}
+
+/** "12.5 SUI": an amount of a coin, without its sign. */
+export function amountText(value: number, { symbol, decimals }: Unit, hidden = false): string {
+  const figure = hidden ? HIDDEN_AMOUNT : compactFigure(String(BigInt(Math.round(Math.abs(value) * 10 ** decimals))), decimals);
+  return `${figure ?? "0"} ${symbol}`;
 }
 
 /** A search over names and tickers. */
@@ -193,3 +213,6 @@ export const matchesCoin = (query: string, ...names: readonly (string | null | u
   const term = query.trim().toLowerCase().replace(/^\$/, "");
   return !term || names.some((name) => name?.toLowerCase().includes(term));
 };
+
+/** What each list is called in a sentence. */
+export const WHAT: Readonly<Record<BoardKind, string>> = { dca: "your DCAs", limit: "your limits", coin: "your coins" };

@@ -4,7 +4,7 @@ import test from "node:test";
 import type { DcaOrder, LimitOrder } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
 import type { Order } from "#web/components/launchpad/trade/orders/order-history.ts";
 import {
-  awayText, chosenItem, dcaResult, dcaWaits, endOf, keptRanks, leftText, limitAway, matchesCoin, orderWords, placeOf, steppedInList, steppedItem,
+  amountText, awayText, chosenItem, dcaResult, dcaWaits, endOf, keptRanks, leftText, limitAway, matchesCoin, orderWords, placeOf, steppedInList, steppedItem,
   type BoardItem, type BoardLists, type OrderUnits,
 } from "./board-model.ts";
 
@@ -54,7 +54,10 @@ test("a limit says what it does and how far the price has to go", () => {
   assert.equal(orderWords(limit(true, 0.4), UNITS, true).rest.includes("200"), false, "a hidden amount stays hidden");
   assert.equal(awayText(limitAway(limit(true, 0.4), UNITS)), "20.0% away");
   assert.equal(awayText(limitAway(limit(false, 1), UNITS)), "100% away");
-  assert.equal(awayText(limitAway(limit(true, 0.8), UNITS)), "At its limit");
+  assert.equal(awayText(limitAway(limit(true, 0.8), UNITS)), "At its price");
+  const sale = limit(false, 1);
+  const stopped = { ...sale, limit: { ...sale.limit!, outputToInputStopLossExchangeRate: 0.45 } };
+  assert.equal(awayText(limitAway(stopped, UNITS)), "10.0% away", "the stop loss is nearer than the limit");
   assert.equal(awayText(limitAway(limit(true, 0.4), { ...UNITS, price: null })), "No price");
 });
 
@@ -73,10 +76,13 @@ test("times are short, and only an end within a day is a warning", () => {
 });
 
 test("a DCA's result is what it bought against what that cost", () => {
-  const result = dcaResult({ received: 120, average: 1, current: 1.2 })!;
-  assert.equal(result.move.toFixed(2), "0.20");
-  assert.equal(result.usd!.toFixed(2), "20.00");
-  assert.equal(dcaResult({ received: 1, average: null, current: 1 }), null);
+  // 40 USDC bought 100 MOON at 0.4 each, and each is 0.5 now.
+  const traded = { ...dca(0n), paid: 40_000_000n, received: 100_000_000n };
+  const result = dcaResult(traded, UNITS)!;
+  assert.equal(result.move.toFixed(2), "0.25");
+  assert.equal(result.made.toFixed(2), "10.00");
+  assert.equal(amountText(-result.made, UNITS.quote!), "10 USDC");
+  assert.equal(dcaResult(dca(0n), UNITS), null, "nothing bought yet");
 });
 
 test("search finds a ticker or a name, with or without its dollar sign", () => {

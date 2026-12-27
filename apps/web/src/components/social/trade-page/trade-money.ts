@@ -73,15 +73,6 @@ function orderUsd({ buy, asset, quote, remaining }: Order, rates: Rates): number
   return rate && held != null ? held * rate.usd : null;
 }
 
-/** "2 open", and for DCA when the next trade comes: "next in 4h". Null with nothing to say. */
-export function typeNote(kind: Order["kind"], orders: OpenOrders | undefined, now: number): string | null {
-  if (!orders) return null;
-  if (kind === "Limit") return orders.limit?.length ? `${orders.limit.length} open` : null;
-  const next = orders.dca.flatMap(({ overview }) => overview.nextTrade?.timestamp ?? []).filter((at) => at > now);
-  if (next.length) return `next in ${shortSpan(Math.min(...next) - now)}`;
-  return orders.dca.length ? `${orders.dca.length} open` : null;
-}
-
 /** A coin's open limits as lines on its chart, in the chart's own unit: quote atoms for one coin atom. */
 export function limitLines(limits: readonly LimitOrder[], coin: string, quote: string): readonly KeyLevel[] {
   return orderList([], limits, true, coin).flatMap((order) => {

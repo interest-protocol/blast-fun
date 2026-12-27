@@ -28,17 +28,18 @@ export type Ordering = Readonly<{ id: number; type: OrderType; pick: boolean }>;
 export function useTradeWindows({ state, coin }: Readonly<{ state: TradePageState; coin: WalletCoinView | null }>) {
   const [swap, setSwap] = useState<ComponentProps<typeof SwapHost>["request"]>(null);
   const [ordering, setOrdering] = useState<Ordering | null>(null);
-  /** A swap that waits until the page has read its coin. */
-  const [asked, setAsked] = useState<Readonly<{ id: number; side: TradeSide }> | null>(null);
+  /** A swap that waits until the page has read its coin. It is for that coin in that wallet, and no other. */
+  const [asked, setAsked] = useState<Readonly<{ id: number; side: TradeSide; coin: string | null; owner: string | null }> | null>(null);
   const named = coin !== null && coinKey(coin.coinType) === state.coin ? coin : null;
-  if (asked && named) {
+  if (asked && (asked.coin !== state.coin || asked.owner !== state.owner)) setAsked(null);
+  else if (asked && named) {
     setAsked(null);
     setSwap({ id: asked.id, pair: formPair(named, asked.side, state.amounts) });
   }
   return {
     swap, ordering,
-    openSwap: (side: TradeSide) => { setOrdering(null); setAsked({ id: Date.now(), side }); },
-    openOrder: (type: OrderType, pick = false) => setOrdering({ id: Date.now(), type, pick }),
+    openSwap: (side: TradeSide) => { setOrdering(null); setAsked({ id: Date.now(), side, coin: state.coin, owner: state.owner }); },
+    openOrder: (type: OrderType, pick = false) => { setAsked(null); setOrdering({ id: Date.now(), type, pick }); },
     closeSwap: () => setSwap(null),
     closeOrder: () => setOrdering(null),
   } as const;
@@ -87,24 +88,29 @@ function OrderWindow({ ordering, state, coin, price, holdings, held, onCoin, onC
   // The last one stays drawn while the window closes.
   const [shown, setShown] = useState<Ordering>({ id: 0, type: "limit", pick: false });
   const [picking, setPicking] = useState(false);
+  /** No coin was picked in this window yet, so there is no form to go back to. */
+  const [first, setFirst] = useState(false);
   if (ordering !== null && ordering !== shown) {
     setShown(ordering);
     setPicking(ordering.pick);
+    setFirst(ordering.pick);
   }
   const { amountsHidden } = useShellPrefs();
   const listHoldings = useSwapPickerHoldings();
   // With no coin yet, the first step is to pick one.
   const list = picking || state.coin === null;
-  const back = picking && !shown.pick && state.coin !== null ? () => setPicking(false) : undefined;
+  const back = picking && !first && state.coin !== null ? () => setPicking(false) : undefined;
   return <KitWindow onOpenChange={(open) => { if (!open && !held) onClose(); }} open={ordering !== null}>
     <KitWindowPopup className={list ? undefined : styles.order} onBack={back} title={list ? "Select coin" : ORDER_TITLES[shown.type]}>
       {list ? <div className={styles.picker}>
         <TokenPicker catalogCoins={ecosystemCoinViews()} current={coin} hidden={amountsHidden} listCoins={listCoins} listHoldings={listHoldings} pins={[]} wallet={holdings}
-          onPick={(picked) => { onCoin(picked); setPicking(false); }} />
-      </div> : coin === null ? <CoinWaits retry={form.retry} verb={actionVerb(shown.type, state.side)} /> : <>
+          onPick={(picked) => { onCoin(picked); setPicking(false); setFirst(false); }} />
+      </div> : coin === null ? <CoinWaits retry={form.retry} verb={actionVerb(shown.type, state.side)} /> : null}
+      {/* Behind the list the form keeps everything typed in it, for a trader who comes back without another coin. */}
+      {coin === null || first ? null : <div className={list ? styles.behind : styles.front}>
         <div className={styles.coin}>{price}<CoinChip aria-haspopup="dialog" aria-label={`${coin.symbol}. Change coin`} coin={coin} disabled={held} onClick={() => setPicking(true)} /></div>
         <OrderForm {...form} amounts={state.amounts} coin={coin} key={`${state.session}:${shown.id}`} side={state.side} type={shown.type} />
-      </>}
+      </div>}
     </KitWindowPopup>
   </KitWindow>;
 }
