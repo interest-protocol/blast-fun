@@ -29,6 +29,7 @@ import {
   type LimitOrder,
 } from "./aftermath-orders.ts";
 import { inTime, STEP_MS } from "#web/components/social/trade/trade-turns.ts";
+import { recordOrder, type OrderTicketRecord } from "./order-record.ts";
 import { orderDiffers, spendDiffers, type OrderToPlace } from "./order-transaction.ts";
 
 /** Open orders move only when a keeper fills a part or one expires: a half-minute read is fresh enough. */
@@ -132,7 +133,7 @@ export type Placed = Readonly<{ digest: string; ok: boolean }>;
  * `checkPrice` throws when the order's price is no longer the coin's. It is the last thing before the wallet is asked,
  * as the market moves while Aftermath builds the order.
  */
-export async function placeOrder(signer: LaunchpadSigner, order: OrderToPlace, checkPrice: () => Promise<void>): Promise<Placed> {
+export async function placeOrder(signer: LaunchpadSigner, order: OrderToPlace, ticket: OrderTicketRecord, checkPrice: () => Promise<void>): Promise<Placed> {
   const { signature } = await ensureCredential(signer);
   const client = createMainnetClient();
   // The ticket is held until this ends, and a swap may already have paid for the order.
@@ -140,9 +141,12 @@ export async function placeOrder(signer: LaunchpadSigner, order: OrderToPlace, c
   await checkPrice();
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new OrderSignError("The wallet signed a different transaction. Nothing was sent.");
-  const answer = await client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature] }).catch(() => {
+  const sending = client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature] }).catch(() => {
     throw new OrderUncertainError("The order may have been placed. Check Your orders before trying again.");
   });
+  // The order is on its way: nothing here can hold it up.
+  recordOrder(bytes, order, ticket);
+  const answer = await sending;
   return answer.$kind === "Transaction"
     ? { digest: answer.Transaction.digest, ok: true }
     : { digest: answer.FailedTransaction.digest, ok: false };

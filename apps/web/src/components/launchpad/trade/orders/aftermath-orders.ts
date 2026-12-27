@@ -74,7 +74,8 @@ export class OrderServiceError extends Error {
   }
 }
 
-const encode = (value: unknown) => JSON.stringify(value, (_, item: unknown) => (typeof item === "bigint" ? `${item}n` : item));
+/** JSON as Aftermath reads it: a bigint is text that ends in "n". */
+export const encode = (value: unknown) => JSON.stringify(value, (_, item: unknown) => (typeof item === "bigint" ? `${item}n` : item));
 const decode = (text: string): unknown => JSON.parse(text, (_, item: unknown) => (typeof item === "string" && /^-?\d+n$/.test(item) ? BigInt(item.slice(0, -1)) : item));
 
 /** One call to Aftermath's API, bigints encoded both ways. */

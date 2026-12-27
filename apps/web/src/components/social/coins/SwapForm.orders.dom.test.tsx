@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { GrpcCoreClient } from "@mysten/sui/grpc";
-import { Transaction } from "@mysten/sui/transactions";
+import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { normalizeStructTag, toBase64 } from "@mysten/sui/utils";
 
 import type { ReactNode } from "react";
 
+import { createOrderRecordHandler } from "@blast/server/modules/order-records/route.ts";
+import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
 import { NO_PAYMENT } from "../../../../test/fixtures/launchpad/trade/no-payment.ts";
 import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
@@ -311,6 +313,7 @@ function orderDesk(t: test.TestContext, answer: (path: string, body: string) => 
       const history = { presale_id: null, coin_type: page.quote.coinType, tier: "5m", from_ms: 0, points: [], price_usd: String(page.quote.price), price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null, price_as_of_ms: Date.now() };
       return Response.json({ window: "1h", clock_ms: 1, prices: [history], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } });
     }
+    if (path === "/api/launchpad/order-records") return new Response(null, { status: 204 });
     if (!path.includes("/transactions/create-order")) return new Response("{}", { status: 500 });
     asked.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
     tried = () => orderTried(path, String(init?.body));
@@ -859,6 +862,7 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string 
   let wallet = inSui(address);
   suiWallet(t, () => wallet, { down: false });
   const answer = globalThis.fetch;
+  const records: Record<string, Record<string, unknown>>[] = [];
   let listReads = 0;
   let readsWhenSent = 0;
   t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
@@ -869,6 +873,7 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string 
       return Response.json({ coinOut: { amount: await brings } });
     }
     if (path.includes("router/v1/transactions/trade")) return Response.json({ txKind: swapKind });
+    if (path === "/api/launchpad/order-records") records.push(JSON.parse(String(init!.body)));
     // The list of balances, which only a change of balances reads again; one coin's own is also read as the ticket turns to it.
     if (path.includes("/me/wallet") && !path.includes("identity=1") && !path.includes("balance_coin=")) listReads += 1;
     return answer(url, init);
@@ -897,7 +902,7 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string 
     connect(next.address);
     await view.rereadAccount();
   };
-  return { asked, signed, quoted, toasts, tones, switchTo, view, notice: view.text('div > [role="status"]') ?? "", alert: view.text('[role="alert"]') ?? "", rereadSince: () => listReads > readsWhenSent };
+  return { asked, signed, records, quoted, toasts, tones, switchTo, view, notice: view.text('div > [role="status"]') ?? "", alert: view.text('[role="alert"]') ?? "", rereadSince: () => listReads > readsWhenSent };
 }
 
 /** The swap lands: what is left of the ticket whatever came of the DCA after it. */
@@ -985,7 +990,8 @@ test("a refused swap is never held against another wallet that pays the same amo
 });
 
 test("a swap that landed before its order's answer was lost claims nothing is left over", async (t) => {
-  const { asked, signed, toasts, alert } = await routedDca(t, () => {}, () => { throw new Error("network"); });
+  const { asked, signed, records, toasts, alert } = await routedDca(t, () => {}, () => { throw new Error("network"); });
+  assert.deepEqual(records.map(({ ticket }) => ticket!.paid), [{ coinType: sui.coinType, amount: "10000000000n", swapDigest: "swap" }], "the record says what the trader paid with");
   assert.deepEqual([asked[0]?.allocateCoinAmount, signed.length], ["39000000n", 2], "what the swap brought went into the order");
   assert.match(alert, /may have been placed. Check Your orders/);
   assert.deepEqual(toasts, [], "the coin may be in the order, so nothing says it is in the wallet");
@@ -1299,4 +1305,74 @@ test("once the swap has landed it holds nothing back, so a newer order can take 
   });
   assert.deepEqual([signed.length, toasts], [1, ["Order not placed"]]);
   assert.equal(notice, `You started a newer ${coin.symbol} order, so this one was not sent.`);
+});
+
+/** Places one order while our record of it is answered by `answer`, and returns what was recorded. Sui answers only once our server was told. */
+async function recorded(t: test.TestContext, tab: "Limit" | "DCA", answer: () => Promise<Response>, fill: (ticket: Awaited<ReturnType<typeof openTicket>>) => Promise<void> = async () => {}) {
+  const { asked, signers } = orderDesk(t, aftermathAnswer);
+  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async () => {
+    assert.equal(records.length, 0, "the order leaves first");
+    await waitFor(() => records.length > 0, "our server is told");
+    return { $kind: "Transaction", Transaction: { digest: "digest" } };
+  });
+  const records: string[] = [];
+  const others = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", (url: string, init?: RequestInit) => {
+    if (url !== "/api/launchpad/order-records") return others(url, init);
+    records.push(String(init!.body));
+    return answer();
+  });
+  // The second try, five seconds later, runs only when a test asks for it.
+  let retry: (() => void) | null = null;
+  const wait = globalThis.setTimeout;
+  t.mock.method(globalThis, "setTimeout", (run: () => void, after?: number) => {
+    if (after !== 5_000) return wait(run, after);
+    retry = run;
+  });
+  const toasts: string[] = [];
+  const ticket = await openTicket(t, { tab, side: "sell", signers, toasts });
+  await ticket.type("amount", "5000");
+  await fill(ticket);
+  await ticket.press("[data-trade]");
+  await waitFor(() => toasts.length > 0, "the order is placed");
+  return { asked, records, toasts, alert: ticket.text('[role="alert"]'), tryAgain: () => retry?.() };
+}
+
+/** What our server says to a record, up to its rate limit, which here is full: 429 for one it would keep, 400 for one it cannot read. */
+const serverSays = createOrderRecordHandler({
+  expectedOrigin: "https://blast.fun",
+  pool: () => assert.fail("no database"),
+  limiter: () => ({ consume: async () => ({ allowed: false }) }) as never,
+});
+
+for (const [tab, title, caps, fill] of [
+  ["Limit", "Limit sell placed", { target: { cap: 3_200_000, by: "percent" }, stop: { cap: 1_120_000, by: "percent" } }, async (ticket) => ticket.press('[role="switch"][id$="-order-stop-on"]')],
+  ["DCA", "DCA sell started", { target: { cap: 800_000, by: "percent" } }, async (ticket) => {
+    await ticket.press('[role="switch"][id$="-order-limit-on"]');
+    await ticket.press('[role="switch"][id$="-order-recipient-on"]');
+    await ticket.type("recipient", OTHER);
+  }],
+] as const satisfies readonly (readonly [string, string, object, (ticket: Awaited<ReturnType<typeof openTicket>>) => Promise<void>])[]) test(`what was asked for with a ${tab} goes to our server while the order is on its way to Sui`, async (t) => {
+  const { asked, records, toasts } = await recorded(t, tab, async () => new Response(null, { status: 204 }), fill);
+  assert.deepEqual([records.length, toasts], [1, [title]]);
+  const record = JSON.parse(records[0]!);
+  assert.deepEqual({ ...record.request, isSponsoredTx: false }, asked[0]);
+  assert.deepEqual(record.ticket, { paid: { coinType: coin.coinType, amount: record.ticket.paid.amount }, marketCap: 1_600_000, ...caps });
+  assert.equal(record.ticket.paid.amount, `${5_000n * 10n ** BigInt(coin.decimals)}n`);
+  assert.equal(record.txDigest, TransactionDataBuilder.getDigestFromBytes(new Uint8Array([1, 2, 3])));
+  const answer = await serverSays(new Request("https://blast.fun/api/launchpad/order-records", { method: "POST", body: records[0]! }), testClient("198.51.100.7"));
+  assert.equal(answer.status, 429);
+});
+
+for (const [what, tries, answer] of [
+  ["never answers", 1, () => new Promise<Response>(() => {})],
+  ["is down", 2, async () => new Response(null, { status: 503 })],
+  ["cannot be reached", 2, () => Promise.reject(new TypeError("Failed to fetch"))],
+  ["breaks the call itself", 2, () => { throw new Error("blocked"); }],
+] as const) test(`an order goes through all the same when our server ${what}`, async (t) => {
+  const { records, toasts, alert, tryAgain } = await recorded(t, "Limit", answer);
+  assert.deepEqual([records.length, toasts, alert], [1, ["Limit sell placed"], null]);
+  tryAgain();
+  assert.deepEqual([records.length, records.at(-1)], [tries, records[0]]);
 });

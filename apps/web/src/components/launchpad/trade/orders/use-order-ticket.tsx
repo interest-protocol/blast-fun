@@ -79,6 +79,7 @@ import { sameCoin, SUI_TYPE } from "./aftermath-orders.ts";
 import { PaySwapError, PaySwapShortError, PaySwapUnsureError, swapIntoQuote } from "./pay-swap.ts";
 import { orderFee } from "./order-fee.ts";
 import { checkOrderPrice, type SignedCap } from "./order-price.ts";
+import type { OrderTicketRecord } from "./order-record.ts";
 import { OrderReplacedError, takeOrderTurn, type OrderTurn } from "./order-turn.ts";
 import { OrderSignError, OrderUncertainError, placeOrder, useRefreshOrders } from "./use-orders.ts";
 import styles from "./orders.module.css";
@@ -210,6 +211,15 @@ const orderTakes = (mode: OrderMode, market: OrderMarket, { dcaDraft }: OrderFor
 function signedCaps(mode: OrderMode, { limit, limitDraft, dca, dcaDraft }: OrderForm): SignedCap[] {
   const set = mode === "dca" ? [{ cap: dcaDraft.limit, by: dca.cap.by }] : [{ cap: limitDraft.target, by: limit.target.by }, { cap: limitDraft.stop, by: limit.stop.by }];
   return set.flatMap(({ cap, by }) => (cap === null ? [] : [{ cap, inDollars: by === "cap" }]));
+}
+
+/** The ticket as it was pressed, for the record of what was asked. */
+function ticketRecord(mode: OrderMode, market: OrderMarket, { limit, limitDraft, dca, dcaDraft }: OrderForm, paid: OrderTicketRecord["paid"]): OrderTicketRecord {
+  const trigger = (cap: number | null, { by }: Target) => (cap === null ? undefined : { cap, by });
+  return {
+    paid, marketCap: market.cap,
+    ...(mode === "dca" ? { target: trigger(dcaDraft.limit, dca.cap) } : { target: trigger(limitDraft.target, limit.target), stop: trigger(limitDraft.stop, limit.stop) }),
+  };
 }
 
 /** The order the wallet is asked for stays on the ticket, with its tab and side, until the wallet answers. */
@@ -381,7 +391,7 @@ async function submitOrder({ owner, mode, side, market, form, pay, onSwapped, si
     const order = mode === "limit"
       ? { kind: mode, request: limitRequest(market, { ...form.limitDraft, amount }, signer.address, fee) }
       : { kind: mode, request: dcaRequest(market, { ...form.dcaDraft, amount }, signer.address, fee) };
-    const placed = await placeOrder(signer, order, checkPrice);
+    const placed = await placeOrder(signer, order, ticketRecord(mode, market, form, { coinType: pay.type, amount: paidAtoms, swapDigest: swapDigest ?? undefined }), checkPrice);
     if (!placed.ok) {
       fail("The order transaction failed on chain. Only the network fee was spent.");
       return;
