@@ -1,15 +1,17 @@
 "use client";
 
-import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
+import { BoltIcon, SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitPopoverTrigger, type KitPopoverTriggerProps } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { DockBalanceSkeleton, DockPriceSkeleton, DockSkeleton } from "#web/components/blast-ui/DockSkeleton.tsx";
 import type { usePayBalances } from "./app-home/use-home-rows.ts";
+import { useHotkey } from "./app-home/desktop/desktop-prefs.ts";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
-import { keyShortcuts } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import { keyShortcuts, tipWithKey } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import styles from "#web/components/blast-ui/HomeDock.module.css";
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { headerToken } from "#web/components/blast-ui/header-figures.ts";
 import { PAY_COIN_ICON, quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
@@ -53,6 +55,16 @@ function AvailableBalances({ balances, loading, onPortfolio, portfolioKey }: Pic
   </KitButton>;
 }
 
+/** The swap window's button on every page: the menu holds pages only, and nobody finds a key that no button shows. */
+function SwapButton() {
+  const run = useShellActions();
+  const hotkey = useHotkey("swap");
+  return <KitButton aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(hotkey)} aria-label="Swap" className={styles.swap} icon={<SwapIcon />}
+    onClick={() => run("openHomeSwap")} title={tipWithKey("Swap", hotkey)}>
+    <span className={styles.swapWord}>Swap</span>
+  </KitButton>;
+}
+
 export function HomeDock({ onPortfolio, guest, balances, ready, loading = !ready, presetTrigger, presetKey, portfolioKey, suiPrice }: HomeDockProps) {
   const [quick] = usePresetPrefs();
   const pay = quick.pay === "sui" ? "SUI" : "USDC";
@@ -66,6 +78,7 @@ export function HomeDock({ onPortfolio, guest, balances, ready, loading = !ready
         {loading && suiPrice === undefined ? <DockPriceSkeleton /> : <SuiQuote price={suiPrice} />}
       </div>
       <AvailableBalances balances={balances} loading={loading} onPortfolio={onPortfolio} portfolioKey={portfolioKey} />
+      <SwapButton />
       <KitPopoverTrigger {...presetTrigger} data-guide-preset="" aria-keyshortcuts={presetKey && keyShortcuts(presetKey)}
         render={<DisclosureButton size="chip" className={styles.preset} leadingIcon={<BoltIcon className={styles.bolt} />}>
           {/* What one press spends, not a balance: it stays readable while balances are hidden. */}

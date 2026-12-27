@@ -108,6 +108,13 @@ test("desktop: trading dock shortcuts and More keep focus inside the active cont
   assert.equal(await preset.getAttribute("aria-keyshortcuts"), "T");
   assert.equal(await dock.getByRole("button", { name: /Open portfolio/ }).getAttribute("aria-keyshortcuts"), "P");
   const press = (key: string) => page.keyboard.press(key);
+  const swap = dock.getByRole("button", { name: "Swap", exact: true });
+  assert.deepEqual([await swap.getAttribute("aria-keyshortcuts"), await swap.getAttribute("title")], ["S", "Swap (S)"]);
+  await swap.click();
+  const swapWindow = page.getByRole("dialog", { name: "Swap", exact: true });
+  await swapWindow.waitFor();
+  await press("Escape");
+  await swapWindow.waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 1024, height: 768 });
   await dock.getByText("$3.2000", { exact: true }).waitFor();
   await press("w");
