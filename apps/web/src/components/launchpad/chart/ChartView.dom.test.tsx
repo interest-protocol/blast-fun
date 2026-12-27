@@ -8,7 +8,7 @@ import { installNoopCanvas, installTestDom, waitFor } from "../../../../test/fix
 process.env.TZ = "Pacific/Kiritimati";
 const dom = installTestDom();
 installNoopCanvas(dom);
-const { act } = await import("react");
+const { act, useState } = await import("react");
 const { createRoot, hydrateRoot } = await import("react-dom/client");
 const { renderToStaticMarkup, renderToString } = await import("react-dom/server");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
@@ -37,7 +37,7 @@ const hook = registerHooks({ resolve(specifier, context, next) {
   };
   return next(specifier, context);
 } });
-const { chartRequest } = await import("./chart-model.ts");
+const { chartKey, chartRequest } = await import("./chart-model.ts");
 const { ChartTradeContext } = await import("./chart-trade-context.ts");
 const { WalletTradesProvider, usePublishWalletTrades } = await import("../activity/wallet-trades.tsx");
 const { ChartView } = await import("./ChartView.tsx");
@@ -618,6 +618,83 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     container.remove();
     window.localStorage.removeItem(preference);
     for (const key of [...switches, "wallet-tags"]) window.localStorage.removeItem("blast.coin-chart." + key);
+  }
+});
+
+// Fails if a new candle size draws a graduated coin's curve before its pool answers: the oldest candles, alone.
+test("a new candle size keeps the last chart until a graduated coin's pool answers", async () => {
+  const { init } = await import("klinecharts");
+  const day = 86_400_000;
+  const now = 1_790_337_600_000;
+  const launch = now - 40 * day;
+  const curvePoolKey = "blast_curve:0x1";
+  const venuePoolKey = "bluefin:0x2";
+  const migration = { cursor: "1:1:0:0", timestampMs: launch + day, curvePoolKey, venuePoolKey };
+  type State = Parameters<typeof ChartView>[0]["state"];
+  type Interval = "4h" | "1d";
+  const loading = { state: "loading" } as const;
+  const pool = (name: "curve" | "venue", interval: Interval, starts: readonly number[]) => ({
+    state: "available",
+    data: {
+      poolKey: name === "curve" ? curvePoolKey : venuePoolKey, source: name, venue: name === "curve" ? "blast_curve" : "bluefin", interval, migration,
+      candles: starts.map((bucketStart) => ({ bucketStart, open: "2", high: "2", low: "2", close: "2", volumeQuote: 20n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1 })),
+    },
+    provenance: { source: "blast-infra", network: "localnet", deployment: "fixture", checkpoint: 1, timestampMs: now, observedAt: now, lagMs: 0 },
+  }) as NonNullable<State["venue"]>;
+  const curve = (interval: Interval) => pool("curve", interval, [launch, launch + day]);
+  const venue = (interval: Interval) => pool("venue", interval, Array.from({ length: 30 }, (_, i) => now - (30 - i) * day));
+  let show!: (interval: Interval, curve: State["curve"], venue: State["venue"]) => void;
+  function Page() {
+    const [{ interval, ...reads }, set] = useState({ interval: "4h" as Interval, curve: curve("4h"), venue: venue("4h") as State["venue"] });
+    show = (next, nextCurve, nextVenue) => set({ interval: next, curve: nextCurve, venue: nextVenue });
+    const controls = { interval, range: "all" } as const;
+    return <ChartView compact
+      source={{ expected: null, curvePoolKey, venuePoolKey, migration, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+      state={{ key: chartKey(controls), ...reads, migration }}
+      controls={controls} request={chartRequest(controls, now)} hidden={[]} pending={false}
+      onControls={(next) => show(next.interval as Interval, loading, loading)} onToggle={() => {}} onRefresh={() => {}} />;
+  }
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const drawn = async (first: number, last: number, what: string) => {
+    await waitFor(() => {
+      const plot = container.querySelector<HTMLElement>("[data-kline-plot]");
+      const bars = plot ? init(plot)!.getDataList() : [];
+      return (bars[0]?.timestamp === first && bars.at(-1)?.timestamp === last) || null;
+    }, what);
+  };
+  const choose = async (interval: Interval) => {
+    const button = [...container.querySelectorAll("button")].find(({ textContent }) => textContent === interval);
+    await act(async () => button!.click());
+  };
+  const switching = () => /Loading (?:4h|1d)/.exec(container.textContent ?? "")?.[0];
+  try {
+    await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}><WalletTradesProvider deployer="0x1"><Page /></WalletTradesProvider></AppRouterContext>));
+    await drawn(launch, now - day, "the whole history");
+
+    await choose("1d");
+    await act(async () => show("1d", curve("1d"), loading));
+    assert.equal(switching(), "Loading 1d", "the curve alone does not end the switch");
+    await drawn(launch, now - day, "the last chart, kept");
+    await act(async () => show("1d", curve("1d"), venue("1d")));
+    assert.equal(switching(), undefined);
+    await drawn(launch, now - day, "the new size");
+
+    // The pool holds the newest candles: they do not wait for the curve's.
+    await choose("4h");
+    await act(async () => show("4h", loading, venue("4h")));
+    assert.equal(switching(), undefined);
+    await drawn(now - 30 * day, now - day, "the pool's candles");
+
+    // A pool that cannot be read leaves the curve to draw.
+    await act(async () => show("4h", curve("4h"), venue("4h")));
+    await choose("1d");
+    await act(async () => show("1d", curve("1d"), { state: "unavailable", reason: "history-unavailable" }));
+    assert.equal(switching(), undefined);
+    await drawn(launch, launch + day, "the curve's candles");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
   }
 });
 

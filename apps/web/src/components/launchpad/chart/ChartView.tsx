@@ -844,7 +844,9 @@ function useChartTraders(keepContext: boolean) {
 
 function canKeepInterval(view: ChartViewControls, previous: ChartViewControls) {
   const { source } = view;
-  return !view.geometry && loadingBars(view)
+  // A graduated coin's curve can answer before its pool. Drawn alone, it would show the coin's oldest candles.
+  const newest = view.sources.findLast(({ name }) => view.shown(name));
+  return (view.geometry ? newest?.section?.state === "loading" : loadingBars(view))
     && view.controls.range === previous.controls.range
     && source.curvePoolKey === previous.source.curvePoolKey && view.venuePoolKey === previous.venuePoolKey
     && source.symbol === previous.source.symbol && view.marketCap === previous.marketCap
