@@ -174,7 +174,7 @@ test("a sideways KLine drag takes the prices along once it turns, without a jump
 });
 
 test("a turn moves prices from the scale on screen, not the one at the press", async t => {
-  const { plot, chart } = await candles(t, true);
+  const { plot, chart } = await candles(t, true, 80, { automatic: false });
   const axis = () => chart.getYAxes(pane)[0]!;
   const before = axis().getRange().to;
   await act(async () => {
@@ -609,8 +609,8 @@ test("the desktop first view shows the recent move and signs the earlier peak, r
 
 test("the earlier high is never lost while coin decimals are unavailable", async t => {
   const { chart } = await candles(t, true, 80, { memeDecimals: null });
-  const marked = chart.getOverlays({ groupId: "key-levels" }).some(line => line.points[0]?.value === 5800);
-  assert.ok(chart.getVisibleRange().realFrom <= 4 || marked);
+  assert.ok(chart.getVisibleRange().realFrom > 4);
+  assert.ok(chart.getOverlays({ groupId: "key-levels" }).some(line => line.points[0]?.value === 5800));
 });
 
 test("a chosen range shows the peak and the whole range on opening and reset", async t => {
@@ -620,6 +620,14 @@ test("a chosen range shows the peak and the whole range on opening and reset", a
   await zoom(plot, -100, 4);
   await act(async () => { mouse(plot, "dblclick", 200, 80); await frames(); });
   assert.ok(full());
+});
+
+test("a double click leaves the automatic close-up for the whole range", async t => {
+  const { chart, plot } = await candles(t, true);
+  assert.ok(chart.getVisibleRange().realFrom > 4);
+  await act(async () => { mouse(plot, "dblclick", 200, 80); await frames(); });
+  assert.ok(chart.getVisibleRange().realFrom <= 0 && chart.getYAxes(pane)[0]!.getRange().to >= 5800);
+  assert.equal(chart.getOverlays({ groupId: "key-levels" }).length, 0);
 });
 
 test("zooming out of an automatic close-up still reaches the whole history", async t => {

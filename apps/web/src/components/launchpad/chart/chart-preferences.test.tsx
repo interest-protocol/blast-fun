@@ -253,6 +253,11 @@ for (const native of [true, false]) test(`only automatic ranges can open closer 
     if (!search) {
       await act(async () => { chart.hooks.controls.commit({ ...controls, interval: "1h" }, true, controls, true); });
       assert.equal(chart.hooks.controls.automatic, false);
+      // The range pressed here, or on another coin, is remembered without a link.
+      dom.window.history.replaceState(null, "", "/coin/x");
+      const later = harness(t, native);
+      await later.render(controls);
+      assert.equal(later.hooks.controls.automatic, false);
     }
   }
 });

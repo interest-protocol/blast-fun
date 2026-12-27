@@ -266,6 +266,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // They mark the bars in view, where the axis draws them, so they are read from the chart once it lays out.
   const automatic = useContext(AutomaticChartRange);
   const focused = useRef(false);
+  const canFocus = useRef(false);
+  useLayoutEffect(() => { canFocus.current = automatic && interval !== "1s"; }, [automatic, interval]);
   const [marks, setMarks] = useState({ high: false, low: false, outsideHigh: null as number | null });
   // The key names change with each new high: what keeps clear of them reads them here rather than being rebuilt.
   const keyNamesRef = useRef<readonly KeyName[]>([]);
@@ -294,7 +296,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const foot = height && (layout.pane ? height + 1 + (current.getSize(VOLUME_PANE, "main")?.height ?? layout.pane) : height);
     if (foot && foot !== legendFoot) setLegendFoot(foot);
     const next = priceMarks(visible, tag.current, y, height ?? 0);
-    const outsideHigh = focused.current ? hiddenPeak(current.getDataList(), visible, y, height ?? 0) : null;
+    const outsideHigh = focused.current && canFocus.current ? hiddenPeak(current.getDataList(), visible, y, height ?? 0) : null;
     setMarks(shown => shown.high === next.high && shown.low === next.low && shown.outsideHigh === outsideHigh ? shown : { ...next, outsideHigh });
   });
   // The library lays out in microtasks after a change; the next frame is after all of them.
@@ -311,8 +313,6 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const axis = useRef<{ axisName: string; interval: CandleInterval; ticks: readonly Readonly<{ coord: number; value: number | string }>[]; height: number; covered: string; range: Pick<AxisRange, "from" | "to"> | null; build: () => void } | null>(null);
   // A manual price range changes the width of the tick labels. Reset and zoom out use the original gutter.
   const opening = useRef<{ width: number; scale: number } | null>(null);
-  const canFocus = useRef(false);
-  useLayoutEffect(() => { canFocus.current = automatic && interval !== "1s"; }, [automatic, interval]);
   const fit = useCallback((current: Chart, showActivity = true) => {
     manual.current = false;
     const width = host.current?.clientWidth;
@@ -323,13 +323,14 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     focused.current = fitBars(current, opening.current, showActivity, canFocus.current && desktopChartInput(), tag.current);
     moved.current = false;
   }, []);
-  const reset = useEffectEvent(() => returnToLatest(true));
-  const resetControl = useContext(ChartReset);
-  useImperativeHandle(resetControl, () => () => {
-    if (!desktopChartInput()) return;
+  // Asked for by hand, the whole range comes back, not the close-up the page opened on.
+  function showWholeRange() {
     canFocus.current = false;
     returnToLatest(true);
-  });
+  }
+  const reset = useEffectEvent(() => showWholeRange());
+  const resetControl = useContext(ChartReset);
+  useImperativeHandle(resetControl, () => () => { if (desktopChartInput()) showWholeRange(); });
   useLayoutEffect(() => {
     const element = host.current;
     if (!element) return;
@@ -757,7 +758,7 @@ function linesOf(levels: readonly KeyLevel[], barsHigh: number, outsideHigh: num
   const lines = memeDecimals === null ? [] : levels.flatMap(({ id, price, usd, note, label: own = KEY_LEVEL_LABELS[id] }) => {
     let value = usd && scale.usd && coins ? usd * 10 ** memeDecimals * coins : Number(scale.price(price));
     // A daily read can be minutes behind the candles on screen; a higher candle since is the new high.
-    if (id === "ath") value = Math.max(value, barsHigh, outsideHigh ?? 0);
+    if (id === "ath") value = Math.max(value, barsHigh);
     const label = note ? `${own} · ${note}` : own;
     return Number.isFinite(value) && value > 0 ? [{ value, text: { label, value: format(value) } }] : [];
   });
