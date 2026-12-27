@@ -787,16 +787,16 @@ test("the edge's candles leave the chart at five minutes, whatever its own read 
   assert.equal(asked.length, 2);
 });
 
-test("candles from the last visit leave the chart at five minutes too, and stay away, whatever its own read does", async t => {
+for (const leftMs of [1_000, 400]) test(`candles from the last visit leave the chart at five minutes and stay away, whatever its own read does: ${leftMs} ms before`, async t => {
   streamed(t);
-  const { reply } = reads15m((_, count) => count === 1 ? Response.json(page15m(100, "1", AT - 299_600)) : new Promise<Response>(() => {}));
+  const { reply } = reads15m((_, count) => count === 1 ? Response.json(page15m(100, "1", AT - 300_000 + leftMs)) : new Promise<Response>(() => {}));
   const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000, before: async (client) => { await client.fetchQuery(poolCandlesQuery(POOL_KEY, opening15m)); } });
-  await waitFor(() => drawnRead(chart.container) === 100, "the old candles", 3_000);
-  await waitFor(() => drawnRead(chart.container) === null, "no candles past five minutes", 3_000);
-  const gone = performance.now();
-  let back = false;
-  await waitFor(() => { back ||= drawnRead(chart.container) !== null; return performance.now() - gone > 700; }, "the notice's time", 3_000);
-  assert.equal(back, false, "the notice does not bring them back");
+  const opened = performance.now();
+  // 400 ms can pass before the plot is up.
+  if (leftMs === 1_000) await waitFor(() => drawnRead(chart.container) === 100, "the old candles", 3_000);
+  // The notice is due 800 ms after the opening: it must not bring them back.
+  await waitFor(() => performance.now() - opened > 2_000, "both deadlines", 4_000);
+  assert.equal(drawnRead(chart.container), null);
 });
 
 test("an old empty answer from the edge draws nothing and keeps no later read from the chart", async t => {
