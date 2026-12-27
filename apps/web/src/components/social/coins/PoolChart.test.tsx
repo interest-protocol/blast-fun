@@ -654,88 +654,166 @@ for (const read of ["just now", "on its way", "a while ago"] as const) test(`a p
   assert.equal(candles, read === "a while ago" ? 2 : 1, "the chart repeats no read that is still good");
 });
 
+/** A 15m page whose only candle says which one it is, by its volume, and closes at `price`. */
+const opening15m = { range: "all", interval: "15m" } as const;
+const page15m = (checkpoint: number, price = "1", at = AT - 400) => ({ ...CANDLES, migration: null, interval: "15m",
+  provenance: { ...CANDLES.provenance, checkpoint, timestamp_ms: at, observed_ms: at + 400, lag_ms: 400 },
+  candles: [{ ...CANDLES.candles[0], open: price, low: price, high: price, close: price, volume_quote: String(checkpoint), bucket_start: candleBucketStart("15m", AT), interval: "15m" }],
+});
+const drawnRead = (container: HTMLElement) => {
+  const plot = container.querySelector<HTMLElement>("[data-kline-plot]");
+  return plot ? Math.round(init(plot)!.getDataList().at(-1)!.volume! * 10 ** usdcPoolQuote().decimals) : null;
+};
+const shownPrice = () => chartPriceRead(POOL_KEY)?.price ?? null;
+const edgeCopy = (body: object) => Response.json(body, { headers: { "x-vercel-cache": "STALE" } });
+/** The chart's 15m reads, answered by `answer`; every other read is not found. */
+const reads15m = (answer: (url: URL, count: number) => Response | Promise<Response>) => {
+  const asked: string[] = [];
+  const reply = (path: string, url: URL) => {
+    if (path !== CANDLE_PATH || url.searchParams.get("interval") !== "15m") return Response.json({}, { status: 404 });
+    asked.push(url.searchParams.has("opening") ? "opening" : `at ${url.searchParams.get("at") ?? "any"}`);
+    return answer(url, asked.length);
+  };
+  return { asked, reply };
+};
+function streamed(t: test.TestContext) {
+  t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => 1414);
+  const socket = installLiveSocket();
+  t.after(() => socket.restore());
+  const requests: MarketStreamRequest[] = [];
+  t.mock.method(MarketStreamHub.prototype, "subscribe", (next: MarketStreamRequest) => {
+    if (next.listener.fence) requests.push(next);
+    return { state: () => "connecting", ready: () => false, stop: () => {} };
+  });
+  return () => requests.at(-1)!.listener;
+}
+
 for (const [name, { pressed, ageMs, drawn }] of Object.entries({
   "a pressed coin": { pressed: true, ageMs: 240_000, drawn: true },
   "a coin opened by its address": { pressed: false, ageMs: 240_000, drawn: true },
   "a browser clock that makes old candles look new": { pressed: false, ageMs: 400, drawn: true },
   "candles over five minutes old": { pressed: false, ageMs: 301_000, drawn: false },
 })) test(`a pool chart's first view, given old candles by the edge, ${drawn ? "draws them without a price" : "waits"} until its own read lands: ${name}`, async t => {
-  t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => 1414);
-  const controls = { range: "all", interval: "15m" } as const;
+  streamed(t);
   const gate = Promise.withResolvers<void>();
-  const asked: string[] = [];
-  const page = (at: number) => ({ ...CANDLES, migration: null, interval: "15m",
-    provenance: { ...CANDLES.provenance, timestamp_ms: at, observed_ms: at + 400, lag_ms: 400 },
-    candles: [{ ...CANDLES.candles[0], bucket_start: candleBucketStart("15m", AT), interval: "15m" }],
-  });
-  const chart = await mount(t, async (path, url) => {
-    if (path !== CANDLE_PATH || url.searchParams.get("interval") !== "15m") return Response.json({}, { status: 404 });
-    const opening = url.searchParams.get("opening");
-    asked.push(opening ?? "own");
-    if (opening) return Response.json(page(AT - ageMs), { headers: { "x-vercel-cache": "STALE" } });
+  const { asked, reply } = reads15m(async (url) => {
+    if (url.searchParams.has("opening")) return edgeCopy(page15m(100, "1", AT - ageMs));
     await gate.promise;
-    return Response.json(page(AT - 400));
-  }, { initialControls: controls, wait: false, gcTime: 60_000, before: pressed ? (client) => warmPoolCandles(client, POOL_KEY, controls, true) : undefined });
-  const plot = () => chart.container.querySelector("[data-kline-plot]");
-  const price = () => chartPriceRead(POOL_KEY)?.price ?? null;
+    return Response.json(page15m(105, "2"));
+  });
+  const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000, before: pressed ? (client) => warmPoolCandles(client, POOL_KEY, opening15m, true) : undefined });
   await waitFor(() => asked.length === 2, "the chart's own read");
   if (drawn) {
-    await waitFor(plot, "the old candles", 3_000);
+    await waitFor(() => drawnRead(chart.container) === 100, "the old candles", 3_000);
     assert.equal(chart.container.querySelector("[data-plot-status]")?.getAttribute("aria-label"), "Updating price");
-  } else assert.equal(plot(), null);
-  assert.equal(price(), null, "old candles name no current price");
+  } else {
+    await act(async () => {});
+    assert.equal(drawnRead(chart.container), null);
+  }
+  assert.equal(shownPrice(), null, "old candles name no current price");
   await act(async () => gate.resolve());
-  await act(async () => { await settleQueries(chart.client); });
-  await waitFor(() => price() !== null, "the current price", 1_000);
-  assert.ok(plot());
-  assert.deepEqual(asked, ["1", "own"], "one early answer, then one read of its own");
+  await waitFor(() => drawnRead(chart.container) === 105, "its own candles in their place", 3_000);
+  assert.equal(shownPrice(), "2");
+  assert.deepEqual(asked, ["opening", "at any"], "one early answer, then one read of its own");
 });
 
-test("a coin reopened a moment later shows its last candles without a price until a read stands behind them", async t => {
-  t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => 1414);
-  const controls = { range: "all", interval: "15m" } as const;
+test("a chart's own read from before the edge's candles is read again, and never takes their place", async t => {
+  streamed(t);
+  const { asked, reply } = reads15m((url) => {
+    if (url.searchParams.has("opening")) return edgeCopy(page15m(105, "2", AT - 6_000));
+    return Response.json(url.searchParams.has("at") ? page15m(106, "3") : page15m(100, "1", AT - 9_000));
+  });
+  const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000 });
+  const prices = new Set<string | null>();
+  await waitFor(() => { prices.add(shownPrice()); return drawnRead(chart.container) === 106; }, "the newest candles", 3_000);
+  assert.equal(shownPrice(), "3");
+  assert.ok(!prices.has("1"), "the older price never shows");
+  assert.deepEqual(asked, ["opening", "at any", "at 105"]);
+});
+
+test("the edge's candles leave the chart at five minutes, whatever its own read does", async t => {
+  streamed(t);
+  const { asked, reply } = reads15m((url) => url.searchParams.has("opening") ? edgeCopy(page15m(100, "1", AT - 299_000)) : new Promise<Response>(() => {}));
+  const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000 });
+  await waitFor(() => drawnRead(chart.container) === 100, "the old candles", 3_000);
+  await waitFor(() => drawnRead(chart.container) === null, "no candles past five minutes", 3_000);
+  assert.equal(asked.length, 2);
+});
+
+test("an old empty answer from the edge draws nothing and keeps no later read from the chart", async t => {
+  streamed(t);
   const gate = Promise.withResolvers<void>();
-  let reads = 0;
-  // The first visit's stream may have told of a trade its last read does not hold, so that read's close is no current price.
-  const page = { ...CANDLES, migration: null, interval: "15m",
-    provenance: { ...CANDLES.provenance, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
-    candles: [{ ...CANDLES.candles[0], bucket_start: candleBucketStart("15m", AT), interval: "15m" }],
-  };
-  const reply = async (path: string, url: URL) => {
-    if (path !== CANDLE_PATH || url.searchParams.get("interval") !== "15m") return Response.json({}, { status: 404 });
-    reads += 1;
-    if (reads > 1) await gate.promise;
-    return Response.json(page);
-  };
-  const chart = await mount(t, reply, { initialControls: controls, gcTime: 60_000 });
-  const plot = () => chart.container.querySelector("[data-kline-plot]");
-  const price = () => chartPriceRead(POOL_KEY)?.price ?? null;
-  await waitFor(() => plot() && price() !== null, "the first visit's chart", 3_000);
-  assert.equal(reads, 1);
-  await chart.leave();
-  await chart.render();
-  await waitFor(plot, "the last visit's candles", 3_000);
-  assert.equal(price(), null);
-  assert.equal(reads, 2, "it reads at once");
+  const { asked, reply } = reads15m(async (url) => {
+    if (url.searchParams.has("opening")) return edgeCopy({ ...page15m(100, "1", AT - 60_000), candles: [] });
+    await gate.promise;
+    return Response.json(page15m(105, "2"));
+  });
+  const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000, before: async (client) => {
+    warmPoolCandles(client, POOL_KEY, opening15m, true);
+    await waitFor(() => asked.length === 2, "the press's own read");
+  } });
   await act(async () => gate.resolve());
-  await act(async () => { await settleQueries(chart.client); });
-  await waitFor(() => price() !== null, "the current price", 1_000);
-  assert.equal(reads, 2);
+  await waitFor(() => drawnRead(chart.container) === 105, "the candles", 3_000);
+  assert.equal(asked.length, 2);
 });
 
-for (const answer of ["refused", "empty"] as const) test(`a pool chart does not repeat a press's read that was ${answer}`, async t => {
-  const controls = { range: "all", interval: "15m" } as const;
-  let reads = 0;
+test("only a chart's very first read may be answered by old candles, not the next size picked before it lands", async t => {
+  const saved = window.location.href;
+  t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
+  streamed(t);
+  const asked: string[] = [];
   const chart = await mount(t, (path, url) => {
-    if (path !== CANDLE_PATH || url.searchParams.get("interval") !== "15m") return Response.json({}, { status: 404 });
-    reads += 1;
-    if (answer === "refused") return Response.json({ error: { code: "rate_limited" } }, { status: 429, headers: { "retry-after": "60" } });
-    return Response.json({ ...CANDLES, migration: null, interval: "15m", candles: [], provenance: { ...CANDLES.provenance, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 } });
-  }, { initialControls: controls, retry: false, gcTime: 60_000, before: async (client) => {
-    void client.prefetchQuery({ ...poolCandlesQuery(POOL_KEY, controls), retry: false });
+    if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+    const interval = url.searchParams.get("interval");
+    asked.push(`${interval}${url.searchParams.has("opening") ? " opening" : ""}`);
+    return url.searchParams.has("opening") ? edgeCopy(page15m(100, "1", AT - 60_000)) : new Promise<Response>(() => {});
+  }, { initialControls: opening15m, wait: false, gcTime: 60_000 });
+  await waitFor(() => drawnRead(chart.container) === 100, "the old candles", 3_000);
+  await act(async () => [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "5m")!.click());
+  await waitFor(() => asked.some((read) => read.startsWith("5m")), "the next size");
+  assert.deepEqual(asked.filter((read) => read !== "1d"), ["15m opening", "15m", "5m"]);
+});
+
+test("a coin reopened at once never goes back to a price from before the last trade its stream told of", async t => {
+  const listener = streamed(t);
+  const { checkpoint } = CANDLES.provenance;
+  const gate = Promise.withResolvers<void>();
+  const { asked, reply } = reads15m(async (url, count) => {
+    if (count > 2 && url.searchParams.has("at")) await gate.promise;
+    // The stream told of a trade at +5, which every plain read still lacks: the CDN keeps those ten seconds.
+    return Response.json(url.searchParams.has("at") ? page15m(checkpoint + 5, "2") : page15m(checkpoint, "1"));
+  });
+  const chart = await mount(t, reply, { initialControls: opening15m, gcTime: 60_000 });
+  await waitFor(() => shownPrice() === "1", "the first price", 3_000);
+  await act(async () => listener().fence!(POOL_KEY, checkpoint + 5, { lastEvent: checkpoint + 5 }));
+  await waitFor(() => shownPrice() === "2", "the newer price", 3_000);
+  const before = asked.length;
+  await chart.leave();
+  const confirmed = new Set<string | null>();
+  await chart.render();
+  await waitFor(() => {
+    const read = chartPriceRead(POOL_KEY);
+    if (!read?.behindFence) confirmed.add(read?.price ?? null);
+    return asked.length > before && drawnRead(chart.container) !== null;
+  }, "the reopened chart's read", 3_000);
+  assert.ok(!confirmed.has("1"));
+  await act(async () => gate.resolve());
+  await waitFor(() => drawnRead(chart.container) === checkpoint + 5 && !chartPriceRead(POOL_KEY)?.behindFence, "the current price", 5_000);
+  assert.equal(shownPrice(), "2");
+});
+
+for (const [answer, after] of [["refused", "60"], ["refused", null], ["empty", null]] as const) test(`a pool chart does not repeat a press's read that was ${answer}${after ? " for a minute" : ""}, even at the stream's first fence`, async t => {
+  const listener = streamed(t);
+  const { checkpoint } = CANDLES.provenance;
+  const { asked, reply } = reads15m(() => answer === "empty"
+    ? Response.json({ ...page15m(checkpoint), candles: [] })
+    : Response.json({ error: { code: "rate_limited" } }, { status: 429, ...after && { headers: { "retry-after": after } } }));
+  const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000, before: async (client) => {
+    void client.prefetchQuery({ ...poolCandlesQuery(POOL_KEY, opening15m), retry: false });
     await settleQueries(client);
-    assert.equal(reads, 1);
+    assert.equal(asked.length, 1);
   } });
+  await act(async () => listener().fence!(POOL_KEY, checkpoint, { lastEvent: checkpoint }));
   await act(async () => { await settleQueries(chart.client); });
-  assert.equal(reads, 1);
+  assert.equal(asked.length, 1);
 });

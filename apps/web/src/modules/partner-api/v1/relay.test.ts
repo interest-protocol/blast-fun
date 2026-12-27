@@ -224,7 +224,7 @@ test("only DeFiLlama reporting routes allow anonymous versioned reads", async (t
 });
 
 test("only a chart's first candle read may be kept five minutes at the edge, and the backend never sees that it is one", async () => {
-  const { createBackendRelay, OPENING_CANDLES } = await import("./relay.ts");
+  const { createBackendRelay } = await import("./relay.ts");
   const kept = "public, max-age=0, s-maxage=5, stale-while-revalidate=5";
   const answer = { status: 200, cache: kept };
   const seen: string[] = [];
@@ -239,7 +239,7 @@ test("only a chart's first candle read may be kept five minutes at the edge, and
   const pool = `${market}/pools/cetus/0x${"a".repeat(64)}`;
   const cache = async (url: string) => (await relay(new Request(url))).headers.get("cache-control");
 
-  assert.equal(await cache(`${pool}/candles?interval=15m&limit=300&opening=1`), OPENING_CANDLES.cacheControl);
+  assert.equal(await cache(`${pool}/candles?interval=15m&limit=300&opening=1`), "public, max-age=0, s-maxage=5, stale-while-revalidate=295");
   assert.equal(await cache(`${pool}/candles?interval=15m&limit=300`), kept);
   assert.deepEqual(seen, ["?interval=15m&limit=300", "?interval=15m&limit=300"]);
   // Anything else keeps the parameter, which the backend refuses.

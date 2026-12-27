@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { atCheckpoint, openingCandles } from "#web/components/launchpad/blast-infra-browser.ts";
 import { readChartPool, type ChartPoolRead } from "#web/components/launchpad/chart/chart-client.ts";
+import type { LastPrices } from "#web/components/launchpad/chart/chart-stream.ts";
 import type { ChartHistory } from "#web/components/launchpad/chart/chart-history.ts";
 import { chartKey, PRICE_HISTORY_UNAVAILABLE, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { PublicError } from "#web/lib/errors.ts";
@@ -11,7 +12,7 @@ import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
 
 export const POOL_REFRESH_MS = 15_000;
 /** The oldest candles a first view draws. */
-const EARLY_CANDLES_MS = 300_000;
+export const EARLY_CANDLES_MS = 300_000;
 export const poolPolling = indexedPoolPolling(POOL_REFRESH_MS);
 
 /** One pool's candles as the tab's query cache keeps them, for the next chart of the pool too. */
@@ -27,6 +28,9 @@ export async function readPoolCandles(poolKey: string, controls: ChartControls, 
   return { ...read, readAt, controls };
 }
 
+/** How long ago the chain stood where these candles end. */
+export const candlesAge = (read: ChartPoolRead) => Date.now() - (read.section.provenance?.timestampMs ?? 0);
+
 /** Candles an edge near the trader kept, drawn while the read that replaces them is on its way. Nothing else reads them. */
 export const earlyCandlesKey = (poolKey: string, controls: ChartControls) => ["pool-early-candles", poolKey, chartKey(controls)] as const;
 
@@ -41,9 +45,9 @@ export async function readOpeningCandles(client: QueryClient, poolKey: string, c
   let old = false;
   const read = await readPoolCandles(poolKey, controls, signal, null, (market) => openingCandles(market, () => { old = true; }));
   // The edge says when it answers with old candles. Their own time is checked too, in case it does not.
-  const age = Date.now() - (read.section.provenance?.timestampMs ?? 0);
+  const age = candlesAge(read);
   if (!old && age < POOL_REFRESH_MS) return read;
-  if (age < EARLY_CANDLES_MS) client.setQueryData(earlyKey, read);
+  if (age < EARLY_CANDLES_MS && read.section.state === "available") client.setQueryData(earlyKey, read);
   return readPoolCandles(poolKey, controls, signal, null);
 }
 
@@ -55,26 +59,37 @@ export const poolCandlesQuery = (poolKey: string, controls: ChartControls) => ({
 
 const leftPoolKey = (poolKey: string) => ["pool-left", poolKey] as const;
 
-/** A chart of the pool closed having heard of trades up to `seen`, some of them only from its stream. */
-export function leavePool(client: QueryClient, poolKey: string, seen: number): void {
-  client.setQueryData(leftPoolKey(poolKey), { at: Date.now(), seen });
+/** What the pool's last chart in this tab knew as it closed: trades up to `seen`, some only from its stream, and its last price. */
+type LeftPool = Readonly<{ at: number; seen: number; prices: LastPrices }>;
+/** A read begun this long after the chart closed is newer than all it heard: the CDN keeps an ordinary read ten seconds. */
+const LEFT_POOL_MS = 30_000;
+
+export function leavePool(client: QueryClient, poolKey: string, seen: number, prices: LastPrices): void {
+  client.setQueryData<LeftPool>(leftPoolKey(poolKey), { at: Date.now(), seen, prices });
+}
+
+export function leftPool(client: QueryClient, poolKey: string): LeftPool | undefined {
+  const left = client.getQueryData<LeftPool>(leftPoolKey(poolKey));
+  return left && Date.now() - left.at < LEFT_POOL_MS ? left : undefined;
 }
 
 /** A read of `controls` from a moment ago that the pool's last chart had no newer word than. */
 export function currentPoolCandles(client: QueryClient, poolKey: string, controls: ChartControls): PoolCandles | undefined {
   const key = poolCandlesKey(poolKey, controls);
   const read = client.getQueryData<PoolCandles>(key);
-  const left = client.getQueryData<{ at: number; seen: number }>(leftPoolKey(poolKey));
-  if (!read || Date.now() - (read.section.provenance?.timestampMs ?? 0) >= POOL_REFRESH_MS) return undefined;
+  const left = leftPool(client, poolKey);
+  if (!read || candlesAge(read) >= POOL_REFRESH_MS) return undefined;
   if (left && ((client.getQueryState(key)?.dataUpdatedAt ?? 0) <= left.at || (read.section.provenance?.checkpoint ?? -1) < left.seen)) return undefined;
   return read;
 }
 
-/** The refusal of a pool's last read while the wait the server asked for is not over. */
+/** The refusal of a pool's last read, until the poll is due to ask again: no sooner than the server's `Retry-After`. */
 export function poolReadRefusal(client: QueryClient, poolKey: string, controls: ChartControls): PublicError | undefined {
   const state = client.getQueryState(poolCandlesKey(poolKey, controls));
   if (state?.status !== "error" || !(state.error instanceof PublicError)) return undefined;
-  return state.errorUpdatedAt + (state.error.retryAfterSeconds ?? 0) * 1_000 > Date.now() ? state.error : undefined;
+  if (state.error.httpStatus !== 429 && !state.error.retryAfterSeconds) return undefined;
+  const wait = poolPolling.refetchInterval({ state });
+  return wait !== false && state.errorUpdatedAt + wait > Date.now() ? state.error : undefined;
 }
 
 /**
