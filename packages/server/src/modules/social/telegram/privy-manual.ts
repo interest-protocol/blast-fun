@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 import { isAiWalletId } from "@blast/core/lib/privy-adapter/wallet-role.ts";
-import { linkedWallet, publicKey } from "./wallet/identity.ts";
+import { linkedWallet, publicKey, registeredWallet } from "./wallet/identity.ts";
 import type { BotWallet } from "./manual-store.ts";
 import { authorizationKey, createPrivyTransport } from "./privy-sui.ts";
 
@@ -43,14 +43,16 @@ export function createManualPrivy(
     return { key, url, aiWallet, delegated, otherSigners: grants.length > 0 && !delegated };
   }
 
-  async function wallets(did: string) {
+  /** The person's wallets. The one at `registered`, an address we saved as theirs, may lack Privy's ownership flags. */
+  async function wallets(did: string, registered?: string) {
     if (!/^did:privy:[a-zA-Z0-9_-]{1,128}$/.test(did)) invalid();
     // owner_id is a Privy quorum ID. The authenticated user's linked accounts establish ownership.
     const user = z.object({ id: z.literal(did), linked_accounts: z.array(z.unknown()) })
       .safeParse(await request(API + "/users/" + encodeURIComponent(did))).data;
     if (!user) invalid();
     const entries = user.linked_accounts.flatMap((entry) => {
-      const linked = linkedWallet.safeParse(entry).data;
+      const known = registeredWallet.safeParse(entry).data;
+      const linked = known?.address === registered ? known : linkedWallet.safeParse(entry).data;
       return linked && !isAiWalletId(linked.external_id) ? [{ walletId: linked.id, address: linked.address }] : [];
     });
     if (entries.length > 16 || new Set(entries.map((w) => w.walletId)).size !== entries.length) invalid();

@@ -175,6 +175,9 @@ test("a proof for other bytes, another time or another wallet is refused", async
 test("a withdrawal is signed only once its digest is on record; a trade needs no such record", async () => {
   const withdrawal = harness({ recorded: false });
   assert.deepEqual(await code(await withdrawal.routes.sign(request("POST", "app-wallet/sign", approve(await transaction())), testClient())), [409, "transfer_unrecorded"]);
+  const padded = Transaction.from(await transaction());
+  padded.moveCall({ target: "0x1::string::utf8", arguments: [padded.pure.vector("u8", [])] });
+  assert.deepEqual(await code(await withdrawal.routes.sign(request("POST", "app-wallet/sign", approve(await padded.build())), testClient())), [409, "transfer_unrecorded"]);
   assert.equal(withdrawal.posts.length, 0);
 
   const trade = new Transaction();

@@ -242,7 +242,8 @@ BEGIN
     BEGIN
       PERFORM social_erase_account(due);
       erased := erased + 1;
-    EXCEPTION WHEN OTHERS THEN
+    -- OTHERS leaves out a statement that ran out of time, which would come first again on every pass.
+    EXCEPTION WHEN query_canceled OR OTHERS THEN
       -- The code only: a message can quote the person's data.
       UPDATE social_account_deletions SET retry_at = now() + interval '1 hour', last_error = SQLSTATE WHERE account_id = due;
     END;
