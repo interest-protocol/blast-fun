@@ -89,7 +89,7 @@ test("T-024/T-026, R3-63, T-027/T-029, OA-25 Q16: the default worker registers w
       "intent-resolve", "intent-expiry", "claim-settle", "claim-vesting-settle", "claim-creator-settle", "claim-launch-settle",
       "claim-expiry",
       "milestone-commits", "milestone-holders", "notify-curve-trades", "notify-graduations", "notify-bond-buyers", "notify-activity", "notify-lifecycle", "notify-clock", "notify-calls", "notify-retention",
-      "portfolio-snapshot",
+      "erase-accounts", "portfolio-snapshot",
     ]);
   } finally {
     await close();

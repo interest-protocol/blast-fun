@@ -80,6 +80,12 @@ export async function readTransfer(db: ReadableDatabase, requestId: string): Pro
   return rows[0] ?? null;
 }
 
+/** Whether the account recorded a withdrawal under this digest. */
+export async function hasTransferDigest(db: ReadableDatabase, accountId: string, digest: string): Promise<boolean> {
+  const { rows } = await db.read("SELECT 1 FROM social_coin_transfers WHERE digest = $1 AND account_id = $2::uuid", [digest, accountId]);
+  return rows.length > 0;
+}
+
 /**
  * Records a new withdrawal, `pending`, or `submitted` when its digest is
  * already known; null when the request id is already recorded (the caller

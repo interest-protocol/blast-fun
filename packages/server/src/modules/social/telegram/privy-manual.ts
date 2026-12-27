@@ -25,7 +25,7 @@ export function createManualPrivy(
 ) {
   const client = createPrivyTransport(env, transport);
   if (!client) return null;
-  const { request, transactionSigner } = client;
+  const { request, transactionSigner, signApproved } = client;
   const signerId = id.safeParse(env.BLAST_TELEGRAM_SIGNER_ID).data ?? null;
   const policyId = id.safeParse(env.BLAST_TELEGRAM_POLICY_ID).data ?? null;
   async function inspect({ walletId, address: expected }: BotWallet) {
@@ -70,5 +70,12 @@ export function createManualPrivy(
       async () => (await inspect(wallet)).delegated);
   }
 
-  return { signerId, policyId, wallets, signer };
+  /** One transaction, on the wallet owner's own proof instead of the bot's delegated key. */
+  async function approve(wallet: BotWallet, bytes: Uint8Array, proof: Readonly<{ expiresAtMs: number; signature: string }>) {
+    const { key, aiWallet } = await inspect(wallet);
+    if (aiWallet) throw new PrivyAdapterError("WALLET_RESOLUTION_FAILED");
+    return signApproved(wallet.walletId, key, bytes, proof);
+  }
+
+  return { signerId, policyId, wallets, signer, approve };
 }

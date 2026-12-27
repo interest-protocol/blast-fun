@@ -1,6 +1,6 @@
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
-import { coinWithBalance, Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
+import { type Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
 import type { SocialTransfer } from "@blast/core/web/contracts/coins.ts";
@@ -18,9 +18,9 @@ import {
 } from "#web/components/social/sponsored-transaction.ts";
 import type { ApiResult, SocialApiOptions } from "#web/components/social/social-api.ts";
 import { putTransfer } from "./coins-client";
-import { USDC_MIN_WITHDRAW_ATOMS } from "./coin-model";
 import { duringWithdrawalBroadcast, type SendReservation } from "./withdraw-attempt";
-import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
+import { buildGaslessWithdrawal, isShortBalance, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
 import { missingTransaction, wasNeverSent } from "@blast/core/lib/sui/sent-transaction.ts";
 
 /**
@@ -111,27 +111,6 @@ export function refusalMessage(result: Exclude<ApiResult<unknown>, { status: "ok
   }
 }
 
-/** Native USDC uses the gasless balance API; other coins use an ordinary transfer. */
-export function withdrawTransaction(request: Pick<WithdrawRequest, "coinType" | "atoms" | "recipient">, sender: string): Transaction {
-  const tx = new Transaction();
-  tx.setSender(sender);
-  if (request.coinType === USDC_COIN_TYPE) {
-    tx.setGasPrice(0);
-    tx.setGasBudget(0);
-    tx.setGasPayment([]);
-    tx.moveCall({
-      target: "0x2::balance::send_funds",
-      typeArguments: [USDC_COIN_TYPE],
-      arguments: [tx.balance({ type: USDC_COIN_TYPE, balance: request.atoms }), tx.pure.address(request.recipient)],
-    });
-    return tx;
-  }
-  // A sponsored transaction never touches the gas coin: SUI comes from the sender's own coins.
-  const coin = tx.add(coinWithBalance({ type: request.coinType, balance: request.atoms, useGasCoin: false }));
-  tx.transferObjects([coin], tx.pure.address(request.recipient));
-  return tx;
-}
-
 /** A node or server that does not answer must not hold the button. */
 const LOOK_MS = 5_000;
 
@@ -202,23 +181,7 @@ async function withdraw(deps: WithdrawDependencies, request: WithdrawRequest): P
 async function sendGasless(deps: WithdrawDependencies, request: WithdrawRequest, transaction: Transaction, signer: SponsoredSigner): Promise<WithdrawResult> {
   let bytes: Uint8Array;
   try {
-    const [{ systemState }, { chainIdentifier }] = await Promise.all([
-      deps.client.core.getCurrentSystemState(),
-      deps.client.core.getChainIdentifier(),
-    ]);
-    const epoch = BigInt(systemState.epoch);
-    // Sui checks expiry during simulation when the transfer draws only from an address balance.
-    transaction.setExpiration({
-      ValidDuring: {
-        minEpoch: String(epoch),
-        maxEpoch: String(epoch + 1n),
-        minTimestamp: null,
-        maxTimestamp: null,
-        chain: chainIdentifier,
-        nonce: crypto.getRandomValues(new Uint32Array(1))[0]!,
-      },
-    });
-    bytes = await transaction.build({ client: deps.client });
+    bytes = await buildGaslessWithdrawal(deps.client, transaction);
   } catch (error) {
     return preparationFailed(error);
   }
@@ -321,8 +284,7 @@ function refusedWithdrawal(result: Exclude<ApiResult<unknown>, { status: "ok" }>
 }
 
 function preparationFailed(error: unknown): WithdrawResult {
-  // The current Sui SDK reports these two coin/address balance failures as ordinary Errors.
-  if (error instanceof Error && /^Insufficient (?:balance of |address balance for )/.test(error.message)) {
+  if (isShortBalance(error)) {
     return notSent(BALANCE_CHANGED, true);
   }
   return notSent(diagnosticMessage("Could not prepare this withdrawal. Check the amount and try again. Nothing was sent.", { code: "withdraw_build_failed" }));
