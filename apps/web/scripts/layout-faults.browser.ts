@@ -202,6 +202,32 @@ function blankFigures(): string[] {
     .map((cell) => `a labelled figure is blank: ${nameOf(cell.parentElement ?? cell)}`);
 }
 
+/** A row of a list of facts whose value fell under its label, where the rows beside it keep both on one line. */
+function fallenValues(): string[] {
+  return [...document.querySelectorAll<HTMLElement>("dl")].flatMap((list) => {
+    const rows = [...list.querySelectorAll<HTMLElement>("dt")].flatMap((label) => {
+      const value = label.nextElementSibling;
+      if (value?.localName !== "dd" || !isRead(label) || !isRead(value)) return [];
+      return [{ label, fell: value.getBoundingClientRect().top >= label.getBoundingClientRect().bottom - 2 }];
+    });
+    const fallen = rows.filter(({ fell }) => fell);
+    return fallen.length * 2 < rows.length ? fallen.map(({ label }) => `a value falls under its label: ${nameOf(label)}`) : [];
+  });
+}
+
+/** Choices side by side whose words stand as close as the letters in a word. */
+function choicesThatMeet(words: readonly Words[]): string[] {
+  const choices = words.flatMap(({ holder, box }) => {
+    const choice = holder.closest<HTMLElement>("[role=tab], [role=radio]");
+    return choice && !isDrawn(choice) ? [{ choice, box }] : [];
+  });
+  return choices.flatMap(({ choice, box }, at) => {
+    const next = choices[at + 1];
+    if (!next || next.choice === choice || next.choice.parentElement !== choice.parentElement || next.box.top > box.bottom) return [];
+    return next.box.left - box.right < 4 && next.box.left > box.left ? [`two choices read as one word: ${nameOf(choice)} and ${nameOf(next.choice)}`] : [];
+  });
+}
+
 export function layoutFaults(): string[] {
   // A line that rolls through its window is cut at every moment.
   const rolling = new Set(document.getAnimations().flatMap(({ effect }) =>
@@ -213,6 +239,8 @@ export function layoutFaults(): string[] {
     ...words.flatMap((each) => [...cutWords(each), ...brokenLines(each), ...wordsAgainstEdge(each), ...wordsUnderPicture(each), ...nonsense(each)]),
     ...wordsOverWords(words),
     ...blankFigures(),
+    ...fallenValues(),
+    ...choicesThatMeet(words),
     ...[...document.querySelectorAll<HTMLElement>(CONTROLS)].flatMap(coveredControl),
   ])];
 }

@@ -28,6 +28,8 @@ const FAULTS: Readonly<Record<string, string>> = {
   "a picture lies over words": '<div style="position:relative">Price of the coin<img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="position:absolute;left:0;top:0;width:180px;height:24px"></div>',
   "a control is covered": '<div style="position:relative;height:40px"><button style="width:80px;height:36px">Sell</button><div style="position:absolute;left:0;top:0;width:90px;height:40px"></div></div>',
   "a value is no value": "<p>$NaN</p>",
+  "a value falls under its label": '<dl style="width:200px"><div style="display:flex;flex-wrap:wrap"><dt>Fee</dt><dd>1%</dd></div><div style="display:flex;flex-wrap:wrap"><dt>Pays out</dt><dd>daily</dd></div><div style="display:flex;flex-wrap:wrap"><dt>Pays out from</dt><dd>$100 for each holder</dd></div></dl>',
+  "two choices read as one word": '<div role="tablist" style="display:flex"><span role="tab">Launches</span><span role="tab">Trending</span></div>',
   "a labelled figure is blank": "<dl><div><dt>Volume</dt><dd></dd></div></dl>",
 };
 for (const [fault, body] of Object.entries(FAULTS)) {
