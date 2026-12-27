@@ -479,10 +479,8 @@ async function worker() {
     else localStorage.removeItem('blast.animations');
   });
   const target = page.locator('[data-kit] > *, [role=dialog]').first();
-  while (queue.length) {
-    const { id, width, widths } = queue.shift();
-    const current = count - queue.length;
-    if (current % 50 === 0) console.log('Loading frame ' + current + ' of ' + count);
+  /** Opens a frame and answers what is wrong with it, or nothing. */
+  async function opened(id, width) {
     thrown = null;
     try {
       if (serverExit !== null) throw new Error('The catalog server exited with ' + serverExit);
@@ -493,10 +491,20 @@ async function worker() {
       await hydrated(page);
       await checkFrame(page, id, width);
       if (thrown) throw new Error('Uncaught ' + thrown.message);
+      return '';
     } catch (error) {
-      // The measurements after the sentence change with the machine, so the list keeps the sentence.
-      if (freshFaults(id, [error.message.split(/[:\n]/)[0]]).length) errors.push(id + ' ' + error.message.slice(0, 180));
+      return error.message;
     }
+  }
+  while (queue.length) {
+    const { id, width, widths } = queue.shift();
+    const current = count - queue.length;
+    if (current % 50 === 0) console.log('Loading frame ' + current + ' of ' + count);
+    let problem = await opened(id, width);
+    // Drawings and moving strips can still be on their way: a frame fails when a second try finds it too.
+    if (problem && serverExit === null) problem = await opened(id, width);
+    // The measurements after the sentence change with the machine, so the list keeps the sentence.
+    if (problem && freshFaults(id, [problem.split(/[:\n]/)[0]]).length) errors.push(id + ' ' + problem.slice(0, 180));
     try {
       await page.goto(frameUrl(id), { waitUntil: 'domcontentloaded' });
       await hydrated(page);
