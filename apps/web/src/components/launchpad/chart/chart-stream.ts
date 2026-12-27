@@ -412,8 +412,6 @@ export class ChartStream {
       pool.cutoff = null;
       pool.buffered = [];
       this.options.onStatus?.("recovering");
-      // Before any read is taken up: a price kept from before that trade must not outlast it.
-      if (priceMissing) this.invalidatePrice(key);
       // A history read that already holds the pool's last event before this fence is the stream's
       // start: no second read (the chart opened, or its interval changed, and the read beat the
       // fence, or the pool did not trade between the read and the fence).
@@ -436,7 +434,7 @@ export class ChartStream {
   /** The stream told of events up to `reach`, and no history has reached them. */
   private markBehind(key: string, reach: number): void {
     const price = chartPriceRead(key);
-    if (price?.price === null && !price.retained) this.invalidatePrice(key);
+    if (this.pools.get(key)!.priceMissing || (price?.price === null && !price.retained)) this.invalidatePrice(key);
     // A trade's own price does not speak for later trades of its checkpoint.
     else if (price?.price != null && (price.provenance.checkpoint ?? -1) < reach + (price.cursor === null ? 0 : 1)) publishChartPrice(key, { ...price, behindFence: true });
   }
@@ -447,15 +445,12 @@ export class ChartStream {
     this.heardAt(frame.provenance);
     // A frame after the pool lost its fence: the next fence and its read cover it.
     if (pool.fence === null) return;
-    const wasMissing = pool.priceMissing;
     if (frame.type === "trade" && frame.trade.kind !== "opening_round_fill") {
       pool.priceMissing = frame.trade.price === null || frame.priceMissing === true;
       pool.pricedFrom = Infinity;
       if (pool.priceMissing) this.invalidatePrice(frame.poolKey);
     }
     if (pool.cutoff === null) this.buffer(pool, frame, chars);
-    // History already holds all that the fence spoke for: with an unpriced trade before this one out of the way, it gives the price again.
-    else if (wasMissing && !pool.priceMissing && frame.checkpoint <= pool.cutoff && pool.fence <= pool.cutoff && pool.page && pool.section) this.acceptRead(frame.poolKey, pool.page, pool.section, pool.cutoff, "current", pool.untouched);
     else this.apply(frame.poolKey, frame, chars);
   }
 
@@ -775,9 +770,12 @@ export class ChartStream {
     else lastPrices.until?.delete(key);
   }
 
-  /** A saved page that no fence stands behind yet follows nothing, so a refusal still ends its price. */
+  /** A saved page that no fence stands behind yet follows nothing, so a refusal still ends a price kept past its own time. The next stream knows of it, with no time left. */
   private unfencedRefusal(key: string, pool: Pool, section: ChartPoolRead["section"]): void {
-    if (pool.fence === null && refusedRead(section)) this.priceUnread(key, true);
+    if (pool.fence !== null || !pool.priceKept || !refusedRead(section)) return;
+    this.keepLastPrice(key, pool);
+    this.options.lastPrices?.until?.delete(key);
+    this.priceUnread(key, true);
   }
 
   /** A read brought no history. A kept price has its own deadline, unless the server refused the pool: then the next stream gives it no more time either, though it still knows of it. */
@@ -789,11 +787,11 @@ export class ChartStream {
     this.invalidatePrice(key);
   }
 
-  /** The price on screen stays, to its own limit, over history that does not say what the price is now: its close is too old to show, or unconfirmed and no newer than the kept price. */
+  /** Unless the newest trade has no price, the price on screen stays, to its own limit, over history that does not say what the price is now: its close is too old to show, or unconfirmed and no newer than the kept price. */
   private outlasts(key: string, pool: Pool, close: ChartPriceRead | null): boolean {
     const migrated = pool.page?.source === "curve" && pool.page.migration;
     const shown = chartPriceRead(key);
-    if (!(pool.priced || shown?.retained === true) || migrated) return false;
+    if (!(pool.priced || shown?.retained === true) || migrated || pool.priceMissing) return false;
     if (close === null || this.priceRemaining(close.provenance) <= 0) return true;
     const ahead = (shown?.provenance.checkpoint ?? -1) - (close.provenance.checkpoint ?? -1);
     return pool.priceKept && close.behindFence === true && (ahead > 0 || (ahead === 0 && close.price === shown?.price));
