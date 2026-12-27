@@ -70,8 +70,6 @@ test("a press reads the candles a pool chart opens on: a listed coin's at once, 
   const row = fixtureMarket();
   const pool = { ...listed!, type: listed!.coinType };
   const saleKey = `cetus:0x${"d".repeat(64)}`;
-  client.setQueryData(coinsByIdsQuery([SALE], "24h", 100, "row").queryKey, { coins: [{ ...row, presale_id: SALE, launched_ms: Date.now() - 86_400_000 }] } as never);
-  client.setQueryData(coinMarketQuery(TYPE).queryKey, fixtureCoinMarket({ coin_type: TYPE, pool: { venue: "cetus", id: saleKey.slice("cetus:".length) } as never }));
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   const fetch = t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => undefined));
@@ -93,6 +91,9 @@ test("a press reads the candles a pool chart opens on: a listed coin's at once, 
   assert.equal(candles()[0]!.searchParams.get("interval"), "15m");
   assert.equal(candles()[0]!.searchParams.get("opening"), "1", "the edge may answer it with candles it kept");
   assert.equal(client.isFetching(priceQuery({ kind: "coin", id: quotePriceType(pool.quote.coinType), window: "1h" })), 1, "the chart waits for its rate too");
+  // Just before the press: these answers are old within seconds, and a busy machine takes longer than that to get here.
+  client.setQueryData(coinsByIdsQuery([SALE], "24h", 100, "row").queryKey, { coins: [{ ...row, presale_id: SALE, launched_ms: Date.now() - 86_400_000 }] } as never);
+  client.setQueryData(coinMarketQuery(TYPE).queryKey, fixtureCoinMarket({ coin_type: TYPE, pool: { venue: "cetus", id: saleKey.slice("cetus:".length) } as never }));
   await press("Graduated");
   await waitFor(() => candles().length === 2, "the sale's candles", 5_000);
   assert.equal(candles()[1]!.pathname, path(saleKey));
