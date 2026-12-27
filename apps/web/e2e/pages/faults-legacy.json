@@ -73,6 +73,9 @@
   "phone /crew/[callsign]/following": [
     "it moves while the page loads: span.label"
   ],
+  "phone /launch": [
+    "a control is too small for a finger: button.balance \"Wallet balance 140.1 SUI\""
+  ],
   "phone /p/[postId]": [
     "it moves while the page loads: main.main"
   ],

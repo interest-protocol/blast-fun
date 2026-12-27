@@ -17,7 +17,7 @@ type Words = Readonly<{ holder: HTMLElement; lines: readonly DOMRect[]; box: DOM
 
 function nameOf(node: HTMLElement): string {
   // A built module class is its file's hash and its own name: `cyBfFW_checkDot`.
-  const own = (node.classList[0] ?? "").replace(/^_?[\w-]{6}_(?=\w)/, "").replace(/^.*module__\w+__/, "");
+  const own = (node.classList[0] ?? "").replace(/^_?[\w-]{6}_(?=\w)/, "").replace(/^.*module__[\w-]+?__/, "");
   const words = (node.ariaLabel || node.innerText || "").replace(/\s+/g, " ").trim().slice(0, 48);
   return node.localName + (own && `.${own}`) + (words && ` "${words}"`);
 }
