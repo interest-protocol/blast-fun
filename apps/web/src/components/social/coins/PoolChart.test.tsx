@@ -4,7 +4,7 @@ import test from "node:test";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { usdcPoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
-import { chartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import type { ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { MarketStreamHub, type MarketStreamRequest } from "#web/components/launchpad/market-stream-hub.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
@@ -19,6 +19,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartCoin } = await import("#web/components/charts/kline/chart-coin.ts");
 const { PoolChart } = await import("./PoolChart.tsx");
+const { warmPoolCandles } = await import("./pool-candles.ts");
 const { chartPriceRead } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
 
@@ -34,7 +35,7 @@ const CONTROLS = { range: "24h", interval: "1m" } as const;
 
 type Price = ChartPriceUpdate | null;
 
-async function mount(t: test.TestContext, reply: (path: string, url: URL) => Response | Promise<Response>, { price, kind = "pool", wait = true, retry = shouldRetry, initialControls = CONTROLS, coinType, gcTime = 0 }: { gcTime?: number; initialControls?: ChartControls; price?: Price; kind?: "pool" | "coin" | "legacy"; wait?: boolean; retry?: typeof shouldRetry | false; coinType?: string } = {}) {
+async function mount(t: test.TestContext, reply: (path: string, url: URL) => Response | Promise<Response>, { price, kind = "pool", wait = true, retry = shouldRetry, initialControls = CONTROLS, coinType, gcTime = 0, before }: { before?: (client: ReturnType<typeof createTestQueryClient>) => void | Promise<void>; gcTime?: number; initialControls?: ChartControls; price?: Price; kind?: "pool" | "coin" | "legacy"; wait?: boolean; retry?: typeof shouldRetry | false; coinType?: string } = {}) {
   t.mock.method(Date, "now", () => AT);
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
@@ -44,6 +45,7 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
     return reply(pathname, url);
   });
   const client = createTestQueryClient({ queries: { retry, gcTime } });
+  await before?.(client);
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -412,24 +414,24 @@ for (const landed of [true, false]) test(`a pool's candle size is read when the 
     if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
     const interval = url.searchParams.get("interval") as CandleInterval;
     intervals.push(interval);
-    if (interval === "1h" && !landed) await slow.promise;
+    if (interval === "15m" && !landed) await slow.promise;
     const end = candleBucketStart(interval, AT);
     const step = candleBucketStart(interval, AT) - candleBucketStart(interval, end - 1);
     return Response.json({ ...CANDLES, migration: null, interval,
       provenance: { ...CANDLES.provenance, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
       candles: Array.from({ length: 12 }, (_, i) => ({ ...CANDLES.candles[0], open: CANDLES.candles[0]!.close, bucket_start: end - (11 - i) * step, interval })),
     });
-  }, { initialControls: { range: "all", interval: "15m" }, wait: false, gcTime: 60_000 });
+  }, { initialControls: { range: "all", interval: "1h" }, wait: false, gcTime: 60_000 });
   const plot = () => chart.container.querySelector("[data-kline-plot]");
   await waitFor(plot, "pool plot", 3_000);
   await act(async () => { await settleQueries(chart.client); });
-  const hours = () => intervals.filter(interval => interval === "1h").length;
-  const button = [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "1h");
+  const quarters = () => intervals.filter(interval => interval === "15m").length;
+  const button = [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "15m");
   assert.ok(button);
-  assert.equal(hours(), 0, "nothing is read before the trader reaches for it");
+  assert.equal(quarters(), 0, "nothing is read before the trader reaches for it");
   const over = Object.assign(new window.MouseEvent("pointerover", { bubbles: true }), { pointerType: "mouse" });
   await act(async () => { button.dispatchEvent(over); });
-  await waitFor(() => hours() === 1, "the early read");
+  await waitFor(() => quarters() === 1, "the early read");
   if (landed) await act(async () => { await settleQueries(chart.client); });
   await act(async () => button.click());
   const loading = () => /intervalStatus/.test(chart.container.innerHTML);
@@ -437,15 +439,15 @@ for (const landed of [true, false]) test(`a pool's candle size is read when the 
   await act(async () => { slow.resolve(); await settleQueries(chart.client); });
   await waitFor(plot, "the picked size", 3_000);
   const period = () => init(chart.container.querySelector<HTMLElement>("[data-kline-plot]")!)!.getPeriod();
-  await waitFor(() => period()?.type === "hour", "the hour's candles", 2_000);
-  assert.equal(hours(), 1, "the press starts no second read");
-  const quarter = [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "15m");
-  assert.ok(quarter);
-  const quarters = intervals.filter(interval => interval === "15m").length;
-  await act(async () => quarter.click());
-  assert.equal(loading(), false, "a size already seen is back at once");
   await waitFor(() => period()?.type === "minute" && period()?.span === 15, "the quarter hour's candles", 2_000);
-  assert.equal(intervals.filter(interval => interval === "15m").length, quarters, "and is not read again");
+  assert.equal(quarters(), 1, "the press starts no second read");
+  const hour = [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "1h");
+  assert.ok(hour);
+  const hours = intervals.filter(interval => interval === "1h").length;
+  await act(async () => hour.click());
+  assert.equal(loading(), false, "a size already seen is back at once");
+  await waitFor(() => period()?.type === "hour", "the hour's candles", 2_000);
+  assert.equal(intervals.filter(interval => interval === "1h").length, hours, "and is not read again");
 });
 
 for (const aged of [false, true]) test(aged ? "a candle size read a while ago is read again with the press" : "returning to a candle size never brings back a price from before the newest trade", async t => {
@@ -485,7 +487,8 @@ for (const aged of [false, true]) test(aged ? "a candle size read a while ago is
   await press("15m");
   if (!aged) assert.notEqual(chartPriceRead(POOL_KEY)?.price, older);
   // Sooner than the poll, which waits a second at least.
-  assert.deepEqual(drawn().getPeriod(), { type: "hour", span: 1 }, "the shown candles stay until then");
+  assert.deepEqual(drawn().getPeriod(), { type: "minute", span: 15 }, "the size already seen is back at once");
+  assert.equal(chart.container.querySelector("[data-plot-status]")?.getAttribute("aria-label"), "Updating price", "and is marked until its read lands");
   await waitFor(() => quarters === 2, "the newer read", 700);
   await act(async () => gate.resolve());
   await settle();
@@ -607,4 +610,45 @@ for (const next of ["another size", "the same size"] as const) test(`a new candl
   }
   await press("4h");
   await waitFor(() => asked.includes(`4h ${known}`), "the next size still reaches the newest trade seen", 2_000);
+});
+
+for (const read of ["just now", "on its way", "a while ago"] as const) test(`a pool chart opens on candles this tab read ${read}`, async t => {
+  t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => 1414);
+  const controls = { range: "all", interval: "15m" } as const;
+  const gate = Promise.withResolvers<void>();
+  let candles = 0;
+  let late = false;
+  const chart = await mount(t, async (path, url) => {
+    if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+    if (url.searchParams.get("interval") !== "15m") return Response.json({}, { status: 404 });
+    candles += 1;
+    if (read === "on its way" || late) await gate.promise;
+    const now = late ? AT + 20_000 : AT;
+    return Response.json({ ...CANDLES, migration: null, interval: "15m",
+      provenance: { ...CANDLES.provenance, timestamp_ms: now - 400, observed_ms: now, lag_ms: 400 },
+      candles: [{ ...CANDLES.candles[0], bucket_start: candleBucketStart("15m", AT), interval: "15m" }],
+    });
+  }, { initialControls: controls, wait: false, gcTime: 60_000, before: async (client) => {
+    warmPoolCandles(client, POOL_KEY, controls);
+    if (read === "on its way") return;
+    await settleQueries(client);
+    if (read === "just now") return;
+    late = true;
+    t.mock.method(Date, "now", () => AT + 20_000);
+  } });
+  const plot = () => chart.container.querySelector("[data-kline-plot]");
+  if (read === "on its way") {
+    assert.equal(plot(), null);
+    await act(async () => gate.resolve());
+  }
+  await waitFor(plot, "the candles", 3_000);
+  const price = () => chartPriceRead(POOL_KEY)?.price ?? null;
+  if (read === "a while ago") {
+    assert.equal(price(), null, "candles from the last visit name no current price");
+    assert.equal(chart.container.querySelector("[data-plot-status]")?.getAttribute("aria-label"), "Updating price");
+    await act(async () => gate.resolve());
+  }
+  await act(async () => { await settleQueries(chart.client); });
+  await waitFor(() => price() !== null, "the current price", 1_000);
+  assert.equal(candles, read === "a while ago" ? 2 : 1, "the chart repeats no read that is still good");
 });

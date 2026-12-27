@@ -76,6 +76,11 @@ export function allChartInterval(launchAt: number | undefined, now: number, curv
   return CHART_INTERVALS.find(interval => age <= OVERVIEW_BUCKETS * candleIntervalMs(interval)) ?? "1w";
 }
 
+/** What a graduated sale's chart opens on: its whole history, at the candle size its age asks for. */
+export function saleOpeningControls(launchedAt: number, now: number): ChartControls {
+  return { range: "all", interval: allChartInterval(launchedAt, now) };
+}
+
 /** The bucket starts of candles that traded. */
 export function tradedBuckets(candles: ChartCandlePage["candles"]): number[] {
   return candles.filter((candle) => candle.volumeQuote > 0n).map((candle) => candle.bucketStart);
@@ -278,6 +283,8 @@ export function chartLatestTimestamp(state: ChartState): number {
     section && (section.state === "available" || section.state === "stale" || section.state === "empty") ? [section.provenance.timestampMs ?? 0] : [],
   ));
 }
+
+export const PRICE_HISTORY_UNAVAILABLE = "Price history couldn’t load.";
 
 /** The key of the candles a set of controls reads. */
 export function chartKey(controls: ChartControls): string {

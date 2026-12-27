@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
+import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+
+import { fixtureCoinMarket, fixtureMarket } from "../../../test/fixtures/presale-pages/market-fixtures.ts";
+import { installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -13,6 +16,7 @@ const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { RouteLink } = await import("#web/components/blast-ui/NavigationLink.tsx");
 const { coinsByIdsQuery } = await import("./coin-home/home-client.ts");
+const { coinMarketQuery } = await import("./blast-mode/workspace/panels/coin-market-reads.ts");
 const { SocialRouteFeedback } = await import("./SocialShell");
 
 const router = { bfcacheId: "test", push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
@@ -56,4 +60,39 @@ test("a press starts the one read its page asks for: a curve coin by type, a gra
   await press("Held");
   assert.equal(client.isFetching(coinsByIdsQuery([HELD], "24h", 100, "row")), 1);
   assert.equal(reads(), 3);
+});
+
+test("a press reads the candles a pool chart opens on: a listed coin's at once, a graduated sale's once its market names the pool", async (t) => {
+  const client = createTestQueryClient({ queries: { gcTime: 60_000, staleTime: 60_000 } });
+  const [listed] = trackedPoolCoins();
+  const row = fixtureMarket();
+  const pool = { ...listed!, type: listed!.coinType };
+  const saleKey = `cetus:0x${"d".repeat(64)}`;
+  client.setQueryData(coinsByIdsQuery([SALE], "24h", 100, "row").queryKey, { coins: [{ ...row, presale_id: SALE, launched_ms: Date.now() - 86_400_000 }] } as never);
+  client.setQueryData(coinMarketQuery(TYPE).queryKey, fixtureCoinMarket({ coin_type: TYPE, pool: { venue: "cetus", id: saleKey.slice("cetus:".length) } as never }));
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const fetch = t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => undefined));
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); });
+  await act(async () => root.render(<QueryProvider client={client}><AppRouterContext value={router}><RouterContext value={linkRouter}><PathnameContext value="/">
+    <SocialRouteFeedback>
+      <RouteLink href={`/coin/${encodeURIComponent(pool.type)}`} destinationCoin={{ ...moon, address: pool.type }} prefetch={false}>Listed</RouteLink>
+      <RouteLink href={`/presale/${SALE}`} destinationCoin={{ ...moon, kind: "graduated" }} prefetch={false}>Graduated</RouteLink>
+      <RouteLink href={`/coin/${encodeURIComponent(TYPE)}`} destinationCoin={moon} prefetch={false}>Curve</RouteLink>
+    </SocialRouteFeedback>
+  </PathnameContext></RouterContext></AppRouterContext></QueryProvider>));
+  const press = (name: string) => act(async () => [...host.querySelectorAll("a")].find((link) => link.textContent === name)!.click());
+  const candles = () => fetch.mock.calls.map(({ arguments: [input] }) => new URL(String(input), "http://localhost")).filter(({ pathname }) => pathname.endsWith("/candles"));
+  const path = (key: string) => `/api/launchpad/market/pools/${key.replace(":", "/")}/candles`;
+
+  await press("Listed");
+  await waitFor(() => candles().length === 1, "the listed coin's candles", 5_000);
+  assert.equal(candles()[0]!.pathname, path(pool.poolKey!));
+  assert.equal(candles()[0]!.searchParams.get("interval"), "15m");
+  await press("Graduated");
+  await waitFor(() => candles().length === 2, "the sale's candles", 5_000);
+  assert.equal(candles()[1]!.pathname, path(saleKey));
+  await press("Curve");
+  await waitFor(() => client.isFetching(coinsByIdsQuery([TYPE], "24h", undefined, "row")) === 1, "the curve coin's own read");
+  assert.equal(candles().length, 2, "a curve coin's candles come with its page");
 });
