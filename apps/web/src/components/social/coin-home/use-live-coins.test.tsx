@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { MarketStreamListener } from "#web/components/launchpad/market-stream-hub.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -122,6 +122,50 @@ test("disabling a list and re-enabling it cannot revive a detached mark", async 
   await act(() => root.render(<List enabled={false} />));
   await act(() => root.render(<List enabled />));
   assert.equal(container.textContent, "none");
+});
+
+test("a live price is of now only while its coin is streamed, once the coin's own read has failed", async t => {
+  const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
+  const { useCoinMarkets } = await import("./use-coin-markets.ts");
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const { marketAnswer } = await import("../../../../test/fixtures/social/home/market-answer.ts");
+  const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+  let listener!: MarketStreamListener;
+  t.mock.method(MarketStreamHub.prototype, "subscribe", (request: { listener: MarketStreamListener }) => {
+    listener = request.listener;
+    return { stop() {} };
+  });
+  const coin_type = "0x" + "1".repeat(64) + "::coin::HELD";
+  let down = false;
+  t.mock.method(globalThis, "fetch", async () => down ? Response.json({}, { status: 503 }) : Response.json({ ...marketAnswer([coin_type]), as_of: { checkpoint: 1, timestamp_ms: Date.now() - 120_000, lag_ms: 0 } }));
+  const [container, client] = [document.createElement("div"), createTestQueryClient()];
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    client.clear();
+    if (original) Object.defineProperty(globalThis, "WebSocket", original);
+    else Reflect.deleteProperty(globalThis, "WebSocket");
+  });
+  let markets!: ReturnType<typeof useCoinMarkets>;
+  function Coin() {
+    markets = useCoinMarkets([{ coinType: coin_type, symbol: "HELD" }], true);
+    return null;
+  }
+  const told = () => [markets.market(coin_type)?.price_usd, markets.isOld(coin_type)];
+  const price = (checkpoint: number, usd_price: string) => act(() => listener.prices?.({ checkpoint, prices: [{ coin_type, as_of_ms: Date.now() + checkpoint, usd_price }] }));
+  await act(() => root.render(withQueryClient(client, <Coin />)));
+  await waitFor(() => markets.market(coin_type), "the first read");
+  await price(10, "3");
+  down = true;
+  await act(async () => { await markets.retry(); });
+  await waitFor(() => markets.failed, "the read that failed", 10_000);
+  assert.deepEqual(told(), ["3", false]);
+  await act(() => listener.state("over_budget"));
+  await act(() => listener.prices?.({ checkpoint: 12, prices: [], lapsed: [coin_type] }));
+  assert.deepEqual(told(), ["3", true], "the price stands, and is not of now");
+  await price(14, "4");
+  assert.deepEqual(told(), ["4", false], "streamed again");
 });
 
 test("a row whose place other coins took keeps its last price, and a lost stream clears it", async t => {

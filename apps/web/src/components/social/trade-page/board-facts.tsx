@@ -42,7 +42,7 @@ function dcaFacts(order: Order, { board, now, hidden }: Telling): readonly Fact[
     ...(dcaFailed(order) ? [{ key: "failed", label: `Last ${verb}`, value: <Caution>Failed</Caution> }] : []),
     ...(average ? [{ key: "average", label: `Average ${verb}`, value: average }] : []),
     ...(result ? [{ key: "since", label: "Coin since then", value: <Toned tone={deltaDir(result.move * 100)}>{formatPercentChange(result.move * 100)}</Toned> }] : []),
-    ...(order.buy && result ? [{ key: "result", label: "Result so far", value: <DcaResult board={board} hidden={hidden} order={order} /> }] : []),
+    ...(order.buy && (result || (units.old && average)) ? [{ key: "result", label: "Result so far", value: <DcaResult board={board} hidden={hidden} order={order} /> }] : []),
     ...(!order.buy && quote && got !== null ? [{ key: "result", label: "Sold for", value: amountText(got, quote, hidden) }] : []),
     { key: "inside", label: "Still inside", value: moneyText(board.worthOf(order.remaining, order.buy ? order.quote : order.asset), hidden) },
   ];

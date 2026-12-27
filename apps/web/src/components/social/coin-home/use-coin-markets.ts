@@ -28,13 +28,13 @@ export function useCoinMarkets(coins: readonly Readonly<{ coinType: string; symb
   const pages = reads.flatMap(read => read.data ? [read.data] : []);
   const latest = useHomePrices(pages.flatMap(page => page.coins), enabled);
   const markets = new Map<string, HomeCoin>();
-  // A row of a read that failed since is old, unless the live price has passed it.
+  // A row of a read that failed since is old, unless a price that is still live has passed it.
   const old = new Set(batches.flatMap((ids, i) => reads[i]?.isError ? ids.map(id => coinKey(id) ?? id) : []));
   for (const page of pages) for (const row of page.coins) {
     const { as_of } = marketClock(page, row.presale_id ?? row.coin_type);
     const key = coinKey(row.coin_type) ?? row.coin_type;
     const live = newerHomePrice(latest, row, as_of.checkpoint);
-    if (live) old.delete(key);
+    if (live && !live.left) old.delete(key);
     markets.set(key, coinAtPrice(row, live));
   }
   return { market: (coinType: string) => markets.get(coinKey(coinType) ?? coinType), pending: reads.some(read => read.isPending),

@@ -66,6 +66,11 @@ test("a price that moved since the record was read moves the result with the wor
   assert.doesNotMatch(text(), /0\.31/);
 });
 
+test("a result is worked out in whole cents, as the profile does", async (t) => {
+  const { asked, text } = await mount(t, { coin: { ...HELD, value_usd: "5.01", value_usd_exact: "5.005" } as PortfolioCoin });
+  await waitFor(() => asked.length === 1 && text().includes("0.30"), "5.01 less 5.03, and 0.28 lost before");
+});
+
 test("a coin that lost its price shows no result of an older one", async (t) => {
   const { asked, text } = await mount(t, { coin: { ...HELD, value_usd: null, value_usd_exact: undefined, pnl_usd: null } as PortfolioCoin });
   await waitFor(() => asked.length === 1 && text().includes("PnL incomplete"), `no result, not ${text()}`);
