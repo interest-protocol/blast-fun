@@ -58,7 +58,7 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
     schedule, defer: queueMicrotask, random: () => 0, now: () => now, visible: () => visible, onVisibilityChange: listener => { visibility = listener; return () => {}; },
     connectivity: { online: () => online, subscribe: (listener) => { connection = listener; return () => {}; } },
   });
-  const client = new ChartStream({
+  const chart = () => new ChartStream({
     pools, coin: COIN, expected, migration: () => migration, request: () => ({ ...chartRequest({ interval: "1s", range: "all" }, NOW), ...(requestFrom === undefined ? {} : { from: requestFrom }) }),
     load: (pool, at) => new Promise<ChartPoolRead>((resolve, reject) => loads.push({ pool, at, resolve, reject })),
     onSection: (pool, section) => sections.push({ pool, section }), onStatus: (status) => statuses.push(status),
@@ -67,7 +67,8 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
   });
   /** The hub's linger after its last screen: the socket closes when it runs. */
   const linger = () => { const timer = timers.find(({ ms }) => ms === LINGER_MS)!; timers.splice(timers.indexOf(timer), 1); timer.run(); };
-  return { client, hub, show(value: boolean) { visible = value; visibility(); }, network(value: boolean) { online = value; connection(); }, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, now: () => now, advance: (ms: number) => { now += ms; uptime += ms; }, setClock: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
+  /** `again`: the next chart on the same socket, as after a change of candle size. */
+  return { client: chart(), again() { this.client.stop(); this.client = chart(); }, hub, show(value: boolean) { visible = value; visibility(); }, network(value: boolean) { online = value; connection(); }, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, now: () => now, advance: (ms: number) => { now += ms; uptime += ms; }, setClock: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
 }
 
 test("only fresh empty history that reaches the pool fence confirms no headline price", async (t) => {
@@ -1971,6 +1972,8 @@ function resized(t: test.TestContext) {
     s.client.start(seed && [[CURVE, seed]]);
     return s;
   };
+  /** `open` starts over on a new socket; this keeps it, as the page does. */
+  const resize = (seed?: ChartPoolRead) => { s!.again(); s!.client.start(seed && [[CURVE, seed]]); };
   const read = async (checkpoint: number) => { s!.loads.shift()!.resolve(answer(checkpoint)); await settle(); s!.flush(); return shown(); };
   const fence = (checkpoint: number) => { s!.source().ready(checkpoint); s!.source().emit("hint", { type: "hello", provenance: wireProvenance(checkpoint) }); s!.flush(); return shown(); };
   /** `event`: the trade's place in its checkpoint. */
@@ -1987,7 +1990,7 @@ function resized(t: test.TestContext) {
     s!.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: through, cursor: trade(from).trade.cursor, provenance: wireProvenance(through), resumed: true, replay_through: trade(through).cursor, ...(priceMissing && { price_missing: true }) });
     return shown();
   };
-  return { open, read, fence, send, drop, resume, shown, current: () => s! };
+  return { open, resize, read, fence, send, drop, resume, shown, current: () => s! };
 }
 
 // This fails if a trade from before the history a chart has read becomes its price at the next candle size.
@@ -2162,7 +2165,7 @@ test("an older fence keeps the checkpoint whose history brings the price back", 
 
 // This fails if the fence that follows a lost trade says the absence reaches further than the last trade without a price.
 test("a replay that goes on after a lost trade still brings the price back", async (t) => {
-  const { open, read, fence, send, drop, resume, current } = resized(t);
+  const { open, read, fence, send, drop, resume } = resized(t);
   open();
   await read(10);
   fence(10);
@@ -2170,10 +2173,9 @@ test("a replay that goes on after a lost trade still brings the price back", asy
   drop();
   resume(11, 16);
   assert.equal(send(14, null, 1, "13:1:0:0"), null);
-  assert.equal(await read(16), null);
-  assert.equal(send(15), null, "history holds it already");
-  current().timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
+  // The stream said that the trade the replay ends on has a price.
   assert.deepEqual(await read(16), ["1", 16, false]);
+  assert.deepEqual(send(15), ["1", 16, false], "history holds it already");
 });
 
 // This fails if a trade heard before any history is forgotten when the stream drops.
@@ -2409,23 +2411,47 @@ test("a tape from before a trade the chart has had leaves later candles their pr
   assert.deepEqual(await read(5_000), ["1", 5_000, false]);
 });
 
-// This fails if history through a time after the last trade leaves the price blank once that trade arrives.
-test("the last trade of a replay brings a price back after a change of candle size", async (t) => {
-  const { open, read, fence, send, drop, resume, shown, current } = resized(t);
+// This fails if history through a time after the last trade leaves the price blank, or at an older one, once that trade arrives.
+for (const [name, page, late, ends] of [["a saved page", 11, false, "trade"], ["history that comes after the replay", 11, true, "trade"], ["a replay that ends in a candle", 11, false, "candle"]] as const) {
+  test(`the last trade of a replay brings a price back after a change of candle size: ${name}`, async (t) => {
+    const { open, resize, read, fence, send, drop, shown, current } = resized(t);
+    open();
+    await read(9);
+    fence(9);
+    assert.equal(send(10, null), null);
+    drop();
+    void current().client.refresh();
+    assert.equal(await read(16), null, "candles cannot tell whether a later trade has a price");
+    const s = current();
+    s.loads.splice(0);
+    resize(late ? undefined : answer(page));
+    await settle();
+    const closed = minute(15);
+    s.source().emit("hint", { type: "hello", provenance: wireProvenance(16) });
+    s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 16, cursor: "10:1:0:0", provenance: wireProvenance(16), resumed: true, replay_through: ends === "candle" ? closed.cursor : "14:1:0:2" });
+    send(14, "3");
+    if (ends === "candle") { s.source().emit("market", closed); s.flush(); }
+    if (late) await read(page);
+    assert.equal(shown()?.[0], "3");
+    assert.equal(shown()?.[2], true, "history reached a time after it");
+    s.timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
+    assert.equal(s.loads.at(-1)?.at, 16);
+  });
+}
+
+// This fails if the announcement of a trade counts as the stream's word that it has a price.
+test("a trade announced first and delivered late without a price takes the older price away", async (t) => {
+  const { open, read, fence, send, shown, current } = resized(t);
   open();
-  await read(9);
-  fence(9);
-  assert.equal(send(10, null), null);
-  drop();
-  void current().client.refresh();
-  assert.equal(await read(15), null, "candles cannot tell whether a later trade has a price");
-  // The other candle size has a saved page.
-  open(answer(11));
-  resume(10, 14);
-  assert.deepEqual(send(14, "3"), ["3", 14, true]);
-  current().timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
-  assert.equal(current().loads.at(-1)?.at, 15);
-  assert.equal(shown()?.[0], "3");
+  await read(10);
+  fence(10);
+  const s = current();
+  s.hub.checkTradeHint(COIN, "blast_curve", trade(11).cursor);
+  fire(s, 750);
+  await read(11);
+  assert.equal(shown()?.[1], 11);
+  assert.equal(send(11, null), null);
+  assert.deepEqual(send(12, "4"), ["4", 12, false]);
 });
 
 // This fails if a trade that Live's tape already held takes away the price of the one after it.
