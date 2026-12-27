@@ -132,14 +132,14 @@ export function createXFollowerCache(options: Readonly<{
     const readMs = now();
     const answers = new Map<string, Entry>(ids.map((id) => [id, { followers: null, handle: null, readMs, freshMs: X_FOLLOWERS_MISSING_MS }]));
     for (const { id_str: id, followers_count: followers, screen_name: handle } of users) {
-      const known = {
+      const told = {
         followers: typeof followers === "number" && Number.isSafeInteger(followers) && followers >= 0 ? followers : null,
         handle: typeof handle === "string" && X_HANDLE.test(handle) ? handle : null,
       };
-      // A profile with neither says nothing new: what was known stays, and it is asked for again as a missing one is.
-      const told = known.followers !== null || known.handle !== null;
-      answers.set(id, told ? { ...known, readMs, freshMs: X_FOLLOWERS_FRESH_MS }
-        : { followers: entries.get(id)?.followers ?? null, handle: entries.get(id)?.handle ?? null, readMs, freshMs: X_FOLLOWERS_MISSING_MS });
+      // What a profile leaves out stays as it was known, and is asked for again as soon as a missing profile is.
+      const known = entries.get(id);
+      const freshMs = told.followers !== null && told.handle !== null ? X_FOLLOWERS_FRESH_MS : X_FOLLOWERS_MISSING_MS;
+      answers.set(id, { followers: told.followers ?? known?.followers ?? null, handle: told.handle ?? known?.handle ?? null, readMs, freshMs });
     }
     return answers;
   }

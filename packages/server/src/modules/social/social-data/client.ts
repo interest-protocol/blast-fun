@@ -20,7 +20,7 @@ import { configuredSocialDataStore, memorySocialDataStore, type SocialDataStore 
  * Ours: a creator's fee assignment ("assign") comes before Home's follower
  * counts ("display").
  * - 429 stops every call until its wait ends.
- * - 402 stops display calls until a balance read shows money again. That read
+ * - 402, or a balance read of zero, stops display calls until a balance read shows money again. That read
  *   happens only when a display call is wanted, after a wait that grows from
  *   one to fifteen minutes. An assignment may still try once every five
  *   seconds across the fleet, and an answer to it closes the breaker.
@@ -166,12 +166,16 @@ export function createSocialDataClient(options: Readonly<{
     observeMetric("social.social_data.breaker", { outcome: "closed", by });
   }
 
+  async function openCredits(): Promise<void> {
+    await mark(CREDITS, "empty", CREDITS_TTL_MS);
+    await clear([BALANCE]);
+    observeMetric("social.social_data.breaker", { outcome: "opened", reason: "no_credits" });
+  }
+
   /** Remembers a 402 or 429 for the whole fleet. */
   async function noteRefusal(response: Response): Promise<number> {
     if (response.status === 402) {
-      await mark(CREDITS, "empty", CREDITS_TTL_MS);
-      await clear([BALANCE]);
-      observeMetric("social.social_data.breaker", { outcome: "opened", reason: "no_credits" });
+      await openCredits();
       return ASSIGN_TRIAL_MS;
     }
     if (response.status !== 429) return 0;
@@ -248,6 +252,8 @@ export function createSocialDataClient(options: Readonly<{
     const balance = answer.kind === "ok" ? balanceSchema.safeParse(answer.body).data?.balance_usd : undefined;
     if (balance === undefined) return waitDisplay("waiting");
     observeMetric("social.social_data.balance", { balanceUsd: balance });
+    // Nothing left is what a 402 says, so the next assignment that is answered closes the breaker here too.
+    if (balance <= 0 && !creditsOpen) await openCredits();
     const affordable = Math.floor(balance / LOOKUP_USD);
     if (affordable - lookups < RESERVE_LOOKUPS) return waitDisplay(balance <= 0 ? "no_credits" : "low_credits");
     await mark(BALANCE, String(affordable), BALANCE_FRESH_MS);

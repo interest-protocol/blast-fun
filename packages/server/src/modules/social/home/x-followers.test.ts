@@ -117,12 +117,16 @@ test("without credits Home keeps its old counts, the fleet stops asking, and a t
   // After another long outage, a fee assignment's answer is enough: Home does not sit out its own wait.
   provider.state.balanceUsd = 0;
   clock.ms += X_FOLLOWERS_FRESH_MS;
-  for (let minute = 0; minute < 60; minute += 1) {
+  // Ten minutes are left of a fifteen-minute wait.
+  for (let minute = 0; minute < 50; minute += 1) {
     await readAll(workers, ids);
     clock.ms += 60_000;
   }
   provider.state.balanceUsd = 5;
   provider.state.profiles.set("1", { handle: "user_1", followers: 12 });
+  await readAll(workers, ids);
+  assert.equal(provider.count("ids"), 2, "Home still waits");
+  clock.ms += X_FOLLOWERS_RECHECK_MS;
   const assignment = createSocialDataClient({ token: "fixture-key", store, fetch: provider.fetch, now: () => clock.ms });
   assert.equal((await assignment.userByHandle("user_2")).kind, "ok");
   for (let read = 0; read < 2; read += 1) {
@@ -187,18 +191,22 @@ test("a 404 for a whole batch hides no account that exists: the fleet finds the 
 });
 
 test("a profile without a handle or a count keeps what was known, and the rest of its batch counts", async () => {
-  const provider = socialDataFixture({ profiles: profilesOf(3) });
+  const provider = socialDataFixture({ profiles: profilesOf(5) });
   const { clock, workers: [cache] } = fleet({ provider });
-  await readAll([cache], ["1", "2", "3"]);
+  await readAll([cache], ["1", "2", "3", "4", "5"]);
   clock.ms += X_FOLLOWERS_FRESH_MS;
+  const ids = ["1", "2", "3", "4", "5"];
   provider.state.profiles.set("1", { handle: "", followers: -1 });
   provider.state.profiles.set("2", {});
-  provider.state.profiles.set("3", { handle: "user_3", followers: 33 });
-  await readAll([cache], ["1", "2", "3"]);
-  assert.deepEqual([...cache.read(["1", "2", "3"])], [["1", 10], ["2", 20], ["3", 33]]);
+  provider.state.profiles.set("3", { followers: 33 });
+  provider.state.profiles.set("4", { handle: "renamed" });
+  provider.state.profiles.set("5", { handle: "user_5", followers: 55 });
+  await readAll([cache], ids);
+  assert.deepEqual([...cache.read(ids)], [["1", 10], ["2", 20], ["3", 33], ["4", 40], ["5", 55]]);
+  assert.deepEqual([...cache.handles(ids)], [["1", "user_1"], ["2", "user_2"], ["3", "user_3"], ["4", "renamed"], ["5", "user_5"]]);
   clock.ms += X_FOLLOWERS_MISSING_MS;
-  await readAll([cache], ["1", "2", "3"]);
-  assert.deepEqual(provider.calls.at(-1)?.asked, ["1", "2"], "only those two are asked for again");
+  await readAll([cache], ids);
+  assert.deepEqual(provider.calls.at(-1)?.asked, ["1", "2", "3", "4"], "only the incomplete ones are asked for again");
 });
 
 test("losing the shared count does not let one process pass the day's cap", async () => {
