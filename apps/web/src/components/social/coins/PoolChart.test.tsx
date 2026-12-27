@@ -532,18 +532,16 @@ for (const next of ["another size", "the same size"] as const) test(`a new candl
   const known = checkpoint + 5;
   const asked: string[] = [];
   let refusedAt = 0;
-  let recoveredAfter = 0;
+  const readAfter: number[] = [];
   const chart = await mount(t, async (path, url) => {
     if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
     const interval = url.searchParams.get("interval") as CandleInterval;
     const at = url.searchParams.get("at");
     asked.push(`${interval} ${at ?? "any"}`);
-    if (interval === "15m" && at) {
-      if (!refusedAt) {
-        refusedAt = performance.now();
-        return Response.json({ error: { code: "rate_limited" } }, { status: 429, headers: { "retry-after": "4" } });
-      }
-      recoveredAfter ||= performance.now() - refusedAt;
+    if (interval === "15m" && refusedAt) readAfter.push(performance.now() - refusedAt);
+    else if (interval === "15m" && at) {
+      refusedAt = performance.now();
+      return Response.json({ error: { code: "rate_limited" } }, { status: 429, headers: { "retry-after": "4" } });
     }
     return Response.json({ ...CANDLES, migration: null, interval,
       provenance: { ...CANDLES.provenance, checkpoint: interval === "1h" || at ? known : checkpoint, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
@@ -566,11 +564,13 @@ for (const next of ["another size", "the same size"] as const) test(`a new candl
   if (next === "the same size") {
     // The stream's own retry is due within three seconds, and the hub gives the pool up meanwhile: what is drawn stays.
     await act(async () => request!.listener.pool!(POOL_KEY, "unavailable", 0));
+    let lost = false;
     await waitFor(() => {
-      if (drawn() === older) assert.doesNotMatch(chart.container.textContent!, /Reconnecting/, "the wait never reads as a lost connection");
+      lost ||= drawn() === older && /Reconnecting/.test(chart.container.textContent!);
       return drawn() === `15 minute, volume ${known}`;
     }, "the trade it missed", 8_000);
-    assert.ok(recoveredAfter >= 3_990, `read again after ${Math.round(recoveredAfter)} ms`);
+    assert.equal(lost, false, "the wait never reads as a lost connection");
+    assert.ok(readAfter[0]! >= 3_990, `read again after ${Math.round(readAfter[0]!)} ms`);
     return;
   }
   await press("4h");
