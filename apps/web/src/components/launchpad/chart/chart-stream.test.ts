@@ -50,6 +50,7 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
   const loads: { pool: string; at: number | null; resolve: (answer: ChartPoolRead) => void; reject: (error: unknown) => void }[] = [];
   const sections: { pool: string; section: Section<PoolCandlePage> }[] = [];
   const statuses: ChartStreamStatus[] = [];
+  let settled: boolean | undefined;
   const timers: { run: () => void; ms: number }[] = [];
   const publications: (() => void)[] = [];
   const schedule = (run: () => void, ms: number) => { const timer = { run, ms }; timers.push(timer); return () => { const index = timers.indexOf(timer); if (index >= 0) timers.splice(index, 1); }; };
@@ -61,14 +62,14 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
   const chart = () => new ChartStream({
     pools, coin: COIN, expected, migration: () => migration, request: () => ({ ...chartRequest({ interval: "1s", range: "all" }, NOW), ...(requestFrom === undefined ? {} : { from: requestFrom }) }),
     load: (pool, at) => new Promise<ChartPoolRead>((resolve, reject) => loads.push({ pool, at, resolve, reject })),
-    onSection: (pool, section) => sections.push({ pool, section }), onStatus: (status) => statuses.push(status),
+    onSection: (pool, section, _migration, whole) => { sections.push({ pool, section }); settled = whole; }, onStatus: (status) => statuses.push(status),
     hub, visible: () => visible, schedule, now: () => now, uptime: () => uptime, ...(livePolls === undefined ? {} : { livePolls }), ...(lastPrices && { lastPrices }),
     publish: (run) => { publications.push(run); return () => { const index = publications.indexOf(run); if (index >= 0) publications.splice(index, 1); }; }, random: () => 0,
   });
   /** The hub's linger after its last screen: the socket closes when it runs. */
   const linger = () => { const timer = timers.find(({ ms }) => ms === LINGER_MS)!; timers.splice(timers.indexOf(timer), 1); timer.run(); };
   /** `again`: the next chart on the same socket, as after a change of candle size. */
-  return { client: chart(), again() { this.client.stop(); this.client = chart(); }, hub, show(value: boolean) { visible = value; visibility(); }, network(value: boolean) { online = value; connection(); }, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, now: () => now, advance: (ms: number) => { now += ms; uptime += ms; }, setClock: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
+  return { client: chart(), again() { this.client.stop(); this.client = chart(); }, hub, show(value: boolean) { visible = value; visibility(); }, network(value: boolean) { online = value; connection(); }, sources, urls, loads, sections, statuses, settled: () => settled, timers, publications, linger, source: () => sources.at(-1)!, now: () => now, advance: (ms: number) => { now += ms; uptime += ms; }, setClock: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
 }
 
 test("only fresh empty history that reaches the pool fence confirms no headline price", async (t) => {
@@ -2427,8 +2428,11 @@ for (const [name, history, ends] of [["a saved page", "before", 14], ["history t
     resize(history === "before" ? answer(11) : undefined);
     await settle();
     const closed = minute(15);
+    let through: string | undefined;
+    t.after(s.hub.subscribe({ pools: [CURVE], expected, listener: { state() {}, fence: (_key, _checkpoint, detail) => { through = detail.through; } } }).stop);
     s.source().emit("hint", { type: "hello", provenance: wireProvenance(ends) });
     s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: ends, cursor: "10:1:0:0", provenance: wireProvenance(ends), resumed: true, replay_through: ends === 15 ? closed.cursor : trade(14).cursor });
+    assert.ok(through, "the stream goes on from the trade before it dropped");
     send(14, "3");
     if (history === "within") await read(11);
     if (ends === 15) {
@@ -2445,7 +2449,7 @@ for (const [name, history, ends] of [["a saved page", "before", 14], ["history t
 
 // This fails if a chart waits on, and reads history, after a replay whose last event is an opening round's state.
 test("a replay that ends in an opening round's state is over for the chart", async (t) => {
-  const { open, read, fence, send, drop, shown, current } = resized(t);
+  const { open, resize, read, fence, send, drop, shown, current } = resized(t);
   open();
   await read(9);
   fence(9);
@@ -2461,6 +2465,32 @@ test("a replay that ends in an opening round's state is over for the chart", asy
   assert.deepEqual(shown(), ["1", 12, false]);
   s.timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
   assert.equal(s.loads.length, 0);
+  // It changed no candle, so the page is saved as whole and answers for the next candle size.
+  assert.equal(s.settled(), true);
+  resize(answer(11));
+  await settle();
+  s.flush();
+  assert.deepEqual(shown(), ["1", 12, false]);
+  assert.equal(s.loads.length, 0);
+});
+
+// This fails if an old round state, replayed, makes history too late to show and takes a kept price off the screen.
+test("an opening round's state replayed late leaves the price kept on screen", async (t) => {
+  const { open, read, fence, send, drop, shown, current } = resized(t);
+  open();
+  await read(9);
+  fence(9);
+  assert.deepEqual(send(10, "2"), ["2", 10, false]);
+  const s = current();
+  s.advance(31_000);
+  drop();
+  assert.equal(shown()?.[0], "2");
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(12) });
+  s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 12, cursor: "10:1:0:0", provenance: wireProvenance(12), resumed: true, replay_through: round(12, 3).cursor });
+  await read(10);
+  s.source().emit("market", round(12, 3));
+  s.flush();
+  assert.equal(shown()?.[0], "2");
 });
 
 // This fails if the announcement of a trade counts as the stream's word that it has a price.

@@ -1092,11 +1092,25 @@ export class ChartStream {
     return { ...closeAt(frame, close), behindFence: true };
   }
 
+  /** An opening round's state ends the replay (the hub sends no other). It is no trade: history stays as it is, and so does a price too old to stand by itself. The close of history now stands up to here. */
+  private roundEnds(key: string, pool: Pool, frame: ChartFrame, publish: boolean): void {
+    pool.held = frame.checkpoint;
+    pool.through = null;
+    const read = this.pendingPrices.get(key) ?? chartPriceRead(key);
+    const close = pool.section?.state === "available" ? latestClose(pool.page!) : pool.section?.state === "empty" ? null : undefined;
+    if (!read || pool.priceMissing || read.price !== close || this.priceRemaining(read.provenance) <= 0) return;
+    const provenance = { ...read.provenance, checkpoint: frame.checkpoint };
+    this.pendingPrices.set(key, this.asSeen(pool, read.price === null ? { price: null, provenance } : { poolKey: read.poolKey, price: read.price, cursor: frame.cursor, provenance, quiet: true }));
+    this.pending.add(key);
+    if (publish) this.queuePublish();
+  }
+
   private apply(key: string, frame: ChartFrame, chars: number, publish = true): void {
     const pool = this.pools.get(key)!;
     if (pool.cutoff === null) { this.buffer(pool, frame, chars); return; }
     // The hub delivers each frame once, in cursor order; this history already holds its checkpoint.
     if (frame.checkpoint <= pool.cutoff || !pool.page || !pool.section) return;
+    if (frame.type === "opening_round") return this.roundEnds(key, pool, frame, publish);
     pool.untouched = null;
     try {
       pool.page = applyChartFrame(pool.page, frame, this.options.request());
