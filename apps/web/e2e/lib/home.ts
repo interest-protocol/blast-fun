@@ -264,6 +264,8 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     }).catch(ignoreClosed) : route.fallback());
   // A signed-in screen reads the wallet's DCA orders and past limit orders straight from Aftermath: none here.
   await context.route(/^https:\/\/aftermath\.finance\/api\/(dca\/active|dca\/past|limit-orders\/past)$/, (route) => route.fulfill({ json: [] }).catch(ignoreClosed));
+  // The venues' own router, which a wallet asks for the worth of a coin: no answer here. A spec that needs one brings its own.
+  await context.route((url) => url.hostname === "api-sui.cetus.zone", (route) => route.fulfill({ status: 503, body: "" }).catch(ignoreClosed));
   // Registered after the block above, so it is matched first.
   await context.route((url) => url.hostname === FULLNODE_HOST, (route) => node(route).catch(ignoreClosed));
   async function node(route: Route) {
@@ -373,7 +375,8 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
   }
   if (cookies.length) await context.addCookies(cookies);
 
-  context.setDefaultTimeout(10_000);
+  // On CI's small machine `next dev` can take longer than that to build a part of a page the first time.
+  context.setDefaultTimeout(process.env.CI ? 30_000 : 10_000);
   // A test that timed out stops driving the page (and through it the stub) at once.
   t.signal.addEventListener("abort", () => void context.close().catch(() => undefined), { once: true });
   const page = await context.newPage();
@@ -496,6 +499,11 @@ export async function waitForDesktopToolbar(page: Page) {
   await page.locator('[data-desktop-home][style*="--home-tabs-height"]').waitFor({ timeout: 30_000 });
 }
 
+/** Resolves once the page's code holds this control. A press before that is lost, which a slow first build makes likely. */
+export async function alive(control: Locator): Promise<void> {
+  await eventually(() => control.evaluate((node) => Object.keys(node).some((key) => key.startsWith("__reactProps"))), "the control never came alive", 30_000);
+}
+
 /** Waits until `check` holds; `what` names it when it never does. */
 export async function eventually(check: () => boolean | Promise<boolean>, what: string | (() => string | Promise<string>), timeout = 10_000) {
   const end = Date.now() + timeout;
@@ -503,6 +511,23 @@ export async function eventually(check: () => boolean | Promise<boolean>, what: 
     if (Date.now() > end) assert.fail(`timed out waiting for ${typeof what === "string" ? what : await what()}`);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+}
+
+/**
+ * Moves a coin's price until the page shows it. A page that opens a tab or signs in joins the coin's prices anew and
+ * misses a tick sent meanwhile; on the site the coin's next trade brings the same figures, and so does this.
+ */
+export async function tickUntil(input: Parameters<typeof stub.tick>[0], shown: () => Promise<boolean>, what: string): Promise<void> {
+  const { cap, change } = await stub.tick(input);
+  let last = Date.now();
+  await eventually(async () => {
+    if (await shown()) return true;
+    if (Date.now() - last > 2_000) {
+      await stub.tick({ symbol: input.symbol, cap, change: change / 100 });
+      last = Date.now();
+    }
+    return false;
+  }, what, 20_000);
 }
 
 /** The newest visible toast's text, waiting up to `timeout` ms for one matching `text`. A miss names every toast that came by. */

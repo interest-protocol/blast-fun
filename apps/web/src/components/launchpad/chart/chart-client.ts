@@ -37,8 +37,11 @@ type ChartPools = Pick<ChartSource, "curvePoolKey" | "venuePoolKey" | "migration
 
 function chartRoute(source: ChartPools, migration: MigrationMarker | null): ChartRoute {
   const venue = source.venuePoolKey ?? migration?.venuePoolKey ?? null;
-  return { curvePoolKey: source.curvePoolKey, venuePoolKey: venue && MIGRATOR_POOL_KEY.test(venue) ? venue : null };
+  return { curvePoolKey: source.curvePoolKey, venuePoolKey: chartsVenue(venue) ? venue : null };
 }
+
+/** Whether blast-infra charts this venue pool. One it does not is never read, so nothing may wait for it. */
+export const chartsVenue = (venuePoolKey: string | null): boolean => venuePoolKey !== null && MIGRATOR_POOL_KEY.test(venuePoolKey);
 
 /** One independently fenced pool read for a streaming chart's recovery. */
 /** `unsettled`: the page may lack later trades of its own checkpoint, so it is drawn but a read must confirm it. */
@@ -103,8 +106,7 @@ export function canWidenPool(next: Section<unknown>, shown?: Section<unknown>): 
 
 export function chartFromSnapshot(source: ChartSource, controls: ChartControls, snapshot?: ChartSnapshot) {
   const key = chartKey(controls);
-  const venue = source.venuePoolKey ?? source.migration?.venuePoolKey ?? null;
-  const empty = initialChart(key, venue !== null, source.migration);
+  const empty = initialChart(key, chartRoute(source, source.migration).venuePoolKey !== null, source.migration);
   if (snapshot?.key !== key) return empty;
   return snapshot.pools.reduce((state, [pool, read]) => afterChartSourceRead(
     state, key, pool === source.curvePoolKey ? "curve" : "venue", read.section, source.migration ?? read.page?.migration ?? state.migration,

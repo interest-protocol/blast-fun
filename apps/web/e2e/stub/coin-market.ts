@@ -110,9 +110,10 @@ function launchActivity(request: RouteRequest): Response {
   return json({ ...forCoin(body, coin), next_cursor: rebind(typeof body.next_cursor === "string" ? body.next_cursor : null, COIN_FIXTURE.launchId, launchIdOf(coin.n)) });
 }
 
-/** A venue pool's completed trades, the graduated tape's own source. */
+/** A venue pool's or a coin's completed trades, the graduated tape's own source. */
 function poolTrades(request: RouteRequest): Response {
-  const coin = coinByLaunch(request, request.params.pool ?? "");
+  const { pool, coinType } = request.params;
+  const coin = pool ? coinByLaunch(request, pool) : [...request.live.board.coins.values()].find((c) => c.coinType === coinType);
   if (!coin) return json({ error: { code: "not_found", message: "Unknown pool" } }, 404);
   const limit = Number(request.url.searchParams.get("limit") ?? "50");
   return json(forCoin(venueTradesBody({ before: null, limit: Number.isFinite(limit) ? limit : 50 }, Date.now(), 1_000), coin));
@@ -154,6 +155,7 @@ export function coinMarketRoutes(): Route[] {
     { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool", handle: pool },
     { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool/candles", handle: poolCandles },
     { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool/trades", handle: poolTrades },
+    { method: "GET", path: "/internal/public-read/api/v1/market/coins/:coinType/trades", handle: poolTrades },
     { method: "GET", path: "/internal/public-read/api/v1/market/launches/:launchId/rewards", handle: launchRewards },
     { method: "GET", path: "/internal/public-read/api/v1/market/launches/:launchId/activity", handle: launchActivity },
   ];
