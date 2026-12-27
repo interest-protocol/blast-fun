@@ -71,27 +71,32 @@ function exampleIds(source) {
   return ids;
 }
 
+// The text an attribute is written with, or null when it is a switch or a computed value.
+function writtenText(attribute) {
+  const init = attribute.initializer;
+  const value = init && ts.isJsxExpression(init) ? init.expression : init;
+  return value && ts.isStringLiteral(value) ? value.text : null;
+}
+
 function exampleUsage(source) {
   const tags = new Set();
   const values = new Set();
+  const switches = new Set();
   function record(node) {
     if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) {
       const tag = node.tagName.getText();
       tags.add(tag);
-      for (const attribute of node.attributes.properties) {
-        if (!ts.isJsxAttribute(attribute)) continue;
-        const init = attribute.initializer;
-        const value = init && ts.isJsxExpression(init) ? init.expression : init;
+      for (const attribute of node.attributes.properties.filter(ts.isJsxAttribute)) {
         const field = attribute.name.getText();
-        if (signature.has(field) && value && ts.isStringLiteral(value)) {
-          values.add(tag + ' ' + field + '=' + value.text);
-        }
+        const text = writtenText(attribute);
+        if (!attribute.initializer) switches.add(tag + ' ' + field);
+        if (signature.has(field) && text !== null) values.add(tag + ' ' + field + '=' + text);
       }
     }
     ts.forEachChild(node, record);
   }
   record(source);
-  return { tags, values };
+  return { tags, values, switches };
 }
 
 // What a local name stands for: its module (`#web/…` or relative) and the name that module exports.
@@ -151,7 +156,7 @@ function strings(type, tree) {
 }
 
 // Our words for a look: neither an HTML element nor a Base UI part takes one of these.
-const ownWords = new Set(['variant', 'tone', 'surface', 'look', 'status']);
+const ownWords = new Set(['variant', 'tone', 'surface', 'look', 'status', 'card']);
 
 // The props of a native element or of a Base UI part, taken over whole or without a few.
 function borrowedProps(type, tree) {
@@ -227,8 +232,8 @@ function retired(file, source, pair, read) {
 function stateRetired(file, source, id, read) {
   const item = exportedArray(source).elements.map(unwrap).find(object =>
     ts.isObjectLiteralExpression(object) && literalProperty(object, 'id') === id);
-  const { tags, values } = exampleUsage(item);
-  return [...tags].some(tag => componentGone(file, source, tag, read)) || [...values].some(pair => retired(file, source, pair, read));
+  const { tags, values, switches } = exampleUsage(item);
+  return [...tags].some(tag => componentGone(file, source, tag, read)) || [...values, ...switches].some(pair => retired(file, source, pair, read));
 }
 
 // A state may move between an example file and its `.client` sibling; both together are the coverage.
