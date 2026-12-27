@@ -241,6 +241,9 @@ test("a wait that ended while the shared store was away does not cut a newer, lo
   assert.equal((await two.userByHandle("mira")).kind, "blocked");
   away = true;
   assert.equal((await one.userByHandle("mira")).kind, "blocked", "a wait it only read about holds when the store goes away again");
+  away = false;
+  await memory.remove(["rate"]);
+  assert.equal((await one.userByHandle("mira")).kind, "blocked", "or drops it");
   assert.equal(provider.count("handle"), 2);
 });
 

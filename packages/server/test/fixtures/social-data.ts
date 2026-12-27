@@ -1,6 +1,7 @@
 import type { SocialDataFetch } from "../../src/modules/social/social-data/client.ts";
 
-type Profile = Readonly<{ handle: string; followers: number }>;
+/** A field left out is left out of the answer too. */
+type Profile = Readonly<{ handle?: string; followers?: number }>;
 type Failure = Readonly<{ status: number; headers?: Record<string, string> }> | "timeout" | "malformed" | "strangers";
 
 /** SocialData for tests: made-up X accounts, one balance, and its documented answers and prices. Nothing leaves the process. */
@@ -53,7 +54,7 @@ export function socialDataFixture(input: Readonly<{ profiles?: Record<string, Pr
     calls.push(call);
     await state.gate;
     // The path takes a numeric id too, as SocialData's does.
-    const found = [...profiles].filter(([id, profile]) => asked.some((value) => value === id || (!byIds && value.toLowerCase() === profile.handle.toLowerCase())));
+    const found = [...profiles].filter(([id, profile]) => asked.some((value) => value === id || (!byIds && value.toLowerCase() === profile.handle?.toLowerCase())));
     const response = byIds && state.strictBatches && found.length < asked.length ? paid([], () => json({ status: "error", message: "User not found" }, 404)) : paid(found, () => byIds ? json({ users: found.map(userOf) })
       : found[0] ? json(userOf(found[0])) : json({ status: "error", message: "User not found" }, 404));
     call.status = response.status;

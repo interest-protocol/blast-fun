@@ -19,7 +19,7 @@ function fleet(input: Readonly<{ provider: ReturnType<typeof socialDataFixture>;
   const start = () => createXFollowerCache({
     client: createSocialDataClient({ token: "fixture-key", store, fetch: input.provider.fetch, now }), dailyLookups: input.dailyLookups ?? 5_000, now,
   });
-  return { clock, start, workers: Array.from({ length: input.count ?? 1 }, start) as [XFollowerCache, ...XFollowerCache[]] };
+  return { clock, store, start, workers: Array.from({ length: input.count ?? 1 }, start) as [XFollowerCache, ...XFollowerCache[]] };
 }
 
 /** Every process reads `ids`, as each does when it builds Home, and its refresh settles. */
@@ -91,7 +91,7 @@ test("an account SocialData leaves out is asked for again after an hour; a failu
 
 test("without credits Home keeps its old counts, the fleet stops asking, and a top-up is noticed", async () => {
   const provider = socialDataFixture({ profiles: profilesOf(30) });
-  const { clock, workers } = fleet({ provider, count: 4 });
+  const { clock, store, workers } = fleet({ provider, count: 4 });
   const ids = Object.keys(profilesOf(30));
   await readAll(workers, ids);
   clock.ms += X_FOLLOWERS_RECHECK_MS;
@@ -113,6 +113,23 @@ test("without credits Home keeps its old counts, the fleet stops asking, and a t
   }
   assert.ok(workers.every((worker) => worker.read(["1"]).get("1") === 11));
   assert.equal(provider.count("ids"), 2);
+
+  // After another long outage, a fee assignment's answer is enough: Home does not sit out its own wait.
+  provider.state.balanceUsd = 0;
+  clock.ms += X_FOLLOWERS_FRESH_MS;
+  for (let minute = 0; minute < 60; minute += 1) {
+    await readAll(workers, ids);
+    clock.ms += 60_000;
+  }
+  provider.state.balanceUsd = 5;
+  provider.state.profiles.set("1", { handle: "user_1", followers: 12 });
+  const assignment = createSocialDataClient({ token: "fixture-key", store, fetch: provider.fetch, now: () => clock.ms });
+  assert.equal((await assignment.userByHandle("user_2")).kind, "ok");
+  for (let read = 0; read < 2; read += 1) {
+    await readAll(workers, ids);
+    clock.ms += X_FOLLOWERS_RECHECK_MS;
+  }
+  assert.ok(workers.every((worker) => worker.read(["1"]).get("1") === 12));
 });
 
 test("a batch asks only for what no process has, also when others took its later ids", async () => {
@@ -169,18 +186,19 @@ test("a 404 for a whole batch hides no account that exists: the fleet finds the 
   assert.equal(provider.count("ids"), before, "the one that is missing waits its hour");
 });
 
-test("a profile without a handle or a count keeps what was known", async () => {
-  const provider = socialDataFixture({ profiles: profilesOf(1) });
-  const { clock, workers } = fleet({ provider });
-  await readAll(workers, ["1"]);
+test("a profile without a handle or a count keeps what was known, and the rest of its batch counts", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(3) });
+  const { clock, workers: [cache] } = fleet({ provider });
+  await readAll([cache], ["1", "2", "3"]);
   clock.ms += X_FOLLOWERS_FRESH_MS;
   provider.state.profiles.set("1", { handle: "", followers: -1 });
-  await readAll(workers, ["1"]);
-  assert.equal(workers[0].read(["1"]).get("1"), 10);
-  provider.state.profiles.set("1", { handle: "user_1", followers: 12 });
+  provider.state.profiles.set("2", {});
+  provider.state.profiles.set("3", { handle: "user_3", followers: 33 });
+  await readAll([cache], ["1", "2", "3"]);
+  assert.deepEqual([...cache.read(["1", "2", "3"])], [["1", 10], ["2", 20], ["3", 33]]);
   clock.ms += X_FOLLOWERS_MISSING_MS;
-  await readAll(workers, ["1"]);
-  assert.equal(workers[0].read(["1"]).get("1"), 12);
+  await readAll([cache], ["1", "2", "3"]);
+  assert.deepEqual(provider.calls.at(-1)?.asked, ["1", "2"], "only those two are asked for again");
 });
 
 test("losing the shared count does not let one process pass the day's cap", async () => {
@@ -259,4 +277,28 @@ test("a handle Home could not show is dropped, its count is kept", async () => {
   assert.deepEqual([...cache.handles(["11", "12"])], [["11", "frog_dad"]]);
   assert.deepEqual([...cache.read(["11", "12"])], [["11", 48_000], ["12", 3]]);
   assert.equal(provider.count("ids"), 1, "handles and counts share one request");
+});
+
+test("the cache logs its hits, misses and held-back requests together, without an account", async (t) => {
+  const lines: Record<string, unknown>[] = [];
+  const metrics = process.env.MISSION_CONTROL_METRICS;
+  process.env.MISSION_CONTROL_METRICS = "on";
+  t.after(() => { if (metrics === undefined) delete process.env.MISSION_CONTROL_METRICS; else process.env.MISSION_CONTROL_METRICS = metrics; });
+  for (const level of ["info", "warn", "error"] as const) t.mock.method(console, level, (line: string) => { lines.push(JSON.parse(line)); });
+  const provider = socialDataFixture({ profiles: profilesOf(2) });
+  const { clock, workers } = fleet({ provider });
+  await readAll(workers, ["1", "2"]);
+  provider.state.balanceUsd = 0;
+  clock.ms += X_FOLLOWERS_FRESH_MS;
+  await readAll(workers, ["1", "2"]);
+  for (let read = 0; read < 40; read += 1) {
+    clock.ms += X_FOLLOWERS_RECHECK_MS;
+    await readAll(workers, ["1", "2"]);
+  }
+  const cache = lines.filter((line) => line.metric === "social.home.x_followers");
+  assert.equal(cache.length, 2, "one line in five minutes");
+  const { fresh, stale, missing, blocked, blockedBy } = cache[1]!;
+  assert.deepEqual({ fresh, missing, blockedBy }, { fresh: 0, missing: 0, blockedBy: "no_credits" });
+  assert.ok(Number(stale) > 0 && Number(blocked) > 0);
+  assert.doesNotMatch(JSON.stringify(lines), /user_1|user_2|fixture-key/);
 });

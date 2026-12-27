@@ -36,7 +36,7 @@ const REFRESH_LEASE_MS = 15_000;
 export const X_FOLLOWERS_MAX_QUEUED = 1_000;
 /** Ours: at most this many counts are kept in this process; the oldest read goes first. */
 export const X_FOLLOWERS_MAX_ENTRIES = 10_000;
-/** Ours: the cache's own counts are logged together, at most this often. */
+/** Ours: the cache's hits, misses and held-back requests are logged together, at most this often. */
 export const X_FOLLOWERS_REPORT_MS = 5 * 60_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const X_ID = /^[1-9][0-9]{0,19}$/;
@@ -82,9 +82,10 @@ export function createXFollowerCache(options: Readonly<{
   let running: Promise<void> = Promise.resolve();
   let busy = false;
   let recheckAtMs = 0;
-  /** While the breaker or the day's cap holds, only the shared profiles are read. */
+  /** Once the day's cap is spent, only the shared profiles are read until the next day. */
   let askAtMs = 0;
-  let counts = { fresh: 0, stale: 0, missing: 0, shared: 0 };
+  const noCounts = { fresh: 0, stale: 0, missing: 0, shared: 0, blocked: 0, blockedBy: undefined as string | undefined };
+  let counts = { ...noCounts };
   let reportAtMs = now() + X_FOLLOWERS_REPORT_MS;
 
   /** This process's part of the day's count. */
@@ -159,13 +160,15 @@ export function createXFollowerCache(options: Readonly<{
     if (wanted.length === 0) return queued.size > 0;
     const block = await client.displayBlock(wanted.length);
     if (block) {
-      askAtMs = now() + block.retryAfterMs;
+      counts.blocked += 1;
+      counts.blockedBy = block.reason;
       return false;
     }
     const batch = await withinCap(client, wanted);
     if (batch.ids.length === 0) {
       askAtMs = (Math.floor(now() / DAY_MS) + 1) * DAY_MS;
-      observeMetric("social.social_data.blocked", { endpoint: "users_by_ids", reason: "daily_cap" });
+      counts.blocked += 1;
+      counts.blockedBy = "daily_cap";
       return false;
     }
     const answer = await client.usersByIds(batch.ids);
@@ -212,7 +215,7 @@ export function createXFollowerCache(options: Readonly<{
   function report(): void {
     if (now() < reportAtMs) return;
     observeMetric("social.home.x_followers", { outcome: "cache", ...counts, queued: queued.size, entries: entries.size });
-    counts = { fresh: 0, stale: 0, missing: 0, shared: 0 };
+    counts = { ...noCounts };
     reportAtMs = now() + X_FOLLOWERS_REPORT_MS;
   }
 
