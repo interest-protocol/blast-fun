@@ -65,6 +65,7 @@ function sourceRouter() {
   return processSingleton("social.mayan-bridge-out-router", () => createCetusTradeRouter({
     aggregator: { env: Env.Mainnet, client: mainnet() as unknown as AggregatorClientParams["client"] },
     providers: DEFAULT_TRADE_PROVIDERS,
+    packages: runtimeConfig().tradePackages,
   }));
 }
 

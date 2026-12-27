@@ -20,6 +20,7 @@ import {
   type TradeRouteAnswer,
   type TradeRouteRequest,
 } from "@blast/core/modules/social/trades/cetus-route.ts";
+import type { TradePackages } from "@blast/core/modules/social/trades/trade-packages.ts";
 
 export {
   DEFAULT_TRADE_PROVIDERS,
@@ -148,17 +149,19 @@ export function createCetusTradeRouter(input: Readonly<{
   /** The SDK client's settings for building swaps; its overlay fee is never set from here (`fee` is Blast's). */
   aggregator: Omit<AggregatorClientParams, "overlayFeeRate" | "overlayFeeReceiver">;
   providers: readonly string[];
+  /** The packages a route may call (`SOCIAL_TRADE_PACKAGES`); the listed ones by default. */
+  packages?: TradePackages;
   fee?: BlastTradeFee | null;
   timeoutMs?: number;
 }>): TradeRouter {
-  const { providers, timeoutMs } = input;
+  const { providers, packages, timeoutMs } = input;
   const fee = input.fee ?? null;
   const params: AggregatorClientParams = { ...input.aggregator, overlayFeeRate: undefined, overlayFeeReceiver: undefined };
   const swapper = fee === null ? new AggregatorClient(params) : new FeeAggregatorClient(params, fee);
   const endpoint = input.aggregator.endpoint ?? CETUS_ROUTER_ENDPOINT;
   const router: TradeRouter = {
     fee,
-    findRoute: (request) => findCetusRoute({ request, providers, fee, timeoutMs, endpoint }),
+    findRoute: (request) => findCetusRoute({ request, providers, packages, fee, timeoutMs, endpoint }),
     async appendSwap(tx, route, inputCoin, slippageBps) {
       if (route.blastFee !== blastTradeFeeAtoms(route.amountOut + route.blastFee, fee)) {
         throw new Error("The route was priced with another Blast fee than this router charges.");

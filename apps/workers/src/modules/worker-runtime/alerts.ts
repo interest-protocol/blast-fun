@@ -102,6 +102,8 @@ function guidance(key: string, details: AlertDetails, role: string): Guidance {
       return ["Two accounts claim the same wallet", "Blast found conflicting ownership records for a linked wallet.", "Check the social worker logs and reconcile the wallet links before relying on them.", "Warning"];
     case "defaults_incomplete":
       return ["Default accounts are missing", "New users may see fewer suggested accounts than expected.", "Check the default account list and restore the missing entries.", "Warning"];
+    case "trade_package_unlisted":
+      return ["An exchange published a new version", "Trades that need it are paused on the website, in presales and in the bot. Other trades continue.", "Find the package in the social worker logs, read what changed on Sui, then add it to SOCIAL_TRADE_PACKAGES on the server and the social worker, and to trade-packages.ts.", "Critical"];
     case "step_late":
       return ["A scheduled social update is late", "A social worker task missed its deadline. Its results may be out of date.", "Check the social worker logs for the overdue step and verify its next successful run.", "Warning"];
     case "social_worker_stalled":

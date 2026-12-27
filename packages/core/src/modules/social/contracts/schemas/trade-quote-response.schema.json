@@ -283,6 +283,7 @@
         "not_tradable",
         "no_pool",
         "pool_unavailable",
+        "exchange_updated",
         "dry_run_failed",
         null
       ]

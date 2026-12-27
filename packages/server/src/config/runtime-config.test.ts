@@ -148,6 +148,7 @@ test("a set but invalid value stops boot, naming the variable and never the valu
     ["BLAST_LAUNCH_FEE_TREASURY", { BLAST_LAUNCH_FEE_TREASURY: "0x1eak" }],
     ["SOCIAL_ROUTE_METRIC_SAMPLE_RATE", { SOCIAL_ROUTE_METRIC_SAMPLE_RATE: "7.25" }],
     ["SOCIAL_TRADE_PROVIDERS", { SOCIAL_TRADE_PROVIDERS: "LEAKDEX" }],
+    ["SOCIAL_TRADE_PACKAGES", { SOCIAL_TRADE_PACKAGES: "CETUS:leak-package" }],
     ["PRESALE_DEFAULT_EXPLORER", { PRESALE_DEFAULT_EXPLORER: "leak-explorer" }],
     ["PRESALE_DEFAULT_THEME", { PRESALE_DEFAULT_THEME: "leak-theme" }],
     ["PRESALE_SPONSOR_ADDRESS", { PRESALE_SPONSOR_ADDRESS: "leak-address" }],

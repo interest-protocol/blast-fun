@@ -12,6 +12,7 @@ import { leases as createLeases, type Leases } from "#workers/modules/worker-run
 import { pollUntilAborted } from "#workers/modules/worker-runtime/poll.ts";
 import type { WorkerLog } from "#workers/modules/worker-runtime/log.ts";
 import type { SocialAlerts } from "./alerts.ts";
+import type { UnlistedTradePackage } from "./trade-packages.ts";
 import type { SocialWorkerConfig } from "./config.ts";
 import {
   readStepCursor,
@@ -42,6 +43,7 @@ import {
  * - `indexer_lagging`: the slowest pipeline's watermark more than 60 s behind for 5 minutes;
  * - `wallet_conflict:<address>`: an address two accounts' wallet sources claim, once per newly seen address;
  * - `defaults_incomplete`: fewer than `SOCIAL_DEFAULT_ACCOUNT_COUNT` default accounts (hourly while it holds);
+ * - `trade_package_unlisted`: Cetus names a package that trades don't accept yet (`trade-packages.ts`);
  * - `step_late:<step>`: a step with a deadline of its own (`health`, the daily
  *   portfolio snapshot) is behind it, checked with the others once a minute.
  *
@@ -151,6 +153,7 @@ export function createSocialWorker({
   now = Date.now,
   leases = createLeases(pool, holder, config.leaseTtlMs),
   selection = null,
+  unlistedTradePackage,
 }: Readonly<{
   pool: Pool;
   steps: readonly SocialWorkerStep[];
@@ -162,6 +165,7 @@ export function createSocialWorker({
   now?: () => number;
   leases?: Leases;
   selection?: ExpectedDeployment | null;
+  unlistedTradePackage?: UnlistedTradePackage;
 }>): SocialWorker {
   const names = steps.map((step) => step.name);
   for (const [index, name] of names.entries()) {
@@ -208,6 +212,9 @@ export function createSocialWorker({
     const count = defaults[0]?.count ?? 0;
     if (count < MIN_DEFAULT_ACCOUNTS) await alerts.raise("defaults_incomplete", { count, required: MIN_DEFAULT_ACCOUNTS });
     else alerts.clear("defaults_incomplete");
+    const unlisted = await unlistedTradePackage?.(now());
+    if (unlisted) await alerts.raise("trade_package_unlisted", { package: unlisted });
+    else if (unlisted === null) alerts.clear("trade_package_unlisted");
     for (const step of steps) {
       if (!step.health) continue;
       const late = await step.health(db, now());

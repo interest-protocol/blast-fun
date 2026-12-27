@@ -72,12 +72,15 @@ export function tradesInApp(venue: string | null | undefined): boolean {
  *   not enough liquidity for the amount.
  * - `pool_unavailable`: the aggregator could not be asked (unreachable,
  *   refusing, or an answer this service cannot use).
+ * - `exchange_updated`: the route needs a package version Blast has not
+ *   checked yet (`trade-packages.ts`).
  * - `dry_run_failed`: the route did not execute in its dry run on Sui.
  */
 export const SOCIAL_TRADE_UNAVAILABLE_REASONS = [
   "not_tradable",
   "no_pool",
   "pool_unavailable",
+  "exchange_updated",
   "dry_run_failed",
 ] as const;
 export type SocialTradeUnavailableReason =

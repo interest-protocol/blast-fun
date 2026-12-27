@@ -5,6 +5,8 @@ import {
   type PoolSettings,
 } from "@blast/core/modules/database/pool.ts";
 
+import { parseTradePackages, type TradePackages } from "@blast/core/modules/social/trades/trade-packages.ts";
+
 import { trustedUrlSetting } from "#workers/modules/worker-runtime/config.ts";
 
 import {
@@ -52,6 +54,8 @@ export type SocialWorkerConfig = Readonly<{
   portfolioSnapshotBatch: number;
   /** `SOCIAL_PORTFOLIO_SNAPSHOT_RETENTION_DAYS`: an account's snapshots older than this are deleted (400 by default, 31 to 3,650). */
   portfolioSnapshotRetentionDays: number;
+  /** The packages a routed swap may call, with `SOCIAL_TRADE_PACKAGES` as the server has it. */
+  tradePackages: TradePackages;
   /** `SOCIAL_ALERT_WEBHOOK_URL`, else `PRESALE_ALERT_WEBHOOK_URL`, else none (alerts are log lines). Secret. */
   alertWebhookUrl: string | null;
   pool: PoolSettings;
@@ -85,6 +89,7 @@ export function socialWorkerConfigFromEnvironment(
       31,
       3_650,
     ),
+    tradePackages: parseTradePackages(environment.SOCIAL_TRADE_PACKAGES),
     alertWebhookUrl: webhook(environment),
     pool: watcherPoolSettingsFromEnvironment(environment),
     selection: expectedDeployment(environment),

@@ -85,10 +85,10 @@ function dryRunOutcome(verdict: TradeDryRun): "ok" | "refused" {
   return verdict.status === "failed" ? "refused" : "ok";
 }
 
-/** The answer when the aggregator has no route: `no_pool`, or `pool_unavailable` with the check that failed as its cause. */
+/** The answer when the aggregator has no route: `no_pool`, or `pool_unavailable` or `exchange_updated` with the check or the package that failed as its cause. */
 function noRoute(input: TradeQuoteInput, answer: Exclude<TradeRouteAnswer, { status: "route" }>, quotedAtMs: number, started: number): SocialTradeQuote {
-  const reason = answer.status === "no_route" ? "no_pool" : "pool_unavailable";
-  measure({ outcome: "unavailable", reason, cause: answer.status === "unavailable" ? answer.reason : null, routeMs: quotedAtMs - started });
+  const reason = answer.status === "no_route" ? "no_pool" : answer.unlisted ? "exchange_updated" : "pool_unavailable";
+  measure({ outcome: "unavailable", reason, cause: answer.status === "unavailable" ? (answer.unlisted ?? answer.reason) : null, routeMs: quotedAtMs - started });
   return unavailableQuote(input, quotedAtMs, reason);
 }
 

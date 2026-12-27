@@ -33,6 +33,7 @@ import { portfolioSnapshotSteps } from "#workers/modules/social/portfolio/snapsh
 import { createSocialAlerts } from "./alerts.ts";
 import { socialWorkerConfigFromEnvironment } from "./config.ts";
 import { createSocialWorker, type SocialWorker } from "./runtime.ts";
+import { watchTradePackages } from "./trade-packages.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -139,6 +140,7 @@ export function openSocialWorker(
     holder: randomUUID(),
     log,
     now,
+    unlistedTradePackage: watchTradePackages({ packages: config.tradePackages, fetcher: overrides.fetcher }),
     alerts: createSocialAlerts({ webhookUrl: config.alertWebhookUrl, log, secrets, now, fetcher: overrides.fetcher }),
   });
   const startCoins = () => startListedCoins(createListedCoins({ database: () => autocommitReader(pool, "social", { label: "social.listed_coins" }) }));

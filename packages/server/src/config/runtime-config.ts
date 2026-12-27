@@ -9,6 +9,7 @@ import { trialInvites } from "@blast/server/modules/social/telegram/trial-store.
 import { z } from "zod";
 
 import { parseBlastTradeFee, type BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
+import { parseTradePackages, type TradePackages } from "@blast/core/modules/social/trades/trade-packages.ts";
 import { boundedInteger } from "@blast/core/lib/config/bounded-integer.ts";
 import {
   PROMOTION_DEFAULT_HOURS,
@@ -132,6 +133,8 @@ export type RuntimeConfig = Readonly<{
   sponsorRatePolicy: RatePolicyRegistryOptions;
   /** `SOCIAL_TRADE_PROVIDERS`, else the default providers. */
   tradeProviders: readonly string[];
+  /** The packages a routed swap may call: the listed ones and `SOCIAL_TRADE_PACKAGES`. */
+  tradePackages: TradePackages;
   social: Readonly<{
     createDraftLimit: number;
     createFeePolicy: CreateFeePolicy;
@@ -292,6 +295,10 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     tradeProviders: parsed(
       "SOCIAL_TRADE_PROVIDERS must list providers the trade path builds.",
       () => parseTradeProviders(environment.SOCIAL_TRADE_PROVIDERS),
+    ),
+    tradePackages: parsed(
+      "SOCIAL_TRADE_PACKAGES must list ROUTER:<package> or <PROVIDER>:<package>.",
+      () => parseTradePackages(environment.SOCIAL_TRADE_PACKAGES),
     ),
     social: {
       createDraftLimit: boundedInteger(environment, "SOCIAL_CREATE_DRAFT_LIMIT", 25, 1, 100),

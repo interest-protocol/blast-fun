@@ -101,6 +101,7 @@ export const REASON_WORDS: Readonly<Record<TradeBatchReason, string>> = {
   insufficient_balance: "Balance changed",
   cannot_trade: "Can’t be sold",
   try_again: "Try again",
+  exchange_updated: "Exchange updated. Sell later",
 };
 /** Nothing on this page can change these. */
 const FINAL_REASONS: ReadonlySet<TradeBatchReason> = new Set(["no_market", "cannot_trade"]);

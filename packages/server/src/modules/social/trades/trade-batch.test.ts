@@ -359,10 +359,11 @@ test("a coin with no buyer, a lower price, a smaller balance or no answer is nam
   const batch = await buildTradeBatch({
     ...dependencies,
     router: { ...dependencies.router, findRoute: async (request) =>
-      request.from === meme(0) ? { status: "no_route" } : request.from === meme(3) ? { status: "unavailable", reason: "timeout" } : findRoute(request) },
+      request.from === meme(0) ? { status: "no_route" } : request.from === meme(3) ? { status: "unavailable", reason: "timeout" }
+        : request.from === meme(6) ? { status: "unavailable", reason: "unusable_route:package", unlisted: "CETUS:0x1" } : findRoute(request) },
     tradeCoins: async (types) => new Map(types.filter((type) => type !== meme(4)).map((type) => [type, { aftermathPool: null }])),
-  }, { trades: sales(6).map((trade, n) => n === 1 ? { ...trade, min_out: PAYS.toString() } : trade) }, OWNER);
-  assert.deepEqual(batch.left_out.map(({ reason }) => reason), ["no_market", "price_moved", "insufficient_balance", "try_again", "no_market"]);
+  }, { trades: sales(7).map((trade, n) => n === 1 ? { ...trade, min_out: PAYS.toString() } : trade) }, OWNER);
+  assert.deepEqual(batch.left_out.map(({ reason }) => reason), ["no_market", "price_moved", "insufficient_balance", "try_again", "no_market", "exchange_updated"]);
   assert.deepEqual(batch.trades.map((trade) => trade.coin_type), [meme(5)]);
 
   // A curve buy that would bring less than its limit, and a coin whose curve is another one's.

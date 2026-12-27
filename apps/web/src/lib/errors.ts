@@ -120,6 +120,7 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   execution_failed: "The transaction failed on Sui. Its changes were reverted; network fees may have been spent.",
   price_moved: "The price moved beyond your quote. Refresh the quote and retry.",
   no_pool: "No market found.",
+  exchange_updated: "The exchange was updated. Trades are back once we’ve checked it. Your coins stay in your wallet.",
   pool_unavailable: "The trade pool is temporarily unavailable. Refresh and retry.",
   claim_unreachable: "The claim could not reach Blast. Try again.",
   claim_pending: "Your claim is awaiting confirmation. Check its transaction before claiming again.",
