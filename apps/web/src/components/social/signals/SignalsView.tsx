@@ -30,6 +30,10 @@ const NONE: Readonly<Record<SignalGroup, string>> = {
 };
 /** Groups whose rows can be bought from the list. */
 const BUYABLE: ReadonlySet<SignalGroup> = new Set(["buys", "bonding"]);
+/** Groups whose second figure waits for the coin's price now. Its line is there from the start, so the first one stays put. */
+const SINCE: ReadonlySet<SignalGroup> = new Set(["buys", "sells"]);
+/** Four digits wide, as "+12%" is. */
+const NO_CHANGE = "\u2007".repeat(4);
 /** Groups that show how a coin stands now, which has no day. */
 const NOW_GROUPS: ReadonlySet<SignalGroup> = new Set(["bonding", "presales"]);
 
@@ -103,7 +107,7 @@ function Row({ row, group, buy }: Readonly<{ row: SignalRow; group: SignalGroup;
     label={spoken(row)}
     mark={<Mark mark={row.mark} ring={row.ring} ringed={group === "bonding"} />}
     name={row.name}
-    note={row.note}
+    note={row.note || (SINCE.has(group) ? NO_CHANGE : undefined)}
     noteTone={row.noteTone}
     sub={<><AvatarStack people={row.faces.map(({ callsign, name, src }) => ({ name, src, toneKey: callsign }))} />{row.sub}</>}
     tag={row.role ? { text: row.role, tone: group === "sells" ? "down" : null } : undefined}
