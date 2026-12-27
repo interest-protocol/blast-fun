@@ -1,0 +1,71 @@
+import { randomBytes } from "node:crypto";
+import { bcs } from "@mysten/sui/bcs";
+import { blake2b } from "@noble/hashes/blake2.js";
+
+/**
+ * A stop loss, a take profit, or both, as one ticket in the account. The chain holds only a hash of it, and one address
+ * of ours that may run it: that address can close this position when its price is reached, or drop the ticket, and
+ * nothing else. The phone gets every value beside the bytes and works out the same hash before it signs.
+ */
+export type StopTicket = Readonly<{
+  executor: string;
+  /** The market's object. */
+  market: string;
+  direction: "long" | "short";
+  /** Dollars in 10^18ths, on the mark price. At least one of the two. */
+  stopLoss: bigint | null;
+  takeProfit: bigint | null;
+  /** Always set, so that a forgotten ticket can't close a later position. */
+  expiresAtMs: bigint;
+  /** 16 random bytes. They keep the prices secret until the ticket runs. */
+  salt: Uint8Array;
+}>;
+
+/** The contract's kinds of ticket. The other one, 1, can also open a position: never use it, and the phone refuses it. */
+export const CLOSING_TICKET = 0n;
+/** The mark price: Aftermath's index with the order book's average. The order book alone, 1, is easy to push. */
+const MARK_PRICE = 2;
+/** However large the position is by then. */
+export const WHOLE_POSITION = (1n << 63n) - 1n;
+/** What Aftermath wants locked in each ticket. Whoever cancels or runs the ticket gets it. */
+export const TICKET_SUI = 1_000_000n;
+
+const Price = bcs.option(bcs.u256());
+/** In the contract's own order. The salt follows as raw bytes, without a length. */
+const Details = bcs.struct("StopOrderDetails", {
+  market: bcs.Address,
+  expires_at_ms: bcs.option(bcs.u64()),
+  is_limit_order: bcs.bool(),
+  trigger_price: bcs.u8(),
+  stop_loss: Price,
+  take_profit: Price,
+  position_is_short: bcs.bool(),
+  size: bcs.u64(),
+  limit_price: bcs.u64(),
+  order_type: bcs.u64(),
+  fee: bcs.option(bcs.struct("IntegratorInfo", { integrator_id: bcs.u32(), fee: bcs.u32() })),
+});
+
+export const newSalt = (): Uint8Array => new Uint8Array(randomBytes(16));
+
+/** The ticket's values under the contract's names. */
+export function stopValues(stop: StopTicket) {
+  if (stop.stopLoss === null && stop.takeProfit === null) throw new RangeError("A ticket needs a stop loss or a take profit.");
+  return {
+    market: stop.market,
+    expires_at_ms: stop.expiresAtMs,
+    // At any price: a stop that waits for a better one may never close the position.
+    is_limit_order: false,
+    trigger_price: MARK_PRICE,
+    stop_loss: stop.stopLoss,
+    take_profit: stop.takeProfit,
+    position_is_short: stop.direction === "short",
+    size: WHOLE_POSITION,
+    limit_price: 0n,
+    order_type: 0n,
+    fee: null,
+  };
+}
+
+export const stopDetails = (stop: StopTicket): Uint8Array => new Uint8Array([...Details.serialize(stopValues(stop)).toBytes(), ...stop.salt]);
+export const stopHash = (stop: StopTicket): Uint8Array => blake2b(stopDetails(stop), { dkLen: 32 });
