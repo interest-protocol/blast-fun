@@ -22,8 +22,10 @@ const prefix = "blast:sent-trades:";
 /** Signed bytes run in the epoch they were made for or the next one, and an epoch is a day. */
 const KEPT_MS = 3 * 24 * 60 * 60_000;
 
-/** For a browser that blocks storage: this page still knows. */
-const blocked = new Map<string, readonly SentTrade[]>();
+/** What storage could not take, because the browser blocks it or it is full: this page still knows. */
+const unwritten = new Map<string, readonly SentTrade[]>();
+/** The digests whose end is known, also while storage cannot drop them. */
+const over = new Set<string>();
 /** The digests this page already follows. */
 const followed = new Set<string>();
 
@@ -33,13 +35,18 @@ function isSentTrade(value: unknown): value is SentTrade {
     && Array.isArray(sent.coins) && Array.isArray(sent.objects);
 }
 
-/** What this wallet sent that nobody saw end. */
-export function sentTrades(wallet: string): readonly SentTrade[] {
+function storedTrades(wallet: string): readonly SentTrade[] {
   try {
     const kept: unknown = JSON.parse(window.localStorage.getItem(prefix + wallet) ?? "[]");
     if (Array.isArray(kept)) return kept.filter(isSentTrade);
   } catch { /* Blocked or changed by hand: what this page sent still counts. */ }
-  return blocked.get(wallet) ?? [];
+  return [];
+}
+
+/** What this wallet sent that nobody saw end. */
+export function sentTrades(wallet: string): readonly SentTrade[] {
+  const here = unwritten.get(wallet) ?? [];
+  return [...storedTrades(wallet).filter(({ digest }) => !here.some((sent) => sent.digest === digest)), ...here].filter(({ digest }) => !over.has(digest));
 }
 
 /** Whether any wallet has one, before anything is loaded to follow it. */
@@ -62,9 +69,9 @@ function keep(wallet: string, trades: readonly SentTrade[]): void {
   try {
     if (trades.length > 0) window.localStorage.setItem(prefix + wallet, JSON.stringify(trades));
     else window.localStorage.removeItem(prefix + wallet);
-    blocked.delete(wallet);
+    unwritten.delete(wallet);
   } catch {
-    blocked.set(wallet, trades);
+    unwritten.set(wallet, trades);
   }
 }
 
@@ -72,12 +79,14 @@ function keep(wallet: string, trades: readonly SentTrade[]): void {
 export function saveSentTrade(wallet: string, sent: SentTrade): void {
   const { digest, coins, sentAt, sponsored } = sent;
   followed.add(digest);
-  keep(wallet, [...sentTrades(wallet), sent]);
+  over.delete(digest);
+  keep(wallet, [...sentTrades(wallet).filter((other) => other.digest !== digest), sent]);
   for (const { launchId, side } of coins) if (launchId) keepOpenTrade({ launchId, address: wallet }, { digest, side, sponsored, tapped: true }, sentAt);
 }
 
 /** Its end is known, or never will be: nobody has to look for it any more, the pages of its coins included. */
 export function clearSentTrade(wallet: string, { digest, coins }: Pick<SentTrade, "digest" | "coins">): void {
-  keep(wallet, sentTrades(wallet).filter((sent) => sent.digest !== digest));
+  over.add(digest);
+  keep(wallet, sentTrades(wallet));
   for (const { launchId } of coins) if (launchId) dropOpenTrade({ launchId, address: wallet }, digest);
 }

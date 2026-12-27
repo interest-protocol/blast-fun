@@ -524,6 +524,8 @@ test("a sent trade is kept for a reload before it leaves, until its end is known
   const open = await run({ settled: { ...pending, transaction_bytes: null } });
   assert.ok(open.status === "pending" && open.recheck);
   assert.deepEqual(kept(), [record], "nobody knows yet");
+  assert.equal((await run({}, Response.json({ error: { code: "price_moved" } }, { status: 409 }))).status, "refused");
+  assert.deepEqual(kept(), [record], "a second try that was refused says nothing of the first");
   assert.equal(await open.recheck(), "confirmed");
   assert.deepEqual(kept(), []);
 });

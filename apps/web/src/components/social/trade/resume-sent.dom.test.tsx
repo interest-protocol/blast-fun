@@ -143,3 +143,20 @@ test("another account that signs in meanwhile does not hear how a sale from befo
   await waitFor(() => !/Selling 2 coins/.test(words()), "the message to go");
   assert.doesNotMatch(words(), /Sold/);
 });
+
+test("a wallet that cannot be read right after a reload is asked again, so the form still warns of the swap", async () => {
+  const wallet = normalizeSuiAddress("0xf6");
+  window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([{ digest: "K".repeat(43), sentAt: Date.now(), sponsored: true, swap: true, objects: [], coins: [] }]));
+  const world = batchWorld(wallet);
+  world.outcome = () => null;
+  let asked = 0;
+  let stay = true;
+  await resumeSentTrades({ batch: async () => ({ ...world.deps, wallet: async () => {
+    asked += 1;
+    if (asked === 1) throw new Error("offline");
+    return world.deps.wallet();
+  } }) }, () => stay);
+  assert.deepEqual([asked, adoptSentTrades(wallet)], [2, []], "it is followed now");
+  stay = false;
+  await resumeSentTrades({ batch: async () => ({ refused: "Your wallet is loading" }) }, () => stay);
+});

@@ -15,10 +15,10 @@ import type { TransactionPress } from "../transaction-delay.ts";
 import type { TradeSendInput, TradeSendResult, TradeSettlement } from "./trade-kit";
 import { readTradeSettlement, tradeCheck } from "./trade-settlement";
 import { normalizeStructTag } from "@mysten/sui/utils";
-import { SOCIAL_TRADE_BASE_COINS, walletTradeGasBudget, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
+import { SOCIAL_TRADE_BASE_COINS, walletTradeGasBudget, type SocialTrade, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 import { tradeBalanceMessage } from "./trade-balance";
 import { ownObjects } from "./own-objects.ts";
-import { clearSentTrade, saveSentTrade, type SentTrade } from "./sent-trades.ts";
+import { clearSentTrade, saveSentTrade, sentTrades, type SentTrade } from "./sent-trades.ts";
 import { dropOwnTrade, tradeToastId } from "../app-home/own-trades";
 import { tradeWords } from "../app-home/trade-receipt-toast";
 import { sentToast, tradedToast } from "./trade-result";
@@ -119,6 +119,7 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
   const client = deps.client();
   // Another wallet of the account ends a trade that was not sent yet. One that was sent still says how it ended.
   const canSubmit = () => input.canSubmit?.() !== false && deps.stillActive(signer.address);
+  const sentBefore = new Set(sentTrades(signer.address).map(({ digest }) => digest));
   const result = await runTrade(
     {
       api: deps.api, client, signer, onPhase: input.onPhase, canSubmit, press: deps.press,
@@ -136,7 +137,7 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
     },
   );
   const forget = () => forgetSent(signer.address, result);
-  if (result.status === "traded" || (result.status === "failed" && !result.undecided)) forget();
+  if (result.status === "traded" || (result.status === "failed" && !result.undecided && !mayStillLand(result.trade, sentBefore))) forget();
   if (deps.api.signal?.aborted || input.canSubmit?.() === false) return silentResult(result, client, input.trackPending);
   if (result.status === "fee_required") return walletFeeOffer(result, await deps.suiBalance(signer.address), input, refuse);
   // Filled, refused or sent, a log row was written and the balances may have moved.
@@ -170,6 +171,11 @@ function bothSides({ quote, coins }: TradeSendInput): SentTrade["coins"] {
     { side: "sell", coin: quote.in_coin, symbol: coins.in.symbol, amount: "" },
     { side: "buy", coin: quote.out_coin, symbol: coins.out.symbol, amount: "" },
   ];
+}
+
+/** The same trade already left once, and this try only says that it did not send it again: the first may still land. */
+function mayStillLand(trade: SocialTrade | null, sentBefore: ReadonlySet<string>): boolean {
+  return trade?.digest != null && trade.status !== "failed" && sentBefore.has(trade.digest);
 }
 
 /** Its end is known, so a reload has nothing to warn of. */
