@@ -21,7 +21,7 @@ import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { useHeldQuoteUsd } from "#web/components/social/prices/use-quote-usd.ts";
 import type { MarketPage } from "#web/components/social/coin-home/market-batch.ts";
 import { useSharedRead } from "#web/lib/query/use-shared-read.ts";
-import { candlesAge, EARLY_CANDLES_MS, earlyCandlesKey, POOL_REFRESH_MS, poolCandlesKey, refreshingRead } from "./pool-candles.ts";
+import { candlesAge, candlesAt, EARLY_CANDLES_MS, earlyCandlesKey, POOL_REFRESH_MS, poolCandlesKey, refreshingRead } from "./pool-candles.ts";
 
 const CONTROLS = DEFAULT_CHART_CONTROLS;
 const KEY = chartKey(CONTROLS);
@@ -77,7 +77,7 @@ function OpeningPlot({ coin, waiting }: Parameters<typeof OpeningPoolChart>[0]) 
     currentPrice={null}
     keepContext
     controls={overview ?? CONTROLS}
-    request={chartRequest(CONTROLS, 0)}
+    request={chartRequest(CONTROLS, candlesAt(read))}
     quoteUsd={quoteUsd}
     tradeUsd={tradeUsd}
     marketCap={marketCap}
