@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import type { LimitOrder } from "../../launchpad/trade/orders/aftermath-orders.ts";
 import type { useBoard } from "./use-board.ts";
 
@@ -14,8 +15,8 @@ const board = await import("./use-board.ts");
 
 type Input = Parameters<typeof useBoard>[0];
 const COIN = `0x${"7".repeat(64)}::moon::MOON`;
-const limit = (id: string, sui: bigint) => ({
-  objectId: id, allocatedCoin: { coin: SUI_COIN_TYPE, amount: sui * 1_000_000_000n }, buyCoin: { coin: COIN, amount: 1_000_000n }, currentAmountSold: 0n, currentAmountBought: 0n,
+const limit = (id: string, sui: bigint, coin = COIN) => ({
+  objectId: id, allocatedCoin: { coin: SUI_COIN_TYPE, amount: sui * 1_000_000_000n }, buyCoin: { coin, amount: 1_000_000n }, currentAmountSold: 0n, currentAmountBought: 0n,
   created: { timestamp: 1 }, expiryTimestamp: Date.now() + 86_400_000, status: "Active", recipient: "0x1",
 }) as unknown as LimitOrder;
 
@@ -32,8 +33,8 @@ async function mount(t: TestContext) {
     await act(async () => root.unmount());
     client.clear();
   });
-  const render = (ids: readonly [string, bigint][], readAt: number, portfolio = {}) => act(async () => root.render(withQueryClient(client, <Board charted={null} switching={false}
-    orders={{ data: { limit: ids.map(([id, sui]) => limit(id, sui)), dca: [] }, isError: false, dataUpdatedAt: readAt }}
+  const render = (ids: readonly [string, bigint][], readAt: number, portfolio = {}, limits = ids.map(([id, sui]) => limit(id, sui))) => act(async () => root.render(withQueryClient(client, <Board charted={null} switching={false}
+    orders={{ data: { limit: limits, dca: [] }, isError: false, dataUpdatedAt: readAt }}
     portfolio={{ state: { status: "loading" }, positions: new Set(), coins: [], suiPrice: 2, ...portfolio } as unknown as Input["portfolio"]} />)));
   return { render, board: () => now };
 }
@@ -60,4 +61,14 @@ test("coins of an earlier read are not passed off as new", async (t) => {
   assert.equal(now().coinsFailed, false);
   await render([], Date.now(), { holdingsMessage: "Positions couldn’t load." });
   assert.equal(now().coinsFailed, true);
+});
+
+test("a price that could not be read again is old for its own coin only", async (t) => {
+  const { render, board: now } = await mount(t);
+  const own = limit("own", 1n, listedType("BELL")), other = limit("other", 1n);
+  t.mock.method(globalThis, "fetch", (url: RequestInfo | URL) => String(url).includes(encodeURIComponent(listedType("BELL"))) ? Promise.resolve(Response.json({}, { status: 503 })) : new Promise(() => undefined));
+  await render([], Date.now(), {}, [own, other]);
+  await waitFor(() => now().pricesFailed, "a read that failed", 10_000);
+  const old = Object.fromEntries(now().items.map(({ id, order }) => [id, now().orderUnits(order!).old]));
+  assert.deepEqual(old, { own: true, other: false });
 });

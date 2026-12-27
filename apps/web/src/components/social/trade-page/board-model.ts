@@ -81,7 +81,7 @@ export function keptRanks(held: Ranked | null, items: readonly Readonly<{ id: st
 
 export type Unit = Readonly<{ symbol: string; decimals: number }>;
 /** A coin on the board as its order needs it: `price` in the order's quote coin, `cap` in dollars. */
-export type OrderUnits = Readonly<{ asset: Unit | null; quote: Unit | null; price: number | null; cap: number | null; /** The last read of the price failed. */ old?: boolean }>;
+export type OrderUnits = Readonly<{ asset: Unit | null; quote: Unit | null; price: number | null; cap: number | null; /** The last read of the price failed, so it tells nothing about now. */ old?: boolean }>;
 
 /** "40 USDC": one trade of a DCA, or all of a limit. A coin nobody could name keeps its ticker. */
 function spendText(order: Order, { asset, quote }: OrderUnits, hidden: boolean, named: boolean): string {
@@ -127,10 +127,10 @@ export function stopOf({ limit, buy }: Order): number | null {
   return !buy && rate > 0 ? rate : null;
 }
 
-/** How far the price still has to go until the order trades, at its limit or at its stop loss, in percent; 0 once it is there. Null without a price. */
+/** How far the price still has to go until the order trades, at its limit or at its stop loss, in percent; 0 once it is there. Null without a price of now. */
 export function limitAway(order: Order, units: OrderUnits): number | null {
   const target = targetOf(order, units);
-  if (target === null || !units.price) return null;
+  if (target === null || !units.price || units.old) return null;
   const move = (target / units.price - 1) * 100;
   const away = (order.buy ? move >= 0 : move <= 0) ? 0 : Math.abs(move);
   const stop = stopOf(order);
@@ -156,12 +156,12 @@ export function alertsOf(items: BoardItems, unitsOf: (order: Order) => OrderUnit
     const units = unitsOf(order), verb = order.buy ? "buy" : "sell";
     if (order.dca) {
       if (dcaFailed(order)) return [{ item, tone: "warn", rank: 0, text: `last ${verb} failed` }];
-      const waits = units.old ? null : dcaWaits(order, units);
+      const waits = dcaWaits(order, units);
       return waits ? [{ item, tone: "warn", rank: 2, text: `DCA waits ${waits}` }] : [];
     }
     const { text, soon } = endOf(order.limit!.expiryTimestamp, now);
     if (soon) return [{ item, tone: "warn", rank: 1 + Math.max(0, order.limit!.expiryTimestamp - now) / DAY / 2, text: text ? `limit ends in ${text}` : "limit is ending" }];
-    const away = units.old ? null : limitAway(order, units);
+    const away = limitAway(order, units);
     if (away === null || away >= NEAR) return [];
     return [{ item, tone: "near", rank: 3 + away, text: away === 0 ? `${verb} is at its price` : `${verb} is ${awayText(away)}` }];
   }).sort((a, b) => a.rank - b.rank);
@@ -196,7 +196,7 @@ function atomsOf(strategy: DcaOrder["overview"]["strategy"]): bigint | null {
 /** The market is past the DCA's own bound, so its next trade is skipped: "below $20K" for a buy. Null while it trades. */
 export function dcaWaits(order: Order, units: OrderUnits): string | null {
   const bound = dcaBound(order, units);
-  if (bound === null || !units.price) return null;
+  if (bound === null || !units.price || units.old) return null;
   if (order.buy ? units.price <= bound : units.price >= bound) return null;
   return `${order.buy ? "below" : "above"} ${priceText(bound, units)}`;
 }

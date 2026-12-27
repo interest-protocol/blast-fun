@@ -116,7 +116,8 @@ export function MoneyLine({ alerts, onPick, onWallet, ...props }: MoneyProps & A
 /** The record values what is left at the price it was read at. The row stands at the price now, and so does its result. */
 function atPriceNow(asset: PnlAsset | undefined, coin: PortfolioCoin): PnlAsset | undefined {
   const value = coin.value_usd_exact ?? coin.value_usd;
-  if (!asset || asset.tracked_balance === "0" || coin.balance === "0" || value == null) return asset;
+  if (!asset || asset.tracked_balance === "0" || coin.balance === "0") return asset;
+  if (value == null) return { ...asset, unrealized_usd: null, total_usd: null };
   if (asset.realized_usd === null || asset.unrealized_usd === null || asset.basis_usd === null) return asset;
   const left = Number(value) * Number(asset.tracked_balance) / Number(coin.balance) - Number(asset.basis_usd);
   return { ...asset, unrealized_usd: cents(left), total_usd: cents(Number(asset.realized_usd) + left) };

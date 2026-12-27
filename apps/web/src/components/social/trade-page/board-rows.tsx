@@ -16,7 +16,7 @@ import type { Order } from "#web/components/launchpad/trade/orders/order-history
 
 import { changeView } from "../app-home/home-coin-view.ts";
 import {
-  amountText, awayText, type BoardItem, canOpen, dcaDone, dcaFailed, dcaResult, dcaWaits, endOf, KIND_NAMES, limitAway, nextText, orderWords,
+  amountText, awayText, type BoardItem, canOpen, dcaDone, dcaFailed, dcaResult, dcaWaits, endOf, KIND_NAMES, limitAway, nextText, type OrderUnits, orderWords,
 } from "./board-model.ts";
 import styles from "./board.module.css";
 import { moneyText } from "./trade-money.ts";
@@ -28,6 +28,11 @@ export type Telling = Readonly<{ board: Board; positions: ReadonlyMap<string, Po
 /** Amber always comes with its sign. */
 export function Caution({ children }: Readonly<{ children: ReactNode }>) {
   return <span className={styles.caution}><AlertCircleIcon size={14} />{children}</span>;
+}
+
+/** How far a limit's price has to go. An old price can't tell. */
+export function Away({ order, units }: Readonly<{ order: Order; units: OrderUnits }>) {
+  return units.old && units.price ? <Caution>Old price</Caution> : awayText(limitAway(order, units));
 }
 
 /** "Buy 40 USDC every day", its first word in the colour of its side. `named`: the ticker stands beside it. */
@@ -88,7 +93,7 @@ function dcaTold(order: Order, { board, now, hidden }: Telling): Told {
 function limitTold(order: Order, { board, now, hidden }: Telling): Told {
   const { text, soon } = endOf(order.limit!.expiryTimestamp, now);
   const left = text ? `${text} left` : soon ? "Ending" : "No end";
-  const away = awayText(limitAway(order, board.orderUnits(order)));
+  const away = <Away order={order} units={board.orderUnits(order)} />;
   return {
     what: <OrderLine board={board} hidden={hidden} named order={order} />,
     gain: NO_VALUE,

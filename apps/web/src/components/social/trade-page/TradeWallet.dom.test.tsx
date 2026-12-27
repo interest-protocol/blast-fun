@@ -66,6 +66,12 @@ test("a price that moved since the record was read moves the result with the wor
   assert.doesNotMatch(text(), /0\.31/);
 });
 
+test("a coin that lost its price shows no result of an older one", async (t) => {
+  const { asked, text } = await mount(t, { coin: { ...HELD, value_usd: null, value_usd_exact: undefined, pnl_usd: null } as PortfolioCoin });
+  await waitFor(() => asked.length === 1 && text().includes("PnL incomplete"), `no result, not ${text()}`);
+  assert.doesNotMatch(text(), /0\.31/);
+});
+
 test("no part passes for the whole until the record is in", async (t) => {
   let send: (response: Response) => void = () => undefined;
   const { asked, text } = await mount(t, { answer: () => new Promise((resolve) => { send = resolve; }) });

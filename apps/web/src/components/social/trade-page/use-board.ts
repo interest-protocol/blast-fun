@@ -43,7 +43,7 @@ function useRanked(items: readonly Readonly<{ item: BoardItem; rank: number | nu
 
 /** What every coin on the board is called and worth, from one read of all their markets. */
 function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, PortfolioCoin>, suiUsd: number | null, charted: string | null) {
-  const { market, failed: pricesFailed, retry: retryPrices } = useCoinMarkets(types.map((coinType) => ({ coinType, symbol: "" })), types.length > 0);
+  const { market, isOld, failed: pricesFailed, retry: retryPrices } = useCoinMarkets(types.map((coinType) => ({ coinType, symbol: "" })), types.length > 0);
   // The coin on the chart has one price on the page: the chart's.
   const live = useMarketFigures(charted);
   const rates = coinRates([...holdings.values()], suiUsd);
@@ -80,7 +80,7 @@ function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, P
     const units = { asset: unitOf(order.asset), quote: unitOf(order.quote) };
     if (live && order.asset === charted && sameCoin(live.quote.coinType, order.quote)) return { ...units, price: live.quotePerToken, cap: live.cap };
     const [usd, quoteUsd] = [usdOf(order.asset), usdOf(order.quote)];
-    return { ...units, price: usd && quoteUsd ? usd / quoteUsd : null, cap: capOf(market(order.asset)), old: pricesFailed };
+    return { ...units, price: usd && quoteUsd ? usd / quoteUsd : null, cap: capOf(market(order.asset)), old: isOld(order.asset) || isOld(order.quote) };
   };
   /** The market cap a coin has now. */
   const capNow = (type: string) => (live && type === charted ? live.cap : null) ?? capOf(market(type));

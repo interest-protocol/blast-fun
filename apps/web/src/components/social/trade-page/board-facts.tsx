@@ -9,9 +9,9 @@ import { boughtAtoms } from "#web/lib/bought-part.ts";
 import { holdingUsd } from "../app-home/desktop/desktop-home-model.ts";
 import { dollarCoin } from "../coins/swap-model.ts";
 import {
-  amountText, awayText, type BoardItem, dcaDone, dcaFailed, dcaResult, dcaWaits, endOf, limitAway, nextText, type OrderUnits, priceText, stopOf,
+  amountText, type BoardItem, dcaDone, dcaFailed, dcaResult, dcaWaits, endOf, nextText, type OrderUnits, priceText, stopOf,
 } from "./board-model.ts";
-import { Caution, DcaResult, Gain, type Telling } from "./board-rows.tsx";
+import { Away, Caution, DcaResult, Gain, type Telling } from "./board-rows.tsx";
 import { moneyText } from "./trade-money.ts";
 
 export type Fact = Readonly<{ key: string; label: string; value: ReactNode }>;
@@ -54,8 +54,8 @@ function limitFacts(order: Order, { board, now, hidden }: Telling): readonly Fac
   const end = text ?? (soon ? "now" : "Never");
   const stop = priceText(stopOf(order), units);
   return [
-    { key: "cap", label: units.cap ? "Market cap now" : "Price now", value: units.cap ? capText(units.cap) : priceText(units.price, units) ?? "No price" },
-    { key: "away", label: "Distance", value: awayText(limitAway(order, units)) },
+    { key: "cap", label: `${units.cap ? "Market cap" : "Price"} ${units.old ? "before" : "now"}`, value: units.cap ? capText(units.cap) : priceText(units.price, units) ?? "No price" },
+    { key: "away", label: "Distance", value: <Away order={order} units={units} /> },
     ...(stop ? [{ key: "stop", label: "Stop loss", value: capped(stop) }] : []),
     { key: "end", label: "Ends in", value: soon ? <Caution>{end}</Caution> : end },
     { key: "inside", label: "Inside this order", value: moneyText(board.worthOf(order.remaining, order.buy ? order.quote : order.asset), hidden) },
