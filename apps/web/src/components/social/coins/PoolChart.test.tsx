@@ -409,9 +409,11 @@ for (const landed of [true, false]) test(`a pool's candle size is read when the 
   assert.equal(hours(), 1, "the press starts no second read");
   const quarter = [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "15m");
   assert.ok(quarter);
+  const quarters = intervals.filter(interval => interval === "15m").length;
   await act(async () => quarter.click());
-  await waitFor(() => period()?.type === "minute", "the quarter hour's candles", 2_000);
   assert.equal(loading(), false, "a size already seen is back at once");
+  await waitFor(() => period()?.type === "minute" && period()?.span === 15, "the quarter hour's candles", 2_000);
+  assert.equal(intervals.filter(interval => interval === "15m").length, quarters, "and is not read again");
 });
 
 for (const aged of [false, true]) test(aged ? "a candle size read a while ago is read again with the press" : "returning to a candle size never brings back a price from before the newest trade", async t => {
@@ -515,7 +517,7 @@ for (const outcome of ["same price", "no price", "refused"] as const) test(`a sa
   if (outcome === "no price") assert.equal(chartPriceRead(POOL_KEY)?.price ?? null, null, "nor does the read that landed bring it back");
 });
 
-test("a new candle size the server is behind on draws what it has, waits as long as a refusal says, and still asks for the trade it misses", async t => {
+for (const next of ["another size", "the same size"] as const) test(`a new candle size the server is behind on draws what it has, and ${next === "another size" ? "the next size still asks for the trade it misses" : "catches up once a refusal's wait is over"}`, async t => {
   const saved = window.location.href;
   t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
   t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => 1414);
@@ -529,12 +531,20 @@ test("a new candle size the server is behind on draws what it has, waits as long
   const { checkpoint } = CANDLES.provenance;
   const known = checkpoint + 5;
   const asked: string[] = [];
+  let refusedAt = 0;
+  let recoveredAfter = 0;
   const chart = await mount(t, async (path, url) => {
     if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
     const interval = url.searchParams.get("interval") as CandleInterval;
     const at = url.searchParams.get("at");
     asked.push(`${interval} ${at ?? "any"}`);
-    if (interval === "15m" && at) return Response.json({ error: { code: "rate_limited" } }, { status: 429, headers: { "retry-after": "60" } });
+    if (interval === "15m" && at) {
+      if (!refusedAt) {
+        refusedAt = performance.now();
+        return Response.json({ error: { code: "rate_limited" } }, { status: 429, headers: { "retry-after": "4" } });
+      }
+      recoveredAfter ||= performance.now() - refusedAt;
+    }
     return Response.json({ ...CANDLES, migration: null, interval,
       provenance: { ...CANDLES.provenance, checkpoint: interval === "1h" || at ? known : checkpoint, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
       candles: [{ ...CANDLES.candles[0], open: "1", low: "1", high: "1", close: "1", volume_quote: String(interval === "1h" || at ? known : checkpoint), bucket_start: candleBucketStart(interval, AT), interval }],
@@ -553,14 +563,16 @@ test("a new candle size the server is behind on draws what it has, waits as long
   await act(async () => request!.listener.fence!(POOL_KEY, known, { lastEvent: known }));
   const older = `15 minute, volume ${checkpoint}`;
   await waitFor(() => drawn() === older, "the older candles rather than an error", 2_000);
-  // The hub gives the pool up during the wait: nothing vouches for the candles then but the read itself.
-  await act(async () => request!.listener.pool!(POOL_KEY, "unavailable", 0));
-  // The stream would ask again within three seconds; it must let that time pass.
-  const refused = performance.now();
-  await waitFor(() => performance.now() - refused > 3_300, "the stream's own retry time", 6_000);
-  assert.deepEqual(asked.filter(read => read.startsWith("15m")), ["15m any", `15m ${known}`]);
-  assert.equal(drawn(), older, "waiting never takes the candles away");
-  assert.doesNotMatch(chart.container.textContent!, /Reconnecting/, "nor does the wait read as a lost connection");
+  if (next === "the same size") {
+    // The stream's own retry is due within three seconds, and the hub gives the pool up meanwhile: what is drawn stays.
+    await act(async () => request!.listener.pool!(POOL_KEY, "unavailable", 0));
+    await waitFor(() => {
+      if (drawn() === older) assert.doesNotMatch(chart.container.textContent!, /Reconnecting/, "the wait never reads as a lost connection");
+      return drawn() === `15 minute, volume ${known}`;
+    }, "the trade it missed", 8_000);
+    assert.ok(recoveredAfter >= 3_990, `read again after ${Math.round(recoveredAfter)} ms`);
+    return;
+  }
   await press("4h");
   await waitFor(() => asked.includes(`4h ${known}`), "the next size still reaches the newest trade seen", 2_000);
 });

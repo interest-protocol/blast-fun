@@ -216,18 +216,19 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     let plotted = previous?.key === key && previous.poolKey === poolKey ? previous.value : undefined;
     // A new size's first read can be a cached one, or an early one from before the newest trade on screen.
     const shown = previous?.poolKey === poolKey && previous.key !== key ? previous.seen : -1;
-    // The server's "wait" after a refused second read holds for this stream's own retries too: they get the first read again.
-    let refused: { read: ChartPoolRead; until: number } | undefined;
+    // After a refused second read, this stream's own reads start only once the server's "wait" is over. What it shows stays.
+    let refusal: Promise<void> | undefined;
+    let refusalTimer: ReturnType<typeof setTimeout> | undefined;
     let lastSection: Section<ChartCandlePage>;
     const inspect = () => { if (lastSection) void fitContext(lastSection, () => stream.current === client ? lastSection : null); };
     const client = new ChartStream({
       pools: [poolKey], ...(coinType ? { coin: coinType } : {}), expected: null, migration: () => null,
       request: () => chartTailRequest(controls, Date.now()),
       load: async (_, at, supersedes) => {
-        if (refused && Date.now() < refused.until) return chartReadAtLeast(refused.read, plotted);
-        const first = await load(at, supersedes);
-        return chartReadAtLeast(await reachingShown(first, shown, () => load(shown, true), (error) => {
-          if (error instanceof PublicError && error.retryAfterSeconds) refused = { read: first, until: Date.now() + error.retryAfterSeconds * 1_000 };
+        await refusal;
+        return chartReadAtLeast(await reachingShown(await load(at, supersedes), shown, () => load(shown, true), (error) => {
+          const seconds = error instanceof PublicError ? error.retryAfterSeconds : undefined;
+          if (seconds) refusal = new Promise(resolve => { refusalTimer = setTimeout(resolve, seconds * 1_000); });
         }), plotted);
       },
       pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices,
@@ -247,6 +248,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     client.start(seed ? [[poolKey, seed]] : undefined);
     return () => {
       if (stream.current === client) stream.current = null;
+      clearTimeout(refusalTimer);
       client.stop();
     };
   }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen, contextRetry, lastPrices]);
