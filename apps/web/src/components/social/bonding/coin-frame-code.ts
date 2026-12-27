@@ -3,10 +3,10 @@ import { createElement, type ComponentProps, type ReactNode } from "react";
 import { warmCoinChart } from "#web/components/charts/kline/coin-renderer.ts";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 
-import type { CoinPicture } from "./CoinOpening.tsx";
+import type { CoinPicture, OpeningChart } from "./CoinOpening.tsx";
 
 // Not a Suspense boundary: React holds a boundary's late content back for up to 300 ms, and this is only worth drawing now.
-let loaded: ((props: ComponentProps<typeof CoinPicture>) => ReactNode) | undefined;
+let loaded: ((props: Omit<ComponentProps<typeof CoinPicture>, "chart">) => ReactNode) | undefined;
 let show: (() => void) | undefined;
 
 export const coinFrame = () => loaded;
@@ -27,7 +27,12 @@ export function warmCoinPage() {
   warmCoinChart();
   if (loaded) return;
   void import("./CoinOpening.tsx").then(({ CoinOpening, CoinPicture }) => {
-    loaded = ({ cover, ...props }) => cover ? createElement(CoinOpening, props) : createElement(CoinPicture, props);
-    show?.();
-  }, noFrame).then(() => idleCode(warmCoinScreen));
+    const draw = (chart?: OpeningChart) => {
+      loaded = ({ cover, ...props }) => cover ? createElement(CoinOpening, { ...props, chart }) : createElement(CoinPicture, { ...props, chart });
+      show?.();
+    };
+    draw();
+    // The chart's code is larger, so the frame never waits for it.
+    return import("#web/components/social/coins/OpeningPoolChart.tsx").then(({ OpeningPoolChart }) => draw(OpeningPoolChart));
+  }).catch(noFrame).then(() => idleCode(warmCoinScreen));
 }
