@@ -213,7 +213,11 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     retrying.current = false;
     return asked ? undefined : poolReadRefusal(client, poolKey, controls);
   });
-  const startPrices = useEffectEvent(() => lastPrices.current ??= pricesLeft(client, poolKey));
+  const startPrices = useEffectEvent(() => {
+    const prices = lastPrices.current ?? pricesLeft(client, poolKey);
+    lastPrices.current = prices;
+    return prices;
+  });
   const lastSeen = useEffectEvent(() => leftPool(client, poolKey)?.seen ?? -1);
   const leave = useEffectEvent((left: string, prices: LastPrices) => {
     // Its stream may have told of trades while only the candles held from before were drawn.
