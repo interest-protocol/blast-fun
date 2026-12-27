@@ -40,6 +40,9 @@ export const earlyCandlesKey = (poolKey: string, controls: ChartControls) => ["p
  * those go to `earlyCandlesKey`, and the answer is a read as fresh as any other.
  */
 export async function readOpeningCandles(client: QueryClient, poolKey: string, controls: ChartControls, signal: AbortSignal): Promise<PoolCandles> {
+  // Early candles still young enough may be drawn already, by a try of this read that failed or by the last visit. They
+  // stay, and with them how far a read must reach before it takes their place or names a price.
+  if (edgeCheckpoint(client, poolKey, controls) >= 0) return readPoolCandles(poolKey, controls, signal, null);
   const earlyKey = earlyCandlesKey(poolKey, controls);
   // Those of an earlier opening may be too old by now. Reset, not removed: a chart may be watching.
   client.getQueryCache().find({ queryKey: earlyKey })?.reset();

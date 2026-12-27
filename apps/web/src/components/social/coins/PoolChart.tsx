@@ -80,8 +80,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => {
-      // Early candles a press's read left are drawn already: an opening read would drop them, and with them how far this read must reach.
-      const opening = recoveryCheckpoint.current === null && opened.current !== poolKey && !client.getQueryData(queryKey) && edgeCheckpoint(client, poolKey, controls) < 0;
+      const opening = recoveryCheckpoint.current === null && opened.current !== poolKey && !client.getQueryData(queryKey);
       opened.current = poolKey;
       return opening ? readOpeningCandles(client, poolKey, controls, signal) : readPoolCandles(poolKey, controls, signal, recoveryCheckpoint.current);
     },
