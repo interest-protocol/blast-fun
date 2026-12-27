@@ -1,44 +1,53 @@
+import { z } from "zod";
+
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
+import { socialDataClient, type SocialDataClient, type SocialDataUser } from "@blast/server/modules/social/social-data/client.ts";
 
 /**
- * Home creators' X follower counts, read through SocialData (the X data
- * provider the backend already uses for launch handle lookups, key
- * `SOCIAL_DATA_API_KEY`) by the member's verified X id.
+ * Home creators' X follower counts and handles, read through SocialData by the
+ * member's verified X id. For display only: a fee assignment reads the handle
+ * again from SocialData (`launch/creator-x.ts`) and never sees this cache.
  *
- * SocialData's docs (docs.socialdata.tools, read 2026-12-08):
- * `POST /twitter/users-by-ids` takes up to 100 ids and returns
- * `users[].{id_str, screen_name, followers_count}`; it bills $0.0002 per profile returned,
- * never a failed request (402 when the balance is empty); 120 requests a
- * minute per account, shared with every endpoint.
+ * A reader never waits. It takes what this process holds and queues the ids it
+ * lacks or holds from too long ago. The refresh then looks in the profiles the
+ * backend processes share, and asks SocialData only for what none of them has:
+ * one process at a time, up to 100 ids a request, so an id is read once for
+ * the fleet. `homeXFollowerDailyLookups` caps the profiles the fleet asks for
+ * per UTC day.
  *
- * Ours: a reader never waits on SocialData. It takes what the cache holds and
- * queues the ids it lacks or holds from more than an hour ago; one request at a
- * time sends them. `homeXFollowerDailyLookups` caps the profiles asked for per
- * process per UTC day (the spend ceiling: default 5,000 × $0.0002 × 4
- * processes = $4 a day at worst; a board of 60 creators refreshed hourly costs
- * about $0.30 a day per process). An id SocialData does not return waits an
- * hour too. A failed call keeps its ids queued and the next request waits a
- * minute; a call SocialData refused (an error answer, nothing billed) gives
- * its count back, while one that broke after it may have reached SocialData
- * (a timeout) keeps it. The same answer gives each id's current handle, for a
- * coin launched for an X account that no member has linked.
+ * A count is kept six hours and shown while it is replaced. An id SocialData
+ * answered without (suspended, deleted, protected) is asked for again after an
+ * hour. A failed call says nothing about its ids: they stay queued behind the
+ * breaker's wait (`social-data/client.ts`).
  */
-export const X_USERS_URL = "https://api.socialdata.tools/twitter/users-by-ids";
 export const X_USERS_PER_REQUEST = 100;
-export const X_FOLLOWERS_FRESH_MS = 60 * 60 * 1000;
-export const X_FOLLOWERS_RETRY_MS = 60_000;
+export const X_FOLLOWERS_FRESH_MS = 6 * 60 * 60 * 1000;
+export const X_FOLLOWERS_MISSING_MS = 60 * 60 * 1000;
+/** Ours: how long the fleet keeps a count, so an outage shows old counts rather than none. */
+const X_FOLLOWERS_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+/** Ours: a process whose refresh could not run looks again this often, and only when Home is read. */
+export const X_FOLLOWERS_RECHECK_MS = 10_000;
+/** Longer than a balance read and a batch may take together. */
+const REFRESH_LEASE_MS = 15_000;
 /** Ours: at most this many ids wait for a lookup; more are dropped until there is room (a later Home read asks again). */
 export const X_FOLLOWERS_MAX_QUEUED = 1_000;
-/** Ours: at most this many counts are kept; the oldest read goes first. */
+/** Ours: at most this many counts are kept in this process; the oldest read goes first. */
 export const X_FOLLOWERS_MAX_ENTRIES = 10_000;
+/** Ours: the cache's own counts are logged together, at most this often. */
+export const X_FOLLOWERS_REPORT_MS = 5 * 60_000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const X_ID = /^[1-9][0-9]{0,19}$/;
 export const X_HANDLE = /^[A-Za-z0-9_]{1,15}$/;
 
-/** `followers` and `handle` are null for an id SocialData answered without (suspended, deleted, protected): it waits like any other. */
-type Entry = Readonly<{ followers: number | null; handle: string | null; readMs: number }>;
-type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
+/** `followers` and `handle` are null for an id SocialData answered without. */
+const entrySchema = z.object({
+  followers: z.number().int().nonnegative().nullable(),
+  handle: z.string().regex(X_HANDLE).nullable(),
+  readMs: z.number().int().nonnegative(),
+});
+type Entry = Readonly<z.infer<typeof entrySchema>>;
 
 export type XFollowerCache = Readonly<{
   /** The cached counts for `ids`; queues a refresh of the missing and stale ones. */
@@ -49,63 +58,73 @@ export type XFollowerCache = Readonly<{
   settled(): Promise<void>;
 }>;
 
+const profileKey = (id: string) => `profile:${id}`;
+
+function parseEntry(raw: string | null): Entry | null {
+  if (raw === null) return null;
+  try {
+    return entrySchema.safeParse(JSON.parse(raw)).data ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function createXFollowerCache(options: Readonly<{
-  token: string | null;
+  client: SocialDataClient | null;
   dailyLookups: number;
-  fetch?: Fetcher;
   now?: () => number;
 }>): XFollowerCache {
   const now = options.now ?? Date.now;
-  const fetcher = options.fetch ?? fetch;
   const entries = new Map<string, Entry>();
   const queued = new Set<string>();
   let running: Promise<void> = Promise.resolve();
   let busy = false;
-  let retryAfterMs = 0;
-  let day = "";
-  /** Profiles asked for today, against the day's cap. */
-  let spent = 0;
+  let recheckAtMs = 0;
+  /** While the breaker or the day's cap holds, only the shared profiles are read. */
+  let askAtMs = 0;
+  let counts = { fresh: 0, stale: 0, missing: 0, shared: 0 };
+  let reportAtMs = now() + X_FOLLOWERS_REPORT_MS;
 
-  /**
-   * One request for `ids`: "ok"; "refused" when SocialData answered with an
-   * error (nothing billed); "unknown" when the call broke after it may have
-   * reached SocialData (a timeout, a broken body), which keeps its count.
-   */
-  async function send(ids: readonly string[]): Promise<"ok" | "refused" | "unknown"> {
-    let refused = false;
-    let status: number | undefined;
-    try {
-      const response = await fetcher(X_USERS_URL, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${options.token}`, Accept: "application/json", "Content-Type": "application/json" },
-        body: JSON.stringify({ ids }),
-        redirect: "error",
-        signal: AbortSignal.timeout(5_000),
-      });
-      status = response.status;
-      // Ours: SocialData's docs show a 404 "User not found" without saying when a batch gets it; read it as no users, so those ids wait an hour instead of retrying every minute.
-      refused = !response.ok && response.status !== 404;
-      if (refused) throw new Error(`socialdata_users_${response.status}`);
-      const body: { users?: readonly { id_str?: unknown; screen_name?: unknown; followers_count?: unknown }[] } = response.status === 404 ? {} : await response.json();
-      const readMs = now();
-      const answers = readUsers(body.users ?? [], readMs);
-      for (const id of ids) keep(id, answers.get(id) ?? { followers: null, handle: null, readMs });
-      observeMetric("social.home.x_followers", { outcome: "ok", ids: ids.length, status });
-      return "ok";
-    } catch (error) {
-      observeMetric("social.home.x_followers", { outcome: "unavailable", error: errorLabel(error), status });
-      return refused ? "refused" : "unknown";
-    }
+  const isFresh = (entry: Entry | undefined) => entry !== undefined
+    && now() - entry.readMs < (entry.followers === null && entry.handle === null ? X_FOLLOWERS_MISSING_MS : X_FOLLOWERS_FRESH_MS);
+
+  /** Store an entry as the newest, dropping the oldest past `X_FOLLOWERS_MAX_ENTRIES`. */
+  function keep(id: string, entry: Entry): void {
+    entries.delete(id);
+    entries.set(id, entry);
+    if (entries.size > X_FOLLOWERS_MAX_ENTRIES) entries.delete(entries.keys().next().value!);
   }
 
-  /** Each answered user by id, with a follower count and handle only when they are valid. */
-  function readUsers(users: readonly { id_str?: unknown; screen_name?: unknown; followers_count?: unknown }[], readMs: number): Map<string, Entry> {
-    const answers = new Map<string, Entry>();
-    for (const user of users) {
-      if (typeof user.id_str !== "string") continue;
-      const followers = user.followers_count;
-      const handle = user.screen_name;
-      answers.set(user.id_str, {
+  /** Takes the fleet's profiles for the queued ids. What is fresh there leaves the queue. */
+  async function readShared(client: SocialDataClient, ids: readonly string[]): Promise<void> {
+    const stored = await client.store.get(ids.map(profileKey));
+    ids.forEach((id, index) => {
+      const entry = parseEntry(stored[index] ?? null);
+      if (entry && entry.readMs > (entries.get(id)?.readMs ?? -1)) {
+        keep(id, entry);
+        counts.shared += 1;
+      }
+      if (isFresh(entries.get(id))) queued.delete(id);
+    });
+  }
+
+  /** Up to a request's worth of `ids` within the fleet's cap for the day, counted against it. */
+  async function withinCap(client: SocialDataClient, ids: readonly string[]): Promise<Readonly<{ ids: readonly string[]; giveBack: () => Promise<void> }>> {
+    const key = `lookups:${new Date(now()).toISOString().slice(0, 10)}`;
+    const spent = await client.store.add(key, ids.length, 2 * DAY_MS);
+    const over = Math.min(ids.length, Math.max(0, spent - options.dailyLookups));
+    if (over > 0) await client.store.add(key, -over, 2 * DAY_MS);
+    const allowed = ids.slice(0, ids.length - over);
+    return { ids: allowed, giveBack: async () => { await client.store.add(key, -allowed.length, 2 * DAY_MS); } };
+  }
+
+  /** Each asked id with its answer; an id SocialData left out gets an empty one. */
+  function answersFor(ids: readonly string[], users: readonly SocialDataUser[]): ReadonlyMap<string, Entry> {
+    const readMs = now();
+    const answers = new Map<string, Entry>(ids.map((id) => [id, { followers: null, handle: null, readMs }]));
+    for (const { id_str: id, followers_count: followers, screen_name: handle } of users) {
+      if (typeof id !== "string" || !answers.has(id)) continue;
+      answers.set(id, {
         followers: typeof followers === "number" && Number.isSafeInteger(followers) && followers >= 0 ? followers : null,
         handle: typeof handle === "string" && X_HANDLE.test(handle) ? handle : null,
         readMs,
@@ -114,66 +133,87 @@ export function createXFollowerCache(options: Readonly<{
     return answers;
   }
 
-  /** Store an entry as the newest, dropping the oldest past `X_FOLLOWERS_MAX_ENTRIES`. */
-  function keep(id: string, entry: Entry): void {
-    entries.delete(id);
-    entries.set(id, entry);
-    for (const oldest of entries.keys()) {
-      if (entries.size <= X_FOLLOWERS_MAX_ENTRIES) break;
-      entries.delete(oldest);
+  /** One request to SocialData while this process holds the fleet's lease. False ends this refresh. */
+  async function ask(client: SocialDataClient): Promise<boolean> {
+    // Another process may have read them while this one waited for the lease.
+    await readShared(client, [...queued].slice(0, X_USERS_PER_REQUEST));
+    const wanted = [...queued].slice(0, X_USERS_PER_REQUEST);
+    if (wanted.length === 0) return false;
+    const block = await client.displayBlock();
+    if (block) {
+      askAtMs = now() + block.retryAfterMs;
+      return false;
+    }
+    const batch = await withinCap(client, wanted);
+    if (batch.ids.length === 0) {
+      askAtMs = (Math.floor(now() / DAY_MS) + 1) * DAY_MS;
+      observeMetric("social.social_data.blocked", { endpoint: "users_by_ids", reason: "daily_cap" });
+      return false;
+    }
+    const answer = await client.usersByIds(batch.ids);
+    if (answer.kind === "refused") await batch.giveBack();
+    if (answer.kind === "refused" || answer.kind === "unknown") return false;
+    // SocialData's docs show a 404 "User not found" without saying when a batch gets it. Ours: read it as no users.
+    const answers = answersFor(batch.ids, answer.kind === "ok" ? answer.users : []);
+    for (const [id, entry] of answers) {
+      keep(id, entry);
+      queued.delete(id);
+    }
+    await client.store.set([...answers].map(([id, entry]) => [profileKey(id), JSON.stringify(entry)] as const), X_FOLLOWERS_KEPT_MS);
+    return queued.size > 0;
+  }
+
+  async function refresh(client: SocialDataClient): Promise<void> {
+    recheckAtMs = now() + X_FOLLOWERS_RECHECK_MS;
+    try {
+      await readShared(client, [...queued]);
+      let more = queued.size > 0;
+      while (more && now() >= askAtMs) {
+        const release = await client.store.lease("refresh", REFRESH_LEASE_MS);
+        if (!release) return;
+        try {
+          more = await ask(client);
+        } finally {
+          await release();
+        }
+      }
+      // Everything queued was answered, so the next new id need not wait.
+      if (queued.size === 0) recheckAtMs = 0;
+    } catch (error) {
+      // Without the shared store nobody could tell whether another process already asked, so no one asks.
+      observeMetric("social.home.x_followers", { outcome: "store_unavailable", error: errorLabel(error) });
     }
   }
 
-  /** An id queued again while its request was in flight is fresh by now: drop it, so it is not sent twice. */
-  function dropFresh(): void {
-    for (const id of queued) {
-      const entry = entries.get(id);
-      if (entry && now() - entry.readMs < X_FOLLOWERS_FRESH_MS) queued.delete(id);
-    }
+  function report(): void {
+    if (now() < reportAtMs) return;
+    observeMetric("social.home.x_followers", { outcome: "cache", ...counts, queued: queued.size, entries: entries.size });
+    counts = { fresh: 0, stale: 0, missing: 0, shared: 0 };
+    reportAtMs = now() + X_FOLLOWERS_REPORT_MS;
   }
 
-  /** Queue a failed batch again behind the pause. SocialData bills nothing for a call it refused, so its count is given back. */
-  function failed(ids: readonly string[], outcome: "refused" | "unknown"): void {
-    if (outcome === "refused") spent -= ids.length;
-    for (const id of ids) queued.add(id);
-    retryAfterMs = now() + X_FOLLOWERS_RETRY_MS;
-  }
-
-  /** Up to a request's worth of queued ids within the day's cap, counted against it. */
-  function nextBatch(): string[] {
-    const ids = [...queued].slice(0, Math.max(0, Math.min(X_USERS_PER_REQUEST, options.dailyLookups - spent)));
-    for (const id of ids) queued.delete(id);
-    spent += ids.length;
-    return ids;
-  }
-
-  async function refresh(): Promise<void> {
-    while (queued.size > 0 && now() >= retryAfterMs) {
-      const today = new Date(now()).toISOString().slice(0, 10);
-      if (today !== day) { day = today; spent = 0; }
-      dropFresh();
-      const ids = nextBatch();
-      if (ids.length === 0) return;
-      const outcome = await send(ids);
-      if (outcome !== "ok") return failed(ids, outcome);
-    }
+  function start(client: SocialDataClient): void {
+    if (queued.size === 0 || busy || now() < recheckAtMs) return;
+    busy = true;
+    running = refresh(client).finally(() => { busy = false; });
   }
 
   /** The cached `field` for `ids`; queues a refresh of the missing and stale ones. */
   function lookup<Field extends "followers" | "handle">(ids: readonly string[], field: Field): Map<string, NonNullable<Entry[Field]>> {
     const found = new Map<string, NonNullable<Entry[Field]>>();
-    if (!options.token || options.dailyLookups <= 0) return found;
+    const { client } = options;
+    if (!client || options.dailyLookups <= 0) return found;
     for (const id of new Set(ids)) {
       if (!X_ID.test(id)) continue;
       const entry = entries.get(id);
       const value = entry?.[field];
       if (value !== undefined && value !== null) found.set(id, value);
-      if ((!entry || now() - entry.readMs >= X_FOLLOWERS_FRESH_MS) && queued.size < X_FOLLOWERS_MAX_QUEUED) queued.add(id);
+      const fresh = isFresh(entry);
+      counts[fresh ? "fresh" : entry ? "stale" : "missing"] += 1;
+      if (!fresh && queued.size < X_FOLLOWERS_MAX_QUEUED) queued.add(id);
     }
-    if (queued.size > 0 && !busy) {
-      busy = true;
-      running = refresh().finally(() => { busy = false; });
-    }
+    report();
+    start(client);
     return found;
   }
 
@@ -195,10 +235,8 @@ export function xFollowersEnabled(): boolean {
   }
 }
 
-const processCache = () => processSingleton("social.home.x-followers", () => {
-  const { homeSocialDataKey, homeXFollowerDailyLookups } = runtimeConfig();
-  return createXFollowerCache({ token: homeSocialDataKey, dailyLookups: homeXFollowerDailyLookups });
-});
+const processCache = () => processSingleton("social.home.x-followers", () =>
+  createXFollowerCache({ client: socialDataClient(), dailyLookups: runtimeConfig().homeXFollowerDailyLookups }));
 
 /** The process's cached follower counts. */
 export function xFollowersOf(ids: readonly string[]): ReadonlyMap<string, number> {

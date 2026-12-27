@@ -151,7 +151,7 @@ export type RuntimeConfig = Readonly<{
   launchPostQuantum: ReturnType<typeof postQuantumSignerFromEnvironment>;
   /** `SOCIAL_DATA_API_KEY`: SocialData key for Home creators' X follower counts; null keeps them off. */
   homeSocialDataKey: string | null;
-  /** `BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS`, else 5,000: X profiles this process may read through SocialData per UTC day ($0.0002 each). */
+  /** `BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS`, else 5,000: X profiles the backend processes together may read for Home through SocialData per UTC day ($0.0002 each). */
   homeXFollowerDailyLookups: number;
   /** `BLAST_HOME_HOLDER_HEALTH_READS`, else `HOLDER_HEALTH_READS_DEFAULT` (2): holder health reads one process runs at once for Trending. */
   homeHolderHealthReads: number;

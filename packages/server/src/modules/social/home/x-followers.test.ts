@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { createSocialDataClient, DISPLAY_WAIT_MS } from "@blast/server/modules/social/social-data/client.ts";
+import { memorySocialDataStore, type SocialDataStore } from "@blast/server/modules/social/social-data/store.ts";
+import { socialDataFixture } from "../../../../test/fixtures/social-data.ts";
+import {
+  createXFollowerCache, type XFollowerCache, X_FOLLOWERS_FRESH_MS, X_FOLLOWERS_MAX_ENTRIES, X_FOLLOWERS_MAX_QUEUED, X_FOLLOWERS_MISSING_MS, X_FOLLOWERS_RECHECK_MS, X_USERS_PER_REQUEST,
+} from "./x-followers.ts";
+
+const profilesOf = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, index) => [String(index + 1), { handle: `user_${index + 1}`, followers: (index + 1) * 10 }]));
+
+/** `count` backend processes over one shared store and one SocialData account. */
+function fleet(input: Readonly<{ provider: ReturnType<typeof socialDataFixture>; count?: number; dailyLookups?: number; store?: SocialDataStore }>) {
+  const clock = { ms: Date.UTC(2026, 11, 27, 12) };
+  const now = () => clock.ms;
+  const store = input.store ?? memorySocialDataStore(now);
+  const start = () => createXFollowerCache({
+    client: createSocialDataClient({ token: "fixture-key", store, fetch: input.provider.fetch, now }), dailyLookups: input.dailyLookups ?? 5_000, now,
+  });
+  return { clock, start, workers: Array.from({ length: input.count ?? 1 }, start) as [XFollowerCache, ...XFollowerCache[]] };
+}
+
+/** Every process reads `ids`, as each does when it builds Home, and its refresh settles. */
+async function readAll(workers: readonly XFollowerCache[], ids: readonly string[]) {
+  const answers = workers.map((worker) => worker.read(ids));
+  await Promise.all(workers.map((worker) => worker.settled()));
+  return answers;
+}
+
+test("four processes that want the same accounts at once cost one request", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(60) });
+  const { clock, start, workers } = fleet({ provider, count: 4 });
+  const ids = Object.keys(profilesOf(60));
+  const gate = Promise.withResolvers<void>();
+  provider.state.gate = gate.promise;
+  const first = workers.map((worker) => worker.read([...ids, ...ids, "not-an-id"]));
+  assert.ok(first.every((answer) => answer.size === 0), "readers never wait");
+  gate.resolve();
+  await Promise.all(workers.map((worker) => worker.settled()));
+  assert.equal(provider.count("ids"), 1);
+  assert.deepEqual(provider.askedIds(), ids, "each account once");
+
+  // The processes that lost the turn find the profiles in the shared store, as does one started later.
+  clock.ms += X_FOLLOWERS_RECHECK_MS;
+  const later = start();
+  await readAll([...workers, later], ids);
+  for (const worker of [...workers, later]) {
+    assert.equal(worker.read(ids).size, 60);
+    assert.equal(worker.handles(["7"]).get("7"), "user_7");
+  }
+  assert.equal(provider.count("ids"), 1);
+
+  // Six hours on, the old counts still show while one process replaces them for all.
+  provider.state.profiles.set("7", { handle: "renamed", followers: 9 });
+  clock.ms += X_FOLLOWERS_FRESH_MS;
+  assert.ok((await readAll(workers, ids)).every((answer) => answer.get("7") === 70));
+  clock.ms += X_FOLLOWERS_RECHECK_MS;
+  await readAll(workers, ids);
+  assert.ok(workers.every((worker) => worker.read(["7"]).get("7") === 9 && worker.handles(["7"]).get("7") === "renamed"));
+  assert.equal(provider.count("ids"), 2);
+});
+
+test("an account SocialData leaves out is asked for again after an hour; a failure is not taken for one", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(2) });
+  const { clock, workers } = fleet({ provider, count: 2 });
+  await readAll(workers, ["1", "999"]);
+  clock.ms += X_FOLLOWERS_RECHECK_MS;
+  await readAll(workers, ["1", "999"]);
+  assert.deepEqual(provider.askedIds(), ["1", "999"]);
+  clock.ms += X_FOLLOWERS_MISSING_MS;
+  await readAll(workers, ["1", "999"]);
+  assert.deepEqual(provider.askedIds(), ["1", "999", "999"]);
+  // No user at all is a 404 or an empty list; both are answers.
+  assert.equal(workers[0].read(["999"]).size, 0);
+
+  for (const failure of ["timeout", "malformed", { status: 500 }, { status: 429, headers: { "retry-after": "60" } }] as const) {
+    const flaky = socialDataFixture({ profiles: profilesOf(2) });
+    const one = fleet({ provider: flaky });
+    flaky.state.failures.push(failure);
+    await readAll(one.workers, ["2"]);
+    one.clock.ms += X_FOLLOWERS_RECHECK_MS;
+    await readAll(one.workers, ["2"]);
+    assert.equal(flaky.count("ids"), 1, "the fleet waits after a failure");
+    one.clock.ms += DISPLAY_WAIT_MS;
+    await readAll(one.workers, ["2"]);
+    assert.equal(one.workers[0].read(["2"]).get("2"), 20, "and asks again after the wait, not an hour later");
+  }
+});
+
+test("without credits Home keeps its old counts, the fleet stops asking, and a top-up is noticed", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(30) });
+  const { clock, workers } = fleet({ provider, count: 4 });
+  const ids = Object.keys(profilesOf(30));
+  await readAll(workers, ids);
+  clock.ms += X_FOLLOWERS_RECHECK_MS;
+  await readAll(workers, ids);
+  provider.state.balanceUsd = 0;
+  clock.ms += X_FOLLOWERS_FRESH_MS;
+  // A day of Home builds, one a minute in every process.
+  for (let minute = 0; minute < 24 * 60; minute += 1) {
+    for (const answer of await readAll(workers, ids)) assert.equal(answer.size, 30);
+    clock.ms += 60_000;
+  }
+  assert.equal(provider.count("ids"), 1, "not one paid call in a day without credits");
+  assert.ok(provider.count("balance") <= 1 + 24 * 4 + 4, `${provider.count("balance")} free balance reads`);
+  provider.state.balanceUsd = 5;
+  provider.state.profiles.set("1", { handle: "user_1", followers: 11 });
+  for (let minute = 0; minute < 32; minute += 1) {
+    await readAll(workers, ids);
+    clock.ms += 60_000;
+  }
+  assert.ok(workers.every((worker) => worker.read(["1"]).get("1") === 11));
+  assert.equal(provider.count("ids"), 2);
+});
+
+test("the day's cap is the fleet's, a refused call gives its count back, and a lost one keeps it", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(9) });
+  const { clock, workers } = fleet({ provider, count: 2, dailyLookups: 4 });
+  const asked = async (worker: XFollowerCache, ids: readonly string[]) => {
+    clock.ms += DISPLAY_WAIT_MS;
+    await readAll([worker], ids);
+    return provider.askedIds().length;
+  };
+  assert.equal(await asked(workers[0], ["1", "2"]), 2);
+  provider.state.failures.push({ status: 500 });
+  assert.equal(await asked(workers[1], ["3"]), 3);
+  assert.equal(await asked(workers[1], ["3"]), 4);
+  provider.state.failures.push("timeout");
+  assert.equal(await asked(workers[0], ["4"]), 5);
+  assert.equal(await asked(workers[1], ["5"]), 5, "the lost call spent the fourth lookup");
+  clock.ms += 24 * 60 * 60 * 1000;
+  await readAll([workers[1]], ["5"]);
+  assert.equal(workers[1].read(["5"]).get("5"), 50, "a new UTC day starts a new count");
+});
+
+test("no one asks SocialData while the shared store is away, and Home still answers", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(3) });
+  const clock = { away: false };
+  const memory = memorySocialDataStore();
+  const guard = <Args extends unknown[], Result>(run: (...args: Args) => Promise<Result>) => async (...args: Args) => {
+    if (clock.away) throw new Error("store away");
+    return run(...args);
+  };
+  const store: SocialDataStore = { get: guard(memory.get), set: guard(memory.set), remove: guard(memory.remove), add: guard(memory.add), lease: guard(memory.lease) };
+  const { workers } = fleet({ provider, count: 4, store });
+  await readAll(workers.slice(0, 1), ["1"]);
+  clock.away = true;
+  assert.equal((await readAll(workers, ["1", "2"]))[0]!.get("1"), 10);
+  assert.deepEqual(provider.askedIds(), ["1"]);
+});
+
+test("the queue, a request and the kept counts are bounded; without a key nothing is asked", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(X_FOLLOWERS_MAX_ENTRIES + 500), balanceUsd: 100 });
+  const { workers: [cache], start } = fleet({ provider, dailyLookups: 100_000 });
+  const many = [...provider.state.profiles.keys()];
+  await readAll([cache], many.slice(0, X_FOLLOWERS_MAX_QUEUED + 5));
+  assert.equal(provider.askedIds().length, X_FOLLOWERS_MAX_QUEUED, "ids past the queue limit wait for a later read");
+  assert.ok(provider.calls.every((call) => call.asked.length <= X_USERS_PER_REQUEST));
+  for (let from = X_FOLLOWERS_MAX_QUEUED; from < many.length; from += X_FOLLOWERS_MAX_QUEUED) await readAll([cache], many.slice(from, from + X_FOLLOWERS_MAX_QUEUED));
+  assert.equal(cache.read(["1"]).size, 0, "the oldest count is dropped past the entry limit");
+  await cache.settled();
+  const calls = provider.calls.length;
+  const other = start();
+  await readAll([other], ["1"]);
+  assert.equal(other.read(["1"]).get("1"), 10, "and comes back from the shared store");
+  assert.equal(provider.calls.length, calls);
+  assert.equal(createXFollowerCache({ client: null, dailyLookups: 10 }).read(["1"]).size, 0);
+});
+
+test("a handle Home could not show is dropped, its count is kept", async () => {
+  const provider = socialDataFixture({ profiles: { "11": { handle: "frog_dad", followers: 48_000 }, "12": { handle: "not a handle!", followers: 3 } } });
+  const { workers: [cache] } = fleet({ provider });
+  cache.handles(["11", "12"]);
+  await readAll([cache], ["11", "12"]);
+  assert.deepEqual([...cache.handles(["11", "12"])], [["11", "frog_dad"]]);
+  assert.deepEqual([...cache.read(["11", "12"])], [["11", 48_000], ["12", 3]]);
+  assert.equal(provider.count("ids"), 1, "handles and counts share one request");
+});
