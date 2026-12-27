@@ -319,6 +319,7 @@ test("a server that names four at a time names everyone, and is asked for more o
     : broken && traders.length === 1 ? new Response(null, { status: 503 }) : names(traders));
   await show([...ROWS, row(8, 8, 45)]);
   await waitFor(() => says().includes("@mika"), "the names", 3_000);
+  await waitFor(() => asked.length === 3, "the last group", 3_000);
   assert.deepEqual(asked.map((one) => one.length), [5, 4, 1]);
   broken = true;
   NAMED.set(wallet(10), "vera");
