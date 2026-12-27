@@ -38,6 +38,7 @@ import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { boardCoinOf, groupTrades, homePost, mostTraded, newestAt, shownItems, type FeedTail, type HomePost } from "./posts-model";
 import { useCoinMarket, type CoinMarketInput } from "./use-coin-market.ts";
 import { useBoardCoins, usePostCoins } from "./use-post-coins.ts";
+import { readSocialAnswer } from "../../social-api.ts";
 
 const rocketed = (keys: readonly string[] | undefined) => keys?.includes(ROCKET);
 const SHARED_MS = 1_400;
@@ -47,8 +48,8 @@ const subscribeNothing = () => () => undefined;
 async function fetchNewPosts(since: number, signal: AbortSignal): Promise<SocialFeedNewResponse | null> {
   const response = await fetch(`${SOCIAL_FEED_NEW_PATH}?since=${since}`, { credentials: "same-origin", headers: { accept: "application/json" }, signal });
   if (!response.ok) return null;
-  const parsed = socialFeedNewResponseSchema.safeParse(await response.json().catch(() => null));
-  return parsed.success ? parsed.data : null;
+  const parsed = readSocialAnswer(socialFeedNewResponseSchema, await response.json().catch(() => null));
+  return parsed ? parsed.data : null;
 }
 
 /** The "N new posts" pill: counts newer For You posts on Home's freshness signal, while the tab shows. */

@@ -8,6 +8,7 @@ import {
 import { withoutTestPosts } from "#web/lib/test-launches.ts";
 
 import type { FeedPages } from "./feed-query";
+import { readSocialAnswer } from "./social-api.ts";
 
 /** The For You endpoint the home page pages through. */
 export const HOME_FEED_ENDPOINT = `${SOCIAL_FEED_PATH}?tab=for_you`;
@@ -42,8 +43,8 @@ export async function fetchFeedPage(
   });
   if (!response.ok) throw responseError(await response.json().catch(() => null), response);
   const body: unknown = await response.json().catch(() => null);
-  const parsed = socialFeedPageSchema.safeParse(body);
-  if (!parsed.success)
+  const parsed = readSocialAnswer(socialFeedPageSchema, body);
+  if (!parsed)
     throw new PublicError("Something went wrong on our side.", {
       ...responseDiagnostic(response),
       code: "invalid_response",

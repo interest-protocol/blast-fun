@@ -1,5 +1,5 @@
 import { periodPnlEstimateSchema, periodPnlSchema, pnlReplaySchema, SOCIAL_PNL_PATH, socialPublicPnlPath, socialPnlSchema, portfolioPnlSchema, walletPnlSchema, type SocialPnl } from "@blast/core/web/contracts/pnl.ts";
-import { callSocialApi, parseSocialResponse, type ApiResult, type SocialApiOptions, type SocialResponseBody } from "#web/components/social/social-api.ts";
+import { callSocialApi, readSocialAnswer, type ApiResult, type SocialApiOptions, type SocialResponseBody } from "#web/components/social/social-api.ts";
 import { socialWalletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import type { ReplayScope } from "#web/components/blast-ui/blocks/profile/card-replay.ts";
 
@@ -16,7 +16,7 @@ export const PNL_SCOPE_UNAVAILABLE = "pnl_scope_unavailable";
 async function scopedPnl<T>(options: SocialApiOptions, path: string, schema: SocialResponseBody<T>): Promise<ApiResult<T>> {
   const result = await callSocialApi<T | null>(options, path, { method: "GET" }, {
     safeParse(value) {
-      const match = parseSocialResponse(schema, value);
+      const match = readSocialAnswer(schema, value);
       if (match) return { success: true, data: match.data };
       return isSocialPnl(value) ? { success: true, data: null } : { success: false };
     },

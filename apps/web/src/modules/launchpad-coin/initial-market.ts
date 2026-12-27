@@ -15,6 +15,7 @@ import { boundedPageText } from "#web/lib/backend-api/private-page-read.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { backendFirstPartyRead } from "#web/modules/partner-api/v1/relay.ts";
+import { readSocialAnswer } from "#web/components/social/social-api.ts";
 
 const INITIAL_MARKET_TIMEOUT_MS = 1_200;
 // Only the optional USD seed blocks the page. A late shared read can still warm
@@ -201,8 +202,8 @@ export function initialMarketDependencies(expected: ExpectedDeployment | null, r
  */
 export function quoteRateSeed(quoteType: string, body: unknown, updatedAt: number): DehydratedState | null {
   const type = quotePriceType(quoteType);
-  const parsed = socialPricesResponseSchema.safeParse(body);
-  const entry = parsed.success ? parsed.data.prices.find((price) => price.coin_type === type) : undefined;
+  const parsed = readSocialAnswer(socialPricesResponseSchema, body);
+  const entry = parsed ? parsed.data.prices.find((price) => price.coin_type === type) : undefined;
   if (!entry) return null;
   const client = new QueryClient();
   client.setQueryData(queryKeys.prices.history(`coin:${type}`, "1h"), entry, { updatedAt });

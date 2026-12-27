@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { z } from "@blast/core/lib/zod.ts";
 
-import { exactSocialResponse, parseSocialResponse } from "./social-api.ts";
+import { exactSocialResponse, parseSocialResponse, readSocialAnswer } from "./social-api.ts";
 
 /**
  * Every backend answer the web app reads passes through
@@ -70,4 +70,35 @@ test("a contract that is not an object is left exactly as it is", () => {
   const rows = z.array(z.strictObject({ kept: z.string() }));
   assert.deepEqual(parseSocialResponse(rows, [{ kept: "yes" }])?.data, [{ kept: "yes" }]);
   assert.equal(parseSocialResponse(rows, [{ kept: "yes", added_later: 1 }]), null);
+});
+
+const coin = z.strictObject({ symbol: z.string(), price: z.strictObject({ usd: z.string() }).nullable() });
+const board = z.strictObject({
+  rows: z.array(z.discriminatedUnion("kind", [z.strictObject({ kind: z.literal("coin"), coin }), z.strictObject({ kind: z.literal("note"), text: z.string() })])),
+  owner: z.xor([z.null(), z.strictObject({ name: z.string() }), z.strictObject({ name: z.string(), age: z.number() })]),
+});
+const BOARD = { rows: [{ kind: "coin", coin: { symbol: "MOON", price: { usd: "1" } } }, { kind: "note", text: "hi" }], owner: { name: "a", age: 3 } };
+
+test("an answer that is only read is read whole when a newer server says more inside it", () => {
+  const newer = {
+    rows: [{ kind: "coin", later: 1, coin: { symbol: "MOON", later: 1, price: { usd: "1", later: 1 } } }, { kind: "note", text: "hi", later: 1 }],
+    owner: { name: "a", age: 3, later: 1 }, later: 1,
+  };
+  assert.deepEqual(readSocialAnswer(board, newer)?.data, BOARD, "every known field is kept, also of the longer of two like members");
+  assert.equal(newer.rows[0]!.later, 1, "the answer itself is left as it came");
+  assert.deepEqual(readSocialAnswer(z.array(coin), [{ symbol: "MOON", price: null, later: 1 }])?.data, [{ symbol: "MOON", price: null }]);
+});
+
+test("an answer that is wrong inside is still refused, whatever else a newer server says", () => {
+  assert.equal(readSocialAnswer(board, { ...BOARD, rows: [{ kind: "coin", later: 1, coin: { symbol: 5, price: null } }] }), null);
+  assert.equal(readSocialAnswer(board, { ...BOARD, rows: [{ kind: "new", later: 1 }] }), null);
+  assert.equal(readSocialAnswer(board, { ...BOARD, owner: { later: 1 } }), null);
+});
+
+test("an answer that holds transaction bytes gets no leave for an unknown field inside it", () => {
+  const signed = z.strictObject({ payment: z.strictObject({ transaction_bytes: z.string() }) });
+  assert.deepEqual(readSocialAnswer(signed, { payment: { transaction_bytes: "AA" } })?.data, { payment: { transaction_bytes: "AA" } });
+  assert.equal(readSocialAnswer(signed, { payment: { transaction_bytes: "AA", later: 1 } }), null);
+  const wrapped = exactSocialResponse(z.strictObject({ message: z.string() }));
+  assert.equal(readSocialAnswer(wrapped, { message: "sign", later: 1 }), null);
 });
