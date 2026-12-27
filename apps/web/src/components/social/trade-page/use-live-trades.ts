@@ -10,7 +10,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { useHidesOwn, useOwnWallets } from "../app-home/use-own-wallets.ts";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
-import { type LiveState, NO_TRADES, takeTrade } from "./live-trades.ts";
+import { type LiveState, nextOut, NO_TRADES, putOut, takeTrade } from "./live-trades.ts";
 import type { CoinSum } from "./money-map.ts";
 
 /** The tab's stream carries 24 pools at most, and the chart needs its own. */
@@ -49,6 +49,12 @@ export function useLiveTrades({ sums, expected, on }: Readonly<{ sums: readonly 
     const live = { id: trade.cursor, coinType, side: trade.side, usd: Number(trade.volumeUsd), trader: trade.trader, at: trade.timestampMs };
     setState((now) => takeTrade(now, live, Date.now()));
   });
+  useEffect(() => {
+    const out = nextOut(state, Date.now());
+    if (out === null) return;
+    const timer = setTimeout(() => setState((now) => putOut(now, Date.now())), out);
+    return () => clearTimeout(timer);
+  }, [state]);
   // The same pools in another order are the same subscription.
   const wanted = pools.map(([pool]) => pool).sort().join(" ");
   useEffect(() => {

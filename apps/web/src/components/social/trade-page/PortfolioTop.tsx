@@ -26,15 +26,16 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useTapeNames } from "../buy-alerts/tape-names.ts";
 import { portfolioHistoryQuery } from "../queries.ts";
 import { useSocialViewer } from "../SignInGate.tsx";
-import { type Alert, amountText, type BoardItem, leftText } from "./board-model.ts";
+import { type Alert, amountText, type BoardItem, leftText, sumOf } from "./board-model.ts";
 import type { LiveTrade } from "./live-trades.ts";
 import { type Span, SPAN_NAMES, SPANS, spanValues } from "./portfolio-line.ts";
 import styles from "./portfolio-top.module.css";
 import { keepSeen, lastSeen, soldBetween } from "./sold-away.ts";
-import { moneyText } from "./trade-money.ts";
+import { moneyText, sumText } from "./trade-money.ts";
 import type { TradePortfolio } from "./TradeWallet.tsx";
-import { everything, insideOf, isMissing } from "./wallet-total.ts";
 import type { Board } from "./use-board.ts";
+import { usePressed } from "./use-pressed.ts";
+import { everything, insideOf, isMissing } from "./wallet-total.ts";
 
 type TopProps = Readonly<{
   portfolio: TradePortfolio;
@@ -59,7 +60,7 @@ type TopProps = Readonly<{
 /** What everything is worth, and how today went. The percent is of the total beside it. */
 function Total({ portfolio, board, switching, onShare, empty }: Pick<TopProps, "portfolio" | "board" | "switching" | "onShare"> & Readonly<{ empty: boolean }>) {
   const { state, hidden, retryHoldings } = portfolio;
-  if (switching || state.status === "loading") return <TotalWaits />;
+  if (switching || state.status === "loading" || (board.ending && !board.items.length)) return <TotalWaits />;
   const { value, hasUnpricedAssets, outdated } = headerWallet(state, hidden);
   if (value === null) return <p className={styles.unread}>Your wallet couldn’t load <RetryButton retry={retryHoldings} /></p>;
   const inOrders = insideOf(board);
@@ -114,11 +115,12 @@ function OverTime({ phone }: Pick<TopProps, "phone">) {
 /** The one line of what others trade in your coins right now. */
 function LiveLine({ live, board, now, onCoin }: Pick<TopProps, "live" | "board" | "now" | "onCoin">) {
   const names = useTapeNames();
+  const press = usePressed(() => { if (live) onCoin(live.coinType); });
   if (!live) return null;
   const { symbol, icon, iconPending, type } = board.coinOf(live.coinType);
   const who = (live.trader && names.people.get(live.trader)?.callsign) || (live.trader ? shortAddress(live.trader, 4, 4) : "A trader");
   const ago = now - live.at < 60_000 ? "now" : leftText(now - live.at);
-  return <BoardAction className={styles.live} onClick={() => onCoin(live.coinType)} surface="plain">
+  return <BoardAction className={styles.live} {...press} surface="plain">
     <CoinMark coin={{ key: type, coinType: type, iconUrl: icon, iconPending, symbol }} size={22} />
     <span className={styles.said} key={live.id}><span className={styles.who}>{who}</span> <b data-side={live.side}>{live.side === "buy" ? "bought" : "sold"}</b> <b className="num">{moneyText(live.usd, false)}</b> <span className={styles.who}>{symbol}</span></span>
     <small className="num">{ago}</small>
@@ -165,9 +167,9 @@ function News({ alerts, phone, onPick, address, ...props }: Pick<TopProps, "aler
 
 /** Without any coin there is no line: only what waits in the orders, by kind. */
 function InOrders({ board, hidden }: Readonly<{ board: Board; hidden: boolean }>) {
-  const sumOfKind = (kind: "limit" | "dca") => board.items.filter((item) => item.kind === kind).reduce<number | null>((sum, item) => { const usd = board.addsOf(item); return usd === null ? sum : (sum ?? 0) + usd; }, null);
+  const sumOfKind = (kind: "limit" | "dca") => sumText(sumOf(board.items.filter((item) => item.kind === kind).map(board.addsOf)), hidden);
   const kinds = [["limit", "in limits"], ["dca", "in DCAs"]] as const;
-  return <p className={clsx("num", styles.kinds)}>{kinds.filter(([kind]) => board.items.some((item) => item.kind === kind)).map(([kind, words]) => <span key={kind}><b>{moneyText(sumOfKind(kind), hidden)}</b> {words}</span>)}</p>;
+  return <p className={clsx("num", styles.kinds)}>{kinds.filter(([kind]) => board.items.some((item) => item.kind === kind)).map(([kind, words]) => <span key={kind}><b>{sumOfKind(kind)}</b> {words}</span>)}</p>;
 }
 
 /** A wallet with nothing in it: how it starts. */

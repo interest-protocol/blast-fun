@@ -16,6 +16,7 @@ import type { Glow } from "./live-trades.ts";
 import { type Box, type CoinSum, type Drawn, keptMap, mapHeight, onlyOrders, ordersText, placeTiles, shareText, splitCoins, worthText } from "./money-map.ts";
 import styles from "./money-map.module.css";
 import { moneyText, sumText } from "./trade-money.ts";
+import { usePressed } from "./use-pressed.ts";
 
 /** With less room than this the map is laid out as on a phone. */
 const NARROW = 560;
@@ -138,7 +139,8 @@ function Rest({ rest, share, board, hidden, phone, onPick, onRest }: Pick<MapPro
   const name = alone ? nameOf(alone, board) : `${rest.length} more`;
   const worth = sumText({ usd, more }, hidden);
   const part = usd === null || (alone && more) ? null : shareText(share);
-  return <BoardAction aria-label={`${name}, ${worth}${part ? `, ${part} of your money` : ""}${alone ? "" : ". Go to the list of every coin"}`} className={styles.rest} onClick={alone ? () => onPick(alone.lead) : onRest} surface="plain">
+  const press = usePressed(alone ? () => onPick(alone.lead) : onRest);
+  return <BoardAction aria-label={`${name}, ${worth}${part ? `, ${part} of your money` : ""}${alone ? "" : ". Go to the list of every coin"}`} className={styles.rest} {...press} surface="plain">
     <span className={styles.stack}>{rest.slice(0, phone ? 3 : 5).map((sum) => <Mark board={board} key={sum.key} size={22} sum={sum} />)}</span>
     <b className={styles.name}>{name}</b>
     <span className={clsx("num", styles.restWorth)}><b>{worth}</b>{part ? <span className={styles.share}>{part}</span> : null}</span>

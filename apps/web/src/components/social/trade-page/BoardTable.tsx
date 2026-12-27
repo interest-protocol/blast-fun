@@ -4,7 +4,6 @@ import clsx from "clsx";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 
 import { ActivityError } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { headerDollars } from "#web/components/blast-ui/header-figures.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { CloseIcon, HistoryIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -24,6 +23,7 @@ import { type BoardFilter, type BoardItem, FILTER_NAMES, FILTERS, matchesCoin, o
 import { BoardRow, Caution, CoinRow, type Telling } from "./board-rows.tsx";
 import styles from "./board.module.css";
 import { coinSums } from "./money-map.ts";
+import { sizeText } from "./trade-money.ts";
 import { ORDER_NAMES, type OrderType } from "./trade-page-model.ts";
 import { SignInToSee } from "./TradeWallet.tsx";
 import { type Board, useRanked } from "./use-board.ts";
@@ -132,10 +132,9 @@ const focusFirst = (input: HTMLInputElement | null) => input?.focus({ preventScr
 /** Which rows, and the ways to the ones that are not here. The search takes the filter's place while it is open. */
 function Bar({ board, address, hidden, view: { filter, setFilter, query, setQuery } }: Pick<TableProps, "board" | "address" | "hidden" | "view">) {
   const phone = usePhoneLayout();
-  /** What is in it, in a few characters, or how many while the money is hidden or has no price. */
   const size = (value: BoardFilter) => {
     const items = onFilter(board.items, value);
-    return hidden ? items.length : headerDollars(sumOf(items.map(board.valueOf)).usd, true) ?? items.length;
+    return sizeText(sumOf(items.map(board.addsOf)), items.length, hidden);
   };
   return <div className={styles.bar}>
     {query === null

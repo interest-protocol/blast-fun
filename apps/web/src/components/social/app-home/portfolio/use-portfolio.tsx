@@ -50,7 +50,7 @@ import { warmHoldings } from "./warm-holdings.ts";
 import { currentWalletSync } from "../../portfolio/portfolio-model.ts";
 import { portfolioQuery } from "../../queries";
 import { useCaptureViewerScope, useSocialViewer } from "../../SignInGate";
-import { shellPortfolioSummary } from "../../use-shell-portfolio";
+import { shellPortfolioSummary, shellWallet } from "../../use-shell-portfolio";
 import type { AccessTokenSource } from "../../viewer-state-client";
 import type { Board } from "../app-home-live";
 import type { LiveFigures, QuickBuy, QuickPay } from "../app-home-model";
@@ -115,6 +115,8 @@ export type PortfolioInput = Readonly<{
   onOpenChange?: (open: boolean) => void;
 }>;
 
+type HomeCash = NonNullable<ReturnType<typeof shellWallet>>;
+
 export type Portfolio = Readonly<{
   activeWallet: HomeWallet | undefined;
   suiPrice?: number | null;
@@ -130,6 +132,9 @@ export type Portfolio = Readonly<{
   retryHoldings: () => void;
   /** When the read behind the total came in. */
   summaryUpdatedAt: number;
+  /** The SUI and USDC of the read `coins` are from, and when it came in. The total's own read can be a newer one: a sale is then in its cash, and still among these coins. */
+  coinsCash: HomeCash | null;
+  coinsUpdatedAt: number;
   holdingsMessage?: string;
   /** The shell's summary at live prices: the one source for the header's and the phone wallet's figures. */
   state: PortfolioSummaryState;
@@ -201,7 +206,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const open = input.open ?? ownOpen;
   const buys = useQuickBuyState(quickBuys, open);
   const rowTrades = input.rowTrades === true && (!portfolio || portfolio.wallet_sync?.status === "ready");
-  const { state, coins, suiPrice, holdingsReady, confirmed, holdingsPending, positions, liveMarks, holdingsError, snapshot, readAt, walletAt } = usePortfolioFigures({
+  const { state, coins, suiPrice, holdingsReady, confirmed, holdingsPending, positions, liveMarks, holdingsError, snapshot, holdings, readAt, walletAt } = usePortfolioFigures({
     portfolio, shellState, summaryUpdatedAt, outdated, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken, readAgain: retryHoldings,
   });
   useEffect(() => {
@@ -439,6 +444,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     liveMarks,
     retryHoldings,
     summaryUpdatedAt,
+    coinsCash: cashOf(holdings, suiPrice),
+    coinsUpdatedAt: readAt,
     holdingsMessage: holdingsMessage ?? holdingsError,
     desktop,
     phone,
@@ -535,7 +542,14 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated
   // liveCoin preserves the original reference when this asset has no stream price.
   const liveMarks = useMemo(() => coins?.filter((coin, i) => coin !== holdings?.coins?.[i]) ?? [], [coins, holdings]);
   const suiPrice = (owned ? prices : streamed).get(coinKey(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
-  return { state, coins, suiPrice, liveMarks, walletAt, holdingsReady, confirmed, holdingsPending, holdingsError, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
+  return { state, coins, suiPrice, liveMarks, walletAt, holdingsReady, confirmed, holdingsPending, holdingsError, holdings, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
+}
+
+/** The SUI and USDC of one read, the SUI at its price now. */
+function cashOf(read: SocialPortfolio | null, suiPrice: number | null | undefined): HomeCash | null {
+  const cash = read ? shellWallet(read) : undefined;
+  if (!cash || suiPrice === undefined) return cash ?? null;
+  return { ...cash, sui: { units: cash.sui.units, usd: suiPrice === null ? null : cash.sui.units * suiPrice } };
 }
 
 /** The phone sheet once the read is in. */

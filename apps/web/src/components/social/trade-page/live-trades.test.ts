@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { type LiveTrade, NO_TRADES, takeTrade } from "./live-trades.ts";
+import { type LiveTrade, nextOut, NO_TRADES, putOut, takeTrade } from "./live-trades.ts";
 
 const trade = (id: string, usd: number, at: number, coinType = "a"): LiveTrade => ({ id, coinType, usd, at, side: "buy", trader: null });
 
@@ -20,6 +20,16 @@ test("only a big trade lights its tile, and not again at once", () => {
   assert.equal(takeTrade(lit, trade("2", 500, 2_000), 2_000).glows.get("a")?.id, "1");
   assert.equal(takeTrade(lit, trade("3", 500, 5_000), 5_000).glows.get("a")?.id, "3");
   assert.equal(takeTrade(lit, trade("4", 500, 2_000, "b"), 2_000).glows.size, 2);
+});
+
+test("a flash goes out by itself, and its tile still rests", () => {
+  const lit = takeTrade(NO_TRADES, trade("1", 100, 1_000), 1_000);
+  assert.deepEqual([nextOut(NO_TRADES, 1_000), nextOut(lit, 1_400)], [null, 600]);
+  assert.equal(putOut(lit, 1_400), lit);
+  const out = putOut(lit, 2_000);
+  assert.deepEqual([out.glows.size, out.trade?.id], [0, "1"]);
+  assert.equal(takeTrade(out, trade("2", 500, 2_500), 2_500).glows.size, 0);
+  assert.equal(takeTrade(out, trade("3", 500, 4_000), 4_000).glows.get("a")?.id, "3");
 });
 
 test("dust, old news and a trade without a size are left out", () => {
