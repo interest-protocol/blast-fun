@@ -192,6 +192,19 @@ test("a try that fails late leaves a newer price on the page as it is", async (t
   assert.deepEqual(shown(), [30_000, 0.003, 2]);
 });
 
+test("once the page says Sui's price itself, its next price is its own again, also when that is the one it had before", async (t) => {
+  page();
+  chain(t, { sqrt: 2n * Q64 });
+  await said(9_000, false);
+  const [cap, quotePerToken] = shown();
+  assert.notEqual(quotePerToken, market.quotePerToken);
+  page();
+  assert.deepEqual(shown(), [cap, quotePerToken, 2], "while the page still says its old price, Sui's stands in");
+  page({ cap: cap!, quotePerToken: quotePerToken! });
+  page();
+  assert.deepEqual(shown(), [market.cap, market.quotePerToken, 2]);
+});
+
 // Astra, 26 Dec 2026: the check passed at the rate of the press, and the page's own had just carried the cap past the stop.
 test("a dollar target the page's rate passes during the check is not signed", async (t) => {
   oldPage(t);
