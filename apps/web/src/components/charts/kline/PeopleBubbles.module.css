@@ -141,7 +141,7 @@
 /* Beside the name, so your rows stand as tall as the others. */
 .groupIdentity > .you { grid-area: 1 / 2; align-self: center; margin-inline-start: .5rem; }
 /* A name starts at the same edge as the wallet under it; only its hover fill reaches past. */
-[data-blast-ui] .groupIdentity .groupProfile.groupProfile { --px: .25rem; margin-inline-start: -.25rem; justify-content: flex-start; }
+[data-blast-ui] .groupIdentity .groupProfile.groupProfile { --px: .25rem; max-inline-size: calc(100% + .25rem); margin-inline-start: -.25rem; justify-content: flex-start; }
 .groupProfileName { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .groupTrade { display: grid; gap: .125rem; text-align: end; line-height: 1.2; }
 .groupIdentity > time, .groupTrade > span { color: var(--muted); font-size: .75rem; }
