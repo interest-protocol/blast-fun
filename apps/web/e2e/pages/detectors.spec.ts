@@ -40,6 +40,12 @@ test("a plain page has no fault", async () => {
   assert.deepEqual([...await layoutFaults(page), ...await choicesThatMove(page), ...await motionThatStays(page)], []);
 });
 
+test("a working button's ring over its hidden words is no fault", async () => {
+  const button = (color: string) => `<button style="position:relative;padding:8px 24px;color:${color}">Creating wallet<svg style="position:absolute;inset:0;width:100%;height:100%"><rect width="100%" height="100%"/></svg></button>`;
+  assert.deepEqual(await layoutFaults(await open(button("transparent"))), []);
+  assert.equal((await layoutFaults(await open(button("black")))).length, 1);
+});
+
 test("sees a choice that moves when pressed", async () => {
   const seen = await choicesThatMove(await open('<button aria-pressed="false" onclick="this.style.marginTop=\'20px\'">1h</button>'));
   assert.equal(seen.length, 1);
