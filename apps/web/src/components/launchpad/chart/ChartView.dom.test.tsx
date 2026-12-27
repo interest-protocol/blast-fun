@@ -649,7 +649,7 @@ async function graduatedChart() {
   }) as NonNullable<State["venue"]>;
   const loading = { state: "loading" } as const;
   const curve = (interval: Size, truncated = false) => pool("curve", interval, launch + DAY, 2, truncated);
-  const venue = (interval: Size) => pool("venue", interval, now, 30);
+  const venue = (interval: Size, truncated = false) => pool("venue", interval, now, 30, truncated);
   let set!: (next: { interval: Size; curve: State["curve"]; venue: State["venue"] }) => void;
   let hide!: (hidden: readonly ("curve" | "venue")[]) => void;
   function Page() {
@@ -749,8 +749,13 @@ test("a pool the viewer hid neither draws nor ends the switch while the other on
     assert.equal(chart.note(), undefined, "no note about the hidden curve");
     assert.match(chart.words(), /Loading 4h/, "the hidden curve's failure is not the chart's");
     await chart.drawn("1d", [venue("1d")], "the last chart, kept");
-    await chart.answer("4h", { state: "unavailable", reason: "history-unavailable" }, venue("4h"));
+    await chart.answer("4h", { state: "unavailable", reason: "history-unavailable" }, venue("4h", true));
     await chart.drawn("4h", [venue("4h")], "the pool's new size");
+    assert.match(chart.note() ?? "", /^Chart starts/, "with its curve hidden, the pool starts the chart");
+    await chart.hide([]);
+    await chart.answer("4h", curve("4h"), venue("4h", true));
+    await chart.drawn("4h", [curve("4h"), venue("4h")], "both pools again");
+    assert.match(chart.note() ?? "", /^Pool prices start/);
   } finally {
     await chart.close();
   }
