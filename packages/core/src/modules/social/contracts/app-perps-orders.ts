@@ -13,6 +13,8 @@ export const APP_FUNDING_DAYS = { "1d": 1, "7d": 7, "30d": 30 } as const;
 export const appFundingRangeSchema = z.enum(["1d", "7d", "30d"]);
 export type AppFundingRange = z.infer<typeof appFundingRangeSchema>;
 
+export const appBookLevelsSchema = z.coerce.number().int().min(1).max(50);
+
 const amount = z.string().regex(/^\d+(?:\.\d+)?$/);
 const usd = z.string().regex(/^\d+\.\d{2}$/);
 /** Below zero when it left the person. */

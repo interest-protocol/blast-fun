@@ -68,13 +68,12 @@ export const marketFundingView = (rates: readonly FundingRate[]): AppMarketFundi
   rates: rates.map(({ timestamp, longFundingRate }) => ({ at_ms: timestamp, bps_hour: signed(longFundingRate * 10_000, 4) })),
 });
 
-const MOST_LEVELS = 50;
 const BOOK_READ_MS = 1_000;
 
 export function bookView(marketId: string, book: Book, atMs: number, levels: number): AppOrderBook {
   const side = (rows: Book["bids"]) => {
     let sum = 0;
-    return rows.slice(0, Math.min(levels, MOST_LEVELS)).map(({ price, size }) => {
+    return rows.slice(0, levels).map(({ price, size }) => {
       sum += price * size;
       return { price_usd: plain(price), size: plain(size), sum_usd: dollars(exact(sum)) };
     });
