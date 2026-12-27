@@ -27,7 +27,14 @@ export type Opening = MarketOrder & Readonly<{
   /** The highest fee the person allows Blast. Null when an earlier approval covers it. */
   approveFee: PartnerFee | null;
 }>;
-export type Closing = MarketOrder & Readonly<{ sender: string; market: PerpsMarket; account: PerpsAccount; leastReturn: bigint }>;
+/**
+ * `all` sends everything the account has free to the wallet, and nothing happens when that is less than `least`. `part`
+ * sends exactly `atoms`: left to itself, the contract would also take margin that the person added for safety.
+ */
+export type Closing = MarketOrder & Readonly<{
+  sender: string; market: PerpsMarket; account: PerpsAccount;
+  returns: Readonly<{ of: "all"; least: bigint } | { of: "part"; atoms: bigint }>;
+}>;
 export type MarginChange = Readonly<{ sender: string; market: PerpsMarket; account: PerpsAccount; atoms: bigint }>;
 export type Withdrawal = Readonly<{ sender: string; account: PerpsAccount; atoms: bigint }>;
 
@@ -63,8 +70,16 @@ function allocate(tx: Transaction, clearingHouse: TransactionObjectArgument, { a
   call(tx, "clearing_house::allocate_collateral", OWNER, [clearingHouse, cap, account, tx.pure.u64(atoms)]);
 }
 
-/** A trade in its session. `reduce` can only make the position smaller, and frees the margin that is no longer needed. */
-function trade(tx: Transaction, market: PerpsMarket, clearingHouse: TransactionObjectArgument, { account, cap }: Held, order: MarketOrder & Readonly<{ reduce: boolean }>): void {
+function deallocate(tx: Transaction, market: PerpsMarket, clearingHouse: TransactionObjectArgument, { account, cap }: Held, atoms: bigint): void {
+  call(tx, "clearing_house::deallocate_collateral", OWNER, [
+    clearingHouse, cap, account, shared(tx, market.price, false), shared(tx, USDC_PRICE, false), tx.pure.u64(atoms), shared(tx, CLOCK, false),
+  ]);
+}
+
+type SessionOrder = MarketOrder & Readonly<{ reduce: boolean; freeMargin: boolean }>;
+
+/** A trade in its session. `reduce` can only make the position smaller. The market that comes back must be shared again. */
+function trade(tx: Transaction, market: PerpsMarket, clearingHouse: TransactionObjectArgument, { account, cap }: Held, order: SessionOrder) {
   const sells = (order.direction === "short") !== order.reduce;
   const fee = order.fee
     ? call(tx, "account::create_integrator_info", [], [tx.pure.u32(order.fee.integratorId), tx.pure.u32(order.fee.fee)])
@@ -76,8 +91,12 @@ function trade(tx: Transaction, market: PerpsMarket, clearingHouse: TransactionO
     session, tx.pure.bool(sells), tx.pure.u64(order.size), tx.pure.u64(order.worstPrice), tx.pure.u64(FILL_ALL_OR_NOTHING),
     tx.pure.option("u64", null), tx.pure.bool(order.reduce), tx.pure.option("u64", null),
   ]);
-  const [back] = call(tx, "clearing_house::end_session", OWNER, [session, cap, account, tx.pure.bool(false), tx.pure.bool(order.reduce)]);
-  call(tx, "clearing_house::share", USDC, [back!]);
+  const [back] = call(tx, "clearing_house::end_session", OWNER, [session, cap, account, tx.pure.bool(false), tx.pure.bool(order.freeMargin)]);
+  return back!;
+}
+
+function shareMarket(tx: Transaction, clearingHouse: TransactionObjectArgument): void {
+  call(tx, "clearing_house::share", USDC, [clearingHouse]);
 }
 
 /** Opens a position or adds to one. A first trade makes the account too, all of it or none. */
@@ -97,7 +116,7 @@ export function openTransaction(ask: Opening): Transaction {
     call(tx, "clearing_house::set_position_initial_margin_ratio", OWNER, [clearingHouse, own.cap, own.account, tx.pure.u256(marginRatio(ask.start.leverage))]);
   }
   allocate(tx, clearingHouse, own, ask.spend);
-  trade(tx, ask.market, clearingHouse, own, { ...ask, reduce: false });
+  shareMarket(tx, trade(tx, ask.market, clearingHouse, own, { ...ask, reduce: false, freeMargin: false }));
   if (made) {
     call(tx, "account::consume_policy_and_share_account", USDC, [own.account, made[1]!]);
     const owner = tx.moveCall({ target: "0x2::party::single_owner", arguments: [tx.pure.address(ask.sender)] });
@@ -107,14 +126,20 @@ export function openTransaction(ask: Opening): Transaction {
   return tx;
 }
 
-/** Closes a position or a part of it, and sends all of the account's free money to the wallet: at least `leastReturn`, or nothing happens. */
+/** Closes a position or a part of it, and sends the money to the wallet. */
 export function closeTransaction(ask: Closing): Transaction {
+  const { returns } = ask;
   const tx = transactionOf(ask.sender);
   const own = held(tx, ask.account);
-  trade(tx, ask.market, shared(tx, ask.market.clearingHouse, true), own, { ...ask, reduce: true });
-  const free = call(tx, "account::collateral_balance", USDC, [own.account]);
-  const money = withdrawn(tx, own, free);
-  const [least] = tx.splitCoins(money, [ask.leastReturn]);
+  const market = trade(tx, ask.market, shared(tx, ask.market.clearingHouse, true), own, { ...ask, reduce: true, freeMargin: returns.of === "all" });
+  if (returns.of === "part") deallocate(tx, ask.market, market, own, returns.atoms);
+  shareMarket(tx, market);
+  if (returns.of === "part") {
+    tx.transferObjects([withdrawn(tx, own, tx.pure.u64(returns.atoms))], ask.sender);
+    return tx;
+  }
+  const money = withdrawn(tx, own, call(tx, "account::collateral_balance", USDC, [own.account]));
+  const [least] = tx.splitCoins(money, [returns.least]);
   tx.mergeCoins(money, [least!]);
   tx.transferObjects([money], ask.sender);
   return tx;
@@ -133,10 +158,7 @@ export function addMarginTransaction(ask: MarginChange): Transaction {
 export function removeMarginTransaction(ask: MarginChange): Transaction {
   const tx = transactionOf(ask.sender);
   const own = held(tx, ask.account);
-  call(tx, "clearing_house::deallocate_collateral", OWNER, [
-    shared(tx, ask.market.clearingHouse, true), own.cap, own.account, shared(tx, ask.market.price, false), shared(tx, USDC_PRICE, false),
-    tx.pure.u64(ask.atoms), shared(tx, CLOCK, false),
-  ]);
+  deallocate(tx, ask.market, shared(tx, ask.market.clearingHouse, true), own, ask.atoms);
   tx.transferObjects([withdrawn(tx, own, tx.pure.u64(ask.atoms))], ask.sender);
   return tx;
 }
