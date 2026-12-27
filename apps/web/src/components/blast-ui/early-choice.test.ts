@@ -33,6 +33,13 @@ test("a tab pressed before the page runs opens once it does, and only once", asy
   assert.deepEqual(await start(), ["trending"], "a control that mounts again takes nothing");
 });
 
+test("a press the running page heard is not pressed again when the control's ref attaches again", async (t) => {
+  const { at, start } = page(t);
+  await start();
+  at("trending").click();
+  assert.deepEqual(await start(), ["trending"]);
+});
+
 test("the last press counts, and any other press or a key lets it go", async (t) => {
   const { at, start } = page(t);
   at("trending").click();
@@ -43,6 +50,7 @@ test("the last press counts, and any other press or a key lets it go", async (t)
 for (const [what, then] of [
   ["a press on Buy", ({ at }: ReturnType<typeof page>) => at("buy").click()],
   ["a key", ({ window }: ReturnType<typeof page>) => window.dispatchEvent(new window.Event("keydown"))],
+  ["a touch that starts a scroll", ({ window }: ReturnType<typeof page>) => window.dispatchEvent(new window.Event("pointerdown"))],
   ["a page that already answered", ({ at }: ReturnType<typeof page>) => at("trending").setAttribute("aria-selected", "true")],
 ] as const) test(`${what} after it means it is not pressed again`, async (t) => {
   const early = page(t);

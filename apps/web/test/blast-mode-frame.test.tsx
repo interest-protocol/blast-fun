@@ -82,13 +82,15 @@ test("the bar takes the dock's own place, so nothing moves when the mode begins 
   const { page, Bar, shell, toasts, dock, styles } = home;
   const [off, on] = [<div className={dock.dock} data-place="" data-shell-dock="" key="dock" />, <Bar amount="1000" key="bar" pay="USDC" />].map((bar) => renderToStaticMarkup(<div className={shell.shell}><main className={shell.main}>
     {bar}
-    <ol className={toasts.toasts} data-sonner-toaster=""><li className={clsx(toasts.toast, toasts.rich)} data-mounted="true" data-sonner-toast="">Bought CAT</li></ol>
+    <section aria-label="Notifications"><ol className={toasts.toasts} data-sonner-toaster=""><li className={clsx(toasts.toast, toasts.rich)} data-mounted="true" data-sonner-toast="">Bought CAT</li></ol></section>
   </main></div>)) as [string, string];
   for (const css of cssOrders(styles)) for (const width of [761, 1024, 1440, 1728]) {
     await page.setViewportSize({ width, height: 723 });
     const read = async (html: string) => {
       await showMarkup(page, html, css);
       return page.evaluate(() => {
+        // The messages stand beside the page, right under the root, which hands them the bar's height.
+        document.querySelector("[data-blast-ui]")!.append(document.querySelector('section[aria-label="Notifications"]')!);
         const box = (selector: string) => {
           const { left, top, right, bottom } = document.querySelector(selector)!.getBoundingClientRect();
           return { left, top, right, bottom };

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import test from "node:test";
 
 import { openHome } from "../lib/home.ts";
@@ -17,6 +18,8 @@ for (const [frame, group, choice] of [
     await page.goto("/", { waitUntil: "commit" });
     const control = page.getByRole(group, { name: choice, exact: true }).filter({ visible: true }).first();
     await control.click();
+    // Still unanswered, or the files were not held back and this would prove nothing.
+    assert.notEqual(await control.getAttribute(group === "tab" ? "aria-selected" : "aria-checked"), "true");
     release();
     await page.locator(`[role=${group}]:is([aria-selected=true], [aria-checked=true])`, { hasText: choice === "Grid" ? "" : choice }).and(page.getByRole(group, { name: choice, exact: true })).filter({ visible: true }).first().waitFor();
   });
