@@ -750,6 +750,20 @@ test("a press's own read from before the edge's candles names no price, though b
   assert.equal(asked.at(-1), "at 105");
 });
 
+test("a coin pressed again keeps its last visit's candles when the press's read is from before them", async t => {
+  streamed(t);
+  const { asked, reply } = reads15m((url) => url.searchParams.has("at") ? new Promise<Response>(() => {}) : Response.json(asked.length === 1 ? page15m(105, "2", AT - 20_000) : page15m(100, "1", AT - 30_000)));
+  const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000, before: async (client) => {
+    await client.fetchQuery(poolCandlesQuery(POOL_KEY, opening15m));
+    warmPoolCandles(client, POOL_KEY, opening15m, true);
+    await settleQueries(client);
+    assert.equal(asked.length, 2);
+  } });
+  await waitFor(() => drawnRead(chart.container) !== null, "the first candles", 3_000);
+  assert.equal(drawnRead(chart.container), 105);
+  assert.equal(shownPrice(), null);
+});
+
 test("the edge's candles are drawn over an older read of the press, though both landed before the chart opened", async t => {
   streamed(t);
   const { reply } = reads15m((url) => {
@@ -894,6 +908,7 @@ for (const tracked of [true, false]) test(`a first view whose curve is the first
     await waitFor(() => asked.includes("pool"), "the pool's read", 3_000);
     await act(async () => { await Promise.resolve(); });
     assert.equal(drawnRead(chart.container, 9), null, "the curve alone would end the chart at graduation");
+    assert.doesNotMatch(chart.text(), /couldn’t load|Try again/, "it waits, nothing failed");
     await act(async () => gate.resolve());
     await waitFor(() => drawnRead(chart.container, 9) === 205, "both", 3_000);
   } else await waitFor(() => drawnRead(chart.container, 9) === 100, "the curve", 3_000);
@@ -949,6 +964,7 @@ test("a candle size picked while the edge's candles are drawn never names a pric
   await act(async () => { await settleQueries(chart.client); });
   prices.add(shownPrice());
   assert.deepEqual([...prices], [null], "nor does a later answer that is still behind");
+  await waitFor(() => /Reconnecting/.test(chart.text()), "the notice that they wait", 3_000);
 });
 
 test("the edge's candles say in view that they wait, once their replacement takes long", async t => {

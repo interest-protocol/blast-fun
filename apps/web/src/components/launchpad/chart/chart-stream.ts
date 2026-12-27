@@ -82,6 +82,8 @@ type Options = Readonly<{
   onStatus?: (status: ChartStreamStatus) => void;
   /** Each pool's price when the chart's last stream stopped: a chart that changes candle size never goes back to an older one. */
   lastPrices?: LastPrices;
+  /** The checkpoint of trades the chart has shown from elsewhere, or -1: until its history or a trade reaches it, the newest close is an older price. */
+  shownFrom?: (poolKey: string) => number;
   hub?: MarketStreamHub | null;
   visible?: () => boolean;
   schedule?: (run: () => void, ms: number) => () => void;
@@ -195,11 +197,7 @@ export class ChartStream {
     this.showLastPrices();
     // A cached close stays unpriced. Give only the first refresh a chance to
     // finish before declaring an outage. This never delays the read itself.
-    if ([...this.pools.values()].some(pool => openingRefresh(pool.section))) {
-      this.cancelOpening = this.schedule(() => {
-        for (const [key, pool] of this.pools) if (openingRefresh(pool.section)) this.markStale(key);
-      }, OPENING_REFRESH_MS);
-    }
+    this.limitRefresh();
     const hub = this.options.hub === undefined ? tabMarketStream() : this.options.hub;
     // Without a socket (no WebSocket) the chart stays on its HTTP polls.
     if (hub) {
@@ -223,6 +221,15 @@ export class ChartStream {
       .filter(([, pool]) => pool.page === null || pool.section?.state === "stale" || this.missesTrades(pool))
       .map(([key]) => this.load(key)) : [];
     if (!this.options.pollMs || !reads.length) this.poll();
+  }
+
+  /** History marked as refreshing says so in view when its replacement takes long. */
+  private limitRefresh(): void {
+    if (this.cancelOpening || ![...this.pools.values()].some(pool => openingRefresh(pool.section))) return;
+    this.cancelOpening = this.schedule(() => {
+      this.cancelOpening = null;
+      for (const [key, pool] of this.pools) if (openingRefresh(pool.section)) this.markStale(key);
+    }, OPENING_REFRESH_MS);
   }
 
   stop(): void {
@@ -661,7 +668,11 @@ export class ChartStream {
     const close = latestClose(page);
     // REST cache age and the upstream lag at the time of the read are independent.
     // Keep an expired close inspectable without presenting it as the live price.
+    const delayed = pool.section?.state === "stale" && pool.section.reason === "stream-reconnecting";
     pool.section = this.historySection(section, close, mode === "opening");
+    // The wait goes on: what was said of it stays.
+    if (delayed && openingRefresh(pool.section)) pool.section = { ...pool.section, reason: "stream-reconnecting" };
+    if (mode !== "opening") this.limitRefresh();
     pool.untouched = untouched;
     this.pending.add(key);
     const proven = follow && (pool.fence !== null || provesUnfenced(pool.proof, section, untouched === null ? checkpoint - 1 : checkpoint));
@@ -941,6 +952,13 @@ export class ChartStream {
     pool.untouched = null;
     try {
       pool.page = applyChartFrame(pool.page, frame, this.options.request());
+      if (pool.section.state !== "available" && frame.checkpoint < (this.options.shownFrom?.(key) ?? -1)) {
+        pool.section = { state: "stale", data: pool.page, provenance: frame.provenance, reason: pool.section.state === "stale" ? pool.section.reason : "refreshing-snapshot" };
+        this.limitRefresh();
+        this.pending.add(key);
+        if (publish) this.queuePublish();
+        return;
+      }
       const close = latestClose(pool.page);
       const stillEmpty = pool.section.state === "empty" && close === undefined && !pool.priceMissing;
       pool.section = this.priceRemaining(frame.provenance) <= 0

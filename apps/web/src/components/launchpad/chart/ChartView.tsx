@@ -291,7 +291,7 @@ function useChartViewControls({
       ? "settled" : "pending",
     "data-timing-as-of": timestamps.length > 0 ? Math.min(...timestamps) : undefined,
   };
-  return { source, keepContext, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing, geometry: waiting ? null : drawing.geometry };
+  return { source, keepContext, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing, waiting, geometry: waiting ? null : drawing.geometry };
 }
 
 function chartDrawing({ keepContext, state, source, omitCurve, historyRequest, hidden, live, now, currentPrice }: Readonly<{
@@ -1305,7 +1305,7 @@ function openingTitle(view: ChartViewControls, opening: string): string {
 /** Whether a source is a pool whose curve is on the same chart, before it. */
 const drawnAfterCurve = (view: ChartViewControls, name: ChartSourceName) => name === "venue" && view.sources.length > 1;
 
-const loadingBars = (view: ChartViewControls) => view.sources.some(({ name, section }) => view.shown(name) && section?.state === "loading");
+const loadingBars = (view: ChartViewControls) => view.waiting || view.sources.some(({ name, section }) => view.shown(name) && section?.state === "loading");
 
 function compactOpeningPrice({ migration, hasPriceUnits, source, shown, sources, olderTrades }: ReturnType<typeof useChartViewControls>) {
   if (migration || !hasPriceUnits || olderTrades || !shown("curve") || sources[0]?.section?.state !== "empty") return null;
