@@ -101,7 +101,7 @@ import { statsAfterRead, useLiveCoin, type LiveCoin, type LiveCoinStats } from "
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CoinOpenedAtProvider } from "#web/components/presale-pages/coin-opened-at.tsx";
-import { liveUsdPrice, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
+import { useCoinReturns, useConfirmedUsd } from "#web/components/social/prices/use-coin-returns.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
@@ -758,12 +758,13 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const price = readWithPrice(priceRead);
   const units = priceUnits(view);
   const displayedFdv = useDisplayedFdv(view, price);
-  const { changeBps, dayPeriod, day } = useHeaderMove(snapshot.identity.coinType, live.stats, units, price, live.joining);
+  const currency = useCoinPriceCurrency();
+  const confirmed = useConfirmedUsd(snapshot.identity.coinType, units, currency, priceRead);
+  const { changeBps, dayPeriod, day } = useHeaderMove(snapshot.identity.coinType, live.stats, units, price, confirmed, live.joining);
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt, !!chart);
   const recent = context && !chart && <ChartLastTrade placement="headline" />;
-  const currency = useCoinPriceCurrency();
   const returns = useCoinReturns({ coinType: view.identity.coinType, decimals: units?.memeDecimals, enabled: !!chart, day, stats,
-    live: liveUsdPrice(units, currency, priceRead), launchedMs: view.curve?.launch.createdAtMs });
+    live: confirmed, launchedMs: view.curve?.launch.createdAtMs });
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const sharePrice = useSharePrice(page.launchId, view, checkpoint, priceRead, poolKey !== null);
   const boughtName = useBoughtName(promotedLaunch({ page, view, details }));

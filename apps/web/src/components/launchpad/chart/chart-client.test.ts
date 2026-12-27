@@ -4,7 +4,8 @@ import test from "node:test";
 
 import { sameOriginFetch, testMarketRoutes } from "../../../../test/fixtures/modules/launchpad-market/testing.ts";
 import { browserMarketDependencies } from "../blast-infra-browser.ts";
-import { chartFromSnapshot, canWidenPool, readChart, type ChartSource } from "./chart-client.ts";
+import { PublicError } from "#web/lib/errors.ts";
+import { chartFromSnapshot, canWidenPool, readChart, readNewestTrade, type ChartSource } from "./chart-client.ts";
 
 const ORIGIN = "https://infra.test";
 const captured = (name: string) =>
@@ -83,6 +84,17 @@ test("a recorded venue pool blast-infra cannot chart leaves the venue out, not t
   assert.equal(chart.venue, null);
   const opening = chartFromSnapshot({ ...SOURCE, venuePoolKey: "uniswap:0x01" }, { interval: "1m", range: "all" });
   assert.equal(opening.venue, null, "a pool that is never read is not one to wait for");
+});
+
+// This fails if a busy server's wait is lost on its way to the chart, or if a trade the server gives no price counts as priced.
+test("the pool's newest trade keeps its missing price, and a refusal the server's wait", async () => {
+  const trades = captured("v1-pool-trades-cetus.json");
+  const [first, ...rest] = trades.trades as Record<string, unknown>[];
+  const key = first!.pool_key as string;
+  const read = (reply: () => Response) => readNewestTrade(key, infra(reply, []));
+  assert.equal((await read(() => Response.json(fresh({ ...trades, trades: [{ ...first, price: undefined }, ...rest] })))).trade?.price, null);
+  const busy = (status: number) => browserMarketDependencies(null, async () => Response.json({ error: { code: "rate_limited" } }, { status, headers: { "retry-after": "60" } }), () => AT);
+  for (const status of [429, 503]) await assert.rejects(readNewestTrade(key, busy(status)), (error) => error instanceof PublicError && error.retryAfterSeconds === 60);
 });
 
 test("an automatic range needs a fresh answer at least as current as each plotted pool", () => {
