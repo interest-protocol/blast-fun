@@ -300,14 +300,15 @@
   grid-template-columns: minmax(44px, 3.9375rem) auto;
 }
 [data-phone-home] .wrap .row .tile {
-  zoom:1; width:2.5rem; height:2.5rem; justify-content:center; align-items:center;
+  zoom:1; --picture:2.75rem; width:3rem; height:3rem; justify-content:center; align-items:center;
 }
-[data-phone-home] .row .tile :global(.k-tile) { --k-s:2rem; --k-r:20%; width:2rem; height:2rem; }
+[data-phone-home] .row .tile :global(.k-tile) { --k-s:var(--picture); --k-r:20%; width:var(--picture); height:var(--picture); }
+[data-density="focus"] [data-phone-home] .wrap .row .tile { --picture:2.5rem; }
 [data-phone-home] .row .verified { left:0; right:auto; }
-/* The Boosted mark stands on the picture's other lower corner. A finger gets 44px that run down to the row's edge,
+/* The Boosted mark stands on the picture's other lower corner. Its touch area runs from there down to the row's edge,
    so the middle of the picture still opens the coin. */
-[data-phone-home] .row .paid { inset:auto auto 0 .5rem; place-items:start end; inline-size:2.75rem; block-size:2.75rem; padding:.125rem .25rem; }
-[data-density="focus"] [data-phone-home] .row .paid { block-size:2.25rem; }
+[data-phone-home] .row .paid { inset:auto auto 0 1rem; place-items:start end; inline-size:2.75rem; block-size:2.25rem; padding:.25rem; }
+[data-density="focus"] [data-phone-home] .row .paid { padding-block-start:.75rem; }
 [data-phone-home] .row .copy {
   position:relative; z-index:2; flex:0 0 44px;
   width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--muted);
@@ -356,7 +357,7 @@
 }
 [data-phone-home] .row .copy svg { width:.8125rem; height:.8125rem; }
 [data-phone-home] .row .tile :is(:global(.lr-r40), :global(.lr-ring)) {
-  display:flex; align-items:center; justify-content:center; flex:0 0 2rem; width:2rem; height:2rem; margin:0; position:relative;
+  display:flex; align-items:center; justify-content:center; flex:0 0 var(--picture); width:var(--picture); height:var(--picture); margin:0; position:relative;
 }
 [data-phone-home] .row .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
 

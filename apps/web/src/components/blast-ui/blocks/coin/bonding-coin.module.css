@@ -1291,6 +1291,8 @@
   .page[data-coin-page] .headerPrice .marketPrice > * { grid-column: 1 / -1; }
   .page[data-coin-page] .headerPrice .marketPrice > .quote { grid-area: 1 / 1; }
   .page[data-coin-page] .headerPrice .marketPrice > .capPrice { grid-area: 1 / 2; }
+  /* With no price the move stands beside the cap, which then needs both places. */
+  .page[data-coin-page] .headerPrice .marketPrice:not(:has(> .capPrice:not(:empty))) > .quote { grid-column: 1 / 3; }
   /* With no market cap the price leads, and takes both places. */
   .page[data-coin-page] .headerPrice .marketPrice > .quote:has(.quoteLabel:not([data-cap-label])) { grid-column: 1 / 3; }
   .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="24h volume"] { grid-area: 1 / 3; }
@@ -1323,7 +1325,7 @@
     position: absolute; inset: 0; margin: 0; padding: 0; min-block-size: 0; block-size: auto;
   }
   .page[data-coin-page] .headerPrice :is(.quoteLabel:not([data-cap-label]), .capPrice > span:first-child) { font-size: .8125rem; font-weight: 400; line-height: 1rem; color: var(--muted); }
-  .page[data-coin-page] .headerPrice .quote strong { font-size: 1.375rem; line-height: 1.5rem; letter-spacing: -.02em; }
+  .page[data-coin-page] .headerPrice .quote strong { font-size: 1.75rem; line-height: 1.5rem; letter-spacing: -.03em; white-space: nowrap; }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice strong { font-size: .9375rem; line-height: 1.5rem; font-weight: 600; }
   .page[data-coin-page] .headerPrice .headerFacts { display: contents; }
   .page[data-coin-page] .headerPrice .headerFacts > div { flex-direction: column; align-items: flex-start; gap: 0; }
@@ -1343,6 +1345,8 @@
   }
   .page[data-coin-page] .headerPrice [data-chart-last-trade="headline"] > [data-solid-activity] { white-space: nowrap; }
   @container (width < 44rem) {
+    /* The figures share the name's line here, so the cap keeps to its narrow place. */
+    .page[data-coin-page] .headerPrice .quote strong { font-size: 1.375rem; }
     .page[data-coin-page] .terminalHeader {
       grid-template-columns: 2.5rem minmax(0, 1fr);
       grid-template-areas: "history history" "mark name" "metadata metadata" "price price";
