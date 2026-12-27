@@ -28,7 +28,7 @@ import {
   type DcaOrder,
   type LimitOrder,
 } from "./aftermath-orders.ts";
-import { orderDiffers, type OrderToPlace } from "./order-transaction.ts";
+import { orderDiffers, spendDiffers, type OrderToPlace } from "./order-transaction.ts";
 
 /** Open orders move only when a keeper fills a part or one expires: a half-minute read is fresh enough. */
 const ORDERS_POLL_MS = 30_000;
@@ -103,6 +103,11 @@ export async function ensureCredential(signer: LaunchpadSigner): Promise<Credent
   return credential;
 }
 
+/** Stops an order whose transaction differs in some part from the one asked for. */
+function asAskedFor(part: string | null): void {
+  if (part) throw new OrderSignError(`Aftermath’s order isn’t the one you asked for (${part}). Nothing was signed.`);
+}
+
 export type Placed = Readonly<{ digest: string; ok: boolean }>;
 
 /**
@@ -115,10 +120,12 @@ export async function placeOrder(signer: LaunchpadSigner, order: OrderToPlace, c
   const txKind = order.kind === "limit" ? await limitOrderKind(order.request) : await dcaOrderKind(order.request);
   const client = createMainnetClient();
   const transaction = Transaction.fromKind(txKind);
-  const differs = orderDiffers(transaction, order);
-  if (differs) throw new OrderSignError(`Aftermath’s order isn’t the one you asked for (${differs}). Nothing was signed.`);
+  asAskedFor(orderDiffers(transaction, order));
   transaction.setSender(signer.address);
   const bytes = await transaction.build({ client });
+  const simulated = await client.core.simulateTransaction({ transaction: bytes, include: { balanceChanges: true, effects: true } });
+  if (simulated.$kind !== "Transaction") throw new OrderSignError("The order would fail on chain. Nothing was signed.");
+  asAskedFor(spendDiffers(simulated.Transaction, order));
   await checkPrice();
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new OrderSignError("The wallet signed a different transaction. Nothing was sent.");

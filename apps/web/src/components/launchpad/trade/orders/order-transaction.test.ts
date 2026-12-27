@@ -3,9 +3,9 @@ import test from "node:test";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
 
-import { aftermathOrder } from "../../../../../test/fixtures/launchpad/aftermath-order.ts";
+import { aftermathOrder, orderSpend } from "../../../../../test/fixtures/launchpad/aftermath-order.ts";
 import { SUI_TYPE, type DcaOrderRequest, type LimitOrderRequest } from "./aftermath-orders.ts";
-import { orderDiffers, type OrderToPlace } from "./order-transaction.ts";
+import { orderDiffers, spendDiffers, type OrderToPlace } from "./order-transaction.ts";
 
 const wallet = new Ed25519Keypair();
 const key = wallet.getPublicKey().toSuiBytes();
@@ -27,7 +27,7 @@ test("an order that is exactly what was asked for passes", () => {
 });
 
 for (const [part, change] of [
-  ["coins", { buyCoinType: "0x6::coin::COIN" }], ["amount", { allocateCoinAmount: 9_000_000_004n }], ["fee", { integratorFee: { ...both.integratorFee, feeBps: 101 } }],
+  ["coins", { buyCoinType: "0x6::coin::COIN" }], ["fee", { integratorFee: { ...both.integratorFee, feeBps: 101 } }],
   ["fee", { integratorFee: { ...both.integratorFee, feeRecipient: other } }], ["fee", { integratorFee: undefined }], ["recipient", { walletAddress: other }],
 ] as const) test(`another ${part} is found in both kinds of order`, () => {
   for (const order of [limit, dca]) assert.equal(differs(order, withRequest(order, change)), part);
@@ -40,19 +40,37 @@ for (const [part, change] of [
   assert.equal(differs(dca, withRequest(dca, change)), part);
 });
 
-test("more trades, more gas for the keeper, someone else's key or a second order never pass", () => {
-  assert.equal(differs(dca, withRequest(dca, { tradesAmount: 4 }), { gas: 150_000_000n }), "trades");
-  assert.equal(differs(limit, limit, { gas: 50_000_001n }), "keeper gas");
+test("more trades, someone else's key or a second order never pass", () => {
+  assert.equal(differs(dca, withRequest(dca, { tradesAmount: 4 })), "trades");
   assert.equal(differs(limit, limit, { key: new Ed25519Keypair().getPublicKey().toSuiBytes() }), "wallet");
   assert.equal(differs(limit, limit, { key: new Uint8Array() }), "wallet");
   assert.equal(differs(dca, dca, { twice: true }), "one order");
   assert.equal(orderDiffers(new Transaction(), dca), "one order");
 });
 
-test("an amount the transaction does not state itself is not taken on trust", () => {
-  const tx = aftermathOrder(limit, { key });
-  const call = tx.getData().commands.at(-1)!.MoveCall!;
-  const bare = new Transaction();
-  bare.moveCall({ target: `${call.package}::order::${call.function}`, typeArguments: call.typeArguments, arguments: call.arguments.map(() => bare.object(other)) });
-  assert.equal(orderDiffers(bare, limit), "amount");
+const inUsd = <Order extends OrderToPlace>(order: Order) => withRequest(order, { allocateCoinType: "0x7::usd::USD" } as Partial<Order["request"]>);
+
+test("an order that takes the amount asked for, its keeper's gas and the network fee passes", () => {
+  for (const order of [limit, dca, inUsd(limit), inUsd(dca)]) {
+    assert.equal(spendDiffers(orderSpend(order), order), null);
+    assert.equal(spendDiffers(orderSpend(order, { gas: 6_000_000n }), order), null, "less gas for the keeper is fine");
+  }
+});
+
+test("an order that takes one atom more or less than asked for never passes", () => {
+  for (const order of [inUsd(limit), inUsd(dca)]) for (const by of [1n, -1n]) assert.equal(spendDiffers(orderSpend(order, { amount: order.request.allocateCoinAmount + by }), order), "amount");
+  // Paid in SUI, the amount and the keeper's gas leave as one sum.
+  for (const order of [limit, dca]) assert.equal(spendDiffers(orderSpend(order, { amount: order.request.allocateCoinAmount + 1n }), order), "amount");
+  assert.equal(spendDiffers(orderSpend(limit, { amount: 7_000_000_000n }), limit), "amount");
+  assert.equal(spendDiffers(orderSpend(inUsd(limit), { gas: 50_000_001n }), inUsd(limit)), "keeper gas");
+  assert.equal(spendDiffers(orderSpend(inUsd(dca), { gas: 150_000_001n }), inUsd(dca)), "keeper gas");
+});
+
+test("an order that takes a third coin never passes, and other wallets' balances say nothing", () => {
+  const order = inUsd(limit);
+  const { balanceChanges, effects } = orderSpend(order);
+  const third = { coinType: "0x8::other::OTHER", address: both.walletAddress, amount: "-1" };
+  assert.equal(spendDiffers({ effects, balanceChanges: [...balanceChanges, third] }, order), "coins");
+  assert.equal(spendDiffers({ effects, balanceChanges: [...balanceChanges, { ...third, address: other }] }, order), null);
+  assert.equal(spendDiffers({ effects, balanceChanges: [] }, order), "amount");
 });

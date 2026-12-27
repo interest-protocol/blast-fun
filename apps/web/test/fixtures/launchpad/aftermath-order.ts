@@ -1,20 +1,20 @@
 import { Inputs, Transaction } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
-import { ORDER_CALLS, type DcaOrderRequest, type LimitOrderRequest } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
+import { ORDER_CALLS, sameCoin, SUI_TYPE, type DcaOrderRequest, type LimitOrderRequest } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
 import type { OrderToPlace } from "#web/components/launchpad/trade/orders/order-transaction.ts";
 
 const shared = (tx: Transaction, digit: string) => tx.object(Inputs.SharedObjectRef({ objectId: `0x${digit.repeat(64)}`, initialSharedVersion: "1", mutable: false }));
 
 type Changes = Readonly<{
   /** Two flag-led bytes stand in for a key the wallet's address says nothing about. */
-  key?: Uint8Array; gas?: bigint; twice?: boolean;
+  key?: Uint8Array; twice?: boolean;
   /** Withdraws the coin from the wallet's own balance in place of splitting it off. */
   withdrawn?: boolean;
 }>;
 
 /** The order transaction Aftermath builds for a request, argument for argument as it did on 27 Dec 2026. A limit's price, stop loss and expiry are in the 32-byte hash alone. */
-export function aftermathOrder({ kind, request }: OrderToPlace, { key = Uint8Array.of(5, 0), gas, twice, withdrawn }: Changes = {}): Transaction {
+export function aftermathOrder({ kind, request }: OrderToPlace, { key = Uint8Array.of(5, 0), twice, withdrawn }: Changes = {}): Transaction {
   const tx = new Transaction();
   const typeArguments = [request.allocateCoinType, request.buyCoinType];
   const trades = kind === "dca" ? request.tradesAmount : 1;
@@ -23,7 +23,7 @@ export function aftermathOrder({ kind, request }: OrderToPlace, { key = Uint8Arr
     const coin = withdrawn
       ? tx.moveCall({ target: "0x2::coin::redeem_funds", typeArguments: [request.allocateCoinType], arguments: [tx.withdrawal({ amount: request.allocateCoinAmount, type: request.allocateCoinType })] })
       : tx.splitCoins(tx.gas, [request.allocateCoinAmount]);
-    const coins = [coin, tx.splitCoins(tx.gas, [gas ?? 50_000_000n * BigInt(trades)])];
+    const coins = [coin, tx.splitCoins(tx.gas, [50_000_000n * BigInt(trades)])];
     const owner = tx.pure.vector("u8", [...key]);
     const configs = [shared(tx, "1"), shared(tx, "2")];
     if (kind === "limit") tx.moveCall({ ...ORDER_CALLS.limit[1]!, typeArguments, arguments: [...configs, ...coins, owner, tx.pure.address(request.walletAddress), tx.pure.vector("u8", Array<number>(32).fill(9)), ...fee] });
@@ -41,9 +41,27 @@ export function aftermathOrder({ kind, request }: OrderToPlace, { key = Uint8Arr
 // Tests that stand in for the wallet's own build must not reach this one.
 const { build } = Transaction.prototype;
 
-/** Aftermath's answer to a request as the page sent it, its bigints as text with an `n`. */
-export async function aftermathAnswer(path: string, body: string, changes?: Changes): Promise<Response> {
+/** The order in a request as the page sent it, its bigints as text with an `n`. */
+function orderIn(path: string, body: string): OrderToPlace {
   const request = JSON.parse(body, (_, item: unknown) => (typeof item === "string" && /^\d+n$/.test(item) ? BigInt(item.slice(0, -1)) : item)) as unknown;
-  const order: OrderToPlace = path.includes("/dca/") ? { kind: "dca", request: request as DcaOrderRequest } : { kind: "limit", request: request as LimitOrderRequest };
-  return Response.json({ txKind: toBase64(await build.call(aftermathOrder(order, changes), { onlyTransactionKind: true })) });
+  return path.includes("/dca/") ? { kind: "dca", request: request as DcaOrderRequest } : { kind: "limit", request: request as LimitOrderRequest };
 }
+
+/** Aftermath's answer to a request as the page sent it. */
+export async function aftermathAnswer(path: string, body: string): Promise<Response> {
+  return Response.json({ txKind: toBase64(await build.call(aftermathOrder(orderIn(path, body)), { onlyTransactionKind: true })) });
+}
+
+/** What Sui says an order takes from its wallet: the coin, the keeper's gas and a network fee of 0.003 SUI. */
+export function orderSpend({ kind, request }: OrderToPlace, { amount = request.allocateCoinAmount, gas = 50_000_000n * BigInt(kind === "dca" ? request.tradesAmount : 1) }: Readonly<{ amount?: bigint; gas?: bigint }> = {}) {
+  const address = request.walletAddress;
+  const paysSui = sameCoin(request.allocateCoinType, SUI_TYPE);
+  const sui = { coinType: SUI_TYPE, address, amount: String(-gas - 3_000_000n - (paysSui ? amount : 0n)) };
+  return {
+    balanceChanges: paysSui ? [sui] : [sui, { coinType: request.allocateCoinType, address, amount: String(-amount) }],
+    effects: { gasUsed: { computationCost: "1000000", storageCost: "5000000", storageRebate: "3000000" } },
+  };
+}
+
+/** Sui's answer when the order in a request is tried without a signature. */
+export const orderTried = (path: string, body: string) => ({ $kind: "Transaction", Transaction: orderSpend(orderIn(path, body)) });

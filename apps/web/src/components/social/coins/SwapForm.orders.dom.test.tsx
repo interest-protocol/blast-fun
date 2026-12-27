@@ -22,7 +22,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { LaunchpadSignerProvider, LaunchpadSignerSourceProvider } = await import("#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx");
 const { forgetCredential, saveCredential } = await import("#web/components/launchpad/trade/orders/aftermath-orders.ts");
-const { aftermathAnswer } = await import("../../../../test/fixtures/launchpad/aftermath-order.ts");
+const { aftermathAnswer, orderTried } = await import("../../../../test/fixtures/launchpad/aftermath-order.ts");
 const { pauseMarket, publishMarket } = await import("#web/components/launchpad/trade/orders/order-store.ts");
 const { BALANCE_FAILED, typedAmount } = await import("#web/components/social/trade/trade-ticket.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
@@ -300,6 +300,8 @@ function orderDesk(t: test.TestContext, answer: (path: string, body: string) => 
   let signer: LaunchpadSigner | null = signerOf(address);
   let account: string | null = address;
   const asked: Record<string, unknown>[] = [];
+  let tried: () => unknown = () => assert.fail("no order was built");
+  t.mock.method(GrpcCoreClient.prototype, "simulateTransaction", async () => tried());
   t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
     const path = String(url);
     if (path.includes("/market/clock")) return new Response(String(Date.now()));
@@ -309,6 +311,7 @@ function orderDesk(t: test.TestContext, answer: (path: string, body: string) => 
     }
     if (!path.includes("/transactions/create-order")) return new Response("{}", { status: 500 });
     asked.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+    tried = () => orderTried(path, String(init?.body));
     return answer(path, String(init?.body));
   });
   accountWallet(t, () => account);
@@ -316,6 +319,8 @@ function orderDesk(t: test.TestContext, answer: (path: string, body: string) => 
   t.mock.method(GrpcCoreClient.prototype, "getObjects", poolObjects);
   return {
     asked, signed, address,
+    /** What Sui says of the last order asked for when it is tried without a signature. */
+    tryOrder: () => tried(),
     /** The market cap Sui answers with, whatever the page shows; null for no answer. */
     chainAt: (cap: number | null) => { onChain = cap; },
     /** The wallet that signs; null when it is gone. */
@@ -847,7 +852,7 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string 
   const toasts: string[] = [];
   const tones: (string | undefined)[] = [];
   const quoted: [atoms: string, coinType: string][] = [];
-  const { asked, signed, address, connect, decline, choose, signers } = orderDesk(t, aftermathAnswer);
+  const { asked, signed, address, connect, decline, choose, signers, tryOrder } = orderDesk(t, aftermathAnswer);
   const swapKind = toBase64(await new Transaction().build({ onlyTransactionKind: true }));
   let wallet = inSui(address);
   suiWallet(t, () => wallet, { down: false });
@@ -871,7 +876,7 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string 
     return new Uint8Array([signed.length + 1]);
   });
   const balanceChanges = [{ coinType: sui.coinType, address, amount: "-10005000000" }, { coinType: usd.coinType, address, amount: "39000000" }];
-  t.mock.method(GrpcCoreClient.prototype, "simulateTransaction", async () => ({ $kind: "Transaction", Transaction: { balanceChanges } }));
+  t.mock.method(GrpcCoreClient.prototype, "simulateTransaction", async () => (signed.length ? tryOrder() : { $kind: "Transaction", Transaction: { balanceChanges } }));
   t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async () => {
     readsWhenSent = listReads;
     if (signed.length > 1) return orderSent();
@@ -1032,15 +1037,25 @@ test("a price that moves while the order is built stops it before the wallet is 
   assert.match(ticket.text('[role="alert"]') ?? "", /^Market cap is now/);
 });
 
-for (const tab of ["Limit", "DCA"] as const) test(`a ${tab} order that is not the one asked for is not signed, and says so`, async (t) => {
-  const { asked, signed, signers } = orderDesk(t, (path, body) => aftermathAnswer(path, body.replace(/"allocateCoinAmount":"(\d+)n"/, '"allocateCoinAmount":"9$1n"')));
+/** The amount in a request with a 9 in front. */
+const nineTimes = (body: string) => body.replace(/"allocateCoinAmount":"(\d+)n"/, '"allocateCoinAmount":"9$1n"');
+const anotherCoin = (body: string) => body.replace(/"buyCoinType":"[^"]+"/, '"buyCoinType":"0x6::coin::COIN"');
+for (const tab of ["Limit", "DCA"] as const) for (const [part, built, tried] of [
+  ["(coins)", anotherCoin, orderTried],
+  ["(amount)", String, (path: string, body: string) => orderTried(path, nineTimes(body))],
+  ["would fail on chain", String, () => ({ $kind: "FailedTransaction", FailedTransaction: {} })],
+] as const) test(`a ${tab} order that is not the one asked for is not signed, and says so: ${part}`, async (t) => {
+  let sent: [path: string, body: string] = ["", ""];
+  const { asked, signed, signers } = orderDesk(t, (path, body) => { sent = [path, body]; return aftermathAnswer(path, built(body)); });
+  t.mock.method(GrpcCoreClient.prototype, "simulateTransaction", async () => tried(...sent));
   t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
   const ticket = await openTicket(t, { tab, side: "sell", signers });
   await ticket.type("amount", "5000");
   await ticket.press("[data-trade]");
   await ticket.settle();
   assert.deepEqual([asked.length, signed.length], [1, 0]);
-  assert.match(ticket.text('[role="alert"]') ?? "", /isn’t the one you asked for \(amount\)\. Nothing was signed/);
+  const alert = ticket.text('[role="alert"]') ?? "";
+  assert.ok(alert.includes(part) && alert.endsWith("Nothing was signed."), alert);
   assert.equal(ticket.field("amount").value, "5000", "the amount stays for another try");
 });
 
