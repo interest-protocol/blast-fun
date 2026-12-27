@@ -869,7 +869,9 @@ function useIntervalTransition(view: ChartViewControls) {
     setPrevious(sameRange ? retained ?? current : null);
     view.onControls(next, exact);
   };
-  return { retained, choose };
+  /** What is on screen: the last chart, without a current price, until the next one is ready. */
+  const plotted = retained ? { ...retained, latestAvailable: false } : view;
+  return { retained, plotted, choose };
 }
 
 function useCompactLayout() {
@@ -901,8 +903,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const indicators = useIndicatorChoice();
   const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
-  const { retained, choose } = useIntervalTransition(view);
-  const plotted = retained ?? view;
+  const { retained, plotted, choose } = useIntervalTransition(view);
   const empty = emptyHistory(view, { pageRanges, retained });
   return <CoinChartToolsOpen value={tools}><PortalHost value={expanded}><ChartStudies view={view} visible={visible}>
     <CompactChartFrame head={<>
@@ -918,7 +919,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
       </div>
     </>} footer={!empty && <CoinReturnStrip external={source.curvePoolKey === null} active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={plotted.geometry && <CompactSourceNotices view={plotted} />} timing={view.timing}>
     <ChartLayers visible={visible} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={desktopPage ? indicators.on : NO_INDICATORS}>
-      <CompactChartBody view={retained ? { ...retained, latestAvailable: false } : view} traders={visible && traders.on} empty={empty} />
+      <CompactChartBody view={plotted} traders={visible && traders.on} empty={empty} />
     </ChartLayers>
     {retained ? <ChartPriceStatus className={clsx(styles.note, styles.alertCard, styles.intervalStatus)}
       state="refreshing" switching={{ from: retained.controls.interval, to: view.controls.interval }} /> : <CompactStatus view={view} />}
