@@ -147,3 +147,22 @@ test("a form of its own that takes the amount's place opens at its top", async (
   const form = focused.mock.calls.find(({ this: element }) => (element as HTMLElement).tabIndex === -1 && (element as HTMLElement).textContent === "Buy ALON");
   assert.deepEqual(form?.arguments, [{ preventScroll: true }]);
 });
+
+test("Enter takes a coin from the search, but not while a word is composed", async (t) => {
+  const mount = document.body.appendChild(document.createElement("div"));
+  mount.dataset.blastUi = "";
+  const root = createRoot(mount);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    mount.remove();
+  });
+  let taken = 0;
+  await act(async () => root.render(<SwapDialog onAmount={none} onBack={none} onChoose={none} onDetailsOpen={none} onFlip={none} onOpenChange={none} onPick={none} onPreset={none} onPress={none} onQuery={none} onQueryEnter={() => { taken += 1; }}
+    onSlippage={none} open view={SWAP_VIEWS.search} />));
+  const enter = (init: KeyboardEventInit) => act(async () => { document.querySelector('input[aria-label="Search coins"]')!.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init })); });
+  await enter({ isComposing: true });
+  await enter({ keyCode: 229 });
+  assert.equal(taken, 0);
+  await enter({});
+  assert.equal(taken, 1);
+});

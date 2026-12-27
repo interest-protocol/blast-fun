@@ -31,9 +31,11 @@ import styles from "./coins.module.css";
 import { CoinChip } from "./CoinChip";
 import { FlipIcon } from "#web/components/blast-ui/Icons.tsx";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
+import { withLate } from "../app-home/swap/swap-dialog-model.ts";
 import { sideInFocus, flipLabel, sideWords } from "./swap-side-words.ts";
 import { quoteDiagnostic, canTrade, coinQuoteFacts, flippedField, HIGH_IMPACT, payoutRows, progressVerb, quoteWithUsd, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradeAction, tradeTitle, type Review, type SwapWalletFee } from "./swap-model";
 import { useQuoteUsd } from "../prices/use-quote-usd.ts";
+import { useLateSwap } from "../trade/late-swaps.ts";
 import { useTradeQuoteQuery } from "../trade/trade-quote-query.ts";
 import { tradeQuoteReader, type TradeQuoteRequester } from "../trades/trades-client.ts";
 import { estimateReads, usdPriceText, type TradeRouteFinder } from "../trade/trade-estimate.ts";
@@ -341,7 +343,7 @@ type PendingSwap = Extract<TradeOutcome, { status: "pending" }>;
 
 /**
  * Recheck only the submitted digest. A new dock press must never resend an unresolved swap. A form that holds
- * its page is free again after `freeAfterMs` (`unknown`), and the shell goes on asking.
+ * its page is free again after `freeAfterMs` (`unknown`), and says so until the swap is settled (`late-swaps.ts`).
  */
 function usePendingSwap(active: boolean, pending: PendingSwap | null, settled: (outcome: "confirmed" | "failed" | "unknown") => void) {
   const finish = useEffectEvent(settled);
@@ -459,6 +461,7 @@ export function useSwapFormControls({
   const [submitted, setSubmitted] = useState<PendingSwap | null>(null);
   const pending = submitted !== null;
   const locked = busy || successful || pending;
+  const late = useLateSwap(trading.walletAddress);
   const [failure, setFailure] = useState<Failure | null>(null);
   const balance = useSwapInputBalance(trading, selectedCoin, field, active);
   const { inCoin, balanceKnown, usesExactBalance, balanceStatus, atoms, retryBalance, refreshBalance } = balance;
@@ -494,10 +497,12 @@ export function useSwapFormControls({
   // Finding it settled makes every balance read again (`tradeCheck`), so the form asks for none itself.
   usePendingSwap(active, submitted, status => {
     setSubmitted(null);
-    clearDraft();
     estimate.invalidate();
-    if (status === "failed") setFailure({ key: null, message: "Swap failed on Sui. No swap was made." });
-    if (status === "unknown") setFailure({ key: null, message: "Your last swap may still go through. Check your activity before you swap again." });
+    if (status !== "failed") return clearDraft();
+    // Nothing was spent, so the amount stays for another try, with a key of its own.
+    keys.current.clear();
+    setFee(null);
+    setFailure({ key, message: "Swap failed on Sui. No swap was made.", retry: true });
   });
   useConfirmedReset(successful, active, dock !== undefined, clearDraft);
 
@@ -660,7 +665,7 @@ export function useSwapFormControls({
   };
   // The button already says the coin is short: the price server's own words about that amount add nothing.
   const payShort = isPayShort(action, funding);
-  return { inCoin, outCoin, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, quote, rows, reading: quote === null && snapshot.loading, rateState, hasQuote: quote?.amount_out != null, routeError, warning, review, cta: action, payShort, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? (payShort ? null : quoteError), cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, waitingFor: waitWords(trading.sessionPending, balancePending), balanceKnown, balancePending, inBalanceShown: balance.line.known, shownCoin: balance.line.coin, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
+  return { inCoin, outCoin, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, quote, rows, reading: quote === null && snapshot.loading, rateState, hasQuote: quote?.amount_out != null, routeError, warning, review, cta: action, payShort, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? (payShort ? null : quoteError), cancelled: !funding.canSwitch && shownFailure?.cancelled === true, late, flip, press, waiting, waitingFor: waitWords(trading.sessionPending, balancePending), balanceKnown, balancePending, inBalanceShown: balance.line.known, shownCoin: balance.line.coin, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
 }
 
 type SwapFormProps = Parameters<typeof useSwapFormControls>[0];
@@ -681,9 +686,9 @@ function useUncoveredWarning(scope: RefObject<HTMLDivElement | null>, warning: s
 }
 
 /** A failure is an error; a cancel, or a trade still on its way, is not. */
-function swapMessage({ quoteError, cancelled, pending }: SwapControls): Readonly<{ error: string | null; notice: string | null }> {
-  if (quoteError === null) return { error: null, notice: pending ? PENDING_LINE : null };
-  return cancelled ? { error: null, notice: quoteError } : { error: quoteError, notice: null };
+function swapMessage({ quoteError, cancelled, pending, late }: SwapControls): Readonly<{ error: string | null; notice: string | null }> {
+  if (quoteError === null) return { error: null, notice: pending ? PENDING_LINE : late };
+  return withLate(late, cancelled ? { error: null, notice: quoteError } : { error: quoteError, notice: null });
 }
 
 export function SwapForm(props: SwapFormProps) {

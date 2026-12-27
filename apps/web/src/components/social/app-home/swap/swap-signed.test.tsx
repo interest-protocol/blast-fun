@@ -17,9 +17,10 @@ import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../../test/fixtures/s
 import { fixtureQuote } from "../../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { READY_PORTFOLIO } from "../../../../../test/fixtures/social/ready-portfolio.ts";
 import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
-import type { TradeSendInput } from "../../trade/trade-kit.ts";
+import type { TradeSendInput, TradeSendResult } from "../../trade/trade-kit.ts";
 import type { LaunchpadSigner } from "#web/components/launchpad/transaction/signer.ts";
 import type { SwapOpen } from "./swap-dialog-model.ts";
+import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
 const signer = fixtureWalletSigner();
 /** Who is here: their session and the wallet that signs. `seal` ends the id of every quote asked for that wallet. */
@@ -59,6 +60,7 @@ const { useActiveWallet } = await import("../../use-active-wallet.ts");
 const { SocialAccountContext } = await import("../../use-social-account.ts");
 const { portfolioQuery, walletIdentityScope } = await import("../../queries.ts");
 const { SwapHost } = await import("./SwapHost.tsx");
+const { tradedCoin } = await import("./swap-dialog-model.ts");
 
 const [, sui, kestrel] = FIXTURE_COINS as [never, (typeof FIXTURE_COINS)[number], (typeof FIXTURE_COINS)[number]];
 const tradeCoin = (coin: Readonly<{ coinType: string; symbol: string }>, launch_id?: string): SocialTradeCoin =>
@@ -106,6 +108,8 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean, launch: 
   const signed: Uint8Array[] = [];
   const quotes: SocialTradeQuoteRequest[] = [];
   const sent: TradeSendInput[] = [];
+  /** The trades that filled, as the page behind the window hears of them. */
+  const ends: SwapTradeEnd[] = [];
   const toasts: string[] = [];
   /** Where the window led: closed, and the page it opened. */
   const left: string[] = [];
@@ -147,7 +151,8 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean, launch: 
   } });
   const signers = new Map([FIRST, NEXT].map((trader) => [trader.signer.address, watched(trader)]));
   page.signerOf = (address) => signers.get(address) ?? null;
-  const tradeKit = { send: async (ask: TradeSendInput) => { sent.push(ask); await gates.trade.passed; return { status: "traded" }; } };
+  const tradeKit = { send: async (ask: TradeSendInput) => { sent.push(ask); await gates.trade.passed; return answers.shift() ?? { status: "traded" }; } };
+  const answers: TradeSendResult[] = [];
   const container = document.body.appendChild(document.createElement("div"));
   container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
@@ -173,7 +178,7 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean, launch: 
           : { status: "ready", account: { account_id: here.session, wallets: linked(here).map(({ signer: { address } }) => ({ kind: "external", address })) } as never, refresh() {} }}>
           <FeedOverlaysProvider value={{ tradeKit: tradeKit as never } as never}>
             <CurveTradeSetupContext value={curves ? { availability: { status: "available", config }, connection: { privyAppId: null, nonce: "" } } : null}>
-              <ToastRoute show={(title) => { toasts.push(title); }}><SwapHost request={opened} onClose={() => { left.push("closed"); }} /></ToastRoute>
+              <ToastRoute show={(title) => { toasts.push(title); }}><SwapHost request={opened} onClose={() => { left.push("closed"); }} onTraded={(end) => { ends.push(end); }} /></ToastRoute>
             </CurveTradeSetupContext>
           </FeedOverlaysProvider>
         </SocialAccountContext>
@@ -204,7 +209,7 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean, launch: 
   };
   const enter = async (amount: string) => type(await amountField(), amount);
   return {
-    signed, quotes, sent, toasts, left, gates, chain, onlyBalancesPending, amountField, pressable, enter, click, press, settle,
+    signed, quotes, sent, ends, answers, toasts, left, gates, chain, onlyBalancesPending, amountField, pressable, enter, click, press, settle,
     get dialog() { return dialog(); },
     /** Types `amount` and a slippage of 3%, waits for the button named `verb` and presses it. */
     trade: async (amount: string, verb: string) => {
@@ -292,12 +297,30 @@ test("a buy on a curve paid in another coin leads to the coin's page, with or wi
 });
 
 test("a sale on a curve paid in another coin signs for that coin, and says so", async (t) => {
-  const { trade, dialog, signed, quotes, sent } = await open(t, { from: toad }, true, PAID_IN_ANOTHER);
+  const { trade, dialog, signed, quotes, sent, ends } = await open(t, { from: toad }, true, PAID_IN_ANOTHER);
   await waitFor(() => dialog.textContent!.includes(kestrel.symbol), "the coin the sale pays out", 5_000);
   await trade("1200", "Sell TOAD");
   await waitFor(() => signed.length, "a signature", 5_000);
   assert.deepEqual(curveCall(signed[0]!), { call: "sell", coins: [TRADE_MEME_TYPE, normalizeStructTag(kestrel.coinType)], numbers: [at3Percent(previewSell(tradeFixtureCurve(), 1_200_000_000_000n, 200n).quoteOutNet), 1_200_000_000_000n] });
   assert.deepEqual([signed.length, quotes.length, sent.length], [1, 0, 0], "one signature, and nothing asked of the aggregator");
+  const { inCoin, outCoin, onCurve } = await waitFor(() => ends[0], "the sale is over", 5_000);
+  assert.equal(tradedCoin({ pay: inCoin, get: outCoin, onCurve }).side, "sell", "the page hears of a sale, not of a buy of the other coin");
+});
+
+for (const late of [false, true]) test(`a swap that Sui confirms ${late ? "after its form was free is no fill of what the form holds now" : "in time is a fill like any other"}`, async (t) => {
+  const { enter, press, amountField, answers, sent, ends } = await open(t, { to: tradeCoin(kestrel) }, false);
+  let now: "pending" | "confirmed" = "pending";
+  answers.push({ status: "pending", title: "Sent", digest: "late", recheck: async () => now });
+  await enter("2.5");
+  await press(`Buy ${kestrel.symbol}`);
+  await waitFor(() => sent.length, "the trade", 5_000);
+  assert.equal(ends.length, 0);
+  const real = Date.now;
+  if (late) t.mock.method(Date, "now", () => real() + 31_000);
+  now = "confirmed";
+  await act(async () => window.dispatchEvent(testEvent("focus")));
+  await amountField();
+  assert.equal(ends.length, late ? 0 : 1);
 });
 
 test("a pair of two coins that turns to SUI for its curve opens empty: no number the trader did not type", async (t) => {

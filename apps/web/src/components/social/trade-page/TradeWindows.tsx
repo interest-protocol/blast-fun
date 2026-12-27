@@ -95,8 +95,8 @@ export function TradeWindows({ windows, onForm, ...order }: WindowProps) {
   // One request for one form: the form goes on when it changes its own coins.
   if (request?.id !== (swap?.pair ? swap.id : undefined)) setRequest(swap?.pair ? { id: swap.id, pair: swap.pair } : null);
   /** The coins of a swap that went through start empty, also when its form is left before it says so itself. The form kept them under what it traded, which for USDC against SUI is SUI. */
-  const spent = ({ inCoin, outCoin }: SwapTradeEnd) => {
-    const { type, side } = pairOn({ pay: inCoin, get: outCoin });
+  const spent = ({ inCoin, outCoin, onCurve }: SwapTradeEnd) => {
+    const { type, side } = pairOn({ pay: inCoin, get: outCoin, onCurve });
     state.amounts.at(type, side).write(inCoin, EMPTY_TRADE_AMOUNT);
   };
   return <>

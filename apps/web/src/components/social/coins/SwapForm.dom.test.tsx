@@ -8,6 +8,7 @@ import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixtur
 
 import type { WalletCoinView } from "./coin-model";
 import type { TradeAsk } from "./SwapForm";
+import type { TradeSettlement } from "../trade/trade-kit.ts";
 
 const dom = installTestDom();
 Object.defineProperty(dom.document, "oninput", { value: null, writable: true, configurable: true });
@@ -25,6 +26,7 @@ const { MainAction } = await import("#web/components/blast-ui/kit/MainAction.tsx
 const { SocialViewerProvider } = await import("../SignInGate");
 const { TokenPickerBody } = await import("./TokenPicker");
 const { HeldBalanceProvider, useHeldCoin } = await import("#web/components/launchpad/trade/held-balance.tsx");
+const { keepLateSwap } = await import("../trade/late-swaps.ts");
 const { invalidateAfter } = await import("#web/lib/query/invalidate.ts");
 
 for (const ending of ["reset", "dismiss", "unmount", "pending"] as const) {
@@ -754,7 +756,7 @@ for (const [outcome, found] of [["pending", "reopening"], ["unknown", "reopening
     assert.equal(trades, 1);
     const unresolved = outcome === "pending" || outcome === "unknown";
     assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, unresolved);
-    assert.equal(reset, !unresolved);
+    assert.equal(reset, !unresolved && outcome !== "failed", "a swap that failed spent nothing, so its amount stays");
   } finally {
     await act(async () => root.unmount());
     client.clear();
@@ -763,7 +765,13 @@ for (const [outcome, found] of [["pending", "reopening"], ["unknown", "reopening
 });
 
 
-test("a form that holds its page is free again when nobody can say how its swap ended", async () => {
+for (const end of ["unknown", "failed"] as const) test(`a form that holds its page is free again when its swap ended as ${end}`, async (t) => {
+  const wallet = `0x${"7".repeat(64)}`;
+  t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
+    const coin = new URL(String(url), "https://blast.test").searchParams.get("balance_coin");
+    return coin ? Response.json({ address: wallet, coin_type: coin, atoms: "900000000000", as_of_ms: Date.now() }) : Response.json({}, { status: 503 });
+  });
+  let settled: "pending" | "confirmed" | "failed" = end === "failed" ? "failed" : "pending";
   const [outCoin, inCoin] = [FIXTURE_COINS[0]!, FIXTURE_COINS[1]!];
   const quote = fixtureQuote({ in_coin: inCoin.coinType, out_coin: outCoin.coinType, side: "sell", amount_in: "100000000000" }, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
   const container = dom.document.body.appendChild(dom.document.createElement("div"));
@@ -773,19 +781,39 @@ test("a form that holds its page is free again when nobody can say how its swap 
     const [field, setField] = useState(() => typedAmount("100", inCoin.decimals));
     return <SwapForm active persistent inCoin={inCoin} outCoin={outCoin} field={field} onField={setField}
       detail={false} onDetail={() => undefined} onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
-      trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }),
-        trade: async () => ({ status: "pending", recheck: async () => "pending", freeAfterMs: 400 }) }} />;
+      trading={{ signedIn: true, walletAddress: wallet, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }),
+        trade: async () => ({ status: "pending", recheck: keepLateSwap(wallet, true, async () => settled) as () => Promise<TradeSettlement>, freeAfterMs: 400 }) }} />;
   }
+  const page = (key: string) => withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={async () => null}><Held key={key} /></SocialViewerProvider>);
+  const type = (text: string) => act(async () => {
+    const input = container.querySelector<HTMLInputElement>("input")!;
+    setInputValue(input, text);
+    input.dispatchEvent(testEvent("input", { bubbles: true }));
+  });
   try {
-    await act(async () => root.render(withQueryClient(client, <Held />)));
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
+    await act(async () => root.render(page("first")));
+    await waitFor(() => !isOff(container.querySelector<HTMLButtonElement>("[data-trade]")!), "a price to trade at");
     await pressTrade(container.querySelector<HTMLButtonElement>("[data-trade]")!, client);
     const input = () => container.querySelector<HTMLInputElement>("input")!;
+    if (end === "failed") {
+      await waitFor(() => !input().disabled, "a free form");
+      assert.equal(input().value, "100", "nothing was spent, so the amount stays");
+      assert.match(container.textContent!, /Swap failed on Sui/);
+      assert.doesNotMatch(container.textContent!, /may still go through/);
+      return;
+    }
     assert.equal(input().disabled, true);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 500)); });
     assert.equal(input().disabled, false);
     assert.equal(input().value, "", "what may be spent is not offered again");
     assert.match(container.textContent!, /may still go through/);
+    await type("5");
+    assert.match(container.textContent!, /may still go through/, "also beside a new amount");
+    await act(async () => root.render(page("again")));
+    assert.match(container.textContent!, /may still go through/, "and in the next form");
+    settled = "confirmed";
+    await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
+    await waitFor(() => !/may still go through/.test(container.textContent!), "it is settled");
   } finally {
     await act(async () => root.unmount());
     client.clear();

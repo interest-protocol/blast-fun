@@ -21,13 +21,14 @@ import { useTradeKit } from "../../feed-ui/shell-bridge.tsx";
 import { walletIdentityQuery, walletIdentityScope } from "../../queries.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { findBrowserRoute } from "../../trade/trade-estimate.ts";
+import { keepLateSwap } from "../../trade/late-swaps.ts";
 import { LOST_ANSWER_MS } from "../../trade/trade-settlement.ts";
 import { requestTradeQuote } from "../../trades/trades-client.ts";
 
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 
 /** A trade the dialog sent: its coins, and the swap's ask when it went through the swap (a curve trade has none). */
-export type SwapTradeEnd = Readonly<{ status: "traded" | "pending"; inCoin: WalletCoinView; outCoin: WalletCoinView; ask?: TradeAsk }>;
+export type SwapTradeEnd = Readonly<{ status: "traded" | "pending"; inCoin: WalletCoinView; outCoin: WalletCoinView; ask?: TradeAsk; /** See `SwapPair`. */ onCurve?: string }>;
 
 export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => void): Readonly<{ trading: CoinSheetTrading; walletFee: SwapWalletFee }> {
   const viewer = useSocialViewer();
@@ -64,13 +65,14 @@ export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => vo
     const end = { inCoin: ask.inCoin, outCoin: ask.outCoin, ask };
     onEnd({ ...end, status: result.status });
     if (result.status === "traded") return { status: "traded" };
-    const { recheck } = result;
-    // Sui confirms it late: the form asks after it, and a fill then is a fill like any other.
-    return { status: "pending", freeAfterMs: LOST_ANSWER_MS, recheck: recheck && (async () => {
-      const now = await recheck();
-      if (now === "confirmed") onEnd({ ...end, status: "traded" });
-      return now;
-    }) };
+    const free = Date.now() + LOST_ANSWER_MS;
+    const look = keepLateSwap(address, !ask.acceptFee, result.recheck);
+    // Sui confirms it late: the form asks after it, and a fill then is a fill like any other. Once the form is free it may hold another amount.
+    return { status: "pending", freeAfterMs: LOST_ANSWER_MS, recheck: async () => {
+      const now = await look();
+      if (now === "confirmed" && Date.now() < free) onEnd({ ...end, status: "traded" });
+      return now === "gone" ? "pending" : now;
+    } };
   };
 
   const ready = identity.data !== undefined || identity.isError;
