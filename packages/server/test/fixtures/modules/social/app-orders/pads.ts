@@ -13,6 +13,7 @@ import { createPadTrades } from "@blast/server/modules/social/app-orders/sui/pad
 import { createSuiSwap } from "@blast/server/modules/social/app-orders/sui/swap.ts";
 import type { TradeRoute, TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import type { TradeChain, TradeSimulationResult } from "@blast/server/modules/social/trades/chain.ts";
+import { SUI_MAINNET_CHAIN_IDENTIFIER } from "../../../../../../core/test/fixtures/modules/presale/deployment/fixtures.ts";
 import { AGGREGATOR_PACKAGE, offlineTradeChain, replayRouter, simulationAbort, simulationSuccess } from "../trades/fixtures.ts";
 
 const { receiver, parts_per_million: ppm } = APP_CONTRACTS.get(2)!.sui.blast_fee;
@@ -164,7 +165,7 @@ export function padWorld(name: CurveName, options: PadWorldOptions = {}) {
     reserved.push(kindBytes);
     const bytes = TransactionDataBuilder.fromKindBytes(kindBytes).build({ overrides: {
       sender, gasData: { budget: "50000000", price: "750", owner: SPONSOR, payment: [{ objectId: `0x${"6a".repeat(32)}`, version: "7", digest: PAD_COIN.digest }] },
-      expiration: { $kind: "None", None: true },
+      expiration: { $kind: "ValidDuring", ValidDuring: { minEpoch: "900", maxEpoch: "901", minTimestamp: null, maxTimestamp: null, chain: SUI_MAINNET_CHAIN_IDENTIFIER, nonce: 7 } },
     } });
     return { reservation_id: "r1", transaction_bytes: toBase64(bytes), expires_at_ms: NOW + 60_000 };
   };
