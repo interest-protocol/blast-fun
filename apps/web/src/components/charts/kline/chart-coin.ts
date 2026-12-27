@@ -14,6 +14,9 @@ export const OwnTradeHistory = createContext(true);
 /** The frame of a pressed coin draws no overlay that needs a read: the page's own chart reads and draws those. Indicators are worked out from the candles, so they stay. */
 export const CandlesOnly = createContext(false);
 
+/** Only the page's own historical choice may open on a closer look at recent activity. */
+export const AutomaticChartRange = createContext(false);
+
 /** Return the mounted plot to its opening scales without replacing the selected history. */
 export const ChartReset = createContext<RefObject<(() => void) | null> | null>(null);
 

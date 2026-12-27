@@ -26,8 +26,10 @@ function mount(t: TestContext) {
   return { container, root };
 }
 
-async function candles(t: TestContext, peak = false, size = 80) {
-  const { CoinPageRanges } = await import("./kline/chart-coin.ts");
+async function candles(t: TestContext, peak = false, size = 80, {
+  memeDecimals = 9, automatic = true, high,
+}: { memeDecimals?: number | null; automatic?: boolean; high?: string } = {}) {
+  const { AutomaticChartRange, CoinPageRanges } = await import("./kline/chart-coin.ts");
   const { ChartTouchInspection, useChartInspection } = await import("./kline/chart-inspection.ts");
   let inspected: ReturnType<typeof useChartInspection>["inspectedRef"];
   function Page({ children }: { children: React.ReactNode }) {
@@ -35,6 +37,7 @@ async function candles(t: TestContext, peak = false, size = 80) {
     inspected = inspectedRef;
     return <div {...gestures}><ChartTouchInspection value={inspectTouch}>{children}</ChartTouchInspection></div>;
   }
+  const { KeyLevels } = await import("./kline/key-levels.ts");
   const { ChartMarketCapSupply } = await import("../launchpad/chart/chart-market-cap.ts");
   const { container, root } = mount(t);
   const show = async (count: number, corrected = false, volumeUsd?: string) => {
@@ -45,10 +48,10 @@ async function candles(t: TestContext, peak = false, size = 80) {
         high: peak && i === 4 ? "5800" : corrected && i === 9 ? "1065" : "1060", volumeQuote: 1_000_000_000n, volumeUsd, trades: 1,
       })),
     } }];
-    await act(async () => root.render(<Page><CoinPageRanges value={{}}><ChartMarketCapSupply value={{ atoms: 1n, decimals: 0 }}>
-      <KLineCoinChart sources={sources} interval="15m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" marketCap
+    await act(async () => root.render(<Page><KeyLevels value={high ? [{ id: "ath", price: high }] : []}><AutomaticChartRange value={automatic}><CoinPageRanges value={{}}><ChartMarketCapSupply value={{ atoms: 1n, decimals: 0 }}>
+      <KLineCoinChart sources={sources} interval="15m" memeDecimals={memeDecimals} quoteDecimals={9} quoteUsd={memeDecimals === null ? null : "1"} marketCap={memeDecimals !== null}
         quoteSymbol="SUI" latestAvailable label="test" traders={false} />
-    </ChartMarketCapSupply></CoinPageRanges></Page>));
+    </ChartMarketCapSupply></CoinPageRanges></AutomaticChartRange></KeyLevels></Page>));
     await act(frames);
   };
   await show(size);
@@ -171,7 +174,7 @@ test("a sideways KLine drag takes the prices along once it turns, without a jump
 });
 
 test("a turn moves prices from the scale on screen, not the one at the press", async t => {
-  const { plot, chart } = await candles(t, true);
+  const { plot, chart } = await candles(t, true, 80, { automatic: false });
   const axis = () => chart.getYAxes(pane)[0]!;
   const before = axis().getRange().to;
   await act(async () => {
@@ -586,6 +589,53 @@ test("price-axis drag holds the grabbed price, double click on the plot restores
   assert.deepEqual(point(), start);
 });
 
+test("the desktop first view shows the recent move and signs the earlier peak, reachable by dragging", async t => {
+  const { chart, plot } = await candles(t, true);
+  const bars = chart.getDataList();
+  assert.equal(bars.length, 80);
+  assert.equal(bars[4]!.high, 5800);
+  const y = (value: number) => (chart.convertToPixel({ value }, pane) as { y: number }).y;
+  assert.ok(y(1010) - y(1050) >= 10, "recent candle bodies are readable");
+  assert.ok(y(1050) > 0 && y(1050) < chart.getSize("candle_pane", "main")!.height);
+  assert.ok(chart.getOverlays({ groupId: "key-levels" }).some(line => line.points[0]?.value === 5800));
+  const line = chart.getOverlays({ groupId: "key-levels" }).find(item => item.points[0]?.value === 5800)!;
+  const figures = [line.createPointFigures!({
+    chart, overlay: line, coordinates: [{ x: 0, y: y(5800) }], bounding: chart.getSize("candle_pane", "main"), yAxis: chart.getYAxes(pane)[0],
+  } as unknown as Parameters<NonNullable<typeof line.createPointFigures>>[0])].flat();
+  assert.equal((figures.find(item => item.type === "text")?.attrs as { text: string }).text, "Chart high ↑");
+  await drag(plot, 480, 1, 10);
+  assert.ok(chart.getVisibleRange().realFrom <= 4 && y(5800) >= 0);
+});
+
+test("the earlier high is never lost while coin decimals are unavailable", async t => {
+  const { chart } = await candles(t, true, 80, { memeDecimals: null });
+  assert.ok(chart.getVisibleRange().realFrom > 4);
+  assert.ok(chart.getOverlays({ groupId: "key-levels" }).some(line => line.points[0]?.value === 5800));
+});
+
+test("a chosen range shows the peak and the whole range on opening and reset", async t => {
+  const { chart, plot } = await candles(t, true, 80, { automatic: false });
+  const full = () => chart.getVisibleRange().realFrom <= 0 && chart.getYAxes(pane)[0]!.getRange().to >= 5800;
+  assert.ok(full());
+  await zoom(plot, -100, 4);
+  await act(async () => { mouse(plot, "dblclick", 200, 80); await frames(); });
+  assert.ok(full());
+});
+
+test("a double click leaves the automatic close-up for the whole range", async t => {
+  const { chart, plot } = await candles(t, true);
+  assert.ok(chart.getVisibleRange().realFrom > 4);
+  await act(async () => { mouse(plot, "dblclick", 200, 80); await frames(); });
+  assert.ok(chart.getVisibleRange().realFrom <= 0 && chart.getYAxes(pane)[0]!.getRange().to >= 5800);
+  assert.equal(chart.getOverlays({ groupId: "key-levels" }).length, 0);
+});
+
+test("zooming out of an automatic close-up still reaches the whole history", async t => {
+  const { chart, plot } = await candles(t, true);
+  await zoom(plot, 120, 10);
+  assert.equal(chart.getBarSpace().bar, 6.5125);
+});
+
 for (const phone of [true, false]) test(phone ? "phones keep the full first view" : "young coins keep every bar in view", async t => {
   if (phone) {
     const media = window.matchMedia;
@@ -917,7 +967,8 @@ for (const live of [true, false]) test(`TradingView liveViewport=${live} limits 
   assert.ok(Math.abs(x() - panned) <= 1);
 });
 
-async function chartPage(t: TestContext) {
+async function chartPage(t: TestContext, automatic = false) {
+  const { AutomaticChartRange } = await import("./kline/chart-coin.ts");
   const { ChartTouchInspection } = await import("./kline/chart-inspection.ts");
   const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
   const { ChartView } = await import("../launchpad/chart/ChartView.tsx");
@@ -936,14 +987,14 @@ async function chartPage(t: TestContext) {
   const refresh = t.mock.fn();
   const inspect = t.mock.fn();
   await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
-    <ChartTouchInspection value={inspect}><CoinPageRanges value={{}}>
+    <AutomaticChartRange value={automatic}><ChartTouchInspection value={inspect}><CoinPageRanges value={{}}>
       <ChartView compact livePreset
         source={{ expected: null, curvePoolKey: poolKey, venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
         state={{ key: "15m|all", curve: { state: "available", data: { poolKey, source: "curve", venue: "blast_curve", interval: "15m", migration: null, candles },
           provenance: { source: "blast-infra", network: "localnet", deployment: "fixture", checkpoint: 1, timestampMs: at, observedAt: at, lagMs: 0 } }, venue: null, migration: null }}
         controls={controls} request={chartRequest(controls, at + 80 * 900_000)} hidden={[]} pending={false}
         onControls={change} onToggle={() => {}} onRefresh={refresh} />
-    </CoinPageRanges></ChartTouchInspection>
+    </CoinPageRanges></ChartTouchInspection></AutomaticChartRange>
   </AppRouterContext>));
   await act(frames);
   const host = container.querySelector<HTMLElement>("[data-kline-plot]")!;
@@ -1085,4 +1136,34 @@ for (const live of [true, false]) test(`TradingView liveViewport=${live} keeps a
   assert.ok(space() > initial);
   await zoom(plot, 1000, 5);
   assert.ok(Math.abs(space() - initial) < .001, `from ${initial} to ${space()}`);
+});
+
+test("an earlier peak above the manual price scale stays named when panning back to its time", async t => {
+  const { chart, axis, plot } = await candles(t, true);
+  await drag(axis, 0, -30, 560, 5);
+  await drag(plot, 480, 1, 10);
+  assert.ok(chart.getVisibleRange().realFrom <= 4 && chart.getYAxes(pane)[0]!.getRange().to < 5800);
+  assert.ok(chart.getOverlays({ groupId: "key-levels" }).some(line => line.points[0]?.value === 5800));
+});
+
+test("an automatic close-up names only the highest known Chart high", async t => {
+  const { chart } = await candles(t, true, 80, { high: "6100" });
+  assert.deepEqual(chart.getOverlays({ groupId: "key-levels" }).map(line => line.points[0]?.value), [6100]);
+});
+
+for (const button of ["range", "interval"]) test(`repeating the active ${button} leaves the automatic close-up for the full range`, async t => {
+  const { container, chart, plot, change, refresh } = await chartPage(t, true);
+  assert.ok(chart.getVisibleRange().realFrom > 4);
+  const control = container.querySelector<HTMLButtonElement>(button === "range"
+    ? '[data-return-window][aria-pressed="true"]' : '[aria-label="Candle interval"] button[aria-checked="true"]')!;
+  const url = window.location.href;
+  await act(async () => { control.click(); await frames(); });
+  const full = () => chart.getVisibleRange().realFrom <= 0 && chart.getYAxes(pane)[0]!.getRange().to >= 5800;
+  assert.ok(full());
+  await zoom(plot, -100);
+  await act(async () => { mouse(plot, "dblclick", 200, 80); await frames(); });
+  assert.ok(full());
+  assert.equal(change.mock.callCount(), 0);
+  assert.equal(refresh.mock.callCount(), 0);
+  assert.equal(window.location.href, url);
 });

@@ -399,3 +399,15 @@ export function paneGaps(top: number, bottom: number, height: number): Readonly<
   if (range <= 0) return { top: .99, bottom: .99 };
   return { top: Math.min(.99, top / range), bottom: Math.min(.99, bottom / range) };
 }
+
+/** Only narrow a historical view when an earlier peak leaves the recent half under a fifth of the scale. */
+export function recentBarCount(bars: readonly Readonly<{ high: number; low: number; volume?: number }>[], capacity: number, now: number | null) {
+  const window = bars.slice(-capacity);
+  const recent = window.slice(Math.floor(window.length / 2));
+  if (recent.filter(bar => (bar.volume ?? 0) > 0).length < 12) return null;
+  const high = Math.max(...recent.map(bar => bar.high));
+  const low = Math.min(...recent.map(bar => bar.low));
+  if (high === low) return null;
+  const span = Math.max(high, now ?? high) - Math.min(low, now ?? low);
+  return window.some(bar => bar.high - low > 5 * span) ? recent.length : null;
+}

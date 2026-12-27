@@ -240,3 +240,24 @@ test("a coin page the router kept from before a choice does not bring the old ra
   assert.equal(await outdated({ range: "all", interval: "1d" }), true);
   assert.equal(await outdated({ range: "24h", interval: "15m" }), false);
 });
+
+for (const native of [true, false]) test(`only automatic ranges can open closer on a ${native ? "launch" : "pool"} chart`, async t => {
+  const url = dom.window.location.href;
+  t.after(() => { dom.window.history.replaceState(null, "", url); dom.window.localStorage.removeItem("blast.coin-chart.controls"); });
+  const controls = { range: "all", interval: "15m" } as const;
+  for (const search of ["?range=all", "?interval=15m", ""]) {
+    dom.window.history.replaceState(null, "", "/coin/x" + search);
+    const chart = harness(t, native);
+    await chart.render(controls);
+    assert.equal(chart.hooks.controls.automatic, !search);
+    if (!search) {
+      await act(async () => { chart.hooks.controls.commit({ ...controls, interval: "1h" }, true, controls, true); });
+      assert.equal(chart.hooks.controls.automatic, false);
+      // The range pressed here, or on another coin, is remembered without a link.
+      dom.window.history.replaceState(null, "", "/coin/x");
+      const later = harness(t, native);
+      await later.render(controls);
+      assert.equal(later.hooks.controls.automatic, false);
+    }
+  }
+});
