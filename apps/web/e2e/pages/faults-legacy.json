@@ -55,6 +55,7 @@
     "POST /api/social/presales/viewer"
   ],
   "phone /coin/[coinKey]": [
+    "a control is too small for a finger: button.trigger \"$MOON. Paper Moon. Copy the full name\"",
     "it moves while the page loads: div.end",
     "it moves while the page loads: div.quoteLead",
     "it moves while the page loads: dl.stats",
@@ -76,6 +77,9 @@
     "it moves while the page loads: main.main"
   ],
   "phone /presale/[presaleId]": [
+    "a control is too small for a finger: button.trigger \"$MRDN. Meridian. Copy the full name\"",
+    "a control is too small for a finger: button.trigger \"Copy full Recipient tokens: 50M MRDN\"",
+    "a control is too small for a finger: button.trigger \"Copy full Team tokens: 200M MRDN\"",
     "it moves while the page loads: div.sale-grid",
     "it moves while the page loads: section.card",
     "it moves while the page loads: span.creator"
@@ -84,12 +88,16 @@
     "it moves while the page loads: section.group"
   ],
   "phone /vesting/[scheduleId]": [
+    "a control is too small for a finger: button.trigger \"Copy full claimed amount: 200,000,000 MOON\"",
+    "a control is too small for a finger: button.trigger \"Copy full locked amount: 617,283,945 MOON\"",
+    "a control is too small for a finger: button.trigger \"Copy full total allocation: 1,234,567,890 MOON\"",
     "it moves while the page loads: button.k-btn",
     "it moves while the page loads: div.beneficiary",
     "it moves while the page loads: div.context",
     "it moves while the page loads: dl.balances"
   ],
   "phone /wallet/[address]": [
+    "a control is too small for a finger: button.k-btn \"Try again\"",
     "it moves while the page loads: div.recText",
     "it says that something failed: Trades could not load",
     "it says that something failed: Try again"

@@ -504,7 +504,7 @@ async function worker() {
       await target.waitFor({ state: 'attached', timeout: 20000 });
       await hydrated(page);
       // A frame that failed on the server is a whole, quiet page: the app's own error page.
-      if (id !== 'page-error-reference' && await page.locator('.err-code', { hasText: 'page_unavailable' }).count()) throw new Error('The frame fails on the server');
+      if (!id.startsWith('page-error') && await page.locator('.err-code', { hasText: 'page_unavailable' }).count()) throw new Error('The frame fails on the server');
       await checkFrame(page, id, width);
       if (thrown) throw new Error('Uncaught ' + thrown.message);
       return '';

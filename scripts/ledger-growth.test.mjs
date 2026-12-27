@@ -236,7 +236,8 @@ test('fileOf finds the path in every ledger entry that has one', () => {
   // check fails with no way through but deleting an entry the move did not fix. The
   // extension list left out `.json` and plain `.js`, and the identity ledger records four
   // of those. Derived from the ledgers, so a new shape in one of them fails here.
-  const entries = LEDGERS.flatMap(({ path }) => {
+  // A detector's ledger names screens and the words on them.
+  const entries = LEDGERS.filter(({ detector }) => !detector).flatMap(({ path }) => {
     const ledger = ledgerOnDisk(ROOT, path);
     return ledger ? Object.values(lists(ledger)).flat() : [];
   });
