@@ -1,3 +1,5 @@
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+
 import contracts from "./contracts.json" with { type: "json" };
 
 /**
@@ -19,6 +21,6 @@ export type SharedRef = Readonly<{ objectId: string; initialSharedVersion: strin
 
 export const REGISTRY: SharedRef = contracts.registry;
 /** What every market counts and pays in, and its price. */
-export const PERPS_MONEY = contracts.money;
+export const PERPS_MONEY = USDC_COIN_TYPE;
 export const MONEY_PRICE: SharedRef = contracts.money_price;
 export const CLOCK: SharedRef = { objectId: "0x6", initialSharedVersion: "1" };
