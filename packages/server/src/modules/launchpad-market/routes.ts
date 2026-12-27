@@ -26,6 +26,7 @@ import {
 } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { PAD_COINS_QUERY, PAD_PAGE_QUERY, padCandlesPath, padCoinPath, padCoinsPath, padHoldersPath, padTradesPath } from "@blast/core/modules/launchpad-contract/pads.ts";
+import { PAD_LIVE_QUERY, PAD_LIVE_READ_MS, padLiveAnswer, padLivePaths, padLiveRequest, type PadLiveRequest } from "@blast/core/modules/launchpad-contract/pad-live.ts";
 import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venues.ts";
 
 /**
@@ -61,6 +62,7 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * | `GET /launchpad/policy`                       | `/v1/launchpad/policy`                     | `launchpad_market_policy`   |
  * | `GET /pads/coins` and `/pads/coins/{launch_id}` (the iPhone app) | `/v1/pads/coins…`       | `launchpad_market_coin`     |
  * | `GET /pads/coins/{launch_id}/{candles, trades or holders}` | the same under `/v1`          | that read's own, as above   |
+ * | `GET /pads/coins/{launch_id}/live`            | its coin, candles and trades under `/v1`   | `launchpad_market_candles`  |
  *
  * A visible tab re-reads each destination every 15 s (`useMarketPoll`): one
  * holder page, Activity's pages and flow, and the fees; the chart takes trades
@@ -164,8 +166,11 @@ export type MarketUpstream = Readonly<{
   /**
    * Already bounded text, avoiding a synthetic Response stream on cache hits. `at`: the checkpoint a hint's read must
    * reach. `answers`: whether a 200's body is what was asked; one that is not is never kept.
+   * `sharedMs`: how long this read is shared, in place of the usual time.
    */
-  readText?: (input: RequestInfo | URL, init?: RequestInit, at?: number, answers?: (body: unknown) => boolean) => Promise<MarketTextResponse>;
+  readText?: (input: RequestInfo | URL, init?: RequestInit, at?: number, answers?: (body: unknown) => boolean, sharedMs?: number) => Promise<MarketTextResponse>;
+  /** How often the app reads an open coin (`RuntimeConfig.appCoinReadMs`). */
+  coinReadMs?: number;
 }>;
 
 export type MarketRoutesDependencies = Readonly<{
@@ -237,6 +242,8 @@ type Matched = Readonly<{
   answers?: (body: unknown) => boolean;
   /** The hint's checkpoint (`at`) once `path` accepted it. */
   at?: () => number | undefined;
+  /** How long the read is shared, in place of the usual time. */
+  sharedMs?: number;
 }>;
 
 const shortCache = () => MARKET_CACHE_CONTROL;
@@ -605,7 +612,7 @@ const MARKET_READ_SAMPLE_RATE = 0.1;
 const TIMEOUT_MS = 3_000;
 
 export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">) {
-  return async function relay(path: string, { route, cache, answers, at }: Matched): Promise<Response> {
+  return async function relay(path: string, { route, cache, answers, at, sharedMs }: Matched): Promise<Response> {
     let upstream: MarketUpstream;
     try {
       upstream = dependencies.upstream();
@@ -625,7 +632,7 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
         signal: AbortSignal.timeout(dependencies.timeoutMs ?? (readsHolderHistory(path) ? HOLDER_HISTORY_WAIT_MS.server : TIMEOUT_MS)),
       };
       ({ status, text } = await visibleMarketPage(route, input, async (url) => {
-        if (upstream.readText) return upstream.readText(url, init, at?.(), answers);
+        if (upstream.readText) return upstream.readText(url, init, at?.(), answers, sharedMs);
         const response = await upstream.fetch(url, init);
         const bounded = await readBoundedText(response, MARKET_BODY_LIMIT_BYTES);
         if (bounded === null) throw new RangeError("Market body exceeds the read limit");
@@ -707,11 +714,52 @@ export function createAdmittedMarketRead(
   };
 }
 
+/** `[pads, coins, launch_id, live]`: the launch id, or null for another read. */
+function liveCoin(segments: readonly string[] | null): string | null {
+  return segments?.length === 4 && segments[0] === "pads" && segments[1] === "coins" && segments[3] === "live" ? segments[2] : null;
+}
+
+/** An open coin's changes: three shared reads, cut for this reader. A read that fails is the whole answer's failure. */
+function createLiveRead({ upstream }: Pick<MarketRoutesDependencies, "upstream">, relay: ReturnType<typeof createMarketRelay>) {
+  function readMs(): number {
+    try {
+      return upstream().coinReadMs ?? PAD_LIVE_READ_MS.default;
+    } catch {
+      return PAD_LIVE_READ_MS.default;
+    }
+  }
+  return async (launchId: string, params: URLSearchParams): Promise<Response> => {
+    let request: PadLiveRequest;
+    let paths: ReturnType<typeof padLivePaths>;
+    try {
+      request = padLiveRequest(query(params, PAD_LIVE_QUERY));
+      paths = padLivePaths(launchId, request);
+    } catch (error) {
+      return marketParameterFailure(error);
+    }
+    const sharedMs = readMs();
+    const [coin, candles, trades] = await Promise.all((["coin", "candles", "trades"] as const).map((route, index) =>
+      relay(paths[index], { route, path: () => paths[index], cache: shortCache, sharedMs })));
+    const failed = [coin, candles, trades].find((response) => response.status !== 200);
+    if (failed) return failed;
+    try {
+      const answer = padLiveAnswer(request, [await coin.json(), await candles.json(), await trades.json()], sharedMs);
+      return json(200, answer, `public, max-age=0, s-maxage=${Math.floor(sharedMs / 1_000)}`);
+    } catch {
+      metric("candles", "bad_gateway", { status: 200 });
+      return refusal(502, "bad_gateway", "Market data could not be read.");
+    }
+  };
+}
+
 /** Resolve an admitted market read to its upstream path, checkpoint and cache policy. */
 export function createMarketRead(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">, checkpoints: CheckpointScope) {
   const relay = createMarketRelay(dependencies);
+  const live = createLiveRead(dependencies, relay);
   return async (url: URL, authorize?: (route: MarketRouteName) => Promise<Response | null>): Promise<Response> => {
     const segments = segmentsOf(url.pathname);
+    const openCoin = liveCoin(segments);
+    if (openCoin !== null) return (await authorize?.("candles")) ?? live(openCoin, url.searchParams);
     const matched = segments && match(segments, url.searchParams, checkpoints);
     if (!matched) return refusal(404, "not_found", "Not found.");
     const refused = await authorize?.(matched.route);
