@@ -309,3 +309,21 @@ test("drawing takes only its own presses: marks, moving, zooming and the reset w
   await page.getByRole("menuitem", { name: "Remove all", exact: true }).click();
   await said(0);
 });
+
+test("a drawing tool in hand takes a click on a mark, and the marks take theirs back once it is put down", async (t) => {
+  const { page } = await openBusyCoin(t, "desktop");
+  await settled(page);
+  const pressable = () => page.locator("[data-traders]").evaluateAll((all) => all.filter((mark) => {
+    const { left, top, width, height } = mark.getBoundingClientRect();
+    return mark.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+  }).length);
+  const before = await pressable();
+  assert.ok(before > 2);
+  await page.getByRole("button", { name: /^Draw/ }).filter({ visible: true }).first().click();
+  await page.getByRole("menuitem", { name: /measure/i }).first().click();
+  await page.locator("[data-kline-plot] [data-drawing]").first().waitFor();
+  assert.equal(await pressable(), 0);
+  await page.keyboard.press("Escape");
+  await page.locator("[data-kline-plot] [data-drawing]").first().waitFor({ state: "detached" });
+  assert.equal(await pressable(), before);
+});

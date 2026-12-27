@@ -135,6 +135,8 @@
 .drawing[data-place~="right"] { margin-inline: auto .5rem; }
 .drawing[data-place~="middle"] { inset-block-start: 50%; }
 .plot [data-drawing], .plot [data-drawing] * { cursor: crosshair !important; }
+/* With a tool in hand a click on a mark places the point under it, and opens no card. */
+.plot:has([data-drawing]) ~ * :is([data-traders], [data-chart-signal]) { pointer-events: none; }
 
 
 /* The upper edge stays clear of the graduation label and the price axis. */
