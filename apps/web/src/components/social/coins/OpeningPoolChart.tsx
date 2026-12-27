@@ -56,7 +56,7 @@ function OpeningPlot({ coin, waiting }: Parameters<typeof OpeningPoolChart>[0]) 
   const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });
   // The press's own read may have come from a server behind the edge's: the newer candles stay.
   const newest = own && early && reach(own) < reach(early) ? early : own ?? early;
-  const { read, late } = useYoung(newest);
+  const { read, late } = useYoung(newest, newest === early);
   const state = useMemo(() => {
     if (!read) return;
     const { section } = refreshingRead(read);
@@ -90,16 +90,19 @@ function OpeningPlot({ coin, waiting }: Parameters<typeof OpeningPoolChart>[0]) 
   /></div>;
 }
 
-/** The candles while they are young enough to draw. `late` once they are old and still wait for the page: the chart then says so in view. */
-function useYoung(read: ChartPoolRead | undefined): Readonly<{ read?: ChartPoolRead; late?: boolean }> {
+/**
+ * The candles while they are young enough to draw. `late` once they have waited for others too long, and the chart says so in
+ * view: soon for `replaced` ones, whose read is on its way, and for the press's own once they are old.
+ */
+function useYoung(read: ChartPoolRead | undefined, replaced: boolean): Readonly<{ read?: ChartPoolRead; late?: boolean }> {
   const [passed, setPassed] = useState<{ read: ChartPoolRead; ended: boolean }>();
   useEffect(() => {
     if (!read) return;
     const age = candlesAge(read);
-    const late = setTimeout(() => setPassed({ read, ended: false }), Math.max(OPENING_REFRESH_MS, POOL_REFRESH_MS - age));
+    const late = setTimeout(() => setPassed({ read, ended: false }), replaced ? OPENING_REFRESH_MS : Math.max(OPENING_REFRESH_MS, POOL_REFRESH_MS - age));
     const end = setTimeout(() => { clearTimeout(late); setPassed({ read, ended: true }); }, EARLY_CANDLES_MS - age);
     return () => { clearTimeout(late); clearTimeout(end); };
-  }, [read]);
+  }, [read, replaced]);
   const past = passed?.read === read ? passed : undefined;
   if (read?.section.state !== "available" || past?.ended || candlesAge(read) >= EARLY_CANDLES_MS) return {};
   return { read, late: past !== undefined };

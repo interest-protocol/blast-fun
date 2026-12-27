@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 
+import type { ComponentProps } from "react";
+
 import { trackedPoolCoins, type ListedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import type { ChartPoolRead } from "#web/components/launchpad/chart/chart-client.ts";
@@ -20,6 +22,8 @@ const { coinPageQuery } = await import("#web/components/social/coin-home/home-cl
 const { chartPriceRead } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { DEFAULT_CHART_CONTROLS } = await import("#web/components/launchpad/chart/chart-model.ts");
 const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
+const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
+const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
 const { priceQuery } = await import("#web/components/social/prices/price-client.ts");
 const { EARLY_CANDLES_MS, earlyCandlesKey, poolCandlesKey, readPoolCandles, warmPoolCandles } = await import("./pool-candles.ts");
 const { OpeningPoolChart } = await import("./OpeningPoolChart.tsx");
@@ -30,6 +34,8 @@ const CANDLES = JSON.parse(readFileSync(
 const NOW = CANDLES.provenance.timestamp_ms + 400;
 const coin = { ...trackedPoolCoins()[0]!, poolKey: CANDLES.migration.venue_pool_key };
 
+/** Signed in: whom the viewer follows is a read the page makes, not the frame. */
+const VIEWER = { status: "ready", account: { account_id: "kai", callsign: "kai", wallets: [] } } as unknown as ComponentProps<typeof SocialAccountContext>["value"];
 const STEP = 15 * 60_000;
 /** Twelve candles whose last trade the chain saw `ageMs` ago, `behind` checkpoints before the fixture's. */
 const answer = (ageMs: number, behind = 0) => ({ ...CANDLES, migration: null, interval: "15m", provenance: { ...CANDLES.provenance, checkpoint: CANDLES.provenance.checkpoint - behind, timestamp_ms: NOW - ageMs, observed_ms: NOW - ageMs + 400, lag_ms: 400 },
@@ -55,7 +61,9 @@ async function frame(t: TestContext, { rate = true, figures = true } = {}) {
     client.setQueryData(key(coin.poolKey, DEFAULT_CHART_CONTROLS), candles);
     await settleQueries(client);
   });
-  return { client, host, root, fetch, read, give, giveRate, giveFigures, render: () => act(async () => root.render(withQueryClient(client, <OpeningPoolChart coin={coin} waiting={<p>waiting</p>} />))) };
+  return { client, host, root, fetch, read, give, giveRate, giveFigures, render: () => act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "token"}><SocialAccountContext value={VIEWER}>
+    <OpeningPoolChart coin={coin} waiting={<p>waiting</p>} />
+  </SocialAccountContext></SocialViewerProvider>))) };
 }
 const plot = (host: HTMLElement) => host.querySelector("[data-kline-plot]");
 const chainTime = (host: HTMLElement) => Number(host.querySelector("[data-timing-as-of]")?.getAttribute("data-timing-as-of"));
@@ -117,4 +125,26 @@ test("a frame that goes leaves the press's candle read running for the page", as
   await act(async () => root.render(null));
   assert.equal(client.getQueryState(poolCandlesKey(coin.poolKey, DEFAULT_CHART_CONTROLS))?.fetchStatus, "fetching");
   assert.equal(signals[0]!.aborted, false);
+});
+
+test("candles the edge calls old say so as soon as on the page, though their time looks recent", async (t) => {
+  const { host, read, give, render } = await frame(t);
+  const old = await read(6_000);
+  await render();
+  await give(earlyCandlesKey, old);
+  await waitFor(() => plot(host), "the candles", 2_000);
+  await waitFor(() => /Reconnecting/.test(host.textContent), "the notice", 2_000);
+});
+
+test("a coin pressed again keeps its last visit's candles when the press's read is from before them", async (t) => {
+  const { client, host, read, give, fetch, render } = await frame(t);
+  await give(poolCandlesKey, await read(20_000));
+  const gate = Promise.withResolvers<Response>();
+  fetch.mock.mockImplementation(() => gate.promise);
+  warmPoolCandles(client, coin.poolKey, DEFAULT_CHART_CONTROLS, true);
+  await render();
+  await waitFor(() => plot(host), "the candles", 3_000);
+  await act(async () => { gate.resolve(Response.json(answer(30_000, 5))); await settleQueries(client); });
+  assert.equal(client.getQueryData<ChartPoolRead>(poolCandlesKey(coin.poolKey, DEFAULT_CHART_CONTROLS))?.section.provenance?.timestampMs, NOW - 30_000);
+  assert.equal(chainTime(host), NOW - 20_000);
 });
