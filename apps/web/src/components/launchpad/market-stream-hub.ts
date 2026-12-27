@@ -4,6 +4,7 @@ import { homeRankSnapshotSchema, type HomeRankSnapshot } from "@blast/core/web/c
 import { APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { applyHomeLaneFrame, EMPTY_HOME_LANE, homeLaneFrameSchema, type HomeLaneState, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { COIN_SWAP_TAPE_LIMIT, coinStatsFrameSchema, displayPriceCoinSchema, displayPriceClockSchema, displayPriceFrameSchema, marketTradeCueSchema, marketCoinTapeFrameSchema, MARKET_STREAM_BUDGET, MARKET_STREAM_PATH, type CoinStatsFrame, type DisplayPriceFrame, type MarketCoinSwap, type MarketCoinTapeFrame, type MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { parsePriceString } from "@blast/core/modules/launchpad-contract/decimal.ts";
 import { deploymentMismatch, parseInfraProvenance, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { CANDLE_INTERVALS, type CandleInterval, type MigrationMarker, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { poolDevHealth, type PoolDevHealth } from "@blast/core/modules/launchpad-contract/pool-dev-health.ts";
@@ -58,6 +59,8 @@ export type MarketStreamListener = Readonly<{
    * be fenced again while it stays live (the relay re-fenced it, or a frame was lost): read again.
    */
   fence?: (poolKey: string, checkpoint: number, detail: FenceDetail) => void;
+  /** The newest trade the stream told of without its details, at once: the pool's next fence can take a while, and never comes from a lost connection. */
+  announced?: (poolKey: string, cursor: string) => void;
   /** Every validated frame after the fence; only for subscriptions that name a `migration`. */
   frame?: (frame: ChartFrame, chars: number) => void;
   trade?: (trade: MarketTrade) => void;
@@ -585,10 +588,20 @@ function heardPrice(pool: Pool, cursor: string, price: unknown): void {
   if (!pool.unpriced && (!pool.priced || compareEventCursors(pool.priced, cursor) < 0)) pool.priced = cursor;
 }
 
-/** A new trade no screen gets, as its pool reads history instead, still says whether the latest price is known. */
-function notePrice(pool: Pool, { type, trade }: Record<string, unknown>): void {
-  const { cursor, kind, price } = (trade ?? {}) as Record<string, unknown>;
-  if (type !== "trade" || cursorCheckpoint(cursor) === null) return;
+function isPriceString(value: unknown): boolean {
+  try {
+    parsePriceString(value, "price");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A new trade no screen gets, as its pool reads history instead, still says whether the latest price is known, as the reader of whole trades has it. */
+function notePrice(pool: Pool, wire: Record<string, unknown>): void {
+  const { cursor, kind, price = null } = (wire.trade ?? {}) as Record<string, unknown>;
+  if (wire.type !== "trade" || cursorCheckpoint(cursor) === null) return;
+  if (price !== null && !isPriceString(price)) return noteUnread(pool, wire);
   if (pool.tradeCursor && compareEventCursors(cursor as string, pool.tradeCursor) <= 0) return;
   pool.tradeCursor = cursor as string;
   if (kind !== "opening_round_fill") heardPrice(pool, cursor as string, price);
@@ -819,7 +832,8 @@ export class MarketStreamHub {
     const [key, pool] = matches[0]!;
     if (pool.fence === null || at <= pool.fence) return;
     if (pool.cancelRefence) {
-      return noteMissing(pool, cursor);
+      noteMissing(pool, cursor);
+      return this.tellMissing(key, pool);
     }
     if (pool.tradeCursor && compareEventCursors(cursor, pool.tradeCursor) <= 0) return;
     const pending = pool.hinted ??= new Set();
@@ -831,6 +845,15 @@ export class MarketStreamHub {
       pool.cancelHint = undefined;
       if (this.deps.visible()) this.repairHints(connection, key, pool);
     }, 750);
+  }
+
+  /** The pool's screens hear now of the trades that were announced and never came. */
+  private tellMissing(key: string, pool: Pool): void {
+    for (const cursor of [...pool.hinted ?? [], pool.hintOverflow]) if (cursor) noteMissing(pool, cursor);
+    clearTradeHints(pool);
+    const { missing } = pool;
+    if (!missing) return;
+    for (const { pools, request } of [...this.subscribers]) if (pools.has(key)) safely(() => request.listener.announced?.(key, missing));
   }
 
   private repairHints(connection: Connection, key: string, pool: Pool): void {
@@ -1606,7 +1629,8 @@ export class MarketStreamHub {
     connection.presaleAwaiting = false;
     this.presaleState(connection, null);
     connection.presaleSeen = 0;
-    for (const pool of [...connection.pools.values(), ...connection.leaving.values()]) {
+    for (const [key, pool] of [...connection.pools, ...connection.leaving]) {
+      this.tellMissing(key, pool);
       unfence(pool, "waiting");
       pool.summary = null;
     }
@@ -1964,9 +1988,11 @@ export class MarketStreamHub {
         if (!this.fence(connection, key, pool, status)) unfence(pool, "recovering");
         return true;
       case "recovering":
+        this.tellMissing(key, pool);
         unfence(pool, "recovering");
         return true;
       case "unavailable":
+        this.tellMissing(key, pool);
         // An older relay closes the socket right after; this relay asks again every minute and may send `live`.
         unfence(pool, "unavailable");
         return true;
@@ -2014,8 +2040,7 @@ export class MarketStreamHub {
    * the stream reached, so its screens read history through it. The socket and other pools go on.
    */
   private refenceLocally(connection: Connection, key: string, pool: Pool, checkpoint: number | null): void {
-    for (const cursor of [...pool.hinted ?? [], pool.hintOverflow]) if (cursor) noteMissing(pool, cursor);
-    clearTradeHints(pool);
+    this.tellMissing(key, pool);
     pool.seen = Math.max(pool.fence ?? 0, pool.seen, checkpoint ?? 0);
     // Screens that join before the new fence need history through here too.
     pool.lastEvent = Math.max(pool.lastEvent, pool.seen);
@@ -2062,6 +2087,7 @@ export class MarketStreamHub {
     if (!pool) return;
     if (pool.cancelRefence) {
       notePrice(pool, wire);
+      this.tellMissing(key, pool);
       return passed(pool, checkpoint);
     }
     if (data.length > MARKET_STREAM_BUDGET.maxUpstreamFrameChars) {

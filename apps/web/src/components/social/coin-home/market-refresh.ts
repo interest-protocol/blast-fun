@@ -1,6 +1,7 @@
 import { PublicError, withoutDiagnostic } from "#web/lib/errors.ts";
 import { recheckFailed, retryDelay, shouldRetry } from "#web/lib/query/client.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import { readAsOf } from "#web/components/social/prices/day-open.ts";
 import { homeCoinKey } from "./home-model";
 
 export function retryMarketRead(attempt: number, error: Error): boolean {
@@ -59,7 +60,7 @@ export function marketReadCoolingDown(query: MarketQuery | undefined, nowMs: num
   return nowMs < marketRetryAfterAt(query);
 }
 
-type SourceTime = { as_of?: { timestamp_ms?: number; lag_ms?: number }; clock_ms?: number };
+type SourceTime = { as_of?: { checkpoint?: number; timestamp_ms?: number; lag_ms?: number }; clock_ms?: number };
 
 function sourceTime(page: unknown, coin: HomeCoin): SourceTime | undefined {
   const snapshot = page as (SourceTime & { row_clocks?: Record<string, SourceTime> }) | undefined;
@@ -67,13 +68,21 @@ function sourceTime(page: unknown, coin: HomeCoin): SourceTime | undefined {
 }
 
 /**
- * When, on this device's clock, `coin`'s market values were so, for a page answered at `answeredAt`: less the server's
- * own lag, and less the age of values kept from an earlier page (`retainMarketValues`), which no later answer renews.
+ * When, on this device's clock, `coin`'s market values were so, for a page answered at `answeredAt`: by the page's
+ * own time (`readAsOf`), and less the age of values kept from an earlier page (`retainMarketValues`), which no later answer renews.
  */
 export function marketValuesAt(page: unknown, coin: HomeCoin, answeredAt: number): number {
-  const { timestamp_ms: pageAsOf, lag_ms: lag = 0 } = sourceTime(page, coin)?.as_of ?? {};
-  if (!("retainedMarketAsOf" in coin)) return answeredAt - lag;
-  return typeof coin.retainedMarketAsOf === "number" && pageAsOf !== undefined ? answeredAt - lag - Math.max(0, pageAsOf - coin.retainedMarketAsOf) : 0;
+  const asOf = sourceTime(page, coin)?.as_of;
+  const readAt = readAsOf(answeredAt, asOf);
+  if (!("retainedMarketAsOf" in coin)) return readAt;
+  return typeof coin.retainedMarketAsOf === "number" && asOf?.timestamp_ms !== undefined ? readAt - Math.max(0, asOf.timestamp_ms - coin.retainedMarketAsOf) : 0;
+}
+
+/** The checkpoint `coin`'s market values are of: the market's own, which can be past the page's, else for values kept from an earlier page, that page's. A streamed price since then is newer. */
+export function marketValuesCheckpoint(page: unknown, coin: HomeCoin): number | null {
+  if (coin.live_inputs?.price_checkpoint !== undefined) return coin.live_inputs.price_checkpoint;
+  if ("retainedMarketCheckpoint" in coin) return typeof coin.retainedMarketCheckpoint === "number" ? coin.retainedMarketCheckpoint : null;
+  return sourceTime(page, coin)?.as_of?.checkpoint ?? null;
 }
 
 /** Keep the last observed market value, with its original timestamp, through partial failures. */
@@ -86,7 +95,7 @@ export function retainMarketValues<T extends Readonly<{ coins: readonly HomeCoin
     const retainedUntil = before.live_inputs?.open_24h_until_ms;
     const retainedCheckpoint = before.live_inputs?.price_checkpoint;
     const retainedAsOf = "retainedMarketAsOf" in before ? before.retainedMarketAsOf : sourceTime(old, coin)?.as_of?.timestamp_ms;
-    const retained = { ...coin, retainedMarketAsOf: typeof retainedAsOf === "number" ? retainedAsOf : null, price_usd: before.price_usd, price_as_of_ms: before.price_as_of_ms, fdv_usd: before.fdv_usd, change_24h_bps: before.change_24h_bps,
+    const retained = { ...coin, retainedMarketAsOf: typeof retainedAsOf === "number" ? retainedAsOf : null, retainedMarketCheckpoint: marketValuesCheckpoint(old, before), price_usd: before.price_usd, price_as_of_ms: before.price_as_of_ms, fdv_usd: before.fdv_usd, change_24h_bps: before.change_24h_bps,
       ...(coin.live_inputs && {
         live_inputs: {
           total_supply: coin.live_inputs.total_supply,

@@ -84,7 +84,7 @@ function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinSc
     const now = Date.now();
     // The opening price each move is measured from, for a price of $1 now.
     const open = (range: keyof typeof moves) => moves[range] == null ? null : (1 / (1 + moves[range] / 10_000)).toFixed(18);
-    client.setQueryData(coinOpensQuery(coinType).queryKey, { clockMs: now, checkpoint: 0, lagMs: 0, price: {
+    client.setQueryData(coinOpensQuery(coinType).queryKey, { clockMs: now, asOf: { checkpoint: 0, timestamp_ms: Date.now(), lag_ms: 0 }, price: {
       presale_id: null, coin_type: coinType, tier: "5m", from_ms: 0, points: [], price_usd: "1", price_as_of_ms: now,
       price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
       opens: { "1h": open("1h"), "6h": open("6h"), "24h": open("24h"), "7d": open("7d"), "30d": open("30d") },
