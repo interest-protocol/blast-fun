@@ -43,6 +43,14 @@ async function reachingShown(read: ChartPoolRead, shown: number, readAgain: () =
 
 const unframed = (chart: ReactNode) => chart;
 
+/** Reads the pool's newest trade, once a busy server's "wait" is over. Live's own history is the pool's trades. */
+const newestTradeRead = ({ range }: ChartControls, wait: () => Promise<void> | undefined) => range === "live" ? {} : {
+  newestTrade: async (poolKey: string, at: number) => {
+    await wait();
+    return readNewestTrade(poolKey, atCheckpoint(browserMarketDependencies(null), at));
+  },
+};
+
 /**
  * One venue pool's candles: HTTP history from the pool-keyed market read, then the tab's market stream.
  * `live` is a pool the tab's market stream serves; its stream status is shown.
@@ -274,10 +282,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
         // reaches those trades, however many it takes.
         return (answered ?? -1) < edge.any ? refreshingRead(answer) : answer;
       },
-      ...(controls.range !== "live" && { newestTrade: async (pool, at) => {
-        await refusal;
-        return readNewestTrade(pool, atCheckpoint(browserMarketDependencies(null), at));
-      } }),
+      ...newestTradeRead(controls, () => refusal),
       pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices: startPrices(), shownFrom: () => edgeSeen().any,
       onSection: (_, section, _migration, settled = false) => {
         if (stream.current !== client) return;
