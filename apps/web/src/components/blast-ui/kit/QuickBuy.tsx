@@ -15,7 +15,7 @@ import { PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
 import { useQuickBuyWait } from "./quick-buy-wallet.ts";
 import { Spinner } from "./Spinner.tsx";
-import { PATIENT_TOOLTIP_DELAY_MS, TooltipGroup } from "../TooltipGroup.tsx";
+import { PATIENT_TOOLTIP_DELAY_MS, TOOLTIP_DELAY_MS, TooltipGroup } from "../TooltipGroup.tsx";
 
 /** The desktop ⚡'s hover and focus tip: what one tap does ("Buy 5 SUI in one tap"), and a quieter second line. */
 export type QuickBuyTip = HoverTipWords;
@@ -94,8 +94,8 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
     </ActionButton>
   );
   // The tip only repeats a button that names its amount, so it stays out of the way of a pointer going down the list.
-  const saysItAll = !wait && !disabled && !presale && amount !== undefined && buyAmountText(amount) !== null;
-  return shown ? <><TooltipGroup delay={saysItAll ? PATIENT_TOOLTIP_DELAY_MS : undefined}><HoverTip {...shown} belowQuote={belowQuote}>{button}</HoverTip></TooltipGroup>{hint}</> : button;
+  const saysItAll = !wait && !busy && !disabled && !presale && amount !== undefined && buyAmountText(amount) !== null;
+  return shown ? <><TooltipGroup delay={saysItAll ? PATIENT_TOOLTIP_DELAY_MS : TOOLTIP_DELAY_MS}><HoverTip {...shown} belowQuote={belowQuote}>{button}</HoverTip></TooltipGroup>{hint}</> : button;
 }
 
 /** What the button and the mouse over it show of a press now: a buy, or none. */

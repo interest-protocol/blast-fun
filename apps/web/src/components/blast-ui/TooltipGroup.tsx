@@ -12,11 +12,11 @@ export const PATIENT_TOOLTIP_DELAY_MS = 800;
 /**
  * The app's one tooltip group. The first tooltip waits {@link TOOLTIP_DELAY_MS}; moving to the next tooltip trigger while
  * one is open, or just after it closes, shows that one at once and without its entrance (Base UI's `data-instant`).
- * A group of its own, inside it, gives one control another `delay`, which an open tooltip beside it does not cut short.
+ * A group inside it with a `delay` gives one control its own wait, which is never cut short by a tooltip that is open or just closed.
  */
-export function TooltipGroup({ delay = TOOLTIP_DELAY_MS, children }: Readonly<{ delay?: number; children: ReactNode }>) {
+export function TooltipGroup({ delay, children }: Readonly<{ delay?: number; children: ReactNode }>) {
   return (
-    <Tooltip.Provider delay={delay} closeDelay={0}>
+    <Tooltip.Provider delay={delay ?? TOOLTIP_DELAY_MS} closeDelay={0} timeout={delay === undefined ? undefined : 0}>
       {children}
     </Tooltip.Provider>
   );

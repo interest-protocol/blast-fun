@@ -345,6 +345,7 @@ function ShellFrame({
   }, [homeKeys, run]);
 
   const { onSearch, onSwap } = shellActionHandlers(run, home);
+  const guest = !signedIn && !viewerLoading;
 
   return (
     <HomeAppearance>
@@ -357,12 +358,12 @@ function ShellFrame({
         href={notificationsHref}
       />
     }>
-      <div className={styles.shell} data-app-shell="" data-navigated={navigated || undefined} {...shellRouteAttributes(pathname, home, homeHeader, noAside)}>
+      <div className={styles.shell} data-app-shell="" data-navigated={navigated || undefined} data-guest={guest || undefined} {...shellRouteAttributes(pathname, home, homeHeader, noAside)}>
         <nav aria-label="Primary" className={styles.rail} data-shell-rail="">
           <RailPlaces moreRef={moreRef} onFeedback={() => setFeedbackOpen(true)} current={current} onSearch={onSearch} onSwap={onSwap} />
         </nav>
 
-        {homeHeader && <StreamingHomeHeader guest={!signedIn && !viewerLoading} onSearch={onSearch} onSwap={onSwap} />}
+        {homeHeader && <StreamingHomeHeader guest={guest} onSearch={onSearch} onSwap={onSwap} />}
         {desktopHeader && <div className={styles.deskHeader} data-shell-desk-header="">{desktopHeader}</div>}
         {!homeHeader && <div className={styles.phoneChrome} data-kit="">{phoneChrome}</div>}
 

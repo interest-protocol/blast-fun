@@ -199,18 +199,40 @@ function KeptBlastMode() {
 /** The shell owns the profile and actions. The portfolio slot supplies the active wallet. */
 const DesktopAccount = createContext<DesktopHeaderProps["account"]>(null);
 
+/** The keyboard was on a Launch link that this commit takes away. */
+let launchHadFocus = false;
+
+/**
+ * The money beside Launch arrives with a new link of its own. The keyboard's place moves to it: React runs the old
+ * link's cleanup while it still has the focus, then the new link's effect, in one commit.
+ */
+function useLaunchFocus() {
+  const link = useRef<HTMLAnchorElement>(null);
+  useLayoutEffect(() => {
+    const own = link.current;
+    if (launchHadFocus) own?.focus({ preventScroll: true });
+    launchHadFocus = false;
+    return () => {
+      launchHadFocus = own !== null && document.activeElement === own;
+      // No new link came with this commit: a later one must not take the focus.
+      queueMicrotask(() => { launchHadFocus = false; });
+    };
+  }, []);
+  return link;
+}
+
 /** Launch, left of the wallet in every state of the header. */
 function HeaderLaunch() {
   const key = useHeaderExtras().railKeys?.launch;
-  return <KitButtonLink aria-label="Launch" aria-keyshortcuts={key && keyShortcuts(key)} className={clsx(styles.launch, toolbar.action)} data-header-launch=""
+  return <KitButtonLink ref={useLaunchFocus()} aria-label="Launch" aria-keyshortcuts={key && keyShortcuts(key)} className={clsx(styles.launch, toolbar.action)} data-header-launch=""
     href={LAUNCH_PATH} icon={<PlusIcon size={16} strokeWidth={3} />} size="sm">
-    <span>Launch</span>
+    <span className={styles.launchWord}>Launch</span>
   </KitButtonLink>;
 }
 
 /**
- * The header's money: the balance, Launch, the wallet. A slot without its content yet holds its place. It is one shape
- * while it loads and after, so Launch keeps the keyboard's place and a press on it.
+ * The header's money: the balance, Launch, the wallet. A slot without its content yet holds its place, so nothing moves
+ * when it comes.
  */
 export function DesktopMoney({ switching = false, balance, wallet, children }: Readonly<{
   switching?: boolean;

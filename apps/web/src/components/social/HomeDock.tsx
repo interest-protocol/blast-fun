@@ -19,6 +19,12 @@ function PayMark({ pay, alt = "" }: { pay: keyof typeof PAY_COIN_ICON; alt?: str
   return <img alt={alt} src={PAY_COIN_ICON[pay]} width={14} height={14} />;
 }
 
+function SuiQuote({ price }: { price: number | null | undefined }) {
+  return <span className={styles.quote}>
+    {price != null && Number.isFinite(price) && price > 0 && <><PayMark pay="SUI" alt="SUI" /> <b>${price.toFixed(4)}</b></>}
+  </span>;
+}
+
 type HomeDockProps = {
   guest: boolean;
   suiPrice?: number | null;
@@ -57,9 +63,7 @@ export function HomeDock({ onPortfolio, guest, balances, ready, loading = !ready
     {pending && <DockSkeleton />}
     {ready && presetTrigger && <>
       <div className={styles.market}>
-        {loading && suiPrice === undefined ? <DockPriceSkeleton /> : <span className={styles.quote}>
-          {suiPrice != null && Number.isFinite(suiPrice) && suiPrice > 0 && <><PayMark pay="SUI" alt="SUI" /> <b>${suiPrice.toFixed(4)}</b></>}
-        </span>}
+        {loading && suiPrice === undefined ? <DockPriceSkeleton /> : <SuiQuote price={suiPrice} />}
       </div>
       <AvailableBalances balances={balances} loading={loading} onPortfolio={onPortfolio} portfolioKey={portfolioKey} />
       <KitPopoverTrigger {...presetTrigger} data-guide-preset="" aria-keyshortcuts={presetKey && keyShortcuts(presetKey)}

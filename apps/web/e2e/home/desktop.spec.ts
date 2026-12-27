@@ -137,8 +137,10 @@ test("desktop: Launches reserves three columns from the first visible frame on r
 });
 
 test("desktop: Launches keeps readable lanes from compact windows to ultrawide", async (t) => {
-  const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true, theme: "light" });
+  // Signed in, because a guest has no dock to measure.
+  const { page, row } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true, theme: "light" });
   await row("MOON").waitFor();
+  await page.locator("[data-shell-dock]").waitFor();
   const panel = page.getByRole("tabpanel", { name: "Launches" });
   const switcher = panel.getByRole("radiogroup", { name: "Lane" });
   const headings = panel.getByRole("heading", { name: /^(New|Bonding|Graduated)$/ });
@@ -580,7 +582,7 @@ test("desktop: guests can use Hotkeys and Theme from settings and Feedback from 
   await hotkeys.waitFor();
   await settings.click();
   await hotkeys.waitFor({ state: "hidden" });
-  assert.equal(await dock.locator("[aria-busy=true]").count(), 0);
+  assert.equal(await dock.count(), 0, "a guest has nothing to put in the dock");
   // Trade has Swap's place in a build with the trade page.
   const built = await rail.getByRole("link", { name: "Portfolio", exact: true }).count() > 0;
   const swap = built ? rail.getByRole("link", { name: "Portfolio", exact: true }) : rail.getByRole("button", { name: "Swap" });
@@ -611,7 +613,7 @@ test("desktop: guests can use Hotkeys and Theme from settings and Feedback from 
   await page.getByRole("button", { name: "Night Owl", exact: true }).click();
   await page.keyboard.press("Escape");
   const signIn = account.getByRole("link", { name: "Sign in", exact: true });
-  const launch = dock.getByRole("link", { name: "Launch", exact: true });
+  const launch = account.getByRole("link", { name: "Launch", exact: true });
   const paint = (button: Locator) => button.evaluate((element) => {
     const css = getComputedStyle(element);
     return [css.backgroundColor, css.color, css.backgroundImage];
@@ -1227,6 +1229,8 @@ for (const [amount, waits] of [["2", true], ["0.5", false]] as const) {
       frame: "desktop", signedIn: true,
       cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amount, pay: "sui" })) },
     });
+    // While the wallet loads, Buy explains the wait and its tip is quick at any amount.
+    await page.locator('[data-header-balance="ready"]:visible').waitFor();
     // The second row's tip follows an open one, which must not make it answer at once.
     for (const symbol of ["QUILL", "TIDE"]) {
       // The row's middle can already be under its Buy.

@@ -430,6 +430,8 @@
     --home-gutter-right: var(--home-gutter-left);
     --page-gutter: var(--home-gutter-left);
   }
+  /* A guest has no dock: only the page's own bottom margin is left to keep clear. */
+  .shell[data-guest] { --shell-dock-clearance: .75rem; }
   .shell .main, .shell .aside { padding-bottom: var(--shell-dock-clearance); }
   .shell.shell[data-home-header] .main { padding: 0; }
   /* Reserve the same gutters as the header while the wallet switch remounts Home. */

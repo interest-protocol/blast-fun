@@ -233,17 +233,14 @@ function assertSignedInSlots(frame: "desktop" | "phone", settled: Frame) {
     }
     return;
   }
-  // The trading dock keeps Launch below the workspace on all routes.
-  assert.equal(launch.height, 36);
-  assert.ok(launch.width >= 96);
-  assert.ok(launch.y > wallet.y + wallet.height);
   const { balance } = settled;
   assert.ok(balance);
-  for (const control of [balance, wallet]) {
+  for (const control of [balance, launch, wallet]) {
     assert.equal(control.height, 36);
     assert.equal(control.y, wallet.y);
   }
-  assert.equal(wallet.x - balance.x - balance.width, 8);
+  assert.equal(launch.x - balance.x - balance.width, 8);
+  assert.equal(wallet.x - launch.x - launch.width, 8);
   assertBox(profile, wallet, "One desktop account button");
 }
 
