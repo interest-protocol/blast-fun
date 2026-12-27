@@ -1,4 +1,4 @@
-import { PublicError } from "#web/lib/errors.ts";
+import { PublicError, withoutDiagnostic } from "#web/lib/errors.ts";
 import { recheckFailed, retryDelay, shouldRetry } from "#web/lib/query/client.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { homeCoinKey } from "./home-model";
@@ -13,17 +13,33 @@ export function marketRetryDelay(attempt: number, error: Error): number {
 }
 
 type MarketQuery = Parameters<typeof recheckFailed>[0];
-const retryAfterByQuery = new WeakMap<MarketQuery, number>();
+const retryAfterByQuery = new WeakMap<MarketQuery, Readonly<{ until: number; error: PublicError }>>();
+/** A retry's timer can fire just before the deadline it was set for. */
+const TIMER_SLACK_MS = 50;
 
-/** Keep the server's deadline even if unmount aborts a pending retry and TanStack reverts its state. */
+/** The server's last refusal while its wait still runs, with what is left of that wait. */
+function refusalStanding(query: MarketQuery | undefined): PublicError | null {
+  const asked = query && retryAfterByQuery.get(query);
+  const left = asked ? asked.until - Date.now() : 0;
+  if (!asked || left <= TIMER_SLACK_MS) return null;
+  const { code, requestId, httpStatus, message } = asked.error;
+  return new PublicError(withoutDiagnostic(message), { code, requestId, httpStatus, retryAfterSeconds: Math.ceil(left / 1_000) });
+}
+
+/**
+ * Keep the server's deadline even if unmount aborts a pending retry and TanStack reverts its state. Whatever asks
+ * before it (a page opened again, a poll, a return) gets the same refusal without a request.
+ */
 export async function readMarketWithCooldown<T>(query: MarketQuery | undefined, read: () => Promise<T>): Promise<T> {
+  const refusal = refusalStanding(query);
+  if (refusal) throw refusal;
   try {
     const data = await read();
     if (query) retryAfterByQuery.delete(query);
     return data;
   } catch (error) {
     if (query && error instanceof PublicError && error.retryAfterSeconds) {
-      retryAfterByQuery.set(query, Date.now() + error.retryAfterSeconds * 1_000);
+      retryAfterByQuery.set(query, { until: Date.now() + error.retryAfterSeconds * 1_000, error });
     }
     throw error;
   }
@@ -31,7 +47,7 @@ export async function readMarketWithCooldown<T>(query: MarketQuery | undefined, 
 
 /** The explicit Retry-After deadline for this cached read. */
 export function marketRetryAfterAt(query: MarketQuery | undefined): number {
-  return query ? retryAfterByQuery.get(query) ?? 0 : 0;
+  return query ? retryAfterByQuery.get(query)?.until ?? 0 : 0;
 }
 
 /** An automatic read waits for the server's deadline and the existing failed-read backoff. */
