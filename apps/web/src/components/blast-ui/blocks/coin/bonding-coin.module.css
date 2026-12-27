@@ -1439,7 +1439,7 @@
     margin: 0; padding: 0; min-block-size: 0; min-inline-size: 0; block-size: 1.25rem; font: inherit; color: inherit;
   }
   .page[data-coin-page] .headerPrice .headerFacts button { position: relative; }
-  .page[data-coin-page] .headerPrice .headerFacts button::after { content: ""; position: absolute; inset: -.75rem -.5rem -.75rem -3.5rem; }
+  .page[data-coin-page] .headerPrice .headerFacts button::after { content: ""; position: absolute; inset: -.75rem -.5rem -.75rem -3.5rem; inline-size: auto; block-size: auto; transform: none; }
   .page[data-coin-page] .terminalHeader .heroMark > span { width: 3rem; height: 3rem; }
   .page[data-coin-page] .terminalHeader .identity h1 { font-size: 1.0625rem; line-height: 1.5rem; }
   .page[data-coin-page] .terminalHeader .coinName[data-has-symbol] .coinNameText { display: block; }
@@ -1938,6 +1938,8 @@
 .madeBy { display: flex; align-items: center; gap: .5rem; block-size: 1.25rem; min-inline-size: 0; color: var(--muted); font-size: .875rem; line-height: 1.25rem; white-space: nowrap; }
 .madeBy > span:first-child { display: flex; align-items: center; gap: .25rem; min-inline-size: 0; }
 .madeBy > span:first-child > a { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The name clips itself, so its room for a finger is padding. It reaches down, clear of the ticker above. */
+@media (pointer: coarse) { .madeBy > span:first-child > a { padding-block: .25rem 1rem; margin-block: -.25rem -1rem; } }
 /* A maker without a profile: the address keeps its full target, past the line's height. */
 .presaleHead .makerAddress { --address-inset: 0; --address-outset: 0; }
 .madeBy > [data-warns] { flex: none; display: inline-flex; align-items: center; gap: .25rem; color: var(--warn); }
@@ -2274,7 +2276,7 @@
 .explained:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
 /* A finger opens the note from the figure below the name as well: 44px high, and clear of the row under it. */
 @media (max-width: 760px), (pointer: coarse) {
-  :is(.marketStats [data-market-fact], .page[data-coin-page] .checkRows, .curveComparison) .explained { position: relative; }
+  :is(.marketStats [data-market-fact], .page[data-coin-page] .checkRows, .curveComparison) .explained { position: relative; z-index: 1; }
   .page[data-coin-page] .checkRows .explained::before { content: ""; position: absolute; inset: -.5rem -.5rem -1.25rem; min-inline-size: 2.75rem; }
   .curveComparison .explained::before { content: ""; position: absolute; inset: -.875rem -.5rem; }
   .marketStats [data-market-fact] .explained::before { content: ""; position: absolute; inset: -.25rem -.25rem -1.5rem; min-inline-size: 2.75rem; }

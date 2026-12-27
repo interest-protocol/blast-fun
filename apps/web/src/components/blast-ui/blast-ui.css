@@ -1056,6 +1056,13 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   background: var(--card);
   box-shadow: var(--sh-1);
 }
+/* A quiet pink link, such as Max or View on Mayan, keeps its look and answers a finger's 44px. */
+@media (pointer: coarse) {
+  [data-blast-ui] .ws-lk { position: relative; }
+  [data-blast-ui] .ws-lk::after { content: ""; position: absolute; inset: -.5rem -.25rem -.75rem; }
+  /* Max stands right on the coin picker, so its room is above it. */
+  [data-blast-ui] .ws-bl .ws-lk::after { inset-block: -1.25rem 0; }
+}
 @media (any-pointer: coarse) {
   [data-blast-ui] .coinPostQuantumLink.k-ib[data-artwork] { --s: 44px; }
 }

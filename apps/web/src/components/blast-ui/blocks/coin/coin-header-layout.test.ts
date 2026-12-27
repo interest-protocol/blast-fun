@@ -115,6 +115,8 @@ test("on a phone the header's facts hold one reserved line and full press areas"
     "(max-width: 760px) block-size: 1.25rem",
     // 1.25rem and .75rem on each side: 44px.
     "(max-width: 760px) inset: -.75rem -.5rem -.75rem -3.5rem",
+    // The kit centres its own 44px box here: without this the area stands half its size too far up and left.
+    "(max-width: 760px) block-size: auto",
     // Under the narrowest iPhone the high goes: the chart draws it too.
     "(max-width: 374px) display: none",
   ]);
