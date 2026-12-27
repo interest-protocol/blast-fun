@@ -40,6 +40,8 @@ export type PnlReplay = Readonly<{
   approximate?: boolean;
   /** Which coins an approximate total skips, in the profile badge's words: "Skips BCAT, NPCS and 4 more". */
   note?: string;
+  /** The return alone is told: no amount of money anywhere on the card. */
+  noAmounts?: true;
 }>;
 
 /** Thin markets can still replay the two amounts on a completed receipt or a position. */

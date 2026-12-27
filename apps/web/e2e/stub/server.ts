@@ -319,8 +319,10 @@ async function control(request: Request, path: string): Promise<Response> {
     case "trade": return json({ activity_id: live.trade(body as never) });
     case "pool-trade": {
       const { symbol, ...input } = body as { symbol: string; side: string; trader: string; volume_usd: string };
-      const now = Date.now(), trade = nextPoolTrade(board.bySymbol(symbol), now, input), { cursor, checkpoint: at, pool_key } = trade;
-      receive({ type: "trade", cursor, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key, trade });
+      const now = Date.now(), next = nextPoolTrade(board.bySymbol(symbol), now, input), { pool_key } = next;
+      // A stub that ran for a while is past the fixture's checkpoint, and the relay forwards nothing older than its own.
+      const at = checkpoint = Math.max(next.checkpoint, checkpoint + 1), cursor = `${at}:0:0:0`;
+      receive({ type: "trade", cursor, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key, trade: { ...next, checkpoint: at, cursor } });
       return json({ ok: true });
     }
     case "tick": return json(live.tick(body as never));

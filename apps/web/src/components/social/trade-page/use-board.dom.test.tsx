@@ -49,6 +49,7 @@ test("an order that was cancelled leaves the total at once, which says it is not
   await act(async () => now().onEnding(order));
   assert.deepEqual([now().inOrders?.usd, now().ending], [10, true], "its money is not counted twice");
   assert.equal(now().items.length, 2, "its row stands while the list has it");
+  assert.deepEqual(now().items.map((item) => [item.id, now().addsOf(item)]), [["a", null], ["b", 10]], "and adds nothing to its coin");
   await render([["b", 5n]], start + 5_000);
   assert.deepEqual([now().inOrders?.usd, now().ending], [10, true], "the wallet was not read since");
   await render([["b", 5n]], start + 5_000, { summaryUpdatedAt: start + 10_000 });

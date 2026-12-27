@@ -29,8 +29,8 @@ export function ShellPhone({ trading }: Readonly<{ trading: boolean }>) {
   const phone = useOnPhone();
   const pathname = usePublicPathname();
   const current = tabOf(pathname);
-  // A coin page has its own strip of recent coins and its own live trades.
-  const strip = !pathname?.startsWith("/coin/");
+  // A coin page has its own strip of recent coins and its own live trades, and the Portfolio page the trades in your coins.
+  const strip = !pathname?.startsWith("/coin/") && tabOf(pathname) !== "trade";
   const run = useShellActions();
   if (phone === false) return null;
   if (phone === null) return <PendingPhoneFrame current={current} strip={strip} onSearch={() => run("openSearch")} onSwap={() => run("openHomeSwap")} />;

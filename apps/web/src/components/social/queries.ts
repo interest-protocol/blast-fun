@@ -29,7 +29,7 @@ import { fetchAllowlistLeaf } from "./commit/commit-client";
 import { withLandedBuys } from "./landed-buys.ts";
 import { fetchWallet, fetchWalletIdentity } from "./coins/coins-client";
 import { fetchUnreadCount } from "./notifications/notifications-client";
-import { fetchPortfolio, fetchPortfolioCoins, fetchPortfolioPosition } from "./portfolio-client";
+import { fetchPortfolio, fetchPortfolioCoins, fetchPortfolioHistory, fetchPortfolioPosition } from "./portfolio-client";
 import { fetchMePresales, fetchMutuals, fetchProfileCalls, fetchProfileEdit, fetchPublicPortfolio } from "./profile/profile-client";
 import { fetchPnl, fetchPortfolioPnl, fetchPublicPnl, fetchWalletPnl } from "./profile/pnl-client";
 import { fetchRewardsPage } from "./rewards/rewards-client";
@@ -234,6 +234,15 @@ export function portfolioQuery(getAccessToken: Token, workspaceScope?: string, s
       return unwrapApiResult(result.status === "ready" ? { status: "ok", body: result.portfolio } : result.status === "refused" ? { ...result, retryAfterSeconds: result.retryAfterSeconds ?? null } : result);
     },
     staleTime: PORTFOLIO_STALE_MS,
+  });
+}
+
+/** Every saved day of the account's money. A day is saved once, so an hour is soon enough to ask again. */
+export function portfolioHistoryQuery(getAccessToken: Token) {
+  return queryOptions({
+    queryKey: queryKeys.me.portfolioHistory("all"),
+    queryFn: async ({ signal }) => unwrapApiResult(await fetchPortfolioHistory({ getAccessToken, signal })),
+    staleTime: 3_600_000,
   });
 }
 

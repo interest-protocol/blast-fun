@@ -22,6 +22,8 @@ export type PnlCard = Readonly<{
   /** The account's coins, for the pictures on a portfolio's trades. */
   coins?: readonly Pick<PnlAsset, "coin_type" | "icon_url">[];
   mark?: number;
+  /** Only the return is told, and no amount of money. Needs `returnText`. */
+  noAmounts?: true;
   /**
    * What an approximate total leaves out, in the profile badge's words ("Skips BCAT, NPCS and 4 more"). The card
    * then reads the total as the profile does, "≈ +$480.00", and prints this line under it.
@@ -38,6 +40,7 @@ export function cardTotal(card: PnlCard): string {
 export function pnlCardDescription(card: PnlCard): string {
   const { callsign, asset, wallet, period, days, returnText, note } = card;
   const scope = wallet ? " · Wallet" : "";
+  if (card.noAmounts) return `@${callsign} · ${asset ? `$${asset.symbol}` : wallet ? "Wallet" : "Account"}${asset ? scope : ""} · ${period ?? "PnL"} · ${returnText}`;
   if (asset && period) return `@${callsign} · $${asset.symbol}${scope} · ${period} · ${cardTotal(card)}${returnText ? " · " + returnText : ""}`;
   return `@${callsign} · ${asset ? `$${asset.symbol}${scope}` : wallet ? "Wallet" : "Account"} PnL ${days ? days + " days" : "since launch"} ${cardTotal(card)}.${asset?.tracked_balance === "0" ? " Closed position." : ""}${note ? " " + note + "." : ""}`;
 }
@@ -73,8 +76,8 @@ export function pnlCardSvg(card: PnlCard, options: { coinIcon?: string; avatar?:
   if (!canCreatePnlCard(card.figures)) throw new Error("PnL is incomplete. Wait for prices and history to update.");
   const total = pnlFigure(card.figures.total_usd);
   const color = total.tone === "up" ? pnlPaint.gain : total.tone === "down" ? pnlPaint.loss : pnlPaint.ink;
-  const headline = card.asset && card.returnText ? card.returnText : cardTotal(card);
-  const secondary = card.returnText && (card.asset ? cardTotal(card) : card.returnText);
+  const headline = (card.asset || card.noAmounts) && card.returnText ? card.returnText : cardTotal(card);
+  const secondary = !card.noAmounts && card.returnText && (card.asset ? cardTotal(card) : card.returnText);
   const line = card.asset ? executionSeries(card.asset, card.period, card.mark) : { values: card.values ?? [] };
   const plot = chart(line, color);
   const room = plot ? 555 : 1080;

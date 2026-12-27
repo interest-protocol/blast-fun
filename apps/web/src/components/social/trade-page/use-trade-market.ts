@@ -8,6 +8,8 @@ import { browserMarketDependencies } from "#web/components/launchpad/blast-infra
 import { readTradeMarket } from "#web/components/launchpad/trade/trade-market.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
+import { marketRetryDelay } from "../coin-home/market-refresh.ts";
+
 /** The stream tells of a graduation at once; the read it sends us to may be some seconds behind. */
 const MOVED_RETRY_MS = 5_000;
 
@@ -25,6 +27,7 @@ export function useTradeMarket(coinType: string | null, expected: ExpectedDeploy
     refetchOnWindowFocus: false,
     refetchInterval: ({ state: { data } }) => (moved !== null && moved === coinType && data?.kind === "launch" && data.onCurve ? MOVED_RETRY_MS : false),
     retry: 1,
+    retryDelay: marketRetryDelay,
   }, useAppQueryClient());
   const onMoved = () => {
     setMoved(coinType);

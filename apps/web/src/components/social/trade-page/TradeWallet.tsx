@@ -28,6 +28,7 @@ import { useWalletPnl } from "../profile/use-profile-data.ts";
 import { useOpenSignIn } from "../SignInGate.tsx";
 import type { Alert, BoardItem } from "./board-model.ts";
 import { walletParts } from "./trade-money.ts";
+import { everything, insideOf, isMissing, type OrderSums } from "./wallet-total.ts";
 import styles from "./trade-page.module.css";
 import type { Board } from "./use-board.ts";
 
@@ -45,22 +46,7 @@ function Part({ label, usd, more = false, hidden, note }: Readonly<{ label: stri
   </div>;
 }
 
-/** The wallet and what waits inside its orders, and what the wallet moved today in dollars: a percent would be of less than this total. */
-function everything(state: TradePortfolio["state"], inside: number) {
-  const summary = state.status === "ready" ? state.summary : null;
-  const wallet = summary && portfolioValue(summary);
-  if (wallet === null) return { total: null, move: null };
-  const pct = summary?.outdated ? undefined : summary?.today?.pct;
-  const move = pct === undefined || !Number.isFinite(pct) ? null : wallet - wallet / (1 + pct / 100);
-  return { total: headerDollars(wallet + inside), move: move === null ? null : (move < 0 ? "" : "+") + headerDollars(move) };
-}
-
-type MoneyProps = WalletProps & Readonly<{ board: Pick<Board, "inOrders" | "ending" | "limitsLocked" | "ordersPending" | "ordersFailed"> }>;
-
-/** Orders on their way in or out or that could not be read, and limits the wallet has not shown yet, hold money the total does not know of. */
-const isMissing = ({ inOrders, ending, limitsLocked, ordersPending, ordersFailed }: MoneyProps["board"]) => ending || limitsLocked || ordersPending || ordersFailed || !!inOrders?.more;
-/** What stands in orders. A list that could not be read again is an old one: an order that ended since is back in the wallet, and would count twice. */
-const insideOf = ({ inOrders, ordersFailed }: MoneyProps["board"]) => ordersFailed ? null : inOrders;
+type MoneyProps = WalletProps & Readonly<{ board: OrderSums }>;
 
 /** Where the total is, by kind. */
 function Parts({ portfolio: { state, hidden }, board, unpriced }: Pick<MoneyProps, "portfolio" | "board"> & Readonly<{ unpriced: boolean }>) {

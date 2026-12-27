@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
@@ -21,12 +21,16 @@ function onBackOrForward(change: () => void) {
 /** The address this page stands at; null while another page is on its way in. */
 const here = () => (window.location.pathname === TRADE_PATH ? window.location.search : null);
 
+/** Marks the history entry of a coin that was opened from the overview: the way back is the browser's own. */
+const FROM_OVERVIEW = "portfolioOverview";
+
 /**
- * The page's coin and side, in step with the address. A press sets both at once; a link moves the address, and the page
- * follows. Stepping through the board writes over the address, so Back leaves the page and never walks the steps again.
+ * The page's coin and side, in step with the address. An address without a coin is the overview, whose forms still have a
+ * coin; one that names a coin is that coin's view. Opening it from the overview is a step the browser's Back undoes, and
+ * going from coin to coin writes over the address, so Back never walks those again.
  * While a press on the main button is not over (`held`) nothing on the page changes: it catches up right after.
  */
-export function useTradePage({ owner, held }: Readonly<{ /** Null signed out; undefined while the wallet is not known. */ owner: string | null | undefined; held: boolean }>) {
+export function useTradePage({ owner, held, sheets }: Readonly<{ /** Null signed out; undefined while the wallet is not known. */ owner: string | null | undefined; held: boolean; /** A phone opens a coin in a sheet over the overview, which is no step in the history. */ sheets: boolean }>) {
   // Next writes a link's address after it has rendered, and without an event. Its own params render again when it does.
   const params = useSearchParams();
   const search = useSyncExternalStore(onBackOrForward, here, () => params.toString());
@@ -36,23 +40,40 @@ export function useTradePage({ owner, held }: Readonly<{ /** Null signed out; un
   if (current !== state) setState(current);
 
   const { coin } = current;
-  useEffect(() => {
-    if (coin === null) return;
-    const search = here();
-    if (search === null || readTradeAddress(new URLSearchParams(search)).coin !== null) return;
-    // The coin the page chose itself: Back must find it too.
-    window.history.replaceState(null, "", writeTradeAddress({ coin }));
-  }, [coin]);
+  const [viewing, setViewing] = useState(() => readTradeAddress(params).coin !== null);
+  const asked = search === null ? viewing : readTradeAddress(new URLSearchParams(search)).coin !== null;
+  if (!held && asked !== viewing) setViewing(asked);
 
   const go = (next: TradePageState) => {
     if (next === current) return;
     setState(next);
-    if (next.coin !== coin) window.history.replaceState(window.history.state, "", writeTradeAddress(next));
+    // The overview stays the overview, whatever coin its form is on.
+    if (next.coin !== coin && viewing) window.history.replaceState(window.history.state, "", writeTradeAddress(next));
+  };
+  const view = (coin: string) => {
+    if (held) return;
+    const [next, address] = [openCoin(current, coin), writeTradeAddress({ coin })];
+    if (viewing || sheets) window.history.replaceState(window.history.state, "", address);
+    else window.history.pushState({ ...window.history.state, [FROM_OVERVIEW]: true }, "", address);
+    setState(next);
+    setViewing(true);
+  };
+  const overview = () => {
+    if (held) return;
+    if (window.history.state?.[FROM_OVERVIEW]) return window.history.back();
+    window.history.replaceState(window.history.state, "", TRADE_PATH);
+    setViewing(false);
   };
   /** A press elsewhere on the page. The form that is waiting for the wallet keeps its coin and side. */
   const press = (next: TradePageState) => { if (!held) go(next); };
   return {
     state: current,
+    /** The address names a coin: its own view, and not the overview. */
+    viewing,
+    /** Opens a coin's view. */
+    view,
+    /** Back to the overview. */
+    overview,
     openCoin: (coin: string) => press(openCoin(current, coin)),
     open: (coin: string, side: TradeSide) => press(openSide(current, coin, side)),
     openSide: (side: TradeSide) => { if (coin !== null) press(openSide(current, coin, side)); },
