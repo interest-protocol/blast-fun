@@ -5,7 +5,8 @@ import type { SponsorArgumentKind } from "./argument-kinds.ts";
 import first from "./app-contracts/1.json" with { type: "json" };
 import second from "./app-contracts/2.json" with { type: "json" };
 import { blastTradeFeeAtoms } from "@blast/core/lib/blast-trade-fee.ts";
-import { evaluateTradePolicy, type SponsorDerivedCall, type SponsorPolicyDecision, type SponsorTransactionKind } from "./policy.ts";
+import { SWAP_CONTEXT } from "./cetus-router.ts";
+import { evaluateTradePolicy, isAftermathDaoSwap, type SponsorDerivedCall, type SponsorPolicyDecision, type SponsorTransactionKind } from "./policy.ts";
 
 /**
  * The contracts an iPhone app knows. Each app version ships one numbered file and refuses to sign anything else, so the
@@ -69,7 +70,6 @@ export function appPadRefusal(contract: string, version: number, lists = APP_CON
 }
 
 const LAUNCH_MODULE = "launch";
-const SWAP_CONTEXT = "::router::new_swap_context_v3";
 
 function curveCalls(calls: readonly AppCall[]): ReadonlyMap<string, SponsorDerivedCall> {
   return new Map(calls.map((call) => [call.target, {
@@ -144,7 +144,7 @@ export function evaluateAppTrade(
   const others = padCalls(contracts);
   const curves = curveCalls(trade.filter((call) => call.target.split("::")[1] === LAUNCH_MODULE));
   const onPad = targets.some((target) => others.some((call) => call.target === target));
-  const swaps = targets.some((target) => target.endsWith(SWAP_CONTEXT));
+  const swaps = targets.some((target) => target.endsWith(`::${SWAP_CONTEXT.function}`));
   const rate = targets.some((target) => curves.has(target)) ? fee.launch_parts_per_million : fee.parts_per_million;
   const decision = evaluateTradePolicy({
     kind,
@@ -156,6 +156,22 @@ export function evaluateAppTrade(
     ...(onPad && !swaps && { splitFeeReceiver: fee.receiver }),
   });
   if (!decision.allowed) return { ...decision, refusal: "no_route" };
-  const fault = onPad ? padTradeFault(kind.ProgrammableTransaction!, others, fee, swaps) : null;
+  const splitFee = onPad && !swaps;
+  const fees = rate === 0 || splitFee ? 0 : blastFees(kind, sender);
+  const fault = rate !== 0 && !splitFee && fees !== 1 ? `an app trade pays Blast's fee once, not ${fees} times`
+    : onPad ? padTradeFault(kind.ProgrammableTransaction!, others, fee, swaps) : null;
   return fault ? { allowed: false, code: "target_not_allowed", reason: fault, refusal: "no_route" } : decision;
+}
+
+/** How often an allowed trade pays Blast: each swap context takes the fee, except beside an Aftermath swap, where each coin sent away is one. */
+function blastFees(kind: SponsorTransactionKind, sender: string): number {
+  const { commands, inputs } = kind.ProgrammableTransaction!;
+  const calls = commands.flatMap(({ MoveCall: call }) => (call ? [call] : []));
+  if (!calls.some(isAftermathDaoSwap)) return calls.filter((call) => `${call.module}::${call.function}` === SWAP_CONTEXT.function).length;
+  const own = normalizeSuiAddress(sender);
+  return commands.reduce((sum, { TransferObjects: sent }) => {
+    if (!sent) return sum;
+    const bytes = sent.address.$kind === "Input" ? inputs[sent.address.Input]?.Pure?.bytes : undefined;
+    return bytes !== undefined && toHex(fromBase64(bytes)) !== own.slice(2) ? sum + sent.objects.length : sum;
+  }, 0);
 }
