@@ -23,15 +23,16 @@ const PROOF_LIFETIME_MS = 5 * 60_000;
 /** Far more blocks than the chain makes before a deadline. It bounds the search for a trade that landed. */
 const SEARCH_BLOCKS = 5_000n;
 const SEND_ATTEMPTS = 3;
-const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 
 const hex = (value: bigint | number) => `0x${value.toString(16)}`;
 
 const erc20 = new Interface([
+  "event Transfer(address indexed from, address indexed to, uint256 atoms)",
   "function balanceOf(address) view returns (uint256)",
   "function transfer(address to, uint256 amount) returns (bool)",
   "function approve(address spender, uint256 amount) returns (bool)",
 ]);
+const TRANSFER = erc20.getEvent("Transfer")!.topicHash;
 export const transferCall = (token: string, to: string, atoms: bigint): BatchCall =>
   ({ to: token, value: "0", data: erc20.encodeFunctionData("transfer", [to, atoms]) });
 export const approveCall = (token: string, spender: string, atoms: bigint): BatchCall =>

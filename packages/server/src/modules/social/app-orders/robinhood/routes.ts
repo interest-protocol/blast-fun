@@ -17,7 +17,7 @@ const QUOTER_V3 = "0x33e885ed0ec9bf04ecfb19341582aadcb4c8a9e7";
 const QUOTER_V4 = "0x8dc178efb8111bb0973dd9d722ebeff267c98f94";
 const POOL_MANAGER = "0x8366a39cc670b4001a1121b8f6a443a643e40951";
 const STATE_VIEW = "0xf3334192d15450cdd385c8b70e03f9a6bd9e673b";
-const MULTICALL = "0xca11bde05977b3631167028862be2a173976ca11";
+export const MULTICALL = "0xca11bde05977b3631167028862be2a173976ca11";
 
 const V3_FEES = [100, 500, 3_000, 10_000];
 const V3_WETH_FEES = [100, 500];
@@ -111,14 +111,14 @@ export function createRouteFinder(node: RobinhoodNode, dollar: string) {
   /** Every route worth asking, from dollars to the coin or back. */
   return async function routes(token: string, side: "buy" | "sell", signal: AbortSignal): Promise<readonly Route[]> {
     const v3 = (...hops: Hop[]): Route => ({ version: 3, from: dollar, hops });
-    const buys: Route[] = V3_FEES.map((fee) => v3({ to: token, fee }));
-    if (token !== WETH) {
-      buys.push(...V3_WETH_FEES.flatMap((first) => V3_FEES.map((fee) => v3({ to: WETH, fee: first }, { to: token, fee }))));
-      const [pools, bridge] = await Promise.all([poolsOf(token, [dollar, NATIVE], signal), poolsOf(NATIVE, [dollar], signal)]);
-      for (const { other, hop } of pools) {
-        if (other === dollar) buys.push({ version: 4, from: dollar, hops: [{ to: token, ...hop }] });
-        else if (bridge[0]) buys.push({ version: 4, from: dollar, hops: [{ to: NATIVE, ...bridge[0].hop }, { to: token, ...hop }] });
-      }
+    const buys: Route[] = [
+      ...V3_FEES.map((fee) => v3({ to: token, fee })),
+      ...V3_WETH_FEES.flatMap((first) => V3_FEES.map((fee) => v3({ to: WETH, fee: first }, { to: token, fee }))),
+    ];
+    const [pools, bridge] = await Promise.all([poolsOf(token, [dollar, NATIVE], signal), poolsOf(NATIVE, [dollar], signal)]);
+    for (const { other, hop } of pools) {
+      if (other === dollar) buys.push({ version: 4, from: dollar, hops: [{ to: token, ...hop }] });
+      else if (bridge[0]) buys.push({ version: 4, from: dollar, hops: [{ to: NATIVE, ...bridge[0].hop }, { to: token, ...hop }] });
     }
     return side === "buy" ? buys : buys.map(turned);
   };

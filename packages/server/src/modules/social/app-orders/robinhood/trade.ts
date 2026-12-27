@@ -5,7 +5,7 @@ import type { DollarAtoms, TradeAsk, TradePort } from "../chains.ts";
 import type { BatchCall } from "./batch.ts";
 import { tokenOf, transferCall, USDG, type RobinhoodChain } from "./chain.ts";
 import type { RobinhoodNode } from "./node.ts";
-import { createRouteFinder, quoteRoutes, ROUTER, swapCall, WETH, type Read, type Route } from "./routes.ts";
+import { createRouteFinder, MULTICALL, quoteRoutes, ROUTER, swapCall, WETH, type Read, type Route } from "./routes.ts";
 
 /** What a trade costs in gas, above what our tries on a local chain needed. It only counts Blast's cost. */
 const TRADE_GAS = 450_000n;
@@ -20,7 +20,6 @@ const token = new Interface([
   "function newUIMultiplier() view returns (uint256)", "function effectiveAt() view returns (uint256)",
 ]);
 const clock = new Interface(["function getCurrentBlockTimestamp() view returns (uint256)", "function getBasefee() view returns (uint256)"]);
-const MULTICALL = "0xca11bde05977b3631167028862be2a173976ca11";
 const ETH_PRICE: Route = { version: 3, from: WETH, hops: [{ to: USDG, fee: 100 }] };
 
 const number = (data: string | null) => (data === null ? null : (abi.decode(["uint256"], data)[0] as bigint));
