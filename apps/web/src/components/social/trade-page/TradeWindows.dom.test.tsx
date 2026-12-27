@@ -47,7 +47,7 @@ type Asking = "buy" | "limit" | "dca";
 function Page({ owner, onHold }: Readonly<{ owner: string; onHold: (hold: (held: boolean) => void) => void }>) {
   const [held, setHeld] = useState(false);
   useEffect(() => onHold(setHeld), [onHold]);
-  const { state, openCoin, followForm } = useTradePage({ owner, held });
+  const { state, openCoin, followForm } = useTradePage({ owner, held, sheets: false });
   const { coin } = useTradeCoin(state.coin, KNOWN);
   const windows = useTradeWindows({ state, coin });
   const ask = (asking: Asking) => () => asking === "buy" ? windows.openSwap("buy") : windows.openOrder(asking);
@@ -55,7 +55,7 @@ function Page({ owner, onHold }: Readonly<{ owner: string; onHold: (hold: (held:
     <output data-on="">{coin?.symbol}</output>
     <button data-row="" onClick={() => openCoin(coinKey(LUMEN.coinType)!)}>Lumen</button>
     {(["buy", "limit", "dca"] as const).map((asking) => <button data-ask={asking} key={asking} onClick={ask(asking)}>{asking}</button>)}
-    <TradeWindows balances={null} closed={false} coin={coin} held={held} holdings={[]} onCoin={(next) => openCoin(coinKey(next.coinType)!)} onForm={(on) => followForm(on.type, on.side)} onHeld={setHeld} onSide={ignore}
+    <TradeWindows balances={null} closed={false} coin={coin} held={held} holdings={[]} onCoin={(next) => openCoin(coinKey(next.coinType)!)} onForm={(on) => followForm(on.type, on.side)} onHeld={setHeld} onSide={ignore} onSold={ignore}
       price={null} retry={null} state={state} view={state.coin === coinKey(KESTREL.coinType) ? KESTREL_VIEW : null} windows={windows} />
   </>;
 }

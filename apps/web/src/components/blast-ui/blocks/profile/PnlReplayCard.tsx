@@ -168,7 +168,7 @@ function AmountBars({ replay, frame }: FrameProps) {
     if (!replay.sale && index > 0 && progress === 0) return null;
     return <g key={label}>
       <text x="22" y={y} fontSize="14" fontWeight="700" fill={pnlPaint.label}>{label}</text>
-      {progress === 1 && <text x="338" y={y} fontSize={fitText(value, 224, 18)} textAnchor="end" fontWeight="800">{value}</text>}
+      {progress === 1 && !replay.noAmounts && <text x="338" y={y} fontSize={fitText(value, 224, 18)} textAnchor="end" fontWeight="800">{value}</text>}
       {largest > 0 && <rect x="22" y={y + 10} width={316 * (amount / largest) * progress} height="12" rx="6" fill={index ? toneColor(frame.tone) : pnlPaint.label} />}
     </g>;
   })}</g>;
@@ -191,6 +191,7 @@ function captions({ replay, frame }: FrameProps) {
     const detail = frame.pct ? frame.pnl + " realized" : "Realized PnL";
     return { headline: done ? frame.pct ?? frame.pnl : facts[0]![1], detail: done ? detail : "Cost", ...lineCaptions({ replay, frame }) };
   }
+  if (replay.noAmounts) return { headline: frame.pct ?? replay.returnText!, detail: replay.note ?? "", ...(replay.kind === "portfolio" ? { left: "", right: "" } : lineCaptions({ replay, frame })) };
   if (replay.kind === "portfolio") {
     return { headline: frame.pnl, detail: [frame.pct, note].filter(Boolean).join(" · "), left: "", right: "" };
   }
@@ -239,18 +240,24 @@ function Figures({ replay, frame }: FrameProps) {
       </>}
       {right && <text x="338" y="213" fontSize={Math.min(13, 145 / width(right))} textAnchor="end">{right}</text>}
     </g>
-    {replay.kind === "portfolio" && frame.x === 1 && <PortfolioFacts facts={replay.facts} />}
+    {replay.kind === "portfolio" && frame.x === 1 && <PortfolioFacts facts={replay.noAmounts ? replay.facts.filter(([label]) => label === "Trades") : replay.facts} />}
     {replay.sale && <SaleFacts replay={replay} frame={frame} />}
   </g>;
+}
+
+/** The artwork in words. */
+function artLabel(replay: PnlReplay, frame: FrameProps["frame"], charted: boolean): string {
+  const words = charted && frame.x === 1 ? plot(replay).marks.filter(m => m.mark.word).map(m => ". " + wordOf(m.mark) + (m.mark.value === undefined ? "" : " market cap")).join("") : "";
+  if (replay.sale) return frame.x === 1 ? replay.sale.description + words : replay.sale.identity + " $" + replay.coin?.symbol + " sale · Cost " + replay.facts[0]![1];
+  const told = replay.noAmounts ? replay.returnText : frame.pnl + (frame.pct ? ", " + frame.pct : "");
+  return `@${replay.callsign} ${replay.coin ? "$" + replay.coin.symbol : "portfolio"} PnL ${told}${replay.note ? ". " + replay.note : ""}${words}`;
 }
 
 /** The PNG and the last video frame use this same artwork at progress 1. */
 export function PnlReplayArt({ replay, progress, fontData }: Readonly<{ replay: PnlReplay; progress: number; fontData?: readonly string[] }>) {
   const frame = replayFrame(replay, progress);
   const charted = replay.line.length > 1;
-  const words = charted && frame.x === 1 ? plot(replay).marks.filter(m => m.mark.word).map(m => ". " + wordOf(m.mark) + (m.mark.value === undefined ? "" : " market cap")).join("") : "";
-  const label = replay.sale ? (frame.x === 1 ? replay.sale.description + words : replay.sale.identity + " $" + replay.coin?.symbol + " sale · Cost " + replay.facts[0]![1])
-    : `@${replay.callsign} ${replay.coin ? "$" + replay.coin.symbol : "portfolio"} PnL ${frame.pnl}${frame.pct ? ", " + frame.pct : ""}${replay.note ? ". " + replay.note : ""}${words}`;
+  const label = artLabel(replay, frame, charted);
   return <svg xmlns="http://www.w3.org/2000/svg" className={styles.art} viewBox={`0 0 ${REPLAY_W} ${REPLAY_H}`} width={REPLAY_W} height={REPLAY_H}
     fontFamily="Inter, 'Helvetica Neue', Arial, sans-serif" fill={pnlPaint.ink} role="img" aria-label={label}>
     {fontData ? <style>{fontCss(fontData) + "text{font-variant-numeric:tabular-nums}"}</style> : null}

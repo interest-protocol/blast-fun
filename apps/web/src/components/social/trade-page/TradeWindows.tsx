@@ -84,20 +84,23 @@ type WindowProps = Omit<ComponentProps<typeof OrderForm>, "type" | "coin" | "sid
   onCoin: (coin: WalletCoinView) => void;
   /** The swap changed its own coin or side. */
   onForm: (on: ReturnType<typeof pairOn>) => void;
+  /** A sale of the coin went through. */
+  onSold: (coinType: string) => void;
   /** On a computer they open in the card beside the chart, on a phone in a sheet. */
   beside?: boolean;
 }>;
 
-export function TradeWindows({ windows, onForm, ...order }: WindowProps) {
+export function TradeWindows({ windows, onForm, onSold, ...order }: WindowProps) {
   const { beside, held, state, retry } = order;
   const { swap, closeSwap } = windows;
   const [request, setRequest] = useState<Readonly<{ id: number; pair: SwapPair }> | null>(null);
   // One request for one form: the form goes on when it changes its own coins.
   if (request?.id !== (swap?.pair ? swap.id : undefined)) setRequest(swap?.pair ? { id: swap.id, pair: swap.pair } : null);
   /** The coins of a swap that went through start empty, also when its form is left before it says so itself. The form kept them under what it traded, which for USDC against SUI is SUI. */
-  const spent = ({ inCoin, outCoin, onCurve }: SwapTradeEnd) => {
+  const spent = ({ status, inCoin, outCoin, onCurve }: SwapTradeEnd) => {
     const { type, side } = pairOn({ pay: inCoin, get: outCoin, onCurve });
     state.amounts.at(type, side).write(inCoin, EMPTY_TRADE_AMOUNT);
+    if (side === "sell" && status === "traded") onSold(type);
   };
   return <>
     <SwapWaits beside={beside} onClose={closeSwap} retry={retry} side={swap && !swap.pair ? swap.side : null} />
@@ -122,7 +125,7 @@ function CoinWaits({ verb, retry }: Readonly<{ verb: string; retry: WindowProps[
   </TradeDock>;
 }
 
-type OrderWindowProps = Omit<WindowProps, "windows" | "onForm"> & Readonly<{ ordering: Ordering | null; onClose: () => void; onSwap: () => void }>;
+type OrderWindowProps = Omit<WindowProps, "windows" | "onForm" | "onSold"> & Readonly<{ ordering: Ordering | null; onClose: () => void; onSwap: () => void }>;
 
 const NAMED_TITLES = { ...ORDER_TITLES, limit: ORDER_TITLES.limit.toLowerCase() };
 

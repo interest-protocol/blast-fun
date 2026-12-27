@@ -85,3 +85,6 @@ export function dearestFirst(coins: readonly PortfolioCoin[], orders: readonly O
 export function moneyText(usd: number | null, hidden: boolean): string {
   return hidden ? HIDDEN_AMOUNT : headerDollars(usd) ?? "Unpriced";
 }
+
+/** A sum in dollars, with a "+" when something in it could not be counted. */
+export const sumText = ({ usd, more }: Readonly<{ usd: number | null; more: boolean }>, hidden: boolean): string => moneyText(usd, hidden) + (more && usd !== null && !hidden ? "+" : "");

@@ -33,7 +33,7 @@ const isCash = (type: string) => type === SUI_COIN_TYPE || type === USDC_COIN_TY
 const listed = (type: string) => createQuoteOf(type) ?? coreCoin(type);
 
 /** The items by the rank each had when it came. See `keptRanks`. */
-function useRanked(items: readonly Readonly<{ item: BoardItem; rank: number | null }>[]): readonly BoardItem[] {
+export function useRanked<Item extends Readonly<{ id: string }>>(items: readonly Readonly<{ item: Item; rank: number | null }>[]): readonly Item[] {
   const [held, setHeld] = useState<Ranked | null>(null);
   const next = keptRanks(held, items.map(({ item, rank }) => ({ id: item.id, rank })));
   if (next !== held) setHeld(next);
@@ -211,6 +211,8 @@ export function useBoard({ charted, ...reads }: Reads & Readonly<{ /** The coin 
     ...coins, items, small: small.size, holdingOf: (type: string) => held.get(type),
     /** What an item is worth now: a coin as it is held, an order by what it still holds. */
     valueOf: ({ id }: BoardItem) => values.get(id) ?? null,
+    /** What it adds to the total: nothing sure while an order's money may be back in the wallet already. */
+    addsOf: ({ id, order }: BoardItem) => order && (orders.isError || isEnding(order)) ? null : values.get(id) ?? null,
     /** The amount of a cash row: "12.5 SUI". */
     cashOf: (type: string) => rest.find(({ item }) => item.id === type)?.amount ?? null,
     /** What stands in orders, beside the wallet's own total. Null without any. */

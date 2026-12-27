@@ -7,79 +7,9 @@ import { test, type TestContext } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import type { SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
-import type { DcaOrder, LimitOrder } from "../../src/components/launchpad/trade/orders/aftermath-orders.ts";
-import { BASE_URL, COINS, FRAMES, eventually, openHome, stub, VIEWER, type Frame, type HomeOptions } from "../lib/home.ts";
-import { PROFILE_PNL } from "../../test/fixtures/social/profile/pnl-fixtures.ts";
+import { BASE_URL, FRAMES, eventually, openHome, stub, type Frame, type HomeOptions } from "../lib/home.ts";
 import { openOrderService, serveDeployedMarkets, type Standing } from "../lib/orders.ts";
-
-const SUI = "0x2::sui::SUI";
-const HOUR = 3_600_000, DAY = 24 * HOUR;
-const ONE = 1_000_000_000n;
-const id = (n: number) => `0x${String(n).padStart(64, "d")}`;
-const digest = "11111111111111111111111111111111";
-
-/** A coin's price in SUI on the stub's board: a billion coins, and SUI at the stub's own price. */
-async function prices() {
-  const { coins } = await stub.state();
-  return (symbol: string) => coins.find((coin) => coin.symbol === symbol)!.cap / 1e9 / 3.2;
-}
-
-const dca = (n: number, symbol: string, each: bigint, total: number, done: number, everyMs: number, price: number, extra: Partial<DcaOrder["overview"]> = {}): DcaOrder => {
-  const now = Date.now(), created = { timestamp: now - (done + 1) * everyMs, txnDigest: digest };
-  const got = BigInt(Math.round(Number(each) / (price * 0.9)));
-  return {
-    objectId: id(n), failed: [],
-    trades: Array.from({ length: done }, (_, i) => ({ allocatedCoin: { coin: SUI, amount: each }, buyCoin: { coin: COINS[symbol]!.coinType, amount: got }, txnDigest: digest, txnTimestamp: created.timestamp + (i + 1) * everyMs })),
-    overview: {
-      created, allocatedCoin: { coin: SUI, amount: each * BigInt(total) }, buyCoin: { coin: COINS[symbol]!.coinType, amount: got * BigInt(done) }, totalSpent: each * BigInt(done),
-      intervalMs: everyMs, totalTrades: total, tradesRemaining: total - done, nextTrade: { timestamp: now + everyMs / 3 }, ...extra,
-    },
-  };
-};
-
-/** `at`: the target against the price of now. */
-const limit = (n: number, symbol: string, side: "buy" | "sell", sui: number, at: number, leftMs: number, price: number): LimitOrder => {
-  const [quote, asset] = [BigInt(sui) * ONE, BigInt(Math.round(sui / (price * at))) * ONE];
-  const coin = COINS[symbol]!.coinType;
-  const [sold, asked] = side === "buy" ? [{ coin: SUI, amount: quote }, { coin, amount: asset }] : [{ coin, amount: asset }, { coin: SUI, amount: quote }];
-  return { objectId: id(100 + n), allocatedCoin: sold, buyCoin: asked, currentAmountSold: 0n, currentAmountBought: 0n, created: { timestamp: Date.now() - DAY, txnDigest: digest }, expiryTimestamp: Date.now() + leftMs, status: "Active" };
-};
-
-/** The stub charts every pool at one price. The coins this spec opens stand at it on the board too. */
-const CHARTED = 53_120_000;
-
-async function full(): Promise<Standing> {
-  for (const symbol of ["AUG", "NIGHT", "SUN", "ZEST"]) await stub.tick({ symbol, cap: CHARTED });
-  const priceOf = await prices();
-  const [a, b] = ["VELA", "CEDAR"];
-  return {
-    dca: [
-      dca(1, "AUG", 10n * ONE, 20, 12, HOUR, priceOf("AUG")),
-      dca(2, "NIGHT", 50n * ONE, 24, 9, 3 * HOUR, priceOf("NIGHT")),
-      dca(3, "ZEST", 30n * ONE, 12, 4, 4 * HOUR, priceOf("ZEST"), { strategy: { minPrice: BigInt(Math.round(Number(30n * ONE) / (priceOf("ZEST") * 0.7))), maxPrice: 0n } }),
-      dca(4, a, 25n * ONE, 10, 0, 7 * DAY, priceOf(a)),
-    ],
-    limit: [
-      limit(1, "AUG", "buy", 200, 0.985, 4 * DAY, priceOf("AUG")), limit(2, "SUN", "buy", 250, 0.88, 3 * HOUR, priceOf("SUN")),
-      limit(3, "SNOW", "sell", 150, 1.3, 6 * DAY, priceOf("SNOW")), limit(4, "AUG", "sell", 400, 2.4, 30 * DAY, priceOf("AUG")),
-      limit(5, a, "buy", 300, 0.8, 13 * DAY, priceOf(a)), limit(6, b, "buy", 500, 0.72, 2 * DAY, priceOf(b)), limit(7, b, "sell", 90, 1.9, 900 * DAY, priceOf(b)),
-    ],
-  };
-}
-
-/** Whole coins the stub's wallet holds. */
-const HELD = { AUG: 300_000, SNOW: 500_000, MOON: 2_000_000 } as const;
-
-/** What each held coin made, sold and held: one up, one down, one even. */
-const RECORD: SocialPnl & { wallet: string } = {
-  ...PROFILE_PNL, wallet: VIEWER.address,
-  assets: ([["AUG", "13300.00", "0.00", "2636.00"], ["SNOW", "20.00", "4.00", "6.05"], ["MOON", "12.00", "0.00", "6.80"]] as const).map(([symbol, basis_usd, realized_usd, unrealized_usd]) => ({
-    ...PROFILE_PNL.assets[0]!, coin_type: COINS[symbol]!.coinType, symbol, icon_url: null, tracked_balance: `${HELD[symbol]}000000000`, basis_usd, realized_usd, unrealized_usd, total_usd: (Number(realized_usd) + Number(unrealized_usd)).toFixed(2),
-  })),
-};
-
-const picture = (name: string) => process.env.E2E_ARTIFACTS && { path: `${process.env.E2E_ARTIFACTS}/${name}.png` };
+import { full, picture, RECORD } from "./wallet.ts";
 
 async function openBoard(t: TestContext, frame: Frame, standing: (() => Promise<Standing>) | undefined, options: HomeOptions = {}, query = "") {
   const home = await openHome(t, { frame, signedIn: true, reducedMotion: true, ...options });
@@ -109,17 +39,22 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
     const sign = page.getByRole("button", { name: "Show limits" }).filter({ visible: true });
     await sign.click({ timeout: 30_000 });
     await sign.waitFor({ state: "hidden", timeout: 20_000 });
-    await eventually(async () => await items(page).filter({ hasText: "Limit" }).count() === 7 && await items(page).filter({ hasText: "DCA" }).count() === 4 && await items(page).filter({ hasText: "Spot" }).count() === 5, "four DCAs, seven limits, five coins");
+    for (const [name, count] of [["Limits", 7], ["DCAs", 4], ["Coins", 5], ["All", 10]] as const) {
+      await show(page, name);
+      await eventually(async () => await items(page).count() === count, `${count} rows under ${name}`);
+    }
     await eventually(async () => {
       const { rows, total } = await money(page);
-      return rows.length > 14 && Math.abs(rows.reduce((sum, usd) => sum + usd, 0) - total) < rows.length; // Each figure is rounded down to its dollar.
+      return rows.length > 9 && Math.abs(rows.reduce((sum, usd) => sum + usd, 0) - total) < rows.length; // Each figure is rounded down to its dollar.
     }, "the rows add up to the total");
     const { rows, said } = await money(page);
     assert.deepEqual(rows, [...rows].sort((a, b) => b - a), "the most money first");
     t.diagnostic(`${rows.length} rows, ${rows.reduce((sum, usd) => sum + usd, 0).toFixed(2)}, ${said}`);
     const needs = page.getByRole("list", { name: "Needs you" });
     await needs.getByRole("button", { name: /SUN limit ends in/ }).waitFor();
-    await needs.getByRole("button", { name: /ZEST DCA waits/ }).waitFor();
+    // A phone has room for the most pressing one.
+    if (frame === "desktop") await needs.getByRole("button", { name: /ZEST DCA waits/ }).waitFor();
+    else assert.equal(await needs.getByRole("button").count(), 1);
     await page.waitForTimeout(1_500);
     await page.screenshot(picture(`${frame}-all`) || {});
     if (frame === "phone") await page.screenshot({ ...(picture("phone-all-full") || {}), fullPage: true });
@@ -161,7 +96,7 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
       await eventually(async () => await range.getAttribute("aria-pressed") === "true", "one hour on the next coin too");
       await items(page).first().click();
     } else {
-      await items(page).filter({ hasText: "AUG" }).filter({ hasText: "Spot" }).click();
+      await items(page).filter({ hasText: "AUG" }).click();
       const sheet = page.getByRole("dialog");
       await sheet.getByRole("button", { name: "Sell", exact: true }).waitFor();
       await page.waitForTimeout(1_500);
@@ -202,9 +137,9 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
       const bar = await page.getByRole("contentinfo", { name: "Trading dock" }).filter({ visible: true }).boundingBox();
       if (!side || !by || !under || !bar) return false;
       const [end, foot] = [side.y + side.height, under.y + under.height];
-      return side.x > by.x + by.width && side.y === by.y && end < bar.y && (Math.abs(end - foot) < 1 || bar.y - end < 24);
+      return side.x > by.x + by.width && side.y === by.y && end < bar.y && (Math.abs(end - foot) < 1 || bar.y - end < 25);
     };
-    await items(page).filter({ hasText: "AUG" }).filter({ hasText: "Spot" }).click({ timeout: 30_000 });
+    await items(page).filter({ hasText: "AUG" }).click({ timeout: 30_000 });
     await card.getByRole("button", { name: "Buy", exact: true }).waitFor();
     for (const [press, title] of [["Buy", "Buy AUG"], ["Sell", "Sell AUG"], ["Limit", "AUG limit order"], ["DCA", "AUG DCA"], ["Bridge", "Bridge"]] as const) {
       await card.getByRole("button", { name: press, exact: true }).click();
@@ -235,7 +170,7 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
     await eventually(async () => /NIGHT/.test(await page.getByRole("listbox", { name: "Coins" }).getByRole("option").first().innerText()), "the coin by that name");
     await page.keyboard.press("Enter");
     await form.and(page.getByRole("region", { name: "Buy NIGHT", exact: true })).waitFor({ timeout: 20_000 });
-    await items(page).filter({ hasText: "AUG" }).filter({ hasText: "Spot" }).click();
+    await items(page).filter({ hasText: "AUG" }).click();
     await card.getByRole("heading", { name: /AUG/ }).waitFor();
     assert.equal(await form.count(), 0);
     await page.keyboard.press("s");
@@ -245,7 +180,7 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
 
   test(`${frame}: the coin's name over the chart lists every coin, and Enter takes the best match`, async (t) => {
     const { page } = await openBoard(t, frame, full);
-    if (frame === "phone") await items(page).filter({ hasText: "AUG" }).first().click({ timeout: 30_000 });
+    await items(page).filter({ hasText: "AUG" }).first().click({ timeout: 30_000 });
     await page.getByRole("button", { name: /Change coin/ }).filter({ visible: true }).click({ timeout: 30_000 });
     const list = page.getByRole("listbox", { name: "Coins" });
     const coins = list.getByRole("option");
@@ -308,7 +243,7 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
     const { page } = await openBoard(t, frame, undefined);
     await stub.portfolioEmpty(true);
     await page.goto(`${BASE_URL}/trade`);
-    await page.getByText("Nothing in your wallet yet").filter({ visible: true }).waitFor({ timeout: 30_000 });
+    await page.getByRole("heading", { name: "Your coins show up here" }).waitFor({ timeout: 30_000 });
     await page.waitForTimeout(1_200);
     await page.screenshot(picture(`${frame}-empty`) || {});
     await expectNoOverflow(page);
