@@ -41,6 +41,9 @@ async function reachingShown(read: ChartPoolRead, shown: number, readAgain: () =
   return reaches(again) ? again : read;
 }
 
+/** Live's history is the pool's own trades, so it needs no second read of the newest one. */
+const newestTradeRead = ({ range }: ChartControls) => range === "live" ? {} : { newestTrade: (pool: string, at: number) => readNewestTrade(pool, atCheckpoint(browserMarketDependencies(null), at)) };
+
 const unframed = (chart: ReactNode) => chart;
 
 /**
@@ -268,7 +271,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
         // reaches those trades, however many it takes.
         return (answered ?? -1) < edge.any ? refreshingRead(answer) : answer;
       },
-      ...(controls.range !== "live" && { newestTrade: (pool, at) => readNewestTrade(pool, atCheckpoint(browserMarketDependencies(null), at)) }),
+      ...newestTradeRead(controls),
       pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices, shownFrom: () => edgeSeen().any,
       onSection: (_, section, _migration, settled = false) => {
         if (stream.current !== client) return;
