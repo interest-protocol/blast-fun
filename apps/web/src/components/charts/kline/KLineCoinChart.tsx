@@ -272,7 +272,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const automatic = useContext(AutomaticChartRange);
   const focused = useRef(false);
   const opens = useRef<OpeningView>("readable");
-  useLayoutEffect(() => { opens.current = interval === "1s" ? "readable" : automatic ? "recent" : "chosen"; }, [automatic, interval]);
+  useLayoutEffect(() => { opens.current = interval === "1s" ? "readable" : automatic ? "recent" : "whole"; }, [automatic, interval]);
   const [marks, setMarks] = useState({ high: false, low: false, outsideHigh: null as number | null });
   // The key names change with each new high: what keeps clear of them reads them here rather than being rebuilt.
   const keyNamesRef = useRef<readonly KeyName[]>([]);
@@ -1221,10 +1221,9 @@ const MIN_BAR_SPACE = .1;
 
 /**
  * What a chart opens on. `readable`: the newest candles at a readable width. `recent`: the same, closer when an old peak
- * flattens them. `chosen`: every candle of the range the person chose, unless they would be under a pixel each. `whole`:
- * every candle, however thin.
+ * flattens them. `whole`: every candle, however thin: what a range or candle size the person chose shows.
  */
-type OpeningView = "readable" | "recent" | "chosen" | "whole";
+type OpeningView = "readable" | "recent" | "whole";
 
 /** Sets the opening viewport from barFit; dense histories scroll from their newest bar. Says whether it leaves out bars on a desktop. */
 function fitBars(chart: Chart, { width, scale }: { width: number; scale: number }, showActivity: boolean, opens: OpeningView, now: number | null) {
@@ -1235,10 +1234,9 @@ function fitBars(chart: Chart, { width, scale }: { width: number; scale: number 
   const plot = width - (chart.getSize("candle_pane", "yAxis")?.width ?? 72);
   const capacity = Math.max(1, Math.floor((plot - normal.offset) / normal.space));
   const recent = opens === "recent" ? recentBarCount(bars, capacity, now) : null;
-  const all = (plot - 2 * normal.offset) / count;
-  const thin = count > capacity && (opens === "whole" || (opens === "chosen" && all >= 1));
+  const thin = count > capacity && opens === "whole";
   const { space, offset } = recent ? chartBarFit(width, scale, recent, period)
-    : thin ? { space: Math.max(MIN_BAR_SPACE, all), offset: normal.offset } : normal;
+    : thin ? { space: Math.max(MIN_BAR_SPACE, (plot - 2 * normal.offset) / count), offset: normal.offset } : normal;
   chart.setBarSpace(space);
   chart.setOffsetRightDistance(offset);
   if (showActivity) {
@@ -1246,7 +1244,7 @@ function fitBars(chart: Chart, { width, scale }: { width: number; scale: number 
     if (end < count - 1) chart.scrollToDataIndex(end);
     else chart.scrollToRealTime();
   }
-  return recent !== null || (opens !== "readable" && !thin && count > capacity);
+  return recent !== null || (opens === "recent" && count > capacity);
 }
 
 type Palette = Readonly<Record<"up" | "down" | "ink" | "muted" | "grid" | "card" | "ink2" | "info" | "tint1" | "tint2" | "tint3" | "family", string>>;

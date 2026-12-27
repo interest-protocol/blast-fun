@@ -658,11 +658,9 @@ test("a chart fitted before its price axis has a width still opens from its firs
   assert.ok(everything(chart), JSON.stringify(chart.getVisibleRange()));
 });
 
-test("too many chosen candles open readable with the hidden high named, and a double click shows them all", async t => {
+test("a chosen candle size opens on the whole range when its candles are under a pixel each", async t => {
   const { chart, plot } = await candles(t, true, 2000, { automatic: false });
-  assert.ok(chart.getVisibleRange().realFrom > 4 && chart.getBarSpace().bar >= 4);
-  assert.ok(chart.getOverlays({ groupId: "key-levels" }).some(line => line.points[0]?.value === 5800));
-  await act(async () => { mouse(plot, "dblclick", 200, 80); await frames(); });
+  assert.ok(chart.getBarSpace().bar < 1);
   assert.ok(everything(chart), JSON.stringify(chart.getVisibleRange()));
   assert.equal(chart.getOverlays({ groupId: "key-levels" }).length, 0);
   await zoom(plot, -100, 10);
