@@ -27,7 +27,24 @@ was sent. `modules/social/app/` holds only what a native app cannot do for itsel
   owned coin is only an object id. **Release order:** the server, whose gas rules must allow that call, then the website.
 - A USDC withdrawal pays no gas and stays valid for up to two days. Without a result it is still on its way, not expired.
 
+## Orders
+
+One order runs from the tap to the coin, the dollars or a clear stop (`modules/social/app-orders/`, migration 0244).
+`BLAST_APP_ORDERS_JSON` says what the app may do; without it everything is off, and a mistake in it stops the start.
+
+- **Fees** (Jose, 2026-12-27): 0.3% on Sui, and none on a coin that is still on its Blast launch, its swap between USDC
+  and SUI included. blast.fun keeps its own rule. The rates are part of the app's contract list
+  (`modules/sponsor/app-contracts/`), so a new rate needs a new list and an app that has it.
+- Once an approval is on record, only the chain ends a step. Never close one by hand because it looks late: "never sent"
+  needs proof, and paying twice is worse than waiting.
+- `social.app_orders_late` in the log means that money is still on its way after three days. Look the step's `reference`
+  up on its chain first; the row says what was asked and what was signed.
+- Switching a chain off stops new prices and orders. Orders in motion still finish.
+- **Release order:** the migration, then the server, then the website, whose relay carries the paths.
+
 ## Deleting the account
+
+An open order of the app holds the deletion back, because its money may still arrive. The deletion then starts by itself.
 
 The profile disappears at once, and the Telegram bot loses its link and its right to sign. Seven days later the social
 worker's `erase-accounts` step calls `social_erase_due_accounts` (migration 0241). Until it has run, the person can stop.
