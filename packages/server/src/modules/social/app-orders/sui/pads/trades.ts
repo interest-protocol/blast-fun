@@ -25,6 +25,8 @@ export type PadTradeDependencies = Readonly<{
   launchOf(coinType: string): Promise<string | null>;
   /** The launchpads whose coins may be bought on their curve. Selling there always works, so nobody is stuck with a coin. */
   buying: () => Readonly<Record<AppPad, boolean>>;
+  /** Whether a newer version of a launchpad's contract is called once there is one (`curve.ts`). */
+  followUpgrades: () => boolean;
   gas: Pick<SuiGas, "reserveTrade">;
 }>;
 
@@ -39,12 +41,12 @@ const share = (amount: bigint, part: bigint, whole: bigint) => (whole === 0n ? 0
  * Trades against USDC on another launchpad's curve, for a coin that has not graduated there. Null for every other coin.
  * The phone's least amount is held at the end of the transaction, whatever the curve and the swap promise themselves.
  */
-export function createPadTrades({ batch, swap, launchOf, buying, gas }: PadTradeDependencies) {
+export function createPadTrades({ batch, swap, launchOf, buying, followUpgrades, gas }: PadTradeDependencies) {
   async function tradable(ask: TradeAsk, signal: AbortSignal): Promise<PadCurve | NoTrade | null> {
     const coinType = coinTypeOf(ask.assetId);
     const launchId = await launchOf(coinType);
     if (!launchId) return null;
-    const curve = await readPadCurve(batch().chain.client, launchId, coinType, batch().now(), signal);
+    const curve = await readPadCurve(batch().chain.client, launchId, coinType, { nowMs: batch().now(), followUpgrades: followUpgrades() }, signal);
     if (curve === "graduated" || curve === "not_ours") return null;
     if (curve === "closed") return { refused: "no_route", details: { reason: "graduating" } };
     const { kind, buysStopped } = curve;
@@ -117,6 +119,7 @@ export function createPadTrades({ batch, swap, launchOf, buying, gas }: PadTrade
       if (swapped) out = await router.appendSwap(tx, swapped.route, out, ask.slippageBps);
       else splitFee(out, blastTradeFeeAtoms(curveLeast, router.fee));
     }
+    tx.moveCall({ target: `${normalizeSuiAddress("0x2")}::coin::value`, typeArguments: [ask.side === "buy" ? coinType : USDC_COIN_TYPE], arguments: [out] });
     const [held] = tx.splitCoins(out, [tx.pure.u64(least)]);
     tx.mergeCoins(out, [held!]);
     tx.transferObjects([out], sender);
@@ -163,7 +166,8 @@ export function createPadTrades({ batch, swap, launchOf, buying, gas }: PadTrade
       if (await chain.balance(ask.sender, payCoin, signal) < ask.payAtoms) return { refused: "balance_changed" };
 
       const kind = await (await compose(curve, offer, ask)).build({ client: chain.client, onlyTransactionKind: true });
-      const checked = evaluateAppTrade({ kind: bcs.TransactionKind.parse(kind), sender: ask.sender, contractsVersion: ask.contractsVersion });
+      const newerPackage = curve.packageId === curve.kind.packageId ? null : { listed: curve.kind.packageId, used: curve.packageId };
+      const checked = evaluateAppTrade({ kind: bcs.TransactionKind.parse(kind), sender: ask.sender, contractsVersion: ask.contractsVersion, newerPackage });
       if (!checked.allowed) {
         observeMetric("social.app_order", { outcome: "contracts_refused", code: checked.code });
         return { refused: "no_route" };
@@ -175,11 +179,13 @@ export function createPadTrades({ batch, swap, launchOf, buying, gas }: PadTrade
       });
       if (failed) return failed;
       const usdc = `sui:${USDC_COIN_TYPE}`;
-      return gas.reserveTrade({
+      const built = await gas.reserveTrade({
         sender: ask.sender, kindBytes: kind, signal,
         pay: { assetId: ask.side === "buy" ? usdc : ask.assetId, atoms: ask.payAtoms },
         receive: { assetId: ask.side === "buy" ? ask.assetId : usdc, minAtoms: ask.minReceiveAtoms, to: ask.sender, promised: true },
       });
+      // The phone proves on Sui itself that the one is an upgrade of the other.
+      return "refused" in built || !newerPackage ? built : { ...built, payload: { ...built.payload, newer_package: newerPackage } };
     },
   });
 }
@@ -194,8 +200,8 @@ const typeArgumentsOf = ({ kind, quoteType }: PadCurve, coinType: string) => (ki
 
 /** `amount` null: all that is in `payment`, which only the chain knows after a swap. `rest`: what the curve did not take. */
 function appendBuy(tx: Transaction, pad: PadCurve, coinType: string, payment: TransactionObjectArgument, amount: bigint | null, least: bigint) {
-  const { kind, curve, quoteType } = pad;
-  const target = `${kind.packageId}::${kind.module}::buy`;
+  const { kind, packageId, curve, quoteType } = pad;
+  const target = `${packageId}::${kind.module}::buy`;
   const typeArguments = typeArgumentsOf(pad, coinType);
   if (kind.pad === "suipump") {
     const [coin, rest] = tx.moveCall({
@@ -213,9 +219,9 @@ function appendBuy(tx: Transaction, pad: PadCurve, coinType: string, payment: Tr
 }
 
 function appendSale(tx: Transaction, pad: PadCurve, coinType: string, sold: TransactionObjectArgument, least: bigint): TransactionObjectArgument {
-  const { kind, curve } = pad;
+  const { kind, packageId, curve } = pad;
   const [out] = tx.moveCall({
-    target: `${kind.packageId}::${kind.module}::sell`,
+    target: `${packageId}::${kind.module}::sell`,
     typeArguments: typeArgumentsOf(pad, coinType),
     arguments: kind.pad === "suipump"
       ? [shared(tx, curve, true), sold, tx.pure.u64(least), noReferral(tx)]

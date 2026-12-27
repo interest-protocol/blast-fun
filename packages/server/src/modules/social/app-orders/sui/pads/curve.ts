@@ -1,3 +1,4 @@
+import { LRUCache } from "lru-cache";
 import { z } from "zod";
 import { bcs } from "@mysten/sui/bcs";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
@@ -16,6 +17,8 @@ type Fill = Readonly<{ out: bigint; /** The launchpad's and the creator's fees, 
 /** Another launchpad's curve while it trades. */
 export type PadCurve = Readonly<{
   kind: PadKind;
+  /** The package to call: the kind's own, or an upgrade of it. */
+  packageId: string;
   curve: Readonly<{ objectId: string; initialSharedVersion: string }>;
   quoteType: string;
   feeBps: number;
@@ -72,11 +75,11 @@ type SuiPumpState = z.infer<typeof suipumpSchema>;
 
 const SUIPUMP = { feeBps: 100n, virtualSui: 4_369_000_000_000n, virtualTokens: 1_073_000_000_000_000n, onCurve: 800_000_000_000_000n } as const;
 
-function suipumpCurve(state: SuiPumpState, kind: Extract<PadKind, { pad: "suipump" }>, nowMs: number) {
+function suipumpCurve(state: SuiPumpState, kind: Extract<PadKind, { pad: "suipump" }>, upgraded: boolean, nowMs: number) {
   const x = state.sui_reserve + SUIPUMP.virtualSui;
   const y = SUIPUMP.virtualTokens - (SUIPUMP.onCurve - state.token_reserve);
   const early = BigInt(nowMs) < state.created_at_ms + BigInt(state.anti_bot_delay) * 1_000n;
-  const known = kind.versions.includes(state.version) && sameId(state.price_config_id, kind.prices.objectId);
+  const known = (upgraded || kind.versions.includes(state.version)) && sameId(state.price_config_id, kind.prices.objectId);
   const stopped = !known ? "changed" : state.paused ? "paused" : early ? "launching" : null;
   return {
     stopped,
@@ -97,13 +100,13 @@ function suipumpCurve(state: SuiPumpState, kind: Extract<PadKind, { pad: "suipum
 }
 
 /** What Popular keeps beside the curve's own fields, asked of its contract in one run without a wallet. */
-async function popularFlags(client: ClientWithCoreApi, kind: PadKind, curve: PadCurve["curve"], typeArguments: string[], signal?: AbortSignal): Promise<PopularFlags> {
+async function popularFlags(client: ClientWithCoreApi, { packageId, module }: Pick<PadKind, "packageId" | "module">, curve: PadCurve["curve"], typeArguments: string[], signal?: AbortSignal): Promise<PopularFlags> {
   const tx = new Transaction();
   tx.setSender(normalizeSuiAddress("0x0"));
   const object = tx.sharedObjectRef({ ...curve, mutable: false });
   const read = (name: string, ...more: ReturnType<typeof tx.sharedObjectRef>[]) =>
-    tx.moveCall({ target: `${kind.packageId}::${kind.module}::${name}`, typeArguments, arguments: [object, ...more] });
-  tx.moveCall({ target: `${kind.packageId}::config::is_sell_only`, arguments: [tx.sharedObjectRef({ ...POPULAR_SHARED.config, mutable: false })] });
+    tx.moveCall({ target: `${packageId}::${module}::${name}`, typeArguments, arguments: [object, ...more] });
+  tx.moveCall({ target: `${packageId}::config::is_sell_only`, arguments: [tx.sharedObjectRef({ ...POPULAR_SHARED.config, mutable: false })] });
   read("launch_phase", tx.sharedObjectRef(CLOCK));
   read("is_vested");
   read("creator_tax_bps");
@@ -120,32 +123,63 @@ async function popularFlags(client: ClientWithCoreApi, kind: PadKind, curve: Pad
   };
 }
 
+/** The package a launchpad published last. Sui itself keeps it in the cap, and only an upgrade of the same package changes it. */
+async function lastPublished(client: ClientWithCoreApi, { upgradeCap }: PadKind, signal?: AbortSignal): Promise<string | null> {
+  const { objects: [cap] } = await client.core.getObjects({ objectIds: [upgradeCap], include: { json: true }, signal });
+  const { success, data } = z.object({ package: z.string() }).safeParse(cap instanceof Error ? null : cap?.json);
+  return success ? normalizeSuiAddress(data.package) : null;
+}
+
+/** By package and module: a published package never changes. */
+const comparedCalls = new LRUCache<string, boolean>({ max: 200 });
+
+/** Whether buy and sell take and give the same in the newer package. Without an answer they don't. */
+async function sameCalls(client: ClientWithCoreApi, { packageId, module }: PadKind, newer: string, signal?: AbortSignal): Promise<boolean> {
+  const key = `${packageId}>${newer}::${module}`;
+  const known = comparedCalls.get(key);
+  if (known !== undefined) return known;
+  const signature = async (from: string, name: string) => {
+    const { function: { visibility, typeParameters, parameters, returns } } = await client.core.getMoveFunction({ packageId: from, moduleName: module, name, signal });
+    return JSON.stringify([visibility, typeParameters, parameters, returns]);
+  };
+  try {
+    const [buy, newBuy, sell, newSell] = await Promise.all([signature(packageId, "buy"), signature(newer, "buy"), signature(packageId, "sell"), signature(newer, "sell")]);
+    const same = buy === newBuy && sell === newSell;
+    comparedCalls.set(key, same);
+    return same;
+  } catch {
+    signal?.throwIfAborted();
+    return false;
+  }
+}
+
 /** The curve of a coin as the chain has it now. Its state decides, never our own list, which can be seconds behind. */
-export async function readPadCurve(client: ClientWithCoreApi, launchId: string, coinType: string, nowMs: number, signal?: AbortSignal): Promise<PadCurveState> {
+export async function readPadCurve(client: ClientWithCoreApi, launchId: string, coinType: string, { nowMs, followUpgrades }: Readonly<{ nowMs: number; followUpgrades: boolean }>, signal?: AbortSignal): Promise<PadCurveState> {
   const { objects: [object] } = await client.core.getObjects({ objectIds: [launchId], include: { json: true }, signal });
   if (!object || object instanceof Error) throw object ?? new Error("The curve was not read.");
   const known = padKind(object.type);
   if (!known || known.coinType !== coinType || !object.owner.Shared) return "not_ours";
   const { kind, quoteType } = known;
   const curve = { objectId: launchId, initialSharedVersion: object.owner.Shared.initialSharedVersion };
-  const upgraded = async () => {
-    const { objects: [cap] } = await client.core.getObjects({ objectIds: [kind.upgradeCap], include: { json: true }, signal });
-    const { success, data } = z.object({ package: z.string() }).safeParse(cap instanceof Error ? null : cap?.json);
-    return !success || !sameId(data.package, kind.packageId);
+  const last = lastPublished(client, kind, signal);
+  const called = async () => {
+    const newest = followUpgrades ? await last : null;
+    return newest !== null && !sameId(newest, kind.packageId) && await sameCalls(client, kind, newest, signal) ? newest : kind.packageId;
   };
+  const calling = called();
   const facts = async (): Promise<ReturnType<typeof popularCurve> | ReturnType<typeof suipumpCurve> | "graduated" | "closed"> => {
     if (kind.pad === "suipump") {
       const state = suipumpSchema.parse(object.json);
-      return state.graduated ? "graduated" : suipumpCurve(state, kind, nowMs);
+      return state.graduated ? "graduated" : suipumpCurve(state, kind, await calling !== kind.packageId, nowMs);
     }
     // The curve that takes USDC names the same number after its quote.
     const { virtual_sui: sui, virtual_quote: quote = sui, ...fields } = object.json as Record<string, unknown>;
     const state = popularSchema.parse({ ...fields, virtuals: quote });
     if (state.status !== 0) return state.status === 2 ? "graduated" : "closed";
-    return popularCurve(state, await popularFlags(client, kind, curve, kind.namesQuote ? [coinType, quoteType] : [coinType], signal), nowMs);
+    return popularCurve(state, await popularFlags(client, { packageId: await calling, module: kind.module }, curve, kind.namesQuote ? [coinType, quoteType] : [coinType], signal), nowMs);
   };
-  const [changed, state] = await Promise.all([upgraded(), facts()]);
+  const [newest, packageId, state] = await Promise.all([last, calling, facts()]);
   if (typeof state === "string") return state;
   const { stopped, ...rest } = state;
-  return { kind, curve, quoteType, buysStopped: changed ? "changed" : stopped, ...rest };
+  return { kind, packageId, curve, quoteType, buysStopped: newest === null || !sameId(newest, packageId) ? "changed" : stopped, ...rest };
 }

@@ -7,7 +7,8 @@ type Shared = Readonly<{ objectId: string; initialSharedVersion: string }>;
 
 /**
  * One kind of curve on another launchpad, and the version of its contract that this code was written against. A launchpad
- * can publish a new version at any time: `upgradeCap` then names another package, and buying stops until it was read.
+ * can publish a new version at any time: `upgradeCap` then names another package. Buying stops until it was read, unless
+ * trades follow upgrades (`curve.ts`).
  */
 export type PadKind = Readonly<{
   pad: AppPad;

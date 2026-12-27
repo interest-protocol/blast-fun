@@ -64,6 +64,17 @@ export function appRouteRefusal(
 
 const padCalls = ({ sui }: AppContracts) => sui.launchpads?.flatMap(({ trade }) => trade) ?? [];
 
+/** A launchpad's newer version of a listed package. Whoever names it has seen on Sui that it is an upgrade of that one. */
+export type NewerPackage = Readonly<{ listed: string; used: string }>;
+
+/** The list with the launchpad calls of the listed package at the newer one. Nothing else in it can move. */
+function atNewer(contracts: AppContracts, newer: NewerPackage | null): AppContracts {
+  if (!newer || !contracts.sui.launchpads || packageOf(newer.listed) === packageOf("0x2")) return contracts;
+  const listed = `${newer.listed}::`;
+  const move = (call: AppCall) => (call.target.startsWith(listed) ? { ...call, target: `${newer.used}::${call.target.slice(listed.length)}` } : call);
+  return { ...contracts, sui: { ...contracts.sui, launchpads: contracts.sui.launchpads.map(({ pad, trade }) => ({ pad, trade: trade.map(move) })) } };
+}
+
 /** Why an app with this file can't trade on that launchpad's contract (`package::module`); null when it can. */
 export function appPadRefusal(contract: string, version: number, lists = APP_CONTRACTS): AppContractsRefusal | null {
   return refusal(version, (contracts) => ["buy", "sell"].every((name) => padCalls(contracts).some((call) => call.target === `${contract}::${name}`)), lists);
@@ -124,14 +135,38 @@ function padTradeFault(kind: Kind, calls: readonly AppCall[], fee: AppContracts[
 }
 
 /**
+ * What a trade through a newer package must end with. The app never read that code, so after it Sui's own commands name the
+ * coin, hold the least amount, and give everything to the person.
+ */
+function heldAtEnd(kind: Kind, sender: string): boolean {
+  const { length } = kind.commands;
+  const [value, split, merge, transfer] = kind.commands.slice(-4);
+  const coin = split?.SplitCoins?.coin;
+  const only = (list: readonly unknown[] | undefined, wanted: unknown) => wanted !== undefined && list?.length === 1 && JSON.stringify(list[0]) === JSON.stringify(wanted);
+  const [part] = merge?.MergeCoins?.sources ?? [];
+  const [from, at] = part?.$kind === "NestedResult" ? part.NestedResult : [part?.$kind === "Result" ? part.Result : -1, 0];
+  const to = pureBytes(kind, transfer?.TransferObjects?.address);
+  return [
+    value?.MoveCall?.function === "value" && value.MoveCall.module === "coin" && packageOf(value.MoveCall.package) === packageOf("0x2"),
+    only(value?.MoveCall?.arguments, coin),
+    split?.SplitCoins?.amounts.length === 1 && (u64(pureBytes(kind, split.SplitCoins.amounts[0])) ?? 0n) > 0n,
+    only([merge?.MergeCoins?.destination], coin),
+    merge?.MergeCoins?.sources.length === 1 && from === length - 3 && at === 0,
+    only(transfer?.TransferObjects?.objects, coin),
+    to?.length === 32 && packageOf(toHex(to)) === packageOf(sender),
+  ].every(Boolean);
+}
+
+/**
  * Whether the built kind of one app trade holds only what the app's file names: the listed functions with their fixed
  * objects, exactly the listed Blast fee for its kind of trade, and everything else to the sender. Run it on the final
  * kind, before Blast's gas is put on it.
  */
 export function evaluateAppTrade(
-  { kind, sender, contractsVersion }: Readonly<{ kind: SponsorTransactionKind; sender: string; contractsVersion: number }>,
-  lists = APP_CONTRACTS,
+  { kind, sender, contractsVersion, newerPackage = null }: Readonly<{ kind: SponsorTransactionKind; sender: string; contractsVersion: number; newerPackage?: NewerPackage | null }>,
+  published = APP_CONTRACTS,
 ): SponsorPolicyDecision & { refusal?: AppContractsRefusal } {
+  const lists = newerPackage ? new Map([...published].map(([version, contracts]) => [version, atNewer(contracts, newerPackage)])) : published;
   const targets = (kind.ProgrammableTransaction?.commands ?? []).flatMap(({ MoveCall: call }) =>
     call ? [`${normalizeSuiAddress(call.package)}::${call.module}::${call.function}`] : []);
   const unknown = refusal(contractsVersion, ({ sui }) => {
@@ -156,11 +191,16 @@ export function evaluateAppTrade(
     ...(onPad && !swaps && { splitFeeReceiver: fee.receiver }),
   });
   if (!decision.allowed) return { ...decision, refusal: "no_route" };
-  const splitFee = onPad && !swaps;
-  const fees = rate === 0 || splitFee ? 0 : blastFees(kind, sender);
-  const fault = rate !== 0 && !splitFee && fees !== 1 ? `an app trade pays Blast's fee once, not ${fees} times`
-    : onPad ? padTradeFault(kind.ProgrammableTransaction!, others, fee, swaps) : null;
+  const program = kind.ProgrammableTransaction!;
+  const pad = onPad ? padTradeFault(program, others, fee, swaps) : null;
+  const newer = newerPackage && !(onPad && heldAtEnd(program, sender)) ? "a newer package without the least amount held at the end" : null;
+  const fault = (rate === 0 || (onPad && !swaps) ? null : feeCountFault(kind, sender)) ?? pad ?? newer;
   return fault ? { allowed: false, code: "target_not_allowed", reason: fault, refusal: "no_route" } : decision;
+}
+
+function feeCountFault(kind: SponsorTransactionKind, sender: string): string | null {
+  const fees = blastFees(kind, sender);
+  return fees === 1 ? null : `an app trade pays Blast's fee once, not ${fees} times`;
 }
 
 /** How often an allowed trade pays Blast: each swap context takes the fee, except beside an Aftermath swap, where each coin sent away is one. */

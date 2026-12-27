@@ -46,6 +46,7 @@ test("every kind of curve is bought and sold with the least amount held at the e
 
     const { commands, inputs } = bcs.TransactionKind.parse(reserved[0]!).ProgrammableTransaction!;
     const [split, merge, transfer] = commands.slice(-3);
+    assert.equal(commands.at(-4)!.MoveCall!.function, "value", "the coin is named");
     assert.deepEqual([split!.$kind, merge!.$kind, transfer!.$kind], ["SplitCoins", "MergeCoins", "TransferObjects"], `${name} ${side}`);
     assert.equal(BigInt(bcs.u64().fromBase64(inputs[split!.SplitCoins!.amounts[0]!.Input!]!.Pure!.bytes)), minReceiveAtoms);
     const fees = commands.filter((command) => command.TransferObjects).length - 1;
@@ -159,4 +160,39 @@ test("a coin's launchpad is looked up once, and trades go on without the indexer
     assert.equal(await launchOf(USDC), null);
   }
   assert.deepEqual(asked, [coinType, "0x1::blast::BLAST", USDC, USDC]);
+});
+
+test("a newer version of a launchpad's contract is used only when trades follow it, and the app is told", async () => {
+  const used = `0x${"9".repeat(64)}`;
+  for (const name of CURVE_NAMES) for (const side of ["buy", "sell"] as const) {
+    const listed = CURVES[name].kind.packageId;
+    const { trades, ask, reserved } = padWorld(name, { published: used, followUpgrades: true, curve: name.startsWith("suipump") ? { version: "9" } : {} });
+    const { minReceiveAtoms } = priced(await trades.price(ask(side), signal));
+    const built = await trades.build({ ...ask(side), sender: WALLET, minReceiveAtoms }, signal);
+    assert.ok(built && !("refused" in built), `${name} ${side} ${inspect(built)}`);
+    assert.deepEqual(built.payload.newer_package, { listed, used });
+
+    const kind = bcs.TransactionKind.parse(reserved[0]!);
+    const calls = kind.ProgrammableTransaction!.commands.flatMap(({ MoveCall: call }) => (call ? [call.package] : []));
+    assert.ok(calls.includes(used) && !calls.includes(listed));
+    const verdict = (change?: (kind: Kind) => void, newerPackage: { listed: string; used: string } | null = { listed, used }) => {
+      const copy = structuredClone(kind);
+      change?.(copy.ProgrammableTransaction!);
+      return evaluateAppTrade({ kind: copy, sender: WALLET, contractsVersion: 2, newerPackage }).allowed;
+    };
+    assert.equal(verdict(), true);
+    assert.equal(verdict(undefined, null), false, "not named");
+    assert.equal(verdict(undefined, { listed: AGGREGATOR_PACKAGE, used }), false, "only a launchpad's package can be newer");
+    assert.equal(verdict(undefined, { listed: normalizeSuiAddress("0x2"), used }), false);
+    assert.equal(verdict(({ commands }) => { commands.splice(-3, 2); }), false, "the least amount is not held");
+    assert.equal(verdict(({ commands }) => { commands.splice(-4, 1, commands[0]!); }), false, "the coin is not named");
+    assert.equal(verdict(({ commands }) => { commands.push(commands.at(-1)!); }), false, "something after the end");
+  }
+
+  const off = padWorld("popular_sui", { published: used });
+  const sold = await off.trades.build({ ...off.ask("sell"), sender: WALLET, minReceiveAtoms: 1n }, signal);
+  assert.ok(sold && !("refused" in sold) && !("newer_package" in sold.payload), "off: a sale goes to the listed package");
+
+  const other = padWorld("popular_usdc", { published: `0x${"8".repeat(64)}`, followUpgrades: true, otherCalls: true });
+  assert.deepEqual(await other.trades.price(other.ask("buy"), signal), { refused: "no_route", details: { reason: "changed" } }, "another sale call");
 });

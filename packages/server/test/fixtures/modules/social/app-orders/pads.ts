@@ -95,6 +95,9 @@ export type PadWorldOptions = Readonly<{
   flags?: Flags;
   /** What the launchpad's upgrade cap names, when it is not the package we know. */
   published?: string;
+  followUpgrades?: boolean;
+  /** Whether the newer package takes another argument for a sale. */
+  otherCalls?: boolean;
   buying?: Readonly<{ popular: boolean; suipump: boolean }>;
   dryRun?: TradeSimulationResult;
   held?: bigint;
@@ -128,11 +131,11 @@ export function padWorld(name: CurveName, options: PadWorldOptions = {}) {
       })),
     }),
     // Cetus takes its settings and the clock without changing them; of a curve's own objects only the clock is looked up.
-    getMoveFunction: async (input: { moduleName: string; name: string }) => {
+    getMoveFunction: async (input: { packageId: string; moduleName: string; name: string }) => {
       const object = { body: { $kind: "datatype", datatype: { typeName: "0x2::object::UID", typeParameters: [] } } };
       if (input.moduleName === kind.module) {
         const count = kind.pad === "popular" ? { buy: 9, sell: 8 } : { buy: 6, sell: 4 };
-        const length = count[input.name as keyof typeof count];
+        const length = count[input.name as keyof typeof count] + (options.otherCalls && input.name === "sell" && input.packageId === options.published ? 1 : 0);
         return { function: { parameters: Array.from({ length }, (_, at) => ({ ...object, reference: at === length - 1 ? "immutable" : "mutable" })) } };
       }
       const answer = await (offline.client.core.getMoveFunction as unknown as (asked: typeof input) => Promise<{ function: { parameters: { reference: string }[] } }>)(input);
@@ -167,6 +170,7 @@ export function padWorld(name: CurveName, options: PadWorldOptions = {}) {
     batch: () => ({ chain, router, now }),
     swap: createSuiSwap({ now, coins: async (types) => new Map(types.map((type) => [type, { coinType: type, symbol: "X", decimals: 6, usdPrice: null, presaleId: null, aftermathPool: null }])) }),
     launchOf: async (type) => (type === coinType ? launchId : null),
+    followUpgrades: () => options.followUpgrades ?? false,
     buying: () => options.buying ?? { popular: true, suipump: true },
     gas: createSuiGas({ sponsor: () => ({ sponsor: sponsorBatch, sponsorBatch }), ownerOf: async () => "did:privy:me" }),
   });
