@@ -7,9 +7,9 @@ import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import type { CoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import type { CoinReturns } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
-import { priceCoversHeader, type ChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { priceCoversHeader, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useSharedLifetimeUsd } from "#web/components/launchpad/chart/use-all-time-high.ts";
-import { statsAfterRead, streamedMove, type LiveCoinStats, type RatedPrice } from "#web/components/launchpad/coin/live-coin.ts";
+import { statsAfterRead, streamedMove, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { useCoinOpenedAt } from "#web/components/presale-pages/coin-opened-at.tsx";
 import { moveChipPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { marketRetryDelay, readMarketWithCooldown, retryMarketRead } from "#web/components/social/coin-home/market-refresh.ts";
@@ -41,7 +41,7 @@ export function coinOpensQuery(coinType: string) {
 
 type PriceOpenWindow = (typeof PRICE_OPEN_WINDOWS)[number];
 type OpensRead = Readonly<{ clockMs: number; asOf: SocialPricesResponse["as_of"]; price: SocialPriceHistory | null }>;
-type LiveUsd = RatedPrice & Readonly<{ usd: string; asOfMs: number }>;
+type LiveUsd = Readonly<{ usd: string; close: ChartPriceUpdate; asOfMs: number }>;
 
 /** The pool's last close in dollars, or null while its price or its quote's rate is not confirmed. */
 export function liveUsdPrice(units: Readonly<{ memeDecimals: number; quoteDecimals: number }> | null, currency: Pick<CoinPriceCurrency, "rate" | "late"> | null | undefined, read: ChartPriceRead | null): LiveUsd | null {
@@ -49,7 +49,7 @@ export function liveUsdPrice(units: Readonly<{ memeDecimals: number; quoteDecima
   const asOfMs = read?.provenance.timestampMs;
   if (!units || !rate || read?.price == null || read.behindFence || asOfMs == null) return null;
   const prices = poolPrices(units.memeDecimals, units.quoteDecimals, rate);
-  return prices.usd ? { usd: prices.price(read.price), close: read, rate, asOfMs } : null;
+  return prices.usd ? { usd: prices.price(read.price), close: read, asOfMs } : null;
 }
 
 /** Whether the live close is at least as new as the read. */
@@ -76,7 +76,7 @@ function useFirstPrice(coinType: string | null, decimals: number | null | undefi
   return perAtom && decimals != null ? (perAtom * 10 ** decimals).toFixed(FIRST_PRICE_DIGITS) : null;
 }
 
-/** Past the longest time between two of their reads (`moveChipPoll`), so that the tiles never go empty in between: 144 s, and up to 45 s that an answer waits in a cache. */
+/** Past the longest time between two of their reads (`moveChipPoll`), so that the tiles never go empty in between: 144 s, and up to 45 s that an answer waits in a cache. A stream frame newer than the read serves as long, or the tiles would go back to the read. */
 const TILE_OPENS_MS = 240_000;
 
 /** The opening prices read, and whether they still serve: they age with the clock, so one whose refresh failed, or that is too old, is not measured against. */
@@ -106,7 +106,7 @@ export function useCoinReturns({ coinType, decimals, enabled = true, day, hour, 
   const now = priceNow(data, !serves, live);
   const move = (open: string | null | undefined) => changeBps(now, open ?? null);
   const newer = statsAfterRead(stats, data?.asOf.checkpoint ?? null);
-  const sent = (window: "1h" | "6h") => streamedMove(newer, newer?.windows[window].changeBps, live, clock);
+  const sent = (window: "1h" | "6h") => streamedMove(newer, newer?.windows[window].changeBps, live?.close ?? null, clock, TILE_OPENS_MS);
   const known: Partial<Record<PriceOpenWindow, number | null>> = {
     "1h": sent("1h") ?? move(opens?.["1h"]) ?? hour, "6h": sent("6h"), "24h": day,
   };
