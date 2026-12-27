@@ -19,7 +19,7 @@ const DIGEST = toBase58(new Uint8Array(32).fill(7));
 const limit = {
   kind: "limit",
   txDigest: DIGEST,
-  ticket: { paid: { coinType: "0x2::sui::SUI", amount: "5000000000n", swapDigest: DIGEST }, marketCap: 1_000_000, target: { cap: 2_000_000, by: "percent" }, stop: { cap: 700_000.5, by: "cap" } },
+  ticket: { paid: { coinType: "0x2::sui::SUI", amount: "5000000000n", swap: { digest: DIGEST, received: "39000003n" } }, marketCap: 1_000_000, target: { cap: 2_000_000, by: "percent", typed: "100" }, stop: { cap: 700_000.5, by: "cap", typed: "700,000.5" } },
   request: {
     walletAddress: WALLET,
     allocateCoinType: `0x${"a1".repeat(32)}::coin::COIN`,

@@ -4,7 +4,7 @@
 --
 -- The browser reports it as it sends the order, so a row is the page's own account, not proof, and anyone who reads a
 -- digest on Sui can report it too. So every different report of a transaction stays, and nobody can push out the trader's.
--- One recorded before its transaction landed is the trader's, because nobody else knew the digest yet.
+-- Where two differ, one recorded before its transaction landed is far more likely the trader's; no row proves it.
 --
 -- An open order's stop loss is private: no route returns these rows. The maintenance cleanup deletes them after a year.
 -- Deleting an account keeps them until then, as it keeps the other money records.
@@ -16,7 +16,7 @@ CREATE TABLE mission_control_order_records (
   -- The request as it went to Aftermath. A whole number there is text that ends in "n".
   request jsonb NOT NULL,
   -- What the trader set on the page: the coin and amount they paid with, the swap that turned it into the order's coin, and
-  -- the market caps in dollars, typed as a cap or as a percent from the coin's own.
+  -- the market caps in dollars, with what was typed: a cap, or a percent from the coin's own.
   ticket jsonb NOT NULL,
   recorded_at timestamptz NOT NULL DEFAULT now()
 );

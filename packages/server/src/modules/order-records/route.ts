@@ -20,7 +20,7 @@ const coinType = z.string().max(512).regex(/^0x[0-9a-f]{1,64}::[\w:<>, ]+$/);
 const atoms = z.string().regex(/^\d{1,20}n$/);
 const count = z.number().int().nonnegative();
 const cap = z.number().positive();
-const trigger = z.strictObject({ cap, by: z.enum(["cap", "percent"]) });
+const trigger = z.strictObject({ cap, by: z.enum(["cap", "percent"]), typed: z.string().max(64).regex(/^[^\0]*$/) });
 
 const order = {
   walletAddress: address,
@@ -32,7 +32,7 @@ const order = {
 const common = {
   txDigest: socialDigestSchema,
   ticket: z.strictObject({
-    paid: z.strictObject({ coinType, amount: atoms, swapDigest: socialDigestSchema.optional() }),
+    paid: z.strictObject({ coinType, amount: atoms, swap: z.strictObject({ digest: socialDigestSchema, received: atoms }).optional() }),
     marketCap: cap,
     target: trigger.optional(),
     stop: trigger.optional(),
