@@ -157,8 +157,9 @@ function wordsOverWords(all: readonly Words[]): string[] {
   return faults;
 }
 
-/** Words with a picture on top of them. */
+/** Words with a picture on top of them. A working button hides its own words, so its ring stands alone. */
 function wordsUnderPicture({ holder, lines }: Words): string[] {
+  if (/^rgba\(.*, 0\)$/.test(getComputedStyle(holder).color)) return [];
   const line = seenOf(lines[0]!, holder);
   const under = [.15, .5, .85].map((part) => document.elementFromPoint(line.left + line.width * part, line.top + line.height / 2))
     .find((hit) => line.width > 0 && hit?.closest(PICTURES) && !hit.contains(holder) && !inLayerOver(hit, holder, line));
