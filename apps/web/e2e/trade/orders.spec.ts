@@ -273,3 +273,35 @@ test("desktop: Swap in the header's portfolio is the page's own, so there is onl
   assert.equal(await page.getByRole("dialog").count(), 0, "no window over the page");
   assert.equal(await page.getByRole("textbox", { name: "You pay", exact: true }).count(), 1, "one form to trade in");
 });
+
+test("desktop: Swap is the page's own also after coming from Home", async (t) => {
+  const { home, page } = await openTrade(t, "desktop", POOL_COIN);
+  await page.goto(BASE_URL, { timeout: 60_000 });
+  await page.locator('[data-header-balance="ready"]').first().waitFor({ timeout: 60_000 });
+  await page.evaluate(() => { (window as unknown as { kept: boolean }).kept = true; });
+  await page.locator('a[href="/trade"]').filter({ visible: true }).first().click();
+  await page.locator("[data-trade-page]").waitFor({ timeout: 60_000 });
+  assert.ok(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept), "the page was not loaded again");
+  await page.locator('section[aria-label="Selected"]').getByRole("button", { name: "Buy", exact: true }).click({ timeout: 45_000 });
+  await windowOf(home, /^(Buy|Swap)/).getByRole("textbox", { name: "You pay", exact: true }).waitFor({ timeout: 45_000 });
+  await page.locator('[data-header-balance="ready"]').first().click({ timeout: 20_000 });
+  const portfolio = page.locator("#pf-sheet");
+  await portfolio.getByRole("button", { name: "Swap", exact: true }).click({ timeout: 20_000 });
+  await portfolio.waitFor({ state: "hidden" });
+  await page.waitForTimeout(1_000);
+  assert.equal(await page.getByRole("dialog").count(), 0, "no window over the page");
+  assert.equal(await page.getByRole("textbox", { name: "You pay", exact: true }).count(), 1, "one form to trade in");
+});
+
+test("desktop: a withdrawal opened in a narrow window keeps what was typed when it gets wide, and back", async (t) => {
+  const { home, page } = await openTrade(t, "desktop", POOL_COIN);
+  await resize(home, 700);
+  await page.getByRole("button", { name: "Withdraw", exact: true }).filter({ visible: true }).click({ timeout: 30_000 });
+  await page.locator(".ws-cr").filter({ visible: true }).first().click({ timeout: 20_000 });
+  const field = page.locator("#ws-wd-amt").filter({ visible: true });
+  await field.fill("1", { timeout: 20_000 });
+  for (const width of [1_440, 700]) {
+    await resize(home, width);
+    assert.equal(await field.inputValue({ timeout: 20_000 }), "1", `at ${width}`);
+  }
+});

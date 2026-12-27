@@ -15,7 +15,7 @@ import type { CommitFacts, CommitKit } from "../../commit/commit-kit.ts";
 const tradingCode = slowCode({ loader: "swap-aggregator-code.ts", load: "loadAggregator", warm: "warmAggregator", code: new URL("./SwapAggregator.tsx", import.meta.url) });
 
 const { document, window } = installTestDom();
-const { act, useLayoutEffect } = await import("react");
+const { act, useLayoutEffect, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { ShellActionsProvider, useShellAction, useShellActions } = await import("#web/components/blast-ui/shell-actions.tsx");
@@ -410,4 +410,22 @@ test("a launch never takes the form from a buy that is out, and a refusal stays 
   assert.equal((await swapAmount()).value, "", "a second tap in the same place buys nothing");
   assert.deepEqual(toasts, ["This presale has ended."]);
   assert.ok(!reads.some(url => url.endsWith("/trades/quote")));
+});
+
+test("a page with a Swap of its own keeps it when the shell's comes later, as on the way from Home", async t => {
+  const own = t.mock.fn();
+  let leaveHome: () => void = () => undefined;
+  function Page() {
+    const [home, setHome] = useState(true);
+    useShellAction("openHomeSwap", own);
+    useShellAction("openSwapByKey", own);
+    useLayoutEffect(() => { leaveHome = () => setHome(false); }, []);
+    return <ShellSwap home={home} />;
+  }
+  const { open, byKey } = await mount(t, true, false, <Page />);
+  await act(async () => leaveHome());
+  await open();
+  await byKey();
+  assert.equal(own.mock.callCount(), 2);
+  assert.equal(document.querySelector('[role="dialog"]'), null, "no second window over the page");
 });

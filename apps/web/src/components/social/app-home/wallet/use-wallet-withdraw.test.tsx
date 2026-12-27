@@ -20,6 +20,7 @@ const { act } = await import("react");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { createRoot } = await import("react-dom/client");
 const { useWalletWithdraw } = await import("./use-wallet-withdraw.ts");
+const { closeWallet, openWallet } = await import("./wallet-store.ts");
 const { WalletWithdraw } = await import("#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx");
 
 async function ready(t: TestContext, initial: WithdrawalPreference = { status: "ready" }) {
@@ -332,4 +333,38 @@ test("Withdraw says no balance while balances are hidden", async (t) => {
   assert.match(host.textContent!, /Available ••••/);
   await act(async () => form().onChange());
   assert.match(host.querySelector("li")!.textContent!, /^SUI••••$/);
+});
+
+test("the form drawn again for another width goes on with what was typed, but never with what was sent", async (t) => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const coins: WalletWithdrawInput["coins"] = [{ key: "sui", coinType: "0x2::sui::SUI", symbol: "SUI", name: "Sui", decimals: 9, atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: true, presale: null }];
+  const sent = Promise.withResolvers<Awaited<ReturnType<WalletWithdrawInput["send"]>>>();
+  let view!: WalletWithdrawView;
+  function Form() {
+    view = useWalletWithdraw({ preference: { status: "ready" }, own: "0x" + "a".repeat(64), coins, active: true, fee: "sponsored", send: () => sent.promise, onResult: () => undefined, onDone: () => undefined });
+    return <WalletWithdraw view={view} />;
+  }
+  const root = createRoot(host);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    closeWallet("sheet");
+  });
+  const draw = (frame: string) => act(async () => root.render(<Form key={frame} />));
+  const form = () => { assert.ok(view.step === "form"); return view; };
+  openWallet("withdraw");
+  await draw("phone");
+  await act(async () => { assert.ok(view.step === "list"); view.onPick("sui"); });
+  await act(async () => { form().onAmount("2"); form().onTo("0x" + "b".repeat(64)); });
+  await draw("desktop");
+  assert.deepEqual([form().amount, form().to], ["2", "0x" + "b".repeat(64)]);
+  await act(async () => form().action.onPress());
+  await draw("phone again");
+  assert.equal(view.step, "list", "a second press cannot send it twice");
+  await act(async () => { assert.ok(view.step === "list"); view.onPick("sui"); });
+  await act(async () => form().onAmount("3"));
+  closeWallet("sheet");
+  openWallet("withdraw");
+  await draw("desktop again");
+  assert.equal(view.step, "list", "each opening starts empty");
 });

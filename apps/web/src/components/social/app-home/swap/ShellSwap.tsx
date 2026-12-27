@@ -21,7 +21,7 @@ function TradeKey() {
 /** Outside Home the rail, the Swap key, phone tab and cash rows share one window. Coin-specific trades keep their own opener. */
 function PageOpeners({ open }: Readonly<{ open: ReturnType<typeof useSwap>["open"] }>) {
   const run = useShellActions();
-  useSwapActions(open);
+  useSwapActions(open, true);
   // By name, so a page with a place of its own for the swap opens it there.
   useShellKey("swap", () => run("openSwapByKey"));
   return null;

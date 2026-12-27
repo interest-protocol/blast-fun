@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from "react";
 
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
+import type { WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
 import type { WalletPage } from "#web/components/blast-ui/blocks/home/wallet/wallet-tab.ts";
 
 /** `wallet`: the phone wallet sheet (the desktop opens Deposit instead); a tab: that tab or flow sheet. */
@@ -23,8 +24,16 @@ type WalletState = Readonly<{ view: WalletView; place: WalletPlace; alone: boole
 let state: WalletState = { view: null, place: "sheet", alone: false };
 const listeners = new Set<() => void>();
 
+/** What is typed in the open Withdraw. A window that changes between narrow and wide draws the form again, and it goes on with this. */
+export type WithdrawDraft = Readonly<{ coinKey: string | null; amount: string; preset: WithdrawPreset | null; to: string }>;
+let draft: WithdrawDraft | null = null;
+export const withdrawDraft = () => draft;
+export const keepWithdrawDraft = (next: WithdrawDraft | null) => { draft = state.view === "withdraw" ? next : null; };
+
 function set(next: WalletState) {
   if (next.view === state.view && next.place === state.place && next.alone === state.alone) return;
+  // What was typed belongs to one opening of Withdraw, in one place.
+  if (next.view !== state.view || next.place !== state.place) draft = null;
   state = next;
   for (const listener of listeners) listener();
 }
