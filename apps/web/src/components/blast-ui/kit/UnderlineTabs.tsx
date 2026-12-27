@@ -6,6 +6,7 @@ import { useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } 
 
 import { EASE_OUT, T2 } from "../motion-tokens.ts";
 import { prefersReducedMotion } from "../../ui-libraries/browser-prefs.ts";
+import { takeEarlyChoice } from "../early-choice.ts";
 import { RouteLink } from "../NavigationLink.tsx";
 import type { SegLink } from "./Seg.tsx";
 import styles from "./UnderlineTabs.module.css";
@@ -93,7 +94,7 @@ export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys,
             <Tabs.Tab id={panelGroup ? `${panelGroup}-${id}` : undefined}
               aria-controls={panelGroup ? `${panelGroup}-${id}-panel` : undefined}
               aria-keyshortcuts={keys?.[id]} aria-label={names[id] + (dot ? ", new" : "")}
-              className={styles.tab} disabled={locked && id !== tab} key={id} onClick={id === tab ? onSameTab : undefined} value={id}>
+              className={styles.tab} disabled={locked && id !== tab} key={id} onClick={id === tab ? onSameTab : undefined} ref={takeEarlyChoice} value={id}>
               <span className={styles.label} data-short-name={shortNames?.[id]}>
                 {shortNames?.[id] ? <span className={styles.fullName}>{names[id]}</span> : names[id]}
                 {dot && <span aria-hidden="true" className={styles.dot} />}

@@ -7,6 +7,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useState, type ReactNode, type Ref } from "react";
 
+import { takeEarlyChoice } from "../early-choice.ts";
 import { HoverTip } from "./HoverTip.tsx";
 import { KeyChip } from "./KeyChip.tsx";
 import styles from "./Seg.module.css";
@@ -172,6 +173,7 @@ export function Seg<V extends string>({
             title={item.label == null ? item["aria-label"] : undefined}
             nativeButton
             onClick={item.value === current && onRepick ? () => onRepick(item.value) : undefined}
+            ref={takeEarlyChoice}
             render={<button type="button" />}
             tabIndex={item === tabStop ? 0 : -1}
             value={item.value}
@@ -242,6 +244,7 @@ export function SegTabs<V extends string>({
             disabled={item.disabled}
             id={item.id}
             key={item.value}
+            ref={takeEarlyChoice}
             value={item.value}
           >
             {item.icon}
