@@ -4,7 +4,6 @@ import { bpsOrNull } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
-import { quoteValueUsd } from "@blast/core/modules/launchpad-contract/market-cap-usd.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 
 import type { ChartPriceUpdate } from "../chart/chart-live-price.ts";
@@ -62,8 +61,6 @@ export type LiveCoinStats = Readonly<{
   asOfMs: number;
   /** The pool's price that the moves are of, in the text its trades carry. */
   price: string | null;
-  /** Dollars per whole quote coin as the frame counted them: its moves are of the price in dollars. */
-  quoteUsd: string | null;
   lifecycle: string | null;
   holders: number | null;
   /** The reader could not count holders for this checkpoint: absent is not the same as zero. */
@@ -120,7 +117,6 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
     checkpoint: frame.checkpoint,
     asOfMs: frame.timestamp_ms,
     price: frame.price ?? null,
-    quoteUsd: quoteValueUsd({ n: 1n, scale: 0 }, frame.quote_usd),
     lifecycle: frame.lifecycle ?? null,
     holders: holderRead?.holders ?? null,
     holdersUnavailable: frame.holders_unavailable === true,
@@ -160,25 +156,18 @@ export function statsAfterRead(stats: LiveCoinStats | null, checkpoint: number |
   return stats && (checkpoint === null || stats.checkpoint > checkpoint) ? stats : null;
 }
 
-/** A pool's price and the dollars per whole quote coin it is shown at: none where that rate is late. */
-export type RatedPrice = Readonly<{ close: ChartPriceUpdate; rate: string | null }>;
-
 /**
- * The stream's move over a period (`changeBps`, of `stats`) for the price `shown`. The move is of the price in dollars, and
- * a quiet coin gets no newer stats: a trade a moment later, or the quote coin's own price, moves it by the same open.
- * Null once the stats are two minutes old, since the open has rolled on, and where that cannot be worked out.
+ * The stream's move over a period (`changeBps`, of `stats`) for the pool's price `shown`. A trade can come up to a second
+ * before the stats that count it: until then the move follows the price by the same open. Null once the stats are `forMs`
+ * old, since the open has rolled on, or where they are of another pool than a newer price.
  */
-export function streamedMove(stats: LiveCoinStats | null, changeBps: number | null | undefined, shown: RatedPrice | null, now: number | null): number | null {
+export function streamedMove(stats: LiveCoinStats | null, changeBps: number | null | undefined, shown: ChartPriceUpdate | null, now: number | null, forMs = PORTFOLIO_PRICE_MAX_AGE_MS): number | null {
   if (!stats || changeBps == null) return null;
-  const shownAsOf = shown?.close.provenance.timestampMs ?? 0;
-  if (Math.max(now ?? 0, shownAsOf) - stats.asOfMs >= PORTFOLIO_PRICE_MAX_AGE_MS) return null;
-  // A price from before the stats is about to be replaced by theirs.
-  if (!shown || (shown.close.price !== stats.price && (shown.close.provenance.checkpoint ?? -1) <= stats.checkpoint)) return changeBps;
-  // Without both rates there is only the pool's price to go by.
-  const rated = shown.rate && stats.quoteUsd ? Number(shown.rate) / Number(stats.quoteUsd) : 1;
-  const moved = (shown.close.price === stats.price ? 1 : Number(shown.close.price) / Number(stats.price)) * rated;
-  if (shown.close.poolKey !== stats.poolKey || !(moved > 0) || !Number.isFinite(moved)) return null;
-  return Math.round((10_000 + changeBps) * moved - 10_000);
+  const shownAsOf = shown?.provenance.timestampMs ?? 0;
+  if (Math.max(now ?? 0, shownAsOf) - stats.asOfMs >= forMs) return null;
+  if (!shown || shown.price === stats.price || (shown.provenance.checkpoint ?? -1) <= stats.checkpoint) return changeBps;
+  if (stats.price === null || shown.poolKey !== stats.poolKey || !(Number(stats.price) > 0)) return null;
+  return Math.round((10_000 + changeBps) * (Number(shown.price) / Number(stats.price)) - 10_000);
 }
 
 export type LiveCoin = Readonly<{

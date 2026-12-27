@@ -680,7 +680,7 @@ test("a graduated pool waits for proof of its price and names its move as the la
   await waitFor(() => !/\d/.test(shown()), "no move from a server that is two minutes behind", 5_000);
   await act(async () => void client.setQueryData(read.queryKey, market));
   await act(async () => publishChartPrice(poolKey, null));
-  assert.equal(daily(), "1D+100%", "nor does it leave the last price that the headline still shows");
+  assert.equal(daily(), "1D+3.42%", "a price that ended measures no day: the market read's own move stands");
 });
 
 // This fails if a read on return, or any other of the two, asks a busy server again before the time it named.
