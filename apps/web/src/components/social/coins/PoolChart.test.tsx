@@ -4,7 +4,7 @@ import test from "node:test";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { usdcPoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
-import type { ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { chartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { MarketStreamHub, type MarketStreamRequest } from "#web/components/launchpad/market-stream-hub.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";

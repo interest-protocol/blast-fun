@@ -735,6 +735,27 @@ test("a pool that reads its history again knows whether the trade that made it d
   assert.equal(missing.at(-1), false);
 });
 
+// This fails if a priced trade replayed after a reconnect hides from the next chart that the newest trade has no price.
+test("a trade replayed from before the fence does not change what the fence said of the price", async () => {
+  const s = setup();
+  s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {} } });
+  s.source().hello();
+  s.source().fence(10);
+  s.source().emit("market", poolTrade(CURVE, 11));
+  s.source().emit("error");
+  s.advance(RECONNECT_MIN_MS);
+  s.source().hello();
+  s.source().emit("status", {
+    state: "live", pool_key: CURVE, checkpoint: 13, provenance: wireProvenance(13), price_missing: true,
+    cursor: poolTrade(CURVE, 11).trade.cursor, resumed: true, replay_through: poolTrade(CURVE, 13).cursor,
+  });
+  const told = async () => { const missing: boolean[] = []; s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {}, fence: (_key, _at, { priceMissing }) => missing.push(priceMissing === true) } }); await Promise.resolve(); return missing; };
+  s.source().emit("market", poolTrade(CURVE, 12));
+  assert.deepEqual(await told(), [true]);
+  s.source().emit("market", poolTrade(CURVE, 14));
+  assert.deepEqual(await told(), [false]);
+});
+
 test("the history read for a bad trade holds that trade: the next one names it and is not taken for a gap", () => {
   const s = setup();
   const chart = watcher([CURVE]);
