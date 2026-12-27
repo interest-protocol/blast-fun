@@ -46,7 +46,7 @@ One order runs from the tap to the coin, the dollars or a clear stop (`modules/s
 
 The app reads `/api/launchpad/market/pads/coins/{launch_id}/live` once a second. Everyone who looks at a coin shares its three
 reads of blast-infra. `BLAST_APP_COIN_READ_MS` (1,000 to 10,000) slows every phone down at once, without a new version of the
-app: raise it when blast-infra is too busy.
+app: raise it when blast-infra is too busy. `BLAST_APP_LIST_READ_MS` does the same for the lists of coins.
 
 ## Deleting the account
 

@@ -8,6 +8,8 @@ import { evaluateAppTrade } from "@blast/core/modules/sponsor/app-contracts.ts";
 import { evaluateWithdrawPolicy } from "@blast/core/modules/sponsor/policy.ts";
 import { AFTERMATH_FEE_AMOUNT, buildSuiSamples } from "../../../../test/fixtures/modules/social/app-samples/build.ts";
 
+type Kind = NonNullable<NonNullable<ReturnType<typeof bcs.TransactionData.parse>["V1"]>["kind"]["ProgrammableTransaction"]>;
+
 const FOLDER = new URL("../../../../test/fixtures/modules/social/app-samples/", import.meta.url);
 const samples = await buildSuiSamples();
 
@@ -46,4 +48,22 @@ test("the fee split after an Aftermath step fits the largest one the phone accep
     assert.equal(fits(split(good[0]!.to_approve.bytes)), true, file);
     assert.equal(fits(split(refuse.find(({ name }) => name === AFTERMATH_FEE_AMOUNT)!.to_approve.bytes)), false, file);
   }
+});
+
+test("an app trade pays Blast's fee exactly once, and a launch pays none", () => {
+  const verdict = (file: string, change?: (kind: Kind) => void) => {
+    const { kind, sender } = bcs.TransactionData.parse(fromBase64(samples[file]!.good[0]!.to_approve.bytes)).V1!;
+    change?.(kind.ProgrammableTransaction!);
+    return evaluateAppTrade({ kind, sender, contractsVersion: 1 });
+  };
+  const feeAt = ({ commands }: Kind) => commands.findIndex(({ TransferObjects: sent }) => sent);
+  const context = ({ commands }: Kind) => commands.find(({ MoveCall: call }) => call?.function === "new_swap_context_v3")!;
+
+  const none = verdict("sui-buy-coin-aftermath", (kind) => { kind.commands[feeAt(kind)]!.TransferObjects!.address = kind.commands.at(-1)!.TransferObjects!.address; });
+  assert.match(none.allowed ? "" : none.reason, /once, not 0 times/);
+  const twoCoins = verdict("sui-buy-coin-aftermath", (kind) => { const sent = kind.commands[feeAt(kind)]!.TransferObjects!; sent.objects.push(sent.objects[0]!); });
+  assert.match(twoCoins.allowed ? "" : twoCoins.reason, /once, not 2 times/);
+  const twoSwaps = verdict("sui-buy-coin", (kind) => { kind.commands.push(context(kind)); });
+  assert.match(twoSwaps.allowed ? "" : twoSwaps.reason, /once, not 2 times/);
+  assert.equal(verdict("sui-buy-launch").allowed, true);
 });
