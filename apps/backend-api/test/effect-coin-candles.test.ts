@@ -269,8 +269,8 @@ const MARKET_READS = [
     LINKS_CACHE_CONTROL,
   ],
   [
-    `pads/coins?sort=active&q=cat&coin_type=${encodeURIComponent(COIN)}`,
-    `pads/coins?sort=active&q=cat&coin_type=${encodeURIComponent(COIN)}`,
+    `pads/coins/${CURVE.id}`,
+    `pads/coins/${CURVE.id}`,
     "launchpad_market_coin",
     MARKET_CACHE_CONTROL,
   ],
@@ -739,6 +739,10 @@ test("Effect answers an open coin's changes and refuses a query that is not one"
     assert.equal(answer.status, 200);
     assert.equal((await answer.json()).newest, "100-1-3_540000");
     assert.equal((await live("interval=1m&before=1-1-1")).status, 400);
+    const list = await runtime.handler(
+      new Request(`https://blast.test/api/launchpad/market/pads/coins?sort=new&coin_type=${encodeURIComponent(COIN)}`),
+    );
+    assert.equal((await list.json()).next_read_ms, 5_000);
   } finally {
     await runtime.dispose();
   }
