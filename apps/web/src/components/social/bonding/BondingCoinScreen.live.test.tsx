@@ -703,24 +703,27 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   // A trade after that open's minute moves the price before Home is read again. The move follows it.
   await publish(homePriceAt + 2, homeAt + 1, "1.2");
   await waitFor(() => /\+20\.00%/.test(row()), "the move at a price newer than Home's open", 5_000);
-  // Without a newer read that open is too old in the end, and Home's own figure stands.
+  // Without a newer read that open is too old in the end. Home's own move is of an older price, so none shows until it is read.
+  const move = () => /\S\d+\.\d\d%/.exec(container.querySelector('[class*="priceChange"]:not([data-held])')?.textContent ?? "")?.[0];
   await publish(homePriceAt + 2 + 120_000, homeAt + 1, "1.3");
-  await waitFor(() => /\+8\.00%/.test(row()), "Home's move once its open is too old", 5_000);
+  await waitFor(() => move() === undefined, "no move once Home's open is too old", 5_000);
   // So it is a day after a young coin's first price, from when another price opens its day.
-  await homeRead({ price_usd: "0.0026", change_24h_bps: 900, change_24h_from_ms: homePriceAt + 1 - 24 * 3_600_000 });
-  await waitFor(() => /\+9\.00%/.test(row()), "a young coin's move from Home", 5_000);
   await publish(homePriceAt + 2, homeAt + 1, "1.4");
-  assert.match(row(), /\+9\.00%/);
-  // And as time passes without a trade: a quiet coin's price still moves with its quote's dollars. That a young coin's
-  // first day ends meanwhile changes nothing for a price from within it.
-  const quietAt = Date.now() - 130_000;
-  await homeRead({ price_usd: "0.0026", change_24h_bps: 700, price_as_of_ms: quietAt, change_24h_from_ms: quietAt + 10_000 - 24 * 3_600_000,
-    live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "0.002", open_24h_until_ms: quietAt + 70_000, baselines_until_ms: quietAt + 70_000 } });
-  await publish(quietAt + 1, homeAt + 1, "1.5");
-  await waitFor(() => /\+50\.00%/.test(row()), "a quiet coin's move within two minutes of its open", 5_000);
-  await homeRead({ price_usd: "0.0026", change_24h_bps: 700, price_as_of_ms: quietAt,
-    live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "0.002", open_24h_until_ms: quietAt + 2, baselines_until_ms: quietAt + 2 } });
-  await waitFor(() => /\+7\.00%/.test(row()), "Home's move once the open is too old for the quiet coin", 5_000);
+  await waitFor(() => move() === "+40.00%", "the move at a price the open still serves", 5_000);
+  await homeRead({ price_usd: "0.0026", change_24h_bps: 900, change_24h_from_ms: homePriceAt + 1 - 24 * 3_600_000 });
+  await waitFor(() => move() === undefined, "no move at a price from after a young coin's first day", 5_000);
+  // A quiet coin's move stays with its price as time passes. That its first day ends meanwhile changes nothing for a price from within it.
+  const quietAt = Date.now() - 300_000;
+  const quiet = { price_usd: "0.0026", change_24h_bps: 700, price_as_of_ms: quietAt, change_24h_from_ms: quietAt + 10_000 - 24 * 3_600_000,
+    live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "0.002", open_24h_until_ms: quietAt + 2, baselines_until_ms: quietAt + 2 } };
+  await homeRead(quiet);
+  await publish(quietAt + 1, homeAt + 1, "0.5");
+  await waitFor(() => move() === "−50.00%", "a quiet coin's move", 5_000);
+  // Once Home cannot be read either, nothing says what the day opened at, and its last move is of another price.
+  const query = client.getQueryCache().find({ queryKey: coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey })!;
+  await act(async () => query.setState({ status: "error", error: new Error("Home is down"), errorUpdatedAt: Date.now() }));
+  await waitFor(() => container.querySelector('[class*="priceChange"]') === null, "no move once Home fails and its open is too old", 5_000);
+  await homeRead(quiet);
   await frame(homeAt + 2, { change_24h_bps: "1250" }, { holders: 40 });
   await waitFor(() => /\+12\.50%/.test(row()), "the newer streamed move", 5_000);
   assert.match(text(), /Holders40/);

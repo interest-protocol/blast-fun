@@ -2339,6 +2339,43 @@ test("candles that reach past a trade without a price do not outweigh Live's tap
   assert.equal(await read(13), null);
 });
 
+// This fails if a cached tape from before a newer trade takes the price off the screen, or leaves it confirmed.
+test("a tape from before the history a chart has seen marks the price and does not take it away", async (t) => {
+  const charts = resized(t);
+  const { open, read, fence, shown } = charts;
+  open();
+  await read(13);
+  assert.deepEqual(fence(13), ["1", 13, false]);
+  open();
+  fence(13);
+  assert.equal(await liveTape(charts)(12, "9", null), "1");
+  assert.deepEqual(shown(), ["1", 13, true]);
+  // With no live data, candles alone cannot say that the trade after it had a price. A newer tape can.
+  open();
+  assert.deepEqual(await read(14), ["1", 14, true]);
+  open();
+  assert.equal(await liveTape(charts)(15, "9", null, "1"), "1");
+  assert.deepEqual(shown(), ["1", 15, false]);
+});
+
+// This fails if a replay takes a price off the screen that history through its end already shows.
+for (const early of [true, false]) test(`a replay up to a priced trade leaves the price of history through it, read ${early ? "before" : "after"} the fence`, async (t) => {
+  const { open, read, fence, send, drop, resume, shown, current } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  send(11, "5");
+  drop();
+  if (early) { void current().client.refresh(); await read(13); }
+  resume(11, 13);
+  if (!early) await read(13);
+  assert.deepEqual(shown(), ["1", 13, false]);
+  assert.deepEqual(send(12, null), ["1", 13, false]);
+  assert.deepEqual(send(13, "1"), ["1", 13, false]);
+  // The next one is news again.
+  assert.equal(send(14, null), null);
+});
+
 // This fails if Live waits for good, without its trades, when the first tape ends at a trade without a price.
 test("Live draws a tape that ends at a trade without a price", async (t) => {
   const charts = resized(t);
