@@ -1,0 +1,116 @@
+{
+  "e2e/forms/steady.spec.ts": [
+    "1440: nothing on Create a presale moves when a field turns wrong",
+    "1440: nothing on Launch a coin moves when a field turns wrong",
+    "320: nothing on Create a presale moves when a field turns wrong",
+    "390: nothing on Create a presale moves when a field turns wrong"
+  ],
+  "e2e/home/base.spec.ts": [
+    "desktop: Launches loads and updates over the socket when Home HTTP returns 503",
+    "desktop: Launches shows loading, renders the API result and resets with aligned padding",
+    "desktop: New keeps its coins when the filter API rejects a request",
+    "desktop: Trending shows verified DEX buys and sells and enriches a fill in place",
+    "desktop: list and grid switch the view",
+    "desktop: the keys Q W E, G, /, ?, L, S, P, U and M work",
+    "phone: Launches loads and updates over the socket when Home HTTP returns 503",
+    "phone: Trending shows verified DEX buys and sells and enriches a fill in place",
+    "the dev catalog renders leaderboard loaders, trades, owner cards and fireworks"
+  ],
+  "e2e/home/bridge.spec.ts": [
+    "desktop: Connect opens the wallet provider directly",
+    "desktop: on the way counts down; arrived shows the receipt and Done",
+    "desktop: the chain picker shows all eleven chains and searches within the selected chain",
+    "phone: Connect opens the wallet provider directly",
+    "phone: on the way counts down; arrived shows the receipt and Done"
+  ],
+  "e2e/home/buy-dialog.spec.ts": [
+    "desktop: Shift+Enter on the ⚡ opens the buy dialog"
+  ],
+  "e2e/home/coin-terminal.spec.ts": [
+    "all 279 wallets page separately from the legacy account ranking on phone",
+    "an open receipt pauses history loading and the timestamp links back to the exact trade",
+    "desktop coin chart and bounded activity retain their positions",
+    "desktop hard refresh keeps the plot and both trade targets still through hydration",
+    "holders page to the last rank on demand, keep position and copy the full address",
+    "hovering each trader icon explains its direction without toggling the overlay",
+    "phone coin chart and bounded activity retain their positions",
+    "phone coin history replaces the ticker and stays above the identity while edited",
+    "phone hard refresh keeps the plot and both trade targets still through hydration",
+    "pool phone hard refresh keeps the plot and both trade targets still through hydration",
+    "tablet hard refresh keeps the plot and both trade targets still through hydration"
+  ],
+  "e2e/home/desktop.spec.ts": [
+    "desktop: Launches grid keeps market cap, social links, bonding and charts visible",
+    "desktop: Launches grid pins the lane switch under the toolbar (1054px, light)",
+    "desktop: Launches grid pins the lane switch under the toolbar (1440px, dark)",
+    "desktop: List and Grid match the Home toolbar control height and corners",
+    "desktop: Posts switches from a list to a multi-column grid",
+    "desktop: Trending displays five-minute DEX volume and discloses partial coverage",
+    "desktop: Trending drops a migrated coin's holder count when its snapshot goes, and rebaselines when it returns",
+    "desktop: Trending gets new holder counts from a migrated coin's live pool",
+    "desktop: Trending's Following chip asks a signed-out visitor to sign in",
+    "desktop: Trending's Following chip lists the coins the people you follow traded",
+    "desktop: Trending's timeframe changes the read and reaching the list end raises its limit",
+    "desktop: a huge ⚡ amount keeps the header in the window at the desktop breakpoint",
+    "desktop: a rebound Search shortcut opens the modal and Escape restores the Home shortcuts",
+    "desktop: legacy Launches lanes still show a migrated coin's live holders and volume"
+  ],
+  "e2e/home/header-actions.spec.ts": [
+    "Signals: Retry and the phone portfolio share one slot",
+    "desktop: Home: the account menu opens the verified profile and returns without a reload",
+    "phone: Home keeps Launch visible while its streamed board is still hidden",
+    "phone: Home: the account menu opens the verified profile and returns without a reload"
+  ],
+  "e2e/home/home-display.spec.ts": [
+    "desktop: daily Top 10 drags and continues forward from #10 to #1"
+  ],
+  "e2e/home/home-guide.spec.ts": [
+    "phone: Home guide highlights the controls again after Done and Skip"
+  ],
+  "e2e/home/hotkey-hints.spec.ts": [
+    "desktop: repeat clicks close menus, filters and service status and toggle Sound",
+    "desktop: trading dock shortcuts and More keep focus inside the active control",
+    "phone: tapping the service dot and profile trigger again closes their panels"
+  ],
+  "e2e/home/phone.spec.ts": [
+    "phone: Back in every sheet the profile menu opens returns to it, and Close leaves it shut",
+    "phone: guests can check a price delay in Profile and see it recover in the same sheet",
+    "phone: the Top 10 scrolls between the wallet and tabs, then scrolls away",
+    "phone: the holder count fits a narrow row and updates without resizing",
+    "phone: touch-dragging the market cap handles filters the Launches lane"
+  ],
+  "e2e/home/portfolio.spec.ts": [
+    "desktop: Grid keeps Sell through a refresh and a lagging wallet, and drops it once the position is gone",
+    "desktop: Portfolio All uses a listed coin's own artwork and keeps positive dust visible",
+    "desktop: USDC stays selected on a SUI curve and a missing route stops both actions",
+    "desktop: a sale from the drawer lands its toast above the drawer and its scrim at every desktop width",
+    "desktop: each holding shows its value, what went in and its gain",
+    "desktop: paired trade buttons align and keep their color states in dark mode",
+    "desktop: paired trade buttons align and keep their color states in light mode",
+    "desktop: the Sui holding uses the shared transparent mark in light mode",
+    "phone: a coin's dust and its own artwork fit the wallet at 320px"
+  ],
+  "e2e/home/posts.spec.ts": [
+    "phone: a post's coin ticks with the coin's trades"
+  ],
+  "e2e/home/ranking-controls.spec.ts": [
+    "desktop grid: long symbols stay complete without a lone trailing letter",
+    "desktop: enlarged text keeps Home tabs and controls inside the toolbar"
+  ],
+  "e2e/home/search.spec.ts": [
+    "desktop: no match offers a fresh search",
+    "desktop: the rail's Search focuses the field and opens the panel"
+  ],
+  "e2e/home/theme.spec.ts": [
+    "Home lists, Search and Swap use the shared light palette"
+  ],
+  "e2e/home/wallet.spec.ts": [
+    "desktop: Deposit shows the wallet's address and its QR, and Copy copies it"
+  ],
+  "e2e/home/widths.spec.ts": [
+    "phone: Settings holds its shape at every popular width"
+  ],
+  "e2e/launch/payment.spec.ts": [
+    "Launch payment in dark keeps the draft and a single action through mode changes and the review"
+  ]
+}

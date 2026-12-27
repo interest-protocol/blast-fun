@@ -1,0 +1,575 @@
+{
+  "airdrop-wallet-rows-amounts": [
+    "320px, the page scrolls sideways: div.k-seg \"Order\""
+  ],
+  "airdrop-wallet-rows-pages": [
+    "320px, the page scrolls sideways: div.k-seg \"Order\""
+  ],
+  "amount-presets": [
+    "1440px, words touch the edge of their button: button.k-preset \"25%\""
+  ],
+  "blast-mode-bar": [
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "blast-mode-bar-buy": [
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "blast-mode-bar-none": [
+    "1440px, a control is covered: button.button \"Quick Buy Settings\" by img",
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 123,456.78\" by span.logo",
+    "1440px, a picture lies over words: span.balance \"123,456.78\"",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 123,456.78\""
+  ],
+  "blast-mode-bar-round-asking": [
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "blast-mode-bar-round-bought": [
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "blast-mode-bar-round-buying": [
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "blast-mode-bar-round-eight": [
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "blast-mode-bar-round-failed": [
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "blast-mode-bar-round-gathering": [
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "blast-mode-bar-round-more": [
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "blast-mode-bar-round-partly": [
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "blast-mode-bar-round-sells": [
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "blast-mode-bar-round-unknown": [
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "blast-mode-bar-sell": [
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "buy-mode-cards": [
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "buy-mode-rows": [
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
+    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\"",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "buy-mode-table": [
+    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
+    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
+    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+  ],
+  "chart-coin-controls": [
+    "320px, words touch the edge of their button: button.metric \"Show Launch · price change unavailable\""
+  ],
+  "coin-activity-trades-price": [
+    "320px, a control is covered: button.k-btn \"Buy @longest_name_1234567 $3.80 at $0.0₅3\" by button.k-btn \"@longest_name_1234567. Copy wallet address\"",
+    "320px, a control is covered: button.k-btn \"Buy Wallet ending 4444 $0.38 at $0.0₅3\" by button.k-btn \"0x4444…4444. Copy wallet address\"",
+    "390px, a control is covered: button.k-btn \"Buy @longest_name_1234567 $3.80 at $0.0₅3\" by button.k-btn \"@longest_name_1234567. Copy wallet address\""
+  ],
+  "coin-chart-legend": [
+    "320px, words are cut: span.narrow \"Show under $10\""
+  ],
+  "coin-chart-legend-since": [
+    "320px, words are cut: span.narrow \"Show under $10\"",
+    "390px, words are cut: span.narrow \"Show under $10\""
+  ],
+  "coin-fullscreen": [
+    "1440px, a pressed choice moves: button \"Full screen\""
+  ],
+  "coin-holders-pending": [
+    "320px, the page scrolls sideways: span.box",
+    "390px, the page scrolls sideways: span.box"
+  ],
+  "coin-metric": [
+    "1440px, words touch the edge of their button: button.metric \"1D +3.8%\"",
+    "320px, words touch the edge of their button: button.metric \"1D +3.8%\"",
+    "390px, words touch the edge of their button: button.metric \"1D +3.8%\""
+  ],
+  "coin-name-demo-nogas": [
+    "1440px, a pressed choice moves: button \"Rules\""
+  ],
+  "coin-promotions-boost-open": [
+    "1440px, a pressed choice moves: button \"Rules\""
+  ],
+  "coin-promotions-name-open": [
+    "1440px, a pressed choice moves: button \"Rules\""
+  ],
+  "coin-returns": [
+    "320px, words touch the edge of their button: button.metric \"Show Launch · price change +16200.00%\"",
+    "390px, words touch the edge of their button: button.metric \"Show Launch · price change +16200.00%\""
+  ],
+  "coin-risk-dead": [
+    "320px, words are cut: span.checkDot \"·\""
+  ],
+  "coin-risk-drop": [
+    "320px, words are cut: span.checkDot \"·\""
+  ],
+  "coin-risk-fresh": [
+    "320px, words are cut: span.checkDot \"·\""
+  ],
+  "coin-risk-handed": [
+    "320px, words are cut: span.checkDot \"·\"",
+    "390px, words are cut: span.checkDot \"·\""
+  ],
+  "coin-risk-thin": [
+    "320px, words are cut: span.checkDot \"·\"",
+    "390px, words are cut: span.checkDot \"·\""
+  ],
+  "delta-row-phone": [
+    "320px, the page scrolls sideways: img.mark"
+  ],
+  "desktop-header-shortcuts": [
+    "1440px, a pressed choice moves: button \"Launches hotkey, Q. Change\"",
+    "1440px, a pressed choice moves: button \"Leaderboard hotkey, R. Change\"",
+    "1440px, a pressed choice moves: button \"More menu hotkey, O. Change\"",
+    "1440px, a pressed choice moves: button \"Search hotkey, /. Change\"",
+    "1440px, a pressed choice moves: button \"Theses hotkey, E. Change\"",
+    "1440px, a pressed choice moves: button \"Trending hotkey, W. Change\""
+  ],
+  "desktop-hotkeys": [
+    "1440px, a pressed choice moves: button \"Launches hotkey, Q. Change\"",
+    "1440px, a pressed choice moves: button \"Leaderboard hotkey, R. Change\"",
+    "1440px, a pressed choice moves: button \"More menu hotkey, O. Change\"",
+    "1440px, a pressed choice moves: button \"Search hotkey, /. Change\"",
+    "1440px, a pressed choice moves: button \"Theses hotkey, E. Change\"",
+    "1440px, a pressed choice moves: button \"Trending hotkey, W. Change\""
+  ],
+  "desktop-lane-graduating": [
+    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
+  ],
+  "desktop-lane-graduating-applied": [
+    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
+  ],
+  "desktop-lane-graduating-filters": [
+    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
+  ],
+  "desktop-lane-new": [
+    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
+  ],
+  "desktop-lane-worst-many": [
+    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
+  ],
+  "desktop-lane-worst-title": [
+    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
+  ],
+  "desktop-sort": [
+    "1440px, a pressed choice moves: button \"Sort: Market cap\""
+  ],
+  "desktop-trending-board": [
+    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
+  ],
+  "desktop-trending-edges": [
+    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
+  ],
+  "desktop-trending-following-none": [
+    "1440px, a pressed choice moves: button \"Following\""
+  ],
+  "desktop-trending-following-off": [
+    "1440px, a pressed choice moves: button \"Sort by 24h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 24h\""
+  ],
+  "desktop-trending-following-on": [
+    "1440px, a pressed choice moves: button \"Following\"",
+    "1440px, a pressed choice moves: button \"Sort by 24h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 24h\""
+  ],
+  "desktop-trending-following-quiet": [
+    "1440px, a pressed choice moves: button \"Following\""
+  ],
+  "desktop-trending-following-signed-out": [
+    "1440px, a pressed choice moves: button \"Sort by 24h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 24h\""
+  ],
+  "desktop-trending-no-liquidity": [
+    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
+  ],
+  "desktop-trending-waiting": [
+    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
+  ],
+  "desktop-trending-worst": [
+    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
+  ],
+  "desktop-trending-worst-no-liquidity": [
+    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
+  ],
+  "fields-file": [
+    "320px, the page scrolls sideways: input \"Logo\""
+  ],
+  "form-long": [
+    "1440px, words touch the edge of their button: button.k-btn \"BLASTOFFTOTHEMOON. Change coin\"",
+    "1440px, words touch the edge of their button: button.k-btn \"SUPERLONGTICKER. Change coin\"",
+    "320px, a figure breaks over two lines: span.num \"Balance 98,765,432.109876 BLASTOFF\"",
+    "320px, words touch the edge of their button: button.k-btn \"BLASTOFFTOTHEMOON. Change coin\"",
+    "320px, words touch the edge of their button: button.k-btn \"SUPERLONGTICKER. Change coin\"",
+    "390px, words touch the edge of their button: button.k-btn \"BLASTOFFTOTHEMOON. Change coin\"",
+    "390px, words touch the edge of their button: button.k-btn \"SUPERLONGTICKER. Change coin\""
+  ],
+  "form-section": [
+    "1440px, a pressed choice moves: button \"FeesYou get 50%\"",
+    "1440px, a pressed choice moves: button \"SupplyReduce supply by 5%\""
+  ],
+  "holder-services-sale": [
+    "320px, a figure breaks over two lines: b \"41,000,000 NOVA\""
+  ],
+  "lane-pill": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "lane-pill-arrivals": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "lane-pill-graduated-fresh": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "launch-fee-refunded": [
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
+  ],
+  "launch-filters-both": [
+    "1440px, a pressed choice moves: button \"Following\"",
+    "1440px, a pressed choice moves: button \"Positions\""
+  ],
+  "launch-filters-followed": [
+    "1440px, a pressed choice moves: button \"Following\""
+  ],
+  "launch-filters-held": [
+    "1440px, a pressed choice moves: button \"Positions\""
+  ],
+  "launch-identity-empty": [
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
+  ],
+  "launch-identity-missing-fields": [
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
+  ],
+  "launch-identity-upload-failed": [
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
+  ],
+  "launch-identity-uploaded": [
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
+  ],
+  "launch-identity-uploading": [
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
+  ],
+  "launch-legacy-fee": [
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
+  ],
+  "launch-oracle-suggestion": [
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 3K SUI\""
+  ],
+  "launch-overview-separate-minimum": [
+    "320px, a figure is cut: span \"1,234.56 USDC\""
+  ],
+  "launch-pool-minimum": [
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 3K LLEAF\""
+  ],
+  "launch-pool-suggestion": [
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 3K LLEAF\""
+  ],
+  "launch-publishing-paid": [
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
+  ],
+  "launch-refund-pending": [
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
+  ],
+  "launch-stable-suggestion": [
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 3K USDC\""
+  ],
+  "launch-upfront-fee": [
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
+  ],
+  "launch-waiting-for-payment": [
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
+  ],
+  "leaderboard-podium": [
+    "1440px, a pressed choice moves: button \"Trades for @blezzed\"",
+    "1440px, a pressed choice moves: button \"Trades for @nightowl\"",
+    "1440px, a pressed choice moves: button \"Trades for @quiet\"",
+    "1440px, a pressed choice moves: button \"Trades for Solstice Capital\""
+  ],
+  "markets-home": [
+    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
+  ],
+  "markets-home-phone": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "markets-older-theses": [
+    "320px, a control is covered: a \"A very long display name for a trader\" by span.figures \"Position private\"",
+    "390px, a control is covered: a \"A very long display name for a trader\" by span.k-vb \"Verified\""
+  ],
+  "phone-coin-card": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "phone-coin-card-graduated": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "phone-coin-row": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "phone-coin-row-graduated": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "phone-coin-row-graduating": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "phone-list-card-empty": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "phone-list-card-loading": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "phone-post-edges": [
+    "320px, words lie over words: span \"2\" and span \"+\""
+  ],
+  "phone-tab-bar": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "phone-tab-bar-off-tab": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "phone-tab-bar-search": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "phone-tabs": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "phone-tabs-grid-filtered": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "phone-tabs-stuck": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "phone-ticker-arrives": [
+    "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "position-sheet-gain": [
+    "320px, a figure breaks over two lines: dd \"15.3K MEME\""
+  ],
+  "position-sheet-received": [
+    "320px, a figure breaks over two lines: dd \"20.4K MEME\""
+  ],
+  "post-curve": [
+    "320px, the page scrolls sideways: span.percent \"96%\"",
+    "390px, the page scrolls sideways: span.percent \"96%\""
+  ],
+  "post-well-mark": [
+    "320px, the page scrolls sideways: span.hp-art \"N\"",
+    "390px, the page scrolls sideways: span.hp-art \"N\""
+  ],
+  "posts-panel-desktop-grid": [
+    "1440px, a pressed choice moves: button \"Reply\"",
+    "1440px, a pressed choice moves: button \"Reply, 2\""
+  ],
+  "posts-panel-phone-open": [
+    "390px, a pressed choice moves: button \"Team tokens vest for a year. We expect to move t\""
+  ],
+  "price-row-phone": [
+    "320px, the page scrolls sideways: img.mark"
+  ],
+  "profile-board-owner": [
+    "1440px, a pressed choice moves: button \"All wallets\"",
+    "1440px, a pressed choice moves: radio \"1M\""
+  ],
+  "profile-board-phone-rewards": [
+    "1440px, a pressed choice moves: button \"All wallets\""
+  ],
+  "profile-board-phone-settings": [
+    "1440px, a pressed choice moves: button \"All wallets\""
+  ],
+  "qbuy-busy": [
+    "320px, the page scrolls sideways: svg.k-spin"
+  ],
+  "qbuy-row-phone": [
+    "320px, the page scrolls sideways: img.mark"
+  ],
+  "return-phone-full": [
+    "The header is not one clear row at 320px, text 18px"
+  ],
+  "search-panel": [
+    "1440px, a control is covered: a.sr-r \"Stonecutter, Bought $STONE\" by div.sr-ft \"↑↓ Move ↵ Open Esc Close Hotkeys\""
+  ],
+  "sell-all-drawer": [
+    "1440px, a control is covered: button.row \"H haSUI Staked SUI 94.88 SUI Still staked\" by button.k-btn \"Sell 7 coins\"",
+    "1440px, a control is covered: button.row \"P PEBBLE 0.09 SUI Value unknown\" by div \"You get ~$11,053 · 3,053 SUI\"",
+    "1440px, words lie over words: b \"0.09 SUI\" and span \"~$11,053 · 3,053 SUI\""
+  ],
+  "spark-row-phone": [
+    "320px, the page scrolls sideways: img.mark"
+  ],
+  "trade-card-curve": [
+    "320px, the page scrolls sideways: div.action \"Buy JOEY\"",
+    "390px, the page scrolls sideways: div.action \"Buy JOEY\""
+  ],
+  "trade-card-curve-sell": [
+    "320px, the page scrolls sideways: div.action \"Sell JOEY\"",
+    "390px, the page scrolls sideways: div.action \"Sell JOEY\""
+  ],
+  "trade-card-failed": [
+    "320px, the page scrolls sideways: div.action \"The price moved before the trade landed. Nothing\"",
+    "390px, the page scrolls sideways: div.action \"The price moved before the trade landed. Nothing\""
+  ],
+  "trade-card-graduated": [
+    "320px, the page scrolls sideways: div.action \"Buy JOEY\"",
+    "390px, the page scrolls sideways: div.action \"Buy JOEY\""
+  ],
+  "trade-card-long-route": [
+    "320px, the page scrolls sideways: div.action \"Buy JOEY\"",
+    "390px, the page scrolls sideways: div.action \"Buy JOEY\""
+  ],
+  "trade-card-over": [
+    "320px, the page scrolls sideways: div.action \"Not enough USDC Not enough USDC\"",
+    "390px, the page scrolls sideways: div.action \"Not enough USDC Not enough USDC\""
+  ],
+  "trade-card-quote-coin": [
+    "320px, the page scrolls sideways: div.action \"Buy QSUI\"",
+    "390px, the page scrolls sideways: div.action \"Buy QSUI\""
+  ],
+  "trade-card-reading": [
+    "320px, the page scrolls sideways: div.action \"Buy JOEY\"",
+    "390px, the page scrolls sideways: div.action \"Buy JOEY\""
+  ],
+  "trade-card-review": [
+    "320px, the page scrolls sideways: div.action \"Price changed. Confirm buy\"",
+    "390px, the page scrolls sideways: div.action \"Price changed. Confirm buy\""
+  ],
+  "trade-card-signed-out": [
+    "320px, the page scrolls sideways: div.action \"Sign in\"",
+    "390px, the page scrolls sideways: div.action \"Sign in\""
+  ],
+  "vesting-coin-facts-long": [
+    "320px, a figure breaks over two lines: b.num \"124,968,397.112711982 SUI\""
+  ],
+  "vesting-coin-partial": [
+    "320px, a figure breaks over two lines: b \"180K\""
+  ],
+  "vesting-dev-filters": [
+    "1440px, a pressed choice moves: button \"DEV as creator or recipient\""
+  ],
+  "vesting-unknown": [
+    "1440px, a figure breaks over two lines: span \"+307,445,734,561,825,860 atoms\"",
+    "1440px, a figure breaks over two lines: span \"14,142,503,789,843,989,572 atoms\"",
+    "1440px, a figure breaks over two lines: span \"18,446,744,073,709,551,615 atoms\"",
+    "1440px, a figure breaks over two lines: span \"4,304,240,278,865,562,043 atoms\"",
+    "1440px, a figure breaks over two lines: span \"5,000,000,000 atoms\"",
+    "320px, a figure breaks over two lines: span \"+307,445,734,561,825,860 atoms\"",
+    "320px, a figure breaks over two lines: span \"14,142,503,789,843,989,572 atoms\"",
+    "320px, a figure breaks over two lines: span \"18,446,744,073,709,551,615 atoms\"",
+    "320px, a figure breaks over two lines: span \"4,304,240,278,865,562,043 atoms\"",
+    "320px, a figure breaks over two lines: span \"5,000,000,000 atoms\"",
+    "390px, a figure breaks over two lines: span \"14,142,503,789,843,989,572 atoms\"",
+    "390px, a figure breaks over two lines: span \"18,446,744,073,709,551,615 atoms\"",
+    "390px, a figure breaks over two lines: span \"4,304,240,278,865,562,043 atoms\"",
+    "390px, a figure breaks over two lines: span \"5,000,000,000 atoms\""
+  ],
+  "wallet-deposit": [
+    "1440px, a pressed choice moves: tab \"Bridge\"",
+    "1440px, a pressed choice moves: tab \"Withdraw\""
+  ],
+  "wallet-dialog-bridge": [
+    "1440px, a pressed choice moves: tab \"Bridge\"",
+    "1440px, a pressed choice moves: tab \"Withdraw\""
+  ],
+  "wallet-phone-full": [
+    "320px, words lie over words: span.wl-sym \"oooo\" and button.k-btn \"Deposit\"",
+    "320px, words lie over words: span.wl-val \"$0.57\" and button.k-btn \"Bridge\"",
+    "390px, words lie over words: span.wl-sym \"oooo\" and button.k-btn \"Deposit\"",
+    "390px, words lie over words: span.wl-val \"$0.57\" and button.k-btn \"Bridge\""
+  ],
+  "wallet-withdraw-address": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ],
+  "wallet-withdraw-checking": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ],
+  "wallet-withdraw-counting": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ],
+  "wallet-withdraw-done": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ],
+  "wallet-withdraw-empty": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ],
+  "wallet-withdraw-failed": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ],
+  "wallet-withdraw-form": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ],
+  "wallet-withdraw-list": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ],
+  "wallet-withdraw-loading": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ],
+  "wallet-withdraw-lookup": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ],
+  "wallet-withdraw-name": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ],
+  "wallet-withdraw-none": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ],
+  "wallet-withdraw-over": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ],
+  "wallet-withdraw-ready": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ],
+  "wallet-withdraw-retry": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ],
+  "wallet-withdraw-sending": [
+    "1440px, a pressed choice moves: tab \"Bridge\""
+  ]
+}

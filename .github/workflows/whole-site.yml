@@ -1,0 +1,81 @@
+name: Whole site
+
+# The long checks: every screen of the catalog, every page, the browser tests and the database tests of the workspaces
+# that the backend checks leave out. They report and do not hold a merge. A lane that has stayed green moves to the
+# `checks` matrix of `contributor.yml`, which the gate reads.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: whole-site-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  report:
+    name: Report
+    strategy:
+      fail-fast: false
+      matrix:
+        # A PR into main gets the database tests; the label `full-checks` asks for every lane.
+        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && !contains(github.event.pull_request.labels.*.name, 'full-checks') && '["databases"]' || '["databases","catalog 1/4","catalog 2/4","catalog 3/4","catalog 4/4","pages","browser 1/2","browser 2/2"]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      CI: "true"
+      CHROME_PATH: /usr/bin/google-chrome
+      LANE: ${{ matrix.lane }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.18.0"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.2"
+      - name: Install locked dependencies
+        run: |
+          npm install --global npm@12.0.2 --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run the database tests of core, web and workers
+        if: matrix.lane == 'databases'
+        env:
+          MISSION_CONTROL_TEST_POSTGRES_IMAGE: postgres:18-alpine
+        run: |
+          docker pull "$MISSION_CONTROL_TEST_POSTGRES_IMAGE"
+          failed=0
+          for workspace in core web workers; do
+            npm run test:integration --workspace "@blast/$workspace" || failed=1
+          done
+          exit "$failed"
+      - name: Look at a share of the catalog's screens
+        if: startsWith(matrix.lane, 'catalog')
+        env:
+          TURBO_TASKS_AVAILABLE_PARALLELISM: "1"
+        run: CATALOG_SHARD="${LANE#catalog }" npm run catalog:check -w @blast/web
+      # The pages run against the loopback stub, so nothing here needs a secret or reaches the network.
+      - name: Start the site for the browser tests
+        if: matrix.lane == 'pages' || startsWith(matrix.lane, 'browser')
+        working-directory: apps/web
+        env:
+          E2E_STATE_DIR: ${{ runner.temp }}/e2e
+        run: node e2e/stub/start.mjs --next
+      - name: Open every page
+        if: matrix.lane == 'pages'
+        run: npm run test:e2e:ci -w @blast/web -- pages
+      - name: Run a share of the browser tests
+        if: startsWith(matrix.lane, 'browser')
+        run: npm run test:e2e:ci -w @blast/web -- "${LANE#browser }"
+      - name: Show the site's own log
+        if: failure() && (matrix.lane == 'pages' || startsWith(matrix.lane, 'browser'))
+        run: tail -n 200 "$RUNNER_TEMP"/e2e/*.log

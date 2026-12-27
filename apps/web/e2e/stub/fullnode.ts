@@ -94,6 +94,7 @@ function executedMessage(ran: Ran) {
       dependencies: [],
     },
     events: { events: ran.events.map((e) => ({ ...e, contents: { name: e.eventType, value: e.contents } })) },
+    balanceChanges: ran.moved.map(({ coinType, amount }) => ({ address: ran.sender, coinType, amount: amount.toString() })),
     ...(ran.checkpoint === null ? {} : { checkpoint: ran.checkpoint }),
     timestamp: { seconds: BigInt(Math.floor(ran.timestampMs / 1_000)), nanos: (ran.timestampMs % 1_000) * 1_000_000 },
   };
