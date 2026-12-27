@@ -1359,6 +1359,9 @@ function TradingActivity({ page, coinType, symbol, iconUrl, decimals, expected, 
 
 const NO_MARKS: CoinMarks = { verified: false };
 
+/** Without the coin's units there is no price line, and so no orders. */
+const takesOrders = (view: View) => view.identity.coinType !== null && priceUnits(view) !== null;
+
 export function BondingCoinScreen({ page, details, creator = null, marks = NO_MARKS, slots, expected = null, activityAnchored = false }: Readonly<{
   page: CoinPage; details: LaunchPageDetails | null; marks?: CoinMarks; slots: CoinScreenSlots; expected?: ExpectedDeployment | null;
   creator?: PoolFeeSetup | null;
@@ -1368,8 +1371,7 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
   const view = coinView(page);
   const visit = useListVisit<ActivityTab>();
   const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, quoteType, showTheses, checkpoint } = coinPageMarket(page, view);
-  // Without a market or the coin's units there is no price line, and so no orders.
-  const ordersExpected = useOrdersExpected() && showMarket && view.identity.coinType !== null && priceUnits(view) !== null;
+  const ordersExpected = useOrdersExpected() && showMarket && takesOrders(view);
   const fees = <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />;
   // The chart and the ticket hold their own room until they stream in. A launch nobody could verify has a short reason for a ticket.
   const loading: Partial<Record<keyof TerminalSlots, ReactNode>> = { chart: slots.chartLoading, execution: page.availability.kind === "unverified" ? undefined : <TradeLoading /> };
