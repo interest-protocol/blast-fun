@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { setTimeout as wait } from "node:timers/promises";
+import test, { type TestContext } from "node:test";
+import { JSDOM } from "jsdom";
+
+import { EARLY_CHOICE_SCRIPT, takeEarlyChoice } from "./early-choice.ts";
+
+/** A page as the server sent it, with the inline script run and nothing listening yet. */
+function page(t: TestContext) {
+  const { window } = new JSDOM('<button role="tab" aria-selected="true">Launches</button><button role="tab" aria-selected="false" id="trending"><span>Trending</span></button><button role="radio" aria-checked="false" id="grid">Grid</button><button id="buy">Buy</button>', { runScripts: "outside-only" });
+  window.eval(EARLY_CHOICE_SCRIPT);
+  const before = globalThis.window;
+  Object.assign(globalThis, { window });
+  t.after(() => void Object.assign(globalThis, { window: before }));
+  const at = (id: string) => window.document.getElementById(id)!;
+  const taken: string[] = [];
+  /** React runs the page: every choice gets its handler, then its ref. */
+  const start = async () => {
+    for (const choice of window.document.querySelectorAll<HTMLElement>('[role="tab"],[role="radio"]')) {
+      choice.addEventListener("click", () => taken.push(choice.id));
+      takeEarlyChoice(choice);
+    }
+    await wait(5);
+    return taken;
+  };
+  return { window, at, start };
+}
+
+test("a tab pressed before the page runs opens once it does, and only once", async (t) => {
+  const { at, start } = page(t);
+  at("trending").firstElementChild!.dispatchEvent(new (at("trending").ownerDocument.defaultView!.MouseEvent)("click", { bubbles: true }));
+  assert.deepEqual(await start(), ["trending"]);
+  assert.deepEqual(await start(), ["trending"], "a control that mounts again takes nothing");
+});
+
+test("a press the running page heard is not pressed again when the control's ref attaches again", async (t) => {
+  const { at, start } = page(t);
+  await start();
+  at("trending").click();
+  assert.deepEqual(await start(), ["trending"]);
+});
+
+test("the last press counts, and any other press or a key lets it go", async (t) => {
+  const { at, start } = page(t);
+  at("trending").click();
+  at("grid").click();
+  assert.deepEqual(await start(), ["grid"]);
+});
+
+for (const [what, then] of [
+  ["a press on Buy", ({ at }: ReturnType<typeof page>) => at("buy").click()],
+  ["a key", ({ window }: ReturnType<typeof page>) => window.dispatchEvent(new window.Event("keydown"))],
+  ["a touch that starts a scroll", ({ window }: ReturnType<typeof page>) => window.dispatchEvent(new window.Event("pointerdown"))],
+  ["a page that already answered", ({ at }: ReturnType<typeof page>) => at("trending").setAttribute("aria-selected", "true")],
+] as const) test(`${what} after it means it is not pressed again`, async (t) => {
+  const early = page(t);
+  early.at("trending").click();
+  then(early);
+  assert.deepEqual(await early.start(), []);
+});

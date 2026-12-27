@@ -507,7 +507,6 @@
 }
 
 .single { grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); }
-.single .claimPane { justify-content: center; }
 .single .claim { margin-top: 0; }
 .single .claim h3 { font-size: 1rem; }
 .single .claimAmount { font-size: 2rem; }

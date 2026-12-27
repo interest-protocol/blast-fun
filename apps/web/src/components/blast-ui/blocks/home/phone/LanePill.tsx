@@ -5,6 +5,7 @@ import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { useLayoutEffect, useRef } from "react";
 
+import { takeEarlyChoice } from "../../../early-choice.ts";
 import { Chip } from "../../../kit/Chip.tsx";
 import type { PhoneLane } from "./coin.ts";
 import { touchPress } from "./touch-press.ts";
@@ -60,7 +61,7 @@ export function LanePill({ lane, onLane, position = null, fresh = false, arrival
           const dot = n === 0 && fresh && lane !== "new";
           const glow = n === 0 && arrival ? (arrival % 2 ? "ln-glw-a" : "ln-glw-b") : undefined;
           return (
-            <Radio.Root {...touchPress} aria-label={one.name} className={styles.lane} data-lane={one.id} data-n={n} key={one.lane} nativeButton render={<Chip />} value={one.lane}>
+            <Radio.Root {...touchPress} aria-label={one.name} className={styles.lane} data-lane={one.id} data-n={n} key={one.lane} nativeButton ref={takeEarlyChoice} render={<Chip />} value={one.lane}>
               <span className={glow} key={glow ? arrival : "name"}>{one.name}</span>
               {dot ? (
                 <>

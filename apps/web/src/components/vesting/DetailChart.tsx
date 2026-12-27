@@ -115,7 +115,7 @@ export function DetailChart({
       </div>
       {!continuous ? (
         <>
-          <Disclosure title={expanded ? "Show fewer releases" : "View all releases"} onOpenChange={setExpanded}>
+          <Disclosure flush title={expanded ? "Show fewer releases" : "View all releases"} onOpenChange={setExpanded}>
             <Releases key={schedule.schedule_id} schedule={schedule} now={now} all />
           </Disclosure>
           {!expanded && schedule.status === "active" ? (
