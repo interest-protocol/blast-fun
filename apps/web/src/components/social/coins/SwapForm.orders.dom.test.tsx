@@ -22,7 +22,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { LaunchpadSignerProvider, LaunchpadSignerSourceProvider } = await import("#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx");
 const { forgetCredential, ORDER_CALLS, saveCredential } = await import("#web/components/launchpad/trade/orders/aftermath-orders.ts");
-const { forgetOrderTurns } = await import("#web/components/launchpad/trade/orders/order-turn.ts");
+const { forgetOrderTurns, takeOrderTurn } = await import("#web/components/launchpad/trade/orders/order-turn.ts");
 const { pauseMarket, publishMarket } = await import("#web/components/launchpad/trade/orders/order-store.ts");
 const { BALANCE_FAILED, typedAmount } = await import("#web/components/social/trade/trade-ticket.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
@@ -1246,4 +1246,17 @@ test("while an approved order is on its way, a newer one is held back until it l
   await next.press("[data-trade]");
   await next.settle();
   assert.equal(approvals.length, 2, "and goes once that one has landed");
+});
+
+test("once the swap has landed it holds nothing back, so a newer order can take over while this one is built", async (t) => {
+  const { signed, toasts, notice } = await routed(t, "Limit", "39000000n", () => {}, () => assert.fail("no order"), async (ticket) => {
+    const answer = globalThis.fetch;
+    t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+      if (String(url).includes("/transactions/create-order")) takeOrderTurn(ME, coin);
+      return answer(url, init);
+    });
+    await ticket.press("[data-trade]");
+  });
+  assert.deepEqual([signed.length, toasts], [1, ["Order not placed"]]);
+  assert.equal(notice, `You started a newer ${coin.symbol} order, so this one was not sent.`);
 });
