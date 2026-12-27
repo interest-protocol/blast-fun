@@ -28,6 +28,8 @@ export function saleMade(before: PnlAsset | undefined, after: PnlAsset | undefin
 
 type SaleProps = Readonly<{ address: string | undefined; hidden: boolean; nameOf: (coinType: string) => string; onCard: (card: PnlCard) => void }>;
 
+const isProfit = (made: bigint) => made > 0n;
+
 /** After a sale that made money the page says how much, with a way to its card. Nothing opens by itself, and a loss says nothing. */
 export function useSaleResult({ address, hidden, nameOf, onCard }: SaleProps) {
   const client = useAppQueryClient();
@@ -66,7 +68,7 @@ export function useSaleResult({ address, hidden, nameOf, onCard }: SaleProps) {
       const made = mixed ? null : saleMade(before, after);
       if (made === null || !after) continue;
       waits.current.delete(coinType);
-      if (made > 0n) tell(coinType, made, after);
+      if (isProfit(made)) tell(coinType, made, after);
       return;
     }
     waits.current.delete(coinType);

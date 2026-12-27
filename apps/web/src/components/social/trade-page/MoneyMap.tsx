@@ -157,7 +157,8 @@ export function MoneyMap({ sums, glows, pending, onRest, ...telling }: MapProps)
   if (!pending && !split.tiles.length) return null;
   const tiles = drawn.tiles.flatMap((key) => sums.find((sum) => sum.key === key) ?? []);
   const boxes = width === null ? [] : placeTiles(drawn.shares, width, narrow);
-  const rest = sums.filter(({ key }) => !drawn.tiles.includes(key));
+  const tiled = new Set(drawn.tiles);
+  const rest = sums.filter(({ key }) => !tiled.has(key));
   const restUsd = rest.reduce((all, { usd }) => all + (usd ?? 0), 0);
   const height = mapHeight(pending ? 5 : tiles.length, narrow);
   return <section aria-label="Where your money is" className={styles.map}>

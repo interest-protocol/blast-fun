@@ -170,9 +170,10 @@ export function keptMap(held: Drawn | null, coins: readonly CoinSum[], split: Sp
   const shareOf = (key: string) => (coins.find((coin) => coin.key === key)?.usd ?? 0) / total;
   if (!(total > 0) || !split.tiles.length) return NOTHING_DRAWN;
   if (held) {
+    const kept = new Set(held.tiles), listed = new Set(coins.map(({ key }) => key));
     // The last tile and the first in the line may stand at the same share: they do not take turns.
-    const same = held.tiles.length === split.tiles.length && held.tiles.every((key, at) => coins.some((coin) => coin.key === key) && Math.abs(shareOf(key) - held.shares[at]!) < MOVED)
-      && split.tiles.every(({ key, usd }) => held.tiles.includes(key) || (usd ?? 0) / total - Math.min(...held.tiles.map(shareOf)) < MOVED / 3);
+    const same = held.tiles.length === split.tiles.length && held.tiles.every((key, at) => listed.has(key) && Math.abs(shareOf(key) - held.shares[at]!) < MOVED)
+      && split.tiles.every(({ key, usd }) => kept.has(key) || (usd ?? 0) / total - Math.min(...held.tiles.map(shareOf)) < MOVED / 3);
     if (same) return held;
   }
   return { tiles: split.tiles.map(({ key }) => key), shares: split.tiles.map(({ usd }) => (usd ?? 0) / total) };
