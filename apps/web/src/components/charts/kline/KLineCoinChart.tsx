@@ -322,11 +322,21 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     manual.current = false;
     const width = host.current?.clientWidth;
     if (!width || !current.getDataList().length) return;
-    if (!desktopChartInput() || opening.current?.width !== width) {
-      opening.current = { width, scale: Math.max(48, current.getSize("candle_pane", "yAxis")?.width || 72) };
-    }
-    focused.current = fitBars(current, opening.current, showActivity, desktopChartInput() ? opens.current : "readable", tag.current);
-    moved.current = false;
+    const desktop = desktopChartInput();
+    const axisWidth = () => current.getSize("candle_pane", "yAxis")?.width;
+    const place = () => {
+      if (!desktop || opening.current?.width !== width) opening.current = { width, scale: Math.max(48, axisWidth() || 72) };
+      focused.current = fitBars(current, opening.current, showActivity, desktop ? opens.current : "readable", tag.current);
+      moved.current = false;
+    };
+    const before = axisWidth();
+    place();
+    // Candles this tab already held are fitted before the axis has measured its labels, and the axis then covers the oldest ones.
+    if (desktop) queueMicrotask(() => {
+      if (chart.current !== current || moved.current || axisWidth() === before) return;
+      if (!before) opening.current = null;
+      place();
+    });
   }, []);
   // Asked for by hand, the whole range comes back, not the close-up the page opened on.
   function showWholeRange() {

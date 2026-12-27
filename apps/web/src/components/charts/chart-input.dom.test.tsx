@@ -638,6 +638,26 @@ test("a chosen candle size opens on the whole range when its candles fit at one 
   assert.ok(everything(chart));
 });
 
+type PlotChart = Awaited<ReturnType<typeof candles>>["chart"];
+
+test("a chart fitted before its price axis has a width still opens from its first candle", async t => {
+  const library = Object.getPrototypeOf((await candles(t)).chart) as PlotChart;
+  let measured = false;
+  const { getSize, setBarSpace } = library;
+  t.mock.method(library, "getSize", function (this: PlotChart, ...[paneId, position]: Parameters<PlotChart["getSize"]>) {
+    const size = getSize.call(this, paneId, position);
+    return size && position === "yAxis" && !measured ? { ...size, width: 0 } : size;
+  });
+  // The library lays its axis out in a microtask after the bars are set.
+  t.mock.method(library, "setBarSpace", function (this: PlotChart, space: number) {
+    setBarSpace.call(this, space);
+    queueMicrotask(() => { measured = true; });
+  });
+  const { chart } = await candles(t, true, 300, { automatic: false });
+  assert.ok(measured);
+  assert.ok(everything(chart), JSON.stringify(chart.getVisibleRange()));
+});
+
 test("too many chosen candles open readable with the hidden high named, and a double click shows them all", async t => {
   const { chart, plot } = await candles(t, true, 2000, { automatic: false });
   assert.ok(chart.getVisibleRange().realFrom > 4 && chart.getBarSpace().bar >= 4);
