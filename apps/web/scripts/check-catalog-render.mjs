@@ -220,7 +220,9 @@ async function checkPhonePortfolio(page) {
     if (!fits) throw new Error('Clipped phone portfolio value or 24h change at ' + width + 'px');
     // The 24h strip has its own full-width row under the header, never a place between the helmet and the balance.
     // It drifts by itself, so any coin may stand half outside: what counts is that each one fits.
-    const legible = await page.locator('[data-shell-strip] .tk-hit').evaluate(row => {
+    // A figure that rolls as it changes stands outside its coin for a moment, so the strip has a few seconds to be right.
+    const legible = await page.waitForFunction(() => {
+      const row = document.querySelector('[data-shell-strip] .tk-hit');
       const strip = row.closest('[data-shell-strip]').getBoundingClientRect();
       const header = document.querySelector('header').getBoundingClientRect();
       const links = [...row.querySelectorAll('a')];
@@ -236,7 +238,7 @@ async function checkPhonePortfolio(page) {
           });
         })
         && document.documentElement.scrollWidth <= window.innerWidth;
-    });
+    }, undefined, { timeout: 5_000 }).then(() => true, () => false);
     if (!legible) throw new Error('Clipped 24h strip, or not on its own row, at ' + width + 'px');
   }
 }
