@@ -1,7 +1,7 @@
 import type { Transaction } from "@mysten/sui/transactions";
 
 import {
-  allocate, assertPosition, beginAccount, call, cancelOrders, cancelTickets, deallocate, deposit, held, keepAccount, MONEY, ORDER_TYPE, setLeverage, setStop, settle, shared, shareMarket,
+  allocate, assertPosition, beginAccount, call, cancelOrders, cancelTickets, deallocate, deposit, held, keepAccount, money, ORDER_TYPE, setLeverage, setStop, settle, shared, shareMarket,
   trade, transactionOf, useMarket, withdrawAll, withdrawn, type PartnerFee, type PerpsAccount, type PerpsMarket,
 } from "./calls.ts";
 import { CLOCK, INTEGRATOR_INFO_TYPE, MONEY_PRICE, type SharedRef } from "./contract.ts";
@@ -150,7 +150,7 @@ export function runStopTransaction(ask: Readonly<{ market: PerpsMarket; account:
   const tx = transactionOf(ask.stop.executor);
   const values = stopValues(ask.stop);
   const executor = call(tx, "clearing_house::no_domain_executor", [], []);
-  const [, locked, market] = call(tx, "stop_orders::place_stop_order_sltp", MONEY, [
+  const [, locked, market] = call(tx, "stop_orders::place_stop_order_sltp", money(), [
     shared(tx, ask.market.clearingHouse, true), shared(tx, ask.market.price, false), shared(tx, MONEY_PRICE, false), shared(tx, CLOCK, false),
     tx.pure.id(ask.ticketId), shared(tx, ask.account, true),
     tx.pure.option("u64", values.expires_at_ms), tx.pure.bool(values.is_limit_order), tx.pure.u8(values.trigger_price),
