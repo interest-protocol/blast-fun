@@ -3,6 +3,7 @@ import type { PoolTrade } from "@blast/core/modules/launchpad-contract/venue-his
 import { numberDecimal, readableUsdWhole } from "#web/lib/market-format.ts";
 import { poolPrices } from "../candle-data.ts";
 import { chartNumber } from "../chart-price.ts";
+import type { TradeFigures } from "./trade-detail.ts";
 
 export type Trade = Pick<PoolTrade, "kind" | "price" | "cursor" | "side" | "quoteAmount" | "memeAmount" | "coinSwapAlternate" | "whale"> & Partial<Pick<PoolTrade, "timestampMs" | "trader" | "volumeUsd">> & Readonly<{
   /** Its pool is not one of the chart's, so it may be paid in another coin than the chart's quote. */
@@ -27,7 +28,7 @@ export type TradeLevel = Readonly<{
     /** Its dollar size as it traded, when the indexer had the quote coin's price. */
     usd?: number;
     /** The fill's figures as its card prints them (`trade-detail.ts`). */
-    detail?: Readonly<{ usd: number | null; quote: string | null; cap: string | null }>;
+    detail?: TradeFigures;
   }[];
 }>;
 export type LevelMarket = Readonly<{

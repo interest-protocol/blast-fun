@@ -2010,6 +2010,16 @@ The trader groups in the Overlays popover and phone sheet: whose trades the char
 | `coin-levels-off` | Choose a group to show markers | both |
 | `coin-levels-sparse` | Overlay guide with buys only | both |
 
+### TradeSide
+
+[blocks/coin/TradeSide.tsx](blocks/coin/TradeSide.tsx) · examples [blocks/coin/TradeSide.example.tsx](blocks/coin/TradeSide.example.tsx) · `/dev/ui#blocks/coin/TradeSide`
+
+Which way a trade went, in every card over a chart mark: an arrow and the word, both in the side's colour.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-trade-side` | A buy and a sell | both |
+
 ### TradeUnavailableNotice
 
 [blocks/coin/TradeUnavailableNotice.tsx](blocks/coin/TradeUnavailableNotice.tsx) · examples [blocks/coin/TradeUnavailableNotice.example.tsx](blocks/coin/TradeUnavailableNotice.example.tsx) · `/dev/ui#blocks/coin/TradeUnavailableNotice`
