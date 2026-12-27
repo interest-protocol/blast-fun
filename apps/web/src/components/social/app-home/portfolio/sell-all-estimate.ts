@@ -37,8 +37,8 @@ const UNREAD: SellAllEstimate = { status: "unread" };
 const NO_ROUTE_HERE: SellAllEstimate = { status: "unread", serverMay: true };
 
 /** A sale on the coin's own curve, in the curve's quote coin: the same preview the server sells by. */
-async function curveLeg({ client, manifest }: CurveChain, launchId: string, coinType: string, atoms: bigint): Promise<Leg & Readonly<{ quote: EstimateCoin }> | SellAllEstimate | "closed"> {
-  const read = await readCurve(client, defineBlastDeployment(manifest), launchId, Date.now());
+async function curveLeg({ client, manifest }: CurveChain, launchId: string, coinType: string, atoms: bigint, signal: AbortSignal): Promise<Leg & Readonly<{ quote: EstimateCoin }> | SellAllEstimate | "closed"> {
+  const read = await readCurve(client, defineBlastDeployment(manifest), launchId, Date.now(), signal);
   if (read.status !== "ok") return UNREAD;
   const { launch, quote } = read.curve;
   if (launch.lifecycle !== "Live") return "closed";
@@ -101,7 +101,7 @@ export async function estimateSale(pricing: SellAllPricing, coin: SellAllCoin, s
     const sale = await paidIn(pricing, { coinType: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, price: null, presale }, to, whole, signal);
     return "status" in sale ? sale : priced(sale, coin, pricing);
   }
-  const curve = pricing.curves ? await curveLeg(pricing.curves, plan.launchId, coin.coinType, whole.out) : UNREAD;
+  const curve = pricing.curves ? await curveLeg(pricing.curves, plan.launchId, coin.coinType, whole.out, signal) : UNREAD;
   // It has moved to its pool since its plan was read.
   if (curve === "closed") return fresh ? NONE : estimateSale(pricing, coin, signal, true);
   if ("status" in curve) return curve;
