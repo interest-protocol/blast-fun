@@ -13,12 +13,27 @@ export const coinTypeOf = (assetId: string) => assetId.slice("sui:".length);
 type Reserved = Readonly<{ reservation_id: string; transaction_bytes: string; expires_at_ms: number }>;
 type Ask = Readonly<{ sender: string; kindBytes: Uint8Array; signal: AbortSignal }> & Pick<BuiltTransaction, "pay" | "receive">;
 
-/** What a built transaction on Sui remembers. `sendByMs`: after this it can't be sent any more. */
-export type SuiFacts = Readonly<{ reservationId: string | null; sendByMs: number }>;
+/** What a built transaction on Sui remembers. `lastEpoch`: Sui runs it in this epoch at the latest. */
+export type SuiFacts = Readonly<{ reservationId: string | null; lastEpoch: number }>;
 
-export function suiTransaction(sender: string, bytes: string, facts: SuiFacts, approveByMs: number, amounts: Pick<BuiltTransaction, "pay" | "receive">): BuiltTransaction {
+/**
+ * The last epoch that the bytes themselves allow. Every transaction we give a phone must have one, no later than the next
+ * epoch: without it a signed one could run at any time. Mainnet takes no end in minutes there (protocol 145).
+ */
+function lastEpochOf(bytes: Uint8Array): number {
+  const { expiration } = TransactionDataBuilder.fromBytes(bytes);
+  const window = expiration?.$kind === "ValidDuring" ? expiration.ValidDuring : null;
+  const [first, last] = [Number(window?.minEpoch ?? NaN), Number(window?.maxEpoch ?? NaN)];
+  if (!(last - first === 0 || last - first === 1)) throw new Error("A transaction for the app must end with the next epoch.");
+  return last;
+}
+
+/** The only way to a transaction that the phone signs on Sui. */
+export function suiTransaction(sender: string, bytes: string, reservationId: string | null, approveByMs: number, amounts: Pick<BuiltTransaction, "pay" | "receive">): BuiltTransaction {
+  const raw = Buffer.from(bytes, "base64");
+  const facts: SuiFacts = { reservationId, lastEpoch: lastEpochOf(raw) };
   return {
-    payload: { type: "sui_transaction", address: sender, bytes, digest: TransactionDataBuilder.getDigestFromBytes(Buffer.from(bytes, "base64")) },
+    payload: { type: "sui_transaction", address: sender, bytes, digest: TransactionDataBuilder.getDigestFromBytes(raw) },
     approveByMs, facts, pay: amounts.pay, receive: amounts.receive,
   };
 }
@@ -40,7 +55,7 @@ export function createSuiGas({ sponsor, ownerOf }: SuiGasDependencies) {
     } as const;
     try {
       const reserved = await (intent === "trade" ? sponsor().sponsorBatch({ ...request, intent }) : sponsor().sponsor({ ...request, intent }));
-      return suiTransaction(ask.sender, reserved.transaction_bytes, { reservationId: reserved.reservation_id, sendByMs: reserved.expires_at_ms }, reserved.expires_at_ms - SEND_MARGIN_MS, ask);
+      return suiTransaction(ask.sender, reserved.transaction_bytes, reserved.reservation_id, reserved.expires_at_ms - SEND_MARGIN_MS, ask);
     } catch (error) {
       if (error instanceof PresaleRouteError && (error.code === "budget_exceeded" || error.code === "rate_limited")) return { refused: "network_fee_unavailable" };
       throw error;
