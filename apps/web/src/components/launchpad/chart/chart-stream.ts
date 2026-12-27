@@ -200,9 +200,6 @@ export class ChartStream {
       this.acceptRead(key, answer.page, answer.section, checkpoint, "opening", answer.unsettled ? null : checkpoint);
     }
     this.showLastPrices();
-    // A cached close stays unpriced. Give only the first refresh a chance to
-    // finish before declaring an outage. This never delays the read itself.
-    this.limitRefresh();
     const hub = this.options.hub === undefined ? tabMarketStream() : this.options.hub;
     // Without a socket (no WebSocket) the chart stays on its HTTP polls.
     if (hub) {
@@ -228,7 +225,7 @@ export class ChartStream {
     if (!this.options.pollMs || !reads.length) this.poll();
   }
 
-  /** History marked as refreshing says so in view when its replacement takes long. */
+  /** A cached close stays unpriced. Its refresh gets this long to finish before the chart says in view that it waits. This never delays the read itself. */
   private limitRefresh(): void {
     if (this.cancelOpening || ![...this.pools.values()].some(pool => openingRefresh(pool.section))) return;
     this.cancelOpening = this.schedule(() => {
@@ -674,7 +671,7 @@ export class ChartStream {
     // REST cache age and the upstream lag at the time of the read are independent.
     // Keep an expired close inspectable without presenting it as the live price.
     pool.section = stillWaiting(pool.section, this.historySection(section, close, mode === "opening"));
-    if (mode !== "opening") this.limitRefresh();
+    this.limitRefresh();
     pool.untouched = untouched;
     this.pending.add(key);
     const proven = follow && (pool.fence !== null || provesUnfenced(pool.proof, section, untouched === null ? checkpoint - 1 : checkpoint));
@@ -951,7 +948,6 @@ export class ChartStream {
     if (pool.section?.state === "available" || frame.checkpoint >= (this.options.shownFrom?.(key) ?? -1)) return false;
     pool.section = { state: "stale", data: page, provenance: frame.provenance, reason: pool.section?.state === "stale" ? pool.section.reason : "refreshing-snapshot" };
     this.limitRefresh();
-    this.pending.add(key);
     return true;
   }
 
@@ -963,23 +959,24 @@ export class ChartStream {
     pool.untouched = null;
     try {
       pool.page = applyChartFrame(pool.page, frame, this.options.request());
-      if (this.behindShown(key, pool, frame, pool.page)) {
-        if (publish) this.queuePublish();
-        return;
-      }
-      const close = latestClose(pool.page);
-      const stillEmpty = pool.section.state === "empty" && close === undefined && !pool.priceMissing;
-      pool.section = this.priceRemaining(frame.provenance) <= 0
-        ? { state: "stale", data: pool.page, provenance: frame.provenance, reason: "indexer-lag" }
-        : stillEmpty ? { state: "empty", provenance: frame.provenance } : { state: "available", data: pool.page, provenance: frame.provenance };
-      if (pool.section.state === "stale") this.invalidatePrice(key);
-      this.pendingPrices.set(key, pool.section.state === "available" && close !== undefined
-        ? { poolKey: key, price: close, cursor: frame.cursor, provenance: frame.provenance, ...(frame.type !== "trade" || frame.historical ? { quiet: true } : {}) }
-        : pool.section.state === "empty" ? { price: null, provenance: frame.provenance } : null);
+      if (!this.behindShown(key, pool, frame, pool.page)) this.priceFrame(key, pool, frame, pool.page);
       this.pending.add(key);
       if (publish) this.queuePublish();
     } catch {
       this.refence(key, frame.checkpoint);
     }
+  }
+
+  /** The page's close after `frame`, as the price while it is fresh. */
+  private priceFrame(key: string, pool: Pool, frame: ChartFrame, page: PoolCandlePage): void {
+    const close = latestClose(page);
+    const stillEmpty = pool.section?.state === "empty" && close === undefined && !pool.priceMissing;
+    pool.section = this.priceRemaining(frame.provenance) <= 0
+      ? { state: "stale", data: page, provenance: frame.provenance, reason: "indexer-lag" }
+      : stillEmpty ? { state: "empty", provenance: frame.provenance } : { state: "available", data: page, provenance: frame.provenance };
+    if (pool.section.state === "stale") this.invalidatePrice(key);
+    this.pendingPrices.set(key, pool.section.state === "available" && close !== undefined
+      ? { poolKey: key, price: close, cursor: frame.cursor, provenance: frame.provenance, ...(frame.type !== "trade" || frame.historical ? { quiet: true } : {}) }
+      : pool.section.state === "empty" ? { price: null, provenance: frame.provenance } : null);
   }
 }
