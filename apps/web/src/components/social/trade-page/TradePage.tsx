@@ -60,7 +60,7 @@ const PnlCardSheet = lazy(() => import("../profile/PnlCardSheet.tsx"));
 
 type PageProps = Readonly<{ trading: boolean; expected: ExpectedDeployment | null }>;
 
-/** `/trade`, the Portfolio page: everything the wallet has in one place, and the chart of the one thing it is on. */
+/** `/portfolio`, the Portfolio page: everything the wallet has in one place, and the chart of the one thing it is on. */
 export function TradePage(props: PageProps) {
   // Limits and DCA sign through a wallet session, as on a coin's page; the shell's setup names the chain.
   const setup = use(CurveTradeSetupContext);

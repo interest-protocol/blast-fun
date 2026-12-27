@@ -24,7 +24,7 @@ async function openTrade(t: TestContext, frame: Frame, symbol: string) {
   const { page } = home;
   const service = await openOrderService(home);
   await serveDeployedMarkets(page);
-  await page.goto(`${BASE_URL}/trade?${new URLSearchParams({ coin: COINS[symbol]!.coinType })}`, { timeout: 60_000 });
+  await page.goto(`${BASE_URL}/portfolio?${new URLSearchParams({ coin: COINS[symbol]!.coinType })}`, { timeout: 60_000 });
   await page.locator("[data-trade-page]").waitFor({ timeout: 60_000 });
   return { home, page, service };
 }
@@ -283,7 +283,7 @@ test("desktop: Swap is the page's own also after coming from Home", async (t) =>
   await page.goto(BASE_URL, { timeout: 60_000 });
   await page.locator('[data-header-balance="ready"]').first().waitFor({ timeout: 60_000 });
   await page.evaluate(() => { (window as unknown as { kept: boolean }).kept = true; });
-  await page.locator('a[href="/trade"]').filter({ visible: true }).first().click();
+  await page.locator('a[href="/portfolio"]').filter({ visible: true }).first().click();
   await page.locator("[data-trade-page]").waitFor({ timeout: 60_000 });
   assert.ok(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept), "the page was not loaded again");
   await row(home, POOL_COIN, "").click({ timeout: 45_000 });

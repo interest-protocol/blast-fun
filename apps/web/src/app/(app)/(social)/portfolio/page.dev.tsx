@@ -10,10 +10,10 @@ import { webConfig } from "#web/lib/server-config.ts";
 export const metadata: Metadata = { title: "Portfolio", robots: { index: false, follow: false } };
 
 /**
- * `/trade`, on dev alone until it is finished: production has no such page (`pageExtensions` in the Next config).
+ * `/portfolio`, on dev alone until it is finished: production has no such page (`pageExtensions` in the Next config).
  * The browser reads the wallet, the coin and its market; the server passes only what is the same for everyone.
  */
-export default async function Trade() {
+export default async function Portfolio() {
   await connection();
   const { trading, liveScreen } = await requestLaunchFlags();
   return <LiveScreen enabled={liveScreen}><Suspense><TradePage expected={webConfig().expectedDeployment} trading={trading} /></Suspense></LiveScreen>;

@@ -4,7 +4,7 @@
 .side > div:not([hidden]) { display: contents; }
 /* A form in the card beside the chart: its name and the way back stay on top, its button stays at the foot, the rest scrolls between them. */
 [data-blast-ui] .panel.panel { --sheet-px: 1rem; display: flex; flex-direction: column; min-block-size: 0; padding: 0; outline: none; }
-/* As the item's own card: the chart decides the height, so opening a form moves nothing. In a short window it ends above the bottom bar, with its button in view. */
+/* As the item's own card: the chart decides the height, so opening a form moves nothing. In a short window it ends above the bottom bar, with its button in view, and grows to the table's foot as the page scrolls. */
 @media (width >= 64rem) {
   [data-blast-ui] .panel.panel { contain: size; max-block-size: max(18rem, 100svh - var(--card-top, 8.5rem) - var(--shell-dock-clearance, 0px)); }
 }

@@ -44,7 +44,7 @@ async function open(t: TestContext, frame: Frame, { standing, coins, cash = true
     await route.fulfill({ response, json: { ...body, coins: body.coins.map((coin: { symbol: string; launch_id: string }) => coin.symbol === "AUG" ? { ...coin, pool_key: `bluefin:${venuePoolOf(Number(coin.launch_id) - 9_000)}`, pool_liquidity: undefined } : coin) } });
   });
   if (width) await page.setViewportSize({ width, height: 693 });
-  await page.goto(`${BASE_URL}/trade`, { timeout: 60_000 });
+  await page.goto(`${BASE_URL}/portfolio`, { timeout: 60_000 });
   await page.locator("[data-trade-page]").waitFor({ timeout: 60_000 });
   return page;
 }

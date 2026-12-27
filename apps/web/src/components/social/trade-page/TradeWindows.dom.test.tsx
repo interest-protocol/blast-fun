@@ -18,7 +18,7 @@ const ALON = { ...LUMEN, key: ALON_ID, coinType: ALON_READ.presale.sale_token, s
 const KNOWN = [...FIXTURE_COINS, ALON];
 const WALLET = `0x${"1".repeat(64)}`;
 
-const { document, window } = installTestDom(`http://127.0.0.1/trade?coin=${KESTREL.coinType}`);
+const { document, window } = installTestDom(`http://127.0.0.1/portfolio?coin=${KESTREL.coinType}`);
 const { act, useEffect, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
@@ -67,7 +67,7 @@ async function open(t: TestContext, commitKit?: CommitKit) {
   const sale = { phase: "open" };
   /** The price for a press is late, after the one on screen. */
   let held = false;
-  window.history.replaceState(null, "", `/trade?coin=${KESTREL.coinType}`);
+  window.history.replaceState(null, "", `/portfolio?coin=${KESTREL.coinType}`);
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url);
     if (path.includes("/trades/quote")) {
@@ -129,7 +129,7 @@ async function open(t: TestContext, commitKit?: CommitKit) {
     },
     row: () => act(async () => container.querySelector<HTMLElement>("[data-row]")!.click()),
     /** Back or Forward to another address of the page. */
-    back: (search: string) => act(async () => { window.history.replaceState(null, "", `/trade?${search}`); window.dispatchEvent(testEvent("popstate")); }),
+    back: (search: string) => act(async () => { window.history.replaceState(null, "", `/portfolio?${search}`); window.dispatchEvent(testEvent("popstate")); }),
   };
 }
 

@@ -16,7 +16,7 @@ async function openBoard(t: TestContext, frame: Frame, standing: (() => Promise<
   const service = await openOrderService(home, await standing?.());
   await serveDeployedMarkets(home.page);
   await home.page.route((url) => url.pathname === "/api/social/me/pnl", (route) => route.fulfill({ json: RECORD }));
-  await home.page.goto(`${BASE_URL}/trade${query}`, { timeout: 60_000 });
+  await home.page.goto(`${BASE_URL}/portfolio${query}`, { timeout: 60_000 });
   await home.page.locator("[data-trade-page]").waitFor({ timeout: 60_000 });
   return { home, service, page: home.page };
 }
@@ -160,6 +160,12 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
     for (const height of [720, 900]) {
       await page.setViewportSize({ width: 1440, height });
       await eventually(beside, `the card ends above the bar in a window of ${height}`);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await eventually(async () => {
+        const [side, under] = [await form.filter({ visible: true }).boundingBox(), await page.getByRole("region", { name: "Your portfolio" }).boundingBox()];
+        return !!side && !!under && Math.abs(side.y + side.height - under.y - under.height) < 1;
+      }, `scrolled down, it ends with the table in a window of ${height}`);
+      await page.evaluate(() => window.scrollTo(0, 0));
     }
     // The coin's name takes an open form along; a row brings back its own card.
     await form.getByRole("button", { name: "Back", exact: true }).click();
@@ -242,7 +248,7 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
   test(`${frame}: a new wallet and a crowded one both have a page that holds`, async (t) => {
     const { page } = await openBoard(t, frame, undefined);
     await stub.portfolioEmpty(true);
-    await page.goto(`${BASE_URL}/trade`);
+    await page.goto(`${BASE_URL}/portfolio`);
     await page.getByRole("heading", { name: "Your coins show up here" }).waitFor({ timeout: 30_000 });
     await page.waitForTimeout(1_200);
     await page.screenshot(picture(`${frame}-empty`) || {});
@@ -251,7 +257,7 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
 
     await crowded(page);
     if (frame === "phone") await page.setViewportSize({ width: 320, height: 693 });
-    await page.goto(`${BASE_URL}/trade`);
+    await page.goto(`${BASE_URL}/portfolio`);
     await page.getByRole("button", { name: "Search your portfolio" }).click({ timeout: 30_000 });
     const search = page.getByRole("searchbox", { name: "Search your portfolio" });
     await page.waitForTimeout(800);

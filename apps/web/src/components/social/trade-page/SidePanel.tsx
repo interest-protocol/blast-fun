@@ -49,14 +49,16 @@ export function SideCard({ form, children }: Readonly<{ /** The form that stands
     if (!changed) return;
     if (document.activeElement === document.body) place.current?.querySelector<HTMLElement>("section")?.focus({ preventScroll: true });
   }, [form]);
-  // A form ends above the window's bottom bar, so it has to know where on the page the card starts. The money over it may take two lines.
+  // A form ends above the window's bottom bar, so it has to know where in the window the card starts. As the page scrolls it gets longer, down to the table's foot.
   useEffect(() => {
     const card = place.current;
     const page = card?.closest<HTMLElement>("[data-trade-page]");
     if (!card || !page) return;
-    const seen = new ResizeObserver(() => card.style.setProperty("--card-top", `${Math.ceil(card.getBoundingClientRect().top + window.scrollY)}px`));
+    const read = () => card.style.setProperty("--card-top", `${Math.ceil(card.getBoundingClientRect().top)}px`);
+    const seen = new ResizeObserver(read);
     seen.observe(page);
-    return () => seen.disconnect();
+    window.addEventListener("scroll", read, { passive: true });
+    return () => { seen.disconnect(); window.removeEventListener("scroll", read); };
   }, []);
   return <div className={styles.side} ref={place}>{children}</div>;
 }
