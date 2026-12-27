@@ -80,8 +80,8 @@ export function servedText(dollars: string, atoms: Parameters<typeof servedUsd>[
 /** The amount a rounded figure reads as (`$1.2K` is 1,200); 0 for a `<` figure, which has nothing under it. */
 function readsAs(figure: string): number {
   if (figure.startsWith("<")) return 0;
-  const unit = { K: 1e3, M: 1e6, B: 1e9 }[figure.slice(-1)] ?? 1;
-  return Math.round(Number(figure.replace(MINUS, "-").replace(/[$,KMB]/g, "")) * unit * 100) / 100;
+  const unit = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[figure.slice(-1)] ?? 1;
+  return Math.round(Number(figure.replace(MINUS, "-").replace(/[$,KMBT]/g, "")) * unit * 100) / 100;
 }
 
 /** `dollars` rounded down to what `dollarsText` prints: to the cent under a dollar, else whole; a positive amount stays positive. */
@@ -120,23 +120,27 @@ export function lineDollars(value: number, atLeast = false): string {
 
 /**
  * Compact coin amount for a narrow tile (the collapsed right column's coin strip):
- * `1.3M`, `18K`, `5K`, `5.4K`, `412`, `41.3`; `999,999` reads `1M`.
+ * `1.3M`, `18K`, `5K`, `5.4K`, `412`, `41.3`; `999,999` reads `1M`, and an amount too small for it `<0.1`.
  */
 export function shortQty(value: number): string {
-  return signed(value, shortQtyExact);
+  return signed(value, shortQtyExact, "<0.1");
 }
 
-/** A coin amount in full (`qtyExact` of the printed number): `412.38`, `18,400`, `2.1M`, `1.25B`. */
+/** A coin amount in full (`qtyExact` of the printed number): `412.38`, `18,400`, `2.1M`, `1.25B`; `<0.01` when it is less than that shows. */
 export function qty(value: number): string {
-  return signed(value, qtyExact);
+  return signed(value, qtyExact, "<0.01");
 }
 
-/** `format` of a number's printed decimal, with its minus unless it reads as zero; a non-finite number prints as itself. */
-function signed(value: number, format: (exact: Exact) => string): string {
+/**
+ * `format` of a number's printed decimal, with its minus; a non-finite number prints as itself. An amount that `format`
+ * would write as nothing reads `least` instead, so only zero reads as zero.
+ */
+function signed(value: number, format: (exact: Exact) => string, least?: string): string {
   const exact = exactNumber(Math.abs(value));
   if (exact === null) return String(value);
   const text = format(exact);
-  return value < 0 && /[1-9]/.test(text) ? `${MINUS}${text}` : text;
+  if (value === 0) return text;
+  return `${value < 0 ? MINUS : ""}${/[1-9]/.test(text) ? text : least ?? text}`;
 }
 
 /** What a hidden amount reads (the privacy eye). */
@@ -446,10 +450,10 @@ export function raisedShort(raised: number, target: number): string {
 
 /**
  * `bxUsd`: whole dollars from $100 up, cents below, and never `.00` on a
- * round amount — `$250`, `$12.50`, `$99`, `$1,240`.
+ * round amount — `$250`, `$12.50`, `$99`, `$1,240`; under half a cent `<$0.01`.
  */
 export function bxUsd(value: number): string {
-  return signed(value, bxUsdExact);
+  return signed(value, bxUsdExact, "<$0.01");
 }
 
 /** `bxSigned`: a signed `bxUsd` with a true minus — `+$84`, `−$12.40`. */

@@ -127,6 +127,11 @@
   font-size: .8125rem;
   font-weight: 600;
 }
+/* Only its button takes a click: a line can be placed behind the words. */
+.drawing { pointer-events: none; }
+.drawing > button { pointer-events: auto; }
+/* A drawing up there keeps its own place: the bar stands above the time axis instead. */
+.drawing[data-low] { inset-block: auto 2.25rem; }
 .plot [data-drawing], .plot [data-drawing] * { cursor: crosshair !important; }
 
 

@@ -12,11 +12,11 @@ import { VestingCapabilityUnavailable, retryVestingRead } from "./read-availabil
 import { VestingSubmissionPendingError, VestingReviewRequiredError } from "./vesting-errors";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { SkeletonLine, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
+import { useHasWallet } from "#web/components/social/use-has-wallet.ts";
 import { useOpenSignIn } from "#web/components/social/SignInGate.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import {
@@ -369,7 +369,6 @@ function Breakdown({ view }: Readonly<{ view: DetailView }>) {
 }
 
 function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
-  const phone = usePhoneLayout();
   const { schedule, amounts, unlock } = view;
   if (unlock !== null && schedule.status !== "canceled") {
     return (
@@ -377,7 +376,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
         <div className={clsx(detailStyles.overviewTop, detailStyles.single)}>
           <OneTimeRelease schedule={schedule} now={view.now} unlock={unlock} symbol={view.symbol} />
           <div className={clsx("card", fade.surface, fade.solid, styles.panel, detailStyles.claimPane)}>
-            <VestingActions phone={false} view={view} />
+            <VestingActions view={view} />
           </div>
         </div>
         <ScheduleManagement view={view} />
@@ -397,7 +396,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
               )}
             </h2>}
           </div>
-          <VestingActions phone={phone} view={view} />
+          <VestingActions next view={view} />
           <Breakdown view={view} />
           <dl className={detailStyles.balances}>
             <div>
@@ -446,7 +445,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
           )}
           {view.bounds && unlock === null ? (
             <div className={clsx("card", fade.surface, styles.panel, detailStyles.timing)}>
-              {!phone ? <NextUnlock view={view} /> : null}
+              <NextUnlock view={view} />
               <ScheduleProgress view={view} />
               <ScheduleFacts view={view} />
             </div>
@@ -602,7 +601,8 @@ function ClaimAmount({ view, over }: Readonly<{ view: DetailView; over: boolean 
 }
 
 /** The claim box: its amount, button and note follow the live amounts. */
-function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: DetailView }>) {
+/** `next`: a phone reads the next unlock here, a wider page beside the dates (the stylesheet shows one of them). */
+function VestingActions({ next = false, view: page }: Readonly<{ next?: boolean; view: DetailView }>) {
   const view = { ...page, amounts: useLiveAmounts(page) };
   const { read, error, attempt } = view;
   const signIn = useOpenSignIn();
@@ -613,7 +613,7 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
     <div className={detailStyles.claim}>
       <h3>{over ? "Claimed" : <><ScheduleIcon name="ready" />Available to claim</>}</h3>
       <ClaimAmount view={view} over={over} />
-      {phone && view.bounds ? <NextUnlock view={view} /> : null}
+      {next && view.bounds ? <NextUnlock view={view} /> : null}
       <WalletRoute view={view} />
       {over && !attempt ? null : <MainAction {...claimAction(view, signIn)} className={detailStyles.claimAction} aria-describedby={release ? "vesting-next-release" : undefined} />}
       {release ? <p id="vesting-next-release">{release}</p> : null}
@@ -629,7 +629,10 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
 }
 
 function ClaimGas({ view: { amounts, wallet } }: Readonly<{ view: DetailView }>) {
+  const hasWallet = useHasWallet();
   if (!amounts || amounts.releasable <= BigInt(0)) return null;
+  // Its line is there while the wallet is read, so what stands below stays.
+  if (hasWallet && wallet.walletLoading) return <p aria-hidden="true"><SkeletonText>Gas covered by Blast</SkeletonText></p>;
   if (wallet.fee === "sponsored") return <p>Gas covered by Blast</p>;
   if (wallet.fee === "wallet") return <p>Network gas paid in SUI</p>;
   return null;

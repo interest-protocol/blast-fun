@@ -459,6 +459,27 @@ test("desktop: an ambiguous curve Swap shows its pending receipt", async (t) => 
   assert.equal(await dialog.getByRole("button", { name: "Bought", exact: true }).count(), 0);
 });
 
+test("desktop: the page loaded again still warns of a swap that nobody saw end", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  const page = await swapFor(home, "AUG");
+  await quotedOut(home, "AUG");
+  // The answer is lost, and Sui never shows it.
+  await page.route("**/api/presale/sponsor/*/execute", (route) => route.abort("connectionreset"));
+  await swapDialog(page).getByRole("button", { name: /^Buy AUG$/ }).click();
+  await home.wallet.next(15_000);
+  await Promise.all([
+    page.waitForRequest(/\/api\/presale\/sponsor\/[^/]+\/execute$/, { timeout: 15_000 }),
+    home.wallet.approve(),
+  ]);
+  await page.reload();
+  // The page is drawn before it hears the key.
+  await eventually(async () => {
+    if (!await swapDialog(page).count()) await openSwap(page);
+    return swapDialog(page).waitFor({ timeout: 1_000 }).then(() => true, () => false);
+  }, "the Swap form");
+  await swapDialog(page).getByText("An earlier swap may still go through. Check your activity before you swap again.").waitFor({ timeout: 15_000 });
+});
+
 test("desktop: signed out, Swap opens sign-in", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("AUG").waitFor();

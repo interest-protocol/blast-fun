@@ -111,6 +111,12 @@
   border-radius: var(--rd-m);
   background: var(--raised);
 }
+/* The next unlock stands in one of two places, chosen before the page runs. */
+@media not (max-width: 760px) { .claim .timeline { display: none; } }
+@media (max-width: 760px) {
+  .context .timeline { display: none; }
+  .timing > .timeline + * { margin-top: 0; }
+}
 .claim .timeline > span:first-child { font-size: 1rem; }
 .claim .timeline strong { font-size: 1.25rem; margin-inline-start: auto; }
 .nextPayout {

@@ -7,7 +7,8 @@ import { diagnosticMessage, publicErrorCopy, publicErrorMessage } from "#web/lib
 import { SALE_FAILED } from "../app-home/trade-receipt-toast.tsx";
 import { TRADE_NOT_SIGNED } from "../trades/trade-flow.ts";
 import { fromPress, stoppable, type TransactionPress } from "../transaction-delay.ts";
-import { askForBatch, batchSigner, BatchStopped, ownObjects, sendBatch, sentTradeCheck, signBatch, type BatchAsk, type BatchDependencies, type BatchSigner, type Landed } from "./batch-send.ts";
+import { askForBatch, batchSigner, BatchStopped, sendBatch, sentTradeCheck, signBatch, type BatchAsk, type BatchDependencies, type BatchSigner, type Landed } from "./batch-send.ts";
+import { ownObjects } from "./own-objects.ts";
 import { sentTrades, type SentTrade } from "./sent-trades.ts";
 import type { TradeKit, TradeLook } from "./trade-kit.ts";
 import { inTime, inTurn, NotSent, STEP_MS } from "./trade-turns.ts";

@@ -16,6 +16,8 @@ import { SOCIAL_TRADES_PATH, socialTradeSettlePath, type SocialTrade, type Socia
 
 import { fixtureCoinType, fixtureTradeQuote, fixtureWallet, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import type { CommitSigner } from "../commit/commit-flow";
+import { browserStorage } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import { sentTrades } from "./sent-trades.ts";
 import { sendTrade, WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send";
 import { followTrade, showTapEnd, tradeCheck } from "./trade-settlement";
 import { inTurn } from "./trade-turns.ts";
@@ -495,6 +497,35 @@ test("a swap reported as expired after it was sent is refused, and still followe
   await send();
   assert.equal(await followed[1]!(), "confirmed");
   assert.deepEqual([h.played.length, h.toasts[0]!.options!.transaction!.side], [1, "sell"], "it went through after all, and its toast sounds");
+});
+
+test("a sent trade is kept for a reload before it leaves, until its end is known", async (t) => {
+  browserStorage(t);
+  const quote = sellQuote();
+  const pending = built(quote, "blast", bytesFor(ADDRESS, SPONSOR));
+  const kept = () => sentTrades(ADDRESS).map(({ digest, sponsored, swap, coins }) => ({ digest, sponsored, swap, coins: coins.map(({ side, coin }) => [side, coin]) }));
+  const record = { digest: pending.digest, sponsored: true, swap: true, coins: [["sell", KSTL], ["buy", FIXTURE_USDC]] };
+  const seen: unknown[] = [];
+  const run = async (options: Partial<Parameters<typeof setup>[0]>, execute?: Response) => {
+    const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: pending }), ...options });
+    const fetch: typeof globalThis.fetch = async (url, init) => {
+      if (!String(url).endsWith("/execute")) return h.deps.api.fetch!(url, init);
+      seen.push(kept());
+      return execute ?? h.deps.api.fetch!(url, init);
+    };
+    const client = h.deps.client();
+    client.core.getTransaction = (async ({ digest }: { digest: string }) => ({ $kind: "Transaction", Transaction: { checkpoint: "100", effects: { status: { success: true }, transactionDigest: digest } } })) as unknown as typeof client.core.getTransaction;
+    return sendTrade({ ...h.deps, api: { ...h.deps.api, fetch }, client: () => client }, { quote, coins: COINS_SELL, trackPending: true });
+  };
+  assert.equal((await run({})).status, "traded");
+  assert.deepEqual([seen, kept()], [[[record]], []]);
+  assert.equal((await run({}, Response.json({ error: { code: "price_moved" } }, { status: 409 }))).status, "refused");
+  assert.deepEqual([seen.length, kept()], [2, []], "a refused send went nowhere");
+  const open = await run({ settled: { ...pending, transaction_bytes: null } });
+  assert.ok(open.status === "pending" && open.recheck);
+  assert.deepEqual(kept(), [record], "nobody knows yet");
+  assert.equal(await open.recheck(), "confirmed");
+  assert.deepEqual(kept(), []);
 });
 
 test("the pending-sale check only accepts checkpointed effects for the original signed digest", async () => {

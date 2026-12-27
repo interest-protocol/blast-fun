@@ -14,6 +14,7 @@ import { isGasBalanceError } from "#web/lib/sui-signing.ts";
 import { accountSwitchPending } from "../account-selection.ts";
 import { blastWalletSigner } from "../commit/commit-signers.ts";
 import { TRADE_BYTES_CHANGED, TRADE_BYTES_UNEXPECTED, TRADE_NOT_SIGNED } from "../trades/trade-flow.ts";
+import { ownObjects } from "./own-objects.ts";
 import { clearSentTrade, saveSentTrade, type SentTrade } from "./sent-trades.ts";
 import type { TradeLook } from "./trade-kit.ts";
 import { WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send.ts";
@@ -212,13 +213,6 @@ async function landing(client: ClientWithCoreApi, sent: SentTrade): Promise<Land
     if (await neverRuns(client, sent)) return "never";
   }
   return null;
-}
-
-/** The objects only this transaction may use at this version: the wallet's coins, and the coins that pay the gas. */
-export function ownObjects(bytes: Uint8Array): SentTrade["objects"] {
-  const data = bcs.TransactionData.parse(bytes).V1;
-  const inputs = data?.kind.ProgrammableTransaction?.inputs.flatMap((input) => input.Object?.ImmOrOwnedObject ?? []) ?? [];
-  return [...inputs, ...(data?.gasData.payment ?? [])].map(({ objectId, version }) => ({ id: objectId, version: String(version) }));
 }
 
 /**

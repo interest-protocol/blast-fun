@@ -76,7 +76,7 @@ import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.ts
 import { useCurveRecovery } from "./use-curve-recovery.ts";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { CoinPositionProvider, CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
-import { useOrdersExpected } from "./orders-expected.ts";
+import { useHasWallet } from "../use-has-wallet.ts";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { useCreatorWithdrawal } from "./creator-rewards.ts";
 import { useDevProfile } from "./use-dev-profile.ts";
@@ -1236,7 +1236,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   };
   const price = useChartPriceRead(poolKey);
   // SUI's own page has no orders.
-  const ordersExpected = useOrdersExpected() && !major;
+  const ordersExpected = useHasWallet() && !major;
   const { live, discovery, trades, cue } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
   const activity = usePoolActivity(coinType, symbol, { trades, units, dev });
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
@@ -1393,7 +1393,7 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
   const view = coinView(page);
   const visit = useListVisit<ActivityTab>();
   const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, quoteType, showTheses, checkpoint } = coinPageMarket(page, view);
-  const ordersExpected = useOrdersExpected() && showMarket && takesOrders(view);
+  const ordersExpected = useHasWallet() && showMarket && takesOrders(view);
   const fees = <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />;
   const slot = pageSlots(page, slots);
   const charted = showMarket && !marketOffline && slots.chart != null;
