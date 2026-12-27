@@ -39,10 +39,8 @@ type Pool = {
   unpriced: Point;
   /** The newest trade announced without its details. Candles leave a trade without a price out, so history that reaches it does not say whether it has one. */
   announced: Point;
-  /** The pool's newest trade is being read, to know of the one announced. */
+  /** The pool's newest trade is being read, or will be as soon as it may be asked for again. */
   finding: boolean;
-  /** After a failed read of it: not before then. */
-  findAfter: number;
   /** Its newest trade is known among all up to this checkpoint. */
   listed: number;
   /** The history on screen, with the trades added since, holds every trade up to this checkpoint. */
@@ -127,14 +125,17 @@ function keptFor(age: number): number {
 /** Frames one pool may hold while its history read runs; past either bound the pool is fenced again. */
 const MAX_BUFFER_FRAMES = 128;
 const MAX_BUFFER_CHARS = 65_536;
-/** After a failed read of the pool's newest trade: past the quick retries of its history, before its next poll. */
-const FIND_AGAIN_MS = 10_000;
+/** Between two reads of a pool's newest trade, whatever the stream tells of meanwhile. */
+const FIND_AGAIN_MS = 6_000;
+/** After one that failed, or came from a server behind what was asked: the pace of the history polls. */
+const FIND_LATER_MS = 15_000;
 
 /**
  * Each pool's last price, the pools whose newest trade has none with the checkpoint that ends it (`missing`), when a
  * price with no live data behind it ends (`until`), what its history must reach to confirm a price (`proof`), the
  * newest point known (`seen`), the newest trades without a price (`unpriced`) and with one (`pricedAt`), and the newest
- * one announced without its details (`announced`), and when the pool's newest trade may be asked for again (`findAfter`): the stream that hears of it writes it here for the next.
+ * one announced without its details (`announced`): the stream that hears of it writes it here for the next. When the pool's
+ * newest trade may be asked for again (`findAfter`) is shared, as an answer to the last stream can come after the next has begun.
  */
 export type LastPrices = Map<string, KnownChartPrice> & { missing?: Map<string, number>; until?: Map<string, number>; proof?: Map<string, Proof>; seen?: Map<string, Point>; unpriced?: Map<string, Point>; pricedAt?: Map<string, Point>; announced?: Map<string, Point>; findAfter?: Map<string, number> };
 
@@ -196,8 +197,9 @@ const doubted = ({ pricedAt, unpriced, announced }: Pool): boolean => isBefore(p
 /** Whether a trade was announced since the newest one known to have a price or none. */
 const unresolved = ({ pricedAt, unpriced, announced }: Pool): boolean => isBefore(later(pricedAt, unpriced), announced);
 
-/** Whether history without a stream has passed the point up to which the newest trade is known to have no price: it can hold a later one, and does not say so. */
-const absenceAged = ({ priceMissing, pricedFrom, fence, seen, listed }: Pool): boolean => priceMissing && pricedFrom === Infinity && fence === null && listed < seen.checkpoint;
+/** Whether only the pool's list of trades can say if the latest price is known: a trade was announced and never came, or more is known of than the trade without a price, and no stream has told of what came after that trade. */
+const listWanted = (pool: Pool): boolean =>
+  unresolved(pool) || (doubted(pool) && pool.listed < pool.seen.checkpoint && !(pool.priceMissing && pool.fence !== null));
 
 /** Whether something newer than a price of `point` is known, or a newer trade than the last priced one has none or is only announced. */
 const passedBy = (pool: Pool, point: Point): boolean => isBefore(point, pool.seen) || doubted(pool);
@@ -243,6 +245,7 @@ function historyPrice(poolKey: string, section: Section<PoolCandlePage>, close: 
 export class ChartStream {
   private readonly options: Options;
   private readonly pools = new Map<string, Pool>();
+  private readonly findAfter: Map<string, number>;
   private subscription: MarketStreamSubscription | null = null;
   /** The last state the hub reported. */
   private hubState: MarketStreamState | null = null;
@@ -258,7 +261,8 @@ export class ChartStream {
 
   constructor(options: Options) {
     this.options = options;
-    for (const pool of options.pools) this.pools.set(pool, { fence: null, reach: null, cutoff: null, priceMissing: options.lastPrices?.missing?.has(pool) ?? false, cancelPriceExpiry: null, priceHeld: false, priced: false, priceKept: false, keptUntil: 0, newer: options.lastPrices?.get(pool) ?? null, proof: options.lastPrices?.proof?.get(pool) ?? NO_DOUBT, seen: options.lastPrices?.seen?.get(pool) ?? START, unpriced: options.lastPrices?.unpriced?.get(pool) ?? START, announced: options.lastPrices?.announced?.get(pool) ?? START, finding: false, findAfter: options.lastPrices?.findAfter?.get(pool) ?? 0, listed: -1, held: -1, through: null, pricedAt: options.lastPrices?.pricedAt?.get(pool) ?? START, pricedFrom: options.lastPrices?.missing?.get(pool) ?? Infinity, page: null, section: null, loading: false, readAt: 0, buffered: [], retryAttempts: 0, cancelRetry: null, inflight: null, untouched: null, generation: 0, state: null, parkedAt: null, away: false, voided: false });
+    this.findAfter = options.lastPrices ? options.lastPrices.findAfter ??= new Map() : new Map();
+    for (const pool of options.pools) this.pools.set(pool, { fence: null, reach: null, cutoff: null, priceMissing: options.lastPrices?.missing?.has(pool) ?? false, cancelPriceExpiry: null, priceHeld: false, priced: false, priceKept: false, keptUntil: 0, newer: options.lastPrices?.get(pool) ?? null, proof: options.lastPrices?.proof?.get(pool) ?? NO_DOUBT, seen: options.lastPrices?.seen?.get(pool) ?? START, unpriced: options.lastPrices?.unpriced?.get(pool) ?? START, announced: options.lastPrices?.announced?.get(pool) ?? START, finding: false, listed: -1, held: -1, through: null, pricedAt: options.lastPrices?.pricedAt?.get(pool) ?? START, pricedFrom: options.lastPrices?.missing?.get(pool) ?? Infinity, page: null, section: null, loading: false, readAt: 0, buffered: [], retryAttempts: 0, cancelRetry: null, inflight: null, untouched: null, generation: 0, state: null, parkedAt: null, away: false, voided: false });
   }
 
   start(initial?: readonly (readonly [string, ChartPoolRead])[]): void {
@@ -491,7 +495,7 @@ export class ChartStream {
       pool.fence = checkpoint;
       pool.reach = reach;
       this.told(pool, detail);
-      void this.findAnnounced(key, pool);
+      void this.findNewest(key, pool);
       pool.cutoff = null;
       pool.buffered = [];
       this.options.onStatus?.("recovering");
@@ -522,7 +526,7 @@ export class ChartStream {
     pool.seen = later(pool.seen, pool.through ?? last);
     if (priceMissing) pool.unpriced = later(pool.unpriced, unpriced ? eventPoint(unpriced) : last);
     if (priced) pool.pricedAt = later(pool.pricedAt, eventPoint(priced));
-    if (announced) pool.announced = later(pool.announced, eventPoint(announced));
+    if (announced) this.heardOf(pool, eventPoint(announced));
     // Past the trade without a price, the stream ends its absence. A replay still coming does not yet: there the trade it goes on from must be past it.
     const point = through ? last : priced && eventPoint(priced);
     if (priceMissing || (point && isBefore(pool.unpriced, point))) pool.priceMissing = priceMissing === true;
@@ -565,59 +569,75 @@ export class ChartStream {
     if (doubt && !doubted(pool)) this.confirm(frame.poolKey, pool, waited);
   }
 
-  /** The stream names a trade whose details it lost, while no fence can say so. */
+  /** The stream names a trade it did not bring, and no fence says so for a while. */
   private announced(key: string, cursor: string): void {
     const pool = this.pools.get(key);
     if (this.stopped || !pool) return;
-    const point = eventPoint(cursor);
+    this.heardOf(pool, eventPoint(cursor));
+    this.markPassed(key, pool);
+    void this.findNewest(key, pool);
+  }
+
+  /** The pool's own list, read since, already says what there was up to its checkpoint: the trade can be another pool's. */
+  private heardOf(pool: Pool, point: Point): void {
+    if (point.checkpoint <= pool.listed) return;
     pool.announced = later(pool.announced, point);
     pool.seen = later(pool.seen, point);
-    this.recheck(key, pool);
-    void this.findAnnounced(key, pool);
   }
 
   /**
-   * A trade was announced and its details never came, or the newest one known has no price and no stream tells of later
-   * ones: the pool's newest trade says whether the latest price is known.
-   * An answer from before anything the chart has heard of since does not, so it is asked again: at once, or with the next
-   * history read where the server itself is behind.
+   * Asks the pool's list for its newest trade while only that can say whether the latest price is known (`listWanted`).
+   * An answer from before anything the chart has heard of since does not settle it, so it is asked again: never at
+   * once, and never sooner than a busy server's own wait.
    */
-  private async findAnnounced(key: string, pool: Pool): Promise<void> {
-    if (this.stopped || !this.options.newestTrade || pool.finding || !(unresolved(pool) || absenceAged(pool)) || this.now() < pool.findAfter) return;
+  private async findNewest(key: string, pool: Pool): Promise<void> {
+    if (this.stopped || !this.options.newestTrade || pool.finding || !listWanted(pool) || !this.visible()) return;
     pool.finding = true;
+    const wait = (this.findAfter.get(key) ?? 0) - this.now();
+    if (wait > 0) {
+      this.schedule(() => {
+        pool.finding = false;
+        void this.findNewest(key, pool);
+      }, wait);
+      return;
+    }
+    this.findAfter.set(key, this.now() + FIND_AGAIN_MS);
     const asked = pool.seen.checkpoint;
-    let reached = false;
     try {
       const { trade, checkpoint } = await this.options.newestTrade(key, asked);
+      if (checkpoint < asked) this.findAfter.set(key, this.now() + FIND_LATER_MS);
       if (this.stopped) return;
-      reached = checkpoint >= asked;
-      if (checkpoint >= pool.seen.checkpoint) {
-        this.heardNewest(key, pool, trade, checkpoint);
-        this.recheck(key, pool);
-      }
+      if (checkpoint >= pool.seen.checkpoint) this.heardNewest(key, pool, trade, checkpoint);
+      // Too old to say what the newest trade is, but one without a price stays without it.
+      else if (trade?.price === null) pool.unpriced = later(pool.unpriced, eventPoint(trade.cursor));
+      if (this.markPassed(key, pool)) void this.load(key);
+      else this.confirm(key, pool);
     } catch (error) {
       // The price stays marked meanwhile.
-      pool.findAfter = this.now() + Math.max(FIND_AGAIN_MS, (error instanceof PublicError ? error.retryAfterSeconds ?? 0 : 0) * 1_000);
+      const wait = error instanceof PublicError ? (error.retryAfterSeconds ?? 0) * 1_000 : 0;
+      this.findAfter.set(key, this.now() + Math.max(FIND_LATER_MS, wait));
     } finally {
       pool.finding = false;
-      if (reached) void this.findAnnounced(key, pool);
+      void this.findNewest(key, pool);
     }
   }
 
-  /** The chart knows more of the pool's trades now: a price from before them is marked and history through them is read, and one that waited for them is confirmed. */
-  private recheck(key: string, pool: Pool): void {
-    const shown = this.pendingPrices.get(key) ?? chartPriceRead(key);
-    if (shown?.price == null || shown.behindFence || !passedBy(pool, pricePoint(shown))) return this.confirm(key, pool);
+  /** Marks a price from before what the chart now knows of, one still waiting for its paint included. False when there is none to mark. */
+  private markPassed(key: string, pool: Pool): boolean {
+    const waiting = this.pendingPrices.get(key);
+    const shown = waiting ?? chartPriceRead(key);
+    if (shown?.price == null || shown.behindFence || !passedBy(pool, pricePoint(shown))) return false;
+    if (waiting) this.pendingPrices.set(key, { ...waiting, behindFence: true });
     this.publishPool(key);
     this.markBehind(key, pool.seen.checkpoint);
-    void this.load(key);
+    return true;
   }
 
-  /** Nothing is doubted any more, so a price that waited for it alone is confirmed, by the history on screen where that is `enough`, or by a new read. */
+  /** Nothing is doubted any more, so a price that waited for it alone, or a coin's lack of one, is confirmed: by the history on screen where that is `enough`, or by a new read. */
   private confirm(key: string, pool: Pool, enough = true): void {
+    if (pool.cutoff === null || !pool.page || !pool.section || doubted(pool)) return;
     const shown = this.pendingPrices.get(key) ?? chartPriceRead(key);
-    const waits = shown?.price == null ? this.priceWanted(pool) && !this.pending.has(key) : shown.behindFence === true;
-    if (pool.cutoff === null || !pool.page || !pool.section || doubted(pool) || !waits) return;
+    if (shown ? !shown.behindFence : this.pending.has(key) || !(this.priceWanted(pool) || pool.section.state === "empty")) return;
     if (enough && pool.untouched !== null && pool.untouched >= pool.seen.checkpoint && pool.section.state !== "stale") this.acceptRead(key, pool.page, pool.section, pool.untouched);
     else void this.load(key);
   }
@@ -733,7 +753,7 @@ export class ChartStream {
       this.readFailed(key, pool);
     } finally {
       if (generation === this.generation && poolGeneration === pool.generation) pool.loading = false;
-      void this.findAnnounced(key, pool);
+      void this.findNewest(key, pool);
     }
   }
 
@@ -972,7 +992,6 @@ export class ChartStream {
     (lastPrices.unpriced ??= new Map()).set(key, pool.unpriced);
     (lastPrices.pricedAt ??= new Map()).set(key, pool.pricedAt);
     (lastPrices.announced ??= new Map()).set(key, pool.announced);
-    (lastPrices.findAfter ??= new Map()).set(key, pool.findAfter);
     const saved = lastPrices.get(key);
     if (saved && gone(pool, pricePoint(saved))) lastPrices.delete(key);
   }

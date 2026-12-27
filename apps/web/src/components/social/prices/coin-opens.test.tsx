@@ -9,8 +9,8 @@ const { environmentManager, timeoutManager } = await import("@tanstack/react-que
 const { createRoot } = await import("react-dom/client");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
-const { OPENS_SERVE_MS, opensPoll } = await import("./day-open.ts");
-const { coinOpensQuery, useCoinReturns, useConfirmedUsd } = await import("./use-coin-returns.ts");
+const { OPENS_SERVE_MS } = await import("./day-open.ts");
+const { coinOpensQuery, liveUsdPrice, useCoinReturns } = await import("./use-coin-returns.ts");
 
 // The catalog loads the query library before there is a page: without this it runs no timer, as on a server.
 environmentManager.setIsServer(() => false);
@@ -57,7 +57,7 @@ async function tiles(t: test.TestContext, reply: (asked: number) => Response | {
     client.clear();
   });
   const Tiles = ({ read }: { read: ChartPriceRead | null }) => {
-    const live = useConfirmedUsd(COIN, { memeDecimals: 6, quoteDecimals: 6 }, { rate: "1" }, read);
+    const live = liveUsdPrice({ memeDecimals: 6, quoteDecimals: 6 }, { rate: "1" }, read);
     const { "7d": week, all } = useCoinReturns({ coinType: COIN, decimals: 6, day: null, stats: null, live });
     return <output>{`${week ?? "—"} ${all ?? "—"}`}</output>;
   };
@@ -76,19 +76,11 @@ async function tiles(t: test.TestContext, reply: (asked: number) => Response | {
   return { asked, client, show, pass, text: () => container.textContent };
 }
 
-// This fails if a quiet coin's period tiles go empty between two reads: opening prices serve two minutes, and the next must be here before.
-for (const aged of [0, 20_000, 40_000]) test(`a quiet coin's period tiles stay while only the clock moves, with answers ${aged / 1_000} s old when they come`, async (t) => {
+// This fails if a quiet coin's period tiles go empty between two reads: opening prices must serve until the next answer, however long either waited in a cache.
+for (const aged of [0, 20_000, 44_000]) test(`a quiet coin's period tiles stay while only the clock moves, with answers ${aged / 1_000} s old when they come`, async (t) => {
   const { asked, pass, text } = await tiles(t, () => ({ aged }));
   await pass(600, () => assert.equal(text(), "10000 10000", `after ${(Date.now() - NOW) / 1_000} s`));
-  assert.ok(asked.length <= 1 + Math.ceil(600 / (aged > 20_000 ? 65 : 85)) + 1, `${asked.length} reads in ten minutes`);
-});
-
-// This fails if a failed, busy or late server is asked faster than its own pace.
-test("the opens' timer keeps a server's wait and does not chase answers that come expired", () => {
-  const state = { dataUpdatedAt: NOW, errorUpdatedAt: 0, dataUpdateCount: 3, errorUpdateCount: 0, status: "success", data: { asOf: { timestamp_ms: NOW, lag_ms: 0 } } };
-  assert.equal(opensPoll({ state }), 90_000);
-  assert.equal(opensPoll({ state: { ...state, data: { asOf: { timestamp_ms: NOW - 200_000, lag_ms: 200_000 } } } }), 90_000);
-  assert.equal(opensPoll({ state: { ...state, data: { asOf: { timestamp_ms: NOW - 100_000, lag_ms: 100_000 } } } }), 30_000);
+  assert.ok(asked.length <= 6, `${asked.length} reads in ten minutes`);
 });
 
 test("a busy server's wait holds for the opening prices on a timer, a retry and a return", async (t) => {
@@ -115,19 +107,15 @@ test("a return reads the opening prices again only once their minute is over", a
   assert.equal(refetchOnWindowFocus(query), true);
 });
 
-// This fails if a lost connection brings back the read's older price, or if the last confirmed one leads "All" for as long as nothing can be read.
-test("the last confirmed price measures every period after its connection is lost, for as long as the opening prices serve", async (t) => {
+// This fails if opening prices that nothing can refresh are measured against for ever.
+test("the period tiles end once their opening prices are too old, and only the coin's first price measures a confirmed one", async (t) => {
   let down = false;
   const { show, pass, text } = await tiles(t, () => down ? Response.json({ error: { code: "service_unavailable" } }, { status: 503 }) : { aged: 0 });
   await show(close("2", 9));
   assert.equal(text(), "30000 30000", "a trade at $2");
-  await show(null);
-  assert.equal(text(), "30000 30000", "not the read's $1 again");
-  await show(close("2", 9, { behindFence: true }));
-  assert.equal(text(), "30000 30000");
   down = true;
-  await pass(240);
-  assert.equal(text(), "— —");
-  await show(close("2", 9));
-  assert.equal(text(), "— 30000", "a confirmed one needs no read");
+  await pass(300);
+  assert.equal(text(), "— 30000");
+  await show(close("2", 9, { behindFence: true }));
+  assert.equal(text(), "— —", "a price nothing confirms measures none");
 });

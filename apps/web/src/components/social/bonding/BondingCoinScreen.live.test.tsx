@@ -743,9 +743,7 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
     provenance: { ...read.provenance, checkpoint: homeAt + 5, timestampMs: Date.now() }, poolKey: CURVE_POOL_KEY, cursor: null, price: "1.6", behindFence: true,
   }));
   await waitFor(() => move() === "+100.00%", "the header's move at the price it shows", 5_000);
-  assert.equal(tile(), "1D−50%", "at the last confirmed price, not back to the stream's older move");
-  await act(async () => publishChartPrice(CURVE_POOL_KEY, null));
-  assert.equal(tile(), "1D−50%", "nor once the connection drops");
+  assert.equal(tile(), "1D+100%", "the tile never says another day's move than the header");
   await publish(Date.now(), homeAt + 6, "0.4");
   await waitFor(() => tile() === "1D−50%", "the tile once the price is confirmed", 5_000);
   // Two minutes after its frame the stream's move is too old, and so is the last thing Home said.
