@@ -1048,8 +1048,9 @@ function useDesktopPlotFit(chart: RefObject<HTMLDivElement | null>, plot: RefObj
     if (phone || stacked || !frame || !stage || !page) return;
     const measure = () => {
       if (frame.closest("dialog[open]")) return;
-      // The document position holds steady as the page scrolls.
-      frame.style.setProperty("--coin-plot-top", `${Math.ceil(stage.getBoundingClientRect().top + window.scrollY)}px`);
+      // The document position holds steady as the page scrolls. A pressed coin's cover is fixed, over a page that may be scrolled.
+      const scrolled = frame.closest("[data-opening-coin]") ? 0 : window.scrollY;
+      frame.style.setProperty("--coin-plot-top", `${Math.ceil(stage.getBoundingClientRect().top + scrolled)}px`);
     };
     const resize = new ResizeObserver(measure);
     // Rows before the plot (the coin header, the toolbar) can wrap without resizing the chart itself.
