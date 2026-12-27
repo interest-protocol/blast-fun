@@ -3,7 +3,7 @@ import { isValidSuiAddress, normalizeStructTag, normalizeSuiAddress, toBase64 } 
 import { z } from "zod";
 
 import { USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
-import { missingTransaction, wasNeverSent } from "@blast/core/lib/sui/sent-transaction.ts";
+import { missingTransaction } from "@blast/core/lib/sui/sent-transaction.ts";
 import { buildGaslessWithdrawal, isShortBalance, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
 import type { createSponsorExecution } from "@blast/server/modules/sponsor/execute.ts";
 import type { SponsorExecutionStore } from "@blast/server/modules/sponsor/executions.ts";
@@ -18,10 +18,10 @@ import { coinTypeOf, suiTransaction, type SuiFacts, type SuiGas } from "./gas.ts
 const SEND_WAIT_MS = 5_000;
 /** The phone's time to sign a transaction that needs no gas reservation. */
 const FREE_APPROVE_MS = 60_000;
-/** An epoch can end a little later than planned. */
-const EPOCH_MARGIN_MS = 60 * 60_000;
+/** Sui nodes drop a transaction after about 14 days, so one that is missing this many epochs after its last proves nothing. */
+const MISSING_PROVES_FOR_EPOCHS = 7;
 
-const factsSchema = z.object({ reservationId: z.string().nullable(), sendByMs: z.number() });
+const factsSchema = z.object({ reservationId: z.string().nullable(), lastEpoch: z.number().int() });
 const sendableSchema = z.object({ reservationId: z.string().nullable(), sender: z.string(), bytes: z.string(), signature: z.string() });
 
 export type SuiChainDependencies = Readonly<{
@@ -63,6 +63,23 @@ export function createSuiChain(dependencies: SuiChainDependencies): Readonly<{ c
     return got > 0n ? got : null;
   }
 
+  /**
+   * Whether a transaction that a node does not have can never run any more. Two proofs, and no guess about time:
+   * - its gas reservation ended before we sent it, so Blast's signature was never made, and without it Sui refuses;
+   * - its last epoch is over, and the node that does not have it had already seen the next one.
+   */
+  async function canNeverRun(built: BuiltTransaction, missingAtMs: number | null, signal: AbortSignal): Promise<boolean> {
+    const { reservationId, lastEpoch } = factsSchema.parse(built.facts);
+    if (reservationId !== null) {
+      const { address } = z.object({ address: z.string() }).parse(built.payload);
+      if ((await executions().find(reservationId, await ownerOf(address)))?.state === "expired") return true;
+    }
+    if (missingAtMs === null) return false;
+    const { systemState } = await client().core.getCurrentSystemState({ signal });
+    const epochsSince = Number(systemState.epoch) - lastEpoch;
+    return epochsSince > 0 && epochsSince <= MISSING_PROVES_FOR_EPOCHS && missingAtMs >= Number(systemState.epochStartTimestampMs);
+  }
+
   async function buildSend(ask: Parameters<SendPort["build"]>[0], signal: AbortSignal): Promise<BuildResult> {
     const coinType = coinTypeOf(ask.assetId);
     const transaction = withdrawTransaction({ coinType, atoms: ask.atoms, recipient: ask.recipient }, ask.sender);
@@ -72,10 +89,7 @@ export function createSuiChain(dependencies: SuiChainDependencies): Readonly<{ c
         return await gas.reserveWithdrawal({ sender: ask.sender, kindBytes: await transaction.build({ client: client(), onlyTransactionKind: true }), signal, ...amounts });
       }
       const bytes = await buildGaslessWithdrawal(client(), transaction);
-      // Read after the build: it is valid in this epoch and the next, or in ones before.
-      const { systemState } = await client().core.getCurrentSystemState();
-      const sendByMs = Number(systemState.epochStartTimestampMs) + 2 * Number(systemState.parameters.epochDurationMs) + EPOCH_MARGIN_MS;
-      return suiTransaction(ask.sender, toBase64(bytes), { reservationId: null, sendByMs }, now() + FREE_APPROVE_MS, amounts);
+      return suiTransaction(ask.sender, toBase64(bytes), null, now() + FREE_APPROVE_MS, amounts);
     } catch (error) {
       if (isShortBalance(error)) return { refused: "balance_changed" };
       throw error;
@@ -111,7 +125,7 @@ export function createSuiChain(dependencies: SuiChainDependencies): Readonly<{ c
           answer = await client().core.getTransaction({ digest, include: { effects: true, balanceChanges: true }, signal });
         } catch (error) {
           const missing = missingTransaction(error);
-          return missing && wasNeverSent(missing, factsSchema.parse(built.facts).sendByMs) ? { status: "never" } : { status: "unknown" };
+          return missing && await canNeverRun(built, missing.missingAtMs, signal) ? { status: "never" } : { status: "unknown" };
         }
         const { effects, balanceChanges } = answer.Transaction ?? answer.FailedTransaction ?? {};
         if (!effects || effects.transactionDigest !== digest) return { status: "unknown" };
