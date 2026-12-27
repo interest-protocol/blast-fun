@@ -1061,9 +1061,10 @@ for (const tab of ["Limit", "DCA"] as const) for (const [part, built, tried] of 
   assert.equal(ticket.field("amount").value, "5000", "the amount stays for another try");
 });
 
-test("a damaged signature of the terms is asked for again, and the order goes", async (t) => {
+// Sui's plain keys are 0 to 2: a first byte of 1 says that the wallet has one, which the order's key then is not.
+for (const [damage, signature, presses] of [["cannot be read", "not*base64", 1], ["names another kind of key", toBase64(Uint8Array.of(1, 0)), 2]] as const) test(`a saved signature of the terms that ${damage} is asked for again, and the order goes`, async (t) => {
   const { signed, signers } = orderDesk(t, aftermathAnswer);
-  globalThis.localStorage.setItem(`blast.aftermath-credential.${ME}`, JSON.stringify({ bytes: "terms", signature: "not*base64" }));
+  globalThis.localStorage.setItem(`blast.aftermath-credential.${ME}`, JSON.stringify({ bytes: "terms", signature }));
   let terms = 0;
   const asking: SignerSource = { ...signers, current: () => ({ ...signers.current()!, signPersonalMessage: async () => { terms += 1; return toBase64(Uint8Array.of(5, 0)); } }) };
   const answer = globalThis.fetch;
@@ -1072,8 +1073,10 @@ test("a damaged signature of the terms is asked for again, and the order goes", 
   t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async () => ({ $kind: "Transaction", Transaction: { digest: "digest" } }));
   const ticket = await openTicket(t, { tab: "Limit", side: "sell", signers: asking });
   await ticket.type("amount", "5000");
-  await ticket.press("[data-trade]");
-  await ticket.settle();
+  for (let press = 0; press < presses; press += 1) {
+    await ticket.press("[data-trade]");
+    await ticket.settle();
+  }
   assert.deepEqual([terms, signed.length, ticket.text('[role="alert"]')], [1, 1, null]);
 });
 

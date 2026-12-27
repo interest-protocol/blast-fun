@@ -113,7 +113,10 @@ function asAskedFor(part: string | null): void {
 /** The order's transaction as Aftermath builds it, once it is the order asked for and Sui has tried it. */
 async function buildOrder(client: ReturnType<typeof createMainnetClient>, order: OrderToPlace, signature: string): Promise<Uint8Array<ArrayBuffer>> {
   const transaction = Transaction.fromKind(order.kind === "limit" ? await limitOrderKind(order.request) : await dcaOrderKind(order.request));
-  asAskedFor(orderDiffers(transaction, order, signature));
+  const differs = orderDiffers(transaction, order, signature);
+  // The saved signature may be the damaged part: the next press asks the wallet for it again.
+  if (differs === "wallet") forgetCredential(order.request.walletAddress);
+  asAskedFor(differs);
   transaction.setSender(order.request.walletAddress);
   const bytes = await transaction.build({ client });
   const simulated = await client.core.simulateTransaction({ transaction: bytes, include: { balanceChanges: true, effects: true } });
