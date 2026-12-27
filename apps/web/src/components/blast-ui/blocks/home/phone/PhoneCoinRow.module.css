@@ -305,10 +305,10 @@
 [data-phone-home] .row .tile :global(.k-tile) { --k-s:var(--picture); --k-r:20%; width:var(--picture); height:var(--picture); }
 [data-density="focus"] [data-phone-home] .wrap .row .tile { --picture:2.5rem; }
 [data-phone-home] .row .verified { left:0; right:auto; }
-/* The Boosted mark stands on the picture's other lower corner. Its touch area runs from there down to the row's edge,
-   so the middle of the picture still opens the coin. */
-[data-phone-home] .row .paid { inset:auto auto 0 1rem; place-items:start end; inline-size:2.75rem; block-size:2.25rem; padding:.25rem; }
-[data-density="focus"] [data-phone-home] .row .paid { padding-block-start:.75rem; }
+/* The Boosted mark stands on the picture's other lower corner. Its 44px start right of the picture's middle,
+   so a press there still opens the coin. */
+[data-phone-home] .row .paid { inset:auto auto 0 2rem; place-items:start; inline-size:2.75rem; block-size:2.75rem; padding:.75rem 0 0 .25rem; }
+[data-density="focus"] [data-phone-home] .row .paid { padding-block-start:1rem; }
 [data-phone-home] .row .copy {
   position:relative; z-index:2; flex:0 0 44px;
   width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--muted);
@@ -329,9 +329,9 @@
   /* Keep the symbol and Copy in place before and after wallet verification. */
   [data-phone-home] .wrap:is([data-trending], :not(:has([data-press]))) .row :global(.k-row-main):has(.copy) :is(:global(.coinPostQuantumLink), :global(.lr-hot)) { display:none; }
 }
-/* The reserved Sell column has no control until the trader owns the coin. */
-[data-phone-home] .wrap:not([data-sell]) .actions { pointer-events:none; }
-[data-phone-home] .wrap:not([data-sell]) .actions > :global(.k-qbuy) { pointer-events:auto; }
+/* Only the buttons take a press. The box around them, and Sell's place before the trader owns the coin, let it through. */
+[data-phone-home] .wrap .actions { pointer-events:none; }
+[data-phone-home] .wrap .actions > * { pointer-events:auto; }
 /* A first buy can execute a trade. Keep the whole copy target beside both lines. */
 [data-phone-home] .wrap .row :global(.k-row-main):has([data-press]):has(.copy) {
   position:relative;
@@ -348,8 +348,8 @@
 }
 [data-density="focus"] .wrap .actions { bottom:0; }
 /* A press on the figures opens the coin: Buy and Sell answer only from under that line down. In the shorter row that is from their face on. */
-[data-phone-home] .wrap .actions > :not(:focus-visible) { clip-path:inset(.25rem 0 0); }
-[data-density="focus"] [data-phone-home] .wrap .actions > :not(:focus-visible) { clip-path:inset(.5rem 0 0); }
+[data-phone-home] .wrap .actions > :not(:focus-visible, :has(:focus-visible)) { clip-path:inset(.25rem 0 0); }
+[data-density="focus"] [data-phone-home] .wrap .actions > :not(:focus-visible, :has(:focus-visible)) { clip-path:inset(.5rem 0 0); }
 [data-density="focus"] .wrap .row .figures:global(.lr-end) { top:.0625rem; }
 @container phone-coin (width < 21rem) {
   [data-phone-home] .wrap .actions { grid-template-columns:44px auto; }

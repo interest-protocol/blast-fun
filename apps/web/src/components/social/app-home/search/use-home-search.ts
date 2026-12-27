@@ -25,8 +25,9 @@ import { liveFigures } from "../app-home-model.ts";
 import { homeCoinView, type HomeCoinView } from "../home-coin-view.ts";
 import { trendingPageOptions } from "../use-trending-page.ts";
 import { useTrendingRead } from "../use-trending-read.ts";
+import { shownHotCoins } from "#web/components/blast-ui/blocks/home/search/shown-hot-coins.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCoinCards, listedCoinRow, livePicks, panelGroups, personRow, pickedListing, postMatches, postRow, recentRows, sameCoins, searchTerm, shownHotCoins, showsHot, standingCoins, type CoinMatch } from "./search-panel-model.ts";
+import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCoinCards, listedCoinRow, livePicks, panelGroups, personRow, pickedListing, postMatches, postRow, recentRows, sameCoins, searchTerm, showsHot, standingCoins, type CoinMatch } from "./search-panel-model.ts";
 
 const HOT_WINDOW = "24h";
 /** What the strip watches until Search first opens. An entry without data on the real key would keep the Top 10's streamed seed out (`fillSeeds`). */

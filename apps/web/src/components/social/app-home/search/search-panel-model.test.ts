@@ -13,7 +13,6 @@ import {
   homeCoinMatches,
   homeCoinRow,
   hotCoinCards,
-  shownHotCoins,
   livePicks,
   pickedListing,
   panelGroups,
@@ -29,6 +28,7 @@ import {
   standingCoins,
   topicKey,
 } from "./search-panel-model.ts";
+import { shownHotCoins } from "#web/components/blast-ui/blocks/home/search/shown-hot-coins.ts";
 
 function coin(symbol: string, name: string, over: Partial<HomeCoinView> = {}): HomeCoinView {
   return {

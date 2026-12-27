@@ -26,6 +26,6 @@
 .bridge.bridge:disabled { color: inherit; cursor: default; }
 /* 44px for a finger, in the space around the line. */
 .bridge.bridge { position: relative; }
-.bridge.bridge::after { content: ""; position: absolute; inset: -.75rem -.5rem; }
+.bridge.bridge::after { content: ""; position: absolute; inset: calc((100% - 2.75rem) / 2) -.5rem; }
 .copy { inline-size: 100%; }
 .box.box.box { padding-inline: 1rem; }
