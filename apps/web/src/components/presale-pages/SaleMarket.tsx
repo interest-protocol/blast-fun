@@ -593,7 +593,8 @@ export function SaleMarket({
         if (market?.pool) return <PooledSaleChart key={`${market.pool.venue}:${market.pool.id}`} sale={sale} market={market} readAt={marketQuery.dataUpdatedAt}
           pool={market.pool} opening={opening} extras={extras} content={content} />;
         const pending = marketReading && isMigratorVenue(sale.venue);
-        const price = <MarketPriceRow coinHeader={!!content} price={pending ? undefined : NO_VALUE} cap={null} reserveCurrency={content ? undefined : sale.quote_symbol} activity={pending ? null : LAST_TRADE} timing={{ pending }}
+        // The pressed frame and the answered page lead with the market cap: its place is held between them, so the chart stays put.
+        const price = <MarketPriceRow coinHeader={!!content} price={pending ? undefined : NO_VALUE} cap={pending && content ? { figure: undefined } : null} reserveCurrency={content ? undefined : sale.quote_symbol} activity={pending ? null : LAST_TRADE} timing={{ pending }}
           facts={content && <SaleHeaderFacts content={content} market={null} price={null} charted={false} />} />;
         // The frame's candles stay until the market answers, and the live chart takes their place. They are a picture there too.
         const loading = <CompactChartLoading controls={opening} />;

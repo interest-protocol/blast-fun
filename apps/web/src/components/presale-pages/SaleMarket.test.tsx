@@ -500,6 +500,7 @@ for (const sameSize of [true, false]) test(`on the coin page a pending market ke
   await waitFor(() => container.querySelector("[inert] [data-kline-plot]"), "the press's candles", 3_000);
   assert.equal(container.querySelector('[aria-label="Loading price history"]'), null);
   assert.ok(requests.includes("/api/social/home/market"), "the market is still on its way");
+  assert.ok(container.querySelector("[data-cap-label]"), "the header holds the market cap's place, which sets a phone's plot height");
   assert.ok(!requests.some((path) => path.endsWith("/candles")), "the picture reads nothing");
   assert.ok(container.querySelector("[inert] [data-kline-plot]"));
   await act(async () => { market.resolve(Response.json(fixtureCoinMarket({ quote: coin.quote, pool: { id: poolKey.slice("cetus:".length), venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: now } }))); });
