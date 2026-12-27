@@ -172,7 +172,7 @@
 [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 3rem; }
 /* A wide lane has room to show the shape of the day. */
 @container (width >= 25.5rem) {
-  [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 4rem; }
+  [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 3.5rem; }
   /* Room for a usual cap and a two-digit move, so the price lines stand in one column. */
   [data-blast-ui] [data-desktop-home] .row:global(.lr2) > :global(.lr-end) { min-inline-size: 7.5rem; }
 }
