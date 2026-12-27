@@ -324,3 +324,29 @@ test("a right click keeps the drawing", async (t) => {
   drawn()[0]!.onRightClick?.({ overlay: drawn()[0]!, preventDefault: () => { prevented = true; } } as never);
   assert.equal(prevented, true);
 });
+
+test("a picked drawing's bar stands clear of it: at the foot for one drawn at the top of the plot", async (t) => {
+  const line = (id: string, price: number): ChartDrawing => ({ ...saved, id, points: [{ ...saved.points[0]!, price }] });
+  const measure = (id: string, from: number, to: number): ChartDrawing => ({ id, tool: "measure", points: [{ ...saved.points[0]!, price: from }, { ...saved.points[0]!, at: at + 600_000, price: to }] });
+  const { container, drawn } = await mount(t, [line("high", 1.95), line("low", 1.05), measure("up", 1.05, 1.95), measure("down", 1.95, .5)]);
+  const pick = (id: string, move?: number) => act(async () => {
+    const overlay = drawn().find((drawing) => drawing.id === id)!;
+    if (move) {
+      overlay.onPressedMoveStart?.({ overlay } as never);
+      overlay.points = [{ ...overlay.points[0]!, value: move }];
+      overlay.onPressedMoving?.({ overlay } as never);
+      overlay.onPressedMoveEnd?.({ overlay } as never);
+    } else overlay.onSelected?.({ overlay } as never);
+  });
+  const atFoot = () => [...container.querySelectorAll("button")].find(({ textContent }) => textContent === "Remove")!.parentElement!.hasAttribute("data-low");
+  await pick("high");
+  assert.equal(atFoot(), true);
+  await pick("low");
+  assert.equal(atFoot(), false);
+  await pick("low", 1.95);
+  assert.equal(atFoot(), true, "dragged up under the bar");
+  await pick("up");
+  assert.equal(atFoot(), true);
+  await pick("down");
+  assert.equal(atFoot(), false, "its result is at the foot");
+});
