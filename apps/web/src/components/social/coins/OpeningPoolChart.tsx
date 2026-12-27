@@ -15,7 +15,7 @@ import { OPENING_REFRESH_MS } from "#web/components/launchpad/chart/chart-stream
 import { RatedCurrencyProvider } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { openingHistory } from "#web/components/launchpad/chart/chart-context-read.ts";
 import { useChartOverview } from "#web/components/launchpad/chart/use-chart-overview.ts";
-import { CandlesOnly } from "#web/components/charts/kline/chart-coin.ts";
+import { AutomaticChartRange, CandlesOnly } from "#web/components/charts/kline/chart-coin.ts";
 import { useNarrowCoin } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { CoinChartToolsOpen, CoinPageRanges } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
@@ -50,7 +50,7 @@ export function OpeningPoolChart({ coin, waiting }: Readonly<{ coin: ListedPoolC
 
 function OpeningPlot({ coin, waiting }: Parameters<typeof OpeningPoolChart>[0]) {
   const { poolKey, symbol, decimals, quote } = coin;
-  const [{ controls, chosen }] = useState(() => savedPoolControls(poolKey, DEFAULT_CHART_CONTROLS));
+  const [{ controls, chosen, automatic }] = useState(() => savedPoolControls(poolKey, DEFAULT_CHART_CONTROLS));
   const key = chartKey(controls);
   const own = useSharedRead(poolCandlesKey(poolKey, controls), answer);
   const early = useSharedRead(earlyCandlesKey(poolKey, controls), answer);
@@ -71,7 +71,7 @@ function OpeningPlot({ coin, waiting }: Parameters<typeof OpeningPoolChart>[0]) 
     if (times?.length) fit(times, controls);
   }, [drawn, read, fit, controls, chosen]);
   if (!drawn) return waiting;
-  return <div ref={host} className={styles.chartHost}><ChartView
+  return <AutomaticChartRange value={automatic}><div ref={host} className={styles.chartHost}><ChartView
     compact
     source={{ curvePoolKey: null, venuePoolKey: poolKey, migration: null, expected: null, symbol, memeDecimals: decimals, quoteDecimals: quote.decimals, quoteType: quote.coinType, quoteSymbol: quote.symbol }}
     state={state}
@@ -88,7 +88,7 @@ function OpeningPlot({ coin, waiting }: Parameters<typeof OpeningPoolChart>[0]) 
     onControls={ignore}
     onToggle={ignore}
     onRefresh={ignore}
-  /></div>;
+  /></div></AutomaticChartRange>;
 }
 
 /**

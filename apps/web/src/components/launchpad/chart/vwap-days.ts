@@ -3,6 +3,7 @@ import type { DrawnSeries } from "./chart-geometry.ts";
 import { pageTruncated, type ChartControls, type ChartRequest } from "./chart-model.ts";
 
 const DAY_MS = candleIntervalMs("1d");
+const fullDay = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /**
  * The first UTC day whose candles `drawn` holds from its first minute. All of them, for a coin's whole history. A pool
@@ -14,10 +15,12 @@ export function firstFullDay(drawn: readonly DrawnSeries[], request: ChartReques
   return Math.ceil(Math.max(curve ? 0 : migrationAt, ...from) / DAY_MS);
 }
 
-/** Why the chart on screen draws no VWAP for its newest day, for the Indicators menu; undefined when it does. */
+/** Which of the loaded days have no VWAP, for the Indicators menu; undefined when each has one. It holds for any part in view. */
 export function vwapMissing({ drawn, firstFullDay, controls }: Readonly<{ drawn: readonly DrawnSeries[]; firstFullDay: number; controls: ChartControls }>): string | undefined {
   if (candleIntervalMs(controls.interval) >= DAY_MS) return "Needs candles under 1d";
   const newest = drawn.at(-1)?.page.candles.at(-1)?.bucketStart;
   if (newest === undefined) return undefined;
-  return Math.floor(newest / DAY_MS) < firstFullDay ? "Needs candles from 00:00 UTC" : undefined;
+  if (Math.floor(newest / DAY_MS) < firstFullDay) return "Needs candles from 00:00 UTC";
+  const oldest = Math.min(...drawn.flatMap(({ page }) => page.candles[0]?.bucketStart ?? []));
+  return Math.floor(oldest / DAY_MS) < firstFullDay ? `From ${fullDay.format(firstFullDay * DAY_MS)}, 00:00 UTC` : undefined;
 }

@@ -54,14 +54,27 @@ const loadTrader = batched(RECENT_TRADES_LIMIT, async (traders: readonly TraderP
 /** The server names fewer traders in one read than the chart asks for: an older one, from before `TRADER_PROFILES_LIMIT`. */
 class TooManyTraders extends Error {}
 
+/** Once a server refused a full read, this tab asks in the size every server takes. */
+let refusesMany = false;
+
 const loadFace = batched(TRADER_PROFILES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
-  const answers = await loadTraderProfiles(traders, AbortSignal.timeout(15_000));
+  const signal = AbortSignal.timeout(15_000);
+  const inFours = async (): Promise<TraderProfiles> => {
+    const starts = Array.from({ length: Math.ceil(traders.length / RECENT_TRADES_LIMIT) }, (_, index) => index * RECENT_TRADES_LIMIT);
+    const parts = await Promise.all(starts.map((start) => loadTraderProfiles(traders.slice(start, start + RECENT_TRADES_LIMIT), signal)));
+    refusesMany = true;
+    return Object.assign({}, ...parts) as TraderProfiles;
+  };
+  const answers = refusesMany ? await inFours() : await loadTraderProfiles(traders, signal).catch((error: unknown) => {
+    if (error instanceof TooManyTraders) return inFours();
+    throw error;
+  });
   return (trader) => oneAnswer(trader, answers);
 });
 
 /** After a failed read a moving chart must not send it again and again. */
 const FAILED_REST_MS = 60_000;
-/** Until when each tab's cache asks no chart names: for good where the server refused, a while after any other failure. */
+/** Until when each tab's cache asks no chart names, after a failure. */
 const resting = new WeakMap<QueryClient, number>();
 
 /**
@@ -75,7 +88,7 @@ export function askTraderNames(client: QueryClient, traders: readonly TraderProf
   for (const trader of traders) {
     if (nameless.has(trader.address.toLowerCase())) continue;
     client.fetchQuery({ queryKey: traderQueryKey(trader), queryFn: () => loadFace(trader), staleTime: Infinity, gcTime: Infinity, retry: false })
-      .catch((error: unknown) => { resting.set(client, error instanceof TooManyTraders ? Infinity : Date.now() + FAILED_REST_MS); });
+      .catch(() => { resting.set(client, Date.now() + FAILED_REST_MS); });
   }
 }
 

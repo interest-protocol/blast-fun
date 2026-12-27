@@ -27,8 +27,8 @@ function mount(t: TestContext) {
 }
 
 async function candles(t: TestContext, peak = false, size = 80, {
-  memeDecimals = 9, automatic = true, high,
-}: { memeDecimals?: number | null; automatic?: boolean; high?: string } = {}) {
+  memeDecimals = 9, automatic = true, high, named = true,
+}: { memeDecimals?: number | null; automatic?: boolean; high?: string; named?: boolean } = {}) {
   const { AutomaticChartRange, CoinPageRanges } = await import("./kline/chart-coin.ts");
   const { ChartTouchInspection, useChartInspection } = await import("./kline/chart-inspection.ts");
   let inspected: ReturnType<typeof useChartInspection>["inspectedRef"];
@@ -37,7 +37,7 @@ async function candles(t: TestContext, peak = false, size = 80, {
     inspected = inspectedRef;
     return <div {...gestures}><ChartTouchInspection value={inspectTouch}>{children}</ChartTouchInspection></div>;
   }
-  const { KeyLevels } = await import("./kline/key-levels.ts");
+  const { KeyLevels, NameChartHigh } = await import("./kline/key-levels.ts");
   const { ChartMarketCapSupply } = await import("../launchpad/chart/chart-market-cap.ts");
   const { container, root } = mount(t);
   const show = async (count: number, corrected = false, volumeUsd?: string) => {
@@ -48,10 +48,10 @@ async function candles(t: TestContext, peak = false, size = 80, {
         high: peak && i === 4 ? "5800" : corrected && i === 9 ? "1065" : "1060", volumeQuote: 1_000_000_000n, volumeUsd, trades: 1,
       })),
     } }];
-    await act(async () => root.render(<Page><KeyLevels value={high ? [{ id: "ath", price: high }] : []}><AutomaticChartRange value={automatic}><CoinPageRanges value={{}}><ChartMarketCapSupply value={{ atoms: 1n, decimals: 0 }}>
+    await act(async () => root.render(<Page><NameChartHigh value={named}><KeyLevels value={high ? [{ id: "ath", price: high }] : []}><AutomaticChartRange value={automatic}><CoinPageRanges value={{}}><ChartMarketCapSupply value={{ atoms: 1n, decimals: 0 }}>
       <KLineCoinChart sources={sources} interval="15m" memeDecimals={memeDecimals} quoteDecimals={9} quoteUsd={memeDecimals === null ? null : "1"} marketCap={memeDecimals !== null}
         quoteSymbol="SUI" latestAvailable label="test" traders={false} />
-    </ChartMarketCapSupply></CoinPageRanges></AutomaticChartRange></KeyLevels></Page>));
+    </ChartMarketCapSupply></CoinPageRanges></AutomaticChartRange></KeyLevels></NameChartHigh></Page>));
     await act(frames);
   };
   await show(size);
@@ -605,6 +605,12 @@ test("the desktop first view shows the recent move and signs the earlier peak, r
   assert.equal((figures.find(item => item.type === "text")?.attrs as { text: string }).text, "Chart high ↑");
   await drag(plot, 480, 1, 10);
   assert.ok(chart.getVisibleRange().realFrom <= 4 && y(5800) >= 0);
+});
+
+test("a viewer who switched the chart's high off sees no line for a peak out of view", async t => {
+  const { chart } = await candles(t, true, 80, { named: false });
+  assert.ok(chart.getVisibleRange().realFrom > 4);
+  assert.deepEqual(chart.getOverlays({ groupId: "key-levels" }), []);
 });
 
 test("the earlier high is never lost while coin decimals are unavailable", async t => {

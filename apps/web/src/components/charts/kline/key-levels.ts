@@ -13,6 +13,8 @@ export type KeyLevel = Readonly<{ id: KeyLevelId; price: string; usd?: number | 
 
 /** The reference lines the chart draws, already resolved from their sources and the viewer's switches. */
 export const KeyLevels = createContext<readonly KeyLevel[]>([]);
+/** Whether the viewer wants the chart's high named, also where no read knows it and the candles alone say it. */
+export const NameChartHigh = createContext(true);
 /** The viewer's open limit orders on the coin, on a page that reads them. */
 export const OrderLevels = createContext<readonly KeyLevel[]>([]);
 /**
