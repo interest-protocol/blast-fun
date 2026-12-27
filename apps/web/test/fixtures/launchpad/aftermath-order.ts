@@ -27,8 +27,8 @@ export function aftermathOrder({ kind, request }: OrderToPlace, { key = Uint8Arr
   const tx = new Transaction();
   const typeArguments = [request.allocateCoinType, request.buyCoinType];
   const trades = kind === "dca" ? request.tradesAmount : 1;
-  const fee = request.integratorFee ? [tx.pure.u16(request.integratorFee.feeBps), tx.pure.address(request.integratorFee.feeRecipient)] : [];
-  const target = ORDER_CALLS[kind].find(({ module, function: name }) => module === "order" && (name === "create_order") === !request.integratorFee)!;
+  // Aftermath calls the function with a fee for an order without one too: nothing, to nobody.
+  const fee = [tx.pure.u16(request.integratorFee?.feeBps ?? 0), tx.pure.address(request.integratorFee?.feeRecipient ?? "0x0")];
   const place = () => {
     const coin = withdrawn
       ? tx.moveCall({ target: "0x2::coin::redeem_funds", typeArguments: [request.allocateCoinType], arguments: [tx.withdrawal({ amount: request.allocateCoinAmount, type: request.allocateCoinType })] })
@@ -38,8 +38,8 @@ export function aftermathOrder({ kind, request }: OrderToPlace, { key = Uint8Arr
     const coins = swapped ? [keeper, coin] : [coin, keeper];
     const owner = tx.pure.vector("u8", [...key]);
     const configs = [shared(tx, "1"), shared(tx, "2")];
-    if (kind === "limit") tx.moveCall({ ...target, typeArguments, arguments: [...configs, ...coins, owner, tx.pure.address(request.walletAddress), tx.pure.vector("u8", Array<number>(32).fill(9)), ...fee] });
-    else tx.moveCall({ ...target, typeArguments, arguments: [
+    if (kind === "limit") tx.moveCall({ ...ORDER_CALLS.limit[1]!, typeArguments, arguments: [...configs, ...coins, owner, tx.pure.address(request.walletAddress), tx.pure.vector("u8", Array<number>(32).fill(9)), ...fee] });
+    else tx.moveCall({ ...ORDER_CALLS.dca[1]!, typeArguments, arguments: [
       ...configs, ...coins, shared(tx, "6"), owner, tx.pure.address(request.customRecipient ?? request.walletAddress),
       tx.pure.u64(request.frequencyMs), tx.pure.u64(request.delayTimeMs), tx.pure.u64(request.coinPerTradeAmount), tx.pure.u16(request.maxAllowableSlippageBps),
       tx.pure.u64(request.strategy?.minPrice ?? 0n), tx.pure.u64(request.strategy?.maxPrice ?? 2n ** 64n - 1n), tx.pure.u8(request.tradesAmount), ...fee,
