@@ -16,9 +16,17 @@ import { recordingProvider } from "./evm-submission.ts";
 import { rememberSolanaSubmission, settleSolanaSubmission, withSolanaSubmissionLock } from "./solana-submission.ts";
 
 const dom = installTestDom();
+const held = new Set<string>();
 // jsdom has no Web Locks, and every send takes one. This browser has no other tab holding it.
 Object.defineProperty(navigator, "locks", { configurable: true, value: {
-  request: async (_name: string, _options: LockOptions, work: (lock: object | null) => unknown) => work({}),
+  async request(name: string, _options: LockOptions, work: (lock: object | null) => unknown) {
+    held.add(name);
+    try {
+      return await work({});
+    } finally {
+      held.delete(name);
+    }
+  },
 } });
 const { act } = await import("react");
 const { focusManager } = await import("@tanstack/react-query");
@@ -277,6 +285,7 @@ async function lostSolanaSend(shareSends: boolean) {
   const sdk = fakeSdk(calls, [QUOTES.solToSuiUsdc], {
     async send(_quote, _request, _wallet, onSigned) {
       calls.sends += 1;
+      assert.ok([...held].some((name) => name.includes(address)), "the wallet is held while a send runs");
       rememberSolanaSubmission(address, "sol-hash", { slot: 200, blockhash: "blockhash", lastValidBlockHeight: 340 });
       onSigned("sol-hash");
       throw new Error("RPC disconnected after broadcasting");
