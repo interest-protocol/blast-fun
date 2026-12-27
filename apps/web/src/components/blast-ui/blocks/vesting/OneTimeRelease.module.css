@@ -1,7 +1,7 @@
 .release {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: space-between;
   min-width: 0;
   padding: 1rem;
   font: 500 .875rem/1.25rem var(--font);
