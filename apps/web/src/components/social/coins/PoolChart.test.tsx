@@ -976,6 +976,34 @@ for (const [away, awayMs] of [["at once", 0], ["after 31 s", 31_000], ["with a n
   await waitFor(() => shownPrice() === "2", "the price of a later trade", 3_000);
 });
 
+for (const [away, awayMs] of [["at once", 0], ["after 31 s", 31_000], ["with a new query cache, as after a wallet switch", 0]] as const) test(`a price held for a trade that was only announced stays held on the coin's next chart: opened again ${away}`, async t => {
+  let now = AT;
+  const listener = streamed(t);
+  const { checkpoint } = CANDLES.provenance;
+  const reach = checkpoint + 5;
+  const { asked, reply } = reads15m(() => Response.json(page15m(reach, "1", now)));
+  const chart = await mount(t, reply, { initialControls: opening15m, gcTime: 60_000 });
+  const announced = `${reach}:0:0:0`;
+  await act(async () => listener().fence!(POOL_KEY, reach, { lastEvent: reach, last: announced, announced }));
+  await waitFor(() => drawnRead(chart.container) === reach && chartPriceRead(POOL_KEY)?.behindFence === true, "the held price", 3_000);
+  await chart.leave();
+  if (away.startsWith("with")) chart.client.clear();
+  now = AT + awayMs;
+  t.mock.method(Date, "now", () => now);
+  const before = asked.length;
+  await chart.render();
+  // The stream's own word of the trade can be gone by then.
+  await act(async () => listener().fence!(POOL_KEY, reach, { lastEvent: reach }));
+  const confirmed = new Set<string | null>();
+  await waitFor(() => { if (chartPriceRead(POOL_KEY) && !chartPriceRead(POOL_KEY)!.behindFence) confirmed.add(shownPrice()); return asked.length > before && drawnRead(chart.container) === reach; }, "the reopened chart's candles", 3_000);
+  await act(async () => { await settleQueries(chart.client); });
+  if (chartPriceRead(POOL_KEY) && !chartPriceRead(POOL_KEY)!.behindFence) confirmed.add(shownPrice());
+  assert.deepEqual([...confirmed].filter(Boolean), [], "candles do not say whether that trade has a price");
+  const priced = `${reach + 1}:0:0:0`;
+  await act(async () => listener().fence!(POOL_KEY, reach + 1, { lastEvent: reach, last: priced, priced }));
+  await waitFor(() => shownPrice() === "1" && !chartPriceRead(POOL_KEY)?.behindFence, "the price, once a later trade has one", 3_000);
+});
+
 for (const [answer, after] of [["refused", "60"], ["refused", null], ["empty", null]] as const) test(`a pool chart does not repeat a press's read that was ${answer}${after ? " for a minute" : ""}, even at the stream's first fence`, async t => {
   const listener = streamed(t);
   const { checkpoint } = CANDLES.provenance;

@@ -194,7 +194,11 @@ function gone({ unpriced, seen }: Pool, point: Point): boolean {
 }
 
 /** Whether a trade was announced since the newest one known to have a price or none. */
-const unresolved = ({ pricedAt, unpriced, announced }: Pool): boolean => isBefore(later(pricedAt, unpriced), announced);
+const unresolved = ({ pricedAt, unpriced, announced }: Pick<Pool, "pricedAt" | "unpriced" | "announced">): boolean => isBefore(later(pricedAt, unpriced), announced);
+
+/** Whether the pool's newest trade has no price, or was only announced: candles read later never tell. */
+export const lastTradeUnpriced = ({ missing, pricedAt, unpriced, announced }: LastPrices, key: string): boolean =>
+  missing?.has(key) === true || unresolved({ pricedAt: pricedAt?.get(key) ?? START, unpriced: unpriced?.get(key) ?? START, announced: announced?.get(key) ?? START });
 
 /** Whether something newer than a price of `point` is known, or a newer trade than the last priced one has none or is only announced. */
 const passedBy = ({ seen, pricedAt, unpriced, announced }: Pool, point: Point): boolean =>
