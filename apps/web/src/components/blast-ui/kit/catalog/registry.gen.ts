@@ -217,6 +217,7 @@ import blocksHomeSearchSearchPanel from "#web/components/blast-ui/blocks/home/se
 import blocksHomeSwapSwapDialog from "#web/components/blast-ui/blocks/home/swap/SwapDialog.example.tsx";
 import blocksHomeWalletPhoneWalletFlowSheet from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.example.tsx";
 import blocksHomeWalletPhoneWalletSheet from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.example.tsx";
+import blocksHomeWalletPortfolioPageLink from "#web/components/blast-ui/blocks/home/wallet/PortfolioPageLink.example.tsx";
 import blocksHomeWalletWalletDeposit from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.example.tsx";
 import blocksHomeWalletWalletDialog from "#web/components/blast-ui/blocks/home/wallet/WalletDialog.example.tsx";
 import blocksHomeWalletWalletWithdraw from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.example.tsx";
@@ -483,6 +484,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomeSwapSwapDialog, { component: "SwapDialog", path: "src/components/blast-ui/blocks/home/swap/SwapDialog.tsx", layer: 3 }),
   ...withSource(blocksHomeWalletPhoneWalletFlowSheet, { component: "PhoneWalletFlowSheet", path: "src/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.tsx", layer: 3 }),
   ...withSource(blocksHomeWalletPhoneWalletSheet, { component: "PhoneWalletSheet", path: "src/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.tsx", layer: 3 }),
+  ...withSource(blocksHomeWalletPortfolioPageLink, { component: "PortfolioPageLink", path: "src/components/blast-ui/blocks/home/wallet/PortfolioPageLink.tsx", layer: 3 }),
   ...withSource(blocksHomeWalletWalletDeposit, { component: "WalletDeposit", path: "src/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx", layer: 3 }),
   ...withSource(blocksHomeWalletWalletDialog, { component: "WalletDialog", path: "src/components/blast-ui/blocks/home/wallet/WalletDialog.tsx", layer: 3 }),
   ...withSource(blocksHomeWalletWalletWithdraw, { component: "WalletWithdraw", path: "src/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx", layer: 3 }),

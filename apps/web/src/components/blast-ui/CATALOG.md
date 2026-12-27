@@ -1720,6 +1720,7 @@ The whole view: headline, map and groups.
 | `linked-check-row-failed` | Checks row after a failed read: no row | both |
 | `linked-check-row-uncovered` | Checks row for a coin the engine does not cover: no row | both |
 | `linked-wallets-overlay` | The map behind a button | both |
+| `linked-wallets-body` | The map under a page's own tab | both |
 | `holders-map-switch` | Holders tab on Map | both |
 | `holders-map-days` | Holders tab on Map for a coin with past days | both |
 | `holders-map-past` | Holders tab on Map on a past day | both |
@@ -2933,6 +2934,16 @@ The phone wallet sheet (Mobile.dc.html `#wl-sheet`), opened from the header's wa
 | `wallet-phone` | Phone wallet sheet: total, SUI and USDC, Deposit, Withdraw, Bridge | phone |
 | `wallet-phone-full` | Phone wallet sheet: ten coins, one with no price — the list scrolls, the sheet does not | phone |
 | `wallet-phone-small` | Phone wallet sheet: one coin — the sheet hugs it | phone |
+
+### PortfolioPageLink
+
+[blocks/home/wallet/PortfolioPageLink.tsx](blocks/home/wallet/PortfolioPageLink.tsx) · examples [blocks/home/wallet/PortfolioPageLink.example.tsx](blocks/home/wallet/PortfolioPageLink.example.tsx) · `/dev/ui#blocks/home/wallet/PortfolioPageLink`
+
+From the quick look at the wallet to the page with every order, coin and chart.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `portfolio-page-link` | From the quick portfolio to its page | both |
 
 ### WalletDeposit
 
