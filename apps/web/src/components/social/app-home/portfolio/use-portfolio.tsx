@@ -29,6 +29,7 @@ import { coinKey, tabMarketStream } from "#web/components/launchpad/market-strea
 import { useCurveChain } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import { OrdersLine } from "#web/components/launchpad/trade/orders/OrdersLine.tsx";
 import { MAX_PRICE_LAG_MS, type StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
+import { useKeptPrices } from "./kept-prices";
 import { usePortfolioSales, type SellJob } from "./use-portfolio-sales.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -110,6 +111,8 @@ export type PortfolioInput = Readonly<{
   /** Prefetch the active wallet holdings for the desktop board’s Sell buttons. */
   rowTrades?: boolean;
   filterPositions?: boolean;
+  /** The last prices stay while the stream gets them back. For a page about what everything is worth. */
+  keepPrices?: boolean;
   /** The screen's own sheet state (its P key); the hook keeps one when absent. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -207,7 +210,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const buys = useQuickBuyState(quickBuys, open);
   const rowTrades = input.rowTrades === true && (!portfolio || portfolio.wallet_sync?.status === "ready");
   const { state, coins, suiPrice, holdingsReady, confirmed, holdingsPending, positions, liveMarks, holdingsError, snapshot, holdings, readAt, walletAt } = usePortfolioFigures({
-    portfolio, shellState, summaryUpdatedAt, outdated, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken, readAgain: retryHoldings,
+    portfolio, shellState, summaryUpdatedAt, outdated, address, open, rowTrades, filterPositions: input.filterPositions === true, keepPrices: input.keepPrices === true, board, token: viewer.getAccessToken, readAgain: retryHoldings,
   });
   useEffect(() => {
     if (owner && holdingsReady && snapshot && spent.size) reconcile(owner, snapshot, readAt);
@@ -505,7 +508,7 @@ function unpricedFigures(read: PortfolioSummaryState, portfolio: SocialPortfolio
   return liveSummary({ status: "ready", summary: shellPortfolioSummary(holdings, new Map()) }, holdings, prices, coinKey);
 }
 
-function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated, address, open, rowTrades, filterPositions, board, token, readAgain }: Readonly<{
+function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated, address, open, rowTrades, filterPositions, keepPrices, board, token, readAgain }: Readonly<{
   portfolio: SocialPortfolio | null;
   shellState: PortfolioSummaryState | null;
   summaryUpdatedAt: number;
@@ -514,6 +517,7 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated
   open: boolean;
   rowTrades: boolean;
   filterPositions: boolean;
+  keepPrices: boolean;
   board: PortfolioInput["board"];
   token: AccessTokenSource | undefined;
   readAgain: () => void;
@@ -529,15 +533,15 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated
   const demand = holdingsDemand(open, walletOpen, rowTrades, filterPositions, unpriced);
   const { holdings, owned, dataUpdatedAt, holdingsReady, confirmed, holdingsPending, positions, holdingsError, walletAt } = useHoldings({ token, demand, address, summary: portfolio, summaryUpdatedAt });
   const showQuote = useSyncExternalStore(wideDock.subscribe, wideDock.snapshot, () => false);
-  const streamed = usePortfolioPrices(owned, showQuote && !!address, address ? { open: open || walletOpen, run: readAgain } : undefined);
+  const { prices: streamed, old } = useKeptPrices(usePortfolioPrices(owned, showQuote && !!address, address ? { open: open || walletOpen, run: readAgain } : undefined), keepPrices);
   // A standalone dock quote must never change a wallet valuation or its coverage.
   const prices = useMemo(() => owned ? boardPrices(streamed, owned, board) : noHoldingsPrices, [streamed, owned, board]);
   const state = useMemo(() => {
     if (unpriced && holdingsPending) return PORTFOLIO_LOADING;
     const full = { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt };
     const whole = unpriced ? unpricedFigures(read, portfolio, prices, full) : liveSummary(read, portfolio, prices, coinKey, full);
-    return outdated || (unpriced && holdingsError) ? outdatedFigures(whole) : whole;
-  }, [read, portfolio, prices, holdings, holdingsPending, holdingsError, unpriced, outdated, dataUpdatedAt, summaryUpdatedAt]);
+    return outdated || old || (unpriced && holdingsError) ? outdatedFigures(whole) : whole;
+  }, [read, portfolio, prices, holdings, holdingsPending, holdingsError, unpriced, outdated, old, dataUpdatedAt, summaryUpdatedAt]);
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
   // liveCoin preserves the original reference when this asset has no stream price.
   const liveMarks = useMemo(() => coins?.filter((coin, i) => coin !== holdings?.coins?.[i]) ?? [], [coins, holdings]);

@@ -97,7 +97,7 @@ function useTradeScreen({ trading, expected }: PageProps) {
   const { signedIn, sessionPending } = useSocialViewer();
   const guest = !signedIn && !sessionPending;
   const switching = useAccountSwitchPending();
-  const { portfolio, money, dock } = useShellMoney(trading, true);
+  const { portfolio, money, dock } = useShellMoney(trading, true, true);
   usePublishHeaderExtras({ buy: null, money, dock });
   const address = signedIn && !switching ? portfolio.address : undefined;
   const orders = useOpenOrders(address ?? null);

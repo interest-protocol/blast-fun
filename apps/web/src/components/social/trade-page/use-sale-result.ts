@@ -38,6 +38,8 @@ export function saleMade(sales: readonly SmartMoneyFill[], coinType: string, dig
   return made.length ? made.reduce((sum, part) => sum === null || part === null ? null : sum + part) : null;
 }
 
+const isProfit = (made: bigint) => made > 0n;
+
 type SaleProps = Readonly<{ address: string | undefined; hidden: boolean; nameOf: (coinType: string) => string; onCard: (card: PnlCard) => void }>;
 
 /** After a sale that made money the page says how much, with a way to its card. Nothing opens by itself, and a loss says nothing. */
@@ -80,7 +82,7 @@ export function useSaleResult({ address, hidden, nameOf, onCard }: SaleProps) {
       // The table beside it tells the same result, from the same moment.
       const after = assetOf(await client.fetchQuery({ ...query, staleTime: 0 }).catch(() => undefined), coinType);
       if (signal.aborted) return;
-      if (made > 0n) tell(coinType, made, callsign ? saleCard(before, after, callsign, address) : null);
+      if (isProfit(made)) tell(coinType, made, callsign ? saleCard(before, after, callsign, address) : null);
       break;
     }
     waits.current.delete(wait);

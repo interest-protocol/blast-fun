@@ -66,16 +66,18 @@ function Total({ portfolio, board, switching, onShare, empty }: Pick<TopProps, "
   const inOrders = insideOf(board);
   const { total, move, pct } = everything(state, inOrders?.usd ?? 0);
   const more = !empty && (hasUnpricedAssets || isMissing(board));
-  const old = (outdated || inOrders?.old) && !hidden;
   return <>
     <div className={styles.worth}>
       <p className={clsx("num", styles.total)}><span>{hidden ? value : `${total}${more ? "+" : ""}`}</span></p>
       {empty ? null : <ShareResults onShare={onShare} />}
     </div>
-    {old ? <p className={clsx("k-delta", styles.old)} data-dir="flat"><AlertCircleIcon />{OUTDATED}</p> : null}
-    {old || hidden ? null : <Today move={move} pct={pct} />}
+    {hidden ? null : <SinceYesterday move={move} old={outdated || inOrders?.old} pct={pct} />}
   </>;
 }
+
+/** How today went, or that the total is of an earlier read. */
+const SinceYesterday = ({ old, ...today }: Pick<ReturnType<typeof everything>, "move" | "pct"> & Readonly<{ old?: boolean }>) => old
+  ? <p className={clsx("k-delta", styles.old)} data-dir="flat"><AlertCircleIcon />{OUTDATED}</p> : <Today {...today} />;
 
 const TotalWaits = () => <><p className={styles.total}><SkeletonText>$00,000</SkeletonText></p><p className={styles.today}><SkeletonText>+$000 today</SkeletonText></p></>;
 

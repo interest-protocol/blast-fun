@@ -61,6 +61,12 @@ async function holdings(route: Route, change: Coins, cash: boolean) {
   await route.fulfill({ response, json: { ...body, ...(body.coin_summary ? { coin_summary: { ...body.coin_summary, value_usd: value, known_value_usd: value } } : { coins }), ...(!cash && { balances: none }) } });
 }
 
+type Frames = Readonly<{ prices?: readonly Readonly<{ coin_type?: string; usd_price?: string }>[]; removed?: readonly string[] }>;
+
+/** A frame of prices as the server sends it for coins whose prices it cannot vouch for. Any other message as it is. */
+const withoutPrices = (message: string) => message.replace(/^data: ?(.*usd_price.*)$/gm, (_line, data: string) => `data: ${JSON.stringify(JSON.parse(data, (_key, value: Frames | null) =>
+  value && typeof value === "object" && Array.isArray(value.prices) && value.prices.some((price) => price.usd_price) ? { ...value, prices: [], removed: value.prices.map((price) => price.coin_type!) } : value))}`);
+
 /** The first coins at these values, and as many more as there are values. */
 const worth = (...usd: readonly number[]): Coins => (own) => usd.map((value, i) => ({
   ...own[i % own.length], ...(i >= own.length && { coin_type: `0x${String(i + 5_000).padStart(64, "0")}::many::MANY${i}`, symbol: `MANY${i}`, name: `Coin ${i}` }),
@@ -228,4 +234,39 @@ test("the keyboard opens a tile's coin, and the ring shows where it is", async (
   const coin = await second.getAttribute("data-map-coin");
   await page.keyboard.press("Enter");
   await eventually(async () => decodeURIComponent(page.url()).includes(coin!.split("::")[0]!.slice(0, 12)) || await table(page).locator('[aria-pressed="true"]').count() === 1, "the coin's own view");
+});
+
+test("a tab that lost its prices keeps the map until the new ones are there", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  const { page } = home;
+  await openOrderService(home);
+  await serveDeployedMarkets(page);
+  let away = false;
+  const told: string[] = [];
+  let send = (_message: string) => {};
+  await page.routeWebSocket(/\/v1\/socket/, (socket) => {
+    send = (message) => socket.send(message);
+    socket.connectToServer().onMessage((message) => {
+      if (typeof message !== "string") return socket.send(message);
+      if (message.includes("usd_price")) told.push(message);
+      socket.send(away ? withoutPrices(message) : message);
+    });
+  });
+  await page.goto(`${BASE_URL}/portfolio`, { timeout: 60_000 });
+  await eventually(async () => await tiles(page).count() > 1 && told.length > 0, "the tiles and their live prices");
+  await page.waitForTimeout(1_000);
+  const outdated = page.locator("[data-trade-page]").getByText("Not up to date").filter({ visible: true });
+  const coins = () => tiles(page).evaluateAll((all) => all.map((tile) => [tile.getAttribute("data-map-coin"), tile.textContent?.includes("$")]));
+  const before = await coins();
+  away = true;
+  for (const message of told) send(withoutPrices(message));
+  await page.waitForTimeout(2_000);
+  assert.deepEqual(await coins(), before, "the map stands");
+  assert.equal(await outdated.count(), 0);
+  await eventually(async () => await outdated.count() === 1, "it says that they are old once they stay away");
+  assert.deepEqual(await coins(), before);
+  away = false;
+  for (const message of told) send(message);
+  await eventually(async () => await outdated.count() === 0, "the prices are back");
+  assert.deepEqual(await coins(), before);
 });
