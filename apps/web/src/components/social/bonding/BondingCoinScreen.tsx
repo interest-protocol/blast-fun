@@ -1235,7 +1235,8 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
     quoteMark: <QuoteMark coinType={quote.coinType} coinKey={quoteKey} symbol={quote.symbol} />,
   };
   const price = useChartPriceRead(poolKey);
-  const ordersExpected = useOrdersExpected();
+  // SUI's own page has no orders.
+  const ordersExpected = useOrdersExpected() && !major;
   const { live, discovery, trades, cue } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
   const activity = usePoolActivity(coinType, symbol, { trades, units, dev });
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
@@ -1367,8 +1368,8 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
   const view = coinView(page);
   const visit = useListVisit<ActivityTab>();
   const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, quoteType, showTheses, checkpoint } = coinPageMarket(page, view);
-  // Without a market there is no price line, and so no orders.
-  const ordersExpected = useOrdersExpected() && showMarket;
+  // Without a market or the coin's units there is no price line, and so no orders.
+  const ordersExpected = useOrdersExpected() && showMarket && view.identity.coinType !== null && priceUnits(view) !== null;
   const fees = <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />;
   // The chart and the ticket hold their own room until they stream in. A launch nobody could verify has a short reason for a ticket.
   const loading: Partial<Record<keyof TerminalSlots, ReactNode>> = { chart: slots.chartLoading, execution: page.availability.kind === "unverified" ? undefined : <TradeLoading /> };

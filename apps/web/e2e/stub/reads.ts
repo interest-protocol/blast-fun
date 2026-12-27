@@ -14,6 +14,7 @@ import { cardIdentityCallsigns, cardIdentitySchema } from "@blast/core/modules/s
 import { socialFeedNewResponseSchema, socialFeedPageSchema } from "@blast/core/modules/social/contracts/feed.ts";
 import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX, isHomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema, homeFollowingReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
+import { socialItemResponseSchema } from "@blast/core/modules/social/contracts/item-routes.ts";
 import { homeFollowingRequestSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { socialFeedItemSchema, type FeedItem, type FeedItemAccountActor, type FeedItemPresale } from "@blast/core/modules/social/contracts/items.ts";
 import { notificationIdSchema, socialNotificationUnreadNewestSchema, socialNotificationUnreadSchema, type SocialNotification } from "@blast/core/modules/social/contracts/notifications.ts";
@@ -396,6 +397,12 @@ export function readRoutes(): Route[] {
     },
     // Feed: Rho's buy of MOON, Nova K's call on AUG, Sable's buy of SNOW; nothing newer; rockets counted here.
     { method: "GET", path: "/api/social/feed", handle: (r) => json(checked(socialFeedPageSchema, { items: r.url.searchParams.get("cursor") ? [] : feedItems(r.live.board), next_cursor: null, as_of: asOf() })) },
+    {
+      method: "GET", path: "/api/social/items/:entry_id", handle(r) {
+        const item = feedItems(r.live.board).find((one) => one.entry_id === r.params.entry_id);
+        return item ? json(checked(socialItemResponseSchema, { item, as_of: asOf() })) : json({ error: { code: "not_found" } }, 404);
+      },
+    },
     {
       method: "GET", path: "/api/social/feed/new", handle(r) {
         const since = r.url.searchParams.get("since");

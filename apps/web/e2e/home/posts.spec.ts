@@ -394,3 +394,32 @@ for (const frame of FRAMES) {
     assert.equal(new Set(cards.map(({ height }) => height)).size, 1, JSON.stringify(cards));
   });
 }
+
+for (const frame of FRAMES) {
+  test(`${frame}: a post's own page stands still when Follow arrives, also with a long name`, async (t) => {
+    const { page } = await openHome(t, { frame, signedIn: true, path: "/terms", reducedMotion: true });
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    t.after(() => release());
+    await page.route("**/api/social/viewer-state", async (route) => { await held; await route.fallback(); });
+    const asked = page.waitForRequest("**/api/social/viewer-state");
+    await page.goto(postPath(AUG_POST));
+    await asked;
+    const post = page.locator("article", { hasText: "Called $AUG" }).filter({ visible: true }).first();
+    const follow = post.locator("[data-follow-button]");
+    const height = () => post.evaluate((card) => card.getBoundingClientRect().height);
+    await eventually(async () => (await height()) > 0, "the post on screen");
+    await post.locator("h3 a").first().evaluate((name) => { name.textContent = "Aleksandra Konstantinopoulou-Whitfield"; });
+    const before = await height();
+    assert.equal(await follow.count(), 0, "Follow is still on its way");
+    release();
+    await follow.waitFor();
+    assert.equal(await height(), before);
+    assert.match(await post.locator("h3").innerText(), /Whitfield/);
+    const button = (await follow.boundingBox())!;
+    for (const part of await post.locator("h3, h3 ~ span:not(:has(button)), h3 ~ * + p").all()) {
+      const box = (await part.boundingBox())!;
+      const apart = box.x + box.width <= button.x + 0.5 || box.y >= button.y + button.height || box.y + box.height <= button.y;
+      assert.ok(apart, `Follow covers "${await part.innerText()}"`);
+    }
+  });
+}
