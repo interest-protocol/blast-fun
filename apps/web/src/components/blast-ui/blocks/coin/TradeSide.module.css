@@ -1,0 +1,4 @@
+.side { display: inline-flex; align-items: center; gap: .125rem; font-weight: 700; white-space: nowrap; }
+.side[data-side="buy"] { color: var(--coin-chart-up); }
+.side[data-side="sell"] { color: var(--coin-chart-down); }
+.side svg { flex: none; inline-size: 1.125em; block-size: 1.125em; stroke-width: 2.6; }

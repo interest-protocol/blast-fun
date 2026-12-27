@@ -57,17 +57,17 @@ test("the note says what the marks leave out at every size, and nothing when the
 });
 
 // 2 SUI (9 decimals) for 1,000 coins (6 decimals): 0.002 SUI a coin. At $3 a SUI and 1B coins circulating, a $6M cap.
-const units: MarkerUnits = { quoteSymbol: "SUI", quoteDecimals: 9, memeDecimals: 6, tradeUsd: "3", circulating: 1_000_000_000 };
+const units: MarkerUnits = { quoteSymbol: "SUI", quoteType: "0x2::sui::SUI", quoteDecimals: 9, memeDecimals: 6, tradeUsd: "3", circulating: 1_000_000_000 };
 const QUOTE = 2_000_000_000n, MEME = 1_000_000_000n;
 
 test("a fill's card figures come from its own atoms, and any figure the inputs cannot give is missing", () => {
   const figures = tradeFigures(QUOTE, MEME, null, units);
   assert.equal(figures.usd, 6);
-  assert.equal(figures.quote, "2 SUI");
+  assert.deepEqual(figures.quote, { amount: "2", symbol: "SUI", coinType: "0x2::sui::SUI" });
   assert.match(figures.cap ?? "", /^\$6(\.0+)?M$/);
   const executed = tradeFigures(QUOTE, MEME, 5.5, units);
   assert.deepEqual([executed.usd, executed.cap], [5.5, "$5.5M"], "the tape's execution dollars win, for the size and the cap");
-  assert.deepEqual(tradeFigures(QUOTE, MEME, null, { ...units, tradeUsd: null, circulating: null }), { usd: null, quote: "2 SUI", cap: null });
+  assert.deepEqual(tradeFigures(QUOTE, MEME, null, { ...units, tradeUsd: null, circulating: null }), { usd: null, quote: figures.quote, cap: null });
   assert.deepEqual(tradeFigures(null, null, null, units), { usd: null, quote: null, cap: null });
 });
 
