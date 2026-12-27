@@ -1,5 +1,4 @@
-import type { Transaction } from "@mysten/sui/transactions";
-import { normalizeStructTag, normalizeSuiAddress, fromBase64, toHex } from "@mysten/sui/utils";
+import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { AFTERMATH_ORIGIN } from "./aftermath-origin.ts";
 
@@ -192,16 +191,6 @@ export function unexpectedCommand(kind: "limit" | "dca", commands: readonly Orde
     if (command.$kind !== "MoveCall" || target === null || !allowed.has(target)) return target ?? command.$kind;
   }
   return null;
-}
-
-/** The pinned DCA package takes its output address as argument seven. */
-export function matchesDcaRecipient(tx: Transaction, recipient: string) {
-  const { commands, inputs } = tx.getData();
-  const calls = commands.filter(command => command.MoveCall?.module === "order");
-  const arg = calls[0]?.MoveCall?.arguments[6];
-  const index = arg?.$kind === "Input" ? arg.Input : undefined;
-  const bytes = index === undefined ? undefined : inputs[index]?.Pure?.bytes;
-  return calls.length === 1 && !!bytes && "0x" + toHex(fromBase64(bytes)) === normalizeSuiAddress(recipient);
 }
 
 function callTarget(call: MoveCall): string {

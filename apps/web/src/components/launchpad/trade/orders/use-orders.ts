@@ -17,7 +17,6 @@ import {
   dcaOrderKind,
   forgetCredential,
   isRegistered,
-  matchesDcaRecipient,
   limitOrderKind,
   OrderServiceError,
   register,
@@ -25,13 +24,11 @@ import {
   saveCredential,
   savedCredential,
   TERMS_MESSAGE,
-  unexpectedCommand,
   type Credential,
   type DcaOrder,
-  type DcaOrderRequest,
   type LimitOrder,
-  type LimitOrderRequest,
 } from "./aftermath-orders.ts";
+import { orderDiffers, type OrderToPlace } from "./order-transaction.ts";
 
 /** Open orders move only when a keeper fills a part or one expires: a half-minute read is fresh enough. */
 const ORDERS_POLL_MS = 30_000;
@@ -113,16 +110,13 @@ export type Placed = Readonly<{ digest: string; ok: boolean }>;
  * `checkPrice` throws when the order's price is no longer the coin's. It is the last thing before the wallet is asked,
  * as the market moves while Aftermath builds the order.
  */
-export async function placeOrder(signer: LaunchpadSigner, order: Readonly<{ kind: "limit"; request: LimitOrderRequest } | { kind: "dca"; request: DcaOrderRequest }>, checkPrice: () => Promise<void>): Promise<Placed> {
+export async function placeOrder(signer: LaunchpadSigner, order: OrderToPlace, checkPrice: () => Promise<void>): Promise<Placed> {
   await ensureCredential(signer);
   const txKind = order.kind === "limit" ? await limitOrderKind(order.request) : await dcaOrderKind(order.request);
   const client = createMainnetClient();
   const transaction = Transaction.fromKind(txKind);
-  const unexpected = unexpectedCommand(order.kind, transaction.getData().commands);
-  if (unexpected) throw new OrderSignError(`Aftermath sent an order transaction Blast does not recognise (${unexpected}). Nothing was signed.`);
-  if (order.kind === "dca" && !matchesDcaRecipient(transaction, order.request.customRecipient ?? signer.address)) {
-    throw new OrderSignError("The DCA recipient could not be verified. No order was signed.");
-  }
+  const differs = orderDiffers(transaction, order);
+  if (differs) throw new OrderSignError(`Aftermath’s order isn’t the one you asked for (${differs}). Nothing was signed.`);
   transaction.setSender(signer.address);
   const bytes = await transaction.build({ client });
   await checkPrice();
