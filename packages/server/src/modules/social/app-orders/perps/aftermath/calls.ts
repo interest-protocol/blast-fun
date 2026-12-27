@@ -77,12 +77,13 @@ export function keepAccount(tx: Transaction, { own, made }: Begun, sender: strin
   tx.moveCall({ target: "0x2::transfer::public_party_transfer", typeArguments: [ACCOUNT_CAP_TYPE], arguments: [own.cap, owner] });
 }
 
-/** `start` as in an opening: null keeps the position's leverage. */
-export function setLeverage(tx: Transaction, clearingHouse: TransactionObjectArgument, own: Held, start: Readonly<{ leverage: number; firstTime: boolean }> | null): void {
-  if (start?.firstTime) call(tx, "clearing_house::create_market_position", OWNER, [clearingHouse, own.cap, own.account]);
-  if (start) {
-    call(tx, "clearing_house::set_position_initial_margin_ratio", OWNER, [clearingHouse, own.cap, own.account, tx.pure.u256(marginRatio(start.leverage))]);
-  }
+/** An account's first step in a market, once ever. */
+export function useMarket(tx: Transaction, clearingHouse: TransactionObjectArgument, { account, cap }: Held): void {
+  call(tx, "clearing_house::create_market_position", OWNER, [clearingHouse, cap, account]);
+}
+
+export function setLeverage(tx: Transaction, clearingHouse: TransactionObjectArgument, { account, cap }: Held, leverage: number): void {
+  call(tx, "clearing_house::set_position_initial_margin_ratio", OWNER, [clearingHouse, cap, account, tx.pure.u256(marginRatio(leverage))]);
 }
 
 /** Without this a waiting order could open the position again after a close. */
