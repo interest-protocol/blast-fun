@@ -898,9 +898,8 @@ function bindPlotMouse(node: HTMLElement, chart: IChartApi, drawn: ChartHandle["
   }
   return bindChartMouse(node, event => {
     const pane = paneAt(event);
-    const logical = viewport.read();
     const width = scale.width();
-    if (!logical || !width) return;
+    if (!width || !viewport.read()) return;
     if (pane < 0) {
       // The time axis is the row beneath the panes. Keep its native drag and lift the limit before a touch pinch.
       const { minBarSpacing } = scale.options();
@@ -908,9 +907,9 @@ function bindPlotMouse(node: HTMLElement, chart: IChartApi, drawn: ChartHandle["
       return { end: () => scale.applyOptions({ minBarSpacing }) };
     }
     const prices = chart.priceScale("right");
-    const range = pane === 0 ? prices.getVisibleRange() : null;
     const line = drawn.find(series => series.getPane().paneIndex() === 0 && series.coordinateToPrice(0) !== null);
     if (event.clientX - node.getBoundingClientRect().left >= width) {
+      const range = pane === 0 ? prices.getVisibleRange() : null;
       if (!range || !line) return;
       const bounds = chart.panes()[0]!.getHTMLElement()!.getBoundingClientRect();
       const height = chart.paneSize().height;
@@ -925,14 +924,23 @@ function bindPlotMouse(node: HTMLElement, chart: IChartApi, drawn: ChartHandle["
         pricesChanged();
       };
     }
-    // The series conversion includes the scale's top and bottom margins.
-    const unit = Number(line?.coordinateToPrice(0)) - Number(line?.coordinateToPrice(1));
+    // A data update can rebase both time and price while the button is down.
+    let lastX = 0, lastY = 0;
     return (dx, dy, vertical) => {
+      const logical = viewport.read();
+      const width = scale.width();
+      if (!logical || !width) return;
       startManual();
-      if (vertical && range && unit) {
-        prices.setVisibleRange({ from: range.from + dy * unit, to: range.to + dy * unit });
+      if (vertical && pane === 0 && line && dy !== lastY) {
+        const range = prices.getVisibleRange();
+        // The series conversion includes the scale's top and bottom margins.
+        const unit = Number(line.coordinateToPrice(0)) - Number(line.coordinateToPrice(1));
+        const shift = (dy - lastY) * unit;
+        if (range && shift) prices.setVisibleRange({ from: range.from + shift, to: range.to + shift });
       }
-      viewport.write(panChartRange(logical, -dx, width));
+      viewport.write(panChartRange(logical, lastX - dx, width));
+      lastX = dx;
+      lastY = dy;
     };
   }, event => {
     if (paneAt(event) !== 0) return;

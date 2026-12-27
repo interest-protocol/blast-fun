@@ -27,8 +27,17 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { currentPrice, 
       const x = pointerX(clientX, plot.getBoundingClientRect().left) ?? plot.clientWidth / 2;
       const before = chart.getBarSpace().bar;
       const factor = zoomFactor(pixels, before / minSpacing());
-      if (factor === 1) return;
-      chart.zoomAtCoordinate(Math.min(max / before, 1 / factor), { x, y: 0 });
+      const margin = 1e-10;
+      const limit = factor < 1 ? max : min;
+      if (factor === 1 || Math.abs(before - limit) <= margin) return;
+      const anchor = { x, y: 0 };
+      const scale = Math.min(max / before, 1 / factor);
+      chart.zoomAtCoordinate(scale, anchor);
+      // KLineCharts recomputes spacing from the ratio and rejects even a rounding error outside its limits.
+      if (chart.getBarSpace().bar === before && Math.abs(before * scale - limit) <= margin) {
+        const inside = factor < 1 ? max - margin : min + margin;
+        chart.zoomAtCoordinate(inside / before, anchor);
+      }
       if (chart.getBarSpace().bar !== before) navigated();
     },
   });
@@ -82,9 +91,10 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { currentPrice, 
     const target = event.target as Node;
     if (chart.getDom("x_axis_pane", "main")?.contains(target)) return { end: nativeNavigation(true) };
     const scaling = onAxis(event);
-    if (!scaling && !mark && !plot.contains(target)) {
-      if (host.contains(target)) return { end: nativeNavigation(false) };
-      return;
+    const pricePane = !!mark || plot.contains(target);
+    if (!scaling && !pricePane) {
+      const panes = chart.getPaneOptions();
+      if (!Array.isArray(panes) || !panes.some(({ id }) => chart.getDom(id, "main")?.contains(target))) return;
     }
     const axis = chart.getYAxes({ paneId: "candle_pane" })[0];
     const height = chart.getSize("candle_pane", "main")?.height;
@@ -108,7 +118,7 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { currentPrice, 
         if (dx !== previous) chart.scrollByDistance(dx - previous);
         previous = dx;
         navigated();
-        if (!vertical) return;
+        if (!pricePane || !vertical) return;
       }
       const span = scaling ? Math.max(minimum, range.range * Math.exp(dy / height)) : range.range;
       const next = priceRangeAt(range, start, scaling ? start : start + dy, height, span);

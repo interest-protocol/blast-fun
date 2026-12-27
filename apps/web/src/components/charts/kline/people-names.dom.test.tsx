@@ -283,7 +283,7 @@ for (const input of ["wheel", "drag"]) test(`a trader mark passes a ${input} to 
   const x = () => (chart().convertToPixel({ dataIndex: 22 }, { paneId: "candle_pane" }) as { x: number }).x;
   const start = x();
   const mouse = (type: string, dx: number) => mark.dispatchEvent(new MouseEvent(type, {
-    bubbles: true, cancelable: true, clientX: start + dx, clientY: 100, button: 0, detail: 1,
+    bubbles: true, cancelable: true, clientX: start + dx, clientY: 100, button: 0, buttons: type === "mousedown" || type === "mousemove" ? 1 : 0, detail: 1,
   }));
   const wheel = (node: Element, init: WheelEventInit) =>
     node.dispatchEvent(new dom.window.WheelEvent("wheel", { bubbles: true, cancelable: true, ...init }));

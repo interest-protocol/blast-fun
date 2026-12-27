@@ -684,6 +684,21 @@ test("a row that came back while the menu is open stays when its next read fails
   }
 });
 
+test("making room for an older buy keeps both trades on a combined pin", () => {
+  const bars = [{ x: 60, high: 15, low: 22 }, { x: 80, high: 78, low: 90 }, { x: 100, high: 97, low: 110 }];
+  const raw = traderMarks((["buy", "sell"] as const).map(side => ({
+    side, value: 80, count: 2, label: "", marks: (side === "buy" ? [60, 80] : [80, 100]).map(x => ({
+      value: x === 60 ? 20 : x, timestampMs: x * 60000,
+    })),
+  })), "1m", new Map(bars.map(({ x }) => [x * 60000, x])), v => v, 130, 320);
+  // The name brings the middle buy and sell together. Without it the newest sell hides the middle sell.
+  const sides = (marks: SignalMark[]) => positionSignals(marks, bars, 0, 130, 320, false, [
+    { left: 50, right: 84, top: 64, bottom: 110 },
+  ]).filter(pin => pin.bucket === 80 * 60000).flatMap(pin => pin.fills.map(fill => fill.side)).sort();
+  assert.deepEqual(sides(raw.filter(mark => mark.x !== 60)), ["buy", "sell"]);
+  assert.deepEqual(sides(raw), ["buy", "sell"]);
+});
+
 test("restoring a combined pin past a name counts each trade once", () => {
   const bars = [{ x: 60, high: 50, low: 90 }, { x: 80, high: 10, low: 60 }, { x: 100, high: 60, low: 110 }];
   const raw = traderMarks((["buy", "sell"] as const).map(side => ({

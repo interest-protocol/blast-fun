@@ -114,6 +114,27 @@ test("dragging outside the plot and back keeps both axes together", async t => {
   assert.deepEqual(point(), { x: start.x - 5, y: start.y + 5 });
 });
 
+for (const released of [false, true]) test(released ? "a missed mouseup ends both plot drags" : "blur keeps a held plot drag moving one pixel at a time", async t => {
+  const { plot, point } = await candles(t);
+  await act(async () => {
+    mouse(plot, "mousedown", 200, 80);
+    mouse(plot, "mousemove", 180, 80);
+    mouse(plot, "mousemove", 170, 80);
+    const placed = point();
+    if (released) {
+      for (const clientX of [160, 150]) {
+        plot.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX, clientY: 90, buttons: 0 }));
+      }
+      assert.deepEqual(point(), placed);
+    } else {
+      window.dispatchEvent(new Event("blur"));
+      mouse(plot, "mousemove", 169, 80);
+      assert.equal(point().x - placed.x, -1);
+    }
+    mouse(plot, "mouseup", 169, 80);
+  });
+});
+
 test("releasing a second mouse button keeps the left drag active", async t => {
   const { plot, point } = await candles(t);
   const start = point();
@@ -197,6 +218,21 @@ test("KLine wheel stops at the maximum spacing", async t => {
   assert.equal(chart.getBarSpace().bar, chart.getLayoutOptions().barSpaceLimit.max);
 });
 
+for (const upper of [true, false]) test(`KLine wheel reaches the ${upper ? "upper" : "lower"} spacing limit despite rounding`, async t => {
+  const { chart, plot } = await candles(t, false, upper ? 80 : 600);
+  const { min, max } = chart.getLayoutOptions().barSpaceLimit;
+  const limit = upper ? max : min;
+  const starts = upper ? [37.65, 39, 44, 49.98] : [1.0377, 1.05, 1.2];
+  const stopped = [];
+  for (const start of starts) {
+    await act(async () => chart.setBarSpace(start));
+    assert.equal(chart.getBarSpace().bar, start);
+    await zoom(plot, upper ? -500 : 500);
+    stopped.push(chart.getBarSpace().bar);
+  }
+  assert.ok(stopped.every(space => Math.abs(space - limit) < 1e-9), `expected ${limit}, got ${stopped}`);
+});
+
 test("a wheel at maximum spacing does not count as navigation", async t => {
   const { chart, plot, inspected } = await candles(t);
   await act(async () => chart.setBarSpace(chart.getLayoutOptions().barSpaceLimit.max));
@@ -253,6 +289,31 @@ test("eight bars refit when sixty older bars arrive", async t => {
   await show(0, 68);
   assert.equal(chart.getVisibleRange().from, 0);
   assert.equal(chart.getVisibleRange().to, 68);
+});
+
+for (const id of ["pane_VOL", "pane_RSI"]) test(`one pixel after a new bar during a ${id} drag moves time only one pixel`, async t => {
+  const { chart, show } = await historyPane(t);
+  const target = chart.getDom(id, "main")!;
+  const y = chart.getSize(id, "main")!.top + 8;
+  const point = () => chart.convertToPixel({ dataIndex: 50, value: 1050 }, pane) as { x: number; y: number };
+  const start = point();
+  await act(async () => {
+    mouse(target, "mousedown", 200, y);
+    mouse(target, "mousemove", 182, y);
+  });
+  assert.equal(point().x, start.x - 18);
+  await show(0, 81);
+  const placed = point();
+  assert.ok(Math.abs(placed.x - start.x + 18) <= 1);
+  await act(async () => {
+    const current = chart.getDom(id, "main")!;
+    mouse(current, "mousemove", 181, y);
+    mouse(current, "mouseup", 181, y);
+  });
+  assert.equal(point().x - placed.x, -1);
+  assert.equal(point().y, placed.y);
+  await drag(chart.getDom(id, "main")!, 0, 15, 181, y);
+  assert.equal(point().y, placed.y);
 });
 
 for (const id of ["pane_VOL", "pane_RSI"]) test(`KLine holds time after dragging ${id}`, async t => {
@@ -501,6 +562,24 @@ async function tradingView(t: TestContext, liveViewport: boolean, size = 60) {
   return { chart, plot, x, y, prices, show, data, handle: () => handle! };
 }
 
+for (const live of [true, false]) test(`TradingView liveViewport=${live} steps from the current time after earlier bars arrive mid-drag`, async t => {
+  const { plot, x, data, show } = await tradingView(t, live);
+  await act(async () => {
+    mouse(plot, "mousedown", 200, 80);
+    mouse(plot, "mousemove", 180, 80);
+    await frames();
+  });
+  const earlier = { time: chartTimestamp(1_795_000_000_000 - 60_000), value: 0 };
+  await show([{ type: "Line", data: [earlier, ...data] }]);
+  const placed = x();
+  await act(async () => {
+    mouse(plot, "mousemove", 179, 80);
+    mouse(plot, "mouseup", 179, 80);
+    await frames();
+  });
+  assert.ok(Math.abs(x() - placed + 1) < .01, `moved ${x() - placed}px`);
+});
+
 test("TradingView price scaling alone keeps following new bars", async t => {
   const { chart, data, show, prices } = await tradingView(t, true);
   const scale = chart.timeScale();
@@ -559,6 +638,24 @@ async function presale(t: TestContext) {
   await show("launch");
   return { container, plot, show, line, onWindow };
 }
+
+test("a presale drag steps from the current price range after a new high", async t => {
+  const { show, line, plot } = await presale(t);
+  await act(async () => {
+    mouse(plot(), "mousedown", 200, 80);
+    mouse(plot(), "mousemove", 200, 100);
+    await frames();
+  });
+  await show("launch", ["10", "20", "30", "50"]);
+  const y = () => line().priceToCoordinate(25)!; // $20 in the new $10–$50 range
+  const placed = y();
+  await act(async () => {
+    mouse(plot(), "mousemove", 200, 101);
+    mouse(plot(), "mouseup", 200, 101);
+    await frames();
+  });
+  assert.ok(Math.abs(y() - placed - 1) < .01, `moved ${y() - placed}px`);
+});
 
 test("a new presale high or low keeps a manually placed price still", async t => {
   const { show, line, plot } = await presale(t);

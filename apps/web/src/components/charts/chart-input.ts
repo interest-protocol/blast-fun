@@ -68,6 +68,12 @@ export function bindChartMouse(node: HTMLElement, begin: (event: MouseEvent) => 
     window.removeEventListener("blur", end);
   }
   function move(event: MouseEvent) {
+    if (!(event.buttons & 1)) {
+      end();
+      // Both libraries listen for release on the document root. Clear a press lost outside the window.
+      document.documentElement.dispatchEvent(new MouseEvent("mouseup", { clientX: event.clientX, clientY: event.clientY }));
+      return;
+    }
     const dx = event.clientX - x, dy = event.clientY - y;
     if (vertical === undefined) {
       if (Math.abs(dx) + Math.abs(dy) < 5) return;
@@ -85,7 +91,7 @@ export function bindChartMouse(node: HTMLElement, begin: (event: MouseEvent) => 
     vertical = undefined;
     window.addEventListener("mousemove", move, true);
     window.addEventListener("mouseup", end, true);
-    window.addEventListener("blur", end);
+    if (typeof drag === "object") window.addEventListener("blur", end);
   }
   node.addEventListener("pointerdown", pointer, true);
   node.addEventListener("mousedown", down, true);
