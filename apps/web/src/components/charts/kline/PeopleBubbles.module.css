@@ -113,9 +113,8 @@
 }
 .cardTrades li { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 0 .75rem; }
 .cardTrades li .cardCap { grid-column: 2 / -1; color: var(--muted); font-size: .75rem; }
-.cardKind { margin: 0; color: var(--muted); font-size: .75rem; font-weight: 600; }
-.cardKind [data-side="buy"] { color: var(--coin-chart-up); }
-.cardKind [data-side="sell"] { color: var(--coin-chart-down); }
+.cardKind { display: flex; align-items: center; gap: .25rem; margin: 0; color: var(--muted); font-size: .75rem; font-weight: 600; }
+.cardQuote :global(.coin-amount) { vertical-align: bottom; }
 .cardQuote { color: var(--ink-2); font-weight: 500; }
 .cardTrades time { color: var(--muted); }
 .cardTrades li > :last-child { font-weight: 600; text-align: end; }
@@ -124,7 +123,9 @@
 .groupCard { max-inline-size: var(--available-width, 100dvw); }
 .cardPeople {
   gap: 0;
-  padding-inline: .125rem;
+  /* Room for a control's hover fill and focus ring, which reach past the text's edge. */
+  margin-inline: -.5rem;
+  padding-inline: .5rem;
   max-block-size: min(16rem, max(4.5rem, calc(var(--available-height) - 3rem)));
 }
 .cardPeople > li {
@@ -139,6 +140,8 @@
 .groupIdentity > * { grid-column: 1; max-inline-size: 100%; }
 /* Beside the name, so your rows stand as tall as the others. */
 .groupIdentity > .you { grid-area: 1 / 2; align-self: center; margin-inline-start: .5rem; }
+/* A name starts at the same edge as the wallet under it; only its hover fill reaches past. */
+[data-blast-ui] .groupIdentity .groupProfile.groupProfile { --px: .25rem; margin-inline-start: -.25rem; justify-content: flex-start; }
 .groupProfileName { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .groupTrade { display: grid; gap: .125rem; text-align: end; line-height: 1.2; }
 .groupIdentity > time, .groupTrade > span { color: var(--muted); font-size: .75rem; }
