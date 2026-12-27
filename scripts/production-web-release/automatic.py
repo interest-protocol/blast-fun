@@ -145,6 +145,12 @@ def finished_build(deployment_id, sha):
         and commit_of(candidate) == sha,
         f"Vercel build {deployment_id} failed or does not match the commit",
     )
+    log = provider("GET", f"/v3/deployments/{deployment_id}/events?builds=1&limit=-1")
+    records = [json.loads(line["text"]) for line in log if line.get("text", "").startswith('{"gate":"partner-api-live"')]
+    require(
+        len(records) == 1 and records[0].get("skipped") == "checked_on_staged_site" and records[0]["commit"] == sha,
+        f"Vercel build {deployment_id} has no record of its credential search",
+    )
     return candidate
 
 

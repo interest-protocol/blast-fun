@@ -24,7 +24,10 @@ async function closeSafely(close) {
 try {
   if (!build && !remote) throw new StartupFailure('preflight', 'arguments');
   if (build) {
+    const identity = deploymentIdentity(process.env);
     const preview = uiOnlyFeaturePreview(process.env);
+    // Only production's staged site is checked before it goes live; no other release target exists.
+    if (!preview && !identity.production) throw new StartupFailure('preflight', 'unsupported_topology');
     // A feature preview runs branch code: an operator credential in its environment is a leak, not a check.
     if (preview) refusePreviewCredentials(process.env);
     // The server parses these settings on every request; a bad one fails the build, not the site.
@@ -35,7 +38,7 @@ try {
     if (secrets.found.length) throw new StartupFailure('built-secrets', `credential_in_output:${secrets.found.join(',')}`);
     // Recorded as skipped, never as passed: the release host checks the staged site with `--origin`.
     console.log(JSON.stringify({ gate: 'partner-api-live', skipped: preview ? 'ui_only_feature_preview' : 'checked_on_staged_site',
-      target: deploymentIdentity(process.env).target, commit: process.env.VERCEL_GIT_COMMIT_SHA ?? null,
+      target: identity.target, commit: process.env.VERCEL_GIT_COMMIT_SHA ?? null,
       credentialsSearched: secrets.searched }));
   } else {
     const config = gateConfiguration(process.env, args[1]);

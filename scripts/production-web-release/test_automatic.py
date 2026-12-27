@@ -13,7 +13,7 @@ SHA = "b" * 40
 
 
 class ReleaseOrderTest(unittest.TestCase):
-    def release(self, candidate=(), staged_passes=True):
+    def release(self, candidate=(), staged_passes=True, searched=SHA):
         """Release SHA against a fake Vercel and return the steps that ran and the error, if any."""
         steps = []
         built = {
@@ -21,6 +21,13 @@ class ReleaseOrderTest(unittest.TestCase):
             "readyState": "READY", "gitSource": {"sha": SHA}, "meta": {"githubCommitSha": SHA}, **dict(candidate),
         }
         live = [{"id": "dpl_old", "ownerId": "team", "meta": {"githubCommitSha": "a" * 40}}]
+
+        def provider(method, path, body=None):
+            if method == "POST":
+                self.assertEqual(body["gitSource"]["sha"], SHA)
+                return {"id": "dpl_new"}
+            record = {"gate": "partner-api-live", "skipped": "checked_on_staged_site", "commit": searched}
+            return [{"type": "command"}, {"text": json.dumps(record, separators=(",", ":"))}]
 
         def run_step(run_dir, worktree, label, *command):
             steps.append((label, command[-1]) if label in ("staged", "hosted") else label)
@@ -39,7 +46,7 @@ class ReleaseOrderTest(unittest.TestCase):
                 patch.object(automatic, "verify_project"),
                 patch.object(automatic, "live_deployment", side_effect=lambda: live[0]),
                 patch.object(automatic, "git"),
-                patch.object(automatic, "provider", return_value={"id": "dpl_new"}) as provider,
+                patch.object(automatic, "provider", side_effect=provider),
                 patch.object(automatic, "deployment", return_value=built),
                 patch.object(automatic, "run_step", side_effect=run_step),
             ):
@@ -48,7 +55,6 @@ class ReleaseOrderTest(unittest.TestCase):
                     error = None
                 except automatic.ReleaseGateError as refused:
                     error = str(refused)
-        self.assertEqual(provider.call_args.args[2]["gitSource"]["sha"], SHA)
         return steps, error
 
     def test_staged_site_is_checked_before_promotion(self):
@@ -67,6 +73,11 @@ class ReleaseOrderTest(unittest.TestCase):
             steps, error = self.release(candidate)
             self.assertIn("does not match", error)
             self.assertEqual(steps, ["pull", "prepare", "install"])
+
+    def test_build_without_its_credential_search_is_never_promoted(self):
+        steps, error = self.release(searched="c" * 40)
+        self.assertIn("no record of its credential search", error)
+        self.assertEqual(steps, ["pull", "prepare", "install"])
 
     def test_failed_staged_check_is_never_promoted(self):
         steps, error = self.release(staged_passes=False)

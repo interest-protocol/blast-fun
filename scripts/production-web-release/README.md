@@ -5,7 +5,7 @@ commit it has Vercel build that exact commit, checks the partner API on the stag
 promotes it, checks the live site and reports **Production partner API (Render)** on GitHub.
 A failed release is recorded on its commit and later merges still release.
 
-A staged site has its own address and no domain. The build itself searches its output for
+A staged site has its own vercel.app address and none of our domains. The build itself searches its output for
 credentials, so a hit fails the build and no site exists. If one is found later, delete that
 deployment in Vercel, replace the credential at its owner, then release the fix.
 

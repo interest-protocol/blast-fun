@@ -1,9 +1,12 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-/** Names that hold a credential. A NEXT_PUBLIC_ value is public by design, and so is a verification key. */
+/**
+ * Names that hold a credential. A NEXT_PUBLIC_ value is public by design, and so is a verification key.
+ * Vercel sets TURBO_CI_VENDOR_ENV_KEY to the prefix of its public variables.
+ */
 const CREDENTIAL = /SECRET|TOKEN|PASSWORD|PEPPER|_KEY$|^DATABASE_URL$|REDIS_URL$/;
-const PUBLIC = /^NEXT_PUBLIC_|VERIFICATION_KEY$/;
+const PUBLIC = /^NEXT_PUBLIC_|VERIFICATION_KEY$|^TURBO_CI_VENDOR_ENV_KEY$/;
 /** A shorter value would match ordinary code. */
 const SHORTEST = 12;
 

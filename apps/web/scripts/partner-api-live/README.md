@@ -8,7 +8,8 @@ test:partner-live` runs its local tests with made-up credentials.
 - `--origin <url>` is the check. The release tool runs it on the staged site before promotion
   and on www.blast.fun after it.
 - `--built` ends every Vercel build and calls nothing. It refuses settings the server cannot
-  read, and searches the output for the value of every credential in the build's environment.
+  read, and searches `.next` for the values of the build's variables whose names mark a credential
+  (`built-secrets.mjs`).
 - Run `--origin` against a preview from a trusted machine only. Previews must never hold
   `PRESALE_ADMIN_TOKEN`, `CRON_SECRET`, or production values of `DATABASE_URL`,
   `BLAST_BACKEND_GATEWAY_SECRET` or `BLAST_GATE_SECRET`: any branch can read them.
