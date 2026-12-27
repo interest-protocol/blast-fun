@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { fixtureCoinMarket, fixtureMarket } from "../../../test/fixtures/presale-pages/market-fixtures.ts";
@@ -16,6 +17,7 @@ const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { RouteLink } = await import("#web/components/blast-ui/NavigationLink.tsx");
 const { coinsByIdsQuery } = await import("./coin-home/home-client.ts");
+const { priceQuery } = await import("./prices/price-client.ts");
 const { coinMarketQuery } = await import("./blast-mode/workspace/panels/coin-market-reads.ts");
 const { SocialRouteFeedback } = await import("./SocialShell");
 
@@ -90,6 +92,7 @@ test("a press reads the candles a pool chart opens on: a listed coin's at once, 
   assert.equal(candles()[0]!.pathname, path(pool.poolKey!));
   assert.equal(candles()[0]!.searchParams.get("interval"), "15m");
   assert.equal(candles()[0]!.searchParams.get("opening"), "1", "the edge may answer it with candles it kept");
+  assert.equal(client.isFetching(priceQuery({ kind: "coin", id: quotePriceType(pool.quote.coinType), window: "1h" })), 1, "the chart waits for its rate too");
   await press("Graduated");
   await waitFor(() => candles().length === 2, "the sale's candles", 5_000);
   assert.equal(candles()[1]!.pathname, path(saleKey));
