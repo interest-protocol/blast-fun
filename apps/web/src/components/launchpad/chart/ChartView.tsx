@@ -317,8 +317,10 @@ function chartDrawing({ keepContext, state, source, omitCurve, historyRequest, h
   const sources = reads.map((read) => priceSource(read, plotRequest, liveStart, source.opening, migration?.timestampMs, holdCurveAfterMigration));
   const label = (name: ChartSourceName) => sourceLabel(name, venuePoolKey);
   const selectable = sources.filter(({ section, carriedClose }) => hasData(section) && (section.data.candles.length > 0 || carriedClose));
+  // A hidden pool draws only when it is all there is, which is not known while the chosen one loads.
+  const choosing = sources.some(({ name, section }) => !hidden.includes(name) && section?.state === "loading");
   const shown = (name: ChartSourceName) =>
-    (selectable.length === 1 && selectable[0]?.name === name) || !hidden.includes(name);
+    (!choosing && selectable.length === 1 && selectable[0]?.name === name) || !hidden.includes(name);
 
   const drawn: DrawnSeries[] = sources.flatMap(({ name, section, opening, carriedClose }) =>
     hasData(section) && (section.data.candles.length || carriedClose) && shown(name) ? [{
@@ -851,7 +853,7 @@ function canKeepInterval(view: ChartViewControls, previous: ChartViewControls) {
     && source.curvePoolKey === previous.source.curvePoolKey && view.venuePoolKey === previous.venuePoolKey
     && source.symbol === previous.source.symbol && view.marketCap === previous.marketCap
     && (view.quoteUsd === null) === (previous.quoteUsd === null)
-    && !view.sources.some(({ section }) => section?.state === "unavailable");
+    && !view.sources.some(({ name, section }) => view.shown(name) && section?.state === "unavailable");
 }
 
 // A manual interval choice has two independent states until history arrives:
@@ -862,7 +864,9 @@ function useIntervalTransition(view: ChartViewControls) {
   if (previous && !retained) setPrevious(null);
   const choose = (next: ChartControls, exact?: boolean) => {
     const sameRange = next.range === view.controls.range && next.interval !== view.controls.interval;
-    setPrevious(sameRange && view.geometry && !view.sources.some(({ section }) => isBehind(section)) ? view : sameRange ? retained : null);
+    // While one switch still loads, the next keeps the same chart: the view between them was never on screen.
+    const current = view.geometry && !view.sources.some(({ name, section }) => view.shown(name) && isBehind(section)) ? view : null;
+    setPrevious(sameRange ? retained ?? current : null);
     view.onControls(next, exact);
   };
   return { retained, choose };
@@ -898,6 +902,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
   const { retained, choose } = useIntervalTransition(view);
+  const plotted = retained ?? view;
   const empty = emptyHistory(view, { pageRanges, retained });
   return <CoinChartToolsOpen value={tools}><PortalHost value={expanded}><ChartStudies view={view} visible={visible}>
     <CompactChartFrame head={<>
@@ -911,7 +916,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
             size={minTrade} own={own} following={following} keyLevels={keyLevels} />
         </PageChartTools>
       </div>
-    </>} footer={!empty && <CoinReturnStrip external={source.curvePoolKey === null} active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
+    </>} footer={!empty && <CoinReturnStrip external={source.curvePoolKey === null} active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={plotted.geometry && <CompactSourceNotices view={plotted} />} timing={view.timing}>
     <ChartLayers visible={visible} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={desktopPage ? indicators.on : NO_INDICATORS}>
       <CompactChartBody view={retained ? { ...retained, latestAvailable: false } : view} traders={visible && traders.on} empty={empty} />
     </ChartLayers>
