@@ -1206,8 +1206,7 @@ test("desktop: the dock keeps its full width through a cold wallet reload", asyn
     const widths = new Set<number>();
     Reflect.set(window, "__dockWidths", widths);
     function sample() {
-      const launch = [...document.querySelectorAll("a[data-header-launch]")].find(el => el.getClientRects().length);
-      const dock = launch?.parentElement;
+      const dock = [...document.querySelectorAll<HTMLElement>("[data-shell-dock], [data-dock-pending]")].find(el => el.getClientRects().length);
       if (dock?.offsetWidth) widths.add(dock.offsetWidth);
       if (!document.querySelector('[data-header-balance="ready"]')) requestAnimationFrame(sample);
     }
@@ -1221,3 +1220,33 @@ test("desktop: the dock keeps its full width through a cold wallet reload", asyn
   assert.ok(widths.length && widths.every(value => Math.abs(value - width) <= 1), `dock widths on reload: ${widths} → ${width}`);
   assert.equal(await dock.locator("[aria-busy=true]").count(), 0);
 });
+
+for (const [amount, waits] of [["2", true], ["0.5", false]] as const) {
+  test(`desktop: a row's Buy of ${amount} SUI ${waits ? "waits before its tip" : "does not name its amount, so its tip comes at once"}`, async (t) => {
+    const { page, row, buyButton } = await openHome(t, {
+      frame: "desktop", signedIn: true,
+      cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amount, pay: "sui" })) },
+    });
+    // The second row's tip follows an open one, which must not make it answer at once.
+    for (const symbol of ["QUILL", "TIDE"]) {
+      // The row's middle can already be under its Buy.
+      await row(symbol).hover({ position: { x: 24, y: 24 } });
+      const buy = buyButton(symbol).and(page.locator(":not([data-unavailable])"));
+      await buy.waitFor();
+      await buy.evaluate((button) => {
+        const seen = { at: 0, tip: 0 };
+        Reflect.set(window, "__tip", seen);
+        button.addEventListener("pointerenter", () => { seen.at = performance.now(); }, { once: true });
+        requestAnimationFrame(function look() {
+          if (seen.at && button.hasAttribute("data-popup-open")) seen.tip = performance.now() - seen.at;
+          else requestAnimationFrame(look);
+        });
+      });
+      const box = (await buy.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.waitForFunction(() => Reflect.get(window, "__tip").tip > 0);
+      const waited = await page.evaluate(() => Number(Reflect.get(window, "__tip").tip));
+      assert.equal(waited >= 780, waits, `${symbol}: ${Math.round(waited)} ms`);
+    }
+  });
+}

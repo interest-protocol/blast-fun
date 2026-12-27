@@ -21,7 +21,7 @@ import styles from "./AppShell.module.css";
 import type { BlastMenuPlacement } from "./menu-placement.ts";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "./BlastMenu";
 import { FeedbackSheet } from "./FeedbackSheet";
-import { BellIcon, PieIcon, DocIcon, DotsIcon, HomeIcon, LeaderboardIcon, MapIcon, PencilIcon, PlusIcon, SearchIcon, SwapIcon, TelegramIcon, XLogo } from "./Icons";
+import { BellIcon, PieIcon, DocIcon, DotsIcon, HomeIcon, LeaderboardIcon, MapIcon, PencilIcon, SearchIcon, SwapIcon, TelegramIcon, XLogo } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
 import { isMoreTool, MORE_TOOLS } from "./more-tools.ts";
 import { HOME_PATH, isHomePath, isListPage, LAUNCH_PATH, LEADERBOARD_PATH, shellNavKeyFor, TRADE_PATH, shortcutBlocked, shortcutFor, type ShellNavKey } from "./nav";
@@ -174,10 +174,7 @@ function StreamingHomeHeader({ guest, onSearch, onSwap }: Readonly<{
   }, []);
   return (
     <div className={styles.homeHeaderFallback} ref={fallback}>
-      <div className={dockStyles.dock}>
-        <Link href={LAUNCH_PATH} data-header-launch="" aria-label="Launch" className={dockStyles.launch}><PlusIcon size={16} strokeWidth={3} /> Launch</Link>
-        {!guest && <DockSkeleton />}
-      </div>
+      {!guest && <div className={dockStyles.dock} data-dock-pending=""><DockSkeleton /></div>}
       <div className={styles.homeHeaderPhone} data-kit="">
         <PendingPhoneFrame current="home" onSearch={onSearch} onSwap={onSwap} />
       </div>

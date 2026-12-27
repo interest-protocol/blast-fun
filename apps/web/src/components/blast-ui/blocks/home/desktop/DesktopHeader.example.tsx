@@ -1,6 +1,7 @@
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { HeaderBarExample as HeaderExample, HomeFrameExample } from "./example-bar.tsx";
+import { DesktopHeader, DesktopMoney } from "./DesktopHeader.tsx";
 import { EXAMPLE_HINTS, WORST_HINT } from "../example-ticker-hints.ts";
 
 const examples: KitExample[] = [
@@ -237,6 +238,13 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 64,
     render: () => <HeaderExample who="guest" />,
+  },
+  {
+    id: "desktop-header-account-loading",
+    title: "Header, account loading: Launch already stands in its place",
+    frame: "desktop",
+    height: 64,
+    render: () => <DesktopHeader account={null} accountState="loading" buy={null} money={<DesktopMoney />} />,
   },
   {
     id: "desktop-header-no-buy",

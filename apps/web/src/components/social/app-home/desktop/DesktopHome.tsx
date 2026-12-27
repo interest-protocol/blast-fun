@@ -238,7 +238,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
           presetKey={keys.actions.preset} presetTrigger={presetTrigger} wallet={address} />
         : <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} loading={!walletReady || portfolio.balancesLoading}
           onPortfolio={onPortfolio} presetTrigger={presetTrigger}
-          launchKey={keys.actions.launch} portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />}
+          portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />}
     </div>
     <div className={styles.column} data-home-lists="">
       <div className={clsx("gut", styles.gut)}>
