@@ -59,7 +59,7 @@ type TopProps = Readonly<{
 /** What everything is worth, and how today went. The percent is of the total beside it. */
 function Total({ portfolio, board, switching, onShare, empty }: Pick<TopProps, "portfolio" | "board" | "switching" | "onShare"> & Readonly<{ empty: boolean }>) {
   const { state, hidden, retryHoldings } = portfolio;
-  if (switching || state.status === "loading") return <><p className={styles.total}><SkeletonText>$00,000</SkeletonText></p><p className={styles.today}><SkeletonText>+$000 today</SkeletonText></p></>;
+  if (switching || state.status === "loading") return <TotalWaits />;
   const { value, hasUnpricedAssets, outdated } = headerWallet(state, hidden);
   if (value === null) return <p className={styles.unread}>Your wallet couldn’t load <RetryButton retry={retryHoldings} /></p>;
   const inOrders = insideOf(board);
@@ -69,12 +69,17 @@ function Total({ portfolio, board, switching, onShare, empty }: Pick<TopProps, "
   return <>
     <div className={styles.worth}>
       <p className={clsx("num", styles.total)}><span>{hidden ? value : `${total}${more ? "+" : ""}`}</span></p>
-      {onShare && !empty ? <IconButton aria-haspopup="dialog" aria-label="Share your results" onClick={onShare} size="lg" title="Share your results" tone="raised"><ShareIcon size={20} /></IconButton> : null}
+      {empty ? null : <ShareResults onShare={onShare} />}
     </div>
     {old ? <p className={clsx("k-delta", styles.old)} data-dir="flat"><AlertCircleIcon />{OUTDATED}</p> : null}
     {old || hidden ? null : <Today move={move} pct={pct} />}
   </>;
 }
+
+const TotalWaits = () => <><p className={styles.total}><SkeletonText>$00,000</SkeletonText></p><p className={styles.today}><SkeletonText>+$000 today</SkeletonText></p></>;
+
+const ShareResults = ({ onShare }: Pick<TopProps, "onShare">) => onShare
+  ? <IconButton aria-haspopup="dialog" aria-label="Share your results" onClick={onShare} size="lg" title="Share your results" tone="raised"><ShareIcon size={20} /></IconButton> : null;
 
 function Today({ move, pct }: Pick<ReturnType<typeof everything>, "move" | "pct">) {
   if (!move) return null;
