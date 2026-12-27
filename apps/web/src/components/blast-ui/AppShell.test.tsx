@@ -43,7 +43,7 @@ function shell(props: Partial<Parameters<typeof AppShell>[0]> = {}, pathname = "
 
 /** From #1626 to 2026-12-25 it had lost its place: it stood at the top left while Home's coins were on their way, and showed on the phone. */
 test("the bar that stands in while Home loads has the bottom bar's own place", () => {
-  const barOf = (html: string) => new JSDOM(html).window.document.querySelector("[data-header-launch]")!.parentElement!.className;
+  const barOf = (html: string) => new JSDOM(html).window.document.querySelector("[data-shell-dock], [data-dock-pending]")!.className;
   assert.equal(barOf(shell({ homeHeader: true }, "/")), barOf(at("/", <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><HomeDock guest={false} loading /></PresetPrefsProvider>)));
 });
 
