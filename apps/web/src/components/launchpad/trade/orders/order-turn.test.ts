@@ -16,18 +16,26 @@ test("a newer order on the same coin replaces the open one, however its type is 
   const older = takeOrderTurn("0xc", moon);
   const newer = takeOrderTurn("0x0c", { ...moon, coinType: `0x${"0".repeat(63)}5::moon::MOON` });
   await assert.rejects(older.sign(() => assert.fail("the wallet is not asked"), true), OrderReplacedError);
-  older.end();
+  older.end(false);
   assert.equal(await newer.sign(yes, true), "signed", "the end of the older one takes nothing from it");
 });
 
-test("an approved order holds the next back until it ends, or for 30 seconds; signed terms do not", async (t) => {
+test("an approved order holds the next back until it is answered, or for 30 seconds; signed terms do not", async (t) => {
   t.mock.timers.enable({ apis: ["Date"] });
   await takeOrderTurn("0xd", moon).sign(yes, false);
   const sent = takeOrderTurn("0xd", moon);
   await sent.sign(yes, true);
-  assert.throws(() => takeOrderTurn("0xd", moon), /MOON order is still being sent/);
-  sent.end();
-  await takeOrderTurn("0xd", moon).sign(yes, true);
-  t.mock.timers.tick(30_000);
+  assert.throws(() => takeOrderTurn("0xd", moon), /MOON order may still be on its way/);
+  sent.end(false);
+  const swap = takeOrderTurn("0xd", moon);
+  await swap.sign(yes, true);
+  swap.answered();
+  const lost = takeOrderTurn("0xd", moon);
+  await assert.rejects(swap.sign(yes, true), OrderReplacedError, "its swap landed, so a newer order could take over");
+  await lost.sign(yes, true);
+  lost.end(true);
+  t.mock.timers.tick(29_999);
+  assert.throws(() => takeOrderTurn("0xd", moon), /may still be on its way/, "its answer was lost, so it may still land");
+  t.mock.timers.tick(1);
   takeOrderTurn("0xd", moon);
 });

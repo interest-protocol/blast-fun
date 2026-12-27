@@ -3,7 +3,7 @@ import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import type { OrderMarket } from "./order-math.ts";
 import { OrderSignError } from "./use-orders.ts";
 
-/** An approved transaction that has no answer by now holds back nothing more. A sent one is answered in about 25 s at worst. */
+/** How long an approved transaction without an answer holds the next order back. */
 const SENDING_MS = 30_000;
 
 /** The order a wallet was last asked for on one coin, and until when something it approved may be on its way. */
@@ -15,7 +15,10 @@ const turns = new Map<string, Turn>();
 export type OrderTurn = Readonly<{
   /** `sends`: what is signed goes to Sui right after. */
   sign: <Signed>(ask: () => Promise<Signed>, sends: boolean) => Promise<Signed>;
-  end: () => void;
+  /** What was sent has its answer. */
+  answered: () => void;
+  /** The order is over. `unsure`: something it sent may still land, so it holds the next one back for the rest of its time. */
+  end: (unsure: boolean) => void;
 }>;
 
 /** The trader pressed a newer order while the wallet was still asked for this one. */
@@ -29,11 +32,11 @@ export class OrderReplacedError extends OrderSignError {}
  */
 export function takeOrderTurn(wallet: string, coin: Pick<OrderMarket, "coinType" | "symbol">): OrderTurn {
   const key = `${normalizeSuiAddress(wallet)}:${normalizeStructTag(coin.coinType)}`;
-  if (Date.now() < (turns.get(key)?.sendingUntil ?? 0)) throw new OrderSignError(`Your last ${coin.symbol} order is still being sent. Try again in a moment.`);
+  if (Date.now() < (turns.get(key)?.sendingUntil ?? 0)) throw new OrderSignError(`Your last ${coin.symbol} order may still be on its way. Try again in a moment.`);
   const turn: Turn = { sendingUntil: 0 };
   turns.set(key, turn);
   const check = () => {
-    if (turns.get(key) !== turn) throw new OrderReplacedError(`You placed a newer ${coin.symbol} order, so this one was not sent.`);
+    if (turns.get(key) !== turn) throw new OrderReplacedError(`You started a newer ${coin.symbol} order, so this one was not sent.`);
   };
   return {
     sign: async (ask, sends) => {
@@ -44,8 +47,14 @@ export function takeOrderTurn(wallet: string, coin: Pick<OrderMarket, "coinType"
       if (sends) turn.sendingUntil = Date.now() + SENDING_MS;
       return signed;
     },
-    end: () => {
-      if (turns.get(key) === turn) turns.delete(key);
+    answered: () => {
+      turn.sendingUntil = 0;
+    },
+    end: (unsure) => {
+      if (!unsure && turns.get(key) === turn) turns.delete(key);
     },
   };
 }
+
+/** Every wallet's turn is free again. Exported for tests, which share this page's memory. */
+export const forgetOrderTurns = () => turns.clear();

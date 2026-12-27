@@ -22,6 +22,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { LaunchpadSignerProvider, LaunchpadSignerSourceProvider } = await import("#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx");
 const { forgetCredential, ORDER_CALLS, saveCredential } = await import("#web/components/launchpad/trade/orders/aftermath-orders.ts");
+const { forgetOrderTurns } = await import("#web/components/launchpad/trade/orders/order-turn.ts");
 const { pauseMarket, publishMarket } = await import("#web/components/launchpad/trade/orders/order-store.ts");
 const { BALANCE_FAILED, typedAmount } = await import("#web/components/social/trade/trade-ticket.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
@@ -289,6 +290,7 @@ function orderDesk(t: test.TestContext, answer: (path: string) => Promise<Respon
   const address = ME;
   saveCredential(address, { bytes: "terms", signature: "signed" });
   t.after(() => forgetCredential(address));
+  t.after(forgetOrderTurns);
   const signed: Uint8Array[] = [];
   let declining = false;
   const signerOf = (owner: string): LaunchpadSigner => ({ kind: "wallet", label: "Test", address: owner, chain: "sui:mainnet", signTransaction: async (bytes) => {
@@ -1190,11 +1192,39 @@ test("an order left open in the wallet is not sent once a newer one was pressed,
   const next = await press();
   assert.equal(approvals.length, 2);
   await approve(0);
-  assert.deepEqual([sent(), toasts, tones], [0, [`You placed a newer ${coin.symbol} order, so this one was not sent.`], ["neutral"]]);
+  assert.deepEqual([sent(), toasts, tones], [0, [`You started a newer ${coin.symbol} order, so this one was not sent.`], ["neutral"]]);
   assert.equal(next.text("[data-trade]"), "Placing order…", "the newer one still waits for its own answer");
   await approve(1);
   await waitFor(() => toasts.at(-1) === "Limit sell placed", "the newer one is placed");
   assert.equal(sent(), 1);
+});
+
+test("an order left open in the wallet is not sent after the newer one either", async (t) => {
+  const { press, toasts, sent, approve } = await leftOpen(t);
+  await press();
+  await approve(1);
+  await waitFor(() => toasts.includes("Limit sell placed"), "the newer one is placed");
+  await approve(0);
+  await waitFor(() => toasts.length === 2, "the older one is told off");
+  assert.equal(sent(), 1);
+});
+
+test("a coin named like a wallet's no is still told as a newer order", async (t) => {
+  const { symbol } = coin;
+  t.after(() => Object.assign(coin, { symbol }));
+  Object.assign(coin, { symbol: "REJECTED" });
+  const { press, toasts, approve } = await leftOpen(t);
+  await press();
+  await approve(0);
+  assert.deepEqual(toasts, ["You started a newer REJECTED order, so this one was not sent."]);
+});
+
+test("after an order whose answer was lost, the next press waits: it may still land", async (t) => {
+  const { press, sent, approvals, approve } = await leftOpen(t, async () => { throw new Error("network"); });
+  await approve(0);
+  const next = await press();
+  assert.deepEqual([sent(), approvals.length], [1, 1]);
+  assert.equal(next.text('[role="alert"]'), `Your last ${coin.symbol} order may still be on its way. Try again in a moment.`);
 });
 
 test("an order left open in the wallet still goes when nothing newer was pressed", async (t) => {
@@ -1210,7 +1240,7 @@ test("while an approved order is on its way, a newer one is held back until it l
   await approve(0);
   const next = await press();
   assert.deepEqual([sent(), approvals.length], [1, 1], "the wallet is not asked a second time");
-  assert.equal(next.text('[role="alert"]'), `Your last ${coin.symbol} order is still being sent. Try again in a moment.`);
+  assert.equal(next.text('[role="alert"]'), `Your last ${coin.symbol} order may still be on its way. Try again in a moment.`);
   assert.equal(next.field("amount").value, "5000");
   await act(async () => land({ $kind: "Transaction", Transaction: { digest: "digest" } }));
   await next.press("[data-trade]");

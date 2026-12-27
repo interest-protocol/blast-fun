@@ -252,7 +252,8 @@ async function connectWallet(signers: SignerSource, checkWallet: CheckWallet, tu
     try {
       return await turn.sign(sign, sends);
     } catch (error) {
-      throw isWalletRejection(error) ? new WalletDeclinedError() : error;
+      // Its words name a coin, which can be called anything.
+      throw !(error instanceof OrderReplacedError) && isWalletRejection(error) ? new WalletDeclinedError() : error;
     }
   };
   return {
@@ -322,6 +323,7 @@ async function submitOrder({ owner, mode, side, market, form, pay, onSwapped, si
   let swapped: bigint | null = null;
   let swapDigest: string | null = null;
   let turn: OrderTurn | null = null;
+  let unsure = false;
   const paidAtoms = form.limitDraft.amount;
   /**
    * What came of a press that placed nothing, on the ticket, and in a toast once the trader has left it.
@@ -334,7 +336,7 @@ async function submitOrder({ owner, mode, side, market, form, pay, onSwapped, si
     const held = swapped !== null && !unsure ? `${balanceFigure(swapped, market.quoteDecimals)}\u00a0${market.quoteSymbol}` : null;
     if (held) {
       const kept = { sub: `You now have ${held} in your wallet.`, link: "View swap", transaction: { digest: swapDigest, status: "confirmed" } } as const;
-      if (declined) toast("Order not placed", { ...kept, tone: "neutral", life: Infinity });
+      if (declined) toast("Order not placed", { ...kept, sub: `${message} ${kept.sub}`, tone: "neutral", life: Infinity });
       else toast("Second transaction failed: order not placed", { ...kept, tone: "error" });
     } else if (!placing.watched()) toast(message, { tone: declined ? "neutral" : "error" });
     if (swapped === null && !unsure) return;
@@ -366,6 +368,7 @@ async function submitOrder({ owner, mode, side, market, form, pay, onSwapped, si
       const swap = await swapIntoQuote(signer, { payType: pay.type, payAmount: paidAtoms, quoteType: market.quoteType, fee, covers, fits, checkPrice });
       swapped = swap.received;
       swapDigest = swap.digest;
+      turn.answered();
       checkWallet(signer);
       setPhase({ kind: "signing", step: "order" });
     }
@@ -393,13 +396,14 @@ async function submitOrder({ owner, mode, side, market, form, pay, onSwapped, si
     toast(placedTitle(mode, side), { sub: placedSub(pay, paidAtoms, swapped, market, order.request.allocateCoinAmount, keeper), transaction: { digest: placed.digest, status: "confirmed" } });
   } catch (error) {
     const short = mode === "limit" && error instanceof PaySwapShortError ? { payer: form.payer, places: (amount: bigint) => covers(error.leastFor(amount)) } : undefined;
+    unsure = error instanceof OrderUncertainError || error instanceof PaySwapUnsureError;
     fail(orderFailure(error, swapped !== null), {
-      unsure: error instanceof OrderUncertainError || error instanceof PaySwapUnsureError,
+      unsure,
       declined: error instanceof WalletDeclinedError || error instanceof OrderReplacedError,
       short,
     });
   } finally {
-    turn?.end();
+    turn?.end(unsure);
     placing.hold(null);
   }
 }
