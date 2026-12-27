@@ -105,10 +105,10 @@ const MAX_BUFFER_CHARS = 65_536;
 
 /**
  * Each pool's last price, the pools whose newest trade has none with the checkpoint that ends it (`missing`), when a
- * price with no live data behind it ends (`until`), and what its history must reach to confirm a price (`proof`): the
- * stream that hears of it writes it here for the next.
+ * price with no live data behind it ends (`until`), what its history must reach to confirm a price (`proof`), and the
+ * pools the server refused since it last answered (`refused`): the stream that hears of it writes it here for the next.
  */
-export type LastPrices = Map<string, KnownChartPrice> & { missing?: Map<string, number>; until?: Map<string, number>; proof?: Map<string, Proof> };
+export type LastPrices = Map<string, KnownChartPrice> & { missing?: Map<string, number>; until?: Map<string, number>; proof?: Map<string, Proof>; refused?: Set<string> };
 
 /** The chart's word for the hub's summary state. */
 function chartStatus(state: Exclude<MarketStreamState, "live">): ChartStreamStatus {
@@ -185,7 +185,8 @@ export class ChartStream {
     for (const [key, answer] of initial ?? []) {
       const checkpoint = answer.section.provenance?.checkpoint ?? null;
       const migration = this.options.migration();
-      if (!this.pools.has(key) || answer.page?.poolKey !== key || checkpoint === null ||
+      // A page saved before the server refused the pool prices nothing.
+      if (!this.pools.has(key) || this.options.lastPrices?.refused?.has(key) || answer.page?.poolKey !== key || checkpoint === null ||
           (migration && !sameChartMigration(migration, answer.page.migration))) continue;
       this.acceptRead(key, answer.page, answer.section, checkpoint, "opening", answer.unsettled ? null : checkpoint);
     }
@@ -447,12 +448,15 @@ export class ChartStream {
     this.heardAt(frame.provenance);
     // A frame after the pool lost its fence: the next fence and its read cover it.
     if (pool.fence === null) return;
+    const wasMissing = pool.priceMissing;
     if (frame.type === "trade" && frame.trade.kind !== "opening_round_fill") {
       pool.priceMissing = frame.trade.price === null || frame.priceMissing === true;
       pool.pricedFrom = Infinity;
       if (pool.priceMissing) this.invalidatePrice(frame.poolKey);
     }
     if (pool.cutoff === null) this.buffer(pool, frame, chars);
+    // History already holds this priced trade: with an unpriced one before it out of the way, it gives the price again.
+    else if (wasMissing && !pool.priceMissing && frame.checkpoint <= pool.cutoff && pool.page && pool.section) this.acceptRead(frame.poolKey, pool.page, pool.section, pool.cutoff, "current", pool.untouched);
     else this.apply(frame.poolKey, frame, chars);
   }
 
@@ -606,7 +610,7 @@ export class ChartStream {
     // behind the seed's cutoff, or let a late failure downgrade a live trade.
     if (!answer.page && openingRefresh(pool.section)) this.markStale(key);
     // Shown history already reaches the fence and follows the stream: an older or failed read changes nothing.
-    if (pool.cutoff !== null) return;
+    if (pool.cutoff !== null) return this.unfencedRefusal(key, pool, answer.section);
     if (answer.page && newer) {
       // History behind the stream's fence is still the best known: show it and its close while
       // frames wait for a read that reaches the fence.
@@ -644,6 +648,7 @@ export class ChartStream {
     this.pending.delete(key);
     this.pendingPrices.delete(key);
     this.heardAt(section.provenance);
+    this.options.lastPrices?.refused?.delete(key);
     pool.page = page;
     const close = latestClose(page);
     // REST cache age and the upstream lag at the time of the read are independent.
@@ -772,15 +777,22 @@ export class ChartStream {
     else lastPrices.until?.delete(key);
   }
 
+  /** A saved page that no fence stands behind yet follows nothing, so a refusal still ends its price. */
+  private unfencedRefusal(key: string, pool: Pool, section: ChartPoolRead["section"]): void {
+    if (pool.fence === null && refusedRead(section)) this.priceUnread(key, true);
+  }
+
   /** A read brought no history. A kept price has its own deadline, unless the server refused the pool: then it does not come back with the next stream either. */
   private priceUnread(key: string, refused: boolean): void {
     const pool = this.pools.get(key)!;
     if (pool.priceKept && !refused) return;
     if (refused) {
-      // Nor does history from before now, such as another candle size's saved page, confirm one.
-      this.doubt(key, pool);
+      // Nor does history from before now, here or another candle size's saved page.
+      const { lastPrices } = this.options;
+      pool.untouched = null;
       pool.newer = null;
-      this.options.lastPrices?.delete(key);
+      lastPrices?.delete(key);
+      if (lastPrices) (lastPrices.refused ??= new Set()).add(key);
     }
     this.invalidatePrice(key);
   }

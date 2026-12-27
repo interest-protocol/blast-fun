@@ -1819,6 +1819,19 @@ test("a replayed trade with no price does not outlast the priced one replayed af
   assert.equal(chartPriceRead(CURVE)?.price, "3");
 });
 
+// This fails if the header stays blank after such a replay because the history on screen already held both trades.
+test("a replay that history already holds leaves its price", async (t) => {
+  const { s, send } = await resumed(t, false);
+  const read = s.client.refresh();
+  s.loads.shift()!.resolve(answer(13));
+  await read;
+  s.flush();
+  assert.equal(chartPriceRead(CURVE)?.provenance.checkpoint, 13);
+  send(12, null);
+  send(13, "1");
+  assert.deepEqual([chartPriceRead(CURVE)?.price, chartPriceRead(CURVE)?.provenance.checkpoint], ["1", 13]);
+});
+
 // This fails if a trade lost from the replay lets history's older price pass for the one the fence says is missing.
 test("a gap in the replay does not bring a price the fence says is missing", async (t) => {
   const { s, send } = await resumed(t, true);
@@ -1836,8 +1849,26 @@ test("a saved page from before the pool was refused does not confirm its price",
   next.loads.shift()!.resolve({ page: null, section: { state: "unavailable", reason: "refused:unknown-pool" } });
   await settle();
   next.client.stop();
-  open(2_000, answer(10));
+  const last = open(2_000, answer(10));
+  last.source().ready(10);
+  assert.equal(shown(), null, "not with a fence the page reaches either");
+  last.loads.shift()!.resolve(answer(10));
+  await settle();
+  last.flush();
+  assert.deepEqual(shown(), ["1", 10, false], "the server's next answer does");
+});
+
+// This fails if a refusal goes unheard while the chart shows a saved page, so the kept price stays and moves on to the next candle size.
+test("a pool refused behind its saved page loses its kept price", async (t) => {
+  const { open, shown } = await afterQuiet(t, 90_000);
+  const next = open(90_000, answer(10));
   assert.deepEqual(shown(), ["1", 10, true]);
+  next.loads.shift()!.resolve({ page: null, section: { state: "unavailable", reason: "refused:unknown-pool" } });
+  await settle();
+  assert.equal(shown(), null);
+  next.client.stop();
+  open();
+  assert.equal(shown(), null);
 });
 
 // This fails if the first trade of a checkpoint stays the confirmed price after a later one in it was missed.
