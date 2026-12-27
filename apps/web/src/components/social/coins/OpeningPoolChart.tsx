@@ -3,7 +3,7 @@
 import type { QueryState } from "@tanstack/react-query";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { indexedPoolCoin, type ListedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import styles from "#web/components/launchpad/chart/Chart.module.css";
 import type { ChartPoolRead } from "#web/components/launchpad/chart/chart-client.ts";
@@ -22,9 +22,9 @@ import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { useHeldQuoteUsd } from "#web/components/social/prices/use-quote-usd.ts";
 import type { MarketPage } from "#web/components/social/coin-home/market-batch.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { useSharedRead } from "#web/lib/query/use-shared-read.ts";
+import { useCacheValue, useSharedRead } from "#web/lib/query/use-shared-read.ts";
 import { candlesAge, candlesAt, EARLY_CANDLES_MS, earlyCandlesKey, POOL_REFRESH_MS, poolCandlesKey, refreshingRead } from "./pool-candles.ts";
-import { heldSalePool, type SalePool } from "./sale-pool.ts";
+import { heldSalePool, publicRowsAnswered, type SalePool } from "./sale-pool.ts";
 
 const NO_RETURNS = {};
 const ignore = () => {};
@@ -39,12 +39,20 @@ const reach = (read: ChartPoolRead) => read.section.provenance?.checkpoint ?? -1
  * an observer here would end the press's reads as the frame goes, before the page has joined them.
  */
 export function OpeningPoolChart({ coinType, presaleId, waiting }: Readonly<{ coinType: string; presaleId?: string | null; waiting: ReactNode }>) {
-  const client = useAppQueryClient();
   const [listed] = useState(() => presaleId ? undefined : indexedPoolCoin(coinType));
-  // The page's own read, by the sale when the press knew it. Its answer is one of the reads `heldSalePool` looks in.
-  const page = useSharedRead<MarketPage, MarketPage | undefined>(coinPageQuery({ coinType, presaleId }).queryKey, (state) => state?.data);
-  if (listed) return <RatedOpening coin={listed} atoms={page?.coins[0]?.live_inputs?.circulating_supply ?? null} waiting={waiting} />;
-  const sale = heldSalePool(client, coinType);
+  return listed ? <ListedOpening coin={listed} waiting={waiting} /> : <SaleOpening coinType={coinType} waiting={waiting} />;
+}
+
+function ListedOpening({ coin, waiting }: Readonly<{ coin: ListedPoolCoin; waiting: ReactNode }>) {
+  const atoms = useSharedRead<MarketPage, string | null | undefined>(coinPageQuery({ coinType: coin.coinType }).queryKey, (state) => state?.data?.coins[0]?.live_inputs?.circulating_supply);
+  return <RatedOpening coin={coin} atoms={atoms ?? null} waiting={waiting} />;
+}
+
+function SaleOpening({ coinType, waiting }: Readonly<{ coinType: string; waiting: ReactNode }>) {
+  const client = useAppQueryClient();
+  // Any of these reads can name the pool, or a newer supply, while the frame is up: the page's own, or a list's next one.
+  const answered = useCacheValue(publicRowsAnswered);
+  const sale = useMemo(() => answered > 0 ? heldSalePool(client, coinType) : null, [client, coinType, answered]);
   return sale ? <RatedOpening coin={sale} atoms={sale.supply} waiting={waiting} /> : waiting;
 }
 

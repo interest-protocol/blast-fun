@@ -222,7 +222,7 @@ test("a graduated sale's frame draws its own size from the row it was pressed in
   const { client, root, host, fetch } = await frame(t, { figures: false });
   const page = coinPageQuery({ coinType: SALE_COIN, presaleId: SALE }).queryKey;
   client.setQueryData(page, { as_of: { timestamp_ms: NOW - 60_000, checkpoint: 1 }, coins: [saleRow("1000000000000000000")] } as never);
-  client.setQueryData(queryKeys.appHome("24h"), { as_of: { timestamp_ms: NOW - 30_000, checkpoint: 2 }, columns: { new: [], graduating: [], graduated: [saleRow("2000000000000000000")] } } as never);
+  client.setQueryData(queryKeys.appHome("24h"), { as_of: { timestamp_ms: NOW - 60_000, checkpoint: 2 }, columns: { new: [], graduating: [], graduated: [saleRow("2000000000000000000")] } } as never);
   const candles = await saleCandles(fetch);
   const asked = fetch.mock.callCount();
   await act(async () => root.render(withQueryClient(client, <OpeningPoolChart coinType={SALE_COIN} presaleId={SALE} waiting={<p>waiting</p>} />)));
@@ -233,6 +233,8 @@ test("a graduated sale's frame draws its own size from the row it was pressed in
   await act(async () => { client.setQueryData(page, { as_of: { timestamp_ms: NOW, checkpoint: 3 }, coins: [saleRow("4000000000000000000")] } as never); });
   await waitFor(() => lastClose(host) !== first, "the page's newer supply", 3_000);
   assert.ok(Math.abs(lastClose(host) / first - 2) < 1e-6, "the older page answer was not the one drawn first");
+  await act(async () => { client.setQueryData(queryKeys.appHome("24h"), { as_of: { timestamp_ms: NOW, checkpoint: 4 }, columns: { new: [], graduating: [], graduated: [saleRow("6000000000000000000")] } } as never); });
+  await waitFor(() => Math.abs(lastClose(host) / first - 3) < 1e-6, "a list's newer supply, with the page's answer as it was", 3_000);
   assert.equal(fetch.mock.callCount(), asked, "the frame reads nothing");
 });
 
@@ -267,7 +269,7 @@ test("a press whose pool is not indexed yet leaves no verdict behind, and the ne
   fetch.mock.mockImplementation(async () => Response.json({ error: { code: "not_found", message: "Unknown pool" } }, { status: 404 }));
   fetch.mock.resetCalls();
   warmPoolCandles(client, SALE_POOL, saleControls, true);
-  await waitFor(() => fetch.mock.callCount() === 1 && client.getQueryState(key) === undefined, "the answer to be dropped", 3_000);
+  await waitFor(() => fetch.mock.callCount() === 1 && client.getQueryState(key)?.status !== "error" && !client.isFetching({ queryKey: key }), "the answer to be dropped", 3_000);
   warmPoolCandles(client, SALE_POOL, saleControls, true);
   await waitFor(() => fetch.mock.callCount() === 2, "the next press's read", 3_000);
 });

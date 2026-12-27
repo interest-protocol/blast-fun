@@ -35,6 +35,8 @@ test("the pool comes from whichever public read the tab holds, the newest one fi
   // One answer can hold rows of different ages: each row's own time counts.
   client.setQueryData(queryKeys.home.coins("24h", ["c"]), { as_of: { timestamp_ms: 40 }, row_clocks: { [row.presale_id!]: { as_of: { timestamp_ms: 5 }, clock_ms: 5 } }, coins: [{ ...row, live_inputs: { circulating_supply: "4" } }] });
   assert.equal(heldSalePool(client, TYPE)?.supply, "8");
+  for (const [id, checkpoint, supply] of [["d", 2, "11"], ["e", 3, "12"], ["f", 1, "13"]] as const) client.setQueryData(queryKeys.home.coins("24h", [id]), { as_of: { timestamp_ms: 50, checkpoint }, coins: [{ ...row, live_inputs: { circulating_supply: supply } }] });
+  assert.equal(heldSalePool(client, TYPE)?.supply, "12", "of one moment, the higher checkpoint is newer");
   assert.equal(heldSalePool(client, `0x${"0".repeat(62)}ca::moon::MOON`), null);
   client.clear();
 });

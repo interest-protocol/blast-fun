@@ -96,6 +96,27 @@ test("a sale pool the market read does not know keeps the sale's earlier chart a
   assert.equal(chart.asked.filter((path) => path === CANDLE_PATH).length, 1, "an unknown pool is asked for once");
 });
 
+for (const indexed of [true, false]) test(`a chart that joined a press's read of a pool not indexed yet asks once for itself, and ${indexed ? "draws its answer" : "keeps the earlier chart when it is still unknown"}`, async (t) => {
+  const fresh = { ...CANDLES, provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 }, migration: null };
+  const pressed = Promise.withResolvers<Response>();
+  let reads = 0;
+  const missing = () => Response.json({ error: { code: "not_found" } }, { status: 404 });
+  const chart = await mount(t, (path) => {
+    if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+    reads += 1;
+    if (reads === 1) return pressed.promise;
+    return indexed ? Response.json(fresh) : missing();
+  }, { wait: false, gcTime: 60_000, before: (client) => warmPoolCandles(client, POOL_KEY, CONTROLS, true) });
+  assert.equal(reads, 1, "the chart joined the press's read");
+  await act(async () => { pressed.resolve(missing()); await settleQueries(chart.client); });
+  await waitFor(() => reads === 2, "the chart's own read", 3_000);
+  await act(async () => settleQueries(chart.client));
+  if (indexed) await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "the candles", 3_000);
+  else await waitFor(() => /The earlier sale chart/.test(chart.text()), "the earlier chart", 3_000);
+  if (indexed) assert.doesNotMatch(chart.text(), /earlier sale chart/);
+  else assert.equal(reads, 2, "and no more than that");
+});
+
 for (const known of [true, false]) test(`a sale's live pool chart reads the coin's lifetime high ${known ? "once its chart answers" : "never for a pool the market read does not know"}`, async (t) => {
   const fresh = { ...CANDLES, provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 }, migration: null };
   const intervals: (string | null)[] = [];

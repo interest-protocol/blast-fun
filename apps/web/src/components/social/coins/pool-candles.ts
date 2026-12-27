@@ -118,10 +118,11 @@ export function warmPoolCandles(client: QueryClient, poolKey: string, controls: 
     : { ...fresh, staleTime: opening && !currentPoolCandles(client, poolKey, controls) ? 0 : fresh.staleTime };
   if (client.getQueryState(query.queryKey)?.status === "error") return;
   const read = client.prefetchQuery({ ...query, retry: shouldRetry, retryDelay: poolPolling.retryDelay });
-  // A pool a list named seconds ago may not be indexed yet. That answer is no verdict: the chart asks for itself.
+  // A pool a list named seconds ago may not be indexed yet. That answer is no verdict, also for a chart that joined this
+  // read: it asks once for itself, and so does the next press.
   if (opening) void read.then(() => {
     const answered = client.getQueryCache().find({ queryKey: query.queryKey });
-    if (answered?.getObserversCount() === 0 && answered.state.error instanceof PublicError && answered.state.error.httpStatus === 404) client.getQueryCache().remove(answered);
+    if (answered?.state.error instanceof PublicError && answered.state.error.httpStatus === 404) answered.reset();
   });
 }
 
