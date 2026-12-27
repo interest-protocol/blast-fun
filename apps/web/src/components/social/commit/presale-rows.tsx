@@ -3,7 +3,7 @@
 import { atomsText, qty, shortAddress, timeLeft } from "@blast/core/web/format.ts";
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 import { everyonePhase, saleMoney } from "@blast/core/modules/presale/presentation.ts";
-import { capLabel, commitTerms, minimumLabel, type CommitInput, type CommitSale, type CommitTerms } from "@blast/core/modules/social/commit/quote.ts";
+import { capLabel, commitTerms, minimumLabel, tokensFor, type CommitInput, type CommitSale, type CommitTerms } from "@blast/core/modules/social/commit/quote.ts";
 
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -144,7 +144,7 @@ export function heldRows({ detail, sale, committed, ended = false }: Readonly<{ 
   const { fill, met } = commitTerms(sale, 0);
   if (ended && !met) return [{ label: "You get", value: FULL_REFUND }];
   const coin = saleCoin(detail);
-  const tokens = sale.presalePrice ? Math.round((committed * fill) / sale.presalePrice) : null;
+  const tokens = tokensFor(sale, committed * fill);
   return [
     { label: met ? "You get" : "If target met", value: tokens === null ? null : <CoinAmount amount={`≈ ${qty(tokens)}`} coinType={coin.coinType} iconUrl={coin.iconUrl} own symbol={coin.symbol} /> },
     ...unlockRows(detail.terms?.buyer_vesting),
