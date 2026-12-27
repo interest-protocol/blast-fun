@@ -2111,7 +2111,7 @@ test("a trade still waiting for a frame does not clear the mark of a newer fence
   s.source().emit("market", trade(12));
   s.source().ready(14);
   s.flush();
-  assert.deepEqual([chartPriceRead(CURVE)?.provenance.checkpoint, chartPriceRead(CURVE)?.behindFence], [checkpoint, true]);
+  assert.deepEqual([chartPriceRead(CURVE)?.provenance.checkpoint, chartPriceRead(CURVE)?.behindFence], [12, true]);
 });
 
 // Fails if a price ended by a trade without one never returns on polls alone, though a priced trade has followed.
