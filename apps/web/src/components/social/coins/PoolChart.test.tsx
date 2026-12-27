@@ -787,6 +787,14 @@ test("the edge's candles leave the chart at five minutes, whatever its own read 
   assert.equal(asked.length, 2);
 });
 
+test("candles from the last visit leave the chart at five minutes too, whatever its own read does", async t => {
+  streamed(t);
+  const { reply } = reads15m((_, count) => count === 1 ? Response.json(page15m(100, "1", AT - 299_000)) : new Promise<Response>(() => {}));
+  const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000, before: async (client) => { await client.fetchQuery(poolCandlesQuery(POOL_KEY, opening15m)); } });
+  await waitFor(() => drawnRead(chart.container) === 100, "the old candles", 3_000);
+  await waitFor(() => drawnRead(chart.container) === null, "no candles past five minutes", 3_000);
+});
+
 test("an old empty answer from the edge draws nothing and keeps no later read from the chart", async t => {
   streamed(t);
   const gate = Promise.withResolvers<void>();

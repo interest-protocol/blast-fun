@@ -193,7 +193,7 @@ test("the first cached close stays unpriced and becomes visibly delayed after 80
   assert.equal(s.loads.length, 1);
 });
 
-test("history from before the candles last shown names no price and says that it waits, until a trade reaches them", async (t) => {
+test("history from before the candles last shown names no price and says that it waits, until a trade passes them", async (t) => {
   const s = setup(undefined, undefined, null, undefined, undefined, () => 13);
   t.after(() => s.client.stop());
   const last = () => s.sections.at(-1)!.section;
@@ -215,6 +215,9 @@ test("history from before the candles last shown names no price and says that it
   assert.equal(waits(), "stream-reconnecting");
   assert.equal(chartPriceRead(CURVE), null, "a trade from before the shown ones is no current price");
   s.source().emit("market", trade(13));
+  s.flush();
+  assert.equal(chartPriceRead(CURVE), null, "nor is one of several in their last checkpoint");
+  s.source().emit("market", trade(14));
   s.flush();
   assert.equal(last().state, "available");
   assert.notEqual(chartPriceRead(CURVE)?.price ?? null, null);
@@ -1920,6 +1923,85 @@ test("a fence from before the known price does not make the chart forget it", as
   last.source().ready(12);
   assert.equal(chartPriceRead(CURVE)?.provenance.checkpoint, 13);
   last.client.stop();
+});
+
+/** The next candle size, whose history and live data are still at trade 11, after one whose history held trade 15. */
+async function behindKnown(t: test.TestContext) {
+  const lastPrices = new Map<string, KnownChartPrice>();
+  const before = setup([CURVE], undefined, null, false, lastPrices);
+  before.client.start();
+  before.loads.shift()!.resolve(answer(15));
+  await settle();
+  before.client.stop();
+  const s = setup([CURVE], undefined, null, false, lastPrices);
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.loads.shift()!.resolve(answer(11));
+  await settle();
+  s.source().ready(11);
+  const shown = () => { const read = chartPriceRead(CURVE); return read?.price == null ? null : [read.price, read.provenance.checkpoint, read.behindFence === true]; };
+  assert.deepEqual(shown(), ["1", 15, false]);
+  const send = (checkpoint: number, price: string | null = "2") => {
+    const frame = trade(checkpoint);
+    s.source().emit("market", { ...frame, trade: { ...frame.trade, price } });
+    s.flush();
+    return shown();
+  };
+  return { s, send };
+}
+
+// This fails if trades the stream sends late, from before the last known price, put their older price on screen as the current one.
+test("a trade from before the known price draws its candle and leaves the price", async (t) => {
+  const { s, send } = await behindKnown(t);
+  for (const checkpoint of [12, 14, 15]) assert.deepEqual(send(checkpoint), ["1", 15, false]);
+  const { section } = s.sections.at(-1)!;
+  assert.equal(section.state === "available" && section.data.candles.at(-1)!.close, "2");
+  assert.deepEqual(send(16), ["2", 16, false]);
+});
+
+// This fails if empty history from before a coin's first trade blanks its known price once live data is back, until the next trade.
+test("empty history from before the first trade leaves its price", async (t) => {
+  const lastPrices = new Map<string, KnownChartPrice>();
+  const before = setup([CURVE], undefined, null, false, lastPrices);
+  before.client.start();
+  before.loads.shift()!.resolve(answer(15));
+  await settle();
+  before.client.stop();
+  const s = setup([CURVE], undefined, null, false, lastPrices);
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.loads.shift()!.resolve({ page: { ...page(), candles: [] }, section: { state: "empty", provenance: provenance(11) } });
+  await settle();
+  s.source().ready(11);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(11) });
+  const shown = () => { const read = chartPriceRead(CURVE); return [read?.price, read?.provenance.checkpoint, read?.behindFence]; };
+  assert.deepEqual(shown(), ["1", 15, undefined]);
+  s.source().emit("market", trade(15));
+  s.flush();
+  assert.deepEqual(shown(), ["1", 15, undefined]);
+});
+
+// This fails if a late trade with no price makes the next late one bring its older price.
+test("a late trade after one without a price brings back the known price, not its own", async (t) => {
+  const { send } = await behindKnown(t);
+  assert.equal(send(12, null), null);
+  assert.deepEqual(send(13), ["1", 15, false]);
+});
+
+// This fails if a price stays the confirmed one while a newer trade waits for the history read it goes on top of.
+test("a trade that waits for history marks the price from before it", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.client.start([[CURVE, answer(10)]]);
+  void s.client.refresh();
+  s.source().ready(10);
+  assert.equal(chartPriceRead(CURVE)?.behindFence, undefined);
+  s.source().emit("market", trade(11));
+  assert.deepEqual([chartPriceRead(CURVE)?.price, chartPriceRead(CURVE)?.behindFence], ["1", true]);
+  s.loads.shift()!.resolve(answer(10));
+  await settle();
+  s.flush();
+  assert.deepEqual([chartPriceRead(CURVE)?.price, chartPriceRead(CURVE)?.behindFence], ["2", undefined]);
 });
 
 // This fails if a refusal goes unheard while the chart shows a saved page, so the kept price stays and moves on to the next candle size.

@@ -1,3 +1,4 @@
+import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
@@ -82,7 +83,7 @@ type Options = Readonly<{
   onStatus?: (status: ChartStreamStatus) => void;
   /** Each pool's price when the chart's last stream stopped: a chart that changes candle size never goes back to an older one. */
   lastPrices?: LastPrices;
-  /** The checkpoint of trades the chart has shown from elsewhere, or -1: until its history or a trade reaches it, the newest close is an older price. */
+  /** The checkpoint of trades the chart has shown from elsewhere, or -1: until its history reaches it or a trade passes it, the newest close is an older price. */
   shownFrom?: (poolKey: string) => number;
   hub?: MarketStreamHub | null;
   visible?: () => boolean;
@@ -146,6 +147,13 @@ const refusedRead = (section: ChartPoolRead["section"]): boolean => section.stat
 function latestClose(page: PoolCandlePage) {
   if (page.source === "curve" && page.migration) return undefined;
   return page.candles.at(-1)?.close;
+}
+
+/** Whether the chart already knows the price from this frame's trade or a later one: a relay behind the history, or a replay, still sends the ones before. */
+function sentLate({ newer }: Pool, { checkpoint, cursor }: ChartFrame): boolean {
+  const known = newer?.provenance.checkpoint;
+  if (!newer || known == null) return false;
+  return checkpoint < known || (checkpoint === known && (newer.cursor === null || compareEventCursors(cursor, newer.cursor) <= 0));
 }
 
 /** Whether history that holds every trade up to `checkpoint` reaches what was last heard. A page that may lack trades of its own checkpoint holds them up to the one before. */
@@ -473,6 +481,8 @@ export class ChartStream {
       pool.priceMissing = frame.trade.price === null || frame.priceMissing === true;
       pool.pricedFrom = Infinity;
       if (pool.priceMissing) this.invalidatePrice(frame.poolKey);
+      // The trade waits for the history it goes on top of, and the price on screen is from before it.
+      else if (pool.cutoff === null) this.markBehind(frame.poolKey, frame.checkpoint);
     }
     if (pool.cutoff === null) this.buffer(pool, frame, chars);
     else this.apply(frame.poolKey, frame, chars);
@@ -846,9 +856,9 @@ export class ChartStream {
     return !pool.priced && !pool.priceMissing && pool.page !== null && latestClose(pool.page) !== undefined;
   }
 
-  /** Complete, empty history followed by a live fence stays empty until a pricing event arrives. */
+  /** Complete, empty history followed by a live fence stays empty until a pricing event arrives. History from before a known trade is not complete. */
   private holdLiveEmptyPrice(key: string, pool: Pool): boolean {
-    if (pool.section?.state !== "empty" || this.options.livePolls !== false || pool.state !== "live" || pool.fence === null ||
+    if (pool.section?.state !== "empty" || pool.newer !== null || this.options.livePolls !== false || pool.state !== "live" || pool.fence === null ||
         pool.cutoff === null || pool.priceMissing || (pool.page?.source === "curve" && pool.page.migration)) return false;
     pool.cancelPriceExpiry?.();
     pool.cancelPriceExpiry = null;
@@ -943,12 +953,21 @@ export class ChartStream {
     if (pool.buffered.length > MAX_BUFFER_FRAMES || pool.buffered.reduce((sum, item) => sum + item.chars, 0) > MAX_BUFFER_CHARS) this.refence(frame.poolKey, frame.checkpoint);
   }
 
-  /** A trade from before the candles last shown (`shownFrom`): its candle is drawn, and no price is taken from it. */
+  /** A trade from before the candles last shown (`shownFrom`), or one of several in their last checkpoint: its candle is drawn, and no price is taken from it. */
   private behindShown(key: string, pool: Pool, frame: ChartFrame, page: PoolCandlePage): boolean {
-    if (pool.section?.state === "available" || frame.checkpoint >= (this.options.shownFrom?.(key) ?? -1)) return false;
+    if (pool.section?.state === "available" || frame.checkpoint > (this.options.shownFrom?.(key) ?? -1)) return false;
     pool.section = { state: "stale", data: page, provenance: frame.provenance, reason: pool.section?.state === "stale" ? pool.section.reason : "refreshing-snapshot" };
     this.limitRefresh();
     return true;
+  }
+
+  /** The price once this frame is on the chart. Undefined leaves the one on screen: a late trade only draws its candle. */
+  private framePrice(pool: Pool, frame: ChartFrame, close: string | undefined): ChartPriceRead | null | undefined {
+    if (sentLate(pool, frame)) return pool.priced || pool.priceMissing ? undefined : this.newerPrice(pool, frame.checkpoint, { proven: true, whole: false });
+    if (pool.section?.state === "available" && close !== undefined) {
+      return { poolKey: frame.poolKey, price: close, cursor: frame.cursor, provenance: frame.provenance, ...(frame.type !== "trade" || frame.historical ? { quiet: true } : {}) };
+    }
+    return pool.section?.state === "empty" ? { price: null, provenance: frame.provenance } : null;
   }
 
   private apply(key: string, frame: ChartFrame, chars: number, publish = true): void {
@@ -974,9 +993,8 @@ export class ChartStream {
     pool.section = this.priceRemaining(frame.provenance) <= 0
       ? { state: "stale", data: page, provenance: frame.provenance, reason: "indexer-lag" }
       : stillEmpty ? { state: "empty", provenance: frame.provenance } : { state: "available", data: page, provenance: frame.provenance };
-    if (pool.section.state === "stale") this.invalidatePrice(key);
-    this.pendingPrices.set(key, pool.section.state === "available" && close !== undefined
-      ? { poolKey: key, price: close, cursor: frame.cursor, provenance: frame.provenance, ...(frame.type !== "trade" || frame.historical ? { quiet: true } : {}) }
-      : pool.section.state === "empty" ? { price: null, provenance: frame.provenance } : null);
+    const price = this.framePrice(pool, frame, close);
+    if (pool.section.state === "stale" && price === null) this.invalidatePrice(key);
+    if (price !== undefined) this.pendingPrices.set(key, price);
   }
 }
