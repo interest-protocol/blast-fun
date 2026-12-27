@@ -1958,6 +1958,102 @@ test("a late trade after one without a price brings back the known price, not it
   assert.deepEqual(send(13), ["1", 15, false]);
 });
 
+/** A chart whose candle size changes: each `open` stops the last stream and starts one that knows what it knew. */
+function resized(t: test.TestContext) {
+  const lastPrices = new Map<string, KnownChartPrice>();
+  let s: ReturnType<typeof setup> | undefined;
+  t.after(() => s?.client.stop());
+  const shown = () => { const read = chartPriceRead(CURVE); return read?.price == null ? null : [read.price, read.provenance.checkpoint, read.behindFence === true]; };
+  const open = (seed?: ChartPoolRead) => {
+    s?.client.stop();
+    s = setup([CURVE], undefined, null, false, lastPrices);
+    s.client.start(seed && [[CURVE, seed]]);
+    return s;
+  };
+  const read = async (checkpoint: number) => { s!.loads.shift()!.resolve(answer(checkpoint)); await settle(); s!.flush(); return shown(); };
+  const fence = (checkpoint: number) => { s!.source().ready(checkpoint); s!.source().emit("hint", { type: "hello", provenance: wireProvenance(checkpoint) }); s!.flush(); return shown(); };
+  const send = (checkpoint: number, price: string | null = "2") => { const frame = trade(checkpoint); s!.source().emit("market", { ...frame, trade: { ...frame.trade, price } }); s!.flush(); return shown(); };
+  return { open, read, fence, send, shown, current: () => s! };
+}
+
+// This fails if a trade from before the history a chart has read becomes its price at the next candle size.
+for (const price of ["9", null]) test(`after history and a late trade ${price ? "with" : "without"} a price, the next candle size takes no older price`, async (t) => {
+  const { open, read, fence, send } = resized(t);
+  open();
+  assert.deepEqual(await read(15), ["1", 15, false]);
+  fence(11);
+  assert.deepEqual(send(12, price), price ? ["1", 15, false] : null);
+  open();
+  await read(12);
+  fence(12);
+  assert.notDeepEqual(send(13), ["2", 13, false]);
+  assert.deepEqual(send(16), ["2", 16, false]);
+});
+
+// This fails if history read while the price was missing is forgotten, so that older history or an older trade becomes the price.
+test("history that brought no price still marks every price from before it", async (t) => {
+  const { open, read, fence, send, current } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  assert.equal(send(12, null), null);
+  current().network(false);
+  void current().client.refresh();
+  assert.equal(await read(17), null);
+  open();
+  assert.equal(await read(14), null);
+  assert.deepEqual(fence(14), ["1", 14, true]);
+  assert.deepEqual(send(15), ["1", 14, true]);
+  // The next poll asks for history that reaches it.
+  current().timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
+  assert.equal(current().loads.at(-1)?.at, 17);
+  assert.deepEqual(send(17), ["2", 17, false]);
+});
+
+// This fails if a fence that has not reached the trade without a price brings back the price from before it.
+test("a fence no newer than a trade without a price does not bring the older price back", async (t) => {
+  const { open, read, fence, send } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  assert.equal(send(12, null), null);
+  for (const checkpoint of [10, 12]) {
+    open();
+    assert.equal(await read(12), null);
+    assert.equal(fence(checkpoint), null);
+    assert.equal(send(11), null, "a priced trade from before it does not either");
+  }
+  assert.deepEqual(send(13), ["2", 13, false]);
+});
+
+// This fails if a trade heard before any history is forgotten when the stream drops.
+test("a trade that never reached the chart still marks the prices from before it", async (t) => {
+  const { open, fence, send, shown } = resized(t);
+  open();
+  fence(10);
+  assert.equal(send(13), null);
+  open(answer(11));
+  fence(11);
+  assert.deepEqual(shown(), ["1", 11, true]);
+  assert.deepEqual(send(13), ["2", 13, false]);
+});
+
+// This fails if the price stays blank until the next poll once a replay shows that it is no longer missing.
+test("a replayed trade that ends a missing price asks for history at once", async (t) => {
+  const { open, read, fence, send, current } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  assert.equal(send(12, null), null);
+  open(answer(15));
+  assert.equal(fence(12), null);
+  const before = current().loads.length;
+  assert.equal(send(13), null);
+  assert.equal(current().loads.length, before + 1);
+  current().loads.splice(0, before);
+  assert.deepEqual(await read(16), ["1", 16, false]);
+});
+
 // This fails if a price stays the confirmed one while a newer trade waits for the history read it goes on top of.
 test("a trade that waits for history marks the price from before it", async (t) => {
   const s = setup();
