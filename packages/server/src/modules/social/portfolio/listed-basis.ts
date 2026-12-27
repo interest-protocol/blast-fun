@@ -18,7 +18,7 @@ type ChangeRow = { coin_type: string; balance: string; actor: string; checkpoint
  * The limit cuts before the sort, so a wallet with a huge history stops at $4 rows; a cut result is never used. The
  * coins go to the view as an array, so that it reads each wallet's history once and looks up swaps for these coins alone.
  */
-const LISTED_CHANGES_SQL = throughViews(`WITH held AS MATERIALIZED (
+const LISTED_CHANGES_SQL = throughViews(`SELECT * FROM (WITH held AS MATERIALIZED (
     SELECT b.coin_type, sum(b.balance) AS balance FROM chain_read_v1.wallet_balances b
     WHERE b.owner = ANY((SELECT $1::text[])::text[]) AND b.balance > 0 AND b.coin_type <> ALL($2::text[]) AND ($3::text IS NULL OR b.coin_type = $3)
       AND EXISTS (SELECT FROM chain_read_v1.listed_coins l WHERE l.coin_type = b.coin_type AND jsonb_array_length(l.pools) > 0)
@@ -31,7 +31,7 @@ const LISTED_CHANGES_SQL = throughViews(`WITH held AS MATERIALIZED (
   )
   SELECT coin_type, held.balance::text, c.owner AS actor, c.checkpoint::text, c.tx_slot::text, c.timestamp_ms::text, c.change::text,
     round(abs(c.change) * c.swap_usd / nullif(c.swap_coin_amount, 0), 18)::text AS usd
-  FROM changes c JOIN held USING (coin_type) ORDER BY c.checkpoint, c.tx_slot`);
+  FROM changes c JOIN held USING (coin_type)) listed ORDER BY checkpoint::bigint, tx_slot::bigint`);
 
 /**
  * The trades of the listed coins (BLAST, MANIFEST) an account holds, as the cost basis reads them. The PnL receipts
