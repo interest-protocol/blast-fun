@@ -1,18 +1,17 @@
 "use client";
 
 import clsx from "clsx";
-import { useContext, type ComponentType } from "react";
+import { useContext, type ReactNode } from "react";
 
 import { WalletTabs } from "#web/components/blast-ui/blocks/home/wallet/wallet-tab.ts";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
-import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, ClockIcon, SwapIcon, TrendIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ArrowDownIcon, ArrowUpIcon } from "#web/components/blast-ui/Icons.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CancelOrder } from "#web/components/launchpad/trade/orders/OrderDetail.tsx";
 
-import { openWallet } from "../app-home/wallet";
 import { type Fact, factsOf } from "./board-facts.tsx";
-import { type BoardItem, dcaDone, placeOf, remainingText } from "./board-model.ts";
+import { type BoardItem, type BoardItems, dcaDone, KIND_NAMES, placeOf, remainingText } from "./board-model.ts";
 import { OrderLine, type Telling } from "./board-rows.tsx";
 import styles from "./board.module.css";
 import type { OrderType } from "./trade-page-model.ts";
@@ -21,53 +20,69 @@ export function Facts({ facts }: Readonly<{ facts: readonly Fact[] }>) {
   return <dl className={clsx("num", styles.facts)}>{facts.map(({ key, label, value }) => <div key={key}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
 }
 
-export type NewActions = Readonly<{ onSwap: () => void; onOrder: (type: OrderType) => void; held: boolean }>;
+export type NewActions = Readonly<{ onSwap: () => void; onOrder: (type: OrderType) => void; onBridge: () => void; held: boolean }>;
 
-const ACTIONS: readonly Readonly<{ id: "swap" | OrderType | "bridge"; name: string; icon: ComponentType }>[] = [
-  { id: "swap", name: "Swap", icon: SwapIcon }, { id: "limit", name: "Limit", icon: TrendIcon }, { id: "dca", name: "DCA", icon: ClockIcon }, { id: "bridge", name: "Bridge", icon: BridgeIcon },
-];
-
-/** The four ways to put money to work. Swap is the page's one pink button. */
-export function NewButtons({ onSwap, onOrder, held }: NewActions) {
+/** The ways to start something new. `lead`: nothing on the page has an action of its own, so Swap is the main one. */
+export function NewButtons({ onSwap, onOrder, onBridge, held, lead = false, swap = true }: NewActions & Readonly<{ lead?: boolean; /** Off where Buy already opens it. */ swap?: boolean }>) {
   const bridge = useContext(WalletTabs).includes("bridge");
-  const run = { swap: onSwap, limit: () => onOrder("limit"), dca: () => onOrder("dca"), bridge: () => openWallet("bridge") };
-  return <div className={styles.new} role="group" aria-label="Trade">
-    {ACTIONS.filter(({ id }) => bridge || id !== "bridge").map(({ id, name, icon: Icon }) => <KitButton disabled={held} icon={<Icon />} key={id} onClick={run[id]}
-      variant={id === "swap" ? "primary" : "default"}>{name}</KitButton>)}
+  return <div aria-label="Something new" className={styles.new} role="group">
+    {swap ? <KitButton disabled={held} onClick={onSwap} variant={lead ? "primary" : "default"}>Swap</KitButton> : null}
+    <KitButton disabled={held} onClick={() => onOrder("limit")}>Limit</KitButton>
+    <KitButton disabled={held} onClick={() => onOrder("dca")}>DCA</KitButton>
+    {bridge ? <KitButton disabled={held} onClick={onBridge}>Bridge</KitButton> : null}
   </div>;
 }
 
-/** Ends an order after a second press, or opens the window that sells the coin. */
-export function ItemAction({ item, telling, address, held, onSell }: Readonly<{ item: BoardItem; telling: Telling; address: string | undefined; held: boolean; onSell: () => void }>) {
+type ItemActionProps = Readonly<{ item: BoardItem; telling: Telling; address: string | undefined; held: boolean; onBuy: () => void; onSell: () => void }>;
+
+/** What can be done with this very item: buy more or sell a coin, end an order after a second press. */
+export function ItemAction({ item, telling, address, held, onBuy, onSell }: ItemActionProps) {
   const { order } = item;
-  if (!order) return <KitButton block disabled={held} onClick={onSell}>Sell</KitButton>;
+  if (!order) return <div className={styles.pair}>
+    <KitButton disabled={held} onClick={onBuy} variant="primary">Buy</KitButton>
+    <KitButton disabled={held} onClick={onSell}>Sell</KitButton>
+  </div>;
   if (!address) return null;
   return <CancelOrder address={address} key={order.id} order={order} reserved={remainingText(order, telling.board.orderUnits(order), telling.hidden)} word={order.dca ? "Stop DCA" : "Cancel limit"} />;
 }
 
 export type DetailProps = NewActions & Readonly<{
   item: BoardItem | null; coinType: string | null; telling: Telling; address: string | undefined;
-  onStep: (by: 1 | -1) => void; onSell: () => void;
+  onStep: (by: 1 | -1) => void; onBuy: () => void; onSell: () => void;
 }>;
 
-/** The chosen DCA, limit or coin beside its chart, and the way to the next one. */
-export function BoardDetail({ item, coinType, telling, address, onStep, onSell, ...actions }: DetailProps) {
-  const { board } = telling;
-  const symbol = coinType === null ? null : board.coinOf(coinType).symbol;
-  const some = board.lists.dca.length + board.lists.limit.length + board.lists.coin.length > 0;
-  return <section aria-label="Selected" className={clsx("k-card m", fade.surface, styles.detail)} data-board-keys="">
-    {some ? <div className={styles.place}>
-      <span className="num">{item ? placeOf(board.lists, item) : "Not in your wallet"}</span>
-      <IconButton aria-label="Previous" disabled={actions.held} onClick={() => onStep(-1)} size="sm" title="Up arrow key" tone="muted"><ArrowUpIcon size={18} /></IconButton>
-      <IconButton aria-label="Next" disabled={actions.held} onClick={() => onStep(1)} size="sm" title="Down arrow key" tone="muted"><ArrowDownIcon size={18} /></IconButton>
-    </div> : null}
-    <h2 className={clsx("num", styles.what)}>{item?.order ? <OrderLine board={board} hidden={telling.hidden} item={item} /> : (item && telling.positions.get(item.coinType)?.amount) || (symbol && `Trade ${symbol}`)}</h2>
-    {item?.order?.dca ? <progress aria-label="Trades done" className={clsx(styles.bar, styles.wide)} max={item.order.dca.overview.totalTrades} value={dcaDone(item.order.dca.overview)} /> : null}
+/** What the item is, in one line. */
+function what(item: BoardItem | null, symbol: string | null, { board, positions, hidden }: Telling) {
+  if (item?.order) return <OrderLine board={board} hidden={hidden} order={item.order} />;
+  const amount = item && !hidden ? item.kind === "cash" ? board.cashOf(item.coinType) : positions.get(item.coinType)?.amount : null;
+  return amount ?? symbol;
+}
+
+/** How the item is doing, and what can be done with it. The same on the card beside the chart and in a phone's sheet. */
+export function ItemDetail({ item, coinType, telling, address, onBuy, onSell, steps, chart, ...actions }: Omit<DetailProps, "onStep"> & Readonly<{ /** The ways to its neighbours, beside its line. */ steps?: ReactNode; /** In a phone's sheet, between the item's figures and its action. The list under it has the new orders at its own foot. */ chart?: ReactNode }>) {
+  const symbol = coinType === null ? null : telling.board.coinOf(coinType).symbol;
+  const dca = item?.order?.dca?.overview;
+  return <>
+    <div className={styles.what}><h2 className="num">{what(item, symbol, telling)}</h2>{steps}</div>
+    {dca ? <progress aria-label="Trades done" className={styles.done} max={dca.totalTrades} value={dcaDone(dca)} /> : null}
     {item ? <Facts facts={factsOf(item, telling)} /> : null}
+    {chart}
     <div className={styles.acts}>
-      {item ? <ItemAction address={address} held={actions.held} item={item} onSell={onSell} telling={telling} /> : null}
-      {item ? <h3>New on {symbol}</h3> : null}
-      <NewButtons {...actions} />
+      {item ? <ItemAction address={address} held={actions.held} item={item} onBuy={onBuy} onSell={onSell} telling={telling} /> : null}
+      {chart && item ? null : <NewButtons {...actions} lead={!item} swap={!item || item.order !== null} />}
     </div>
+  </>;
+}
+
+/** The chosen item beside its chart, and the way to the next one in the table. */
+export function BoardDetail({ shown, onStep, ...detail }: DetailProps & Readonly<{ shown: BoardItems }>) {
+  const { item, held } = detail;
+  return <section aria-label="Selected" className={clsx("k-card m", fade.surface, fade.solid, styles.detail)} data-board-keys="" tabIndex={-1}>
+    {shown.length ? <div className={styles.place}>
+      <span>{item ? KIND_NAMES[item.kind] : "Not in your wallet"}{item ? <small className="num">{placeOf(shown, item)}</small> : null}</span>
+      <IconButton aria-label="Previous" disabled={held} onClick={() => onStep(-1)} size="sm" title="Up arrow key" tone="muted"><ArrowUpIcon size={18} /></IconButton>
+      <IconButton aria-label="Next" disabled={held} onClick={() => onStep(1)} size="sm" title="Down arrow key" tone="muted"><ArrowDownIcon size={18} /></IconButton>
+    </div> : null}
+    <ItemDetail {...detail} />
   </section>;
 }

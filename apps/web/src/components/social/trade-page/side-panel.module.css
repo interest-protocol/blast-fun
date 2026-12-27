@@ -1,0 +1,19 @@
+/* The chosen item, or the form a press opened, in one place. */
+.side { display: grid; grid-template-columns: minmax(0, 1fr); }
+.side > section { outline: none; }
+.side > div:not([hidden]) { display: contents; }
+/* A form in the card beside the chart: its name and the way back stay on top, its button stays at the foot, the rest scrolls between them. */
+[data-blast-ui] .panel.panel { --sheet-px: 1rem; display: flex; flex-direction: column; min-block-size: 0; padding: 0; outline: none; }
+/* As the item's own card: the chart decides the height, so opening a form moves nothing. In a short window it ends above the bottom bar, with its button in view. */
+@media (width >= 64rem) {
+  [data-blast-ui] .panel.panel { contain: size; max-block-size: max(18rem, 100svh - var(--card-top, 8.5rem) - var(--shell-dock-clearance, 0px)); }
+}
+.head { display: flex; flex: none; align-items: center; gap: 0.25rem; min-block-size: 2.75rem; padding: 0.5rem 1rem 0; }
+.head h2 { min-inline-size: 0; margin: 0; overflow: hidden; font-size: 1.0625rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.body { display: flex; flex: 1; min-block-size: 0; flex-direction: column; overflow: hidden auto; overscroll-behavior: contain; padding: 0.25rem 1rem 1rem; scrollbar-width: thin; }
+.body > * { flex: none; }
+/* An order's docked button keeps the card's foot itself. */
+.body.docked { padding-block: 0; }
+[data-blast-ui] .docked [data-sheet-dock] { padding-block: 0.5rem 0.75rem; }
+/* A list of coins scrolls by itself under its search. */
+.body > :global(.sw-dlg):has([aria-label="Coin list"]) { flex: 1; min-block-size: 0; block-size: auto; }

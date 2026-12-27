@@ -22,8 +22,8 @@ export function WalletFrame({ frame, place, view, activeWallet = null, finalFocu
 }>) {
   const { alone } = useWallet();
   const tab: WalletTab = view === null || view === "wallet" ? "deposit" : view;
-  if (place === "drawer") {
-    // The drawer draws the page's back arrow and tabs. Each panel names the wallet where it uses it: Deposit's
+  if (place !== "sheet") {
+    // The drawer, or the Portfolio page's card, draws the page's back arrow and tabs. Each panel names the wallet where it uses it: Deposit's
     // address, Withdraw's and Bridge's amount field.
     return view === null ? null : panel(tab);
   }

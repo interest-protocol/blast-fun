@@ -33,32 +33,42 @@ type TabsProps = Readonly<{
   children: ReactNode;
 }>;
 
+/** Which tabs this coin has: SUI and USDC have no holders or map here, and a guest has no trades. */
+const tabsOf = (major: boolean, address: string | undefined) => TABS.filter((id) => (id !== "trades" || address) && (!major || id === "chart" || id === "trades"));
+
+function Holders({ coin, view: { coinType, decimals, launch }, expected }: Pick<TabsProps, "coin" | "view" | "expected">) {
+  const page = launch && sectionData(launch.coin);
+  if (!launch || !page) return <CoinHoldersTape coinType={coinType} source={{ symbol: coin.symbol }} />;
+  const { dev, launcher, supply } = page;
+  return <CoinHoldersTape coinType={coinType} source={{
+    launchId: launch.launchId, expected, symbol: coin.symbol, supply: supply?.toString() ?? null, decimals,
+    dev: dev ? { address: dev, symbol: coin.symbol } : undefined,
+    launcher: launcher && launcher !== dev ? { address: launcher, symbol: coin.symbol } : undefined,
+  }} />;
+}
+
+function About({ tab, ...props }: Omit<TabsProps, "children"> & Readonly<{ tab: Exclude<Tab, "chart"> }>) {
+  const { coin, view: { coinType, decimals, launch }, expected, supply, address, nowMs } = props;
+  if (tab === "holders") return <Holders {...props} />;
+  if (tab === "trades") return <WalletTrades address={address} coinType={coinType} key={address} nowMs={nowMs} symbol={coin.symbol} />;
+  const dev = (launch && sectionData(launch.coin)?.dev) ?? null;
+  return <BubbleMap coinType={coinType} dev={dev} expected={expected} units={{ symbol: coin.symbol, decimals, iconUrl: coin.iconUrl, circulating: supply }} />;
+}
+
 /**
  * The coin's chart, and what else there is to know about it in the same place. The chart keeps its room under the other
  * three, so the page below never moves, and it is where it was when the trader comes back to it.
  */
-export function CoinTabs({ coin, view, expected, supply, address, nowMs, children }: TabsProps) {
+export function CoinTabs({ children, ...about }: TabsProps) {
   const [asked, setTab] = useState<Tab>("chart");
   const names = usePhoneLayout() ? SHORT : NAMES;
-  const { coinType, decimals, launch, major } = view;
-  const page = launch && sectionData(launch.coin);
-  const dev = page?.dev ?? null;
-  const units: LinkedUnits = { symbol: coin.symbol, decimals, iconUrl: coin.iconUrl, circulating: supply };
-  const items = TABS.filter((id) => (id !== "trades" || address) && (!major || id === "chart" || id === "trades")).map((value) => ({ value, label: names[value] }));
+  const tabs = tabsOf(about.view.major, about.address);
   // A tab that went with the wallet or the coin gives the chart back.
-  const tab = items.some(({ value }) => value === asked) ? asked : "chart";
+  const tab = tabs.includes(asked) ? asked : "chart";
   return <div className={styles.tabbed} data-tab={tab}>
-    <Seg aria-label="About this coin" className={styles.tabs} items={items} onValueChange={setTab} tight value={tab} />
+    <Seg aria-label="About this coin" className={styles.tabs} items={tabs.map((value) => ({ value, label: names[value] }))} onValueChange={setTab} tight value={tab} />
     <div className={styles.plot} inert={tab !== "chart"}>{children}</div>
-    {tab === "chart" ? null : <section aria-label={NAMES[tab]} className={styles.about}>
-      {tab === "holders" ? <CoinHoldersTape coinType={coinType} source={launch && page ? {
-        launchId: launch.launchId, expected, symbol: coin.symbol, supply: page.supply?.toString() ?? null, decimals,
-        dev: dev ? { address: dev, symbol: coin.symbol } : undefined,
-        launcher: page.launcher && page.launcher !== dev ? { address: page.launcher, symbol: coin.symbol } : undefined,
-      } : { symbol: coin.symbol }} /> : null}
-      {tab === "map" ? <BubbleMap coinType={coinType} dev={dev} expected={expected} units={units} /> : null}
-      {tab === "trades" ? <WalletTrades address={address} coinType={coinType} key={address} nowMs={nowMs} symbol={coin.symbol} /> : null}
-    </section>}
+    {tab === "chart" ? null : <section aria-label={NAMES[tab]} className={styles.about}><About {...about} tab={tab} /></section>}
   </div>;
 }
 

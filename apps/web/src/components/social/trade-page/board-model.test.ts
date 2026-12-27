@@ -4,13 +4,13 @@ import test from "node:test";
 import type { DcaOrder, LimitOrder } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
 import type { Order } from "#web/components/launchpad/trade/orders/order-history.ts";
 import {
-  amountText, awayText, chosenItem, dcaResult, dcaWaits, endOf, keptRanks, leftText, limitAway, matchesCoin, orderWords, placeOf, steppedInList, steppedItem,
-  type BoardItem, type BoardLists, type OrderUnits,
+  alertsOf, amountText, awayText, chosenItem, dcaResult, dcaWaits, endOf, keptRanks, leftText, limitAway, matchesCoin, onFilter, orderWords, placeOf, steppedItem, sumOf,
+  type BoardItem, type BoardItems, type OrderUnits,
 } from "./board-model.ts";
 
 const HOUR = 3_600_000;
 const item = (id: string, kind: BoardItem["kind"], coinType: string): BoardItem => ({ id, kind, coinType, order: null });
-const LISTS: BoardLists = { dca: [item("d1", "dca", "A"), item("d2", "dca", "B")], limit: [item("l1", "limit", "A")], coin: [item("c1", "coin", "C")] };
+const ITEMS: BoardItems = [item("d1", "dca", "A"), item("s", "cash", "S"), item("d2", "dca", "B"), item("p", "presale", ""), item("l1", "limit", "A"), item("c1", "coin", "C")];
 
 /** One coin costs 0.5 of the quote and the coin's cap is $1M. */
 const UNITS: OrderUnits = { asset: { symbol: "MOON", decimals: 6 }, quote: { symbol: "USDC", decimals: 6 }, price: 0.5, cap: 1_000_000 };
@@ -24,21 +24,31 @@ const dca = (minPrice: bigint): Order => ({
   dca: { overview: { totalTrades: 10, tradesRemaining: 6, intervalMs: 24 * HOUR, strategy: { minPrice, maxPrice: 0n } } } as unknown as DcaOrder,
 }) as unknown as Order;
 
-test("the arrows walk all three lists and come round, and a phone stays in its own", () => {
-  assert.equal(steppedItem(LISTS, LISTS.dca[1]!, 1)?.id, "l1");
-  assert.equal(steppedItem(LISTS, LISTS.coin[0]!, 1)?.id, "d1");
-  assert.equal(steppedItem(LISTS, LISTS.dca[0]!, -1)?.id, "c1");
-  assert.equal(steppedItem(LISTS, null, 1)?.id, "d1");
-  assert.equal(steppedItem({ dca: [], limit: [], coin: [] }, null, 1), null);
-  assert.equal(steppedInList(LISTS, LISTS.dca[1]!, 1).id, "d1");
-  assert.equal(placeOf(LISTS, LISTS.dca[1]!), "DCA 2 of 2");
+test("the arrows walk the rows that are shown and come round, past the one that opens nothing", () => {
+  const [d1, , d2, , l1, c1] = ITEMS as readonly [BoardItem, BoardItem, BoardItem, BoardItem, BoardItem, BoardItem];
+  assert.equal(steppedItem(ITEMS, d2, 1)?.id, "l1", "presales are no coin");
+  assert.equal(steppedItem(ITEMS, c1, 1)?.id, "d1");
+  assert.equal(steppedItem(ITEMS, d1, -1)?.id, "c1");
+  assert.equal(steppedItem(ITEMS, null, 1)?.id, "d1");
+  assert.equal(steppedItem([], null, 1), null);
+  const dcas = onFilter(ITEMS, "dcas");
+  assert.equal(steppedItem(dcas, d2, 1)?.id, "d1", "a filter keeps the walk to its rows");
+  assert.equal(steppedItem(dcas, l1, 1)?.id, "d1", "from a row it hides, the walk starts at the first");
+  assert.deepEqual(onFilter(ITEMS, "coins").map(({ id }) => id), ["s", "p", "c1"]);
+  assert.equal(placeOf(ITEMS, l1), "4 of 5");
+  assert.equal(placeOf(dcas, l1), null);
 });
 
 test("the page is on what was pressed, and on the coin's first item once that is gone", () => {
-  assert.equal(chosenItem(LISTS, "l1", "A")?.id, "l1");
-  assert.equal(chosenItem(LISTS, "ended", "A")?.id, "d1");
-  assert.equal(chosenItem(LISTS, "l1", "C")?.id, "c1", "a pick about another coin does not hold the page");
-  assert.equal(chosenItem(LISTS, null, "Z"), null);
+  assert.equal(chosenItem(ITEMS, "l1", "A")?.id, "l1");
+  assert.equal(chosenItem(ITEMS, "ended", "A")?.id, "d1");
+  assert.equal(chosenItem(ITEMS, "l1", "C")?.id, "c1", "a pick about another coin does not hold the page");
+  assert.equal(chosenItem(ITEMS, null, "Z"), null);
+});
+
+test("a figure without a price is missing from a sum, never zero in it", () => {
+  assert.deepEqual(sumOf([1, 2.5]), { usd: 3.5, more: false });
+  assert.deepEqual(sumOf([1, null]), { usd: 1, more: true });
 });
 
 test("a moving price never moves a row; a new item and a first price do", () => {
@@ -89,4 +99,20 @@ test("search finds a ticker or a name, with or without its dollar sign", () => {
   assert.ok(matchesCoin("$moo", "MOON", null));
   assert.ok(matchesCoin(" paper", "MOON", "Paper Moon"));
   assert.ok(!matchesCoin("sun", "MOON", "Paper Moon"));
+});
+
+test("what needs the trader comes first by how pressing it is, and a calm order says nothing", () => {
+  const order = (id: string, value: Order): BoardItem => ({ id, kind: value.dca ? "dca" : "limit", coinType: "A", order: value });
+  const ending = (value: Order, left: number) => ({ ...value, limit: { ...value.limit!, expiryTimestamp: left } });
+  const failed = dca(0n);
+  const broken = { ...failed, dca: { ...failed.dca!, trades: [{ txnTimestamp: 5 }], failed: [{ timestamp: 9 }] } } as unknown as Order;
+  const over = { ...failed, dca: { ...failed.dca!, trades: [{ txnTimestamp: 9 }], failed: [{ timestamp: 5 }] } } as unknown as Order;
+  const quiet = (value: Order) => ({ ...value, dca: { ...value.dca!, trades: [], failed: [] } }) as unknown as Order;
+  const said = alertsOf([
+    order("calm", ending(limit(true, 0.4), 90 * HOUR)), order("near", ending(limit(true, 0.495), 90 * HOUR)), order("stuck", quiet(dca(100_000_000n))),
+    order("ends", ending(limit(true, 0.4), 3 * HOUR)), order("broken", broken), order("over", over),
+  ], () => UNITS, 0);
+  assert.deepEqual(said.map(({ item, tone, text }) => [item.id, tone, text]), [
+    ["broken", "warn", "last buy failed"], ["ends", "warn", "limit ends in 3h"], ["stuck", "warn", "DCA waits below $800K"], ["near", "near", "buy is 1.0% away"],
+  ]);
 });

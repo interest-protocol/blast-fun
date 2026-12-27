@@ -94,3 +94,5 @@
 .swapPair { display: flex; justify-content: flex-end; gap: .25rem; }
 .swapPair > span { display: flex; align-items: center; gap: .25rem; min-inline-size: 3rem; }
 .swapPair > span > :last-child { overflow: hidden; text-overflow: ellipsis; }
+
+.line { display: flex; min-block-size: 2.75rem; align-items: center; justify-content: space-between; gap: .75rem; padding-inline-start: .5rem; color: var(--muted); font-size: .875rem; }

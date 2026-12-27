@@ -6,13 +6,20 @@ import type { ReactNode } from "react";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import type { Position } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
+import { AlertCircleIcon, CoinsIcon } from "#web/components/blast-ui/Icons.tsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
+import { deltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
 import { Sparkline } from "#web/components/blast-ui/kit/Sparkline.tsx";
 import { hasSpark } from "#web/components/blast-ui/kit/sparkline-data.ts";
+import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
+import type { Order } from "#web/components/launchpad/trade/orders/order-history.ts";
 
-import { awayText, type BoardItem, dcaDone, dcaWaits, endOf, limitAway, nextText, orderWords } from "./board-model.ts";
+import { changeView } from "../app-home/home-coin-view.ts";
+import {
+  amountText, awayText, type BoardItem, canOpen, dcaDone, dcaFailed, dcaResult, dcaWaits, endOf, KIND_NAMES, limitAway, nextText, orderWords,
+} from "./board-model.ts";
 import styles from "./board.module.css";
+import { moneyText } from "./trade-money.ts";
 import type { Board } from "./use-board.ts";
 
 /** What the rows and the side card tell an item from. */
@@ -24,9 +31,8 @@ export function Caution({ children }: Readonly<{ children: ReactNode }>) {
 }
 
 /** "Buy 40 USDC every day", its first word in the colour of its side. `named`: the ticker stands beside it. */
-export function OrderLine({ item, board, hidden, named }: Pick<Telling, "board" | "hidden"> & Readonly<{ item: BoardItem; named?: boolean }>) {
-  if (!item.order) return null;
-  const { verb, rest } = orderWords(item.order, board.orderUnits(item.order), hidden, named);
+export function OrderLine({ order, board, hidden, named }: Pick<Telling, "board" | "hidden"> & Readonly<{ order: Order; named?: boolean }>) {
+  const { verb, rest } = orderWords(order, board.orderUnits(order), hidden, named);
   return <><b data-side={verb}>{verb}</b> {rest}</>;
 }
 
@@ -40,54 +46,101 @@ export function Gain({ position, amount = false }: Readonly<{ position: Position
   return <span data-tone={gain.dir}>{amount ? [usd, pct].filter(Boolean).join(" · ") : pct ?? usd}</span>;
 }
 
-type Told = Readonly<{ sub: ReactNode; middle?: ReactNode; value: ReactNode; note: ReactNode }>;
+/** What a buying DCA made so far, in the coin it pays with. */
+export function DcaResult({ order, board, hidden }: Pick<Telling, "board" | "hidden"> & Readonly<{ order: Order }>) {
+  const units = board.orderUnits(order);
+  const result = order.buy ? dcaResult(order, units) : null;
+  if (!result || !units.quote) return NO_VALUE;
+  return <span data-tone={hidden ? "flat" : deltaDir(result.made)}>{hidden ? "" : result.made < 0 ? "−" : "+"}{amountText(result.made, units.quote, hidden)}</span>;
+}
 
-function told(item: BoardItem, telling: Telling): Told {
-  const { board, positions, now, hidden } = telling;
-  const { order } = item;
-  if (order?.dca) {
-    const { overview } = order.dca;
-    return {
-      sub: <OrderLine {...telling} item={item} named />,
-      value: `${dcaDone(overview)}/${overview.totalTrades}`,
-      note: dcaWaits(order, board.orderUnits(order)) ? <Caution>Waiting</Caution> : nextText(overview, now),
-    };
-  }
-  if (order?.limit) {
-    const { text, soon } = endOf(order.limit.expiryTimestamp, now);
-    const left = text ? `${text} left` : soon ? "Ending" : "No end";
-    return {
-      sub: <OrderLine {...telling} item={item} named />,
-      value: awayText(limitAway(order, board.orderUnits(order))),
-      note: soon ? <Caution>{left}</Caution> : left,
-    };
-  }
-  const position = positions.get(item.coinType);
-  const spark = board.market(item.coinType)?.spark.map(([, usd]) => Number(usd));
+/** The coin's day: its line and its move. */
+function Day({ coinType, board }: Pick<Telling, "board"> & Readonly<{ coinType: string }>) {
+  const market = board.market(coinType);
+  const move = changeView(market?.change_24h_bps ?? null);
+  const spark = market?.spark.map(([, usd]) => Number(usd));
+  return <>{hasSpark(spark) ? <Sparkline form="row" values={spark} /> : null}{move ? <span data-tone={move.dir}>{move.text}</span> : null}</>;
+}
+
+type Told = Readonly<{
+  /** How much, or what the order does. */
+  what: ReactNode;
+  gain: ReactNode;
+  /** Where it stands: how far, how long, when next. */
+  state: ReactNode;
+  /** The one of those a phone has room for. */
+  short: ReactNode;
+}>;
+
+function dcaTold(order: Order, { board, now, hidden }: Telling): Told {
+  const { overview } = order.dca!;
+  const waits = dcaWaits(order, board.orderUnits(order));
+  const next = nextText(overview, now);
+  const trouble = dcaFailed(order) ? `Last ${order.buy ? "buy" : "sell"} failed` : waits && `Waits ${waits}`;
   return {
-    sub: hidden ? null : position?.amount?.split(" ")[0],
-    middle: hasSpark(spark) ? <Sparkline form="row" values={spark} /> : null,
-    value: position?.value || "Unpriced",
-    note: <Gain position={position} />,
+    what: <OrderLine board={board} hidden={hidden} named order={order} />,
+    gain: <DcaResult board={board} hidden={hidden} order={order} />,
+    state: trouble ? <Caution>{trouble}</Caution> : <><span>{dcaDone(overview)} of {overview.totalTrades}</span><span>Next {next}</span></>,
+    short: trouble ? <Caution>{waits ? "Waiting" : "Failed"}</Caution> : `Next ${next}`,
   };
 }
 
-type RowProps = Telling & Readonly<{ item: BoardItem; chosen: boolean; onPick: (item: BoardItem) => void }>;
+function limitTold(order: Order, { board, now, hidden }: Telling): Told {
+  const { text, soon } = endOf(order.limit!.expiryTimestamp, now);
+  const left = text ? `${text} left` : soon ? "Ending" : "No end";
+  const away = awayText(limitAway(order, board.orderUnits(order)));
+  return {
+    what: <OrderLine board={board} hidden={hidden} named order={order} />,
+    gain: NO_VALUE,
+    state: <><span>{away}</span>{soon ? <Caution>{left}</Caution> : <span>{left}</span>}</>,
+    short: soon ? <Caution>{left}</Caution> : away,
+  };
+}
 
-/** One DCA, limit or coin. A press takes it to the chart; nothing is ever sent from a row. */
-export function BoardRow({ item, chosen, onPick, ...telling }: RowProps) {
-  const { symbol, icon, iconPending, type } = telling.board.coinOf(item.coinType);
-  const { sub, middle, value, note } = told(item, telling);
-  return <BoardAction aria-pressed={chosen} className={styles.row} data-board-item={item.id} onClick={() => onPick(item)} surface="plain">
-    <CoinMark coin={{ key: type, coinType: type, iconUrl: icon, iconPending, symbol }} lazy size={32} />
+function told({ kind, coinType, order }: BoardItem, telling: Telling): Told {
+  if (order) return kind === "dca" ? dcaTold(order, telling) : limitTold(order, telling);
+  const { board, positions, hidden } = telling;
+  if (kind === "presale") return { what: "Waiting in presales", gain: null, state: null, short: null };
+  if (kind === "cash") return { what: hidden ? null : board.cashOf(coinType)?.split(" ")[0], gain: null, state: null, short: "Ready to use" };
+  const position = positions.get(coinType);
+  return {
+    what: hidden ? null : position?.amount?.split(" ")[0],
+    gain: <Gain amount position={position} />, state: <Day board={board} coinType={coinType} />, short: <Gain position={position} />,
+  };
+}
+
+/** The coin's mark at the head of a row. The presales are of many coins. */
+function Mark({ item: { kind, coinType }, board, size }: Pick<Telling, "board"> & Readonly<{ item: BoardItem; size: 28 | 34 }>) {
+  if (kind === "presale") return <span aria-hidden="true" className={styles.many}><CoinsIcon size={16} /></span>;
+  const { symbol, icon, iconPending, type } = board.coinOf(coinType);
+  return <CoinMark coin={{ key: type, coinType: type, iconUrl: icon, iconPending, symbol }} lazy size={size} />;
+}
+
+type RowProps = Telling & Readonly<{ item: BoardItem; chosen: boolean; phone: boolean; onPick: (item: BoardItem) => void }>;
+
+/** One coin, limit or DCA, all in the same columns. A press takes it to the chart; nothing is ever sent from a row. */
+export function BoardRow({ item, chosen, phone, onPick, ...telling }: RowProps) {
+  const { board, hidden } = telling;
+  const { what, gain, state, short } = told(item, telling);
+  const name = item.kind === "presale" ? "Presales" : board.coinOf(item.coinType).symbol;
+  const value = moneyText(board.valueOf(item), hidden);
+  const tag = <Tag>{KIND_NAMES[item.kind]}</Tag>;
+  const cells = phone ? <>
+    <Mark board={board} item={item} size={34} />
     <span className={styles.said}>
-      <span className={styles.name}>{symbol}</span>
-      <span className={clsx("num", styles.sub)}>{sub}</span>
+      <span className={styles.name}><span>{name}</span>{tag}</span>
+      <span className={clsx("num", styles.sub)}>{what}</span>
     </span>
-    {middle ? <span className={styles.middle}>{middle}</span> : null}
-    <span className={clsx("num", styles.figure)}>
-      <span className={styles.value}>{value}</span>
-      <span className={styles.sub}>{note}</span>
-    </span>
-  </BoardAction>;
+    <span className={clsx("num", styles.figure)}><span className={styles.value}>{value}</span><span className={styles.sub}>{short}</span></span>
+  </> : <>
+    <span className={styles.name}><Mark board={board} item={item} size={28} /><span>{name}</span></span>
+    <span>{tag}</span>
+    <span className={clsx("num", styles.sub)}>{what}</span>
+    <span className={clsx("num", styles.value)}>{value}</span>
+    <span className={clsx("num", styles.gain)}>{gain}</span>
+    <span className={clsx("num", styles.state)}>{state}</span>
+  </>;
+  if (!canOpen(item)) return <div className={styles.row} data-board-row="">{cells}</div>;
+  return <BoardAction aria-haspopup={phone ? "dialog" : undefined} aria-pressed={phone ? undefined : chosen} className={styles.row} data-board-item={item.id} data-board-row=""
+    onClick={() => onPick(item)} surface="plain">{cells}</BoardAction>;
 }

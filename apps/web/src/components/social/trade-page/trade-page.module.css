@@ -1,9 +1,9 @@
 /*
- * The Portfolio page. On a wide window: the money on top, the chart with the card of what it shows beside it, and the
- * board of everything under both. With less room the card goes under the chart. The parts keep one order in the page, so
+ * The Portfolio page. On a wide window: the money and what needs the trader on top, the chart with the card of what it
+ * shows beside it, and the table of everything under both. With less room the card goes under the chart. The parts keep one order in the page, so
  * the Tab key follows what the eye does.
  */
-.page { display: grid; gap: 0.75rem; padding-block: 0.75rem; }
+.page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; padding-block: 0.75rem; }
 
 /* As tall as the figures in it, so the page below stands still while they load, and for a guest. */
 .top { min-block-size: 3rem; display: grid; align-items: center; }
@@ -23,15 +23,19 @@
 .unread { display: flex; align-items: center; gap: 0.75rem; margin: 0; color: var(--muted); }
 .money { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 2.5rem; }
 .moneyActions { display: flex; align-items: center; gap: 0.5rem; margin-inline-start: auto; }
-.balances { display: flex; gap: 1rem; margin: 0 0.75rem 0 0; padding: 0; color: var(--ink-2); font-size: 0.875rem; font-weight: 550; list-style: none; }
-.balances li { display: flex; align-items: center; gap: 0.375rem; white-space: nowrap; }
+.alerts { display: flex; min-inline-size: 0; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+/* Amber always comes with its sign. */
+.alerts [data-alert="warn"] svg { color: var(--warn); }
 .parts { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0; }
 .parts dt { color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
 .parts dd { margin: 0; font-size: 0.9375rem; font-weight: 600; line-height: 1.25rem; }
 
+/* Four rows at least, and the more the taller the window is. */
+.page { --table: clamp(14.5rem, 50svh - 12rem, 40rem); }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 .layout > * { min-inline-size: 0; }
 .view { display: flex; flex-direction: column; }
+.layout > :nth-child(3) { block-size: var(--table); }
 .view > * { flex: 1; }
 
 /* The coin's header lays itself out by this card's width, as it does by the market column's on the coin's page. */
@@ -49,16 +53,21 @@
 }
 
 @media (width >= 64rem) {
-  .layout { grid-template-columns: minmax(0, 1fr) 20rem; }
+  .layout { grid-template-columns: minmax(0, 1fr) 22.5rem; }
   .layout > :nth-child(3) { grid-column: 1 / -1; }
   /* The coin page's fit to the window, less the board under it. `--coin-plot-top` is measured; until then it is a guess. */
   .page .chart [data-compact-chart]:not(dialog *) {
-    --coin-plot-estimate: max(13.5rem, 100svh - var(--coin-plot-top, var(--plot-top)) - var(--shell-dock-clearance, 0px) - 5.75rem - clamp(12rem, 21.5svh, 24rem));
+    --coin-plot-estimate: max(11.5rem, 100svh - var(--coin-plot-top, var(--plot-top)) - var(--shell-dock-clearance, 0px) - 5.75rem - var(--table));
     --kline-grow: calc(var(--coin-plot-estimate) - 26rem);
   }
   .chart { --plot-top: 17rem; }
+  /* With room for the table beside it, the card is as tall as both: a whole form fits, with its fee and its dates. */
+  @media (width >= 80rem) {
+    .layout > :nth-child(2) { grid-area: 1 / 2 / 3; }
+    .layout > :nth-child(3) { grid-column: 1; }
+  }
   /* A chart that is on its way, or cannot come, keeps the room the card beside it needs. */
-  .view { min-block-size: 30rem; }
+  .view { min-block-size: 27rem; }
 }
 
 /* A phone draws `PhoneBoard` instead. Until the browser says it is one, the server's wide page stays out of sight. */
@@ -66,10 +75,13 @@
   .page { gap: 0.75rem; padding-block: 0.25rem 0; }
   .layout { display: none; }
   .money { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.625rem 0.5rem; }
+  .money > .unread { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; }
   .total { display: grid; font-size: 1.75rem; line-height: 2rem; }
   .total > :nth-child(2) { line-height: 1.125rem; }
   .parts { grid-row: 2; grid-column: 1 / -1; justify-content: space-between; }
   .parts > :last-child { text-align: end; }
   .moneyActions { display: contents; }
-  .balances { grid-row: 3; grid-column: 1 / -1; margin: 0; }
+  .unread ~ .moneyActions { display: grid; grid-column: 1 / -1; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .alerts { grid-row: 3; grid-column: 1 / -1; }
+  .alerts, .alerts li { display: grid; }
 }

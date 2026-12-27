@@ -9,6 +9,8 @@ import { CoinPositionProvider } from "#web/components/blast-ui/blocks/coin/CoinP
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { shortcutBlocked } from "#web/components/blast-ui/nav.ts";
+import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
+import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { CoinTradeSignerProvider } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
@@ -17,6 +19,7 @@ import { usePublishHeldBalance } from "#web/components/launchpad/trade/held-bala
 import { useOpenOrders } from "#web/components/launchpad/trade/orders/use-orders.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
+import { closeWallet, openWallet } from "../app-home/wallet";
 import { portfolioCoinViews } from "../app-home/swap/swap-dialog-model.ts";
 import { useHomeTradingPortfolio } from "../app-home/use-trading-portfolio.ts";
 import { ActiveWalletAlone } from "../bonding/active-wallet-alone.ts";
@@ -26,17 +29,19 @@ import { useWalletCoinBalance, type WalletCoinBalance } from "../coins/use-walle
 import { useShellMoney } from "../ShellDesktopHeader.tsx";
 import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
 import { useAccountSwitchPending } from "../use-header-account-state.ts";
-import { type BoardItem, chosenItem, steppedItem } from "./board-model.ts";
+import { alertsOf, type BoardItem, canOpen, chosenItem, steppedItem } from "./board-model.ts";
 import { BoardDetail } from "./BoardDetail.tsx";
-import { BoardLists } from "./BoardLists.tsx";
-import { PhoneBoard } from "./PhoneBoard.tsx";
+import { BoardTable, useShownItems } from "./BoardTable.tsx";
+import { type CoinSwitch, CoinSwitchContext, type OwnCoin } from "./CoinSwitcher.tsx";
+import { PhoneBoard, type PhoneSheet } from "./PhoneBoard.tsx";
 import { TradeMarketCard, TradeMarketPrice } from "./TradeMarketCard.tsx";
 import { marketView, type MarketView } from "./trade-market-view.ts";
-import type { OrderType, TradePageState } from "./trade-page-model.ts";
+import type { OrderType, TradePageState, TradeSide } from "./trade-page-model.ts";
 import styles from "./trade-page.module.css";
 import { TradeWindows, useTradeWindows } from "./TradeWindows.tsx";
+import { SideCard, SideWallet, useSideWallet } from "./SidePanel.tsx";
 import { MoneyLine, useBoardPositions } from "./TradeWallet.tsx";
-import { openingCoins, useBoard } from "./use-board.ts";
+import { type Board, openingCoins, useBoard } from "./use-board.ts";
 import { useTradeCoin } from "./use-trade-coin.ts";
 import { useTradeMarket } from "./use-trade-market.ts";
 import { useOpenedTradePage } from "./use-trade-page.ts";
@@ -55,10 +60,10 @@ export function TradePage(props: PageProps) {
   </CoinTradeSignerProvider>;
 }
 
-function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** No order can be signed here. */ closed: boolean }>) {
+/** The wallet, the coin the page is on, and the item of the board that is about it. */
+function useTradeScreen({ trading, expected }: PageProps) {
   const { signedIn, sessionPending } = useSocialViewer();
   const guest = !signedIn && !sessionPending;
-  const signIn = useOpenSignIn();
   const switching = useAccountSwitchPending();
   const { portfolio, money, dock } = useShellMoney(trading, true);
   usePublishHeaderExtras({ buy: null, money, dock });
@@ -78,54 +83,107 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
   const retry = retryCoin ?? (market.isError && !market.data ? () => void market.refetch() : null);
 
   const board = useBoard({ orders, portfolio, switching, charted: state.coin });
-  const { positions, notice } = useBoardPositions({ portfolio, switching });
-  const now = useClock();
-  const { hidden } = portfolio;
+  const table = useShownItems(board);
   const [picked, setPicked] = useState<string | null>(null);
-  const chosen = chosenItem(board.lists, picked, state.coin);
+  const chosen = chosenItem(board.items, picked, state.coin);
   const pick = (item: BoardItem) => {
     if (held) return;
     setPicked(item.id);
     page.openCoin(item.coinType);
   };
   const step = (by: 1 | -1) => {
-    const next = steppedItem(board.lists, chosen, by);
+    const next = steppedItem(table.shown, chosen, by);
     if (next) pick(next);
   };
+  const goTo = (type: string, coin: WalletCoinView | null, side: TradeSide) => {
+    if (held) return;
+    if (coin) setNamed(coin);
+    setPicked(null);
+    page.open(type, side);
+  };
+  return { guest, address, switching, portfolio, orders, held, setHeld, page, state, setNamed, holdings, coin, view, retry, onMoved, board, table, chosen, live: board.items.some(({ id }) => id === picked), pick, step, goTo };
+}
+
+/** What the wallet has in each coin, for the list the coin's name opens: the most money first, as on the board. */
+function ownCoins(board: Board): readonly OwnCoin[] {
+  const types = [...new Set(board.items.filter(canOpen).map(({ coinType }) => coinType))];
+  return types.map((type) => {
+    const about = board.items.filter(({ coinType }) => coinType === type);
+    const own = about.find(({ order }) => order === null);
+    return { ...board.coinOf(type), price: board.usdOf(type), usd: own ? board.valueOf(own) : null, held: own !== undefined, orders: about.filter(({ order }) => order).length };
+  });
+}
+
+function TradeScreen({ closed, ...props }: PageProps & Readonly<{ /** No order can be signed here. */ closed: boolean }>) {
+  const { expected } = props;
+  const screen = useTradeScreen(props);
+  const { guest, address, switching, portfolio, orders, held, page, state, coin, view, retry, onMoved, board, chosen, pick } = screen;
+  const signIn = useOpenSignIn();
+  const { positions, notice } = useBoardPositions({ portfolio, switching });
+  const now = useClock();
+  const { hidden } = portfolio;
+  const phone = usePhoneLayout();
+  const [sheet, setSheet] = useState<PhoneSheet>(null);
+  const [listed, setListed] = useState(false);
 
   const windows = useTradeWindows({ state, coin });
   const balances = useOrderBalances(windows.ordering !== null, state, view, address);
-  const newOrder = (type: OrderType, pick = false) => { if (guest) signIn(); else windows.openOrder(type, pick); };
-  const actions = {
-    held, onOrder: newOrder,
-    onSwap: () => { if (guest) signIn(); else windows.openSwap("buy"); },
-    onSell: () => { page.openSide("sell"); windows.openSwap("sell"); },
+  const tab = useSideWallet();
+  // Every way to move money has one place: the card beside the chart, or on a phone a sheet.
+  const onWallet = (next: WalletTab) => openWallet(next, phone ? "sheet" : "page");
+  useShellAction("openDeposit", () => onWallet("deposit"));
+  const leaveWallet = () => closeWallet("page");
+  const openSwap = (side: TradeSide) => { leaveWallet(); page.openSide(side); windows.openSwap(side); };
+  useShellAction("openSwapByKey", () => { if (guest) signIn(); else if (!held) openSwap("buy"); });
+  /** Another item is looked at, so its card takes the form's place. What was typed stays with its coin. */
+  const show = (act: () => void) => { if (held) return; leaveWallet(); windows.closeAll(); act(); };
+  const signed = <T extends unknown[]>(act: (...args: T) => void) => (...args: T) => { if (guest) signIn(); else act(...args); };
+  const detail = {
+    held, address, item: chosen, coinType: state.coin, telling: { board, positions, now, hidden }, onStep: (by: 1 | -1) => show(() => screen.step(by)), onBridge: () => onWallet("bridge"),
+    onOrder: signed((type: OrderType) => { leaveWallet(); windows.openOrder(type); }), onSwap: signed(() => openSwap("buy")), onBuy: () => openSwap("buy"),
+    onSell: () => openSwap("sell"),
   };
-  const lists = {
-    board, positions, notice, now, hidden, guest, address, chosen, onPick: pick, onNew: (type: OrderType) => newOrder(type, true),
-    retryOrders: () => orders.refetch(), retryCoins: portfolio.retryHoldings,
+  const table = {
+    view: screen.table, board, positions, notice, now, hidden, guest, address, chosen, onPick: (item: BoardItem) => show(() => pick(item)), retryOrders: () => orders.refetch(), retryCoins: portfolio.retryHoldings,
   };
-  const card = <div className={clsx("k-card m", fade.surface, styles.chart)} data-coin-page="trade">
-    {/* The attribute gives the chart the coin page's toolbar and its fit to the window. */}
+  const form = tab ?? (windows.swap ? "swap" : windows.ordering ? "order" : null);
+  const coinSwitch: CoinSwitch = {
+    listed, onListed: setListed, own: guest ? [] : ownCoins(board), current: state.coin, hidden, held, onOpen: phone && !guest ? () => setSheet("coins") : null,
+    onPick: (type, view) => {
+      // An open form goes along to the new coin. One the wallet has none of can only be bought.
+      const side = form && detail.telling.positions.has(type) ? state.side : "buy";
+      screen.goTo(type, view, side);
+      if (windows.swap && !held) windows.openSwap(side, type);
+      setSheet((open) => open && "coin");
+    },
+  };
+  // The attribute gives the chart the coin page's toolbar and its fit to the window.
+  const card = <CoinSwitchContext value={coinSwitch}><div className={styles.chart} data-coin-page="trade">
     <TradeMarketCard address={address} coin={coin} expected={expected} limits={orders.data?.limit ?? undefined} nowMs={now} onMoved={onMoved} retry={retry} view={view} />
-  </div>;
-  const phone = usePhoneLayout();
+  </div></CoinSwitchContext>;
+
+  const forms = <TradeWindows balances={balances} beside={!phone} closed={closed} coin={coin} held={held} holdings={screen.holdings} onHeld={screen.setHeld} retry={retry} state={state} view={view} windows={windows}
+    onCoin={(next) => { screen.setNamed(next); page.openCoin(coinKey(next.coinType) ?? next.coinType); }}
+    onForm={(on) => { screen.setNamed(on.coin); page.followForm(on.type, on.side); }}
+    onSide={(side) => { if (state.coin !== null) page.followForm(state.coin, side); }}
+    price={<TradeMarketPrice coin={coin} expected={expected} onMoved={onMoved} view={view} />} />;
 
   return <div className={styles.page} data-trade-page="">
-    <div className={styles.top}>{guest ? <p className={styles.total}>Portfolio</p> : <MoneyLine orders={orders.data} ordersFailed={orders.isError} portfolio={portfolio} switching={switching} />}</div>
+    <div className={styles.top}>{guest ? <p className={styles.total}>Portfolio</p> : <MoneyLine alerts={alertsOf(board.items, board.orderUnits, now)} board={board} portfolio={portfolio} switching={switching}
+      onWallet={onWallet} onPick={(item) => { show(() => pick(item)); if (phone && !held) setSheet("item"); }} />}</div>
     <ActiveWalletAlone value>
-      {phone ? <PhoneBoard {...lists} {...actions} card={card} /> : <div className={styles.layout}>
-        <div className={styles.view}>{card}</div>
-        <BoardDetail {...actions} address={address} coinType={state.coin} item={chosen} onStep={step} telling={{ board, positions, now, hidden }} />
-        <BoardLists {...lists} />
-        <StepKeys chosen={chosen?.id ?? null} onStep={step} />
+      {phone ? <><PhoneBoard card={card} detail={detail} live={screen.live} onSheet={setSheet} sheet={sheet} switching={coinSwitch} table={table} />{forms}</> : <div className={styles.layout}>
+        <div className={clsx("k-card m", fade.surface, styles.view)}>{card}</div>
+        <SideCard form={form !== null}>
+          {form ? null : <BoardDetail {...detail} shown={screen.table.shown} />}
+          {tab ? <SideWallet tab={tab} /> : null}
+          {/* Under the wallet's page a form keeps what is in it. */}
+          <div hidden={tab !== null}>{forms}</div>
+        </SideCard>
+        <BoardTable {...table} />
+        <StepKeys chosen={chosen?.id ?? null} onStep={detail.onStep} />
       </div>}
     </ActiveWalletAlone>
-    <TradeWindows balances={balances} closed={closed} coin={coin} held={held} holdings={holdings} onHeld={setHeld} retry={retry} state={state} view={view} windows={windows}
-      onCoin={(next) => { setNamed(next); page.openCoin(coinKey(next.coinType) ?? next.coinType); }}
-      onForm={(on) => { setNamed(on.coin); page.followForm(on.type, on.side); }}
-      onSide={(side) => { if (state.coin !== null) page.followForm(state.coin, side); }}
-      price={<TradeMarketPrice coin={coin} expected={expected} onMoved={onMoved} view={view} />} />
   </div>;
 }
 

@@ -10,7 +10,6 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
-const { showWallet, useWalletSheetOpen } = await import("../app-home/wallet/wallet-store.ts");
 const { MoneyLine, useBoardPositions } = await import("./TradeWallet.tsx");
 const { Gain } = await import("./board-rows.tsx");
 
@@ -83,17 +82,17 @@ test("a record that fails says so under the coins, and hidden amounts ask for no
   assert.doesNotMatch(hidden.text(), /0\.03|0\.31/);
 });
 
-test("Withdraw opens the one wallet", async (t) => {
-  const Open = () => <output>{String(useWalletSheetOpen())}</output>;
+test("Deposit and Withdraw ask the page for their own part of the wallet", async (t) => {
+  const board = { inOrders: null, limitsLocked: false, ordersFailed: false } as unknown as Parameters<typeof MoneyLine>[0]["board"];
   const portfolio = { state: { status: "loading" }, hidden: false } as unknown as Props["portfolio"];
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   t.after(async () => {
-    await act(async () => { showWallet(null); root.unmount(); });
+    await act(async () => root.unmount());
     container.remove();
   });
-  await act(async () => root.render(<><MoneyLine orders={undefined} ordersFailed={false} portfolio={portfolio} switching={false} /><Open /></>));
-  assert.equal(container.querySelector("output")!.textContent, "false");
-  await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Withdraw")!.click());
-  assert.equal(container.querySelector("output")!.textContent, "true");
+  const asked: string[] = [];
+  await act(async () => root.render(<MoneyLine alerts={[]} board={board} onPick={() => undefined} onWallet={(tab) => asked.push(tab)} portfolio={portfolio} switching={false} />));
+  for (const name of ["Withdraw", "Deposit"]) await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent === name)!.click());
+  assert.deepEqual(asked, ["withdraw", "deposit"]);
 });

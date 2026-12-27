@@ -91,79 +91,179 @@ async function openBoard(t: TestContext, frame: Frame, standing: (() => Promise<
   return { home, service, page: home.page };
 }
 
+const table = (page: Page) => page.locator('section[aria-label="Your portfolio"]');
+const items = (page: Page) => table(page).locator("[data-board-item]");
+const show = (page: Page, name: "All" | "Coins" | "Limits" | "DCAs") => page.getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name: new RegExp(`^${name}`) }).click();
+const cents = (text: string) => Number(text.replace(/[^\d.]/g, "")) * (/K/.test(text) ? 1e3 : /M/.test(text) ? 1e6 : 1);
+
+/** Every row's money, and the total over them. */
+async function money(page: Page) {
+  const values = await table(page).locator("[data-board-row]").evaluateAll((rows) => rows.map((row) => [...row.querySelectorAll("span")].filter((cell) => !cell.childElementCount).map((cell) => cell.textContent!.trim()).find((text) => /^<?\$/.test(text)) ?? row.textContent!));
+  const total = await page.locator('section[aria-label="Your wallet"] p').first().locator("span").first().innerText();
+  return { rows: values.map(cents), total: cents(total), said: total };
+}
+
 for (const frame of Object.keys(FRAMES) as Frame[]) {
-  test(`${frame}: every order and coin is here, one press or one arrow away`, async (t) => {
+  test(`${frame}: everything is in one table that adds up to the total, one press or one arrow away`, async (t) => {
     const { home, page, service } = await openBoard(t, frame, full);
-    const kinds = page.getByRole("radiogroup", { name: "Your portfolio" });
-    const show = page.getByRole("button", { name: "Show limits" }).filter({ visible: true });
-    if (frame === "phone") await kinds.getByRole("radio", { name: /Limits/ }).click({ timeout: 30_000 });
-    await show.click({ timeout: 30_000 });
-    await show.waitFor({ state: "hidden", timeout: 20_000 });
+    const sign = page.getByRole("button", { name: "Show limits" }).filter({ visible: true });
+    await sign.click({ timeout: 30_000 });
+    await sign.waitFor({ state: "hidden", timeout: 20_000 });
+    await eventually(async () => await items(page).filter({ hasText: "Limit" }).count() === 7 && await items(page).filter({ hasText: "DCA" }).count() === 4 && await items(page).filter({ hasText: "Spot" }).count() === 5, "four DCAs, seven limits, five coins");
+    await eventually(async () => {
+      const { rows, total } = await money(page);
+      return rows.length > 14 && Math.abs(rows.reduce((sum, usd) => sum + usd, 0) - total) < rows.length; // Each figure is rounded down to its dollar.
+    }, "the rows add up to the total");
+    const { rows, said } = await money(page);
+    assert.deepEqual(rows, [...rows].sort((a, b) => b - a), "the most money first");
+    t.diagnostic(`${rows.length} rows, ${rows.reduce((sum, usd) => sum + usd, 0).toFixed(2)}, ${said}`);
+    const needs = page.getByRole("list", { name: "Needs you" });
+    await needs.getByRole("button", { name: /SUN limit ends in/ }).waitFor();
+    await needs.getByRole("button", { name: /ZEST DCA waits/ }).waitFor();
+    await page.waitForTimeout(1_500);
+    await page.screenshot(picture(`${frame}-all`) || {});
+    if (frame === "phone") await page.screenshot({ ...(picture("phone-all-full") || {}), fullPage: true });
 
     if (frame === "desktop") {
-      const list = (name: string) => page.locator(`section[aria-label="${name}"] [data-board-item]`);
-      await eventually(async () => [await list("DCAs").count(), await list("Limits").count(), await list("Coins").count()].join() === "4,7,3", "four DCAs, seven limits, three coins");
-      await list("Limits").first().getByText("% away").waitFor();
-      await list("DCAs").filter({ hasText: "ZEST" }).getByText("Waiting").waitFor();
       const card = page.locator('section[aria-label="Selected"]');
-      await list("DCAs").first().click();
-      await card.getByText("DCA 1 of 4").waitFor();
+      await needs.getByRole("button", { name: /SUN limit/ }).click();
+      await card.getByText("Buy 250 SUI").waitFor();
+      await page.waitForTimeout(1_500);
+      await page.screenshot(picture("board-limit") || {});
+      await show(page, "DCAs");
+      await items(page).first().click();
+      await card.getByText("1 of 4").waitFor();
       await page.waitForTimeout(1_500);
       await page.screenshot(picture("board-dca") || {});
       await page.keyboard.press("ArrowDown");
-      await card.getByText("DCA 2 of 4").waitFor();
-      assert.equal(await list("DCAs").nth(1).getAttribute("aria-pressed"), "true");
-      assert.ok(await list("DCAs").nth(1).evaluate((row) => row === document.activeElement), "the focus goes along");
-      await list("Limits").nth(1).click();
-      await card.getByText("Limit 2 of 7").waitFor();
+      await card.getByText("2 of 4").waitFor();
+      assert.equal(await items(page).nth(1).getAttribute("aria-pressed"), "true");
+      assert.ok(await items(page).nth(1).evaluate((row) => row === document.activeElement), "the focus goes along");
+      await show(page, "Coins");
+      await items(page).filter({ hasText: "AUG" }).click();
+      await card.getByRole("button", { name: "Sell", exact: true }).waitFor();
       await page.waitForTimeout(1_500);
-      await page.screenshot(picture("board-limit") || {});
-      await list("Coins").first().click();
-      await card.getByText("Coin 1 of 3").waitFor();
+      await page.screenshot(picture("board-coin") || {});
       for (const tab of ["Holders", "Bubble map", "Your trades"]) {
         await page.getByRole("radio", { name: tab, exact: true }).click();
         await page.waitForTimeout(tab === "Bubble map" ? 4_000 : 1_200);
         await page.screenshot(picture(`board-coin-${tab.toLowerCase().replace(" ", "-")}`) || {});
       }
       await page.getByRole("radio", { name: "Chart", exact: true }).click();
-      await list("DCAs").first().click();
+      await show(page, "DCAs");
+      await items(page).first().click();
       // The range a trader picks goes along to the next coin.
       const range = page.getByRole("group", { name: "Price returns" }).first().getByRole("button", { name: /^Show 1h/ });
       await range.click();
       await eventually(async () => await range.getAttribute("aria-pressed") === "true", "one hour on the first coin");
-      await list("DCAs").nth(2).click();
-      await card.getByText("DCA 3 of 4").waitFor();
+      await items(page).nth(2).click();
+      await card.getByText("3 of 4").waitFor();
       await eventually(async () => await range.getAttribute("aria-pressed") === "true", "one hour on the next coin too");
-      await list("DCAs").first().click();
+      await items(page).first().click();
     } else {
-      await page.getByText("1 of 7").waitFor();
+      await items(page).filter({ hasText: "AUG" }).filter({ hasText: "Spot" }).click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByRole("button", { name: "Sell", exact: true }).waitFor();
+      await page.waitForTimeout(1_500);
+      await page.screenshot(picture("phone-coin") || {});
+      await sheet.getByRole("button", { name: "Close" }).click();
+      await sheet.waitFor({ state: "hidden" });
+      await show(page, "Limits");
+      await items(page).first().click();
+      await sheet.getByText("1 of 7").waitFor();
       await page.waitForTimeout(1_500);
       await page.screenshot(picture("phone-limit") || {});
-      await kinds.getByRole("radio", { name: /DCAs/ }).click();
-      await page.getByText("1 of 4").waitFor();
+      await sheet.getByRole("button", { name: "Next", exact: true }).click();
+      await sheet.getByText("2 of 7").waitFor();
+      await sheet.getByRole("button", { name: "Close" }).click();
+      await sheet.waitFor({ state: "hidden" });
+      await show(page, "DCAs");
+      await items(page).first().click();
+      await sheet.getByText("1 of 4").waitFor();
       await page.waitForTimeout(1_500);
       await page.screenshot(picture("phone-dca") || {});
-      await page.screenshot({ ...(picture("phone-dca-full") || {}), fullPage: true });
-      await page.getByRole("button", { name: "Next", exact: true }).click();
-      await page.getByText("2 of 4").waitFor();
-      await page.getByRole("button", { name: /2 of 4. See all/ }).click();
-      const all = page.getByRole("dialog", { name: "DCAs" });
-      await all.locator("[data-board-item]").nth(3).waitFor();
-      await page.waitForTimeout(600);
-      await page.screenshot(picture("phone-list") || {});
-      await all.locator("[data-board-item]").first().click();
-      await all.waitFor({ state: "hidden" });
-      await kinds.getByRole("radio", { name: /Coins/ }).click();
-      await page.getByText("1 of 3").waitFor();
-      await page.waitForTimeout(1_000);
-      await page.screenshot(picture("phone-coin") || {});
-      await kinds.getByRole("radio", { name: /DCAs/ }).click();
     }
 
     await page.getByRole("button", { name: "Stop DCA", exact: true }).click();
     assert.deepEqual(service.cancelled, [], "the first press only asks");
     await page.getByRole("button", { name: "Confirm cancel", exact: true }).click();
     await eventually(async () => service.cancelled.length === 1, "the order's end");
+  });
+
+  if (frame === "desktop") test("desktop: every form opens beside the chart, and the page stays in reach", async (t) => {
+    const { page } = await openBoard(t, frame, full);
+    const card = page.locator("section[aria-label='Selected']");
+    const form = page.locator("[data-side-page]");
+    const chart = page.locator("[data-coin-page=trade]").locator("..");
+    /** Beside the chart and the table, from the top of the one to the foot of the other, or in a short window to the bar at its bottom. */
+    const beside = async () => {
+      // The trading code arrives after the form, which is drawn again for it.
+      const [side, by, under] = [await form.filter({ visible: true }).boundingBox(), await chart.boundingBox(), await page.getByRole("region", { name: "Your portfolio" }).boundingBox()];
+      const bar = await page.getByRole("contentinfo", { name: "Trading dock" }).filter({ visible: true }).boundingBox();
+      if (!side || !by || !under || !bar) return false;
+      const [end, foot] = [side.y + side.height, under.y + under.height];
+      return side.x > by.x + by.width && side.y === by.y && end < bar.y && (Math.abs(end - foot) < 1 || bar.y - end < 24);
+    };
+    await items(page).filter({ hasText: "AUG" }).filter({ hasText: "Spot" }).click({ timeout: 30_000 });
+    await card.getByRole("button", { name: "Buy", exact: true }).waitFor();
+    for (const [press, title] of [["Buy", "Buy AUG"], ["Sell", "Sell AUG"], ["Limit", "AUG limit order"], ["DCA", "AUG DCA"], ["Bridge", "Bridge"]] as const) {
+      await card.getByRole("button", { name: press, exact: true }).click();
+      await form.and(page.getByRole("region", { name: title, exact: true })).waitFor({ timeout: 20_000 });
+      await eventually(beside, `${title} stands beside the chart`);
+      assert.equal(await page.getByRole("dialog").filter({ visible: true }).count(), 0, "no window over the page");
+      await eventually(() => form.filter({ visible: true }).evaluate((at) => at.contains(document.activeElement)), "the keyboard is in the form");
+      await page.waitForTimeout(1_200);
+      await page.screenshot(picture(`side-${press.toLowerCase()}`) || {});
+      await page.keyboard.press("Escape");
+      await card.waitFor();
+    }
+    for (const name of ["Deposit", "Withdraw"]) {
+      await page.locator("section[aria-label='Your wallet']").getByRole("button", { name, exact: true }).click();
+      await form.and(page.getByRole("region", { name, exact: true })).waitFor({ timeout: 20_000 });
+    }
+    await card.waitFor({ state: "hidden" });
+    for (const height of [720, 900]) {
+      await page.setViewportSize({ width: 1440, height });
+      await eventually(beside, `the card ends above the bar in a window of ${height}`);
+    }
+    // The coin's name takes an open form along; a row brings back its own card.
+    await form.getByRole("button", { name: "Back", exact: true }).click();
+    await card.getByRole("button", { name: "Buy", exact: true }).click();
+    await form.and(page.getByRole("region", { name: "Buy AUG", exact: true })).waitFor();
+    await page.getByRole("button", { name: /Change coin/ }).filter({ visible: true, hasText: "August" }).click();
+    await page.getByRole("searchbox", { name: "Search coins" }).fill("night");
+    await eventually(async () => /NIGHT/.test(await page.getByRole("listbox", { name: "Coins" }).getByRole("option").first().innerText()), "the coin by that name");
+    await page.keyboard.press("Enter");
+    await form.and(page.getByRole("region", { name: "Buy NIGHT", exact: true })).waitFor({ timeout: 20_000 });
+    await items(page).filter({ hasText: "AUG" }).filter({ hasText: "Spot" }).click();
+    await card.getByRole("heading", { name: /AUG/ }).waitFor();
+    assert.equal(await form.count(), 0);
+    await page.keyboard.press("s");
+    await form.waitFor({ timeout: 10_000 });
+    assert.equal(await page.getByRole("dialog").filter({ visible: true }).count(), 0, "the Swap key opens it there too");
+  });
+
+  test(`${frame}: the coin's name over the chart lists every coin, and Enter takes the best match`, async (t) => {
+    const { page } = await openBoard(t, frame, full);
+    if (frame === "phone") await items(page).filter({ hasText: "AUG" }).first().click({ timeout: 30_000 });
+    await page.getByRole("button", { name: /Change coin/ }).filter({ visible: true }).click({ timeout: 30_000 });
+    const list = page.getByRole("listbox", { name: "Coins" });
+    const coins = list.getByRole("option");
+    await list.getByRole("group", { name: "All coins" }).getByRole("option").first().waitFor({ timeout: 20_000 });
+    assert.match(await coins.first().innerText(), /\$/, "the wallet's own coins come first, with what it holds");
+    await page.waitForTimeout(1_200);
+    await page.screenshot(picture(`${frame}-coins`) || {});
+    await expectNoOverflow(page);
+    const search = page.getByRole("searchbox", { name: "Search coins" });
+    if (frame === "desktop") assert.ok(await search.evaluate((input) => input === document.activeElement), "typing works at once");
+    await search.press("ArrowDown");
+    assert.equal(await coins.nth(1).getAttribute("aria-selected"), "true");
+    await search.fill("night");
+    await eventually(async () => /NIGHT/.test(await coins.first().innerText()), "the coin by that name");
+    await search.press("Enter");
+    await list.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: /Change coin/ }).filter({ visible: true, hasText: "NIGHT" }).waitFor();
+    assert.match(page.url(), /night/i);
   });
 }
 
@@ -184,7 +284,7 @@ async function crowded(page: Page) {
 async function expectNoOverflow(page: Page) {
   assert.deepEqual(await page.evaluate(() => {
     const wide = document.documentElement.scrollWidth > document.documentElement.clientWidth ? ["the page"] : [];
-    const rows = [...document.querySelectorAll<HTMLElement>("[data-board-item]")].filter((row) => row.scrollWidth > row.clientWidth + 1).map((row) => row.textContent ?? "");
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-board-row], [role=option]")].filter((row) => row.scrollWidth > row.clientWidth + 1).map((row) => row.textContent ?? "");
     return [...wide, ...rows];
   }), []);
 }
@@ -194,7 +294,7 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
     const { page } = await openBoard(t, frame, undefined);
     await stub.portfolioEmpty(true);
     await page.goto(`${BASE_URL}/trade`);
-    await page.getByText("No DCAs running").filter({ visible: true }).waitFor({ timeout: 30_000 });
+    await page.getByText("Nothing in your wallet yet").filter({ visible: true }).waitFor({ timeout: 30_000 });
     await page.waitForTimeout(1_200);
     await page.screenshot(picture(`${frame}-empty`) || {});
     await expectNoOverflow(page);
@@ -203,13 +303,8 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
     await crowded(page);
     if (frame === "phone") await page.setViewportSize({ width: 320, height: 693 });
     await page.goto(`${BASE_URL}/trade`);
-    if (frame === "phone") {
-      await page.getByRole("radio", { name: /Coins/ }).click({ timeout: 30_000 });
-      await page.waitForTimeout(1_200);
-      await page.screenshot(picture("phone-crowded") || {});
-      await page.getByRole("button", { name: /See all/ }).click();
-    } else await page.getByRole("button", { name: "Search your coins" }).click({ timeout: 30_000 });
-    const search = page.getByRole("searchbox", { name: "Search your coins" });
+    await page.getByRole("button", { name: "Search your portfolio" }).click({ timeout: 30_000 });
+    const search = page.getByRole("searchbox", { name: "Search your portfolio" });
     await page.waitForTimeout(800);
     await page.screenshot(picture(`${frame}-crowded-list`) || {});
     await expectNoOverflow(page);

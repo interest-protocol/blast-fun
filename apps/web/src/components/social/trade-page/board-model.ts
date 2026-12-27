@@ -1,6 +1,7 @@
 /*
- * The Portfolio page's board: every DCA, limit and coin of the wallet as one row of items, and the words each is told in.
- * Plain data only. `use-board.ts` reads what it needs, and the lists, the side card and the phone draw it.
+ * The Portfolio page's board: everything the wallet has as one list, and the words each row is told in. Money is in one
+ * row only: what an order holds has left the wallet, so no coin's row counts it again.
+ * Plain data only. `use-board.ts` reads what it needs, and the table, the side card and the phone draw it.
  */
 import { atomsValue, HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { chartNumber } from "#web/components/charts/chart-price.ts";
@@ -9,51 +10,61 @@ import { orderPrices, type Order } from "#web/components/launchpad/trade/orders/
 import { capText, everySpan } from "#web/components/launchpad/trade/orders/order-math.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 
-export const BOARD_KINDS = ["dca", "limit", "coin"] as const;
-export type BoardKind = (typeof BOARD_KINDS)[number];
-export const BOARD_NAMES: Readonly<Record<BoardKind, string>> = { dca: "DCAs", limit: "Limits", coin: "Coins" };
-export const ITEM_NAMES: Readonly<Record<BoardKind, string>> = { dca: "DCA", limit: "Limit", coin: "Coin" };
+/** `coin` is a coin held, `cash` the SUI and USDC among them, `presale` what waits in presales. */
+export type BoardKind = "coin" | "cash" | "presale" | "limit" | "dca";
+/** What a row calls its kind. */
+export const KIND_NAMES: Readonly<Record<BoardKind, string>> = { coin: "Spot", cash: "Spot", presale: "Presale", limit: "Limit", dca: "DCA" };
+
+export const FILTERS = ["all", "coins", "limits", "dcas"] as const;
+export type BoardFilter = (typeof FILTERS)[number];
+export const FILTER_NAMES: Readonly<Record<BoardFilter, string>> = { all: "All", coins: "Coins", limits: "Limits", dcas: "DCAs" };
+const filterOf = (kind: BoardKind): BoardFilter => kind === "limit" ? "limits" : kind === "dca" ? "dcas" : "coins";
 
 export type BoardItem = Readonly<{
   id: string;
   kind: BoardKind;
-  /** The coin it is about, in its one spelling (`coinKey`). */
+  /** The coin it is about, in its one spelling (`coinKey`). Empty for the presales, which are about many. */
   coinType: string;
-  /** Null for a coin held. */
+  /** Null for what stands in the wallet itself. */
   order: Order | null;
 }>;
-export type BoardLists = Readonly<Record<BoardKind, readonly BoardItem[]>>;
+export type BoardItems = readonly BoardItem[];
 
-const all = (lists: BoardLists) => BOARD_KINDS.flatMap((kind) => lists[kind]);
+export const onFilter = (items: BoardItems, filter: BoardFilter): BoardItems => filter === "all" ? items : items.filter(({ kind }) => filterOf(kind) === filter);
+
+/** The presales have no one coin to chart. */
+export const canOpen = ({ kind }: BoardItem) => kind !== "presale";
 
 /**
  * What the page is on: the item pressed, or, once that is gone or the page moved to another coin, the first one about the
  * page's coin. Null for a coin the wallet has nothing in.
  */
-export function chosenItem(lists: BoardLists, picked: string | null, coinType: string | null): BoardItem | null {
-  const about = all(lists).filter((item) => item.coinType === coinType);
+export function chosenItem(items: BoardItems, picked: string | null, coinType: string | null): BoardItem | null {
+  const about = items.filter((item) => canOpen(item) && item.coinType === coinType);
   return about.find(({ id }) => id === picked) ?? about[0] ?? null;
 }
 
-/** The next item over all three lists, and round again. With nothing chosen the walk starts at its first or last item. */
-export function steppedItem(lists: BoardLists, from: BoardItem | null, by: 1 | -1): BoardItem | null {
-  const items = all(lists);
+/** The next of the rows shown, and round again. From an item that is not among them the walk starts at the first or last. */
+export function steppedItem(shown: BoardItems, from: BoardItem | null, by: 1 | -1): BoardItem | null {
+  const items = shown.filter(canOpen);
   const at = items.findIndex(({ id }) => id === from?.id);
   if (at < 0) return items.at(by === 1 ? 0 : -1) ?? null;
   return items[(at + by + items.length) % items.length] ?? null;
 }
 
-/** The next one in its own list, as a phone steps. */
-export function steppedInList(lists: BoardLists, from: BoardItem, by: 1 | -1): BoardItem {
-  const list = lists[from.kind];
-  const at = list.findIndex(({ id }) => id === from.id);
-  return list[(at + by + list.length) % list.length] ?? from;
+/** "3 of 14", among the rows shown; null for one that is not. */
+export function placeOf(shown: BoardItems, { id }: BoardItem): string | null {
+  const items = shown.filter(canOpen);
+  const at = items.findIndex((item) => item.id === id);
+  return at < 0 ? null : `${at + 1} of ${items.length}`;
 }
 
-/** "DCA 1 of 5". */
-export function placeOf(lists: BoardLists, { id, kind }: BoardItem): string {
-  return `${ITEM_NAMES[kind]} ${lists[kind].findIndex((item) => item.id === id) + 1} of ${lists[kind].length}`;
-}
+export type Sum = Readonly<{ usd: number; /** Something in it has no price. */ more: boolean }>;
+
+/** What figures add up to. One without a price is never taken for zero. */
+export const sumOf = (values: readonly (number | null)[]): Sum => ({
+  usd: values.reduce<number>((sum, value) => sum + (value ?? 0), 0), more: values.includes(null),
+});
 
 /**
  * A list keeps the order it was first given: a price that moves never moves a row under the trader's finger. Only new
@@ -124,6 +135,36 @@ export function limitAway(order: Order, units: OrderUnits): number | null {
   const away = (order.buy ? move >= 0 : move <= 0) ? 0 : Math.abs(move);
   const stop = stopOf(order);
   return stop === null ? away : Math.min(away, Math.max(0, (1 - stop / units.price) * 100));
+}
+
+/** The last thing a DCA tried did not go through. */
+export function dcaFailed({ dca }: Order): boolean {
+  const last = (times: readonly number[]) => Math.max(0, ...times);
+  return !!dca?.failed.length && last(dca.failed.map(({ timestamp }) => timestamp)) > last(dca.trades.map(({ txnTimestamp }) => txnTimestamp));
+}
+
+/** What needs the trader: `warn` stands with a sign, `near` is only good to know. */
+export type Alert = Readonly<{ item: BoardItem; tone: "warn" | "near"; text: string }>;
+/** A limit this close to its price may fill any moment, in percent. */
+const NEAR = 2;
+
+/** The orders to look at now, the most pressing first: one that failed, one that ends, one that is stuck, one about to fill. */
+export function alertsOf(items: BoardItems, unitsOf: (order: Order) => OrderUnits, now: number): readonly Alert[] {
+  return items.flatMap((item): (Alert & { rank: number })[] => {
+    const { order } = item;
+    if (!order) return [];
+    const units = unitsOf(order), verb = order.buy ? "buy" : "sell";
+    if (order.dca) {
+      if (dcaFailed(order)) return [{ item, tone: "warn", rank: 0, text: `last ${verb} failed` }];
+      const waits = dcaWaits(order, units);
+      return waits ? [{ item, tone: "warn", rank: 2, text: `DCA waits ${waits}` }] : [];
+    }
+    const { text, soon } = endOf(order.limit!.expiryTimestamp, now);
+    if (soon) return [{ item, tone: "warn", rank: 1 + Math.max(0, order.limit!.expiryTimestamp - now) / DAY / 2, text: text ? `limit ends in ${text}` : "limit is ending" }];
+    const away = limitAway(order, units);
+    if (away === null || away >= NEAR) return [];
+    return [{ item, tone: "near", rank: 3 + away, text: away === 0 ? `${verb} is at its price` : `${verb} is ${awayText(away)}` }];
+  }).sort((a, b) => a.rank - b.rank);
 }
 
 export function awayText(away: number | null): string {
@@ -213,6 +254,3 @@ export const matchesCoin = (query: string, ...names: readonly (string | null | u
   const term = query.trim().toLowerCase().replace(/^\$/, "");
   return !term || names.some((name) => name?.toLowerCase().includes(term));
 };
-
-/** What each list is called in a sentence. */
-export const WHAT: Readonly<Record<BoardKind, string>> = { dca: "your DCAs", limit: "your limits", coin: "your coins" };

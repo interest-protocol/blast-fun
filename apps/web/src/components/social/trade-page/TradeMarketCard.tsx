@@ -7,6 +7,8 @@ import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { ActivityError } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
+import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
@@ -29,10 +31,12 @@ import { CoinOpenedAtProvider } from "#web/components/presale-pages/coin-opened-
 
 import { MarketPrice, PoolTerminal, QuoteMark, useHomeCoinMarket, useLegacyMarket } from "../bonding/coin-market.tsx";
 import { livePriceCursor } from "../bonding/market-facts.ts";
-import { CoinIdentityHeader } from "../bonding/CoinHeaderParts.tsx";
 import { rowMarks, type WalletCoinView } from "../coins/coin-model.ts";
+import { dollarCoin } from "../coins/swap-model.ts";
 import { PoolChart } from "../coins/PoolChartEntry.tsx";
 import { limitLines } from "./trade-money.ts";
+import styles from "./board.module.css";
+import { CoinSwitcher } from "./CoinSwitcher.tsx";
 import { CoinTabs } from "./CoinTabs.tsx";
 import type { MarketView } from "./trade-market-view.ts";
 import { useChartlessPrice } from "./use-pool-price.ts";
@@ -43,9 +47,14 @@ function MarketIdentity({ coin, major = false, postQuantum }: Identity) {
   if (!coin) return <SkeletonRegion label="Loading coin"><SkeletonBox /></SkeletonRegion>;
   const { coinType, name, symbol, iconUrl } = coin;
   const { verified, community, warning } = rowMarks(coin);
-  return <CoinIdentityHeader compact metadataInChart graduated={false} status={warning ? "Unverified" : ""}
-    coin={{ key: coinType, coinType, iconUrl, symbol, round: major || coin.round }} name={name} symbol={symbol}
-    mark={<CoinIdentityMarks community={community} coinName={name} postQuantum={postQuantum ?? coinMarks(coinType).postQuantum} verified={verified} />} />;
+  return <div className={styles.identity} data-coin-identity="">
+    <h1><CoinSwitcher name={name}>
+      <CoinMark coin={{ key: coinType, coinType, iconUrl, symbol, round: major || coin.round }} detail size={34} />
+      <b>{name}</b>{name === symbol ? null : <small>${symbol}</small>}
+    </CoinSwitcher></h1>
+    <CoinIdentityMarks community={community} coinName={name} postQuantum={postQuantum ?? coinMarks(coinType).postQuantum} verified={verified} />
+    {warning ? <Tag title={warning}>Unverified</Tag> : null}
+  </div>;
 }
 
 /** The card without a market: its chart is on its way, could not be read, or does not exist. */
@@ -76,7 +85,7 @@ type CardProps = Readonly<{
 export function TradeMarketCard({ coin, view, retry, ...market }: CardProps) {
   if (view && coin) return <CoinOpenedAtProvider key={view.coinType}><OpenMarket {...market} coin={coin} view={view} /></CoinOpenedAtProvider>;
   if (retry) return <MarketFrame coin={coin} price={null}><ActivityError retry={retry} title="The chart couldn’t load" /></MarketFrame>;
-  if (view === null && coin) return <MarketFrame coin={coin} price={null}><EmptyState title={`No chart for ${coin.symbol} yet`} /></MarketFrame>;
+  if (view === null && coin) return <MarketFrame coin={coin} price={null}><EmptyState title={dollarCoin(coin.coinType) ? `${coin.symbol} stays at $1` : `No chart for ${coin.symbol} yet`} /></MarketFrame>;
   return <MarketFrame coin={coin} price={waitingPrice}>{waitingChart}</MarketFrame>;
 }
 
