@@ -17,6 +17,7 @@ const PlacePosition = createContext<RefCallback<HTMLDivElement> | null>(null);
 // Open limit and DCA orders sit right under the position, wherever the position is placed.
 const OrdersHost = createContext<HTMLElement | null | undefined>(undefined);
 const PlaceOrders = createContext<RefCallback<HTMLDivElement> | null>(null);
+const OrdersExpected = createContext(false);
 
 function useSlotHost() {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -29,7 +30,8 @@ function useSlotHost() {
   return [host, place] as const;
 }
 
-export function CoinPositionProvider({ children }: Readonly<{ children: ReactNode }>) {
+/** `ordersExpected`: the viewer will get the orders line, so its place is kept until it is here. */
+export function CoinPositionProvider({ ordersExpected = false, children }: Readonly<{ ordersExpected?: boolean; children: ReactNode }>) {
   const [host, place] = useSlotHost();
   const [ordersHost, placeOrders] = useSlotHost();
   // Measure only on departure. Neither account data nor the coin goes into storage.
@@ -76,20 +78,21 @@ export function CoinPositionProvider({ children }: Readonly<{ children: ReactNod
       if (!slot?.isConnected) release();
     };
   }, []);
-  return <PlacePosition value={place}><PlaceOrders value={placeOrders}><PositionHost value={host}><OrdersHost value={ordersHost}>
+  return <PlacePosition value={place}><PlaceOrders value={placeOrders}><PositionHost value={host}><OrdersHost value={ordersHost}><OrdersExpected value={ordersExpected}>
     {children}
-  </OrdersHost></PositionHost></PlaceOrders></PlacePosition>;
+  </OrdersExpected></OrdersHost></PositionHost></PlaceOrders></PlacePosition>;
 }
 
 /** `orders`: false on a page whose own list has the orders. */
 export function CoinPositionSlot({ preview = false, orders = true }: Readonly<{ preview?: boolean; orders?: boolean }>) {
   const place = useContext(PlacePosition);
   const placeOrders = useContext(PlaceOrders);
+  const expected = useContext(OrdersExpected);
   return place && <>
     <div ref={preview ? undefined : place} className={styles.positionSlot} data-coin-slot="position" data-phone-preview={preview || undefined}>
       <SkeletonBox className={styles.positionHold} />
     </div>
-    {orders && <div ref={preview ? undefined : placeOrders} className={styles.positionSlot} data-coin-slot="orders" data-phone-preview={preview || undefined}>
+    {orders && <div ref={preview ? undefined : placeOrders} className={styles.positionSlot} data-coin-slot="orders" data-expected={expected || undefined} data-phone-preview={preview || undefined}>
       <SkeletonBox className={styles.ordersHold} />
     </div>}
   </>;

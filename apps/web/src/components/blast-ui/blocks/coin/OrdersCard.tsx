@@ -59,22 +59,27 @@ export function OrdersCard({ rows, history, limitHidden = false, onShowLimit, on
 }>) {
   const count = rows?.length ?? 0;
   // Nothing open is one line, not a card: most traders have no order, and the page under it matters more.
-  const quiet = rows === null || (count === 0 && !limitHidden && !error);
+  const quiet = rows === null || (count === 0 && !error);
   // One tree for every state: the history's open sheet stays open when the last order fills.
   return <section data-coin-surface="" className={quiet ? styles.quiet : styles.card} aria-label="Your orders" aria-busy={rows === null || undefined}>
-    <OrdersHead count={count} history={history} loading={rows === null} onNew={onNew} quiet={quiet} />
+    <OrdersHead count={count} history={history} limitHidden={limitHidden} loading={rows === null} onNew={onNew} onShowLimit={onShowLimit} quiet={quiet} />
     {rows === null || quiet ? null : <OrdersList rows={rows} limitHidden={limitHidden} onShowLimit={onShowLimit} onCancel={onCancel} onNew={onNew} initialOpen={initialOpen} initialConfirming={initialConfirming} />}
     {error && <p className={styles.note} role="alert"><DiagnosticText message={error} /></p>}
   </section>;
 }
 
-/** The one line of an empty card, or the heading over its rows. */
-function OrdersHead({ loading, quiet, count, history, onNew }: Readonly<{ loading: boolean; quiet: boolean; count: number; history: ReactNode; onNew: (mode: OrderMode) => void }>) {
+/**
+ * The one line of an empty card, or the heading over its rows. Limit orders nobody could read yet are not called none:
+ * the button that reads them is the line, as the ticket's column has no room for more words beside it.
+ */
+function OrdersHead({ loading, quiet, count, limitHidden, history, onNew, onShowLimit }: Readonly<{ loading: boolean; quiet: boolean; count: number; limitHidden: boolean; history: ReactNode; onNew: (mode: OrderMode) => void; onShowLimit?: () => void }>) {
   return <div className={styles.head}>
     {loading
       ? <SkeletonRegion label="Loading your orders"><SkeletonText>No open orders</SkeletonText></SkeletonRegion>
-      : <h2>{quiet ? "No open orders" : "Your orders"}</h2>}
-    {quiet && !loading && <KitButton size="xs" variant="text" onClick={() => onNew("limit")}>Set a limit</KitButton>}
+      : <h2 className={quiet && limitHidden ? "sr-only" : undefined}>{quiet ? limitHidden ? "No DCA orders" : "No open orders" : "Your orders"}</h2>}
+    {quiet && !loading && (limitHidden
+      ? <KitButton size="xs" variant="text" onClick={onShowLimit}>Sign to show limit orders</KitButton>
+      : <KitButton size="xs" variant="text" onClick={() => onNew("limit")}>Set a limit</KitButton>)}
     {count > 0 && <span className={styles.count}>{count} open</span>}
     <span className={styles.history}>{history}</span>
   </div>;

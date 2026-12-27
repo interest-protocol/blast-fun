@@ -54,6 +54,7 @@ import { short } from "@blast/core/lib/format.ts";
 import { NO_VALUE, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, personName, ppmPct, qm, qty, quoteOf, readsInCoin, servedUsd, shortAddress, shortQty } from "@blast/core/web/format.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
+import { useOrdersExpected } from "#web/components/social/bonding/orders-expected.ts";
 import { PoolCoinLinks } from "#web/components/social/bonding/PoolCoinLinks.tsx";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { usePoolActivity } from "#web/components/social/bonding/PoolActivity.tsx";
@@ -693,6 +694,7 @@ function TradingSale(props: TradingProps) {
   const phone = usePhoneLayout();
   const narrow = useNarrowCoin();
   const supported = tradesInApp(sale.venue);
+  const ordersExpected = useOrdersExpected();
   // What is still owed leads: beside the chart under the ticket, or under the chart without that column. Settled, it is the "Your" tab.
   const due = hasSaleDue(sale, viewerEntry?.mine ?? null) ? claims : null;
   const besideChart = supported && !narrow;
@@ -701,7 +703,7 @@ function TradingSale(props: TradingProps) {
   const link = useSaleLink(sale, details.metadata);
   return <CoinLink value={link}><div className={coinStyles.page} data-coin-page="" data-graduated-presale="" data-timed-page="coin" data-sale-content="">
     <PageBack header />
-    <CoinPositionProvider>
+    <CoinPositionProvider ordersExpected={ordersExpected}>
     <div className={coinStyles.layout} data-graduated="" data-no-trade={!supported || undefined}>
       <div className={coinStyles.market}>
         <SaleTradeFeed key={sale.presale_id} sale={sale}>

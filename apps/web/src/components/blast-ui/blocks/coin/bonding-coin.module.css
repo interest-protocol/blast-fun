@@ -1631,12 +1631,20 @@
   .positionSlot[data-phone-preview] { display: none; }
 }
 .positionSlot > .positionHold, .positionSlot > .ordersHold { display: none; }
+/* The place of the one line an account without orders gets (orders-card.module.css, `quiet`). Hidden amounts show no line. */
+.positionSlot[data-expected] > .ordersHold:only-child {
+  display: block;
+  block-size: 2.75rem;
+  visibility: hidden;
+}
+:global([data-amounts="hidden"]) .positionSlot[data-expected] > .ordersHold:only-child { display: none; }
 :global([data-restore-position]) .positionSlot > .positionHold:only-child {
   display: block;
   block-size: var(--coin-position-height, auto);
 }
 :global([data-restore-orders]) .positionSlot > .ordersHold:only-child {
   display: block;
+  visibility: visible;
   block-size: var(--coin-orders-height, auto);
 }
 :global([data-restore-orders]) .positionSlot[data-coin-slot="orders"] > section[aria-busy="true"] {
