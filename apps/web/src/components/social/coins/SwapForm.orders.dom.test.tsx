@@ -1155,3 +1155,65 @@ for (const tab of ["Limit", "DCA"] as const) for (const side of ["buy", "sell"] 
     assert.equal(desktop.docked, null);
   });
 }
+
+/** A Limit order pressed on a page that was then left, with the wallet still asking for it. `press` places another from a new page. */
+async function leftOpen(t: test.TestContext, execute: () => Promise<unknown> = async () => ({ $kind: "Transaction", Transaction: { digest: "digest" } })) {
+  const kind = toBase64(await new Transaction().build({ onlyTransactionKind: true }));
+  const { signers } = orderDesk(t, async () => Response.json({ txKind: kind }));
+  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  let sent = 0;
+  t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async () => { sent += 1; return execute(); });
+  const approvals: (() => void)[] = [];
+  const asking: SignerSource = { ...signers, current: () => ({ ...signers.current()!, signTransaction: (bytes) => new Promise((resolve) => { approvals.push(() => resolve({ bytes: toBase64(bytes), signature: "signature" })); }) }) };
+  const toasts: string[] = [];
+  const tones: (string | undefined)[] = [];
+  const press = async () => {
+    const ticket = await openTicket(t, { tab: "Limit", side: "sell", signers: asking, toasts, tones });
+    await ticket.type("amount", "5000");
+    await ticket.press("[data-trade]");
+    await ticket.settle();
+    return ticket;
+  };
+  await (await press()).close();
+  return { press, toasts, tones, sent: () => sent, approvals, 
+    /** The wallet says yes, and something comes of it: an order sent, or a word to the trader. */
+    approve: async (index: number) => {
+      const before = sent + toasts.length;
+      await act(async () => approvals[index]!());
+      await waitFor(() => sent + toasts.length > before, "something comes of the approval");
+    },
+  };
+}
+
+test("an order left open in the wallet is not sent once a newer one was pressed, whichever is approved first", async (t) => {
+  const { press, toasts, tones, sent, approvals, approve } = await leftOpen(t);
+  const next = await press();
+  assert.equal(approvals.length, 2);
+  await approve(0);
+  assert.deepEqual([sent(), toasts, tones], [0, [`You placed a newer ${coin.symbol} order, so this one was not sent.`], ["neutral"]]);
+  assert.equal(next.text("[data-trade]"), "Placing order…", "the newer one still waits for its own answer");
+  await approve(1);
+  await waitFor(() => toasts.at(-1) === "Limit sell placed", "the newer one is placed");
+  assert.equal(sent(), 1);
+});
+
+test("an order left open in the wallet still goes when nothing newer was pressed", async (t) => {
+  const { toasts, sent, approve } = await leftOpen(t);
+  await approve(0);
+  await waitFor(() => toasts.length === 1, "the order is placed");
+  assert.deepEqual([sent(), toasts], [1, ["Limit sell placed"]]);
+});
+
+test("while an approved order is on its way, a newer one is held back until it lands", async (t) => {
+  const { promise: landed, resolve: land } = Promise.withResolvers<unknown>();
+  const { press, sent, approvals, approve } = await leftOpen(t, () => landed);
+  await approve(0);
+  const next = await press();
+  assert.deepEqual([sent(), approvals.length], [1, 1], "the wallet is not asked a second time");
+  assert.equal(next.text('[role="alert"]'), `Your last ${coin.symbol} order is still being sent. Try again in a moment.`);
+  assert.equal(next.field("amount").value, "5000");
+  await act(async () => land({ $kind: "Transaction", Transaction: { digest: "digest" } }));
+  await next.press("[data-trade]");
+  await next.settle();
+  assert.equal(approvals.length, 2, "and goes once that one has landed");
+});
