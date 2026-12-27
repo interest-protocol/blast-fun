@@ -8,7 +8,7 @@ import { evaluateAppTrade } from "@blast/core/modules/sponsor/app-contracts.ts";
 import { evaluateWithdrawPolicy } from "@blast/core/modules/sponsor/policy.ts";
 import { AFTERMATH_FEE_AMOUNT, buildSuiSamples } from "../../../../test/fixtures/modules/social/app-samples/build.ts";
 
-const FOLDER = new URL("../app-orders/samples/", import.meta.url);
+const FOLDER = new URL("../../../../test/fixtures/modules/social/app-samples/", import.meta.url);
 const samples = await buildSuiSamples();
 
 if (process.env.APP_SAMPLES_WRITE === "1") {
