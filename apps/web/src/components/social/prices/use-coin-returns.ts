@@ -18,7 +18,8 @@ import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readOnReturn } from "#web/lib/query/polling.ts";
-import { dayOpenServes, OPENS_SERVE_MS, opensPoll, readAsOf, useServingClock } from "./day-open.ts";
+import { dayOpenServes, OPENS_SERVE_MS, opensPoll, useServingClock } from "./day-open.ts";
+import { readAsOf } from "./read-as-of.ts";
 
 /** One coin's opening prices, for the period tiles under its chart. Two points: the tiles draw no line. */
 export function coinOpensQuery(coinType: string) {
