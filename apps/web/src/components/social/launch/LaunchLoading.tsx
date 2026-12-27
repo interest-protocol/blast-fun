@@ -28,7 +28,6 @@ const waitingFacts = ["Required balance", "Available"].map((label) => ({ label, 
 export function LaunchLoadingFields() {
   return (
     <SkeletonRegion className={clsx(kitSlots.card, styles.card, lcx(launchSlots.wait))} label="Loading launch settings">
-      <LaunchOverview loading />
       <TransactionForm aria-label="Coin launch" dock={launchPageDock} facts={waitingFacts} waiting action={{ verb: "Launch", waiting: true, onPress: () => undefined }}
         inputs={<>
           <div className={styles.identity}>
@@ -49,6 +48,7 @@ export function LaunchLoadingFields() {
               <CrMessage />
             </div>
           ))}
+          <LaunchOverview loading />
         </>}
         settings={["Post-quantum", "Description", "Creator fees", "Advanced"].map(label => <SkeletonBox className={styles.waitRow} key={label} />)} />
     </SkeletonRegion>
