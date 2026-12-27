@@ -486,10 +486,15 @@ export class HomeLanes {
     if (lane === this.#lanes.graduated) return this.#setOrder(lane, lane.indexed);
     const isNew = lane === this.#lanes.new;
     const byFill = progressOrder(lane.coins, isNew ? compareNewProgress : compareBondingProgress);
-    const rowsOf = isNew ? appHomeNewRows<number> : appHomeLaneRows<number>;
     const nowMs = Date.now();
+    const seated = (id: number) => holdsSeat(lane.coins.get(id)?.r, nowMs);
+    const launchedMs = (id: number) => {
+      const coin = lane.coins.get(id);
+      return coin && !coin.r ? coin.born : null;
+    };
+    const rowsOf = (ranked: readonly number[]) => isNew ? appHomeNewRows(ranked, seated, launchedMs) : appHomeLaneRows(ranked, seated);
     this.#setOrder(lane, Object.fromEntries(HOME_WINDOWS.map((window) => [
-      window, rowsOf([...lane.indexed[window], ...lane.launched.keys()].sort(byFill), (id) => holdsSeat(lane.coins.get(id)?.r, nowMs)),
+      window, rowsOf([...lane.indexed[window], ...lane.launched.keys()].sort(byFill)),
     ])) as Record<HomeWindow, number[]>);
   }
 

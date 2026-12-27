@@ -130,8 +130,8 @@ import {
 } from "@blast/server/modules/social/launch/store.ts";
 import { SALE_COVER_IMAGE, readCoverUpload, storeCover, type SaleCoverStore } from "@blast/server/modules/social/sales/cover.ts";
 import { publicCover } from "@blast/server/modules/social/sales/store.ts";
-import { imageFingerprint, sanitizeSquareImage, storeSquareImage } from "@blast/server/modules/social/square-image.ts";
-import { draftLogoFolder, launchDraftCoverFolder, retireRefusedLaunchMedia, scheduleRetiredLaunchMedia, type ReserveMediaCleanup } from "./media.ts";
+import { sanitizeSquareImage, storeSquareImage } from "@blast/server/modules/social/square-image.ts";
+import { draftImageKeyPrefix, draftLogoFolder, launchDraftCoverFolder, newDraftImageKey, retireRefusedLaunchMedia, scheduleRetiredLaunchMedia, type ReserveMediaCleanup } from "./media.ts";
 import { SUI_COIN_TYPE, SUI_FEE_RESERVE_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { deliverPostQuantum, paymentTransaction, renewPayment, settlePrepayment } from "./prepayment.ts";
@@ -260,19 +260,6 @@ function exactKeys(body: Record<string, unknown>, required: readonly string[], o
 }
 
 const versionOf = (value: unknown): number => socialInput(z.number().int().min(0).max(2_147_483_647), value);
-
-/**
- * A 128-bit content fingerprint followed by a fresh 128-bit suffix fits the
- * existing hex key format. Compare the fingerprint only with the object the
- * draft already references. Reusing an unattached key would race deletion.
- */
-function draftImageKeyPrefix(folder: string, bytes: Buffer, motion?: Buffer): string {
-  return `${folder}/${imageFingerprint(bytes, motion).slice(0, 32)}`;
-}
-
-function newDraftImageKey(prefix: string): string {
-  return `${prefix}${randomBytes(16).toString("hex")}.webp`;
-}
 
 function mediaVersionOf(request: Request): number | null {
   const value = new URL(request.url).searchParams.get("version");
