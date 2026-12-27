@@ -1,0 +1,225 @@
+import { bcs } from "@mysten/sui/bcs";
+import { coinWithBalance, Transaction, type TransactionObjectArgument } from "@mysten/sui/transactions";
+import { normalizeSuiAddress } from "@mysten/sui/utils";
+
+import { blastTradeFeeAtoms } from "@blast/core/lib/blast-trade-fee.ts";
+import { observeMetric } from "@blast/core/lib/metrics.ts";
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
+import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
+import { grossForNetOut } from "@blast/core/modules/social/trades/cetus-route.ts";
+import { appPadRefusal, evaluateAppTrade, type AppPad } from "@blast/core/modules/sponsor/app-contracts.ts";
+import { dryRunVerdict, simulationBytes } from "@blast/server/modules/social/trades/chain.ts";
+import type { BatchDependencies } from "@blast/server/modules/social/trades/trade-batch.ts";
+
+import type { BuildResult, PriceRefusal, TradeAsk, TradePort, TradePrice } from "../../chains.ts";
+import { coinTypeOf, type SuiGas } from "../gas.ts";
+import { curveImpact, SWAP_SLIPPAGE_BPS, together, type createSuiSwap, type Swap } from "../swap.ts";
+import { POPULAR_SHARED } from "./contracts.ts";
+import { readPadCurve, type PadCurve } from "./curve.ts";
+
+export type PadTradeDependencies = Readonly<{
+  batch: () => Pick<BatchDependencies, "chain" | "router" | "now">;
+  swap: ReturnType<typeof createSuiSwap>;
+  /** The curve of a coin that another launchpad made, also after it graduated. */
+  launchOf(coinType: string): Promise<string | null>;
+  /** The launchpads whose coins may be bought on their curve. Selling there always works, so nobody is stuck with a coin. */
+  buying: () => Readonly<Record<AppPad, boolean>>;
+  gas: Pick<SuiGas, "reserveTrade">;
+}>;
+
+type Ask = Parameters<TradePort["build"]>[0];
+type NoTrade = Readonly<{ refused: "no_route" | "launchpad_off" | "app_update_needed"; details?: Readonly<Record<string, unknown>> }>;
+/** What a trade gives now, with its swap when the curve does not take USDC. `curveOut`: what the curve itself gives. */
+type Offer = Readonly<{ receive: bigint; curveOut: bigint; swapped: Swap | null; blastFee: bigint; padFee: bigint; impact: number | null }>;
+
+const share = (amount: bigint, part: bigint, whole: bigint) => (whole === 0n ? 0n : amount * part / whole);
+
+/**
+ * Trades against USDC on another launchpad's curve, for a coin that has not graduated there. Null for every other coin.
+ * The phone's least amount is held at the end of the transaction, whatever the curve and the swap promise themselves.
+ */
+export function createPadTrades({ batch, swap, launchOf, buying, gas }: PadTradeDependencies) {
+  async function tradable(ask: TradeAsk, signal: AbortSignal): Promise<PadCurve | NoTrade | null> {
+    const coinType = coinTypeOf(ask.assetId);
+    const launchId = await launchOf(coinType);
+    if (!launchId) return null;
+    const curve = await readPadCurve(batch().chain.client, launchId, coinType, batch().now(), signal);
+    if (curve === "graduated" || curve === "not_ours") return null;
+    if (curve === "closed") return { refused: "no_route", details: { reason: "graduating" } };
+    const { kind, buysStopped } = curve;
+    if (ask.side === "buy" && !buying()[kind.pad]) return { refused: "launchpad_off" };
+    const unknown = appPadRefusal(`${kind.packageId}::${kind.module}`, ask.contractsVersion);
+    if (unknown) return { refused: unknown };
+    return ask.side === "buy" && buysStopped ? { refused: "no_route", details: { reason: buysStopped } } : curve;
+  }
+
+  async function offerBuy(curve: PadCurve, ask: TradeAsk, signal: AbortSignal): Promise<Offer | NoTrade> {
+    const { router } = batch();
+    const swapped = curve.quoteType === USDC_COIN_TYPE ? null : await swap(router, ask.contractsVersion, USDC_COIN_TYPE, curve.quoteType, ask.payAtoms, signal);
+    if (swapped && "refused" in swapped) return swapped;
+    const blastFee = swapped ? share(ask.payAtoms, BigInt(router.fee?.bps ?? 0), 10_000n) : blastTradeFeeAtoms(ask.payAtoms, router.fee);
+    const paid = swapped?.route.amountOut ?? ask.payAtoms - blastFee;
+    const fill = curve.buy(paid);
+    if (!fill) return { refused: "no_route", details: { reason: "nearly_full" } };
+    const impact = together(true, curveImpact(paid, fill.out, (amount) => curve.buy(amount)?.out ?? 0n), swapped);
+    return { receive: fill.out, curveOut: fill.out, swapped, blastFee, padFee: share(ask.payAtoms - blastFee, fill.fee, paid), impact };
+  }
+
+  async function offerSale(curve: PadCurve, ask: TradeAsk, signal: AbortSignal): Promise<Offer | NoTrade> {
+    const { router } = batch();
+    const fill = curve.sell(ask.payAtoms);
+    if (!fill) return { refused: "no_route" };
+    const swapped = curve.quoteType === USDC_COIN_TYPE ? null : await swap(router, ask.contractsVersion, curve.quoteType, USDC_COIN_TYPE, fill.out, signal);
+    if (swapped && "refused" in swapped) return swapped;
+    // Without a swap the fee is of the least the curve gives, which the transaction names: never more than the rate.
+    const blastFee = swapped?.route.blastFee ?? blastTradeFeeAtoms(minOut(fill.out, ask.slippageBps), router.fee);
+    const receive = swapped?.route.amountOut ?? fill.out - blastFee;
+    const impact = together(true, curveImpact(ask.payAtoms, fill.out, (amount) => curve.sell(amount)?.out ?? 0n), swapped);
+    return { receive, curveOut: fill.out, swapped, blastFee, padFee: share(receive + blastFee, fill.fee, fill.out), impact };
+  }
+
+  const offerOf = (curve: PadCurve, ask: TradeAsk, signal: AbortSignal) => (ask.side === "buy" ? offerBuy(curve, ask, signal) : offerSale(curve, ask, signal));
+
+  /** What the curve must give in a sale. Where it pays USDC, also enough for the phone's least amount after the fee. */
+  function curveLeastOf(curve: PadCurve, { curveOut }: Offer, { slippageBps, minReceiveAtoms }: Ask): bigint {
+    const least = minOut(curveOut, slippageBps);
+    if (curve.quoteType !== USDC_COIN_TYPE) return least;
+    const needed = grossForNetOut(minReceiveAtoms, batch().router.fee);
+    return needed > least ? needed : least;
+  }
+
+  async function compose(curve: PadCurve, offer: Offer, ask: Ask): Promise<Transaction> {
+    const { router } = batch();
+    const { sender, minReceiveAtoms: least, payAtoms } = ask;
+    const { swapped } = offer;
+    const coinType = coinTypeOf(ask.assetId);
+    const tx = new Transaction();
+    tx.setSender(sender);
+    const splitFee = (from: TransactionObjectArgument, atoms: bigint) => {
+      if (!router.fee || atoms === 0n) return;
+      const [fee] = tx.splitCoins(from, [tx.pure.u64(atoms)]);
+      tx.transferObjects([fee!], router.fee.receiver);
+    };
+    let out: TransactionObjectArgument;
+    if (ask.side === "buy") {
+      let payment: TransactionObjectArgument = tx.add(coinWithBalance({ type: USDC_COIN_TYPE, balance: payAtoms, useGasCoin: false }));
+      if (swapped) payment = await router.appendSwap(tx, swapped.route, payment, SWAP_SLIPPAGE_BPS);
+      else splitFee(payment, offer.blastFee);
+      const bought = appendBuy(tx, curve, coinType, payment, swapped ? null : payAtoms - offer.blastFee, least);
+      out = bought.coin;
+      // Nothing is left in it, unless the curve filled up a moment before.
+      tx.moveCall({ target: `${normalizeSuiAddress("0x2")}::coin::send_funds`, typeArguments: [curve.quoteType], arguments: [bought.rest, tx.pure.address(sender)] });
+    } else {
+      const sold = tx.add(coinWithBalance({ type: coinType, balance: payAtoms, useGasCoin: false }));
+      const curveLeast = curveLeastOf(curve, offer, ask);
+      out = appendSale(tx, curve, coinType, sold, curveLeast);
+      if (swapped) out = await router.appendSwap(tx, swapped.route, out, ask.slippageBps);
+      else splitFee(out, blastTradeFeeAtoms(curveLeast, router.fee));
+    }
+    const [held] = tx.splitCoins(out, [tx.pure.u64(least)]);
+    tx.mergeCoins(out, [held!]);
+    tx.transferObjects([out], sender);
+    return tx;
+  }
+
+  async function dryRun(kind: Uint8Array, curve: PadCurve, offer: Offer, ask: Ask, signal: AbortSignal): Promise<Extract<BuildResult, { refused: unknown }> | null> {
+    const { chain } = batch();
+    const bytes = simulationBytes({ kind, sender: ask.sender, gasOwner: ask.sender, price: await chain.referenceGasPrice(signal) });
+    const outCoin = ask.side === "buy" ? coinTypeOf(ask.assetId) : USDC_COIN_TYPE;
+    const verdict = dryRunVerdict(await chain.simulate(bytes, signal), { aggregatorPackage: offer.swapped?.route.aggregatorPackage ?? "0x0", sender: ask.sender, outCoin }, bytes);
+    if (verdict.status === "passed") return null;
+    observeMetric("social.app_order", { outcome: "pad_dry_run_failed", code: `${curve.kind.pad}_${verdict.failure}` });
+    // The curve was read a moment ago, so what it refuses is the price.
+    if (verdict.failure === "slippage" || verdict.failure === "abort") return { refused: "price_changed" };
+    return { refused: verdict.failure === "insufficient" ? "balance_changed" : "no_route" };
+  }
+
+  return Object.freeze({
+    async price(ask: TradeAsk, signal: AbortSignal): Promise<TradePrice | PriceRefusal | null> {
+      const curve = await tradable(ask, signal);
+      if (!curve || "refused" in curve) return curve;
+      const offer = await offerOf(curve, ask, signal);
+      if ("refused" in offer) return offer;
+      const { feeBps, creatorFeeBps } = curve;
+      const creatorFeeUsd = share(offer.padFee, BigInt(creatorFeeBps), BigInt(feeBps + creatorFeeBps));
+      return {
+        receiveAtoms: offer.receive, minReceiveAtoms: minOut(offer.receive, ask.slippageBps),
+        blastFeeBps: batch().router.fee?.bps ?? 0, blastFeeUsd: offer.blastFee,
+        launchpad: { feeBps, feeUsd: offer.padFee - creatorFeeUsd, creatorFeeBps, creatorFeeUsd },
+        priceImpactBps: offer.impact, blastCostUsd: 0n,
+      };
+    },
+
+    async build(ask: Ask, signal: AbortSignal): Promise<BuildResult | null> {
+      const curve = await tradable(ask, signal);
+      if (!curve) return null;
+      if ("refused" in curve) return { refused: curve.refused === "launchpad_off" ? "launchpad_off" : "no_route" };
+      const offer = await offerOf(curve, ask, signal);
+      if ("refused" in offer) return { refused: "no_route" };
+      if (offer.receive < ask.minReceiveAtoms) return { refused: "price_changed" };
+      const { chain } = batch();
+      const payCoin = ask.side === "buy" ? USDC_COIN_TYPE : coinTypeOf(ask.assetId);
+      if (await chain.balance(ask.sender, payCoin, signal) < ask.payAtoms) return { refused: "balance_changed" };
+
+      const kind = await (await compose(curve, offer, ask)).build({ client: chain.client, onlyTransactionKind: true });
+      const checked = evaluateAppTrade({ kind: bcs.TransactionKind.parse(kind), sender: ask.sender, contractsVersion: ask.contractsVersion });
+      if (!checked.allowed) {
+        observeMetric("social.app_order", { outcome: "contracts_refused", code: checked.code });
+        return { refused: "no_route" };
+      }
+      signal.throwIfAborted();
+      const failed = await dryRun(kind, curve, offer, ask, signal).catch((error: unknown) => {
+        // No answer says nothing about the trade: the next look builds again.
+        throw signal.aborted ? error : new PresaleRouteError("service_unavailable");
+      });
+      if (failed) return failed;
+      const usdc = `sui:${USDC_COIN_TYPE}`;
+      return gas.reserveTrade({
+        sender: ask.sender, kindBytes: kind, signal,
+        pay: { assetId: ask.side === "buy" ? usdc : ask.assetId, atoms: ask.payAtoms },
+        receive: { assetId: ask.side === "buy" ? ask.assetId : usdc, minAtoms: ask.minReceiveAtoms, to: ask.sender, promised: true },
+      });
+    },
+  });
+}
+
+const shared = (tx: Transaction, ref: Readonly<{ objectId: string; initialSharedVersion: string }>, mutable: boolean) => tx.sharedObjectRef({ ...ref, mutable });
+const clock = (tx: Transaction) => shared(tx, { objectId: normalizeSuiAddress("0x6"), initialSharedVersion: "1" }, false);
+/** Never a referral: Popular would keep the first one of a wallet for good. */
+const noReferral = (tx: Transaction) => tx.pure.option("address", null);
+
+const popularObjects = (tx: Transaction) => [shared(tx, POPULAR_SHARED.config, false), shared(tx, POPULAR_SHARED.treasury, true), shared(tx, POPULAR_SHARED.referrals, true)];
+const typeArgumentsOf = ({ kind, quoteType }: PadCurve, coinType: string) => (kind.namesQuote ? [coinType, quoteType] : [coinType]);
+
+/** `amount` null: all that is in `payment`, which only the chain knows after a swap. `rest`: what the curve did not take. */
+function appendBuy(tx: Transaction, pad: PadCurve, coinType: string, payment: TransactionObjectArgument, amount: bigint | null, least: bigint) {
+  const { kind, curve, quoteType } = pad;
+  const target = `${kind.packageId}::${kind.module}::buy`;
+  const typeArguments = typeArgumentsOf(pad, coinType);
+  if (kind.pad === "suipump") {
+    const [coin, rest] = tx.moveCall({
+      target, typeArguments, arguments: [shared(tx, curve, true), payment, tx.pure.u64(least), noReferral(tx), shared(tx, kind.prices, false), clock(tx)],
+    });
+    return { coin: coin!, rest: rest! };
+  }
+  const gross = amount === null
+    ? tx.moveCall({ target: `${normalizeSuiAddress("0x2")}::coin::value`, typeArguments: [quoteType], arguments: [payment] })
+    : tx.pure.u64(amount);
+  const [coin] = tx.moveCall({
+    target, typeArguments, arguments: [shared(tx, curve, true), ...popularObjects(tx), payment, gross, tx.pure.u64(least), noReferral(tx), clock(tx)],
+  });
+  return { coin: coin!, rest: payment };
+}
+
+function appendSale(tx: Transaction, pad: PadCurve, coinType: string, sold: TransactionObjectArgument, least: bigint): TransactionObjectArgument {
+  const { kind, curve } = pad;
+  const [out] = tx.moveCall({
+    target: `${kind.packageId}::${kind.module}::sell`,
+    typeArguments: typeArgumentsOf(pad, coinType),
+    arguments: kind.pad === "suipump"
+      ? [shared(tx, curve, true), sold, tx.pure.u64(least), noReferral(tx)]
+      : [shared(tx, curve, true), ...popularObjects(tx), sold, tx.pure.u64(least), noReferral(tx), clock(tx)],
+  });
+  return out!;
+}

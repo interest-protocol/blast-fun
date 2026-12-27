@@ -25,6 +25,8 @@ const settingsSchema = z.strictObject({
   /** Directions that are on, as `sui>solana`. Each is one direct move. */
   moves: z.array(z.templateLiteral([appChainSchema, ">", appChainSchema])).default([]),
   fees_bps: z.strictObject({ meme: bps, coin: bps, stock: bps, sui_meme: bps }).default({ meme: 100, coin: 30, stock: 30, sui_meme: 30 }),
+  /** Other launchpads whose coins may be bought before they graduate. Selling there needs no switch, so nobody is stuck with a coin. */
+  pads: z.strictObject({ popular: z.boolean().default(false), suipump: z.boolean().default(false) }).default({ popular: false, suipump: false }),
   stocks: z.strictObject({ on: z.boolean(), terms_version: z.string().min(1).max(32), countries_off: z.array(z.string().regex(/^[A-Z]{2}$/)).min(1) })
     .default({ on: false, terms_version: "1", countries_off: ["US"] }),
   max_order_usd: dollars.default(25_000_000n),

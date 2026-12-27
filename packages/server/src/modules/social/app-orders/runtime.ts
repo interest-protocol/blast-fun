@@ -15,6 +15,7 @@ import { sponsorExecution, sponsorExecutions, sponsorService } from "@blast/serv
 
 import { startWaitingDeletions } from "../account-deletion/store.ts";
 import { appPrivy } from "../app/runtime.ts";
+import { padReader } from "../pads/runtime.ts";
 import { sharedSocialRouteKit, socialMainnetClient } from "../route-kit/shared-runtime.ts";
 import { readTradeCoins } from "../trades/coins.ts";
 import { socialFreeTradeRouter, socialTradeChain, socialTradeDatabase } from "../trades/runtime.ts";
@@ -27,6 +28,9 @@ import { createAppOrderRoutes, type AppOrderRoutes } from "./route.ts";
 import { blastLaunchOf, suiAsset, walletOwner } from "./sui/assets.ts";
 import { createSuiChain } from "./sui/chain.ts";
 import { createSuiGas } from "./sui/gas.ts";
+import { createPadLaunches } from "./sui/pads/launches.ts";
+import { createPadTrades } from "./sui/pads/trades.ts";
+import { createSuiSwap } from "./sui/swap.ts";
 import { createSuiTrades } from "./sui/trades.ts";
 import { finishIdleOrders } from "./sweep.ts";
 import { createAppWallets, type AppWalletsService } from "./wallets.ts";
@@ -66,10 +70,15 @@ function ports(): Ports {
     const sui = createSuiChain({
       client: () => socialMainnetClient("social.app-orders-fullnode"), chain: socialTradeChain, privy: appPrivy, executions: sponsorExecutions, execute: sponsorExecution, ownerOf, gas,
     });
+    const coins = (coinTypes: readonly string[]) => readTradeCoins(socialTradeDatabase(), coinTypes, Date.now());
+    const pads = createPadTrades({
+      batch: tradeBatchDependencies, swap: createSuiSwap({ now: Date.now, coins }), launchOf: createPadLaunches(padReader()), buying: () => settings().pads, gas,
+    });
     const trades = createSuiTrades({
       batch: tradeBatchDependencies,
       launchRouter: socialFreeTradeRouter,
-      coins: (coinTypes) => readTradeCoins(socialTradeDatabase(), coinTypes, Date.now()),
+      coins,
+      pads,
       launchOf: (coinType) => kept(launches, coinType, () => blastLaunchOf(socialTradeDatabase(), coinType)),
       gas,
     });

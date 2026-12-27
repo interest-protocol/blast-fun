@@ -1,7 +1,10 @@
-import { normalizeSuiAddress } from "@mysten/sui/utils";
+import { bcs } from "@mysten/sui/bcs";
+import { fromBase64, normalizeSuiAddress, toHex } from "@mysten/sui/utils";
 
 import type { SponsorArgumentKind } from "./argument-kinds.ts";
 import first from "./app-contracts/1.json" with { type: "json" };
+import second from "./app-contracts/2.json" with { type: "json" };
+import { blastTradeFeeAtoms } from "@blast/core/lib/blast-trade-fee.ts";
 import { evaluateTradePolicy, type SponsorDerivedCall, type SponsorPolicyDecision, type SponsorTransactionKind } from "./policy.ts";
 
 /**
@@ -12,8 +15,10 @@ import { evaluateTradePolicy, type SponsorDerivedCall, type SponsorPolicyDecisio
 type AppCall = Readonly<{
   target: string;
   type_arguments: number;
-  arguments: readonly Readonly<{ name: string; kinds: readonly string[]; object?: string; address?: string }>[];
+  arguments: readonly Readonly<{ name: string; kinds: readonly string[]; object?: string; address?: string; /** Always an empty option. */ none?: boolean }>[];
 }>;
+export type AppPad = "popular" | "suipump";
+
 export type AppContracts = Readonly<{
   contracts_version: number;
   sui: Readonly<{
@@ -22,10 +27,15 @@ export type AppContracts = Readonly<{
     trade: readonly AppCall[];
     withdraw: readonly AppCall[];
     withdraw_usdc: readonly AppCall[];
+    /**
+     * Buying and selling on another launchpad's curve, beside `trade`. It carries the full Blast fee: in the swap context, or,
+     * for a curve that takes USDC and so needs no swap, as one split coin to the receiver.
+     */
+    launchpads?: readonly Readonly<{ pad: string; trade: readonly AppCall[] }>[];
   }>;
 }>;
 
-export const APP_CONTRACTS: ReadonlyMap<number, AppContracts> = new Map([[first.contracts_version, first]]);
+export const APP_CONTRACTS: ReadonlyMap<number, AppContracts> = new Map([first, second].map((list) => [list.contracts_version, list]));
 
 /** `no_route`: no app can sign it. `app_update_needed`: a newer app can. */
 export type AppContractsRefusal = "no_route" | "app_update_needed";
@@ -51,10 +61,18 @@ export function appRouteRefusal(
   }, lists);
 }
 
-const LAUNCH_MODULE = "launch";
+const padCalls = ({ sui }: AppContracts) => sui.launchpads?.flatMap(({ trade }) => trade) ?? [];
 
-function launchCalls(calls: readonly AppCall[]): ReadonlyMap<string, SponsorDerivedCall> {
-  return new Map(calls.filter((call) => call.target.split("::")[1] === LAUNCH_MODULE).map((call) => [call.target, {
+/** Why an app with this file can't trade on that launchpad's contract (`package::module`); null when it can. */
+export function appPadRefusal(contract: string, version: number, lists = APP_CONTRACTS): AppContractsRefusal | null {
+  return refusal(version, (contracts) => ["buy", "sell"].every((name) => padCalls(contracts).some((call) => call.target === `${contract}::${name}`)), lists);
+}
+
+const LAUNCH_MODULE = "launch";
+const SWAP_CONTEXT = "::router::new_swap_context_v3";
+
+function curveCalls(calls: readonly AppCall[]): ReadonlyMap<string, SponsorDerivedCall> {
+  return new Map(calls.map((call) => [call.target, {
     target: call.target,
     argumentCount: call.arguments.length,
     typeArgumentCount: call.type_arguments,
@@ -63,6 +81,46 @@ function launchCalls(calls: readonly AppCall[]): ReadonlyMap<string, SponsorDeri
     fixedArguments: [],
     sharedObjects: call.arguments.flatMap(({ kinds, object }, position) => (kinds.includes("shared") ? [{ position, objectId: object ?? null }] : [])),
   }]));
+}
+
+type Kind = NonNullable<SponsorTransactionKind["ProgrammableTransaction"]>;
+
+const pureBytes = ({ inputs }: Kind, argument: Readonly<{ $kind: string; Input?: number }> | undefined): Uint8Array | null => {
+  const pure = argument?.Input === undefined ? undefined : inputs[argument.Input]?.Pure;
+  return pure ? fromBase64(pure.bytes) : null;
+};
+const u64 = (bytes: Uint8Array | null): bigint | null => (bytes?.length === 8 ? BigInt(bcs.u64().parse(bytes)) : null);
+
+/** What another launchpad's trade must hold beside the policy: one call, no referral, and the exact fee where no swap takes it. */
+function padTradeFault(kind: Kind, calls: readonly AppCall[], fee: AppContracts["sui"]["blast_fee"], swaps: boolean): string | null {
+  const listed = new Map(calls.map((call) => [call.target, call]));
+  const trades = kind.commands.flatMap(({ MoveCall: call }) => {
+    const known = call && listed.get(`${normalizeSuiAddress(call.package)}::${call.module}::${call.function}`);
+    return known && packageOf(known.target) !== packageOf("0x2") ? [{ known, given: call.arguments }] : [];
+  });
+  const [trade] = trades;
+  if (!trade || trades.length > 1) return `${trades.length} trades on another launchpad`;
+  const argument = (name: string) => trade.given[trade.known.arguments.findIndex((entry) => entry.name === name)];
+  const referral = pureBytes(kind, argument("referral"));
+  if (referral?.length !== 1 || referral[0] !== 0) return "a referral";
+  if (swaps) return null;
+
+  const paid = kind.commands.flatMap(({ TransferObjects: transfer }) => {
+    const to = pureBytes(kind, transfer?.address);
+    if (!transfer || !to || normalizeSuiAddress(toHex(to)) !== normalizeSuiAddress(fee.receiver)) return [];
+    return transfer.objects.map((object) => {
+      const [command, at] = object.$kind === "NestedResult" ? object.NestedResult : [object.$kind === "Result" ? object.Result : -1, 0];
+      return u64(pureBytes(kind, kind.commands[command]?.SplitCoins?.amounts[at]));
+    });
+  });
+  const [taken = 0n] = paid;
+  const amount = u64(pureBytes(kind, argument("amount")));
+  const least = u64(pureBytes(kind, argument("least_out")));
+  // A buy's fee is of the whole payment, a sale's of the least the curve gives: the two amounts the transaction itself names.
+  const base = trade.known.target.endsWith("::buy") ? amount !== null && taken !== null ? amount + taken : null : least;
+  if (paid.length > 1 || taken === null || base === null) return "a fee that is not one split coin";
+  const due = blastTradeFeeAtoms(base, { ppm: fee.parts_per_million, bps: fee.parts_per_million / 100 });
+  return taken === due ? null : `a fee of ${taken}, not ${due}`;
 }
 
 /**
@@ -77,12 +135,16 @@ export function evaluateAppTrade(
   const targets = (kind.ProgrammableTransaction?.commands ?? []).flatMap(({ MoveCall: call }) =>
     call ? [`${normalizeSuiAddress(call.package)}::${call.module}::${call.function}`] : []);
   const unknown = refusal(contractsVersion, ({ sui }) => {
-    const known = new Set(sui.trade.map((call) => call.target));
+    const known = new Set([...sui.trade, ...(sui.launchpads ?? []).flatMap((launchpad) => launchpad.trade)].map((call) => call.target));
     return targets.every((target) => known.has(target));
   }, lists);
   if (unknown) return { allowed: false, code: "target_not_allowed", reason: `not in the app's contracts ${contractsVersion}: ${unknown}`, refusal: unknown };
-  const { trade, blast_fee: fee } = lists.get(contractsVersion)!.sui;
-  const curves = launchCalls(trade);
+  const contracts = lists.get(contractsVersion)!;
+  const { trade, blast_fee: fee } = contracts.sui;
+  const others = padCalls(contracts);
+  const curves = curveCalls(trade.filter((call) => call.target.split("::")[1] === LAUNCH_MODULE));
+  const onPad = targets.some((target) => others.some((call) => call.target === target));
+  const swaps = targets.some((target) => target.endsWith(SWAP_CONTEXT));
   const rate = targets.some((target) => curves.has(target)) ? fee.launch_parts_per_million : fee.parts_per_million;
   const decision = evaluateTradePolicy({
     kind,
@@ -90,7 +152,10 @@ export function evaluateAppTrade(
     swapTargets: trade.map(({ target }) => target.split("::")).filter(([id, module]) => packageOf(id!) !== packageOf("0x2") && module !== LAUNCH_MODULE)
       .map(([packageId, module]) => ({ packageId: packageId!, module: module! })),
     fee: rate === 0 ? null : { ppm: rate, bps: rate / 100, receiver: fee.receiver },
-    launchCalls: curves,
+    launchCalls: onPad ? curveCalls(others) : curves,
+    ...(onPad && !swaps && { splitFeeReceiver: fee.receiver }),
   });
-  return decision.allowed ? decision : { ...decision, refusal: "no_route" };
+  if (!decision.allowed) return { ...decision, refusal: "no_route" };
+  const fault = onPad ? padTradeFault(kind.ProgrammableTransaction!, others, fee, swaps) : null;
+  return fault ? { allowed: false, code: "target_not_allowed", reason: fault, refusal: "no_route" } : decision;
 }

@@ -575,12 +575,14 @@ export function evaluateTradePolicy(
     swapTargets: readonly SponsorSwapTarget[];
     /** Blast's app fee as the deployment configures it; null for none. */
     fee: BlastTradeFee | null;
-    /** Blast's own curve calls by full target, when the trade may buy or sell on a curve (`app-contracts.ts`). */
+    /** Curve calls by full target, when the trade may buy or sell on a curve (`app-contracts.ts`). */
     launchCalls?: ReadonlyMap<string, SponsorDerivedCall>;
+    /** Set for a curve that takes no swap: the fee's receiver may get one split coin. The caller checks its amount. */
+    splitFeeReceiver?: string;
   }>,
 ): SponsorPolicyDecision {
   try {
-    checkTrade(request.kind, request.sender, request.swapTargets, request.fee, request.launchCalls);
+    checkTrade(request.kind, request.sender, request.swapTargets, request.fee, request.launchCalls, request.splitFeeReceiver);
     return { allowed: true };
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
@@ -631,6 +633,7 @@ function checkTrade(
   targets: readonly SponsorSwapTarget[],
   blastFee: BlastTradeFee | null,
   launchCalls: ReadonlyMap<string, SponsorDerivedCall> = new Map(),
+  splitFeeReceiver?: string,
 ): void {
   const { commands, input, isSender, addressOf, pureBytes, checkDerivedCall } = kindReader(
     kind,
@@ -641,7 +644,8 @@ function checkTrade(
     (command) => command.$kind === "MoveCall" && isAftermathDaoSwap(command.MoveCall),
   );
   const contextFee = daoRoute ? null : blastFee;
-  const feeReceiver = blastFee && daoRoute ? normalizeSuiAddress(blastFee.receiver) : null;
+  const splitReceiver = splitFeeReceiver ?? (blastFee && daoRoute ? blastFee.receiver : undefined);
+  const feeReceiver = splitReceiver === undefined ? null : normalizeSuiAddress(splitReceiver);
   /** Commands whose result is a swap's output coin, and splits of one. */
   const swapOutputs = new Set<number>();
   const outputSplits = new Set<number>();
@@ -721,7 +725,7 @@ function checkTrade(
         coinOperand(`${at}: SplitCoins`, command.SplitCoins.coin);
         checkSplitAmounts(at, command.SplitCoins.amounts, pureBytes);
         const source = resultCommand(command.SplitCoins.coin);
-        if (source !== null && swapOutputs.has(source)) outputSplits.add(index);
+        if (splitFeeReceiver !== undefined || (source !== null && swapOutputs.has(source))) outputSplits.add(index);
         return;
       }
       case "MergeCoins":

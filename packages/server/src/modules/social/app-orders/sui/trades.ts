@@ -3,28 +3,22 @@ import { previewBuy, previewSell } from "@interest-protocol/blast-sdk/launchpad"
 
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { appRouteRefusal, evaluateAppTrade, type AppContractsRefusal } from "@blast/core/modules/sponsor/app-contracts.ts";
+import { evaluateAppTrade } from "@blast/core/modules/sponsor/app-contracts.ts";
 import type { BatchTrade, TradeBatchReason } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
-import type { TradeRoute } from "@blast/core/modules/social/trades/cetus-route.ts";
-import { priceRoute } from "@blast/core/modules/social/trades/route-quote.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import type { TradeCoin } from "@blast/server/modules/social/trades/coins.ts";
 import type { TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import { readLiveLaunch, signingDeployment } from "@blast/server/modules/social/trades/curve-buy.ts";
 import { sealTradeQuote } from "@blast/server/modules/social/trades/quote-token.ts";
-import { impactFromReference } from "@blast/server/modules/social/trades/reference.ts";
 import { buildTradeBatch, type BatchDependencies } from "@blast/server/modules/social/trades/trade-batch.ts";
 
 import type { BuildResult, TradeAsk, TradePort, TradePrice } from "../chains.ts";
 import { coinTypeOf, type SuiGas } from "./gas.ts";
+import type { createPadTrades } from "./pads/trades.ts";
+import { createSuiSwap, curveImpact, SWAP_SLIPPAGE_BPS, together, type Refused } from "./swap.ts";
 
-/**
- * How far the swap before a launch may move. Its minimum is all the launch gets, and the rest comes back in the launch's
- * own coin, so this stays small: the person's own limit is held on the coin they buy.
- */
-const SWAP_SLIPPAGE_BPS = 50;
 const NO_FEE = { blastFeeBps: 0, blastFeeUsd: 0n } as const;
 
 export type SuiTradeDependencies = Readonly<{
@@ -34,18 +28,19 @@ export type SuiTradeDependencies = Readonly<{
   coins(coinTypes: readonly string[]): Promise<ReadonlyMap<string, TradeCoin>>;
   /** The Blast launch of a coin, also after it graduated. */
   launchOf(coinType: string): Promise<string | null>;
+  /** Coins on another launchpad's curve. Null for every other coin. */
+  pads: ReturnType<typeof createPadTrades>;
   gas: Pick<SuiGas, "reserveTrade">;
 }>;
-
-type Refused = Readonly<{ refused: AppContractsRefusal }>;
-type Swap = Readonly<{ route: TradeRoute; impact: number | null }>;
 
 /**
  * Trades on Sui against USDC, over the website's own router, launches and sponsor. Blast's fee is the swap's own, so a
  * launch that takes USDC itself has none. Blast pays the gas under the sponsor's limits, not the app's daily one (owner's
  * ruling: no daily limit on trades).
  */
-export function createSuiTrades({ batch, launchRouter, coins, launchOf, gas }: SuiTradeDependencies): TradePort {
+export function createSuiTrades({ batch, launchRouter, coins, launchOf, pads, gas }: SuiTradeDependencies): TradePort {
+  const swap = createSuiSwap({ now: () => batch().now(), coins });
+
   /** The coin's launch while its curve trades. */
   async function liveLaunch(coinType: string) {
     const launchId = await launchOf(coinType);
@@ -56,24 +51,6 @@ export function createSuiTrades({ batch, launchRouter, coins, launchOf, gas }: S
       throw error;
     });
     return launch?.memeType === coinType ? { launch, launchId } : null;
-  }
-
-  async function swap(router: TradeRouter, contractsVersion: number, from: string, target: string, amount: bigint, signal: AbortSignal): Promise<Swap | Refused> {
-    const known = await coins([from, target]);
-    const [paid, bought] = [known.get(from), known.get(target)];
-    if (!paid || !bought) return { refused: "no_route" };
-    const pooled = [paid, bought].find((coin) => coin.aftermathPool !== null);
-    const answer = await router.findRoute({
-      from, target, amount, byAmountIn: true, aftermath: pooled ? { coinType: pooled.coinType, poolId: pooled.aftermathPool! } : null, signal,
-    });
-    if (answer.status === "no_route") return { refused: "no_route" };
-    if (answer.status !== "route" || answer.route.amountIn !== amount) throw new SocialRouteError("service_unavailable");
-    const unknown = appRouteRefusal(answer.route, contractsVersion);
-    if (unknown) return { refused: unknown };
-    const { impact } = priceRoute(
-      { inCoin: from, outCoin: target, side: "buy", slippageBps: SWAP_SLIPPAGE_BPS }, answer.route, { in: paid, out: bought }, batch().now(), router.fee?.bps ?? 0,
-    );
-    return { route: answer.route, impact };
   }
 
   const routerFor = (onLaunch: boolean) => (onLaunch ? launchRouter() : batch().router);
@@ -133,9 +110,11 @@ export function createSuiTrades({ batch, launchRouter, coins, launchOf, gas }: S
 
   return Object.freeze({
     chain: "sui",
-    price: (ask, signal) => (ask.side === "buy" ? priceBuy(ask, signal) : priceSale(ask, signal)),
+    price: async (ask, signal) => (await pads.price(ask, signal)) ?? (ask.side === "buy" ? priceBuy(ask, signal) : priceSale(ask, signal)),
 
     async build(ask, signal) {
+      const padTrade = await pads.build(ask, signal);
+      if (padTrade) return padTrade;
       const coinType = coinTypeOf(ask.assetId);
       const live = await liveLaunch(coinType);
       const router = routerFor(live !== null);
@@ -159,18 +138,6 @@ export function createSuiTrades({ batch, launchRouter, coins, launchOf, gas }: S
       });
     },
   });
-}
-
-/** What the trade's size costs on a curve, against a hundredth of it. Null when that is too small to say. */
-function curveImpact(amountIn: bigint, amountOut: bigint, preview: (amount: bigint) => bigint): number | null {
-  const small = amountIn / 100n;
-  return small === 0n ? null : impactFromReference({ amountIn, amountOut }, { amountIn: small, amountOut: preview(small) });
-}
-
-/** A launch has its curve's impact and its swap's. Null when a part is not known. */
-function together(onCurve: boolean, curve: number | null, swapped: Swap | null): number | null {
-  if (!onCurve) return swapped?.impact ?? null;
-  return curve === null || (swapped && swapped.impact === null) ? null : curve + (swapped?.impact ?? 0);
 }
 
 /** `try_again` says nothing about the trade, so it is no answer: the next look builds again. */
