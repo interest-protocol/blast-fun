@@ -21,7 +21,7 @@ import { usePageTheme } from "../use-page-theme.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  axisWith, barChanges, chartBarFit, initialBarEnd, barTone, shownTicks, capDecimals, capLabels, capTickLabels, chartDate, fewerTicks, fillGaps, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  axisWith, barChanges, chartBarFit, initialBarEnd, recentBarCount, barTone, shownTicks, capDecimals, capLabels, capTickLabels, chartDate, fewerTicks, fillGaps, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, preciseDollars, provenHigh, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
@@ -37,7 +37,7 @@ import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignal
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { BLAST_LEVELS, BLAST_PRICE_NOW, drawnNameBoxes, namesFrom, ticksUnderTags, type KeyName } from "./level-study.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
-import { ChartIndicators, ChartLevels, ChartReset, CoinPageRanges, EarlierCandlesFrom, QuoteCoinType, ShowGraduated } from "./chart-coin.ts";
+import { AutomaticChartRange, ChartIndicators, ChartLevels, ChartReset, CoinPageRanges, EarlierCandlesFrom, QuoteCoinType, ShowGraduated } from "./chart-coin.ts";
 import { CHART_INDICATORS, INDICATOR_PANE, indicatorRoom, type ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import { KEY_LEVEL_LABELS, KeyLevels, type KeyLevel } from "./key-levels.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
@@ -264,7 +264,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const tag = useRef(tagAt);
   // High and low marks only where they say something: not on one flat price, not under the current-price tag.
   // They mark the bars in view, where the axis draws them, so they are read from the chart once it lays out.
-  const [marks, setMarks] = useState({ high: false, low: false });
+  const automatic = useContext(AutomaticChartRange);
+  const focused = useRef(false);
+  const [marks, setMarks] = useState({ high: false, low: false, outsideHigh: null as number | null });
   // The key names change with each new high: what keeps clear of them reads them here rather than being rebuilt.
   const keyNamesRef = useRef<readonly KeyName[]>([]);
   const readMarks = useEffectEvent(() => {
@@ -292,7 +294,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const foot = height && (layout.pane ? height + 1 + (current.getSize(VOLUME_PANE, "main")?.height ?? layout.pane) : height);
     if (foot && foot !== legendFoot) setLegendFoot(foot);
     const next = priceMarks(visible, tag.current, y, height ?? 0);
-    setMarks(shown => shown.high === next.high && shown.low === next.low ? shown : next);
+    const outsideHigh = focused.current ? hiddenPeak(current.getDataList(), visible, y, height ?? 0) : null;
+    setMarks(shown => shown.high === next.high && shown.low === next.low && shown.outsideHigh === outsideHigh ? shown : { ...next, outsideHigh });
   });
   // The library lays out in microtasks after a change; the next frame is after all of them.
   const marksFrame = useRef(0);
@@ -308,6 +311,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const axis = useRef<{ axisName: string; interval: CandleInterval; ticks: readonly Readonly<{ coord: number; value: number | string }>[]; height: number; covered: string; range: Pick<AxisRange, "from" | "to"> | null; build: () => void } | null>(null);
   // A manual price range changes the width of the tick labels. Reset and zoom out use the original gutter.
   const opening = useRef<{ width: number; scale: number } | null>(null);
+  const canFocus = useRef(false);
+  useLayoutEffect(() => { canFocus.current = automatic && interval !== "1s"; }, [automatic, interval]);
   const fit = useCallback((current: Chart, showActivity = true) => {
     manual.current = false;
     const width = host.current?.clientWidth;
@@ -315,13 +320,15 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     if (!desktopChartInput() || opening.current?.width !== width) {
       opening.current = { width, scale: Math.max(48, current.getSize("candle_pane", "yAxis")?.width || 72) };
     }
-    fitBars(current, opening.current, showActivity);
+    focused.current = fitBars(current, opening.current, showActivity, canFocus.current && desktopChartInput(), tag.current);
     moved.current = false;
   }, []);
   const reset = useEffectEvent(() => returnToLatest(true));
   const resetControl = useContext(ChartReset);
   useImperativeHandle(resetControl, () => () => {
-    if (desktopChartInput()) returnToLatest(true);
+    if (!desktopChartInput()) return;
+    canFocus.current = false;
+    returnToLatest(true);
   });
   useLayoutEffect(() => {
     const element = host.current;
@@ -624,7 +631,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
 
   // The highest trade on screen. In the quote coin every bar's high is its trade's own.
   const barsHigh = useMemo(() => provenHigh(bars, opensAtTrade(sources), !dollar || preciseDollars(interval), priceNow), [bars, sources, dollar, interval, priceNow]);
-  const keyNames = useKeyLevelLines(chart, bars, barsHigh, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }, theme, phone, readoutFrom !== undefined);
+  const keyNames = useKeyLevelLines(chart, bars, barsHigh, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }, theme, phone, readoutFrom !== undefined, marks.outsideHigh);
   const markerTop = tradeMarkerInset(bubbleInset, 0, priceHeight - floor, signalHitSize(mobile));
   const { levels, hidden } = useSizedLevels(minTrade.value, units);
   const [signalStore] = useState(createSignalStore);
@@ -744,30 +751,33 @@ type LevelScale = PlotUnits & Readonly<{ marketCap: boolean; dollar: boolean; pr
 type LevelLine = Readonly<{ value: number; text: Readonly<{ label: string; value: string }> }>;
 
 /** The key levels on the plot's scale, each with its name and its value in words. */
-function linesOf(levels: readonly KeyLevel[], barsHigh: number, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }: LevelScale): LevelLine[] {
-  if (memeDecimals === null) return [];
+function linesOf(levels: readonly KeyLevel[], barsHigh: number, outsideHigh: number | null, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }: LevelScale): LevelLine[] {
   const scale = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
   const format = (value: number) => marketCap ? marketCapLabel(value) : foldZeros(`${dollar ? "$" : ""}${value.toFixed(precision)}`);
-  return levels.flatMap(({ id, price, usd, note, label: own = KEY_LEVEL_LABELS[id] }) => {
+  const lines = memeDecimals === null ? [] : levels.flatMap(({ id, price, usd, note, label: own = KEY_LEVEL_LABELS[id] }) => {
     let value = usd && scale.usd && coins ? usd * 10 ** memeDecimals * coins : Number(scale.price(price));
     // A daily read can be minutes behind the candles on screen; a higher candle since is the new high.
-    if (id === "ath") value = Math.max(value, barsHigh);
+    if (id === "ath") value = Math.max(value, barsHigh, outsideHigh ?? 0);
     const label = note ? `${own} · ${note}` : own;
     return Number.isFinite(value) && value > 0 ? [{ value, text: { label, value: format(value) } }] : [];
   });
+  if (outsideHigh && (memeDecimals === null || !levels.some(level => level.id === "ath"))) {
+    lines.push({ value: outsideHigh, text: { label: KEY_LEVEL_LABELS.ath, value: format(outsideHigh) } });
+  }
+  return lines;
 }
 
 /** The px from the plot's top to the foot of the earlier-candles note (`.readoutRegion` and one line), or none without the note. */
 const earlierNoteFoot = (shown: boolean) => shown ? 2 * rootFontSize() : undefined;
 
 /** ATH, graduation and the other key levels as labelled lines across the plot; returns their names for the trade labels to avoid. */
-function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], barsHigh: number, scale: LevelScale, theme: string, phone: boolean, noted: boolean) {
+function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], barsHigh: number, scale: LevelScale, theme: string, phone: boolean, noted: boolean, outsideHigh: number | null) {
   const levels = useContext(KeyLevels);
   // A phone's plot has room for the name alone: with its note, the graduation chip was half as wide as the candles.
   const keyLevels = phone ? levels.map(level => ({ ...level, note: undefined })) : levels;
   const anchor = bars[0]?.timestamp;
   // As text: a trade or a tick of the quote coin that moves no line leaves it the same, so nothing is drawn again.
-  const said = JSON.stringify(anchor === undefined ? [] : linesOf(keyLevels, barsHigh, scale));
+  const said = JSON.stringify(anchor === undefined ? [] : linesOf(keyLevels, barsHigh, outsideHigh, scale));
   const levelLines = useMemo(() => JSON.parse(said) as readonly LevelLine[], [said]);
   useLayoutEffect(() => {
     const current = chart.current;
@@ -1154,18 +1164,33 @@ function useBucketStart(interval: CandleInterval): number {
 
 const newestInView = (chart: Chart, { realTo }: VisibleRange = chart.getVisibleRange()) => realTo >= chart.getDataList().length - 1;
 
+/** The highest price of all bars while the plot does not show it, else null. */
+function hiddenPeak(bars: readonly { high: number }[], visible: readonly { high: number }[], y: (value: number) => number | null, height: number): number | null {
+  const peak = bars.reduce((high, bar) => Math.max(high, bar.high), 0);
+  const row = peak ? y(peak) : null;
+  if (row === null) return null;
+  // A manual price zoom can still hide the peak after its time comes back into view.
+  return row < 0 || row > height || visible.every(bar => bar.high < peak) ? peak : null;
+}
+
 /** A readable initial viewport from barFit; dense histories scroll from their newest bar. */
-function fitBars(chart: Chart, { width, scale }: { width: number; scale: number }, showActivity: boolean) {
-  const count = chart.getDataList().length;
-  const { space, offset } = chartBarFit(width, scale, count, chart.getPeriod());
+function fitBars(chart: Chart, { width, scale }: { width: number; scale: number }, showActivity: boolean, automatic: boolean, now: number | null) {
+  const bars = chart.getDataList();
+  const count = bars.length;
+  const period = chart.getPeriod();
+  const normal = chartBarFit(width, scale, count, period);
+  const plot = width - (chart.getSize("candle_pane", "yAxis")?.width ?? 72);
+  const capacity = Math.max(1, Math.floor((plot - normal.offset) / normal.space));
+  const recent = automatic ? recentBarCount(bars, capacity, now) : null;
+  const { space, offset } = recent ? chartBarFit(width, scale, recent, period) : normal;
   chart.setBarSpace(space);
   chart.setOffsetRightDistance(offset);
   if (showActivity) {
-    const plot = width - (chart.getSize("candle_pane", "yAxis")?.width ?? 72);
-    const end = initialBarEnd(chart.getDataList(), Math.max(1, Math.floor((plot - offset) / space)));
+    const end = initialBarEnd(bars, capacity);
     if (end < count - 1) chart.scrollToDataIndex(end);
     else chart.scrollToRealTime();
   }
+  return recent !== null;
 }
 
 type Palette = Readonly<Record<"up" | "down" | "ink" | "muted" | "grid" | "card" | "ink2" | "info" | "tint1" | "tint2" | "tint3" | "family", string>>;

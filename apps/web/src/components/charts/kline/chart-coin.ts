@@ -12,6 +12,9 @@ export const QuoteCoinType = createContext<string | null>(null);
 /** False for a coin listed from its pool: the server keeps no trades by trader for it and refuses to be asked. */
 export const OwnTradeHistory = createContext(true);
 
+/** Only the page's own historical choice may open on a closer look at recent activity. */
+export const AutomaticChartRange = createContext(false);
+
 /** Return the mounted plot to its opening scales without replacing the selected history. */
 export const ChartReset = createContext<RefObject<(() => void) | null> | null>(null);
 

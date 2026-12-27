@@ -159,7 +159,9 @@ export function useCoinChartControls(compact: boolean | undefined, coin: string,
   }
   // All history fits its candles to the coin until the viewer picks their size here.
   const chosen = choseAllInterval(saved ?? "", pageSearch, coin);
-  return { controls, ready, commit, chosen, resolveAuto: (choice: ChartControls) => resolve(choice, false), applyAuto: setControls };
+  // A manual commit puts both choices in the page query. Automatic changes leave it alone.
+  const automatic = !chosen && !linkedRange(pageSearch) && !coinChoice(saved ?? "", coin) && !linkedRange(saved ?? "");
+  return { controls, ready, commit, chosen, automatic, resolveAuto: (choice: ChartControls) => resolve(choice, false), applyAuto: setControls };
 }
 
 type EntryRead = Section<Pick<ChartCandlePage, "candles">>;

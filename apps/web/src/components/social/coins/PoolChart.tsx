@@ -24,7 +24,7 @@ import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
+import { AutomaticChartRange, ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
 const REFRESH_MS = 15_000;
 
@@ -80,7 +80,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   /** Wrap the chart and its fallback in the page's card. */
   frame?: (chart: ReactNode) => ReactNode;
 }>) {
-  const { controls, ready, commit, chosen } = useCoinChartControls(true, poolKey, initialControls, false);
+  const { controls, ready, commit, chosen, automatic } = useCoinChartControls(true, poolKey, initialControls, false);
   // A saved range this pool barely traded in opens on all history instead, once (`useEntryRange`).
   const entryRange = useEntryRange();
   const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });
@@ -276,5 +276,5 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   /></div>;
   // A legacy coin's screen names the coin around its chart; a sale's live pool chart names it here.
   const content = live && coinType ? <ChartCoin.Provider value={coinType}><AllTimeHigh value={allTimeHigh}>{view}</AllTimeHigh></ChartCoin.Provider> : view;
-  return frame(<ChartTouchInspection value={inspectTouch}>{content}</ChartTouchInspection>);
+  return frame(<AutomaticChartRange value={automatic}><ChartTouchInspection value={inspectTouch}>{content}</ChartTouchInspection></AutomaticChartRange>);
 }

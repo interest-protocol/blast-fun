@@ -25,7 +25,7 @@ import { useChartPrice } from "./chart-live-price";
 import { useCoinChartControls, useEntryRange, useOutdatedChart } from "./chart-preferences";
 import { ChartView, type ChartSourceName } from "./ChartView";
 import { useLiveScreen } from "../coin/LiveScreen";
-import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
+import { AutomaticChartRange, ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
 export { CompactChartLoading } from "./ChartView";
 
@@ -67,7 +67,7 @@ export function CoinChart({
   const { quoteUsd, tradeUsd, marketCap, holding: unitHolding, unitChoice } = useChartUnits({ compact, standaloneRate: rate });
   const outdated = useOutdatedChart(requestedControls, source.curvePoolKey, livePreset);
   const [entry] = useState(outdated ? undefined : initialSnapshot);
-  const { controls, ready, commit, resolveAuto, applyAuto, chosen } = useCoinChartControls(compact, source.curvePoolKey, initialControls, true, livePreset, entry !== undefined, () => allChartInterval(source.launchAt, Date.now()));
+  const { controls, ready, commit, resolveAuto, applyAuto, chosen, automatic } = useCoinChartControls(compact, source.curvePoolKey, initialControls, true, livePreset, entry !== undefined, () => allChartInterval(source.launchAt, Date.now()));
   const [state, setState] = useState(() => chartFromSnapshot(source, initialControls, entry));
   const [hidden, setHidden] = useState<readonly ChartSourceName[]>([]);
   const [pending, setPending] = useState(false);
@@ -262,7 +262,7 @@ export function CoinChart({
 
   return (
     <ChartCoin.Provider value={coinType}>
-    <ChartTouchInspection value={inspectTouch}>
+    <AutomaticChartRange value={automatic}><ChartTouchInspection value={inspectTouch}>
     <div ref={host} className={styles.chartHost}
       {...gestures} {...reach}
     >
@@ -289,7 +289,7 @@ export function CoinChart({
     />
     </AllTimeHigh>
     </div>
-    </ChartTouchInspection>
+    </ChartTouchInspection></AutomaticChartRange>
     </ChartCoin.Provider>
   );
 }
