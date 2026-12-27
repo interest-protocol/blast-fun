@@ -249,7 +249,7 @@ export const TABLE_OWNERSHIP = {
     "social_account_reports",
     "social_account_deletions",
     "social_erased_media",
-    // 0242: the app's wallets and orders on every chain, a deletion that waits for them, and the accepted stock terms.
+    // 0244: the app's wallets and orders on every chain, a deletion that waits for them, and the accepted stock terms.
     "social_app_wallets",
     "social_app_orders",
     "social_app_order_steps",

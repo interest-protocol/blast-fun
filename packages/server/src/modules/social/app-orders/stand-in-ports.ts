@@ -1,6 +1,6 @@
 import type { AppChain } from "@blast/core/modules/social/contracts/app-orders.ts";
 
-import { DOLLAR_ASSETS, type BuildResult, type ChainPort, type MoveProgress, type Outcome, type Ports } from "./chains.ts";
+import { DOLLAR_ASSETS, type BuildResult, type ChainPort, type MoveProgress, type Outcome, type Ports, type PriceRefusal } from "./chains.ts";
 
 /**
  * Chains for tests: they keep what was sent, and say what the test tells them. Nothing leaves the process. A transaction's
@@ -12,6 +12,7 @@ export function standInPorts() {
   const arrivals = new Map<string, MoveProgress>();
   const balances = new Map<string, bigint>();
   const refusals: Array<Extract<BuildResult, { refused: unknown }>> = [];
+  const priceRefusals: PriceRefusal[] = [];
   let lifetimeMs = 60_000;
   let clock = () => Date.now();
 
@@ -33,9 +34,9 @@ export function standInPorts() {
     chains: each(chain),
     trades: each((name) => ({
       chain: name,
-      price: async (ask) => refusals.shift() ?? {
+      price: async (ask) => priceRefusals.shift() ?? {
         receiveAtoms: ask.payAtoms * 2n, minReceiveAtoms: ask.payAtoms * 2n * BigInt(10_000 - ask.slippageBps) / 10_000n,
-        blastFeeUsd: ask.payAtoms * BigInt(ask.feeBps) / 10_000n, priceImpactBps: 5, blastCostUsd: 1_000n,
+        blastFeeBps: ask.feeBps, blastFeeUsd: ask.payAtoms * BigInt(ask.feeBps) / 10_000n, priceImpactBps: 5, blastCostUsd: 1_000n,
       },
       build: async (ask) => built(
         { assetId: ask.side === "buy" ? DOLLAR_ASSETS[name] : ask.assetId, atoms: ask.payAtoms },
@@ -45,7 +46,8 @@ export function standInPorts() {
     sends: each((name) => ({
       chain: name,
       validRecipient: (address) => address.length > 3,
-      most: async ({ sender, assetId }) => ({ atoms: balances.get(`${sender} ${assetId}`) ?? 0n, decimals: 6 }),
+      most: async ({ sender, assetId }) => ({ atoms: balances.get(`${sender} ${assetId}`) ?? 0n }),
+      least: () => 1n,
       build: async (ask) => built({ assetId: ask.assetId, atoms: ask.atoms }, { assetId: ask.assetId, minAtoms: ask.atoms, to: ask.recipient }),
     })),
     moves: directions.map(([from, to]) => ({
@@ -56,7 +58,7 @@ export function standInPorts() {
     })),
   };
   return {
-    ports, sent, outcomes, arrivals, balances, refusals,
+    ports, sent, outcomes, arrivals, balances, refusals, priceRefusals,
     setLifetime: (value: number) => { lifetimeMs = value; },
     setClock: (value: () => number) => { clock = value; },
   };

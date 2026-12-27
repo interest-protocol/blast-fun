@@ -44,7 +44,7 @@ export type AppOrderState = (typeof APP_ORDER_STATES)[number];
 /** Why a step stopped. */
 export const APP_STOP_REASONS = [
   "price_changed", "not_approved", "failed_on_chain", "expired", "no_route", "stock_halted", "stock_region", "chain_off", "bridge_refund",
-  "network_fee_unavailable",
+  "network_fee_unavailable", "balance_changed",
 ] as const;
 export const appStopReasonSchema = z.enum(APP_STOP_REASONS);
 export type AppStopReason = z.infer<typeof appStopReasonSchema>;
@@ -190,18 +190,20 @@ export type AppBalance = Readonly<z.infer<typeof appBalanceSchema>>;
 
 const slippage = z.number().int().min(1).max(2_000).optional();
 const atomsInput = z.string().regex(/^[1-9]\d{0,77}$/);
+/** The number of the contract list inside the app: it signs only calls on that list. */
+const contractsVersion = z.number().int().min(1).max(1_000_000);
 export const appQuoteRequestSchema = z.union([
-  z.strictObject({ side: z.literal("buy"), asset_id: appAssetIdSchema, spend_usd: z.string().max(16), slippage_bps: slippage }),
-  z.strictObject({ side: z.literal("sell"), asset_id: appAssetIdSchema, atoms: atomsInput, slippage_bps: slippage }),
-  z.strictObject({ side: z.literal("sell"), asset_id: appAssetIdSchema, all: z.literal(true), slippage_bps: slippage }),
+  z.strictObject({ side: z.literal("buy"), asset_id: appAssetIdSchema, spend_usd: z.string().max(16), slippage_bps: slippage, contracts_version: contractsVersion }),
+  z.strictObject({ side: z.literal("sell"), asset_id: appAssetIdSchema, atoms: atomsInput, slippage_bps: slippage, contracts_version: contractsVersion }),
+  z.strictObject({ side: z.literal("sell"), asset_id: appAssetIdSchema, all: z.literal(true), slippage_bps: slippage, contracts_version: contractsVersion }),
   /** Buy again with the dollars that arrived. */
-  z.strictObject({ order_id: socialRequestIdSchema, slippage_bps: slippage }),
+  z.strictObject({ order_id: socialRequestIdSchema, slippage_bps: slippage, contracts_version: contractsVersion }),
 ]);
 export type AppQuoteRequest = Readonly<z.infer<typeof appQuoteRequestSchema>>;
 
 export const APP_QUOTE_REFUSALS = [
-  "not_enough_dollars", "dollars_split", "balance_unknown", "too_small", "no_route", "move_unavailable", "chain_off", "asset_off",
-  "stock_region", "stock_terms", "stock_halted", "stock_paused", "order_open", "network_fee_unavailable", "price_changed",
+  "not_enough_dollars", "dollars_split", "balance_unknown", "too_small", "too_large", "no_route", "move_unavailable", "chain_off", "asset_off",
+  "stock_region", "stock_terms", "stock_halted", "stock_paused", "order_open", "network_fee_unavailable", "price_changed", "app_update_needed",
 ] as const;
 export type AppQuoteRefusal = Readonly<{ code: (typeof APP_QUOTE_REFUSALS)[number] } & Record<string, unknown>>;
 
@@ -234,7 +236,7 @@ export const appQuoteSchema = z.object({
 export type AppQuote = Readonly<z.infer<typeof appQuoteSchema>>;
 
 export const appWithdrawalRequestSchema = z.strictObject({
-  order_id: socialRequestIdSchema, chain: appChainSchema, asset_id: appAssetIdSchema, atoms: atomsInput, recipient: z.string().min(1).max(128),
+  order_id: socialRequestIdSchema, chain: appChainSchema, asset_id: appAssetIdSchema, atoms: atomsInput, recipient: z.string().min(1).max(128), contracts_version: contractsVersion,
 });
 export const appWithdrawalTermsSchema = z.object({ most_atoms: atoms, decimals: z.number().int(), fee_usd: usd });
 export const appStockTermsRequestSchema = z.strictObject({ version: z.string().min(1).max(32), not_us_person: z.literal(true), country_allowed: z.literal(true) });

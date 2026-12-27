@@ -70,6 +70,7 @@ import {
   type CreatorClaimSigner,
 } from "@blast/server/modules/social/creator-claims/signer.ts";
 import { postQuantumSignerFromEnvironment } from "@blast/server/modules/social/launch/post-quantum.ts";
+import { parseAppOrderSettings, type AppOrderSettings } from "@blast/server/modules/social/app-orders/config.ts";
 import { parseTradeProviders } from "@blast/server/modules/social/trades/aggregator.ts";
 import {
   accountActivityConfig,
@@ -125,6 +126,8 @@ export type RuntimeConfig = Readonly<{
   mayanBridgeOutDev: boolean;
   /** `BLAST_TRADE_FEE_BPS` + `BLAST_TRADE_FEE_RECEIVER`; null for no fee. */
   tradeFee: BlastTradeFee | null;
+  /** `BLAST_APP_ORDERS_JSON`: what the iPhone app may trade, move and withdraw. Everything is off without it. */
+  appOrders: AppOrderSettings;
   /** Null while `PRESALE_SPONSOR_ADDRESS` is unset (sponsoring answers service_unavailable). */
   sponsor: SponsorConfig | null;
   /** Null while `PRESALE_GAS_POOL_URL` is unset (execution answers service_unavailable). */
@@ -286,6 +289,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     infra: infraSettings(environment),
     mayanBridgeOutDev: environment.BLAST_MAYAN_BRIDGE_OUT_DEV === "1",
     tradeFee,
+    appOrders: parseAppOrderSettings(environment.BLAST_APP_ORDERS_JSON),
     sponsor: sponsorConfigFromEnvironment(environment, tradeFee),
     gasPool: gasPoolSettings(environment),
     sponsorRatePolicy: ratePolicyOptionsFromEnvironment(environment),

@@ -1,4 +1,5 @@
 import { socialAppRoutes, socialAppWithdrawRoutes } from "../modules/social/app/runtime.ts";
+import { appOrderRoutes } from "../modules/social/app-orders/runtime.ts";
 import { accountDeletionRoutes } from "../modules/social/account-deletion/runtime.ts";
 import { coinMessageRoutes } from "../modules/social/coin-messages/runtime.ts";
 import { knownBuysRoute } from "../modules/social/known-buys/runtime.ts";
@@ -11,6 +12,20 @@ export const SOCIAL_APP_HANDLERS = {
   "social.app.wallet.sign": (request, { client }) => socialAppRoutes().sign(request, client),
   "social.app.wallet.withdraw": (request, { client }) => socialAppWithdrawRoutes().withdraw(request, client),
   "social.app.wallet.send": (request, { client }) => socialAppWithdrawRoutes().send(request, client),
+  "social.app.config.read": (request, { client }) => appOrderRoutes().config(request, client),
+  "social.app.wallets.read": (request, { client }) => appOrderRoutes().wallets(request, client),
+  "social.app.wallets.create": (request, { client }) => appOrderRoutes().makeWallets(request, client),
+  "social.app.balance.read": (request, { client }) => appOrderRoutes().balance(request, client),
+  "social.app.quotes.create": (request, { client }) => appOrderRoutes().quote(request, client),
+  "social.app.orders.create": (request, { client }) => appOrderRoutes().create(request, client),
+  "social.app.orders.list": (request, { client }) => appOrderRoutes().list(request, client),
+  "social.app.orders.read": (request, { client }) => appOrderRoutes().read(request, client),
+  "social.app.orders.approve": (request, { client }) => appOrderRoutes().approve(request, client),
+  "social.app.orders.cancel": (request, { client }) => appOrderRoutes().cancel(request, client),
+  "social.app.orders.retry": (request, { client }) => appOrderRoutes().retry(request, client),
+  "social.app.withdrawals.create": (request, { client }) => appOrderRoutes().withdraw(request, client),
+  "social.app.withdrawals.terms": (request, { client }) => appOrderRoutes().withdrawalTerms(request, client),
+  "social.app.stock-terms.accept": (request, { client }) => appOrderRoutes().stockTerms(request, client),
   "social.messages.list": (request, { client }) => coinMessageRoutes().list(request, client),
   "social.messages.unread": (request, { client }) => coinMessageRoutes().unread(request, client),
   "social.messages.send": (request, { client }) => coinMessageRoutes().send(request, client),

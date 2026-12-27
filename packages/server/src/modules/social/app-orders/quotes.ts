@@ -49,7 +49,10 @@ export type QuoteCaller = Readonly<{
   signal: AbortSignal;
 }>;
 
-const askBase = { chain: appChainSchema, walletId: z.string(), sender: z.string(), ownAtoms: z.string(), blastCostUsd: z.string() };
+/** Someone asking for a price, with the number of the contract list in their app. */
+type PricingCaller = QuoteCaller & Readonly<{ contractsVersion: number }>;
+
+const askBase = { chain: appChainSchema, walletId: z.string(), sender: z.string(), ownAtoms: z.string(), blastCostUsd: z.string(), contractsVersion: z.number().int() };
 const sealedSchema = z.object({
   accountId: z.string(),
   /** Set for a second try: the order and the attempt it is for. */
@@ -174,9 +177,9 @@ export function createAppQuotes(dependencies: QuoteDependencies) {
     };
   }
 
-  function feesOf(price: TradePrice, rate: number, moved: Readonly<{ send: bigint; arrive: bigint; minArrive: bigint }>): OrderFees {
+  function feesOf(price: TradePrice, moved: Readonly<{ send: bigint; arrive: bigint; minArrive: bigint }>): OrderFees {
     return {
-      blast: { bps: rate, usd: usdText(price.blastFeeUsd) },
+      blast: { bps: price.blastFeeBps, usd: usdText(price.blastFeeUsd) },
       moving: { usd: usdText(moved.send - moved.arrive), max_usd: usdText(moved.send - moved.minArrive) },
       network: { usd: "0.00", payer: "blast" },
     };
@@ -194,7 +197,7 @@ export function createAppQuotes(dependencies: QuoteDependencies) {
   }
 
   /** `retry`: the dollars already arrived, so nothing moves and only they are spent. */
-  async function buy(caller: QuoteCaller, facts: AssetFacts, spend: bigint, slippageBps: number, retry: SealedAppQuote["retry"]): Promise<AppQuote> {
+  async function buy(caller: PricingCaller, facts: AssetFacts, spend: bigint, slippageBps: number, retry: SealedAppQuote["retry"]): Promise<AppQuote> {
     const { asset, multiplier } = facts;
     const wallet = caller.wallets.get(asset.chain);
     if (!wallet) throw new SocialRouteError("wallet_missing", { extra: { chain: asset.chain } });
@@ -214,10 +217,10 @@ export function createAppQuotes(dependencies: QuoteDependencies) {
     const rate = feeBps(asset);
     const paid = funding.ownAtoms + moved.arrive;
     const price = await trades.price({ side: "buy", assetId: asset.asset_id, payAtoms: paid, slippageBps, feeBps: rate }, caller.signal);
-    if (refused(price)) return { ...base, refusal: off ?? refuse(price.refused as AppQuoteRefusal["code"]) };
+    if (refused(price)) return { ...base, refusal: off ?? refuse(price.refused, price.details) };
     // The least the person can get is for the least that can arrive.
     const minAtoms = price.minReceiveAtoms * (funding.ownAtoms + moved.minArrive) / paid;
-    const fees = feesOf(price, rate, { send: funding.sendAtoms, arrive: moved.arrive, minArrive: moved.minArrive });
+    const fees = feesOf(price, { send: funding.sendAtoms, arrive: moved.arrive, minArrive: moved.minArrive });
     const shown: AppQuote = {
       ...base,
       receive: {
@@ -237,16 +240,16 @@ export function createAppQuotes(dependencies: QuoteDependencies) {
     const accepted: Accepted = { min_atoms: minAtoms.toString(), min_usd: null, slippage_bps: slippageBps, fees };
     const asks: StepAsk[] = moved.prices.map(({ port, price: move }, index) => ({
       kind: "move", chain: port.from, toChain: port.to, walletId: caller.wallets.get(port.from)!.walletId, sender: caller.wallets.get(port.from)!.address, recipient: caller.wallets.get(port.to)!.address,
-      ownAtoms: index === 0 ? funding.sendAtoms.toString() : "0", minArriveAtoms: move.minArriveAtoms.toString(), blastCostUsd: move.blastCostUsd.toString(),
+      ownAtoms: index === 0 ? funding.sendAtoms.toString() : "0", minArriveAtoms: move.minArriveAtoms.toString(), blastCostUsd: move.blastCostUsd.toString(), contractsVersion: caller.contractsVersion,
     }));
     asks.push({
       kind: "buy", chain: asset.chain, walletId: wallet.walletId, sender: wallet.address, assetId: asset.asset_id, payAssetId: DOLLAR_ASSETS[asset.chain], ownAtoms: funding.ownAtoms.toString(),
-      minReceiveAtoms: minAtoms.toString(), slippageBps, feeBps: rate, blastCostUsd: price.blastCostUsd.toString(),
+      minReceiveAtoms: minAtoms.toString(), slippageBps, feeBps: rate, blastCostUsd: price.blastCostUsd.toString(), contractsVersion: caller.contractsVersion,
     });
     return { ...shown, ...seal({ accountId: caller.accountId, retry, side: "buy", terms: { asset, multiplier, spendUsd: usdText(spend), accepted }, asks: [...asks] as SealedAppQuote["asks"] }) };
   }
 
-  async function sell(caller: QuoteCaller, facts: AssetFacts, amount: bigint | "all", slippageBps: number): Promise<AppQuote> {
+  async function sell(caller: PricingCaller, facts: AssetFacts, amount: bigint | "all", slippageBps: number): Promise<AppQuote> {
     const { asset, multiplier } = facts;
     const wallet = caller.wallets.get(asset.chain);
     if (!wallet) throw new SocialRouteError("wallet_missing", { extra: { chain: asset.chain } });
@@ -264,8 +267,8 @@ export function createAppQuotes(dependencies: QuoteDependencies) {
     const rate = feeBps(asset);
     const price = await trades.price({ side: "sell", assetId: asset.asset_id, payAtoms: atoms, slippageBps, feeBps: rate }, caller.signal);
     const selling = { atoms: atoms.toString(), shown_amount: shownAmount(atoms, asset.decimals, multiplier) };
-    if (refused(price)) return { ...base, sell: { ...selling, value_usd: null }, refusal: off ?? refuse(price.refused as AppQuoteRefusal["code"]) };
-    const fees = feesOf(price, rate, { send: 0n, arrive: 0n, minArrive: 0n });
+    if (refused(price)) return { ...base, sell: { ...selling, value_usd: null }, refusal: off ?? refuse(price.refused, price.details) };
+    const fees = feesOf(price, { send: 0n, arrive: 0n, minArrive: 0n });
     const minUsd = usdText(price.minReceiveAtoms);
     const shown: AppQuote = {
       ...base, sell: { ...selling, value_usd: usdText(price.receiveAtoms + price.blastFeeUsd) },
@@ -280,14 +283,14 @@ export function createAppQuotes(dependencies: QuoteDependencies) {
         terms: { asset, multiplier, spendUsd: null, accepted: { min_atoms: null, min_usd: minUsd, slippage_bps: slippageBps, fees } },
         asks: [{
           kind: "sell", chain: asset.chain, walletId: wallet.walletId, sender: wallet.address, assetId: asset.asset_id, payAssetId: asset.asset_id, ownAtoms: atoms.toString(),
-          minReceiveAtoms: price.minReceiveAtoms.toString(), slippageBps, feeBps: rate, blastCostUsd: price.blastCostUsd.toString(),
+          minReceiveAtoms: price.minReceiveAtoms.toString(), slippageBps, feeBps: rate, blastCostUsd: price.blastCostUsd.toString(), contractsVersion: caller.contractsVersion,
         }],
       }),
     };
   }
 
   /** A buy that got its dollars but not its coin, priced again with exactly those dollars. */
-  async function again(caller: QuoteCaller, orderId: string, slippageBps: number | undefined): Promise<AppQuote> {
+  async function again(caller: PricingCaller, orderId: string, slippageBps: number | undefined): Promise<AppQuote> {
     const order = await readOrder(database(), orderId, caller.accountId);
     if (!order) throw new SocialRouteError("not_found");
     if (order.open) throw new SocialRouteError("order_checking");
@@ -298,7 +301,8 @@ export function createAppQuotes(dependencies: QuoteDependencies) {
   }
 
   return Object.freeze({
-    async price(caller: QuoteCaller, request: AppQuoteRequest): Promise<AppQuote> {
+    async price(person: QuoteCaller, request: AppQuoteRequest): Promise<AppQuote> {
+      const caller = { ...person, contractsVersion: request.contracts_version };
       if ("order_id" in request) return again(caller, request.order_id, request.slippage_bps);
       const found = await facts(request.asset_id, caller.signal);
       const slippageBps = request.slippage_bps ?? found.defaultSlippageBps;

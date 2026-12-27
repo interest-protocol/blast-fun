@@ -26,8 +26,6 @@ export type EngineDependencies = Readonly<{
   /** A transaction on the primary, as `blast_web`. */
   transaction: SocialRequestContext["transaction"];
   ports: () => Ports;
-  /** The order just ended. Runs in the same transaction. */
-  onClosed?: (social: Parameters<Parameters<SocialRequestContext["transaction"]>[0]>[0], accountId: string) => Promise<void>;
   now?: () => number;
 }>;
 
@@ -70,10 +68,7 @@ export function createOrderEngine(dependencies: EngineDependencies) {
       if (following && change.receivedAtoms != null) {
         saved = await saveStep(social, saved, { ...following, payAtoms: BigInt(following.ask.ownAtoms) + least(change.receivedAtoms, next.payAtoms) }, lookAgainMs);
       }
-      if (!saved.open) {
-        observeMetric("social.app_order", { outcome: orderStatus(saved.side, saved.steps).state, chain: next.chain });
-        await dependencies.onClosed?.(social, saved.accountId);
-      }
+      if (!saved.open) observeMetric("social.app_order", { outcome: orderStatus(saved.side, saved.steps).state, chain: next.chain });
       return saved;
     }, { label: "social.app_order_step" });
   }

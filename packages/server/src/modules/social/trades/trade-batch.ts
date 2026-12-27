@@ -85,7 +85,7 @@ type Leg = Readonly<{
   append(tx: Transaction, held: TransactionObjectArgument): Promise<Appended>;
 }>;
 
-type BatchDependencies = Readonly<{
+export type BatchDependencies = Readonly<{
   chain: TradeChain;
   router: TradeRouter;
   quoteKey: Buffer;
@@ -481,24 +481,27 @@ export function createTradeBatchRoute(dependencies: Readonly<{
   );
 }
 
+/** Today's router, node and limits, for this route and the iPhone app's orders. */
+export function tradeBatchDependencies(): BatchDependencies {
+  const config = configuredSigningChain();
+  if (!config) throw new SocialRouteError("service_unavailable");
+  return {
+    chain: socialTradeChain(),
+    router: socialTradeRouter(),
+    quoteKey: socialTradeQuoteKey(),
+    manifest: config.manifest,
+    mode: config.mode,
+    tradeCoins: (coinTypes) => readTradeCoins(socialTradeDatabase(), coinTypes, Date.now()),
+    slots: processSingleton("social.trade-batch-slots", () => createSemaphore(runtimeConfig().tradeBatchConcurrency)),
+    gasCapMist: smaller(runtimeConfig().sponsor?.maxGasMist ?? SPONSOR_BATCH_GAS_CAP, SPONSOR_BATCH_GAS_CAP),
+    now: Date.now,
+  };
+}
+
 export const tradeBatch = (request: Request, client: ClientAddress) =>
   createTradeBatchRoute({
     kit: sharedSocialRouteKit(),
     blastWallet: blastWalletOf,
-    build(input, owner, signal) {
-      const config = configuredSigningChain();
-      if (!config) throw new SocialRouteError("service_unavailable");
-      return buildTradeBatch({
-        chain: socialTradeChain(),
-        router: socialTradeRouter(),
-        quoteKey: socialTradeQuoteKey(),
-        manifest: config.manifest,
-        mode: config.mode,
-        tradeCoins: (coinTypes) => readTradeCoins(socialTradeDatabase(), coinTypes, Date.now()),
-        slots: processSingleton("social.trade-batch-slots", () => createSemaphore(runtimeConfig().tradeBatchConcurrency)),
-        gasCapMist: smaller(runtimeConfig().sponsor?.maxGasMist ?? SPONSOR_BATCH_GAS_CAP, SPONSOR_BATCH_GAS_CAP),
-        now: Date.now,
-      }, input, owner, signal);
-    },
+    build: (input, owner, signal) => buildTradeBatch(tradeBatchDependencies(), input, owner, signal),
     sponsor: (request) => sponsorService().sponsorBatch(request),
   })(request, client);

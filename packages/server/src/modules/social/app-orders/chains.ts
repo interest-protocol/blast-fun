@@ -1,5 +1,5 @@
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import type { AppApproval, AppChain, AppStopReason } from "@blast/core/modules/social/contracts/app-orders.ts";
+import type { AppApproval, AppChain, AppQuoteRefusal, AppStopReason } from "@blast/core/modules/social/contracts/app-orders.ts";
 
 /**
  * What each chain and each bridge brings to an order. The order itself (`machine.ts`, the store and the routes) knows no
@@ -65,11 +65,17 @@ export type TradeAsk = Readonly<{
   slippageBps: number;
   feeBps: number;
 }>;
-export type TradePrice = Readonly<{ receiveAtoms: bigint; minReceiveAtoms: bigint; blastFeeUsd: DollarAtoms; priceImpactBps: number | null } & BlastCost>;
+export type TradePrice = Readonly<{ receiveAtoms: bigint; minReceiveAtoms: bigint; /** What Blast really takes: none where a trade has no swap to take it from. */
+  blastFeeBps: number;
+  blastFeeUsd: DollarAtoms;
+  priceImpactBps: number | null } & BlastCost>;
+
+/** Why there is no price, with the facts the app shows beside it (`{ max_usd }`). */
+export type PriceRefusal = Readonly<{ refused: AppQuoteRefusal["code"]; details?: Readonly<Record<string, unknown>> }>;
 
 export type TradePort = Readonly<{
   chain: AppChain;
-  price(ask: TradeAsk, signal: AbortSignal): Promise<TradePrice | Readonly<{ refused: AppStopReason }>>;
+  price(ask: TradeAsk, signal: AbortSignal): Promise<TradePrice | PriceRefusal>;
   /** A fresh route that still gives at least `minReceiveAtoms`, else `price_changed`. */
   build(ask: TradeAsk & Readonly<{ sender: string; minReceiveAtoms: bigint }>, signal: AbortSignal): Promise<BuildResult>;
 }>;
@@ -97,7 +103,9 @@ export type SendPort = Readonly<{
   /** Whether `address` can receive on this chain. Reads nothing. */
   validRecipient(address: string): boolean;
   /** The most that can leave now, or null when it cannot be read. */
-  most(ask: Readonly<{ sender: string; assetId: string }>, signal: AbortSignal): Promise<Readonly<{ atoms: bigint; decimals: number }> | null>;
+  most(ask: Readonly<{ sender: string; assetId: string }>, signal: AbortSignal): Promise<Readonly<{ atoms: bigint }> | null>;
+  /** The smallest amount this chain sends. */
+  least(assetId: string): bigint;
   build(ask: Readonly<{ sender: string; recipient: string; assetId: string; atoms: bigint }>, signal: AbortSignal): Promise<BuildResult>;
 }>;
 

@@ -2,6 +2,7 @@ import { primaryPool, replicaPool } from "@blast/core/modules/database/pool.ts";
 import { trackRequestWork } from "@blast/server/lib/request-work.ts";
 
 import { Env, type AggregatorClientParams } from "@cetusprotocol/aggregator-sdk";
+import type { BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
 
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
@@ -34,19 +35,26 @@ function mainnet(): SuiGrpcClient {
  * boot (`RuntimeConfig`): a misconfigured fee never trades without it.
  */
 export function socialTradeRouter(): TradeRouter {
-  return processSingleton("social.trades-router", () => {
-    const { tradeProviders: providers, tradeFee: fee } = runtimeConfig();
-    const aggregator: AggregatorClientParams = { env: Env.Mainnet, client: mainnet() as unknown as AggregatorClientParams["client"] };
-    return routeByVenue(
-      createCetusTradeRouter({ aggregator, providers, fee }),
-      createAftermathDaoRouter({
-        pools: fullnodeAftermathDaoPools(mainnet()),
-        // The USDC ↔ SUI leg of an Aftermath route: the same aggregator, charging nothing (the DAO route takes Blast's fee).
-        base: createCetusTradeRouter({ aggregator, providers, fee: null }),
-        fee,
-      }),
-    );
-  });
+  return processSingleton("social.trades-router", () => tradeRouter(runtimeConfig().tradeFee));
+}
+
+/** The same router without Blast's fee, for trades that a setting makes free. */
+export function socialFreeTradeRouter(): TradeRouter {
+  return processSingleton("social.trades-router-free", () => tradeRouter(null));
+}
+
+function tradeRouter(fee: BlastTradeFee | null): TradeRouter {
+  const { tradeProviders: providers } = runtimeConfig();
+  const aggregator: AggregatorClientParams = { env: Env.Mainnet, client: mainnet() as unknown as AggregatorClientParams["client"] };
+  return routeByVenue(
+    createCetusTradeRouter({ aggregator, providers, fee }),
+    createAftermathDaoRouter({
+      pools: fullnodeAftermathDaoPools(mainnet()),
+      // The USDC ↔ SUI leg of an Aftermath route: the same aggregator, charging nothing (the DAO route takes Blast's fee).
+      base: createCetusTradeRouter({ aggregator, providers, fee: null }),
+      fee,
+    }),
+  );
 }
 
 export function socialTradeChain(): TradeChain {

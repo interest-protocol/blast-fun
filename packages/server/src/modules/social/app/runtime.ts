@@ -13,7 +13,7 @@ import { createSocialAppRoutes, type SocialAppRoutes } from "./route.ts";
 import { createSocialAppWithdrawRoutes, type SocialAppWithdrawRoutes } from "./withdraw-route.ts";
 
 /** Privy with the app's credentials only: it is given no signing key of ours. */
-function appPrivy() {
+export function appPrivy() {
   return processSingleton("social.app-privy", () => {
     const { privy } = runtimeConfig();
     return createManualPrivy({

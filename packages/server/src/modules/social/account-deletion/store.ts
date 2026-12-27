@@ -25,8 +25,8 @@ export async function deletionOf(db: ReadableDatabase, did: string): Promise<Kep
   return row ? { accountId: row.account_id, member: row.member, erased: row.erased, eraseAtMs: Number(row.erase_at_ms) } : null;
 }
 
-export function deletionBody(deletion: KeptDeletion | null): AccountDeletion {
-  if (!deletion) return { status: "none" };
+export function deletionBody(deletion: KeptDeletion | null, waiting: readonly string[] | null): AccountDeletion {
+  if (!deletion) return waiting ? { status: "waiting", order_ids: [...waiting] } : { status: "none" };
   return deletion.erased ? { status: "erased" } : { status: "scheduled", erase_at_ms: deletion.eraseAtMs };
 }
 
@@ -44,6 +44,47 @@ const MONEY_MOVING = `
     OR EXISTS (SELECT 1 FROM social_bridge_withdrawals WHERE account_id = $1
       AND ((state = 'built' AND expires_at_ms > extract(epoch FROM now()) * 1000)
         OR (state = 'burned' AND burned_at_ms > extract(epoch FROM now() - interval '1 day') * 1000))) AS moving`;
+
+/** Orders of the app that a chain has not ended yet. */
+const OPEN_ORDERS = "SELECT order_id FROM social_app_orders WHERE account_id = $1 AND open ORDER BY created_at";
+
+/**
+ * The person's wish to go. An open order can take hours to come back, so the deletion waits for it and then starts by
+ * itself (`startWaitingDeletions`); until then no new order can be made.
+ */
+export async function requestDeletion(social: Social, accountId: string): Promise<void> {
+  const { rows } = await social.read("SELECT 1 FROM social_accounts WHERE account_id = $1 AND deleted_at IS NULL FOR UPDATE", [accountId]);
+  if (rows.length === 0) return;
+  const { rows: open } = await social.read(OPEN_ORDERS, [accountId]);
+  if (open.length === 0) return startDeletion(social, accountId);
+  await social.write("social_account_deletion_waits", "INSERT INTO social_account_deletion_waits (account_id) VALUES ($1) ON CONFLICT DO NOTHING", [accountId]);
+}
+
+/** The orders a requested deletion waits for, or null when none is waiting. */
+export async function waitingFor(db: ReadableDatabase, accountId: string): Promise<readonly string[] | null> {
+  const { rows } = await db.read<{ order_id: string | null }>(`
+    SELECT o.order_id FROM social_account_deletion_waits w LEFT JOIN social_app_orders o ON o.account_id = w.account_id AND o.open
+    WHERE w.account_id = $1 ORDER BY o.created_at`, [accountId]);
+  return rows.length === 0 ? null : rows.flatMap((row) => row.order_id ?? []);
+}
+
+/** Starts the deletions whose last order ended. One that other money still holds back is tried again on the next pass. */
+export async function startWaitingDeletions(
+  db: ReadableDatabase, transaction: (operation: (social: Social) => Promise<void>) => Promise<void>,
+): Promise<void> {
+  const { rows } = await db.read<{ account_id: string }>(`
+    SELECT account_id FROM social_account_deletion_waits w
+    WHERE NOT EXISTS (SELECT 1 FROM social_app_orders o WHERE o.account_id = w.account_id AND o.open) ORDER BY requested_at LIMIT 20`);
+  for (const { account_id: accountId } of rows) {
+    await transaction(async (social) => {
+      // Stopped a moment ago when there is nothing to delete.
+      const { rowCount } = await social.write("social_account_deletion_waits", "DELETE FROM social_account_deletion_waits WHERE account_id = $1", [accountId]);
+      if (rowCount === 1) await startDeletion(social, accountId);
+    }).catch((error: unknown) => {
+      if (!(error instanceof SocialRouteError && error.code === "deletion_money_moving")) throw error;
+    });
+  }
+}
 
 /** Hides the account at once and starts its week. The Telegram bot loses its link, and with it its right to sign. */
 export async function startDeletion(social: Social, accountId: string): Promise<void> {

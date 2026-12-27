@@ -1,3 +1,7 @@
+import {
+  APP_BALANCE_PATH, APP_CONFIG_PATH, APP_ORDER_APPROVE_PATH, APP_ORDER_CANCEL_PATH, APP_ORDER_PATH, APP_ORDER_RETRY_PATH, APP_ORDERS_PATH, APP_QUOTES_PATH,
+  APP_STOCK_TERMS_PATH, APP_WALLETS_PATH, APP_WITHDRAWAL_TERMS_PATH, APP_WITHDRAWALS_PATH,
+} from "../../social/contracts/app-orders.ts";
 import { APP_SESSION_PATH, APP_SIGN_BODY_BYTES, APP_WALLET_PATH, APP_WALLET_SEND_PATH, APP_WALLET_SIGN_PATH, APP_WALLET_WITHDRAW_PATH } from "../../social/contracts/app-wallet.ts";
 import {
   ACCOUNT_BLOCK_PATH,
@@ -21,6 +25,20 @@ export const SOCIAL_APP_PRIVATE_ROUTES: readonly PrivateRouteContract[] = Object
   { id: "social.app.wallet.sign", method: "POST", path: APP_WALLET_SIGN_PATH, maxBodyBytes: APP_SIGN_BODY_BYTES },
   { id: "social.app.wallet.withdraw", method: "POST", path: APP_WALLET_WITHDRAW_PATH, maxBodyBytes: 4096, resourceClass: "provider-heavy" },
   { id: "social.app.wallet.send", method: "POST", path: APP_WALLET_SEND_PATH, maxBodyBytes: APP_SIGN_BODY_BYTES, resourceClass: "provider-heavy" },
+  { id: "social.app.config.read", method: "GET", path: APP_CONFIG_PATH, maxBodyBytes: 0 },
+  { id: "social.app.wallets.read", method: "GET", path: APP_WALLETS_PATH, maxBodyBytes: 0, resourceClass: "provider-heavy" },
+  { id: "social.app.wallets.create", method: "POST", path: APP_WALLETS_PATH, maxBodyBytes: 0, resourceClass: "provider-heavy" },
+  { id: "social.app.balance.read", method: "GET", path: APP_BALANCE_PATH, maxBodyBytes: 0, resourceClass: "provider-heavy" },
+  { id: "social.app.quotes.create", method: "POST", path: APP_QUOTES_PATH, maxBodyBytes: 4096, resourceClass: "provider-heavy" },
+  { id: "social.app.orders.create", method: "POST", path: APP_ORDERS_PATH, maxBodyBytes: 8192, resourceClass: "provider-heavy" },
+  { id: "social.app.orders.list", method: "GET", path: APP_ORDERS_PATH, maxBodyBytes: 0 },
+  { id: "social.app.orders.read", method: "GET", path: APP_ORDER_PATH, maxBodyBytes: 0, resourceClass: "provider-heavy" },
+  { id: "social.app.orders.approve", method: "POST", path: APP_ORDER_APPROVE_PATH, maxBodyBytes: 8192, resourceClass: "provider-heavy" },
+  { id: "social.app.orders.cancel", method: "POST", path: APP_ORDER_CANCEL_PATH, maxBodyBytes: 0, resourceClass: "provider-heavy" },
+  { id: "social.app.orders.retry", method: "POST", path: APP_ORDER_RETRY_PATH, maxBodyBytes: 8192, resourceClass: "provider-heavy" },
+  { id: "social.app.withdrawals.create", method: "POST", path: APP_WITHDRAWALS_PATH, maxBodyBytes: 8192, resourceClass: "provider-heavy" },
+  { id: "social.app.withdrawals.terms", method: "GET", path: APP_WITHDRAWAL_TERMS_PATH, maxBodyBytes: 0, resourceClass: "provider-heavy" },
+  { id: "social.app.stock-terms.accept", method: "PUT", path: APP_STOCK_TERMS_PATH, maxBodyBytes: 4096 },
   { id: "social.messages.list", method: "GET", path: COIN_MESSAGES_PATH, maxBodyBytes: 0 },
   { id: "social.messages.unread", method: "GET", path: COIN_MESSAGES_UNREAD_PATH, maxBodyBytes: 0 },
   { id: "social.messages.send", method: "POST", path: COIN_MESSAGES_PATH, maxBodyBytes: 4096 },

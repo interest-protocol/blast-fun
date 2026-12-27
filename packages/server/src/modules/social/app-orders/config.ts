@@ -25,6 +25,8 @@ const settingsSchema = z.strictObject({
   /** Directions that are on, as `sui>solana`. Each is one direct move. */
   moves: z.array(z.templateLiteral([appChainSchema, ">", appChainSchema])).default([]),
   fees_bps: z.strictObject({ meme: bps, coin: bps, stock: bps, sui_meme: bps }).default({ meme: 100, coin: 30, stock: 30, sui_meme: 30 }),
+  /** On the swap before or after a coin's own Blast launch. The launch earns its own fee, so the app adds none (owner's ruling). */
+  blast_launch_fee_bps: bps.default(0),
   stocks: z.strictObject({ on: z.boolean(), terms_version: z.string().min(1).max(32), countries_off: z.array(z.string().regex(/^[A-Z]{2}$/)).min(1) })
     .default({ on: false, terms_version: "1", countries_off: ["US"] }),
   max_order_usd: dollars.default(25_000_000n),

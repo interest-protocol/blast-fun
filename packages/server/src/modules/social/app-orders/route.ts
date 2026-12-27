@@ -154,9 +154,10 @@ export function createAppOrderRoutes(dependencies: AppOrderRoutesDependencies) {
     if (!port.validRecipient(input.recipient) || input.recipient === wallet.address) throw new SocialRouteError("invalid_recipient");
     const facts = await asset(input.asset_id, context.request.signal);
     if (!facts) throw new SocialRouteError("not_found");
+    if (BigInt(input.atoms) < port.least(input.asset_id)) throw new SocialRouteError("invalid_amount");
     const ask: StepAsk = {
       kind: "send", chain: input.chain, walletId: wallet.walletId, sender: wallet.address, recipient: input.recipient, payAssetId: input.asset_id,
-      ownAtoms: input.atoms, blastCostUsd: "0",
+      ownAtoms: input.atoms, blastCostUsd: "0", contractsVersion: input.contracts_version,
     };
     const { order, created } = await engine().create({
       orderId: input.order_id, accountId, side: "withdraw", assetId: input.asset_id, requestDigest, asks: [ask],
@@ -241,9 +242,10 @@ export function createAppOrderRoutes(dependencies: AppOrderRoutesDependencies) {
       const chain = socialParameter(appChainSchema, socialSingle(searchParams, "chain"), "chain");
       const assetId = socialParameter(appAssetIdSchema, socialSingle(searchParams, "asset_id"), "asset_id");
       const { port, wallet } = await sending(context, chain, assetId);
-      const [most, held] = await Promise.all([port.most({ sender: wallet.address, assetId }, context.request.signal), heldAtoms(database(), personOf(context).accountId, assetId)]);
+      const [facts, most, held] = await Promise.all([asset(assetId, context.request.signal), port.most({ sender: wallet.address, assetId }, context.request.signal), heldAtoms(database(), personOf(context).accountId, assetId)]);
+      if (!facts) throw new SocialRouteError("not_found");
       if (!most) throw new SocialRouteError("service_unavailable");
-      return context.json({ most_atoms: (most.atoms > held.atoms ? most.atoms - held.atoms : 0n).toString(), decimals: most.decimals, fee_usd: "0.00" });
+      return context.json({ most_atoms: (most.atoms > held.atoms ? most.atoms - held.atoms : 0n).toString(), decimals: facts.asset.decimals, fee_usd: "0.00" });
     }),
     stockTerms: kit.route(spec(`PUT ${APP_STOCK_TERMS_PATH}`, "social_app_order"), async (context) => {
       const { version } = await readSocialJsonWithSchema(context.request, appStockTermsRequestSchema);

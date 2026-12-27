@@ -20,6 +20,7 @@ import { partnerKeyReader } from "@blast/server/modules/partner-api-keys/reposit
 import { readDashboardAnalytics } from "@blast/server/modules/partner-api/v1/dashboard-analytics.ts";
 import { createPartnerV1Handlers } from "@blast/server/modules/partner-api/v1/handlers.ts";
 import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
+import { finishAppOrders } from "@blast/server/modules/social/app-orders/runtime.ts";
 import { settleUnansweredBuys } from "@blast/server/modules/social/commit/settle-unanswered-buys.ts";
 import { settleUnansweredPayments } from "@blast/server/modules/social/promotions/settle-unanswered.ts";
 import { startApiListedCoins } from "@blast/server/modules/social/coins/runtime.ts";
@@ -186,6 +187,18 @@ export function startBackend() {
                 step: "unanswered_sweep",
                 outcome: "failed",
               }),
+            ),
+          ),
+        ),
+        Effect.forever,
+        Effect.forkScoped,
+      );
+      // The iPhone app's orders whose app was closed. An open app moves its own on.
+      yield* Effect.sleep("5 seconds").pipe(
+        Effect.andThen(
+          Effect.promise(() =>
+            finishAppOrders().catch(() =>
+              observeMetric("social.app_order", { outcome: "sweep_failed" }),
             ),
           ),
         ),

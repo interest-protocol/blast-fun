@@ -7,7 +7,7 @@ import type { Pool } from "pg";
 
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
-import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
+import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { createSeasonZeroCardRecord } from "@blast/core/modules/mission-control/card-renderer/contract.ts";
 import { accountDeletionSchema } from "@blast/core/modules/social/contracts/account-deletion.ts";
 import { createSocialAccountCreationRoutes } from "@blast/server/modules/social/accounts/creation-routes.ts";
@@ -20,6 +20,7 @@ import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/dat
 import { hex, uuid } from "../../../../../core/test/kit.ts";
 import { makeSeasonZeroCardFixtures } from "../../../../test/fixtures/modules/mission-control/card-renderer/fixtures.ts";
 import { createAccountDeletionRoutes } from "./route.ts";
+import { startWaitingDeletions } from "./store.ts";
 
 /** Deleting an account over the web migrations: the routes as `blast_web`, the erasure as `blast_watcher`. */
 
@@ -141,6 +142,31 @@ test("a deletion hides the account at once, and stopping it puts everything back
   assert.deepEqual((await state()).rows, before);
   assert.equal(await erase(), 0);
   assert.equal((await resolve("ada"))?.callsign, `ada_${MARK}`);
+}));
+
+test("a deletion waits for the app's open orders, starts when they end, and can be stopped before", { skip }, () => withWorld(async ({ admin, web, deletion }) => {
+  const order = randomUUID();
+  await admin.query(`INSERT INTO social_app_orders (order_id, account_id, side, asset_id, request_digest, terms)
+    VALUES ($1, $2, 'buy', 'sui:0x2::a::A', decode(repeat('ab', 32), 'hex'), '{}')`, [order, ada]);
+  const pass = () => startWaitingDeletions(autocommitReader(web, "social", { label: "test" }), (operation) => withTransaction(web, (transaction) => operation(transaction.forModule("social"))));
+  const waiting = { status: "waiting", order_ids: [order] };
+  assert.deepEqual((await deletion("ada", "POST")).body, waiting);
+  assert.deepEqual((await deletion("ada", "POST")).body, waiting);
+  await pass();
+  assert.deepEqual((await deletion("ada", "GET")).body, waiting);
+  assert.deepEqual((await deletion("ada", "DELETE")).body, { status: "none" });
+
+  await deletion("ada", "POST");
+  await admin.query("UPDATE social_app_orders SET open = false");
+  // Money on the website's side still holds it back, and the wish stays.
+  await admin.query(`INSERT INTO social_transactions (tx_id, account_id, kind, state, idempotency_key, created_at_ms)
+    VALUES ($1, $2, 'withdraw', 'submitted', 'k1', extract(epoch FROM now())::bigint * 1000)`, [randomUUID(), ada]);
+  await pass();
+  assert.deepEqual((await deletion("ada", "GET")).body, { status: "waiting", order_ids: [] });
+  await admin.query("UPDATE social_transactions SET state = 'failed', settled_at_ms = created_at_ms, failure_code = 'expired'");
+  await pass();
+  assert.equal((await deletion("ada", "GET")).body.status, "scheduled");
+  assert.equal((await admin.query("SELECT 1 FROM social_account_deletion_waits")).rowCount, 0);
 }));
 
 test("money on its way stops a deletion, and an old unsent withdrawal does not", { skip }, () => withWorld(async ({ admin, deletion }) => {

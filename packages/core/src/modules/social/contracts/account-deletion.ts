@@ -10,6 +10,8 @@ export const accountDeletionRequestSchema = z.strictObject({ confirm: z.literal(
 
 export const accountDeletionSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("none") }),
+  /** Starts by itself when these orders of the app end. `DELETE` stops it. */
+  z.object({ status: z.literal("waiting"), order_ids: z.array(z.string()) }),
   /** Hidden now. `DELETE` stops it until `erase_at_ms`. */
   z.object({ status: z.literal("scheduled"), erase_at_ms: z.number().int().positive() }),
   /** Erased. Making an account again starts a blank one with the same wallet. */

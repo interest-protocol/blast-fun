@@ -248,7 +248,7 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   // 0241: a person's request to delete their account. The web role cannot write when it falls due (column grants, below).
   social_account_deletions: ["blast_watcher:SELECT", "blast_web:DELETE,SELECT"],
   social_erased_media: [],
-  // 0242: the app's wallets and orders, the web runtime's alone. What was asked for is written once (column grants, below).
+  // 0244: the app's wallets and orders, the web runtime's alone. What was asked for is written once (column grants, below).
   social_app_wallets: ["blast_web:INSERT,SELECT"],
   social_app_orders: ["blast_web:INSERT,SELECT"],
   social_app_order_steps: ["blast_web:INSERT,SELECT"],
@@ -479,7 +479,7 @@ test("the web migration shares blast-infra's roles and leaves CREATE on public t
         // 0240: a message's reader may only mark it read, accept its sender or remove it.
         ...["account_id", "privacy", "sharing_since", "portfolio_public", "sui_address"]
           .map((column) => `blast_web:social_account_deletions:${column}:INSERT`),
-        // 0242: an order's price, sides and asks never change, only how far it got.
+        // 0244: an order's price, sides and asks never change, only how far it got.
         ...["open", "next_look_at", "updated_at"].map((column) => `blast_web:social_app_orders:${column}:UPDATE`),
         ...["state", "reason", "pay_atoms", "built", "builds", "approve_by", "sign_until", "reference", "sendable", "approved_at",
             "transaction_id", "received_atoms", "settled_at"].map((column) => `blast_web:social_app_order_steps:${column}:UPDATE`),

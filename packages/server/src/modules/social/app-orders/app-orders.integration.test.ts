@@ -79,7 +79,7 @@ function movedBuy(orderId = randomUUID(), change: Partial<NewOrder> = {}): NewOr
     orderId, accountId: ACCOUNT, side: "buy", assetId: COIN, requestDigest: digest(orderId),
     terms: { asset: { asset_id: COIN, chain: "solana", kind: "meme", symbol: "BONK", decimals: 5 }, multiplier: null, spendUsd: "20.00", accepted: ACCEPTED },
     asks: [
-      { kind: "move", chain: "sui", toChain: "solana", walletId: "w_1", sender: "0xme", recipient: "me-sol", ownAtoms: "20000000", blastCostUsd: "110000", minArriveAtoms: "19700000" },
+      { kind: "move", chain: "sui", toChain: "solana", walletId: "w_1", sender: "0xme", recipient: "me-sol", ownAtoms: "20000000", blastCostUsd: "110000", contractsVersion: 1, minArriveAtoms: "19700000" },
       buyAsk("0"),
     ],
     balances: new Map([[DOLLAR_ASSETS.sui, 30_000_000n]]),
@@ -87,7 +87,7 @@ function movedBuy(orderId = randomUUID(), change: Partial<NewOrder> = {}): NewOr
   };
 }
 const buyAsk = (ownAtoms: string): StepAsk & { kind: "buy" } =>
-  ({ kind: "buy", chain: "solana", walletId: "w_2", sender: "me-sol", assetId: COIN, payAssetId: DOLLAR_ASSETS.solana, ownAtoms, blastCostUsd: "1000", minReceiveAtoms: "39000000", slippageBps: 100, feeBps: 100 });
+  ({ kind: "buy", chain: "solana", walletId: "w_2", sender: "me-sol", assetId: COIN, payAssetId: DOLLAR_ASSETS.solana, ownAtoms, blastCostUsd: "1000", contractsVersion: 1, minReceiveAtoms: "39000000", slippageBps: 100, feeBps: 100 });
 const landed = (receivedAtoms: bigint | null = null) => ({ status: "landed", transactionId: "transaction-1", receivedAtoms }) as const;
 const code = (expected: string) => (error: unknown) => (error as { code?: string }).code === expected;
 

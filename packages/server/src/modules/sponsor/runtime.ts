@@ -26,7 +26,7 @@ import {
   type SponsorChain,
   type SponsorTransactionLookup,
 } from "./chain.ts";
-import { createPresaleSponsorExecuteRoute } from "./execute.ts";
+import { createPresaleSponsorExecuteRoute, createSponsorExecution } from "./execute.ts";
 import { createSponsorSignatureVerifier } from "./signature.ts";
 import {
   PostgresSponsorExecutions,
@@ -132,34 +132,30 @@ export function sponsorService(): PresaleSponsorService {
   );
 }
 
+/** The reservation table on the primary database, resolved per call: a missing one fails only the requests that reach it. */
+export function sponsorExecutions(): SponsorExecutionStore {
+  const store = (): SponsorExecutionStore => new PostgresSponsorExecutions(databaseFor("write"));
+  return {
+    find: (...args) => store().find(...args),
+    unansweredBuys: (...args) => store().unansweredBuys(...args),
+    submit: (...args) => store().submit(...args),
+    putBack: (...args) => store().putBack(...args),
+    expire: (...args) => store().expire(...args),
+    revoke: (...args) => store().revoke(...args),
+    settle: (...args) => store().settle(...args),
+    unconfirm: (...args) => store().unconfirm(...args),
+  };
+}
+
 /**
- * The process's `POST /api/presale/sponsor/{reservation_id}/execute` handler:
- * the shared route kit, the reservation table on the primary database,
- * the sponsor service's execute call (`PRESALE_GAS_POOL_URL`, `PRESALE_GAS_POOL_TOKEN`),
- * the presale node for digest lookups, and the shared outcome recorder, run
- * after the response. The database is resolved per call, so a missing one
- * fails only the requests that reach it.
+ * What an execution needs: the reservation table, the sponsor service's execute call (`PRESALE_GAS_POOL_URL`,
+ * `PRESALE_GAS_POOL_TOKEN`), the presale node for digest lookups, and the shared outcome recorder, run after the response.
  */
-export function presaleSponsorExecuteRoute(allowMayanBridgeOut = false): (
-  request: Request,
-  client: ClientAddress,
-) => Promise<Response> {
-  return processSingleton(allowMayanBridgeOut ? "presale.sponsor-execute-route-dev" : "presale.sponsor-execute-route", () => {
+function sponsorExecutionDependencies(): Parameters<typeof createSponsorExecution>[0] {
+  return processSingleton("presale.sponsor-execute-dependencies", () => {
     const config = runtimeConfig();
-    const store = (): SponsorExecutionStore =>
-      new PostgresSponsorExecutions(databaseFor("write"));
-    return createPresaleSponsorExecuteRoute({
-      kit: presaleRouteKit(),
-      executions: {
-        find: (...args) => store().find(...args),
-        unansweredBuys: (...args) => store().unansweredBuys(...args),
-        submit: (...args) => store().submit(...args),
-        putBack: (...args) => store().putBack(...args),
-        expire: (...args) => store().expire(...args),
-        revoke: (...args) => store().revoke(...args),
-        settle: (...args) => store().settle(...args),
-        unconfirm: (...args) => store().unconfirm(...args),
-      },
+    return {
+      executions: sponsorExecutions(),
       async authorizeSubmission(row, signal) {
         if (!signingCheck(row.intent).identity) return;
         const state = presaleDeploymentGate().state;
@@ -177,8 +173,22 @@ export function presaleSponsorExecuteRoute(allowMayanBridgeOut = false): (
       outcomes: presaleOutcomeRecorder(),
       reserveBackground: reserveAfterResponse,
       limits: presaleRateLimiter(),
-    }, { allowMayanBridgeOut });
+    };
   });
+}
+
+/** The process's `POST /api/presale/sponsor/{reservation_id}/execute` handler over the shared route kit. */
+export function presaleSponsorExecuteRoute(allowMayanBridgeOut = false): (
+  request: Request,
+  client: ClientAddress,
+) => Promise<Response> {
+  return processSingleton(allowMayanBridgeOut ? "presale.sponsor-execute-route-dev" : "presale.sponsor-execute-route", () =>
+    createPresaleSponsorExecuteRoute({ ...sponsorExecutionDependencies(), kit: presaleRouteKit() }, { allowMayanBridgeOut }));
+}
+
+/** The same execution in-process, for the iPhone app's orders. It does not wait for Sui: the order looks for itself. */
+export function sponsorExecution(): ReturnType<typeof createSponsorExecution> {
+  return processSingleton("presale.sponsor-execution", () => createSponsorExecution({ ...sponsorExecutionDependencies(), confirmWindowMs: 0 }));
 }
 
 /**
