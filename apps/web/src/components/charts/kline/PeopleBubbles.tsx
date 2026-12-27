@@ -404,7 +404,7 @@ function PersonCard({ person, who }: Readonly<{ person: Person; who: ReturnType<
       {who.anonymous ? <span>{who.name}</span> : <Link href={profilePagePath(who.callsign)}>{who.name}</Link>}
       {person.own && <span className={styles.you}>You</span>}
     </Popover.Title>
-    {person.address !== null && <TraderWallet address={person.address} />}
+    {person.address !== null && <TraderWallet address={person.address} named={!who.anonymous} />}
     <CardFigures person={person} />
     {person.trades.length > 1 && <TradeList trades={person.trades} />}
     <CardLabels labels={person.labels} />
@@ -533,12 +533,12 @@ function MoreBubble({ bubble: { people, x, y }, current, size, profile }: Readon
           const spent = person.side === "buy" ? person.bought : person.sold;
           return <li key={person.trades[0]!.id}>
             <div className={styles.groupIdentity}>
-              {!who.anonymous && <KitButtonLink href={profilePagePath(who.callsign)} prefetch={false} size="xs" variant="text">
+              {!who.anonymous && <KitButtonLink className={styles.groupProfile} href={profilePagePath(who.callsign)} prefetch={false} size="xs" variant="text">
                 <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={18} />
                 <span className={styles.groupProfileName}>{who.name}</span>
               </KitButtonLink>}
               {person.own && <span className={styles.you}>You</span>}
-              {person.address !== null && <TraderWallet address={person.address} />}
+              {person.address !== null && <TraderWallet address={person.address} named={!who.anonymous} />}
               <time dateTime={new Date(person.lastMs).toISOString()}>{tradeTime(person.lastMs)}</time>
               {person.labels.length > 0 && <span className={styles.cardLabels}>
                 {person.labels.map(label => WALLET_LABELS[label]).join(" · ")}

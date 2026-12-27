@@ -179,6 +179,9 @@
 }
 .walletFace { --ic: 1.25rem; display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; background: var(--raised); color: var(--muted); }
 .traderWallet { display: flex; align-items: center; justify-content: space-between; gap: .25rem; min-width: 0; }
+/* The address starts at its line's left edge, with its copy sign after it; only its hover fill reaches past it. */
+[data-blast-ui] .traderWallet .traderAddress.traderAddress { --px: .25rem; flex-direction: row-reverse; justify-content: flex-end; margin-inline: -.25rem auto; }
+[data-blast-ui] .traderWallet .traderPageLink.traderPageLink { --px: .375rem; }
 
 .walletIcons {
   display: inline-flex;
