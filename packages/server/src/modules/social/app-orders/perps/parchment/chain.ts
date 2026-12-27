@@ -1,5 +1,5 @@
 import { bcs } from "@mysten/sui/bcs";
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { ObjectError, type ClientWithCoreApi } from "@mysten/sui/client";
 
 import { ACCOUNT_CAP_TYPE, EVENTS, PARTIAL_CLOSE_EVENT, type SharedObject } from "./contracts.ts";
 
@@ -62,16 +62,19 @@ export function createParchmentChain(client: () => ClientWithCoreApi) {
         return { ...account, account: { objectId: account.accountId, initialSharedVersion: Number(object.owner.Shared.initialSharedVersion) } };
       });
     },
-    /** The order that a sent request made. */
+    /** The order that a sent request made. The app sends one request in a transaction, so more than one is nobody's of ours. */
     async orderOf(digest: string, signal: AbortSignal): Promise<Request | null> {
-      const [requested] = found(await events(digest, signal), "OrderRequestedEventV1", OrderRequested);
-      if (!requested) return null;
+      const [requested, ...others] = found(await events(digest, signal), "OrderRequestedEventV1", OrderRequested);
+      if (!requested || others.length > 0) return null;
       return { orderId: requested.order_id, accountId: requested.account_id, cancelFromMs: Math.max(Number(requested.cancel_after_ms), Number(requested.requested_ms) + LEAST_WAIT_MS) };
     },
     /** The request while it still waits, or null once it has ended. */
     async waitingOrder(orderId: string, signal: AbortSignal): Promise<SharedObject | null> {
       const [object] = (await client().core.getObjects({ objectIds: [orderId], signal })).objects;
-      return object && !(object instanceof Error) && object.owner.$kind === "Shared" ? { objectId: orderId, initialSharedVersion: Number(object.owner.Shared.initialSharedVersion) } : null;
+      // Only an object that is gone has ended. A read that failed says nothing.
+      if (object instanceof ObjectError && (object.reason === "notFound" || object.reason === "deleted")) return null;
+      if (object instanceof Error) throw object;
+      return object?.owner.$kind === "Shared" ? { objectId: orderId, initialSharedVersion: Number(object.owner.Shared.initialSharedVersion) } : null;
     },
     /** How an order ended in the transaction `digest`, or null when that transaction doesn't end it. */
     async end(orderId: string, digest: string, signal: AbortSignal): Promise<OrderEnd | null> {

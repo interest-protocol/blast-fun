@@ -16,7 +16,7 @@ import { cancelTransaction, closeTransaction, openTransaction, withdrawTransacti
 export type Refusal =
   | "off" | "app_update_needed" | "market_unknown" | "market_paused" | "market_closed" | "price_stale" | "leverage" | "too_small" | "too_large" | "market_full"
   | "no_position" | "position_pending" | "min_hold" | "part_too_large" | "part_too_small" | "no_account" | "nothing_to_return"
-  | "no_order" | "order_ended" | "too_early";
+  | "no_order" | "order_ended" | "too_early" | "quote_changed";
 type Refused = Readonly<{ refused: Refusal }>;
 
 export type MarketStatus = "open" | "close_only" | "closed" | "paused";
@@ -159,15 +159,17 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
     };
   }
 
+  const funds = createReadCache<Awaited<ReturnType<ParchmentApi["accounts"]>>>(1_000, 5_000, now);
+  const accountsOf = (owner: string) => funds.read(owner, () => api.accounts(owner));
   /** One read for each person at a time. Their screen asks every second. */
   const people = createReadCache<PersonRead>(1_000, 5_000, now);
   const person = (owner: string) => people.read(owner, async () => {
-    const [accounts, found, limits, pending] = await Promise.all([api.accounts(owner), api.positions(owner), api.ownLimits(owner).catch(() => new Map<bigint, bigint>()), api.pendingOrders(owner)]);
+    const [accounts, found, limits, pending] = await Promise.all([accountsOf(owner), api.positions(owner), api.ownLimits(owner).catch(() => new Map<bigint, bigint>()), api.pendingOrders(owner)]);
     return { accounts, found, limits, closing: new Set(pending.flatMap(({ kind, positionId }) => (kind === "close" && positionId !== null ? [positionId] : []))) };
   });
 
   async function read(owner: string) {
-    const [{ accounts, found, limits, closing }, live, config, rules] = await Promise.all([person(owner), api.markets(), api.config(), api.payoutLimits().catch(() => null)]);
+    const [{ accounts, found, limits, closing }, live, config] = await Promise.all([person(owner), api.markets(), api.config()]);
     const cut = shares(config, settings().builder);
     return found.filter(({ status }) => status === "open").flatMap((position) => {
       const known = venueMarket(position.marketId);
@@ -176,17 +178,16 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
       const price = market ? freshPrice(market, now()) : null;
       const facts = held(position, limits.get(position.positionId) ?? null);
       // A new position can be in one answer before its limit is in the other. Without it the win would look too large.
-      const limitKnown = facts.winLimit !== null || rules?.enabled === false;
       const least = market ? leastPart(market, config, accounts.find(({ accountId }) => accountId === position.accountId)?.free ?? 0n) : null;
       const view: HeldPosition = {
         positionId: position.positionId, accountId: position.accountId, market: known, isLong: position.isLong, openedAtMs: position.openedAtMs, leverage: Number(position.leverage), margin: position.margin,
         size: position.notional, entryWad: position.entryWad, liquidationWad: position.bustWad, liquidationDistanceBps: price ? distanceBps(price.priceWad, position.bustWad) : null,
-        priceWad: price?.priceWad ?? null, priceAtMs: price?.priceAtMs ?? null, ifClosedNow: price && market && limitKnown ? afterRequestFee(closeOrLiquidation(facts, price.priceWad, cut), market.execFee) : null,
+        priceWad: price?.priceWad ?? null, priceAtMs: price?.priceAtMs ?? null, ifClosedNow: price && market && facts.winLimit !== null ? afterRequestFee(closeOrLiquidation(facts, price.priceWad, cut), market.execFee) : null,
         mostReturned: facts.winLimit === null ? null : atItsLimit(facts, cut),
         maxClosePartBps: market && least && config.partialClose && config.tradePackageId === packages.trade ? mostPart(facts, market, least) : 0,
         closesAtMs: position.autoCloseAtMs, closing: closing.has(position.positionId),
       };
-      return [{ view, facts, market, price, cut, limitKnown, least }];
+      return [{ view, facts, market, price, cut, least }];
     });
   }
 
@@ -194,7 +195,7 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
   async function quoteClose(owner: string, positionId: bigint, shareBps: number): Promise<CloseQuote | Refused> {
     const mine = (await read(owner)).find(({ view }) => view.positionId === positionId);
     if (!mine) return { refused: "no_position" };
-    const { view: before, facts, market, price, cut, limitKnown, least } = mine;
+    const { view: before, facts, market, price, cut, least } = mine;
     if (before.closing) return { refused: "position_pending" };
     if (!market || !least || statusOf(market) === "paused") return { refused: "market_paused" };
     if (now() < before.openedAtMs + market.timing.minHoldMs) return { refused: "min_hold" };
@@ -204,7 +205,7 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
     if (shareBps !== 10_000 && smallerThan(closing, least)) return { refused: "part_too_small" };
     return {
       close: { market: before.market, positionId, shareBps, execFeeAtoms: market.execFee }, accountId: before.accountId, isLong: before.isLong, ...price, before,
-      result: limitKnown ? afterRequestFee(closeOrLiquidation(closing, price.priceWad, cut), market.execFee) : null, priceLimit: "none", mayCloseAll: shareBps !== 10_000,
+      result: facts.winLimit !== null ? afterRequestFee(closeOrLiquidation(closing, price.priceWad, cut), market.execFee) : null, priceLimit: "none", mayCloseAll: shareBps !== 10_000,
     };
   }
 
@@ -216,15 +217,17 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
     accounts: chain.accounts,
     /** What lies in the accounts, and what still has to be paid out. */
     async money(owner: string): Promise<Readonly<{ free: bigint; waiting: bigint }>> {
-      const [{ accounts }, waiting] = await Promise.all([person(owner), api.waiting(owner)]);
+      const [accounts, waiting] = await Promise.all([accountsOf(owner), api.waiting(owner)]);
       return { free: accounts.reduce((sum, { free }) => sum + free, 0n), waiting };
     },
     /** The first trade makes the account, and the next ones use it. */
     async buildOpen(sender: string, { open, size }: OpenQuote, signal: AbortSignal): Promise<Transaction | Refused> {
       if (!settings().open) return { refused: "off" };
+      const builder = newBuilder();
+      if (open.builder?.id !== builder?.id || open.builder?.feeBps !== builder?.feeBps) return { refused: "quote_changed" };
       const [account] = await chain.accounts(sender, signal);
       if (account) {
-        const [{ accounts }, market] = await Promise.all([person(sender), marketNow(open.market.objectId)]);
+        const [accounts, market] = await Promise.all([accountsOf(sender), marketNow(open.market.objectId)]);
         const used = accounts.find(({ accountId }) => accountId === account.accountId)?.openNotional ?? 0n;
         if (!market || used + size > market.risk.maxAccountNotional) return { refused: "too_large" };
       }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { ObjectError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { bcs } from "@mysten/sui/bcs";
 
 import { createParchmentApi } from "./api.ts";
@@ -60,12 +60,12 @@ const sent: Readonly<Record<string, readonly object[]>> = {
   part: [{ eventType: PARTIAL_CLOSE_EVENT, bcs: Buffer.from(changed(changed(PART, 0, 0xef, 0x47), 152, 1), "base64") }, event("OrderFinalizedEventV1", FINAL)],
   session: [event("OrderFinalizedEventV1", changed(FINAL, 129, 13))], sessionOpen: [event("OrderFinalizedEventV1", changed(FINAL, 128, 0, 13))],
 };
-const ended = new Set<string>();
+const ended = new Map<string, "notFound" | "unknown">();
 const [TRADER, TRADERS, ORDER] = [`0x${"b1".repeat(32)}`, "0x0692785a16b60f746975bf7befdca59de1365fe125b0ea6b0f6ff8634d9bcbe9", "0x9dcb20629fbff46361e421a1e008879e09836ccf7c1169325c768323f6158bb7"] as const;
 const client = {
   core: {
     listOwnedObjects: async ({ owner }: { owner: string }) => ({ objects: [{ objectId: CAP, content: bcs.struct("Cap", { id: bcs.Address, account: bcs.Address }).serialize({ id: CAP, account: owner === TRADER ? TRADERS : ACCOUNT }).toBytes() }], hasNextPage: false }),
-    getObjects: async ({ objectIds }: { objectIds: string[] }) => ({ objects: objectIds.map((objectId) => (ended.has(objectId) ? new Error("not found") : { objectId, owner: { $kind: "Shared", Shared: { initialSharedVersion: "1200000000" } } })) }),
+    getObjects: async ({ objectIds }: { objectIds: string[] }) => ({ objects: objectIds.map((objectId) => (ended.has(objectId) ? new ObjectError(ended.get(objectId)!, "", { reason: ended.get(objectId)! }) : { objectId, owner: { $kind: "Shared", Shared: { initialSharedVersion: "1200000000" } } })) }),
     getTransaction: async ({ digest }: { digest: string }) => ({ Transaction: { effects: { status: { success: true } }, events: sent[digest] } }),
   },
 } as unknown as ClientWithCoreApi;
@@ -110,6 +110,10 @@ test("an offer says what can be lost, what can be won, and where everything is g
   assert.equal(quote.mostReturned, 9_995_000n + 199_900_000n - 5_997_000n - 39_980n);
   assert.equal(quote.priceLimit, "none");
   assert.deepEqual(names(await on.buildOpen(OWNER, quote, signal)), ["deposit", "assert_exec_fee_at_most", "zero", "request_open"]);
+  const fee = { id: 7, feeBps: 100 };
+  const charged = await venue({ open: true, builder: { ...fee, newTrades: true } }).quoteOpen(LONG);
+  assert.ok("open" in charged);
+  assert.deepEqual(await venue({ open: true, builder: { ...fee, newTrades: false } }).buildOpen(OWNER, charged, signal), { refused: "quote_changed" });
   const heavy = venue({ open: true }, (given) => { (given[`/accounts/${OWNER}`] as Accounts).accounts[0]!.openNotional = "1249500000000n"; });
   assert.deepEqual(await heavy.buildOpen(OWNER, quote, signal), { refused: "too_large" });
 });
@@ -172,7 +176,9 @@ test("a person takes back their own waiting request, without Parchment's service
   assert.deepEqual(await down(1_798_408_964_000).buildCancel(TRADER, "request", signal), { refused: "too_early" });
   assert.deepEqual(await down(NOW).buildCancel(OWNER, "request", signal), { refused: "no_account" });
   assert.equal((await down(NOW).orderEnd("request", signal, "final"))?.end, "filled");
-  ended.add(ORDER);
+  ended.set(ORDER, "unknown");
+  await assert.rejects(down(NOW).buildCancel(TRADER, "request", signal), ObjectError);
+  ended.set(ORDER, "notFound");
   assert.deepEqual(await down(NOW).buildCancel(TRADER, "request", signal), { refused: "order_ended" });
 });
 
