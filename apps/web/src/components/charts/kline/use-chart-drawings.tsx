@@ -13,9 +13,10 @@ const PANE = "candle_pane";
 export const rootFontSize = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
 /** Where the picked drawing's bar stands: in the row under the readout, or halfway down when the drawing has that row's every place. */
-export type BarPlace = "center" | "left" | "right" | "middle";
-/** The bar in rem: half its longest width, its row's top and foot, and the room a handle keeps around it. */
-const BAR = { half: 6.25, top: 3, foot: 5.25, room: .75, axis: 4, side: .5 };
+const BAR_PLACES = ["center", "left", "right", "middle", "middle left", "middle right"] as const;
+export type BarPlace = (typeof BAR_PLACES)[number];
+/** The bar in rem: half its longest width, its row's top, its height, and the room a handle keeps around it. */
+const BAR = { half: 6.25, top: 3, height: 2.25, room: .75, axis: 4, side: .5 };
 /** A measure's result in px: half its width, and how far it reaches past the measure's end. */
 const RESULT = { half: 70, reach: 32 };
 
@@ -23,18 +24,23 @@ const RESULT = { half: 70, reach: 32 };
  * The first place for the bar that is over none of the drawing's handles nor a measure's result: a press there would
  * remove the drawing instead of taking hold of it. It never stands at the plot's foot, where the legend has its button.
  */
-export function barPlace(handles: readonly Readonly<{ x: number; y: number }>[], measured: boolean, width: number, rem: number): BarPlace {
+export function barPlace(handles: readonly Readonly<{ x: number; y: number }>[], measured: boolean, { width, height }: Readonly<{ width: number; height: number }>, rem: number): BarPlace {
   const [first, last] = [handles[0], handles.at(-1)];
-  const taken = handles.map(({ x, y }) => ({ left: x, right: x, top: y, foot: y }));
+  const held = handles.map(({ x, y }) => ({ left: x, right: x, top: y, foot: y }));
+  const result = [];
   if (measured && first && last) {
     const x = Math.max(RESULT.half, Math.min(width - RESULT.half, (first.x + last.x) / 2));
-    taken.push({ left: x - RESULT.half, right: x + RESULT.half, top: last.y - RESULT.reach, foot: last.y + RESULT.reach });
+    result.push({ left: x - RESULT.half, right: x + RESULT.half, top: last.y - RESULT.reach, foot: last.y + RESULT.reach });
   }
   const { half, room, axis, side } = BAR;
-  const centers = { center: (width - axis * rem) / 2, left: (side + half) * rem, right: width - (axis + side + half) * rem };
-  const clear = (center: number) => taken.every(({ left, right, top, foot }) =>
-    foot < (BAR.top - room) * rem || top > (BAR.foot + room) * rem || right < center - (half + room) * rem || left > center + (half + room) * rem);
-  return (["center", "left", "right"] as const).find((place) => clear(centers[place])) ?? "middle";
+  const clearOf = (taken: typeof held) => (place: BarPlace) => {
+    const center = place.endsWith("left") ? (side + half) * rem : place.endsWith("right") ? width - (axis + side + half) * rem : (width - axis * rem) / 2;
+    const start = place.startsWith("middle") ? height / 2 : BAR.top * rem;
+    return taken.every(({ left, right, top, foot }) => foot < start - room * rem || top > start + (BAR.height + room) * rem
+      || right < center - (half + room) * rem || left > center + (half + room) * rem);
+  };
+  // On a plot too small for both, the result gives way: only a handle is pressed.
+  return BAR_PLACES.find(clearOf([...held, ...result])) ?? BAR_PLACES.find(clearOf(held)) ?? "middle";
 }
 
 type ChartDrawingsOptions = Readonly<{
@@ -100,12 +106,12 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
   };
   const isPicked = useEffectEvent((id: string) => id === picked?.id);
   const take = useEffectEvent(({ id, name, points }: Overlay) => {
-    const current = chart.current;
+    const current = chart.current, dom = current?.getDom();
     const handles = points.flatMap(({ timestamp, value }) => {
       const { x, y } = [current?.convertToPixel({ timestamp, value }, { paneId: PANE, absolute: true })].flat()[0] ?? {};
       return x === undefined || y === undefined ? [] : [{ x, y }];
     });
-    setPicked({ id, place: barPlace(handles, name === DRAWING_STUDIES.measure, current?.getDom()?.clientWidth ?? 0, rootFontSize()) });
+    setPicked({ id, place: barPlace(handles, name === DRAWING_STUDIES.measure, { width: dom?.clientWidth ?? 0, height: dom?.clientHeight ?? 0 }, rootFontSize()) });
   });
   const placed = useEffectEvent((overlay: Overlay, id: DrawTool) => {
     pointer.placed();
