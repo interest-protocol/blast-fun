@@ -1,73 +1,41 @@
-# Bot protection: operator steps
+# Bot protection
 
-Why the API gate exists and how it works is in the header of
-`apps/web/src/lib/web-security/api-gate.ts`; tests in
-`apps/web/src/lib/web-security/api-gate.test.ts` pin its rules. Rate-limit
-buckets and their limits live in `packages/core/src/lib/web-security/rate-limits.ts`.
-Partners use the [partner read API](partner-read-api.md) instead of the gate.
+The API gate is explained in `apps/web/src/lib/web-security/api-gate.ts`, and the normal
+rotation of its secret in `apps/web/.env.example`.
 
-## Environment
+**A leaked `BLAST_GATE_SECRET`:** set a new one, leave `BLAST_GATE_SECRET_PREVIOUS` empty and
+redeploy. That revokes every cookie at once. Open tabs refresh on their own.
 
-| Variable | Notes |
-| --- | --- |
-| `BLAST_GATE_SECRET` | Server only, never `NEXT_PUBLIC_`. At least 32 characters (`openssl rand -base64 48`). Required in production: the build fails without it, and a hosted preview without it answers every gated call 503 `gate_unavailable`. |
-| `BLAST_GATE_SECRET_PREVIOUS` | Optional. Verified, never used to sign. |
-| `PRESALE_SPONSOR_DAILY_CAP` | Optional, whole number 1 to 10,000,000, default 20,000. A malformed value makes the sponsor route answer 503. |
-| `PRESALE_SPONSOR_EXEC_DAILY_CAP` | Optional, same bounds, default 5,000. |
-| `RATE_LIMIT_SUBJECT_PEPPER` | Required by `/api/gate` and every rate-limit bucket. |
-
-## Rotate `BLAST_GATE_SECRET`
-
-1. Set `BLAST_GATE_SECRET_PREVIOUS` to the current value and
-   `BLAST_GATE_SECRET` to a new one.
-2. Redeploy.
-3. Remove `BLAST_GATE_SECRET_PREVIOUS` after two hours (the cookie lifetime).
-
-Without the previous value a rotation is still safe: open tabs get one 401,
-refresh through `/api/gate` and retry. To revoke every cookie at once (a leaked
-secret), rotate without `BLAST_GATE_SECRET_PREVIOUS`.
+**Under attack:** turn on Attack Mode in the Vercel dashboard, or run
+`vercel firewall attack-mode enable`.
 
 ## Vercel Firewall rules
 
-Set these in the Vercel dashboard. The project runs in one region (`iad1`), so
-rate counters are not multiplied across regions. Add each rule with action
-`log` and a generous limit, review its traffic, then switch it to
-`rate_limit`, `challenge` or `deny`. Rules run top to bottom.
+These live only in the Vercel dashboard. The app's own limits are the precise ones; these stop
+floods at the edge. Add a rule as `log`, read its traffic, then enforce it. Order matters:
 
-1. **Bypass Vercel Cron** (first): path equals
-   `/api/mission-control/maintenance/cleanup` AND `user-agent` contains
-   `vercel-cron` AND `authorization` exists. Action `bypass` (the app still
-   checks the bearer).
-2. **Managed rulesets:** turn on Bot Protection and AI Bots. Keep
-   `/api/presale/receipts/`, `/card/` and `/api/og` reachable for link
-   previews: if Bot Protection challenges them, add a `bypass` rule for `GET`
-   on those paths above it.
-3. **Block exploit probes:** path in `/wp-admin`, `/wp-login.php`, `/.env`,
-   `/.git/config`, `/phpmyadmin`, `/xmlrpc.php`, `/server-status` (or regex
-   `\.(php|asp|aspx|jsp|cgi)$`). Action `deny` for 1 hour.
-4. **Challenge sponsorship:** method `POST` and path starts with
-   `/api/presale/sponsor`. Action `challenge`.
-5. **Rate limits per path family** (per IP, 60 s window unless noted):
+1. **Bypass Vercel Cron:** path `/api/mission-control/maintenance/cleanup`, user agent contains
+   `vercel-cron`, `authorization` present.
+2. **Bypass link previews:** `GET` on `/api/presale/receipts/`, `/card/` and `/api/og`. A
+   preview bot cannot pass a challenge.
+3. **Managed rulesets:** Bot Protection and AI Bots. Partner reads and their browser preflights
+   under `/api/v1/` must still get through.
+4. **Deny exploit probes** for an hour: `/wp-admin`, `/wp-login.php`, `/.env`, `/.git/config`,
+   `/phpmyadmin`, `/xmlrpc.php`, `/server-status`, and paths ending in php, asp, aspx, jsp or cgi.
+5. **Challenge** `POST` under `/api/presale/sponsor`.
+6. **Rate limits per IP.** For pages prefer `challenge` to `deny`: many phones and offices share
+   one address.
 
-   | Rule | Condition | Limit |
-   | --- | --- | --- |
-   | API ceiling | path starts with `/api/` | 1,200 / 60 s |
-   | Quote | path `/api/social/trades/quote` | 60 / 60 s |
-   | Search | path `/api/social/search` or `/api/launchpad/search` | 120 / 60 s |
-   | Discovery | path `/api/launchpad/discovery` | 240 / 60 s |
-   | Gate refresh | path `/api/gate` | 30 / 600 s |
-   | Sponsor | path starts with `/api/presale/sponsor` | 60 / 600 s |
-   | Coin pages | path starts with `/coin/` | 300 / 60 s |
-   | Profiles | path starts with `/@` or `/crew/` | 300 / 60 s |
-   | Posts | path starts with `/p/` | 300 / 60 s |
-   | Presale pages | path starts with `/presale` | 300 / 60 s |
-   | All pages | path does not start with `/api/` or `/_next/` | 1,200 / 60 s |
-   | Receipt images | path starts with `/api/presale/receipts/` | 120 / 60 s |
-   | Card images | path starts with `/card/` | 600 / 60 s, action `rate_limit`, never `challenge` (link previews cannot pass one) |
-   | Agent API keys | path starts with `/api/presale/allowlists` AND `x-blast-api-key` exists | 300 / 60 s |
-
-   The app's own buckets are the precise limits; these are ceilings that stop
-   floods at the edge, where denied traffic is not billed. For pages, prefer
-   `challenge` over `deny`, since many phones and offices share one IP.
-6. **Attack Mode** is the emergency switch during an attack: the dashboard, or
-   `vercel firewall attack-mode enable`.
+   | Path | Limit |
+   | --- | --- |
+   | `/api/` | 1,200 a minute |
+   | `/api/social/trades/quote` | 60 a minute |
+   | `/api/social/search`, `/api/launchpad/search` | 120 a minute |
+   | `/api/launchpad/discovery` | 240 a minute |
+   | `/api/gate` | 30 in 10 minutes |
+   | `/api/presale/sponsor` | 60 in 10 minutes |
+   | `/api/presale/allowlists` with `x-blast-api-key` | 300 a minute |
+   | `/api/presale/receipts/` | 120 a minute |
+   | `/card/` | 600 a minute, never a challenge |
+   | `/coin/`, `/@`, `/crew/`, `/p/`, `/presale` | 300 a minute each |
+   | every other page | 1,200 a minute |

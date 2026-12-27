@@ -3,9 +3,7 @@
 Blast is a launchpad on Sui. This repository contains the Next.js web app, the
 Bun and Effect backend, TypeScript workers, and shared protocol and server code.
 
-The [private Telegram pilot](agents/telegram/README.md) covers pairing, paper trading,
-[signed market events](agents/telegram/FEED.md) and [Aftermath route coverage](agents/telegram/AFTERMATH.md).
-The pilot is disabled by default.
+The [private Telegram pilot](agents/telegram/README.md) is disabled by default.
 
 To list a coin, add one entry to `deploy/coins.mainnet.toml` in blast-infra. No coin is written in this repository:
 every server and page reads that list ([coin-catalog.ts](packages/core/src/modules/social/coins/coin-catalog.ts)).
@@ -111,8 +109,7 @@ No CI job runs the rest of the database integration suites (most of
 `npm run test:integration` before requesting review when a change touches them.
 Three suites sit outside those commands too:
 
-- the real Rust reader suite has its own gate, see
-  [backend real-reader verification](apps/backend-api/real-reader-verification.md);
+- the real Rust reader suite has its own gate, `bun --no-env-file scripts/verify-backend-real-reader.mjs`;
 - the populated-reader suite (`apps/backend-api/test/populated-reader.integration.test.ts`)
   runs through `bun --no-env-file scripts/verify-backend-populated-reader.mjs` with the
   pinned Bun 1.4.2, and needs a published populated reader fixture: its ready file in
@@ -128,8 +125,7 @@ Three suites sit outside those commands too:
   failed run can mark the fixture used;
 - the analytics dashboard is a standalone package, so its warehouse suite runs inside
   `apps/web/analytics` after `npm ci --workspaces=false`, with `npm run test:integration`
-  against a disposable loopback PostgreSQL named by `MISSION_CONTROL_TEST_DATABASE_URL`
-  (see [private dashboard](docs/analytics/private-dashboard.md)).
+  against a disposable loopback PostgreSQL named by `MISSION_CONTROL_TEST_DATABASE_URL`.
 
 A failure in the queue removes the release PR for correction. Both
 required job names and queue triggers must remain intact; the PR-to-`main` split
@@ -163,9 +159,9 @@ For changes to grants or ownership, also run the
 | --- | --- |
 | [`@blast/web`](apps/web/package.json) | Next.js UI and browser-facing HTTP adapters |
 | [`@blast/backend-api`](apps/backend-api/README.md) | Effect HTTP contracts, private and public API routing, and transport |
-| [`@blast/workers`](apps/workers/README.md) | Background jobs and process entry points |
+| [`@blast/workers`](apps/workers/package.json) | Background jobs and process entry points |
 | [`@blast/core`](packages/core/package.json) | Shared protocol, persistence and route contracts |
-| [`@blast/server`](packages/server/README.md) | Server workflows, provider integrations and persistence operations |
+| [`@blast/server`](packages/server/package.json) | Server workflows, provider integrations and persistence operations |
 
 Each workspace's `package.json` lists its commands. Runbooks, contracts and
 product rules are indexed in [docs](docs/README.md). See the

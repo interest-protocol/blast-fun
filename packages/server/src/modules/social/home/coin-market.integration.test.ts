@@ -16,6 +16,8 @@ import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/re
 import { createSocialConfigReader } from "@blast/core/modules/social/config/reader.ts";
 import { HOME_CHART_TRADES_MAX } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { readHomeMarket } from "@blast/server/modules/social/home/market.ts";
+import { homeMarketReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
@@ -457,6 +459,57 @@ test("gaps 1, 2, 8, 10: each window's opening price and move, per-side pressure,
     const missing = await market(`?coin=${encodeURIComponent(`${hex("dead")}::coin::NOPE`)}`);
     assert.equal(missing.status, 404);
     assert.equal((await market("?coin=nope")).status, 400);
+  }));
+
+// Fails if a tab that did not ask gets a key it refuses, or if the price is not the exact text the pool's candles carry.
+test("pool_price=1 adds the pool's own price in raw atoms; without it the pool keeps its shape", { skip }, () =>
+  withFixture(async ({ admin, cachedMarket, market }) => {
+    const pool = async (query: string, read = market) => homeMarketReadSchema.parse(await (await read(query)).json()).pool!;
+    const plain = await pool(coin);
+    assert.ok(!("price" in plain));
+    assert.ok(!("price" in await pool(`${coin}&pool_price=0`)));
+    const asked = `${coin}&pool_price=1`;
+    assert.deepEqual(await pool(asked), { ...plain, price: null }, "no price is known for the pool");
+
+    // blast-infra publishes whole-coin prices: 10^(9 - 6) times the raw one, every digit of it kept.
+    const raw = "0.000050123456789012345678901234567891";
+    await admin.query("INSERT INTO blast_infra_fixture.presale_pool_prices VALUES ($1, $2, $3, 'USDC', trim_scale($4::numeric * '1e3'::numeric), 1)", [ORBIT_ID, ORBIT, QUOTE, raw]);
+    assert.deepEqual(await pool(asked), { ...plain, price: raw });
+    assert.deepEqual(await pool(`${asked}&returns=1`), { ...plain, price: raw });
+    assert.ok(!("price" in await pool(coin)));
+    // The two answers never share a cache entry.
+    assert.ok(!("price" in await pool(coin, cachedMarket)));
+    assert.equal((await pool(asked, cachedMarket)).price, raw);
+    assert.ok(!("price" in await pool(coin, cachedMarket)));
+
+    await admin.query("UPDATE blast_infra_fixture.presale_pool_prices SET price_quote = 2500");
+    assert.equal((await pool(asked)).price, "2.5", "no trailing zeros");
+    await admin.query("UPDATE blast_infra_fixture.presale_pool_prices SET quote_type = 'other'");
+    assert.equal((await pool(asked)).price, null, "a price in another coin is not this pool's");
+  }));
+
+// Two statements see two moments: a swap between them would pair an old price with newer reserves, and orders would trust it.
+test("pool_price=1 reads the price and the reserves in one statement, of one pool", { skip }, () =>
+  withFixture(async ({ admin, now, market, replica }) => {
+    for (const returns of [false, true]) {
+      const statements: string[] = [];
+      const recording: ReadableDatabase = { ...replica, read: (sql, params) => {
+        statements.push(sql);
+        return replica.read(sql, params);
+      } };
+      await readHomeMarket(recording, ORBIT, { nowMs: now, terms, hiddenKinds: [], returns, poolPrice: true });
+      const priced = statements.filter((sql) => sql.includes("presale_pool_prices"));
+      assert.equal(priced.length, 1);
+      assert.deepEqual(statements.filter((sql) => sql.includes("pool_reserves")), priced);
+      // A tab that does not ask costs the database nothing more.
+      statements.length = 0;
+      await readHomeMarket(recording, ORBIT, { nowMs: now, terms, hiddenKinds: [], returns });
+      assert.ok(statements.length > 0 && statements.every((sql) => !sql.includes("presale_pool_prices")));
+    }
+    // The reserves are another pool's, not the sale's: its price says nothing about them.
+    await admin.query("INSERT INTO blast_infra_fixture.presale_pool_prices VALUES ($1, $2, $3, 'USDC', 50, 1)", [ORBIT_ID, ORBIT, QUOTE]);
+    await admin.query("UPDATE blast_infra_fixture.pool_reserves SET presale_id = 'other'");
+    assert.equal((await (await market(`${coin}&pool_price=1`)).json()).pool.price, null);
   }));
 
 test("burnable presale FDV uses the indexed supply after a burn", { skip }, async () => {

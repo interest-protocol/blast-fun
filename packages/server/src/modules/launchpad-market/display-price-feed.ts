@@ -145,9 +145,14 @@ export class DisplayPriceFeed {
     return new Set([...this.#subscribers].flatMap((subscriber) => subscriber.coins));
   }
 
-  /** Whether these coins fit the shared price table next to every current subscriber's; quote coins always fit. */
+  /**
+   * Whether these coins fit the shared price table next to every current subscriber's. Quote coins fit, and so do
+   * coins it already reads: a full table must not refuse those when a new quote coin takes a place of its own.
+   */
   admits(coins: readonly string[]): boolean {
-    return new Set(limitedPriceCoins([...this.#coins(), ...coins])).size <= MARKET_STREAM_BUDGET.maxPriceCoins - createQuoteTypes().size;
+    const read = this.#coins();
+    if (coins.every((coin) => read.has(coin))) return true;
+    return new Set(limitedPriceCoins([...read, ...coins])).size <= MARKET_STREAM_BUDGET.maxPriceCoins - createQuoteTypes().size;
   }
 
   subscribe(coins: readonly string[], send: Subscriber["send"], status: Subscriber["status"]): DisplayPriceSubscription | undefined {

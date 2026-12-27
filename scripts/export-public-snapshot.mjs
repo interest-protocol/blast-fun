@@ -39,7 +39,6 @@ const privatePaths = [
   "docs/verification",
   "vendor/sdk-pr150",
 ];
-const retainedDocs = new Set(["docs/product/grill-me-and-explainable-discovery.md"]);
 const envExamples = new Set([
   "apps/backend-api/.env.example",
   "apps/web/.env.example",
@@ -57,7 +56,6 @@ function git(...args) {
 }
 
 function excluded(path) {
-  if (retainedDocs.has(path)) return false;
   if (privatePaths.some((root) => path === root || path.startsWith(`${root}/`))) return true;
   return /^\.env(?:\.|$)/.test(posix.basename(path)) && !envExamples.has(path);
 }
