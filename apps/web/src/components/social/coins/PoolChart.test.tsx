@@ -887,3 +887,51 @@ test("a candle size refused under the pointer is not asked for again by its pres
   await act(async () => { await settleQueries(chart.client); });
   assert.equal(asked(), 1);
 });
+
+test("a candle size picked while the edge's candles are drawn never names a price from before them", async t => {
+  const saved = window.location.href;
+  t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
+  streamed(t);
+  const fives: string[] = [];
+  const chart = await mount(t, (path, url) => {
+    const interval = url.searchParams.get("interval") as CandleInterval;
+    if (path !== CANDLE_PATH || (interval !== "15m" && interval !== "5m")) return Response.json({}, { status: 404 });
+    if (interval === "15m") return url.searchParams.has("opening") ? edgeCopy(page15m(105, "2", AT - 6_000)) : new Promise<Response>(() => {});
+    fives.push(url.searchParams.get("at") ?? "any");
+    const { candles, ...older } = page15m(100, "1", AT - 9_000);
+    return Response.json({ ...older, interval, candles: [{ ...candles[0], interval, bucket_start: candleBucketStart(interval, AT) }] });
+  }, { initialControls: opening15m, wait: false, gcTime: 60_000 });
+  await waitFor(() => drawnRead(chart.container) === 105, "the edge's candles", 3_000);
+  await act(async () => [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "5m")!.click());
+  await waitFor(() => drawnRead(chart.container) === 100, "the size's own candles, though older", 3_000);
+  assert.deepEqual([...new Set(fives)], ["any", "105"], "it asks for the trades the edge knew of");
+  assert.equal(shownPrice(), null);
+});
+
+test("the edge's candles say in view that they wait, once their replacement takes long", async t => {
+  streamed(t);
+  const { reply } = reads15m((url) => url.searchParams.has("opening") ? edgeCopy(page15m(100, "1", AT - 60_000)) : new Promise<Response>(() => {}));
+  const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000 });
+  await waitFor(() => drawnRead(chart.container) === 100, "the old candles", 3_000);
+  assert.doesNotMatch(chart.text(), /Reconnecting/);
+  await waitFor(() => /Reconnecting/.test(chart.text()), "the notice", 3_000);
+  assert.equal(drawnRead(chart.container), 100, "the candles stay");
+});
+
+test("an answer the stream dropped with the tab hidden does not let the edge's candles outlive five minutes", async t => {
+  const listener = streamed(t);
+  const gate = Promise.withResolvers<void>();
+  const { asked, reply } = reads15m(async (url) => {
+    if (url.searchParams.has("opening")) return edgeCopy(page15m(100, "1", AT - 298_000));
+    if (asked.length > 2) return new Promise<Response>(() => {});
+    await gate.promise;
+    return Response.json(page15m(105, "2"));
+  });
+  const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000 });
+  await waitFor(() => drawnRead(chart.container) === 100, "the old candles", 3_000);
+  const hidden = t.mock.getter(document, "visibilityState", () => "hidden");
+  await act(async () => { listener().pool!(POOL_KEY, "paused"); gate.resolve(); await settleQueries(chart.client); });
+  hidden.mock.restore();
+  assert.equal(drawnRead(chart.container), 100, "the answer was dropped");
+  await waitFor(() => drawnRead(chart.container) === null, "no candles past five minutes", 4_000);
+});

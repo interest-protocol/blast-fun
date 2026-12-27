@@ -57,6 +57,9 @@ type Pool = {
 };
 /** The last checkpoint the stream told of, and when live data last ended. */
 type Proof = Readonly<{ checkpoint: number; timestampMs: number }>;
+/** How long an opening may refresh older candles before the chart says so in view. */
+export const OPENING_REFRESH_MS = 800;
+
 const NO_DOUBT: Proof = { checkpoint: 0, timestampMs: 0 };
 type Options = Readonly<{
   pools: readonly string[];
@@ -195,7 +198,7 @@ export class ChartStream {
     if ([...this.pools.values()].some(pool => openingRefresh(pool.section))) {
       this.cancelOpening = this.schedule(() => {
         for (const [key, pool] of this.pools) if (openingRefresh(pool.section)) this.markStale(key);
-      }, 800);
+      }, OPENING_REFRESH_MS);
     }
     const hub = this.options.hub === undefined ? tabMarketStream() : this.options.hub;
     // Without a socket (no WebSocket) the chart stays on its HTTP polls.
@@ -285,12 +288,12 @@ export class ChartStream {
       // pool: its price holds while it stays live (`expirePrice`). Stale history (a frame that came
       // too late), or a close with no price shown (dropped while the stream was stale, or an old
       // read replayed at a fence), is read again rather than leave "—" until the next trade.
-      // Each pool on its own: a pool that is not live is read while the other streams. One with no history yet is read too:
-      // its fence's read may have been refused.
+      // Each pool on its own: a pool that is not live is read while the other streams. One whose history has not
+      // reached its fence is read too: the fence's read may have been refused.
       // A curve the coin has migrated off trades no more: once its history is read, only the venue is polled.
       const curve = this.options.migration()?.curvePoolKey;
       const due = [...this.pools].filter(([key, pool]) => (key !== curve || pool.page === null)
-        && (this.options.livePolls !== false || pool.state !== "live" || pool.page === null || pool.section?.state === "stale" || this.priceWanted(pool)));
+        && (this.options.livePolls !== false || pool.state !== "live" || pool.cutoff === null || pool.section?.state === "stale" || this.priceWanted(pool)));
       if (!due.length) return this.poll();
       void Promise.all(due.map(([key]) => this.load(key))).then(() => this.poll());
     }, Math.max(1_000, delay));

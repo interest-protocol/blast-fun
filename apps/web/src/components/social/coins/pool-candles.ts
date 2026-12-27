@@ -73,10 +73,13 @@ export function leftPool(client: QueryClient, poolKey: string): LeftPool | undef
   return left && Date.now() - left.at < LEFT_POOL_MS ? left : undefined;
 }
 
-/** What the edge's candles reach, which later reads must too; -1 with none, or none young enough to draw. */
-export function edgeCheckpoint(client: QueryClient, poolKey: string, controls: ChartControls): number {
-  const read = client.getQueryData<ChartPoolRead>(earlyCandlesKey(poolKey, controls));
-  return read && candlesAge(read) < EARLY_CANDLES_MS ? read.section.provenance?.checkpoint ?? -1 : -1;
+/**
+ * What the edge's candles reach, of one size or of any: later reads must reach it too, whatever their size. -1 with none,
+ * or none young enough to draw.
+ */
+export function edgeCheckpoint(client: QueryClient, poolKey: string, controls?: ChartControls): number {
+  const reads = client.getQueriesData<ChartPoolRead>({ queryKey: controls ? earlyCandlesKey(poolKey, controls) : ["pool-early-candles", poolKey] });
+  return Math.max(-1, ...reads.map(([, read]) => read && candlesAge(read) < EARLY_CANDLES_MS ? read.section.provenance?.checkpoint ?? -1 : -1));
 }
 
 /** A read of `controls` from a moment ago that neither the pool's last chart nor the edge had newer word than. */
@@ -84,7 +87,7 @@ export function currentPoolCandles(client: QueryClient, poolKey: string, control
   const key = poolCandlesKey(poolKey, controls);
   const read = client.getQueryData<PoolCandles>(key);
   const left = leftPool(client, poolKey);
-  if ((read?.section.provenance?.checkpoint ?? -1) < edgeCheckpoint(client, poolKey, controls)) return undefined;
+  if ((read?.section.provenance?.checkpoint ?? -1) < edgeCheckpoint(client, poolKey)) return undefined;
   if (!read || candlesAge(read) >= POOL_REFRESH_MS) return undefined;
   if (left && ((client.getQueryState(key)?.dataUpdatedAt ?? 0) <= left.at || (read.section.provenance?.checkpoint ?? -1) < left.seen)) return undefined;
   return read;

@@ -2182,3 +2182,17 @@ test("a live stream whose first history was refused polls for it, though the scr
   poll.run();
   assert.equal(s.loads.length, 1);
 });
+
+test("a live pool whose empty page stops short of its fence is polled until its first trade is read", async (t) => {
+  const s = setup([CURVE], undefined, null, false);
+  t.after(() => s.client.stop());
+  s.client.start([[CURVE, { page: { ...page(), candles: [] }, section: { state: "empty", provenance: provenance(10) } }]]);
+  s.source().ready(11);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(11) });
+  for (const load of s.loads.splice(0)) load.reject(new Error("refused"));
+  await settle();
+  const poll = s.timers.filter(({ ms }) => ms === 15_000).at(-1);
+  assert.ok(poll);
+  poll.run();
+  assert.equal(s.loads.length, 1);
+});
