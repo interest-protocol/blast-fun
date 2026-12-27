@@ -84,6 +84,7 @@ function InviteLink({ callsign, getAccessToken }: Viewer) {
         action={<KitButton size="sm" loading={link.isFetching} loadingLabel="Retrying invite link" onClick={() => void link.refetch()}>Try again</KitButton>}
         framed
         role="alert"
+        row
         title={LINK_UNAVAILABLE}
       >
         <DiagnosticCode generic={LINK_UNAVAILABLE} message={publicErrorMessage(link.error, LINK_UNAVAILABLE)} />
