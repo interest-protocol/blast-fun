@@ -1,6 +1,6 @@
 /*
- * What the Trade page is on: a type, a coin and a side. The address holds the type and the coin, so Back, a reload and a
- * shared link open the same thing. Everything here is plain data; `use-trade-page.ts` keeps it in step with the browser.
+ * What the Portfolio page is on: a coin, and the side its next form opens on. The address holds the coin, so a reload and
+ * a shared link open the same one. Everything here is plain data; `use-trade-page.ts` keeps it in step with the browser.
  */
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
@@ -8,17 +8,13 @@ import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { createKeptAmounts, type KeptAmounts } from "../trade/kept-amounts.ts";
 
 export const TRADE_PATH = "/trade";
-export const TRADE_TYPES = ["swap", "limit", "dca"] as const;
-export type TradeType = (typeof TRADE_TYPES)[number];
-export const TRADE_NAMES: Readonly<Record<TradeType, string>> = { swap: "Swap", limit: "Limit", dca: "DCA" };
-export const ORDER_TITLES = { limit: "Limit order", dca: "DCA" } as const;
+export type OrderType = "limit" | "dca";
+export const ORDER_NAMES: Readonly<Record<OrderType, string>> = { limit: "Limit", dca: "DCA" };
+export const ORDER_TITLES: Readonly<Record<OrderType, string>> = { limit: "Limit order", dca: "DCA" };
 export type TradeSide = "buy" | "sell";
-/** Which coins stand beside the swap form. */
-export type CoinList = "portfolio" | "following";
-export const COIN_LISTS = [{ value: "portfolio", label: "Portfolio" }, { value: "following", label: "Following" }] as const;
 
 /** `coin` is a coin type in its one spelling (`coinKey`), or null when the address names none. */
-export type TradeAddress = Readonly<{ type: TradeType; coin: string | null }>;
+export type TradeAddress = Readonly<{ coin: string | null }>;
 
 export type TradePageState = TradeAddress & Readonly<{
   side: TradeSide;
@@ -30,28 +26,19 @@ export type TradePageState = TradeAddress & Readonly<{
 }>;
 
 export function readTradeAddress(params: Pick<URLSearchParams, "get">): TradeAddress {
-  return { type: TRADE_TYPES.find((type) => type === params.get("type")) ?? "swap", coin: coinKey(params.get("coin")) };
+  return { coin: coinKey(params.get("coin")) };
 }
 
-export function writeTradeAddress({ type, coin }: TradeAddress): string {
-  const params = new URLSearchParams();
-  if (type !== "swap") params.set("type", type);
-  if (coin !== null) params.set("coin", coin);
-  const query = params.toString();
-  return query ? `${TRADE_PATH}?${query}` : TRADE_PATH;
+export function writeTradeAddress({ coin }: TradeAddress): string {
+  return coin === null ? TRADE_PATH : `${TRADE_PATH}?${new URLSearchParams({ coin })}`;
 }
 
 export const openTradePage = (address: TradeAddress): TradePageState =>
   ({ ...address, side: "buy", session: 0, owner: null, amounts: createKeptAmounts() });
 
 /** Back, Forward or a link: the page goes where the address points. One that names no coin leaves the coin alone. */
-export function followAddress(state: TradePageState, { type, coin }: TradeAddress): TradePageState {
-  const next = coin === null ? state : openCoin(state, coin);
-  return pickType(next, type);
-}
-
-export function pickType(state: TradePageState, type: TradeType): TradePageState {
-  return type === state.type ? state : { ...state, type };
+export function followAddress(state: TradePageState, { coin }: TradeAddress): TradePageState {
+  return coin === null ? state : openCoin(state, coin);
 }
 
 /** Another coin opens on Buy. The one that is open stays as the trader left it. */
@@ -59,7 +46,7 @@ export function openCoin(state: TradePageState, coin: string): TradePageState {
   return coin === state.coin ? state : openSide(state, coin, "buy");
 }
 
-/** A row, Buy more or Sell: the form starts on that coin and side, with what was typed there before. */
+/** A row or Sell: the form starts on that coin and side, with what was typed there before. */
 export function openSide(state: TradePageState, coin: string, side: TradeSide): TradePageState {
   if (coin === state.coin && side === state.side) return state;
   return { ...state, coin, side, session: state.session + 1 };
@@ -81,13 +68,12 @@ export function followWallet(state: TradePageState, owner: string | null): Trade
 type Read = readonly string[] | null | undefined;
 
 /**
- * The coin of an address that names none: the one last traded here, else the largest holding, else the top of Trending.
- * Null while the read that decides is still out. With no list to choose from it is SUI, which every wallet can trade.
+ * The coin of an address that names none: the first thing on the board, else the top of Trending. Null while the read that
+ * decides is still out. With no list to choose from it is SUI, which every wallet can trade.
  */
-export function openingCoin({ last, holdings, trending }: Readonly<{ last: string | null; holdings: Read; trending: Read }>): string | null {
-  if (last !== null) return last;
-  if (holdings === undefined) return null;
-  if (holdings?.length) return holdings[0]!;
+export function openingCoin({ board, trending }: Readonly<{ board: Read; trending: Read }>): string | null {
+  if (board === undefined) return null;
+  if (board?.length) return board[0]!;
   if (trending === undefined) return null;
   return trending?.[0] ?? SUI_COIN_TYPE;
 }

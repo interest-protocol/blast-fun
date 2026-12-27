@@ -23,7 +23,7 @@ import { holdingUsd } from "../app-home/desktop/desktop-home-model.ts";
 import { typeSymbol } from "../coins/coin-display.ts";
 import { usePositionPreferences } from "../profile/use-marked-holdings.ts";
 import { type BoardItem, type BoardKind, type BoardLists, keptRanks, limitAway, type OrderUnits, type Ranked, type Unit } from "./board-model.ts";
-import { coinRates } from "./trade-money.ts";
+import { coinRates, dearestFirst, opensOn } from "./trade-money.ts";
 import type { TradePortfolio } from "./TradeWallet.tsx";
 
 export type BoardCoin = Readonly<{ type: string; symbol: string; name: string | null; icon: string | null; iconPending: boolean }>;
@@ -82,13 +82,15 @@ function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, P
     const [usd, quoteUsd] = [usdOf(order.asset), usdOf(order.quote)];
     return { ...units, price: usd && quoteUsd ? usd / quoteUsd : null, cap: capOf(market(order.asset)) };
   };
+  /** The market cap a coin has now. */
+  const capNow = (type: string) => (live && type === charted ? live.cap : null) ?? capOf(market(type));
   /** What atoms of a coin are worth now. */
   const worthOf = (atoms: bigint, type: string): number | null => {
     const unit = unitOf(type), usd = usdOf(type);
     const amount = unit && atomsValue(atoms, unit.decimals);
     return amount === null || usd === null ? null : amount * usd;
   };
-  return { market, coinOf, usdOf, orderUnits, worthOf, live };
+  return { market, coinOf, usdOf, capNow, orderUnits, worthOf };
 }
 
 type Orders = Pick<ReturnType<typeof useOpenOrders>, "data" | "isError">;
@@ -112,11 +114,12 @@ export function useBoard({ orders, portfolio, switching, charted }: Readonly<{ o
     const usd = holdingUsd(coin);
     return { item: { id: type, kind: "coin", coinType: type, order: null }, rank: usd === null ? null : -usd };
   }));
-  const small = hideSmallBalances ? all.filter(({ coinType }) => {
+  const small = all.filter(({ coinType }) => {
     const coin = held.get(coinType)!;
-    return coinType !== charted && isSmallBalance(coin.balance, coin.decimals ?? null, coin.coin_type);
-  }) : [];
-  const lists: BoardLists = { dca, limit, coin: all.filter((item) => !small.includes(item)) };
+    return isSmallBalance(coin.balance, coin.decimals ?? null, coin.coin_type);
+  });
+  // The small coin on the chart keeps its row.
+  const lists: BoardLists = { dca, limit, coin: hideSmallBalances ? all.filter((item) => item.coinType === charted || !small.includes(item)) : all };
 
   return {
     ...coins, lists, small: small.length, holdingOf: (type: string) => held.get(type),
@@ -127,6 +130,15 @@ export function useBoard({ orders, portfolio, switching, charted }: Readonly<{ o
     coinsPending: switching || portfolio.positions === "pending" || (portfolio.coins === null && portfolio.positions !== "unavailable"),
     coinsFailed: !switching && portfolio.positions === "unavailable",
   };
+}
+
+/** The coins the page may open on, in the board's order: DCAs, limits, then holdings. Undefined while they are read. */
+export function openingCoins(orders: Orders, portfolio: TradePortfolio): readonly string[] | undefined {
+  if (orders.data === undefined && !orders.isError) return undefined;
+  if (portfolio.positions === "pending" || (portfolio.coins === null && portfolio.positions !== "unavailable")) return undefined;
+  const { dca = [], limit = [] } = orders.data ?? {};
+  const placed = orderList(dca, limit ?? [], true).sort((a, b) => Number(b.kind === "DCA") - Number(a.kind === "DCA") || b.created.timestamp - a.created.timestamp);
+  return [...placed.map(({ asset }) => typeOf(asset)).filter(opensOn), ...dearestFirst(portfolio.coins ?? [])];
 }
 
 export type Board = ReturnType<typeof useBoard>;

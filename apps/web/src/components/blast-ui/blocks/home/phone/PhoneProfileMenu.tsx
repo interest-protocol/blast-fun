@@ -20,7 +20,7 @@ import { KitMenuSheet, KitMenuSheetPopup, KitSheet, KitSheetHeader, KitSheetPopu
 import { type ServiceHealthView, StatusDetails, StatusIcon } from "../../../ServiceStatus.tsx";
 import { AudioMenu } from "../../../AudioMenu.tsx";
 import { BlastMenuTrigger } from "../../../BlastMenu.tsx";
-import { LEADERBOARD_PATH, profileCallsignOf, profileSectionNavigate, SETTINGS_PATH } from "../../../nav.ts";
+import { LEADERBOARD_PATH, profileCallsignOf, profileSectionNavigate, SETTINGS_PATH, TRADE_PATH } from "../../../nav.ts";
 import { MORE_TOOLS } from "../../../more-tools.ts";
 import { useDisplayFromMenu, useShellAction, useShellActions } from "../../../shell-actions.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
@@ -193,10 +193,13 @@ function MenuLink({ href, icon, label, prefetch, unread }: Readonly<{
 }
 
 function PortfolioItem(portfolio: NonNullable<PhoneProfileMenuProps["portfolio"]>) {
-  return <MenuButton aria-label={walletLabel(portfolio.wallet)} icon={<PieIcon />} label="Portfolio" onClick={portfolio.onWallet}>
+  const figures = <>
     <strong className="num">{portfolio.wallet.value ?? NO_VALUE}{totalNote(portfolio.wallet) ? "*" : null}</strong>
     {portfolio.wallet.today && <Delta dir={portfolio.wallet.today.dir} text={portfolio.wallet.today.text} />}
-  </MenuButton>;
+  </>;
+  // One name, one place: with a Portfolio page this row opens it, and the header's total keeps the quick look.
+  if (TRADE_PATH) return <Menu.LinkItem aria-label={walletLabel(portfolio.wallet)} className="m-pm-i press" closeOnClick render={<Link href={TRADE_PATH} />}><PieIcon /><Word label="Portfolio" />{figures}</Menu.LinkItem>;
+  return <MenuButton aria-label={walletLabel(portfolio.wallet)} icon={<PieIcon />} label="Portfolio" onClick={portfolio.onWallet}>{figures}</MenuButton>;
 }
 
 function AppearanceItems() {

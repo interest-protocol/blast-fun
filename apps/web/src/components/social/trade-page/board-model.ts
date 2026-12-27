@@ -72,11 +72,19 @@ export type Unit = Readonly<{ symbol: string; decimals: number }>;
 export type OrderUnits = Readonly<{ asset: Unit | null; quote: Unit | null; price: number | null; cap: number | null }>;
 
 /** "40 USDC": one trade of a DCA, or all of a limit. A coin nobody could name keeps its ticker. */
-function spendText(order: Order, { asset, quote }: OrderUnits, hidden: boolean): string {
+function spendText(order: Order, { asset, quote }: OrderUnits, hidden: boolean, named: boolean): string {
   const unit = order.buy ? quote : asset;
   const atoms = order.dca ? order.allocation / BigInt(Math.max(1, order.dca.overview.totalTrades)) : order.remaining || order.allocation;
   const figure = hidden ? HIDDEN_AMOUNT : unit && compactFigure(String(atoms), unit.decimals);
-  return figure && unit ? `${figure} ${unit.symbol}` : "";
+  if (!figure || !unit) return "";
+  return named && !order.buy ? figure : `${figure} ${unit.symbol}`;
+}
+
+/** What an order still holds: "320 USDC". */
+export function remainingText(order: Order, { asset, quote }: OrderUnits, hidden = false): string {
+  const unit = order.buy ? quote : asset;
+  const figure = hidden ? HIDDEN_AMOUNT : unit && compactFigure(String(order.remaining), unit.decimals);
+  return figure && unit ? `${figure} ${unit.symbol}` : "The rest";
 }
 
 /** A price in the quote coin as the market cap it stands for now. Without a cap it stays a price. */
@@ -91,11 +99,14 @@ export function targetOf(order: Order, { asset, quote }: OrderUnits): number | n
   return asset && quote ? orderPrices(order, asset.decimals, quote.decimals).target : null;
 }
 
-/** The order in one line, after its "Buy" or "Sell": "40 USDC every day", "200 USDC at $322K". */
-export function orderWords(order: Order, units: OrderUnits, hidden = false): Readonly<{ verb: "Buy" | "Sell"; rest: string }> {
+/**
+ * The order in one line, after its "Buy" or "Sell": "40 USDC every day", "200 USDC at $322K". `named`: the coin's ticker
+ * already stands beside it, so a sale is "3M at $67K".
+ */
+export function orderWords(order: Order, units: OrderUnits, hidden = false, named = false): Readonly<{ verb: "Buy" | "Sell"; rest: string }> {
   const target = priceText(targetOf(order, units), units);
   const when = order.dca ? `every ${everySpan(order.dca.overview.intervalMs)}` : target && `at ${target}`;
-  return { verb: order.buy ? "Buy" : "Sell", rest: [spendText(order, units, hidden), when].filter(Boolean).join(" ") };
+  return { verb: order.buy ? "Buy" : "Sell", rest: [spendText(order, units, hidden, named), when].filter(Boolean).join(" ") };
 }
 
 /** How far the price still has to go, in percent; 0 once it is there. Null without a price. */

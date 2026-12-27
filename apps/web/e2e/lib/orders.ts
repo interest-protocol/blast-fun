@@ -5,13 +5,15 @@
  */
 import assert from "node:assert/strict";
 
+import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-sdk/deployments";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
-import type { Route } from "playwright-core";
+import type { Page, Route } from "playwright-core";
 
 import { AFTERMATH_ORIGIN } from "../../src/components/launchpad/trade/orders/aftermath-origin.ts";
-import { KEEPER_GAS_ATOMS, ORDER_CALLS, TERMS_MESSAGE, type DcaOrderRequest, type LimitOrderRequest } from "../../src/components/launchpad/trade/orders/aftermath-orders.ts";
+import { KEEPER_GAS_ATOMS, ORDER_CALLS, TERMS_MESSAGE, type DcaOrder, type DcaOrderRequest, type LimitOrder, type LimitOrderRequest } from "../../src/components/launchpad/trade/orders/aftermath-orders.ts";
 import { VIEWER } from "../stub/board.ts";
+import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
 import type { Home } from "./home.ts";
 
 type Kind = "limit" | "dca";
@@ -81,8 +83,23 @@ function dcaRow(asked: Extract<Asked, { kind: "dca" }>, digest: string) {
   };
 }
 
+/** The stub's markets, stamped with the deployment the page expects, so their charts and orders open. */
+export async function serveDeployedMarkets(page: Page) {
+  const live = deploymentFingerprint(BLAST_DEPLOYMENTS.mainnet!);
+  await page.route("**/api/launchpad/market/**", async (route) => {
+    const response = await route.fetch().catch(() => null);
+    // A read still on its way when the page closes has no text left to give.
+    const body = await response?.text().catch(() => null);
+    if (!response || typeof body !== "string") return route.abort("failed").catch(() => undefined);
+    return route.fulfill({ response, body: body.replaceAll(FIXTURE_DEPLOYMENT, live) }).catch(() => undefined);
+  });
+}
+
+/** Orders the wallet placed before the spec began, in the service's own words. */
+export type Standing = Readonly<{ dca: readonly DcaOrder[]; limit: readonly LimitOrder[] }>;
+
 /** Answers the order service for this page from here on: before the page that trades opens. */
-export async function openOrderService({ page, wallet, net }: Home): Promise<OrderService> {
+export async function openOrderService({ page, wallet, net }: Home, standing: Standing = { dca: [], limit: [] }): Promise<OrderService> {
   const asked: Asked[] = [];
   const cancelled: string[] = [];
   const registered: string[] = [];
@@ -108,7 +125,7 @@ export async function openOrderService({ page, wallet, net }: Home): Promise<Ord
   };
   const cancel = async (body: Signed & { orderObjectIds: string[] }) => {
     if (!await signedTerms(body)) return false;
-    const open = landed().filter(({ over }) => !over).map(({ order }) => order.id);
+    const open = [...landed().filter(({ over }) => !over).map(({ order }) => order.id), ...[...standing.dca, ...standing.limit].map(({ objectId }) => objectId)];
     if (!body.orderObjectIds.every((id) => open.includes(id))) return false;
     cancelled.push(...body.orderObjectIds);
     return true;
@@ -124,9 +141,9 @@ export async function openOrderService({ page, wallet, net }: Home): Promise<Ord
     },
     "limit-orders/v1/transactions/create-order": (body) => build("limit", body),
     "dca/v1/transactions/create-order": (body) => build("dca", body),
-    "limit-orders/active": async (body) => (await signedTerms(body) ? limits(false) : undefined),
+    "limit-orders/active": async (body) => (await signedTerms(body) ? [...limits(false), ...standing.limit.filter(({ objectId }) => !cancelled.includes(objectId))] : undefined),
     "limit-orders/past": () => limits(true),
-    "dca/active": () => landed().flatMap(({ order, digest, over }) => (order.kind === "dca" && !over ? [dcaRow(order, digest)] : [])),
+    "dca/active": () => [...standing.dca.filter(({ objectId }) => !cancelled.includes(objectId)), ...landed().flatMap(({ order, digest, over }) => (order.kind === "dca" && !over ? [dcaRow(order, digest)] : []))],
     "dca/past": () => [],
     "limit-orders/cancel": cancel,
     "dca/cancel": cancel,

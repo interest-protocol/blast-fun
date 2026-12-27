@@ -21,7 +21,7 @@ import styles from "./AppShell.module.css";
 import type { BlastMenuPlacement } from "./menu-placement.ts";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "./BlastMenu";
 import { FeedbackSheet } from "./FeedbackSheet";
-import { BellIcon, ChartCandlesIcon, DocIcon, DotsIcon, HomeIcon, LeaderboardIcon, MapIcon, PencilIcon, PlusIcon, SearchIcon, SwapIcon, TelegramIcon, XLogo } from "./Icons";
+import { BellIcon, PieIcon, DocIcon, DotsIcon, HomeIcon, LeaderboardIcon, MapIcon, PencilIcon, PlusIcon, SearchIcon, SwapIcon, TelegramIcon, XLogo } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
 import { isMoreTool, MORE_TOOLS } from "./more-tools.ts";
 import { HOME_PATH, isHomePath, isListPage, LAUNCH_PATH, LEADERBOARD_PATH, shellNavKeyFor, TRADE_PATH, shortcutBlocked, shortcutFor, type ShellNavKey } from "./nav";
@@ -185,7 +185,7 @@ function StreamingHomeHeader({ guest, onSearch, onSwap }: Readonly<{
   );
 }
 
-/** Off Home "/" opens Search, unless the trader gave that key to Swap or Trade. */
+/** Off Home "/" opens Search, unless the trader gave that key to Swap or Portfolio. */
 function keysOffHome(swap: string | undefined, trade: string | undefined): Readonly<{ swap?: string; trade?: string; search?: string }> {
   return { swap, trade, search: swap === "/" || (TRADE_PATH && trade === "/") ? undefined : "/" };
 }
@@ -202,7 +202,7 @@ function RailPlaces({ current, onSearch, onSwap, onFeedback, moreRef }: Readonly
     <div className={styles.places}>
       <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
       {/* The menu holds pages. The swap window has this place only in a build without the trade page. */}
-      {TRADE_PATH ? <RailItem current={current} href={TRADE_PATH} icon={<ChartCandlesIcon />} item="trade" label="Trade" hotkey={tradeKey} />
+      {TRADE_PATH ? <RailItem current={current} href={TRADE_PATH} icon={<PieIcon />} item="trade" label="Portfolio" hotkey={tradeKey} />
       : <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={swapKey && keyShortcuts(swapKey)} aria-label="Swap" title={tipWithKey("Swap", swapKey)} className={styles.navItem} onClick={onSwap}>
         <SwapIcon />
       </BoardAction>}

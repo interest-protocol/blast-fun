@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { DcaOrder, LimitOrder } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
+import type { Order } from "#web/components/launchpad/trade/orders/order-history.ts";
+import {
+  awayText, chosenItem, dcaResult, dcaWaits, endOf, keptRanks, leftText, limitAway, matchesCoin, orderWords, placeOf, steppedInList, steppedItem,
+  type BoardItem, type BoardLists, type OrderUnits,
+} from "./board-model.ts";
+
+const HOUR = 3_600_000;
+const item = (id: string, kind: BoardItem["kind"], coinType: string): BoardItem => ({ id, kind, coinType, order: null });
+const LISTS: BoardLists = { dca: [item("d1", "dca", "A"), item("d2", "dca", "B")], limit: [item("l1", "limit", "A")], coin: [item("c1", "coin", "C")] };
+
+/** One coin costs 0.5 of the quote and the coin's cap is $1M. */
+const UNITS: OrderUnits = { asset: { symbol: "MOON", decimals: 6 }, quote: { symbol: "USDC", decimals: 6 }, price: 0.5, cap: 1_000_000 };
+const limit = (buy: boolean, target: number): Order => {
+  const quote = 200_000_000n, asset = BigInt(Math.round(200 / target)) * 1_000_000n;
+  const [sold, bought] = buy ? [quote, asset] : [asset, quote];
+  return { id: "l", buy, allocation: sold, remaining: sold, paid: 0n, received: 0n, fills: [], limit: { allocatedCoin: { coin: "", amount: sold }, buyCoin: { coin: "", amount: bought } } as unknown as LimitOrder } as unknown as Order;
+};
+const dca = (minPrice: bigint): Order => ({
+  id: "d", buy: true, allocation: 400_000_000n, remaining: 400_000_000n, paid: 0n, received: 0n, fills: [],
+  dca: { overview: { totalTrades: 10, tradesRemaining: 6, intervalMs: 24 * HOUR, strategy: { minPrice, maxPrice: 0n } } } as unknown as DcaOrder,
+}) as unknown as Order;
+
+test("the arrows walk all three lists and come round, and a phone stays in its own", () => {
+  assert.equal(steppedItem(LISTS, LISTS.dca[1]!, 1)?.id, "l1");
+  assert.equal(steppedItem(LISTS, LISTS.coin[0]!, 1)?.id, "d1");
+  assert.equal(steppedItem(LISTS, LISTS.dca[0]!, -1)?.id, "c1");
+  assert.equal(steppedItem(LISTS, null, 1)?.id, "d1");
+  assert.equal(steppedItem({ dca: [], limit: [], coin: [] }, null, 1), null);
+  assert.equal(steppedInList(LISTS, LISTS.dca[1]!, 1).id, "d1");
+  assert.equal(placeOf(LISTS, LISTS.dca[1]!), "DCA 2 of 2");
+});
+
+test("the page is on what was pressed, and on the coin's first item once that is gone", () => {
+  assert.equal(chosenItem(LISTS, "l1", "A")?.id, "l1");
+  assert.equal(chosenItem(LISTS, "ended", "A")?.id, "d1");
+  assert.equal(chosenItem(LISTS, "l1", "C")?.id, "c1", "a pick about another coin does not hold the page");
+  assert.equal(chosenItem(LISTS, null, "Z"), null);
+});
+
+test("a moving price never moves a row; a new item and a first price do", () => {
+  const first = keptRanks(null, [{ id: "a", rank: 2 }, { id: "b", rank: 1 }, { id: "c", rank: null }]);
+  assert.deepEqual(first.ids, ["b", "a", "c"]);
+  assert.equal(keptRanks(first, [{ id: "a", rank: 0 }, { id: "b", rank: 1 }, { id: "c", rank: null }]), first);
+  assert.deepEqual(keptRanks(first, [{ id: "a", rank: 0 }, { id: "b", rank: 1 }, { id: "c", rank: 0.5 }]).ids, ["a", "c", "b"]);
+  assert.deepEqual(keptRanks(first, [{ id: "a", rank: 0 }, { id: "d", rank: 3 }]).ids, ["a", "d"]);
+});
+
+test("a limit says what it does and how far the price has to go", () => {
+  assert.deepEqual(orderWords(limit(true, 0.4), UNITS), { verb: "Buy", rest: "200 USDC at $800K" });
+  assert.equal(orderWords(limit(true, 0.4), UNITS, true).rest.includes("200"), false, "a hidden amount stays hidden");
+  assert.equal(awayText(limitAway(limit(true, 0.4), UNITS)), "20.0% away");
+  assert.equal(awayText(limitAway(limit(false, 1), UNITS)), "100% away");
+  assert.equal(awayText(limitAway(limit(true, 0.8), UNITS)), "At its limit");
+  assert.equal(awayText(limitAway(limit(true, 0.4), { ...UNITS, price: null })), "No price");
+});
+
+test("a DCA waits while the price is past its own bound", () => {
+  // 40 USDC a trade for at least 100 MOON is at most 0.4 each, and the price is 0.5.
+  assert.equal(dcaWaits(dca(100_000_000n), UNITS), "below $800K");
+  assert.equal(dcaWaits(dca(100_000_000n), { ...UNITS, price: 0.39 }), null);
+  assert.equal(dcaWaits(dca(0n), UNITS), null);
+  assert.deepEqual(orderWords(dca(0n), UNITS), { verb: "Buy", rest: "40 USDC every day" });
+});
+
+test("times are short, and only an end within a day is a warning", () => {
+  assert.deepEqual([34 * 60_000, 5.2 * HOUR, 54 * HOUR, 30 * 24 * HOUR].map(leftText), ["34m", "5h 12m", "2d 6h", "30d"]);
+  assert.deepEqual(endOf(3 * HOUR, 0), { text: "3h", soon: true });
+  assert.deepEqual(endOf(900 * 24 * HOUR, 0), { text: null, soon: false });
+});
+
+test("a DCA's result is what it bought against what that cost", () => {
+  const result = dcaResult({ received: 120, average: 1, current: 1.2 })!;
+  assert.equal(result.move.toFixed(2), "0.20");
+  assert.equal(result.usd!.toFixed(2), "20.00");
+  assert.equal(dcaResult({ received: 1, average: null, current: 1 }), null);
+});
+
+test("search finds a ticker or a name, with or without its dollar sign", () => {
+  assert.ok(matchesCoin("$moo", "MOON", null));
+  assert.ok(matchesCoin(" paper", "MOON", "Paper Moon"));
+  assert.ok(!matchesCoin("sun", "MOON", "Paper Moon"));
+});

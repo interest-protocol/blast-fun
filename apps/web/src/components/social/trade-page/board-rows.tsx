@@ -23,10 +23,10 @@ export function Caution({ children }: Readonly<{ children: ReactNode }>) {
   return <span className={styles.caution}><AlertCircleIcon size={14} />{children}</span>;
 }
 
-/** "Buy 40 USDC every day", its first word in the colour of its side. */
-export function OrderLine({ item, board, hidden }: Pick<Telling, "board" | "hidden"> & Readonly<{ item: BoardItem }>) {
+/** "Buy 40 USDC every day", its first word in the colour of its side. `named`: the ticker stands beside it. */
+export function OrderLine({ item, board, hidden, named }: Pick<Telling, "board" | "hidden"> & Readonly<{ item: BoardItem; named?: boolean }>) {
   if (!item.order) return null;
-  const { verb, rest } = orderWords(item.order, board.orderUnits(item.order), hidden);
+  const { verb, rest } = orderWords(item.order, board.orderUnits(item.order), hidden, named);
   return <><b data-side={verb}>{verb}</b> {rest}</>;
 }
 
@@ -48,8 +48,7 @@ function told(item: BoardItem, telling: Telling): Told {
   if (order?.dca) {
     const { overview } = order.dca;
     return {
-      sub: <OrderLine {...telling} item={item} />,
-      middle: <progress aria-hidden="true" className={styles.bar} max={overview.totalTrades} value={dcaDone(overview)} />,
+      sub: <OrderLine {...telling} item={item} named />,
       value: `${dcaDone(overview)}/${overview.totalTrades}`,
       note: dcaWaits(order, board.orderUnits(order)) ? <Caution>Waiting</Caution> : nextText(overview, now),
     };
@@ -58,7 +57,7 @@ function told(item: BoardItem, telling: Telling): Told {
     const { text, soon } = endOf(order.limit.expiryTimestamp, now);
     const left = text ? `${text} left` : soon ? "Ending" : "No end";
     return {
-      sub: <OrderLine {...telling} item={item} />,
+      sub: <OrderLine {...telling} item={item} named />,
       value: awayText(limitAway(order, board.orderUnits(order))),
       note: soon ? <Caution>{left}</Caution> : left,
     };

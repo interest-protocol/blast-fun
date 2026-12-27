@@ -7,7 +7,7 @@ import { useIdlePreparation } from "../../../RouteFeedback.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import type { ReactNode } from "react";
 
-import { ChartCandlesIcon, HomeIcon, PlusIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
+import { HomeIcon, PieIcon, PlusIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
 import styles from "./PhoneTabBar.module.css";
 
 export type PhoneTabBarProps = Readonly<{
@@ -18,7 +18,7 @@ export type PhoneTabBarProps = Readonly<{
   /** Opens search over the page instead of following `searchHref` (the app's search sheet). */
   onSearch?: () => void;
   launchHref: string;
-  /** The trade page. Without one, the same slot opens the swap sheet over the page. */
+  /** The Portfolio page. Without one, the same slot opens the swap sheet over the page. */
   tradeHref?: string | null;
   onSwap: () => void;
   swapOpen?: boolean;
@@ -35,8 +35,8 @@ export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHre
         <HomeIcon size={24} />
       </Link>
       {tradeHref ? (
-        <Link aria-current={current === "trade" ? "page" : undefined} aria-label="Trade" className={clsx(kitSlots.tab, styles.tab)} href={tradeHref}>
-          <ChartCandlesIcon size={24} />
+        <Link aria-current={current === "trade" ? "page" : undefined} aria-label="Portfolio" className={clsx(kitSlots.tab, styles.tab)} href={tradeHref}>
+          <PieIcon size={24} />
         </Link>
       ) : (
         <BoardAction surface="tab" aria-expanded={swapOpen} aria-haspopup="dialog" aria-label="Swap" className={styles.tab} onClick={onSwap}>

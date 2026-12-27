@@ -38,7 +38,8 @@ type BodyProps = Readonly<{
   onShown?: (view: MapView) => void;
 }>;
 
-function LinksBody({ read, units, initial, onShown }: BodyProps) {
+/** The map alone, for a place that already says it is one. */
+export function LinksBody({ read, units, initial, onShown }: BodyProps) {
   const sources = read.distributions;
   if (!sources) return <Ownership read={read} units={units} initial={initial} onShown={onShown} />;
   return <MapViews key={sources.coin} sources={sources} read={read} units={units} initial={initial} onShown={onShown} />;

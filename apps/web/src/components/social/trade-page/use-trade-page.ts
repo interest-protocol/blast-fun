@@ -5,17 +5,13 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
-import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 
 import { trendingPageOptions } from "../app-home/use-trending-page.ts";
 import { useTrendingRead } from "../app-home/use-trending-read.ts";
 import {
-  followAddress, followForm, followWallet, openCoin, openingCoin, openSide, openTradePage, pickType, readTradeAddress, TRADE_PATH, writeTradeAddress,
-  type TradePageState, type TradeSide, type TradeType,
+  followAddress, followForm, followWallet, openCoin, openingCoin, openSide, openTradePage, readTradeAddress, TRADE_PATH, writeTradeAddress,
+  type TradePageState, type TradeSide,
 } from "./trade-page-model.ts";
-import { opensOn } from "./trade-money.ts";
-
-const LAST_COIN = "blast.trade.last";
 
 function onBackOrForward(change: () => void) {
   window.addEventListener("popstate", change);
@@ -26,9 +22,9 @@ function onBackOrForward(change: () => void) {
 const here = () => (window.location.pathname === TRADE_PATH ? window.location.search : null);
 
 /**
- * The page's type, coin and side, in step with the address. A press sets both at once; Back, Forward and a link move the
- * address, and the page follows. While a press on the main button is not over (`held`) nothing on the page changes: it
- * catches up with the address and the wallet right after.
+ * The page's coin and side, in step with the address. A press sets both at once; a link moves the address, and the page
+ * follows. Stepping through the board writes over the address, so Back leaves the page and never walks the steps again.
+ * While a press on the main button is not over (`held`) nothing on the page changes: it catches up right after.
  */
 export function useTradePage({ owner, held }: Readonly<{ /** Null signed out; undefined while the wallet is not known. */ owner: string | null | undefined; held: boolean }>) {
   // Next writes a link's address after it has rendered, and without an event. Its own params render again when it does.
@@ -39,31 +35,24 @@ export function useTradePage({ owner, held }: Readonly<{ /** Null signed out; un
   const current = held || owner === undefined ? followed : followWallet(followed, owner);
   if (current !== state) setState(current);
 
-  const { type, coin } = current;
+  const { coin } = current;
   useEffect(() => {
     if (coin === null) return;
     const search = here();
     if (search === null || readTradeAddress(new URLSearchParams(search)).coin !== null) return;
     // The coin the page chose itself: Back must find it too.
-    window.history.replaceState(null, "", writeTradeAddress({ type, coin }));
-  }, [type, coin]);
-  useEffect(() => {
-    if (held && coin !== null) writeBrowserStorage("local", LAST_COIN, coin);
-  }, [held, coin]);
+    window.history.replaceState(null, "", writeTradeAddress({ coin }));
+  }, [coin]);
 
   const go = (next: TradePageState) => {
     if (next === current) return;
     setState(next);
-    // Back goes to the last coin. A type is a tab, and a phone swipes through them: they are no steps to go back through.
-    if (next.coin !== coin) window.history.pushState(null, "", writeTradeAddress(next));
-    else if (next.type !== type) window.history.replaceState(null, "", writeTradeAddress(next));
+    if (next.coin !== coin) window.history.replaceState(window.history.state, "", writeTradeAddress(next));
   };
-  /** A press elsewhere on the page. The form that is waiting for the wallet keeps its coin, side and type. */
+  /** A press elsewhere on the page. The form that is waiting for the wallet keeps its coin and side. */
   const press = (next: TradePageState) => { if (!held) go(next); };
   return {
     state: current,
-    /** `side`: the one the type opens on; left out, the side stays. */
-    pickType: (type: TradeType, side?: TradeSide) => press(pickType(side && coin !== null ? openSide(current, coin, side) : current, type)),
     openCoin: (coin: string) => press(openCoin(current, coin)),
     open: (coin: string, side: TradeSide) => press(openSide(current, coin, side)),
     openSide: (side: TradeSide) => { if (coin !== null) press(openSide(current, coin, side)); },
@@ -74,33 +63,24 @@ export function useTradePage({ owner, held }: Readonly<{ /** Null signed out; un
   } as const;
 }
 
-function lastCoin() {
-  const coin = coinKey(readBrowserStorage("local", LAST_COIN));
-  return coin !== null && opensOn(coin) ? coin : null;
-}
-
-const noChange = () => () => undefined;
-
 /**
  * What the page opens on when its address names no coin (see `openingCoin`), or null while that is not known.
- * `holdings`: the wallet's coins, dearest first; undefined while they are read, null when there are none to read.
+ * `board`: the coins of the wallet's orders and holdings in their order; undefined while they are read, null without any.
  */
-function useOpeningCoin(needed: boolean, holdings: readonly string[] | null | undefined): string | null {
-  // Undefined until this browser has been asked.
-  const last = useSyncExternalStore<string | null | undefined>(noChange, lastCoin, () => undefined);
-  const wanted = needed && last === null && holdings !== undefined && !holdings?.length;
+function useOpeningCoin(needed: boolean, board: readonly string[] | null | undefined): string | null {
+  const wanted = needed && board !== undefined && !board?.length;
   // Home's own Trending, so a trader who comes from there reads nothing again.
   const { read, failed } = useTrendingRead(trendingPageOptions("24h", "trending", HOME_PAGE_DEFAULT, wanted));
-  if (!needed || last === undefined) return null;
+  if (!needed) return null;
   const trending = read.data?.coins.flatMap((coin) => coinKey(coin.coin_type) ?? []);
-  return openingCoin({ last, holdings, trending: trending ?? (failed ? null : undefined) });
+  return openingCoin({ board, trending: trending ?? (failed ? null : undefined) });
 }
 
-/** The page, started on a coin when its address names none (`holdings`: see `useOpeningCoin`). */
-export function useOpenedTradePage({ holdings, ...page }: Parameters<typeof useTradePage>[0] & Readonly<{ holdings: readonly string[] | null | undefined }>) {
+/** The page, started on a coin when its address names none (`board`: see `useOpeningCoin`). */
+export function useOpenedTradePage({ board, ...page }: Parameters<typeof useTradePage>[0] & Readonly<{ board: readonly string[] | null | undefined }>) {
   const { start, ...opened } = useTradePage(page);
   const waiting = opened.state.coin === null;
-  const opening = useOpeningCoin(waiting, holdings);
+  const opening = useOpeningCoin(waiting, board);
   if (waiting && opening !== null) start(opening);
   return opened;
 }

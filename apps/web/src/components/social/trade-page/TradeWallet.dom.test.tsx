@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import type { ComponentProps } from "react";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
@@ -12,7 +11,8 @@ const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { showWallet, useWalletSheetOpen } = await import("../app-home/wallet/wallet-store.ts");
-const { MoneyLine, WalletCoins } = await import("./TradeWallet.tsx");
+const { MoneyLine, useBoardPositions } = await import("./TradeWallet.tsx");
+const { Gain } = await import("./board-rows.tsx");
 
 const WALLET = "0x" + "a".repeat(64);
 const KSTL = PROFILE_PNL.assets[0]!;
@@ -23,9 +23,15 @@ const HELD = {
 /** Another 28 cents lost on what was sold. */
 const RECORD = { ...PROFILE_PNL, wallet: WALLET, assets: [{ ...KSTL, basis_usd: "5.03", realized_usd: "-0.28", unrealized_usd: "-0.03", total_usd: "-0.31" }] };
 
-type Props = ComponentProps<typeof WalletCoins>;
+type Props = Parameters<typeof useBoardPositions>[0];
 
-async function mount(t: TestContext, { shown = true, hidden = false, answer = async () => Response.json(RECORD) }: { shown?: boolean; hidden?: boolean; answer?: () => Promise<Response> } = {}) {
+/** Every held coin as the board tells it. */
+function Coins(props: Props) {
+  const { positions, notice } = useBoardPositions(props);
+  return <>{[...positions.values()].map((row) => <p key={row.key}>{row.symbol} {row.value} <Gain amount position={row} /></p>)}{notice}</>;
+}
+
+async function mount(t: TestContext, { hidden = false, answer = async () => Response.json(RECORD) }: { hidden?: boolean; answer?: () => Promise<Response> } = {}) {
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input);
@@ -43,11 +49,8 @@ async function mount(t: TestContext, { shown = true, hidden = false, answer = as
     client.clear();
     container.remove();
   });
-  const show = (shown: boolean) => act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={async () => "token"}>
-    <WalletCoins guest={false} onPick={() => undefined} picked={null} portfolio={portfolio} shown={shown} switching={false} />
-  </SocialViewerProvider>)));
-  await show(shown);
-  return { asked, show, text: () => container.textContent! };
+  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={async () => "token"}><Coins portfolio={portfolio} switching={false} /></SocialViewerProvider>)));
+  return { asked, text: () => container.textContent! };
 }
 
 test("a coin's row says what it made in all, sold and held, as the profile does", async (t) => {
@@ -58,18 +61,14 @@ test("a coin's row says what it made in all, sold and held, as the profile does"
   assert.ok(asked[0]!.includes("wallet=" + WALLET), "of the wallet in the header");
 });
 
-test("the record is asked for once the list is on screen, and no part passes for the whole until it is in", async (t) => {
+test("no part passes for the whole until the record is in", async (t) => {
   let send: (response: Response) => void = () => undefined;
-  const { asked, show, text } = await mount(t, { shown: false, answer: () => new Promise((resolve) => { send = resolve; }) });
-  assert.deepEqual(asked, []);
-  assert.doesNotMatch(text(), /0\.03/);
-  await show(true);
+  const { asked, text } = await mount(t, { answer: () => new Promise((resolve) => { send = resolve; }) });
   await waitFor(() => asked.length === 1, "one request");
   assert.match(text(), /KSTL/, "the coin stands while its result is read");
   assert.doesNotMatch(text(), /0\.03/);
-  await show(false);
   await act(async () => send(Response.json(RECORD)));
-  await waitFor(() => text().includes("0.31"), "the result, kept when the list is swiped away");
+  await waitFor(() => text().includes("0.31"), "the result");
   assert.equal(asked.length, 1);
 });
 

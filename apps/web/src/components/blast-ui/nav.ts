@@ -110,7 +110,7 @@ export const {
 } = SOCIAL_PAGE_PATHS;
 const PAGE_LABELS: ReadonlyMap<string, string> = new Map([
   [HOME_PATH, "Home"],
-  ["/trade", "Trade"],
+  ["/trade", "Portfolio"],
   [NOTIFICATIONS_PATH, "Signals"],
   [LEADERBOARD_PATH, "Leaderboard"],
   [CLAIMS_PATH, "Claims"],

@@ -1,0 +1,99 @@
+/*
+ * The Portfolio page's board: three lists that scroll by themselves, the card of the item on the chart, and on a phone one
+ * item at a time. Every row has one height, and every figure ends on its list's right edge.
+ */
+.board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); gap: 0.75rem; }
+[data-blast-ui] .column.column { --row: 2.875rem; display: flex; min-inline-size: 0; block-size: clamp(13.5rem, 24svh, 24rem); flex-direction: column; padding: 0.5rem; }
+.head { display: flex; flex: none; align-items: center; gap: 0.5rem; min-block-size: 2.25rem; padding-inline: 0.5rem; }
+.head h2 { margin: 0; font-size: 1rem; font-weight: 650; line-height: 1.5rem; white-space: nowrap; }
+.head h2 small { margin-inline-start: 0.375rem; color: var(--muted); font-size: inherit; font-weight: 600; }
+.inside { overflow: hidden; color: var(--muted); font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
+.headActions { display: flex; flex: none; align-items: center; gap: 0.25rem; margin-inline-start: auto; }
+.search { flex: none; margin-block: 0.25rem; }
+
+.rows { position: relative; display: grid; flex: 1; min-block-size: 0; grid-auto-rows: var(--row); align-content: start; margin-block-start: 0.25rem; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.column[data-kind="limit"] .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 0.75rem; }
+/* A message stands in the middle of its list. */
+.rows > :not([data-board-item]):not(.waits):only-child { grid-column: 1 / -1; block-size: calc(100% - 0.5rem); align-self: center; }
+.rows:not(:has(> [data-board-item])) { grid-auto-rows: 1fr; }
+.waits { display: grid; grid-column: 1 / -1; align-content: start; gap: 0.5rem; padding: 0.25rem 0.5rem; }
+.wait { block-size: calc(var(--row, 3.25rem) - 0.5rem); border-radius: var(--rd-s); }
+
+.row { display: flex; min-inline-size: 0; align-items: center; gap: 0.625rem; padding-inline: 0.5rem; border-radius: var(--rd-m); text-align: start; }
+.row[aria-pressed="true"] { background: color-mix(in srgb, var(--pink) 16%, transparent); }
+@media (hover: hover) and (pointer: fine) { .row[aria-pressed="false"]:hover { background: var(--board-tint-6); } }
+.said { display: grid; min-inline-size: 0; flex: 1; }
+.name { overflow: hidden; color: var(--ink); font-size: 0.875rem; font-weight: 600; line-height: 1.1875rem; text-overflow: ellipsis; white-space: nowrap; }
+.sub { overflow: hidden; color: var(--muted); font-size: 0.8125rem; font-weight: 450; line-height: 1.125rem; text-overflow: ellipsis; white-space: nowrap; }
+.figure { display: grid; flex: none; justify-items: end; }
+.value { color: var(--ink); font-size: 0.875rem; font-weight: 600; line-height: 1.1875rem; white-space: nowrap; }
+.middle { display: flex; flex: none; align-items: center; }
+.notice { display: flex; align-items: center; justify-content: space-between; padding-inline: 0.5rem 0; color: var(--muted); font-size: 0.8125rem; }
+
+/* Side and result colours; amber never without its sign. */
+.sub b, .what b { font-weight: 600; }
+:is(.board, .detail, .phone, .all) :is([data-side="Buy"], [data-tone="up"]) { color: var(--up); }
+:is(.board, .detail, .phone, .all) :is([data-side="Sell"], [data-tone="down"]) { color: var(--down); }
+.caution { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--warn); font-weight: 600; white-space: nowrap; }
+.caution svg { flex: none; }
+
+.bar { display: block; inline-size: 100%; block-size: 0.25rem; overflow: hidden; border: 0; border-radius: 1rem; appearance: none; background: var(--board-tint-8); }
+.bar::-webkit-progress-bar { background: transparent; }
+.bar::-webkit-progress-value { border-radius: 1rem; background: var(--ink-2); }
+.bar::-moz-progress-bar { border-radius: 1rem; background: var(--ink-2); }
+.wide { block-size: 0.375rem; margin-block: 0.75rem 0.25rem; }
+
+[data-blast-ui] .detail.detail { display: flex; flex-direction: column; }
+/* Beside the chart it takes the chart's height, so a longer item never moves the board. */
+@media (width >= 64rem) { [data-blast-ui] .detail.detail { contain: size; } }
+.place { display: flex; align-items: center; gap: 0.25rem; min-block-size: 2.25rem; margin-inline-end: -0.25rem; color: var(--pink-text, var(--pink)); font-size: 0.875rem; font-weight: 600; }
+.place > span { margin-inline-end: auto; }
+.what { margin: 0.375rem 0 0; font-size: 1.125rem; font-weight: 600; line-height: 1.5rem; overflow-wrap: anywhere; }
+.facts { display: grid; min-block-size: 0; margin: 0.5rem 0 0; overflow: auto; scrollbar-width: thin; }
+.facts > div { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-block-size: 1.75rem; font-size: 0.875rem; line-height: 1.25rem; }
+.facts dt { flex: none; color: var(--muted); }
+.facts dd { margin: 0; color: var(--ink); font-weight: 600; text-align: end; }
+.acts { display: grid; flex: none; gap: 0.5rem; margin-block-start: auto; padding-block-start: 0.75rem; }
+.acts h3 { overflow: hidden; margin: 0.25rem 0 0; color: var(--muted); font-size: 0.8125rem; font-weight: 550; line-height: 1.125rem; text-overflow: ellipsis; white-space: nowrap; }
+.new { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+
+[data-blast-ui] .guest.guest { display: grid; min-block-size: 12rem; place-items: center; }
+
+/* What stands in the chart's place takes the chart's room. */
+.tabbed { position: relative; }
+.tabs { margin-block-end: 0.5rem; }
+.tabbed:not([data-tab="chart"]) .plot { visibility: hidden; }
+.about { position: absolute; inset: 2.75rem 0 0; overflow: auto; overscroll-behavior: contain; }
+
+@media (width < 84rem) { .column[data-kind="limit"] .rows { grid-template-columns: minmax(0, 1fr); } .board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (width < 64rem) { .board { grid-template-columns: minmax(0, 1fr); } [data-blast-ui] .column.column { block-size: auto; max-block-size: 24rem; } }
+
+/* A phone: one item over its chart. The stepper names the coin, so the card under it opens with the market cap. */
+.phone:has(.stepper) [data-coin-chart-header] { grid-template: auto / auto 1fr; align-items: end; min-block-size: 0; }
+.phone:has(.stepper) [data-coin-chart-header] > :first-child { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.phone:has(.stepper) [data-coin-chart-header] :is([data-no-price], [data-cap-price]) { grid-area: auto; }
+.phone:has(.stepper) [data-coin-chart-header] [data-no-price] { justify-content: start; justify-items: start; text-align: start; }
+.phone:has(.stepper) [data-coin-chart-header] [data-cap-price] { justify-self: end; }
+.phone { display: flex; flex-direction: column; gap: 0.75rem; padding-block-end: 4.25rem; }
+.kinds { inline-size: 100%; }
+.count { color: var(--muted); font-size: 0.8125rem; font-weight: 550; }
+.stepper { display: flex; align-items: center; gap: 0.5rem; }
+.stepped { display: flex; min-inline-size: 0; min-block-size: 2.75rem; flex: 1; align-items: center; gap: 0.625rem; text-align: start; }
+.at { flex: none; color: var(--muted); font-size: 0.8125rem; font-weight: 550; white-space: nowrap; }
+.told { display: grid; gap: 0.75rem; }
+.reach {
+  position: fixed;
+  z-index: 35;
+  inset-inline: max(var(--page-gutter, 1rem), env(safe-area-inset-left, 0px)) max(var(--page-gutter, 1rem), env(safe-area-inset-right, 0px));
+  inset-block-end: calc(var(--shell-phone-nav-height, 4.5rem) + 0.5rem);
+}
+.listActions { display: flex; justify-content: space-between; gap: 0.5rem; margin-block-end: 0.5rem; }
+.all { --row: 3.5rem; display: grid; min-block-size: 16rem; grid-auto-rows: minmax(var(--row), auto); align-content: start; }
+@media (max-width: 760px) {
+  .tabs { inline-size: auto; margin-inline: 1rem; }
+  .new { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
+  .told .facts { display: flex; justify-content: space-between; gap: 0.5rem; margin: 0; }
+  .told .facts > div { display: grid; justify-content: start; gap: 0; }
+  .told .facts dt { font-size: 0.8125rem; }
+  .told .facts dd { text-align: start; }
+}

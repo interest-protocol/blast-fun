@@ -201,7 +201,8 @@ function Plot(props: PlotProps) {
   </div>;
 }
 
-function Cancel({ address, order, reserved }: Readonly<{ address: string; order: Order; reserved: ReactNode }>) {
+/** Ends an open order after a second press. `reserved`: what comes back to the wallet. */
+export function CancelOrder({ address, order, reserved, word = "Cancel order" }: Readonly<{ address: string; order: Order; reserved: ReactNode; word?: string }>) {
   const { wallet } = useActiveWallet();
   const signer = useActiveTradeSigner();
   const refresh = useRefreshOrders();
@@ -220,7 +221,7 @@ function Cancel({ address, order, reserved }: Readonly<{ address: string; order:
     await refresh(address);
   }
   if (wallet?.address !== address) return <p className={styles.note}>Switch to the order wallet to cancel.</p>;
-  if (state === "idle") return <KitButton block onClick={() => set("confirm")}>Cancel order</KitButton>;
+  if (state === "idle") return <KitButton block onClick={() => set("confirm")}>{word}</KitButton>;
   if (state === "checking") return <p role="status">Cancellation requested. Check History for the final amount.</p>;
   return <div ref={question}>
     <p role="status">{state === "failed" ? "Cancellation unconfirmed. Check the order before retrying." :
@@ -384,7 +385,7 @@ function Result(props: DetailProps) {
       <Chart {...execution} />
       <Market {...execution} />
     </>}
-    {order.active && <Cancel address={address} order={order} reserved={reserved} />}
+    {order.active && <CancelOrder address={address} order={order} reserved={reserved} />}
     {/* One trade is already told in full above; a list starts at two. */}
     {fills.length > 1 && <details className={styles.extra}>
       <DisclosureSummary inline>All {fills.length} {buy ? "buys" : "sales"}</DisclosureSummary>
@@ -414,7 +415,7 @@ export function OrderDetail({ order, address }: Readonly<{ order: Order; address
   // A failed read is asked again by itself: the note stays until the answer is there.
   if (reads.some(read => !read.data && read.isFetched)) return <><div className={styles.note}>This order couldn’t load
     <KitButton loading={reads.some(read => read.isFetching)} loadingLabel="Loading order" onClick={() => { for (const read of reads) void read.refetch(); }}>Try again</KitButton></div>
-    {order.active && <Cancel order={order} address={address} reserved="Funds" />}</>;
+    {order.active && <CancelOrder order={order} address={address} reserved="Funds" />}</>;
   if (!asset.data || !quote.data) return <SkeletonRows count={6} label="Loading order" />;
   return <Result address={address} order={order} asset={asset.data} quote={quote.data} />;
 }
