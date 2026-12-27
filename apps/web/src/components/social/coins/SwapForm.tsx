@@ -68,7 +68,7 @@ export type TradeAsk = Readonly<{
  */
 export type TradeOutcome =
   | Readonly<{ status: "traded" }>
-  | Readonly<{ status: "pending"; recheck?: () => Promise<TradeSettlement> }>
+  | Readonly<{ status: "pending"; recheck?: () => Promise<TradeSettlement>; /** How long the form waits for it, else until it is known. */ freeAfterMs?: number }>
   | TradeFeeRequired
   | Readonly<{ status: "failed"; message: string; code: string | null }>;
 
@@ -339,9 +339,17 @@ function swapButton(cta: ReturnType<typeof swapCta>, title: string, balancePendi
 
 type PendingSwap = Extract<TradeOutcome, { status: "pending" }>;
 
-/** Recheck only the submitted digest. A new dock press must never resend an unresolved swap. */
-function usePendingSwap(active: boolean, pending: PendingSwap | null, settled: (outcome: "confirmed" | "failed") => void) {
+/**
+ * Recheck only the submitted digest. A new dock press must never resend an unresolved swap. A form that holds
+ * its page is free again after `freeAfterMs` (`unknown`), and the shell goes on asking.
+ */
+function usePendingSwap(active: boolean, pending: PendingSwap | null, settled: (outcome: "confirmed" | "failed" | "unknown") => void) {
   const finish = useEffectEvent(settled);
+  useEffect(() => {
+    if (!pending?.freeAfterMs) return;
+    const timer = setTimeout(() => finish("unknown"), pending.freeAfterMs);
+    return () => clearTimeout(timer);
+  }, [pending]);
   // The shell can find the swap settled first. The balances move then, so an open form asks again and is told.
   const ownChanges = useWalletBalanceRevision();
   useEffect(() => {
@@ -489,6 +497,7 @@ export function useSwapFormControls({
     clearDraft();
     estimate.invalidate();
     if (status === "failed") setFailure({ key: null, message: "Swap failed on Sui. No swap was made." });
+    if (status === "unknown") setFailure({ key: null, message: "Your last swap may still go through. Check your activity before you swap again." });
   });
   useConfirmedReset(successful, active, dock !== undefined, clearDraft);
 

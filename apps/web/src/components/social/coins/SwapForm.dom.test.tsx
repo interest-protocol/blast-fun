@@ -763,6 +763,36 @@ for (const [outcome, found] of [["pending", "reopening"], ["unknown", "reopening
 });
 
 
+test("a form that holds its page is free again when nobody can say how its swap ended", async () => {
+  const [outCoin, inCoin] = [FIXTURE_COINS[0]!, FIXTURE_COINS[1]!];
+  const quote = fixtureQuote({ in_coin: inCoin.coinType, out_coin: outCoin.coinType, side: "sell", amount_in: "100000000000" }, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  const client = createTestQueryClient();
+  function Held() {
+    const [field, setField] = useState(() => typedAmount("100", inCoin.decimals));
+    return <SwapForm active persistent inCoin={inCoin} outCoin={outCoin} field={field} onField={setField}
+      detail={false} onDetail={() => undefined} onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
+      trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }),
+        trade: async () => ({ status: "pending", recheck: async () => "pending", freeAfterMs: 400 }) }} />;
+  }
+  try {
+    await act(async () => root.render(withQueryClient(client, <Held />)));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
+    await pressTrade(container.querySelector<HTMLButtonElement>("[data-trade]")!, client);
+    const input = () => container.querySelector<HTMLInputElement>("input")!;
+    assert.equal(input().disabled, true);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 500)); });
+    assert.equal(input().disabled, false);
+    assert.equal(input().value, "", "what may be spent is not offered again");
+    assert.match(container.textContent!, /may still go through/);
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  }
+});
+
 test("a remounted form with a retained quote cache requires a new answer on return before enabling trade", async t => {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_791_000_000_000 });
   const client = createTestQueryClient({ queries: { gcTime: 300_000 } });

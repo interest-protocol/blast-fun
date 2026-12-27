@@ -12,6 +12,7 @@ import { actionVerb } from "#web/components/launchpad/trade/orders/use-order-tic
 
 import type { SwapPair } from "../app-home/swap/swap-dialog-model.ts";
 import { SwapHost } from "../app-home/swap/SwapHost.tsx";
+import type { SwapTradeEnd } from "../app-home/swap/use-swap-trading.ts";
 import { CoinChip } from "../coins/CoinChip";
 import type { WalletCoinView } from "../coins/coin-model.ts";
 import { fetchListedTradeCoins } from "../coins/swap-client";
@@ -93,11 +94,10 @@ export function TradeWindows({ windows, onForm, ...order }: WindowProps) {
   const [request, setRequest] = useState<Readonly<{ id: number; pair: SwapPair }> | null>(null);
   // One request for one form: the form goes on when it changes its own coins.
   if (request?.id !== (swap?.pair ? swap.id : undefined)) setRequest(swap?.pair ? { id: swap.id, pair: swap.pair } : null);
-  /** The coins of a swap that went through start empty, also when its form is left before it says so itself. */
-  const spent = () => {
-    const kept = state.coin === null ? null : state.amounts.at(state.coin, state.side);
-    const paid = kept?.pay();
-    if (paid) kept?.write(paid, EMPTY_TRADE_AMOUNT);
+  /** The coins of a swap that went through start empty, also when its form is left before it says so itself. The form kept them under what it traded, which for USDC against SUI is SUI. */
+  const spent = ({ inCoin, outCoin }: SwapTradeEnd) => {
+    const { type, side } = pairOn({ pay: inCoin, get: outCoin });
+    state.amounts.at(type, side).write(inCoin, EMPTY_TRADE_AMOUNT);
   };
   return <>
     <SwapWaits beside={beside} onClose={closeSwap} retry={retry} side={swap && !swap.pair ? swap.side : null} />

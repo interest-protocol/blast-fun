@@ -21,6 +21,7 @@ import { useTradeKit } from "../../feed-ui/shell-bridge.tsx";
 import { walletIdentityQuery, walletIdentityScope } from "../../queries.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { findBrowserRoute } from "../../trade/trade-estimate.ts";
+import { LOST_ANSWER_MS } from "../../trade/trade-settlement.ts";
 import { requestTradeQuote } from "../../trades/trades-client.ts";
 
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
@@ -57,11 +58,19 @@ export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => vo
     if (!viewer.signedIn || viewer.sessionPending || tradeKit === null || address === null || ask.quote.quote_id === null || ask.quote.amount_in === null || ask.quote.min_out === null) {
       return { status: "failed", message: diagnosticMessage(WALLET_NOT_READY, { code: "blast_wallet_missing" }), code: "blast_wallet_missing" };
     }
-    const result = await tradeKit.send({ quote: ask.quote, coins: { in: ask.inCoin, out: ask.outCoin }, walletAddress: address, acceptFee: ask.acceptFee, idempotencyKey: ask.idempotencyKey });
+    const result = await tradeKit.send({ quote: ask.quote, coins: { in: ask.inCoin, out: ask.outCoin }, walletAddress: address, acceptFee: ask.acceptFee, idempotencyKey: ask.idempotencyKey, trackPending: true });
     if (result.status === "fee_required") return result;
     if (result.status === "refused") return { status: "failed", message: result.message, code: result.code };
-    onEnd({ status: result.status, inCoin: ask.inCoin, outCoin: ask.outCoin, ask });
-    return { status: result.status };
+    const end = { inCoin: ask.inCoin, outCoin: ask.outCoin, ask };
+    onEnd({ ...end, status: result.status });
+    if (result.status === "traded") return { status: "traded" };
+    const { recheck } = result;
+    // Sui confirms it late: the form asks after it, and a fill then is a fill like any other.
+    return { status: "pending", freeAfterMs: LOST_ANSWER_MS, recheck: recheck && (async () => {
+      const now = await recheck();
+      if (now === "confirmed") onEnd({ ...end, status: "traded" });
+      return now;
+    }) };
   };
 
   const ready = identity.data !== undefined || identity.isError;
