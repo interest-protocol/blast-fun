@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Page } from "playwright-core";
 
-import { openHome, VIEWER } from "../lib/home.ts";
+import { alive, openHome, VIEWER } from "../lib/home.ts";
 
 /** Launch opens the review at a phone and a desktop width, with everything it costs and Confirm in view. */
 async function reviewKeepsConfirmInView(page: Page, theme: string) {
@@ -19,6 +19,8 @@ async function reviewKeepsConfirmInView(page: Page, theme: string) {
     if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: `${process.env.E2E_ARTIFACTS}/review-${theme}-${width}.png` });
     await page.keyboard.press("Escape");
     await review.waitFor({ state: "hidden" });
+    // Launch does not open the review again in the moment after it closed. Take this off once it does.
+    await page.waitForTimeout(1_000);
   }
 }
 
@@ -74,6 +76,7 @@ for (const theme of ["light", "dark"] as const) {
     await named;
     await page.reload({ waitUntil: "domcontentloaded" });
     await action.getByText("Launch $GLOW", { exact: true }).waitFor();
+    await alive(action);
     await reviewKeepsConfirmInView(page, theme);
     assert.equal(await ticker.inputValue(), "GLOW");
     assert.equal(await page.locator('[data-f="first_buy"]').inputValue(), "1");

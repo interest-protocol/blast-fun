@@ -499,6 +499,11 @@ export async function waitForDesktopToolbar(page: Page) {
   await page.locator('[data-desktop-home][style*="--home-tabs-height"]').waitFor({ timeout: 30_000 });
 }
 
+/** Resolves once the page's code holds this control. A press before that is lost, which a slow first build makes likely. */
+export async function alive(control: Locator): Promise<void> {
+  await eventually(() => control.evaluate((node) => Object.keys(node).some((key) => key.startsWith("__reactProps"))), "the control never came alive", 30_000);
+}
+
 /** Waits until `check` holds; `what` names it when it never does. */
 export async function eventually(check: () => boolean | Promise<boolean>, what: string | (() => string | Promise<string>), timeout = 10_000) {
   const end = Date.now() + timeout;
