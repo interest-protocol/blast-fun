@@ -711,6 +711,15 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await waitFor(() => /\+9\.00%/.test(row()), "a young coin's move from Home", 5_000);
   await publish(homePriceAt + 2, homeAt + 1, "1.4");
   assert.match(row(), /\+9\.00%/);
+  // And as time passes without a trade: a quiet coin's price still moves with its quote's dollars.
+  const quietAt = Date.now() - 130_000;
+  await homeRead({ price_usd: "0.0026", change_24h_bps: 700, price_as_of_ms: quietAt,
+    live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "0.002", open_24h_until_ms: quietAt + 70_000, baselines_until_ms: quietAt + 70_000 } });
+  await publish(quietAt + 1, homeAt + 1, "1.5");
+  await waitFor(() => /\+50\.00%/.test(row()), "a quiet coin's move within two minutes of its open", 5_000);
+  await homeRead({ price_usd: "0.0026", change_24h_bps: 700, price_as_of_ms: quietAt,
+    live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "0.002", open_24h_until_ms: quietAt + 2, baselines_until_ms: quietAt + 2 } });
+  await waitFor(() => /\+7\.00%/.test(row()), "Home's move once the open is too old for the quiet coin", 5_000);
   await frame(homeAt + 2, { change_24h_bps: "1250" }, { holders: 40 });
   await waitFor(() => /\+12\.50%/.test(row()), "the newer streamed move", 5_000);
   assert.match(text(), /Holders40/);

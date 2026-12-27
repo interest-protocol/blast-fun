@@ -757,10 +757,10 @@ test("a trade replayed from before the fence does not change what the fence said
 });
 
 // This fails if a fence names a later trade than the one without a price, so that a priced trade still to be replayed seems to come before it.
-test("a fence says which trade has no price and how far its replay has come", async () => {
+test("a fence says which trade has no price and what its replay goes on to", async () => {
   const s = setup();
   s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {} } });
-  const told = async () => { let last: FenceDetail | undefined; s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {}, fence: (_key, _at, detail) => { last = detail; } } }); await Promise.resolve(); return [last?.lastEvent, last?.unpriced, last?.replaying]; };
+  const told = async () => { let last: FenceDetail | undefined; s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {}, fence: (_key, _at, detail) => { last = detail; } } }); await Promise.resolve(); return [last?.lastEvent, last?.unpriced, last?.through]; };
   const at = (checkpoint: number) => poolTrade(CURVE, checkpoint).cursor;
   const unpriced = (checkpoint: number) => ({ ...poolTrade(CURVE, checkpoint), trade: { ...poolTrade(CURVE, checkpoint).trade, price: null } });
   s.source().hello();
@@ -775,7 +775,7 @@ test("a fence says which trade has no price and how far its replay has come", as
     cursor: poolTrade(CURVE, 11).trade.cursor, resumed: true, replay_through: at(16),
   });
   s.source().emit("market", unpriced(12));
-  assert.deepEqual(await told(), [12, at(12), at(12)]);
+  assert.deepEqual(await told(), [12, at(12), at(16)]);
   s.source().emit("market", { ...unpriced(14), previous: poolTrade(CURVE, 13).trade.cursor });
   assert.deepEqual(await told(), [16, poolTrade(CURVE, 14).trade.cursor, undefined], "history through 16 is read, and trade 15 is still to come");
   s.source().emit("market", poolTrade(CURVE, 15));
@@ -791,10 +791,10 @@ test("a screen that joins before a lost trade's fence needs history through that
   const lost = (checkpoint: number) => s.source().emit("market", { ...poolTrade(CURVE, checkpoint), previous: poolTrade(CURVE, checkpoint - 1).trade.cursor });
   lost(12);
   lost(14); // the second waits
-  const reach: number[] = [];
-  s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {}, fence: (_key, _at, { lastEvent }) => reach.push(lastEvent) } });
+  const reach: (number | string | undefined)[] = [];
+  s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {}, fence: (_key, _at, { lastEvent, last }) => reach.push(lastEvent, last) } });
   await Promise.resolve();
-  assert.equal(reach[0], 14);
+  assert.deepEqual(reach, [14, poolTrade(CURVE, 14).trade.cursor]);
 });
 
 test("the history read for a bad trade holds that trade: the next one names it and is not taken for a gap", () => {

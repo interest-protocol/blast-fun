@@ -41,7 +41,7 @@ export type MarketTrade = Readonly<{ poolKey: string; checkpoint: number; trade:
   /** Historical only because the tab was hidden when it arrived: live for a listener that works there (its sound). */
   unseen?: true }>;
 
-export type FenceDetail = Readonly<{ lastEvent: number; /** The newest event itself, where the stream named one of that checkpoint. */ last?: string; devHealth?: PoolDevHealth & { readonly asOf: number }; priceMissing?: true; /** The newest trade without a price, while `priceMissing`. */ unpriced?: string; tapeResumed?: true; /** The event a replay has come to, while more can follow. */ replaying?: string }>;
+export type FenceDetail = Readonly<{ lastEvent: number; /** The newest event itself, where the stream named one of that checkpoint. */ last?: string; devHealth?: PoolDevHealth & { readonly asOf: number }; priceMissing?: true; /** The newest trade without a price, while `priceMissing`. */ unpriced?: string; tapeResumed?: true; /** The last event of a replay that is still to come. */ through?: string }>;
 
 export type MarketStreamListener = Readonly<{
   /**
@@ -1301,14 +1301,14 @@ export class MarketStreamHub {
     const checkpoint = Math.max(pool.fence ?? 0, pool.seen);
     const devHealth = pool.devHealth;
     const coin = devHealth && coinKey(devHealth.coin);
-    const last = pool.cursor ?? pool.fencedAt;
+    const last = [pool.cursor, pool.fencedAt, pool.tradeCursor].filter((cursor) => cursor != null && cursorCheckpoint(cursor) === pool.lastEvent).sort((a, b) => compareEventCursors(a!, b!)).at(-1);
     safely(() => subscriber.request.listener.fence?.(key, checkpoint, {
       lastEvent: pool.lastEvent,
-      ...(last && cursorCheckpoint(last) === pool.lastEvent ? { last } : {}),
+      ...(last ? { last } : {}),
       ...(coin && coin === coinKey(subscriber.request.coin) && { devHealth }),
       ...(pool.unpriced ? { priceMissing: true, unpriced: pool.unpriced } : {}),
       ...(tapeResumed ? { tapeResumed: true } : {}),
-      ...(pool.replaying && pool.cursor && withinReplay(pool, pool.cursor) && pool.cursor !== pool.replayThrough ? { replaying: pool.cursor } : {}),
+      ...(pool.replaying && pool.cursor && withinReplay(pool, pool.cursor) && pool.cursor !== pool.replayThrough ? { through: pool.replayThrough } : {}),
     }));
   }
 
