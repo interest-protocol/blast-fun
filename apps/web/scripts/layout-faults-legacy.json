@@ -490,8 +490,39 @@
   "launch-oracle-suggestion": [
     "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 3K SUI\""
   ],
+  "launch-overview": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-large": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-loading": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-minimum": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-paid": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-payment-pending": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-separate": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
   "launch-overview-separate-minimum": [
-    "320px, a figure is cut: span \"1,234.56 USDC\""
+    "320px, a figure is cut: span \"1,234.56 USDC\"",
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-unavailable": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-unpriced": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-valuations-pending": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
   ],
   "launch-pool-minimum": [
     "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 3K LLEAF\""

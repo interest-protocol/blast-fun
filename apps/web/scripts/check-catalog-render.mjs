@@ -439,8 +439,11 @@ async function missedByThumb(thumb, id) {
 
 async function faultsAt(page, widths) {
   const faults = new Set();
-  // A frame has no page margin, so a control's wider press area would count as sideways scroll.
-  await page.evaluate(() => { document.body.style.paddingInline = '1rem'; });
+  // A frame has no page margin, so a control's wider press area would count as sideways scroll. A coin page gets the site's own.
+  await page.evaluate(() => {
+    const coin = document.querySelector('[data-coin-page]');
+    (coin?.parentElement ?? document.body).style.paddingInline = coin ? 'var(--page-gutter)' : '1rem';
+  });
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => document.fonts.ready.then(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))));

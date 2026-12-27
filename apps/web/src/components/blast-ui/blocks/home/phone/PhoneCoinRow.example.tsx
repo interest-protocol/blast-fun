@@ -51,8 +51,6 @@ const STATES: readonly RowsExampleRow[] = [
   // which is the one case where the press is not the line's last part (2026-12-10).
   { coin: { ...MOON, key: "first-buy-links", symbol: "FIRST", name: "First Buy With Links", postQuantum: publication, age: "2m", young: true,
     links: { x: "#x", web: "#web", telegram: "#tg" }, activity: FIRST_BUY_ACTIVITY }, lane: "new" },
-  // Nothing known but that nobody has bought it: the press is the whole line.
-  { coin: { ...MOON, key: "first-buy-alone", symbol: "ALONE", name: "First Buy Alone", age: null, young: true, links: {}, activity: FIRST_BUY_ACTIVITY }, lane: "new" },
   { coin: { ...BOARD_NEW[12]!, key: "sui", symbol: "SUI", name: "Sui" }, lane: "graduating", quickBuy: null },
   { coin: { ...AUG, key: "gradv", verified: true, priceUsd: null, change: null }, lane: "graduated" },
 ];

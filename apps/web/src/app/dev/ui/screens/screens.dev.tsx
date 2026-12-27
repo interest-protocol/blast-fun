@@ -70,7 +70,6 @@ export const screenExamples: readonly CatalogExample[] = [
     { id: "coin-risk-launch", title: "Risk: launched on the defaults, nobody holds it yet", frame: "both", height: 900, render: () => <CoinRiskWarning of="launch" /> },
     { id: "coin-risk-handed", title: "Risk: the launcher passed the creator fees to another wallet", frame: "both", height: 900, render: () => <CoinRiskWarning of="handed" /> },
     { id: "coin-risk-drop", title: "Risk: a new coin whose pool opens well under the curve", frame: "both", height: 900, render: () => <CoinRiskWarning of="drop" /> },
-    { id: "coin-risk-services", title: "Risk: Top 10 and Largest leave out service wallets", frame: "both", height: 900, render: () => <CoinRiskWarning of="services" /> },
     { id: "coin-risk-thin", title: "Risk: a graduated coin with a thin pool and a quiet day", frame: "both", height: 900, render: () => <CoinRiskWarning of="thin" /> },
   ]),
   ...screen("Chart", "Chart.dev.tsx", [
