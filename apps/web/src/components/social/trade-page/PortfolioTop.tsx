@@ -66,15 +66,20 @@ function Total({ portfolio, board, switching, onShare, empty }: Pick<TopProps, "
   const { total, move, pct } = everything(state, inOrders?.usd ?? 0);
   const more = !empty && (hasUnpricedAssets || isMissing(board));
   const old = (outdated || inOrders?.old) && !hidden;
-  const moved = move && (hidden ? null : `${move}${pct === null ? "" : ` (${formatPercentChange(Math.abs(pct)).replace(/^\+/, "")})`}`);
   return <>
     <div className={styles.worth}>
-      <p className={clsx("num", styles.total)}><span>{hidden ? value : total}{more && !hidden ? "+" : null}</span></p>
+      <p className={clsx("num", styles.total)}><span>{hidden ? value : `${total}${more ? "+" : ""}`}</span></p>
       {onShare && !empty ? <IconButton aria-haspopup="dialog" aria-label="Share your results" onClick={onShare} size="lg" title="Share your results" tone="raised"><ShareIcon size={20} /></IconButton> : null}
     </div>
     {old ? <p className={clsx("k-delta", styles.old)} data-dir="flat"><AlertCircleIcon />{OUTDATED}</p> : null}
-    {moved && !old ? <p className={styles.today}><Delta dir={deltaDir(pct ?? 0)} label={`${moved} today`} num text={moved} /> today</p> : null}
+    {old || hidden ? null : <Today move={move} pct={pct} />}
   </>;
+}
+
+function Today({ move, pct }: Pick<ReturnType<typeof everything>, "move" | "pct">) {
+  if (!move) return null;
+  const moved = `${move}${pct === null ? "" : ` (${formatPercentChange(Math.abs(pct)).replace(/^\+/, "")})`}`;
+  return <p className={styles.today}><Delta dir={deltaDir(pct ?? 0)} label={`${moved} today`} num text={moved} /> today</p>;
 }
 
 const NOT_YET: Readonly<Record<Span, string>> = { "1w": "1W needs a week of saved days", "1m": "1M needs a month of saved days", all: "All needs two saved days" };

@@ -85,34 +85,45 @@ type TileProps = Pick<MapProps, "board" | "positions" | "hidden" | "phone" | "on
 /** One coin: its name and its day, what it is worth and its share, and with room what it made. The colour is only ever the day's. */
 function Tile({ sum, share, box, first, glow, phone, onPick, ...telling }: TileProps) {
   const { board, hidden } = telling;
-  const { size, wide, mark, spare, today } = roomIn(box, first, phone);
-  const day = dayOf(sum, board), name = nameOf(sum, board), lines = linesOf(sum, telling);
-  const waits = onlyOrders(sum);
-  // Its share is not known while a part of it has no price.
-  const part = sum.more ? null : shareText(share);
-  const strength = day ? Math.min(1, Math.abs(day.bps) / (day.dir === "down" ? 900 : 600)) : 0;
-  const place: CSSProperties & Record<`--${string}`, number> = { left: rem(box.x), top: rem(box.y), width: rem(box.w), height: rem(box.h), "--strength": strength };
-  const said = [name, worthText(sum, board, hidden), part && `${part} of your money`, day && `${day.text} today`, waits && "in orders", ...lines].filter(Boolean).join(", ");
-  const under = size === "line" ? null : wide ? lines : lines.slice(0, 1);
-  const body: ReactNode = <>
-    <span className={styles.head}>
-      {mark || size === "line" && box.w > 120 ? <Mark board={board} size={size === "big" ? 44 : size === "line" ? 22 : 28} sum={sum} /> : null}
-      <span className={styles.words}>
-        <b className={styles.name}>{name}</b>
-        {day ? <span className={styles.day}><b data-tone={day.dir}>{day.text}</b>{today ? " today" : null}</span> : waits ? <span className={styles.day}>In orders</span> : null}
-      </span>
-    </span>
-    <span className={styles.money}>
-      <span className={styles.worth}><b>{worthText(sum, board, hidden)}</b>{part ? <span className={styles.share}>{part}</span> : null}</span>
-      {under?.length && (size === "big" || box.h > 110) ? <span className={styles.lines}>{(size === "big" || spare ? under : under.slice(0, 1)).map((line) => <span key={line}>{line}</span>)}</span> : null}
-    </span>
-  </>;
-  const look = { className: styles.tile, "data-size": size, "data-wide": wide || undefined, "data-day": day?.dir ?? "flat", "data-map-coin": sum.key };
+  const room = roomIn(box, first, phone);
+  const told: Told = { name: nameOf(sum, board), worth: worthText(sum, board, hidden), part: sum.more ? null : shareText(share), day: dayOf(sum, board), waits: onlyOrders(sum), lines: linesOf(sum, telling) };
+  const { day } = told;
+  const place: CSSProperties & Record<`--${string}`, number> = { left: rem(box.x), top: rem(box.y), width: rem(box.w), height: rem(box.h), "--strength": strengthOf(day) };
+  const look = { className: styles.tile, "data-size": room.size, "data-wide": room.wide || undefined, "data-day": day?.dir ?? "flat", "data-map-coin": sum.key };
+  const body = <><TileHead board={board} box={box} room={room} sum={sum} told={told} /><TileMoney box={box} room={room} told={told} /></>;
   const lit = glow ? <span aria-hidden="true" className={styles.glow} data-side={glow.side} key={glow.id} /> : null;
   return <div className={styles.place} style={place}>
-    {sum.lead.kind === "presale" ? <div {...look} aria-label={said} role="group">{body}</div>
-      : <BoardAction {...look} aria-haspopup={phone ? "dialog" : undefined} aria-label={said} onClick={() => onPick(sum.lead)} surface="plain">{body}{lit}</BoardAction>}
+    {sum.lead.kind === "presale" ? <div {...look} aria-label={saidOf(told)} role="group">{body}</div>
+      : <BoardAction {...look} aria-haspopup={phone ? "dialog" : undefined} aria-label={saidOf(told)} onClick={() => onPick(sum.lead)} surface="plain">{body}{lit}</BoardAction>}
   </div>;
+}
+
+/** What a tile says. `part`: null while a part of the coin has no price, since its share is not known then. */
+type Told = Readonly<{ name: string; worth: string; part: string | null; day: ReturnType<typeof dayOf>; waits: boolean; lines: readonly string[] }>;
+type Room = ReturnType<typeof roomIn>;
+
+const strengthOf = (day: Told["day"]) => day ? Math.min(1, Math.abs(day.bps) / (day.dir === "down" ? 900 : 600)) : 0;
+const saidOf = ({ name, worth, part, day, waits, lines }: Told) => [name, worth, part && `${part} of your money`, day && `${day.text} today`, waits && "in orders", ...lines].filter(Boolean).join(", ");
+const MARK_SIZE = { big: 44, line: 22 } as const;
+
+function TileHead({ sum, board, box, room: { size, mark, today }, told: { name, day, waits } }: Pick<TileProps, "sum" | "board" | "box"> & Readonly<{ room: Room; told: Told }>) {
+  const marked = mark || (size === "line" && box.w > 120);
+  return <span className={styles.head}>
+    {marked ? <Mark board={board} size={size === "big" || size === "line" ? MARK_SIZE[size] : 28} sum={sum} /> : null}
+    <span className={styles.words}>
+      <b className={styles.name}>{name}</b>
+      {day ? <span className={styles.day}><b data-tone={day.dir}>{day.text}</b>{today ? " today" : null}</span> : waits ? <span className={styles.day}>In orders</span> : null}
+    </span>
+  </span>;
+}
+
+function TileMoney({ box, room: { size, wide, spare }, told: { worth, part, lines } }: Pick<TileProps, "box"> & Readonly<{ room: Room; told: Told }>) {
+  const roomy = size === "big" || (size !== "line" && box.h > 110);
+  const under = roomy ? lines.slice(0, wide && (size === "big" || spare) ? lines.length : 1) : [];
+  return <span className={styles.money}>
+    <span className={styles.worth}><b>{worth}</b>{part ? <span className={styles.share}>{part}</span> : null}</span>
+    {under.length ? <span className={styles.lines}>{under.map((line) => <span key={line}>{line}</span>)}</span> : null}
+  </span>;
 }
 
 /** The coins without a tile, in one line. One coin goes by its own name, and opens. */
