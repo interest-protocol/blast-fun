@@ -119,12 +119,17 @@ const APP_ORIGIN = new URL(BASE_URL).origin;
  */
 const FULLNODE_HOST = "fullnode.mainnet.sui.io";
 
-/** Waits for a coin that just came. A phone keeps it behind the pill until a tap, unless its list was drawn after it came. */
+/**
+ * Waits for a coin that just came. A phone keeps it behind the pill until a tap, unless its list was drawn after it came.
+ * A list nobody touched yet also takes a longer read as it is, and the pill leaves with it, perhaps under the tap.
+ */
 export async function showNewCoin(page: Page, coin: Locator) {
   const pill = page.getByRole("button", { name: /^\d+ new coins?$/ });
-  await pill.or(coin).first().waitFor();
-  if (await pill.isVisible()) await pill.click();
-  await coin.waitFor();
+  await eventually(async () => {
+    if (await coin.isVisible()) return true;
+    if (await pill.isVisible()) await pill.click({ timeout: 1_000 }).catch(() => undefined);
+    return coin.isVisible();
+  }, "the new coin", 30_000);
 }
 
 /** A phone keeps its rows in place when they rank anew, until a tap. */
