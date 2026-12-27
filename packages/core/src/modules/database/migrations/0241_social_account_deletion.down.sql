@@ -1,4 +1,16 @@
--- Accounts already erased stay erased, and one whose week is running stays closed.
+-- Refused once an account was erased: its row here is the person's only way back to their wallet, and the pictures still in
+-- storage are listed nowhere else. An account whose week is running opens again.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM social_account_deletions WHERE erased_at IS NOT NULL) OR EXISTS (SELECT 1 FROM social_erased_media) THEN
+    RAISE EXCEPTION 'an account was erased, so 0241 stays' USING ERRCODE = 'object_not_in_prerequisite_state';
+  END IF;
+END
+$$;
+UPDATE social_accounts a SET deleted_at = NULL, privacy = d.privacy, sharing_since = d.sharing_since,
+    portfolio_public = d.portfolio_public, sui_address = d.sui_address
+  FROM social_account_deletions d WHERE d.account_id = a.account_id;
+
 DROP FUNCTION social_erase_due_accounts(integer);
 DROP FUNCTION social_erase_account(uuid);
 

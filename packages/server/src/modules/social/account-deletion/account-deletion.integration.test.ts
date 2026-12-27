@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import type { Pool } from "pg";
@@ -41,7 +42,7 @@ type World = Readonly<{
   signUp(as: string, callsign: string): Promise<Answer>;
   resolve(as: string): ReturnType<PostgresSocialAccounts["resolve"]>;
   /** Ends the week and runs the worker's call. */
-  erase(): Promise<number>;
+  erase(options?: Readonly<{ batch: number; statementTimeoutMs: number; firstDue: string }>): Promise<number>;
 }>;
 
 async function withWorld(run: (world: World) => Promise<void>): Promise<void> {
@@ -84,9 +85,15 @@ async function withWorld(run: (world: World) => Promise<void>): Promise<void> {
       deletion: (as, method) => call({ GET: deletion.read, POST: deletion.start, DELETE: deletion.stop }[method], as, method, method === "POST" ? { confirm: true } : undefined),
       signUp: (as, callsign) => call(creation.create.POST, as, "POST", { callsign }),
       resolve: (as) => accounts.resolve(`did:privy:${as}`),
-      erase: async () => {
-        await admin.query("UPDATE social_account_deletions SET erase_after = now() - interval '1 minute' WHERE erased_at IS NULL");
-        return (await watcher.query<{ n: number }>("SELECT social_erase_due_accounts(5) AS n")).rows[0]!.n;
+      erase: async (options) => {
+        await admin.query("UPDATE social_account_deletions SET erase_after = now() - CASE WHEN account_id = $1 THEN interval '2 minutes' ELSE interval '1 minute' END WHERE erased_at IS NULL", [options?.firstDue ?? null]);
+        const client = await watcher.connect();
+        try {
+          if (options) await client.query(`SET statement_timeout = ${options.statementTimeoutMs}`);
+          return (await client.query<{ n: number }>("SELECT social_erase_due_accounts($1) AS n", [options?.batch ?? 5])).rows[0]!.n;
+        } finally {
+          client.release(true);
+        }
       },
     });
   } finally {
@@ -254,6 +261,31 @@ test("a Season Zero member's profile and card lose the name and picture, and the
   assert.equal(back.status, 201, JSON.stringify(back.body));
   assert.equal((await resolve("crew"))?.callsign, "crew_again");
   assert.deepEqual((back.body.account as { wallets: { address: string }[] }).wallets.map((wallet) => wallet.address), [hex("c4")]);
+}));
+
+test("an erasure that runs out of time waits an hour, so the next pass takes the next account", { skip }, () => withWorld(async ({ admin, deletion, erase }) => {
+  await deletion("ada", "POST");
+  await deletion("friend", "POST");
+  await admin.query("CREATE FUNCTION stall() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(5); RETURN NEW; END $$");
+  await admin.query("CREATE TRIGGER stall BEFORE UPDATE OF callsign ON social_accounts FOR EACH ROW WHEN (OLD.callsign LIKE 'ada%') EXECUTE FUNCTION stall()");
+  assert.equal(await erase({ batch: 1, statementTimeoutMs: 500, firstDue: ada }), 0);
+  assert.deepEqual((await admin.query("SELECT last_error, erased_at FROM social_account_deletions WHERE account_id = $1", [ada])).rows, [{ last_error: "57014", erased_at: null }]);
+  assert.equal(await erase({ batch: 1, statementTimeoutMs: 500, firstDue: ada }), 1);
+}));
+
+test("going back to before 0241 reopens an account whose week is running, and is refused once one was erased", { skip }, () => withWorld(async ({ admin, deletion, resolve, erase }) => {
+  const down = await readFile(new URL("../../../../../core/src/modules/database/migrations/0241_social_account_deletion.down.sql", import.meta.url), "utf8");
+  const before = await resolve("ada");
+  await deletion("ada", "POST");
+  await deletion("friend", "POST");
+  assert.equal(await erase(), 2);
+  await assert.rejects(admin.query(down), { code: "55000" });
+  await admin.query("DELETE FROM social_account_deletions");
+  await admin.query("UPDATE social_accounts SET deleted_at = NULL, callsign = $2, display_name = $2, onboarding_shown_at = now(), onboarded_at = now() WHERE account_id = $1", [ada, `third_${MARK}`]);
+  await deletion("ada", "POST");
+  assert.equal(await resolve("ada"), null);
+  await admin.query(down);
+  assert.equal((await resolve("ada"))?.account_id, before!.account_id);
 }));
 
 test("one account that cannot be erased does not hold up the next", { skip }, () => withWorld(async ({ admin, deletion, erase }) => {

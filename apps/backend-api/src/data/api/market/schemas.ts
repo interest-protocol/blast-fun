@@ -84,10 +84,14 @@ export const PadCoinsQuery = Schema.Struct({
   offset: Schema.optionalKey(Schema.String),
 });
 
-export const PadTradesQuery = Schema.Struct({
+export const PadHoldersQuery = Schema.Struct({
   ...checkpoint,
-  before: Schema.optionalKey(Schema.String),
   limit: Schema.optionalKey(Limit),
+});
+
+export const PadTradesQuery = Schema.Struct({
+  ...PadHoldersQuery.fields,
+  before: Schema.optionalKey(Schema.String),
 });
 
 export const CreatorClaimsQuery = Schema.Struct({

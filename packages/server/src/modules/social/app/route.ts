@@ -46,12 +46,12 @@ function privyDid(context: SocialRequestContext): string {
   return context.caller.did;
 }
 
-const FRAMEWORK = normalizeSuiAddress("0x2");
+const SUI_PACKAGES = new Set(["0x1", "0x2"].map((id) => normalizeSuiAddress(id)));
 
-/** A withdrawal: it calls nothing but Sui's own framework. Every trade, launch and claim calls another package. */
+/** A withdrawal: it calls nothing but Sui's own standard library and framework. Every trade, launch and claim calls another package. */
 function onlyMovesCoins(bytes: Uint8Array): boolean {
   const commands = bcs.TransactionData.parse(bytes).V1!.kind.ProgrammableTransaction!.commands;
-  return commands.every((command) => !command.MoveCall || normalizeSuiAddress(command.MoveCall.package) === FRAMEWORK);
+  return commands.every((command) => !command.MoveCall || SUI_PACKAGES.has(normalizeSuiAddress(command.MoveCall.package)));
 }
 
 /**
@@ -73,7 +73,7 @@ export function createSocialAppRoutes(dependencies: SocialAppRoutesDependencies)
 
   async function describe(did: string, address: string | null): Promise<AppWallet> {
     if (address === null) return { wallet: null };
-    const wallet = (await privy().wallets(did)).find((candidate) => candidate.address === address);
+    const wallet = (await privy().wallets(did, address)).find((candidate) => candidate.address === address);
     // The registered address is the account's. Never offer another one in its place.
     if (!wallet) throw new SocialRouteError("service_unavailable");
     return { wallet: { id: wallet.walletId, address, other_signers: wallet.delegated || wallet.otherSigners } };
