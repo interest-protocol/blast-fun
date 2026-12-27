@@ -69,6 +69,12 @@ test("the last key waits for its shortcut once, and a press after it lets it go"
   assert.equal(takeEarlyKey()?.key, "/");
   assert.equal(takeEarlyKey(), null);
   press("/");
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "/", repeat: true }));
+  assert.equal(takeEarlyKey()?.repeat, false, "held down, it is still the first press");
+  press("/");
+  window.document.getElementById("grid")!.click();
+  assert.equal(takeEarlyKey(), null, "a press without a pointer moves on too");
+  press("/");
   window.dispatchEvent(new window.Event("pointerdown"));
   assert.equal(takeEarlyKey(), null);
 });

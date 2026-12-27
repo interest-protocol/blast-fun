@@ -12,11 +12,14 @@ export function keepEarlyChoice(window: Window & Waiting) {
   };
   window.addEventListener("click", (event) => {
     window.blastEarlyChoice = (event.target as Element).closest?.('[role="tab"],[role="radio"],[data-early-press]');
+    window.blastEarlyKey = null;
     mark(event);
   }, true);
   window.document.addEventListener("visibilitychange", () => { window.blastEarlyChoice = window.blastEarlyKey = null; });
   for (const next of ["pointerdown", "wheel", "keydown"] as const) {
     window.addEventListener(next, (event) => {
+      // A key held down is still the one press.
+      if ((event as KeyboardEvent).repeat) return;
       window.blastEarlyChoice = null;
       window.blastEarlyKey = event.type === "keydown" ? event as KeyboardEvent : null;
       mark(event);
