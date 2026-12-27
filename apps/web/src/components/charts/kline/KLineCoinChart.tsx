@@ -286,6 +286,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     }
     if (height && height !== pricePane) setPricePane(height);
     if (axisWidth && axisWidth !== priceAxis) setPriceAxis(axisWidth);
+    // A unit switch can preserve the time window without running fit again.
+    const width = host.current?.clientWidth;
+    if (!opening.current && axisWidth && width) opening.current = { width, scale: Math.max(48, axisWidth) };
     const foot = height && (layout.pane ? height + 1 + (current.getSize(VOLUME_PANE, "main")?.height ?? layout.pane) : height);
     if (foot && foot !== legendFoot) setLegendFoot(foot);
     const next = priceMarks(visible, tag.current, y, height ?? 0);
@@ -368,10 +371,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         // A sparse chart already fits at its chosen spacing. Dense charts can zoom out to the full history.
         return Math.max(1, Math.min(space, (width - scale - 2 * offset) / count));
       },
-      price(range) {
-        if (range) byHand();
-        setPriceRange(range);
-      },
+      price: setPriceRange,
       reset: () => reset(),
       navigated: byHand,
     });
@@ -471,7 +471,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     glide.current?.stop();
     const preserve = moved.current && !periodChanged;
     // Preserve the historical opening zoom on corrections. Live still resumes after a quiet spell.
-    const keepFit = fitted.current && !periodChanged && interval !== "1s" && desktopChartInput();
+    const keepFit = fitted.current && !periodChanged && interval !== "1s" && desktopChartInput()
+      && shown.current[0]?.timestamp === bars[0]?.timestamp && shown.current.at(-1)?.timestamp === bars.at(-1)?.timestamp;
     fitted.current = false;
     const { anchor, anchorX } = visibleAnchor(current, preserve || keepFit);
     const spacing = current.getBarSpace().bar;
@@ -551,6 +552,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   useLayoutEffect(() => {
     const current = chart.current;
     if (!current) return;
+    if (axis.current?.axisName !== axisName) opening.current = null;
     // A resumed chart keeps manual bounds. Changing units or period needs fresh margins.
     if (axis.current?.axisName !== axisName || axis.current.interval !== interval) view.priceRange.set(null);
     const built: NonNullable<typeof axis.current> = { axisName, interval, ticks: [], height: 0, covered: "", range: null, build: () => {} };

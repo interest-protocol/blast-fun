@@ -72,6 +72,256 @@ async function drag(node: HTMLElement, dx: number, dy: number, x = 200, y = 100)
   });
 }
 
+for (const reload of [false, true]) test(`one pixel after a mid-drag ${reload ? "reload" : "new bar"} moves one pixel`, async t => {
+  const { plot, point, show, chart } = await candles(t);
+  const start = point().x;
+  await act(async () => {
+    mouse(plot, "mousedown", 200, 80);
+    for (let x = 199; x >= 175; x--) mouse(plot, "mousemove", x, 80);
+  });
+  assert.equal(point().x, start - 25);
+  await show(81, reload);
+  const placed = point().x;
+  assert.ok(Math.abs(placed - start + 25) <= 1);
+  let crosshairX: number | undefined;
+  chart.subscribeAction("onCrosshairChange", point => { crosshairX = (point as { x: number }).x; });
+  await act(async () => {
+    mouse(plot, "mousemove", 174, 80);
+    assert.equal(crosshairX, 174);
+    mouse(plot, "mouseup", 174, 80);
+  });
+  assert.equal(point().x - placed, -1);
+});
+
+test("dragging outside the plot and back keeps both axes together", async t => {
+  const { plot, point, chart } = await candles(t);
+  const start = point();
+  await act(async () => {
+    mouse(plot, "mousedown", 20, 100);
+    mouse(plot, "mousemove", 10, 110);
+    // A control outside the chart can stop bubbling. The drag still owns the return trip.
+    document.body.addEventListener("mousemove", event => event.stopPropagation(), { once: true });
+    mouse(document.body, "mousemove", -10, 130);
+    await frames();
+  });
+  assert.deepEqual(point(), { x: start.x - 30, y: start.y + 30 });
+  assert.equal(chart.isScrollEnabled(), true);
+  await act(async () => {
+    mouse(plot, "mousemove", 15, 105);
+    mouse(plot, "mouseup", 15, 105);
+    await frames();
+  });
+  assert.deepEqual(point(), { x: start.x - 5, y: start.y + 5 });
+});
+
+test("releasing a second mouse button keeps the left drag active", async t => {
+  const { plot, point } = await candles(t);
+  const start = point();
+  await act(async () => {
+    mouse(plot, "mousedown", 200, 80);
+    mouse(plot, "mousemove", 200, 90);
+    plot.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 2, buttons: 1 }));
+    mouse(plot, "mousemove", 200, 110);
+    mouse(plot, "mouseup", 200, 110);
+    await frames();
+  });
+  assert.equal(point().y - start.y, 30);
+});
+
+test("a pen can drag prices", async t => {
+  const { plot, point } = await candles(t);
+  const start = point();
+  plot.dispatchEvent(Object.assign(new Event("pointerdown", { bubbles: true }), { pointerType: "pen" }));
+  await drag(plot, 0, 20);
+  assert.equal(point().y - start.y, 20);
+});
+
+test("a mouse wheel on a touch-first chart records inspection", async t => {
+  const media = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...media(query), matches: query.includes("coarse") }));
+  const { plot, inspected } = await candles(t);
+  await zoom(plot, -100);
+  assert.equal(inspected(), true);
+});
+
+test("KLine price scaling alone keeps following new bars", async t => {
+  const { chart, axis, show } = await candles(t);
+  await drag(axis, 0, -50, 560);
+  await show(90);
+  assert.equal(chart.getVisibleRange().to, 90);
+  await act(async () => { mouse(axis, "dblclick", 560, 100); await frames(); });
+  await show(100);
+  assert.equal(chart.getVisibleRange().to, 100);
+});
+
+test("KLine anchors the grabbed price when the last price is vertically outside", async t => {
+  const { plot, axis, chart, point } = await candles(t);
+  await drag(plot, 0, -200);
+  assert.ok(point().y < 0);
+  const scale = () => chart.getYAxes(pane)[0]!;
+  const price = scale().convertFromPixel(80);
+  await drag(axis, 0, -70, 560, 80);
+  assert.ok(Math.abs(scale().convertToPixel(price) - 80) <= 1, String(scale().convertToPixel(price)));
+});
+
+test("KLine fits corrections arriving with additional bars", async t => {
+  const { chart, show } = await candles(t);
+  await show(92, true);
+  assert.equal(chart.getVisibleRange().to, 92);
+});
+
+test("overlapping Shift-minus presses restore the native zoom limit", async t => {
+  const { host, chart } = await candles(t);
+  const min = chart.getLayoutOptions().barSpaceLimit.min;
+  await act(async () => {
+    for (let i = 0; i < 2; i++) host.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, shiftKey: true, code: "Minus" }));
+    await frames();
+  });
+  assert.equal(chart.getLayoutOptions().barSpaceLimit.min, min);
+});
+
+test("a stopped shortcut never leaves the native zoom limit raised", async t => {
+  const { host, chart } = await candles(t);
+  const min = chart.getLayoutOptions().barSpaceLimit.min;
+  host.addEventListener("keydown", event => event.stopPropagation(), { once: true });
+  await act(async () => {
+    host.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, shiftKey: true, code: "Minus" }));
+    await frames();
+  });
+  assert.equal(chart.getLayoutOptions().barSpaceLimit.min, min);
+});
+
+test("KLine wheel stops at the maximum spacing", async t => {
+  const { chart, plot } = await candles(t, false, 8);
+  await zoom(plot, -120);
+  assert.equal(chart.getBarSpace().bar, chart.getLayoutOptions().barSpaceLimit.max);
+});
+
+test("a wheel at maximum spacing does not count as navigation", async t => {
+  const { chart, plot, inspected } = await candles(t);
+  await act(async () => chart.setBarSpace(chart.getLayoutOptions().barSpaceLimit.max));
+  await zoom(plot, -120);
+  assert.equal(inspected(), false);
+});
+
+for (const code of ["ArrowLeft", "ArrowRight", "Equal", "Minus", "time axis"]) test(`KLine holds time after ${code}`, async t => {
+  const { chart, host, point, show } = await candles(t);
+  const time = chart.getDom("x_axis_pane", "main")!;
+  await act(async () => {
+    if (code === "Minus") chart.setBarSpace(10);
+    // Keep the newest candle visible after navigation in either direction.
+    chart.setOffsetRightDistance(100);
+    chart.scrollToRealTime();
+  });
+  const before = point().x;
+  if (code === "time axis") await drag(time, -40, 0, 200, 250);
+  else await act(async () => {
+    host.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, shiftKey: true, code }));
+    await frames();
+  });
+  const placed = point().x;
+  assert.notEqual(placed, before, "navigation changed time");
+  await show(81);
+  assert.ok(Math.abs(point().x - placed) <= 1, `bar moved from ${placed} to ${point().x}`);
+});
+
+async function historyPane(t: TestContext, start = 0, end = 80) {
+  const { ChartIndicators } = await import("./kline/chart-coin.ts");
+  const { container, root } = mount(t);
+  const show = async (start: number, end: number, marketCap = true) => {
+    const sources: DrawnSeries[] = [{ source: "venue", page: {
+      poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "15m", migration: null,
+      candles: Array.from({ length: end - start }, (_, i) => ({
+        bucketStart: 1_795_000_500_000 + (i + start) * 900_000, open: "1010", close: "1050", low: "1000",
+        high: "1060", volumeQuote: 1_000_000_000n, trades: 1,
+      })),
+    } }];
+    await act(async () => root.render(<ChartIndicators value={["RSI"]}>
+      <KLineCoinChart sources={sources} interval="15m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" marketCap={marketCap}
+        quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+    </ChartIndicators>));
+    await act(frames);
+  };
+  await show(start, end);
+  const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  return { chart, show };
+}
+
+test("eight bars refit when sixty older bars arrive", async t => {
+  const { show, chart } = await historyPane(t, 60, 68);
+  assert.equal(chart.getDataList().length, 8);
+  await show(0, 68);
+  assert.equal(chart.getVisibleRange().from, 0);
+  assert.equal(chart.getVisibleRange().to, 68);
+});
+
+for (const id of ["pane_VOL", "pane_RSI"]) test(`KLine holds time after dragging ${id}`, async t => {
+  const { chart, show } = await historyPane(t);
+  const x = () => (chart.convertToPixel({ dataIndex: 50 }, pane) as { x: number }).x;
+  const before = x();
+  await drag(chart.getDom(id, "main")!, -18, 0, 200, chart.getSize(id, "main")!.top + 8);
+  const placed = x();
+  assert.equal(placed, before - 18);
+  await show(0, 81);
+  assert.ok(Math.abs(x() - placed) <= 1, `bar moved from ${placed} to ${x()}`);
+});
+
+test("reset measures the price gutter after switching from market cap", async t => {
+  const { chart, show } = await historyPane(t);
+  const { chartBarFit } = await import("./kline/kline-model.ts");
+  await show(0, 80, false);
+  const plot = chart.getDom("candle_pane", "main")!;
+  const width = chart.getSize("candle_pane", "yAxis")!.width;
+  await zoom(plot, 120, 4);
+  // A wheel step multiplies the old spacing by a floating-point ratio.
+  assert.ok(Math.abs(chart.getBarSpace().bar - chartBarFit(609, Math.max(48, width), 80).space) < 1e-12);
+  await act(async () => { mouse(plot, "dblclick", 200, 80); await frames(); });
+  assert.notEqual(width, 64);
+  assert.equal(chart.getBarSpace().bar, chartBarFit(609, Math.max(48, width), 80).space);
+});
+
+for (const overlay of ["Whale", "last trade"]) test(`wheel and pinch over the ${overlay} use the plot rules`, async t => {
+  Object.defineProperty(window, "GestureEvent", { configurable: true, value: Event });
+  Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 0 });
+  t.after(() => { Reflect.deleteProperty(window, "GestureEvent"); Reflect.deleteProperty(navigator, "maxTouchPoints"); });
+  const { ChartLevels } = await import("./kline/chart-coin.ts");
+  const { ChartTradeContext } = await import("../launchpad/chart/chart-trade-context.ts");
+  const { container, root } = mount(t);
+  const at = 1_795_000_500_000;
+  const trade = { cursor: "10:0:1:0", timestampMs: at + 59 * 900_000, side: "buy", quoteAmount: 1_000_000_000n } as const;
+  const sources: DrawnSeries[] = [{ source: "venue", page: {
+    poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "15m", migration: null,
+    candles: Array.from({ length: 60 }, (_, i) => ({
+      bucketStart: at + i * 900_000, open: "1010", close: "1050", low: "1000", high: "1060", volumeQuote: 1_000_000_000n, trades: 1,
+    })),
+  } }];
+  await act(async () => root.render(<ChartTradeContext value={{ trade, poolKey: null, receivedAt: null, decimals: 9, symbol: "SUI", placement: "candle" }}>
+    <ChartLevels value={[{ side: "buy", count: 1, value: 1050, label: "", group: "Whale", marks: [{ timestampMs: at + 30 * 900_000, value: 1050, usd: 5000 }] }]}>
+      <KLineCoinChart sources={sources} interval="15m" memeDecimals={9} quoteDecimals={9} quoteUsd="1"
+        quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+    </ChartLevels>
+  </ChartTradeContext>));
+  await act(frames);
+  const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  const target = container.querySelector<HTMLElement>(overlay === "Whale" ? '[aria-label^="Whale · Buy"]' : '[data-chart-last-trade="candle"]')!;
+  assert.ok(target);
+  const before = chart.getBarSpace().bar;
+  await zoom(target, -100);
+  assert.ok(chart.getBarSpace().bar > before, `spacing stayed at ${before}`);
+  const wheel = new dom.window.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 20 });
+  await act(async () => { target.dispatchEvent(wheel); });
+  assert.equal(wheel.defaultPrevented, true);
+  const spaced = chart.getBarSpace().bar;
+  await act(async () => {
+    for (const scale of [1, 1.2]) {
+      const event = Object.assign(new Event(scale === 1 ? "gesturestart" : "gesturechange", { bubbles: true, cancelable: true }), { scale, clientX: 240 });
+      target.dispatchEvent(event);
+      assert.equal(event.defaultPrevented, true);
+    }
+  });
+  assert.ok(Math.abs(chart.getBarSpace().bar / spaced - 1.2) < .001);
+});
+
 test("vertical wheel reaches the page, sideways pans by pixels, modified wheel zooms at the pointer", async t => {
   const { chart, plot, point, inspected } = await candles(t);
   mouse(chart.getDom()!, "mouseenter", 200, 80);
@@ -217,7 +467,7 @@ for (const phone of [true, false]) test(phone ? "phones keep the full first view
   assert.ok(chart.getYAxes(pane)[0]!.getRange().to >= 5800);
 });
 
-async function tradingView(t: TestContext, liveViewport: boolean, size = 60) {
+function sizedPlot(t: TestContext) {
   const { container, root } = mount(t);
   const Observer = globalThis.ResizeObserver;
   globalThis.ResizeObserver = class implements ResizeObserver {
@@ -227,6 +477,11 @@ async function tradingView(t: TestContext, liveViewport: boolean, size = 60) {
     disconnect() {}
   };
   t.after(() => { globalThis.ResizeObserver = Observer; });
+  return { container, root };
+}
+
+async function tradingView(t: TestContext, liveViewport: boolean, size = 60) {
+  const { container, root } = sizedPlot(t);
   const data = Array.from({ length: size }, (_, i) => ({ time: chartTimestamp(1_795_000_000_000 + i * 60_000), value: i }));
   const series: ChartSeries[] = [{ type: "Line", data }];
   let handle: ChartHandle | undefined;
@@ -245,6 +500,88 @@ async function tradingView(t: TestContext, liveViewport: boolean, size = 60) {
   const prices = chart.priceScale("right");
   return { chart, plot, x, y, prices, show, data, handle: () => handle! };
 }
+
+test("TradingView price scaling alone keeps following new bars", async t => {
+  const { chart, data, show, prices } = await tradingView(t, true);
+  const scale = chart.timeScale();
+  const axis = chart.panes()[0]!.getHTMLElement()!.querySelector<HTMLElement>("td:last-child canvas:last-child")!;
+  await drag(axis, 0, -50, scale.width() + 5);
+  assert.equal(prices.options().autoScale, false);
+  const next = chartTimestamp(1_795_003_600_000);
+  const x = scale.timeToCoordinate(data.at(-1)!.time)!;
+  await show([{ type: "Line", data: [...data, { time: next, value: 60 }] }]);
+  assert.ok(Math.abs(scale.timeToCoordinate(next)! - x) <= 1, `last bar moved from ${x} to ${scale.timeToCoordinate(next)}`);
+  assert.equal(scale.options().fixLeftEdge, true);
+});
+
+test("TradingView anchors the grabbed price when the last price is vertically outside", async t => {
+  const { chart, plot, handle } = await tradingView(t, true);
+  const axis = chart.panes()[0]!.getHTMLElement()!.querySelector<HTMLElement>("td:last-child canvas:last-child")!;
+  const line = handle().series[0]!;
+  await drag(plot, 0, -120);
+  assert.ok(line.priceToCoordinate(59)! < 0);
+  const grabbed = line.coordinateToPrice(80)!;
+  await drag(axis, 0, -70, chart.timeScale().width() + 5, 80);
+  assert.ok(Math.abs(line.priceToCoordinate(grabbed)! - 80) <= 1, String(line.priceToCoordinate(grabbed)));
+});
+
+for (const [direction, dx, dy] of [["vertical", 0, 30], ["shallow", 80, 30], ["diagonal", 80, 50]] as const) test(`Back to live restores prices and the left edge after a ${direction} drag`, async t => {
+  const { chart, plot, prices, handle } = await tradingView(t, true);
+  await drag(plot, dx, dy);
+  assert.equal(prices.options().autoScale, direction === "shallow");
+  const button = () => handle().host.parentElement!.querySelector("button");
+  assert.equal(button()?.textContent, "Back to live");
+  await act(async () => { button()!.click(); await frames(); });
+  assert.deepEqual([prices.options().autoScale, chart.timeScale().options().fixLeftEdge], [true, true]);
+  assert.equal(button(), null);
+});
+
+async function presale(t: TestContext) {
+  const { SalePriceChartView } = await import("../presale-pages/SalePriceChart.tsx");
+  const { createChart } = await import("lightweight-charts");
+  const { container, root } = sizedPlot(t);
+  // Observe the actual series created inside SalePricePlot, without replacing the renderer.
+  const probe = createChart(document.createElement("div"), { width: 609, height: 260 });
+  const calls = t.mock.method(Object.getPrototypeOf(probe) as typeof probe, "addSeries").mock;
+  probe.remove();
+  const line = () => calls.calls.at(-1)!.result!;
+  const plot = () => container.querySelector<HTMLElement>("[data-tradingview-plot] td:nth-child(2) canvas:last-child")!;
+  const onWindow = t.mock.fn();
+  const show = async (window: "24h" | "launch", values = ["10", "20", "30"]) => {
+    const history = {
+      presale_id: "sale", coin_type: "coin", tier: "5m" as const, from_ms: 1_795_000_000_000,
+      price_usd: values.at(-1)!, price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+      points: values.map((value, i) => [1_795_000_000_000 + i * 300_000, value] as const),
+    };
+    await act(async () => root.render(<SalePriceChartView embedded history={history} loading={false} onWindow={onWindow} trade={null} window={window} />));
+    await act(async () => { await waitFor(plot, "presale plot"); await frames(); });
+  };
+  await show("launch");
+  return { container, plot, show, line, onWindow };
+}
+
+test("a new presale high or low keeps a manually placed price still", async t => {
+  const { show, line, plot } = await presale(t);
+  await drag(plot(), 0, 30);
+  const y = line().priceToCoordinate(50)!; // 20 between 10 and 30
+  await show("launch", ["10", "20", "30", "50"]);
+  assert.ok(Math.abs(line().priceToCoordinate(25)! - y) <= 1, `20 moved from ${y} to ${line().priceToCoordinate(25)}`);
+  await show("launch", ["10", "20", "30", "50", "0"]);
+  assert.ok(Math.abs(line().priceToCoordinate(40)! - y) <= 1);
+});
+
+for (const active of [false, true]) test(`${active ? "repeating" : "switching"} a presale range restores both scales`, async t => {
+  const { container, plot, line, show, onWindow } = await presale(t);
+  await drag(plot(), 50, 30);
+  assert.equal(line().priceScale().options().autoScale, false);
+  if (active) {
+    const selected = container.querySelector<HTMLButtonElement>('[aria-label="Chart range"] [aria-checked="true"]')!;
+    await act(async () => { selected.click(); await frames(); });
+    assert.equal(onWindow.mock.callCount(), 0);
+  } else await show("24h");
+  assert.equal(line().priceScale().options().autoScale, true);
+  assert.doesNotMatch(container.textContent!, /Back to live/);
+});
 
 for (const liveViewport of [true, false]) test(`TradingView liveViewport=${liveViewport} drags from fit and resets on double click`, async t => {
   const { chart, plot, x, y, prices, show, data, handle } = await tradingView(t, liveViewport);

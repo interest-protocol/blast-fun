@@ -683,3 +683,22 @@ test("a row that came back while the menu is open stays when its next read fails
     host.remove();
   }
 });
+
+test("restoring a combined pin past a name counts each trade once", () => {
+  const bars = [{ x: 60, high: 50, low: 90 }, { x: 80, high: 10, low: 60 }, { x: 100, high: 60, low: 110 }];
+  const raw = traderMarks((["buy", "sell"] as const).map(side => ({
+    side, value: 45, count: 1, label: "", marks: (side === "buy" ? [80] : [60, 80, 100]).map(x => ({ value: 45, timestampMs: x * 60000 })),
+  })), "1m", new Map(bars.map(({ x }) => [x * 60000, x])), v => v, 130, 320);
+  const pins = positionSignals(raw, bars, 0, 130, 320, false, [{ left: 20, right: 90, top: 90, bottom: 110 }]);
+  assert.deepEqual(pins.flatMap(pin => pin.fills).sort((a, b) => a.timestampMs - b.timestampMs),
+    raw.flatMap(pin => pin.fills).sort((a, b) => a.timestampMs - b.timestampMs));
+});
+
+test("two displaced pins restore their shared buy and sell only once", () => {
+  const bars = [{ x: 60, high: 100, low: 100 }, { x: 80, high: 95, low: 100 }, { x: 100, high: 0, low: 0 }];
+  const raw = traderMarks((["buy", "sell"] as const).map(side => ({
+    side, value: 100, count: 2, label: "", marks: (side === "buy" ? [80, 100] : [60, 80]).map(x => ({ value: x === 100 ? 0 : 100, timestampMs: x * 60000 })),
+  })), "1m", new Map(bars.map(({ x }) => [x * 60000, x])), v => v, 170, 320);
+  const pins = positionSignals(raw, bars, 0, 170, 320, true, [{ left: 70, right: 130, top: 65, bottom: 85 }]);
+  assert.deepEqual(pins.filter(pin => pin.bucket === 80 * 60000).map(pin => pin.fills.length), [2]);
+});

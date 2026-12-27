@@ -51,7 +51,7 @@ function Signal({ mark, Count, onInspect, wallet, place }: Readonly<{ mark: Sign
   const count = groups.length === 1 ? fills.length : 1;
   const label = [trades[0] + " · " + dollars(primary.detail?.usd) + " · " + tradeTime(primary.timestampMs), ...trades.slice(1), ...(count > 1 ? [`${count} trades`] : [])].join(", ");
   return <KitPopover onOpenChange={open => { if (open) onInspect?.(); }}>
-    <KitPopoverTrigger openOnHover className={styles.marker} data-dim={mark.dim}
+    <KitPopoverTrigger openOnHover className={styles.marker} data-chart-signal="" data-dim={mark.dim}
       aria-label={label}
       style={hydrated ? { left: x, top: y, width: hit, height: hit } : undefined}>
       <TraderTag concepts={groups.map(group => SIGNAL_CONCEPTS[group])} side={side} wallet={onlyWallet(fills)} />

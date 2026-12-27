@@ -11,46 +11,105 @@ type MouseControls = {
   navigated: () => void;
 };
 
+function markAt(event: Event) {
+  return event.target instanceof Element && event.target.closest('[data-traders], [data-chart-signal], [data-chart-last-trade="candle"]');
+}
+
 export function bindKLineMouse(chart: Chart, host: HTMLElement, { currentPrice, minSpacing, price, reset, navigated }: MouseControls) {
   const plot = chart.getDom("candle_pane", "main")!;
-  const unbindWheel = bindChartWheel(host, {
+  const stage = host.parentElement!;
+  const { min, max } = chart.getLayoutOptions().barSpaceLimit;
+  const unbindWheel = bindChartWheel(stage, {
     capture: true,
+    accepts: event => host.contains(event.target as Node) || !!markAt(event),
     pan(pixels) { chart.scrollByDistance(-pixels); navigated(); },
     zoom(pixels, clientX) {
       const x = pointerX(clientX, plot.getBoundingClientRect().left) ?? plot.clientWidth / 2;
-      const factor = zoomFactor(pixels, chart.getBarSpace().bar / minSpacing());
+      const before = chart.getBarSpace().bar;
+      const factor = zoomFactor(pixels, before / minSpacing());
       if (factor === 1) return;
-      chart.zoomAtCoordinate(1 / factor, { x, y: 0 });
-      navigated();
+      chart.zoomAtCoordinate(Math.min(max / before, 1 / factor), { x, y: 0 });
+      if (chart.getBarSpace().bar !== before) navigated();
     },
   });
-  // The library handles time-axis drags and Shift-minus itself. Leave its touch limits alone.
-  function limitNativeZoom() {
-    const min = chart.getLayoutOptions().barSpaceLimit.min;
-    chart.setLayoutOptions({ barSpaceLimit: { min: minSpacing() } });
-    return () => chart.setLayoutOptions({ barSpaceLimit: { min } });
+  // Only count native zoom/scroll actions during a gesture. A data write can emit them too.
+  function nativeNavigation(limit: boolean) {
+    if (limit) chart.setLayoutOptions({ barSpaceLimit: { min: minSpacing() } });
+    chart.subscribeAction("onZoom", navigated);
+    chart.subscribeAction("onScroll", navigated);
+    return () => {
+      chart.unsubscribeAction("onZoom", navigated);
+      chart.unsubscribeAction("onScroll", navigated);
+      if (limit) chart.setLayoutOptions({ barSpaceLimit: { min } });
+    };
   }
   function keydown(event: KeyboardEvent) {
-    if (event.shiftKey && (event.code === "Minus" || event.code === "NumpadSubtract")) window.setTimeout(limitNativeZoom(), 0);
+    if (!event.shiftKey || !["Minus", "NumpadSubtract", "Equal", "NumpadAdd", "ArrowLeft", "ArrowRight"].includes(event.code)) return;
+    // A control may stop the event before it reaches the library at document bubble.
+    window.setTimeout(nativeNavigation(event.code === "Minus" || event.code === "NumpadSubtract"), 0);
   }
   document.addEventListener("keydown", keydown, true);
+
+  // KLineCharts binds its pressed move on the root at mousedown. Disable its press-relative
+  // scroll only if the move reaches that listener, keeping its crosshair and click cancellation.
+  const panned = new WeakSet<MouseEvent>();
+  function nativeMove(event: MouseEvent) {
+    if (!panned.has(event)) return;
+    chart.setScrollEnabled(false);
+    document.addEventListener("mousemove", restoreScroll, { once: true });
+  }
+  function restoreScroll() { chart.setScrollEnabled(true); }
+  document.documentElement.addEventListener("mousemove", nativeMove);
+
+  let draggedMark: Element | null = null;
+  function click(event: MouseEvent) {
+    if (event.detail && draggedMark && draggedMark === markAt(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    draggedMark = null;
+  }
+  function dragStart(event: DragEvent) {
+    if (markAt(event)) event.preventDefault();
+  }
+  stage.addEventListener("click", click, true);
+  stage.addEventListener("dragstart", dragStart);
+
   const onAxis = (event: MouseEvent) => chart.getDom("candle_pane", "yAxis")?.contains(event.target as Node);
-  const unbindMouse = bindChartMouse(host, event => {
-    if (chart.getDom("x_axis_pane", "main")?.contains(event.target as Node)) return { end: limitNativeZoom() };
+  const unbindMouse = bindChartMouse(stage, event => {
+    draggedMark = null;
+    const mark = markAt(event);
+    const target = event.target as Node;
+    if (chart.getDom("x_axis_pane", "main")?.contains(target)) return { end: nativeNavigation(true) };
     const scaling = onAxis(event);
-    if (!scaling && !plot.contains(event.target as Node)) return;
+    if (!scaling && !mark && !plot.contains(target)) {
+      if (host.contains(target)) return { end: nativeNavigation(false) };
+      return;
+    }
     const axis = chart.getYAxes({ paneId: "candle_pane" })[0];
     const height = chart.getSize("candle_pane", "main")?.height;
     if (!axis || !height) return;
-    // Leave plot clicks, crosshair and horizontal drag to KLineCharts. Its axis drag scales about the middle.
     if (scaling) event.stopPropagation();
     const range = axis.getRange();
-    // The price tag can differ from the close of an old candle. Anchor its exact value, before pixel rounding.
+    // The price tag can differ from the close of an old candle. Use it only inside both axes.
     const now = scaling && chart.getVisibleRange().realTo >= chart.getDataList().length ? currentPrice() : null;
-    const start = now === null ? event.clientY - plot.getBoundingClientRect().top : height * (range.to - now) / range.range;
+    const start = now !== null && now >= range.from && now <= range.to
+      ? height * (range.to - now) / range.range : event.clientY - plot.getBoundingClientRect().top;
     const minimum = Math.min(range.range, axis.minSpan(chart.getSymbol()?.pricePrecision ?? 0) * 8);
-    return (_, dy, vertical) => {
-      if (!scaling && !vertical) return navigated();
+    let previous = 0;
+    return (dx, dy, vertical, move) => {
+      if (!scaling) {
+        if (mark) {
+          if (!draggedMark) mark.dispatchEvent(new MouseEvent("mouseleave"));
+          draggedMark = mark;
+          move.stopPropagation();
+        } else panned.add(move);
+        // A live update resets the library's scroll origin. Apply only the distance since the last move.
+        if (dx !== previous) chart.scrollByDistance(dx - previous);
+        previous = dx;
+        navigated();
+        if (!vertical) return;
+      }
       const span = scaling ? Math.max(minimum, range.range * Math.exp(dy / height)) : range.range;
       const next = priceRangeAt(range, start, scaling ? start : start + dy, height, span);
       if (next) price(next);
@@ -61,6 +120,10 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { currentPrice, 
   });
   return () => {
     document.removeEventListener("keydown", keydown, true);
+    document.documentElement.removeEventListener("mousemove", nativeMove);
+    document.removeEventListener("mousemove", restoreScroll);
+    stage.removeEventListener("click", click, true);
+    stage.removeEventListener("dragstart", dragStart);
     unbindWheel();
     unbindMouse();
   };

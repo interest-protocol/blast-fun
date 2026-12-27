@@ -132,9 +132,15 @@ function keepAll(clear: SignalMark[], bare: readonly SignalMark[], limit: number
   let placed = clear;
   for (const pin of bare) {
     if (placed.length >= limit || placed.some(other => sameFill(pin, other))) continue;
-    const rest = placed.filter(other => !overlaps(pin, other));
-    const back = placed.filter(other => overlaps(pin, other)).map(other => bare.find(before => sameFill(before, other)));
-    if (back.every(before => before !== undefined && !rest.some(other => overlaps(before, other)))) placed = [...rest, ...back as SignalMark[], pin];
+    const blocked = placed.filter(other => overlaps(pin, other));
+    // A single bare pin can contain both blocked sides, or a side still standing elsewhere.
+    const back = bare.filter(before => blocked.some(other => sameFill(before, other)));
+    const replaces = (other: SignalMark) => back.some(before => sameFill(before, other));
+    if (!blocked.every(replaces)) continue;
+    const rest = placed.filter(other => !replaces(other));
+    if (rest.length + back.length < limit && !back.some(before => rest.some(other => overlaps(before, other)))) {
+      placed = [...rest, ...back, pin];
+    }
   }
   return placed;
 }

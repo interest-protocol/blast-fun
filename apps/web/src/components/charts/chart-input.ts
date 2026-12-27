@@ -5,13 +5,15 @@ type WheelControls = {
   zoom: (pixels: number, clientX: number) => void;
   page?: () => void;
   capture?: boolean;
+  accepts?: (event: Event) => boolean;
 };
 
 /** Safari reports a trackpad pinch as successive scales instead of Ctrl + wheel. */
 type Gesture = Event & { scale: number; clientX: number };
 
-export function bindChartWheel(node: HTMLElement, { pan, zoom, page, capture = false }: WheelControls) {
+export function bindChartWheel(node: HTMLElement, { pan, zoom, page, capture = false, accepts }: WheelControls) {
   function wheel(event: WheelEvent) {
+    if (accepts && !accepts(event)) return;
     // KLineCharts claims even a vertical wheel on its inner canvas. Leave the browser's default intact.
     if (capture) event.stopPropagation();
     const action = wheelAction(event);
@@ -22,10 +24,12 @@ export function bindChartWheel(node: HTMLElement, { pan, zoom, page, capture = f
   }
   let pinch = 1;
   function start(event: Event) {
+    if (accepts && !accepts(event)) return;
     event.preventDefault();
     pinch = (event as Gesture).scale;
   }
   function change(event: Event) {
+    if (accepts && !accepts(event)) return;
     event.preventDefault();
     const { scale, clientX } = event as Gesture;
     if (scale > 0 && pinch > 0) zoom(Math.log(pinch / scale) / .002, clientX);
@@ -44,7 +48,7 @@ export function bindChartWheel(node: HTMLElement, { pan, zoom, page, capture = f
 }
 
 // A native time-axis drag only needs its temporary spacing limit removed at the end.
-type Drag = ((dx: number, dy: number, vertical: boolean) => void) | { end: () => void };
+type Drag = ((dx: number, dy: number, vertical: boolean, event: MouseEvent) => void) | { end: () => void };
 
 /** Measure from the press, including the travel before both libraries cancel a click at five pixels. */
 export function bindChartMouse(node: HTMLElement, begin: (event: MouseEvent) => Drag | undefined, reset: (event: MouseEvent) => void) {
@@ -53,9 +57,10 @@ export function bindChartMouse(node: HTMLElement, begin: (event: MouseEvent) => 
   let vertical: boolean | undefined;
   // Touchscreen laptops also send mouse events after a tap.
   let touch = false;
-  function pointer(event: PointerEvent) { touch = event.pointerType !== "mouse"; }
+  function pointer(event: PointerEvent) { touch = event.pointerType === "touch"; }
   function doubleClick(event: MouseEvent) { if (!touch) reset(event); }
-  function end() {
+  function end(event?: Event) {
+    if (event instanceof MouseEvent && event.button !== 0) return;
     if (typeof drag === "object") drag.end();
     drag = undefined;
     window.removeEventListener("mousemove", move, true);
@@ -68,7 +73,7 @@ export function bindChartMouse(node: HTMLElement, begin: (event: MouseEvent) => 
       if (Math.abs(dx) + Math.abs(dy) < 5) return;
       vertical = Math.abs(dy) >= Math.abs(dx) / 2;
     }
-    if (typeof drag === "function") drag(dx, dy, vertical);
+    if (typeof drag === "function") drag(dx, dy, vertical, event);
   }
   function down(event: MouseEvent) {
     if (touch || event.button !== 0) return;
