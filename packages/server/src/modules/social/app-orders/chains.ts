@@ -14,6 +14,8 @@ export type BuiltTransaction = Readonly<{
   payload: Readonly<{ type: AppApproval["type"] }> & Readonly<Record<string, unknown>>;
   /** After this, an unsigned transaction is useless and may be built again. */
   approveByMs: number;
+  /** Once approved, its chain says by then what became of it. Not set where nobody can say. */
+  settledByMs?: number;
   /** What the port itself needs to check and settle it. Plain JSON: it is stored with the step. */
   facts: Readonly<Record<string, unknown>>;
   /** What leaves and the least that comes back, as built. */
