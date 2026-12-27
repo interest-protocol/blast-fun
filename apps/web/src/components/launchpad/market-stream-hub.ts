@@ -41,7 +41,7 @@ export type MarketTrade = Readonly<{ poolKey: string; checkpoint: number; trade:
   /** Historical only because the tab was hidden when it arrived: live for a listener that works there (its sound). */
   unseen?: true }>;
 
-export type FenceDetail = Readonly<{ lastEvent: number; devHealth?: PoolDevHealth & { readonly asOf: number }; priceMissing?: true; tapeResumed?: true }>;
+export type FenceDetail = Readonly<{ lastEvent: number; /** The newest event itself, where the stream named one of that checkpoint. */ last?: string; devHealth?: PoolDevHealth & { readonly asOf: number }; priceMissing?: true; /** The newest trade without a price, while `priceMissing`. */ unpriced?: string; tapeResumed?: true; /** The event a replay has come to, while more can follow. */ replaying?: string }>;
 
 export type MarketStreamListener = Readonly<{
   /**
@@ -153,7 +153,7 @@ type Pool = {
   hinted?: Set<string>;
   hintOverflow?: number;
   cancelHint?: () => void;
-  fence: number | null; covered: number; seen: number; lastEvent: number; cursor: string | null; tradeCursor: string | null; resumeTrade?: string; replayThrough?: string; tapeResumed?: true; summary: unknown; coin: string | null; devHealth?: FenceDetail["devHealth"]; priceMissing?: boolean; fencePriceMissing?: boolean; stats?: CoinStatsFrame; relay: "waiting" | "recovering" | "unavailable"; awaiting: boolean; refences: number; cancelRefence: (() => void) | null; cancelCalm: (() => void) | null };
+  fence: number | null; covered: number; seen: number; lastEvent: number; cursor: string | null; fencedAt?: string; tradeCursor: string | null; resumeTrade?: string; replayThrough?: string; replaying?: true; tapeResumed?: true; summary: unknown; coin: string | null; devHealth?: FenceDetail["devHealth"]; unpriced?: string; fencePriceMissing?: boolean; stats?: CoinStatsFrame; relay: "waiting" | "recovering" | "unavailable"; awaiting: boolean; refences: number; cancelRefence: (() => void) | null; cancelCalm: (() => void) | null };
 /** The topics one socket streams, as the relay names them. */
 type Topics = Readonly<{ pools: readonly string[]; priceCoins: readonly string[]; presale: string | null; discovery?: boolean; homeRank?: boolean; homeLanes?: readonly AppHomeColumn[]; tradeCues?: boolean; swapCoin?: string }>;
 const NO_TOPICS: Topics = { pools: [], priceCoins: [], presale: null };
@@ -565,9 +565,10 @@ function missedTrade(pool: Pool, wire: Record<string, unknown>): boolean {
   return !pool.tradeCursor || compareEventCursors(wire.previous as string, pool.tradeCursor) > 0;
 }
 
-/** Whether the pool's newest trade has no price, after this one. The fence spoke for its own newest trade, so a priced one replayed from before it does not change that. */
-function latestUnpriced(pool: Pool, cursor: string, price: unknown): boolean {
-  return price === null || (pool.fencePriceMissing === true && withinReplay(pool, cursor));
+/** The pool's newest trade after this one, if it has no price. The fence spoke for its own newest trade, so a priced one replayed from before it does not change that. */
+function latestUnpriced(pool: Pool, cursor: string, price: unknown): string | undefined {
+  if (pool.fencePriceMissing && withinReplay(pool, cursor)) return pool.replayThrough;
+  return price === null ? cursor : undefined;
 }
 
 /** A new trade no screen gets, as its pool reads history instead, still says whether the latest price is known. */
@@ -576,7 +577,7 @@ function notePrice(pool: Pool, { type, trade }: Record<string, unknown>): void {
   if (type !== "trade" || cursorCheckpoint(cursor) === null) return;
   if (pool.tradeCursor && compareEventCursors(cursor as string, pool.tradeCursor) <= 0) return;
   pool.tradeCursor = cursor as string;
-  if (kind !== "opening_round_fill") pool.priceMissing = latestUnpriced(pool, cursor as string, price);
+  if (kind !== "opening_round_fill") pool.unpriced = latestUnpriced(pool, cursor as string, price);
 }
 
 /** Advances the pool past `frame`; false when the stream already delivered it. */
@@ -590,7 +591,7 @@ function fresh(pool: Pool, frame: ChartFrame, summary: unknown): boolean {
   pool.tradeCursor = frame.trade.cursor;
   if (pool.hinted?.delete(frame.trade.cursor) && !pool.hinted.size && !pool.hintOverflow) clearTradeHints(pool);
   pool.summary = summary ?? null;
-  if (frame.trade.kind !== "opening_round_fill") pool.priceMissing = latestUnpriced(pool, frame.cursor, frame.trade.price);
+  if (frame.trade.kind !== "opening_round_fill") pool.unpriced = latestUnpriced(pool, frame.cursor, frame.trade.price);
   return true;
 }
 
@@ -610,7 +611,7 @@ function unfence(pool: Pool, relay: Pool["relay"]): void {
   clearTradeHints(pool);
   pool.cancelRefence?.();
   pool.cancelCalm?.();
-  Object.assign(pool, { cancelRefence: null, cancelCalm: null, fence: null, covered: 0, seen: 0, lastEvent: 0, cursor: null, tradeCursor: null, stats: undefined, devHealth: undefined, replayThrough: undefined, tapeResumed: undefined, relay });
+  Object.assign(pool, { cancelRefence: null, cancelCalm: null, fence: null, covered: 0, seen: 0, lastEvent: 0, cursor: null, tradeCursor: null, stats: undefined, devHealth: undefined, replayThrough: undefined, replaying: undefined, tapeResumed: undefined, relay });
 }
 
 /**
@@ -1300,11 +1301,14 @@ export class MarketStreamHub {
     const checkpoint = Math.max(pool.fence ?? 0, pool.seen);
     const devHealth = pool.devHealth;
     const coin = devHealth && coinKey(devHealth.coin);
+    const last = pool.cursor ?? pool.fencedAt;
     safely(() => subscriber.request.listener.fence?.(key, checkpoint, {
       lastEvent: pool.lastEvent,
+      ...(last && cursorCheckpoint(last) === pool.lastEvent ? { last } : {}),
       ...(coin && coin === coinKey(subscriber.request.coin) && { devHealth }),
-      ...(pool.priceMissing ? { priceMissing: true } : {}),
+      ...(pool.unpriced ? { priceMissing: true, unpriced: pool.unpriced } : {}),
       ...(tapeResumed ? { tapeResumed: true } : {}),
+      ...(pool.replaying && pool.cursor && withinReplay(pool, pool.cursor) && pool.cursor !== pool.replayThrough ? { replaying: pool.cursor } : {}),
     }));
   }
 
@@ -1971,7 +1975,7 @@ export class MarketStreamHub {
     // A replay or a later trade can move the fence seen by late subscribers. Preserve the snapshot's own cut.
     const devHealth = poolDevHealth(status.dev_health, checkpoint);
     pool.devHealth = devHealth && { ...devHealth, asOf: checkpoint };
-    Object.assign(pool, { fence: checkpoint, covered: lastEvent, seen: checkpoint, lastEvent, cursor: resumed ? cursor : null, tradeCursor: pool.resumeTrade ?? null, tapeResumed: tapeResumed || undefined, replayThrough, priceMissing: status.price_missing === true, fencePriceMissing: status.price_missing === true, relay: "waiting", cancelRefence: null });
+    Object.assign(pool, { fence: checkpoint, covered: lastEvent, seen: checkpoint, lastEvent, cursor: resumed ? cursor : null, fencedAt: cursor, tradeCursor: pool.resumeTrade ?? null, tapeResumed: tapeResumed || undefined, replayThrough, replaying: resumed || undefined, unpriced: status.price_missing === true ? replayThrough ?? cursor : undefined, fencePriceMissing: status.price_missing === true, relay: "waiting", cancelRefence: null });
     // A bid placed while the stream was away has no frame of its own.
     if (status.opening_round && !this.narrowed) safely(() => publishChartRound({ poolKey: key, openingRound: parseOpeningRound(status.opening_round, "opening_round"), provenance }));
     this.fenced(connection, key, pool);
@@ -1987,6 +1991,8 @@ export class MarketStreamHub {
     for (const cursor of pool.hinted ?? []) pool.seen = Math.max(pool.seen, cursorCheckpoint(cursor) ?? 0);
     clearTradeHints(pool);
     pool.seen = Math.max(pool.fence ?? 0, pool.seen, checkpoint ?? 0);
+    // Screens that join before the new fence need history through here too.
+    pool.lastEvent = Math.max(pool.lastEvent, pool.seen);
     // One re-fence at a time; repeats back off, so a bad frame on every trade costs few history reads.
     if (pool.cancelRefence) return;
     pool.cancelCalm?.();
@@ -2006,6 +2012,7 @@ export class MarketStreamHub {
       }, REFENCE_CALM_MS);
       if (wait) this.publish();
       pool.tapeResumed = undefined;
+      pool.replaying = undefined;
       pool.resumeTrade = undefined;
       this.fenced(connection, key, pool);
     };
@@ -2056,7 +2063,7 @@ export class MarketStreamHub {
     const hidden = !this.deps.visible();
     const historical = replayed || hidden;
     for (const [subscriber, chartFrame] of frames) if (current(subscriber)) safely(() => subscriber.request.listener.frame?.(
-      historical ? { ...chartFrame, historical: true, ...(pool.priceMissing && { priceMissing: true }) } : chartFrame, data.length,
+      historical ? { ...chartFrame, historical: true, ...(pool.unpriced && { priceMissing: true }) } : chartFrame, data.length,
     ));
     this.deliverMarketTrade(connection, pool, frame, subscribers, current, historical, hidden && !replayed);
   }

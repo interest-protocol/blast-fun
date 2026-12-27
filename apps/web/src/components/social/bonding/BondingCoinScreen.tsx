@@ -17,6 +17,7 @@ import { claimCue, detailCoins, playCoinCue } from "#web/components/blast-ui/coi
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { coinMarks, countsHolders, suiPoolQuote, type CoinMarks, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { checkStatsOf, holderReadOf, newestHolders, type CheckDev, type CheckSource } from "./coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
@@ -1171,12 +1172,18 @@ function useKeptLaunch(coinType: string | null, launchedMs: number | null | unde
   return launchedMs ?? (kept?.coinType === coinType ? kept.at : null);
 }
 
+/** When a trade can no longer be measured against the day open Home read: a read or two after it rolled, or once a young coin's first price is a day old. */
+function dayOpenEnds({ live_inputs: inputs, change_24h_from_ms: from }: HomeCoin): number {
+  const until = inputs?.open_24h_until_ms ?? inputs?.baselines_until_ms ?? 0;
+  return Math.min(until + PORTFOLIO_PRICE_MAX_AGE_MS, from == null ? Infinity : from + HOME_WINDOW_MS["24h"]);
+}
+
 /**
  * The 24h move Home shows for this coin. The stream's move wins when it is newer than Home's read. A young or quiet
  * coin's stream has no trade a day back to measure from, so Home's move stands, revalued at the live price against
- * Home's day open. It is the last open read, as for a sale's move and the tiles below: that open is good for a minute
- * and read once a minute, so waiting for the next one would leave the old move beside a new price. Undefined while it
- * is still being read (the slot is held); null when there is none.
+ * Home's day open. That open is good for a minute and read once a minute, so waiting for the next one would leave the
+ * old move beside a new price: it serves a little longer (`dayOpenEnds`). Undefined while it is still being read (the
+ * slot is held); null when there is none.
  */
 function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | null, units: PriceUnits | null, price: ChartPriceUpdate | null, streamJoining: boolean): number | null | undefined {
   const { coin, stats, isLoading } = useHomeCoin(coinType, streamed);
@@ -1190,7 +1197,7 @@ function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | nul
   if (!prices.usd) return coin.change_24h_bps;
   const repriced = coinAtPrice(coin, { coin_type: coin.coin_type, usd_price: prices.price(price.price), as_of_ms: asOf });
   // The same row back: the price is older than Home's, or the coin is not priced yet.
-  return (repriced === coin ? null : changeSince(repriced.price_usd, coin.live_inputs?.open_24h_usd ?? null)) ?? coin.change_24h_bps;
+  return (repriced === coin || asOf >= dayOpenEnds(coin) ? null : changeSince(repriced.price_usd, coin.live_inputs?.open_24h_usd ?? null)) ?? coin.change_24h_bps;
 }
 
 /** The header's move and what it covers. `day` is the same move for the 1D tile, which a coin recorded since today has none of. */

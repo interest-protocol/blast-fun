@@ -637,14 +637,15 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   const coinType = read.data.launch.coinType;
   const homePriceAt = Date.now();
   const homeAt = read.provenance.checkpoint! + 1;
-  client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey, {
+  const homeRead = (more: Partial<ReturnType<typeof fixtureMarket>> = {}) => act(async () => void client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey, {
     coins: [{
       ...fixtureMarket(), presale_id: null, coin_type: coinType, price_as_of_ms: homePriceAt, change_24h_bps: 800, holders: 1,
       // The day opened at $0.002 a coin (a pool price of 1 at $2 a SUI). That open is Home's until just after its price.
-      live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "0.002", open_24h_until_ms: homePriceAt + 2, baselines_until_ms: Date.now() + 300_000 },
+      live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "0.002", open_24h_until_ms: homePriceAt + 2, baselines_until_ms: Date.now() + 300_000 }, ...more,
     }], missing: [], clock_ms: Date.now(), window: "24h",
     as_of: { checkpoint: homeAt, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
-  });
+  }));
+  await homeRead();
   const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
   Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
   const listeners: MarketStreamListener[] = [];
@@ -702,6 +703,14 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   // A trade after that open's minute moves the price before Home is read again. The move follows it.
   await publish(homePriceAt + 2, homeAt + 1, "1.2");
   await waitFor(() => /\+20\.00%/.test(row()), "the move at a price newer than Home's open", 5_000);
+  // Without a newer read that open is too old in the end, and Home's own figure stands.
+  await publish(homePriceAt + 2 + 120_000, homeAt + 1, "1.3");
+  await waitFor(() => /\+8\.00%/.test(row()), "Home's move once its open is too old", 5_000);
+  // So it is a day after a young coin's first price, from when another price opens its day.
+  await homeRead({ price_usd: "0.0026", change_24h_bps: 900, change_24h_from_ms: homePriceAt + 1 - 24 * 3_600_000 });
+  await waitFor(() => /\+9\.00%/.test(row()), "a young coin's move from Home", 5_000);
+  await publish(homePriceAt + 2, homeAt + 1, "1.4");
+  assert.match(row(), /\+9\.00%/);
   await frame(homeAt + 2, { change_24h_bps: "1250" }, { holders: 40 });
   await waitFor(() => /\+12\.50%/.test(row()), "the newer streamed move", 5_000);
   assert.match(text(), /Holders40/);
