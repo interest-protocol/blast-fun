@@ -122,7 +122,7 @@ test("no offer for a trade that Parchment would refuse, or could stop filling", 
 });
 
 test("a part closes only while both parts are large enough, and one close runs at a time", async () => {
-  const large = venue({}, (given) => { Object.assign(given[`/accounts/${OWNER}/positions`]!.positions[0]!, { margin: "1990000n", notional: "99500000n", winningExposure: "99500000n" }); });
+  const large = venue({}, (given) => { Object.assign((given[`/accounts/${OWNER}/positions`] as { positions: object[] }).positions[0]!, { margin: "1990000n", notional: "99500000n", winningExposure: "99500000n" }); });
   const held = (await large.positions(OWNER))[0]!;
   assert.equal(held.maxClosePartBps, 5_477);
   const half = await large.quoteClose(OWNER, 18_416n, 5_000);
