@@ -1,6 +1,8 @@
 import { coinWithBalance, Transaction, type TransactionArgument, type TransactionObjectArgument } from "@mysten/sui/transactions";
 
-import { ACCOUNT_CAP_TYPE, ADMIN_TYPE, AFTERMATH_PACKAGE, AFTERMATH_POSITIONS, CLOCK, INTEGRATOR_INFO_TYPE, MONEY_PRICE, PERPS_MONEY, REGISTRY, type SharedRef } from "./contract.ts";
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+
+import { ACCOUNT_CAP_TYPE, ADMIN_TYPE, AFTERMATH_PACKAGE, AFTERMATH_POSITIONS, CLOCK, INTEGRATOR_INFO_TYPE, MONEY_PRICE, REGISTRY, type SharedRef } from "./contract.ts";
 import { CLOSING_TICKET, stopHash, TICKET_SUI, type StopTicket } from "./stops.ts";
 
 /** The steps that our Aftermath transactions are put together from. */
@@ -12,8 +14,9 @@ export type PerpsAccount = Readonly<{ account: SharedRef; cap: SharedRef }>;
 export type PartnerFee = Readonly<{ integratorId: number; fee: number }>;
 
 const ONE = 10n ** 18n;
-export const MONEY = [PERPS_MONEY];
-export const OWNER = [PERPS_MONEY, ADMIN_TYPE];
+/** The type arguments of nearly every call: the market's money, and with it the right of the account's owner. */
+export const money = () => [USDC_COIN_TYPE];
+export const owners = () => [USDC_COIN_TYPE, ADMIN_TYPE];
 
 /** An account inside a transaction, from its objects or just made. */
 export type Held = Readonly<{ account: TransactionObjectArgument; cap: TransactionObjectArgument }>;
@@ -33,23 +36,23 @@ export function transactionOf(sender: string): Transaction {
 
 /** Blast pays the network fee, so the gas coin is never the person's. Only a stop's ticket takes from it. */
 export function deposit(tx: Transaction, { account, cap }: Held, atoms: bigint): void {
-  const money = tx.add(coinWithBalance({ type: PERPS_MONEY, balance: atoms, useGasCoin: false }));
-  call(tx, "account::deposit_collateral", OWNER, [account, cap, shared(tx, REGISTRY, false), money]);
+  const paid = tx.add(coinWithBalance({ type: USDC_COIN_TYPE, balance: atoms, useGasCoin: false }));
+  call(tx, "account::deposit_collateral", owners(), [account, cap, shared(tx, REGISTRY, false), paid]);
 }
 
 /** Exactly this much margin. An order may also take its own from the free balance, but then the bytes don't say how much. */
 export function allocate(tx: Transaction, clearingHouse: TransactionObjectArgument, { account, cap }: Held, atoms: bigint): void {
-  call(tx, "clearing_house::allocate_collateral", OWNER, [clearingHouse, cap, account, tx.pure.u64(atoms)]);
+  call(tx, "clearing_house::allocate_collateral", owners(), [clearingHouse, cap, account, tx.pure.u64(atoms)]);
 }
 
 export function deallocate(tx: Transaction, market: PerpsMarket, clearingHouse: TransactionObjectArgument, { account, cap }: Held, atoms: bigint): void {
-  call(tx, "clearing_house::deallocate_collateral", OWNER, [
+  call(tx, "clearing_house::deallocate_collateral", owners(), [
     clearingHouse, cap, account, shared(tx, market.price, false), shared(tx, MONEY_PRICE, false), tx.pure.u64(atoms), shared(tx, CLOCK, false),
   ]);
 }
 
 export function withdrawn(tx: Transaction, { account, cap }: Held, atoms: TransactionArgument) {
-  return call(tx, "account::withdraw_collateral", MONEY, [account, cap, shared(tx, REGISTRY, false), atoms]);
+  return call(tx, "account::withdraw_collateral", money(), [account, cap, shared(tx, REGISTRY, false), atoms]);
 }
 
 /** The account to trade with. `made` is there when it was made just now, and must then go to `keepAccount` at the end. */
@@ -57,11 +60,11 @@ export type Begun = Readonly<{ own: Held; made: TransactionObjectArgument | null
 
 /** Uses the account or makes one, puts the money in, and allows Blast's fee. */
 export function beginAccount(tx: Transaction, ask: Readonly<{ account: PerpsAccount | null; spend: bigint; approveFee: PartnerFee | null }>): Begun {
-  const made = ask.account ? null : call(tx, "account::create_account", MONEY, [shared(tx, REGISTRY, true)]);
+  const made = ask.account ? null : call(tx, "account::create_account", money(), [shared(tx, REGISTRY, true)]);
   const own: Held = ask.account ? held(tx, ask.account) : { account: made![0]!, cap: made![2]! };
   deposit(tx, own, ask.spend);
   if (ask.approveFee) {
-    call(tx, "account::add_integrator_config", OWNER, [
+    call(tx, "account::add_integrator_config", owners(), [
       own.account, own.cap, shared(tx, REGISTRY, false), tx.pure.u32(ask.approveFee.integratorId), tx.pure.u32(ask.approveFee.fee),
     ]);
   }
@@ -71,15 +74,15 @@ export function beginAccount(tx: Transaction, ask: Readonly<{ account: PerpsAcco
 /** A new account becomes usable by later transactions, and its key goes to the person. */
 export function keepAccount(tx: Transaction, { own, made }: Begun, sender: string): void {
   if (!made) return;
-  call(tx, "account::consume_policy_and_share_account", MONEY, [own.account, made]);
-  const owner = tx.moveCall({ target: "0x2::party::single_owner", arguments: [tx.pure.address(sender)] });
+  call(tx, "account::consume_policy_and_share_account", money(), [own.account, made]);
+  const holder = tx.moveCall({ target: "0x2::party::single_owner", arguments: [tx.pure.address(sender)] });
   // Unlike a plain object of the wallet, two open transactions can use it without blocking each other.
-  tx.moveCall({ target: "0x2::transfer::public_party_transfer", typeArguments: [ACCOUNT_CAP_TYPE], arguments: [own.cap, owner] });
+  tx.moveCall({ target: "0x2::transfer::public_party_transfer", typeArguments: [ACCOUNT_CAP_TYPE], arguments: [own.cap, holder] });
 }
 
 /** An account's first step in a market, once ever. */
 export function useMarket(tx: Transaction, clearingHouse: TransactionObjectArgument, { account, cap }: Held): void {
-  call(tx, "clearing_house::create_market_position", OWNER, [clearingHouse, cap, account]);
+  call(tx, "clearing_house::create_market_position", owners(), [clearingHouse, cap, account]);
 }
 
 /**
@@ -87,19 +90,19 @@ export function useMarket(tx: Transaction, clearingHouse: TransactionObjectArgum
  * another trade change it, between the screen and the signature. A set that holds the one size gives it up only for itself.
  */
 export function assertPosition(tx: Transaction, clearingHouse: TransactionObjectArgument, { account }: Held, size: bigint): void {
-  const position = call(tx, "clearing_house::position", MONEY, [clearingHouse, call(tx, "account::account_id", MONEY, [account])]);
+  const position = call(tx, "clearing_house::position", money(), [clearingHouse, call(tx, "account::account_id", money(), [account])]);
   const [now] = tx.moveCall({ target: `${AFTERMATH_POSITIONS}::position::base_and_quote_amounts`, arguments: [position] });
   const expected = tx.moveCall({ target: "0x2::vec_set::singleton", typeArguments: ["u256"], arguments: [tx.pure.u256(BigInt.asUintN(256, size * 10n ** 9n))] });
   tx.moveCall({ target: "0x2::vec_set::remove", typeArguments: ["u256"], arguments: [expected, now!] });
 }
 
 export function setLeverage(tx: Transaction, clearingHouse: TransactionObjectArgument, { account, cap }: Held, leverage: number): void {
-  call(tx, "clearing_house::set_position_initial_margin_ratio", OWNER, [clearingHouse, cap, account, tx.pure.u256(marginRatio(leverage))]);
+  call(tx, "clearing_house::set_position_initial_margin_ratio", owners(), [clearingHouse, cap, account, tx.pure.u256(marginRatio(leverage))]);
 }
 
 /** Without this a waiting order could open the position again after a close. */
 export function cancelOrders(tx: Transaction, clearingHouse: TransactionObjectArgument, { account, cap }: Held, orders: readonly bigint[]): void {
-  if (orders.length > 0) call(tx, "clearing_house::cancel_orders", OWNER, [clearingHouse, cap, account, tx.pure.vector("u128", [...orders])]);
+  if (orders.length > 0) call(tx, "clearing_house::cancel_orders", owners(), [clearingHouse, cap, account, tx.pure.vector("u128", [...orders])]);
 }
 
 /** The contract's order types. The phone accepts `ALL_OR_NOTHING` alone for a trade that fills now, the others for one that waits. */
@@ -125,32 +128,32 @@ export function trade(tx: Transaction, market: PerpsMarket, clearingHouse: Trans
   const fee = order.fee
     ? call(tx, "account::create_integrator_info", [], [tx.pure.u32(order.fee.integratorId), tx.pure.u32(order.fee.fee)])
     : tx.moveCall({ target: "0x1::option::none", typeArguments: [INTEGRATOR_INFO_TYPE] });
-  const session = call(tx, "clearing_house::start_session", OWNER, [
+  const session = call(tx, "clearing_house::start_session", owners(), [
     clearingHouse, cap, account, shared(tx, market.price, false), shared(tx, MONEY_PRICE, false), fee, shared(tx, CLOCK, false),
   ]);
-  call(tx, "clearing_house::place_limit_order", MONEY, [
+  call(tx, "clearing_house::place_limit_order", money(), [
     session, tx.pure.bool(sells), tx.pure.u64(order.size), tx.pure.u64(order.worstPrice), tx.pure.u64(order.type),
     tx.pure.option("u64", order.clientId), tx.pure.bool(order.reduce), tx.pure.option("u64", order.expiresAtMs),
   ]);
-  const [back] = call(tx, "clearing_house::end_session", OWNER, [session, cap, account, tx.pure.bool(false), tx.pure.bool(order.freeMargin)]);
+  const [back] = call(tx, "clearing_house::end_session", owners(), [session, cap, account, tx.pure.bool(false), tx.pure.bool(order.freeMargin)]);
   return back!;
 }
 
 export function shareMarket(tx: Transaction, clearingHouse: TransactionObjectArgument): void {
-  call(tx, "clearing_house::share", MONEY, [clearingHouse]);
+  call(tx, "clearing_house::share", money(), [clearingHouse]);
 }
 
 /** In a market that Aftermath has closed for good, at its last price. Needs no fresh price, and no order. */
 export function settle(tx: Transaction, clearingHouse: TransactionObjectArgument, { account }: Held, orders: readonly bigint[]): void {
-  call(tx, "clearing_house::close_position_at_settlement_prices", MONEY, [clearingHouse, account, tx.pure.vector("u128", [...orders])]);
+  call(tx, "clearing_house::close_position_at_settlement_prices", money(), [clearingHouse, account, tx.pure.vector("u128", [...orders])]);
 }
 
 /** Everything free in the account goes to the wallet, or nothing happens when that is less than `least`. */
 export function withdrawAll(tx: Transaction, own: Held, least: bigint, to: string): void {
-  const money = withdrawn(tx, own, call(tx, "account::collateral_balance", MONEY, [own.account]));
-  const [floor] = tx.splitCoins(money, [least]);
-  tx.mergeCoins(money, [floor!]);
-  tx.transferObjects([money], to);
+  const all = withdrawn(tx, own, call(tx, "account::collateral_balance", money(), [own.account]));
+  const [floor] = tx.splitCoins(all, [least]);
+  tx.mergeCoins(all, [floor!]);
+  tx.transferObjects([all], to);
 }
 
 /** A changed ticket keeps its address: one that names an older address of ours must be cancelled and made again. */
@@ -158,11 +161,11 @@ export function setStop(tx: Transaction, { account, cap }: Held, stop: StopTicke
   const registry = shared(tx, REGISTRY, false);
   const hash = tx.pure.vector("u8", stopHash(stop));
   if (ticketId) {
-    call(tx, "stop_orders::edit_stop_order_ticket_details", OWNER, [account, cap, registry, tx.pure.id(ticketId), hash]);
+    call(tx, "stop_orders::edit_stop_order_ticket_details", owners(), [account, cap, registry, tx.pure.id(ticketId), hash]);
     return;
   }
   const [locked] = tx.splitCoins(tx.gas, [TICKET_SUI]);
-  call(tx, "stop_orders::create_stop_order_ticket", OWNER, [
+  call(tx, "stop_orders::create_stop_order_ticket", owners(), [
     account, cap, registry, tx.pure.vector("address", [stop.executor]), tx.pure.option("address", null), locked!, tx.pure.u64(CLOSING_TICKET), hash,
   ]);
 }
@@ -170,7 +173,7 @@ export function setStop(tx: Transaction, { account, cap }: Held, stop: StopTicke
 /** The SUI in a ticket was Blast's, so it goes back to the coin that pays the network fee. */
 export function cancelTickets(tx: Transaction, { account, cap }: Held, tickets: readonly string[]): void {
   for (const ticket of tickets) {
-    const locked = call(tx, "stop_orders::cancel", OWNER, [account, cap, shared(tx, REGISTRY, false), tx.pure.id(ticket)]);
+    const locked = call(tx, "stop_orders::cancel", owners(), [account, cap, shared(tx, REGISTRY, false), tx.pure.id(ticket)]);
     tx.mergeCoins(tx.gas, [locked]);
   }
 }

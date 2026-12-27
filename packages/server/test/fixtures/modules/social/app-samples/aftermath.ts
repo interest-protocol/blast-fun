@@ -3,7 +3,8 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { deriveObjectID, fromBase64, toBase64 } from "@mysten/sui/utils";
 
-import { AFTERMATH_PACKAGE, AFTERMATH_TYPES, ACCOUNT_CAP_TYPE, PERPS_MONEY, REGISTRY } from "@blast/server/modules/social/app-orders/perps/aftermath/contract.ts";
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { AFTERMATH_PACKAGE, AFTERMATH_TYPES, ACCOUNT_CAP_TYPE, REGISTRY } from "@blast/server/modules/social/app-orders/perps/aftermath/contract.ts";
 import { stopDetails, stopHash, stopValues, WHOLE_POSITION, type StopTicket } from "@blast/server/modules/social/app-orders/perps/aftermath/stops.ts";
 import {
   addMarginTransaction, closeTransaction, flipTransaction, openTransaction, removeMarginTransaction, settleTransaction, stopTransaction, withdrawTransaction, type Opening,
@@ -23,7 +24,7 @@ const TICKET = `0x${"71".repeat(32)}`;
 const OLD_TICKET = `0x${"72".repeat(32)}`;
 const DIGEST = "11111111111111111111111111111111";
 const MAINNET = "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S";
-const USDC = `sui:${PERPS_MONEY}`;
+const USDC = `sui:${USDC_COIN_TYPE}`;
 const G = 10n ** 9n;
 const WAD = 10n ** 18n;
 const DAY = 86_400_000n;
@@ -52,9 +53,9 @@ function wallet(kind: "coin" | "balance"): ClientWithCoreApi {
   const money = "500000000";
   return { core: {
     resolveTransactionPlugin: () => undefined,
-    getBalance: async () => ({ balance: { coinType: PERPS_MONEY, balance: money, coinBalance: kind === "coin" ? money : "0", addressBalance: kind === "coin" ? "0" : money } }),
+    getBalance: async () => ({ balance: { coinType: USDC_COIN_TYPE, balance: money, coinBalance: kind === "coin" ? money : "0", addressBalance: kind === "coin" ? "0" : money } }),
     listCoins: async () => ({
-      objects: kind === "coin" ? [{ objectId: COIN, version: "11", digest: DIGEST, balance: money, type: `0x2::coin::Coin<${PERPS_MONEY}>` }] : [],
+      objects: kind === "coin" ? [{ objectId: COIN, version: "11", digest: DIGEST, balance: money, type: `0x2::coin::Coin<${USDC_COIN_TYPE}>` }] : [],
       hasNextPage: false, cursor: null,
     }),
   } } as unknown as ClientWithCoreApi;
@@ -154,7 +155,7 @@ const EXISTING: readonly Refusal[] = [
     add({ $kind: "TransferObjects", TransferObjects: { objects: [shared(ACCOUNT.cap)], address: pure(address(STRANGER)) } });
   } },
   { name: "someone else gets a key that may trade", check: "extra", change: (_, { add, shared, pure, program }) => {
-    add({ $kind: "MoveCall", MoveCall: { package: AFTERMATH_PACKAGE, module: "account", function: "new_assistant_account_cap", typeArguments: [PERPS_MONEY], arguments: [shared(ACCOUNT.account), shared(ACCOUNT.cap), shared(REGISTRY)] } });
+    add({ $kind: "MoveCall", MoveCall: { package: AFTERMATH_PACKAGE, module: "account", function: "new_assistant_account_cap", typeArguments: [USDC_COIN_TYPE], arguments: [shared(ACCOUNT.account), shared(ACCOUNT.cap), shared(REGISTRY)] } });
     add({ $kind: "TransferObjects", TransferObjects: { objects: [{ $kind: "Result", Result: program.commands.length - 1 }], address: pure(address(STRANGER)) } });
   } },
 ];
