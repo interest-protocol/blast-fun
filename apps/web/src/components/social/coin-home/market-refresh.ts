@@ -14,7 +14,7 @@ export function marketRetryDelay(attempt: number, error: Error): number {
 
 type MarketQuery = Parameters<typeof recheckFailed>[0];
 const retryAfterByQuery = new WeakMap<MarketQuery, Readonly<{ until: number; error: PublicError }>>();
-/** A retry's timer can fire just before the deadline it was set for. */
+/** A timer set for the deadline can fire just before it: such a read waits out the rest rather than fail. */
 const TIMER_SLACK_MS = 50;
 
 /** The server's last refusal while its wait still runs, with what is left of that wait. */
@@ -33,6 +33,7 @@ function refusalStanding(query: MarketQuery | undefined): PublicError | null {
 export async function readMarketWithCooldown<T>(query: MarketQuery | undefined, read: () => Promise<T>): Promise<T> {
   const refusal = refusalStanding(query);
   if (refusal) throw refusal;
+  for (let left; (left = marketRetryAfterAt(query) - Date.now()) > 0;) await new Promise((resolve) => setTimeout(resolve, left));
   try {
     const data = await read();
     if (query) retryAfterByQuery.delete(query);
@@ -58,11 +59,21 @@ export function marketReadCoolingDown(query: MarketQuery | undefined, nowMs: num
   return nowMs < marketRetryAfterAt(query);
 }
 
-type SourceTime = { as_of?: { timestamp_ms?: number }; clock_ms?: number };
+type SourceTime = { as_of?: { timestamp_ms?: number; lag_ms?: number }; clock_ms?: number };
 
 function sourceTime(page: unknown, coin: HomeCoin): SourceTime | undefined {
   const snapshot = page as (SourceTime & { row_clocks?: Record<string, SourceTime> }) | undefined;
   return snapshot?.row_clocks?.[homeCoinKey(coin)] ?? snapshot;
+}
+
+/**
+ * When, on this device's clock, `coin`'s market values were so, for a page answered at `answeredAt`: less the server's
+ * own lag, and less the age of values kept from an earlier page (`retainMarketValues`), which no later answer renews.
+ */
+export function marketValuesAt(page: unknown, coin: HomeCoin, answeredAt: number): number {
+  const { timestamp_ms: pageAsOf, lag_ms: lag = 0 } = sourceTime(page, coin)?.as_of ?? {};
+  if (!("retainedMarketAsOf" in coin)) return answeredAt - lag;
+  return typeof coin.retainedMarketAsOf === "number" && pageAsOf !== undefined ? answeredAt - lag - Math.max(0, pageAsOf - coin.retainedMarketAsOf) : 0;
 }
 
 /** Keep the last observed market value, with its original timestamp, through partial failures. */

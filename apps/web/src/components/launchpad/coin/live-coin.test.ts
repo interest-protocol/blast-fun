@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { coinStatsFrameSchema, type CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import { liveCoinStats, newerStats, statsAfterRead } from "./live-coin.ts";
+import { liveCoinStats, streamedMove, newerStats, statsAfterRead } from "./live-coin.ts";
 
 const COIN = `0x${"a".repeat(64)}::meme::MEME`;
 const POOL = "cetus:0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab";
@@ -43,7 +43,7 @@ test("a move outside the contract's range is no move at all, not a number the pa
 test("a coin_stats frame gives the page its numbers, the whole frame's worth", () => {
   // The day's volume is `volume_24h` (curve trades plus DEX swaps) with its completeness; the tape's own sum never stands in.
   const stats = liveCoinStats(frame(7, {
-    lifecycle: "migrated", holders: 1_204, progress_bps: 6_200,
+    lifecycle: "migrated", holders: 1_204, progress_bps: 6_200, price: "0.5",
     market: { fdv_usd: "1250000.5", market_cap_usd: "840000", change_24h_bps: "-2124" },
     window_24h: { volume_usd: "99", trades: 3 },
     volume_24h: { usd: "8400.25", usd_complete: false },
@@ -66,7 +66,7 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
   assert.deepEqual([stats.health.devBps, stats.health.devSold], [250, false]);
   assert.equal(stats.windows["5m"].changeBps, 180);
   assert.deepEqual(stats, {
-    poolKey: POOL, checkpoint: 7, lifecycle: "migrated", holders: 1_204, holdersUnavailable: false,
+    poolKey: POOL, checkpoint: 7, asOfMs: 1, price: "0.5", lifecycle: "migrated", holders: 1_204, holdersUnavailable: false,
     holderRead: { holders: 1_204, checkpoint: 7, atMs: 1 }, tradedSinceMs: 0,
     fdvUsd: "1250000.5", marketCapUsd: "840000", progressBps: 6_200,
     health: { top10Bps: 1873, top25Bps: 2610, devBps: 250, devSold: false, devBoughtBps: null, devSoldBps: null, sniperBps: 40, insiderBps: 12, bundledBps: 8, curveBps: 7100 },
@@ -78,6 +78,24 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
     },
     volumeUsd: "8400.25", volumeComplete: false, changeBps: -2124,
   });
+});
+
+// This fails if the stream's move stands for ever, or beside a price it was not measured at.
+test("the stream's move over a period follows a newer price and ends two minutes after its frame", () => {
+  const stats = liveCoinStats(frame(7, { price: "0.5", market: { change_24h_bps: "10000" } }));
+  const price = (checkpoint: number, price: string, more = {}) => ({ poolKey: POOL, price, cursor: null, provenance: { checkpoint, timestampMs: 1 }, ...more }) as never;
+  const move = (shown: Parameters<typeof streamedMove>[2], now = 1) => streamedMove(stats, stats.changeBps, shown, now);
+  assert.equal(move(null), 10_000);
+  assert.equal(move(price(7, "0.4")), 10_000, "a price from before the frame");
+  assert.equal(move(price(9, "0.5")), 10_000, "the same price read later");
+  // From an open of 0.25: up 100% at 0.5, down 50% at 0.125.
+  assert.equal(move(price(8, "0.125")), -5_000);
+  assert.equal(move(price(8, "0.125", { poolKey: "cetus:0x2" })), null, "another pool's price");
+  assert.equal(streamedMove({ ...stats, price: null }, 10_000, price(8, "0.125"), 1), null, "a frame without its price");
+  assert.equal(move(price(7, "0.5"), 120_000), 10_000);
+  assert.equal(move(price(7, "0.5"), 120_001), null);
+  assert.equal(move(price(8, "0.5", { provenance: { checkpoint: 8, timestampMs: 120_001 } })), null, "a price from two minutes later");
+  assert.equal(streamedMove(stats, null, null, 1), null);
 });
 
 test("a frame that carries none of it answers null, never a zero", () => {
