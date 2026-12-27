@@ -114,6 +114,18 @@ function useFollowedTrades(following: boolean, wallets: ReturnType<typeof useFol
   return { isFollowed, asking: asks.length > 0 };
 }
 
+/** The page's own live trades: from its trade list, or heard on the stream where it has none. A page never has both. */
+function useTape(on: boolean, deployer: ReturnType<typeof useLaunchWallet>, decimals: number | null, usd: string | null): readonly PersonTrade[] {
+  const activity = useWalletTrades();
+  const heard = useContext(ChartHeardTrades);
+  const pools = useContext(ChartTradesFrom)?.pools;
+  return useMemo(() => {
+    if (!on) return [];
+    if (heard.length) return sizedPersonTrades({ trades: heard }, deployer, pools ?? [], { decimals, usd });
+    return personTrades(activity, deployer, decimals, usd);
+  }, [on, activity, heard, pools, deployer, decimals, usd]);
+}
+
 /** Whether the layer a trade belongs to is on: the viewer's own first, then people they follow, the dev, and everyone. */
 function layerShown(trade: PersonTrade, mine: boolean, followed: boolean, on: Readonly<{ own: boolean; dev: boolean; all: boolean }>) {
   if (mine) return on.own;
@@ -126,7 +138,6 @@ function layerShown(trade: PersonTrade, mine: boolean, followed: boolean, on: Re
  * the wallet bubbles begin (`useWiderTrades`). `held`: the coin's first marks wait to show at once (`useFirstMarksWait`).
  */
 export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: CandleInterval | undefined, coinTrades: readonly PersonTrade[] | null, quoteDecimals: number | null, quoteUsd: string | null) {
-  const activity = useWalletTrades();
   const deployer = useLaunchWallet();
   const coin = useContext(ChartCoin);
   const launch = coinTrades === null && deployer ? coin : null;
@@ -141,14 +152,7 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const callsign = profile?.callsign;
   const mine = showOwn && own.size > 0;
   const any = wider || mine || (showDev && !!launch);
-  const heard = useContext(ChartHeardTrades);
-  const pools = useContext(ChartTradesFrom)?.pools;
-  const tape = useMemo(() => {
-    if (!any || coinTrades !== null) return [];
-    // A page has a trade list or hears the stream itself, never both.
-    if (heard.length) return sizedPersonTrades({ trades: heard }, deployer, pools ?? [], { decimals: quoteDecimals, usd: quoteUsd });
-    return personTrades(activity, deployer, quoteDecimals, quoteUsd);
-  }, [activity, heard, pools, deployer, quoteDecimals, quoteUsd, any, coinTrades]);
+  const tape = useTape(any && coinTrades === null, deployer, quoteDecimals, quoteUsd);
   const { trades: wide, sinceMs, waiting } = useWiderTrades(coinTrades ?? tape, min, wider, { decimals: quoteDecimals, usd: quoteUsd });
   const { trades: recent, reading: readingOwn } = useWithOwnTrades(wide, coinTrades !== null, mine);
   const kept = useContext(CreatorMarks);

@@ -12,6 +12,18 @@ import {
 import { desktopChartInput } from "#web/components/charts/use-mobile-chart-layout.ts";
 import { exactChartScale } from "#web/components/charts/exact-chart-scale.ts";
 
+type Domain = ReturnType<typeof exactChartScale>["domain"];
+
+/** A new extreme changes what 0 and 100 mean. The same prices stay at both ends. */
+function samePrices(range: Readonly<{ from: number; to: number }>, before: Domain, next: Domain) {
+  const precision = Math.max(before.scale, next.scale);
+  const oldUnit = 10n ** BigInt(precision - before.scale);
+  const newUnit = 10n ** BigInt(precision - next.scale);
+  const offset = before.low * oldUnit - next.low * newUnit;
+  const rebase = (y: number) => (100 * Number(offset) + y * Number(before.span * oldUnit)) / Number(next.span * newUnit);
+  return { from: rebase(range.from), to: rebase(range.to) };
+}
+
 export default function SalePricePlot({
   points,
   quoteSymbol,
@@ -61,13 +73,7 @@ export default function SalePricePlot({
         if (!desktopChartInput() || prices.options().autoScale) return;
         const range = prices.getVisibleRange();
         if (!range) return;
-        // A new extreme changes what 0 and 100 mean. Keep the same prices at both ends.
-        const precision = Math.max(before.scale, next.scale);
-        const oldUnit = 10n ** BigInt(precision - before.scale);
-        const newUnit = 10n ** BigInt(precision - next.scale);
-        const offset = before.low * oldUnit - next.low * newUnit;
-        const rebase = (y: number) => (100 * Number(offset) + y * Number(before.span * oldUnit)) / Number(next.span * newUnit);
-        prices.setVisibleRange({ from: rebase(range.from), to: rebase(range.to) });
+        prices.setVisibleRange(samePrices(range, before, next));
       }}
       label={`Observed pool price in ${quoteSymbol ?? "USD"}`}
     />

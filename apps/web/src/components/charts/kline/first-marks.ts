@@ -40,7 +40,8 @@ function useStreamAnswered(coin: string | null): boolean {
     if (coin === null) return;
     const hub = tabMarketStream();
     if (!hub) return;
-    return hub.observe(coin, { trade: () => {}, live: live => { if (live) setAnswered(coin); } });
+    const stop = hub.observe(coin, { trade: () => {}, live: live => { if (live) setAnswered(coin); } });
+    return () => stop();
   }, [coin]);
   return answered === coin || typeof WebSocket === "undefined";
 }

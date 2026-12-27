@@ -119,7 +119,7 @@ export function useHeardTrades(from: TradesFrom | null): readonly CoinTrade[] {
       live: () => {},
       trade: ({ poolKey, trade }) => {
         waiting.push({ ...trade, poolKey });
-        frame ||= requestAnimationFrame(add);
+        if (frame === 0) frame = requestAnimationFrame(add);
       },
     });
     return () => {

@@ -125,7 +125,10 @@ export function positionSignals(marks: SignalMark[], bars: readonly Wick[], top:
   return placed;
 }
 
-const sameFill = (pin: SignalMark, other: SignalMark) => other.fills.some(fill => pin.fills.includes(fill));
+const sameFill = (pin: SignalMark, other: SignalMark) => {
+  const fills = new Set(pin.fills);
+  return other.fills.some(fill => fills.has(fill));
+};
 
 /** Making room for the words can push one pin onto another. The one lost for it, and those in its way, stand where they do without the words (`bare`). */
 function keepAll(clear: SignalMark[], bare: readonly SignalMark[], limit: number): SignalMark[] {
