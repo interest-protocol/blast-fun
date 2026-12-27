@@ -1,4 +1,4 @@
-import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
+import { fromBase64, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { AFTERMATH_ORIGIN } from "./aftermath-origin.ts";
 
@@ -203,7 +203,7 @@ const credentialKey = (address: string) => `blast.aftermath-credential.${normali
 export function savedCredential(address: string, storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage): Credential | null {
   try {
     const saved: unknown = JSON.parse(storage?.getItem(credentialKey(address)) ?? "null");
-    if (saved && typeof saved === "object" && "bytes" in saved && "signature" in saved && typeof saved.bytes === "string" && typeof saved.signature === "string") {
+    if (saved && typeof saved === "object" && "bytes" in saved && "signature" in saved && typeof saved.bytes === "string" && typeof saved.signature === "string" && fromBase64(saved.signature).length > 0) {
       return { bytes: saved.bytes, signature: saved.signature };
     }
   } catch {

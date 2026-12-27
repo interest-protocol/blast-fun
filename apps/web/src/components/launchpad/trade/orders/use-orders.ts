@@ -106,7 +106,8 @@ export async function ensureCredential(signer: LaunchpadSigner): Promise<Credent
 
 /** Stops an order whose transaction differs in some part from the one asked for. */
 function asAskedFor(part: string | null): void {
-  if (part) throw new OrderSignError(`Aftermath’s order isn’t the one you asked for (${part}). Nothing was signed.`);
+  if (part === "network fee") throw new OrderSignError("Sui’s network fee is unusually high, so the order was not signed. Try again later.");
+  if (part) throw new OrderSignError(`Aftermath’s order isn’t the one you asked for (${part}), so it was not signed.`);
 }
 
 /** The order's transaction as Aftermath builds it, once it is the order asked for and Sui has tried it. */
@@ -116,7 +117,7 @@ async function buildOrder(client: ReturnType<typeof createMainnetClient>, order:
   transaction.setSender(order.request.walletAddress);
   const bytes = await transaction.build({ client });
   const simulated = await client.core.simulateTransaction({ transaction: bytes, include: { balanceChanges: true, effects: true } });
-  if (simulated.$kind !== "Transaction") throw new OrderSignError("The order would fail on chain. Nothing was signed.");
+  if (simulated.$kind !== "Transaction") throw new OrderSignError("The order would fail on chain, so it was not signed.");
   asAskedFor(spendDiffers(transaction, simulated.Transaction, order));
   return bytes;
 }

@@ -135,15 +135,22 @@ function splitAmount(data: Data, argument: Argument | undefined): bigint | null 
   if (!made) return null;
   const [index, part] = made;
   const command = data.commands[index];
-  if (data.commands.some(({ MergeCoins: merge }) => resultOf(merge?.destination)?.[0] === index)) return null;
+  const toppedUp = data.commands.some(({ MergeCoins: merge }) => {
+    const into = resultOf(merge?.destination);
+    return into?.[0] === index && into[1] === part;
+  });
+  if (toppedUp) return null;
   if (command?.SplitCoins) return numberOf(data, command.SplitCoins.amounts[part]);
   const withdrawn = command?.MoveCall?.arguments[0];
   const input = withdrawn?.$kind === "Input" ? data.inputs[withdrawn.Input]?.FundsWithdrawal : undefined;
   return input?.withdrawFrom.$kind === "Sender" ? BigInt(input.reservation.MaxAmountU64) : null;
 }
 
-/** The key is of the kind the wallet signs with, and a plain one (Ed25519, Secp256k1 or Secp256r1) is the wallet's own. Which key another kind has, such as a Google sign-in, is left to Aftermath. */
-function ownsKey(key: Uint8Array | null, wallet: string, kind: number | undefined): boolean {
-  if (!key?.length || key[0] !== kind) return false;
-  return key[0]! > 2 || `0x${toHex(blake2b(key, { dkLen: 32 }))}` === normalizeSuiAddress(wallet);
+/** The last kind of plain key: Ed25519, Secp256k1 and Secp256r1 are 0 to 2. */
+const PLAIN = 2;
+
+/** A wallet that signs with a plain key (`kind`) has its own in the order. Which key another wallet has, such as a Google sign-in's, is left to Aftermath, as long as it is not a plain one. */
+function ownsKey(key: Uint8Array | null, wallet: string, kind = PLAIN): boolean {
+  if (!key?.length) return false;
+  return kind > PLAIN ? key[0]! > PLAIN : `0x${toHex(blake2b(key, { dkLen: 32 }))}` === normalizeSuiAddress(wallet);
 }

@@ -1055,8 +1055,24 @@ for (const tab of ["Limit", "DCA"] as const) for (const [part, built, tried] of 
   await ticket.settle();
   assert.deepEqual([asked.length, signed.length], [1, 0]);
   const alert = ticket.text('[role="alert"]') ?? "";
-  assert.ok(alert.includes(part) && alert.endsWith("Nothing was signed."), alert);
+  assert.ok(alert.includes(part) && alert.endsWith("so it was not signed."), alert);
   assert.equal(ticket.field("amount").value, "5000", "the amount stays for another try");
+});
+
+test("a damaged signature of the terms is asked for again, and the order goes", async (t) => {
+  const { signed, signers } = orderDesk(t, aftermathAnswer);
+  globalThis.localStorage.setItem(`blast.aftermath-credential.${ME}`, JSON.stringify({ bytes: "terms", signature: "not*base64" }));
+  let terms = 0;
+  const asking: SignerSource = { ...signers, current: () => ({ ...signers.current()!, signPersonalMessage: async () => { terms += 1; return toBase64(Uint8Array.of(5, 0)); } }) };
+  const answer = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => (/user-data/.test(String(url)) ? Response.json(true) : answer(url, init)));
+  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async () => ({ $kind: "Transaction", Transaction: { digest: "digest" } }));
+  const ticket = await openTicket(t, { tab: "Limit", side: "sell", signers: asking });
+  await ticket.type("amount", "5000");
+  await ticket.press("[data-trade]");
+  await ticket.settle();
+  assert.deepEqual([terms, signed.length, ticket.text('[role="alert"]')], [1, 1, null]);
 });
 
 test("an order Sui never tries is given up after 30 seconds, and the ticket is free again", async (t) => {
