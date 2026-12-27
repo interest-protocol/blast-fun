@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { QueryResultRow } from "pg";
 
-import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { assertReadOnlyStatement, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { costBasisFiguresOf } from "./cost-basis.ts";
 import { readListedTrades } from "./listed-basis.ts";
 
@@ -17,7 +17,11 @@ function indexed(balance: string, changes: readonly Change[]): ReadableDatabase 
   const rows = changes.map(({ at, change, usd, owner }) => ({
     coin_type: COIN, balance, actor: owner ?? A, checkpoint: String(at), tx_slot: "1", timestamp_ms: String(at), change: String(change), usd: usd ?? null,
   }));
-  return { read: async <Row extends QueryResultRow>() => ({ rows: rows as unknown as Row[], rowCount: rows.length, command: "SELECT", oid: 0, fields: [] }) };
+  return { read: async <Row extends QueryResultRow>(text: string) => {
+    // What every real read passes first: a refused statement would leave the coin without a cost.
+    assertReadOnlyStatement(text);
+    return { rows: rows as unknown as Row[], rowCount: rows.length, command: "SELECT", oid: 0, fields: [] };
+  } };
 }
 
 async function costOf(balance: string, changes: readonly Change[]) {
