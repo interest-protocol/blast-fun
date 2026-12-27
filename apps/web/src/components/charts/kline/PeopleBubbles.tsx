@@ -126,6 +126,15 @@ function useTape(on: boolean, deployer: ReturnType<typeof useLaunchWallet>, deci
   }, [on, activity, heard, pools, deployer, decimals, usd]);
 }
 
+/** The dev's own trades and events. `dev`: they are on, for a chart that can have them (`launched`). */
+function useDevLayer(launched: boolean) {
+  const coin = useContext(ChartCoin);
+  const showDev = useContext(ShowDevTrades);
+  const asked = showDev && launched ? coin : null;
+  const { history, reading } = useCreatorHistory(asked);
+  return { showDev, dev: !!asked, history, reading, signals: creatorSignals(!!asked, history) };
+}
+
 /** Whether the layer a trade belongs to is on: the viewer's own first, then people they follow, the dev, and everyone. */
 function layerShown(trade: PersonTrade, mine: boolean, followed: boolean, on: Readonly<{ own: boolean; dev: boolean; all: boolean }>) {
   if (mine) return on.own;
@@ -139,19 +148,16 @@ function layerShown(trade: PersonTrade, mine: boolean, followed: boolean, on: Re
  */
 export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: CandleInterval | undefined, coinTrades: readonly PersonTrade[] | null, quoteDecimals: number | null, quoteUsd: string | null) {
   const deployer = useLaunchWallet();
-  const coin = useContext(ChartCoin);
-  const launch = coinTrades === null && deployer ? coin : null;
-  const showDev = useContext(ShowDevTrades);
+  const { showDev, dev, history, signals, reading: readingCreator } = useDevLayer(coinTrades === null && !!deployer);
   const showOwn = useContext(ShowOwnTrades);
   const followed = useFollowedTraders(useContext(ShowFollowedTrades));
   const following = followed.size > 0;
   const wider = enabled || following;
   const min = useContext(MinTrade).value;
-  const { history, reading: readingCreator } = useCreatorHistory(showDev ? launch : null);
   const { wallets: own, profile } = useOwnTrader();
   const callsign = profile?.callsign;
   const mine = showOwn && own.size > 0;
-  const any = wider || mine || (showDev && !!launch);
+  const any = wider || mine || dev;
   const tape = useTape(any && coinTrades === null, deployer, quoteDecimals, quoteUsd);
   const { trades: wide, sinceMs, waiting } = useWiderTrades(coinTrades ?? tape, min, wider, { decimals: quoteDecimals, usd: quoteUsd });
   const { trades: recent, reading: readingOwn } = useWithOwnTrades(wide, coinTrades !== null, mine);
@@ -164,7 +170,6 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
     const layers = merged.filter(trade => layerShown(trade, isOwnTrade(trade, own, callsign), isFollowed(trade), { own: showOwn, dev: showDev, all: enabled }));
     return filterPersonTrades(layers, min, own, callsign);
   }, [any, enabled, showDev, showOwn, isFollowed, coinTrades, recent, deployer, history, kept, min, own, callsign]);
-  const signals = creatorSignals(showDev && !!launch, history);
   const people = useMemo(() => sized ? barPeople(sized.shown, bars, own, callsign, interval, isFollowed) : NO_PEOPLE, [sized, bars, own, callsign, interval, isFollowed]);
   return { people, signals, hidden: sized?.hidden ?? false, unsized: sized?.unsized ?? false, sinceMs, held, hasMarkers: people.length > 0 || signals.length > 0 };
 }
