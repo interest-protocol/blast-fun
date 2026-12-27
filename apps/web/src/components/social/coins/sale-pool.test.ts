@@ -5,7 +5,7 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 
-import { heldSalePool, salePoolOf } from "./sale-pool.ts";
+import { heldSalePool, salePoolOf, saleWatch } from "./sale-pool.ts";
 
 const TYPE = `0x${"0".repeat(62)}c9::moon::MOON`;
 const POOL = `bluefin:0x${"d".repeat(64)}`;
@@ -39,4 +39,23 @@ test("the pool comes from whichever public read the tab holds, the newest one fi
   assert.equal(heldSalePool(client, TYPE)?.supply, "12", "of one moment, the higher checkpoint is newer");
   assert.equal(heldSalePool(client, `0x${"0".repeat(62)}ca::moon::MOON`), null);
   client.clear();
+});
+
+test("a watched sale is found in a list the server sent with the page, follows a list put in another's place, and stays the same object otherwise", () => {
+  const client = createTestQueryClient();
+  const list = (supply: string, at: number) => ({ as_of: { timestamp_ms: at, checkpoint: at }, coins: [{ ...row, live_inputs: { circulating_supply: supply } }] });
+  const seeded = client.getQueryCache().build(client, { queryKey: queryKeys.home.coins("24h", ["a"]), initialData: list("5", 10) });
+  assert.equal(seeded.state.dataUpdateCount, 0);
+  const watch = saleWatch(TYPE);
+  const first = watch(client);
+  assert.equal(first?.supply, "5");
+  assert.equal(watch(client), first);
+  client.setQueryData(queryKeys.home.coins("24h", ["b"]), { as_of: { timestamp_ms: 20, checkpoint: 20 }, coins: [] });
+  client.setQueryData(queryKeys.home.discover("c"), list("5", 30));
+  assert.equal(watch(client), first, "nothing about this sale changed");
+  client.removeQueries({ queryKey: queryKeys.home.discover("c") });
+  client.setQueryData(queryKeys.home.discover("c"), list("6", 40));
+  assert.equal(watch(client)?.supply, "6", "one answer put in the place of another");
+  client.clear();
+  assert.equal(watch(client), null);
 });

@@ -27,7 +27,7 @@ const { SocialViewerProvider } = await import("#web/components/social/SignInGate
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { priceQuery } = await import("#web/components/social/prices/price-client.ts");
-const { EARLY_CANDLES_MS, earlyCandlesKey, poolCandlesKey, readPoolCandles, warmPoolCandles } = await import("./pool-candles.ts");
+const { EARLY_CANDLES_MS, earlyCandlesKey, poolCandlesKey, poolCandlesQuery, readPoolCandles, warmPoolCandles } = await import("./pool-candles.ts");
 const { OpeningPoolChart } = await import("./OpeningPoolChart.tsx");
 const { init } = await import("klinecharts");
 const { LAST_TRADE_WAIT_MS } = await import("#web/components/launchpad/chart/last-trade-wait.ts");
@@ -271,5 +271,10 @@ test("a press whose pool is not indexed yet leaves no verdict behind, and the ne
   warmPoolCandles(client, SALE_POOL, saleControls, true);
   await waitFor(() => fetch.mock.callCount() === 1 && client.getQueryState(key)?.status !== "error" && !client.isFetching({ queryKey: key }), "the answer to be dropped", 3_000);
   warmPoolCandles(client, SALE_POOL, saleControls, true);
-  await waitFor(() => fetch.mock.callCount() === 2, "the next press's read", 3_000);
+  await waitFor(() => fetch.mock.callCount() === 2 && !client.isFetching({ queryKey: key }), "the next press's read", 3_000);
+  // The page's own chart keeps the same answer, so that it does not ask on.
+  await client.prefetchQuery({ ...poolCandlesQuery(SALE_POOL, saleControls), retry: false });
+  assert.equal(client.getQueryState(key)?.status, "error");
+  warmPoolCandles(client, SALE_POOL, saleControls, true);
+  await waitFor(() => fetch.mock.callCount() === 4, "the read of a press after that", 3_000);
 });

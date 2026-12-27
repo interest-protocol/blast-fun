@@ -809,6 +809,23 @@ test("a press's own read from before the edge's candles names no price, though b
   assert.equal(asked.at(-1), "at 105");
 });
 
+test("a press's read that answers not found leaves the edge's candles as what the chart's own read must reach", async t => {
+  streamed(t);
+  const pressed = Promise.withResolvers<Response>();
+  const { asked, reply } = reads15m((url, count) => {
+    if (url.searchParams.has("opening")) return edgeCopy(page15m(105, "2", AT - 6_000));
+    if (count === 2) return pressed.promise;
+    return Response.json(url.searchParams.has("at") ? page15m(106, "3") : page15m(100, "1", AT - 9_000));
+  });
+  const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000, before: (client) => warmPoolCandles(client, POOL_KEY, opening15m, true) });
+  await waitFor(() => drawnRead(chart.container) === 105, "the edge's candles", 3_000);
+  await act(async () => pressed.resolve(Response.json({ error: { code: "not_found" } }, { status: 404 })));
+  const shown = new Set<unknown>();
+  await waitFor(() => { shown.add(shownPrice()).add(drawnRead(chart.container)); return shownPrice() === "3"; }, "the current price", 3_000);
+  assert.ok(!shown.has("1") && !shown.has(100), "neither the older price nor its candles show");
+  assert.deepEqual(asked, ["opening", "at any", "at any", "at 105"]);
+});
+
 test("a coin pressed again keeps its last visit's candles when the press's read is from before them", async t => {
   streamed(t);
   const { asked, reply } = reads15m((url) => url.searchParams.has("at") ? new Promise<Response>(() => {}) : Response.json(asked.length === 1 ? page15m(105, "2", AT - 20_000) : page15m(100, "1", AT - 30_000)));

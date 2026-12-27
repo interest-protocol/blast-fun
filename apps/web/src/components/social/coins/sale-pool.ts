@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { replaceEqualDeep, type QueryClient } from "@tanstack/react-query";
 
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
@@ -24,24 +24,37 @@ export function salePoolOf(row: HomeCoin | undefined): SalePool | null {
   };
 }
 
-const rowsOf = (page: MarketPage | AppHome): readonly HomeCoin[] => "columns" in page
+type Page = MarketPage | AppHome;
+
+const rowsOf = (page: Page): readonly HomeCoin[] => "columns" in page
   ? [...Object.values(page.columns).flat(), ...page.promoted ?? []] as HomeCoin[] : page.coins;
 
-const PUBLIC_ROWS = [queryKeys.appHomeLists, queryKeys.home.discoveries, queryKeys.home.coinLists];
-
-/** Changes whenever one of the reads `heldSalePool` looks in is answered, for a frame that must look again. */
-export const publicRowsAnswered = (client: QueryClient): number => PUBLIC_ROWS
-  .flatMap((queryKey) => client.getQueryCache().findAll({ queryKey })).reduce((sum, query) => sum + query.state.dataUpdateCount, 0);
+const publicPages = (client: QueryClient): (Page | undefined)[] => [queryKeys.appHomeLists, queryKeys.home.discoveries, queryKeys.home.coinLists]
+  .flatMap((queryKey) => client.getQueriesData<Page>({ queryKey }).map(([, page]) => page));
 
 /**
  * The sale's pool from the public lists and coin reads the tab holds, however the coin was reached, with the supply the
  * newest of them names. This reads nothing.
  */
-export function heldSalePool(client: QueryClient, coinType: string): SalePool | null {
+export const heldSalePool = (client: QueryClient, coinType: string): SalePool | null => saleIn(publicPages(client), coinType);
+
+/** `heldSalePool` for a frame that looks again at every change of the cache: it answers the same object until the sale's own facts change. */
+export function saleWatch(coinType: string): (client: QueryClient) => SalePool | null {
+  let from: (Page | undefined)[] | null = null;
+  let sale: SalePool | null = null;
+  return (client) => {
+    const pages = publicPages(client);
+    // Rows are looked through only when a page is another one than before.
+    if (from?.length !== pages.length || pages.some((page, index) => page !== from![index])) sale = replaceEqualDeep(sale, saleIn(pages, coinType));
+    from = pages;
+    return sale;
+  };
+}
+
+function saleIn(pages: readonly (Page | undefined)[], coinType: string): SalePool | null {
   const key = coinKey(coinType);
-  const rows = PUBLIC_ROWS
-    .flatMap((queryKey) => client.getQueriesData<MarketPage | AppHome>({ queryKey }))
-    .flatMap(([, page]) => page?.as_of ? rowsOf(page)
+  const rows = pages
+    .flatMap((page) => page?.as_of ? rowsOf(page)
       .filter((row) => row.presale_id && coinKey(row.coin_type) === key)
       .map((row) => ({ row, at: marketClock(page, row.presale_id!).as_of })) : [])
     .sort((a, b) => Number(newerThan(b.at, a.at)) - Number(newerThan(a.at, b.at)));

@@ -103,6 +103,12 @@ export function poolReadRefusal(client: QueryClient, poolKey: string, controls: 
   return wait !== false && state.errorUpdatedAt + wait > Date.now() ? state.error : undefined;
 }
 
+/** A pool a list named seconds ago may not be indexed yet, so "not found" is no lasting verdict on it. */
+function forgetUnknownPool(client: QueryClient, queryKey: ReturnType<typeof poolCandlesKey>): void {
+  const answered = client.getQueryCache().find({ queryKey });
+  if (answered?.state.error instanceof PublicError && answered.state.error.httpStatus === 404) answered.reset();
+}
+
 /**
  * Starts a read the chart is about to ask for: the chart joins it on its way, or draws it once it is here. It retries as
  * the chart's own does. One that was refused is not asked for again until the chart itself asks. `opening`: for a chart
@@ -116,14 +122,11 @@ export function warmPoolCandles(client: QueryClient, poolKey: string, controls: 
   const query = opening && !client.getQueryData(fresh.queryKey)
     ? { ...fresh, queryFn: ({ signal }: { signal: AbortSignal }) => readOpeningCandles(client, poolKey, controls, signal) }
     : { ...fresh, staleTime: opening && !currentPoolCandles(client, poolKey, controls) ? 0 : fresh.staleTime };
+  if (opening) forgetUnknownPool(client, query.queryKey);
   if (client.getQueryState(query.queryKey)?.status === "error") return;
   const read = client.prefetchQuery({ ...query, retry: shouldRetry, retryDelay: poolPolling.retryDelay });
-  // A pool a list named seconds ago may not be indexed yet. That answer is no verdict, also for a chart that joined this
-  // read: it asks once for itself, and so does the next press.
-  if (opening) void read.then(() => {
-    const answered = client.getQueryCache().find({ queryKey: query.queryKey });
-    if (answered?.state.error instanceof PublicError && answered.state.error.httpStatus === 404) answered.reset();
-  });
+  // A chart that joined this read asks once for itself.
+  if (opening) void read.then(() => forgetUnknownPool(client, query.queryKey));
 }
 
 /** Adds what this tab has read of the pool to `history`, which keeps the newer page of each size. */

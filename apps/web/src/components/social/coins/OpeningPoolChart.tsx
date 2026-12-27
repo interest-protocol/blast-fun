@@ -21,10 +21,9 @@ import { CoinChartToolsOpen, CoinPageRanges } from "#web/components/blast-ui/blo
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { useHeldQuoteUsd } from "#web/components/social/prices/use-quote-usd.ts";
 import type { MarketPage } from "#web/components/social/coin-home/market-batch.ts";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useCacheValue, useSharedRead } from "#web/lib/query/use-shared-read.ts";
 import { candlesAge, candlesAt, EARLY_CANDLES_MS, earlyCandlesKey, POOL_REFRESH_MS, poolCandlesKey, refreshingRead } from "./pool-candles.ts";
-import { heldSalePool, publicRowsAnswered, type SalePool } from "./sale-pool.ts";
+import { saleWatch, type SalePool } from "./sale-pool.ts";
 
 const NO_RETURNS = {};
 const ignore = () => {};
@@ -49,10 +48,8 @@ function ListedOpening({ coin, waiting }: Readonly<{ coin: ListedPoolCoin; waiti
 }
 
 function SaleOpening({ coinType, waiting }: Readonly<{ coinType: string; waiting: ReactNode }>) {
-  const client = useAppQueryClient();
-  // Any of these reads can name the pool, or a newer supply, while the frame is up: the page's own, or a list's next one.
-  const answered = useCacheValue(publicRowsAnswered);
-  const sale = useMemo(() => answered > 0 ? heldSalePool(client, coinType) : null, [client, coinType, answered]);
+  // The page's own read, or a list's next one, can name the pool or a newer supply while the frame is up.
+  const sale = useCacheValue(useMemo(() => saleWatch(coinType), [coinType]));
   return sale ? <RatedOpening coin={sale} atoms={sale.supply} waiting={waiting} /> : waiting;
 }
 
