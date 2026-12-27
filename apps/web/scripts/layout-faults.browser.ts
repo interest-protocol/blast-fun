@@ -10,6 +10,9 @@ const PICTURES = "img, svg, canvas, video";
 /** `data-layout-cut` says that content is meant to run past its edge, as in a rolling ticker. */
 const NOT_READ = "[data-layout-cut], [aria-hidden='true'], [inert], canvas, svg, textarea, input, select";
 
+/** The narrowest place, in letter heights, in which a name cut short still says which one it is. */
+const LEAST_ROOM = 2.5;
+
 type Words = Readonly<{ holder: HTMLElement; lines: readonly DOMRect[]; box: DOMRect; text: string }>;
 
 function nameOf(node: HTMLElement): string {
@@ -91,8 +94,10 @@ function edgeThatCuts({ holder, box }: Words): Element | null {
 function cutWords(words: Words): string[] {
   const edge = edgeThatCuts(words);
   if (!edge) return [];
-  const { textOverflow, webkitLineClamp } = getComputedStyle(edge);
+  const { fontSize, textOverflow, webkitLineClamp } = getComputedStyle(edge);
   if (textOverflow !== "ellipsis" && webkitLineClamp === "none") return [`words are cut: ${nameOf(words.holder)}`];
+  // Three letters and a mark tell nobody which coin it is.
+  if (edge.clientWidth < LEAST_ROOM * parseFloat(fontSize)) return [`words have no room: ${nameOf(words.holder)}`];
   return FIGURE.test(words.text) ? [`a figure is cut: ${nameOf(words.holder)}`] : [];
 }
 
