@@ -1,9 +1,15 @@
 import { SOCIAL_HOME_TRADERS_PATH } from "./home.ts";
+import type { FeedItemActor } from "./items.ts";
 
 /** How many coins each of an account's three lists carries. `total` and `usd` count them all. */
 export const TRADER_RESULT_COINS = 50;
 /** How many of one coin's sales an answer carries, the newest. `total` counts them all. */
 export const TRADER_COIN_SALES = 50;
+/** The span of `week` and of the best trades. */
+export const TRADER_WEEK_MS = 7 * 86_400_000;
+/** How many best trades an answer carries, and how many of them one account can have. */
+export const BEST_TRADES = 20;
+export const BEST_TRADES_PER_TRADER = 3;
 
 type TraderCoin = {
   coin_type: string;
@@ -46,7 +52,19 @@ export type HomeTraderResults = {
   wins: TraderResultList<TraderSoldCoin>;
   losses: TraderResultList<TraderSoldCoin>;
   holding: TraderResultList<TraderHeldCoin>;
+  /**
+   * What the sales of the last seven days made or lost, by coin, the best first. Coins still held are not in it. Absent
+   * for a figure from before the server kept it.
+   */
+  week?: TraderResultList<TraderSoldCoin>;
 };
+
+/**
+ * `GET /api/social/home/traders?best=week`: the coins listed accounts made the most on by selling in the last seven
+ * days, the best first. Only accounts with a public portfolio, as on the leaderboard.
+ */
+export type HomeBestTrades = { trades: (TraderSoldCoin & { trader: FeedItemActor })[] };
+export const BEST_TRADES_PATH = `${SOCIAL_HOME_TRADERS_PATH}?best=week`;
 
 export const traderResultsPath = (callsign: string) =>
   `${SOCIAL_HOME_TRADERS_PATH}?${new URLSearchParams({ results: callsign })}`;

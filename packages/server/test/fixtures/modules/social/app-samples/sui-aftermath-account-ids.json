@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "name": "How the ids of an account and its owner key are worked out",
+  "recipe": "Sui's derived object id: the account from the registry and the account's number, the key from the account.",
+  "registry": "0xda0bd7a60182efd662b70e0de99218bbd2b6c4bbe9de23c0bb5a87ec52b37c37",
+  "account_key_type": "0x3ec740df8428aa9c93aaef7f8cc1542ac3194fd014826b51bfe245346d64efc7::keys::AccountKey",
+  "owner_key_type": "0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677::authority::AuthorityCapKey<0x3ec740df8428aa9c93aaef7f8cc1542ac3194fd014826b51bfe245346d64efc7::authority::ACCOUNT, 0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677::authority::ADMIN>",
+  "examples": [
+    {
+      "account_number": "9000000000001",
+      "account_id": "0x77f3027909414670f20be609b52bbfb117c11f3b5304febd12fd55b82467a526",
+      "key_id": "0xf208f9ddc60f796043e7a9206b3542e307fe40c2e83281cb825604ba1d0b567e"
+    },
+    {
+      "account_number": "9000000000002",
+      "account_id": "0x9793298c27ece06f1db15a66ad2fb2083872e9523017e9d8b22df1145c4d4114",
+      "key_id": "0x7502126448727e0db5105018562f95ea537120b6ef8335ad5bb8920dcfd1c03a"
+    }
+  ]
+}

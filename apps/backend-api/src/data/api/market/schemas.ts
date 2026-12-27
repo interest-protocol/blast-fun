@@ -108,6 +108,11 @@ export const CandleQuery = Schema.Struct({
   ...checkpoint,
 });
 
+export const PadLiveQuery = Schema.Struct({
+  interval: Interval,
+  after: Schema.optionalKey(Schema.String),
+});
+
 export const CandlePage = Schema.Struct({
   interval: Interval,
   candles: Schema.Array(

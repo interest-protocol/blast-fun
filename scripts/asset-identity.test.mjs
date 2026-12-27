@@ -136,6 +136,7 @@ test('the census counts a coin type however its spelling is broken up', () => {
   const counted = (source) => census(source)['probe.ts'] ?? 0;
 
   assert.equal(counted(`const t = "${id}::joey::JOEY";`), 1, 'the plain shape must count');
+  assert.equal(counted(`const t = "${id}::launch::buy";`), 0, 'a Move function is not a coin type');
   for (const [name, colon] of [
     ['a four-digit escape', '\\u003a'],
     ['a braced escape', '\\u{3a}'],

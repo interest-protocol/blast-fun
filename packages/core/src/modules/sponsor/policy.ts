@@ -609,7 +609,7 @@ function withFeeRecipient(derived: SponsorDerivedCall, fee: BlastTradeFee): Spon
 }
 
 /** Whether a call is Aftermath's DAO-fee swap: the pinned package, module and function. */
-function isAftermathDaoSwap(call: MoveCall): boolean {
+export function isAftermathDaoSwap(call: MoveCall): boolean {
   return (
     normalizeSuiAddress(call.package) === AFTERMATH_DAO_PACKAGE &&
     `${call.module}::${call.function}` === AFTERMATH_DAO_SWAP_CALL.target

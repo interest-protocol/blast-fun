@@ -1,3 +1,4 @@
+import { PAD_LIVE_READ_MS } from "@blast/core/modules/launchpad-contract/pad-live.ts";
 import { exactPoolRegistration, previewMarkets } from "./exact-pool-registration.ts";
 import {
   createRevocationClient,
@@ -128,6 +129,8 @@ export type RuntimeConfig = Readonly<{
   tradeFee: BlastTradeFee | null;
   /** `BLAST_APP_ORDERS_JSON`: what the iPhone app may trade, move and withdraw. Everything is off without it. */
   appOrders: AppOrderSettings;
+  /** How often the iPhone app reads an open coin (`BLAST_APP_COIN_READ_MS`, 1,000 to 10,000). */
+  appCoinReadMs: number;
   /** Null while `PRESALE_SPONSOR_ADDRESS` is unset (sponsoring answers service_unavailable). */
   sponsor: SponsorConfig | null;
   /** Null while `PRESALE_GAS_POOL_URL` is unset (execution answers service_unavailable). */
@@ -290,6 +293,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     mayanBridgeOutDev: environment.BLAST_MAYAN_BRIDGE_OUT_DEV === "1",
     tradeFee,
     appOrders: parseAppOrderSettings(environment.BLAST_APP_ORDERS_JSON),
+    appCoinReadMs: appCoinReadMs(environment.BLAST_APP_COIN_READ_MS),
     sponsor: sponsorConfigFromEnvironment(environment, tradeFee),
     gasPool: gasPoolSettings(environment),
     sponsorRatePolicy: ratePolicyOptionsFromEnvironment(environment),
@@ -522,6 +526,14 @@ function infraSettings(environment: Environment): BlastInfraSettings & Readonly<
     apiKey: blastInfraApiKey(environment) as string,
     readOrigin: blastInfraReadOrigin(environment),
   };
+}
+
+function appCoinReadMs(value: string | undefined): number {
+  const raw = value?.trim();
+  if (!raw) return PAD_LIVE_READ_MS.default;
+  const parsed = z.coerce.number().int().min(PAD_LIVE_READ_MS.default).max(PAD_LIVE_READ_MS.max).safeParse(raw);
+  if (!parsed.success) throw new Error(`BLAST_APP_COIN_READ_MS must be a whole number from ${PAD_LIVE_READ_MS.default} to ${PAD_LIVE_READ_MS.max}.`);
+  return parsed.data;
 }
 
 /** `SOCIAL_ROUTE_METRIC_SAMPLE_RATE`: a share from 0 to 1; unset or blank keeps the default. */
