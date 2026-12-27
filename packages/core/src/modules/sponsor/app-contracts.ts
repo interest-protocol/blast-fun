@@ -1,8 +1,9 @@
-import { normalizeSuiAddress } from "@mysten/sui/utils";
+import { fromBase64, normalizeSuiAddress, toHex } from "@mysten/sui/utils";
 
 import type { SponsorArgumentKind } from "./argument-kinds.ts";
 import first from "./app-contracts/1.json" with { type: "json" };
-import { evaluateTradePolicy, type SponsorDerivedCall, type SponsorPolicyDecision, type SponsorTransactionKind } from "./policy.ts";
+import { SWAP_CONTEXT } from "./cetus-router.ts";
+import { evaluateTradePolicy, isAftermathDaoSwap, type SponsorDerivedCall, type SponsorPolicyDecision, type SponsorTransactionKind } from "./policy.ts";
 
 /**
  * The contracts an iPhone app knows. Each app version ships one numbered file and refuses to sign anything else, so the
@@ -92,5 +93,21 @@ export function evaluateAppTrade(
     fee: rate === 0 ? null : { ppm: rate, bps: rate / 100, receiver: fee.receiver },
     launchCalls: curves,
   });
-  return decision.allowed ? decision : { ...decision, refusal: "no_route" };
+  if (!decision.allowed) return { ...decision, refusal: "no_route" };
+  const fees = rate === 0 ? 0 : blastFees(kind, sender);
+  return rate === 0 || fees === 1 ? decision
+    : { allowed: false, code: "target_not_allowed", reason: `an app trade pays Blast's fee once, not ${fees} times`, refusal: "no_route" };
+}
+
+/** How often an allowed trade pays Blast: each swap context takes the fee, except beside an Aftermath swap, where each coin sent away is one. */
+function blastFees(kind: SponsorTransactionKind, sender: string): number {
+  const { commands, inputs } = kind.ProgrammableTransaction!;
+  const calls = commands.flatMap(({ MoveCall: call }) => (call ? [call] : []));
+  if (!calls.some(isAftermathDaoSwap)) return calls.filter((call) => `${call.module}::${call.function}` === SWAP_CONTEXT.function).length;
+  const own = normalizeSuiAddress(sender);
+  return commands.reduce((sum, { TransferObjects: sent }) => {
+    if (!sent) return sum;
+    const bytes = sent.address.$kind === "Input" ? inputs[sent.address.Input]?.Pure?.bytes : undefined;
+    return bytes !== undefined && toHex(fromBase64(bytes)) !== own.slice(2) ? sum + sent.objects.length : sum;
+  }, 0);
 }
