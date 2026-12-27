@@ -314,12 +314,12 @@ const SAMPLES: readonly Sample[] = [
   },
   {
     file: "sui-aftermath-set-stop", name: "Set a stop loss and a take profit on an open long", money: {}, stop: stopOf(),
-    tx: () => stopTransaction({ sender: SENDER, account: ACCOUNT, set: { ticketId: null, stop: stopOf() }, cancelTickets: [] }),
+    tx: () => stopTransaction({ sender: SENDER, account: ACCOUNT, set: { ticket: null, stop: stopOf() }, cancelTickets: [] }),
     perp: seen("set_stop", { ticket_id: null, stop_loss_usd: "0.5000", take_profit_usd: "0.7000" }), refuse: [...EXISTING, ...newStop],
   },
   {
     file: "sui-aftermath-change-stop", name: "Change a stop, or give it a new date", money: {}, stop: stopOf({ stopLoss: 520n * WAD / 1000n, takeProfit: null }),
-    tx: () => stopTransaction({ sender: SENDER, account: ACCOUNT, set: { ticketId: TICKET, stop: stopOf({ stopLoss: 520n * WAD / 1000n, takeProfit: null }) }, cancelTickets: [] }),
+    tx: () => stopTransaction({ sender: SENDER, account: ACCOUNT, set: { ticket: { id: TICKET, executor: EXECUTOR }, stop: stopOf({ stopLoss: 520n * WAD / 1000n, takeProfit: null }) }, cancelTickets: [] }),
     perp: seen("set_stop", { ticket_id: TICKET, stop_loss_usd: "0.5200", take_profit_usd: null }),
     refuse: [...EXISTING, ...setsStop("edit_stop_order_ticket_details", 4),
       { name: "another ticket", check: "ticket", change: (_, { set }) => { set("edit_stop_order_ticket_details", 3, address(OLD_TICKET)); } }],

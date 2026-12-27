@@ -2,7 +2,7 @@ import type { Transaction } from "@mysten/sui/transactions";
 
 import {
   allocate, assertPosition, beginAccount, call, cancelOrders, cancelTickets, deallocate, deposit, held, keepAccount, money, ORDER_TYPE, setLeverage, setStop, settle, shared, shareMarket,
-  trade, transactionOf, useMarket, withdrawAll, withdrawn, type PartnerFee, type PerpsAccount, type PerpsMarket,
+  trade, transactionOf, useMarket, withdrawAll, withdrawn, type PartnerFee, type PerpsAccount, type PerpsMarket, type Ticket,
 } from "./calls.ts";
 import { CLOCK, INTEGRATOR_INFO_TYPE, MONEY_PRICE, type SharedRef } from "./contract.ts";
 import { stopValues, WHOLE_POSITION, type StopTicket } from "./stops.ts";
@@ -59,8 +59,8 @@ export type Settlement = Readonly<{
 }>;
 export type StopChange = Readonly<{
   sender: string; account: PerpsAccount;
-  /** `ticketId` changes a ticket in its place; null makes one. */
-  set: Readonly<{ ticketId: string | null; stop: StopTicket }> | null;
+  /** Changes `ticket` in its place, or makes one. */
+  set: Readonly<{ ticket: Ticket | null; stop: StopTicket }> | null;
   cancelTickets: readonly string[];
 }>;
 export type MarginChange = Readonly<{ sender: string; market: PerpsMarket; account: PerpsAccount; atoms: bigint }>;
@@ -95,11 +95,11 @@ export function closeTransaction(ask: Closing): Transaction {
   const clearingHouse = shared(tx, ask.market.clearingHouse, true);
   cancelOrders(tx, clearingHouse, own, ask.cancelOrders);
   const market = trade(tx, ask.market, clearingHouse, own, { ...ask, ...FILLS_NOW, size, reduce: true, freeMargin: returns.of === "all" });
-  if (returns.of === "part" && returns.atoms > 0n) deallocate(tx, ask.market, market, own, returns.atoms);
+  if (returns.of === "part" && returns.atoms !== 0n) deallocate(tx, ask.market, market, own, returns.atoms);
   shareMarket(tx, market);
   cancelTickets(tx, own, ask.cancelTickets);
   if (returns.of === "all") withdrawAll(tx, own, returns.least, ask.sender);
-  else if (returns.atoms > 0n) tx.transferObjects([withdrawn(tx, own, tx.pure.u64(returns.atoms))], ask.sender);
+  else if (returns.atoms !== 0n) tx.transferObjects([withdrawn(tx, own, tx.pure.u64(returns.atoms))], ask.sender);
   return tx;
 }
 
@@ -138,7 +138,7 @@ export function stopTransaction(ask: StopChange): Transaction {
   const tx = transactionOf(ask.sender);
   const own = held(tx, ask.account);
   cancelTickets(tx, own, ask.cancelTickets);
-  if (ask.set) setStop(tx, own, ask.set.stop, ask.set.ticketId);
+  if (ask.set) setStop(tx, own, ask.set.stop, ask.set.ticket);
   return tx;
 }
 

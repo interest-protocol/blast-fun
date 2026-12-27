@@ -156,12 +156,17 @@ export function withdrawAll(tx: Transaction, own: Held, least: bigint, to: strin
   tx.transferObjects([all], to);
 }
 
-/** A changed ticket keeps its address: one that names an older address of ours must be cancelled and made again. */
-export function setStop(tx: Transaction, { account, cap }: Held, stop: StopTicket, ticketId: string | null): void {
+/** A ticket that is there, and our address in it. */
+export type Ticket = Readonly<{ id: string; executor: string }>;
+
+/** Changes `ticket` in its place, or makes one. */
+export function setStop(tx: Transaction, { account, cap }: Held, stop: StopTicket, ticket: Ticket | null): void {
   const registry = shared(tx, REGISTRY, false);
   const hash = tx.pure.vector("u8", stopHash(stop));
-  if (ticketId) {
-    call(tx, "stop_orders::edit_stop_order_ticket_details", owners(), [account, cap, registry, tx.pure.id(ticketId), hash]);
+  if (ticket) {
+    // A change doesn't touch the address, so the new values would wait for one that no longer runs.
+    if (ticket.executor !== stop.executor) throw new RangeError("A ticket of an older address must be cancelled and made again.");
+    call(tx, "stop_orders::edit_stop_order_ticket_details", owners(), [account, cap, registry, tx.pure.id(ticket.id), hash]);
     return;
   }
   const [locked] = tx.splitCoins(tx.gas, [TICKET_SUI]);
