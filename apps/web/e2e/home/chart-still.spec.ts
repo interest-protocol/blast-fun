@@ -227,3 +227,73 @@ for (const [name, frame, size] of VIEWS) {
     assert.notDeepEqual(await chartPlace(page, 1), before, "one px of movement fails the checks above");
   });
 }
+
+test("drawing takes only its own presses: marks, moving, zooming and the reset work with a tool in hand and after", async (t) => {
+  const { page } = await openBusyCoin(t, "desktop");
+  const plot = page.locator("[data-kline-plot]");
+  const card = page.getByRole("dialog");
+  const picture = (name: string) => process.env.E2E_ARTIFACTS ? page.screenshot({ path: `${process.env.E2E_ARTIFACTS}/draw-${name}.png` }) : undefined;
+  const draw = async (tool: string) => {
+    await page.getByRole("button", { name: /^Draw/ }).click();
+    await page.getByRole("menuitem", { name: tool, exact: true }).click();
+    await page.getByRole("button", { name: "Cancel", exact: true }).waitFor();
+  };
+  const said = (count: number) => page.getByRole("button", { name: count ? `Draw, ${count} on this coin` : "Draw", exact: true }).waitFor();
+  /** A mark opens its card where it stands, and the chart stays. */
+  const pressMark = async (step: string, presses = 1) => {
+    const before = await settled(page);
+    const box = (await page.locator("[data-traders]").last().boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await card.waitFor({ timeout: 5_000 });
+    assert.deepEqual(await chartPlace(page), before, `${step}: the chart stays under the card`);
+    for (let press = 0; press < presses; press++) await page.keyboard.press("Escape");
+    await card.waitFor({ state: "hidden" });
+  };
+  /** The wheel zooms, a drag beside the drawings moves, and a double click brings the start back. */
+  const travel = async (step: string) => {
+    const box = (await plot.boundingBox())!, [x, y] = [box.x + box.width * .8, box.y + box.height * .75];
+    const start = await settled(page);
+    await page.mouse.move(x, y);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -240);
+    await page.keyboard.up("Control");
+    const zoomed = await settled(page);
+    assert.notDeepEqual(zoomed.space, start.space, `${step}: the wheel zooms`);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 90, y, { steps: 6 });
+    await page.mouse.up();
+    const moved = await settled(page);
+    assert.notDeepEqual(moved.visible, zoomed.visible, `${step}: a drag moves the chart`);
+    await page.mouse.dblclick(x, y);
+    assert.deepEqual((await settled(page)).visible, start.visible, `${step}: a double click resets`);
+  };
+  await pressMark("nothing drawn");
+  await travel("nothing drawn");
+
+  const still = await settled(page);
+  await draw("Price line");
+  await picture("in-hand");
+  // The first Escape puts the tool down, the next closes the card.
+  await pressMark("a tool in hand", 2);
+  const box = (await plot.boundingBox())!;
+  const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
+  await draw("Price line");
+  await page.mouse.click(...at(.3, .25));
+  await said(1);
+  await draw("Measure");
+  await page.mouse.click(...at(.3, .6));
+  await page.mouse.move(...at(.5, .4), { steps: 5 });
+  await page.mouse.dblclick(...at(.5, .4));
+  await said(2);
+  assert.deepEqual((await settled(page)).visible, still.visible, "drawing leaves the chart where it was");
+  await picture("two");
+  await page.keyboard.press("Escape");
+  await pressMark("two drawings");
+  await travel("two drawings");
+  await page.reload({ waitUntil: "load" });
+  await said(2);
+  await page.getByRole("button", { name: /^Draw/ }).click();
+  await page.getByRole("menuitem", { name: "Remove all", exact: true }).click();
+  await said(0);
+});
