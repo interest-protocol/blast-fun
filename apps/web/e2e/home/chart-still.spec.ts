@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { Locator, Page } from "playwright-core";
 
 import { COINS, openHome, stub, type Frame } from "../lib/home.ts";
+import { VIEWER } from "../stub/board.ts";
 import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
 
 /*
@@ -27,9 +28,9 @@ async function openBusyCoin(t: TestContext, frame: Frame, size?: Size) {
     const asked = JSON.parse(new URL(route.request().url()).searchParams.get("traders")!) as { address: string; timestampMs: number }[];
     return route.fulfill({ json: Object.fromEntries(asked.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, address === FRIEND ? { callsign: "friend", avatarUrl: null } : null])) });
   });
+  // The stub's viewer has a vesting to claim, and the toast that says so would lie over a card at the foot of the window.
+  await page.route("**/api/social/me/vesting", (route) => route.fulfill({ json: { wallet: VIEWER.address, schedules: [] } }));
   await page.route("**/api/social/me/following/wallets", (route) => route.fulfill({ json: { wallets: [FRIEND], people: [] } }));
-  // The stub's wallet has a vesting to claim, and the note about it would lie over the chart's cards.
-  await page.route("**/api/social/me/vesting", async (route) => route.fulfill({ json: { ...await (await route.fetch()).json() as object, schedules: [] } }));
   // The stub's live line names another deployment than its coin page expects, and the page drops what a stranger sends.
   await page.routeWebSocket(/\/v1\/socket/, (socket) => {
     const server = socket.connectToServer();
@@ -230,7 +231,7 @@ for (const [name, frame, size] of VIEWS) {
   });
 }
 
-test("drawing takes only its own presses: marks, moving, zooming and the reset work before and after", async (t) => {
+test("drawing takes only its own presses: a mark under a tool in hand gets the point, and marks, moving, zooming and the reset work after", async (t) => {
   const { page } = await openBusyCoin(t, "desktop");
   const plot = page.locator("[data-kline-plot]");
   const card = page.getByRole("dialog");
@@ -277,14 +278,16 @@ test("drawing takes only its own presses: marks, moving, zooming and the reset w
   await draw("Price line");
   await picture("in-hand");
   const cancel = page.getByRole("button", { name: "Cancel", exact: true });
-  assert.ok(await cancel.isVisible(), "the tool is in hand");
+  assert.ok(await cancel.isVisible(), "the tool stays in hand until it is used or put down");
   await page.keyboard.press("Escape");
   await cancel.waitFor({ state: "hidden" });
   const box = (await plot.boundingBox())!;
   const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
   await draw("Price line");
-  await page.mouse.click(...at(.3, .25));
+  const mark = (await page.locator("[data-traders]").last().boundingBox())!;
+  await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
   await said(1);
+  assert.equal(await card.count(), 0, "the click placed the line and opened no card");
   await draw("Measure");
   await page.mouse.click(...at(.3, .6));
   await page.mouse.move(...at(.5, .4), { steps: 5 });
