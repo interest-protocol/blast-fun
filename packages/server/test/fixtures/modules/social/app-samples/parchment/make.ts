@@ -26,17 +26,19 @@ const ORDER = { objectId: of("0e"), initialSharedVersion: 1_200_000_001 };
 const EXEC_FEE = 5_000n;
 const OPEN: Open = { market: BTC, isLong: true, leverage: 100n, marginAtoms: 19_995_000n, depositAtoms: 20_000_000n, execFeeAtoms: EXEC_FEE, builder: null };
 
-/** A wallet that holds one USDC coin of 50. */
-const client = {
+/** A wallet's USDC lies in coins, or in its address balance, or in both. The first steps of a deposit follow from that. */
+const wallet = (coins: readonly number[], addressBalance: number) => ({
   core: {
     resolveTransactionPlugin: () => undefined,
-    getBalance: async () => ({ balance: { coinType: USDC_COIN_TYPE, balance: "50000000", coinBalance: "50000000", addressBalance: "0" } }),
-    listCoins: async () => ({ objects: [{ objectId: of("dc"), version: "11", digest: DIGEST, balance: "50000000", type: `0x2::coin::Coin<${USDC_COIN_TYPE}>` }], hasNextPage: false, cursor: null }),
+    getBalance: async () => ({ balance: { coinType: USDC_COIN_TYPE, balance: String(coins.reduce((sum, coin) => sum + coin, addressBalance)), coinBalance: String(coins.reduce((sum, coin) => sum + coin, 0)), addressBalance: String(addressBalance) } }),
+    listCoins: async () => ({ objects: coins.map((balance, index) => ({ objectId: of(`d${index}`), version: "11", digest: DIGEST, balance: String(balance), type: `0x2::coin::Coin<${USDC_COIN_TYPE}>` })), hasNextPage: false, cursor: null }),
   },
-} as unknown as ClientWithCoreApi;
+}) as unknown as ClientWithCoreApi;
+const ONE_COIN = wallet([50_000_000], 0);
+const OTHER_WALLETS = { "from the address balance": wallet([], 50_000_000), "from two coins and the address balance": wallet([9_000_000, 8_000_000], 5_000_000), "from a coin of exactly this much": wallet([20_000_000], 0) };
 
 /** The built kind with Blast's gas on it, as the sponsor returns it. */
-async function sponsored(tx: Transaction): Promise<Data> {
+async function sponsored(tx: Transaction, client = ONE_COIN): Promise<Data> {
   const kind = Transaction.fromKind(await tx.build({ client, onlyTransactionKind: true }));
   const data = kind.getData();
   data.sender = WALLET;
@@ -170,8 +172,9 @@ const cancel: readonly Change[] = [
 const dollars = (atoms: bigint) => (Number(atoms) / 1e6).toFixed(2);
 type Amounts = Readonly<{ pay: bigint; receive: bigint }>;
 
-async function sample(name: string, perp: Readonly<Record<string, unknown>>, amounts: Amounts, tx: Transaction, changes: readonly Change[]) {
-  const good = await sponsored(tx);
+async function sample(name: string, perp: Readonly<Record<string, unknown>>, amounts: Amounts, tx: () => Transaction, changes: readonly Change[]) {
+  const good = await sponsored(tx());
+  const others = amounts.pay === 0n ? [] : await Promise.all(Object.entries(OTHER_WALLETS).map(async ([from, client]) => ({ name: from, data: await sponsored(tx(), client) })));
   const approve = (data: Data) => {
     const bytes = TransactionDataBuilder.restore(data).build();
     return {
@@ -186,7 +189,7 @@ async function sample(name: string, perp: Readonly<Record<string, unknown>>, amo
       wallets: { sui: WALLET }, pay: { asset_id: ASSET, most_atoms: String(amounts.pay) }, receive: { asset_id: ASSET, least_atoms: String(amounts.receive), to: WALLET }, highest_fee_usd: "0.00",
       perp: { venue: "parchment", ...perp },
     },
-    good: [{ name: "as built", to_approve: approve(good) }],
+    good: [{ name: "as built", to_approve: approve(good) }, ...others.map(({ name: from, data }) => ({ name: from, to_approve: approve(data) }))],
     refuse: changes.map(({ name: changed, check, change }) => {
       const data = structuredClone(good);
       change(data);
@@ -203,18 +206,18 @@ export async function makeSamples() {
   const none = { pay: 0n, receive: 0n };
   const paid = { pay: OPEN.depositAtoms, receive: 0n };
   return {
-    "sui-parchment-open-first": await sample("First trade on Parchment: account, deposit and open", { ...onOpen, new_account: true }, paid, openTransaction(WALLET, PACKAGES, null, OPEN, false), [
+    "sui-parchment-open-first": await sample("First trade on Parchment: account, deposit and open", { ...onOpen, new_account: true }, paid, () => openTransaction(WALLET, PACKAGES, null, OPEN, false), [
       ...open, ...otherKeys("request_open", [0, 2, 4, 3]),
       { name: "the money goes in, but the account is made in another package", check: "program", change: (data) => { call(data, "new_account").package = of("8a"); } },
     ]),
-    "sui-parchment-open": await sample("Another trade on Parchment", { ...onOpen, ...held, new_account: false }, paid, openTransaction(WALLET, PACKAGES, ACCOUNT, OPEN, false), [
+    "sui-parchment-open": await sample("Another trade on Parchment", { ...onOpen, ...held, new_account: false }, paid, () => openTransaction(WALLET, PACKAGES, ACCOUNT, OPEN, false), [
       ...open, ...otherKeys("request_open", [0, 2, 4, 3]),
       { name: "another account", check: "account", change: (data) => argument(data, "deposit", 2, shared(of("ad"), true)) },
     ]),
-    "sui-parchment-close": await sample("Close a position on Parchment", { ...closing, share_bps: 10_000 }, none, closeTransaction(WALLET, PACKAGES, ACCOUNT, { market: BTC, positionId: 18_401n, shareBps: 10_000, execFeeAtoms: EXEC_FEE }, true), close),
-    "sui-parchment-close-part": await sample("Close half of a position on Parchment", { ...closing, share_bps: 5_000 }, none, closeTransaction(WALLET, PACKAGES, ACCOUNT, { market: BTC, positionId: 18_401n, shareBps: 5_000, execFeeAtoms: EXEC_FEE }, true), partial),
-    "sui-parchment-cancel": await sample("Take back a request on Parchment that nobody filled", { ...held, order_id: ORDER.objectId }, none, cancelTransaction(WALLET, PACKAGES, ACCOUNT, ORDER), cancel),
-    "sui-parchment-withdraw": await sample("Take the dollars back from Parchment", { ...held, returns_usd: dollars(21_580_000n) }, { pay: 0n, receive: 21_580_000n }, withdrawTransaction(WALLET, PACKAGES, ACCOUNT, 21_580_000n), withdraw),
+    "sui-parchment-close": await sample("Close a position on Parchment", { ...closing, share_bps: 10_000 }, none, () => closeTransaction(WALLET, PACKAGES, ACCOUNT, { market: BTC, positionId: 18_401n, shareBps: 10_000, execFeeAtoms: EXEC_FEE }, true), close),
+    "sui-parchment-close-part": await sample("Close half of a position on Parchment", { ...closing, share_bps: 5_000 }, none, () => closeTransaction(WALLET, PACKAGES, ACCOUNT, { market: BTC, positionId: 18_401n, shareBps: 5_000, execFeeAtoms: EXEC_FEE }, true), partial),
+    "sui-parchment-cancel": await sample("Take back a request on Parchment that nobody filled", { ...held, order_id: ORDER.objectId }, none, () => cancelTransaction(WALLET, PACKAGES, ACCOUNT, ORDER), cancel),
+    "sui-parchment-withdraw": await sample("Take the dollars back from Parchment", { ...held, returns_usd: dollars(21_580_000n) }, { pay: 0n, receive: 21_580_000n }, () => withdrawTransaction(WALLET, PACKAGES, ACCOUNT, 21_580_000n), withdraw),
   };
 }
 

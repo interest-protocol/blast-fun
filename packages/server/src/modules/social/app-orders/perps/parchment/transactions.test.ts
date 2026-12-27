@@ -26,20 +26,20 @@ test("each transaction makes exactly these calls, in this order", () => {
   }
 });
 
-test("a transaction that makes an account holds the steps of its trade and nothing else", () => {
-  const steps = (builder: { id: number; feeBps: number } | null) => {
-    const open = { market: MARKETS[0]!, isLong: true, leverage: 100n, marginAtoms: 19_995_000n, depositAtoms: 20_000_000n, execFeeAtoms: 5_000n, builder };
-    const { commands } = openTransaction(`0x${"a7".repeat(32)}`, PACKAGES, null, open, builder !== null).getData();
-    return commands.map((command) => (command.MoveCall ? `${command.MoveCall.package}::${command.MoveCall.module}::${command.MoveCall.function}` : command.$kind));
-  };
-  const { core, trade } = PACKAGES;
-  const [made, asked] = [
-    ["$Intent", `${core}::exchange::new_account`, `${core}::exchange::deposit`],
-    [`${trade}::order::assert_exec_fee_at_most`, `0x${"2".padStart(64, "0")}::coin::zero`, `${trade}::order::request_open`, `${core}::exchange::share_account`],
+test("a transaction that makes an account holds the steps of its trade and nothing else", async () => {
+  const deposits = [
+    ["SplitCoins"],
+    ["coin::redeem_funds", "SplitCoins", "coin::send_funds"],
+    ["coin::redeem_funds", "MergeCoins", "SplitCoins", "coin::send_funds"],
+    ["SplitCoins", "coin::destroy_zero"],
   ];
-  // The intent becomes the split of the person's USDC when the transaction is built.
-  assert.deepEqual(steps(null), [...made, ...asked]);
-  assert.deepEqual(steps({ id: 7, feeBps: 100 }), [...made, `${trade}::builder::approve_builder`, ...asked]);
+  const trade = ["order::assert_exec_fee_at_most", "coin::zero", "order::request_open", "exchange::share_account"];
+  assert.deepEqual(samples["sui-parchment-open-first"].good.map(({ to_approve }) => calls(to_approve.bytes)), deposits.map((deposit) => [...deposit, "exchange::new_account", "exchange::deposit", ...trade]));
+
+  const builder = { id: 7, feeBps: 100 };
+  const open = { market: MARKETS[0]!, isLong: true, leverage: 100n, marginAtoms: 19_995_000n, depositAtoms: 20_000_000n, execFeeAtoms: 5_000n, builder };
+  const withFee = openTransaction(`0x${"a7".repeat(32)}`, PACKAGES, null, open, true).getData().commands.flatMap(({ MoveCall }) => (MoveCall ? [`${MoveCall.module}::${MoveCall.function}`] : []));
+  assert.deepEqual(withFee, ["exchange::new_account", "exchange::deposit", "builder::approve_builder", ...trade]);
 });
 
 test("the phone's sample files are what the server builds, and every changed one is another transaction", () => {
