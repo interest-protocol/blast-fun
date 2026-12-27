@@ -44,7 +44,8 @@ test("every kind of curve is bought and sold with the least amount held at the e
     assert.deepEqual([built.receive.minAtoms, built.receive.to, built.receive.promised], [minReceiveAtoms, WALLET, true]);
 
     const { commands, inputs } = bcs.TransactionKind.parse(reserved[0]!).ProgrammableTransaction!;
-    const [named, split, merge, transfer] = commands.slice(-4);
+    // The three calls after them end the trade in time: gas.ts adds those to every trade.
+    const [named, split, merge, transfer] = commands.slice(-7, -3);
     assert.deepEqual([named!.MoveCall!.function, named!.MoveCall!.typeArguments], ["value", [side === "buy" ? CURVES[name].coinType : USDC]]);
     assert.deepEqual(named!.MoveCall!.arguments[0], split!.SplitCoins!.coin);
     assert.deepEqual([split!.$kind, merge!.$kind, transfer!.$kind], ["SplitCoins", "MergeCoins", "TransferObjects"], `${name} ${side}`);

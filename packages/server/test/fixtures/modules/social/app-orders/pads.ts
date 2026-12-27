@@ -169,7 +169,7 @@ export function padWorld(name: CurveName, options: PadWorldOptions = {}) {
     swap: createSuiSwap({ now, coins: async (types) => new Map(types.map((type) => [type, { coinType: type, symbol: "X", decimals: 6, usdPrice: null, presaleId: null, aftermathPool: null }])) }),
     launchOf: async (type) => (type === coinType ? launchId : null),
     buying: () => options.buying ?? { popular: true, suipump: true },
-    gas: createSuiGas({ sponsor: () => ({ sponsor: sponsorBatch, sponsorBatch }), ownerOf: async () => "did:privy:me" }),
+    gas: createSuiGas({ sponsor: () => ({ sponsor: sponsorBatch, sponsorBatch }), ownerOf: async () => "did:privy:me", now }),
   });
   const ask = (side: TradeAsk["side"], change: Partial<TradeAsk> = {}): TradeAsk => ({
     side, assetId: `sui:${coinType}`, payAtoms: side === "buy" ? 20_000_000n : CURVES[name].sold, slippageBps: 300, feeBps: FEE.bps, contractsVersion: 2, ...change,

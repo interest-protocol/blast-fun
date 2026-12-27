@@ -4,8 +4,8 @@ import { shownAmount, usdText } from "./amounts.ts";
 import { currentSteps, orderStatus } from "./machine.ts";
 import type { OrderRow, StepRow } from "./store.ts";
 
-/** A move that takes longer than this is `slow`: the app says that the money is still on its way. */
-const SLOW_MOVE_MS = 60_000;
+/** Longer than this is `slow` for a move, and any order is read less often: the app says that we are still looking. */
+const SLOW_MS = 60_000;
 const NEXT_READ_MS = 1_000;
 const NEXT_READ_LATER_MS = 15_000;
 
@@ -51,7 +51,8 @@ export function orderView(order: OrderRow, now: number): AppOrder {
         receive: { asset_id: waiting.built!.receive.assetId, min_atoms: waiting.built!.receive.minAtoms.toString(), to: waiting.built!.receive.to, promised: waiting.built!.receive.promised },
       },
     },
-    next_read_ms: current?.approvedAtMs != null && now - current.approvedAtMs > SLOW_MOVE_MS * 3 ? NEXT_READ_LATER_MS : NEXT_READ_MS,
+    checking_until_ms: current?.state === "checking" ? current.built!.settledByMs ?? null : null,
+    next_read_ms: current?.approvedAtMs != null && now - current.approvedAtMs > SLOW_MS ? NEXT_READ_LATER_MS : NEXT_READ_MS,
     created_at_ms: order.createdAtMs,
     updated_at_ms: order.updatedAtMs,
   };
@@ -67,7 +68,7 @@ function stepView(step: StepRow, now: number): AppOrderStep {
     to_chain: step.toChain!,
     usd: usdText(step.payAtoms),
     arrived_usd: step.state === "done" && step.receivedAtoms !== null ? usdText(step.receivedAtoms) : null,
-    slow: step.state !== "done" && step.approvedAtMs !== null && now - step.approvedAtMs > SLOW_MOVE_MS,
+    slow: step.state !== "done" && step.approvedAtMs !== null && now - step.approvedAtMs > SLOW_MS,
   };
 }
 
