@@ -1,7 +1,7 @@
 import { Inputs, Transaction } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
-import { ORDER_CALLS, ORDER_OBJECTS, sameCoin, SUI_TYPE, type DcaOrderRequest, type LimitOrderRequest } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
+import { ORDER_CALLS, sameCoin, SUI_TYPE, type DcaOrderRequest, type LimitOrderRequest } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
 import type { OrderToPlace } from "#web/components/launchpad/trade/orders/order-transaction.ts";
 
 const shared = (tx: Transaction, objectId: string, mutable = false) => tx.object(Inputs.SharedObjectRef({ objectId, initialSharedVersion: "1", mutable }));
@@ -40,11 +40,10 @@ export function aftermathOrder({ kind, request }: OrderToPlace, { key = Uint8Arr
     if (drain) tx.mergeCoins(shared(tx, drain, true), [tx.splitCoins(coin, [request.allocateCoinAmount - 1n])]);
     const coins = swapped ? [keeper, coin] : [coin, keeper];
     const owner = tx.pure.vector("u8", [...key]);
-    const [aftermath, own, clock] = ORDER_OBJECTS[kind].map((id) => shared(tx, id));
-    const configs = [aftermath!, own!];
+    const configs = [shared(tx, "0x1c"), shared(tx, "0x2c")];
     if (kind === "limit") tx.moveCall({ ...ORDER_CALLS.limit[1]!, typeArguments, arguments: [...configs, ...coins, owner, tx.pure.address(request.walletAddress), tx.pure.vector("u8", Array<number>(32).fill(9)), ...fee] });
     else tx.moveCall({ ...ORDER_CALLS.dca[1]!, typeArguments, arguments: [
-      ...configs, ...coins, clock!, owner, tx.pure.address(request.customRecipient ?? request.walletAddress),
+      ...configs, ...coins, shared(tx, "0x6"), owner, tx.pure.address(request.customRecipient ?? request.walletAddress),
       tx.pure.u64(request.frequencyMs), tx.pure.u64(request.delayTimeMs), tx.pure.u64(request.coinPerTradeAmount), tx.pure.u16(request.maxAllowableSlippageBps),
       tx.pure.u64(request.strategy?.minPrice ?? 0n), tx.pure.u64(request.strategy?.maxPrice ?? 2n ** 64n - 1n), tx.pure.u8(request.tradesAmount), ...fee,
     ] });

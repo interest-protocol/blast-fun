@@ -64,7 +64,7 @@ test("the keeper's own coin never holds more than its gas, though the sum that l
   assert.equal(differs(dca, dca, { gas: 150_000_000n }), null, "0.05 SUI for each of three trades");
 });
 
-test("a transaction that names anyone else's shared object never passes", () => {
+test("a transaction that can write to a shared object never passes", () => {
   for (const order of [limit, dca, inUsd(limit), inUsd(dca)]) assert.equal(differs(order, order, { drain: other }), "objects");
 });
 

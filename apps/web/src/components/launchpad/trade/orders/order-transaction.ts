@@ -3,7 +3,7 @@ import { bcs } from "@mysten/sui/bcs";
 import type { Transaction } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress, toHex } from "@mysten/sui/utils";
 
-import { KEEPER_GAS_ATOMS, ORDER_CALLS, ORDER_OBJECTS, sameCoin, SUI_TYPE, unexpectedCommand, type DcaOrderRequest, type LimitOrderRequest } from "./aftermath-orders.ts";
+import { KEEPER_GAS_ATOMS, ORDER_CALLS, sameCoin, SUI_TYPE, unexpectedCommand, type DcaOrderRequest, type LimitOrderRequest } from "./aftermath-orders.ts";
 import { GAS_ALLOWANCE } from "./pay-swap.ts";
 
 export type OrderToPlace = Readonly<{ kind: "limit"; request: LimitOrderRequest } | { kind: "dca"; request: DcaOrderRequest }>;
@@ -30,7 +30,7 @@ export function orderDiffers(transaction: Transaction, order: OrderToPlace, sign
   const data = transaction.getData();
   const unexpected = unexpectedCommand(kind, data.commands);
   if (unexpected) return unexpected;
-  if (!data.inputs.every((input) => expectedInput(kind, input))) return "objects";
+  if (!data.inputs.every(expectedInput)) return "objects";
   const calls = data.commands.flatMap(({ MoveCall: call }) => (call?.module === "order" ? [call] : []));
   const call = calls[0];
   if (!call || calls.length > 1) return "one order";
@@ -51,9 +51,12 @@ export function orderDiffers(transaction: Transaction, order: OrderToPlace, sign
   return checks.find(([, same]) => !same)?.[0] ?? null;
 }
 
-/** What an order may be made of: plain values, the wallet's own objects and balance, and the shared objects its call takes. */
-function expectedInput(kind: OrderToPlace["kind"], { Pure, Object: object, FundsWithdrawal }: Data["inputs"][number]): boolean {
-  if (object?.SharedObject) return ORDER_OBJECTS[kind].includes(normalizeSuiAddress(object.SharedObject.objectId));
+/**
+ * What an order may be made of: plain values, the wallet's own objects and balance, and shared objects it only reads,
+ * as its call does Aftermath's configs and Sui's clock. One it could write to might be a coin of someone else's.
+ */
+function expectedInput({ Pure, Object: object, FundsWithdrawal }: Data["inputs"][number]): boolean {
+  if (object?.SharedObject) return !object.SharedObject.mutable;
   return Boolean(Pure || object?.ImmOrOwnedObject || FundsWithdrawal?.withdrawFrom.$kind === "Sender");
 }
 

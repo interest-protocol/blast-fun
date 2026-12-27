@@ -180,20 +180,6 @@ export const ORDER_CALLS: Readonly<Record<"limit" | "dca", readonly MoveCall[]>>
   ],
 };
 
-/** Aftermath's configs for all its contracts, for limits and for DCAs, and Sui's clock: mainnet objects, read 2026-12-27. */
-const AFTERMATH_CONFIG = "0x19ec8a24506e3eb8d75757556c7a35ca70d2c4743acc56b1c7812e8be2d34661";
-const LIMIT_CONFIG = "0xb2f0f0089f4fd7dd8b94204d4988daeb1a1904d6f41cbded0451d9321f833ead";
-const DCA_CONFIG = "0x1b26465e9c688e3a3d2301f26e25091bc0f91708d953dc220f5697faa8ba9bd6";
-
-/**
- * The only shared objects an order transaction may name, in the order its call takes them. Anyone can be behind a
- * shared object, so any other is refused. A replaced config stops orders with a clear error until this list follows.
- */
-export const ORDER_OBJECTS: Readonly<Record<"limit" | "dca", readonly string[]>> = {
-  limit: [AFTERMATH_CONFIG, LIMIT_CONFIG],
-  dca: [AFTERMATH_CONFIG, DCA_CONFIG, normalizeSuiAddress("0x6")],
-};
-
 type OrderCommand = Readonly<{ $kind: string; MoveCall?: MoveCall | null }>;
 
 /** The first command an order transaction should not contain, or null when every one is expected. */
