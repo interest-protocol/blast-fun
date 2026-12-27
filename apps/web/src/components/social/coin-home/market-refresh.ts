@@ -1,7 +1,7 @@
 import { PublicError, withoutDiagnostic } from "#web/lib/errors.ts";
 import { recheckFailed, retryDelay, shouldRetry } from "#web/lib/query/client.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import { readAsOf } from "#web/components/social/prices/day-open.ts";
+import { readAsOf } from "#web/components/social/prices/read-as-of.ts";
 import { homeCoinKey } from "./home-model";
 
 export function retryMarketRead(attempt: number, error: Error): boolean {

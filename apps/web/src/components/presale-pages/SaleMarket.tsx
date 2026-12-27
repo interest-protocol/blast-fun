@@ -18,7 +18,8 @@ import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { coinMarketQuery } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
-import { dayOpenServes, OPENS_SERVE_MS, readAsOf, useServingClock } from "#web/components/social/prices/day-open.ts";
+import { dayOpenServes, OPENS_SERVE_MS, useServingClock } from "#web/components/social/prices/day-open.ts";
+import { readAsOf } from "#web/components/social/prices/read-as-of.ts";
 import { useCoinReturns, useConfirmedUsd } from "#web/components/social/prices/use-coin-returns.ts";
 import { shortTicker } from "#web/components/social/coins/coin-display.ts";
 import { actorName, amountShort, dayVolume, volumeIsPartial, volumeLabel, volumeText } from "#web/components/social/coin-home/home-model.ts";
