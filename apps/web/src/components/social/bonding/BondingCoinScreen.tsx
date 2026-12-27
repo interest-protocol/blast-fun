@@ -922,7 +922,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
     <CoinPositionSlot preview={!phone} />
     {chart && <CoinPressure view={view} streamed={streamed} />}
   </>;
-  // A desktop chart's header carries volume and holders (`CoinHeaderFacts`); the row under the chart hides them there.
+  // The header over a chart carries volume and holders (`CoinHeaderFacts`), except on a tablet; the row under the chart hides them there.
   const inHeader = useHeaderFactsShown(chart);
   const overview = graduated
     ? <><GraduatedMarketOverview displayedFdv={displayedFdv} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} inHeader={inHeader} />{pressure}</>

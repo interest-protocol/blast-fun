@@ -3,7 +3,7 @@ import { sparkPaths } from "./sparkline-data.ts";
 /**
  * Where the line sits, which sets its class and size:
  * - `row`: before the figures in a desktop list row (`lr-spark`, 64 x 24).
- * - `phone-row`: below the figures in a phone Trending row (46 x 16).
+ * - `phone-row`: beside the market cap in a phone list row (46 x 16, sized by the row).
  * - `table`: a desktop Trending table cell (96 x 28); `table-s` the narrower one (80 x 24).
  * - `card`: across the foot of a grid card's picture (`gc-sp`), sized by kit.css.
  * - `card-body`: the chart below a grid card’s figures, sized by its wrapper.

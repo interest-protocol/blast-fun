@@ -32,7 +32,7 @@ const { trendingQuery } = await import("./phone-home-model");
 
 notifyManager.setScheduler(queueMicrotask);
 
-const ROW_PX = 72;
+const ROW_PX = 64;
 const SCREEN_PX = 500;
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, prefetch: async () => {} };
 const ACCOUNT = { status: "ready", account: { account_id: "account", wallets: [] }, refresh: () => {} } as unknown as UseSocialAccount;
@@ -52,7 +52,7 @@ const columns = () => {
 };
 const longest = () => Math.max(0, ...columns().map((rows) => rows.length));
 
-// jsdom has no layout. Every row is 72px, and like a browser the page scrolls no further than its rows reach.
+// jsdom has no layout. Every row is as tall as a phone's, and like a browser the page scrolls no further than its rows reach.
 let scrolled = 0;
 Object.defineProperty(document.documentElement, "scrollTop", {
   configurable: true,
