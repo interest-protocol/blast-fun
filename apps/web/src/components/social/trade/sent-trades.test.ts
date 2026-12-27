@@ -36,6 +36,8 @@ test("a trade that can no longer run, or is not one, is left out", (t) => {
   browserStorage(t, { "blast:sent-trades:0x4": JSON.stringify([old, { digest: "?" }, null, young]), "blast:sent-trades:0x5": "{" });
   assert.deepEqual(adoptSentTrades("0x4"), [young]);
   assert.deepEqual(adoptSentTrades("0x5"), []);
+  browserStorage(t, { "blast:sent-trades:0x5": JSON.stringify([old]) });
+  assert.equal(anySentTrade(), false, "nobody has to look for it");
 });
 
 test("a browser that blocks storage sends trades all the same", (t) => {
