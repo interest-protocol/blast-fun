@@ -332,7 +332,7 @@
       }
     },
     {
-      "name": "a larger size",
+      "name": "another size than shown",
       "check": "size",
       "to_approve": {
         "step": 1,
@@ -470,7 +470,7 @@
       }
     },
     {
-      "name": "it opens a new position instead",
+      "name": "it can open the other way",
       "check": "reduce_only",
       "to_approve": {
         "step": 1,

@@ -1,11 +1,11 @@
 import type { Transaction } from "@mysten/sui/transactions";
 
 import {
-  allocate, beginAccount, call, cancelOrders, cancelTickets, deallocate, deposit, held, keepAccount, MONEY, ORDER_TYPE, setLeverage, setStop, shared, shareMarket,
-  trade, transactionOf, useMarket, withdrawn, type PartnerFee, type PerpsAccount, type PerpsMarket,
+  allocate, assertPosition, beginAccount, call, cancelOrders, cancelTickets, deallocate, deposit, held, keepAccount, MONEY, ORDER_TYPE, setLeverage, setStop, settle, shared, shareMarket,
+  trade, transactionOf, useMarket, withdrawAll, withdrawn, type PartnerFee, type PerpsAccount, type PerpsMarket,
 } from "./calls.ts";
 import { CLOCK, INTEGRATOR_INFO_TYPE, MONEY_PRICE, type SharedRef } from "./contract.ts";
-import { stopValues, type StopTicket } from "./stops.ts";
+import { stopValues, WHOLE_POSITION, type StopTicket } from "./stops.ts";
 
 /**
  * The transactions of an Aftermath account, built by us and not by its API: every amount that leaves is a number in the
@@ -23,8 +23,8 @@ export type Opening = MarketOrder & Readonly<{
   spend: bigint;
   /** Always in the bytes, also when a position grows at the leverage it has, so that the phone can compare it. */
   leverage: number;
-  /** The account never used this market. */
-  firstTime: boolean;
+  /** The position on the screen, in billionths: 0 for none, below zero for a short. Null when the account never used this market. */
+  holds: bigint | null;
   /** The highest fee the person allows Blast. Null when an earlier approval covers it. */
   approveFee: PartnerFee | null;
   stop: StopTicket | null;
@@ -34,7 +34,8 @@ export type Opening = MarketOrder & Readonly<{
 }>;
 /**
  * `all` sends everything the account has free to the wallet, and nothing happens when that is less than `least`. `part`
- * sends exactly `atoms`: left to itself, the contract would also take margin that the person added for safety.
+ * sends exactly `atoms`, which may be none: left to itself, the contract would also take margin that the person added
+ * for safety. `size` counts for a part; all closes whatever the position is by then.
  */
 export type Closing = MarketOrder & Readonly<{
   sender: string; market: PerpsMarket; account: PerpsAccount;
@@ -51,6 +52,10 @@ export type Flip = MarketOrder & Readonly<{
   stop: StopTicket | null;
   cancelTickets: readonly string[];
   cancelOrders: readonly bigint[];
+}>;
+/** Out of a market that Aftermath has closed for good and given its last price. */
+export type Settlement = Readonly<{
+  sender: string; market: PerpsMarket; account: PerpsAccount; least: bigint; cancelTickets: readonly string[]; cancelOrders: readonly bigint[];
 }>;
 export type StopChange = Readonly<{
   sender: string; account: PerpsAccount;
@@ -71,7 +76,8 @@ export function openTransaction(ask: Opening): Transaction {
   cancelTickets(tx, own, ask.cancelTickets);
   const clearingHouse = shared(tx, ask.market.clearingHouse, true);
   cancelOrders(tx, clearingHouse, own, ask.cancelOrders);
-  if (ask.firstTime) useMarket(tx, clearingHouse, own);
+  if (ask.holds === null) useMarket(tx, clearingHouse, own);
+  else assertPosition(tx, clearingHouse, own, ask.holds);
   allocate(tx, clearingHouse, own, ask.spend);
   setLeverage(tx, clearingHouse, own, ask.leverage);
   shareMarket(tx, trade(tx, ask.market, clearingHouse, own, { ...ask, ...FILLS_NOW, reduce: false, freeMargin: false }));
@@ -83,27 +89,32 @@ export function openTransaction(ask: Opening): Transaction {
 /** Closes a position or a part of it, and sends the money to the wallet. */
 export function closeTransaction(ask: Closing): Transaction {
   const { returns } = ask;
+  const size = returns.of === "all" ? WHOLE_POSITION : ask.size;
   const tx = transactionOf(ask.sender);
   const own = held(tx, ask.account);
   const clearingHouse = shared(tx, ask.market.clearingHouse, true);
   cancelOrders(tx, clearingHouse, own, ask.cancelOrders);
-  const market = trade(tx, ask.market, clearingHouse, own, { ...ask, ...FILLS_NOW, reduce: true, freeMargin: returns.of === "all" });
-  if (returns.of === "part") deallocate(tx, ask.market, market, own, returns.atoms);
+  const market = trade(tx, ask.market, clearingHouse, own, { ...ask, ...FILLS_NOW, size, reduce: true, freeMargin: returns.of === "all" });
+  if (returns.of === "part" && returns.atoms > 0n) deallocate(tx, ask.market, market, own, returns.atoms);
   shareMarket(tx, market);
   cancelTickets(tx, own, ask.cancelTickets);
-  if (returns.of === "part") {
-    tx.transferObjects([withdrawn(tx, own, tx.pure.u64(returns.atoms))], ask.sender);
-    return tx;
-  }
-  const money = withdrawn(tx, own, call(tx, "account::collateral_balance", MONEY, [own.account]));
-  const [least] = tx.splitCoins(money, [returns.least]);
-  tx.mergeCoins(money, [least!]);
-  tx.transferObjects([money], ask.sender);
+  if (returns.of === "all") withdrawAll(tx, own, returns.least, ask.sender);
+  else if (returns.atoms > 0n) tx.transferObjects([withdrawn(tx, own, tx.pure.u64(returns.atoms))], ask.sender);
+  return tx;
+}
+
+/** Brings the money out of a market that Aftermath has closed for good. */
+export function settleTransaction(ask: Settlement): Transaction {
+  const tx = transactionOf(ask.sender);
+  const own = held(tx, ask.account);
+  settle(tx, shared(tx, ask.market.clearingHouse, true), own, ask.cancelOrders);
+  cancelTickets(tx, own, ask.cancelTickets);
+  withdrawAll(tx, own, ask.least, ask.sender);
   return tx;
 }
 
 /**
- * Closes a position and opens the same size the other way. `direction` is that of the position that closes, and one
+ * Closes a position, however large it is by then, and opens `size` the other way. `direction` is that of the position that closes, and one
  * worst price counts for both orders, because both are on the same side of the book.
  */
 export function flipTransaction(ask: Flip): Transaction {
@@ -113,7 +124,7 @@ export function flipTransaction(ask: Flip): Transaction {
   cancelTickets(tx, own, ask.cancelTickets);
   const clearingHouse = shared(tx, ask.market.clearingHouse, true);
   cancelOrders(tx, clearingHouse, own, ask.cancelOrders);
-  const closed = trade(tx, ask.market, clearingHouse, own, { ...ask, ...FILLS_NOW, reduce: true, freeMargin: false });
+  const closed = trade(tx, ask.market, clearingHouse, own, { ...ask, ...FILLS_NOW, size: WHOLE_POSITION, reduce: true, freeMargin: false });
   if (ask.add > 0n) allocate(tx, closed, own, ask.add);
   setLeverage(tx, closed, own, ask.leverage);
   const direction = ask.direction === "long" ? "short" : "long";

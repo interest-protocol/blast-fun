@@ -2,7 +2,14 @@
   "package": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b",
   "types": "0x3ec740df8428aa9c93aaef7f8cc1542ac3194fd014826b51bfe245346d64efc7",
   "authority": "0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677",
+  "positions": "0x9196fffe0341b2f0ca7424926b22d9e9e35b4807a1f625fc20eeea1382d08dec",
   "money": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
-  "registry": { "objectId": "0xda0bd7a60182efd662b70e0de99218bbd2b6c4bbe9de23c0bb5a87ec52b37c37", "initialSharedVersion": "964249054" },
-  "money_price": { "objectId": "0x96ea92a33842446845c38992f5de53971471156e26b269c19a1f5864109ada03", "initialSharedVersion": "964249068" }
+  "registry": {
+    "objectId": "0xda0bd7a60182efd662b70e0de99218bbd2b6c4bbe9de23c0bb5a87ec52b37c37",
+    "initialSharedVersion": "964249054"
+  },
+  "money_price": {
+    "objectId": "0x96ea92a33842446845c38992f5de53971471156e26b269c19a1f5864109ada03",
+    "initialSharedVersion": "964249068"
+  }
 }

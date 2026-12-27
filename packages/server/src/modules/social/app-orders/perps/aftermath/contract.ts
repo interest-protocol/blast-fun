@@ -6,6 +6,8 @@ import contracts from "./contracts.json" with { type: "json" };
  */
 export const AFTERMATH_PACKAGE = contracts.package;
 export const AFTERMATH_TYPES = contracts.types;
+/** Where a position's own numbers are read. */
+export const AFTERMATH_POSITIONS = contracts.positions;
 
 /** The right of an account's owner. The contract's other right, `ASSISTANT`, is a delegate's, and the app never makes one. */
 export const ADMIN_TYPE = `${contracts.authority}::authority::ADMIN`;

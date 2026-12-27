@@ -4,9 +4,9 @@ import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { deriveObjectID, fromBase64, toBase64 } from "@mysten/sui/utils";
 
 import { AFTERMATH_PACKAGE, AFTERMATH_TYPES, ACCOUNT_CAP_TYPE, PERPS_MONEY, REGISTRY } from "@blast/server/modules/social/app-orders/perps/aftermath/contract.ts";
-import { stopDetails, stopHash, stopValues, type StopTicket } from "@blast/server/modules/social/app-orders/perps/aftermath/stops.ts";
+import { stopDetails, stopHash, stopValues, WHOLE_POSITION, type StopTicket } from "@blast/server/modules/social/app-orders/perps/aftermath/stops.ts";
 import {
-  addMarginTransaction, closeTransaction, flipTransaction, openTransaction, removeMarginTransaction, stopTransaction, withdrawTransaction, type Opening,
+  addMarginTransaction, closeTransaction, flipTransaction, openTransaction, removeMarginTransaction, settleTransaction, stopTransaction, withdrawTransaction, type Opening,
 } from "@blast/server/modules/social/app-orders/perps/aftermath/transactions.ts";
 
 /**
@@ -163,7 +163,7 @@ const order = (long: boolean): readonly Refusal[] => [
   { name: "another market", check: "market", change: (_, { swapObject }) => { swapObject(SUI_MARKET.clearingHouse.objectId, ETH_MARKET.clearingHouse); swapObject(SUI_MARKET.price.objectId, ETH_MARKET.price); } },
   { name: "the price of another coin", check: "market", change: (_, { swapObject }) => { swapObject(SUI_MARKET.price.objectId, ETH_MARKET.price); } },
   { name: "the other direction", check: "side", change: (_, { set }) => { set("place_limit_order", 1, bool(long)); } },
-  { name: "a larger size", check: "size", change: (_, { set }) => { set("place_limit_order", 2, u64(110n * G)); } },
+  { name: "another size than shown", check: "size", change: (_, { set }) => { set("place_limit_order", 2, u64(110n * G)); } },
   { name: "a worse price", check: "price", change: (_, { set }) => { set("place_limit_order", 3, u64(long ? 600_000_000n : 500_000_000n)); } },
   { name: "an order that waits in the book", check: "order_type", change: (_, { set }) => { set("place_limit_order", 4, u64(0n)); } },
   { name: "the order takes margin from the account's free money", check: "end_session", change: (_, { set }) => { set("end_session", 3, bool(true)); } },
@@ -181,12 +181,14 @@ const opening = (long: boolean): readonly Refusal[] => [
   { name: "it only makes a position smaller", check: "reduce_only", change: (_, { set }) => { set("place_limit_order", 6, bool(true)); } },
 ];
 const MORE_LEAVES: Refusal = { name: "more leaves the wallet", check: "pay_amount", change: (_, { program, pure }) => { program.commands.find((command) => command.SplitCoins)!.SplitCoins!.amounts[0] = pure(u64(400_000_000n)); } };
+const OTHER_POSITION: Refusal = { name: "it trades on another position than the one shown", check: "position", change: (_, { set }) => { set("singleton", 0, bcs.u256().serialize(50n * WAD).toBytes()); } };
 const TO_STRANGER: Refusal = { name: "another receiving address", check: "recipient", change: (_, { program, pure }) => { program.commands.findLast((command) => command.TransferObjects)!.TransferObjects!.address = pure(address(STRANGER)); } };
+const LESS_AT_LEAST: Refusal = { name: "a lower least amount than shown", check: "receive_amount", change: (_, { program, pure }) => { program.commands.findLast((command) => command.SplitCoins)!.SplitCoins!.amounts[0] = pure(u64(9_000_000n)); } };
 
 const closing = (long: boolean): readonly Refusal[] => [
   ...order(!long),
   TO_STRANGER,
-  { name: "it opens a new position instead", check: "reduce_only", change: (_, { set }) => { set("place_limit_order", 6, bool(false)); } },
+  { name: "it can open the other way", check: "reduce_only", change: (_, { set }) => { set("place_limit_order", 6, bool(false)); } },
 ];
 
 const setsStop = (nameOfCall: string, hashAt: number): readonly Refusal[] => [
@@ -217,47 +219,61 @@ type Sample = Readonly<{
 
 const OPENING: Opening = {
   sender: SENDER, market: SUI_MARKET, account: ACCOUNT, direction: "long", size: 100n * G, worstPrice: 575_000_000n, fee: null, spend: 20_000_000n,
-  leverage: 5, firstTime: false, approveFee: null, stop: null, cancelTickets: [], cancelOrders: [],
+  leverage: 5, holds: 0n, approveFee: null, stop: null, cancelTickets: [], cancelOrders: [],
 };
 const CLOSING = { sender: SENDER, market: SUI_MARKET, account: ACCOUNT, direction: "long", size: 100n * G, worstPrice: 545_000_000n, fee: null } as const;
 const seen = (action: string, change: Readonly<Record<string, unknown>> = {}) => ({
   venue: "aftermath", action, market: SUI_MARKET.clearingHouse.objectId, direction: "long", account_id: ACCOUNT.account.objectId, key_id: ACCOUNT.cap.objectId,
   ...change,
 });
-const OPEN_SEEN = { size: "100000000000", worst_price: "575000000", margin: "20000000", leverage: 5, order_type: 1, cancel_tickets: [], cancel_orders: [] };
-const CLOSE_SEEN = { size: "100000000000", worst_price: "545000000", order_type: 1, cancel_tickets: [], cancel_orders: [] };
+const OPEN_SEEN = { size: "100000000000", worst_price: "575000000", margin: "20000000", leverage: 5, order_type: 1, holds: "0", cancel_tickets: [], cancel_orders: [] };
+/** `size` is what the order in the bytes closes. All of a position is the largest number there is. */
+const CLOSE_SEEN = { size: String(WHOLE_POSITION), worst_price: "545000000", order_type: 1, cancel_tickets: [], cancel_orders: [] };
 
 const SAMPLES: readonly Sample[] = [
   {
     file: "sui-aftermath-first-trade", name: "First trade: makes the account and opens a long", pays: true, money: { pay: 20_000_000n },
-    tx: () => openTransaction({ ...OPENING, account: null, firstTime: true }),
-    perp: seen("open", { ...OPEN_SEEN, account_id: null, key_id: null, new_account: true }),
+    tx: () => openTransaction({ ...OPENING, account: null, holds: null }),
+    perp: seen("open", { ...OPEN_SEEN, account_id: null, key_id: null, new_account: true, holds: null }),
     refuse: [...opening(true), MORE_LEAVES,
       { name: "the account's key goes to someone else", check: "recipient", change: (_, { set }) => { set("single_owner", 0, address(STRANGER)); } }],
+  },
+  {
+    file: "sui-aftermath-first-trade-with-stop", name: "First trade with a stop loss and a take profit", pays: true, money: { pay: 20_000_000n }, stop: stopOf(),
+    tx: () => openTransaction({ ...OPENING, account: null, holds: null, stop: stopOf() }),
+    perp: seen("open", { ...OPEN_SEEN, account_id: null, key_id: null, new_account: true, holds: null, stop_loss_usd: "0.5000", take_profit_usd: "0.7000" }),
+    refuse: [...opening(true), MORE_LEAVES, ...newStop],
   },
   {
     file: "sui-aftermath-open", name: "Open a short in an account that is there, and clear what an old position left", pays: true, money: { pay: 20_000_000n },
     tx: () => openTransaction({ ...OPENING, direction: "short", worstPrice: 545_000_000n, cancelTickets: [OLD_TICKET], cancelOrders: [77n] }),
     perp: seen("open", { ...OPEN_SEEN, direction: "short", worst_price: "545000000", cancel_tickets: [OLD_TICKET], cancel_orders: ["77"] }),
-    refuse: [...EXISTING, ...opening(false), MORE_LEAVES],
+    refuse: [...EXISTING, ...opening(false), MORE_LEAVES, OTHER_POSITION],
   },
   {
     file: "sui-aftermath-open-with-stop", name: "Open a long with a stop loss and a take profit", pays: true, money: { pay: 20_000_000n }, stop: stopOf(),
     tx: () => openTransaction({ ...OPENING, stop: stopOf() }), perp: seen("open", { ...OPEN_SEEN, stop_loss_usd: "0.5000", take_profit_usd: "0.7000" }),
-    refuse: [...EXISTING, ...opening(true), MORE_LEAVES, ...newStop],
+    refuse: [...EXISTING, ...opening(true), MORE_LEAVES, OTHER_POSITION, ...newStop],
   },
   {
     file: "sui-aftermath-increase", name: "Add to a long", pays: true, money: { pay: 20_000_000n },
-    tx: () => openTransaction(OPENING), perp: seen("increase", OPEN_SEEN), refuse: [...EXISTING, ...opening(true), MORE_LEAVES],
+    tx: () => openTransaction({ ...OPENING, holds: 100n * G }), perp: seen("increase", { ...OPEN_SEEN, holds: "100000000000" }), refuse: [...EXISTING, ...opening(true), MORE_LEAVES, OTHER_POSITION],
   },
   {
     file: "sui-aftermath-close", name: "Close all of a long, drop its stop and bring the money back", money: { receive: 19_000_000n },
     tx: () => closeTransaction({ ...CLOSING, returns: { of: "all", least: 19_000_000n }, cancelTickets: [TICKET], cancelOrders: [77n] }),
     perp: seen("close", { ...CLOSE_SEEN, share_bps: 10_000, cancel_tickets: [TICKET], cancel_orders: ["77"] }),
     refuse: [...EXISTING, ...closing(true),
-      { name: "less comes back", check: "receive_amount", change: (_, { program, pure }) => { program.commands.findLast((command) => command.SplitCoins)!.SplitCoins!.amounts[0] = pure(u64(9_000_000n)); } },
+      LESS_AT_LEAST,
       { name: "margin stays in the closed position", check: "end_session", change: (_, { set }) => { set("end_session", 4, bool(false)); } },
       { name: "another ticket is dropped, and the position's own stays", check: "cancel_tickets", change: (_, { set }) => { set("cancel", 3, address(OLD_TICKET)); } }],
+  },
+  {
+    file: "sui-aftermath-close-settled", name: "Bring the money out of a market that Aftermath has closed for good", money: { receive: 19_000_000n },
+    tx: () => settleTransaction({ sender: SENDER, market: SUI_MARKET, account: ACCOUNT, least: 19_000_000n, cancelTickets: [TICKET], cancelOrders: [77n] }),
+    perp: seen("close", { share_bps: 10_000, settled: true, cancel_tickets: [TICKET], cancel_orders: ["77"] }),
+    refuse: [...EXISTING, TO_STRANGER, LESS_AT_LEAST,
+      { name: "another market", check: "market", change: (_, { swapObject }) => { swapObject(SUI_MARKET.clearingHouse.objectId, ETH_MARKET.clearingHouse); } }],
   },
   {
     file: "sui-aftermath-close-part", name: "Close half of a long, with an exact amount back", money: { receive: 9_500_000n },
@@ -271,7 +287,7 @@ const SAMPLES: readonly Sample[] = [
   {
     file: "sui-aftermath-flip", name: "Turn a long into a short of the same size", pays: true, money: { pay: 1_000_000n },
     tx: () => flipTransaction({ ...CLOSING, leverage: 5, add: 1_000_000n, stop: null, cancelTickets: [TICKET], cancelOrders: [] }),
-    perp: seen("flip", { ...CLOSE_SEEN, margin: "1000000", leverage: 5, cancel_tickets: [TICKET] }),
+    perp: seen("flip", { ...CLOSE_SEEN, new_size: "100000000000", margin: "1000000", leverage: 5, cancel_tickets: [TICKET] }),
     refuse: [...EXISTING, MORE_LEAVES, ...order(false),
       { name: "the new position is larger", check: "size", change: (_, { set }) => { set("place_limit_order", 2, u64(200n * G), 1); } },
       { name: "the first order opens too", check: "reduce_only", change: (_, { set }) => { set("place_limit_order", 6, bool(false)); } }],

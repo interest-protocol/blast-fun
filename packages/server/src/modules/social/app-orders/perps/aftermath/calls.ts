@@ -1,6 +1,6 @@
 import { coinWithBalance, Transaction, type TransactionArgument, type TransactionObjectArgument } from "@mysten/sui/transactions";
 
-import { ACCOUNT_CAP_TYPE, ADMIN_TYPE, AFTERMATH_PACKAGE, CLOCK, INTEGRATOR_INFO_TYPE, MONEY_PRICE, PERPS_MONEY, REGISTRY, type SharedRef } from "./contract.ts";
+import { ACCOUNT_CAP_TYPE, ADMIN_TYPE, AFTERMATH_PACKAGE, AFTERMATH_POSITIONS, CLOCK, INTEGRATOR_INFO_TYPE, MONEY_PRICE, PERPS_MONEY, REGISTRY, type SharedRef } from "./contract.ts";
 import { CLOSING_TICKET, stopHash, TICKET_SUI, type StopTicket } from "./stops.ts";
 
 /** The steps that our Aftermath transactions are put together from. */
@@ -82,6 +82,17 @@ export function useMarket(tx: Transaction, clearingHouse: TransactionObjectArgum
   call(tx, "clearing_house::create_market_position", OWNER, [clearingHouse, cap, account]);
 }
 
+/**
+ * Nothing happens unless the position is still this one: billionths, below zero for a short. A stop may close it, or
+ * another trade change it, between the screen and the signature. A set that holds the one size gives it up only for itself.
+ */
+export function assertPosition(tx: Transaction, clearingHouse: TransactionObjectArgument, { account }: Held, size: bigint): void {
+  const position = call(tx, "clearing_house::position", MONEY, [clearingHouse, call(tx, "account::account_id", MONEY, [account])]);
+  const [now] = tx.moveCall({ target: `${AFTERMATH_POSITIONS}::position::base_and_quote_amounts`, arguments: [position] });
+  const expected = tx.moveCall({ target: "0x2::vec_set::singleton", typeArguments: ["u256"], arguments: [tx.pure.u256(BigInt.asUintN(256, size * 10n ** 9n))] });
+  tx.moveCall({ target: "0x2::vec_set::remove", typeArguments: ["u256"], arguments: [expected, now!] });
+}
+
 export function setLeverage(tx: Transaction, clearingHouse: TransactionObjectArgument, { account, cap }: Held, leverage: number): void {
   call(tx, "clearing_house::set_position_initial_margin_ratio", OWNER, [clearingHouse, cap, account, tx.pure.u256(marginRatio(leverage))]);
 }
@@ -129,6 +140,20 @@ export function shareMarket(tx: Transaction, clearingHouse: TransactionObjectArg
   call(tx, "clearing_house::share", MONEY, [clearingHouse]);
 }
 
+/** In a market that Aftermath has closed for good, at its last price. Needs no fresh price, and no order. */
+export function settle(tx: Transaction, clearingHouse: TransactionObjectArgument, { account }: Held, orders: readonly bigint[]): void {
+  call(tx, "clearing_house::close_position_at_settlement_prices", MONEY, [clearingHouse, account, tx.pure.vector("u128", [...orders])]);
+}
+
+/** Everything free in the account goes to the wallet, or nothing happens when that is less than `least`. */
+export function withdrawAll(tx: Transaction, own: Held, least: bigint, to: string): void {
+  const money = withdrawn(tx, own, call(tx, "account::collateral_balance", MONEY, [own.account]));
+  const [floor] = tx.splitCoins(money, [least]);
+  tx.mergeCoins(money, [floor!]);
+  tx.transferObjects([money], to);
+}
+
+/** A changed ticket keeps its address: one that names an older address of ours must be cancelled and made again. */
 export function setStop(tx: Transaction, { account, cap }: Held, stop: StopTicket, ticketId: string | null): void {
   const registry = shared(tx, REGISTRY, false);
   const hash = tx.pure.vector("u8", stopHash(stop));
