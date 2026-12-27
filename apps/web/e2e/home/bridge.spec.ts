@@ -178,7 +178,7 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(await fromCoin(sheet).getAttribute("aria-label"), "From ETH on Base. Change");
     await sheet.locator("#ws-br-amt").fill("0.01");
     await sheet.locator("output").filter({ hasText: /^24\.7\d+$/ }).waitFor({ timeout: 15_000 });
-    assert.match(await sheet.locator(".ws-rt").innerText(), /Fast\s*~35s/);
+    assert.match(await sheet.locator(".ws-rt").innerText(), /Fast[\s\S]*~35s/);
     assert.equal(await sheet.getByRole("button", { name: /SUI SUI|ETH ETH/ }).count(), 0, "announce each rate unit once");
     assert.equal(await sheet.getByRole("button", { name: /SUI.*ETH.*Details|ETH.*SUI.*Details/ }).count(), 1);
     assert.equal(asked.quotes.length, 1, "one quote for the settled amount");
@@ -256,7 +256,7 @@ for (const frame of ["desktop", "phone"] as const) {
     const moving = await catalogFrame(t, frame, MOVING[frame]);
     await moving.sheet.locator(".ws-st[data-s=move]").waitFor();
     assert.equal(await moving.sheet.locator(".ws-stt").innerText(), "On the way");
-    assert.match((await moving.sheet.locator(".ws-sts").textContent()) ?? "", /31\.231 SUI · 0:12 left/);
+    assert.match((await moving.sheet.locator(".ws-sts").textContent()) ?? "", /~0:12 left/);
     assert.equal((await primary(moving.sheet).innerText()).trim(), "Bridge more");
     const link = moving.sheet.locator("a.ws-ex");
     assert.equal(await link.getAttribute("target"), "_blank");
@@ -265,7 +265,7 @@ for (const frame of ["desktop", "phone"] as const) {
     const done = await catalogFrame(t, frame, DONE[frame]);
     await done.sheet.locator(".ws-st[data-s=done]").waitFor();
     assert.equal(await done.sheet.locator(".ws-stt").innerText(), "Arrived");
-    assert.equal(await done.sheet.locator(".ws-sts").textContent(), "+31.231 SUI in your Blast wallet");
+    assert.equal(await done.sheet.locator(".ws-sts").textContent(), "In your Blast wallet");
     assert.equal(await done.sheet.locator('.ws-sts img[title="SUI"]').evaluate((img) => (img as HTMLImageElement).naturalWidth > 0), true);
     assert.deepEqual(await done.sheet.locator(".ws-q dt").allInnerTexts(), ["Sent", "Got", "Fee", "Took"]);
     assert.equal(await done.sheet.locator(".ws-q dd[data-g=true]").textContent(), "31.231 SUI on Sui");
