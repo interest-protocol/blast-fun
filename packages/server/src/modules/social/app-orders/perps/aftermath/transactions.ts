@@ -2,7 +2,7 @@ import type { Transaction } from "@mysten/sui/transactions";
 
 import {
   allocate, beginAccount, call, cancelOrders, cancelTickets, deallocate, deposit, held, keepAccount, ORDER_TYPE, setLeverage, setStop, shared, shareMarket,
-  trade, transactionOf, USDC, withdrawn, type PartnerFee, type PerpsAccount, type PerpsMarket,
+  trade, transactionOf, USDC, useMarket, withdrawn, type PartnerFee, type PerpsAccount, type PerpsMarket,
 } from "./calls.ts";
 import { CLOCK, INTEGRATOR_INFO_TYPE, USDC_PRICE, type SharedRef } from "./contract.ts";
 import { stopValues, type StopTicket } from "./stops.ts";
@@ -21,13 +21,16 @@ export type Opening = MarketOrder & Readonly<{
   account: PerpsAccount | null;
   /** USDC atoms from the wallet. All of it becomes the position's margin, so it is the most that can be lost. */
   spend: bigint;
-  /** Null adds to the position that is there, at its leverage. A market the account never used needs `firstTime`. */
-  start: Readonly<{ leverage: number; firstTime: boolean }> | null;
+  /** Always in the bytes, also when a position grows at the leverage it has, so that the phone can compare it. */
+  leverage: number;
+  /** The account never used this market. */
+  firstTime: boolean;
   /** The highest fee the person allows Blast. Null when an earlier approval covers it. */
   approveFee: PartnerFee | null;
   stop: StopTicket | null;
-  /** Tickets of an earlier position in this market. They would close the new one. */
+  /** What an earlier position left in this market: its tickets would close the new one. Empty when a position grows. */
   cancelTickets: readonly string[];
+  cancelOrders: readonly bigint[];
 }>;
 /**
  * `all` sends everything the account has free to the wallet, and nothing happens when that is less than `least`. `part`
@@ -58,8 +61,10 @@ export function openTransaction(ask: Opening): Transaction {
   const { own } = begun;
   cancelTickets(tx, own, ask.cancelTickets);
   const clearingHouse = shared(tx, ask.market.clearingHouse, true);
-  setLeverage(tx, clearingHouse, own, ask.start);
+  cancelOrders(tx, clearingHouse, own, ask.cancelOrders);
+  if (ask.firstTime) useMarket(tx, clearingHouse, own);
   allocate(tx, clearingHouse, own, ask.spend);
+  setLeverage(tx, clearingHouse, own, ask.leverage);
   shareMarket(tx, trade(tx, ask.market, clearingHouse, own, { ...ask, ...FILLS_NOW, reduce: false, freeMargin: false }));
   if (ask.stop) setStop(tx, own, ask.stop, null);
   keepAccount(tx, begun, ask.sender);
