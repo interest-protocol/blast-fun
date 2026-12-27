@@ -73,7 +73,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await picture(home, `${frame}-sold`);
     assert.equal(home.wallet.requests().length, 1);
     assert.deepEqual(await executed(), HELD);
-    assert.equal(await home.page.locator("[data-sonner-toast]").filter({ visible: true }).count(), 1, "one receipt for all of them");
+    assert.equal(await home.page.locator("[data-sonner-toast]").filter({ visible: true, hasText: /^Sold / }).count(), 1, "one receipt for all of them");
   });
 }
 
@@ -120,7 +120,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await picture(home, `${frame}-refused`);
 
     // The receipt of the first sale stands over the list on a phone until it leaves.
-    await home.page.locator("[data-sonner-toast]").filter({ visible: true }).waitFor({ state: "hidden", timeout: 20_000 });
+    await home.page.locator("[data-sonner-toast]").filter({ visible: true, hasText: /^Sold / }).waitFor({ state: "hidden", timeout: 20_000 });
     await box.click();
     await page.getByRole("button", { name: "Sell 1 coin", exact: true }).click();
     await home.wallet.next();
