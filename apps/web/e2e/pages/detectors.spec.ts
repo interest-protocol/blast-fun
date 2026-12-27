@@ -17,6 +17,7 @@ async function open(body: string) {
 
 const FAULTS: Readonly<Record<string, string>> = {
   "the page scrolls sideways": '<div style="width:600px;height:20px;background:red"></div>',
+  "a list slides a little sideways": '<div style="width:200px;overflow:auto"><div style="width:206px;height:20px"></div></div>',
   "words are cut": '<div style="width:60px;overflow:hidden;white-space:nowrap">A long coin name</div>',
   "words have no room": '<div style="width:30px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">MOONSHOT</div>',
   "a figure is cut": '<div style="width:40px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">$12,400.55</div>',

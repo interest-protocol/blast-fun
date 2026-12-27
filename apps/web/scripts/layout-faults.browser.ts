@@ -75,6 +75,14 @@ function sidewaysScroll(): string[] {
   return [`the page scrolls sideways: ${wide ? nameOf(wide) : "nothing visible"}`];
 }
 
+/** A list that slides a few pixels sideways under the finger: something in it is a little too wide. */
+function looseSideways(): string[] {
+  return [...document.body.querySelectorAll<HTMLElement>("*")].flatMap((node) => {
+    const past = node.scrollWidth - node.clientWidth;
+    return past > 1 && past <= 16 && scrolls(getComputedStyle(node).overflowX) && isRead(node) ? [`a list slides a little sideways: ${nameOf(node)}`] : [];
+  });
+}
+
 /** The nearest box that hides what runs past its left or right edge; null when the reader can scroll to it. */
 function edgeThatCuts({ holder, box }: Words): Element | null {
   for (const edge of [holder, ...parentsOf(holder)]) {
@@ -198,6 +206,7 @@ export function layoutFaults(): string[] {
   const words = wordsOnScreen().filter(({ holder }) => ![...rolling].some((target) => target.contains(holder) && target !== document.body));
   return [...new Set([
     ...sidewaysScroll(),
+    ...looseSideways(),
     ...words.flatMap((each) => [...cutWords(each), ...brokenLines(each), ...wordsAgainstEdge(each), ...wordsUnderPicture(each), ...nonsense(each)]),
     ...wordsOverWords(words),
     ...blankFigures(),
