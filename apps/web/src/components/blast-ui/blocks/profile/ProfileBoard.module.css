@@ -131,7 +131,8 @@
 }
 .recordArt { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: var(--rd-l); z-index: -1; }
 .lab { grid-area: 1 / 1; align-self: center; display: flex; align-items: center; min-block-size: 2.5rem; font-size: .9375rem; line-height: 1.25rem; font-weight: 600; color: var(--on-art); }
-.recControls { grid-area: 1 / 2; display: flex; align-items: center; justify-content: flex-end; gap: .5rem; min-block-size: 2.5rem; }
+/* The box hugs its switch: the column takes the width of what made the figure, which changes as it loads. */
+.recControls { grid-area: 1 / 2; justify-self: end; display: flex; align-items: center; justify-content: flex-end; gap: .5rem; min-block-size: 2.5rem; }
 .recText { grid-area: 2 / 1; align-self: center; min-width: 0; }
 .recText:last-child { grid-column: 1 / -1; }
 .big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; font-family: var(--display); font-size: 3rem; font-weight: 700; line-height: 3.25rem; letter-spacing: -0.03125rem; font-variant-numeric: tabular-nums; color: var(--on-art); }

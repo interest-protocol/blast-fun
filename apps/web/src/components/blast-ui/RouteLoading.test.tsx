@@ -26,12 +26,13 @@ test("Telegram reserves the account details and action without offering a connec
   assert.equal(pending.querySelector("button, a"), null);
 });
 
-test("the pending wallet reserves its trading record and trades without account actions or follower counts", () => {
+test("the pending wallet reserves its trading record and list without account actions or follower counts", () => {
   const html = renderToStaticMarkup(<WalletLoading />);
   const page = JSDOM.fragment(html);
   assert.equal(page.querySelector('[aria-label="PnL range"] [aria-checked="true"]')?.textContent, "1M");
-  assert.equal(page.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Trades");
-  assert.match(html, /Loading trades/);
+  assert.equal(page.querySelectorAll('[role="tab"]').length, 3);
+  assert.equal(page.querySelector('[role="tab"][aria-selected="true"], [data-tab-line]'), null, "which tab opens is not known yet, so none is marked");
+  assert.match(html, /aria-label="Loading/);
   assert.match(html, /<article inert="" aria-busy="true"/);
   assert.doesNotMatch(html, /followers|following|retry status|edit profile|0 trades/i);
 });

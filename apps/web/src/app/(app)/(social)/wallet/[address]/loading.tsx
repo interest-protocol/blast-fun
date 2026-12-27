@@ -1,13 +1,12 @@
 "use client";
 
 import { ActivityTabs } from "#web/app/(app)/(social)/crew/_profile/ActivityTabs.tsx";
-import { TradesFrame } from "#web/app/(app)/(social)/crew/_profile/ProfileTrades.tsx";
 import { ProfileBoard, ProfileIdentity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { PositionListSkeleton } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { PendingStatus, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 
@@ -23,11 +22,12 @@ export default function WalletLoading() {
       name={<SkeletonText>0x0000…0000</SkeletonText>}
       // Whose wallet it is, and the explorer the viewer chose, are not known yet.
       byline={<SkeletonText>Sui wallet</SkeletonText>}
-      actions={["Copy", "Suiscan"].map(label => <KitButton className={toolbar.action} disabled key={label} size="lg"><SkeletonText>{label}</SkeletonText></KitButton>)}
+      actions={["Copy", "Suiscan"].map(label => <KitButton disabled key={label} size="sm"><SkeletonText>{label}</SkeletonText></KitButton>)}
     />}>
       <div className={styles.overview}>
         <ProfileRecordCard hidden={false} period={month} pnl={loading} />
-        <ActivityTabs wallet section="trades" select={() => {}}><TradesFrame pending /></ActivityTabs>
+        {/* The wallet opens on its trades or on what it holds: only its own read says which. */}
+        <ActivityTabs wallet section={null} select={() => {}}><PositionListSkeleton /></ActivityTabs>
       </div>
     </ProfileBoard>
   </>;

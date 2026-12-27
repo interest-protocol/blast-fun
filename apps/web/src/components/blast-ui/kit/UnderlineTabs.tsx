@@ -28,7 +28,8 @@ export function useTabMotion(): TabMotion {
 type Props<T extends string> = Readonly<{
   label: string;
   tabs: readonly T[];
-  tab: T;
+  /** Null while the page does not know yet which one opens: none is marked. */
+  tab: T | null;
   names: Readonly<Record<T, string>>;
   /** A press on the tab that is open already. */
   onSameTab?: () => void;
@@ -83,7 +84,7 @@ function useUnderline(tab: string, motion?: TabMotion, instant?: boolean) {
 
 /** Text tabs with a sliding underline, keyboard navigation and optional unread dots. */
 export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, onTab, className, motion, instant, panelGroup, shortNames, locked = false, onSameTab }: Props<T>) {
-  const underline = useUnderline(tab, motion, instant);
+  const underline = useUnderline(tab ?? "", motion, instant);
 
   return (
     <Tabs.Root className={styles.root} onValueChange={(next) => onTab(next as T)} value={tab}>

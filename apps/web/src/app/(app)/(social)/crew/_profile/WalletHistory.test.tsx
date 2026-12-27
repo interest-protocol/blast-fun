@@ -195,6 +195,21 @@ test("a verified public receipt is present in the server markup behind the devic
   client.clear();
 });
 
+test("a wallet opens on its trades only when the server read some, and otherwise on what it holds", async () => {
+  const { WalletView } = await import("./WalletView.tsx");
+  const opened = (receipts?: object) => {
+    const client = createTestQueryClient();
+    const html = renderToStaticMarkup(withQueryClient(client, <WalletView address={payer} initial={Promise.resolve(null)}
+      receipts={receipts && JSON.stringify(receipts)} nowMs={end} />));
+    client.clear();
+    return /aria-selected="true"[^>]*>(?:<[^>]*>)*([A-Z][a-z]+)/.exec(html)?.[1];
+  };
+  assert.equal(opened({ direct, routes }), "Trades");
+  assert.equal(opened({ direct, routes: { ...routes, trades: [] } }), "Positions", "nothing traded");
+  assert.equal(opened({ direct: null, routes: null }), "Positions", "neither list was read");
+  assert.equal(opened(), "Positions", "the server read nothing in time");
+});
+
 test("combined scrolling buffers older direct trades until the swap cursor catches up", () => {
   const client = createTestQueryClient();
   const trade = { id: "1", kind: "trade_buy", digest: "B".repeat(44), timestamp_ms: String(start + 12),

@@ -9,7 +9,8 @@ type PageTabsProps<T extends string> = Readonly<{
   label: string;
   tabs: readonly T[];
   names: Readonly<Record<T, string>>;
-  tab: T;
+  /** Null while the page does not know yet which one opens: none is marked, and the content stands in no panel. */
+  tab: T | null;
   /** Without it the other tabs hold their place and say they cannot be opened yet. */
   onTab?: (tab: T) => void;
   /** Names the panels, so two sets of tabs on a page never share an id. */
@@ -26,5 +27,6 @@ export function PageTabs<T extends string>({ label, tabs, names, tab, onTab, gro
     {tabs.map(id => <section aria-labelledby={`${group}-${id}`} className={styles.panel} hidden={id !== tab} id={`${group}-${id}-panel`} key={id} role="tabpanel" tabIndex={0}>
       {id === tab ? children : null}
     </section>)}
+    {tab === null ? <div className={styles.panel}>{children}</div> : null}
   </div>;
 }

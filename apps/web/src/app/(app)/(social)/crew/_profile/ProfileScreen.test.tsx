@@ -248,4 +248,6 @@ test("a wallet nobody public holds has the profile's shape, without the tabs onl
   assert.deepEqual([...page.querySelectorAll('[role="tab"]')].map(tab => tab.textContent), ["Positions", "Trades", "Launches"]);
   assert.match(page.querySelector("section")!.textContent!, /0x1111…1111.*Sui wallet.*Copy.*Suiscan/);
   assert.ok(page.querySelector(".k-av > svg"), "the wallet sign, not a letter");
+  const actions = [...page.querySelectorAll('[aria-label="Copy address"], [aria-label*="Suiscan"]')];
+  assert.deepEqual(actions.map(action => action.classList.contains("lg")), [false, false], "as high as Follow and Share");
 });
