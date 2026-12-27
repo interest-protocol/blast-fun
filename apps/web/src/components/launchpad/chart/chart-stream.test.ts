@@ -2456,8 +2456,7 @@ test("a replay that ends in an opening round's state is over for the chart", asy
   assert.deepEqual(send(10, "2"), ["2", 10, false]);
   drop();
   const s = current();
-  s.source().emit("hint", { type: "hello", provenance: wireProvenance(12) });
-  s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 12, cursor: "10:1:0:0", provenance: wireProvenance(12), resumed: true, replay_through: round(12, 3).cursor });
+  resumeToRound(s);
   await read(10);
   assert.equal(shown()?.[2], true, "the replay has not ended");
   s.source().emit("market", round(12, 3));
@@ -2474,6 +2473,54 @@ test("a replay that ends in an opening round's state is over for the chart", asy
   assert.equal(s.loads.length, 0);
 });
 
+/** The next socket goes on from the trade of 10, up to an opening round's state at 12. */
+const resumeToRound = (s: ReturnType<typeof setup>) => {
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(12) });
+  s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 12, cursor: "10:1:0:0", provenance: wireProvenance(12), resumed: true, replay_through: round(12, 3).cursor });
+};
+
+// This fails if a replay's last trade brings no price because an opening round's state, and not that trade, ends the replay.
+for (const kept of [true, false]) test(`a trade replayed before an opening round's state is the price ${kept ? "after an older one" : "where none was left"}`, async (t) => {
+  const { open, read, fence, send, drop, shown, current } = resized(t);
+  open();
+  await read(9);
+  fence(9);
+  assert.deepEqual(send(10, kept ? "2" : null), kept ? ["2", 10, false] : null);
+  drop();
+  const s = current();
+  resumeToRound(s);
+  await read(10);
+  send(11, "3");
+  s.source().emit("market", round(12, 3));
+  s.flush();
+  assert.deepEqual(shown(), ["3", 12, false]);
+  s.timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
+  assert.equal(s.loads.length, 0);
+});
+
+// This fails if an opening round's state from before the history a chart has read since takes its price back to that time.
+test("a replayed opening round's state leaves a price that later history confirmed", async (t) => {
+  const { open, resize, read, fence, send, drop, shown, current } = resized(t);
+  open();
+  await read(9);
+  fence(9);
+  send(10, "1");
+  void current().client.refresh();
+  await read(16);
+  assert.deepEqual(shown(), ["1", 16, false]);
+  drop();
+  const s = current();
+  resize(answer(11));
+  await settle();
+  resumeToRound(s);
+  s.flush();
+  const before = shown();
+  s.source().emit("market", round(12, 3));
+  s.flush();
+  assert.deepEqual(before, ["1", 16, false]);
+  assert.deepEqual(shown(), before);
+});
+
 // This fails if an old round state, replayed, makes history too late to show and takes a kept price off the screen.
 test("an opening round's state replayed late leaves the price kept on screen", async (t) => {
   const { open, read, fence, send, drop, shown, current } = resized(t);
@@ -2485,11 +2532,12 @@ test("an opening round's state replayed late leaves the price kept on screen", a
   s.advance(31_000);
   drop();
   assert.equal(shown()?.[0], "2");
-  s.source().emit("hint", { type: "hello", provenance: wireProvenance(12) });
-  s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 12, cursor: "10:1:0:0", provenance: wireProvenance(12), resumed: true, replay_through: round(12, 3).cursor });
+  resumeToRound(s);
   await read(10);
+  const candles = s.sections.at(-1)?.section;
   s.source().emit("market", round(12, 3));
   s.flush();
+  assert.deepEqual(s.sections.at(-1)?.section, candles, "and the candles as they are");
   assert.equal(shown()?.[0], "2");
 });
 
