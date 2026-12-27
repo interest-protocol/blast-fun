@@ -25,7 +25,8 @@ import { liveFigures } from "../app-home-model.ts";
 import { homeCoinView, type HomeCoinView } from "../home-coin-view.ts";
 import { trendingPageOptions } from "../use-trending-page.ts";
 import { useTrendingRead } from "../use-trending-read.ts";
-import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCoinCards, listedCoinRow, livePicks, panelGroups, personRow, pickedListing, postMatches, postRow, recentRows, sameCoins, searchTerm, showsHot, standingCoins, type CoinMatch } from "./search-panel-model.ts";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCoinCards, listedCoinRow, livePicks, panelGroups, personRow, pickedListing, postMatches, postRow, recentRows, sameCoins, searchTerm, shownHotCoins, showsHot, standingCoins, type CoinMatch } from "./search-panel-model.ts";
 
 const HOT_WINDOW = "24h";
 /** What the strip watches until Search first opens. An entry without data on the real key would keep the Top 10's streamed seed out (`fillSeeds`). */
@@ -182,6 +183,7 @@ function usePostResults(open: boolean, wantPosts: boolean, term: string, nowMs: 
 /** Reuse Home's figures and batch market reads for matches outside Home. */
 export function useHomeSearch({ raw, open, topic, coins: readCoins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; hotPending: boolean; hotRetry?: SearchPanelProps["hotRetry"]; loading: boolean; typed: boolean; settled: boolean; coinsFailed: boolean; error?: string; retry?: () => void }> {
   const viewer = useSocialViewer();
+  const phone = usePhoneLayout();
   const search = useSearchReads(raw, open, topic);
   const { term, wants, read, settled, failed, retry } = search;
   const { people: wantPeople, posts: wantPosts } = wants;
@@ -206,7 +208,7 @@ export function useHomeSearch({ raw, open, topic, coins: readCoins, picks, nowMs
   const retrySearch = searchRecovery(failed, retry, posts.failed, posts.refetch);
   const failure = failed ? read.error : posts.failed ? posts.error : null;
   const error = failure instanceof PublicError ? failure.message : undefined;
-  return { groups, hot, hotPending, hotRetry, error, retry: retrySearch, loading: waiting && groups.length === 0 && hot.length === 0, typed: term !== "", settled, coinsFailed: read.coinsFailed };
+  return { groups, hot: shownHotCoins(hot, { phone, alone: !waiting && groups.length === 0 }), hotPending, hotRetry, error, retry: retrySearch, loading: waiting && groups.length === 0 && hot.length === 0, typed: term !== "", settled, coinsFailed: read.coinsFailed };
 }
 
 function searchRecovery(failed: boolean, retry: () => void, postsFailed: boolean, refetchPosts: () => Promise<unknown>) {
