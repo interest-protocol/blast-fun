@@ -214,7 +214,9 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   });
   const lastSeen = useEffectEvent(() => leftPool(client, poolKey)?.seen ?? -1);
   const leave = useEffectEvent((left: string, prices: LastPrices) => {
-    if (checkpoint.current?.poolKey === left) leavePool(client, left, checkpoint.current.seen, prices);
+    // Its stream may have told of trades while only the candles held from before were drawn.
+    const seen = checkpoint.current?.poolKey === left ? checkpoint.current.seen : prices.seen?.get(left)?.checkpoint ?? -1;
+    if (seen >= 0) leavePool(client, left, seen, prices);
   });
   const unknown = uncovered !== undefined && query.error instanceof PublicError && query.error.httpStatus === 404;
   useEffect(() => {
