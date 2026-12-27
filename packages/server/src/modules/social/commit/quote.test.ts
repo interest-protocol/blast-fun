@@ -305,6 +305,7 @@ test("T-028-AC-3: the terms are the viewer's own, and oversubscription is shown 
   assert.equal(shareLine(commitTerms(MERIDIAN, 1)), "<0.01%");
   // Without a price nothing is claimed about the tokens.
   assert.equal(commitTerms({ ...MERIDIAN, presalePrice: null }, 50).tokens, null);
+  assert.equal(commitTerms({ ...MERIDIAN, presalePrice: 4 }, 1).tokens, 0.25, "a part of one dear token is no nothing");
   // A sale with no target (nothing raised yet either) divides by nothing.
   const empty = commitTerms({ ...MERIDIAN, target: 0, raised: 0 }, 50);
   assert.deepEqual([empty.multiple, empty.fill, empty.share], [0, 1, 100]);

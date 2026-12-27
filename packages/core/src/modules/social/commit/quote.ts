@@ -239,7 +239,9 @@ export function commitTerms(sale: CommitSale, quote: number): CommitTerms {
   const fill = multiple > 1 ? 1 / multiple : 1;
   const met = sale.target > 0 && (partly || toAtoms(sale.raised, decimals) + accepted >= toAtoms(sale.target, decimals));
   const share = Math.max(sale.target, after) > 0 ? (taken / Math.max(sale.target, after)) * 100 : 0;
-  const tokens = sale.presalePrice && sale.presalePrice > 0 ? Math.round((taken * fill) / sale.presalePrice) : null;
+  const bought = sale.presalePrice && sale.presalePrice > 0 ? (taken * fill) / sale.presalePrice : null;
+  // Of a few dear tokens the part of one counts; of many, the price is not exact enough to tell it.
+  const tokens = bought !== null && bought >= 100 ? Math.round(bought) : bought;
   return { accepted, partly, met, tokens, multiple, fill, share };
 }
 
