@@ -26,7 +26,7 @@ import sleepsAllowed from "./fixed-sleeps-allowed.json" with { type: "json" };
 // cache, removing an entry and watching the run stay green while the uncached run reported
 // it. `scripts/eslint-cache.test.mjs` is what stops the next rule repeating it.
 export const PLUGIN_SOURCES = {
-  "blast-ui": ["browser-waits.mjs", "loading-words.mjs", "own-figures.mjs", "own-figures-legacy.json", "shared-controls.mjs", "shared-controls-legacy.json", "shared-patterns.mjs", "shared-patterns-legacy.json", "ssr-style.mjs", "ssr-style-legacy.json"],
+  "blast-ui": ["browser-waits.mjs", "loading-words.mjs", "own-figures.mjs", "own-figures-legacy.json", "shared-controls.mjs", "shared-controls-legacy.json", "shared-patterns.mjs", "shared-patterns-legacy.json", "ssr-style.mjs", "ssr-style-legacy.json", "watched-ref-legacy.json"],
   "blast-text": ["ui-language.mjs", "ui-language-legacy.json"],
   "blast-data": ["guarded-reads.mjs", "../../packages/core/src/modules/database/transaction.ts", "../../packages/core/src/modules/database/modules.ts"],
 };

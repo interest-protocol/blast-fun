@@ -161,9 +161,9 @@ async function look(t: TestContext, frame: "phone" | "desktop", folder: string, 
   for (const width of WIDTHS[frame]) {
     await page.setViewportSize({ width, height: 844 });
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    faults.push(...(await layoutFaults(page)).map((fault) => ({ fault, seen: `at ${width}px` })));
+    const small = frame === "phone" ? await smallTargets(page) : [];
+    faults.push(...[...await layoutFaults(page), ...small].map((fault) => ({ fault, seen: `at ${width}px` })));
   }
-  if (frame === "phone") faults.push(...(await smallTargets(page)).map((fault) => ({ fault, seen: "under 40 px high or 32 px wide" })));
   faults.push(...(await motionThatStays(page)).map((fault) => ({ fault, seen: "it has no end" })));
   await page.emulateMedia({ reducedMotion: null });
   faults.push(...(await strangeFocusRings(page)).map((fault) => ({ fault, seen: "with the Tab key" })));

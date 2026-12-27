@@ -1,10 +1,5 @@
 import { relative } from 'node:path';
-
-/** Hooks whose element is always drawn with them. The list only shrinks: hand the element over with a callback ref instead. */
-const ALWAYS_DRAWN = new Set([
-  'apps/web/src/components/blast-ui/blocks/leaderboard/trades.tsx',
-  'apps/web/src/components/launchpad/chart/use-chart-overview.ts',
-]);
+import legacy from './watched-ref-legacy.json' with { type: 'json' };
 
 const isHook = (node) => /^use[A-Z]/.test(node.id?.name ?? node.parent?.id?.name ?? '');
 
@@ -14,37 +9,46 @@ function owner(node) {
   return found;
 }
 
-/** A hook cannot know when its caller draws the element: an effect that reads `ref.current` may run before, and never again. */
+/** `ref.current`, written in place or kept in a constant first. */
+function isCurrent(node, scope) {
+  if (node?.type === 'TSNonNullExpression') return isCurrent(node.expression, scope);
+  if (node?.type !== 'Identifier') return node?.property?.name === 'current';
+  while (scope && !scope.set.has(node.name)) scope = scope.upper;
+  const from = scope?.set.get(node.name).defs[0]?.node;
+  return from?.type === 'VariableDeclarator' && from.id.type === 'Identifier' && from.init?.type !== 'Identifier' && isCurrent(from.init, scope);
+}
+
+/** The hook is given its element: its caller may draw it later. */
 export const watchedRef = {
   meta: {
     type: 'problem', schema: [],
-    messages: { late: 'Keep the element in state and return its setter as the ref. An effect that reads `ref.current` misses an element drawn later.' },
+    messages: { late: 'Keep the element in state and return its setter as the ref, so the hook starts when the element is drawn.' },
   },
   create(context) {
-    if (ALWAYS_DRAWN.has(relative(context.cwd, context.filename).replaceAll('\\', '/'))) return {};
+    let left = legacy[relative(context.cwd, context.filename).replaceAll('\\', '/')] ?? 0;
     return {
       'CallExpression[callee.property.name="observe"]'(node) {
-        const target = node.arguments[0]?.type === 'TSNonNullExpression' ? node.arguments[0].expression : node.arguments[0];
-        if (target?.property?.name !== 'current') return;
         const hook = owner(node);
-        if (hook && isHook(hook)) context.report({ node, messageId: 'late' });
+        if (hook && isHook(hook) && isCurrent(node.arguments[0], context.sourceCode.getScope(node)) && --left < 0) context.report({ node, messageId: 'late' });
       },
     };
   },
 };
 
-/** ethers asks an unanswered network for its chain every second until someone stops it. */
+/** A provider is given its chain id and told that it stays: `new BrowserProvider(wallet, chain, { staticNetwork: true })`. */
 export const knownNetwork = {
   meta: {
     type: 'problem', schema: [],
-    messages: { network: 'Give the provider its chain id and `{ staticNetwork: true }`, or it keeps asking for the chain after the person has left.' },
+    messages: { network: 'Give the provider its chain id, then `{ staticNetwork: true }`.' },
   },
   create(context) {
     return {
-      'NewExpression[callee.name=/^(Browser|JsonRpc|WebSocket)Provider$/]'(node) {
-        const given = node.arguments.some((argument) => argument.type === 'ObjectExpression'
-          && argument.properties.some(({ key, value }) => key?.name === 'staticNetwork' && value.value !== false));
-        if (!given) context.report({ node, messageId: 'network' });
+      NewExpression(node) {
+        const [, chain, options] = node.arguments;
+        if (!/^(Browser|JsonRpc|WebSocket)Provider$/.test(node.callee.name ?? node.callee.property?.name)) return;
+        const isGiven = chain && chain.name !== 'undefined' && options?.type === 'ObjectExpression'
+          && options.properties.some(({ key, value }) => key?.name === 'staticNetwork' && value.value !== false);
+        if (!isGiven) context.report({ node, messageId: 'network' });
       },
     };
   },

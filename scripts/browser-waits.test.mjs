@@ -13,7 +13,8 @@ test('a hook watches the element it is given, not the one that was there first',
   const hook = (watch) => `function useSeen() { useEffect(() => { ${watch} }, []); }`;
   assert.deepEqual(found(hook('observer.observe(ref.current)')), ['late']);
   assert.deepEqual(found('const useSeen = () => { useEffect(() => observer.observe(ref.current)); }'), ['late']);
-  assert.deepEqual(found(hook('observer.observe(element)')), []);
+  assert.deepEqual(found(hook('const element = ref.current; if (element) observer.observe(element)')), ['late']);
+  assert.deepEqual(found('function useSeen() { const [element, setElement] = useState(null); useEffect(() => observer.observe(element)); }'), []);
   // A component draws the element itself.
   assert.deepEqual(found('function Panel() { useEffect(() => observer.observe(ref.current), []); }'), []);
 });
@@ -21,5 +22,7 @@ test('a hook watches the element it is given, not the one that was there first',
 test('a provider is told its chain', () => {
   assert.deepEqual(found('new BrowserProvider(wallet)'), ['network']);
   assert.deepEqual(found('new JsonRpcProvider(url, 1, { staticNetwork: false })'), ['network']);
+  assert.deepEqual(found('new ethers.JsonRpcProvider(url, { staticNetwork: true })'), ['network']);
+  assert.deepEqual(found('new BrowserProvider(wallet, undefined, { staticNetwork: true })'), ['network']);
   assert.deepEqual(found('new BrowserProvider(wallet, chain, { staticNetwork: true })'), []);
 });

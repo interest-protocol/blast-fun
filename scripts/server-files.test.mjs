@@ -1,7 +1,7 @@
-// A page and a catalog example are drawn on the server. A function that lives in a "use client" file has no body there,
-// and one handed to such a component cannot cross over: types and unit tests pass, and `next build` or the page fails.
+// A page, a catalog example and every file they bring in without a "use client" line are drawn on the server.
+// Such a file calls nothing that lives in a client file and hands no function to a client component.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -13,60 +13,92 @@ const WEB = fileURLToPath(new URL('../apps/web/', import.meta.url));
 
 const isClient = (code) => /^(?:\s|\/\/.*\n|\/\*[\s\S]*?\*\/)*['"]use client['"]/.test(code);
 
-function clientFile(from, source) {
-  if (!/^(#web\/|\.)/.test(source)) return false;
+function fileOf(from, source) {
+  if (!/^(#web\/|\.)/.test(source)) return undefined;
   const path = source.startsWith('#web/') ? join(WEB, 'src', source.slice(5)) : join(dirname(from), source);
-  const file = [path, `${path}.tsx`, `${path}.ts`].find((each) => /\.tsx?$/.test(each) && existsSync(each));
-  return file !== undefined && isClient(readFileSync(file, 'utf8'));
+  return [path, `${path}.tsx`, `${path}.ts`].find((each) => /\.tsx?$/.test(each) && existsSync(each) && statSync(each).isFile());
 }
 
-const acrossTheLine = (from) => ({
+const isFunction = (node) => /^(Arrow)?Function/.test(node?.type);
+
+/** The first function in a value on its way to a component. An element inside it is asked about by itself. */
+function functionIn(node, scopeOf) {
+  if (!node || /^JSX(Element|Fragment)$/.test(node.type)) return false;
+  if (isFunction(node)) return true;
+  if (node.type === 'Identifier') {
+    let scope = scopeOf(node);
+    while (scope && !scope.set.has(node.name)) scope = scope.upper;
+    const definition = scope?.set.get(node.name).defs[0];
+    if (!definition) return typeof globalThis[node.name] === 'function';
+    return definition.type === 'FunctionName' || (definition.type === 'Variable' && isFunction(definition.node.init));
+  }
+  const parts = { JSXExpressionContainer: [node.expression], ObjectExpression: node.properties, Property: [node.value],
+    ArrayExpression: node.elements, ConditionalExpression: [node.consequent, node.alternate], LogicalExpression: [node.left, node.right] };
+  return (parts[node.type] ?? []).some((part) => functionIn(part, scopeOf));
+}
+
+const acrossTheLine = (from, brought) => ({
   create(context) {
     const theirs = new Set();
+    const scopeOf = (node) => context.sourceCode.getScope(node);
     return {
-      ImportDeclaration({ source, specifiers }) {
-        if (clientFile(from, source.value)) for (const { local } of specifiers) theirs.add(local.name);
+      ImportDeclaration({ source, specifiers, importKind }) {
+        const file = importKind === 'type' ? undefined : fileOf(from, source.value);
+        if (!file) return;
+        if (isClient(readFileSync(file, 'utf8'))) for (const { local } of specifiers) theirs.add(local.name);
+        else brought.add(file);
       },
       CallExpression(node) {
         if (theirs.has(node.callee.name)) context.report({ node, message: `it calls ${node.callee.name}, which only runs in the browser` });
       },
-      JSXAttribute(node) {
-        const tag = node.parent.name;
+      JSXElement({ openingElement: { name: tag, attributes }, children }) {
         const name = tag.name ?? tag.object?.name;
-        if (/Function/.test(node.value?.expression?.type) && (theirs.has(name) || /^[a-z]/.test(name))) context.report({ node, message: `it hands ${name} a function: ${node.name.name}` });
+        if (!theirs.has(name) && !/^[a-z]/.test(name)) return;
+        for (const node of [...attributes, ...children]) {
+          if (functionIn(node.type === 'JSXAttribute' ? node.value : node, scopeOf)) {
+            context.report({ node, message: `it hands ${name} a function: ${node.name?.name ?? 'children'}` });
+          }
+        }
       },
     };
   },
 });
 
-function faults(file, code) {
+function faults(file, code, brought = new Set()) {
   const messages = new Linter().verify(code, [{
     files: ['**/*.tsx'],
     linterOptions: { reportUnusedDisableDirectives: 'off' },
     languageOptions: { parser, parserOptions: { ecmaFeatures: { jsx: true } } },
-    plugins: { server: { rules: { line: acrossTheLine(file) } } },
+    plugins: { server: { rules: { line: acrossTheLine(file, brought) } } },
     rules: { 'server/line': 'error' },
   }], { filename: 'file.tsx', allowInlineConfig: false });
   return messages.map(({ line, message }) => `${file.replace(WEB, '')}:${line} ${message}`);
 }
 
 test('nothing of the browser is called on the server', () => {
-  const files = trackedFiles(WEB, ['src/app/**/page.tsx', 'src/app/**/layout.tsx', 'src/**/*.example.tsx']);
-  assert.ok(files.length > 100, `only ${files.length} files: the search finds nothing`);
-  const found = files.flatMap((name) => {
-    const file = join(WEB, name);
+  const names = trackedFiles(WEB, ['src/app/**/page.tsx', 'src/app/**/layout.tsx', 'src/**/*.example.tsx']);
+  assert.ok(names.length > 100, `only ${names.length} files: the search finds nothing`);
+  const files = new Set(names.map((name) => join(WEB, name)));
+  const found = [];
+  // A set also walks what is added on the way.
+  for (const file of files) {
     const code = readFileSync(file, 'utf8');
+    if (!isClient(code)) found.push(...file.endsWith('.tsx') ? faults(file, code, files) : []);
     // The catalog collects its examples on the server; what needs the browser goes to an `.example.client.tsx`.
-    if (isClient(code)) return name.endsWith('.example.tsx') ? [`${name} is a client file`] : [];
-    return faults(file, code);
-  });
+    else if (file.endsWith('.example.tsx')) found.push(`${file.replace(WEB, '')} is a client file`);
+  }
+  assert.ok(files.size > names.length, 'no file brings in another: the walk finds nothing');
   assert.deepEqual(found, []);
 });
 
 test('the check sees a call and a function that cross over', () => {
   const file = join(WEB, 'src/components/blast-ui/kit/New.example.tsx');
-  const from = 'import { AvatarBall, buyerTone } from "./AvatarBall.tsx";';
-  assert.equal(faults(file, `${from} export const tone = buyerTone("a");`).length, 1);
-  assert.equal(faults(file, `${from} export const one = <AvatarBall onClick={() => {}} />;`).length, 1);
-  assert.deepEqual(faults(file, `${from} export const one = <AvatarBall name="a" />;`), []);
+  const from = 'import { AvatarBall, buyerTone } from "./AvatarBall.tsx"; const act = () => {}; function press() {}';
+  const seen = (code) => faults(file, `${from} export const one = ${code};`).length;
+  assert.equal(seen('buyerTone("a")'), 1);
+  for (const code of ['onClick={() => {}}', 'onClick={act}', 'onClick={press}', 'itemKey={String}', 'news={{ list: [1], show: act }}']) {
+    assert.equal(seen(`<AvatarBall ${code} />`), 1, code);
+  }
+  assert.equal(seen('<AvatarBall>{() => null}</AvatarBall>'), 1);
+  assert.equal(seen('<AvatarBall name="a" face={<b>1</b>} />'), 0);
 });

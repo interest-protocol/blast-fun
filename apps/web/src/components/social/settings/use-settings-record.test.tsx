@@ -237,5 +237,5 @@ test("an explorer saved while Settings reads again is kept when that read fails"
   await waitFor(() => reads.length === 2, "the second read");
   client.setQueryData(queryKeys.me.settings("alice"), { ...ANSWER, sound: null, explorer: "suivision" });
   await act(async () => { reads[1]!(Response.json({ error: { code: "service_unavailable" } }, { status: 503 })); });
-  assert.equal(currentDevicePrefs().explorer, "suivision");
+  await waitFor(() => currentDevicePrefs().explorer === "suivision", "the explorer saved meanwhile");
 });

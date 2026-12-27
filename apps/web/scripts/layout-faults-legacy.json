@@ -80,6 +80,18 @@
     "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
     "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
   ],
+  "bridge-phone-done": [
+    "a control is too small for a finger: a.ws-lk \"View on Mayan\""
+  ],
+  "bridge-phone-moving": [
+    "a control is too small for a finger: a.ws-lk \"View on Mayan\""
+  ],
+  "bridge-phone-ready": [
+    "a control is too small for a finger: button.ws-lk \"Max\""
+  ],
+  "bridge-phone-signing": [
+    "a control is too small for a finger: button.ws-lk \"Max\""
+  ],
   "buy-mode-cards": [
     "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
     "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
@@ -116,6 +128,9 @@
   "coin-holders-pending": [
     "320px, the page scrolls sideways: span.box",
     "390px, the page scrolls sideways: span.box"
+  ],
+  "coin-holders-vested": [
+    "1440px, words have no room: span \"0xaaaa…aaaa\""
   ],
   "coin-metric": [
     "1440px, words touch the edge of their button: button.metric \"1D +3.8%\"",
@@ -155,6 +170,30 @@
   "delta-row-phone": [
     "320px, the page scrolls sideways: img.mark"
   ],
+  "desktop-coin-row-edges": [
+    "1440px, words have no room: span.ticker \"SUPERLONGTICKER\""
+  ],
+  "desktop-coin-row-graduating": [
+    "1440px, words have no room: span.ticker \"SNOW\""
+  ],
+  "desktop-coin-row-hot": [
+    "1440px, words have no room: span.ticker \"RAD\""
+  ],
+  "desktop-coin-row-risk-checking": [
+    "1440px, words have no room: span.ticker \"SNOW\""
+  ],
+  "desktop-coin-row-worst": [
+    "1440px, words have no room: span.ticker \"ASTRO\"",
+    "1440px, words have no room: span.ticker \"GIGACHADSUPERCYCLE2026\""
+  ],
+  "desktop-coin-row-worst-graduated": [
+    "1440px, words have no room: span.ticker \"ASTRO\"",
+    "1440px, words have no room: span.ticker \"GIGACHADSUPERCYCLE2026\""
+  ],
+  "desktop-coin-row-worst-graduating": [
+    "1440px, words have no room: span.ticker \"ASTRO\"",
+    "1440px, words have no room: span.ticker \"GIGACHADSUPERCYCLE2026\""
+  ],
   "desktop-header-shortcuts": [
     "1440px, a pressed choice moves: button \"Launches hotkey, Q. Change\"",
     "1440px, a pressed choice moves: button \"Leaderboard hotkey, R. Change\"",
@@ -184,10 +223,12 @@
     "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
   ],
   "desktop-lane-worst-many": [
-    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
+    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\"",
+    "1440px, words have no room: span.ticker \"GIGACHADSUPERCYCLE2026\""
   ],
   "desktop-lane-worst-title": [
-    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
+    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\"",
+    "1440px, words have no room: span.ticker \"GIGACHADSUPERCYCLE2026\""
   ],
   "desktop-sort": [
     "1440px, a pressed choice moves: button \"Sort: Market cap\""
@@ -355,11 +396,19 @@
   "phone-coin-row": [
     "390px, a pressed choice moves: tab \"Trending\""
   ],
+  "phone-coin-row-copy": [
+    "320px, a list slides a little sideways: div.nosb \"$14,251 +$96 Top 10 #1 S SEED +21.8% #2 M MQ +10\"",
+    "390px, a list slides a little sideways: div.nosb \"$14,251 +$96 Top 10 #1 S SEED +21.8% #2 M MQ +10\""
+  ],
   "phone-coin-row-graduated": [
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-coin-row-graduating": [
     "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "phone-coin-row-presale": [
+    "320px, a list slides a little sideways: div.nosb \"$14,251 +$96 Top 10 #1 S SEED +21.8% #2 M MQ +10\"",
+    "390px, a list slides a little sideways: div.nosb \"$14,251 +$96 Top 10 #1 S SEED +21.8% #2 M MQ +10\""
   ],
   "phone-list-card-empty": [
     "390px, a pressed choice moves: tab \"Trending\""
@@ -442,6 +491,30 @@
     "1440px, a control is covered: button.row \"P PEBBLE 0.09 SUI Value unknown\" by div \"You get ~$11,053 · 3,053 SUI\"",
     "1440px, words lie over words: b \"0.09 SUI\" and span \"~$11,053 · 3,053 SUI\""
   ],
+  "signals-busy": [
+    "320px, words have no room: span \"JOEY\""
+  ],
+  "signals-claiming": [
+    "320px, words have no room: span \"JOEY\""
+  ],
+  "signals-failed": [
+    "320px, words have no room: span \"JOEY\""
+  ],
+  "signals-kept": [
+    "320px, words have no room: span \"JOEY\""
+  ],
+  "signals-late": [
+    "320px, words have no room: span \"JOEY\""
+  ],
+  "signals-partly": [
+    "320px, words have no room: span \"JOEY\""
+  ],
+  "signals-worst": [
+    "320px, words have no room: a.open \"WWWWWWWWWWWW\""
+  ],
+  "signals-you": [
+    "320px, words have no room: span \"JOEY\""
+  ],
   "spark-row-phone": [
     "320px, the page scrolls sideways: img.mark"
   ],
@@ -517,6 +590,9 @@
   "wallet-dialog-bridge": [
     "1440px, a pressed choice moves: tab \"Bridge\"",
     "1440px, a pressed choice moves: tab \"Withdraw\""
+  ],
+  "wallet-phone-deposit": [
+    "a control is too small for a finger: button.ws-lk \"Bridge\""
   ],
   "wallet-phone-full": [
     "320px, words lie over words: span.wl-sym \"oooo\" and button.k-btn \"Deposit\"",

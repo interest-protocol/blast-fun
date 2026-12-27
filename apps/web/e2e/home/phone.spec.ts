@@ -830,7 +830,7 @@ test("phone: Profile opens live service details, refreshes and restores focus wi
   await item.tap();
   const sheet = page.getByRole("dialog", { name: "Service status" });
   // Signing in opens a second socket, and the prices read "Reconnecting" until it answers.
-  await sheet.getByText("Services online", { exact: true }).waitFor({ timeout: 30_000 });
+  await sheet.getByText("Services online", { exact: true }).waitFor({ timeout: 30_000 }).catch(async (error: Error) => { throw new Error(`${error.message}\nThe window says: ${await sheet.innerText()}`); });
   await sheet.getByText("Live", { exact: true }).waitFor();
   await sheet.getByText("Sui connection", { exact: true }).waitFor();
   const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/social/health");
@@ -875,7 +875,7 @@ test("phone: guests can check a price delay in Profile and see it recover in the
   await item.locator('[data-tone="degraded"]').waitFor();
   await item.click();
   const sheet = page.getByRole("dialog", { name: "Service status" });
-  await sheet.getByText(/Prices may be delayed/).waitFor();
+  await sheet.getByText(/Prices may be delayed/).waitFor().catch(async (error: Error) => { throw new Error(`${error.message}\nThe window says: ${await sheet.innerText()}`); });
   await stub.laneMode("full");
   await sheet.getByText("Live", { exact: true }).waitFor();
   await page.keyboard.press("Escape");

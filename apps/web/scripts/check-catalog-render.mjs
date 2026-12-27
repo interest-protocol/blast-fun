@@ -420,7 +420,7 @@ function freshFaults(id, faults) {
 
 /** What any screen can get wrong, at each width the frame is for. */
 async function checkFaults(page, thumb, id, widths) {
-  const all = async () => [...await faultsAt(page, widths), ...widths[0] === WIDTHS.phone[0] ? await missedByThumb(thumb, id) : []];
+  const all = async () => [...await faultsAt(page, widths), ...widths.includes(WIDTHS.phone[0]) ? await missedByThumb(thumb, id) : []];
   const fresh = freshFaults(id, await all());
   if (!fresh.length) return;
   // A screen still on its way in can look cut or covered for a moment: a fault counts when a second look finds it too.
@@ -503,8 +503,8 @@ async function worker() {
       // The frame by itself is insufficient. A dialog can have a mounted but empty portal.
       await target.waitFor({ state: 'attached', timeout: 20000 });
       await hydrated(page);
-      // A frame that failed on the server is a whole, quiet page: the app's own error page, with the error's number.
-      if (await page.locator('.err-code', { hasText: 'Reference:' }).count()) throw new Error('The frame fails on the server');
+      // A frame that failed on the server is a whole, quiet page: the app's own error page.
+      if (id !== 'page-error-reference' && await page.locator('.err-code', { hasText: 'page_unavailable' }).count()) throw new Error('The frame fails on the server');
       await checkFrame(page, id, width);
       if (thrown) throw new Error('Uncaught ' + thrown.message);
       return '';

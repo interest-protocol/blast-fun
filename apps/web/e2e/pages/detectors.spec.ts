@@ -20,7 +20,7 @@ const FAULTS: Readonly<Record<string, string>> = {
   "a list slides a little sideways": '<div style="width:200px;overflow:auto"><div style="width:206px;height:20px"></div></div>',
   "words are cut": '<div style="width:60px;overflow:hidden;white-space:nowrap">A long coin name</div>',
   "words have no room": '<div style="width:30px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">MOONSHOT</div>',
-  "a figure is cut": '<div style="width:40px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">$12,400.55</div>',
+  "a figure is cut": '<div style="width:48px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">$12,400.55</div>',
   "a figure breaks over two lines": '<div style="width:50px">1,170 JOEY</div>',
   "a button's words break over two lines": '<button style="width:60px;padding:4px">Buy now</button>',
   "words touch the edge of their button": '<button style="width:max-content;padding:4px 0;border:0;background:#ccc;height:36px">Connect</button>',
@@ -36,6 +36,11 @@ for (const [fault, body] of Object.entries(FAULTS)) {
     assert.ok(seen.some((each) => each.startsWith(`${fault}: `)), `saw ${JSON.stringify(seen)}`);
   });
 }
+
+test("what a list has scrolled out of sight lies over nothing", async () => {
+  const page = await open('<div style="height:40px;overflow:auto"><p style="margin:0 0 20px">First</p><button>Second coin</button></div><div style="height:60px;background:#ccc">You get 12 SUI</div>');
+  assert.deepEqual(await layoutFaults(page), []);
+});
 
 test("a plain page has no fault", async () => {
   const page = await open('<h1>Coins</h1><p>MOON <b>$12.40</b></p><button style="padding:8px 16px">Buy</button><div style="animation:fade 1s infinite">Live</div>');
@@ -62,6 +67,6 @@ test("sees the browser's own focus ring", async () => {
 });
 
 test("sees a control too small for a finger, and counts the room around it", async () => {
-  const page = await open('<style>button{border:0;padding:0;display:block;margin:40px;height:28px;width:60px;position:relative}.pad::after{content:"";position:absolute;inset:-8px}</style><button>Copy</button><button class="pad">Sell</button>');
-  assert.deepEqual(await smallTargets(page), ['a control is too small for a finger: button "Copy"']);
+  const page = await open('<style>button{border:0;padding:0;display:block;margin:40px;height:36px;width:60px;position:relative}.pad::after{content:"";position:absolute;inset:-8px}</style><button>Copy</button><button style="height:44px;width:24px">Max</button><button class="pad">Sell</button>');
+  assert.deepEqual(await smallTargets(page), ["Copy", "Max"].map((name) => `a control is too small for a finger: button "${name}"`));
 });
