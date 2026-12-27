@@ -76,6 +76,7 @@ import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.ts
 import { useCurveRecovery } from "./use-curve-recovery.ts";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { CoinPositionProvider, CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
+import { useOrdersExpected } from "./orders-expected.ts";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { useCreatorWithdrawal } from "./creator-rewards.ts";
 import { useDevProfile } from "./use-dev-profile.ts";
@@ -1234,6 +1235,8 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
     quoteMark: <QuoteMark coinType={quote.coinType} coinKey={quoteKey} symbol={quote.symbol} />,
   };
   const price = useChartPriceRead(poolKey);
+  // SUI's own page has no orders.
+  const ordersExpected = useOrdersExpected() && !major;
   const { live, discovery, trades, cue } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
   const activity = usePoolActivity(coinType, symbol, { trades, units, dev });
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
@@ -1251,7 +1254,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   const listed = { untracked: !holderMap, homeMarket, major, venue };
   return <CoinOpenedAtProvider key={coinType}><CoinLink value={link}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <PageBack header />
-    <CoinPositionProvider>
+    <CoinPositionProvider ordersExpected={ordersExpected}>
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
       <WalletTradesProvider key={coinType} deployer={null}>
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
@@ -1365,6 +1368,8 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
   const view = coinView(page);
   const visit = useListVisit<ActivityTab>();
   const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, quoteType, showTheses, checkpoint } = coinPageMarket(page, view);
+  // Without a market or the coin's units there is no price line, and so no orders.
+  const ordersExpected = useOrdersExpected() && showMarket && view.identity.coinType !== null && priceUnits(view) !== null;
   const fees = <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />;
   // The chart and the ticket hold their own room until they stream in. A launch nobody could verify has a short reason for a ticket.
   const loading: Partial<Record<keyof TerminalSlots, ReactNode>> = { chart: slots.chartLoading, execution: page.availability.kind === "unverified" ? undefined : <TradeLoading /> };
@@ -1381,7 +1386,7 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
     <CurveSplitVisit>
     <BondPreview key={page.launchId}>
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.dev ?? null}>
-    <CoinPositionProvider>
+    <CoinPositionProvider ordersExpected={ordersExpected}>
     <CoinPriceCurrencyProvider quoteType={quoteType} quoteSymbol={view.identity.quoteSymbol}>
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>
         {showMarket ? (

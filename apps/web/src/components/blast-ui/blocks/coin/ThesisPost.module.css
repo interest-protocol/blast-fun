@@ -56,11 +56,13 @@
 /* Links and controls in the header sit over the row's press target. */
 .top :is(a, button) { position: relative; z-index: 1; }
 
+/* Follow comes once the viewer is known, and moves nothing down: it stands over the header's right side, whose width (the button's 6.25rem) the name and tags give up. */
+.top:has(> .end:not(:empty)) { position: relative; padding-inline-end: 7rem; }
+
 .end {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-inline-start: auto;
+  position: absolute;
+  inset-block-start: -0.5rem;
+  inset-inline-end: 0;
 }
 
 /*
