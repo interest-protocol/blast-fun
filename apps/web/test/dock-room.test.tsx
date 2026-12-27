@@ -34,15 +34,15 @@ function readDock(textSize: number) {
     parts: parts.length,
     outside: parts.some(({ left, right }) => left < frame.left || right > frame.right + .5),
     covered: parts.some(({ left }, at) => at > 0 && left < parts[at - 1]!.right),
-    cut: [...dock.querySelectorAll<HTMLElement>("[data-guide-preset] b, [data-balance]")].some((figure) =>
+    cut: [...dock.querySelectorAll<HTMLElement>("[data-guide-preset] b, [data-balance], [aria-label='Swap'] span")].some((figure) =>
       figure.getClientRects().length > 0 && figure.getBoundingClientRect().right > figure.closest("button")!.getBoundingClientRect().right + .5),
   };
 }
 
-/** Text size, window width, and how many of price, balances and Buy preset still have room. */
-const SIZES = [[100, 761, 3], [100, 1054, 3], [100, 1440, 3], [125, 1024, 3], [150, 1024, 3], [200, 1440, 3], [200, 1280, 2], [200, 1024, 1], [200, 761, 1]] as const;
+/** Text size, window width, and how many of price, balances, Swap and Buy preset still have room. */
+const SIZES = [[100, 761, 4], [100, 1054, 4], [100, 1440, 4], [125, 1024, 4], [150, 1024, 4], [200, 1440, 4], [200, 1280, 3], [200, 1024, 2], [200, 761, 2]] as const;
 
-test("large text keeps Buy preset inside the bottom bar: the price gives way first, then the balances", async (t) => {
+test("large text keeps Swap and Buy preset inside the bottom bar: the price gives way first, then the balances", async (t) => {
   const browser = await openChrome(t);
   if (!browser) return;
   const page = await browser.newPage({ reducedMotion: "reduce" });
