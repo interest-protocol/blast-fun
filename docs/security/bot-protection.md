@@ -26,17 +26,17 @@ floods at the edge. Add a rule as `log`, read its traffic, then enforce it. Orde
 6. **Rate limits per IP.** For pages prefer `challenge` to `deny`: many phones and offices share
    one address.
 
-   | Path | Limit |
-   | --- | --- |
-   | `/api/` | 1,200 a minute |
-   | `/api/social/trades/quote` | 60 a minute |
-   | `/api/social/search`, `/api/launchpad/search` | 120 a minute |
-   | `/api/launchpad/discovery` | 240 a minute |
-   | `/api/gate` | 30 in 10 minutes |
-   | `/api/presale/sponsor` | 60 in 10 minutes |
-   | `/api/presale/allowlists` with `x-blast-api-key` | 300 a minute |
-   | `/api/presale/receipts/` | 120 a minute |
-   | `/api/v1/lst/receipts/` | 600 a minute, never a challenge |
-   | `/card/` | 600 a minute, never a challenge |
-   | `/coin/`, `/@`, `/crew/`, `/p/`, `/presale` | 300 a minute each |
-   | every other page | 1,200 a minute |
+   | Path                                             | Limit                           |
+   | ------------------------------------------------ | ------------------------------- |
+   | `/api/`                                          | 1,200 a minute                  |
+   | `/api/social/trades/quote`                       | 60 a minute                     |
+   | `/api/social/search`, `/api/launchpad/search`    | 120 a minute                    |
+   | `/api/launchpad/discovery`                       | 240 a minute                    |
+   | `/api/gate`                                      | 30 in 10 minutes                |
+   | `/api/presale/sponsor`                           | 60 in 10 minutes                |
+   | `/api/presale/allowlists` with `x-blast-api-key` | 300 a minute                    |
+   | `/api/presale/receipts/`                         | 120 a minute                    |
+   | `/api/v1/lst/receipts/`                          | 600 a minute, never a challenge |
+   | `/card/`                                         | 600 a minute, never a challenge |
+   | `/coin/`, `/@`, `/crew/`, `/p/`, `/presale`      | 300 a minute each               |
+   | every other page                                 | 1,200 a minute                  |
