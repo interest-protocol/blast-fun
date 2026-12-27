@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 
 import { WALLET_TAB_LABEL } from "#web/components/blast-ui/blocks/home/wallet/wallet-tab.ts";
 import fade from "#web/components/blast-ui/FadeCard.module.css";

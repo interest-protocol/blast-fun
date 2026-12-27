@@ -19,7 +19,7 @@ import { OrdersFrame } from "#web/components/launchpad/trade/orders/OrdersFrame.
 import { ShowLimits } from "#web/components/launchpad/trade/orders/ShowLimits.tsx";
 
 import { usePositionPreferences } from "../profile/use-marked-holdings.ts";
-import { type BoardFilter, type BoardItem, type BoardItems, FILTER_NAMES, FILTERS, matchesCoin, onFilter } from "./board-model.ts";
+import { type BoardFilter, type BoardItem, FILTER_NAMES, FILTERS, matchesCoin, onFilter } from "./board-model.ts";
 import { BoardRow, Caution, type Telling } from "./board-rows.tsx";
 import styles from "./board.module.css";
 import { ORDER_NAMES, type OrderType } from "./trade-page-model.ts";

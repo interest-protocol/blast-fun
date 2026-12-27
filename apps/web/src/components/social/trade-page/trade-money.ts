@@ -10,7 +10,6 @@ import type { KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { sameCoin, type LimitOrder } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
 import { orderList, type Order } from "#web/components/launchpad/trade/orders/order-history.ts";
-import { shortSpan } from "#web/components/launchpad/trade/orders/order-math.ts";
 
 import { holdingUsd } from "../app-home/desktop/desktop-home-model.ts";
 import { dollarCoin } from "../coins/swap-model.ts";

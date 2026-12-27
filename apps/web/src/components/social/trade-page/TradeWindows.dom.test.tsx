@@ -6,8 +6,7 @@ import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/soci
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { ALON_ID, ALON_READ } from "../../../../test/fixtures/social/commit/alon.ts";
-import { WALLET_FACTS } from "../../../../test/fixtures/social/commit/wallet-reads.ts";
-import type { CommitFacts, CommitKit } from "../commit/commit-kit.ts";
+import type { CommitKit } from "../commit/commit-kit.ts";
 import type { MarketView } from "./trade-market-view.ts";
 import type { TradeSendInput, TradeSendResult } from "../trade/trade-kit.ts";
 
@@ -23,15 +22,12 @@ const { act, useEffect, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { SearchParamsContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
-const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
-const { queryKeys } = await import("#web/lib/query/keys.ts");
+const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { LaunchpadSignerSourceProvider } = await import("#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx");
 const { createSessionSignerSource } = await import("#web/components/launchpad/trade/session-signer.ts");
 const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge.tsx");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { coinKey } = await import("#web/components/launchpad/market-stream-hub.ts");
-const { createCommitQuotes } = await import("../commit/commit-quote.ts");
-const { commitSaleOf, commitViewerOf } = await import("../commit/commit-view.ts");
 const { TradeWindows, useTradeWindows } = await import("./TradeWindows.tsx");
 const { useTradeCoin } = await import("./use-trade-coin.ts");
 const { useTradePage } = await import("./use-trade-page.ts");

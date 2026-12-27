@@ -105,7 +105,7 @@ async function money(page: Page) {
 
 for (const frame of Object.keys(FRAMES) as Frame[]) {
   test(`${frame}: everything is in one table that adds up to the total, one press or one arrow away`, async (t) => {
-    const { home, page, service } = await openBoard(t, frame, full);
+    const { page, service } = await openBoard(t, frame, full);
     const sign = page.getByRole("button", { name: "Show limits" }).filter({ visible: true });
     await sign.click({ timeout: 30_000 });
     await sign.waitFor({ state: "hidden", timeout: 20_000 });
