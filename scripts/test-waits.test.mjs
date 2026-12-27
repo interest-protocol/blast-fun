@@ -21,6 +21,7 @@ test('a test changes the middle of an encoded text', () => {
   assert.deepEqual(found('open(token.slice(0, -1) + (token.endsWith("A") ? "B" : "A"))'), ['last']);
   assert.deepEqual(found('open(`${token.slice(0, 9)}${token[9] === "A" ? "B" : "A"}${token.slice(10)}`)'), []);
   assert.deepEqual(found('open(token.slice(0, -1))'), []);
+  assert.deepEqual(found('open(token.slice(0, end - 1) + (isLong ? "A" : "B"))'), []);
 });
 
 test('both rules read every test and nothing else', async () => {

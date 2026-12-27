@@ -25,6 +25,9 @@ const shares = (top10Bps: number, largest: number) => ({
   ...coinStatsOf({ pro_traders: undefined }, { window: "24h", health: { top10Bps, top25Bps: top10Bps } }),
   largest: { text: `${largest / 100}%`, value: largest, say: `The largest holder owns ${largest / 100}%` },
 });
+/** Blast, burn and router wallets are left out, and each label says so: the longest words these rows hold. */
+const { top10, largest, ...rest } = shares(1_480, 240);
+const serviceShares = { ...rest, largest: { ...largest, excludesServices: true as const }, ...(top10 && { top10: { ...top10, excludesServices: true as const } }) };
 const holding = (count: number): LinksRead => ({ ...LINKED_READS.none, links: linksFixture([], count) });
 
 const SUI = 1_000_000_000n;
@@ -42,6 +45,7 @@ const CASES = {
   launch: { stats: { curve: launched(3_229n * SUI / 10n), holders: fewHoldersStat(0, true) }, read: holding(0), holders: 0, liquidity: null, stage: "bonding" },
   handed: { stats: { ...shares(1_810, 160), dev: devCheck({ devBps: 163, devSold: false }), launcher: devCheck({ devBps: 102, devSold: true, devBoughtBps: "4000", devSoldBps: "2700" }, "launcher") }, read: LINKED_READS.none, holders: 214, liquidity: "$18.2K", stage: "graduated" },
   drop: { stats: { ...shares(210, 90), curve: launched(190n * SUI), holders: fewHoldersStat(4, true) }, read: holding(4), holders: 4, liquidity: null, stage: "bonding" },
+  services: { stats: { ...serviceShares, dev: devCheck({ devBps: 249, devSold: false }) }, read: LINKED_READS.none, holders: 1_284, liquidity: "$22.1K", stage: "graduated" },
   thin: { stats: { ...shares(1_390, 240), dev: devCheck({ devBps: 249, devSold: false }), trades: noTrades, liq: poolStat("913") }, read: LINKED_READS.none, holders: 40, liquidity: "$913", stage: "graduated" },
 } as const satisfies Record<string, Case>;
 

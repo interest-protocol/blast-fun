@@ -3,7 +3,7 @@ const isWait = (node) => (node.callee.name ?? node.callee.property?.name) === 'w
 /** `client.isFetching() === 0`, alone or with `client.isMutating() === 0`: it asks the cache and nothing else. */
 function asksOnlyTheCache(node) {
   if (node?.type === 'LogicalExpression') return [node.left, node.right].every((side) => side.type === 'Literal' || asksOnlyTheCache(side));
-  return node?.type === 'BinaryExpression' && node.operator === '===' && node.right.value === 0
+  return node?.type === 'BinaryExpression' && node.operator === '===' && node.right.type === 'Literal' && node.right.value === 0
     && ['isFetching', 'isMutating'].includes(node.left.callee?.property?.name);
 }
 
@@ -21,8 +21,8 @@ export const screenWait = {
 };
 
 const isAllButTheLast = (node) => node?.type === 'CallExpression' && node.callee.property?.name === 'slice'
-  && node.arguments[0]?.value === 0 && node.arguments[1]?.operator === '-' && node.arguments[1].argument.value === 1;
-const picksByLetter = (node) => node?.type === 'ConditionalExpression' && [node.consequent, node.alternate].every(({ value }) => typeof value === 'string');
+  && node.arguments[0]?.value === 0 && node.arguments[1]?.operator === '-' && node.arguments[1].argument?.value === 1;
+const picksByLetter = (node) => node?.type === 'ConditionalExpression' && [node.consequent, node.alternate].every((side) => typeof side.value === 'string');
 
 /** The last letter of an encoded text can hold unused bits, so another one there can say the same. */
 export const editInTheMiddle = {
