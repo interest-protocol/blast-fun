@@ -852,6 +852,41 @@ test("a candle interval no chart reads (1s) is skipped, not a bad frame", async 
   assert.equal(chart.trades.length, 1);
 });
 
+// This fails if screens wait for good for a replay whose last event none of them is given.
+test("a replay that ends in a frame no chart reads sends its screens to history", async () => {
+  const s = setup();
+  const chart = watcher();
+  const fences: FenceDetail[] = [];
+  s.hub.subscribe({ pools: chart.pools, expected, migration: () => null, listener: { ...chart.listener, fence: (_key, _at, detail) => fences.push(detail) } });
+  s.source().hello();
+  s.source().fence(10);
+  s.source().emit("market", poolTrade(CURVE, 11));
+  s.source().emit("error");
+  s.advance(RECONNECT_MIN_MS);
+  s.source().hello();
+  const end = "13:0:0:1";
+  s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 13, provenance: wireProvenance(13), cursor: poolTrade(CURVE, 11).trade.cursor, resumed: true, replay_through: end });
+  s.source().emit("market", poolTrade(CURVE, 12));
+  assert.equal(fences.at(-1)?.through, end);
+  const closed = { type: "candle_closed", pool_key: CURVE, cursor: end, checkpoint: 13, timestamp_ms: NOW + 13, provenance: wireProvenance(13), interval: "1s", candle: {} };
+  s.source().emit("market", closed);
+  assert.deepEqual([fences.length, fences.at(-1)?.lastEvent, fences.at(-1)?.through], [3, 13, undefined]);
+  s.source().emit("market", closed);
+  assert.equal(fences.length, 3, "once");
+});
+
+// This fails if the next chart takes an earlier trade of the same checkpoint for the newest one.
+test("a fence names the trade a hint told of when no frame brought it", async () => {
+  const s = setup();
+  const fences: FenceDetail[] = [];
+  s.hub.subscribe({ pools: [CURVE], coin: FLUFF, expected, listener: { state: () => {}, fence: (_key, _at, detail) => fences.push(detail) } });
+  s.source().hello();
+  s.source().fence(10);
+  s.hub.checkTradeHint(FLUFF, "blast_curve", "12:3:0:0");
+  s.advance(750);
+  assert.deepEqual([fences.length, fences.at(-1)?.lastEvent, fences.at(-1)?.last], [2, 12, "12:3:0:0"]);
+});
+
 test("a listener that throws harms only itself", async () => {
   const s = setup();
   const good = watcher();

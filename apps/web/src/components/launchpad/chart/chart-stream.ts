@@ -7,7 +7,7 @@ import type { MigrationMarker, PoolCandlePage } from "@blast/core/modules/launch
 import { cursorCheckpoint, tabMarketStream, type FenceDetail, type MarketStreamHub, type MarketStreamState, type MarketStreamSubscription } from "../market-stream-hub.ts";
 import { SLOW_READ_MS } from "../blast-infra-browser.ts";
 import { RETURN_MS } from "../stream-prices.ts";
-import type { ChartPoolRead } from "./chart-client.ts";
+import type { ChartPoolRead, StreamChartPage } from "./chart-client.ts";
 import { applyChartFrame, chartPriceRemaining, sameChartMigration, type ChartFrame } from "./chart-live-model.ts";
 import { chartPriceRead, publishChartPrice, type ChartPriceRead, type KnownChartPrice } from "./chart-live-price.ts";
 import type { ChartRequest } from "./chart-model.ts";
@@ -146,9 +146,16 @@ function openingRefresh(section: Pool["section"]): section is Extract<Section<Po
 
 const refusedRead = (section: ChartPoolRead["section"]): boolean => section.state === "unavailable" && section.reason.startsWith("refused:");
 
-function latestClose(page: PoolCandlePage) {
+function latestClose(page: StreamChartPage) {
   if (page.source === "curve" && page.migration) return undefined;
+  // Candles leave out a trade without a price, and the close they end on is from before it.
+  if (latestExecution(page)?.price === null) return undefined;
   return page.candles.at(-1)?.close;
+}
+
+/** The newest trade of Live's tape. Candles do not name theirs. */
+function latestExecution({ liveTrades }: StreamChartPage) {
+  return liveTrades?.findLast(({ kind }) => kind !== "opening_round_fill");
 }
 
 /** Whether `point` comes before `other`. An event is before the end of its checkpoint. */
@@ -471,6 +478,8 @@ export class ChartStream {
     // Where it names a checkpoint and no event, frames of that same checkpoint can still follow.
     const last = { checkpoint: lastEvent, cursor: cursor ?? `${lastEvent}:0:0:0` };
     pool.through = through ? eventPoint(through) : null;
+    // The replay's newest trade has a price, so history through its end has that price even if the replay never comes.
+    if (pool.through && !priceMissing && isBefore(pool.unpriced, pool.through)) pool.pricedFrom = pool.through.checkpoint;
     pool.seen = later(pool.seen, pool.through ?? last);
     if (priceMissing) pool.unpriced = later(pool.unpriced, unpriced ? eventPoint(unpriced) : last);
     // A fence that is not past the trade without a price brings no history that ends its absence.
@@ -499,7 +508,7 @@ export class ChartStream {
     // A trade from before the one without a price does not change that the price is missing.
     if (frame.type === "trade" && frame.trade.kind !== "opening_round_fill" && !(pool.priceMissing && isBefore(point, pool.unpriced))) {
       pool.priceMissing = frame.trade.price === null || frame.priceMissing === true;
-      pool.pricedFrom = Infinity;
+      if (!pool.through || !isBefore(point, pool.through)) pool.pricedFrom = Infinity;
       if (pool.priceMissing) {
         pool.unpriced = later(pool.unpriced, point);
         this.invalidatePrice(frame.poolKey);
@@ -712,6 +721,7 @@ export class ChartStream {
       pool.proof = NO_DOUBT;
       if (checkpoint >= pool.pricedFrom) pool.priceMissing = false;
     }
+    this.tapeRead(key, pool, page);
     const reads = { proven, whole: untouched !== null };
     this.holds(pool, checkpoint, reads.whole);
     const price = this.asSeen(pool, this.newerPrice(pool, checkpoint, reads) ?? historyPrice(key, section, close, { checkpoint, follow, ...reads }, page.source === "curve" && !!page.migration));
@@ -727,6 +737,23 @@ export class ChartStream {
     // Live data stands behind a kept absence however old the read's own stamp.
     if (chartPriceRead(key)?.retained) this.holdLiveEmptyPrice(key, pool);
     if (follow && this.caughtUp()) this.options.onStatus?.("streaming");
+  }
+
+  /** Live's tape names its newest trade, so it says by itself whether the latest price is known. */
+  private tapeRead(key: string, pool: Pool, page: StreamChartPage): void {
+    const last = latestExecution(page);
+    if (!last) return;
+    const point = eventPoint(last.cursor);
+    if (isBefore(point, pool.unpriced)) return;
+    if (last.price !== null) {
+      if (isBefore(pool.unpriced, point)) pool.priceMissing = false;
+      return;
+    }
+    pool.unpriced = point;
+    if (pool.newer && isBefore(point, pricePoint(pool.newer))) return;
+    pool.priceMissing = true;
+    pool.pricedFrom = Infinity;
+    this.invalidatePrice(key);
   }
 
   /** History through `checkpoint` is on screen. */

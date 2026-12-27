@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
-import type { MigrationMarker, PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { parsePoolTradesPage, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import type { ChartPoolRead } from "./chart-client.ts";
 import { chartPriceRead, priceCoversHeader, subscribeChartPrice, type ChartPriceUpdate, type KnownChartPrice } from "./chart-live-price.ts";
 import { subscribeChartRound, type ChartRoundUpdate } from "./chart-live-round.ts";
+import { candlesFromTrades } from "./chart-live-model.ts";
 import { ChartStream, type ChartStreamStatus } from "./chart-stream.ts";
 import { LINGER_MS, MarketStreamHub, type MarketEventSource } from "../market-stream-hub.ts";
 import { chartRequest } from "./chart-model.ts";
@@ -2197,10 +2198,12 @@ test("a replay that ends at a trade without a price brings no price and asks for
   drop();
   assert.equal(resume(12, 14, true), null);
   assert.equal(await read(15), null);
-  const before = current().loads.length;
+  current().loads.splice(0);
   assert.equal(send(13), null);
   assert.equal(send(14, null), null);
-  assert.equal(current().loads.length, before);
+  // The history on screen holds everything told of, so the poll has nothing to ask for.
+  current().timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
+  assert.equal(current().loads.length, 0);
   assert.deepEqual(send(16), ["2", 16, false]);
 });
 
@@ -2275,6 +2278,47 @@ test("empty history from before the newest point seen does not confirm that a co
   const read = await empty(10);
   assert.equal(read?.coveredByLive, undefined);
   assert.equal(read?.behindFence, true);
+});
+
+// This fails if a price stays gone when its replay is lost and only history comes.
+for (const lost of ["before", "after"]) test(`history through the end of a replay brings the price back when the socket is lost ${lost} its trade without a price`, async (t) => {
+  const { open, read, fence, send, drop, resume, shown, current } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  assert.equal(send(12, null), null);
+  drop();
+  resume(12, 14);
+  if (lost === "after") assert.equal(send(13, null), null);
+  current().source().emit("error");
+  current().loads.splice(0);
+  void current().client.refresh();
+  await read(13);
+  assert.equal(shown(), null, "that history may end at the trade without a price");
+  void current().client.refresh();
+  assert.equal((await read(1_000))?.[0], "1");
+});
+
+// This fails if Live shows the price from before its newest trade, which has none, or does not take the next one's.
+test("Live takes its newest trade's word for whether there is a price", async (t) => {
+  const { open, read, shown, current } = resized(t);
+  const tape = async (checkpoint: number, ...prices: (string | null)[]) => {
+    const liveTrades = [...parsePoolTradesPage(CURVE, { trades: prices.map((price, index) => ({ ...trade(11 + index).trade, price })).reverse() }).trades].reverse();
+    const data = { ...page(), interval: "1s" as const, liveTrades, candles: candlesFromTrades(liveTrades) };
+    current().loads.shift()!.resolve({ page: data, section: { state: "available", data, provenance: provenance(checkpoint) } });
+    await settle();
+    current().flush();
+    return shown()?.[0];
+  };
+  open();
+  assert.equal(await tape(15, "2"), "2");
+  void current().client.refresh();
+  assert.equal(await tape(16, "2", null), undefined);
+  // Candles leave that trade out, so the next candle size cannot tell.
+  open();
+  assert.equal(await read(17), null);
+  open();
+  assert.equal(await tape(18, "2", null, "3"), "3");
 });
 
 // This fails if a price stays the confirmed one while a newer trade waits for the history read it goes on top of.

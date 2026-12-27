@@ -152,6 +152,8 @@ type Pool = {
   /** Pending activity cursors for this coin page only. Each is cancelled by its trade or the next fence. */
   hinted?: Set<string>;
   hintOverflow?: number;
+  /** The newest trade a hint named that no frame brought. */
+  missing?: string;
   cancelHint?: () => void;
   fence: number | null; covered: number; seen: number; lastEvent: number; cursor: string | null; fencedAt?: string; tradeCursor: string | null; resumeTrade?: string; replayThrough?: string; replaying?: true; tapeResumed?: true; summary: unknown; coin: string | null; devHealth?: FenceDetail["devHealth"]; unpriced?: string; fencePriceMissing?: boolean; stats?: CoinStatsFrame; relay: "waiting" | "recovering" | "unavailable"; awaiting: boolean; refences: number; cancelRefence: (() => void) | null; cancelCalm: (() => void) | null };
 /** The topics one socket streams, as the relay names them. */
@@ -595,6 +597,12 @@ function fresh(pool: Pool, frame: ChartFrame, summary: unknown): boolean {
   return true;
 }
 
+/** Screens that join, or come back, know of the trade itself, not only of its checkpoint. */
+function noteMissing(pool: Pool, cursor: string): void {
+  pool.seen = Math.max(pool.seen, cursorCheckpoint(cursor) ?? 0);
+  if (!pool.missing || compareEventCursors(pool.missing, cursor) < 0) pool.missing = cursor;
+}
+
 function clearTradeHints(pool: Pool): void {
   pool.cancelHint?.();
   pool.cancelHint = undefined;
@@ -611,7 +619,7 @@ function unfence(pool: Pool, relay: Pool["relay"]): void {
   clearTradeHints(pool);
   pool.cancelRefence?.();
   pool.cancelCalm?.();
-  Object.assign(pool, { cancelRefence: null, cancelCalm: null, fence: null, covered: 0, seen: 0, lastEvent: 0, cursor: null, tradeCursor: null, stats: undefined, devHealth: undefined, replayThrough: undefined, replaying: undefined, tapeResumed: undefined, relay });
+  Object.assign(pool, { cancelRefence: null, cancelCalm: null, fence: null, covered: 0, seen: 0, lastEvent: 0, cursor: null, tradeCursor: null, stats: undefined, devHealth: undefined, replayThrough: undefined, replaying: undefined, tapeResumed: undefined, missing: undefined, relay });
 }
 
 /**
@@ -793,8 +801,7 @@ export class MarketStreamHub {
     const [key, pool] = matches[0]!;
     if (pool.fence === null || at <= pool.fence) return;
     if (pool.cancelRefence) {
-      pool.seen = Math.max(pool.seen, at);
-      return;
+      return noteMissing(pool, cursor);
     }
     if (pool.tradeCursor && compareEventCursors(cursor, pool.tradeCursor) <= 0) return;
     const pending = pool.hinted ??= new Set();
@@ -1301,7 +1308,7 @@ export class MarketStreamHub {
     const checkpoint = Math.max(pool.fence ?? 0, pool.seen);
     const devHealth = pool.devHealth;
     const coin = devHealth && coinKey(devHealth.coin);
-    const last = [pool.cursor, pool.fencedAt, pool.tradeCursor].filter((cursor) => cursor != null && cursorCheckpoint(cursor) === pool.lastEvent).sort((a, b) => compareEventCursors(a!, b!)).at(-1);
+    const last = [pool.cursor, pool.fencedAt, pool.tradeCursor, pool.missing].filter((cursor) => cursor != null && cursorCheckpoint(cursor) === pool.lastEvent).sort((a, b) => compareEventCursors(a!, b!)).at(-1);
     safely(() => subscriber.request.listener.fence?.(key, checkpoint, {
       lastEvent: pool.lastEvent,
       ...(last ? { last } : {}),
@@ -1988,7 +1995,7 @@ export class MarketStreamHub {
    */
   private refenceLocally(connection: Connection, key: string, pool: Pool, checkpoint: number | null): void {
     pool.seen = Math.max(pool.seen, pool.hintOverflow ?? 0);
-    for (const cursor of pool.hinted ?? []) pool.seen = Math.max(pool.seen, cursorCheckpoint(cursor) ?? 0);
+    for (const cursor of pool.hinted ?? []) noteMissing(pool, cursor);
     clearTradeHints(pool);
     pool.seen = Math.max(pool.fence ?? 0, pool.seen, checkpoint ?? 0);
     // Screens that join before the new fence need history through here too.
@@ -2049,7 +2056,7 @@ export class MarketStreamHub {
     }
     if (!parsed) return;
     const { frames, frame } = parsed;
-    if (!frame) return passed(pool, checkpoint);
+    if (!frame) return this.unread(connection, key, pool, wire.cursor);
     if (missedTrade(pool, wire)) {
       notePrice(pool, wire);
       return this.refenceLocally(connection, key, pool, checkpoint);
@@ -2066,6 +2073,13 @@ export class MarketStreamHub {
       historical ? { ...chartFrame, historical: true, ...(pool.unpriced && { priceMissing: true }) } : chartFrame, data.length,
     ));
     this.deliverMarketTrade(connection, pool, frame, subscribers, current, historical, hidden && !replayed);
+  }
+
+  /** A frame no screen is given. If it ends the replay they wait for, they read history instead. */
+  private unread(connection: Connection, key: string, pool: Pool, cursor: unknown): void {
+    const checkpoint = cursorCheckpoint(cursor);
+    if (pool.replaying && cursor === pool.replayThrough && !this.narrowed) return this.refenceLocally(connection, key, pool, checkpoint);
+    passed(pool, checkpoint);
   }
 
   private deliverMarketTrade(
