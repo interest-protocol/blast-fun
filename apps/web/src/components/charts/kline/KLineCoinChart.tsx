@@ -491,7 +491,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       // A quote or history update can arrive before the first layout microtask.
       // Keep that first fit even when the new publication only replaces the head.
       // A source that joins, as a pool's candles after its curve's, brings a range the first fit never saw.
-      if ((!fitted.current || joined) && bars.length > 0 && !moved.current) {
+      if ((!fitted.current || (joined && !view.priceRange.get())) && bars.length > 0 && !moved.current) {
         fit(current);
         fitted.current = true;
       } else if (resumed) {

@@ -12,11 +12,11 @@ const PANE = "candle_pane";
 
 export const rootFontSize = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
-/** Where the picked drawing's bar stands: in the row under the readout, or halfway down when the drawing has that row's every place. */
-const BAR_PLACES = ["center", "left", "right", "middle", "middle left", "middle right"] as const;
+/** Where the picked drawing's bar stands: in the row under the readout, or halfway down when the drawing has that row's every place. On a small plot two handles can have both rows: then between them. */
+const BAR_PLACES = ["center", "left", "right", "middle", "middle left", "middle right", "upper"] as const;
 export type BarPlace = (typeof BAR_PLACES)[number];
-/** The bar in rem: half its longest width, its row's top, its height, and the room a handle keeps around it. */
-const BAR = { half: 6.25, top: 3, height: 2.25, room: .75, axis: 4, side: .5 };
+/** The bar in rem: half its longest width, its rows' tops, its height, and the room a handle keeps around it. */
+const BAR = { half: 6.25, top: 3, upper: 6.75, height: 2.25, room: .75, axis: 4, side: .5 };
 /** A measure's result in px: half its width, and how far it reaches past the measure's end. */
 const RESULT = { half: 70, reach: 32 };
 
@@ -35,7 +35,7 @@ export function barPlace(handles: readonly Readonly<{ x: number; y: number }>[],
   const { half, room, axis, side } = BAR;
   const clearOf = (taken: typeof held) => (place: BarPlace) => {
     const center = place.endsWith("left") ? (side + half) * rem : place.endsWith("right") ? width - (axis + side + half) * rem : (width - axis * rem) / 2;
-    const start = place.startsWith("middle") ? height / 2 : BAR.top * rem;
+    const start = place.startsWith("middle") ? height / 2 : (place === "upper" ? BAR.upper : BAR.top) * rem;
     return taken.every(({ left, right, top, foot }) => foot < start - room * rem || top > start + (BAR.height + room) * rem
       || right < center - (half + room) * rem || left > center + (half + room) * rem);
   };

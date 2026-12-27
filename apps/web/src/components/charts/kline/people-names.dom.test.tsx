@@ -314,11 +314,17 @@ for (const input of ["wheel", "drag"]) test(`a trader mark passes a ${input} to 
 
 // Last: from the refusal on, this module asks in fours, as the tab does.
 test("a server that names four at a time names everyone, and is asked for more only once", async (t) => {
-  const { asked, show, marks, says } = openChart(t, (traders) => traders.length > 4 ? Response.json({ error: { code: "invalid_parameter" } }, { status: 400 }) : names(traders));
+  let broken = false;
+  const { asked, show, marks, says } = openChart(t, (traders) => traders.length > 4 ? Response.json({ error: { code: "invalid_parameter" } }, { status: 400 })
+    : broken && traders.length === 1 ? new Response(null, { status: 503 }) : names(traders));
   await show([...ROWS, row(8, 8, 45)]);
   await waitFor(() => says().includes("@mika"), "the names", 3_000);
   assert.deepEqual(asked.map((one) => one.length), [5, 4, 1]);
+  broken = true;
+  NAMED.set(wallet(10), "vera");
+  t.after(() => NAMED.delete(wallet(10)));
   await show([10, 11, 12, 13, 14].map((trader, index) => row(20 + trader, trader, 5 + index * 9)), { coin: "b" });
   await waitFor(() => asked.length === 5 && marks().length === 5, "the next coin's asks", 3_000);
   assert.deepEqual(asked.slice(3).map((one) => one.length), [4, 1]);
+  await waitFor(() => says().includes("@vera"), "the names of the read that answered", 3_000);
 });
