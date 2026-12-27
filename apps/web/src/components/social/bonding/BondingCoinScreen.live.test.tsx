@@ -711,9 +711,10 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await waitFor(() => /\+9\.00%/.test(row()), "a young coin's move from Home", 5_000);
   await publish(homePriceAt + 2, homeAt + 1, "1.4");
   assert.match(row(), /\+9\.00%/);
-  // And as time passes without a trade: a quiet coin's price still moves with its quote's dollars.
+  // And as time passes without a trade: a quiet coin's price still moves with its quote's dollars. That a young coin's
+  // first day ends meanwhile changes nothing for a price from within it.
   const quietAt = Date.now() - 130_000;
-  await homeRead({ price_usd: "0.0026", change_24h_bps: 700, price_as_of_ms: quietAt,
+  await homeRead({ price_usd: "0.0026", change_24h_bps: 700, price_as_of_ms: quietAt, change_24h_from_ms: quietAt + 10_000 - 24 * 3_600_000,
     live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "0.002", open_24h_until_ms: quietAt + 70_000, baselines_until_ms: quietAt + 70_000 } });
   await publish(quietAt + 1, homeAt + 1, "1.5");
   await waitFor(() => /\+50\.00%/.test(row()), "a quiet coin's move within two minutes of its open", 5_000);

@@ -2281,12 +2281,12 @@ test("empty history from before the newest point seen does not confirm that a co
 });
 
 // This fails if a price stays gone when its replay is lost and only history comes.
-for (const lost of ["before", "after"]) test(`history through the end of a replay brings the price back when the socket is lost ${lost} its trade without a price`, async (t) => {
+for (const [first, lost] of [[null, "before"], [null, "after"], ["2", "after"]] as const) test(`history through the end of a replay brings the price back after ${first ? "a price" : "none"} when the socket is lost ${lost} its trade without a price`, async (t) => {
   const { open, read, fence, send, drop, resume, shown, current } = resized(t);
   open();
   await read(10);
   fence(10);
-  assert.equal(send(12, null), null);
+  assert.deepEqual(send(12, first), first && [first, 12, false]);
   drop();
   resume(12, 14);
   if (lost === "after") assert.equal(send(13, null), null);
@@ -2299,10 +2299,9 @@ for (const lost of ["before", "after"]) test(`history through the end of a repla
   assert.equal((await read(1_000))?.[0], "1");
 });
 
-// This fails if Live shows the price from before its newest trade, which has none, or does not take the next one's.
-test("Live takes its newest trade's word for whether there is a price", async (t) => {
-  const { open, read, shown, current } = resized(t);
-  const tape = async (checkpoint: number, ...prices: (string | null)[]) => {
+/** Live's tape answers a chart's read: one trade per checkpoint from 11 on. */
+function liveTape({ current, shown }: Pick<ReturnType<typeof resized>, "current" | "shown">) {
+  return async (checkpoint: number, ...prices: (string | null)[]) => {
     const liveTrades = [...parsePoolTradesPage(CURVE, { trades: prices.map((price, index) => ({ ...trade(11 + index).trade, price })).reverse() }).trades].reverse();
     const data = { ...page(), interval: "1s" as const, liveTrades, candles: candlesFromTrades(liveTrades) };
     current().loads.shift()!.resolve({ page: data, section: { state: "available", data, provenance: provenance(checkpoint) } });
@@ -2310,6 +2309,13 @@ test("Live takes its newest trade's word for whether there is a price", async (t
     current().flush();
     return shown()?.[0];
   };
+}
+
+// This fails if Live shows the price from before its newest trade, which has none, or does not take the next one's.
+test("Live takes its newest trade's word for whether there is a price", async (t) => {
+  const charts = resized(t);
+  const { open, read, current } = charts;
+  const tape = liveTape(charts);
   open();
   assert.equal(await tape(15, "2"), "2");
   void current().client.refresh();
@@ -2319,6 +2325,37 @@ test("Live takes its newest trade's word for whether there is a price", async (t
   assert.equal(await read(17), null);
   open();
   assert.equal(await tape(18, "2", null, "3"), "3");
+});
+
+// This fails if the close of candles, which leave out a trade without a price, counts as a later price than that trade.
+test("candles that reach past a trade without a price do not outweigh Live's tape", async (t) => {
+  const charts = resized(t);
+  const { open, read } = charts;
+  open();
+  assert.deepEqual(await read(13), ["1", 13, false]);
+  open();
+  assert.equal(await liveTape(charts)(13, "1", null), undefined);
+  open();
+  assert.equal(await read(13), null);
+});
+
+// This fails if Live waits for good, without its trades, when the first tape ends at a trade without a price.
+test("Live draws a tape that ends at a trade without a price", async (t) => {
+  const charts = resized(t);
+  const { sections } = charts.open();
+  assert.equal(await liveTape(charts)(13, "1", null), undefined);
+  assert.equal(sections.at(-1)?.section.state, "available");
+});
+
+// This fails if a tape from before a newer trade takes back the price that trade brought.
+for (const told of [true, false]) test(`a tape that ends at a trade without a price ${told ? "the fence named" : "no fence named"} leaves a later trade its price`, async (t) => {
+  const charts = resized(t);
+  const { open, send, shown, current } = charts;
+  open();
+  current().source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 12, cursor: trade(12).trade.cursor, provenance: wireProvenance(12), ...(told && { price_missing: true }) });
+  send(13, "3");
+  await liveTape(charts)(12, "1", null);
+  assert.deepEqual(shown(), ["3", 13, false]);
 });
 
 // This fails if a price stays the confirmed one while a newer trade waits for the history read it goes on top of.

@@ -1172,17 +1172,17 @@ function useKeptLaunch(coinType: string | null, launchedMs: number | null | unde
   return launchedMs ?? (kept?.coinType === coinType ? kept.at : null);
 }
 
-/** When a price can no longer be measured against the day open Home read: a read or two after it rolled, or once a young coin's first price is a day old. */
-function dayOpenEnds({ live_inputs: inputs, change_24h_from_ms: from }: HomeCoin): number {
+/** Whether a price of `asOf` can still be measured against the day open Home read: for a read or two after it rolled, and not once a young coin's first price is a day older. */
+function dayOpenServes({ live_inputs: inputs, change_24h_from_ms: from }: HomeCoin, asOf: number, now: number): boolean {
   const until = inputs?.open_24h_until_ms ?? inputs?.baselines_until_ms ?? 0;
-  return Math.min(until + PORTFOLIO_PRICE_MAX_AGE_MS, from == null ? Infinity : from + HOME_WINDOW_MS["24h"]);
+  return Math.max(asOf, now) < until + PORTFOLIO_PRICE_MAX_AGE_MS && (from == null || asOf < from + HOME_WINDOW_MS["24h"]);
 }
 
 /** The move from Home's day open to a price of `asOf`, while that open still stands. */
 function changeSinceDayOpen(coin: HomeCoin, usdPrice: string, asOf: number, now: number): number | null {
   const repriced = coinAtPrice(coin, { coin_type: coin.coin_type, usd_price: usdPrice, as_of_ms: asOf });
   // The same row back: the price is older than Home's, or the coin is not priced yet.
-  if (repriced === coin || Math.max(asOf, now) >= dayOpenEnds(coin)) return null;
+  if (repriced === coin || !dayOpenServes(coin, asOf, now)) return null;
   return changeSince(repriced.price_usd, coin.live_inputs?.open_24h_usd ?? null);
 }
 
@@ -1190,7 +1190,7 @@ function changeSinceDayOpen(coin: HomeCoin, usdPrice: string, asOf: number, now:
  * The 24h move Home shows for this coin. The stream's move wins when it is newer than Home's read. A young or quiet
  * coin's stream has no trade a day back to measure from, so Home's move stands, revalued at the live price against
  * Home's day open. That open is good for a minute and read once a minute, so waiting for the next one would leave the
- * old move beside a new price: it serves a little longer (`dayOpenEnds`). Undefined while it is still being read (the
+ * old move beside a new price: it serves a little longer (`dayOpenServes`). Undefined while it is still being read (the
  * slot is held); null when there is none.
  */
 function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | null, units: PriceUnits | null, price: ChartPriceUpdate | null, streamJoining: boolean): number | null | undefined {
