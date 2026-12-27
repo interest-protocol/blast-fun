@@ -21,8 +21,9 @@ export function usePresalePoolRead(pool: HomeCoinMarket["pool"] | undefined): Ch
 }
 
 /**
- * The read the delay warning judges. A pool with no trade since its last change is up to date, though nothing proves
- * its price past that change, so the chart's own mark counts there. A price from before the change is late.
+ * The read the delay warning and the order ticket judge. A pool with no trade since its last change is up to date,
+ * though nothing proves its price past that change, so the chart's own mark counts there. A price from before the
+ * change is late. An order reads the pool on Sui once more before it is signed.
  */
 export const presaleDelayRead = (chart: ChartPriceRead | null, held: ChartPriceRead | null, changedAt: number | undefined): ChartPriceRead | null =>
   chart !== null && chart.provenance.timestampMs === changedAt ? chart : held;

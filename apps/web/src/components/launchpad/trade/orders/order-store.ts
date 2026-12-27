@@ -43,7 +43,7 @@ export function publishMarket(coinType: string, read: MarketFigures | null): voi
   const figures: PageMarket | null = read && current?.wrong === read.quotePerToken && current.poolKey === read.poolKey
     ? { ...read, cap: read.cap * (current.quotePerToken / read.quotePerToken), quotePerToken: current.quotePerToken, wrong: current.wrong, rateAt }
     : read && { ...read, rateAt };
-  if (figures === null ? current === undefined : current && !current.late && current.poolKey === figures.poolKey && current.cap === figures.cap && current.quotePerToken === figures.quotePerToken && current.quoteUsd === figures.quoteUsd && current.quote.coinType === figures.quote.coinType) return;
+  if (figures === null ? current === undefined : current && !current.late && current.wrong === figures.wrong && current.poolKey === figures.poolKey && current.cap === figures.cap && current.quotePerToken === figures.quotePerToken && current.quoteUsd === figures.quoteUsd && current.quote.coinType === figures.quote.coinType) return;
   const markets = new Map(state.markets);
   if (figures === null) markets.delete(coinType);
   else markets.set(coinType, figures);
