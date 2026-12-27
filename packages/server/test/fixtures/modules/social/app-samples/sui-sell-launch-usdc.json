@@ -126,6 +126,84 @@
       }
     },
     {
+      "name": "no end, so a signed one could run at any time",
+      "check": "expiry",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAAHAQEbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGwwAAAAAAAAAAQEBJbkFqX4cTma+ezMuDU5LN6Qj98+x29vm4IjlYd99DuMFAAAAAAAAAAABAcCyW2rcIYbBFtW/pkQhlMbNsJ7sxsaQfpjHN2YrLJfxBQAAAAAAAAAAAAjAFQAAAAAAAAAgp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6cBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEOCwAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACADKmjsAAAAAAwIBBQABAQYAAJws7zccDoBkgTb3rmU3islHbj/bhgU40AKQ5uT5dbGSBmxhdW5jaARzZWxsAgdNTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTQR0b2FkBFRPQUQAB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwAFAQAAAQEAAQIAAwAAAAABAwABAQIBAAEEAKenp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enAF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5e7gIAAAAAAAAALTEBAAAAAAA=",
+        "digest": "7F7KcktmbteoHmGwHUz6AxKgg1UmEDSdJnDXg2CbnmFC",
+        "amounts": {
+          "pay": {
+            "asset_id": "sui:0x4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d::toad::TOAD",
+            "atoms": "1000000000"
+          },
+          "receive": {
+            "asset_id": "sui:0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+            "min_atoms": "5568",
+            "to": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+            "promised": true
+          }
+        }
+      }
+    },
+    {
+      "name": "an end without a beginning",
+      "check": "expiry",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAAHAQEbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGwwAAAAAAAAAAQEBJbkFqX4cTma+ezMuDU5LN6Qj98+x29vm4IjlYd99DuMFAAAAAAAAAAABAcCyW2rcIYbBFtW/pkQhlMbNsJ7sxsaQfpjHN2YrLJfxBQAAAAAAAAAAAAjAFQAAAAAAAAAgp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6cBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEOCwAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACADKmjsAAAAAAwIBBQABAQYAAJws7zccDoBkgTb3rmU3islHbj/bhgU40AKQ5uT5dbGSBmxhdW5jaARzZWxsAgdNTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTQR0b2FkBFRPQUQAB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwAFAQAAAQEAAQIAAwAAAAABAwABAQIBAAEEAKenp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enAF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5e7gIAAAAAAAAALTEBAAAAAAGFAwAAAAAAAA==",
+        "digest": "322aPNxxaVTr8UqGCeMeVxKQKmGZ2HozVDhnEBvfa3zx",
+        "amounts": {
+          "pay": {
+            "asset_id": "sui:0x4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d::toad::TOAD",
+            "atoms": "1000000000"
+          },
+          "receive": {
+            "asset_id": "sui:0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+            "min_atoms": "5568",
+            "to": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+            "promised": true
+          }
+        }
+      }
+    },
+    {
+      "name": "valid for more than two epochs",
+      "check": "expiry",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAAHAQEbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGwwAAAAAAAAAAQEBJbkFqX4cTma+ezMuDU5LN6Qj98+x29vm4IjlYd99DuMFAAAAAAAAAAABAcCyW2rcIYbBFtW/pkQhlMbNsJ7sxsaQfpjHN2YrLJfxBQAAAAAAAAAAAAjAFQAAAAAAAAAgp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6cBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEOCwAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACADKmjsAAAAAAwIBBQABAQYAAJws7zccDoBkgTb3rmU3islHbj/bhgU40AKQ5uT5dbGSBmxhdW5jaARzZWxsAgdNTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTQR0b2FkBFRPQUQAB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwAFAQAAAQEAAQIAAwAAAAABAwABAQIBAAEEAKenp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enAF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5e7gIAAAAAAAAALTEBAAAAAAIBhAMAAAAAAAABhgMAAAAAAAAAACA1g0qKwXykj7FKyPmcF8mHR+ld0HKUrkGkazgiRqRJmwcAAAA=",
+        "digest": "DedZoN8z7nf3pdgjuDAvKa2dzWZ5ULky53BNTGZdQPWk",
+        "amounts": {
+          "pay": {
+            "asset_id": "sui:0x4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d::toad::TOAD",
+            "atoms": "1000000000"
+          },
+          "receive": {
+            "asset_id": "sui:0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+            "min_atoms": "5568",
+            "to": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+            "promised": true
+          }
+        }
+      }
+    },
+    {
       "name": "another receiving address",
       "check": "recipient",
       "to_approve": {

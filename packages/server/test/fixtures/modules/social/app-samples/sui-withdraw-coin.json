@@ -126,6 +126,84 @@
       }
     },
     {
+      "name": "no end, so a signed one could run at any time",
+      "check": "expiry",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAADACDExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARILAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIQEtMAAAAAAADAgEBAAEBAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIEY29pbgV2YWx1ZQEH0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dEGcGVwcGVyBlBFUFBFUgABAwAAAAABAQMAAAAAAQAAp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6cAXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl7uAgAAAAAAAAAtMQEAAAAAAA==",
+        "digest": "Fp9XFEhFLgZyhjPz4tA4CpGRQgA2P9dwsvfafvrRhpid",
+        "amounts": {
+          "pay": {
+            "asset_id": "sui:0xd1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1::pepper::PEPPER",
+            "atoms": "5000000"
+          },
+          "receive": {
+            "asset_id": "sui:0xd1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1::pepper::PEPPER",
+            "min_atoms": "5000000",
+            "to": "0xc4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4",
+            "promised": true
+          }
+        }
+      }
+    },
+    {
+      "name": "an end without a beginning",
+      "check": "expiry",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAADACDExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARILAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIQEtMAAAAAAADAgEBAAEBAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIEY29pbgV2YWx1ZQEH0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dEGcGVwcGVyBlBFUFBFUgABAwAAAAABAQMAAAAAAQAAp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6cAXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl7uAgAAAAAAAAAtMQEAAAAAAYUDAAAAAAAA",
+        "digest": "DFC4M9xkQeWBT9DgGtUUQoAcaW44C6x7pyQAx9x6fUND",
+        "amounts": {
+          "pay": {
+            "asset_id": "sui:0xd1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1::pepper::PEPPER",
+            "atoms": "5000000"
+          },
+          "receive": {
+            "asset_id": "sui:0xd1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1::pepper::PEPPER",
+            "min_atoms": "5000000",
+            "to": "0xc4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4",
+            "promised": true
+          }
+        }
+      }
+    },
+    {
+      "name": "valid for more than two epochs",
+      "check": "expiry",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAADACDExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARILAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIQEtMAAAAAAADAgEBAAEBAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIEY29pbgV2YWx1ZQEH0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dEGcGVwcGVyBlBFUFBFUgABAwAAAAABAQMAAAAAAQAAp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6cAXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl7uAgAAAAAAAAAtMQEAAAAAAgGEAwAAAAAAAAGGAwAAAAAAAAAAIDWDSorBfKSPsUrI+ZwXyYdH6V3QcpSuQaRrOCJGpEmbBwAAAA==",
+        "digest": "ALszaSZwQQyjH6RsVunaQR8Sbnahm6BDGaAftin6VW1q",
+        "amounts": {
+          "pay": {
+            "asset_id": "sui:0xd1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1::pepper::PEPPER",
+            "atoms": "5000000"
+          },
+          "receive": {
+            "asset_id": "sui:0xd1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1::pepper::PEPPER",
+            "min_atoms": "5000000",
+            "to": "0xc4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4",
+            "promised": true
+          }
+        }
+      }
+    },
+    {
       "name": "another receiving address",
       "check": "recipient",
       "to_approve": {

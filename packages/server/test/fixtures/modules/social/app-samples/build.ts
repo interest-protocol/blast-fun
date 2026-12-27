@@ -189,6 +189,9 @@ const always = (pay: string): readonly Refused[] => [
   { name: "another sender", check: "sender", change: (data) => { data.sender = OTHER; } },
   { name: "this wallet pays the network fee", check: "fee_payer", change: (data) => { data.gasData.owner = WALLET; } },
   { name: "another network", check: "chain", change: (data) => { data.expiration.ValidDuring!.chain = TESTNET; } },
+  { name: "no end, so a signed one could run at any time", check: "expiry", change: (data) => { data.expiration = { $kind: "None", None: true }; } },
+  { name: "an end without a beginning", check: "expiry", change: (data) => { data.expiration = { $kind: "Epoch", Epoch: 901 }; } },
+  { name: "valid for more than two epochs", check: "expiry", change: (data) => { data.expiration.ValidDuring!.maxEpoch = "902"; } },
   { name: "another receiving address", check: "recipient", change: (_, kind) => { lastTransfer(kind).address = addressInput(kind, OTHER); } },
   { name: "more leaves the wallet", check: "pay_amount", change: (_, kind) => setU64(kind, firstSplit(kind).amounts[0]!, (now) => now * 2n) },
   { name: "the rest of the coin goes to someone else", check: "extra", change: (_, kind) => {
@@ -257,7 +260,7 @@ const withdrawRefusals = (pay: string): readonly Refused[] => [
 ];
 
 const usdcRefusals: readonly Refused[] = [
-  ...always(USDC).filter(({ check }) => check === "sender" || check === "chain"),
+  ...always(USDC).filter(({ check }) => check === "sender" || check === "chain" || check === "expiry"),
   { name: "another wallet pays the network fee", check: "fee_payer", change: (data) => { data.gasData.owner = OTHER; } },
   { name: "a network fee", check: "fee_payer", change: (data) => { data.gasData.price = "750"; data.gasData.budget = "20000000"; } },
   { name: "another receiving address", check: "recipient", change: (_, kind) => setPure(kind, callOf(kind, "balance::send_funds").arguments[1]!, bcs.Address.serialize(OTHER).toBytes()) },

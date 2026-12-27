@@ -7,6 +7,7 @@ import { Transaction } from "@mysten/sui/transactions";
 import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 import { requestGateIssuedAt, rotatingGateKeys } from "@blast/core/lib/web-security/gate-cookie.ts";
 
+import { SUI_MAINNET_CHAIN_IDENTIFIER } from "../../../../../core/test/fixtures/modules/presale/deployment/fixtures.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import { APP_DID as DID, APP_ORIGIN as ORIGIN, appKit, appRequest as request } from "../../../../test/fixtures/modules/social/app-kit.ts";
 import { SigningRequestError } from "@blast/server/modules/social/telegram/privy-sui.ts";
@@ -72,13 +73,15 @@ async function code(response: Response) {
   return [response.status, (await response.json()).error.code];
 }
 
-async function transaction(sender = address) {
+const window = (minEpoch: string | null, maxEpoch: string | null) => ({ ValidDuring: { minEpoch, maxEpoch, minTimestamp: null, maxTimestamp: null, chain: SUI_MAINNET_CHAIN_IDENTIFIER, nonce: 1 } });
+
+async function transaction(sender = address, expiration: Parameters<Transaction["setExpiration"]>[0] = window("7", "8")) {
   const tx = new Transaction();
   tx.setSender(sender);
   tx.setGasPrice(1_000);
   tx.setGasBudget(50_000_000);
   tx.setGasPayment([{ objectId: "0x1", version: "1", digest: "11111111111111111111111111111111" }]);
-  tx.setExpiration({ Epoch: "1" });
+  tx.setExpiration(expiration);
   tx.transferObjects([tx.splitCoins(tx.gas, [1])[0]], sender);
   return tx.build();
 }
@@ -161,6 +164,7 @@ test("a proof for other bytes, another time or another wallet is refused", async
   changed.setGasPrice(1_000);
   changed.setGasBudget(50_000_000);
   changed.setGasPayment([{ objectId: "0x1", version: "1", digest: "11111111111111111111111111111111" }]);
+  changed.setExpiration(window("7", "8"));
   changed.transferObjects([changed.gas], "0x2");
   for (const patch of [
     { transaction_bytes: Buffer.from(await changed.build()).toString("base64") },
@@ -185,7 +189,7 @@ test("a withdrawal is signed only once its digest is on record; a trade needs no
   trade.setGasPrice(1_000);
   trade.setGasBudget(50_000_000);
   trade.setGasPayment([{ objectId: "0x1", version: "1", digest: "11111111111111111111111111111111" }]);
-  trade.setExpiration({ Epoch: "1" });
+  trade.setExpiration(window("7", "7"));
   trade.moveCall({ target: "0xabc::router::swap" });
   assert.equal((await withdrawal.routes.sign(request("POST", "app-wallet/sign", approve(await trade.build())), testClient())).status, 200);
 });
@@ -210,6 +214,11 @@ test("a bad request never reaches Privy's signer", async () => {
     [approve(bytes, NOW), "approval_refused"],
     [approve(bytes, NOW + 5 * 60_000 + 1), "approval_refused"],
     [approve(await transaction("0x2")), "invalid_request"],
+    [approve(await transaction(address, { None: true })), "invalid_request"],
+    [approve(await transaction(address, { Epoch: "8" })), "invalid_request"],
+    [approve(await transaction(address, window("7", "9"))), "invalid_request"],
+    [approve(await transaction(address, window("8", "7"))), "invalid_request"],
+    [approve(await transaction(address, window(null, "8"))), "invalid_request"],
     [approve(Buffer.concat([bytes, Buffer.of(0)])), "invalid_request"],
     [approve(new Uint8Array(32)), "invalid_request"],
     [{ ...approve(bytes), extra: true }, "invalid_request"],
