@@ -152,7 +152,7 @@ test("a coin's launchpad is looked up once, and trades go on without the indexer
 
 test("once the listed contract refuses, a trade goes through its upgrade, and the app is told", async () => {
   const used = `0x${"9".repeat(64)}`;
-  const after = { published: used, followUpgrades: true, switchedOff: true };
+  const after = { published: used, followUpgrades: true, switchedOff: "launchpad" } as const;
   for (const name of CURVE_NAMES) for (const side of ["buy", "sell"] as const) {
     const listed = CURVES[name].kind.packageId;
     const { trades, ask, reserved } = padWorld(name, { ...after, curve: name.startsWith("suipump") ? { version: "9" } : {} });
@@ -173,6 +173,15 @@ test("once the listed contract refuses, a trade goes through its upgrade, and th
     assert.equal(verdict(undefined, null), false, "not named");
     assert.equal(verdict(undefined, { listed: AGGREGATOR_PACKAGE, used }), false, "only a launchpad's package can be newer");
     assert.equal(verdict(undefined, { listed: normalizeSuiAddress("0x2"), used }), false);
+    assert.equal(verdict(({ commands }) => {
+      const own = commands.findIndex(({ SplitCoins: split }) => split);
+      const coin = { $kind: "NestedResult" as const, NestedResult: [own, 0] as [number, number] };
+      const [value, split, merge, transfer] = commands.slice(-4);
+      value!.MoveCall!.arguments = [coin];
+      split!.SplitCoins!.coin = coin;
+      merge!.MergeCoins!.destination = coin;
+      transfer!.TransferObjects!.objects = [coin];
+    }), false, "a coin that the trade did not give");
     assert.equal(verdict(({ commands }) => { commands.splice(-3, 2); }), false, "the least amount is not held");
     assert.equal(verdict(({ commands }) => { commands.splice(-4, 1, commands[0]!); }), false, "the coin is not named");
     assert.equal(verdict(({ commands }) => { commands.push(commands.at(-1)!); }), false, "something after the end");
@@ -189,8 +198,11 @@ test("a newer contract is left alone while the listed one works, while it is off
     const works = await sell({ followUpgrades: true }, side);
     assert.ok(works && !("refused" in works) && !("newer_package" in works.payload), side);
   }
-  assert.deepEqual(await sell({ switchedOff: true }), { refused: "price_changed" });
-  const other = { published: `0x${"8".repeat(64)}`, followUpgrades: true, switchedOff: true, otherCalls: true };
+  assert.deepEqual(await sell({ switchedOff: "launchpad" }), { refused: "price_changed" });
+  const { trades, ask, reserved } = padWorld("popular_sui", { published: used, followUpgrades: true, switchedOff: "swap" });
+  assert.ok("refused" in (await trades.build({ ...ask("sell"), sender: WALLET, minReceiveAtoms: 1n }, signal))!, "a swap's refusal is no reason for newer code");
+  assert.equal(reserved.length, 0);
+  const other = { published: `0x${"8".repeat(64)}`, followUpgrades: true, switchedOff: "launchpad", otherCalls: true } as const;
   assert.deepEqual(await sell(other), { refused: "price_changed" });
   assert.deepEqual(await sell(other, "buy"), { refused: "no_route" });
 });

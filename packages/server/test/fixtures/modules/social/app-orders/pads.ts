@@ -97,8 +97,8 @@ export type PadWorldOptions = Readonly<{
   /** What the launchpad's upgrade cap names, when it is not the package we know. */
   published?: string;
   followUpgrades?: boolean;
-  /** The launchpad switched the listed package off: it aborts. */
-  switchedOff?: boolean;
+  /** What aborts in the dry run: the listed package, once the launchpad switched it off, or the swap beside it. */
+  switchedOff?: "launchpad" | "swap";
   /** Whether the newer package takes another argument for a sale. */
   otherCalls?: boolean;
   buying?: Readonly<{ popular: boolean; suipump: boolean }>;
@@ -109,8 +109,15 @@ export type PadWorldOptions = Readonly<{
 /** One live curve, offline, with the wallet's coins and the swap's price. */
 export function padWorld(name: CurveName, options: PadWorldOptions = {}) {
   const { kind, launchId, shared, coinType, json, usdc } = CURVES[name];
-  const offline = offlineTradeChain({ simulation: (bytes) => options.dryRun
-    ?? (options.switchedOff && Buffer.from(bytes).includes(Buffer.from(kind.packageId.slice(2), "hex")) ? simulationAbort(kind.packageId, kind.module, 1) : simulationSuccess()) });
+  const offline = offlineTradeChain({ simulation: (bytes) => {
+    if (options.dryRun) return options.dryRun;
+    const { commands } = bcs.TransactionData.parse(bytes).V1!.kind.ProgrammableTransaction!;
+    const command = commands.findIndex(({ MoveCall: call }) => call && (options.switchedOff === "swap" ? call.module === "router" : call.package === kind.packageId));
+    if (!options.switchedOff || command === -1) return simulationSuccess();
+    const refused = simulationAbort(commands[command]!.MoveCall!.package, commands[command]!.MoveCall!.module, 1);
+    refused.FailedTransaction!.effects!.status.error!.command = command;
+    return refused;
+  } });
   const coins: Readonly<Record<string, typeof USDC_COIN>> = { [USDC]: USDC_COIN, [coinType]: PAD_COIN };
   const { flags = {} } = options;
   const known: Readonly<Record<string, object>> = {

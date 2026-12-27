@@ -140,6 +140,7 @@ async function sameCalls(client: ClientWithCoreApi, { packageId, module }: PadKi
   if (known !== undefined) return known;
   const signature = async (from: string, name: string) => {
     const { function: { visibility, typeParameters, parameters, returns } } = await client.core.getMoveFunction({ packageId: from, moduleName: module, name, signal });
+    if (parameters.length === 0) throw new Error("The call was not read.");
     return JSON.stringify([visibility, typeParameters, parameters, returns]);
   };
   try {

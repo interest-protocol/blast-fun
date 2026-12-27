@@ -148,9 +148,9 @@ function padTradeFault(kind: Kind, calls: readonly AppCall[], fee: AppContracts[
 
 /**
  * What a trade through a newer package must end with. The app never read that code, so after it Sui's own commands name the
- * coin, hold the least amount, and give everything to the person.
+ * coin that it or the swap behind it gave, hold the least amount, and give everything to the person.
  */
-function heldAtEnd(kind: Kind, sender: string): boolean {
+function heldAtEnd(kind: Kind, sender: string, newer: NewerPackage): boolean {
   const { length } = kind.commands;
   const [value, split, merge, transfer] = kind.commands.slice(-4);
   const coin = split?.SplitCoins?.coin;
@@ -158,7 +158,10 @@ function heldAtEnd(kind: Kind, sender: string): boolean {
   const [part] = merge?.MergeCoins?.sources ?? [];
   const [from, at] = part?.$kind === "NestedResult" ? part.NestedResult : [part?.$kind === "Result" ? part.Result : -1, 0];
   const to = pureBytes(kind, transfer?.TransferObjects?.address);
+  const launchpad = kind.commands.findIndex(({ MoveCall: call }) => call && packageOf(call.package) === packageOf(newer.used));
+  const given = coin?.$kind === "NestedResult" ? coin.NestedResult[0] : coin?.$kind === "Result" ? coin.Result : -1;
   return [
+    launchpad !== -1 && given >= launchpad && kind.commands[given]?.MoveCall,
     value?.MoveCall?.function === "value" && value.MoveCall.module === "coin" && packageOf(value.MoveCall.package) === packageOf("0x2"),
     only(value?.MoveCall?.arguments, coin),
     split?.SplitCoins?.amounts.length === 1 && (u64(pureBytes(kind, split.SplitCoins.amounts[0])) ?? 0n) > 0n,
@@ -205,7 +208,7 @@ export function evaluateAppTrade(
   if (!decision.allowed) return { ...decision, refusal: "no_route" };
   const program = kind.ProgrammableTransaction!;
   const pad = onPad ? padTradeFault(program, others, fee, swaps) : null;
-  const newer = newerPackage && !(onPad && heldAtEnd(program, sender)) ? "a newer package without the least amount held at the end" : null;
+  const newer = newerPackage && !(onPad && heldAtEnd(program, sender, newerPackage)) ? "not a trade through the newer package with its least amount held at the end" : null;
   const fault = (rate === 0 || (onPad && !swaps) ? null : feeCountFault(kind, sender)) ?? pad ?? newer;
   return fault ? { allowed: false, code: "target_not_allowed", reason: fault, refusal: "no_route" } : decision;
 }

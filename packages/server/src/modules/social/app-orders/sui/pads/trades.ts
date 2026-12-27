@@ -30,6 +30,7 @@ export type PadTradeDependencies = Readonly<{
   gas: Pick<SuiGas, "reserveTrade">;
 }>;
 
+type Failed = Readonly<{ refusal: Extract<BuildResult, { refused: unknown }>; byLaunchpad: boolean }>;
 type Ask = Parameters<TradePort["build"]>[0];
 type NoTrade = Readonly<{ refused: "no_route" | "launchpad_off" | "app_update_needed"; details?: Readonly<Record<string, unknown>> }>;
 /** What a trade gives now, with its swap when the curve does not take USDC. `curveOut`: what the curve itself gives. */
@@ -128,26 +129,32 @@ export function createPadTrades({ batch, swap, launchOf, buying, followUpgrades,
     return tx;
   }
 
-  async function dryRun(kind: Uint8Array, curve: PadCurve, offer: Offer, ask: Ask, signal: AbortSignal): Promise<Extract<BuildResult, { refused: unknown }> | null> {
+  /** Null when it passed. `byLaunchpad`: the launchpad's own call stopped it, not a swap or the wallet. */
+  async function dryRun(kind: Uint8Array, curve: PadCurve, offer: Offer, ask: Ask, signal: AbortSignal): Promise<Failed | null> {
     const { chain } = batch();
     const bytes = simulationBytes({ kind, sender: ask.sender, gasOwner: ask.sender, price: await chain.referenceGasPrice(signal) });
     const outCoin = ask.side === "buy" ? coinTypeOf(ask.assetId) : USDC_COIN_TYPE;
-    const verdict = dryRunVerdict(await chain.simulate(bytes, signal), { aggregatorPackage: offer.swapped?.route.aggregatorPackage ?? "0x0", sender: ask.sender, outCoin }, bytes);
+    const result = await chain.simulate(bytes, signal);
+    const verdict = dryRunVerdict(result, { aggregatorPackage: offer.swapped?.route.aggregatorPackage ?? "0x0", sender: ask.sender, outCoin }, bytes);
     if (verdict.status === "passed") return null;
     observeMetric("social.app_order", { outcome: "pad_dry_run_failed", code: `${curve.kind.pad}_${verdict.failure}` });
     // The curve was read a moment ago, so what it refuses is the price.
-    if (verdict.failure === "slippage" || verdict.failure === "abort") return { refused: "price_changed" };
-    return { refused: verdict.failure === "insufficient" ? "balance_changed" : "no_route" };
+    if (verdict.failure === "slippage" || verdict.failure === "abort") {
+      const at = result.FailedTransaction?.effects?.status.error?.command;
+      const call = at === undefined ? null : bcs.TransactionKind.parse(kind).ProgrammableTransaction?.commands[at]?.MoveCall;
+      return { refusal: { refused: "price_changed" }, byLaunchpad: verdict.failure === "abort" && call?.module === curve.kind.module && call.package === curve.kind.packageId };
+    }
+    return { refusal: { refused: verdict.failure === "insufficient" ? "balance_changed" : "no_route" }, byLaunchpad: false };
   }
 
   /** The trade through one package, checked against the app's list and tried once without sending it. */
-  async function assemble(curve: PadCurve, offer: Offer, ask: Ask, newerPackage: NewerPackage | null, signal: AbortSignal): Promise<Readonly<{ kind: Uint8Array }> | Extract<BuildResult, { refused: unknown }>> {
+  async function assemble(curve: PadCurve, offer: Offer, ask: Ask, newerPackage: NewerPackage | null, signal: AbortSignal): Promise<Readonly<{ kind: Uint8Array }> | Failed> {
     const transaction = await compose(curve, newerPackage?.used ?? curve.kind.packageId, offer, ask);
     const kind = await transaction.build({ client: batch().chain.client, onlyTransactionKind: true });
     const checked = evaluateAppTrade({ kind: bcs.TransactionKind.parse(kind), sender: ask.sender, contractsVersion: ask.contractsVersion, newerPackage });
     if (!checked.allowed) {
       observeMetric("social.app_order", { outcome: "contracts_refused", code: checked.code });
-      return { refused: "no_route" };
+      return { refusal: { refused: "no_route" }, byLaunchpad: false };
     }
     signal.throwIfAborted();
     const failed = await dryRun(kind, curve, offer, ask, signal).catch((error: unknown) => {
@@ -183,15 +190,15 @@ export function createPadTrades({ batch, swap, launchOf, buying, followUpgrades,
       const payCoin = ask.side === "buy" ? USDC_COIN_TYPE : coinTypeOf(ask.assetId);
       if (await batch().chain.balance(ask.sender, payCoin, signal) < ask.payAtoms) return { refused: "balance_changed" };
 
-      // The listed package first: its code was read. It refuses only once the launchpad has switched it off.
+      // The listed package first: its code was read. The newer one only when the launchpad's own call refuses there.
       const { packageId: listed } = curve.kind;
       let newerPackage: NewerPackage | null = null;
       let checked = await assemble(curve, offer, ask, newerPackage, signal);
-      if ("refused" in checked && curve.newerPackage) {
+      if ("refusal" in checked && checked.byLaunchpad && curve.newerPackage) {
         newerPackage = { listed, used: curve.newerPackage };
         checked = await assemble(curve, offer, ask, newerPackage, signal);
       }
-      if ("refused" in checked) return checked;
+      if ("refusal" in checked) return checked.refusal;
       if (newerPackage) observeMetric("social.app_order", { outcome: "pad_newer_package", code: curve.kind.pad });
       const usdc = `sui:${USDC_COIN_TYPE}`;
       const built = await gas.reserveTrade({
