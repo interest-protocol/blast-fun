@@ -16,7 +16,7 @@ import { headerDollars, headerWallet } from "#web/components/blast-ui/header-fig
 import { Delta } from "#web/components/blast-ui/kit/Delta.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { RetryButton } from "#web/components/blast-ui/kit/RetryButton.tsx";
-import { OUTDATED, portfolioValue } from "#web/components/blast-ui/portfolio.ts";
+import { OUTDATED } from "#web/components/blast-ui/portfolio.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 

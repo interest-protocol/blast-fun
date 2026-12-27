@@ -97,36 +97,43 @@ function areasOf(values: readonly number[], narrow: boolean): readonly number[] 
 
 type Shape = Readonly<{ /** How much wider than high a tile likes to be. */ wide: number; /** From how wide a place on the next tiles stand in a column. */ turn: number; /** The first one takes a row of its own. */ first: boolean }>;
 
+/** How far the worst tile of a row or column is from the shape it likes. */
+function thinnest(row: readonly number[], scale: number, side: number, column: boolean, wide: number): number {
+  const depth = sum(row) * scale / side;
+  return Math.max(...row.map((area) => {
+    const length = area * scale / depth;
+    const [w, h] = column ? [depth, length] : [length, depth];
+    return Math.max(w / (h * wide), h * wide / w);
+  }));
+}
+
+/** The tiles of one row or column, side by side from the place's corner. */
+function rowBoxes(row: readonly number[], { x, y }: Box, scale: number, depth: number, column: boolean): readonly Box[] {
+  let along = 0;
+  return row.map((area) => {
+    const length = area * scale / depth, from = along;
+    along += length;
+    return column ? { x, y: y + from, w: depth, h: length } : { x: x + from, y, w: length, h: depth };
+  });
+}
+
 /** Squarified: each row or column takes tiles for as long as that makes them no thinner. */
 function layOut(areas: readonly number[], width: number, height: number, { wide, turn, first }: Shape): readonly Box[] {
   const boxes: Box[] = [];
-  let [x, y, w, h, at] = [0, 0, width, height, 0];
-  while (at < areas.length) {
-    const left = areas.slice(at);
-    if (left.length === 1) { boxes.push({ x, y, w, h }); break; }
+  let place: Box = { x: 0, y: 0, w: width, h: height };
+  while (boxes.length < areas.length) {
+    const left = areas.slice(boxes.length), { x, y, w, h } = place;
+    if (left.length === 1) return [...boxes, place];
     const scale = w * h / sum(left);
-    const alone = first && at === 0;
+    const alone = first && boxes.length === 0;
     const column = !alone && w > h * turn;
     const side = column ? h : w;
-    const thinnest = (row: readonly number[]) => {
-      const depth = sum(row) * scale / side;
-      return Math.max(...row.map((area) => {
-        const length = area * scale / depth;
-        const [tw, th] = column ? [depth, length] : [length, depth];
-        return Math.max(tw / (th * wide), th * wide / tw);
-      }));
-    };
+    const worst = (count: number) => thinnest(left.slice(0, count), scale, side, column, wide);
     let count = 1;
-    while (!alone && count < left.length && thinnest(left.slice(0, count + 1)) <= thinnest(left.slice(0, count))) count++;
+    while (!alone && count < left.length && worst(count + 1) <= worst(count)) count++;
     const row = left.slice(0, count), depth = sum(row) * scale / side;
-    let along = 0;
-    for (const area of row) {
-      const length = area * scale / depth;
-      boxes.push(column ? { x, y: y + along, w: depth, h: length } : { x: x + along, y, w: length, h: depth });
-      along += length;
-    }
-    if (column) { x += depth; w -= depth; } else { y += depth; h -= depth; }
-    at += count;
+    boxes.push(...rowBoxes(row, place, scale, depth, column));
+    place = column ? { x: x + depth, y, w: w - depth, h } : { x, y: y + depth, w, h: h - depth };
   }
   return boxes;
 }

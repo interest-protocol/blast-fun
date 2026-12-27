@@ -44,6 +44,11 @@ export function useSaleResult({ address, hidden, nameOf, onCard }: SaleProps) {
     return () => { for (const wait of open.values()) wait.abort(); open.clear(); };
   }, [address]);
 
+  const tell = (coinType: string, made: bigint, after: NonNullable<ReturnType<typeof assetOf>>) => {
+    const card = callsign && address ? saleCard(after, callsign, address) : null, name = nameOf(coinType);
+    toast(hides.current ? `${name} sold for a profit` : `${name} sold, +$${dollars(made)}`, { life: STAYS_MS, id: "sale-result", ...(card && { action: { label: "Share", onClick: () => onCard(card) } }) });
+  };
+
   return async (coinType: string) => {
     if (!address || !getAccessToken) return;
     const query = walletPnlQuery(getAccessToken, address);
@@ -61,9 +66,7 @@ export function useSaleResult({ address, hidden, nameOf, onCard }: SaleProps) {
       const made = mixed ? null : saleMade(before, after);
       if (made === null || !after) continue;
       waits.current.delete(coinType);
-      if (made <= 0n) return;
-      const card = callsign ? saleCard(after, callsign, address) : null, name = nameOf(coinType);
-      toast(hides.current ? `${name} sold for a profit` : `${name} sold, +$${dollars(made)}`, { life: STAYS_MS, id: "sale-result", ...(card && { action: { label: "Share", onClick: () => onCard(card) } }) });
+      if (made > 0n) tell(coinType, made, after);
       return;
     }
     waits.current.delete(coinType);

@@ -208,7 +208,7 @@ type WideProps = Readonly<{
 function WideLayout({ map, empty, chart, detail, form, forms, kept, tab, table, children }: WideProps) {
   const overview = map !== null;
   return <div className={styles.layout} data-form={form !== null || undefined} data-kept={kept || undefined} data-overview={overview || undefined}>
-    {overview ? <div className={styles.main}>{map}</div> : <div className={clsx("k-card m", fade.surface, styles.view)}>{chart}</div>}
+    {overview ? <div>{map}</div> : <div className={clsx("k-card m", fade.surface, styles.view)}>{chart}</div>}
     <SideCard form={form}>
       {form || overview ? null : detail}
       {tab ? <SideWallet tab={tab} /> : null}

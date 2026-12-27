@@ -37,12 +37,18 @@ export function cardTotal(card: PnlCard): string {
   return card.note === undefined ? text : "≈\u00a0" + text;
 }
 
+/** Whose result it is: a coin's, a wallet's or the whole account's. */
+function subjectOf(asset: PnlCard["asset"], wallet: PnlCard["wallet"]): string {
+  if (asset) return `$${asset.symbol}${wallet ? " · Wallet" : ""}`;
+  return wallet ? "Wallet" : "Account";
+}
+
 export function pnlCardDescription(card: PnlCard): string {
   const { callsign, asset, wallet, period, days, returnText, note } = card;
-  const scope = wallet ? " · Wallet" : "";
-  if (card.noAmounts) return `@${callsign} · ${asset ? `$${asset.symbol}` : wallet ? "Wallet" : "Account"}${asset ? scope : ""} · ${period ?? "PnL"} · ${returnText}`;
-  if (asset && period) return `@${callsign} · $${asset.symbol}${scope} · ${period} · ${cardTotal(card)}${returnText ? " · " + returnText : ""}`;
-  return `@${callsign} · ${asset ? `$${asset.symbol}${scope}` : wallet ? "Wallet" : "Account"} PnL ${days ? days + " days" : "since launch"} ${cardTotal(card)}.${asset?.tracked_balance === "0" ? " Closed position." : ""}${note ? " " + note + "." : ""}`;
+  const subject = subjectOf(asset, wallet);
+  if (card.noAmounts) return `@${callsign} · ${subject} · ${period ?? "PnL"} · ${returnText}`;
+  if (asset && period) return `@${callsign} · ${subject} · ${period} · ${cardTotal(card)}${returnText ? " · " + returnText : ""}`;
+  return `@${callsign} · ${subject} PnL ${days ? days + " days" : "since launch"} ${cardTotal(card)}.${asset?.tracked_balance === "0" ? " Closed position." : ""}${note ? " " + note + "." : ""}`;
 }
 
 // Inter 900 italic advances from Blast_social_cards_v2/source/pnl_card.js.

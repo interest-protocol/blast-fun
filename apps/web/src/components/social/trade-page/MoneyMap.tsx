@@ -1,12 +1,13 @@
 "use client";
 
 import clsx from "clsx";
-import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useState, type CSSProperties } from "react";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { ArrowDownIcon, CoinsIcon } from "#web/components/blast-ui/Icons.tsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 
 import { changeView } from "../app-home/home-coin-view.ts";
 import type { BoardItem } from "./board-model.ts";
@@ -85,6 +86,7 @@ type TileProps = Pick<MapProps, "board" | "positions" | "hidden" | "phone" | "on
 /** One coin: its name and its day, what it is worth and its share, and with room what it made. The colour is only ever the day's. */
 function Tile({ sum, share, box, first, glow, phone, onPick, ...telling }: TileProps) {
   const { board, hidden } = telling;
+  const hydrated = useHydrated();
   const room = roomIn(box, first, phone);
   const told: Told = { name: nameOf(sum, board), worth: worthText(sum, board, hidden), part: sum.more ? null : shareText(share), day: dayOf(sum, board), waits: onlyOrders(sum), lines: linesOf(sum, telling) };
   const { day } = told;
@@ -92,7 +94,7 @@ function Tile({ sum, share, box, first, glow, phone, onPick, ...telling }: TileP
   const look = { className: styles.tile, "data-size": room.size, "data-wide": room.wide || undefined, "data-day": day?.dir ?? "flat", "data-map-coin": sum.key };
   const body = <><TileHead board={board} box={box} room={room} sum={sum} told={told} /><TileMoney box={box} room={room} told={told} /></>;
   const lit = glow ? <span aria-hidden="true" className={styles.glow} data-side={glow.side} key={glow.id} /> : null;
-  return <div className={styles.place} style={place}>
+  return <div className={styles.place} style={hydrated ? place : undefined}>
     {sum.lead.kind === "presale" ? <div {...look} aria-label={saidOf(told)} role="group">{body}</div>
       : <BoardAction {...look} aria-haspopup={phone ? "dialog" : undefined} aria-label={saidOf(told)} onClick={() => onPick(sum.lead)} surface="plain">{body}{lit}</BoardAction>}
   </div>;

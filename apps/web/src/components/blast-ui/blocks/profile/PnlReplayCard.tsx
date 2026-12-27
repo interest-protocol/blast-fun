@@ -183,14 +183,17 @@ function lineCaptions({ replay, frame }: FrameProps) {
   return { left: replay.entry ? "Avg entry " + shortDollars(replay.entry) : "", right: ended ? "Market cap" : "Market cap " + frame.tag };
 }
 
+function saleCaptions({ replay, frame }: FrameProps) {
+  const line = lineCaptions({ replay, frame });
+  if (frame.x !== 1) return { headline: replay.facts[0]![1], detail: "Cost", ...line };
+  // The line tracks the coin, not the trader's return. Only the receipt knows the outcome.
+  return { headline: frame.pct ?? frame.pnl, detail: frame.pct ? frame.pnl + " realized" : "Realized PnL", ...line };
+}
+
 function captions({ replay, frame }: FrameProps) {
   const { facts, note } = replay;
   const done = frame.x === 1;
-  if (replay.sale) {
-    // The line tracks the coin, not the trader's return. Only the receipt knows the outcome.
-    const detail = frame.pct ? frame.pnl + " realized" : "Realized PnL";
-    return { headline: done ? frame.pct ?? frame.pnl : facts[0]![1], detail: done ? detail : "Cost", ...lineCaptions({ replay, frame }) };
-  }
+  if (replay.sale) return saleCaptions({ replay, frame });
   if (replay.noAmounts) return { headline: frame.pct ?? replay.returnText!, detail: replay.note ?? "", ...(replay.kind === "portfolio" ? { left: "", right: "" } : lineCaptions({ replay, frame })) };
   if (replay.kind === "portfolio") {
     return { headline: frame.pnl, detail: [frame.pct, note].filter(Boolean).join(" · "), left: "", right: "" };
