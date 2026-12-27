@@ -42,6 +42,14 @@ export async function traders(query: BoardQuery, signal: AbortSignal) {
   );
 }
 
+/** The all-time figure at one place of the board. The same address for everybody, so its short public cache answers most. */
+export async function placeFigure(place: number, signal: AbortSignal): Promise<string | null> {
+  const path = socialHomeTradersPath(HOME_DEFAULT_WINDOW, { search: "", page: place, limit: 1 }) + "&markets=live";
+  const { page, traders: [trader] } = await read<HomeTradersPage>(path, signal);
+  // A place past the end answers the last page.
+  return page === place ? trader?.portfolio.pnl_usd ?? null : null;
+}
+
 // One account's results, shared by the warm-up on press, the opened row and its
 // refresh. A consumer that aborts only stops waiting for them.
 const RESULTS_REUSE_MS = 10_000;

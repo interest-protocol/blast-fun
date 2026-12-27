@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import test from "node:test";
+import { installTestDom, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import type { HomeTrader, HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
+import { account, accountResults, board } from "./example-board.ts";
+import type { BoardQuery } from "./feed.ts";
+import { goalText, readOwnPlace, rivalPlace } from "./own-place.ts";
+import type { BoardViewer } from "./OwnPlace.tsx";
+
+installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const aliases = registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith("#web/") && context.parentURL?.includes("/blocks/leaderboard/"))
+      return next("../../../../" + specifier.slice(5), context);
+    return next(specifier, context);
+  },
+});
+const { Leaderboard } = await import("./Leaderboard.tsx");
+test.after(() => aliases.deregister());
+
+const LIMIT = 4;
+/** 12 accounts. Places 5 to 10 share one figure, so the reader (tenth) has rank 5 and stands on the third page. */
+const everyone: HomeTrader[] = Array.from({ length: 12 }, (_, i) =>
+  account(i > 3 && i < 10 ? 5 : i + 1, i === 9 ? "reader" : "other_" + i, i > 3 && i < 10 ? "50.00" : String(100 - i) + ".00", { holdings_total: 1 }));
+const reads: BoardQuery[] = [];
+async function load(query: BoardQuery): Promise<HomeTradersPage> {
+  reads.push(query);
+  const found = query.search ? everyone.filter((t) => t.key.includes(query.search)) : everyone;
+  return { ...board, ...query, limit: LIMIT, total: found.length, global_total: everyone.length,
+    traders: found.slice((query.page - 1) * LIMIT, query.page * LIMIT) };
+}
+async function mount(t: test.TestContext, viewer: BoardViewer | undefined, read = load) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  });
+  await act(async () => root.render(
+    <Leaderboard load={read} loadAccount={async (callsign) => accountResults(callsign)} viewer={viewer} figure={async () => "98.00"} />,
+  ));
+  await waitFor(() => host.querySelector("[data-stat]"), "rows");
+  return host;
+}
+const bar = (host: HTMLElement) => host.querySelector('section[aria-label="Your place"]');
+
+test("each place aims at the next goal above it, and the leader reads the lead", () => {
+  assert.deepEqual([1, 2, 3, 4, 10, 11, 100, 101, 816, 1360].map(rivalPlace), [2, 1, 1, 3, 3, 10, 50, 100, 500, 1000]);
+  assert.equal(goalText(1, "1975.87", "1331.17"), "$644.70 ahead of #2");
+  assert.equal(goalText(2, "1331.17", "1975.87"), "$644.70 to #1");
+  assert.equal(goalText(12, "583.15", "654.62"), "$71.47 to top 10");
+  assert.equal(goalText(816, "-0.61", "0.00"), "$0.61 to top 500");
+  assert.equal(goalText(1360, "-693.56", "-2.00"), "$691.56 to top 1,000");
+  assert.equal(goalText(1, "10.00", "10.00"), null, "a tied leader leads nobody");
+  assert.equal(goalText(12, "583.15", "583.15"), null, "figures read moments apart may not agree with the rank");
+});
+
+test("the reader's place needs an exact handle, and stands without a goal that could not be read", async () => {
+  const { signal } = new AbortController();
+  const near = account(3, "reader_two", "9.00", { holdings_total: 1 });
+  const only = (...traders: HomeTrader[]) => async () => ({ ...board, traders });
+  const failed = async () => { throw Error("Read failed"); };
+  assert.equal(await readOwnPlace("reader", board, only(near), async () => "1.00", signal), null);
+  const place = await readOwnPlace("reader", board, only(near, everyone[9]!), failed, signal);
+  assert.deepEqual([place?.trader.rank, place?.goal], [5, null]);
+});
+
+test("a press on the bar passes the ties to the reader's own row", async (t) => {
+  reads.length = 0;
+  const host = await mount(t, { callsign: "reader" });
+  await waitFor(() => bar(host), "bar");
+  assert.match(bar(host)!.textContent!, /^Rank 5.*You\$48\.00 to top 3\+\$50\.00$/);
+  assert.equal(host.querySelector('[data-stat="c:reader"]'), null);
+  await act(async () => { bar(host)!.querySelector("button")!.dispatchEvent(testEvent("click")); });
+  const row = await waitFor(() => host.querySelector('[data-stat="c:reader"]'), "own row");
+  assert.match(row!.textContent!, /You/);
+  assert.equal(document.activeElement, row!.querySelector("button"), "the keyboard goes along");
+  assert.deepEqual(reads.filter((q) => !q.search).map((q) => q.page), [1, 2, 3]);
+});
+
+test("the podium names the reader on their own card", async (t) => {
+  const host = await mount(t, { callsign: "other_0" });
+  assert.match(host.querySelector('[data-place="1"]')!.textContent!, /#1 You/);
+  assert.doesNotMatch(host.querySelector('[data-place="2"]')!.textContent!, /You/);
+});
+
+test("no trades shows no place, a guest can sign in, and nobody unlisted or unknown gets a bar", async (t) => {
+  const idle = account(5, "idle", "0.00");
+  const withIdle = async (query: BoardQuery) => query.search ? { ...board, traders: [idle] } : load(query);
+  const none = await mount(t, { callsign: "idle" }, withIdle);
+  await waitFor(() => bar(none), "bar");
+  assert.match(bar(none)!.textContent!, /YouNo trades yetFind a coin/);
+  assert.doesNotMatch(bar(none)!.textContent!, /5|\$/);
+  assert.match(bar(await mount(t, { signIn: <a href="/sign-in">Sign in</a> }))!.textContent!, /Your placeSign in/);
+  assert.equal(bar(await mount(t, { callsign: "unlisted" })), null);
+  assert.equal(bar(await mount(t, undefined)), null);
+});
