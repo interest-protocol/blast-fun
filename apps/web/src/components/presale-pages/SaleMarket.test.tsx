@@ -659,6 +659,18 @@ test("a graduated pool waits for proof of its price and names its move as the la
   assert.equal(daily(), "1D+3.42%", "a price that ended measures no day: the market read's own move stands");
 });
 
+// This fails if a read on return, or any other of the two, asks a busy server again before the time it named.
+test("a graduated sale's market reads wait as long as a busy server asks", async () => {
+  const { PublicError } = await import("#web/lib/errors.ts");
+  const { coinMarketQuery } = await import("#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts");
+  const { coinPageQuery } = await import("../social/coin-home/home-client.ts");
+  const { presale } = fixtureDetail("kstl");
+  const busy = new PublicError("Busy.", { httpStatus: 503, retryAfterSeconds: 5 });
+  for (const { retryDelay } of [coinMarketQuery(presale.sale_token), coinPageQuery({ coinType: presale.sale_token, presaleId: presale.presale_id })]) {
+    assert.ok(typeof retryDelay === "function" && retryDelay(0, busy) >= 5_000);
+  }
+});
+
 test("on the live screen, a graduated sale's market reads slow down once the stream carries the coin's stats, and speed up when it drops", async (t) => {
   const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
   const live = installLiveSocket();
