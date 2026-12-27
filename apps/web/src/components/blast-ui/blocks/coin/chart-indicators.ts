@@ -7,7 +7,7 @@ export const CHART_INDICATORS = [
   { id: "MA", kind: "price", label: "Moving average", detail: "7 · 25", params: [7, 25] },
   { id: "EMA", kind: "price", label: "EMA", detail: "12 · 26", params: [12, 26] },
   { id: "BOLL", kind: "price", label: "Bollinger bands", detail: "20 · 2", params: [20, 2] },
-  { id: "BLAST_VWAP", kind: "price", label: "VWAP", detail: "From 00:00 UTC", params: [] },
+  { id: "BLAST_VWAP", kind: "price", label: "VWAP", detail: "Days with trades, from 00:00 UTC", params: [] },
   { id: "MACD", kind: "pane", label: "MACD", detail: "12 · 26 · 9", params: [12, 26, 9] },
   { id: "RSI", kind: "pane", label: "RSI", detail: "14", params: [14] },
 ] as const;

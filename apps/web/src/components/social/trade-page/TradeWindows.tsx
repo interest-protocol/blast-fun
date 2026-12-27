@@ -124,10 +124,11 @@ function CoinWaits({ verb, retry }: Readonly<{ verb: string; retry: WindowProps[
 
 type OrderWindowProps = Omit<WindowProps, "windows" | "onForm"> & Readonly<{ ordering: Ordering | null; onClose: () => void; onSwap: () => void }>;
 
+const NAMED_TITLES = { ...ORDER_TITLES, limit: ORDER_TITLES.limit.toLowerCase() };
+
 /** Beside the chart the form has no coin line of its own, so its name says which coin it is for. */
 function orderTitle(type: OrderType, coin: WalletCoinView | null) {
-  const name = ORDER_TITLES[type];
-  return coin ? `${coin.symbol} ${type === "limit" ? name.toLowerCase() : name}` : name;
+  return coin ? `${coin.symbol} ${NAMED_TITLES[type]}` : ORDER_TITLES[type];
 }
 
 /** The order's coin and its market cap. Beside the chart its header says both. */

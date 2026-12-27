@@ -14,6 +14,8 @@ const { createRoot } = await import("react-dom/client");
 const { toast } = await import("sonner");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { resumeSentTrades } = await import("./resume-sent.ts");
+const { useLateSwap } = await import("./late-swaps.ts");
+const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { adoptSentTrades } = await import("./sent-trades.ts");
 const { takeOwnTrade } = await import("../app-home/own-trades.ts");
 const { keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } = await import("#web/components/launchpad/trade/open-trade.ts");
@@ -67,6 +69,28 @@ test("a trade Sui no longer knows after its last moment is let go: its coin says
   assert.deepEqual(Object.keys(window.localStorage).filter((key) => /sent-trades|open-trade/.test(key)), [], "a reload finds nothing to look for");
 });
 
+test("after a reload the forms warn of a swap until Sui says how it ended, and no coin speaks for it", async (t) => {
+  const wallet = normalizeSuiAddress("0xf6");
+  function Said() {
+    return useLateSwap(wallet);
+  }
+  const host = document.body.appendChild(document.createElement("div"));
+  const [root, client] = [createRoot(host), createTestQueryClient()];
+  await act(async () => root.render(withQueryClient(client, <Said />)));
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([
+    { digest: "K".repeat(43), sentAt: Date.now(), sponsored: true, swap: true, objects: [], coins: [{ side: "sell", coin: fixtureCoinType("TWELVE"), symbol: "TWELVE", amount: "" }] },
+  ]));
+  const world = batchWorld(wallet);
+  world.outcome = () => null;
+  await act(async () => { await resumeSentTrades({ batch: async () => world.deps }); });
+  await waitFor(() => /An earlier swap may still go through/.test(host.textContent!), "the warning");
+  assert.doesNotMatch(words(), /TWELVE/);
+  world.outcome = () => RAN_WELL;
+  await waitFor(() => host.textContent === "", "its end", 8_000);
+  assert.deepEqual([world.moved, window.localStorage.getItem(`blast:sent-trades:${wallet}`)], [1, null]);
+});
+
 test("two one-tap sells that left in one transaction are no Sell all: after a reload each coin says how it ended", async (t) => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () => root.render(<ToastProvider>{null}</ToastProvider>));
@@ -118,4 +142,21 @@ test("another account that signs in meanwhile does not hear how a sale from befo
   answer();
   await waitFor(() => !/Selling 2 coins/.test(words()), "the message to go");
   assert.doesNotMatch(words(), /Sold/);
+});
+
+test("a wallet that cannot be read right after a reload is asked again, so the form still warns of the swap", async () => {
+  const wallet = normalizeSuiAddress("0xf6");
+  window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([{ digest: "K".repeat(43), sentAt: Date.now(), sponsored: true, swap: true, objects: [], coins: [] }]));
+  const world = batchWorld(wallet);
+  world.outcome = () => null;
+  let asked = 0;
+  let stay = true;
+  await resumeSentTrades({ batch: async () => ({ ...world.deps, wallet: async () => {
+    asked += 1;
+    if (asked === 1) throw new Error("offline");
+    return world.deps.wallet();
+  } }) }, () => stay);
+  assert.deepEqual([asked, adoptSentTrades(wallet)], [2, []], "it is followed now");
+  stay = false;
+  await resumeSentTrades({ batch: async () => ({ refused: "Your wallet is loading" }) }, () => stay);
 });

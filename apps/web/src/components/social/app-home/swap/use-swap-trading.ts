@@ -66,7 +66,9 @@ export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => vo
     onEnd({ ...end, status: result.status });
     if (result.status === "traded") return { status: "traded" };
     const free = Date.now() + LOST_ANSWER_MS;
-    const look = keepLateSwap(address, !ask.acceptFee, result.recheck);
+    // Blast can pay a fee the trader accepted: the server's answer counts, not the press.
+    const payer = result.payer ?? (ask.acceptFee ? "wallet" : "blast");
+    const look = keepLateSwap(address, payer === "blast", result.recheck);
     // Sui confirms it late: the form asks after it, and a fill then is a fill like any other. Once the form is free it may hold another amount.
     return { status: "pending", freeAfterMs: LOST_ANSWER_MS, recheck: async () => {
       const now = await look();

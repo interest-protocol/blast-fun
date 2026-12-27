@@ -11,6 +11,7 @@ import {
   type SocialAccountField,
   type SocialCallsignUnavailableReason,
 } from "@blast/core/modules/social/contracts/accounts.ts";
+import { deletionOf, reviveErasedAccount } from "@blast/server/modules/social/account-deletion/store.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
 /** `findBlockedTerm` (config/reader.ts): the blocked term a text contains, or null. */
@@ -116,7 +117,10 @@ export async function insertNewAccount(
   options: Readonly<{ findBlockedTerm: BlockedTermFinder; createId?: () => string }>,
 ): Promise<string> {
   const { x } = account;
-  if (x) {
+  // One Privy sign-in keeps one account row for good: an erased account starts again blank, with the same wallet.
+  const deletion = account.privyDid ? await deletionOf(social, account.privyDid) : null;
+  if (deletion && !deletion.erased) throw new SocialRouteError("account_deleting");
+  if (x && !deletion?.member) {
     const { rows } = await social.read<{ member: boolean }>(
       "SELECT EXISTS (SELECT 1 FROM mission_control_profiles WHERE x_subject = $1) AS member",
       [x.xSubject],
@@ -125,6 +129,14 @@ export async function insertNewAccount(
   }
   const reason = await callsignUnavailableReason(social, account.callsign, options.findBlockedTerm);
   if (reason) throw callsignRefusal(reason);
+  if (deletion) {
+    try {
+      await reviveErasedAccount(social, deletion, account);
+    } catch (error) {
+      throw insertRefusal(error) ?? error;
+    }
+    return deletion.accountId;
+  }
   const accountId = (options.createId ?? randomUUID)();
   try {
     await social.write(

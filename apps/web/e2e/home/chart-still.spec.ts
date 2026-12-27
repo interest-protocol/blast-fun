@@ -28,6 +28,8 @@ async function openBusyCoin(t: TestContext, frame: Frame, size?: Size) {
     return route.fulfill({ json: Object.fromEntries(asked.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, address === FRIEND ? { callsign: "friend", avatarUrl: null } : null])) });
   });
   await page.route("**/api/social/me/following/wallets", (route) => route.fulfill({ json: { wallets: [FRIEND], people: [] } }));
+  // The stub's wallet has a vesting to claim, and the note about it would lie over the chart's cards.
+  await page.route("**/api/social/me/vesting", async (route) => route.fulfill({ json: { ...await (await route.fetch()).json() as object, schedules: [] } }));
   // The stub's live line names another deployment than its coin page expects, and the page drops what a stranger sends.
   await page.routeWebSocket(/\/v1\/socket/, (socket) => {
     const server = socket.connectToServer();
@@ -227,3 +229,82 @@ for (const [name, frame, size] of VIEWS) {
     assert.notDeepEqual(await chartPlace(page, 1), before, "one px of movement fails the checks above");
   });
 }
+
+test("drawing takes only its own presses: marks, moving, zooming and the reset work with a tool in hand and after", async (t) => {
+  const { page } = await openBusyCoin(t, "desktop");
+  const plot = page.locator("[data-kline-plot]");
+  const card = page.getByRole("dialog");
+  const picture = (name: string) => process.env.E2E_ARTIFACTS ? page.screenshot({ path: `${process.env.E2E_ARTIFACTS}/draw-${name}.png` }) : undefined;
+  const draw = async (tool: string) => {
+    await page.getByRole("button", { name: /^Draw/ }).click();
+    await page.getByRole("menuitem", { name: tool, exact: true }).click();
+    await page.getByRole("button", { name: "Cancel", exact: true }).waitFor();
+  };
+  const said = (count: number) => page.getByRole("button", { name: count ? `Draw, ${count} on this coin` : "Draw", exact: true }).waitFor();
+  /** A mark opens its card where it stands, and the chart stays. */
+  const pressMark = async (step: string) => {
+    const before = await settled(page);
+    const box = (await page.locator("[data-traders]").last().boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await card.waitFor({ timeout: 5_000 });
+    assert.deepEqual(await chartPlace(page), before, `${step}: the chart stays under the card`);
+    await page.keyboard.press("Escape");
+    await card.waitFor({ state: "hidden" });
+  };
+  /** The wheel zooms, a drag beside the drawings moves, and a double click brings the start back. */
+  const travel = async (step: string) => {
+    const box = (await plot.boundingBox())!, [x, y] = [box.x + box.width * .8, box.y + box.height * .75];
+    const start = await settled(page);
+    await page.mouse.move(x, y);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -240);
+    await page.keyboard.up("Control");
+    const zoomed = await settled(page);
+    assert.notDeepEqual(zoomed.space, start.space, `${step}: the wheel zooms`);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 90, y, { steps: 6 });
+    await page.mouse.up();
+    const moved = await settled(page);
+    assert.notDeepEqual(moved.visible, zoomed.visible, `${step}: a drag moves the chart`);
+    await page.mouse.dblclick(x, y);
+    assert.deepEqual((await settled(page)).visible, start.visible, `${step}: a double click resets`);
+  };
+  await pressMark("nothing drawn");
+  await travel("nothing drawn");
+
+  const still = await settled(page);
+  await draw("Price line");
+  await picture("in-hand");
+  await pressMark("a tool in hand");
+  const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+  assert.ok(await cancel.isVisible(), "Escape closed the card and left the tool in hand");
+  await page.keyboard.press("Escape");
+  await cancel.waitFor({ state: "hidden" });
+  const box = (await plot.boundingBox())!;
+  const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
+  await draw("Price line");
+  await page.mouse.click(...at(.3, .25));
+  await said(1);
+  await draw("Measure");
+  await page.mouse.click(...at(.3, .6));
+  await page.mouse.move(...at(.5, .4), { steps: 5 });
+  await page.mouse.dblclick(...at(.5, .4));
+  await said(2);
+  assert.deepEqual((await settled(page)).visible, still.visible, "drawing leaves the chart where it was");
+  await picture("two");
+  await page.keyboard.press("Escape");
+  await pressMark("two drawings");
+  await travel("two drawings");
+  const visible = (await settled(page)).visible;
+  await page.mouse.move(...at(.42, .52));
+  await page.mouse.down();
+  await page.mouse.move(...at(.34, .52), { steps: 6 });
+  await page.mouse.up();
+  assert.notDeepEqual((await settled(page)).visible, visible, "a drag inside a measure moves the chart");
+  await page.reload({ waitUntil: "load" });
+  await said(2);
+  await page.getByRole("button", { name: /^Draw/ }).click();
+  await page.getByRole("menuitem", { name: "Remove all", exact: true }).click();
+  await said(0);
+});

@@ -220,7 +220,9 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
   // A trade sent before the page was loaded again still says on its coin how it ended.
   useEffect(() => {
     if (readyViewer === null || !anySentTrade()) return;
-    void loadResume().then(({ resumeSentTrades }) => resumeSentTrades(tradeKit)).catch(() => undefined);
+    let here = true;
+    void loadResume().then(({ resumeSentTrades }) => resumeSentTrades(tradeKit, () => here)).catch(() => undefined);
+    return () => { here = false; };
   }, [readyViewer, tradeKit]);
 
   const node = privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null;

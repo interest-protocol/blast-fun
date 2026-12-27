@@ -22,14 +22,14 @@ import {
  */
 const options = { seed: 1, maxRuns: 1_000, suppressHealthChecks: ["TooSlow"] } as const;
 
-const UNITS: Readonly<Record<string, bigint>> = { K: 1_000n, M: 1_000_000n, B: 1_000_000_000n };
+const UNITS: Readonly<Record<string, bigint>> = { K: 1_000n, M: 1_000_000n, B: 1_000_000_000n, T: 1_000_000_000_000n };
 
-/** The amount a reader takes from the text: `1.24M` is 1,240,000. A thousand K must read as 1M, a thousand M as 1B. */
+/** The amount a reader takes from the text: `1.24M` is 1,240,000. A thousand K must read as 1M, a thousand M as 1B, a thousand B as 1T. */
 function readBack(text: string): Exact {
   const unit = UNITS[text.slice(-1)];
   const decimal = exactDecimal((unit ? text.slice(0, -1) : text).replaceAll(",", ""));
   assert.ok(decimal, `${text} is not an amount`);
-  assert.ok(!/[KM]$/.test(text) || compareExact(decimal, { n: 1_000n, scale: 0 }) < 0, `${text} belongs in the next unit`);
+  assert.ok(!/[KMB]$/.test(text) || compareExact(decimal, { n: 1_000n, scale: 0 }) < 0, `${text} belongs in the next unit`);
   return unit ? multiplyExact(decimal, { n: unit, scale: 0 }) : decimal;
 }
 

@@ -66,6 +66,17 @@ test("a price that moved since the record was read moves the result with the wor
   assert.doesNotMatch(text(), /0\.31/);
 });
 
+test("a result is worked out in whole cents, as the profile does", async (t) => {
+  const { asked, text } = await mount(t, { coin: { ...HELD, value_usd: "5.01", value_usd_exact: "5.005" } as PortfolioCoin });
+  await waitFor(() => asked.length === 1 && text().includes("0.30"), "5.01 less 5.03, and 0.28 lost before");
+});
+
+test("a coin sold and bought again keeps the result as it was read, not one from the earlier cost", async (t) => {
+  const { asked, text } = await mount(t, { coin: { ...HELD, value_usd: "9.00", basis_usd: "8.90", pnl_usd: "0.10" } });
+  await waitFor(() => asked.length === 1 && text().includes("0.31"), "the record's own result");
+  assert.doesNotMatch(text(), /3\.69/, "9.00 now less the 5.03 that was paid before");
+});
+
 test("a coin that lost its price shows no result of an older one", async (t) => {
   const { asked, text } = await mount(t, { coin: { ...HELD, value_usd: null, value_usd_exact: undefined, pnl_usd: null } as PortfolioCoin });
   await waitFor(() => asked.length === 1 && text().includes("PnL incomplete"), `no result, not ${text()}`);
@@ -126,7 +137,7 @@ async function moneyOf(t: TestContext, orders: Partial<Parameters<typeof MoneyLi
 }
 
 test("the total says when it leaves orders out, and never counts an old list of them", async (t) => {
-  const inOrders = { usd: 40, more: false };
+  const inOrders = { usd: 40, more: false, old: false };
   assert.match(await moneyOf(t, { inOrders }), /^\$140\+\$9 today.*In orders\$40(?!\+)/);
   assert.match(await moneyOf(t, { ordersPending: true }), /^\$100\+\+\$9 today/, "orders are on their way");
   const failed = await moneyOf(t, { inOrders, ordersFailed: true });
@@ -135,9 +146,13 @@ test("the total says when it leaves orders out, and never counts an old list of 
 });
 
 test("orders without a price are unpriced, not $0", async (t) => {
-  const text = await moneyOf(t, { inOrders: { usd: null, more: true } });
+  const text = await moneyOf(t, { inOrders: { usd: null, more: true, old: false } });
   assert.match(text, /^\$100\+\+\$9 today/);
   assert.match(text, /In ordersUnpriced/);
+});
+
+test("a total that counts an order at an old price says so", async (t) => {
+  assert.match(await moneyOf(t, { inOrders: { usd: 40, more: false, old: true } }), /^\$140Not up to date/);
 });
 
 test("figures of an older read say so, and tell no move of today", async (t) => {

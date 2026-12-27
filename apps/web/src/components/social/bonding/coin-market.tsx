@@ -43,6 +43,7 @@ import { answeredAt, statsRetrying, traderStatsPoll } from "#web/components/pres
 import { useCoinOpenedAt } from "#web/components/presale-pages/coin-opened-at.tsx";
 import { liveUsdPrice, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CoinTerminal, useNarrowCoin } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { listedFacts, type ListedMarket, rowFigures } from "./market-facts.ts";
 import { CoinCapFigure, CoinPriceFigure, MarketPriceRow, useLastPrice, type CapFigure, type PriceMoveLabel } from "./CoinHeaderParts.tsx";
@@ -156,10 +157,11 @@ export function PoolTerminal({ price, venue, streamed, streamJoining, launchedMs
     returns={returns} />;
 }
 
-/** A desktop coin page with a chart carries liquidity, volume, holders and ATH in its header; a phone keeps them in the row. */
-export function useHeaderFactsShown(chart: ReactNode) {
+/** A coin page with a chart carries the day's volume, the holders and the high in its header. A tablet has no room there and keeps them in the row. */
+export function useHeaderFactsShown(chart: unknown) {
   const narrow = useNarrowCoin();
-  return !!chart && !narrow;
+  const phone = usePhoneLayout();
+  return !!chart && (phone || !narrow);
 }
 
 /**

@@ -25,12 +25,37 @@ const rejection = z.object({
   ]),
 });
 
+// Privy answers a refused proof with 401 and a sentence, no code (seen live on 25 December 2026).
+// A wrong app secret is a 401 too, so only these sentences count, and none is ever passed on.
+const PROOF_SENTENCES = [
+  ["No valid authorization signatures", "zero_correct_authorization_signatures"],
+  ["Missing `privy-authorization-signature`", "missing_or_empty_authorization_header"],
+  ["The request has expired", "request_expired"],
+] as const;
+const sentence = z.object({ error: z.string() });
+
+function rejectionCode(status: number, body: unknown): string | undefined {
+  const code = rejection.safeParse(body).data?.code;
+  if (code || status !== 401) return code;
+  const text = sentence.safeParse(body).data?.error;
+  return PROOF_SENTENCES.find(([start]) => text?.startsWith(start))?.[1];
+}
+
+/** Privy read the request and refused it, so sending the same proof again cannot help. */
+const PROOF_REFUSALS: ReadonlySet<string> = new Set([
+  "zero_correct_authorization_signatures", "insufficient_correct_authorization_signatures",
+  "incorrect_quantity_of_authorization_signatures", "missing_or_empty_authorization_header", "request_expired",
+  "policy_violation", "invalid_request", "invalid_input",
+]);
+
 export class SigningRequestError extends PrivyAdapterError {
   readonly reason: string;
+  readonly proofRefused: boolean;
 
   constructor(status: number, body: unknown) {
     super("PROVIDER_UNAVAILABLE");
-    const code = rejection.safeParse(body).data?.code;
+    const code = rejectionCode(status, body);
+    this.proofRefused = code !== undefined && PROOF_REFUSALS.has(code);
     this.reason = code ? code + ", HTTP " + status : "HTTP " + status;
   }
 }
@@ -52,7 +77,7 @@ export function authorizationKey(secret?: string) {
   throw new PrivyAdapterError("INVALID_CONFIGURATION");
 }
 
-function transactionBytes(input: Uint8Array, sender: string) {
+export function transactionBytes(input: Uint8Array, sender: string) {
   if (!(input instanceof Uint8Array) || input.length > 128 * 1024) invalid();
   const bytes = Buffer.from(input);
   try {
@@ -107,6 +132,37 @@ export function createPrivyTransport(
     return API + "/wallets/" + walletId;
   }
 
+  /** One raw_sign call for exactly `bytes`. `authorize` answers the P-256 proof over the canonical payload. */
+  async function signBytes(
+    walletId: string, key: Ed25519PublicKey, bytes: Buffer, expiresAtMs: number, authorize: (payload: string) => string,
+  ) {
+    const endpoint = walletUrl(walletId) + "/raw_sign";
+    const intent = messageWithIntent("TransactionData", bytes);
+    // Fixed RFC 8785 key order at every level. Privy evaluates the full Sui intent
+    // under signTransactionBytes before hashing, so never send a hash instead.
+    const body = { params: { bytes: Buffer.from(intent).toString("hex"), encoding: "hex", hash_function: "blake2b256" } };
+    const headers = { ...appHeader, "privy-request-expiry": String(expiresAtMs) };
+    const payload = JSON.stringify({ body, headers, method: "POST", url: endpoint, version: 1 });
+    const result = signed.safeParse(await request(endpoint, {
+      body: JSON.stringify(body),
+      headers: { ...headers, "content-type": "application/json", "privy-authorization-signature": authorize(payload) },
+    })).data;
+    if (!result) invalid();
+    const raw = Buffer.from(result.data.signature.slice(2), "hex");
+    if (!(await key.verifyTransaction(bytes, raw))) invalid();
+    return {
+      bytes: bytes.toString("base64"),
+      signature: toSerializedSignature({ signature: raw, signatureScheme: "ED25519", publicKey: key }),
+    };
+  }
+
+  /** Signs with the wallet owner's own proof for these bytes, made on their phone. Uses no key of ours. */
+  function signApproved(
+    walletId: string, key: Ed25519PublicKey, input: Uint8Array, proof: Readonly<{ expiresAtMs: number; signature: string }>,
+  ) {
+    return signBytes(walletId, key, transactionBytes(input, key.toSuiAddress()), proof.expiresAtMs, () => proof.signature);
+  }
+
   function transactionSigner(
     walletId: string,
     key: Ed25519PublicKey,
@@ -114,8 +170,7 @@ export function createPrivyTransport(
     authorized: () => Promise<boolean>,
   ): Signer {
     const address = key.toSuiAddress();
-    const url = walletUrl(walletId);
-    const endpoint = url + "/raw_sign";
+    walletUrl(walletId);
     return new class extends Signer {
       getPublicKey() { return new Ed25519PublicKey(key.toBase64()); }
       getKeyScheme() { return "ED25519" as const; }
@@ -127,27 +182,11 @@ export function createPrivyTransport(
       async signTransaction(input: Uint8Array) {
         const bytes = transactionBytes(input, address);
         if (!(await authorized())) throw new PrivyAdapterError("WALLET_RESOLUTION_FAILED");
-        const intent = messageWithIntent("TransactionData", bytes);
-        // Fixed RFC 8785 key order at every level. Privy evaluates the full Sui intent
-        // under signTransactionBytes before hashing, so never send a hash instead.
-        const body = { params: { bytes: Buffer.from(intent).toString("hex"), encoding: "hex", hash_function: "blake2b256" } };
-        const headers = { ...appHeader, "privy-request-expiry": String(Date.now() + TIMEOUT_MS) };
-        const payload = JSON.stringify({ body, headers, method: "POST", url: endpoint, version: 1 });
-        const signature = sign("sha256", Buffer.from(payload), signingKey).toString("base64");
-        const result = signed.safeParse(await request(endpoint, {
-          body: JSON.stringify(body),
-          headers: { ...headers, "content-type": "application/json", "privy-authorization-signature": signature },
-        })).data;
-        if (!result) invalid();
-        const raw = Buffer.from(result.data.signature.slice(2), "hex");
-        if (!(await key.verifyTransaction(bytes, raw))) invalid();
-        return {
-          bytes: bytes.toString("base64"),
-          signature: toSerializedSignature({ signature: raw, signatureScheme: "ED25519", publicKey: key }),
-        };
+        return signBytes(walletId, key, bytes, Date.now() + TIMEOUT_MS,
+          (payload) => sign("sha256", Buffer.from(payload), signingKey).toString("base64"));
       }
     }();
   }
 
-  return { request, walletUrl, transactionSigner };
+  return { request, walletUrl, transactionSigner, signApproved };
 }

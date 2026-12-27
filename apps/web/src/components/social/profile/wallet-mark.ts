@@ -2,11 +2,12 @@ import type { PnlAsset, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 import { boughtAtoms, boughtUsd } from "#web/lib/bought-part.ts";
 
-function cents(value: string) {
+/** Dollars with two decimals, in whole cents, and back: a gain is worked out in these, as the server does. */
+export function cents(value: string) {
   return BigInt(value.replace(".", ""));
 }
 
-function dollars(value: bigint) {
+export function dollars(value: bigint) {
   const magnitude = (value < 0n ? -value : value).toString().padStart(3, "0");
   return (value < 0n ? "-" : "") + magnitude.slice(0, -2) + "." + magnitude.slice(-2);
 }

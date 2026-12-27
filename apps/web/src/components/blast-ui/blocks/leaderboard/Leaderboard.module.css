@@ -174,11 +174,10 @@
   min-width: 0;
   text-align: left;
 }
-/* Two lines, the second kept when there is no handle, so every name sits at the same height. */
+/* A name on its own stands level with its face and its figure. */
 .identity > div {
   min-width: 0;
   display: grid;
-  grid-template-rows: auto 1rem;
 }
 .identity b {
   display: block;
@@ -1149,6 +1148,10 @@
   outline: 0.125rem solid var(--focus-color);
   outline-offset: 0.125rem;
 }
+/* The list's own button lands clear of the header and of the reader's bar when the keyboard moves to it. */
+.entry > button {
+  scroll-margin-block: 5rem 10rem;
+}
 /* A phone reaches the podium after three lines: the title, what and when, and the search. */
 @media (max-width: 760px) {
   .main [data-page-head] {
@@ -1235,6 +1238,23 @@
   }
   .accountHandle {
     letter-spacing: -0.02em;
+  }
+}
+/* Places of three and four figures keep clear of the faces. */
+@media (max-width: 420px) {
+  .longRanks .row {
+    grid-template-columns: 2.25rem minmax(0, 1fr) 5.25rem 3rem;
+  }
+  .longRanks .rank {
+    font-size: 0.875rem;
+  }
+}
+@media (max-width: 374px) {
+  .longRanks .row {
+    grid-template-columns: 2rem minmax(0, 1fr) 4.5rem 2.75rem;
+  }
+  .longRanks .rank {
+    font-size: 0.8125rem;
   }
 }
 .trade.placeholder .cardAction {

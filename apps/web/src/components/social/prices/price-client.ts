@@ -21,6 +21,7 @@ import {
 } from "@blast/core/web/contracts/prices.ts";
 
 import type { SparkPoint } from "#web/components/charts/spark-model.ts";
+import { readSocialAnswer } from "../social-api.ts";
 
 /**
  * The browser's reads of `GET /api/social/prices` (R3-20, contract in
@@ -46,8 +47,8 @@ export async function fetchPrices(
     const response = await fetch(socialPricesPath(query), { credentials: "same-origin", signal: signal ?? AbortSignal.timeout(PRICE_READ_TIMEOUT_MS) });
     if (!response.ok) return null;
     const body: unknown = await response.json();
-    const parsed = socialPricesResponseSchema.safeParse(body);
-    return parsed.success ? parsed.data : null;
+    const parsed = readSocialAnswer(socialPricesResponseSchema, body);
+    return parsed ? parsed.data : null;
   } catch {
     return null;
   }

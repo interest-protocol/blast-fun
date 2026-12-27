@@ -5,6 +5,9 @@
 
 .history { --launch-height: 4.5rem; }
 .history[data-density="focus"] { --launch-height: 4rem; }
+/* A phone's row is two lines: the price line stands beside the market cap, not under the ticker. */
+.phoneTree { --launch-height: 4rem; }
+.history[data-density="focus"] .phoneTree { --launch-height: 3.5rem; }
 .rankings { container-type:inline-size; min-width:0; font-size:.8125rem; color:var(--muted); padding-top:.75rem; }
 /* Fit whole cards, leaving at least 13rem apiece. */
 @container (width < 67rem) { .rankStrip { --cards:4; } }

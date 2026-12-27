@@ -40,7 +40,8 @@ async function openWallet(home: Home, frame: Frame, tab: "Deposit" | "Withdraw" 
 async function pick(page: Page, frame: Frame, query: string) {
   const root = panel(page, frame);
   await root.getByRole("searchbox", { name: "Search your coins" }).fill(query);
-  await root.locator(".ws-cr").first().click();
+  // The list narrows a moment after the typing: the row pressed is the coin asked for.
+  await root.locator(".ws-cr", { hasText: query }).first().click();
   await root.locator("#ws-wd-amt").waitFor();
 }
 
@@ -170,7 +171,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await root.locator(".ws-av").filter({ hasText: VIEWER.address }).waitFor({ timeout: 10_000 });
     assert.equal(await root.locator(".ws-av").textContent(), VIEWER.address);
     assert.equal(await root.getByRole("img", { name: "QR code of your Sui address" }).count(), 1);
-    await root.getByRole("button", { name: "Copy your Sui address" }).click();
+    await root.getByRole("button", { name: "Copy address" }).click();
     await root.getByRole("button", { name: "Address copied" }).waitFor();
     assert.equal(await home.readClipboard(), VIEWER.address);
   });

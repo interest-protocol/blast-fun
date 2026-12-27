@@ -56,6 +56,17 @@
 [data-blast-ui] .money [data-header-wallet] { justify-content: center; }
 [data-blast-ui] .actions .money [data-header-wallet] { inline-size: var(--header-address-inline); }
 .ticker { position: relative; }
+.launch { flex: none; }
+.launch > * { color: var(--pink-text); }
+/* In a narrow bar, or at large text sizes, the plus stands alone; its spoken name stays. */
+@container home-header (width < 45rem) {
+  [data-blast-ui] .money .launch.launch { --px: 0px; inline-size: var(--header-action-height); }
+  .launchWord { display: none; }
+}
+/* At twice the text size a page's way back needs the room. Home, which has none, keeps Launch. */
+@container home-header (width < 24rem) {
+  .lead:has(> :nth-child(2)) ~ .actions .launch.launch { display: none; }
+}
 /* Blast mode kept on, on a page without its coins. */
 [data-blast-ui] .actions .kept { color: var(--pink-text); }
 

@@ -376,7 +376,8 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
   }
   if (cookies.length) await context.addCookies(cookies);
 
-  context.setDefaultTimeout(10_000);
+  // On CI's small machine `next dev` can take longer than that to build a part of a page the first time.
+  context.setDefaultTimeout(process.env.CI ? 30_000 : 10_000);
   // A test that timed out stops driving the page (and through it the stub) at once.
   t.signal.addEventListener("abort", () => void context.close().catch(() => undefined), { once: true });
   const page = await context.newPage();
@@ -499,7 +500,6 @@ export async function waitForDesktopToolbar(page: Page) {
   await page.locator('[data-desktop-home][style*="--home-tabs-height"]').waitFor({ timeout: 30_000 });
 }
 
-/** Waits until `check` holds; `what` names it when it never does. */
 /** Swap from the menu. In a build whose menus hold the trade page instead, a computer has its key and a phone its Portfolio. */
 export async function openSwap(page: Page): Promise<void> {
   const desktop = await page.getByRole("navigation", { name: "Primary" }).isVisible();
@@ -511,6 +511,7 @@ export async function openSwap(page: Page): Promise<void> {
   await page.locator("#wl-sheet").waitFor({ state: "hidden" });
 }
 
+/** Waits until `check` holds; `what` names it when it never does. */
 export async function eventually(check: () => boolean | Promise<boolean>, what: string | (() => string | Promise<string>), timeout = 10_000) {
   const end = Date.now() + timeout;
   while (!(await check())) {

@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   type FocusEvent,
@@ -24,6 +25,9 @@ import { Pager } from "#web/components/blast-ui/Pager";
 import { CoinMark } from "#web/components/blast-ui/CoinMark";
 import { Ticker } from "#web/components/blast-ui/Ticker";
 import { Face } from "./Face";
+import { OwnPlaceBar, YouTag, useOwnPlace, type BoardViewer } from "./OwnPlace";
+import { isOwn, type LoadFigure } from "./own-place";
+import place from "./OwnPlace.module.css";
 import { EmptyState } from "#web/components/blast-ui/EmptyState";
 import { PageHeader } from "#web/components/blast-ui/PageHeader";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
@@ -33,7 +37,7 @@ import type {
   HomeTradersPage,
 } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
-import { FIRST_BOARD, traders, accountResults, boardInterval, type BoardQuery } from "./feed";
+import { FIRST_BOARD, traders, placeFigure, accountResults, boardInterval, type BoardQuery } from "./feed";
 import {
   SCORE_LABEL,
   accountOf,
@@ -89,6 +93,8 @@ type Actions = {
 type Select = Actions & { selected?: HomeTrader };
 /** The opened account's figure at the prices now; the board's own until its results are read. */
 type OpenedFigure = { openedPnl?: string };
+/** The reader's own account, and the ref its name on the page takes. */
+type Own = { callsign?: string; nameRef: Ref<HTMLElement> };
 
 const count = (n: number) => n.toLocaleString("en-US");
 const holdingKey = (h: HomeTraderHolding) => h.launch_id ?? h.presale_id!;
@@ -196,7 +202,9 @@ function Podium({
   openedPnl,
   select,
   warm,
+  mine,
 }: Select & OpenedFigure & {
+  mine: Own;
   top: readonly HomeTrader[];
   rows: readonly HomeTrader[];
   clockMs: number;
@@ -217,6 +225,7 @@ function Podium({
             const account = accountOf(t);
             const open = selected === t;
             const tie = tied(t, rows);
+            const me = isOwn(t, mine.callsign);
             return (
               <li
                 className={styles.stand}
@@ -233,8 +242,9 @@ function Podium({
                     title={tie ? "Tied for #" + t.rank : undefined}
                   >
                     <RankText rank={t.rank} tie={tie} hash />
+                    {me && <span className={place.stepYou}> You</span>}
                   </span>
-                  <div className={styles.podiumName}>
+                  <div className={styles.podiumName} ref={me ? mine.nameRef as Ref<HTMLDivElement> : undefined}>
                     <Face
                       name={account.name}
                       callsign={account.callsign}
@@ -366,21 +376,26 @@ function Row({
   clockMs,
   select,
   warm,
-}: Actions & OpenedFigure & { t: HomeTrader; tie: boolean; open: boolean; clockMs: number }) {
+  mine,
+}: Actions & OpenedFigure & { mine: Own; t: HomeTrader; tie: boolean; open: boolean; clockMs: number }) {
   const account = accountOf(t);
+  const me = isOwn(t, mine.callsign);
   return (
     <li
-      className={clsx(styles.row, styles.entry, open && styles.selected)}
+      className={clsx(styles.row, styles.entry, me && place.ownRow, open && styles.selected)}
       data-stat={t.key}
       data-place={t.rank ?? undefined}
     >
       <b className={styles.rank}>
         <RankText rank={t.rank} tie={tie} />
       </b>
-      <div className={styles.identity}>
+      <div className={styles.identity} ref={me ? mine.nameRef as Ref<HTMLDivElement> : undefined}>
         <Face name={account.name} callsign={account.callsign} avatarUrl={account.avatarUrl} />
         <div>
-          <b title={account.name}>{account.name}</b>
+          <span className={place.named}>
+            <b title={account.name}>{account.name}</b>
+            {me && <YouTag />}
+          </span>
           {account.handle && (
             <span className={styles.accountHandle}>{account.handle}</span>
           )}
@@ -426,7 +441,9 @@ function AccountList({
   select,
   warm,
   clockMs,
+  mine,
 }: Select & OpenedFigure & {
+  mine: Own;
   table: readonly HomeTrader[];
   rows: readonly HomeTrader[];
   shown: HomeTrader | undefined;
@@ -450,6 +467,7 @@ function AccountList({
         clockMs={clockMs}
         select={select}
         warm={warm}
+        mine={mine}
       />,
     );
     if (t === shown) items.push(panel("li"));
@@ -484,7 +502,9 @@ function Standings({
   warm,
   loadAccount,
   live,
+  mine,
 }: Select & {
+  mine: Own;
   data: HomeTradersPage;
   podium: boolean;
   loadAccount: LoadAccount;
@@ -525,17 +545,17 @@ function Standings({
     </As>
   );
   return (
-    <div className={styles.board}>
+    <div className={clsx(styles.board, (table.at(-1)?.rank ?? 0) > 99 && styles.longRanks)}>
       {top.length > 0 && (
         <Podium
-          {...{ top, rows, selected, openedPnl, select, warm }}
+          {...{ top, rows, selected, openedPnl, select, warm, mine }}
           clockMs={data.clock_ms}
         />
       )}
       {(table.length > 0 || shown) && (
         <div className={styles.split}>
           <AccountList
-            {...{ table, rows, shown, panel, selected, openedPnl, select, warm }}
+            {...{ table, rows, shown, panel, selected, openedPnl, select, warm, mine }}
             clockMs={data.clock_ms}
           />
         </div>
@@ -678,6 +698,7 @@ function Body({
   podium: boolean;
   loadAccount: LoadAccount;
   live: LiveCoins;
+  mine: Own;
 }) {
   if (error)
     return (
@@ -734,7 +755,11 @@ export function Leaderboard({
   loadAccount = accountResults,
   live = NO_PRICES,
   last,
+  viewer,
+  figure = placeFigure,
 }: {
+  viewer?: BoardViewer;
+  figure?: LoadFigure;
   load?: typeof traders;
   loadAccount?: LoadAccount;
   live?: LiveCoins;
@@ -769,6 +794,11 @@ export function Leaderboard({
     return () => window.clearTimeout(timer);
   }, [ask, draft, query.search]);
 
+  const { search, data, current, failed, error, podium, showTools } = boardView(draft, query, loaded, failedQuery);
+  const { callsign, nameRef, passed, stop, bar } = useOwnPlace({ viewer, data, load, figure, ask });
+  const arrived = useEffectEvent(passed);
+  const missed = useEffectEvent(stop);
+
   useEffect(() => {
     let ctrl: AbortController | undefined;
     let timer: number;
@@ -786,6 +816,7 @@ export function Leaderboard({
       );
       set({ data, query });
       fail(undefined);
+      arrived(data);
     }
     function refresh() {
       window.clearTimeout(timer);
@@ -802,7 +833,9 @@ export function Leaderboard({
           if (!request.signal.aborted) show(data);
         })
         .catch(() => {
-          if (!request.signal.aborted) fail(query);
+          if (request.signal.aborted) return;
+          fail(query);
+          missed();
         })
         .finally(() => {
           if (!request.signal.aborted) {
@@ -820,7 +853,6 @@ export function Leaderboard({
     };
   }, [attempt, load, query]);
 
-  const { search, data, current, failed, error, podium, showTools } = boardView(draft, query, loaded, failedQuery);
   function again() {
     fail(undefined);
     retry((i) => i + 1);
@@ -834,6 +866,10 @@ export function Leaderboard({
     if (callsign && !document.hidden)
       void loadAccount(callsign, AbortSignal.timeout(10_000)).catch(() => {});
   }
+  function type(text: string) {
+    stop();
+    edit(text);
+  }
   function searchNow() {
     if (search !== query.search) ask({ search, page: 1 });
   }
@@ -842,6 +878,7 @@ export function Leaderboard({
     ask({ search: "", page: 1 });
   }
   function turn(page: number) {
+    stop();
     ask({ search: query.search, page });
     start.current?.scrollIntoView({ block: "start" });
   }
@@ -859,7 +896,7 @@ export function Leaderboard({
           )}
         </div>
         {showTools && (
-          <Tools {...{ data, failed, draft, edit, searchNow, start }} />
+          <Tools {...{ data, failed, draft, searchNow, start }} edit={type} />
         )}
         {failed && data && current && (
           <div className={styles.missed} role="alert">
@@ -869,8 +906,10 @@ export function Leaderboard({
         <Body
           {...{ data, current, error, clearSearch, turn }}
           {...{ podium, selected, select, warm, loadAccount, live }}
+          mine={{ callsign, nameRef }}
           retry={again}
         />
+        {data && !search && !error && <OwnPlaceBar {...bar} />}
       </div>
     </div>
   );

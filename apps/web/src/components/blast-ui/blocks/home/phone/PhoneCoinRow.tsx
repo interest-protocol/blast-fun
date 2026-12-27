@@ -160,8 +160,8 @@ function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
         <RichByline coin={coin} firstBuy={firstBuy} held={held} pop={pop} showAge={showAge} />
-        {!coin.presale && <RowSignals coin={coin} phone />}
       </span>
+      {!coin.presale && <RowSignals coin={coin} phone />}
       {coin.presale && !marketCap ? <SaleRaiseFigures className={styles.figures} id={id + "-figures"} presale={coin.presale} /> : <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
         {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : null}
         {change}
@@ -200,8 +200,8 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
         {/* Held here too: this lane never had an age to give up, so before this it pinned its leader
             and left the rest on the clipped line — `Vol` alone, at every width from 320 to 440px. */}
         <CoinMeta board pop={pop} activity={coin.activity} compact holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} tight={held} />
-        <RowSignals coin={coin} phone />
       </span>
+      <RowSignals coin={coin} phone />
       <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
         {marketCap ? (
           <span className="lr-mc">

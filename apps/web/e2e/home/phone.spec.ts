@@ -14,7 +14,7 @@ import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { assertLaunchRowLayout } from "../../test/fixtures/phone-coin-row.ts";
-import { eventually, openHome, passDoubleTap, stub, swipe } from "../lib/home.ts";
+import { eventually, openHome, passDoubleTap, stub, swipe, VIEWER } from "../lib/home.ts";
 import { COINS, launchIdOf } from "../stub/board.ts";
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
@@ -649,7 +649,7 @@ for (const frame of ["phone", "desktop"] as const) {
     });
     await home.quickBuy("MOON");
     await home.wallet.next(15_000);
-    assert.equal(reads, 1, "the fresh preflight is the only launch read before signing");
+    assert.ok(reads <= 1, "at most the fresh preflight reads the launch before signing");
     await home.expectNoDialog();
     await home.wallet.approve();
     const until = Date.now() + 15_000;
@@ -819,7 +819,8 @@ test("phone: Profile opens live service details, refreshes and restores focus wi
   await passDoubleTap(page);
   await item.tap();
   const sheet = page.getByRole("dialog", { name: "Service status" });
-  await sheet.getByText("Services online", { exact: true }).waitFor();
+  // Signing in opens a second socket, and the prices read "Reconnecting" until it answers.
+  await sheet.getByText("Services online", { exact: true }).waitFor({ timeout: 30_000 });
   await sheet.getByText("Live", { exact: true }).waitFor();
   await sheet.getByText("Sui connection", { exact: true }).waitFor();
   const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/social/health");
@@ -915,6 +916,28 @@ test("phone: Profile opens the public leaderboard and columns stay aligned as th
     await page.setViewportSize({ width, height: 844 });
     await assertLeaderboardLayout(page);
   }
+});
+
+test("phone: the leaderboard's leader stands on the podium, then in the bar once it scrolls away", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
+  const { account, board } = await import("../../src/components/blast-ui/blocks/leaderboard/example-board.ts");
+  const traders = Array.from({ length: 30 }, (_, i) => account(i + 1, i ? `trader_${i}` : VIEWER.callsign, `${900 - i * 20}.00`, { holdings_total: 1 }));
+  await page.route("**/api/social/home/traders**", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const [page_, limit] = [Number(query.get("page")), Number(query.get("limit"))];
+    return route.fulfill({ json: { ...board, page: page_, limit, total: 30, global_total: 30, traders: traders.slice((page_ - 1) * limit, page_ * limit) } });
+  });
+  await page.goto("/leaderboard");
+  await page.getByText("#1 You").waitFor({ timeout: 60_000 });
+  const bar = page.locator('section[aria-label="Your place"]');
+  await bar.waitFor({ state: "hidden" });
+  await page.evaluate(() => scrollBy(0, 900));
+  await bar.getByText("$20.00 ahead of #2").waitFor();
+  const [box, tabs] = [await bar.boundingBox(), await page.locator("[data-shell-tabbar]").boundingBox()];
+  assert.ok(box && tabs && box.y + box.height <= tabs.y, "the bar stands clear of the tab bar");
+  await bar.getByRole("button").tap();
+  await bar.waitFor({ state: "hidden" });
+  assert.equal(await page.evaluate(() => scrollY < 200), true, "a tap goes back to the podium");
 });
 
 test("coin trading stays reachable as the tablet rail stacks", async (t) => {

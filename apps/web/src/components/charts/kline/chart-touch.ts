@@ -5,13 +5,15 @@ type ChartTouchOptions = Readonly<{
   /** The crosshair's x, and its y when it is on the price pane; both undefined when it goes (leave, lift). */
   onCrosshair: (x: number | undefined) => void;
   onPriceRange: (range: AxisRange) => void;
+  /** The thinnest candles a pinch zooms out to, px; the library's own limit without it. */
+  minSpacing?: () => number;
 }>;
 
 /** Keep the library's single-touch controls and make two fingers pan and pinch on both axes. */
 export function bindChartTouch(
   chart: Chart,
   element: HTMLElement,
-  { onInspect, onCrosshair, onPriceRange }: ChartTouchOptions,
+  { onInspect, onCrosshair, onPriceRange, minSpacing }: ChartTouchOptions,
 ): () => void {
   const container = chart.getDom();
   // A finger drags to pan and holds to scrub (the library's long tap): the crosshair then follows the finger, and goes when it lifts.
@@ -73,7 +75,8 @@ export function bindChartTouch(
     const pane = chart.getDom("candle_pane", "main")?.getBoundingClientRect();
     if (!next || !pane?.height) return;
     if (next.width !== pair.width) {
-      chart.zoomAtCoordinate(next.width / pair.width, { x: pair.x - pane.left, y: pair.y - pane.top });
+      const least = minSpacing ? minSpacing() / chart.getBarSpace().bar : 0;
+      chart.zoomAtCoordinate(Math.max(least, next.width / pair.width), { x: pair.x - pane.left, y: pair.y - pane.top });
     }
     if (next.x !== pair.x) chart.scrollByDistance(next.x - pair.x);
     if (next.height !== pair.height || next.y !== pair.y) {

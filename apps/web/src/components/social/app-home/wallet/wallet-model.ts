@@ -10,7 +10,8 @@ import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { dotSuiName, SUI_ADDRESS_WANTED } from "#web/lib/sui-address-input.ts";
 import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 
-import { maxWithdrawAtoms, USDC_MIN_WITHDRAW_ATOMS, type WalletCoinView } from "../../coins/coin-model.ts";
+import { USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
+import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
 import { parseAtoms } from "../../trade/trade-ticket.ts";
 import { TRANSACTION_DELAY_SECONDS } from "../../transaction-delay.ts";
 
@@ -240,9 +241,9 @@ function withdrawBlock({ symbol, atoms, over, tooSmall, typed }: AmountRead, toB
 
 const NO_LINE: WithdrawLine = { text: "", address: null, err: false };
 
-/** The line above the button: a failed send, else what Withdraw sends, there until it is sent. A cancel is no error. */
+/** The line above the button: how the last send ended, else what Withdraw sends. A press sends either way, so where to stands under both. A cancel is no error. */
 function formLine(failure: WithdrawFailure | null, send: WithdrawLine): WithdrawLine {
-  return failure === null ? send : { text: failure.message, address: null, err: !failure.cancelled };
+  return failure === null ? send : { text: failure.message, address: send.address, err: !failure.cancelled };
 }
 
 function workingWords({ count, sending }: WithdrawInput): string | null {

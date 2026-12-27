@@ -52,7 +52,7 @@ export type TradeSendResult =
   /** Filled: the toast is up; `title` is its words, for the surface's live region. */
   | Readonly<{ status: "traded"; title: string; digest: string | null; /** What came in, in atoms, once the chain said so. */ filled?: string | null }>
   /** Sent, and the chain does not show it yet: the transaction log settles it. */
-  | Readonly<{ status: "pending"; title: string; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
+  | Readonly<{ status: "pending"; title: string; digest: string | null; /** Who pays the network fee, which sets how long it can still land. */ payer?: "blast" | "wallet"; recheck?: () => Promise<TradeSettlement> }>
   /** Blast will not pay this fee today: show it, and send again with `acceptFee`. Nothing was recorded. */
   | TradeFeeRequired
   /** Nothing filled. `code` is the published one (`insufficient_balance`, `price_moved`, …) or null. */

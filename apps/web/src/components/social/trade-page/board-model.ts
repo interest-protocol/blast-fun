@@ -3,7 +3,7 @@
  * row only: what an order holds has left the wallet, so no coin's row counts it again.
  * Plain data only. `use-board.ts` reads what it needs, and the table, the side card and the phone draw it.
  */
-import { atomsValue, HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
+import { atomsValue, bpsShare, HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { chartNumber } from "#web/components/charts/chart-price.ts";
 import type { DcaOrder } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
 import { orderPrices, type Order } from "#web/components/launchpad/trade/orders/order-history.ts";
@@ -171,7 +171,7 @@ export function awayText(away: number | null): string {
   if (away === null) return "No price";
   if (away === 0) return "At its price";
   if (away < 0.1) return "<0.1% away";
-  return `${away >= 100 ? Math.round(away).toLocaleString("en-US") : away.toFixed(1)}% away`;
+  return `${away >= 100 ? `${Math.round(away).toLocaleString("en-US")}%` : bpsShare(Math.round(away * 10) * 10)} away`;
 }
 
 /** The dearest a buying DCA pays, or the cheapest a selling one takes, in its quote coin; null when it trades at any price. */
@@ -233,10 +233,10 @@ export function endOf(expiry: number, now: number): Readonly<{ text: string | nu
 
 /**
  * What a DCA's trades made so far, in its quote coin: what it bought is worth now, less what that cost. Dollars would need
- * the quote coin's price at every trade. `move` is the coin's own since the average trade.
+ * the quote coin's price at every trade. `move` is the coin's own since the average trade. Null without a price of now.
  */
-export function dcaResult(order: Order, { asset, quote, price }: OrderUnits): Readonly<{ move: number; made: number }> | null {
-  if (!asset || !quote || !price) return null;
+export function dcaResult(order: Order, { asset, quote, price, old }: OrderUnits): Readonly<{ move: number; made: number }> | null {
+  if (!asset || !quote || !price || old) return null;
   const { average } = orderPrices(order, asset.decimals, quote.decimals);
   const got = atomsValue(String(order.received), (order.buy ? asset : quote).decimals);
   if (!average || got === null) return null;

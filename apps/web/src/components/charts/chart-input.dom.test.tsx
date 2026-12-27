@@ -290,10 +290,10 @@ test("KLine wheel stops at the maximum spacing", async t => {
 });
 
 for (const upper of [true, false]) test(`KLine wheel reaches the ${upper ? "upper" : "lower"} spacing limit despite rounding`, async t => {
-  const { chart, plot } = await candles(t, false, upper ? 80 : 600);
+  const { chart, plot } = await candles(t, false, upper ? 80 : 6000);
   const { min, max } = chart.getLayoutOptions().barSpaceLimit;
   const limit = upper ? max : min;
-  const starts = upper ? [37.65, 39, 44, 49.98] : [1.0377, 1.05, 1.2];
+  const starts = upper ? [37.65, 39, 44, 49.98] : [.1038, .105, .12];
   const stopped = [];
   for (const start of starts) {
     await act(async () => chart.setBarSpace(start));
@@ -628,6 +628,45 @@ test("a double click leaves the automatic close-up for the whole range", async t
   await act(async () => { mouse(plot, "dblclick", 200, 80); await frames(); });
   assert.ok(chart.getVisibleRange().realFrom <= 0 && chart.getYAxes(pane)[0]!.getRange().to >= 5800);
   assert.equal(chart.getOverlays({ groupId: "key-levels" }).length, 0);
+});
+
+const everything = (chart: Awaited<ReturnType<typeof candles>>["chart"], top = 5800) =>
+  chart.getVisibleRange().realFrom <= 0 && chart.getVisibleRange().realTo >= chart.getDataList().length && chart.getYAxes(pane)[0]!.getRange().to >= top;
+
+test("a chosen candle size opens on the whole range when its candles fit at one pixel each", async t => {
+  const { chart } = await candles(t, true, 300, { automatic: false });
+  assert.ok(everything(chart));
+});
+
+type PlotChart = Awaited<ReturnType<typeof candles>>["chart"];
+
+test("a chart fitted before its price axis has a width still opens from its first candle", async t => {
+  const library = Object.getPrototypeOf((await candles(t)).chart) as PlotChart;
+  let measured = false;
+  const { getSize, setBarSpace } = library;
+  t.mock.method(library, "getSize", function (this: PlotChart, ...[paneId, position]: Parameters<PlotChart["getSize"]>) {
+    const size = getSize.call(this, paneId, position);
+    return size && position === "yAxis" && !measured ? { ...size, width: 0 } : size;
+  });
+  // The library lays its axis out in a microtask after the bars are set.
+  t.mock.method(library, "setBarSpace", function (this: PlotChart, space: number) {
+    setBarSpace.call(this, space);
+    queueMicrotask(() => { measured = true; });
+  });
+  const { chart } = await candles(t, true, 300, { automatic: false });
+  assert.ok(measured);
+  assert.ok(everything(chart), JSON.stringify(chart.getVisibleRange()));
+});
+
+test("a chosen candle size opens on the whole range when its candles are under a pixel each", async t => {
+  const { chart, plot } = await candles(t, true, 2000, { automatic: false });
+  assert.ok(chart.getBarSpace().bar < 1);
+  assert.ok(everything(chart), JSON.stringify(chart.getVisibleRange()));
+  assert.equal(chart.getOverlays({ groupId: "key-levels" }).length, 0);
+  await zoom(plot, -100, 10);
+  await zoom(plot, 120, 40);
+  await drag(plot, 480, 1, 10);
+  assert.ok(chart.getVisibleRange().realFrom <= 4, "zooming out reaches the launch again");
 });
 
 test("zooming out of an automatic close-up still reaches the whole history", async t => {
@@ -1031,6 +1070,24 @@ for (const button of ["range", "interval"]) test(`pressing the active ${button} 
   assert.ok(document.activeElement === control);
   assert.ok(container.contains(plot));
   assert.deepEqual(view(), initial);
+});
+
+test("a pinch on a computer's touchscreen stops at the whole range", async t => {
+  const { chart, plot } = await candles(t);
+  const height = chart.getSize("candle_pane", "main")!.height, whole = chart.getBarSpace().bar;
+  t.mock.method(plot, "getBoundingClientRect", () => ({ top: 0, left: 0, height }));
+  const touch = (type: string, ...at: number[]) => {
+    const changedTouches = at.map((clientX, identifier) => ({ clientX, clientY: 90, pageX: clientX, pageY: 90, target: plot, identifier }));
+    const touches = type === "touchend" ? [] : changedTouches;
+    plot.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, targetTouches: touches, changedTouches }));
+  };
+  await act(async () => {
+    touch("touchstart", 40, 440);
+    touch("touchmove", 200, 280);
+    touch("touchend", 200, 280);
+    await frames();
+  });
+  assert.equal(chart.getBarSpace().bar, whole);
 });
 
 test("phone opening, one-finger pan, pinch and hold keep the original coordinates and candle", async t => {

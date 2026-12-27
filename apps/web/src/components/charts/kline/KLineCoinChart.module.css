@@ -127,6 +127,13 @@
   font-size: .8125rem;
   font-weight: 600;
 }
+/* Only its button takes a click: a line can be placed behind the words. */
+.drawing { pointer-events: none; }
+.drawing > button { pointer-events: auto; }
+/* A handle up there keeps its own place: the bar stands beside it, or halfway down (barPlace). */
+.drawing[data-place="left"] { margin-inline: .5rem auto; }
+.drawing[data-place="right"] { margin-inline: auto .5rem; }
+.drawing[data-place="middle"] { inset-block-start: 50%; }
 .plot [data-drawing], .plot [data-drawing] * { cursor: crosshair !important; }
 
 

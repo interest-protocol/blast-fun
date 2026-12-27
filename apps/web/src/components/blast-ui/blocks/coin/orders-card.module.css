@@ -9,10 +9,10 @@
   font-variant-numeric: tabular-nums;
 }
 .head {
-  /* The history button mounts separately from the heading. */
+  /* The buttons come after the heading, which stays where it is: same size, same middle. */
   min-block-size: 2.25rem;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: .5rem;
   font-size: .875rem;
   font-weight: 550;

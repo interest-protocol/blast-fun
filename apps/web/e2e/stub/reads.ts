@@ -14,8 +14,8 @@ import { cardIdentityCallsigns, cardIdentitySchema } from "@blast/core/modules/s
 import { socialFeedNewResponseSchema, socialFeedPageSchema } from "@blast/core/modules/social/contracts/feed.ts";
 import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX, isHomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema, homeFollowingReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
-import { socialItemResponseSchema } from "@blast/core/modules/social/contracts/item-routes.ts";
 import { homeFollowingRequestSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
+import { socialItemResponseSchema } from "@blast/core/modules/social/contracts/item-routes.ts";
 import { socialFeedItemSchema, type FeedItem, type FeedItemAccountActor, type FeedItemPresale } from "@blast/core/modules/social/contracts/items.ts";
 import { notificationIdSchema, socialNotificationUnreadNewestSchema, socialNotificationUnreadSchema, type SocialNotification } from "@blast/core/modules/social/contracts/notifications.ts";
 import { PORTFOLIO_COINS_PAGE_SIZE, portfolioCoinPageSchema, socialPortfolioSchema } from "@blast/core/modules/social/contracts/portfolio.ts";
@@ -97,6 +97,32 @@ function holdings(board: Board) {
     const value = tokens * priceOf(board, coin);
     return { coin, tokens, basis, value, change: board.stats.get(coin.n)!.change };
   });
+}
+
+/** What the viewer holds, on the own page and on the public profile. */
+function portfolio(r: RouteRequest) {
+  const held = holdings(r.live.board);
+  const sui = portfolioEmpty ? 0 : CASH.sui, usdc = portfolioEmpty ? 0 : CASH.usdc;
+  const coins = held.sort((a, b) => b.value - a.value).map(({ coin, tokens, basis, value }) => ({
+    coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: 9, icon_url: null, presale_id: null, balance: String(BigInt(tokens) * ATOMS),
+    value_usd: usd(value), basis_usd: usd(basis), basis_usd_exact: String(basis), basis_complete: true, pnl_usd: usd(value - basis), pnl_multiple: (value / basis).toFixed(4),
+  }));
+  const value = held.reduce((sum, h) => sum + h.value, 0);
+  const before = held.reduce((sum, h) => sum + h.value / (1 + h.change / 10_000), 0);
+  const day = held.length ? { usd: Number((value - before).toFixed(2)), pct: Number(((value / before - 1) * 100).toFixed(2)) } : null;
+  const startingTotal = before + sui * SUI_USD + usdc;
+  const move24h = day && { usd: day.usd, pct: Number((day.usd / startingTotal * 100).toFixed(2)) };
+  const summary = r.url.searchParams.get("view") === "summary";
+  // As on the real server: the full read is a few checkpoints newer than the short one, and a read's price time is its oldest price's, which stands and then jumps.
+  const checkpoint = summary ? "100" : "102";
+  const pricesAt = Math.floor((Date.now() - 5_000) / 10_000) * 10_000;
+  return json(checked(socialPortfolioSchema, {
+    ...(summary ? { coin_summary: { value_usd: usd(value), has_priced_holdings: held.length > 0, known_value_usd: usd(value), today: day, ...(r.url.searchParams.get("move_24h") === "1" ? { move_24h: move24h } : {}) } } : {}),
+    wallet_sync: { status: "ready", checkpoint, as_of_ms: Date.now() - 1_000 },
+    balances: { sui: { atoms: String(BigInt(Math.round(sui * 1e9))), usd: usd(sui * SUI_USD) }, usdc: { atoms: String(usdc * 1e6), usd: usd(usdc) } },
+    positions: [], commitments: { committed_usd: "0.00", claimable_usd: "0.00" }, coins: summary ? [] : coins, vesting: { has_schedule: false, href: null },
+    totals: { people: 0, volume_usd: "0.00" }, trend: { days: 30, points: [], change_bps: null }, prices_as_of_ms: pricesAt, unavailable: [],
+  }));
 }
 
 /**
@@ -284,32 +310,8 @@ export function readRoutes(): Route[] {
     // Portfolio: MOON, SNOW, AUG with cost basis, 140.1 SUI and 25 USDC, valued at the board's prices (`setPortfolioEmpty` empties it).
     // `view=summary` answers the same coins without cost basis, as the backend does (NO_COST_BASIS). A known cost carries
     // its exact figure, as the backend sends it for `basis_exact=1`: the percent reads only from that.
-    {
-      method: "GET", path: "/api/social/me/portfolio", handle: signedIn((r) => {
-        const held = holdings(r.live.board);
-        const sui = portfolioEmpty ? 0 : CASH.sui, usdc = portfolioEmpty ? 0 : CASH.usdc;
-        const coins = held.sort((a, b) => b.value - a.value).map(({ coin, tokens, basis, value }) => ({
-          coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: 9, icon_url: null, presale_id: null, balance: String(BigInt(tokens) * ATOMS),
-          value_usd: usd(value), basis_usd: usd(basis), basis_usd_exact: String(basis), basis_complete: true, pnl_usd: usd(value - basis), pnl_multiple: (value / basis).toFixed(4),
-        }));
-        const value = held.reduce((sum, h) => sum + h.value, 0);
-        const before = held.reduce((sum, h) => sum + h.value / (1 + h.change / 10_000), 0);
-        const day = held.length ? { usd: Number((value - before).toFixed(2)), pct: Number(((value / before - 1) * 100).toFixed(2)) } : null;
-        const startingTotal = before + sui * SUI_USD + usdc;
-        const move24h = day && { usd: day.usd, pct: Number((day.usd / startingTotal * 100).toFixed(2)) };
-        const summary = r.url.searchParams.get("view") === "summary";
-        // As on the real server: the full read is a few checkpoints newer than the short one, and a read's price time is its oldest price's, which stands and then jumps.
-        const checkpoint = summary ? "100" : "102";
-        const pricesAt = Math.floor((Date.now() - 5_000) / 10_000) * 10_000;
-        return json(checked(socialPortfolioSchema, {
-          ...(summary ? { coin_summary: { value_usd: usd(value), has_priced_holdings: held.length > 0, known_value_usd: usd(value), today: day, ...(r.url.searchParams.get("move_24h") === "1" ? { move_24h: move24h } : {}) } } : {}),
-          wallet_sync: { status: "ready", checkpoint, as_of_ms: Date.now() - 1_000 },
-          balances: { sui: { atoms: String(BigInt(Math.round(sui * 1e9))), usd: usd(sui * SUI_USD) }, usdc: { atoms: String(usdc * 1e6), usd: usd(usdc) } },
-          positions: [], commitments: { committed_usd: "0.00", claimable_usd: "0.00" }, coins: summary ? [] : coins, vesting: { has_schedule: false, href: null },
-          totals: { people: 0, volume_usd: "0.00" }, trend: { days: 30, points: [], change_bps: null }, prices_as_of_ms: pricesAt, unavailable: [],
-        }));
-      }),
-    },
+    { method: "GET", path: "/api/social/me/portfolio", handle: signedIn(portfolio) },
+    { method: "GET", path: `/api/social/profiles/${VIEWER.callsign}/portfolio`, handle: portfolio },
     {
       method: "GET", path: "/api/social/me/portfolio/coins", handle: signedIn((r) => {
         const q = (r.url.searchParams.get("q") ?? "").toLowerCase();
@@ -408,6 +410,12 @@ export function readRoutes(): Route[] {
         const since = r.url.searchParams.get("since");
         if (!since || !/^(0|[1-9][0-9]*)$/.test(since)) return bad("since");
         return json(checked(socialFeedNewResponseSchema, { count: 0, more: false, actors: [], as_of: asOf() }));
+      },
+    },
+    {
+      method: "GET", path: "/api/social/items/:entry_id", handle({ live, params }) {
+        const item = feedItems(live.board).find(({ entry_id }) => entry_id === params.entry_id);
+        return item ? json(checked(socialItemResponseSchema, { item, as_of: asOf() })) : json({ error: { code: "not_found", message: "Unknown post" } }, 404);
       },
     },
     ...(["PUT", "DELETE"] as const).map((method): Route => ({

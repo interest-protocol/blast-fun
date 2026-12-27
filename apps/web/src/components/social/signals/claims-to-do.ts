@@ -31,11 +31,8 @@ function worth(parts: readonly Part[], rateOf: RateOf): Pick<ToDo, "usd" | "floo
   return { usd: known.length ? known.reduce((sum, usd) => sum + usd, 0) : null, floor: known.length < some.length };
 }
 
-/** A short amount; one too small to show is never "0". */
-const amountOf = (amount: number) => { const text = shortQty(amount); return text === "0" ? "<0.1" : text; };
-
 /** Everything a claim or a payout holds: "12.5 SUI + 1.2M FERRO". */
-export const amountText = (parts: readonly Part[]) => someOf(parts).map(({ amount, symbol }) => `${amountOf(amount!)} ${symbol}`).join(" + ");
+export const amountText = (parts: readonly Part[]) => someOf(parts).map(({ amount, symbol }) => `${shortQty(amount!)} ${symbol}`).join(" + ");
 
 type Claim = Pick<ToDo, "mark" | "name" | "detail" | "usd" | "floor" | "href"> & Readonly<{ target: ClaimTarget }>;
 const claimRow = ({ target, ...row }: Claim): ToDo => ({ ...row, key: target.key, isNew: false, act: { kind: "claim", target } });

@@ -265,13 +265,27 @@
   flex: none;
 }
 
-/* The standalone two-line variant has no space for the board's third line. */
+/* The standalone variant has no column for the price line. */
 .row .copy, .row [data-signals] { display:none; }
 [data-phone-home] .row .copy, [data-phone-home] .row [data-signals] { display:flex; }
-[data-density="focus"] [data-phone-home] .row [data-signals] { display:none; }
+/* The price line has its own column: beside the market cap, over the place kept for Sell. The day's buys and
+   sells stand under it until Sell takes that place. */
+[data-phone-home] .wrap > .row > [data-signals] {
+  position:absolute; top:.25rem; inset-inline-end:calc(var(--trade-width) - 2rem);
+  flex-direction:column-reverse; justify-content:flex-end; align-items:center; gap:.5rem;
+  inline-size:2.75rem; block-size:auto; pointer-events:none;
+}
+[data-phone-home] .wrap > .row > [data-signals] > svg { inline-size:100%; block-size:1.125rem; }
+[data-phone-home] .wrap[data-sell] > .row > [data-signals] > :not(svg) { display:none; }
+@container phone-coin (width < 21rem) {
+  [data-phone-home] .wrap > .row > [data-signals] { inset-inline-end:calc(var(--trade-width) - 1.5rem); inline-size:2rem; }
+  /* The line's links reach this far here. */
+  [data-phone-home] .wrap > .row > [data-signals] > :not(svg) { display:none; }
+}
+[data-density="focus"] [data-phone-home] .wrap > .row > [data-signals] { display:none; }
 
 [data-phone-home] .wrap > .row:global(.k-row) {
-  flex:1 1 100%; block-size:var(--launch-height); padding:.25rem;
+  flex:1 1 100%; block-size:var(--launch-height); min-block-size:0; padding:.25rem;
   align-items:flex-start; gap:.5rem; border-radius: var(--rd-toolbar);
 }
 [data-phone-home] .wrap .row :global(.k-row-main) {

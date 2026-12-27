@@ -4,6 +4,7 @@ import { SOCIAL_ME_PATH, SOCIAL_ME_SIGN_IN_FIELD_HEADER, socialXHandleRefreshSch
 
 import { socialRequestAuth, type SocialRequestAuth } from "./social-fetch";
 import { postCreateAccount } from "./create-account-client";
+import { readSocialAnswer } from "./social-api.ts";
 
 type AccountRequest = Readonly<{
   getAccessToken: () => Promise<string | null>;
@@ -93,8 +94,8 @@ export async function readSocialAccount(input: AccountRequest): Promise<SocialAc
   }
   if (response.status === 401) return SOCIAL_ACCOUNT_SIGNED_OUT;
   const body: unknown = await response.json().catch(() => null);
-  const parsed = socialMeResponseSchema.safeParse(body);
-  if (response.status !== 200 || !parsed.success) {
+  const parsed = readSocialAnswer(socialMeResponseSchema, body);
+  if (response.status !== 200 || !parsed) {
     const error = responseError(body, response);
     return { ...SOCIAL_ACCOUNT_ERROR, code: error.code, httpStatus: error.httpStatus, ...(error.requestId ? { requestId: error.requestId } : {}), message: error.message };
   }

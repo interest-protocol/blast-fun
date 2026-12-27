@@ -68,6 +68,12 @@ const FIRST_PARTY_ROUTES = [
   { name: "market", path: "/api/v1/market/coins/:coinType/trades", params: { coinType: PARTNER_COIN_SEGMENT }, prefix: "/api/launchpad", bucket: "launchpad_market_trades" },
   // Verified distributions are separate from linked ownership.
   { name: "market", path: "/api/v1/market/coins/:coinType/distributions", params: { coinType: PARTNER_COIN_SEGMENT }, prefix: "/api/launchpad", bucket: "launchpad_market_distributions" },
+  // Every launchpad's coins in one shape, for the iPhone app only.
+  { name: "market", path: "/api/v1/market/pads/coins", prefix: "/api/launchpad", bucket: "launchpad_market_coin" },
+  { name: "market", path: "/api/v1/market/pads/coins/:launchId", params: { launchId: SUI_OBJECT_ID_SOURCE }, prefix: "/api/launchpad", bucket: "launchpad_market_coin" },
+  { name: "market", path: "/api/v1/market/pads/coins/:launchId/candles", params: { launchId: SUI_OBJECT_ID_SOURCE }, prefix: "/api/launchpad", bucket: "launchpad_market_candles" },
+  { name: "market", path: "/api/v1/market/pads/coins/:launchId/trades", params: { launchId: SUI_OBJECT_ID_SOURCE }, prefix: "/api/launchpad", bucket: "launchpad_market_trades" },
+  { name: "market", path: "/api/v1/market/pads/coins/:launchId/holders", params: { launchId: SUI_OBJECT_ID_SOURCE }, prefix: "/api/launchpad", bucket: "launchpad_market_holders" },
 ] as const satisfies readonly ReadRoute[];
 
 /** The browser client's older name for a wallet's holder rewards; it reads the canonical route. */

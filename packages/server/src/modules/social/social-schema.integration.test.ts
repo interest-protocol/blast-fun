@@ -1732,7 +1732,8 @@ test("T-001-AC-7: the reversible social migrations go down and up again; every s
     const names = (await relations()).map((row) => row.name);
     assert.deepEqual(
       names.filter((name) => name.startsWith("public.")).map((name) => name.slice("public.".length)).sort(),
-      [...TABLE_OWNERSHIP.social].sort(),
+      // A name with a schema is a writing function, not a relation.
+      TABLE_OWNERSHIP.social.filter((name) => !name.includes(".")).sort(),
       "every social relation is owned by module social",
     );
     assert.deepEqual(names.filter((name) => name.startsWith("chain_read_v1.")).sort(), [...CHAIN_FIXTURE_VIEWS].sort());

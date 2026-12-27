@@ -118,26 +118,31 @@ export function barChanges(shown: readonly Bar[], next: readonly Bar[]): Readonl
 }
 
 function sameBar(a: Bar, b: Bar): boolean {
-  return a.timestamp === b.timestamp && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume && a.turnover === b.turnover;
+  return a.timestamp === b.timestamp && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume && a.turnover === b.turnover && sameCount(a.bought, b.bought);
+}
+
+/** Coins summed here trade by trade differ from the server's sum in their last digits. That redraws nothing. */
+function sameCount(a = 0, b = 0): boolean {
+  return Math.abs(a - b) <= b * 1e-9;
 }
 
 /** A live trade in the quote coin, with the coin's USD rate as it arrived when that was known. */
-type FoldedTrade = Readonly<{ timestampMs: number; price: number; volume: number; rate?: number }>;
+type FoldedTrade = Readonly<{ timestampMs: number; price: number; volume: number; bought?: number; rate?: number }>;
 
 /**
  * The open bar after one trade, built in the browser: the trade's bucket extends the newest
  * bar, or opens a new one at the previous close. A trade older than the newest bar is
  * already in history and changes nothing.
  */
-export function foldTrade(bars: readonly Bar[], interval: CandleInterval, { timestampMs, price, volume, rate }: FoldedTrade): Bar | null {
+export function foldTrade(bars: readonly Bar[], interval: CandleInterval, { timestampMs, price, volume, bought, rate }: FoldedTrade): Bar | null {
   if (!(price > 0)) return null;
   const start = candleBucketStart(interval, timestampMs);
   const last = bars.at(-1);
   if (last && start < last.timestamp) return null;
-  const dollars = rate && { rate, trades: 1, closing: rate };
-  if (last && start === last.timestamp) return joinBars(last, { ...flatBar(start, price), volume, ...dollars });
+  const told = { ...(bought !== undefined && { bought }), ...(rate && { rate, trades: 1, closing: rate }) };
+  if (last && start === last.timestamp) return joinBars(last, { ...flatBar(start, price), volume, ...told });
   const open = last?.close ?? price;
-  return { timestamp: start, open, high: Math.max(open, price), low: Math.min(open, price), close: price, volume, ...dollars };
+  return { timestamp: start, open, high: Math.max(open, price), low: Math.min(open, price), close: price, volume, ...told };
 }
 
 /** History with every live trade it has not seen yet folded in, oldest trade first. */

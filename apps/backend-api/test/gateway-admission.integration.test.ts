@@ -18,6 +18,11 @@ test(
   async (t) => {
     assert.ok(redisUrl);
     assert.equal(new URL(redisUrl).hostname, "127.0.0.1");
+    // The quotas below count by the clock's minute: start where the whole test fits in one.
+    const left = 60_000 - (Date.now() % 60_000);
+    if (left < 10_000) {
+      await new Promise((resolve) => setTimeout(resolve, left));
+    }
     const redis = createRedisConnection(redisUrl, "quota");
     const namespace = "a".repeat(64);
     const secret = "s".repeat(32);

@@ -15,8 +15,10 @@ import type { TransactionPress } from "../transaction-delay.ts";
 import type { TradeSendInput, TradeSendResult, TradeSettlement } from "./trade-kit";
 import { readTradeSettlement, tradeCheck } from "./trade-settlement";
 import { normalizeStructTag } from "@mysten/sui/utils";
-import { SOCIAL_TRADE_BASE_COINS, walletTradeGasBudget, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
+import { SOCIAL_TRADE_BASE_COINS, walletTradeGasBudget, type SocialTrade, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 import { tradeBalanceMessage } from "./trade-balance";
+import { ownObjects } from "./own-objects.ts";
+import { clearSentTrade, saveSentTrade, sentTrades, type SentTrade } from "./sent-trades.ts";
 import { dropOwnTrade, tradeToastId } from "../app-home/own-trades";
 import { tradeWords } from "../app-home/trade-receipt-toast";
 import { sentToast, tradedToast } from "./trade-result";
@@ -117,8 +119,12 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
   const client = deps.client();
   // Another wallet of the account ends a trade that was not sent yet. One that was sent still says how it ended.
   const canSubmit = () => input.canSubmit?.() !== false && deps.stillActive(signer.address);
+  const sentBefore = new Set(sentTrades(signer.address).map(({ digest }) => digest));
   const result = await runTrade(
-    { api: deps.api, client, signer, onPhase: input.onPhase, canSubmit, press: deps.press },
+    {
+      api: deps.api, client, signer, onPhase: input.onPhase, canSubmit, press: deps.press,
+      onSend: ({ digest }, bytes, sponsored) => saveSentTrade(signer.address, { digest, sentAt: Date.now(), sponsored, swap: true, coins: bothSides(input), objects: ownObjects(bytes) }),
+    },
     {
       trackPending: input.trackPending,
       quoteId: quote.quote_id,
@@ -130,13 +136,15 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
       inDecimals: coins.in.decimals,
     },
   );
+  const forget = () => forgetSent(signer.address, result);
+  if (result.status === "traded" || (result.status === "failed" && !result.undecided && !mayStillLand(result.trade, sentBefore))) forget();
   if (deps.api.signal?.aborted || input.canSubmit?.() === false) return silentResult(result, client, input.trackPending);
   if (result.status === "fee_required") return walletFeeOffer(result, await deps.suiBalance(signer.address), input, refuse);
   // Filled, refused or sent, a log row was written and the balances may have moved.
   const moved = () => { try { deps.moved(); } catch { /* Read refresh cannot change the execution outcome. */ } };
   moved();
   // Read while the trade was on its way, a balance can still be the old one: it is read again once the trade settles.
-  const check = followSent(deps, client, input, result, moved);
+  const check = followSent(deps, client, input, result, () => { forget(); moved(); });
   // Sent, and Sui has not said how it ended: it sounds when it settles, not now.
   if (result.status === "failed" && check) return { status: "refused", code: result.code, message: result.message };
   if (result.status === "failed") return refuse(result.code, result.message);
@@ -155,6 +163,25 @@ function followSent(deps: TradeSendDependencies, client: ClientWithCoreApi, inpu
   });
   deps.follow?.(check);
   return check;
+}
+
+/** What a reload has to know of a sent trade: what left the wallet and what comes in. */
+function bothSides({ quote, coins }: TradeSendInput): SentTrade["coins"] {
+  return [
+    { side: "sell", coin: quote.in_coin, symbol: coins.in.symbol, amount: "" },
+    { side: "buy", coin: quote.out_coin, symbol: coins.out.symbol, amount: "" },
+  ];
+}
+
+/** The same trade already left once, and this try only says that it did not send it again: the first may still land. */
+function mayStillLand(trade: SocialTrade | null, sentBefore: ReadonlySet<string>): boolean {
+  return trade?.digest != null && trade.status !== "failed" && sentBefore.has(trade.digest);
+}
+
+/** Its end is known, so a reload has nothing to warn of. */
+function forgetSent(wallet: string, result: TradeResult): void {
+  const digest = result.status === "fee_required" ? null : result.trade?.digest;
+  if (digest) clearSentTrade(wallet, { digest, coins: [] });
 }
 
 /** The coin a trade buys or sells: the side that is not its money. */
@@ -209,7 +236,7 @@ function silentResult(result: TradeResult, client: ClientWithCoreApi, trackPendi
 }
 
 function settlementResult(result: Extract<TradeResult, { status: "traded" | "pending" }>, title: string, recheck?: () => Promise<TradeSettlement>): TradeSendResult {
-  const { digest } = result.trade;
+  const { digest, network_fee: fee } = result.trade;
   if (result.status === "traded") return { status: "traded", title, digest, filled: result.trade.amount_out_filled };
-  return { status: "pending", title, digest, ...(recheck ? { recheck } : {}) };
+  return { status: "pending", title, digest, ...(fee ? { payer: fee.payer } : {}), ...(recheck ? { recheck } : {}) };
 }

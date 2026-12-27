@@ -185,7 +185,7 @@ export function browserStorage(t: TestContext, left: Record<string, string> = {}
   const kept: Record<string, string> = { ...left };
   Object.defineProperties(kept, {
     getItem: { value: (key: string) => kept[key] ?? null },
-    setItem: { value: (key: string, value: string) => { kept[key] = value; } },
+    setItem: { configurable: true, value: (key: string, value: string) => { kept[key] = value; } },
     removeItem: { value: (key: string) => { delete kept[key]; } },
   });
   const before = globalThis.window;

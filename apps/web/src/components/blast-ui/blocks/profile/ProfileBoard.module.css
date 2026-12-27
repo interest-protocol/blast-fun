@@ -120,6 +120,10 @@
 
 @media (max-width: 47.5rem) {
   .name { font-size: 1.25rem; }
+  /* One line that scrolls sideways, so the figures under it stay in the first screen. Its padding holds each link's 44px and focus ring. */
+  .links { flex-wrap: nowrap; max-inline-size: calc(100% + .5rem); margin: -.5rem -.25rem; padding: .5rem .25rem; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .links::-webkit-scrollbar { display: none; }
+  .links a { flex: none; white-space: nowrap; }
 }
 
 /* ---------- the record ---------- */

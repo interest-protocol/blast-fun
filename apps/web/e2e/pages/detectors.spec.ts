@@ -1,0 +1,52 @@
+// The faults themselves, put on an empty page: a detector that stops seeing its fault would let every screen pass.
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { chromium, type Browser } from "playwright-core";
+
+import { choicesThatMove, layoutFaults, motionThatStays } from "../../scripts/layout-faults.ts";
+
+let browser: Browser;
+before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true }); });
+after(() => browser.close());
+
+async function open(body: string) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.setContent(`<!doctype html><style>body{margin:16px;font:16px/1.4 sans-serif}@keyframes turn{to{transform:rotate(1turn)}}@keyframes fade{to{opacity:.4}}</style>${body}`);
+  return page;
+}
+
+const FAULTS: Readonly<Record<string, string>> = {
+  "the page scrolls sideways": '<div style="width:600px;height:20px;background:red"></div>',
+  "words are cut": '<div style="width:60px;overflow:hidden;white-space:nowrap">A long coin name</div>',
+  "a figure is cut": '<div style="width:40px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">$12,400.55</div>',
+  "a figure breaks over two lines": '<div style="width:50px">1,170 JOEY</div>',
+  "a button's words break over two lines": '<button style="width:60px;padding:4px">Buy now</button>',
+  "words touch the edge of their button": '<button style="width:max-content;padding:4px 0;border:0;background:#ccc;height:36px">Connect</button>',
+  "words lie over words": '<div style="position:relative;height:30px"><span style="position:absolute">First words</span><span style="position:absolute;left:4px">Other words</span></div>',
+  "a picture lies over words": '<div style="position:relative">Price of the coin<img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="position:absolute;left:0;top:0;width:180px;height:24px"></div>',
+  "a control is covered": '<div style="position:relative;height:40px"><button style="width:80px;height:36px">Sell</button><div style="position:absolute;left:0;top:0;width:90px;height:40px"></div></div>',
+  "a value is no value": "<p>$NaN</p>",
+  "a labelled figure is blank": "<dl><div><dt>Volume</dt><dd></dd></div></dl>",
+};
+for (const [fault, body] of Object.entries(FAULTS)) {
+  test(`sees that ${fault}`, async () => {
+    const seen = await layoutFaults(await open(body));
+    assert.ok(seen.some((each) => each.startsWith(`${fault}: `)), `saw ${JSON.stringify(seen)}`);
+  });
+}
+
+test("a plain page has no fault", async () => {
+  const page = await open('<h1>Coins</h1><p>MOON <b>$12.40</b></p><button style="padding:8px 16px">Buy</button><div style="animation:fade 1s infinite">Live</div>');
+  assert.deepEqual([...await layoutFaults(page), ...await choicesThatMove(page), ...await motionThatStays(page)], []);
+});
+
+test("sees a choice that moves when pressed", async () => {
+  const seen = await choicesThatMove(await open('<button aria-pressed="false" onclick="this.style.marginTop=\'20px\'">1h</button>'));
+  assert.equal(seen.length, 1);
+});
+
+test("sees motion that Reduce Motion does not end", async () => {
+  assert.equal((await motionThatStays(await open('<div style="animation:turn 1s infinite">Hot</div>'))).length, 1);
+  const calm = "<style>@media (prefers-reduced-motion:reduce){.hot{animation:none!important}}</style>";
+  assert.deepEqual(await motionThatStays(await open(`${calm}<div class="hot" style="animation:turn 1s infinite">Hot</div>`)), []);
+});

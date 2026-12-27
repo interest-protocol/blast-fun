@@ -202,9 +202,6 @@ export function priceText(value: number): string {
 /** What a wallet that pays its own fee keeps back when it sends all its SUI (0.02 SUI; a transfer costs about a tenth of it). */
 export const SUI_FEE_RESERVE_ATOMS = 20_000_000n;
 
-/** Sui's minimum gasless transfer is 0.01 native USDC (six decimals). */
-export const USDC_MIN_WITHDRAW_ATOMS = 10_000n;
-
 /** The most a wallet can send of `coin`: everything, unless the wallet pays its fee from the SUI it sends. */
 export function maxWithdrawAtoms(coin: WalletCoinView, fee: SocialTransferFee): bigint {
   if (fee === "wallet" && coin.key === "sui") return coin.atoms > SUI_FEE_RESERVE_ATOMS ? coin.atoms - SUI_FEE_RESERVE_ATOMS : 0n;

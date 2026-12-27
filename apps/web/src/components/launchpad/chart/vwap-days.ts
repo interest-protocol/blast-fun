@@ -18,5 +18,6 @@ export function firstFullDay(drawn: readonly DrawnSeries[], request: ChartReques
 export function vwapMissing({ drawn, firstFullDay, controls }: Readonly<{ drawn: readonly DrawnSeries[]; firstFullDay: number; controls: ChartControls }>): string | undefined {
   if (candleIntervalMs(controls.interval) >= DAY_MS) return "Needs candles under 1d";
   const newest = drawn.at(-1)?.page.candles.at(-1)?.bucketStart;
-  return newest !== undefined && Math.floor(newest / DAY_MS) < firstFullDay ? "Needs candles from 00:00 UTC" : undefined;
+  if (newest === undefined) return undefined;
+  return Math.floor(newest / DAY_MS) < firstFullDay ? "Needs candles from 00:00 UTC" : undefined;
 }

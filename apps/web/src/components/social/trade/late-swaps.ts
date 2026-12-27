@@ -6,7 +6,7 @@ import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revi
 import type { TradeLook, TradeSettlement } from "./trade-kit.ts";
 import { followTrade } from "./trade-settlement.ts";
 
-const LATE_SWAP = "Your last swap may still go through. Check your activity before you swap again.";
+const LATE_SWAP = "An earlier swap may still go through. Check your activity before you swap again.";
 
 type Late = Readonly<{ owner: string; look: () => Promise<TradeLook> }>;
 
@@ -21,10 +21,15 @@ const set = (next: readonly Late[]) => {
 /** Remembers a sent swap until Sui says how it ended, or its time is over, and returns the look at it. Without a `recheck` only its time tells. */
 export function keepLateSwap(owner: string, sponsored: boolean, recheck?: () => Promise<TradeSettlement>): () => Promise<TradeLook> {
   const untilMs = lastMoment(Date.now(), sponsored);
+  return followLateSwap(owner, async () => recheck ? lookAtTrade(recheck, untilMs) : Date.now() > untilMs ? "gone" : "pending");
+}
+
+/** Has the wallet's forms warn of a sent swap until `ask` says how it ended, and returns the look at it. */
+export function followLateSwap(owner: string, ask: () => Promise<TradeLook>): () => Promise<TradeLook> {
   const swap: Late = {
     owner,
     look: async () => {
-      const now = recheck ? await lookAtTrade(recheck, untilMs) : Date.now() > untilMs ? "gone" : "pending";
+      const now = await ask();
       if (now !== "pending") set(late.filter((each) => each !== swap));
       return now;
     },

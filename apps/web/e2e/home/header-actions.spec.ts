@@ -154,13 +154,15 @@ for (const frame of ["desktop", "phone"] as const) {
     await page.reload({ waitUntil: "load" });
     await page.locator('[data-home-board="ready"]').waitFor({ state: "attached" });
     const boardSelector = frame === "desktop" ? "[data-desktop-home]" : "[data-phone-home]";
-    const boardLaunch = page.locator(boardSelector + " [data-header-launch]");
+    // On a computer Launch stands in the header, which never streams.
+    const launchSelector = frame === "desktop" ? "header.bar [data-header-launch]" : boardSelector + " [data-header-launch]";
+    const boardLaunch = page.locator(launchSelector);
     await boardLaunch.waitFor();
     const settled = await boardLaunch.boundingBox();
     const accountBox = await page.locator("[data-header-account]:visible").boundingBox();
-    const states = await page.evaluate(async (selector) => {
+    const states = await page.evaluate(async ({ boardSelector: selector, launchSelector }) => {
       const board = document.querySelector(selector);
-      const launch = board?.querySelector("[data-header-launch]");
+      const launch = document.querySelector(launchSelector);
       if (!board || !launch) throw new Error("Missing the Home board or its Launch control");
       const sample = async (target: Element, placeholder: Node, stage: () => void) => {
         stage();
@@ -187,7 +189,7 @@ for (const frame of ["desktop", "phone"] as const) {
       const placeholder = document.createComment("The rest of the board is still streaming");
       const partial = await sample(launch, placeholder, () => launch.replaceWith(placeholder));
       return { hidden, partial };
-    }, boardSelector);
+    }, { boardSelector, launchSelector });
     for (const [phase, state] of Object.entries(states)) {
       assert.ok(state);
       assert.equal(state.legacyReady, false, "the older-browser handoff keeps the fallback");
@@ -231,17 +233,14 @@ function assertSignedInSlots(frame: "desktop" | "phone", settled: Frame) {
     }
     return;
   }
-  // The trading dock keeps Launch below the workspace on all routes.
-  assert.equal(launch.height, 36);
-  assert.ok(launch.width >= 96);
-  assert.ok(launch.y > wallet.y + wallet.height);
   const { balance } = settled;
   assert.ok(balance);
-  for (const control of [balance, wallet]) {
+  for (const control of [balance, launch, wallet]) {
     assert.equal(control.height, 36);
     assert.equal(control.y, wallet.y);
   }
-  assert.equal(wallet.x - balance.x - balance.width, 8);
+  assert.equal(launch.x - balance.x - balance.width, 8);
+  assert.equal(wallet.x - launch.x - launch.width, 8);
   assertBox(profile, wallet, "One desktop account button");
 }
 
@@ -598,7 +597,6 @@ async function signOutFromPhoneSettings(page: Page) {
   const returnTo = page.url();
   await page.getByRole("button", { name: /^Your profile/ }).tap({ timeout: 30_000 });
   await page.getByRole("menuitem", { name: "Settings", exact: true }).tap();
-  await page.locator("#settings-account > summary").click();
   const logOut = page.getByRole("button", { name: /^Log out @/ });
   await logOut.click();
   await logOut.waitFor({ state: "hidden" });
