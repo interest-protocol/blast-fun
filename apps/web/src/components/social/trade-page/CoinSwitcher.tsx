@@ -121,6 +121,8 @@ export function CoinList({ input, focus, ...switching }: Pick<CoinSwitch, "own" 
   const list = useRef<HTMLDivElement>(null);
   const idOf = (type: string) => `${id}-${type}`;
   const move = (event: KeyboardEvent) => {
+    // These keys choose a word while one is composed. Safari sends the Enter that ends it as a plain one, but for its code.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     const by = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
     if (event.key === "Enter" && marked) {
       event.preventDefault();

@@ -389,6 +389,8 @@ export type ControlsState = Readonly<{
   quoteError: string | null;
   /** `quoteError` is no error: the trader's own no in the wallet, or a last trade that may still go through. */
   cancelled?: boolean;
+  /** A swap of this wallet was sent and may still go through. It is said whatever else there is to say. */
+  late?: string | null;
   /** What the trade gives and costs. */
   rows: QuoteRows;
   /** The first quote for this amount is on its way. */
@@ -425,7 +427,7 @@ export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDi
   const [, doing, done] = SWAP_WORDS[kind];
   const verb = swapTitle(pair, null).replace(/^Swap$/, SWAP_WORDS[kind][0]);
   const quiet = { error: null, notice: null };
-  if (pair.get === null) return { ...quiet, action: { verb, block: { reason: "Select a coin", field: "get" } } };
+  if (pair.get === null) return { ...quiet, notice: controls.late ?? null, action: { verb, block: { reason: "Select a coin", field: "get" } } };
   if (controls.successful) return { ...quiet, action: { verb, done } };
   if (controls.checking) return { ...quiet, action: { verb, working: controls.checking } };
   if (controls.pending) return {
@@ -434,7 +436,13 @@ export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDi
   };
   if (controls.cta.busy || controls.waiting) return { ...quiet, action: { verb, working: `${doing}…` } };
   const { quoteError, cancelled = false } = controls;
-  return { action: readyAction(controls, verb, kind === "buy"), error: cancelled ? null : quoteError, notice: cancelled ? quoteError : null };
+  return { action: readyAction(controls, verb, kind === "buy"), ...withLate(controls.late, cancelled ? { error: null, notice: quoteError } : { error: quoteError, notice: null }) };
+}
+
+/** An error and a notice share one line, and the code of an error ends it. */
+export function withLate(late: string | null | undefined, { error, notice }: Readonly<{ error: string | null; notice: string | null }>) {
+  const said = (words: string | null) => [late, words].filter(Boolean).join(" ") || null;
+  return error === null ? { error, notice: said(notice) } : { error: said(error), notice };
 }
 
 /** The button with nothing in flight: sign in, retry, the coin's page, why it is off, or the trade's verb. */

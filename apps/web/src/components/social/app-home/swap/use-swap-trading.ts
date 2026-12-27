@@ -21,12 +21,14 @@ import { useTradeKit } from "../../feed-ui/shell-bridge.tsx";
 import { walletIdentityQuery, walletIdentityScope } from "../../queries.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { findBrowserRoute } from "../../trade/trade-estimate.ts";
+import { keepLateSwap } from "../../trade/late-swaps.ts";
+import { LOST_ANSWER_MS } from "../../trade/trade-settlement.ts";
 import { requestTradeQuote } from "../../trades/trades-client.ts";
 
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 
 /** A trade the dialog sent: its coins, and the swap's ask when it went through the swap (a curve trade has none). */
-export type SwapTradeEnd = Readonly<{ status: "traded" | "pending"; inCoin: WalletCoinView; outCoin: WalletCoinView; ask?: TradeAsk }>;
+export type SwapTradeEnd = Readonly<{ status: "traded" | "pending"; inCoin: WalletCoinView; outCoin: WalletCoinView; ask?: TradeAsk; /** See `SwapPair`. */ onCurve?: string }>;
 
 export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => void): Readonly<{ trading: CoinSheetTrading; walletFee: SwapWalletFee }> {
   const viewer = useSocialViewer();
@@ -57,11 +59,20 @@ export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => vo
     if (!viewer.signedIn || viewer.sessionPending || tradeKit === null || address === null || ask.quote.quote_id === null || ask.quote.amount_in === null || ask.quote.min_out === null) {
       return { status: "failed", message: diagnosticMessage(WALLET_NOT_READY, { code: "blast_wallet_missing" }), code: "blast_wallet_missing" };
     }
-    const result = await tradeKit.send({ quote: ask.quote, coins: { in: ask.inCoin, out: ask.outCoin }, walletAddress: address, acceptFee: ask.acceptFee, idempotencyKey: ask.idempotencyKey });
+    const result = await tradeKit.send({ quote: ask.quote, coins: { in: ask.inCoin, out: ask.outCoin }, walletAddress: address, acceptFee: ask.acceptFee, idempotencyKey: ask.idempotencyKey, trackPending: true });
     if (result.status === "fee_required") return result;
     if (result.status === "refused") return { status: "failed", message: result.message, code: result.code };
-    onEnd({ status: result.status, inCoin: ask.inCoin, outCoin: ask.outCoin, ask });
-    return { status: result.status };
+    const end = { inCoin: ask.inCoin, outCoin: ask.outCoin, ask };
+    onEnd({ ...end, status: result.status });
+    if (result.status === "traded") return { status: "traded" };
+    const free = Date.now() + LOST_ANSWER_MS;
+    const look = keepLateSwap(address, !ask.acceptFee, result.recheck);
+    // Sui confirms it late: the form asks after it, and a fill then is a fill like any other. Once the form is free it may hold another amount.
+    return { status: "pending", freeAfterMs: LOST_ANSWER_MS, recheck: async () => {
+      const now = await look();
+      if (now === "confirmed" && Date.now() < free) onEnd({ ...end, status: "traded" });
+      return now === "gone" ? "pending" : now;
+    } };
   };
 
   const ready = identity.data !== undefined || identity.isError;

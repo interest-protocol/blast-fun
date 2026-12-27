@@ -12,6 +12,7 @@ import type { TradeSendInput, TradeSendResult } from "../trade/trade-kit.ts";
 
 const KESTREL = FIXTURE_COINS[2]!;
 const LUMEN = FIXTURE_COINS[3]!;
+const USDC = FIXTURE_COINS[0]!;
 /** A coin whose presale is open, as the picker names it. */
 const ALON = { ...LUMEN, key: ALON_ID, coinType: ALON_READ.presale.sale_token, symbol: "ALON", name: "Alon", presale: { presaleId: ALON_ID, venue: "", trading: false, inPresale: true, multiple: null } };
 const KNOWN = [...FIXTURE_COINS, ALON];
@@ -246,6 +247,47 @@ test("an amount that was spent is gone from the next form, also when this one is
   await waitFor(() => page.button()?.textContent !== "Buy KSTL", "the trade is over", 5_000);
   await page.close();
   await waitFor(() => !page.dialog(), "the window closes");
+  await page.ask("buy");
+  await waitFor(() => page.pays() === "", `an empty form, not ${page.pays()}`, 5_000);
+});
+
+test("what was paid for USDC in SUI is gone too, though the form keeps it as a sale of SUI", async (t) => {
+  const page = await open(t);
+  await page.back(`coin=${USDC.coinType}`);
+  await waitFor(() => page.on() === "USDC", "the page on USDC", 5_000);
+  await page.ask("buy");
+  await page.type("2.5");
+  await page.press("Swap");
+  await act(async () => page.quoted.resolve());
+  await waitFor(() => page.sent.length, "the trade", 5_000);
+  const { coins } = page.sent[0]!;
+  assert.deepEqual([coins.in.symbol, coins.out.symbol], ["SUI", "USDC"]);
+  await act(async () => page.traded.resolve({ status: "traded", title: "Swapped", digest: null }));
+  await waitFor(() => page.button()?.textContent === "Swapped", "the trade is over", 5_000);
+  await page.close();
+  await waitFor(() => !page.dialog(), "the window closes");
+  await page.ask("buy");
+  await waitFor(() => page.pays() === "", `an empty form, not ${page.pays()}`, 5_000);
+});
+
+test("a swap that Sui confirms late frees its form, and what it spent is gone", async (t) => {
+  const page = await open(t);
+  let now: "pending" | "confirmed" = "pending";
+  await page.ask("buy");
+  await page.type("2.5");
+  await page.press("Buy KSTL");
+  await act(async () => page.quoted.resolve());
+  await waitFor(() => page.sent.length, "the trade", 5_000);
+  assert.equal(page.sent[0]!.trackPending, true, "the follow-up check is asked for");
+  await act(async () => page.traded.resolve({ status: "pending", title: "Sent", digest: "late", recheck: async () => now }));
+  await page.row();
+  assert.equal(page.on(), "KSTL", "the page waits while nobody knows");
+  now = "confirmed";
+  await act(async () => window.dispatchEvent(testEvent("focus")));
+  await waitFor(() => page.on() === "LUMN" || page.pays() === "", "the form is free", 5_000);
+  await page.close();
+  await waitFor(() => !page.dialog(), "the window closes");
+  await page.back(`coin=${KESTREL.coinType}`);
   await page.ask("buy");
   await waitFor(() => page.pays() === "", `an empty form, not ${page.pays()}`, 5_000);
 });

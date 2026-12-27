@@ -43,7 +43,7 @@ function useRanked(items: readonly Readonly<{ item: BoardItem; rank: number | nu
 
 /** What every coin on the board is called and worth, from one read of all their markets. */
 function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, PortfolioCoin>, suiUsd: number | null, charted: string | null) {
-  const { market, failed: pricesFailed, retry: retryPrices } = useCoinMarkets(types.map((coinType) => ({ coinType, symbol: "" })), types.length > 0);
+  const { market, isOld, failed: pricesFailed, retry: retryPrices } = useCoinMarkets(types.map((coinType) => ({ coinType, symbol: "" })), types.length > 0);
   // The coin on the chart has one price on the page: the chart's.
   const live = useMarketFigures(charted);
   const rates = coinRates([...holdings.values()], suiUsd);
@@ -80,7 +80,7 @@ function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, P
     const units = { asset: unitOf(order.asset), quote: unitOf(order.quote) };
     if (live && order.asset === charted && sameCoin(live.quote.coinType, order.quote)) return { ...units, price: live.quotePerToken, cap: live.cap };
     const [usd, quoteUsd] = [usdOf(order.asset), usdOf(order.quote)];
-    return { ...units, price: usd && quoteUsd ? usd / quoteUsd : null, cap: capOf(market(order.asset)) };
+    return { ...units, price: usd && quoteUsd ? usd / quoteUsd : null, cap: capOf(market(order.asset)), old: isOld(order.asset) || isOld(order.quote) };
   };
   /** The market cap a coin has now. */
   const capNow = (type: string) => (live && type === charted ? live.cap : null) ?? capOf(market(type));
@@ -93,7 +93,7 @@ function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, P
   return { market, pricesFailed, retryPrices, coinOf, usdOf, capNow, orderUnits, worthOf };
 }
 
-type Orders = Pick<ReturnType<typeof useOpenOrders>, "data" | "isError">;
+type Orders = Pick<ReturnType<typeof useOpenOrders>, "data" | "isError" | "dataUpdatedAt">;
 
 /** The SUI and USDC to trade with, and what waits in presales: the rest of the wallet's total. */
 function restOf({ state }: TradePortfolio): readonly Readonly<{ item: BoardItem; usd: number | null; amount: string | null }>[] {
@@ -112,14 +112,15 @@ function restOf({ state }: TradePortfolio): readonly Readonly<{ item: BoardItem;
 type Reads = Readonly<{ orders: Orders; portfolio: TradePortfolio; switching: boolean }>;
 
 /** What the list still waits for, and what stops it. */
-function readsOf({ orders: { data, isError }, portfolio: { positions, coins }, switching }: Reads) {
+function readsOf({ orders: { data, isError }, portfolio: { positions, coins, holdingsMessage }, switching }: Reads) {
   return {
     ordersPending: switching || (data === undefined && !isError),
     /** Also after a good read: what is listed may then be old. */
     ordersFailed: !switching && isError,
     limitsLocked: !switching && data?.limit === null,
     coinsPending: switching || positions === "pending" || (coins === null && positions !== "unavailable"),
-    coinsFailed: !switching && positions === "unavailable",
+    /** Also when the last good list still stands, beside a total that is newer. */
+    coinsFailed: !switching && (positions === "unavailable" || (coins !== null && holdingsMessage !== undefined)),
   };
 }
 
@@ -133,6 +134,18 @@ const NONE_HELD: ReturnType<typeof heldCoins> = new Map();
 
 const orderItem = (order: Order): BoardItem => ({ id: order.id, kind: order.kind === "DCA" ? "dca" : "limit", coinType: typeOf(order.asset), order });
 
+/** A list read this long after an order was cancelled is believed when it still has the order. */
+const ENDING_MS = 60_000;
+
+/** The orders that were cancelled here and still stand in the list. Their money may be back in the wallet already. */
+function useEnding(listedAt: number) {
+  const [asked, setAsked] = useState<ReadonlyMap<string, number>>(() => new Map());
+  return {
+    isEnding: ({ id }: Order) => listedAt < (asked.get(id) ?? -Infinity) + ENDING_MS,
+    onEnding: ({ id }: Order) => setAsked((now) => new Map(now).set(id, Date.now())),
+  };
+}
+
 /** Everything the wallet has in one list, the most money first, in an order that then holds still. */
 export function useBoard({ charted, ...reads }: Reads & Readonly<{ /** The coin on the chart. */ charted: string | null }>) {
   const { orders, portfolio, switching } = reads;
@@ -144,6 +157,8 @@ export function useBoard({ charted, ...reads }: Reads & Readonly<{ /** The coin 
   const types = [...new Set([...placed.flatMap(({ asset, quote }) => [asset, quote]).filter((type) => !isCash(type)), ...held.keys()])];
   const coins = useBoardCoins(types, held, portfolio.suiPrice ?? null, charted);
 
+  const { isEnding, onEnding } = useEnding(orders.dataUpdatedAt);
+  const waiting = placed.filter((order) => !isEnding(order));
   const inside = (order: Order) => coins.worthOf(order.remaining, typeOf(order.buy ? order.quote : order.asset));
   const valued: readonly Readonly<{ item: BoardItem; usd: number | null }>[] = [
     ...[...held].map(([type, coin]) => ({ item: { id: type, kind: "coin" as const, coinType: type, order: null }, usd: holdingUsd(coin) })),
@@ -166,13 +181,15 @@ export function useBoard({ charted, ...reads }: Reads & Readonly<{ /** The coin 
     /** The amount of a cash row: "12.5 SUI". */
     cashOf: (type: string) => rest.find(({ item }) => item.id === type)?.amount ?? null,
     /** What stands in orders, beside the wallet's own total. Null without any. */
-    inOrders: placed.length ? sumOf(placed.map(inside)) : null,
+    inOrders: waiting.length ? sumOf(waiting.map(inside)) : null,
+    /** The money of a cancelled order is on its way back, and in neither figure for sure. */
+    ending: waiting.length < placed.length, onEnding,
     ...readsOf(reads),
   };
 }
 
 /** The coins the page may open on, the most money first. Undefined while they are read. */
-export function openingCoins(orders: Orders, portfolio: TradePortfolio): readonly string[] | undefined {
+export function openingCoins(orders: Omit<Orders, "dataUpdatedAt">, portfolio: TradePortfolio): readonly string[] | undefined {
   if (orders.data === undefined && !orders.isError) return undefined;
   if (portfolio.positions === "pending" || (portfolio.coins === null && portfolio.positions !== "unavailable")) return undefined;
   const { dca = [], limit = [] } = orders.data ?? {};

@@ -25,7 +25,7 @@ import { useAsset } from "./order-asset.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { QuoteAsset } from "../quote-asset.ts";
-import { sameCoin } from "./aftermath-orders.ts";
+import { OrderServiceError, sameCoin, savedCredential } from "./aftermath-orders.ts";
 import { capScale, chartSpan, orderTitle, limitDistance, marketPoints, orderPrices, pointsAround, pricesAsCaps, quoteRates, tradedAt, tradeMarks, type Order, type OrderPrices, type Point, type TradeMark } from "./order-history.ts";
 import styles from "./orders.module.css";
 
@@ -201,8 +201,8 @@ function Plot(props: PlotProps) {
   </div>;
 }
 
-/** Ends an open order after a second press. `reserved`: what comes back to the wallet. */
-export function CancelOrder({ address, order, reserved, word = "Cancel order" }: Readonly<{ address: string; order: Order; reserved: ReactNode; word?: string }>) {
+/** Ends an open order after a second press. `reserved`: what comes back to the wallet. `onEnding`: the order is on its way out, or may be. */
+export function CancelOrder({ address, order, reserved, word = "Cancel order", onEnding }: Readonly<{ address: string; order: Order; reserved: ReactNode; word?: string; onEnding?: () => void }>) {
   const { wallet } = useActiveWallet();
   const signer = useActiveTradeSigner();
   const refresh = useRefreshOrders();
@@ -217,7 +217,12 @@ export function CancelOrder({ address, order, reserved, word = "Cancel order" }:
     try {
       await cancelOpenOrder(signer, order.dca ? "dca" : "limit", order.id);
       set("checking");
-    } catch { set("failed"); }
+      onEnding?.();
+    } catch (error) {
+      set("failed");
+      // The answer got lost, and not the wallet's signature, which is saved before the cancel is asked for.
+      if (savedCredential(address) && !(error instanceof OrderServiceError && error.status < 500)) onEnding?.();
+    }
     await refresh(address);
   }
   if (wallet?.address !== address) return <p className={styles.note}>Switch to the order wallet to cancel.</p>;

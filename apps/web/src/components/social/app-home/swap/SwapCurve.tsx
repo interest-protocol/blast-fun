@@ -246,7 +246,7 @@ function useEndOnce(state: State, pair: SwapPair, onEnd: (end: SwapTradeEnd) => 
   useEffect(() => {
     if (state.phase !== "succeeded" || ended.current === state.digest || pair.get === null) return;
     ended.current = state.digest;
-    onEndRef.current({ status: "traded", inCoin: pair.pay, outCoin: pair.get });
+    onEndRef.current({ status: "traded", inCoin: pair.pay, outCoin: pair.get, onCurve: pair.onCurve });
   }, [state, pair]);
 }
 

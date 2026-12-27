@@ -415,7 +415,8 @@ function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, 
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [picker.query, shownScope]);
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter") return;
+    // While a word is composed, Enter takes the word. Safari sends it as a plain one, but for its code.
+    if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     onQueryEnter();
   };

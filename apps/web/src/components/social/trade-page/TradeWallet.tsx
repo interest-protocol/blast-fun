@@ -4,6 +4,8 @@ import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
+import type { PnlAsset } from "@blast/core/web/contracts/pnl.ts";
+import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 import type { Position } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { withTotal } from "#web/components/blast-ui/blocks/profile/trade-result.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -51,10 +53,10 @@ function everything(state: TradePortfolio["state"], inside: number) {
   return { total: headerDollars(wallet + inside), move: move === null ? null : (move < 0 ? "" : "+") + headerDollars(move) };
 }
 
-type MoneyProps = WalletProps & Readonly<{ board: Pick<Board, "inOrders" | "limitsLocked" | "ordersPending" | "ordersFailed"> }>;
+type MoneyProps = WalletProps & Readonly<{ board: Pick<Board, "inOrders" | "ending" | "limitsLocked" | "ordersPending" | "ordersFailed"> }>;
 
-/** Orders on their way or that could not be read, and limits the wallet has not shown yet, hold money the total does not know of. */
-const isMissing = ({ inOrders, limitsLocked, ordersPending, ordersFailed }: MoneyProps["board"]) => limitsLocked || ordersPending || ordersFailed || !!inOrders?.more;
+/** Orders on their way in or out or that could not be read, and limits the wallet has not shown yet, hold money the total does not know of. */
+const isMissing = ({ inOrders, ending, limitsLocked, ordersPending, ordersFailed }: MoneyProps["board"]) => ending || limitsLocked || ordersPending || ordersFailed || !!inOrders?.more;
 /** What stands in orders. A list that could not be read again is an old one: an order that ended since is back in the wallet, and would count twice. */
 const insideOf = ({ inOrders, ordersFailed }: MoneyProps["board"]) => ordersFailed ? null : inOrders;
 
@@ -111,6 +113,17 @@ export function MoneyLine({ alerts, onPick, onWallet, ...props }: MoneyProps & A
   </section>;
 }
 
+/** The record values what is left at the price it was read at. The row stands at the price now, and so does its result. */
+function atPriceNow(asset: PnlAsset | undefined, coin: PortfolioCoin): PnlAsset | undefined {
+  const value = coin.value_usd_exact ?? coin.value_usd;
+  if (!asset || asset.tracked_balance === "0" || coin.balance === "0") return asset;
+  if (value == null) return { ...asset, unrealized_usd: null, total_usd: null };
+  if (asset.realized_usd === null || asset.unrealized_usd === null || asset.basis_usd === null) return asset;
+  const left = Number(value) * Number(asset.tracked_balance) / Number(coin.balance) - Number(asset.basis_usd);
+  return { ...asset, unrealized_usd: cents(left), total_usd: cents(Number(asset.realized_usd) + left) };
+}
+const cents = (usd: number) => usd.toFixed(2).replace(/^-(?=0\.00$)/, "");
+
 type BoardPositions = Readonly<{
   /** Each held coin as a row tells it: its worth, its amount, and what it made in this wallet, sold and held. */
   positions: ReadonlyMap<string, Position>;
@@ -129,7 +142,7 @@ export function useBoardPositions({ portfolio, switching }: WalletProps): BoardP
     notice,
     positions: new Map(coins.map((coin) => {
       const row = position(coin, hidden);
-      return [coinKey(coin.coin_type) ?? coin.coin_type, hidden ? row : withTotal(row, coin, assets.get(coin.coin_type))];
+      return [coinKey(coin.coin_type) ?? coin.coin_type, hidden ? row : withTotal(row, coin, atPriceNow(assets.get(coin.coin_type), coin))];
     })),
   };
 }

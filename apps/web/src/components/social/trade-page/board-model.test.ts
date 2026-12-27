@@ -102,6 +102,13 @@ test("search finds a ticker or a name, with or without its dollar sign", () => {
   assert.ok(!matchesCoin("sun", "MOON", "Paper Moon"));
 });
 
+test("an old price never says that an order is at its price or waits", () => {
+  const items = [limit(true, 0.5), dca(100_000_000n)].map((order, at): BoardItem => ({ id: String(at), kind: order.dca ? "dca" : "limit", coinType: "A", order: order.limit ? { ...order, limit: { ...order.limit, expiryTimestamp: 90 * HOUR } } : { ...order, dca: { ...order.dca!, trades: [], failed: [] } } }));
+  assert.deepEqual(alertsOf(items, () => UNITS, 0).map(({ text }) => text), ["DCA waits below $800K", "buy is at its price"]);
+  assert.deepEqual(alertsOf(items, () => ({ ...UNITS, old: true }), 0), []);
+  assert.deepEqual([limitAway(items[0]!.order!, { ...UNITS, old: true }), dcaWaits(items[1]!.order!, { ...UNITS, old: true })], [null, null], "nor do its row and its details");
+});
+
 test("what needs the trader comes first by how pressing it is, and a calm order says nothing", () => {
   const order = (id: string, value: Order): BoardItem => ({ id, kind: value.dca ? "dca" : "limit", coinType: "A", order: value });
   const ending = (value: Order, left: number) => ({ ...value, limit: { ...value.limit!, expiryTimestamp: left } });

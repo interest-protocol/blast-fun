@@ -43,7 +43,7 @@ export function ItemAction({ item, telling, address, held, onBuy, onSell }: Item
     <KitButton disabled={held} onClick={onSell}>Sell</KitButton>
   </div>;
   if (!address) return null;
-  return <CancelOrder address={address} key={order.id} order={order} reserved={remainingText(order, telling.board.orderUnits(order), telling.hidden)} word={order.dca ? "Stop DCA" : "Cancel limit"} />;
+  return <CancelOrder address={address} key={order.id} onEnding={() => telling.board.onEnding(order)} order={order} reserved={remainingText(order, telling.board.orderUnits(order), telling.hidden)} word={order.dca ? "Stop DCA" : "Cancel limit"} />;
 }
 
 export type DetailProps = NewActions & Readonly<{

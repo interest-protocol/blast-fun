@@ -56,9 +56,9 @@ export function useSwap({ guestPreview = false }: Readonly<{ guestPreview?: bool
 }
 
 /** Swap for the whole shell: the rail and the phone's tab, a cash row in the portfolio (from that coin), and the Swap key over the open portfolio. */
-export function useSwapActions(open: (what?: SwapOpener) => void) {
-  useShellAction("openHomeSwap", (coinType) => open(coinType ? { from: cashTradeCoin(coinType) } : {}));
-  useShellAction("openSwapByKey", () => open({ fromShortcut: true }));
+export function useSwapActions(open: (what?: SwapOpener) => void, /** Only where the page has no Swap of its own. */ fallback = false) {
+  useShellAction("openHomeSwap", (coinType) => open(coinType ? { from: cashTradeCoin(coinType) } : {}), fallback);
+  useShellAction("openSwapByKey", () => open({ fromShortcut: true }), fallback);
 }
 
 export function SwapHost({ request, onClose, markets, trendingLimit = HOME_PAGE_DEFAULT, desktopQuickPicks = false, onTraded, onHeld, amounts, onPair, frame }: SwapHostProps) {

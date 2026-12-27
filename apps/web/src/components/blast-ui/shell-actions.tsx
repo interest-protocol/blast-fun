@@ -25,7 +25,7 @@ export type { ShellActionName } from "./nav.ts";
 export type ShellActionHandler = (argument?: string) => void;
 
 type Registry = Readonly<{
-  register: (name: ShellActionName, handler: ShellActionHandler) => () => void;
+  register: (name: ShellActionName, handler: ShellActionHandler, fallback: boolean) => () => void;
   /** Runs the registered handler with `argument`; false when none is registered. */
   run: (name: ShellActionName, argument?: string) => boolean;
 }>;
@@ -36,13 +36,14 @@ const DisplayFromMenuContext = createContext<readonly [boolean, (fromMenu: boole
 
 /** Provides the registry; the app shell mounts it. */
 export function ShellActionsProvider({ children }: Readonly<{ children: ReactNode }>) {
-  // Newest registration wins; when it leaves, the one before it runs again. Home mounts its phone and desktop
+  // Newest registration wins, and a fallback only runs while there is no other; when it leaves, the one before it runs again. Home mounts its phone and desktop
   // trees together until the width is known, and both register some actions: the one that stays must keep its own.
   const handlers = useRef(new Map<ShellActionName, ShellActionHandler[]>());
   const registry = useMemo<Registry>(
     () => ({
-      register(name, handler) {
-        handlers.current.set(name, [...(handlers.current.get(name) ?? []), handler]);
+      register(name, handler, fallback) {
+        const others = handlers.current.get(name) ?? [];
+        handlers.current.set(name, fallback ? [handler, ...others] : [...others, handler]);
         return () => {
           const rest = (handlers.current.get(name) ?? []).filter((entry) => entry !== handler);
           if (rest.length) handlers.current.set(name, rest);
@@ -86,8 +87,11 @@ export function useDisplayFromMenu() {
   return useContext(DisplayFromMenuContext);
 }
 
-/** Registers `handler` as the shell's `name` action while the caller is mounted. */
-export function useShellAction(name: ShellActionName, handler: ShellActionHandler): void {
+/**
+ * Registers `handler` as the shell's `name` action while the caller is mounted. `fallback`: the shell's own way, for
+ * pages without one. A page that has one keeps it, whichever of the two mounts last.
+ */
+export function useShellAction(name: ShellActionName, handler: ShellActionHandler, fallback = false): void {
   const { register } = useContext(ShellActionsContext);
   const latest = useRef(handler);
   // A layout effect: every commit's layout effects run before any passive effect, so an action run from a
@@ -95,5 +99,5 @@ export function useShellAction(name: ShellActionName, handler: ShellActionHandle
   useLayoutEffect(() => {
     latest.current = handler;
   }, [handler]);
-  useEffect(() => register(name, (argument) => latest.current(argument)), [name, register]);
+  useEffect(() => register(name, (argument) => latest.current(argument), fallback), [name, register, fallback]);
 }
