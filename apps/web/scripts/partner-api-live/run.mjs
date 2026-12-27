@@ -34,7 +34,7 @@ try {
     refuseInvalidWebConfiguration(process.env);
     // A credential in the output fails the build, so no deployment ever holds it.
     stage = 'built-secrets';
-    const secrets = await builtSecrets(resolve('.next'), process.env);
+    const secrets = builtSecrets(resolve('.next'), process.env);
     if (secrets.found.length) throw new StartupFailure('built-secrets', `credential_in_output:${secrets.found.join(',')}`);
     // Recorded as skipped, never as passed: the release host checks the staged site with `--origin`.
     console.log(JSON.stringify({ gate: 'partner-api-live', skipped: preview ? 'ui_only_feature_preview' : 'checked_on_staged_site',
