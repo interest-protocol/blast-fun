@@ -396,7 +396,8 @@ test("holders page to the last rank on demand, keep position and copy the full a
   await rows.nth(49).waitFor({ state: "attached" });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const copy = rows.first().getByRole("button", { name: /Copy wallet address/ });
-  await copy.scrollIntoViewIfNeeded();
+  // The middle of the screen: at its foot the trade bar lies over the list.
+  await copy.evaluate((node) => node.scrollIntoView({ block: "center" }));
   assert.ok(await copy.evaluate(node => {
     const { left, top, width, height } = node.getBoundingClientRect();
     return [-21.5, 0, 21.5].every(dy => node.contains(document.elementFromPoint(left + width / 2, top + height / 2 + dy)));

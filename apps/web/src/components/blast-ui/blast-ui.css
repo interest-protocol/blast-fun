@@ -1096,6 +1096,12 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --podium-third: var(--pink-text);
   --podium-beam: linear-gradient(to top, #ff8aca4a, #ffb9e51f);
 }
+/* The reader's own row and bar on the leaderboard, in the leader's colour. Read where the podium's theme is set. */
+[data-blast-ui] {
+  --own-line: color-mix(in srgb, var(--podium-first) 45%, transparent);
+  --own-tint: color-mix(in srgb, var(--podium-first) 14%, transparent);
+  --own-ground: color-mix(in srgb, var(--podium-first) 16%, var(--card));
+}
 [data-blast-ui][data-theme="dark"] {
   --podium-first: var(--series-4);
   --podium-second: var(--series-1);
