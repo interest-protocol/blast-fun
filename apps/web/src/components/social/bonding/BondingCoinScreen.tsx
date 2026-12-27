@@ -1357,6 +1357,19 @@ function TradingActivity({ page, coinType, symbol, iconUrl, decimals, expected, 
     />;
 }
 
+/** The coin's details under its market. `theses`, `fees`: here only when nothing above shows them. */
+function BelowMarket({ page, view, details, expected, creator, graduated, theses, fees }: Readonly<{
+  page: CoinPage; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null; creator: PoolFeeSetup | null;
+  graduated: boolean; theses: ReactNode; fees: ReactNode;
+}>) {
+  return <div className={styles.details} id="coin-details" tabIndex={-1}>
+    <CoinDetails expected={expected} key={page.launchId} launchId={page.launchId} poolFees={creator} view={view} graduated={graduated} details={details} />
+    {theses && <Disclosure title="Theses">{theses}</Disclosure>}
+    {fees}
+    <LaunchPromotions page={page} view={view} details={details} />
+  </div>;
+}
+
 const NO_MARKS: CoinMarks = { verified: false };
 
 /** The chart and the ticket hold their own room until they stream in. A launch nobody could verify has a short reason for a ticket. */
@@ -1402,12 +1415,8 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
             activity={marketOffline ? null : <TradingActivity visit={visit} page={page} coinType={view.identity.coinType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} decimals={view.memeDecimals} expected={expected} slots={slots} slot={slot} anchored={activityAnchored} />}
           >{ticket}</CoinMarket>
         ) : ticket}
-        <div className={styles.details} id="coin-details" tabIndex={-1}>
-          <CoinDetails expected={expected} key={page.launchId} launchId={page.launchId} poolFees={creator} view={view} graduated={graduated} details={details} />
-          {showTheses && <Disclosure title="Theses">{slot("theses")}</Disclosure>}
-          {!showMarket && fees}
-          <LaunchPromotions page={page} view={view} details={details} />
-        </div>
+        <BelowMarket page={page} view={view} details={details} expected={expected} creator={creator} graduated={graduated}
+          theses={showTheses ? slot("theses") : null} fees={showMarket ? null : fees} />
       </div>
     </CoinPriceCurrencyProvider>
     </CoinPositionProvider>
