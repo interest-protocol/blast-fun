@@ -9,6 +9,8 @@ import styles from "./KLineCoinChart.module.css";
 
 const GROUP = "blast-drawings";
 const PANE = "candle_pane";
+/** Px at the plot's top or foot that the bar and a measure's result need. */
+const BAR_ROOM = 128;
 
 type ChartDrawingsOptions = Readonly<{
   chart: RefObject<Chart | null>;
@@ -37,8 +39,9 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
   const { drawings, change, pick } = choice;
   const tool = locked ? null : choice.tool;
   const [putBack, setPutBack] = useState(0);
-  const [picked, setPicked] = useState<string | null>(null);
-  const selected = locked ? undefined : drawings.find(({ id }) => id === picked);
+  /** `low`: the drawing is up where its bar stands, so the bar goes to the plot's foot. */
+  const [picked, setPicked] = useState<Readonly<{ id: string; low: boolean }> | null>(null);
+  const selected = locked ? undefined : drawings.find(({ id }) => id === picked?.id);
   /** The drawing under a press: the chart's own copy leads until it is let go. */
   const held = useRef<Press | null>(null);
 
@@ -71,6 +74,14 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
     const at = current.convertToPixel({ timestamp }, { paneId: PANE });
     return [current.convertFromPixel([{ x: [at].flat()[0]?.x }], { paneId: PANE })].flat()[0]?.timestamp;
   };
+  const isPicked = useEffectEvent((id: string) => id === picked?.id);
+  const take = useEffectEvent(({ id, points }: Overlay) => {
+    const current = chart.current;
+    const drops = current ? points.map(({ timestamp, value }) => [current.convertToPixel({ timestamp, value }, { paneId: PANE, absolute: true })].flat()[0]?.y ?? BAR_ROOM) : [];
+    // A measure's result is at its end. One drawn from the top down keeps the bar over its start instead.
+    const low = Math.min(...drops) < BAR_ROOM && drops.at(-1)! < (current?.getDom()?.clientHeight ?? 0) - BAR_ROOM;
+    setPicked({ id, low });
+  });
   const placed = useEffectEvent((overlay: Overlay, id: DrawTool) => {
     pointer.placed();
     const drawing = overlay.paneId === PANE ? kept(overlay, id) : null;
@@ -85,7 +96,10 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
     if (press && !press.moved) return;
     // Another unit or a touch layout came in halfway: the drop is on another scale than the drawing.
     const drawing = press && kept(overlay, id, press.from);
-    if (drawing) change(all => all.map(item => item.id === drawing.id ? drawing : item));
+    if (drawing) {
+      change(all => all.map(item => item.id === drawing.id ? drawing : item));
+      if (isPicked(overlay.id)) take(overlay);
+    }
     // Nor has a price under zero a place: it goes back to where it was.
     else setPutBack(times => times + 1);
   });
@@ -94,7 +108,6 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
     change(all => all.filter(item => item.id !== id));
   };
   const cancel = useEffectEvent(() => pick(null));
-  const isPicked = useEffectEvent((id: string) => id === picked);
   const handles = (id: string, shown: boolean) => { chart.current?.overrideOverlay({ id, needDefaultPointFigure: shown && !locked }); };
 
   const overlayOf = useEffectEvent((id: DrawTool, colors: DrawingPaint): OverlayCreate => {
@@ -119,13 +132,13 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
       onClick: ({ overlay }) => {
         if (overlay.lock) return;
         handles(overlay.id, true);
-        setPicked(overlay.id);
+        take(overlay);
       },
       // The library still counts a drawing as picked after Escape, and would keep its handles.
       onMouseEnter: ({ overlay }) => handles(overlay.id, true),
       onMouseLeave: ({ overlay }) => handles(overlay.id, isPicked(overlay.id)),
-      onSelected: ({ overlay }) => { if (!overlay.lock) setPicked(overlay.id); },
-      onDeselected: ({ overlay }) => setPicked(current => current === overlay.id ? null : current),
+      onSelected: ({ overlay }) => { if (!overlay.lock) take(overlay); },
+      onDeselected: ({ overlay }) => setPicked(current => current?.id === overlay.id ? null : current),
       // The library's own answer deletes the drawing, with no way back.
       onRightClick: (event) => {
         event.preventDefault?.();
@@ -184,7 +197,7 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
       // A trader's card is over the plot: it closes first.
       if (frame?.querySelector("[aria-haspopup=dialog][data-popup-open]")) return;
       // One press: the tool in hand goes with the drawing picked before it.
-      if (picked) handles(picked, false);
+      if (picked) handles(picked.id, false);
       setPicked(null);
       pick(null);
     } else if (!tool && selected && (event.key === "Delete" || event.key === "Backspace") && (event.target === document.body || (event.target instanceof Node && frame?.contains(event.target)))) remove(selected.id);
@@ -202,5 +215,5 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
 
   if (tool) return <div className={styles.drawing}><span role="status">{drawTool(tool).hint}</span><KitButton size="xs" aria-keyshortcuts="Escape" onClick={() => pick(null)}>Cancel</KitButton></div>;
   if (!selected || locked) return null;
-  return <div className={styles.drawing}><span>{drawTool(selected.tool).label}</span><KitButton size="xs" danger aria-keyshortcuts="Delete" onClick={() => remove(selected.id)}>Remove</KitButton></div>;
+  return <div className={styles.drawing} data-low={picked?.low || undefined}><span>{drawTool(selected.tool).label}</span><KitButton size="xs" danger aria-keyshortcuts="Delete" onClick={() => remove(selected.id)}>Remove</KitButton></div>;
 }
