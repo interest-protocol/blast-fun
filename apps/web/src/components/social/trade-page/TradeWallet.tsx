@@ -79,13 +79,14 @@ function Figures({ portfolio, switching, board }: MoneyProps) {
   if (switching || state.status === "loading") return <span className={styles.total}><SkeletonText>$0,000</SkeletonText></span>;
   const { value, today, hasUnpricedAssets, outdated } = headerWallet(state, hidden);
   if (value === null) return <p className={styles.unread}>Your wallet couldn’t load <RetryButton retry={retryHoldings} /></p>;
-  const { total, move } = everything(state, insideOf(board)?.usd ?? 0);
+  const inOrders = insideOf(board);
+  const { total, move } = everything(state, inOrders?.usd ?? 0);
   const more = hasUnpricedAssets || isMissing(board);
   const moved = move && `${move} today`;
   return <>
     <p className={clsx("num", styles.total)}>
       <span>{hidden ? value : total}{more && !hidden ? "+" : null}</span>
-      {outdated && !hidden ? <span className={clsx("k-delta", styles.old)} data-dir="flat"><AlertCircleIcon />{OUTDATED}</span> : null}
+      {(outdated || inOrders?.old) && !hidden ? <span className={clsx("k-delta", styles.old)} data-dir="flat"><AlertCircleIcon />{OUTDATED}</span> : null}
       {moved && today ? <Delta dir={today.dir} label={moved} num text={moved} /> : null}
     </p>
     <Parts board={board} portfolio={portfolio} unpriced={!!hasUnpricedAssets} />
@@ -120,6 +121,8 @@ function atPriceNow(asset: PnlAsset | undefined, coin: PortfolioCoin): PnlAsset 
   const value = coin.value_usd_exact ?? coin.value_usd;
   if (!asset || asset.tracked_balance === "0" || coin.balance === "0") return asset;
   if (value == null) return { ...asset, unrealized_usd: null, total_usd: null };
+  // Sold and bought again since the record was read: its cost is not this position's, so it stands as read, as on the profile.
+  if (coin.basis_complete && coin.basis_usd !== asset.basis_usd) return asset;
   if (asset.realized_usd === null || asset.unrealized_usd === null || asset.basis_usd === null) return asset;
   const [worth, tracked, held] = [exactDecimal(value), exactAtoms(asset.tracked_balance, 0), exactAtoms(coin.balance, 0)];
   const part = worth && tracked && held && divideExact(multiplyExact(worth, tracked), held);

@@ -72,7 +72,7 @@ export function CopyLabel({ copied, children, done = COPIED, center = false }: R
  * the filled chip that reads "Copy" with no glyph, keeping the glyph only
  * when it has no label; `primary` is the context's one action with its glyph (Invite).
  * With no words it is the copy sign, or an icon button when `icon` says what is copied.
- * `size`: xs 32 (default), sm 36, md 40, as the kit's buttons.
+ * `size`: xs 32 (default), sm 36, md 40, lg 48, as the kit's buttons.
  */
 export function CopyButton({ onCopy, label, done = COPIED, title = label, children, className, disabled = false, variant = "text", size = "xs", failureMessage = "Copying is blocked here. Select the address instead.", icon, tip }: Readonly<{
   onCopy: CopyAction;
@@ -89,7 +89,7 @@ export function CopyButton({ onCopy, label, done = COPIED, title = label, childr
   disabled?: boolean;
   failureMessage?: string;
   variant?: "text" | "default" | "primary";
-  size?: "xs" | "sm" | "md";
+  size?: "xs" | "sm" | "md" | "lg";
 }>) {
   const { copied, copy } = useCopy(onCopy, failureMessage);
   const glyph = <CopyGlyph copied={copied} icon={icon} plain={variant === "primary"} />;

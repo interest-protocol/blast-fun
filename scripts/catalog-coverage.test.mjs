@@ -97,3 +97,13 @@ test('a state leaves with the component or the prop it drew, and not before', ()
   assert.match(issues(src)[0], /state badge-up/);
   assert.match(issues('export function Badge(props: BadgeProps) { return <span/>; }')[0], /state badge-up/);
 });
+
+test('a state drawn with a bare switch leaves once the component drops that switch, and not before', () => {
+  const row = 'export function Badge(props: Omit<ComponentPropsWithRef<"summary">, "style"> & { inline?: boolean; card?: boolean }) { return <span/>; }';
+  const drawn = 'import { Badge } from "./Badge.tsx"; export default [{id:"badge-card", render:()=><Badge card/>}, {id:"badge-open", render:()=><Badge open/>}]';
+  const left = drawn.replace('{id:"badge-card", render:()=><Badge card/>}, ', '');
+  assert.match(catalogIssues(fixture, drawn, left, () => row)[0], /badge-card/);
+  assert.deepEqual(catalogIssues(fixture, drawn, left, () => row.replace('; card?: boolean', '')), []);
+  // A switch the native element may take proves nothing about the component.
+  assert.match(catalogIssues(fixture, drawn, drawn.replace(', {id:"badge-open", render:()=><Badge open/>}', ''), () => row)[0], /badge-open/);
+});

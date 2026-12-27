@@ -269,7 +269,7 @@ function Quiet({ leaders, pending, startHref, onRetry, retrying, covered, held, 
     return (
       <div className={clsx("tk-hit", styles.quiet, covered && styles.covered)} inert={covered} {...handlers}>
         <span className={styles.quietLabel}>Top 10</span>
-        <div className={styles.window} ref={strip}>
+        <div className={styles.window} ref={strip} data-layout-cut>
           <ul aria-label="Top 10 trending coins" className={styles.leaders} role="list">
             {leaders.map((leader) => <Leader coin={leader} covered={covered} key={leader.rank} onNote={note} />)}
             {again && leaders.map((leader) => <Leader again coin={leader} covered={covered} key={`again:${leader.rank}`} onNote={note} />)}

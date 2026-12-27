@@ -28,6 +28,8 @@ async function openBusyCoin(t: TestContext, frame: Frame, size?: Size) {
     return route.fulfill({ json: Object.fromEntries(asked.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, address === FRIEND ? { callsign: "friend", avatarUrl: null } : null])) });
   });
   await page.route("**/api/social/me/following/wallets", (route) => route.fulfill({ json: { wallets: [FRIEND], people: [] } }));
+  // The stub's wallet has a vesting to claim, and the note about it would lie over the chart's cards.
+  await page.route("**/api/social/me/vesting", async (route) => route.fulfill({ json: { ...await (await route.fetch()).json() as object, schedules: [] } }));
   // The stub's live line names another deployment than its coin page expects, and the page drops what a stranger sends.
   await page.routeWebSocket(/\/v1\/socket/, (socket) => {
     const server = socket.connectToServer();

@@ -63,12 +63,12 @@ test("a moving price never moves a row; a new item and a first price do", () => 
 test("a limit says what it does and how far the price has to go", () => {
   assert.deepEqual(orderWords(limit(true, 0.4), UNITS), { verb: "Buy", rest: "200 USDC at $800K" });
   assert.equal(orderWords(limit(true, 0.4), UNITS, true).rest.includes("200"), false, "a hidden amount stays hidden");
-  assert.equal(awayText(limitAway(limit(true, 0.4), UNITS)), "20.0% away");
+  assert.equal(awayText(limitAway(limit(true, 0.4), UNITS)), "20% away");
   assert.equal(awayText(limitAway(limit(false, 1), UNITS)), "100% away");
   assert.equal(awayText(limitAway(limit(true, 0.8), UNITS)), "At its price");
   const sale = limit(false, 1);
   const stopped = { ...sale, limit: { ...sale.limit!, outputToInputStopLossExchangeRate: 0.45 } };
-  assert.equal(awayText(limitAway(stopped, UNITS)), "10.0% away", "the stop loss is nearer than the limit");
+  assert.equal(awayText(limitAway(stopped, UNITS)), "10% away", "the stop loss is nearer than the limit");
   assert.equal(awayText(limitAway(limit(true, 0.4), { ...UNITS, price: null })), "No price");
 });
 
@@ -122,6 +122,6 @@ test("what needs the trader comes first by how pressing it is, and a calm order 
     order("ends", ending(limit(true, 0.4), 3 * HOUR)), order("broken", broken), order("over", over),
   ], () => UNITS, 0);
   assert.deepEqual(said.map(({ item, tone, text }) => [item.id, tone, text]), [
-    ["broken", "warn", "last buy failed"], ["ends", "warn", "limit ends in 3h"], ["stuck", "warn", "DCA waits below $800K"], ["near", "near", "buy is 1.0% away"],
+    ["broken", "warn", "last buy failed"], ["ends", "warn", "limit ends in 3h"], ["stuck", "warn", "DCA waits below $800K"], ["near", "near", "buy is 1% away"],
   ]);
 });

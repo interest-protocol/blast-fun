@@ -1,5 +1,5 @@
 import { registerFigure, registerIndicator, registerOverlay, type Coordinate, type KLineData, type Overlay, type OverlayFigure } from "klinecharts";
-import { MINUS } from "@blast/core/web/format.ts";
+import { formatPercentChange } from "#web/components/blast-ui/kit/Delta.tsx";
 import type { DrawTool } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
 
 /** The library's names for each tool's drawing. */
@@ -48,8 +48,6 @@ export function measureFigures(overlay: Pick<Overlay<DrawingData>, "id" | "lock"
   const left = Math.min(from.x, to.x), right = Math.max(from.x, to.x);
   if (right < 0 || left > bounding.width || Math.max(from.y, to.y) < 0 || Math.min(from.y, to.y) > bounding.height) return [];
   const change = (end.value / start.value - 1) * 100;
-  const size = Math.abs(change).toFixed(1);
-  const sign = Number(size) === 0 ? "" : change > 0 ? "+" : MINUS;
   const color = change >= 0 ? paint.up : paint.down;
   const [began, ended] = [start.timestamp, end.timestamp].map((timestamp, index) => timestamp && (paint.timeOf?.(overlay.id, index, timestamp) ?? timestamp));
   const time = began && ended ? ` · ${spanText(ended - began)}` : "";
@@ -62,7 +60,7 @@ export function measureFigures(overlay: Pick<Overlay<DrawingData>, "id" | "lock"
     { type: FILL, attrs: { x: left, y: Math.min(from.y, to.y), width: right - left, height: Math.abs(to.y - from.y) }, styles: { style: "fill", color: change >= 0 ? paint.upFill : paint.downFill } },
     ...corners.map((corner, index) => grip(corner, corners[(index + 1) % 4]!)),
     { type: FILL, attrs: { x: middle - .75, y: Math.min(from.y, to.y), width: 1.5, height: Math.abs(to.y - from.y) }, styles: { style: "fill", color } },
-    { type: "text", attrs: { x: Math.max(LABEL_HALF, Math.min(bounding.width - LABEL_HALF, middle)), y: to.y + (above ? -6 : 6), text: `${sign}${size}%${time}`, align: "center", baseline: above ? "bottom" : "top" },
+    { type: "text", attrs: { x: Math.max(LABEL_HALF, Math.min(bounding.width - LABEL_HALF, middle)), y: to.y + (above ? -6 : 6), text: `${formatPercentChange(change)}${time}`, align: "center", baseline: above ? "bottom" : "top" },
       styles: chip(paint, color, family) },
   ]);
 }

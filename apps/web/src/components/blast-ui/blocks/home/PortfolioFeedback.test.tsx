@@ -433,7 +433,7 @@ test("Deposit waits in its final frame, and nothing can be copied before the add
   const { root, container, dispose } = mountHome();
   const address = `0x${"ab".repeat(32)}`;
   const line = () => container.querySelector(".ws-av");
-  const copy = () => container.querySelector<HTMLButtonElement>("button[aria-label='Copy your Sui address']");
+  const copy = () => container.querySelector<HTMLButtonElement>("button[aria-label='Copy address']");
   const bridge = () => container.querySelector<HTMLButtonElement>(".ws-note button");
   try {
     await act(async () => root.render(<WalletDeposit address={null} onBridge={noop} qr={null} />));

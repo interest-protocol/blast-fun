@@ -128,6 +128,8 @@ export type Portfolio = Readonly<{
   commitments: SocialPortfolio["commitments"] | null;
   address: string | undefined;
   retryHoldings: () => void;
+  /** When the read behind the total came in. */
+  summaryUpdatedAt: number;
   holdingsMessage?: string;
   /** The shell's summary at live prices: the one source for the header's and the phone wallet's figures. */
   state: PortfolioSummaryState;
@@ -436,6 +438,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     commitments: readyCommitments(portfolio),
     liveMarks,
     retryHoldings,
+    summaryUpdatedAt,
     holdingsMessage: holdingsMessage ?? holdingsError,
     desktop,
     phone,

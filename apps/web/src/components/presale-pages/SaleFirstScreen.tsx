@@ -50,7 +50,7 @@ function Step({ gain: { dir, bps } }: Readonly<{ gain: LaunchChange }>) {
 function dotAt(at: number, stretches: number): string {
   if (at <= 0) return rem(7);
   const end = stretches === 2 && at <= 0.5 ? 45 : 93;
-  return `${Math.max(4, Math.min(end, at * 100)).toFixed(1)}%`;
+  return `${Math.round(Math.max(4, Math.min(end, at * 100)) * 10) / 10}%`;
 }
 
 /** The two figures share one size, the largest at which the longer one fits its half of a phone. */

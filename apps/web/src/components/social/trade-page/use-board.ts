@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueries } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { atomsValue } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -42,11 +42,11 @@ function useRanked(items: readonly Readonly<{ item: BoardItem; rank: number | nu
 }
 
 /** What every coin on the board is called and worth, from one read of all their markets. */
-function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, PortfolioCoin>, suiUsd: number | null, charted: string | null) {
+function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, PortfolioCoin>, { suiPrice, holdingsMessage }: TradePortfolio, charted: string | null) {
   const { market, isOld, failed: pricesFailed, retry: retryPrices } = useCoinMarkets(types.map((coinType) => ({ coinType, symbol: "" })), types.length > 0);
   // The coin on the chart has one price on the page: the chart's.
   const live = useMarketFigures(charted);
-  const rates = coinRates([...holdings.values()], suiUsd);
+  const rates = coinRates([...holdings.values()], suiPrice);
   const unnamed = types.filter((type) => !listed(type) && !market(type) && !holdings.has(type));
   const assets = useQueries({ queries: unnamed.map(assetQuery) }, useAppQueryClient());
 
@@ -71,16 +71,20 @@ function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, P
     const decimals = known?.decimals ?? row?.decimals ?? held?.decimals ?? asset?.data?.decimals;
     return decimals == null ? null : { symbol: coinOf(type).symbol, decimals };
   };
-  const usdOf = (type: string): number | null => {
-    if (live && type === charted && live.quoteUsd) return live.quotePerToken * live.quoteUsd;
+  /** A coin's price, and whether it is of an earlier read: its market's, or the wallet's own where the market has none. */
+  const priceOf = (type: string): Readonly<{ usd: number | null; old: boolean }> => {
+    if (live && type === charted && live.quoteUsd) return { usd: live.quotePerToken * live.quoteUsd, old: false };
     const priced = isCash(type) ? null : Number(market(type)?.price_usd ?? 0);
-    return priced || (rates.get(type)?.usd ?? null);
+    if (priced) return { usd: priced, old: isOld(type) };
+    const rate = rates.get(type);
+    return rate ? { usd: rate.usd, old: !isCash(type) && holdingsMessage !== undefined } : { usd: null, old: isOld(type) };
   };
+  const usdOf = (type: string) => priceOf(type).usd;
   const orderUnits = (order: Order): OrderUnits => {
     const units = { asset: unitOf(order.asset), quote: unitOf(order.quote) };
     if (live && order.asset === charted && sameCoin(live.quote.coinType, order.quote)) return { ...units, price: live.quotePerToken, cap: live.cap };
-    const [usd, quoteUsd] = [usdOf(order.asset), usdOf(order.quote)];
-    return { ...units, price: usd && quoteUsd ? usd / quoteUsd : null, cap: capOf(market(order.asset)), old: isOld(order.asset) || isOld(order.quote) };
+    const [own, quote] = [priceOf(order.asset), priceOf(order.quote)];
+    return { ...units, price: own.usd && quote.usd ? own.usd / quote.usd : null, cap: capOf(market(order.asset)), old: own.old || quote.old };
   };
   /** The market cap a coin has now. */
   const capNow = (type: string) => (live && type === charted ? live.cap : null) ?? capOf(market(type));
@@ -90,7 +94,7 @@ function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, P
     const amount = unit && atomsValue(atoms, unit.decimals);
     return amount === null || usd === null ? null : amount * usd;
   };
-  return { market, pricesFailed, retryPrices, coinOf, usdOf, capNow, orderUnits, worthOf };
+  return { market, pricesFailed, retryPrices, coinOf, usdOf, priceOf, capNow, orderUnits, worthOf };
 }
 
 type Orders = Pick<ReturnType<typeof useOpenOrders>, "data" | "isError" | "dataUpdatedAt">;
@@ -146,6 +150,33 @@ function useEnding(listedAt: number) {
   };
 }
 
+/** How long after an order moved a wallet read knows of it. */
+const SETTLE_MS = 5_000;
+
+type Seen = Readonly<{ owner: string | undefined; listedAt: number; left: ReadonlyMap<string, bigint>; /** When a list first had less in it than the one before. */ movedAt: number }>;
+
+/** An order is gone, or holds less than it did. */
+const hasLess = (now: Seen["left"], before: Seen["left"]) => [...before].some(([id, had]) => (now.get(id) ?? -1n) < had);
+
+/** What left an order (it ended, was cancelled or traded) is in the wallet, but not in the last read of it: reads it again, and says so until then. */
+function useMoneyBack(orders: readonly Order[] | undefined, listedAt: number, { address: owner, summaryUpdatedAt, retryHoldings }: TradePortfolio): boolean {
+  const [seen, setSeen] = useState<Seen | null>(null);
+  if (orders && (seen?.owner !== owner || seen?.listedAt !== listedAt)) {
+    const left = new Map(orders.map(({ id, remaining }) => [id, remaining]));
+    const before = seen?.owner === owner ? seen : null;
+    setSeen({ owner, listedAt, left, movedAt: before && hasLess(left, before.left) ? listedAt : before?.movedAt ?? 0 });
+  }
+  const knownAt = seen?.movedAt ? seen.movedAt + SETTLE_MS : 0;
+  const waits = orders !== undefined && seen?.owner === owner && summaryUpdatedAt < knownAt;
+  const read = useEffectEvent(retryHoldings);
+  useEffect(() => {
+    if (!waits) return;
+    const timer = setTimeout(() => read(), Math.max(0, knownAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [waits, knownAt]);
+  return waits;
+}
+
 /** Everything the wallet has in one list, the most money first, in an order that then holds still. */
 export function useBoard({ charted, ...reads }: Reads & Readonly<{ /** The coin on the chart. */ charted: string | null }>) {
   const { orders, portfolio, switching } = reads;
@@ -155,11 +186,13 @@ export function useBoard({ charted, ...reads }: Reads & Readonly<{ /** The coin 
   const held = switching ? NONE_HELD : heldCoins(portfolio);
   const rest = switching ? [] : restOf(portfolio);
   const types = [...new Set([...placed.flatMap(({ asset, quote }) => [asset, quote]).filter((type) => !isCash(type)), ...held.keys()])];
-  const coins = useBoardCoins(types, held, portfolio.suiPrice ?? null, charted);
+  const coins = useBoardCoins(types, held, portfolio, charted);
 
   const { isEnding, onEnding } = useEnding(orders.dataUpdatedAt);
+  const onItsWay = useMoneyBack(open && placed, orders.dataUpdatedAt, portfolio);
   const waiting = placed.filter((order) => !isEnding(order));
-  const inside = (order: Order) => coins.worthOf(order.remaining, typeOf(order.buy ? order.quote : order.asset));
+  const insideType = (order: Order) => typeOf(order.buy ? order.quote : order.asset);
+  const inside = (order: Order) => coins.worthOf(order.remaining, insideType(order));
   const valued: readonly Readonly<{ item: BoardItem; usd: number | null }>[] = [
     ...[...held].map(([type, coin]) => ({ item: { id: type, kind: "coin" as const, coinType: type, order: null }, usd: holdingUsd(coin) })),
     ...rest,
@@ -181,9 +214,9 @@ export function useBoard({ charted, ...reads }: Reads & Readonly<{ /** The coin 
     /** The amount of a cash row: "12.5 SUI". */
     cashOf: (type: string) => rest.find(({ item }) => item.id === type)?.amount ?? null,
     /** What stands in orders, beside the wallet's own total. Null without any. */
-    inOrders: waiting.length ? sumOf(waiting.map(inside)) : null,
-    /** The money of a cancelled order is on its way back, and in neither figure for sure. */
-    ending: waiting.length < placed.length, onEnding,
+    inOrders: waiting.length ? { ...sumOf(waiting.map(inside)), /** Something in it is counted at an old price. */ old: waiting.some((order) => { const { usd, old } = coins.priceOf(insideType(order)); return usd !== null && old; }) } : null,
+    /** Money that left an order is on its way back, and in neither figure for sure. */
+    ending: waiting.length < placed.length || onItsWay, onEnding,
     ...readsOf(reads),
   };
 }
