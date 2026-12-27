@@ -168,6 +168,39 @@ test("a live price is of now only while its coin is streamed, once the coin's ow
   assert.deepEqual(told(), ["4", false], "streamed again");
 });
 
+test("a price that a good read no longer has stands from before, and is not of now", async t => {
+  const { useCoinMarkets } = await import("./use-coin-markets.ts");
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const { marketAnswer } = await import("../../../../test/fixtures/social/home/market-answer.ts");
+  const coin_type = "0x" + "2".repeat(64) + "::coin::HELD";
+  const answer = marketAnswer([coin_type]);
+  let row: Partial<HomeCoin> = { price_usd: "3", price_as_of_ms: 1 };
+  t.mock.method(globalThis, "fetch", async () => Response.json({ ...answer, coins: answer.coins.map(coin => ({ ...coin, ...row })), as_of: { checkpoint: 1, timestamp_ms: Date.now() - 120_000, lag_ms: 0 } }));
+  const [container, client] = [document.createElement("div"), createTestQueryClient()];
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    client.clear();
+  });
+  let markets!: ReturnType<typeof useCoinMarkets>;
+  function Coin() {
+    markets = useCoinMarkets([{ coinType: coin_type, symbol: "HELD" }], true);
+    return null;
+  }
+  const told = () => [markets.market(coin_type)?.price_usd, markets.isOld(coin_type), markets.failed];
+  await act(() => root.render(withQueryClient(client, <Coin />)));
+  await waitFor(() => markets.market(coin_type), "the first read");
+  assert.deepEqual(told(), ["3", false, false]);
+  row = { price_usd: null, price_as_of_ms: null };
+  await act(async () => { await markets.retry(); });
+  await waitFor(() => markets.isOld(coin_type), "the read without a price");
+  assert.deepEqual(told(), ["3", true, false]);
+  row = { price_usd: "5", price_as_of_ms: 2 };
+  await act(async () => { await markets.retry(); });
+  await waitFor(() => !markets.isOld(coin_type), "the read with one");
+  assert.deepEqual(told(), ["5", false, false]);
+});
+
 test("a row whose place other coins took keeps its last price, and a lost stream clears it", async t => {
   const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
   const { useHomePrices, newerHomePrice } = await import("./use-home-prices");
