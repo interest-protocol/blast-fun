@@ -2,8 +2,9 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Inputs, Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
-import { CLOCK, MARKETS, PACKAGES, USDC } from "../contracts.ts";
-import { closeTransaction, openTransaction, withdrawTransaction, type Account, type Open } from "../transactions.ts";
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { CLOCK, MARKETS, PACKAGES } from "@blast/server/modules/social/app-orders/perps/parchment/contracts.ts";
+import { closeTransaction, openTransaction, withdrawTransaction, type Account, type Open } from "@blast/server/modules/social/app-orders/perps/parchment/transactions.ts";
 
 /**
  * Sample transactions for the phone: good ones as the server builds them, and changed ones that it must refuse. Each
@@ -17,7 +18,7 @@ const [WALLET, SPONSOR, OTHER] = [of("a7"), of("5e"), of("c4")] as const;
 const DIGEST = "11111111111111111111111111111111";
 const MAINNET = "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S";
 const TESTNET = "69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD";
-const ASSET = `sui:${USDC}`;
+const ASSET = `sui:${USDC_COIN_TYPE}`;
 const market = (symbol: string) => MARKETS.find((candidate) => candidate.symbol === symbol)!;
 const [BTC, ETH] = [market("BTC"), market("ETH")] as const;
 const ACCOUNT: Account = { account: { objectId: of("ac"), initialSharedVersion: 1_200_000_000 }, cap: Inputs.ObjectRef({ objectId: of("ca"), version: "41", digest: DIGEST }) };
@@ -28,8 +29,8 @@ const OPEN: Open = { market: BTC, isLong: true, leverage: 100n, marginAtoms: 19_
 const client = {
   core: {
     resolveTransactionPlugin: () => undefined,
-    getBalance: async () => ({ balance: { coinType: USDC, balance: "50000000", coinBalance: "50000000", addressBalance: "0" } }),
-    listCoins: async () => ({ objects: [{ objectId: of("dc"), version: "11", digest: DIGEST, balance: "50000000", type: `0x2::coin::Coin<${USDC}>` }], hasNextPage: false, cursor: null }),
+    getBalance: async () => ({ balance: { coinType: USDC_COIN_TYPE, balance: "50000000", coinBalance: "50000000", addressBalance: "0" } }),
+    listCoins: async () => ({ objects: [{ objectId: of("dc"), version: "11", digest: DIGEST, balance: "50000000", type: `0x2::coin::Coin<${USDC_COIN_TYPE}>` }], hasNextPage: false, cursor: null }),
   },
 } as unknown as ClientWithCoreApi;
 
@@ -204,7 +205,6 @@ export async function makeSamples() {
     "sui-parchment-withdraw": await sample("Take the dollars back from Parchment", { ...held, returns_usd: dollars(21_580_000n) }, { pay: 0n, receive: 21_580_000n }, withdrawTransaction(WALLET, PACKAGES, ACCOUNT, 21_580_000n), withdraw),
   };
 }
-
 
 if (import.meta.main) {
   const { writeFileSync } = await import("node:fs");

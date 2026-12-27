@@ -1,6 +1,8 @@
 import { coinWithBalance, Transaction, type TransactionArgument } from "@mysten/sui/transactions";
 
-import { CLOCK, CONFIG, EXCHANGE, USDC, type Market, type Packages, type SharedObject } from "./contracts.ts";
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+
+import { CLOCK, CONFIG, EXCHANGE, type Market, type Packages, type SharedObject } from "./contracts.ts";
 
 /** An object by its id, or as a full reference when nothing should be read for it. */
 type OwnedObject = Parameters<Transaction["object"]>[0];
@@ -32,7 +34,7 @@ const WHOLE_SIZE_BPS = 10_000;
 /** The calls that every transaction here is made of. Nothing else is ever called, and no other key gets rights. */
 function calls(tx: Transaction, packages: Packages) {
   const shared = ({ objectId, initialSharedVersion }: SharedObject, mutable: boolean) => tx.sharedObjectRef({ objectId, initialSharedVersion, mutable });
-  const call = (target: string, args: TransactionArgument[]) => tx.moveCall({ target, typeArguments: [USDC], arguments: args });
+  const call = (target: string, args: TransactionArgument[]) => tx.moveCall({ target, typeArguments: [USDC_COIN_TYPE], arguments: args });
   const exchange = () => shared(EXCHANGE, true);
   const config = () => shared(CONFIG, false);
   const clock = () => shared(CLOCK, false);
@@ -70,7 +72,7 @@ function start(sender: string, packages: Packages) {
 export function openTransaction(sender: string, packages: Packages, existing: Account | null, open: Open, approveBuilder: boolean): Transaction {
   const { tx, to } = start(sender, packages);
   // The coin comes first, so everything after it is the same for every wallet.
-  const coin = open.depositAtoms > 0n ? tx.add(coinWithBalance({ type: USDC, balance: open.depositAtoms, useGasCoin: false })) : null;
+  const coin = open.depositAtoms > 0n ? tx.add(coinWithBalance({ type: USDC_COIN_TYPE, balance: open.depositAtoms, useGasCoin: false })) : null;
   const made = existing ? null : to.newAccount();
   const account = existing ? to.shared(existing.account, true) : made![0]!;
   const cap = existing ? tx.object(existing.cap) : made![1]!;
