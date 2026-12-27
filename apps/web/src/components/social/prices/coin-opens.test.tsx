@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import type { ChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
+import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -23,7 +24,7 @@ const close = (price: string, checkpoint: number, more = {}): ChartPriceRead => 
 });
 
 /** One coin's period tiles on a page where only the clock moves, or the price it is given. `aged`: how long an answer waited in caches. */
-async function tiles(t: test.TestContext, reply: (asked: number) => Response | { aged: number }) {
+async function tiles(t: test.TestContext, reply: (asked: number) => Response | { aged: number }, stats: LiveCoinStats | null = null) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: NOW });
   // Node's mocked intervals run on after they are cleared from their own callback.
   const intervals = new Map<number, ReturnType<typeof setTimeout>>();
@@ -58,8 +59,8 @@ async function tiles(t: test.TestContext, reply: (asked: number) => Response | {
   });
   const Tiles = ({ read }: { read: ChartPriceRead | null }) => {
     const live = liveUsdPrice({ memeDecimals: 6, quoteDecimals: 6 }, { rate: "1" }, read);
-    const { "7d": week, all } = useCoinReturns({ coinType: COIN, decimals: 6, day: null, stats: null, live });
-    return <output>{`${week ?? "—"} ${all ?? "—"}`}</output>;
+    const { "1h": hour, "7d": week, all } = useCoinReturns({ coinType: COIN, decimals: 6, day: null, stats, live });
+    return <output>{stats ? hour ?? "—" : `${week ?? "—"} ${all ?? "—"}`}</output>;
   };
   let price: ChartPriceRead | null = null;
   const show = (read: ChartPriceRead | null = price) => act(async () => { price = read; root.render(<QueryProvider client={client}><Tiles read={read} /></QueryProvider>); });
@@ -105,6 +106,13 @@ test("a return reads the opening prices again only once their minute is over", a
   assert.equal(refetchOnWindowFocus(query), false);
   t.mock.timers.setTime(NOW + OPENS_SERVE_MS);
   assert.equal(refetchOnWindowFocus(query), true);
+});
+
+// This fails if a stream frame ends before the older read behind it: with no trade at all, the tile would go back to the move from before the frame.
+test("a stream frame leads the read from before it for as long as that read serves", async (t) => {
+  const move = { changeBps: 30_000 };
+  const { pass, text } = await tiles(t, () => ({ aged: 0 }), { checkpoint: 6, asOfMs: NOW, price: "2", poolKey: "bluefin:0x1", windows: { "1h": move, "6h": move } } as unknown as LiveCoinStats);
+  await pass(230, () => assert.equal(text(), "30000", `after ${(Date.now() - NOW) / 1_000} s`));
 });
 
 // This fails if opening prices that nothing can refresh are measured against for ever.
