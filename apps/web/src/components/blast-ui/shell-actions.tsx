@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { EARLY_PRESS_MS } from "./early-choice.ts";
 import type { ShellActionName } from "./nav.ts";
 import { usePhoneLayout } from "./use-shell-prefs.ts";
 
@@ -14,8 +15,9 @@ export type { ShellActionName } from "./nav.ts";
  * opener with `useShellAction`. With nothing registered:
  *
  * - `openSignIn` falls back to the `/sign-in` page (the control is a link);
- * - `openSearch` (rail Search, top-bar search icon, `/`),
- *   and `openDeposit` (a payment that needs money first) do nothing. The one wallet opens with `openWallet` (`app-home/wallet`).
+ * - `openSearch` (rail Search, top-bar search icon, `/`) and `openEarlySwap` open once registered, unless
+ *   the person did something else first;
+ * - `openDeposit` (a payment that needs money first) does nothing. The one wallet opens with `openWallet` (`app-home/wallet`).
  *
  * An action may take one argument: `openTrade`
  * the side and the sale's coin (`coins/swap-model.ts` `encodeTradeAction`, R3-34).
@@ -23,6 +25,11 @@ export type { ShellActionName } from "./nav.ts";
 
 /** A registered action: the argument is the caller's (a coin key), or none. */
 export type ShellActionHandler = (argument?: string) => void;
+
+/** The shell's own windows. Its buttons answer before these have mounted, so a press in between waits for them. */
+const WAITS: ReadonlySet<ShellActionName> = new Set<ShellActionName>(["openSearch", "openEarlySwap"]);
+/** Any of these after it means the person moved on. */
+const MOVED_ON = ["pointerdown", "wheel", "keydown"] as const;
 
 type Registry = Readonly<{
   register: (name: ShellActionName, handler: ShellActionHandler, fallback: boolean) => () => void;
@@ -39,11 +46,23 @@ export function ShellActionsProvider({ children }: Readonly<{ children: ReactNod
   // Newest registration wins, and a fallback only runs while there is no other; when it leaves, the one before it runs again. Home mounts its phone and desktop
   // trees together until the width is known, and both register some actions: the one that stays must keep its own.
   const handlers = useRef(new Map<ShellActionName, ShellActionHandler[]>());
+  const waiting = useRef<Readonly<{ name: ShellActionName; argument?: string; at: number }> | null>(null);
+  useEffect(() => {
+    // A held Enter repeats its key after the press it made.
+    const forget = (event: Event) => { if (!(event as KeyboardEvent).repeat) waiting.current = null; };
+    for (const event of MOVED_ON) window.addEventListener(event, forget, { capture: true, passive: true });
+    return () => { for (const event of MOVED_ON) window.removeEventListener(event, forget, { capture: true }); };
+  }, []);
   const registry = useMemo<Registry>(
     () => ({
       register(name, handler, fallback) {
         const others = handlers.current.get(name) ?? [];
         handlers.current.set(name, fallback ? [handler, ...others] : [...others, handler]);
+        const missed = waiting.current;
+        if (missed?.name === name) {
+          waiting.current = null;
+          if (performance.now() - missed.at < EARLY_PRESS_MS) handler(missed.argument);
+        }
         return () => {
           const rest = (handlers.current.get(name) ?? []).filter((entry) => entry !== handler);
           if (rest.length) handlers.current.set(name, rest);
@@ -52,7 +71,10 @@ export function ShellActionsProvider({ children }: Readonly<{ children: ReactNod
       },
       run(name, argument) {
         const handler = handlers.current.get(name)?.at(-1);
-        if (!handler) return false;
+        if (!handler) {
+          if (WAITS.has(name)) waiting.current = { name, argument, at: performance.now() };
+          return false;
+        }
         handler(argument);
         return true;
       },

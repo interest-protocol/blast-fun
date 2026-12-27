@@ -3,11 +3,11 @@ import { setTimeout as wait } from "node:timers/promises";
 import test, { type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
 
-import { EARLY_CHOICE_SCRIPT, takeEarlyChoice } from "./early-choice.ts";
+import { EARLY_CHOICE_SCRIPT, takeEarlyChoice, takeEarlyKey } from "./early-choice.ts";
 
 /** A page as the server sent it, with the inline script run and nothing listening yet. */
 function page(t: TestContext) {
-  const { window } = new JSDOM('<button role="tab" aria-selected="true">Launches</button><button role="tab" aria-selected="false" id="trending"><span>Trending</span></button><button role="radio" aria-checked="false" id="grid">Grid</button><button id="buy">Buy</button>', { runScripts: "outside-only" });
+  const { window } = new JSDOM('<button role="tab" aria-selected="true">Launches</button><button role="tab" aria-selected="false" id="trending"><span>Trending</span></button><button role="radio" aria-checked="false" id="grid">Grid</button><button id="more" data-early-press>More</button><button id="buy">Buy</button>', { runScripts: "outside-only" });
   window.eval(EARLY_CHOICE_SCRIPT);
   const before = globalThis.window;
   Object.assign(globalThis, { window });
@@ -16,7 +16,7 @@ function page(t: TestContext) {
   const taken: string[] = [];
   /** React runs the page: every choice gets its handler, then its ref. */
   const start = async () => {
-    for (const choice of window.document.querySelectorAll<HTMLElement>('[role="tab"],[role="radio"]')) {
+    for (const choice of window.document.querySelectorAll<HTMLElement>('[role="tab"],[role="radio"],[data-early-press]')) {
       choice.addEventListener("click", () => taken.push(choice.id));
       takeEarlyChoice(choice);
     }
@@ -45,6 +45,32 @@ test("the last press counts, and any other press or a key lets it go", async (t)
   at("trending").click();
   at("grid").click();
   assert.deepEqual(await start(), ["grid"]);
+});
+
+test("a menu bar button pressed before the page runs is pressed once it does", async (t) => {
+  const { at, start } = page(t);
+  at("more").click();
+  assert.deepEqual(await start(), ["more"]);
+});
+
+test("a press that itself makes the page run is heard once, so the menu it opened stays open", async (t) => {
+  const { window, at, start } = page(t);
+  let started: Promise<string[]> | undefined;
+  window.document.addEventListener("click", () => { started ??= start(); }, { capture: true });
+  at("more").click();
+  assert.deepEqual(await started, ["more"]);
+});
+
+test("the last key waits for its shortcut once, and a press after it lets it go", (t) => {
+  const { window } = page(t);
+  const press = (key: string) => window.dispatchEvent(new window.KeyboardEvent("keydown", { key }));
+  press("a");
+  press("/");
+  assert.equal(takeEarlyKey()?.key, "/");
+  assert.equal(takeEarlyKey(), null);
+  press("/");
+  window.dispatchEvent(new window.Event("pointerdown"));
+  assert.equal(takeEarlyKey(), null);
 });
 
 for (const [what, then] of [

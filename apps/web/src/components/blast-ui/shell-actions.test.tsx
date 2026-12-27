@@ -65,3 +65,32 @@ test("an action run from an effect reaches the handler from the same render", as
   assert.equal(opened, 1, "the open lands on the signed-out sheet");
   await act(async () => root.unmount());
 });
+
+/** The menu bar answers before the search window has mounted, longer on a slow computer. */
+for (const [what, next, opens] of [
+  ["opens once the window is there", null, ["people"]],
+  ["is let go when the person presses elsewhere first", new Event("pointerdown"), []],
+  ["waits through the repeats of a held Enter", new KeyboardEvent("keydown", { key: "Enter", repeat: true }), ["people"]],
+] as const) test(`a press on Search before its window has mounted ${what}`, async () => {
+  const opened: (string | undefined)[] = [];
+  let run: ReturnType<typeof useShellActions> = () => false;
+  function Sheet() {
+    useShellAction("openSearch", (topic) => opened.push(topic));
+    return null;
+  }
+  function Bar() {
+    run = useShellActions();
+    return null;
+  }
+  const root = createRoot(document.createElement("div") as unknown as Element);
+  const draw = (sheet: boolean) => act(async () => root.render(<ShellActionsProvider><Bar />{sheet ? <Sheet /> : null}</ShellActionsProvider>));
+  await draw(false);
+  assert.equal(run("openSearch", "people"), false);
+  if (next) window.dispatchEvent(next);
+  await draw(true);
+  assert.deepEqual(opened, opens);
+  await draw(false);
+  await draw(true);
+  assert.deepEqual(opened, opens, "it opens once");
+  await act(async () => root.unmount());
+});
