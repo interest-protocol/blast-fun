@@ -55,7 +55,7 @@ import { useTrendingRead } from "../use-trending-read.ts";
 import type { KeptAmounts } from "../../trade/kept-amounts.ts";
 import { EMPTY_TRADE_AMOUNT, exactMaxAmount, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
-  actionView, affordsOpening, canPickCoin, canPress, choosePair, isBaseCoin, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
+  actionView, affordsOpening, canPickCoin, canPress, choosePair, heldSui, isBaseCoin, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
   pickedCoin, pickerView, portfolioCoinViews, quickPicks, SEARCH_ROWS, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, tradedCoin, unheldCoin, usdFigure,
   type CoinFigures, type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
@@ -230,6 +230,20 @@ export function SwapSession(props: SwapSessionProps) {
 
 const inSale = (pair: SwapPair) => presaleOf(pair.get) !== null;
 
+/**
+ * The board's amount stands in the field until the trader types, and stays only for a wallet that can pay it. The
+ * portfolio may be an old one or fail, so the fresh balance, the read the form shares, has the last word.
+ */
+function useSuggestion({ starts, paysSui, address, active, held, known }: Readonly<{ starts: boolean; paysSui: boolean; address: string | undefined; active: boolean; held: readonly WalletCoinView[]; known: boolean }>) {
+  const [suggested, setSuggested] = useState(starts);
+  const fresh = useWalletCoinBalance(address, SUI_COIN_TYPE, active && suggested);
+  const listed = known ? heldSui(held) : null;
+  const sui = fresh.status === "ready" ? fresh.atoms : listed;
+  const tooMuch = suggested && paysSui && sui !== null && !affordsOpening(sui);
+  if (tooMuch || (suggested && paysSui && fresh.status === "ready")) setSuggested(false);
+  return { suggested, setSuggested, tooMuch };
+}
+
 /** The two coins and the amount. The trader sets them; a sale that starts trading and a wallet that leaves change them too. */
 function usePair({ request, held, known, active, amounts, onPair, ...trader }: Pick<SwapSessionProps, "request" | "active" | "amounts" | "onPair"> & Pick<ViewState, "held"> & Trader & Readonly<{ /** The wallet's coins are read. */ known: boolean }>) {
   const [chosen, setPair] = useState<SwapPair>(() => openingPair(request, held));
@@ -239,18 +253,10 @@ function usePair({ request, held, known, active, amounts, onPair, ...trader }: P
   };
   const keptField = amounts && ((of: SwapPair) => kept(of)?.read(of.pay.coinType) ?? EMPTY_TRADE_AMOUNT);
   const [field, showField] = useState<TradeAmount>(() => keptField?.(chosen) ?? typedAmount(chosen.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", chosen.pay.decimals));
-  // The board's amount stays only for a wallet that can pay it, unless the trader typed. The portfolio may be an old one or
-  // fail, so the fresh balance, the read the form shares, has the last word.
-  const [suggested, setSuggested] = useState(!keptField && field.typed === OPEN_AMOUNT);
-  const fresh = useWalletCoinBalance(trader.address, SUI_COIN_TYPE, active && suggested);
-  const listed = known ? held.find((coin) => coin.coinType === SUI_COIN_TYPE)?.atoms ?? 0n : null;
-  const sui = fresh.status === "ready" ? fresh.atoms : listed;
-  if (suggested && chosen.pay.coinType === SUI_COIN_TYPE && sui !== null) {
-    if (!affordsOpening(sui)) {
-      setSuggested(false);
-      showField(EMPTY_TRADE_AMOUNT);
-    } else if (fresh.status === "ready") setSuggested(false);
-  }
+  const { suggested, setSuggested, tooMuch } = useSuggestion({
+    starts: !keptField && field.typed === OPEN_AMOUNT, paysSui: chosen.pay.coinType === SUI_COIN_TYPE, address: trader.address, active, held, known,
+  });
+  if (tooMuch) showField(EMPTY_TRADE_AMOUNT);
   const [buyingSale, setBuyingSale] = useState(false);
   const pair = useLivePair(chosen, active && !buyingSale);
   if (inSale(chosen) && !inSale(pair)) {
