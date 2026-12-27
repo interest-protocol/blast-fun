@@ -269,7 +269,7 @@ const usdcRefusals: readonly Refused[] = [
   { name: "an unknown package", check: "program", change: (_, kind) => { callOf(kind, "balance::send_funds").package = UNKNOWN_PACKAGE; } },
 ];
 
-function sample(name: string, bytes: Uint8Array, amounts: Amounts, refusals: (kind: Kind) => readonly Refused[]) {
+function sample(name: string, bytes: Uint8Array, amounts: Amounts, refusals: (kind: Kind) => readonly Refused[], slippageBps: number | null = null) {
   const parsed = () => {
     const data = bcs.TransactionData.parse(bytes).V1!;
     return { data, kind: data.kind.ProgrammableTransaction! };
@@ -281,6 +281,7 @@ function sample(name: string, bytes: Uint8Array, amounts: Amounts, refusals: (ki
       pay: { asset_id: amounts.pay.asset_id, most_atoms: amounts.pay.atoms },
       receive: { asset_id: amounts.receive.asset_id, least_atoms: amounts.receive.min_atoms, to: amounts.receive.to },
       highest_fee_usd: "0.00",
+      slippage_bps: slippageBps,
     },
     good: [{ name: "as built", to_approve: toApprove(bytes, amounts) }],
     refuse: refusals(parsed().kind).map(({ name: changed, check, change }) => {
@@ -311,7 +312,7 @@ export async function buildSuiSamples() {
     files[file] = sample(order.name, sponsored(kind), {
       pay: { asset_id: assetId(order.pay), atoms: order.amount.toString() },
       receive: { asset_id: assetId(order.receive), min_atoms: least, to: WALLET, promised: true },
-    }, (own) => tradeRefusals(own, order));
+    }, (own) => tradeRefusals(own, order), SLIPPAGE);
   }
   const chain = await chainWith(SUI);
   const sent = (type: string, atoms: bigint): Amounts => ({ pay: { asset_id: assetId(type), atoms: atoms.toString() }, receive: { asset_id: assetId(type), min_atoms: atoms.toString(), to: FRIEND, promised: true } });

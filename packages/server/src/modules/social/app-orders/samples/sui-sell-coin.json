@@ -16,7 +16,8 @@
       "least_atoms": "19247085",
       "to": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7"
     },
-    "highest_fee_usd": "0.00"
+    "highest_fee_usd": "0.00",
+    "slippage_bps": 100
   },
   "good": [
     {

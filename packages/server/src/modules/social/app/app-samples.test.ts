@@ -33,3 +33,17 @@ for (const [file, sample] of Object.entries(samples)) {
     assert.equal(new Set([...sample.good, ...sample.refuse].map(({ to_approve }) => to_approve.digest)).size, sample.good.length + sample.refuse.length);
   });
 }
+
+test("the fee split after an Aftermath step fits the largest one the phone accepts for the price limit on the screen", () => {
+  for (const file of ["sui-buy-coin-aftermath", "sui-sell-coin-aftermath"]) {
+    const { screen, good, refuse } = samples[file]!;
+    const split = (bytes: string) => {
+      const { inputs, commands } = bcs.TransactionData.parse(fromBase64(bytes)).V1!.kind.ProgrammableTransaction!;
+      const at = commands.findIndex(({ TransferObjects: sent }) => sent);
+      return BigInt(bcs.u64().fromBase64(inputs[commands[at - 1]!.SplitCoins!.amounts[0]!.Input!]!.Pure!.bytes));
+    };
+    const fits = (fee: bigint) => fee * 1_000_000n * BigInt(10_000 - screen.slippage_bps!) <= 3_000n * 10_000n * (BigInt(screen.receive.least_atoms) + fee) + 1_000_000n * 10_000n;
+    assert.equal(fits(split(good[0]!.to_approve.bytes)), true, file);
+    assert.equal(fits(split(refuse.find(({ name }) => name === AFTERMATH_FEE_AMOUNT)!.to_approve.bytes)), false, file);
+  }
+});
