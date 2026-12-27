@@ -831,9 +831,9 @@ export class ChartStream {
     return !pool.priced && !pool.priceMissing && pool.page !== null && latestClose(pool.page) !== undefined;
   }
 
-  /** Complete, empty history followed by a live fence stays empty until a pricing event arrives. */
+  /** Complete, empty history followed by a live fence stays empty until a pricing event arrives. History from before a known trade is not complete. */
   private holdLiveEmptyPrice(key: string, pool: Pool): boolean {
-    if (pool.section?.state !== "empty" || this.options.livePolls !== false || pool.state !== "live" || pool.fence === null ||
+    if (pool.section?.state !== "empty" || pool.newer !== null || this.options.livePolls !== false || pool.state !== "live" || pool.fence === null ||
         pool.cutoff === null || pool.priceMissing || (pool.page?.source === "curve" && pool.page.migration)) return false;
     pool.cancelPriceExpiry?.();
     pool.cancelPriceExpiry = null;

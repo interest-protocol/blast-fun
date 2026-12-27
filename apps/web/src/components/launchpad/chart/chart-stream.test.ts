@@ -1930,6 +1930,28 @@ test("a trade from before the known price draws its candle and leaves the price"
   assert.deepEqual(send(16), ["2", 16, false]);
 });
 
+// This fails if empty history from before a coin's first trade blanks its known price once live data is back, until the next trade.
+test("empty history from before the first trade leaves its price", async (t) => {
+  const lastPrices = new Map<string, KnownChartPrice>();
+  const before = setup([CURVE], undefined, null, false, lastPrices);
+  before.client.start();
+  before.loads.shift()!.resolve(answer(15));
+  await settle();
+  before.client.stop();
+  const s = setup([CURVE], undefined, null, false, lastPrices);
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.loads.shift()!.resolve({ page: { ...page(), candles: [] }, section: { state: "empty", provenance: provenance(11) } });
+  await settle();
+  s.source().ready(11);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(11) });
+  const shown = () => { const read = chartPriceRead(CURVE); return [read?.price, read?.provenance.checkpoint, read?.behindFence]; };
+  assert.deepEqual(shown(), ["1", 15, undefined]);
+  s.source().emit("market", trade(15));
+  s.flush();
+  assert.deepEqual(shown(), ["1", 15, undefined]);
+});
+
 // This fails if a late trade with no price makes the next late one bring its older price.
 test("a late trade after one without a price brings back the known price, not its own", async (t) => {
   const { send } = await behindKnown(t);
