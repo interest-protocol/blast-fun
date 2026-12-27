@@ -14,6 +14,7 @@ import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { configuredLaunchReadChain } from "@blast/server/modules/launchpad-coin/chain.ts";
 import { createCreatorCapsChain } from "@blast/server/modules/social/creator-claims/chain.ts";
 import { creatorXLookup } from "@blast/server/modules/social/launch/creator-x.ts";
+import { socialDataClient } from "@blast/server/modules/social/social-data/client.ts";
 import { launchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
 import { expireUnsubmittedCreation } from "@blast/server/modules/sponsor/reservations.ts";
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
@@ -119,7 +120,7 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
           ?? context.transaction((social) => creatorCommitmentOf(social, accountId), { label: "social.creator_commitment" });
       },
       readPublishedLaunch: confirmedLaunchPublication,
-      resolveCreatorX: creatorXLookup(config.launchCreatorXSocialDataKey, config.launchCreatorXLookupConcurrency),
+      resolveCreatorX: creatorXLookup(config.launchCreatorXSocialDataKey ? socialDataClient() : null, config.launchCreatorXLookupConcurrency),
       async canAssignCreatorX(signal) {
         const signer = config.creatorClaimSigner;
         if (!config.launchCreatorXSocialDataKey || !signer) return false;

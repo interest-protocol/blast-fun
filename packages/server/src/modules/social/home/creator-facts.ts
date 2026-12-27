@@ -89,7 +89,7 @@ const X_IDS_BUDGET_MS = 1_000;
 /**
  * The page coins' creators by coin type (a creator the response schema
  * would refuse is left out, so it cannot fail the board's parse). Follower counts come from the
- * process's daily X cache (`x-followers.ts`): never a call on this path, so a
+ * process's X cache (`x-followers.ts`): never a call on this path, so a
  * slow or failed X read never holds the page. Without the primary, or if its
  * read fails, creators show without followers.
  */

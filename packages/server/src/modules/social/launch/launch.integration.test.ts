@@ -26,6 +26,7 @@ import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/rou
 import { createCreatorClaimRoutes } from "@blast/server/modules/social/creator-claims/route.ts";
 import { creatorClaimSigner } from "@blast/server/modules/social/creator-claims/signer.ts";
 import { creatorXLookup } from "@blast/server/modules/social/launch/creator-x.ts";
+import { createSocialDataClient } from "@blast/server/modules/social/social-data/client.ts";
 import { readPublishedLaunch, type ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { creatorCommitmentOf } from "@blast/server/modules/social/creator-claims/commitment.ts";
 import type { CreateLogoStore } from "@blast/server/modules/social/create/route.ts";
@@ -466,12 +467,12 @@ test("a published X assignment recovers after a closed tab and only the assigned
     const createDigest = "11111111111111111111111111111111";
     let lookups = 0;
     let preparedCommitment: string | undefined;
-    const resolveCreatorX = creatorXLookup("fixture-token", 1, async (url, request) => {
+    const resolveCreatorX = creatorXLookup(createSocialDataClient({ token: "fixture-token", fetch: async (url, request) => {
       lookups += 1;
       assert.equal(url, "https://api.socialdata.tools/twitter/user/mira");
       assert.equal(new Headers(request?.headers).get("authorization"), "Bearer fixture-token");
       return Response.json({ id: Number(subject), id_str: subject, screen_name: "Mira" });
-    });
+    } }), 1);
     const launchpad = launchpadDeployment(DEPLOYMENT).originalPackageId;
     const client = {
       core: {
