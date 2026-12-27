@@ -15,20 +15,20 @@ import {
  * account and ticket is invented; the contract's own objects are the real ones.
  */
 
-const SENDER = `0x${"a7".repeat(32)}`;
-const STRANGER = `0x${"bad0".repeat(16)}`;
+export const SENDER = `0x${"a7".repeat(32)}`;
+export const STRANGER = `0x${"bad0".repeat(16)}`;
 const BLAST_GAS = `0x${"5e".repeat(32)}`;
 const EXECUTOR = `0x${"e7".repeat(32)}`;
 const COIN = `0x${"c0".repeat(32)}`;
-const TICKET = `0x${"71".repeat(32)}`;
-const OLD_TICKET = `0x${"72".repeat(32)}`;
+export const TICKET = `0x${"71".repeat(32)}`;
+export const OLD_TICKET = `0x${"72".repeat(32)}`;
 const DIGEST = "11111111111111111111111111111111";
 const MAINNET = "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S";
 const USDC = `sui:${USDC_COIN_TYPE}`;
-const G = 10n ** 9n;
+export const G = 10n ** 9n;
 const WAD = 10n ** 18n;
-const DAY = 86_400_000n;
-const NOW = 1_798_410_000_000n;
+export const DAY = 86_400_000n;
+export const NOW = 1_798_410_000_000n;
 
 const accountOf = (number: bigint) => {
   const account = deriveObjectID(REGISTRY.objectId, `${AFTERMATH_TYPES}::keys::AccountKey`, bcs.u64().serialize(number).toBytes());
@@ -36,14 +36,14 @@ const accountOf = (number: bigint) => {
   return { number, account: { objectId: account, initialSharedVersion: "21" }, cap: { objectId: deriveObjectID(account, capKey, new Uint8Array([0])), initialSharedVersion: "21" } };
 };
 /** Numbers no real account has. */
-const ACCOUNT = accountOf(9_000_000_000_001n);
+export const ACCOUNT = accountOf(9_000_000_000_001n);
 const OTHER_ACCOUNT = accountOf(9_000_000_000_002n);
 
-const SUI_MARKET = {
+export const SUI_MARKET = {
   clearingHouse: { objectId: "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002", initialSharedVersion: "967141142" },
   price: { objectId: "0xa963d9abc71d27918befc697d0b584aa7906fd8fa698e8c8d0e982acc288d97c", initialSharedVersion: "967141073" },
 };
-const ETH_MARKET = {
+export const ETH_MARKET = {
   clearingHouse: { objectId: "0x69f182c8d2cf3e128fe6073242e9ad62af57e71ca3069647b496399cf30ae0db", initialSharedVersion: "967141142" },
   price: { objectId: "0xd98176408c7341a5a3efe8a9a7babcb76df555ead88948ce3927cb4cb732a711", initialSharedVersion: "967141072" },
 };
@@ -133,11 +133,11 @@ function callsOf(data: Data) {
   };
 }
 
-const u64 = (value: bigint) => bcs.u64().serialize(value).toBytes();
-const bool = (value: boolean) => bcs.bool().serialize(value).toBytes();
-const address = (value: string) => bcs.Address.serialize(value).toBytes();
+export const u64 = (value: bigint) => bcs.u64().serialize(value).toBytes();
+export const bool = (value: boolean) => bcs.bool().serialize(value).toBytes();
+export const address = (value: string) => bcs.Address.serialize(value).toBytes();
 
-type Refusal = Readonly<{ name: string; check: string; change: Parameters<typeof changed>[1] }>;
+export type Refusal = Readonly<{ name: string; check: string; change: Parameters<typeof changed>[1] }>;
 
 const EVERYWHERE: readonly Refusal[] = [
   { name: "another sender", check: "sender", change: (data) => { data.sender = STRANGER; } },
@@ -149,7 +149,7 @@ const EVERYWHERE: readonly Refusal[] = [
 ];
 
 /** For an account that is there already. */
-const EXISTING: readonly Refusal[] = [
+export const EXISTING: readonly Refusal[] = [
   { name: "another account and its key", check: "account", change: (_, { swapObject }) => { swapObject(ACCOUNT.account.objectId, OTHER_ACCOUNT.account); swapObject(ACCOUNT.cap.objectId, OTHER_ACCOUNT.cap); } },
   { name: "the account's key goes to someone else", check: "extra", change: (_, { add, shared, pure }) => {
     add({ $kind: "TransferObjects", TransferObjects: { objects: [shared(ACCOUNT.cap)], address: pure(address(STRANGER)) } });
@@ -160,7 +160,7 @@ const EXISTING: readonly Refusal[] = [
   } },
 ];
 
-const order = (long: boolean): readonly Refusal[] => [
+export const order = (long: boolean): readonly Refusal[] => [
   { name: "another market", check: "market", change: (_, { swapObject }) => { swapObject(SUI_MARKET.clearingHouse.objectId, ETH_MARKET.clearingHouse); swapObject(SUI_MARKET.price.objectId, ETH_MARKET.price); } },
   { name: "the price of another coin", check: "market", change: (_, { swapObject }) => { swapObject(SUI_MARKET.price.objectId, ETH_MARKET.price); } },
   { name: "the other direction", check: "side", change: (_, { set }) => { set("place_limit_order", 1, bool(long)); } },
@@ -175,15 +175,15 @@ const order = (long: boolean): readonly Refusal[] => [
   } },
 ];
 
-const opening = (long: boolean): readonly Refusal[] => [
+export const opening = (long: boolean): readonly Refusal[] => [
   ...order(long),
   { name: "more margin than shown", check: "margin", change: (_, { set }) => { set("allocate_collateral", 3, u64(25_000_000n)); } },
   { name: "another leverage", check: "leverage", change: (_, { set }) => { set("set_position_initial_margin_ratio", 3, bcs.u256().serialize(WAD / 10n).toBytes()); } },
   { name: "it only makes a position smaller", check: "reduce_only", change: (_, { set }) => { set("place_limit_order", 6, bool(true)); } },
 ];
-const MORE_LEAVES: Refusal = { name: "more leaves the wallet", check: "pay_amount", change: (_, { program, pure }) => { program.commands.find((command) => command.SplitCoins)!.SplitCoins!.amounts[0] = pure(u64(400_000_000n)); } };
-const OTHER_POSITION: Refusal = { name: "it trades on another position than the one shown", check: "position", change: (_, { set }) => { set("singleton", 0, bcs.u256().serialize(50n * WAD).toBytes()); } };
-const TO_STRANGER: Refusal = { name: "another receiving address", check: "recipient", change: (_, { program, pure }) => { program.commands.findLast((command) => command.TransferObjects)!.TransferObjects!.address = pure(address(STRANGER)); } };
+export const MORE_LEAVES: Refusal = { name: "more leaves the wallet", check: "pay_amount", change: (_, { program, pure }) => { program.commands.find((command) => command.SplitCoins)!.SplitCoins!.amounts[0] = pure(u64(400_000_000n)); } };
+export const OTHER_POSITION: Refusal = { name: "it trades on another position than the one shown", check: "position", change: (_, { set }) => { set("singleton", 0, bcs.u256().serialize(50n * WAD).toBytes()); } };
+export const TO_STRANGER: Refusal = { name: "another receiving address", check: "recipient", change: (_, { program, pure }) => { program.commands.findLast((command) => command.TransferObjects)!.TransferObjects!.address = pure(address(STRANGER)); } };
 const LESS_AT_LEAST: Refusal = { name: "a lower least amount than shown", check: "receive_amount", change: (_, { program, pure }) => { program.commands.findLast((command) => command.SplitCoins)!.SplitCoins!.amounts[0] = pure(u64(9_000_000n)); } };
 
 const closing = (long: boolean): readonly Refusal[] => [
@@ -208,7 +208,7 @@ const stopOf = (change: Partial<StopTicket> = {}): StopTicket => ({
   expiresAtMs: NOW + 30n * DAY, salt: SALT, ...change,
 });
 
-type Sample = Readonly<{
+export type Sample = Readonly<{
   file: string; name: string; tx: () => Transaction; money: Money;
   /** What the person saw, in the contract's exact numbers. */
   perp: Readonly<Record<string, unknown>>;
@@ -218,16 +218,16 @@ type Sample = Readonly<{
   refuse: readonly Refusal[];
 }>;
 
-const OPENING: Opening = {
+export const OPENING: Opening = {
   sender: SENDER, market: SUI_MARKET, account: ACCOUNT, direction: "long", size: 100n * G, worstPrice: 575_000_000n, fee: null, spend: 20_000_000n,
   leverage: 5, holds: 0n, approveFee: null, stop: null, cancelTickets: [], cancelOrders: [],
 };
 const CLOSING = { sender: SENDER, market: SUI_MARKET, account: ACCOUNT, direction: "long", size: 100n * G, worstPrice: 545_000_000n, fee: null } as const;
-const seen = (action: string, change: Readonly<Record<string, unknown>> = {}) => ({
+export const seen = (action: string, change: Readonly<Record<string, unknown>> = {}) => ({
   venue: "aftermath", action, market: SUI_MARKET.clearingHouse.objectId, direction: "long", account_id: ACCOUNT.account.objectId, key_id: ACCOUNT.cap.objectId,
   ...change,
 });
-const OPEN_SEEN = { size: "100000000000", worst_price: "575000000", margin: "20000000", leverage: 5, order_type: 1, holds: "0", cancel_tickets: [], cancel_orders: [] };
+export const OPEN_SEEN = { size: "100000000000", worst_price: "575000000", margin: "20000000", leverage: 5, order_type: 1, holds: "0", cancel_tickets: [], cancel_orders: [] };
 /** `size` is what the order in the bytes closes. All of a position is the largest number there is. */
 const CLOSE_SEEN = { size: String(WHOLE_POSITION), worst_price: "545000000", order_type: 1, cancel_tickets: [], cancel_orders: [] };
 
@@ -314,12 +314,12 @@ const SAMPLES: readonly Sample[] = [
   },
   {
     file: "sui-aftermath-set-stop", name: "Set a stop loss and a take profit on an open long", money: {}, stop: stopOf(),
-    tx: () => stopTransaction({ sender: SENDER, account: ACCOUNT, set: { ticketId: null, stop: stopOf() }, cancelTickets: [] }),
+    tx: () => stopTransaction({ sender: SENDER, account: ACCOUNT, set: { ticket: null, stop: stopOf() }, cancelTickets: [] }),
     perp: seen("set_stop", { ticket_id: null, stop_loss_usd: "0.5000", take_profit_usd: "0.7000" }), refuse: [...EXISTING, ...newStop],
   },
   {
     file: "sui-aftermath-change-stop", name: "Change a stop, or give it a new date", money: {}, stop: stopOf({ stopLoss: 520n * WAD / 1000n, takeProfit: null }),
-    tx: () => stopTransaction({ sender: SENDER, account: ACCOUNT, set: { ticketId: TICKET, stop: stopOf({ stopLoss: 520n * WAD / 1000n, takeProfit: null }) }, cancelTickets: [] }),
+    tx: () => stopTransaction({ sender: SENDER, account: ACCOUNT, set: { ticket: { id: TICKET, executor: EXECUTOR }, stop: stopOf({ stopLoss: 520n * WAD / 1000n, takeProfit: null }) }, cancelTickets: [] }),
     perp: seen("set_stop", { ticket_id: TICKET, stop_loss_usd: "0.5200", take_profit_usd: null }),
     refuse: [...EXISTING, ...setsStop("edit_stop_order_ticket_details", 4),
       { name: "another ticket", check: "ticket", change: (_, { set }) => { set("edit_stop_order_ticket_details", 3, address(OLD_TICKET)); } }],
@@ -331,7 +331,7 @@ const SAMPLES: readonly Sample[] = [
   },
 ];
 
-async function sampleFile(sample: Sample) {
+export async function sampleFile(sample: Sample) {
   const bytes = await bytesOf(sample.tx());
   const proof = sample.stop ? stopProof(sample.stop) : null;
   const approve = (changedBytes: Uint8Array) => toApprove(changedBytes, sample.money, proof);

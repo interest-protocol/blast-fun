@@ -4,11 +4,12 @@ import test from "node:test";
 import { deriveObjectID } from "@mysten/sui/utils";
 
 import { aftermathSamples, decoded } from "../../../../../../test/fixtures/modules/social/app-samples/aftermath.ts";
+import { waitingSamples } from "../../../../../../test/fixtures/modules/social/app-samples/aftermath-waiting.ts";
 import { ACCOUNT_CAP_TYPE, AFTERMATH_TYPES, REGISTRY } from "./contract.ts";
 import { marginRatio } from "./calls.ts";
 
 const FOLDER = new URL("../../../../../../test/fixtures/modules/social/app-samples/", import.meta.url);
-const samples = await aftermathSamples();
+const samples = new Map([...await aftermathSamples(), ...await waitingSamples()]);
 type File = { good: { to_approve: { bytes: string } }[]; refuse: { name: string; to_approve: { bytes: string } }[] };
 
 const programOf = (file: string, good = 0) => decoded((samples.get(file) as File).good[good]!.to_approve.bytes).kind.ProgrammableTransaction!;
