@@ -563,7 +563,7 @@ function checkWithdraw(kind: SponsorTransactionKind, sender: string): void {
  * - `SplitCoins` and `MergeCoins` of the sender's own coins or earlier results;
  * - `TransferObjects` to the sender, and only that fee transfer besides.
  *
- * It must swap (`router::confirm_swap_v3` or the DAO-fee swap at least once). Refused: any other
+ * It must swap (`router::confirm_swap_v3` or the DAO-fee swap at least once, or a `launchCalls` trade). Refused: any other
  * Move call (a presale's included), `MakeMoveVec`, the gas coin, a publish or
  * an upgrade, a shared or receiving object outside a derived position, and a
  * withdrawal from anyone but the sender.
@@ -575,10 +575,12 @@ export function evaluateTradePolicy(
     swapTargets: readonly SponsorSwapTarget[];
     /** Blast's app fee as the deployment configures it; null for none. */
     fee: BlastTradeFee | null;
+    /** Blast's own curve calls by full target, when the trade may buy or sell on a curve (`app-contracts.ts`). */
+    launchCalls?: ReadonlyMap<string, SponsorDerivedCall>;
   }>,
 ): SponsorPolicyDecision {
   try {
-    checkTrade(request.kind, request.sender, request.swapTargets, request.fee);
+    checkTrade(request.kind, request.sender, request.swapTargets, request.fee, request.launchCalls);
     return { allowed: true };
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
@@ -628,6 +630,7 @@ function checkTrade(
   sender: string,
   targets: readonly SponsorSwapTarget[],
   blastFee: BlastTradeFee | null,
+  launchCalls: ReadonlyMap<string, SponsorDerivedCall> = new Map(),
 ): void {
   const { commands, input, isSender, addressOf, pureBytes, checkDerivedCall } = kindReader(
     kind,
@@ -643,6 +646,7 @@ function checkTrade(
   const swapOutputs = new Set<number>();
   const outputSplits = new Set<number>();
   let feeTransfers = 0;
+  let launchTrades = 0;
   const swapTargets = new Set(
     targets.map(({ packageId, module }) => {
       const pkg = normalizeSuiAddress(packageId);
@@ -662,6 +666,12 @@ function checkTrade(
     if (isAftermathDaoSwap(call)) {
       checkDerivedCall(where, call, AFTERMATH_DAO_SWAP_CALL);
       return true;
+    }
+    const launch = launchCalls.get(target(call));
+    if (launch) {
+      checkDerivedCall(where, call, launch);
+      launchTrades += 1;
+      return false;
     }
     if (swapTargets.has(`${pkg}::${call.module}`)) {
       const swap = SWAP_CALLS.get(name);
@@ -726,7 +736,7 @@ function checkTrade(
         refuse(`${at}: ${command.$kind} is not allowed for intent trade`);
     }
   });
-  if (swaps === 0)
+  if (swaps + launchTrades === 0)
     refuse(`a trade calls ${SWAP_OUTPUT} or ${AFTERMATH_DAO_SWAP_CALL.target} at least once`);
 }
 
