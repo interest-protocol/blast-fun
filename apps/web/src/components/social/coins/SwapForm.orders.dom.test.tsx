@@ -1173,8 +1173,7 @@ async function untilTheyAgree({ press, settle, text }: Awaited<ReturnType<typeof
 
 // Fails if the page's wait and the pool's check stop one order with two messages, or the ticket stays shut once the price is right.
 for (const tab of ["Limit", "DCA"] as const) test(`an unconfirmed price waits, a wrong one says so, and the right one goes: ${tab}`, async (t) => {
-  const kind = tab === "Limit" ? await limitKind() : await dcaKind(ME);
-  const { signed, signers } = orderDesk(t, async () => Response.json({ txKind: kind }));
+  const { signed, signers } = orderDesk(t, aftermathAnswer);
   t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
   t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async () => ({ $kind: "Transaction", Transaction: { digest: "digest" } }));
   const ticket = await openTicket(t, { tab, side: "sell", signers });
