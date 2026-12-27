@@ -89,7 +89,8 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   }, client);
   const handoff = useRef<Handoff | undefined>(undefined);
   // A coin reopened at once starts from the price its last chart ended on, as a new candle size does.
-  const [lastPrices] = useState((): LastPrices => pricesLeft(client, poolKey));
+  // Read as this chart starts, not as it is first drawn: at a wallet switch the chart it replaces is still open then.
+  const lastPrices = useRef<LastPrices>(null);
   // `value` is what the drawn candles reach; `seen` is the newest any size has reached, so older candles never lower it.
   const checkpoint = useRef<{ key: string; poolKey: string; value: number; seen: number } | undefined>(undefined);
   // A sale's live pool chart draws the coin's ATH line, as a bonding coin's chart does. On a listed coin's page the same
@@ -132,7 +133,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     // and read again. The stream just stopped left the price it showed. Without one the newest trade has no price, and
     // candles from before it would name an older one.
     const readAt = client.getQueryState(poolCandlesQuery(poolKey, next).queryKey)?.dataUpdatedAt ?? 0;
-    const current = Date.now() - readAt < POOL_REFRESH_MS && lastPrices.has(poolKey) && (held.section.provenance?.checkpoint ?? -1) >= Math.max(checkpoint.current?.seen ?? -1, edgeCheckpoint(client, poolKey));
+    const current = Date.now() - readAt < POOL_REFRESH_MS && lastPrices.current?.has(poolKey) && (held.section.provenance?.checkpoint ?? -1) >= Math.max(checkpoint.current?.seen ?? -1, edgeCheckpoint(client, poolKey));
     const read = current ? held : refreshingRead(held);
     handoff.current = { key: nextKey, read };
     setState(afterChartSourceRead(initialChart(nextKey, true), nextKey, "venue", read.section, null));
@@ -212,6 +213,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     retrying.current = false;
     return asked ? undefined : poolReadRefusal(client, poolKey, controls);
   });
+  const startPrices = useEffectEvent(() => lastPrices.current ??= pricesLeft(client, poolKey));
   const lastSeen = useEffectEvent(() => leftPool(client, poolKey)?.seen ?? -1);
   const leave = useEffectEvent((left: string, prices: LastPrices) => {
     // Its stream may have told of trades while only the candles held from before were drawn.
@@ -267,7 +269,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
         // reaches those trades, however many it takes.
         return (answered ?? -1) < edge.any ? refreshingRead(answer) : answer;
       },
-      pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices, shownFrom: () => edgeSeen().any,
+      pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices: startPrices(), shownFrom: () => edgeSeen().any,
       onSection: (_, section, _migration, settled = false) => {
         if (stream.current !== client) return;
         history.keep(poolKey, controls, section, Date.now(), settled);
@@ -321,7 +323,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
       client.stop();
       leave(poolKey, client.leftPrices());
     };
-  }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen, contextRetry, lastPrices, history]);
+  }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen, contextRetry, history]);
 
   useEffect(() => {
     if (early) drawEarly.current?.(early);
