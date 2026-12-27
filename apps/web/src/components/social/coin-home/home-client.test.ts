@@ -1,3 +1,4 @@
+import { readOnReturn } from "#web/lib/query/polling.ts";
 import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
@@ -369,6 +370,13 @@ test("coming back to a coin page reads its figures again at once, never after a 
     assert.equal(requests.length, 1, "back after five minutes");
     await comeBack();
     assert.equal(requests.length, 1, "a quick switch");
+    // Within five seconds of an answer none is asked for, even one that arrived already expired.
+    const { state } = client.getQueryCache().find({ queryKey: page.queryKey })!;
+    const now = t.mock.method(Date, "now", () => state.dataUpdatedAt + 4_999);
+    assert.equal(readOnReturn({ state }), false);
+    now.mock.mockImplementation(() => state.dataUpdatedAt + 5_000);
+    assert.equal(readOnReturn({ state }), true);
+    now.mock.restore();
     const query = client.getQueryCache().find({ queryKey: page.queryKey })!;
     query.setState({ dataUpdatedAt: Date.now() - 300_000, errorUpdatedAt: Date.now() - 1_000 });
     await comeBack();

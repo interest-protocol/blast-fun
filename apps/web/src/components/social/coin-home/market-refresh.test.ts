@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { QueryClient, replaceEqualDeep } from "@tanstack/react-query";
+import { PublicError } from "#web/lib/errors.ts";
 import { QueryRefusal, QueryTransientError } from "#web/lib/query/client.ts";
-import { keepSaleProgress, keepTraderStats, marketRetryDelay, retainMarketValues, retryMarketRead, TRADER_STATS_HOLD_MS, type HeldTraderStats } from "./market-refresh";
+import { homeCoinKey } from "./home-model.ts";
+import { keepSaleProgress, keepTraderStats, marketRetryAfterAt, marketRetryDelay, marketValuesAt, readMarketWithCooldown, retainMarketValues, retryMarketRead, TRADER_STATS_HOLD_MS, type HeldTraderStats } from "./market-refresh";
 import { coinsByIdsQuery, discoverQuery } from "./home-client";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
@@ -31,6 +33,31 @@ test("partial market failures keep observed values without giving them a fresh t
   assert.equal(opened.coins[0]!.live_inputs?.open_window_usd, "3", "a held price keeps the open the new read measured");
   assert.equal(retainMarketValues({ coins: [before] }, { coins: [{ ...missing, coin_type: "different" }] }).coins[0]!.price_usd, null);
   assert.equal(retainMarketValues({ coins: [before] }, { coins: [{ ...missing, lifecycle: "open" }] }).coins[0]!.price_usd, null);
+});
+
+// This fails if an answer renews values it does not hold, or a server that is behind passes its figures off as new.
+test("market values are as old as the server's lag and the page they were kept from", () => {
+  const row = (coin_type: string) => ({ presale_id: null, coin_type }) as HomeCoin;
+  const page = { as_of: { timestamp_ms: 100_000, lag_ms: 3_000 }, row_clocks: { [homeCoinKey(row("0x9::late::LATE"))]: { as_of: { timestamp_ms: 70_000, lag_ms: 33_000 } } } };
+  assert.equal(marketValuesAt(page, row("0x9::now::NOW"), 500_000), 497_000);
+  assert.equal(marketValuesAt(page, row("0x9::late::LATE"), 500_000), 467_000, "a row with its own clock");
+  const kept = (retainedMarketAsOf: number | null) => marketValuesAt(page, { ...row("0x9::now::NOW"), retainedMarketAsOf } as HomeCoin, 500_000);
+  assert.equal(kept(40_000), 437_000);
+  assert.equal(kept(null), 0, "kept from an unknown time");
+});
+
+// This fails if a retry whose timer fires a little early asks a busy server before the time it named.
+test("a read a moment before the server's deadline waits for it", async (t) => {
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const query = client.getQueryCache().build(client, { queryKey: ["market"] });
+  const busy = new PublicError("Busy.", { httpStatus: 429, retryAfterSeconds: 1 });
+  await assert.rejects(readMarketWithCooldown(query, () => Promise.reject(busy)));
+  const deadline = marketRetryAfterAt(query);
+  const early = t.mock.method(Date, "now", () => deadline - 30);
+  const asked = readMarketWithCooldown(query, async () => Date.now());
+  early.mock.restore();
+  assert.ok(await asked >= deadline);
 });
 
 test("partial market failures retain each standalone coin's own observed price", () => {

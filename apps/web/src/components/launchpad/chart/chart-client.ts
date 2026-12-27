@@ -1,4 +1,4 @@
-import { candleBucketStart, readMigratedChart, readPoolCandles, readPoolTrades, TRADE_PAGE, type ChartRoute, type MigratedChart, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { candleBucketStart, readMigratedChart, readPoolCandles, readPoolTrades, TRADE_PAGE, type ChartRoute, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { sectionFromRead, type Section } from "@blast/core/modules/launchpad-contract/section.ts";
@@ -141,6 +141,18 @@ async function readLiveTrades(poolKey: string, dependencies: MarketDataDependenc
     truncated: tape.length === TRADE_PAGE.max,
   };
   return { section: sectionFromRead({ ...read, data: page }, (page) => page.liveTrades?.length === 0), page };
+}
+
+/** A pool's newest trade among all up to `checkpoint`; null when it has none. */
+export type NewestTrade = Readonly<{ trade: Pick<PoolTrade, "cursor" | "price"> | null; checkpoint: number }>;
+
+/** Opening rounds' fills are no word on the price, so a few of them can come first. */
+const NEWEST_TRADES = 20;
+
+export async function readNewestTrade(poolKey: string, dependencies: MarketDataDependencies): Promise<NewestTrade> {
+  const read = await readPoolTrades(poolKey, { limit: NEWEST_TRADES }, dependencies);
+  if (read.status === "unavailable" || read.data.kind === "refused" || read.provenance.checkpoint === null) throw new Error("The pool's newest trade is unavailable");
+  return { trade: read.data.value.trades.find(({ kind }) => kind !== "opening_round_fill") ?? null, checkpoint: read.provenance.checkpoint };
 }
 
 /**
