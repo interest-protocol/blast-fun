@@ -10,7 +10,8 @@ import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { dotSuiName, SUI_ADDRESS_WANTED } from "#web/lib/sui-address-input.ts";
 import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 
-import { maxWithdrawAtoms, USDC_MIN_WITHDRAW_ATOMS, type WalletCoinView } from "../../coins/coin-model.ts";
+import { USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
+import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
 import { parseAtoms } from "../../trade/trade-ticket.ts";
 import { TRANSACTION_DELAY_SECONDS } from "../../transaction-delay.ts";
 
