@@ -15,7 +15,7 @@ import type { BatchDependencies } from "@blast/server/modules/social/trades/trad
 import type { BuildResult, PriceRefusal, TradeAsk, TradePort, TradePrice } from "../../chains.ts";
 import { coinTypeOf, type SuiGas } from "../gas.ts";
 import { curveImpact, SWAP_SLIPPAGE_BPS, together, type createSuiSwap, type Swap } from "../swap.ts";
-import { POPULAR_SHARED } from "./contracts.ts";
+import type { PadKind } from "./contracts.ts";
 import { readPadCurve, type PadCurve } from "./curve.ts";
 
 export type PadTradeDependencies = Readonly<{
@@ -37,7 +37,8 @@ const share = (amount: bigint, part: bigint, whole: bigint) => (whole === 0n ? 0
 
 /**
  * Trades against USDC on another launchpad's curve, for a coin that has not graduated there. Null for every other coin.
- * The phone's least amount is held at the end of the transaction, whatever the curve and the swap promise themselves.
+ * The phone's least amount is held at the end of the transaction, whatever the curve and the swap promise themselves. That
+ * amount comes from the curve's stored numbers and our own copy of its arithmetic, never from what the launchpad's code quotes.
  */
 export function createPadTrades({ batch, swap, launchOf, buying, gas }: PadTradeDependencies) {
   async function tradable(ask: TradeAsk, signal: AbortSignal): Promise<PadCurve | NoTrade | null> {
@@ -117,6 +118,8 @@ export function createPadTrades({ batch, swap, launchOf, buying, gas }: PadTrade
       if (swapped) out = await router.appendSwap(tx, swapped.route, out, ask.slippageBps);
       else splitFee(out, blastTradeFeeAtoms(curveLeast, router.fee));
     }
+    // Whatever the launchpad's code gave: Sui itself names its coin, holds it to the least amount and gives all of it to the wallet.
+    tx.moveCall({ target: `${normalizeSuiAddress("0x2")}::coin::value`, typeArguments: [ask.side === "buy" ? coinType : USDC_COIN_TYPE], arguments: [out] });
     const [held] = tx.splitCoins(out, [tx.pure.u64(least)]);
     tx.mergeCoins(out, [held!]);
     tx.transferObjects([out], sender);
@@ -189,7 +192,8 @@ const clock = (tx: Transaction) => shared(tx, { objectId: normalizeSuiAddress("0
 /** Never a referral: Popular would keep the first one of a wallet for good. */
 const noReferral = (tx: Transaction) => tx.pure.option("address", null);
 
-const popularObjects = (tx: Transaction) => [shared(tx, POPULAR_SHARED.config, false), shared(tx, POPULAR_SHARED.treasury, true), shared(tx, POPULAR_SHARED.referrals, true)];
+const popularObjects = (tx: Transaction, { shared: { config, treasury, referrals } }: Extract<PadKind, { pad: "popular" }>) =>
+  [shared(tx, config, false), shared(tx, treasury, true), shared(tx, referrals, true)];
 const typeArgumentsOf = ({ kind, quoteType }: PadCurve, coinType: string) => (kind.namesQuote ? [coinType, quoteType] : [coinType]);
 
 /** `amount` null: all that is in `payment`, which only the chain knows after a swap. `rest`: what the curve did not take. */
@@ -207,7 +211,7 @@ function appendBuy(tx: Transaction, pad: PadCurve, coinType: string, payment: Tr
     ? tx.moveCall({ target: `${normalizeSuiAddress("0x2")}::coin::value`, typeArguments: [quoteType], arguments: [payment] })
     : tx.pure.u64(amount);
   const [coin] = tx.moveCall({
-    target, typeArguments, arguments: [shared(tx, curve, true), ...popularObjects(tx), payment, gross, tx.pure.u64(least), noReferral(tx), clock(tx)],
+    target, typeArguments, arguments: [shared(tx, curve, true), ...popularObjects(tx, kind), payment, gross, tx.pure.u64(least), noReferral(tx), clock(tx)],
   });
   return { coin: coin!, rest: payment };
 }
@@ -219,7 +223,7 @@ function appendSale(tx: Transaction, pad: PadCurve, coinType: string, sold: Tran
     typeArguments: typeArgumentsOf(pad, coinType),
     arguments: kind.pad === "suipump"
       ? [shared(tx, curve, true), sold, tx.pure.u64(least), noReferral(tx)]
-      : [shared(tx, curve, true), ...popularObjects(tx), sold, tx.pure.u64(least), noReferral(tx), clock(tx)],
+      : [shared(tx, curve, true), ...popularObjects(tx, kind), sold, tx.pure.u64(least), noReferral(tx), clock(tx)],
   });
   return out!;
 }

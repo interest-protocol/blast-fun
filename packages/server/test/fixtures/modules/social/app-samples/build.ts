@@ -1,6 +1,6 @@
 import { bcs } from "@mysten/sui/bcs";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
-import { normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
+import { fromBase64, normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import { Env } from "@cetusprotocol/aggregator-sdk";
 
 import type { BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
@@ -158,10 +158,10 @@ function sponsored(kind: Uint8Array): Uint8Array {
   } }).toBytes();
 }
 
-function toApprove(bytes: Uint8Array, amounts: Amounts) {
+function toApprove(bytes: Uint8Array, amounts: Amounts, newerPackage?: NewerPackage) {
   return {
     step: 1, attempt: 1, approve_by_ms: NOW + 60_000, type: "sui_transaction", wallet_id: "sample-wallet", address: WALLET,
-    bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes), amounts,
+    bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes), amounts, ...(newerPackage && { newer_package: newerPackage }),
   };
 }
 
@@ -188,6 +188,12 @@ function leastArgument(kind: Kind, receive: string): { Input?: number } {
 /** The buy or the sale on another launchpad's curve. */
 const PAD_CALLS = APP_CONTRACTS.get(2)!.sui.launchpads!.flatMap(({ trade: calls }) => calls).filter(({ target }) => /::(buy|sell)$/.test(target));
 const padCallOf = (kind: Kind) => kind.commands.find(({ MoveCall: call }) => call && PAD_CALLS.some(({ target }) => target === `${call.package}::${call.module}::${call.function}`))?.MoveCall;
+/** The made-up package that a launchpad's upgrade put in place of the listed one. */
+const NEWER_PACKAGE = madeUp("8d");
+type NewerPackage = Readonly<{ listed: string; used: string }>;
+/** The same bytes with one package for another. Ids are 32 bytes, so nothing else can hold one. */
+const swapPackage = (bytes: Uint8Array, from: string, to: string) => new Uint8Array(Buffer.from(Buffer.from(bytes).toString("hex").replaceAll(from.slice(2), to.slice(2)), "hex"));
+
 function padRefusals(kind: Kind): readonly Refused[] {
   const { package: id, module, function: name } = padCallOf(kind)!;
   const listed = PAD_CALLS.find(({ target }) => target === `${id}::${module}::${name}`)!.arguments;
@@ -200,6 +206,10 @@ function padRefusals(kind: Kind): readonly Refused[] {
       own.commands.push({ $kind: "MoveCall", MoveCall: structuredClone(padCallOf(own)!) });
     } },
   ];
+  refused.push({ name: "an object of the wallet goes to the launchpad", check: "extra", change: (_, own) => {
+    const object = { objectId: madeUp("98"), version: "11", digest: MAINNET };
+    padCallOf(own)!.arguments[listed.findIndex((argument) => argument.name === "coin_in")] = { $kind: "Input", Input: own.inputs.push({ $kind: "Object", Object: { $kind: "ImmOrOwnedObject", ImmOrOwnedObject: object } }) - 1 };
+  } }, { name: "nothing holds the trade to the least amount at its end", check: "receive_amount", change: (_, own) => { own.commands.splice(-3, 2); } });
   const settings = listed.findIndex(({ object }) => object && object !== normalizeSuiAddress("0x6"));
   if (settings !== -1) refused.push({ name: "another settings object for the launchpad", check: "program", change: (_, own) => {
     own.inputs[padCallOf(own)!.arguments[settings]!.Input!]!.Object!.SharedObject!.objectId = madeUp("f9");
@@ -343,16 +353,28 @@ const PADS: Readonly<Record<CurveName, readonly [file: string, words: string]>> 
   suipump_third: ["suipump-3", "SuiPump, third contract"],
 };
 
-/** Every sample file by name. */
-export async function buildSuiSamples() {
+/** The trade as it is after the launchpad upgraded its contract: the same calls in the newer package, which `newer_package` names. */
+function upgraded(file: ReturnType<typeof sample>, listed: string) {
+  const newer = { listed, used: NEWER_PACKAGE };
+  const swap = ({ to_approve }: (typeof file)["good"][number], mark: NewerPackage | undefined = newer) =>
+    toApprove(swapPackage(fromBase64(to_approve.bytes), listed, NEWER_PACKAGE), to_approve.amounts, mark);
+  const [good] = file.good;
+  return {
+    ...file, name: `${file.name}, after an upgrade`,
+    good: [{ name: "as built", to_approve: swap(good!) }],
+    refuse: [
+      ...file.refuse.map((changed) => ({ ...changed, to_approve: swap(changed) })),
+      { name: "the newer package is not named", check: "program", to_approve: toApprove(fromBase64(swap(good!).bytes), good!.to_approve.amounts) },
+      { name: "another package is named than the one called", check: "program", to_approve: swap(good!, { listed, used: UNKNOWN_PACKAGE }) },
+    ],
+  };
+}
+/** Of these the samples also hold the trade after an upgrade. */
+const UPGRADED: readonly CurveName[] = ["popular_sui", "popular_usdc", "suipump_third"];
+
+/** Every sample of the launchpads by name. */
+async function padSamples() {
   const files: Record<string, ReturnType<typeof sample>> = {};
-  for (const [file, order] of Object.entries(TRADES)) {
-    const { kind, least } = await trade(order);
-    files[file] = sample(order.name, sponsored(kind), {
-      pay: { asset_id: assetId(order.pay), atoms: order.amount.toString() },
-      receive: { asset_id: assetId(order.receive), min_atoms: least, to: WALLET, promised: true },
-    }, (own) => tradeRefusals(own, order), SLIPPAGE);
-  }
   const signal = new AbortController().signal;
   for (const [curve, [file, words]] of Object.entries(PADS) as [CurveName, (typeof PADS)[CurveName]][]) for (const side of ["buy", "sell"] as const) {
     const { trades, ask, reserved } = padWorld(curve);
@@ -367,6 +389,24 @@ export async function buildSuiSamples() {
       receive: { asset_id: assetId(receive), min_atoms: price.minReceiveAtoms.toString(), to: PAD_WALLET, promised: true },
     }, (own) => tradeRefusals(own, { pay, receive, amount: asked.payAtoms }), asked.slippageBps, asked.contractsVersion);
   }
+  for (const curve of UPGRADED) for (const side of ["buy", "sell"]) {
+    const file = `sui-${side}-${PADS[curve][0]}`;
+    files[`${file}-upgraded`] = upgraded(files[file]!, CURVES[curve].kind.packageId);
+  }
+  return files;
+}
+
+/** Every sample file by name. */
+export async function buildSuiSamples() {
+  const files: Record<string, ReturnType<typeof sample>> = {};
+  for (const [file, order] of Object.entries(TRADES)) {
+    const { kind, least } = await trade(order);
+    files[file] = sample(order.name, sponsored(kind), {
+      pay: { asset_id: assetId(order.pay), atoms: order.amount.toString() },
+      receive: { asset_id: assetId(order.receive), min_atoms: least, to: WALLET, promised: true },
+    }, (own) => tradeRefusals(own, order), SLIPPAGE);
+  }
+  Object.assign(files, await padSamples());
   const chain = await chainWith(SUI);
   const sent = (type: string, atoms: bigint): Amounts => ({ pay: { asset_id: assetId(type), atoms: atoms.toString() }, receive: { asset_id: assetId(type), min_atoms: atoms.toString(), to: FRIEND, promised: true } });
   const coin = await withdrawTransaction({ coinType: COIN, atoms: 5_000_000n, recipient: FRIEND }, WALLET).build({ client: chain.client, onlyTransactionKind: true });

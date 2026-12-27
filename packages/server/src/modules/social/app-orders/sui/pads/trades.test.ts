@@ -5,12 +5,11 @@ import { bcs } from "@mysten/sui/bcs";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { USDC_COIN_TYPE as USDC } from "@blast/core/lib/sui/coin-types.ts";
-import { APP_CONTRACTS, evaluateAppTrade } from "@blast/core/modules/sponsor/app-contracts.ts";
+import { evaluateAppTrade } from "@blast/core/modules/sponsor/app-contracts.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 import { AGGREGATOR_PACKAGE, simulationAbort } from "../../../../../../test/fixtures/modules/social/trades/fixtures.ts";
-import { CURVE_NAMES, CURVES, FEE, padWorld, WALLET, type PadWorldOptions } from "../../../../../../test/fixtures/modules/social/app-orders/pads.ts";
+import { CURVE_NAMES, CURVES, padWorld, WALLET, type PadWorldOptions } from "../../../../../../test/fixtures/modules/social/app-orders/pads.ts";
 import type { TradePrice } from "../../chains.ts";
-import { PAD_KINDS, POPULAR_SHARED } from "./contracts.ts";
 import { createPadLaunches } from "./launches.ts";
 
 const signal = new AbortController().signal;
@@ -45,7 +44,9 @@ test("every kind of curve is bought and sold with the least amount held at the e
     assert.deepEqual([built.receive.minAtoms, built.receive.to, built.receive.promised], [minReceiveAtoms, WALLET, true]);
 
     const { commands, inputs } = bcs.TransactionKind.parse(reserved[0]!).ProgrammableTransaction!;
-    const [split, merge, transfer] = commands.slice(-3);
+    const [named, split, merge, transfer] = commands.slice(-4);
+    assert.deepEqual([named!.MoveCall!.function, named!.MoveCall!.typeArguments], ["value", [side === "buy" ? CURVES[name].coinType : USDC]]);
+    assert.deepEqual(named!.MoveCall!.arguments[0], split!.SplitCoins!.coin);
     assert.deepEqual([split!.$kind, merge!.$kind, transfer!.$kind], ["SplitCoins", "MergeCoins", "TransferObjects"], `${name} ${side}`);
     assert.equal(BigInt(bcs.u64().fromBase64(inputs[split!.SplitCoins!.amounts[0]!.Input!]!.Pure!.bytes)), minReceiveAtoms);
     const fees = commands.filter((command) => command.TransferObjects).length - 1;
@@ -131,18 +132,6 @@ test("the app's list refuses a changed trade", async () => {
   // The fee's own transfer goes to the wallet instead.
   commands.find((command) => command.TransferObjects)!.TransferObjects!.address = commands.at(-1)!.TransferObjects!.address;
   assert.equal(refusal(free).allowed, false, "no fee");
-});
-
-test("the contracts we call are those in the app's list", () => {
-  const { sui } = APP_CONTRACTS.get(2)!;
-  const calls = sui.launchpads!.flatMap(({ trade }) => trade);
-  const objects = new Set(calls.flatMap((call) => call.arguments.flatMap(({ object }) => object ?? [])));
-  for (const kind of PAD_KINDS) {
-    for (const name of ["buy", "sell"]) assert.ok(calls.some(({ target }) => target === `${kind.packageId}::${kind.module}::${name}`));
-    if (kind.pad === "suipump") assert.ok(objects.has(kind.prices.objectId));
-  }
-  for (const { objectId } of Object.values(POPULAR_SHARED)) assert.ok(objects.has(objectId));
-  assert.equal(sui.blast_fee.receiver, FEE.receiver);
 });
 
 test("a coin's launchpad is looked up once, and trades go on without the indexer", async () => {

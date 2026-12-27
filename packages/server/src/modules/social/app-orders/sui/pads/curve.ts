@@ -4,7 +4,7 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction } from "@mysten/sui/transactions";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
-import { padKind, POPULAR_SHARED, sameId, type PadKind } from "./contracts.ts";
+import { padKind, sameId, type PadKind } from "./contracts.ts";
 
 const ALL_BPS = 10_000n;
 const CLOCK = { objectId: normalizeSuiAddress("0x6"), initialSharedVersion: "1", mutable: false } as const;
@@ -97,13 +97,13 @@ function suipumpCurve(state: SuiPumpState, kind: Extract<PadKind, { pad: "suipum
 }
 
 /** What Popular keeps beside the curve's own fields, asked of its contract in one run without a wallet. */
-async function popularFlags(client: ClientWithCoreApi, kind: PadKind, curve: PadCurve["curve"], typeArguments: string[], signal?: AbortSignal): Promise<PopularFlags> {
+async function popularFlags(client: ClientWithCoreApi, kind: Extract<PadKind, { pad: "popular" }>, curve: PadCurve["curve"], typeArguments: string[], signal?: AbortSignal): Promise<PopularFlags> {
   const tx = new Transaction();
   tx.setSender(normalizeSuiAddress("0x0"));
   const object = tx.sharedObjectRef({ ...curve, mutable: false });
   const read = (name: string, ...more: ReturnType<typeof tx.sharedObjectRef>[]) =>
     tx.moveCall({ target: `${kind.packageId}::${kind.module}::${name}`, typeArguments, arguments: [object, ...more] });
-  tx.moveCall({ target: `${kind.packageId}::config::is_sell_only`, arguments: [tx.sharedObjectRef({ ...POPULAR_SHARED.config, mutable: false })] });
+  tx.moveCall({ target: `${kind.packageId}::config::is_sell_only`, arguments: [tx.sharedObjectRef({ ...kind.shared.config, mutable: false })] });
   read("launch_phase", tx.sharedObjectRef(CLOCK));
   read("is_vested");
   read("creator_tax_bps");

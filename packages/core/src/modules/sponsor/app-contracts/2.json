@@ -175,15 +175,39 @@
     "launchpads": [
       {
         "pad": "popular",
+        "contracts": [
+          {
+            "package": "0x22dc1de10501589a17aebb98fc2e4f309b85a4e5de328e0d8447d09da5160e1f",
+            "module": "curve",
+            "original_package": "0x918d32f8a0b349584e96113ec425708374161d4798f8c28d63362602831b33ef",
+            "upgrade_cap": "0x875c36e46408bbb55127635773ceab5999ebe6d7175f021f3ec44b92cfed68ae",
+            "curve": {
+              "defined_in": "0x918d32f8a0b349584e96113ec425708374161d4798f8c28d63362602831b33ef",
+              "name": "Curve",
+              "names_quote": false
+            }
+          },
+          {
+            "package": "0x22dc1de10501589a17aebb98fc2e4f309b85a4e5de328e0d8447d09da5160e1f",
+            "module": "qcurve",
+            "original_package": "0x918d32f8a0b349584e96113ec425708374161d4798f8c28d63362602831b33ef",
+            "upgrade_cap": "0x875c36e46408bbb55127635773ceab5999ebe6d7175f021f3ec44b92cfed68ae",
+            "curve": {
+              "defined_in": "0xfe9f27187eff1c0d1bb236166df360d0c12be4c0bd99d40ce1d3a51771cbe428",
+              "name": "QCurve",
+              "names_quote": true
+            }
+          }
+        ],
         "trade": [
           {
             "target": "0x22dc1de10501589a17aebb98fc2e4f309b85a4e5de328e0d8447d09da5160e1f::curve::buy",
             "type_arguments": 1,
             "arguments": [
               { "name": "curve", "kinds": ["shared"] },
-              { "name": "config", "kinds": ["shared"], "object": "0xc5ebd57da4387a39b5af7cd149242d437c0d195471b4e0534c08d868e77e7015" },
-              { "name": "treasury", "kinds": ["shared"], "object": "0x1468a17bb12c64ac7254d46c8b67a2cb77dca087ef14e49e9fafb93c53f756b8" },
-              { "name": "referrals", "kinds": ["shared"], "object": "0x7c1f7b197496e639431852f4cef3a20c66c1cf52787c0ed064fee38afaba46ab" },
+              { "name": "config", "kinds": ["shared"], "object": "0xc5ebd57da4387a39b5af7cd149242d437c0d195471b4e0534c08d868e77e7015", "shared_since": 1 },
+              { "name": "treasury", "kinds": ["shared"], "object": "0x1468a17bb12c64ac7254d46c8b67a2cb77dca087ef14e49e9fafb93c53f756b8", "shared_since": 1 },
+              { "name": "referrals", "kinds": ["shared"], "object": "0x7c1f7b197496e639431852f4cef3a20c66c1cf52787c0ed064fee38afaba46ab", "shared_since": 1 },
               { "name": "coin_in", "kinds": ["result"] },
               { "name": "amount", "kinds": ["pure", "result"] },
               { "name": "least_out", "kinds": ["pure"] },
@@ -196,9 +220,9 @@
             "type_arguments": 1,
             "arguments": [
               { "name": "curve", "kinds": ["shared"] },
-              { "name": "config", "kinds": ["shared"], "object": "0xc5ebd57da4387a39b5af7cd149242d437c0d195471b4e0534c08d868e77e7015" },
-              { "name": "treasury", "kinds": ["shared"], "object": "0x1468a17bb12c64ac7254d46c8b67a2cb77dca087ef14e49e9fafb93c53f756b8" },
-              { "name": "referrals", "kinds": ["shared"], "object": "0x7c1f7b197496e639431852f4cef3a20c66c1cf52787c0ed064fee38afaba46ab" },
+              { "name": "config", "kinds": ["shared"], "object": "0xc5ebd57da4387a39b5af7cd149242d437c0d195471b4e0534c08d868e77e7015", "shared_since": 1 },
+              { "name": "treasury", "kinds": ["shared"], "object": "0x1468a17bb12c64ac7254d46c8b67a2cb77dca087ef14e49e9fafb93c53f756b8", "shared_since": 1 },
+              { "name": "referrals", "kinds": ["shared"], "object": "0x7c1f7b197496e639431852f4cef3a20c66c1cf52787c0ed064fee38afaba46ab", "shared_since": 1 },
               { "name": "coin_in", "kinds": ["result"] },
               { "name": "least_out", "kinds": ["pure"] },
               { "name": "referral", "kinds": ["pure"], "none": true },
@@ -210,9 +234,9 @@
             "type_arguments": 2,
             "arguments": [
               { "name": "curve", "kinds": ["shared"] },
-              { "name": "config", "kinds": ["shared"], "object": "0xc5ebd57da4387a39b5af7cd149242d437c0d195471b4e0534c08d868e77e7015" },
-              { "name": "treasury", "kinds": ["shared"], "object": "0x1468a17bb12c64ac7254d46c8b67a2cb77dca087ef14e49e9fafb93c53f756b8" },
-              { "name": "referrals", "kinds": ["shared"], "object": "0x7c1f7b197496e639431852f4cef3a20c66c1cf52787c0ed064fee38afaba46ab" },
+              { "name": "config", "kinds": ["shared"], "object": "0xc5ebd57da4387a39b5af7cd149242d437c0d195471b4e0534c08d868e77e7015", "shared_since": 1 },
+              { "name": "treasury", "kinds": ["shared"], "object": "0x1468a17bb12c64ac7254d46c8b67a2cb77dca087ef14e49e9fafb93c53f756b8", "shared_since": 1 },
+              { "name": "referrals", "kinds": ["shared"], "object": "0x7c1f7b197496e639431852f4cef3a20c66c1cf52787c0ed064fee38afaba46ab", "shared_since": 1 },
               { "name": "coin_in", "kinds": ["result"] },
               { "name": "amount", "kinds": ["pure", "result"] },
               { "name": "least_out", "kinds": ["pure"] },
@@ -225,9 +249,9 @@
             "type_arguments": 2,
             "arguments": [
               { "name": "curve", "kinds": ["shared"] },
-              { "name": "config", "kinds": ["shared"], "object": "0xc5ebd57da4387a39b5af7cd149242d437c0d195471b4e0534c08d868e77e7015" },
-              { "name": "treasury", "kinds": ["shared"], "object": "0x1468a17bb12c64ac7254d46c8b67a2cb77dca087ef14e49e9fafb93c53f756b8" },
-              { "name": "referrals", "kinds": ["shared"], "object": "0x7c1f7b197496e639431852f4cef3a20c66c1cf52787c0ed064fee38afaba46ab" },
+              { "name": "config", "kinds": ["shared"], "object": "0xc5ebd57da4387a39b5af7cd149242d437c0d195471b4e0534c08d868e77e7015", "shared_since": 1 },
+              { "name": "treasury", "kinds": ["shared"], "object": "0x1468a17bb12c64ac7254d46c8b67a2cb77dca087ef14e49e9fafb93c53f756b8", "shared_since": 1 },
+              { "name": "referrals", "kinds": ["shared"], "object": "0x7c1f7b197496e639431852f4cef3a20c66c1cf52787c0ed064fee38afaba46ab", "shared_since": 1 },
               { "name": "coin_in", "kinds": ["result"] },
               { "name": "least_out", "kinds": ["pure"] },
               { "name": "referral", "kinds": ["pure"], "none": true },
@@ -245,6 +269,53 @@
       },
       {
         "pad": "suipump",
+        "contracts": [
+          {
+            "package": "0x29ee0307487a8ac89f613fbf34846b5fb474d6ff5ed71a62f7aba6db12fafd28",
+            "module": "bonding_curve",
+            "original_package": "0x7b4163d17ce18b386ee50929ba48fa0a2ecb60304df4b07e26835aa18617cda2",
+            "upgrade_cap": "0x699c2a75919e69927ca544eb62c1edf11020efeb4ab25fa61612f30d8243df98",
+            "curve": {
+              "defined_in": "0x7b4163d17ce18b386ee50929ba48fa0a2ecb60304df4b07e26835aa18617cda2",
+              "name": "Curve",
+              "names_quote": false,
+              "versions": [
+                "1",
+                "2"
+              ]
+            }
+          },
+          {
+            "package": "0x80a6da2ecbdec7d1475a6b365b7b4776aa18113fbfe17b93fa257f69957bb9a6",
+            "module": "bonding_curve",
+            "original_package": "0xb205fea41ccedac051bc66498e6ca68cb802c4a6ea06da12e524bed09c80d9b0",
+            "upgrade_cap": "0x635cb6b35891c23119328fb3d094f0131b738a0f025ce4a7751d4c533d818698",
+            "curve": {
+              "defined_in": "0xb205fea41ccedac051bc66498e6ca68cb802c4a6ea06da12e524bed09c80d9b0",
+              "name": "Curve",
+              "names_quote": false,
+              "versions": [
+                "1",
+                "2",
+                "3"
+              ]
+            }
+          },
+          {
+            "package": "0xe8743d7489cea4ec0397878c0a34d7836796c8d8e11a968e8ff076773588ba39",
+            "module": "curve",
+            "original_package": "0x96a8523e464fdb6c1bb267404621cf47fcd3234d168b724b660995a420b439e3",
+            "upgrade_cap": "0x13b59671fa12f528a233485a25dca7221f4dcea500377e7aaa389620a3a7c5cf",
+            "curve": {
+              "defined_in": "0x96a8523e464fdb6c1bb267404621cf47fcd3234d168b724b660995a420b439e3",
+              "name": "Curve",
+              "names_quote": false,
+              "versions": [
+                "3"
+              ]
+            }
+          }
+        ],
         "trade": [
           {
             "target": "0x29ee0307487a8ac89f613fbf34846b5fb474d6ff5ed71a62f7aba6db12fafd28::bonding_curve::buy",
@@ -254,7 +325,7 @@
               { "name": "coin_in", "kinds": ["result"] },
               { "name": "least_out", "kinds": ["pure"] },
               { "name": "referral", "kinds": ["pure"], "none": true },
-              { "name": "prices", "kinds": ["shared"], "object": "0xbc65b661e413cc59e06f44d9170a23dc30481cf7c9751ddbc6dc9552f09364ed" },
+              { "name": "prices", "kinds": ["shared"], "object": "0xbc65b661e413cc59e06f44d9170a23dc30481cf7c9751ddbc6dc9552f09364ed", "shared_since": 966926051 },
               { "name": "clock", "kinds": ["shared"], "object": "0x0000000000000000000000000000000000000000000000000000000000000006" }
             ]
           },
@@ -276,7 +347,7 @@
               { "name": "coin_in", "kinds": ["result"] },
               { "name": "least_out", "kinds": ["pure"] },
               { "name": "referral", "kinds": ["pure"], "none": true },
-              { "name": "prices", "kinds": ["shared"], "object": "0xaebff66fd224e4fefae2426b5cdb30c6e5c488dce5ec34a730246e8b91d44ff9" },
+              { "name": "prices", "kinds": ["shared"], "object": "0xaebff66fd224e4fefae2426b5cdb30c6e5c488dce5ec34a730246e8b91d44ff9", "shared_since": 974716582 },
               { "name": "clock", "kinds": ["shared"], "object": "0x0000000000000000000000000000000000000000000000000000000000000006" }
             ]
           },
@@ -298,7 +369,7 @@
               { "name": "coin_in", "kinds": ["result"] },
               { "name": "least_out", "kinds": ["pure"] },
               { "name": "referral", "kinds": ["pure"], "none": true },
-              { "name": "prices", "kinds": ["shared"], "object": "0xb3e2b3afaad92555a62b26559ab5ff69ee295fa618fdc1971d37f96dce51ddfc" },
+              { "name": "prices", "kinds": ["shared"], "object": "0xb3e2b3afaad92555a62b26559ab5ff69ee295fa618fdc1971d37f96dce51ddfc", "shared_since": 1062525469 },
               { "name": "clock", "kinds": ["shared"], "object": "0x0000000000000000000000000000000000000000000000000000000000000006" }
             ]
           },
@@ -310,6 +381,13 @@
               { "name": "coin_in", "kinds": ["result"] },
               { "name": "least_out", "kinds": ["pure"] },
               { "name": "referral", "kinds": ["pure"], "none": true }
+            ]
+          },
+          {
+            "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::value",
+            "type_arguments": 1,
+            "arguments": [
+              { "name": "coin", "kinds": ["result"] }
             ]
           }
         ]

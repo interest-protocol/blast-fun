@@ -16,9 +16,19 @@ import { evaluateTradePolicy, isAftermathDaoSwap, type SponsorDerivedCall, type 
 type AppCall = Readonly<{
   target: string;
   type_arguments: number;
-  arguments: readonly Readonly<{ name: string; kinds: readonly string[]; object?: string; address?: string; /** Always an empty option. */ none?: boolean }>[];
+  arguments: readonly Readonly<{ name: string; kinds: readonly string[]; object?: string; address?: string; /** The version the object became shared at. */ shared_since?: number; /** Always an empty option. */ none?: boolean }>[];
 }>;
 export type AppPad = "popular" | "suipump";
+
+/** One contract with curves. A newer package is its upgrade when it has the same `original_package` and `upgrade_cap` names it. */
+type PadContract = Readonly<{
+  package: string;
+  module: string;
+  original_package: string;
+  upgrade_cap: string;
+  /** The curve object's type: the package that first defined it, its name, and whether it names the coin it takes. */
+  curve: Readonly<{ defined_in: string; name: string; names_quote: boolean; /** The curve's own `version` numbers that we read. */ versions?: readonly string[] }>;
+}>;
 
 export type AppContracts = Readonly<{
   contracts_version: number;
@@ -32,11 +42,12 @@ export type AppContracts = Readonly<{
      * Buying and selling on another launchpad's curve, beside `trade`. It carries the full Blast fee: in the swap context, or,
      * for a curve that takes USDC and so needs no swap, as one split coin to the receiver.
      */
-    launchpads?: readonly Readonly<{ pad: string; trade: readonly AppCall[] }>[];
+    launchpads?: readonly Readonly<{ pad: AppPad; contracts: readonly PadContract[]; trade: readonly AppCall[] }>[];
   }>;
 }>;
 
-export const APP_CONTRACTS: ReadonlyMap<number, AppContracts> = new Map([first, second].map((list) => [list.contracts_version, list]));
+export const APP_CONTRACTS: ReadonlyMap<number, AppContracts> = new Map([first, second as AppContracts].map((list) => [list.contracts_version, list]));
+export const newestAppContracts = (): AppContracts => [...APP_CONTRACTS.values()].at(-1)!;
 
 /** `no_route`: no app can sign it. `app_update_needed`: a newer app can. */
 export type AppContractsRefusal = "no_route" | "app_update_needed";
