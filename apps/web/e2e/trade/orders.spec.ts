@@ -205,3 +205,71 @@ test("desktop: on a short window, a DCA's market cap opens clear of the pinned b
   }, "the field stands over the button");
   if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: `${process.env.E2E_ARTIFACTS}/dca-cap.png` });
 });
+
+/** The window at another width, after the page has seen it. */
+async function resize({ page }: Home, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  await page.waitForTimeout(600);
+}
+
+for (const [from, to] of [[1_440, 700], [700, 1_440]] as const) for (const type of ["limit", "dca"] as const) {
+  test(`desktop: a ${type} that is with the wallet cannot be pressed again when the window goes from ${from} to ${to}`, async (t) => {
+    const { home, service } = await openTrade(t, "desktop", POOL_COIN);
+    await resize(home, from);
+    const form = await orderForm(home, type);
+    await form.getByRole("textbox", { name: type === "limit" ? "You pay" : "Total to spend", exact: true }).fill("10", { timeout: 45_000 });
+    const verb = type === "limit" ? "Place limit buy" : "Start DCA";
+    const request = await press(home, form, verb);
+    await resize(home, to);
+    if (process.env.E2E_ARTIFACTS) await home.page.screenshot({ path: `${process.env.E2E_ARTIFACTS}/kept-${type}-${to}.png` });
+    const button = mainAction(form).filter({ visible: true });
+    assert.equal(await button.count(), 1, "the form is still in sight");
+    assert.ok(await button.evaluate((at: HTMLButtonElement) => at.disabled || at.getAttribute("aria-disabled") === "true" || at.getAttribute("aria-busy") === "true"), "and still locked");
+    // Clear of the narrow window's bottom bar, or the press would be on that.
+    const reached = await button.evaluate((at) => {
+      at.scrollIntoView({ block: "center" });
+      const { x, y, width, height } = at.getBoundingClientRect();
+      return at.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    });
+    assert.ok(reached, "nothing covers the button");
+    await button.click({ force: true });
+    await home.page.waitForTimeout(800);
+    assert.deepEqual([service.asked.length, transactions(home).length], [1, 1], "one order for one press");
+    await home.wallet.approve();
+    await expectPlaced(home, type === "limit" ? "Limit buy placed" : "DCA started", request);
+    await leaveForm(form);
+    await home.page.locator('section[aria-label="Selected"]').filter({ visible: true }).waitFor({ state: to < 760 ? "hidden" : "visible" });
+  });
+}
+
+test("desktop: a withdrawal stays as it is when the window gets narrow, and the swap under it has the keyboard after it", async (t) => {
+  const { home, page } = await openTrade(t, "desktop", POOL_COIN);
+  await start(home, "Swap").click({ timeout: 30_000 });
+  const swap = windowOf(home, `Buy ${POOL_COIN}`);
+  await swap.getByRole("textbox", { name: "You pay", exact: true }).waitFor({ timeout: 45_000 });
+  await page.getByRole("button", { name: "Withdraw", exact: true }).click();
+  const wallet = windowOf(home, "Withdraw");
+  await wallet.locator(".ws-cr").first().click({ timeout: 20_000 });
+  const field = wallet.locator("#ws-wd-amt");
+  await field.fill("1", { timeout: 20_000 });
+  await resize(home, 700);
+  assert.equal(await field.inputValue(), "1");
+  await resize(home, 1_440);
+  assert.equal(await field.inputValue(), "1");
+  await wallet.getByRole("button", { name: "Back", exact: true }).first().click();
+  await swap.waitFor();
+  await eventually(async () => await swap.evaluate((at) => at.contains(document.activeElement)), "the keyboard is in the swap again");
+});
+
+test("desktop: Swap in the header's portfolio is the page's own, so there is only one", async (t) => {
+  const { home, page } = await openTrade(t, "desktop", POOL_COIN);
+  await start(home, "Swap").click({ timeout: 30_000 });
+  await windowOf(home, `Buy ${POOL_COIN}`).getByRole("textbox", { name: "You pay", exact: true }).fill("10", { timeout: 45_000 });
+  await page.locator('[data-header-balance="ready"]').first().click({ timeout: 20_000 });
+  const portfolio = page.locator("#pf-sheet");
+  await portfolio.getByRole("button", { name: "Swap", exact: true }).click({ timeout: 20_000 });
+  await portfolio.waitFor({ state: "hidden" });
+  await page.waitForTimeout(1_000);
+  assert.equal(await page.getByRole("dialog").count(), 0, "no window over the page");
+  assert.equal(await page.getByRole("textbox", { name: "You pay", exact: true }).count(), 1, "one form to trade in");
+});

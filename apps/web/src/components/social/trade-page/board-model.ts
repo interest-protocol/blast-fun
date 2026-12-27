@@ -59,11 +59,11 @@ export function placeOf(shown: BoardItems, { id }: BoardItem): string | null {
   return at < 0 ? null : `${at + 1} of ${items.length}`;
 }
 
-export type Sum = Readonly<{ usd: number; /** Something in it has no price. */ more: boolean }>;
+export type Sum = Readonly<{ /** Null when nothing in it has a price. */ usd: number | null; /** Something in it has no price. */ more: boolean }>;
 
 /** What figures add up to. One without a price is never taken for zero. */
 export const sumOf = (values: readonly (number | null)[]): Sum => ({
-  usd: values.reduce<number>((sum, value) => sum + (value ?? 0), 0), more: values.includes(null),
+  usd: values.length && values.every((value) => value === null) ? null : values.reduce<number>((sum, value) => sum + (value ?? 0), 0), more: values.includes(null),
 });
 
 /**

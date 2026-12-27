@@ -96,3 +96,40 @@ test("Deposit and Withdraw ask the page for their own part of the wallet", async
   for (const name of ["Withdraw", "Deposit"]) await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent === name)!.click());
   assert.deepEqual(asked, ["withdraw", "deposit"]);
 });
+
+/** The money at the top of the page as words, for a wallet of $100 in coins. */
+async function moneyOf(t: TestContext, orders: Partial<Parameters<typeof MoneyLine>[0]["board"]>, summary: Record<string, unknown> = {}) {
+  const board = { inOrders: null, limitsLocked: false, ordersPending: false, ordersFailed: false, ...orders } as unknown as Parameters<typeof MoneyLine>[0]["board"];
+  const wallet = { sui: { atoms: "0" }, usdc: { atoms: "0" } };
+  const ready = { total_usd: 100, today: { usd: 10, pct: 11 }, breakdown: { coins: 100, committed: 0, claimable: 0 }, wallet, ...summary };
+  const portfolio = { state: { status: "ready", summary: ready }, hidden: false } as unknown as Props["portfolio"];
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  await act(async () => root.render(<MoneyLine alerts={[]} board={board} onPick={() => undefined} onWallet={() => undefined} portfolio={portfolio} switching={false} />));
+  return container.textContent!;
+}
+
+test("the total says when it leaves orders out, and never counts an old list of them", async (t) => {
+  const inOrders = { usd: 40, more: false };
+  assert.match(await moneyOf(t, { inOrders }), /^\$140\+\$9 today.*In orders\$40(?!\+)/);
+  assert.match(await moneyOf(t, { ordersPending: true }), /^\$100\+\+\$9 today/, "orders are on their way");
+  const failed = await moneyOf(t, { inOrders, ordersFailed: true });
+  assert.match(failed, /^\$100\+\+\$9 today/, "an order that ended since is in the wallet already");
+  assert.doesNotMatch(failed, /In orders/);
+});
+
+test("orders without a price are unpriced, not $0", async (t) => {
+  const text = await moneyOf(t, { inOrders: { usd: null, more: true } });
+  assert.match(text, /^\$100\+\+\$9 today/);
+  assert.match(text, /In ordersUnpriced/);
+});
+
+test("figures of an older read say so, and tell no move of today", async (t) => {
+  const text = await moneyOf(t, {}, { outdated: true });
+  assert.match(text, /^\$100Not up to date/);
+  assert.doesNotMatch(text, /today/);
+});

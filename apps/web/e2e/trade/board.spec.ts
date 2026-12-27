@@ -260,6 +260,16 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
     assert.equal(await coins.nth(1).getAttribute("aria-selected"), "true");
     await search.fill("night");
     await eventually(async () => /NIGHT/.test(await coins.first().innerText()), "the coin by that name");
+    // Only the server knows this name for it, so the row stands on an answer.
+    await page.route((url) => url.pathname === "/api/social/trades/coins" && url.searchParams.get("q") === "darkness", async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace("darkness", "night") }) }));
+    await search.fill("darkness");
+    await eventually(async () => /NIGHT/.test(await coins.first().innerText({ timeout: 1_000 }).catch(() => "")), "the coin the server found");
+    await search.fill("nosuchcoin");
+    await search.press("Enter");
+    await page.waitForTimeout(300);
+    assert.ok(await search.isVisible(), "Enter never takes a coin of the search before");
+    await search.fill("night");
+    await eventually(async () => /NIGHT/.test(await coins.first().innerText({ timeout: 1_000 }).catch(() => "")), "the coin by that name again");
     await search.press("Enter");
     await list.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: /Change coin/ }).filter({ visible: true, hasText: "NIGHT" }).waitFor();

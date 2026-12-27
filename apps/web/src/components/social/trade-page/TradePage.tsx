@@ -32,7 +32,7 @@ import { useAccountSwitchPending } from "../use-header-account-state.ts";
 import { alertsOf, type BoardItem, canOpen, chosenItem, steppedItem } from "./board-model.ts";
 import { BoardDetail } from "./BoardDetail.tsx";
 import { BoardTable, useShownItems } from "./BoardTable.tsx";
-import { type CoinSwitch, CoinSwitchContext, type OwnCoin } from "./CoinSwitcher.tsx";
+import { type CoinSwitch, CoinSwitchContext, type OwnCoin } from "./coin-switch.ts";
 import { PhoneBoard, type PhoneSheet } from "./PhoneBoard.tsx";
 import { TradeMarketCard, TradeMarketPrice } from "./TradeMarketCard.tsx";
 import { marketView, type MarketView } from "./trade-market-view.ts";
@@ -114,6 +114,26 @@ function ownCoins(board: Board): readonly OwnCoin[] {
   });
 }
 
+/** The site's own ways to Swap lead to the page's form, so there is never a second one: its key, the header's portfolio and a cash row there, which sells that coin. */
+function useSiteSwap({ held, signIn, preview, open, sell }: Readonly<{ held: boolean; /** For a guest. */ signIn: (() => void) | null; /** A phone shows a guest the form first. */ preview: boolean; open: () => void; sell: (cash: string) => void }>) {
+  const swap = (act: () => void) => { if (!held) act(); };
+  useShellAction("openHomeSwap", (cash) => swap(signIn && !preview ? signIn : cash ? () => sell(cash) : open));
+  useShellAction("openSwapByKey", () => swap(signIn ?? open));
+}
+
+/**
+ * The form in the card beside the chart, and the layout around it. A form keeps the layout it was opened in: drawn again
+ * for the other one it would forget that its order is with the wallet. `kept`: the wide one in a narrow window.
+ */
+function useOpenForm({ swap, ordering }: ReturnType<typeof useTradeWindows>, held: boolean) {
+  const tab = useSideWallet();
+  const form = tab ?? (swap ? "swap" : ordering ? "order" : null);
+  const narrow = usePhoneLayout();
+  const [phone, setPhone] = useState(narrow);
+  if (phone !== narrow && form === null && !held) setPhone(narrow);
+  return { tab, form, phone, kept: narrow && !phone };
+}
+
 function TradeScreen({ closed, ...props }: PageProps & Readonly<{ /** No order can be signed here. */ closed: boolean }>) {
   const { expected } = props;
   const screen = useTradeScreen(props);
@@ -122,19 +142,21 @@ function TradeScreen({ closed, ...props }: PageProps & Readonly<{ /** No order c
   const { positions, notice } = useBoardPositions({ portfolio, switching });
   const now = useClock();
   const { hidden } = portfolio;
-  const phone = usePhoneLayout();
   const [sheet, setSheet] = useState<PhoneSheet>(null);
   const [listed, setListed] = useState(false);
 
   const windows = useTradeWindows({ state, coin });
+  const { tab, form, phone, kept } = useOpenForm(windows, held);
   const balances = useOrderBalances(windows.ordering !== null, state, view, address);
-  const tab = useSideWallet();
   // Every way to move money has one place: the card beside the chart, or on a phone a sheet.
   const onWallet = (next: WalletTab) => openWallet(next, phone ? "sheet" : "page");
   useShellAction("openDeposit", () => onWallet("deposit"));
   const leaveWallet = () => closeWallet("page");
   const openSwap = (side: TradeSide) => { leaveWallet(); page.openSide(side); windows.openSwap(side); };
-  useShellAction("openSwapByKey", () => { if (guest) signIn(); else if (!held) openSwap("buy"); });
+  useSiteSwap({
+    held, signIn: guest ? signIn : null, preview: phone, open: () => openSwap("buy"),
+    sell: (cash) => { leaveWallet(); screen.goTo(coinKey(cash) ?? cash, null, "sell"); windows.openSwap("sell"); },
+  });
   /** Another item is looked at, so its card takes the form's place. What was typed stays with its coin. */
   const show = (act: () => void) => { if (held) return; leaveWallet(); windows.closeAll(); act(); };
   const signed = <T extends unknown[]>(act: (...args: T) => void) => (...args: T) => { if (guest) signIn(); else act(...args); };
@@ -146,14 +168,12 @@ function TradeScreen({ closed, ...props }: PageProps & Readonly<{ /** No order c
   const table = {
     view: screen.table, board, positions, notice, now, hidden, guest, address, chosen, onPick: (item: BoardItem) => show(() => pick(item)), retryOrders: () => orders.refetch(), retryCoins: portfolio.retryHoldings,
   };
-  const form = tab ?? (windows.swap ? "swap" : windows.ordering ? "order" : null);
   const coinSwitch: CoinSwitch = {
     listed, onListed: setListed, own: guest ? [] : ownCoins(board), current: state.coin, hidden, held, onOpen: phone && !guest ? () => setSheet("coins") : null,
     onPick: (type, view) => {
       // An open form goes along to the new coin. One the wallet has none of can only be bought.
       const side = form && detail.telling.positions.has(type) ? state.side : "buy";
       screen.goTo(type, view, side);
-      if (windows.swap && !held) windows.openSwap(side, type);
       setSheet((open) => open && "coin");
     },
   };
@@ -172,9 +192,9 @@ function TradeScreen({ closed, ...props }: PageProps & Readonly<{ /** No order c
     <div className={styles.top}>{guest ? <p className={styles.total}>Portfolio</p> : <MoneyLine alerts={alertsOf(board.items, board.orderUnits, now)} board={board} portfolio={portfolio} switching={switching}
       onWallet={onWallet} onPick={(item) => { show(() => pick(item)); if (phone && !held) setSheet("item"); }} />}</div>
     <ActiveWalletAlone value>
-      {phone ? <><PhoneBoard card={card} detail={detail} live={screen.live} onSheet={setSheet} sheet={sheet} switching={coinSwitch} table={table} />{forms}</> : <div className={styles.layout}>
+      {phone ? <><PhoneBoard card={card} detail={detail} live={screen.live} onSheet={setSheet} sheet={sheet} switching={coinSwitch} table={table} />{forms}</> : <div className={styles.layout} data-kept={kept || undefined}>
         <div className={clsx("k-card m", fade.surface, styles.view)}>{card}</div>
-        <SideCard form={form !== null}>
+        <SideCard form={form}>
           {form ? null : <BoardDetail {...detail} shown={screen.table.shown} />}
           {tab ? <SideWallet tab={tab} /> : null}
           {/* Under the wallet's page a form keeps what is in it. */}

@@ -20,7 +20,7 @@ import { ShowLimits } from "#web/components/launchpad/trade/orders/ShowLimits.ts
 
 import { usePositionPreferences } from "../profile/use-marked-holdings.ts";
 import { type BoardFilter, type BoardItem, type BoardItems, FILTER_NAMES, FILTERS, matchesCoin, onFilter } from "./board-model.ts";
-import { BoardRow, type Telling } from "./board-rows.tsx";
+import { BoardRow, Caution, type Telling } from "./board-rows.tsx";
 import styles from "./board.module.css";
 import { ORDER_NAMES, type OrderType } from "./trade-page-model.ts";
 import { SignInToSee } from "./TradeWallet.tsx";
@@ -70,17 +70,27 @@ function readsOf({ board, view: { filter } }: TableProps) {
 const Missing = ({ what, retry }: Readonly<{ what: string; retry: () => unknown }>) =>
   <div className={styles.notice} role="alert">{what} couldn’t load <RetryButton retry={() => void retry()} /></div>;
 
+/** What the rows below leave out or may have wrong, each with the way to put it right. */
+function Notices(props: TableProps) {
+  const { board, address, notice, retryCoins, retryOrders, view: { filter } } = props;
+  const { coinsFailed, ordersFailed, locked } = readsOf(props);
+  return <>
+    {locked && address ? <ShowLimits address={address} line /> : null}
+    {coinsFailed ? <Missing retry={retryCoins} what="Your coins" /> : null}
+    {ordersFailed ? <Missing retry={retryOrders} what="Your orders" /> : null}
+    {board.pricesFailed ? <div className={styles.notice} role="status"><Caution>Prices may be old</Caution><RetryButton retry={board.retryPrices} /></div> : null}
+    {notice && filter !== "limits" && filter !== "dcas" ? <div className={styles.notice}>{notice}</div> : null}
+  </>;
+}
+
 function Rows(props: TableProps) {
-  const { view: { filter, query, shown }, notice, address, chosen, onPick, retryOrders, retryCoins, board, positions, now, hidden } = props;
+  const { view: { filter, query, shown }, chosen, onPick, retryOrders, retryCoins, board, positions, now, hidden } = props;
   const phone = usePhoneLayout();
   const { pending, coinsFailed, ordersFailed, locked } = readsOf(props);
   if (pending) return <SkeletonRegion className={styles.waits} label="Loading your portfolio">{Array.from({ length: 6 }, (_, row) => <SkeletonBox className={styles.wait} key={row} />)}</SkeletonRegion>;
   if (!shown.length && (coinsFailed || ordersFailed)) return <ActivityError retry={() => { if (coinsFailed) void retryCoins(); if (ordersFailed) void retryOrders(); }} title="Your portfolio couldn’t load" />;
   return <>
-    {locked && address ? <ShowLimits address={address} line /> : null}
-    {coinsFailed ? <Missing retry={retryCoins} what="Your coins" /> : null}
-    {ordersFailed ? <Missing retry={retryOrders} what="Your orders" /> : null}
-    {notice && filter !== "limits" && filter !== "dcas" ? <div className={styles.notice}>{notice}</div> : null}
+    <Notices {...props} />
     {shown.map((item) => <BoardRow board={board} chosen={item.id === chosen?.id} hidden={hidden} item={item} key={item.id} now={now} onPick={onPick} phone={phone} positions={positions} />)}
     {shown.length || (locked && filter === "limits") ? null : <EmptyState compact title={query ? "No coin by that name" : NONE[filter]} />}
   </>;
@@ -113,7 +123,7 @@ function Bar({ board, address, view: { filter, setFilter, query, setQuery } }: P
         <SearchIcon />
         <FieldBoxInput aria-label="Search your portfolio" onChange={(event) => setQuery(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); setQuery(null); } }} placeholder="Search" ref={focusFirst} type="search" value={query} />
       </FieldBox>}
-    {board.items.length > GLANCE ? <IconButton aria-expanded={query !== null} aria-label={query === null ? "Search your portfolio" : "Close search"} onClick={() => setQuery(query === null ? "" : null)} size="sm" tone="muted">
+    {board.items.length > GLANCE || query !== null ? <IconButton aria-expanded={query !== null} aria-label={query === null ? "Search your portfolio" : "Close search"} onClick={() => setQuery(query === null ? "" : null)} size="sm" tone="muted">
       {query === null ? <SearchIcon size={18} /> : <CloseIcon size={18} />}</IconButton> : null}
     {address ? <PastOrders address={address} /> : null}
   </div>;

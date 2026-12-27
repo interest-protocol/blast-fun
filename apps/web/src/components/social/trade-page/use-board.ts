@@ -43,7 +43,7 @@ function useRanked(items: readonly Readonly<{ item: BoardItem; rank: number | nu
 
 /** What every coin on the board is called and worth, from one read of all their markets. */
 function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, PortfolioCoin>, suiUsd: number | null, charted: string | null) {
-  const { market } = useCoinMarkets(types.map((coinType) => ({ coinType, symbol: "" })), types.length > 0);
+  const { market, failed: pricesFailed, retry: retryPrices } = useCoinMarkets(types.map((coinType) => ({ coinType, symbol: "" })), types.length > 0);
   // The coin on the chart has one price on the page: the chart's.
   const live = useMarketFigures(charted);
   const rates = coinRates([...holdings.values()], suiUsd);
@@ -90,7 +90,7 @@ function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, P
     const amount = unit && atomsValue(atoms, unit.decimals);
     return amount === null || usd === null ? null : amount * usd;
   };
-  return { market, coinOf, usdOf, capNow, orderUnits, worthOf };
+  return { market, pricesFailed, retryPrices, coinOf, usdOf, capNow, orderUnits, worthOf };
 }
 
 type Orders = Pick<ReturnType<typeof useOpenOrders>, "data" | "isError">;

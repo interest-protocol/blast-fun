@@ -7,8 +7,9 @@ import { capText } from "#web/components/launchpad/trade/orders/order-math.ts";
 import { boughtAtoms } from "#web/lib/bought-part.ts";
 
 import { holdingUsd } from "../app-home/desktop/desktop-home-model.ts";
+import { dollarCoin } from "../coins/swap-model.ts";
 import {
-  amountText, awayText, type BoardItem, dcaDone, dcaFailed, dcaResult, dcaWaits, endOf, limitAway, nextText, priceText, stopOf,
+  amountText, awayText, type BoardItem, dcaDone, dcaFailed, dcaResult, dcaWaits, endOf, limitAway, nextText, type OrderUnits, priceText, stopOf,
 } from "./board-model.ts";
 import { Caution, DcaResult, Gain, type Telling } from "./board-rows.tsx";
 import { moneyText } from "./trade-money.ts";
@@ -18,11 +19,19 @@ export type Fact = Readonly<{ key: string; label: string; value: ReactNode }>;
 const Toned = ({ tone, children }: Readonly<{ tone: string | null | undefined; children: ReactNode }>) => <span data-tone={tone ?? "flat"}>{children}</span>;
 const capped = (text: string | null) => text === null ? null : text.startsWith("$") ? `${text} cap` : text;
 
+/** Bought with SUI, a market cap of then would need the SUI price of every trade: the average stays in SUI, or it would move with today's. */
+function averageText(order: Order, units: OrderUnits): string | null {
+  const { asset, quote } = units;
+  if (!asset || !quote) return null;
+  const { average } = orderPrices(order, asset.decimals, quote.decimals);
+  return capped(priceText(average, dollarCoin(order.quote) ? units : { ...units, cap: null }));
+}
+
 function dcaFacts(order: Order, { board, now, hidden }: Telling): readonly Fact[] {
   const { overview } = order.dca!;
   const units = board.orderUnits(order);
   const { quote } = units;
-  const average = units.asset && quote ? orderPrices(order, units.asset.decimals, quote.decimals).average : null;
+  const average = averageText(order, units);
   const verb = order.buy ? "buy" : "sell";
   const result = dcaResult(order, units);
   const waits = dcaWaits(order, units);
@@ -31,7 +40,7 @@ function dcaFacts(order: Order, { board, now, hidden }: Telling): readonly Fact[
     { key: "done", label: order.buy ? "Buys done" : "Sells done", value: `${dcaDone(overview)} of ${overview.totalTrades}` },
     { key: "next", label: `Next ${verb}`, value: waits ? <Caution>Waits {waits}</Caution> : nextText(overview, now) },
     ...(dcaFailed(order) ? [{ key: "failed", label: `Last ${verb}`, value: <Caution>Failed</Caution> }] : []),
-    ...(average ? [{ key: "average", label: `Average ${verb}`, value: capped(priceText(average, units)) }] : []),
+    ...(average ? [{ key: "average", label: `Average ${verb}`, value: average }] : []),
     ...(result ? [{ key: "since", label: "Coin since then", value: <Toned tone={deltaDir(result.move * 100)}>{formatPercentChange(result.move * 100)}</Toned> }] : []),
     ...(order.buy && result ? [{ key: "result", label: "Result so far", value: <DcaResult board={board} hidden={hidden} order={order} /> }] : []),
     ...(!order.buy && quote && got !== null ? [{ key: "result", label: "Sold for", value: amountText(got, quote, hidden) }] : []),

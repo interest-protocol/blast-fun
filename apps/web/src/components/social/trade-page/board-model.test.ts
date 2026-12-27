@@ -49,6 +49,7 @@ test("the page is on what was pressed, and on the coin's first item once that is
 test("a figure without a price is missing from a sum, never zero in it", () => {
   assert.deepEqual(sumOf([1, 2.5]), { usd: 3.5, more: false });
   assert.deepEqual(sumOf([1, null]), { usd: 1, more: true });
+  assert.deepEqual(sumOf([null, null]), { usd: null, more: true }, "nothing with a price is no $0");
 });
 
 test("a moving price never moves a row; a new item and a first price do", () => {

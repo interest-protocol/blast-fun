@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { createContext, use, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { use, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
@@ -29,26 +29,9 @@ import type { WalletCoinView } from "../coins/coin-model.ts";
 import { fetchListedTradeCoins } from "../coins/swap-client";
 import { tradableCoinView } from "../coins/swap-model.ts";
 import { matchesCoin } from "./board-model.ts";
+import { type CoinSwitch, CoinSwitchContext, type OwnCoin } from "./coin-switch.ts";
 import { moneyText } from "./trade-money.ts";
 import styles from "./switcher.module.css";
-
-/** A coin the wallet has money in. `usd` is what it holds of it; `orders` counts the orders on it. */
-export type OwnCoin = Readonly<{ type: string; symbol: string; name: string | null; icon: string | null; usd: number | null; held: boolean; orders: number; /** One whole coin in dollars. */ price: number | null }>;
-
-export type CoinSwitch = Readonly<{
-  own: readonly OwnCoin[];
-  current: string | null;
-  hidden: boolean;
-  /** `view` where the list already names the coin in full. */
-  onPick: (type: string, view: WalletCoinView | null) => void;
-  /** The list under the name is open. The page keeps it: the header is drawn again once the coin's market is read. */
-  listed: boolean;
-  onListed: (open: boolean) => void;
-  /** A phone shows the list in the sheet that is open already. */
-  onOpen: (() => void) | null;
-  held: boolean;
-}>;
-export const CoinSwitchContext = createContext<CoinSwitch | null>(null);
 
 type Row = Readonly<{ type: string; symbol: string; name: string | null; icon: string | null; own: OwnCoin | null; market: HomeCoin | undefined; view: WalletCoinView | null }>;
 
@@ -69,7 +52,8 @@ const volumeOf = (coin: HomeCoin) => Number(marketVolume(coin).usd ?? 0);
 
 /** The wallet's coins first, then the rest of Blast by what traded today. A search also asks for coins no list has. */
 function useCoinRows(own: readonly OwnCoin[], query: string) {
-  const term = useSettled(query.trim().replace(/^\$/, ""));
+  const wanted = query.trim().replace(/^\$/, "");
+  const term = useSettled(wanted);
   const { read: trending, failed, retry } = useTrendingRead(trendingPageOptions("24h", "trending", HOME_PAGE_DEFAULT));
   const search = useQuery({
     queryKey: ["portfolio-coin-search", term], enabled: term !== "", staleTime: 30_000,
@@ -89,10 +73,11 @@ function useCoinRows(own: readonly OwnCoin[], query: string) {
   }
   const { market } = useCoinMarkets([...rows.values()].map(({ type, symbol }) => ({ coinType: type, symbol })), rows.size > 0);
   const byType = new Map(listed.map((coin) => [typeOf(coin.coin_type), coin]));
-  const answered = new Set(found.map(({ coinType }) => typeOf(coinType)));
-  const all = [...rows.values()].filter(({ type, symbol, name }) => matchesCoin(query, symbol, name) || (term !== "" && answered.has(type)))
+  // An answer is for the words it was asked with: until the new ones are asked, only names that match them stand.
+  const answered = new Set((term === wanted ? found : []).map(({ coinType }) => typeOf(coinType)));
+  const all = [...rows.values()].filter(({ type, symbol, name }) => matchesCoin(query, symbol, name) || answered.has(type))
     .map((row): Row => ({ ...row, market: market(row.type) ?? byType.get(row.type) }));
-  const searching = query.trim() !== "" && (search.isFetching || !term);
+  const searching = query.trim() !== "" && (search.isFetching || term !== wanted);
   return {
     mine: all.filter((row) => row.own), others: all.filter((row) => !row.own),
     pending: searching || (trending.isPending && !failed), failed: query ? search.isError : failed,

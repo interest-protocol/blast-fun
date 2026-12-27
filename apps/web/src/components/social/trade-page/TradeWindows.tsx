@@ -10,6 +10,7 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { actionVerb } from "#web/components/launchpad/trade/orders/use-order-ticket.tsx";
 
+import type { SwapPair } from "../app-home/swap/swap-dialog-model.ts";
 import { SwapHost } from "../app-home/swap/SwapHost.tsx";
 import { CoinChip } from "../coins/CoinChip";
 import type { WalletCoinView } from "../coins/coin-model.ts";
@@ -17,6 +18,7 @@ import { fetchListedTradeCoins } from "../coins/swap-client";
 import { ecosystemCoinViews, tradableCoinView } from "../coins/swap-model.ts";
 import { TokenPicker } from "../coins/TokenPicker";
 import { useSwapPickerHoldings } from "../coins/use-wallet";
+import { EMPTY_TRADE_AMOUNT } from "../trade/trade-ticket.ts";
 import { PanelPage } from "./SidePanel.tsx";
 import { OrderForm } from "./TradeForm.tsx";
 import { ORDER_TITLES, type OrderType, type TradePageState, type TradeSide } from "./trade-page-model.ts";
@@ -26,25 +28,38 @@ import styles from "./trade-windows.module.css";
 /** `pick`: the trader chooses its coin first. */
 export type Ordering = Readonly<{ id: number; type: OrderType; pick: boolean }>;
 
-/** What a press opens: a swap, a limit or a DCA, each on the page's coin. */
+/** An open swap: a new `id` is a new form. */
+type Swapping = Readonly<{
+  id: number; side: TradeSide; owner: string | null;
+  /** The page's coin when this form was opened, or since it changed its own. */
+  coin: string | null;
+  /** Null until the page has read its coin. */
+  pair: SwapPair | null;
+}>;
+
+/** The open swap as the page stands now: always for the page's coin, and never for a wallet that has left. */
+function onPage(swap: Swapping, { coin, side, owner, amounts }: TradePageState, named: WalletCoinView | null): Swapping | null {
+  if (swap.pair === null && swap.owner !== null && swap.owner !== owner) return null;
+  const here = swap.coin === coin ? swap : { id: swap.id + 1, side, owner, coin, pair: null };
+  return here.pair === null && named ? { ...here, pair: formPair(named, here.side, amounts) } : here;
+}
+
+/** The one window that is open: a swap, or a new limit or DCA. Its amounts are the page's, so nothing typed is lost with it. */
 export function useTradeWindows({ state, coin }: Readonly<{ state: TradePageState; coin: WalletCoinView | null }>) {
-  const [swap, setSwap] = useState<ComponentProps<typeof SwapHost>["request"]>(null);
+  const [open, setSwap] = useState<Swapping | null>(null);
   const [ordering, setOrdering] = useState<Ordering | null>(null);
-  /** A swap that waits until the page has read its coin. It is for that coin in that wallet, and no other. */
-  const [asked, setAsked] = useState<Readonly<{ id: number; side: TradeSide; coin: string | null; owner: string | null }> | null>(null);
-  const named = coin !== null && coinKey(coin.coinType) === state.coin ? coin : null;
-  if (asked && (asked.coin !== state.coin || asked.owner !== state.owner)) setAsked(null);
-  else if (asked && named) {
-    setAsked(null);
-    setSwap({ id: asked.id, pair: formPair(named, asked.side, state.amounts) });
-  }
+  const swap = open && onPage(open, state, coin !== null && coinKey(coin.coinType) === state.coin ? coin : null);
+  if (swap !== open) setSwap(swap);
+  const closeAll = () => { setSwap(null); setOrdering(null); };
   return {
     swap, ordering,
-    openSwap: (side: TradeSide, on?: string) => { setOrdering(null); setAsked({ id: Date.now(), side, coin: on ?? state.coin, owner: state.owner }); },
-    openOrder: (type: OrderType, pick = false) => { setAsked(null); setSwap(null); setOrdering({ id: Date.now(), type, pick }); },
+    openSwap: (side: TradeSide) => { setOrdering(null); setSwap({ id: Date.now(), side, owner: state.owner, coin: state.coin, pair: null }); },
+    openOrder: (type: OrderType, pick = false) => { setSwap(null); setOrdering({ id: Date.now(), type, pick }); },
+    /** The form took itself to another coin, and the page goes along. */
+    followSwap: (type: string) => setSwap((now) => now && { ...now, coin: type }),
     closeSwap: () => setSwap(null),
     closeOrder: () => setOrdering(null),
-    closeAll: () => { setAsked(null); setSwap(null); setOrdering(null); },
+    closeAll,
   } as const;
 }
 
@@ -73,12 +88,31 @@ type WindowProps = Omit<ComponentProps<typeof OrderForm>, "type" | "coin" | "sid
 }>;
 
 export function TradeWindows({ windows, onForm, ...order }: WindowProps) {
-  const { beside, held } = order;
+  const { beside, held, state, retry } = order;
+  const { swap, closeSwap } = windows;
+  const [request, setRequest] = useState<Readonly<{ id: number; pair: SwapPair }> | null>(null);
+  // One request for one form: the form goes on when it changes its own coins.
+  if (request?.id !== (swap?.pair ? swap.id : undefined)) setRequest(swap?.pair ? { id: swap.id, pair: swap.pair } : null);
+  /** The coins of a swap that went through start empty, also when its form is left before it says so itself. */
+  const spent = () => {
+    const kept = state.coin === null ? null : state.amounts.at(state.coin, state.side);
+    const paid = kept?.pay();
+    if (paid) kept?.write(paid, EMPTY_TRADE_AMOUNT);
+  };
   return <>
-    <SwapHost amounts={order.state.amounts} onClose={windows.closeSwap} onHeld={order.onHeld} onPair={(pair) => onForm(pairOn(pair))} request={windows.swap}
-      frame={beside ? (steps) => <PanelPage held={held} onBack={steps.view.picker ? steps.onBack : windows.closeSwap} title={steps.view.title}><SwapPanel {...steps} head={false} takesFocus /></PanelPage> : undefined} />
+    <SwapWaits beside={beside} onClose={closeSwap} retry={retry} side={swap && !swap.pair ? swap.side : null} />
+    <SwapHost amounts={state.amounts} onClose={closeSwap} onHeld={order.onHeld} onPair={(pair) => { const on = pairOn(pair); windows.followSwap(on.type); onForm(on); }} onTraded={spent} request={request}
+      frame={beside ? (steps) => <PanelPage held={held} onBack={steps.view.picker ? steps.onBack : closeSwap} title={steps.view.title}><SwapPanel {...steps} head={false} takesFocus /></PanelPage> : undefined} />
     <OrderWindow {...order} onClose={windows.closeOrder} onSwap={() => windows.openSwap("buy")} ordering={windows.ordering} />
   </>;
+}
+
+/** The swap's place while the page reads its coin, or says that it could not. */
+function SwapWaits({ side, beside, retry, onClose }: Pick<WindowProps, "beside" | "retry"> & Readonly<{ side: TradeSide | null; onClose: () => void }>) {
+  const title = side === "sell" ? "Sell" : "Buy";
+  const waits = <CoinWaits retry={retry} verb={title} />;
+  if (beside) return side && <PanelPage docked onBack={onClose} title={title}>{waits}</PanelPage>;
+  return <KitWindow onOpenChange={(open) => { if (!open) onClose(); }} open={side !== null}><KitWindowPopup title={title}>{waits}</KitWindowPopup></KitWindow>;
 }
 
 /** The window's button until its coin is known. */
@@ -101,8 +135,8 @@ function OrderCoin({ coin, price, held, onPick }: Readonly<{ coin: WalletCoinVie
   return <div className={styles.coin}>{price}<CoinChip aria-haspopup="dialog" aria-label={`${coin.symbol}. Change coin`} coin={coin} disabled={held} onClick={onPick} /></div>;
 }
 
-/** The last order asked for, and whether its coin is being picked. */
-function useOrderSteps(ordering: Ordering | null) {
+/** The last order asked for, and whether its coin is being picked. With no coin yet (`none`), the first step is to pick one. */
+function useOrderSteps(ordering: Ordering | null, none: boolean) {
   // The last one stays drawn while the window closes.
   const [shown, setShown] = useState<Ordering>({ id: 0, type: "limit", pick: false });
   const [picking, setPicking] = useState(false);
@@ -113,7 +147,11 @@ function useOrderSteps(ordering: Ordering | null) {
     setPicking(ordering.pick);
     setFirst(ordering.pick);
   }
-  return { shown, picking, first, setPicking, onPicked: () => { setPicking(false); setFirst(false); } } as const;
+  return {
+    shown, first, setPicking, list: picking || none,
+    back: picking && !first && !none ? () => setPicking(false) : undefined,
+    onPicked: () => { setPicking(false); setFirst(false); },
+  } as const;
 }
 
 /** The card beside the chart, or a phone's sheet. It stays while the wallet has the press, so an order on its way is never out of sight. */
@@ -137,10 +175,7 @@ function OrderCoins({ coin, holdings, onPick }: Readonly<{ coin: WalletCoinView 
 
 /** A new limit or DCA. */
 function OrderWindow({ ordering, state, coin, price, holdings, held, beside, onCoin, onClose, ...form }: OrderWindowProps) {
-  const { shown, picking, first, setPicking, onPicked } = useOrderSteps(ordering);
-  // With no coin yet, the first step is to pick one.
-  const list = picking || state.coin === null;
-  const back = picking && !first && state.coin !== null ? () => setPicking(false) : undefined;
+  const { shown, first, setPicking, onPicked, list, back } = useOrderSteps(ordering, state.coin === null);
   const title = list ? "Select coin" : orderTitle(shown.type, beside ? coin : null);
   return <OrderFrame back={back} beside={beside} held={held} id={shown.id} list={list} onClose={onClose} open={ordering !== null} title={title}>
     {list ? <OrderCoins coin={coin} holdings={holdings} onPick={(picked) => { onCoin(picked); onPicked(); }} /> : null}

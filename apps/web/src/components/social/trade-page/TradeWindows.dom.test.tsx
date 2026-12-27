@@ -215,3 +215,41 @@ test("the coin list over a limit keeps all that was typed under it", async (t) =
   assert.equal(page.dialog()!.querySelector('input[inputmode="decimal"]'), field, "the same form");
   assert.equal(page.pays(), "2.5");
 });
+
+test("an open swap goes along with the page to another coin", async (t) => {
+  const page = await open(t);
+  await page.ask("buy");
+  await page.type("2.5");
+  await page.row();
+  await waitFor(() => page.button()?.textContent !== "Buy KSTL" && page.dialog()?.textContent?.includes("LUMN"), "the form of the coin the page is on", 5_000);
+  assert.equal(page.pays(), "", "with nothing typed for it yet");
+});
+
+test("a swap waits in sight for a coin that is not read yet, and a closed one never opens by itself", async (t) => {
+  const page = await open(t);
+  await page.ask("buy");
+  await page.type("2.5");
+  await page.back("coin=0xabc::far::FAR");
+  await waitFor(() => !page.pays() && page.dialog(), "no form of the coin before it", 5_000);
+  assert.equal(page.dialog()!.querySelector("input"), null);
+  await page.close();
+  await waitFor(() => !page.dialog(), "the window closes");
+  await page.back(`coin=${KESTREL.coinType}`);
+  await waitFor(() => page.on() === "KSTL", "the page on a coin it knows", 5_000);
+  assert.equal(page.dialog(), undefined);
+});
+
+test("an amount that was spent is gone from the next form, also when this one is left at once", async (t) => {
+  const page = await open(t);
+  await page.ask("buy");
+  await page.type("2.5");
+  await page.press("Buy KSTL");
+  await act(async () => page.quoted.resolve());
+  await waitFor(() => page.sent.length, "the trade", 5_000);
+  await act(async () => page.traded.resolve({ status: "traded", title: "Bought KSTL", digest: null }));
+  await waitFor(() => page.button()?.textContent !== "Buy KSTL", "the trade is over", 5_000);
+  await page.close();
+  await waitFor(() => !page.dialog(), "the window closes");
+  await page.ask("buy");
+  await waitFor(() => page.pays() === "", `an empty form, not ${page.pays()}`, 5_000);
+});

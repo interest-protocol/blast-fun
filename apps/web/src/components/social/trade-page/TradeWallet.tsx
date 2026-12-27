@@ -13,7 +13,7 @@ import { headerDollars, headerWallet } from "#web/components/blast-ui/header-fig
 import { Delta } from "#web/components/blast-ui/kit/Delta.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { RetryButton } from "#web/components/blast-ui/kit/RetryButton.tsx";
-import { portfolioValue } from "#web/components/blast-ui/portfolio.ts";
+import { OUTDATED, portfolioValue } from "#web/components/blast-ui/portfolio.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 
@@ -51,15 +51,17 @@ function everything(state: TradePortfolio["state"], inside: number) {
   return { total: headerDollars(wallet + inside), move: move === null ? null : (move < 0 ? "" : "+") + headerDollars(move) };
 }
 
-type MoneyProps = WalletProps & Readonly<{ board: Pick<Board, "inOrders" | "limitsLocked" | "ordersFailed"> }>;
+type MoneyProps = WalletProps & Readonly<{ board: Pick<Board, "inOrders" | "limitsLocked" | "ordersPending" | "ordersFailed"> }>;
 
-/** Limits the wallet has not shown yet, or orders that could not be read, hold money the total does not know of. */
-const isMissing = ({ inOrders, limitsLocked, ordersFailed }: MoneyProps["board"]) => limitsLocked || (ordersFailed && !inOrders) || !!inOrders?.more;
+/** Orders on their way or that could not be read, and limits the wallet has not shown yet, hold money the total does not know of. */
+const isMissing = ({ inOrders, limitsLocked, ordersPending, ordersFailed }: MoneyProps["board"]) => limitsLocked || ordersPending || ordersFailed || !!inOrders?.more;
+/** What stands in orders. A list that could not be read again is an old one: an order that ended since is back in the wallet, and would count twice. */
+const insideOf = ({ inOrders, ordersFailed }: MoneyProps["board"]) => ordersFailed ? null : inOrders;
 
 /** Where the total is, by kind. */
 function Parts({ portfolio: { state, hidden }, board, unpriced }: Pick<MoneyProps, "portfolio" | "board"> & Readonly<{ unpriced: boolean }>) {
   const parts = walletParts(state);
-  const { inOrders } = board;
+  const inOrders = insideOf(board);
   if (!parts) return null;
   return <dl className={styles.parts}>
     <Part hidden={hidden} label="Coins" more={unpriced} usd={parts.coins} />
@@ -71,14 +73,15 @@ function Parts({ portfolio: { state, hidden }, board, unpriced }: Pick<MoneyProp
 function Figures({ portfolio, switching, board }: MoneyProps) {
   const { state, hidden, retryHoldings } = portfolio;
   if (switching || state.status === "loading") return <span className={styles.total}><SkeletonText>$0,000</SkeletonText></span>;
-  const { value, today, hasUnpricedAssets } = headerWallet(state, hidden);
+  const { value, today, hasUnpricedAssets, outdated } = headerWallet(state, hidden);
   if (value === null) return <p className={styles.unread}>Your wallet couldn’t load <RetryButton retry={retryHoldings} /></p>;
-  const { total, move } = everything(state, board.inOrders?.usd ?? 0);
+  const { total, move } = everything(state, insideOf(board)?.usd ?? 0);
   const more = hasUnpricedAssets || isMissing(board);
   const moved = move && `${move} today`;
   return <>
     <p className={clsx("num", styles.total)}>
       <span>{hidden ? value : total}{more && !hidden ? "+" : null}</span>
+      {outdated && !hidden ? <span className={clsx("k-delta", styles.old)} data-dir="flat"><AlertCircleIcon />{OUTDATED}</span> : null}
       {moved && today ? <Delta dir={today.dir} label={moved} num text={moved} /> : null}
     </p>
     <Parts board={board} portfolio={portfolio} unpriced={!!hasUnpricedAssets} />

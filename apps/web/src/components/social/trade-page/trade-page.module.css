@@ -20,6 +20,8 @@
   letter-spacing: -0.04em;
 }
 .total > :nth-child(2) { font-family: var(--font); font-size: 0.875rem; font-weight: 600; letter-spacing: normal; }
+.old { display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; }
+.old svg { inline-size: 1em; block-size: 1em; }
 .unread { display: flex; align-items: center; gap: 0.75rem; margin: 0; color: var(--muted); }
 .money { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 2.5rem; }
 .moneyActions { display: flex; align-items: center; gap: 0.5rem; margin-inline-start: auto; }
@@ -73,7 +75,9 @@
 /* A phone draws `PhoneBoard` instead. Until the browser says it is one, the server's wide page stays out of sight. */
 @media (max-width: 760px) {
   .page { gap: 0.75rem; padding-block: 0.25rem 0; }
-  .layout { display: none; }
+  .layout:not([data-kept]) { display: none; }
+  /* A window made narrow with a form open: the form first, until it is closed. */
+  .layout > :nth-child(2) { order: -1; }
   .money { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.625rem 0.5rem; }
   .money > .unread { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; }
   .total { display: grid; font-size: 1.75rem; line-height: 2rem; }

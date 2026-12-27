@@ -39,17 +39,16 @@ export function PanelPage({ title, held = false, docked = false, onBack, childre
   </section>;
 }
 
-/** The card beside the chart. When its form is gone the keyboard goes back to the item, not to the top of the page. */
-export function SideCard({ form, children }: Readonly<{ /** A form stands in it. */ form: boolean; children: ReactNode }>) {
+/** The card beside the chart. When its form is gone the keyboard goes back to the item, or to the form that was under it, not to the top of the page. */
+export function SideCard({ form, children }: Readonly<{ /** The form that stands in it. */ form: string | null; children: ReactNode }>) {
   const place = useRef<HTMLDivElement>(null);
-  const [had, setHad] = useState(form);
-  if (form && !had) setHad(true);
-  const back = useEffectEvent(() => {
-    if (!had) return;
-    setHad(false);
+  const had = useRef(false);
+  useEffect(() => {
+    const changed = form !== null || had.current;
+    had.current = form !== null;
+    if (!changed) return;
     if (document.activeElement === document.body) place.current?.querySelector<HTMLElement>("section")?.focus({ preventScroll: true });
-  });
-  useEffect(() => { if (!form) back(); }, [form]);
+  }, [form]);
   // A form ends above the window's bottom bar, so it has to know where on the page the card starts. The money over it may take two lines.
   useEffect(() => {
     const card = place.current;
