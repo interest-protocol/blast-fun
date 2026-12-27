@@ -72,7 +72,7 @@ const LEFT_POOL_MS = 30_000;
 const unpricedPools = new Map<string, LastPrices>();
 
 const withoutPrice = ({ missing, seen, unpriced, pricedAt, announced, findAfter }: LastPrices): LastPrices =>
-  Object.assign(new Map(), { missing: new Map(missing), seen: new Map(seen), unpriced: new Map(unpriced), pricedAt: new Map(pricedAt), announced: new Map(announced), findAfter: new Map(findAfter) });
+  Object.assign(new Map(), { missing: new Map(missing), seen: new Map(seen), unpriced: new Map(unpriced), pricedAt: new Map(pricedAt), announced: new Map(announced), findAfter });
 
 export function leavePool(client: QueryClient, poolKey: string, seen: number, prices: LastPrices): void {
   if (lastTradeUnpriced(prices, poolKey)) unpricedPools.set(poolKey, withoutPrice(prices));

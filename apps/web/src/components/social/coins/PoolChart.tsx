@@ -43,13 +43,8 @@ async function reachingShown(read: ChartPoolRead, shown: number, readAgain: () =
 
 const unframed = (chart: ReactNode) => chart;
 
-/** Reads the pool's newest trade, once a busy server's "wait" is over. Live's own history is the pool's trades. */
-const newestTradeRead = ({ range }: ChartControls, wait: () => Promise<void>) => range === "live" ? {} : {
-  newestTrade: async (poolKey: string, at: number) => {
-    await wait();
-    return readNewestTrade(poolKey, atCheckpoint(browserMarketDependencies(null), at));
-  },
-};
+/** Live's history is the pool's own trades, so it needs no second read of the newest one. */
+const newestTradeRead = ({ range }: ChartControls) => range === "live" ? {} : { newestTrade: (pool: string, at: number) => readNewestTrade(pool, atCheckpoint(browserMarketDependencies(null), at)) };
 
 /**
  * One venue pool's candles: HTTP history from the pool-keyed market read, then the tab's market stream.
@@ -257,15 +252,12 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     let lateTimer: ReturnType<typeof setTimeout> | undefined;
     let lastSection: Section<ChartCandlePage> | undefined;
     const inspect = () => { if (lastSection) void fitContext(lastSection, () => stream.current === client ? lastSection ?? null : null); };
-    const waited = async () => {
-      await refusal;
-      if (stream.current !== client) throw new Error("The chart closed while its read waited");
-    };
     const client = new ChartStream({
       pools: [poolKey], ...(coinType ? { coin: coinType } : {}), expected: null, migration: () => null,
       request: () => chartTailRequest(controls, Date.now()),
       load: async (_, at, supersedes) => {
-        await waited();
+        await refusal;
+        if (stream.current !== client) throw new Error("The chart closed while its read waited");
         // The press's read may have been refused already: the poll asks again when its wait is over.
         const refusedAlready = own ? undefined : refused();
         if (refusedAlready) throw refusedAlready;
@@ -285,7 +277,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
         // reaches those trades, however many it takes.
         return (answered ?? -1) < edge.any ? refreshingRead(answer) : answer;
       },
-      ...newestTradeRead(controls, waited),
+      ...newestTradeRead(controls),
       pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices: startPrices(), shownFrom: () => edgeSeen().any,
       onSection: (_, section, _migration, settled = false) => {
         if (stream.current !== client) return;

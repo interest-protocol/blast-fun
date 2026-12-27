@@ -20,7 +20,7 @@ import { coinMarketQuery } from "#web/components/social/blast-mode/workspace/pan
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { dayOpenServes, OPENS_SERVE_MS, useServingClock } from "#web/components/social/prices/day-open.ts";
 import { readAsOf } from "#web/components/social/prices/read-as-of.ts";
-import { useCoinReturns, useConfirmedUsd } from "#web/components/social/prices/use-coin-returns.ts";
+import { liveUsdPrice, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
 import { shortTicker } from "#web/components/social/coins/coin-display.ts";
 import { actorName, amountShort, dayVolume, volumeIsPartial, volumeLabel, volumeText } from "#web/components/social/coin-home/home-model.ts";
 import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
@@ -58,7 +58,7 @@ import { coinMarketFacts, windowPressure } from "#web/components/social/bonding/
 import { PressureBar, ChartCard, MarketOverview, type MarketFact } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { CoinCapFigure, CoinPriceFigure, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "#web/components/social/bonding/CoinHeaderParts.tsx";
 import { CoinHeaderFactRow } from "#web/components/social/bonding/coin-header-facts.tsx";
-import { priceCoversHeader, priceInView, useChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { priceInView, useChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
@@ -670,7 +670,7 @@ function PooledSaleChart({ sale, market, readAt, pool, extras, content, opening 
  * price 24 hours back, so it follows each trade and quote tick; the cap moves by the same percentage.
  * `change` is undefined while a move is still on its way (the rate is read, or a day's move waits for the
  * first price, or for a read whose day open still serves), so its slot is held unseen; null when there is none (no
- * day's move, or a zero day open). `serves` says whether the read still serves for a price, or for none in particular.
+ * day's move, or a zero day open). `current` says whether the read still serves for no price in particular.
  */
 function usePresaleHeadline(market: HomeCoinMarket, readAt: number, move: PriceMove | null | undefined) {
   const currency = useCoinPriceCurrency();
@@ -684,19 +684,13 @@ function usePresaleHeadline(market: HomeCoinMarket, readAt: number, move: PriceM
   const dollars = poolPrices(market.decimals, market.quote.decimals, currency?.rate);
   const now = useServingClock(true);
   const serves = (priceAsOf?: number | null) => dayOpenServes({ until: market.windows["24h"].to_ms + OPENS_SERVE_MS, priceAsOf, readAt: readAsOf(readAt, market.as_of), now });
+  const current = serves();
   const measured = serves(live?.provenance.timestampMs);
   const dayMove = measured ? (last != null && dollars.usd ? liveDayMove(dollars.price(last), market.windows["24h"].open_usd) : null) ?? move : undefined;
   const cap = caps != null || leads;
   const waiting = (last == null && (prices.usd || cap)) || (caps == null && currency?.reading === true) || !measured;
   const change = presaleChange(market, dayMove, last, prices.usd, cap, waiting);
-  return { currency, live, last, prices, caps, leads, priceEmpty: read?.price === null, change, dayMove, serves };
-}
-
-/** The 1D tile measures at the last confirmed price, unless the market read is newer. */
-function useConfirmedDay(market: HomeCoinMarket, move: PriceMove | null | undefined, { currency, live, serves }: Pick<ReturnType<typeof usePresaleHeadline>, "currency" | "live" | "serves">) {
-  const confirmed = useConfirmedUsd(market.coin_type, { memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }, currency, live);
-  const newer = confirmed && priceCoversHeader(confirmed.close, market.as_of.checkpoint) ? confirmed : null;
-  return { confirmed, day: serves(newer?.asOfMs) ? (newer && liveDayMove(newer.usd, market.windows["24h"].open_usd)) ?? move : undefined };
+  return { currency, live, last, prices, caps, leads, priceEmpty: read?.price === null, change, dayMove, current };
 }
 
 /** Hold the slot only if this pool's chart can deliver a move. A known move can sit beside a dashed cap. */
@@ -715,8 +709,8 @@ function SaleChartCard({ market, readAt, launchedMs, symbol, move, activity, sho
   market: HomeCoinMarket; readAt: number; launchedMs: number | null | undefined; symbol: string; move?: PriceMove | null; activity: ReactNode; showCurrency: boolean; children: ReactNode;
 }>) {
   const headline = usePresaleHeadline(market, readAt, move);
-  const { confirmed, day } = useConfirmedDay(market, move, headline);
-  const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, day: day?.bps, hour: headline.serves() ? market.windows["1h"].change_bps : null, stats: null, live: confirmed, launchedMs });
+  const live = liveUsdPrice({ memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }, headline.currency, headline.live);
+  const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, day: headline.dayMove?.bps, hour: headline.current ? market.windows["1h"].change_bps : null, stats: null, live, launchedMs });
   const price = <PresaleMarketPrice coinHeader={!!content} market={market} symbol={symbol} headline={headline} activity={activity} showCurrency={showCurrency}
     facts={content && <SaleHeaderFacts content={content} market={market} price={priceInView(headline.live)} charted={!showCurrency} />} />;
   const foot = <PresaleMarketMove market={market} headline={headline} />;
