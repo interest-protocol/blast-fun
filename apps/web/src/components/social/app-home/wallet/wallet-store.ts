@@ -8,6 +8,7 @@ import { useSyncExternalStore } from "react";
 
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
 import type { WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import type { WithdrawFailure } from "./wallet-model.ts";
 import type { WalletPage } from "#web/components/blast-ui/blocks/home/wallet/wallet-tab.ts";
 
 /** `wallet`: the phone wallet sheet (the desktop opens Deposit instead); a tab: that tab or flow sheet. */
@@ -25,9 +26,15 @@ let state: WalletState = { view: null, place: "sheet", alone: false };
 const listeners = new Set<() => void>();
 
 /** What is typed in the open Withdraw. A window that changes between narrow and wide draws the form again, and it goes on with this. */
-export type WithdrawDraft = Readonly<{ coinKey: string | null; amount: string; preset: WithdrawPreset | null; to: string }>;
+export type WithdrawDraft = Readonly<{
+  /** The wallet it was typed for. */
+  own: string;
+  coinKey: string | null; amount: string; preset: WithdrawPreset | null; to: string;
+  /** What the last press came to, as it stands over the button. */
+  failure: WithdrawFailure | null;
+}>;
 let draft: WithdrawDraft | null = null;
-export const withdrawDraft = () => draft;
+export const withdrawDraft = (own: string) => draft?.own === own ? draft : null;
 export const keepWithdrawDraft = (next: WithdrawDraft | null) => { draft = state.view === "withdraw" ? next : null; };
 
 function set(next: WalletState) {

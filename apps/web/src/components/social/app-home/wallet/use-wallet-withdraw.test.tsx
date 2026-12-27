@@ -368,3 +368,32 @@ test("the form drawn again for another width goes on with what was typed, but ne
   await draw("desktop again");
   assert.equal(view.step, "list", "each opening starts empty");
 });
+
+test("what an earlier withdrawal came to stays said when the form is drawn again, and only for its own wallet", async (t) => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const coins: WalletWithdrawInput["coins"] = [{ key: "sui", coinType: "0x2::sui::SUI", symbol: "SUI", name: "Sui", decimals: 9, atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: true, presale: null }];
+  let view!: WalletWithdrawView;
+  function Form({ own }: Readonly<{ own: string }>) {
+    view = useWalletWithdraw({ preference: { status: "ready" }, own: "0x" + own.repeat(64), coins, active: true, fee: "sponsored", send: async () => ({ status: "sent", digest: "D", earlier: true }), onResult: () => undefined, onDone: () => undefined });
+    return <WalletWithdraw view={view} />;
+  }
+  const root = createRoot(host);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    closeWallet("sheet");
+  });
+  const draw = (frame: string, own = "a") => act(async () => root.render(<Form key={frame} own={own} />));
+  const form = () => { assert.ok(view.step === "form"); return view; };
+  openWallet("withdraw");
+  await draw("phone");
+  await act(async () => { assert.ok(view.step === "list"); view.onPick("sui"); });
+  await act(async () => { form().onAmount("2"); form().onTo("0x" + "b".repeat(64)); });
+  await act(async () => form().action.onPress());
+  assert.match(host.textContent!, /Your earlier withdrawal of 2 SUI went through/);
+  await draw("desktop");
+  assert.equal(form().amount, "2");
+  assert.match(host.textContent!, /Your earlier withdrawal of 2 SUI went through/, "a press would send more, so it still says so");
+  await draw("other wallet", "c");
+  assert.equal(view.step, "list", "another wallet starts empty");
+});

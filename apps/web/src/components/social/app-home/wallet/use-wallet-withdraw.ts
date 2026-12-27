@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
-import type { WalletWithdrawView, WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import type { WalletWithdrawView } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
 import { focusWithdrawField, withdrawField } from "#web/components/blast-ui/blocks/home/wallet/withdraw-fields.ts";
 import { changeStep } from "#web/components/blast-ui/kit/dialog-parts.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -114,13 +114,13 @@ function formCoin(own: string, coins: readonly WalletCoinView[] | null, key: str
   return sending?.own === own ? sending.coin : held;
 }
 
-const EMPTY: WithdrawDraft = { coinKey: null, amount: "", preset: null, to: "" };
+const EMPTY: Omit<WithdrawDraft, "own"> = { coinKey: null, amount: "", preset: null, to: "", failure: null };
 
 /** Keeps what is typed for a form drawn again. One that was `sent` is never typed in by itself: a second press would send it twice. */
-function useKeptDraft(active: boolean, sent: boolean, { coinKey, amount, preset, to }: WithdrawDraft) {
+function useKeptDraft(active: boolean, sent: boolean, { own, coinKey, amount, preset, to, failure }: WithdrawDraft) {
   useEffect(() => {
-    if (active) keepWithdrawDraft(sent ? null : { coinKey, amount, preset, to });
-  }, [active, sent, coinKey, amount, preset, to]);
+    if (active) keepWithdrawDraft(sent ? null : { own, coinKey, amount, preset, to, failure });
+  }, [active, sent, own, coinKey, amount, preset, to, failure]);
 }
 
 /**
@@ -133,7 +133,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const { amountsHidden } = useShellPrefs();
   const undoAccount = preference.status === "ready" ? preference.undoAccount : undefined;
   const [query, setQuery] = useState("");
-  const [draft] = useState(() => (active && withdrawDraft()) || EMPTY);
+  const [draft] = useState(() => (active && withdrawDraft(own)) || EMPTY);
   const [coinKey, setCoinKey] = useState(draft.coinKey);
   const [amount, setAmount] = useState(draft.amount);
   const [preset, setPreset] = useState(draft.preset);
@@ -142,7 +142,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const [lookups, setLookups] = useState(0);
   const [count, setCount] = useState(0);
   const [sending, setSending] = useState<Ready | null>(null);
-  const [failure, setFailure] = useState<WithdrawFailure | null>(null);
+  const [failure, setFailure] = useState<WithdrawFailure | null>(draft.failure);
   const [sent, setSent] = useState<Unconfirmed | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [wasActive, setWasActive] = useState(active);
@@ -161,7 +161,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     };
   }, []);
 
-  useKeptDraft(active, [sending, sent, done].some(Boolean), { coinKey, amount, preset, to });
+  useKeptDraft(active, [sending, sent, done].some(Boolean), { own, coinKey, amount, preset, to, failure });
 
   const undo = useCallback(() => {
     if (timer.current === null) return;
