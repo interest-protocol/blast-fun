@@ -1,7 +1,7 @@
 "use client";
 
 import { dispose, init, type AxisRange, type Chart, type DeepPartial, type IndicatorCreate, type IndicatorCreateTooltipDataSourceParams, type KLineData, type Period, type Styles, type VisibleRange } from "klinecharts";
-import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
@@ -15,7 +15,7 @@ import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
-import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
+import { desktopChartInput, useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { channels, gridColor, tokenColors } from "../chart-colors.ts";
 import { usePageTheme } from "../use-page-theme.ts";
 import { poolPrices } from "../candle-data.ts";
@@ -37,7 +37,7 @@ import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignal
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { BLAST_LEVELS, BLAST_PRICE_NOW, drawnNameBoxes, namesFrom, ticksUnderTags, type KeyName } from "./level-study.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
-import { ChartIndicators, ChartLevels, CoinPageRanges, EarlierCandlesFrom, QuoteCoinType, ShowGraduated } from "./chart-coin.ts";
+import { ChartIndicators, ChartLevels, ChartReset, CoinPageRanges, EarlierCandlesFrom, QuoteCoinType, ShowGraduated } from "./chart-coin.ts";
 import { CHART_INDICATORS, INDICATOR_PANE, indicatorRoom, type ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import { KEY_LEVEL_LABELS, KeyLevels, type KeyLevel } from "./key-levels.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
@@ -45,6 +45,7 @@ import { TradeCount } from "./TradeCount.tsx";
 import { signalHitSize } from "./trader-marks.ts";
 import { bubbleFootroom, bubbleHeadroom, tradeMarkerInset } from "./people-bubbles.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
+import { bindKLineMouse } from "./chart-mouse.ts";
 import { bindChartTouch } from "./chart-touch.ts";
 import { MinTrade, marksNote, type MinTradeSize } from "./marker-filter.ts";
 import { attachTraders, MarkerUnitsContext, sizedLevels, type MarkerUnits } from "./trade-detail.ts";
@@ -83,6 +84,13 @@ function visibleAnchor(current: Chart, preserve: boolean) {
   const anchor = oldData[right];
   const anchorX = anchor ? (current.convertToPixel({ timestamp: anchor.timestamp }, { paneId: "candle_pane" }) as { x: number }).x : 0;
   return { anchor, anchorX };
+}
+
+function keepAnchor(chart: Chart, anchor: KLineData | undefined, anchorX: number) {
+  if (!anchor) return;
+  const { timestamp } = anchor;
+  const { x } = chart.convertToPixel({ timestamp }, { paneId: "candle_pane" }) as { x: number };
+  if (x !== anchorX) chart.scrollByDistance(anchorX - x);
 }
 
 export type KLineCoinChartProps = Readonly<{
@@ -256,7 +264,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const tag = useRef(tagAt);
   // High and low marks only where they say something: not on one flat price, not under the current-price tag.
   // They mark the bars in view, where the axis draws them, so they are read from the chart once it lays out.
-  const [marks, setMarks] = useState({ high: false, low: false, whole: true });
+  const [marks, setMarks] = useState({ high: false, low: false });
   // The key names change with each new high: what keeps clear of them reads them here rather than being rebuilt.
   const keyNamesRef = useRef<readonly KeyName[]>([]);
   const readMarks = useEffectEvent(() => {
@@ -280,9 +288,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     if (axisWidth && axisWidth !== priceAxis) setPriceAxis(axisWidth);
     const foot = height && (layout.pane ? height + 1 + (current.getSize(VOLUME_PANE, "main")?.height ?? layout.pane) : height);
     if (foot && foot !== legendFoot) setLegendFoot(foot);
-    const whole = realFrom <= 0 && realTo >= current.getDataList().length;
     const next = priceMarks(visible, tag.current, y, height ?? 0);
-    setMarks(shown => shown.high === next.high && shown.low === next.low && shown.whole === whole ? shown : { ...next, whole });
+    setMarks(shown => shown.high === next.high && shown.low === next.low ? shown : next);
   });
   // The library lays out in microtasks after a change; the next frame is after all of them.
   const marksFrame = useRef(0);
@@ -293,8 +300,26 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // Whether the viewer zoomed or scrolled since the bars were last fitted to the range.
   const moved = useRef(false);
   const fitted = useRef(false);
+  const manual = useRef(false);
   // The axis as last built: its ticks, which of them the tags cover, and how to build it again.
   const axis = useRef<{ axisName: string; interval: CandleInterval; ticks: readonly Readonly<{ coord: number; value: number | string }>[]; height: number; covered: string; range: Pick<AxisRange, "from" | "to"> | null; build: () => void } | null>(null);
+  // A manual price range changes the width of the tick labels. Reset and zoom out use the original gutter.
+  const opening = useRef<{ width: number; scale: number } | null>(null);
+  const fit = useCallback((current: Chart, showActivity = true) => {
+    manual.current = false;
+    const width = host.current?.clientWidth;
+    if (!width || !current.getDataList().length) return;
+    if (!desktopChartInput() || opening.current?.width !== width) {
+      opening.current = { width, scale: Math.max(48, current.getSize("candle_pane", "yAxis")?.width || 72) };
+    }
+    fitBars(current, opening.current, showActivity);
+    moved.current = false;
+  }, []);
+  const reset = useEffectEvent(() => returnToLatest(true));
+  const resetControl = useContext(ChartReset);
+  useImperativeHandle(resetControl, () => () => {
+    if (desktopChartInput()) returnToLatest(true);
+  });
   useLayoutEffect(() => {
     const element = host.current;
     if (!element) return;
@@ -322,17 +347,47 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       subscribeBar: ({ callback }) => { push.current = callback; },
       unsubscribeBar: () => { push.current = null; },
     });
+    const setPriceRange = (range: AxisRange | null) => {
+      view.priceRange.set(range && { range, axisWidth: created.getSize("candle_pane", "yAxis")?.width ?? 0 });
+      axis.current?.build();
+    };
+    const byHand = () => {
+      manual.current = true;
+      moved.current = true;
+      inspect();
+    };
+    let hoverX: number | undefined;
+    const unbindMouse = !desktopChartInput() ? undefined : bindKLineMouse(created, element, {
+      currentPrice: () => tag.current,
+      minSpacing: () => {
+        const count = created.getDataList().length;
+        if (!count || !opening.current) return 1;
+        const { scale } = opening.current;
+        const width = element.clientWidth;
+        const { space, offset } = chartBarFit(width, scale, count, created.getPeriod());
+        // A sparse chart already fits at its chosen spacing. Dense charts can zoom out to the full history.
+        return Math.max(1, Math.min(space, (width - scale - 2 * offset) / count));
+      },
+      price(range) {
+        if (range) byHand();
+        setPriceRange(range);
+      },
+      reset: () => reset(),
+      navigated: byHand,
+    });
     const unbindTouch = bindChartTouch(created, element, {
       onInspect: () => inspect(),
-      onCrosshair: (x) => view.hovered.set(x === undefined ? null : barAt(created, x)),
-      onPriceRange: (range) => {
-        view.priceRange.set({ range, axisWidth: created.getSize("candle_pane", "yAxis")?.width ?? 0 });
-        axis.current?.build();
+      onCrosshair: (x) => {
+        hoverX = x;
+        view.hovered.set(x === undefined ? null : barAt(created, x));
       },
+      onPriceRange: setPriceRange,
     });
     // Scrolled back by more than a bar: offer the way back to the newest one.
     // Away from the newest bar, the price axis's width places Latest just inside the plot.
     created.subscribeAction("onVisibleRangeChange", (data) => {
+      // A wheel or reset can move the bar under a stationary pointer without a crosshair event.
+      if (unbindMouse && hoverX !== undefined && stepped.current() === null) view.hovered.set(barAt(created, hoverX));
       view.away.set(!newestInView(created, data as VisibleRange)
         ? created.getSize("candle_pane", "yAxis")?.width ?? 0
         : null);
@@ -340,8 +395,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       readMarksAfterLayout();
     });
     const unsubscribePriceRange = view.priceRange.subscribe(() => readMarksAfterLayout());
-    created.subscribeAction("onZoom", () => { moved.current = true; });
-    created.subscribeAction("onScroll", () => { moved.current = true; });
+    // A sub-bar pan can move the chip without changing the set of visible bars.
+    const movedBars = () => { moved.current = true; readMarksAfterLayout(); };
+    created.subscribeAction("onZoom", movedBars);
+    created.subscribeAction("onScroll", movedBars);
     const retheme = () => setScheme((count) => count + 1);
     const system = matchMedia("(prefers-color-scheme: dark)");
     system.addEventListener("change", retheme);
@@ -358,12 +415,13 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       // The library lays out in a microtask; read the pane after it.
       queueMicrotask(() => {
         readMarksAfterLayout();
-        if (widened && (moving || !moved.current) && chart.current === created) { fitBars(created, element, created.getDataList().length, true); moved.current = false; }
+        if (widened && (moving || !moved.current) && chart.current === created) fit(created);
       });
     });
     resize.observe(element);
     return () => {
       system.removeEventListener("change", retheme);
+      unbindMouse?.();
       unbindTouch();
       resize.disconnect();
       unsubscribePriceRange();
@@ -376,7 +434,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       element.dataset.timingState = "pending";
       dispose(element);
     };
-  }, [view]);
+  }, [view, fit]);
 
   // Before the bars: the axis they ask for holds this price.
   useLayoutEffect(() => { tag.current = tagAt; }, [tagAt]);
@@ -393,14 +451,17 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       const resumed = !moved.current && !view.priceRange.get() && view.away.get() !== null
         && changes.bars.some((bar) => bar.volume > 0);
       const before = shown.current.at(-1);
+      // The library follows new bars while the newest bar is visible, even after a manual drag.
+      const hold = manual.current && changes.kept.length > shown.current.length;
+      const { anchor, anchorX } = visibleAnchor(current, hold);
       shown.current = changes.kept;
       drawBars(changes.bars, before, push.current, glide.current);
+      keepAnchor(current, anchor, anchorX);
       // A quote or history update can arrive before the first layout microtask.
       // Keep that first fit even when the new publication only replaces the head.
       if (!fitted.current && bars.length > 0 && !moved.current) {
-        fitBars(current, host.current, bars.length, true);
+        fit(current);
         fitted.current = true;
-        moved.current = false;
       } else if (resumed) {
         current.scrollToRealTime();
         moved.current = false;
@@ -408,9 +469,11 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       return;
     }
     glide.current?.stop();
-    fitted.current = false;
     const preserve = moved.current && !periodChanged;
-    const { anchor, anchorX } = visibleAnchor(current, preserve);
+    // Preserve the historical opening zoom on corrections. Live still resumes after a quiet spell.
+    const keepFit = fitted.current && !periodChanged && interval !== "1s" && desktopChartInput();
+    fitted.current = false;
+    const { anchor, anchorX } = visibleAnchor(current, preserve || keepFit);
     const spacing = current.getBarSpace().bar;
     shown.current = bars;
     if (symbolChanged) current.setSymbol({ ticker: "coin", pricePrecision: precision, volumePrecision: 2 });
@@ -431,18 +494,17 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         // Scrolling queues the price-axis width measurement; compensate only after it.
         queueMicrotask(() => {
           if (!active || chart.current !== current) return;
-          const x = (current.convertToPixel({ timestamp: anchor.timestamp }, { paneId: "candle_pane" }) as { x: number }).x;
-          current.scrollByDistance(anchorX - x);
+          keepAnchor(current, anchor, anchorX);
           moved.current = preserve;
         });
       } else {
-        fitBars(current, host.current, bars.length, true);
+        fit(current);
       }
       fitted.current = bars.length > 0;
       moved.current = preserve;
     });
     return () => { active = false; };
-  }, [bars, precision, interval, view]);
+  }, [bars, precision, interval, view, fit]);
 
   useEffect(() => { readMarksAfterLayout(); }, [tagAt, bars, priceHeight]);
   // Suspense can dispose and recreate the canvas without restarting passive effects.
@@ -593,10 +655,13 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   }, [graduationAt, theme]);
 
 
-  function returnToLatest() {
+  function returnToLatest(start = false) {
     const current = chart.current;
     if (!current) return;
-    if (!view.priceRange.get()) {
+    // A repeat press chooses this interval even if the viewer never touched the plot.
+    if (start) onInspect?.();
+    manual.current = false;
+    if (!start && !view.priceRange.get()) {
       current.scrollToRealTime(matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200);
       return;
     }
@@ -606,8 +671,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     // Refit after the automatic axis has measured its labels.
     queueMicrotask(() => {
       if (chart.current !== current) return;
-      fitBars(current, host.current, current.getDataList().length);
-      moved.current = false;
+      fit(current, start);
     });
   }
 
@@ -628,7 +692,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
           // On the price pane's floor, over the faint volume, where candles, labels and marks never go; with volume in
           // its own pane, over that pane's foot. Never over an indicator pane or the time axis, short of the price axis.
           foot={legendFoot - 4} axis={priceAxis ?? 64} />}
-        <LatestButton away={view.away} priceRange={view.priceRange} onLatest={returnToLatest} />
+        <LatestButton away={view.away} priceRange={view.priceRange} onLatest={() => returnToLatest()} />
       </BubbleStage>
       {phone && earlierCandles(bars, contextFrom)}
     </div>
@@ -1089,17 +1153,14 @@ function useBucketStart(interval: CandleInterval): number {
 const newestInView = (chart: Chart, { realTo }: VisibleRange = chart.getVisibleRange()) => realTo >= chart.getDataList().length - 1;
 
 /** A readable initial viewport from barFit; dense histories scroll from their newest bar. */
-function fitBars(chart: Chart, element: HTMLElement | null, count: number, showActivity = false) {
-  if (!element || count === 0) return;
-  // Fit to the rendered labels. A fixed desktop allowance wasted up to a fifth
-  // of a phone plot. Keep the left gutter for precision changes at the launch low.
-  const scale = Math.max(48, chart.getSize("candle_pane", "yAxis")?.width || 72);
-  const { space, offset } = chartBarFit(element.clientWidth, scale, count, chart.getPeriod());
+function fitBars(chart: Chart, { width, scale }: { width: number; scale: number }, showActivity: boolean) {
+  const count = chart.getDataList().length;
+  const { space, offset } = chartBarFit(width, scale, count, chart.getPeriod());
   chart.setBarSpace(space);
   chart.setOffsetRightDistance(offset);
   if (showActivity) {
-    const width = element.clientWidth - (chart.getSize("candle_pane", "yAxis")?.width ?? 72);
-    const end = initialBarEnd(chart.getDataList(), Math.max(1, Math.floor((width - offset) / space)));
+    const plot = width - (chart.getSize("candle_pane", "yAxis")?.width ?? 72);
+    const end = initialBarEnd(chart.getDataList(), Math.max(1, Math.floor((plot - offset) / space)));
     if (end < count - 1) chart.scrollToDataIndex(end);
     else chart.scrollToRealTime();
   }

@@ -1,6 +1,6 @@
 import type { TradeLevel } from "./trade-levels.ts";
 import type { ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
-import { createContext } from "react";
+import { createContext, type RefObject } from "react";
 import type { PersonTrade } from "./people-bubbles.ts";
 
 /** The coin the chart draws, for its floating trades; null draws none. */
@@ -11,6 +11,9 @@ export const QuoteCoinType = createContext<string | null>(null);
 
 /** False for a coin listed from its pool: the server keeps no trades by trader for it and refuses to be asked. */
 export const OwnTradeHistory = createContext(true);
+
+/** Return the mounted plot to its opening scales without replacing the selected history. */
+export const ChartReset = createContext<RefObject<(() => void) | null> | null>(null);
 
 /** Selected window start when the plot also shows earlier activity. */
 export const EarlierCandlesFrom = createContext<number | undefined>(undefined);

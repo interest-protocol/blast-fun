@@ -64,7 +64,7 @@ import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { useLastTradeWait } from "./last-trade-wait";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { ChartCoin, ChartIndicators, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
+import { ChartCoin, ChartIndicators, ChartLevels, ChartReset, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_INTERVALS, CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, intervalOffReason, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
@@ -470,11 +470,9 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
         <fieldset>
           <legend>Time range</legend>
           <div className={styles.choices}>
-            {view.livePreset && <KitButton size="lg" className={toolbar.filter} aria-pressed={range === "live"} onClick={() => {
-              if (range !== "live") view.onControls(LIVE_CHART_CONTROLS);
-            }}>Live</KitButton>}
+            {view.livePreset && <KitButton size="lg" className={toolbar.filter} aria-pressed={range === "live"} onClick={() => view.onControls(LIVE_CHART_CONTROLS)}>Live</KitButton>}
             {CHART_RANGES.filter(choice => !before.has(choice)).map(choice => <KitButton key={choice} size="lg" className={toolbar.filter} aria-pressed={range === choice} onClick={() => {
-              if (range !== choice) view.onControls(fitControls({ ...controls, range: choice }));
+              view.onControls(range === choice ? controls : fitControls({ ...controls, range: choice }));
             }}>{choice === "all" ? "All history" : RANGE_LABEL[choice].toLowerCase()}</KitButton>)}
           </div>
         </fieldset>
@@ -482,7 +480,7 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
           <legend>Candle size</legend>
           <div className={styles.choices} data-interval-choices="">
             {rangeIntervals(range).map(choice => <KitButton key={choice} size="lg" className={toolbar.filter} aria-pressed={interval === choice}
-              onClick={() => { if (interval !== choice) view.onControls({ ...controls, interval: choice }); }}>{choice}</KitButton>)}
+              onClick={() => view.onControls({ ...controls, interval: choice })}>{choice}</KitButton>)}
           </div>
         </fieldset>
         {unitChoice && <fieldset>
@@ -873,12 +871,14 @@ function useIntervalTransition(view: ChartViewControls) {
   const [previous, setPrevious] = useState<ChartViewControls | null>(null);
   const retained = previous && canKeepInterval(view, previous) ? previous : null;
   if (previous && !retained) setPrevious(null);
+  const reset = useRef<(() => void) | null>(null);
   const choose = (next: ChartControls, exact?: boolean) => {
-    const sameRange = next.range === view.controls.range && next.interval !== view.controls.interval;
+    const sameRange = next.range === view.controls.range;
+    if (sameRange && next.interval === view.controls.interval) return reset.current?.();
     setPrevious(sameRange && view.geometry && !view.sources.some(({ section }) => isBehind(section)) ? view : sameRange ? retained : null);
     view.onControls(next, exact);
   };
-  return { retained, choose };
+  return { retained, choose, reset };
 }
 
 function useCompactLayout() {
@@ -910,7 +910,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const indicators = useIndicatorChoice();
   const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
-  const { retained, choose } = useIntervalTransition(view);
+  const { retained, choose, reset } = useIntervalTransition(view);
   const empty = emptyHistory(view, { pageRanges, retained });
   return <CoinChartToolsOpen value={tools}><PortalHost value={expanded}><ChartStudies view={view} visible={visible}>
     <CompactChartFrame head={<>
@@ -924,9 +924,9 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
             size={minTrade} own={own} following={following} keyLevels={keyLevels} />
         </PageChartTools>
       </div>
-    </>} footer={!empty && <CoinReturnStrip external={source.curvePoolKey === null} active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
+    </>} footer={!empty && <CoinReturnStrip external={source.curvePoolKey === null} active={view.controls.range} onRepick={() => reset.current?.()} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <ChartLayers visible={visible} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={desktopPage ? indicators.on : NO_INDICATORS}>
-      <CompactChartBody view={retained ? { ...retained, latestAvailable: false } : view} traders={visible && traders.on} empty={empty} />
+      <ChartReset value={reset}><CompactChartBody view={retained ? { ...retained, latestAvailable: false } : view} traders={visible && traders.on} empty={empty} /></ChartReset>
     </ChartLayers>
     {retained ? <ChartPriceStatus className={clsx(styles.note, styles.alertCard, styles.intervalStatus)}
       state="refreshing" switching={{ from: retained.controls.interval, to: view.controls.interval }} /> : <CompactStatus view={view} />}
@@ -968,7 +968,7 @@ function CompactFilters({ view, ranges, phone }: Readonly<{
   if (ranges) return <>
     {view.livePreset && <HoverTip say="Last 5 minutes" hint="1-second candles">
       <KitButton size="sm" variant="text" className={styles.livePreset} aria-pressed={view.controls.range === "live"}
-        aria-label="Live, last 5 minutes" onClick={() => { if (view.controls.range !== "live") view.onControls(LIVE_CHART_CONTROLS); }}>Live</KitButton>
+        aria-label="Live, last 5 minutes" onClick={() => view.onControls(LIVE_CHART_CONTROLS)}>Live</KitButton>
     </HoverTip>}
     <IntervalButtons controls={view.controls} onControls={view.onControls} every />
     <IntervalSelect controls={view.controls} onControls={view.onControls} />
@@ -1197,6 +1197,7 @@ function IntervalButtons({ controls, onControls, every = false }: Readonly<{ con
   // In Live no interval is chosen, so no segment shows as picked.
   return <span className={styles.intervalPicker} data-interval-choices="" data-every={every || undefined} data-unset={live || undefined}>
     <Seg aria-label="Candle interval" items={items} value={controls.interval}
+      onRepick={() => onControls?.(controls)}
       onValueChange={(interval) => onControls?.(live ? { range: "all", interval } : { ...controls, interval }, true)} disabled={!onControls} />
   </span>;
 }

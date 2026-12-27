@@ -29,7 +29,6 @@ export function useChartInspection() {
     },
     onPointerUpCapture() { gesture.current = null; },
     onPointerCancelCapture() { gesture.current = null; },
-    onWheelCapture(event) { if (event.target instanceof Element && event.target.closest("[data-kline-plot]")) inspectedRef.current = true; },
     onKeyDownCapture(event) { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) && event.target instanceof Element && event.target.closest("[data-kline-plot]")) inspectedRef.current = true; },
   };
   const inspectTouch = useCallback(() => { inspectedRef.current = true; }, []);
