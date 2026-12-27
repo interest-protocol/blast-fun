@@ -2,7 +2,7 @@ import { coinDisplay } from "./coin-display";
 import { coinMarks, coinPriority, coreCoin, curatedIdentity, fromCatalog, hasOddCharacter, listedTwin, preferredCoins, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { atomsValue, px, qty, servedUsd } from "@blast/core/web/format.ts";
 import type { SocialTransferFee, SocialWallet, SocialWalletCoin } from "@blast/core/web/contracts/coins.ts";
-import { SUI_COIN_TYPE, USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS, walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE, walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
 import type { WalletActionDraft } from "./wallet-action-draft";
 
 /**

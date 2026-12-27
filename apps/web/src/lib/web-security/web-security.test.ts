@@ -425,7 +425,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
   );
   assert.equal(
     RATE_POLICY_REGISTRY_VERSION,
-    32,
+    33,
     "adding the trade quote bucket (15), the claim transaction's bucket (16), the server-built commit's bucket (17), the deposit's bucket (18), the cross-chain withdrawal's bucket (19), the coin page's market route buckets with WP3's bot-protection buckets (20), the sponsor's per-account daily share and wrong-signature count (21), the API key lookup and card image buckets (22), and the security review's per-IP wallet, recovery, owner-write, deposit-registration and failed-session buckets (23), PnL card publishing (24), partner reads (25), partner key lookups (26), shared partner admission (28), distributed registry admission (29), isolated admin login buckets (30), the reverse Bridge buckets (31), the iPhone app wallet and session buckets (32), and the airdrop's bucket (33) bump the registry version",
   );
   // A wrong-signature count is keyed by the reservation alone.

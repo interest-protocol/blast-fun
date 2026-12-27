@@ -27,6 +27,10 @@ const WRITERS: Readonly<Record<string, (value: number) => string | null>> = {
   lineDollars: core.lineDollars,
   px: core.px,
   bxPx: core.bxPx,
+  shortQty: core.shortQty,
+  qty: core.qty,
+  bxUsd: core.bxUsd,
+  bxSigned: core.bxSigned,
   usdc: core.usdc,
   raisedShort: (value) => core.raisedShort(value, value * 3),
   qm: (value) => core.qm(QUOTE, { usd: plain(value), atoms: atoms(value) }),
@@ -37,7 +41,7 @@ const WRITERS: Readonly<Record<string, (value: number) => string | null>> = {
 /** Writers that do round a small amount to nothing. The caller decides, so a new caller of one of these asks first whether a small amount can come. */
 const ROUNDS: Readonly<Record<string, (value: number) => string>> = {
   usd: core.usd, usd0: core.usd0, signedUsd0: core.signedUsd0, short: core.short, shortFloor: core.shortFloor,
-  shortQty: core.shortQty, qty: core.qty, bxUsd: core.bxUsd, bxSigned: core.bxSigned, multiple: core.multiple, times2: core.times2,
+  multiple: core.multiple, times2: core.times2,
   signPct: core.signPct, ppmPct: core.ppmPct, pctText: core.pctText, bpsShare: core.bpsShare, formatPercentChange: delta.formatPercentChange,
 };
 
