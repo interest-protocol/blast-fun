@@ -40,7 +40,8 @@ async function openWallet(home: Home, frame: Frame, tab: "Deposit" | "Withdraw" 
 async function pick(page: Page, frame: Frame, query: string) {
   const root = panel(page, frame);
   await root.getByRole("searchbox", { name: "Search your coins" }).fill(query);
-  await root.locator(".ws-cr").first().click();
+  // The list narrows a moment after the typing: the row pressed is the coin asked for.
+  await root.locator(".ws-cr", { hasText: query }).first().click();
   await root.locator("#ws-wd-amt").waitFor();
 }
 

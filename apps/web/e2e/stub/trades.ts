@@ -115,10 +115,11 @@ function priceInSui(r: RouteRequest, coinType: string): { symbol: string; perCoi
 
 const GAS_BUDGET = 10_000_000;
 
-/** The sponsor's gas around a transaction: its gas coin (never on chain), price and budget. */
+let gasVersion = 7;
+/** The sponsor's gas around a transaction: its gas coin (never on chain), price and budget. The coin's next version each time, so no two trades are one transaction. */
 function onSponsorGas(tx: Transaction) {
   tx.setGasOwner(SPONSOR);
-  tx.setGasPayment([{ objectId: `0x${"6".repeat(64)}`, version: "7", digest: toBase58(new Uint8Array(32).fill(9)) }]);
+  tx.setGasPayment([{ objectId: `0x${"6".repeat(64)}`, version: String(gasVersion++), digest: toBase58(new Uint8Array(32).fill(9)) }]);
   tx.setGasPrice(1_000);
   tx.setGasBudget(GAS_BUDGET);
 }

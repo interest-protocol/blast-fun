@@ -319,7 +319,8 @@ test("the coin page copies the short link of a bought name", async (t) => {
   await act(async () => { root.render(withQueryClient(createTestQueryClient(), <Page />)); });
 
   const button = await waitFor(copy, "the bought name");
-  assert.equal(link, "x69");
+  // The link reads the name by itself, so the page around it can hear it a moment later.
+  await waitFor(() => link === "x69" || null, "the page's own name");
   await act(async () => button.click());
   assert.match(writes[0] ?? "", /\/coin\/x69$/);
 });

@@ -50,7 +50,8 @@ function broken(): string[] {
     }
     return false;
   };
-  const labels = document.querySelectorAll("h1, button:not(.wrap), a.k-btn, a[data-ui-button], [role=tab], [role=radio]");
+  // The Bundle tile is a small card: its second line says what the figure counts.
+  const labels = document.querySelectorAll("h1, button:not(.wrap, [aria-label$='Open the map']), a.k-btn, a[data-ui-button], [role=tab], [role=radio]");
   const sideways = document.documentElement.scrollWidth > innerWidth + 1;
   const bars = [...document.querySelectorAll("[data-shell-dock], [data-shell-tabbar], [data-second-bar], [data-second-bar] > nav")]
     .filter(shown).map((bar) => bar.getBoundingClientRect().top).filter((top) => top > innerHeight / 2);
