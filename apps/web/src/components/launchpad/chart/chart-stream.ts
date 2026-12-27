@@ -684,7 +684,8 @@ export class ChartStream {
     this.limitRefresh();
     pool.untouched = untouched;
     this.pending.add(key);
-    const proven = follow && (pool.fence !== null || provesUnfenced(pool.proof, section, untouched === null ? checkpoint - 1 : checkpoint));
+    // History from before the candles last shown confirms nothing, nor does it a price kept from before them.
+    const proven = follow && checkpoint >= (this.options.shownFrom?.(key) ?? -1) && (pool.fence !== null || provesUnfenced(pool.proof, section, untouched === null ? checkpoint - 1 : checkpoint));
     if (proven) {
       pool.proof = NO_DOUBT;
       if (checkpoint >= pool.pricedFrom) pool.priceMissing = false;

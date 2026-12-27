@@ -302,6 +302,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
         if (stream.current === client && !own && section.state === "stale") draw({ ...section, reason: "stream-reconnecting" });
       }, OPENING_REFRESH_MS);
       earlyTimer = setTimeout(() => {
+        clearTimeout(lateTimer);
         if (stream.current !== client || own) return;
         draw(failed);
       }, left);

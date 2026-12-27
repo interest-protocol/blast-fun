@@ -223,6 +223,28 @@ test("history from before the candles last shown names no price and says that it
   assert.notEqual(chartPriceRead(CURVE)?.price ?? null, null);
 });
 
+test("history from before the candles last shown confirms no price kept from before them", async (t) => {
+  const first = setup();
+  first.client.start();
+  first.source().ready(12);
+  first.loads.shift()!.resolve(answer(12));
+  await settle();
+  const kept = chartPriceRead(CURVE) as KnownChartPrice;
+  assert.equal(kept.provenance.checkpoint, 12);
+  first.client.stop();
+  const s = setup(undefined, undefined, null, undefined, new Map([[CURVE, kept]]), () => 15);
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().ready(10);
+  const older = answer(10);
+  assert.ok(older.section.state === "available");
+  s.loads.shift()!.resolve({ ...older, section: { ...older.section, state: "stale", reason: "refreshing-snapshot" } });
+  await settle();
+  const shown = chartPriceRead(CURVE);
+  assert.equal(shown?.provenance.checkpoint, 12);
+  assert.equal(shown?.price != null && shown.behindFence, true, "no order is priced with it");
+});
+
 test("a failed opening read reports the delay immediately and stopping cancels the grace period", async () => {
   const s = setup();
   s.advance(60_000);
