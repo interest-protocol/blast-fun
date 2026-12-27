@@ -613,6 +613,18 @@ test("a viewer who switched the chart's high off sees no line for a peak out of 
   assert.deepEqual(chart.getOverlays({ groupId: "key-levels" }), []);
 });
 
+test("a coin page with the high switched off names no peak out of view", async t => {
+  const lines = async () => {
+    const { chart } = await chartPage(t, true);
+    assert.ok(chart.getVisibleRange().realFrom > 4);
+    return chart.getOverlays({ groupId: "key-levels" }).map(line => line.points[0]?.value);
+  };
+  t.after(() => window.localStorage.clear());
+  assert.equal((await lines()).length, 1);
+  window.localStorage.setItem("blast.coin-chart.key-ath", "hidden");
+  assert.deepEqual(await lines(), []);
+});
+
 test("the earlier high is never lost while coin decimals are unavailable", async t => {
   const { chart } = await candles(t, true, 80, { memeDecimals: null });
   assert.ok(chart.getVisibleRange().realFrom > 4);

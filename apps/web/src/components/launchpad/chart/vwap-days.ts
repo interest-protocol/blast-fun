@@ -15,12 +15,11 @@ export function firstFullDay(drawn: readonly DrawnSeries[], request: ChartReques
   return Math.ceil(Math.max(curve ? 0 : migrationAt, ...from) / DAY_MS);
 }
 
-/** Which of the loaded days have no VWAP, for the Indicators menu; undefined when each has one. It holds for any part in view. */
+/** From which day the chart has a VWAP, for the Indicators menu; undefined when every day has one. The plot can hold older candles than the read. */
 export function vwapMissing({ drawn, firstFullDay, controls }: Readonly<{ drawn: readonly DrawnSeries[]; firstFullDay: number; controls: ChartControls }>): string | undefined {
   if (candleIntervalMs(controls.interval) >= DAY_MS) return "Needs candles under 1d";
   const newest = drawn.at(-1)?.page.candles.at(-1)?.bucketStart;
   if (newest === undefined) return undefined;
   if (Math.floor(newest / DAY_MS) < firstFullDay) return "Needs candles from 00:00 UTC";
-  const oldest = Math.min(...drawn.flatMap(({ page }) => page.candles[0]?.bucketStart ?? []));
-  return Math.floor(oldest / DAY_MS) < firstFullDay ? `From ${fullDay.format(firstFullDay * DAY_MS)}, 00:00 UTC` : undefined;
+  return firstFullDay > 0 ? `From ${fullDay.format(firstFullDay * DAY_MS)}, 00:00 UTC` : undefined;
 }

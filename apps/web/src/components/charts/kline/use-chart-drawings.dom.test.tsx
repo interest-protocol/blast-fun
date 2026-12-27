@@ -353,13 +353,13 @@ test("a picked drawing's bar is over none of its handles, nor at the foot, where
 test("wherever a drawing's handles and result are, on any computer's plot, the bar has a place clear of them", () => {
   // A corner of a measure where the bar stands halfway down.
   assert.equal(barPlace([{ x: 288, y: 224 }, { x: 200, y: 66 }], true, { width: 560, height: 416 }, 16), "middle left");
-  const plots = [560, 700, 1_000, 1_600].flatMap((width) => [320, 416, 700].map((height) => ({ width, height })));
+  const plots = [420, 560, 700, 1_000, 1_600].flatMap((width) => [340, 416, 700].map((height) => ({ width, height })));
   for (const { width, height } of plots) {
-    const middle = (width - 64) / 2, centers = { center: middle, left: 108, right: width - 172, middle, "middle left": 108, "middle right": width - 172 };
+    const middle = (width - 64) / 2, centers = { center: middle, left: 108, right: width - 172, middle, "middle left": 108, "middle right": width - 172, upper: middle };
     const spots = Array.from({ length: 15 }, (_, index) => index * width / 14).flatMap((x) => [10, 40, 66, 90, 130, height / 2 + 16, height - 60].map((y) => ({ x, y })));
     const pairs = spots.flatMap((from) => spots.map((to) => [from, to]));
     const covered = [false, true].flatMap((measured) => pairs.filter((handles) => {
-      const place = barPlace(handles, measured, { width, height }, 16), top = place.startsWith("middle") ? height / 2 : 48;
+      const place = barPlace(handles, measured, { width, height }, 16), top = place.startsWith("middle") ? height / 2 : place === "upper" ? 108 : 48;
       return handles.some(({ x, y }) => Math.abs(x - centers[place]) < 100 && y > top && y < top + 36);
     }));
     assert.deepEqual(covered, []);

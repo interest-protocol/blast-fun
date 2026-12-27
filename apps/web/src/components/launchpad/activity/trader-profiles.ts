@@ -57,19 +57,21 @@ class TooManyTraders extends Error {}
 /** Once a server refused a full read, this tab asks in the size every server takes. */
 let refusesMany = false;
 
-const loadFace = batched(TRADER_PROFILES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
-  const signal = AbortSignal.timeout(15_000);
-  const inFours = async (): Promise<TraderProfiles> => {
-    const starts = Array.from({ length: Math.ceil(traders.length / RECENT_TRADES_LIMIT) }, (_, index) => index * RECENT_TRADES_LIMIT);
-    const parts = await Promise.all(starts.map((start) => loadTraderProfiles(traders.slice(start, start + RECENT_TRADES_LIMIT), signal)));
-    refusesMany = true;
-    return Object.assign({}, ...parts) as TraderProfiles;
-  };
-  const answers = refusesMany ? await inFours() : await loadTraderProfiles(traders, signal).catch((error: unknown) => {
-    if (error instanceof TooManyTraders) return inFours();
-    throw error;
-  });
+const loadFaceInFours = batched(RECENT_TRADES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
+  const answers = await loadTraderProfiles(traders, AbortSignal.timeout(15_000));
+  refusesMany = true;
   return (trader) => oneAnswer(trader, answers);
+});
+
+const loadFace = batched(TRADER_PROFILES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
+  if (refusesMany) return loadFaceInFours;
+  try {
+    const answers = await loadTraderProfiles(traders, AbortSignal.timeout(15_000));
+    return (trader) => oneAnswer(trader, answers);
+  } catch (error) {
+    if (error instanceof TooManyTraders) return loadFaceInFours;
+    throw error;
+  }
 });
 
 /** After a failed read a moving chart must not send it again and again. */

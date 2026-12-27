@@ -90,7 +90,7 @@ test("quiet history opens on actual activity and corrections preserve an inspect
   assert.notEqual(chart.getBarSpace().bar, 18, "an explicit interval change refits");
 });
 
-for (const touched of [false, true]) test(`a pool that answers after its curve ${touched ? "leaves the view the person moved" : "opens the whole range"}`, async (t) => {
+for (const touched of [null, "time", "price"] as const) test(`a pool that answers after its curve ${touched ? `leaves the ${touched} scale the person moved` : "opens the whole range"}`, async (t) => {
   for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 840);
   for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
   const container = dom.document.body.appendChild(dom.document.createElement("div"));
@@ -105,11 +105,16 @@ for (const touched of [false, true]) test(`a pool that answers after its curve $
   await show([curve]);
   const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
   await waitFor(() => chart.getDataList().length === 45, "the curve", 2_000);
-  if (touched) await act(async () => { chart.setBarSpace(18); chart.scrollToDataIndex(30); });
+  if (touched === "time") await act(async () => { chart.setBarSpace(18); chart.scrollToDataIndex(30); });
+  if (touched === "price") await act(async () => {
+    const axis = chart.getDom("candle_pane", "yAxis")!;
+    for (const [type, clientY] of [["mousedown", 100], ["mousemove", 160], ["mouseup", 160]] as const) axis.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: 10, clientY, buttons: type === "mouseup" ? 0 : 1 }));
+  });
+  const kept = chart.getBarSpace().bar;
   await show([curve, part("venue", 45, 299)]);
   await waitFor(() => chart.getDataList().length === 299, "the pool", 2_000);
   const { realFrom, realTo } = chart.getVisibleRange();
-  if (touched) return assert.equal(chart.getBarSpace().bar, 18);
+  if (touched) return assert.equal(chart.getBarSpace().bar, kept);
   assert.ok(realFrom <= 0 && realTo >= 299, `${realFrom} to ${realTo}`);
   await act(async () => { chart.setBarSpace(18); chart.scrollToDataIndex(200); });
   await show([curve, part("venue", 45, 300)]);
