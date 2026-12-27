@@ -1,0 +1,44 @@
+import type { QueryClient } from "@tanstack/react-query";
+
+import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
+import type { PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
+import type { MarketPage } from "#web/components/social/coin-home/market-batch.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+
+/** A graduated sale's pool, and what its chart needs to open on it. The sale's pool and launch never change. */
+export type SalePool = Readonly<{ presaleId: string; coinType: string; poolKey: string; launchedMs: number; symbol: string; decimals: number; quote: PoolQuote; supply: string | null }>;
+
+/** The pool a public row names for a graduated sale. A curve coin's candles come with its page, so it has none here. */
+export function salePoolOf(row: HomeCoin | undefined): SalePool | null {
+  if (row?.lifecycle !== "migrated" || !row.presale_id || !row.launched_ms) return null;
+  // The lanes name the pool; Trending and a coin's own read name it with its liquidity.
+  const poolKey = row.pool_key ?? row.pool_liquidity?.pool_key;
+  if (!poolKey || !MIGRATOR_POOL_KEY.test(poolKey)) return null;
+  const { type, symbol, decimals } = row.quote;
+  return {
+    presaleId: row.presale_id, coinType: row.coin_type, poolKey, launchedMs: row.launched_ms, symbol: row.symbol, decimals: row.decimals,
+    quote: { coinType: type, symbol, decimals }, supply: row.live_inputs?.circulating_supply ?? null,
+  };
+}
+
+const rowsOf = (page: MarketPage | AppHome): readonly HomeCoin[] => "columns" in page
+  ? [...Object.values(page.columns).flat(), ...page.promoted ?? []] as HomeCoin[] : page.coins;
+
+/** The sale's pool from the newest public list or coin read the tab holds, however the coin was reached. This reads nothing. */
+export function heldSalePool(client: QueryClient, coinType: string): SalePool | null {
+  const key = coinKey(coinType);
+  let newest: SalePool | null = null;
+  let asOf = -1;
+  for (const queryKey of [queryKeys.appHomeLists, queryKeys.home.discoveries, queryKeys.home.coinLists]) {
+    for (const [, page] of client.getQueriesData<MarketPage | AppHome>({ queryKey })) {
+      const at = page?.as_of?.timestamp_ms ?? 0;
+      if (!page || at <= asOf) continue;
+      const pool = rowsOf(page).filter((row) => row.presale_id && coinKey(row.coin_type) === key).map(salePoolOf).find((found) => found !== null);
+      if (pool) [newest, asOf] = [pool, at];
+    }
+  }
+  return newest;
+}

@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import { createTestQueryClient } from "#web/lib/query/test-client.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+
+import { heldSalePool, salePoolOf } from "./sale-pool.ts";
+
+const TYPE = `0x${"0".repeat(62)}c9::moon::MOON`;
+const POOL = `bluefin:0x${"d".repeat(64)}`;
+const row = {
+  presale_id: `0x${"a".repeat(64)}`, coin_type: TYPE, symbol: "MOON", decimals: 9, lifecycle: "migrated", launched_ms: 1_000, pool_key: POOL,
+  quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 }, live_inputs: { circulating_supply: "5" },
+} as unknown as HomeCoin;
+
+test("a graduated sale's row names its pool, itself or with its liquidity; any other row names none", () => {
+  assert.equal(salePoolOf(row)?.poolKey, POOL);
+  assert.equal(salePoolOf({ ...row, pool_key: undefined, pool_liquidity: { chain: "sui", pool_key: POOL, usd: "1", reserves_as_of_ms: 1 } })?.poolKey, POOL);
+  assert.equal(salePoolOf({ ...row, pool_key: `blast_curve:0x${"d".repeat(64)}` }), null);
+  assert.equal(salePoolOf({ ...row, lifecycle: "live" }), null, "a sale still raising");
+  assert.equal(salePoolOf({ ...row, presale_id: null }), null, "a curve coin");
+  assert.equal(salePoolOf({ ...row, launched_ms: null }), null);
+  assert.equal(salePoolOf(undefined), null);
+});
+
+test("the pool comes from whichever public read the tab holds, the newest one first", () => {
+  const client = createTestQueryClient();
+  assert.equal(heldSalePool(client, TYPE), null);
+  client.setQueryData(queryKeys.appHome("24h"), { as_of: { timestamp_ms: 10 }, columns: { new: [], graduating: [], graduated: [row] } });
+  assert.equal(heldSalePool(client, "0xc9::moon::MOON")?.supply, "5", "a short address is the same coin");
+  client.setQueryData(queryKeys.home.discover("a"), { as_of: { timestamp_ms: 20 }, coins: [{ ...row, live_inputs: { circulating_supply: "7" } }] });
+  client.setQueryData(queryKeys.home.coins("24h", ["b"]), { as_of: { timestamp_ms: 30 }, coins: [{ ...row, pool_key: undefined }] });
+  assert.equal(heldSalePool(client, TYPE)?.supply, "7", "a newer row that names no pool hides none");
+  assert.equal(heldSalePool(client, `0x${"0".repeat(62)}ca::moon::MOON`), null);
+  client.clear();
+});

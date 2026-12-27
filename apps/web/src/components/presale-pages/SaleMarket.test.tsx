@@ -1,5 +1,6 @@
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { HomeCoinMarket } from "@blast/core/modules/social/contracts/coin-market.ts";
@@ -444,6 +445,44 @@ test("a pending market holds the compact chart and waits to request history unti
   await waitFor(() => requests.includes("/api/social/prices"), "the price history request");
   assert.equal(container.querySelector("[data-compact-chart]"), null);
   assert.ok(container.querySelector('[aria-label="Chart range"]'), "no pool opens the existing sale price chart");
+});
+
+test("on the coin page a pending market keeps the candles the press drew, as a picture", async (t) => {
+  installNoopCanvas({ window: testWindow }, (text) => text.length * 8);
+  const { DEFAULT_CHART_CONTROLS, saleOpeningControls } = await import("#web/components/launchpad/chart/chart-model.ts");
+  const { poolCandlesKey, readPoolCandles } = await import("../social/coins/pool-candles.ts");
+  const { priceQuery } = await import("../social/prices/price-client.ts");
+  const { quotePriceType } = await import("@blast/core/web/contracts/create.ts");
+  const answer = JSON.parse(readFileSync(new URL("../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-candles-cetus.json", import.meta.url), "utf8"));
+  const now = answer.provenance.timestamp_ms + 400;
+  t.mock.method(Date, "now", () => now);
+  const poolKey = `cetus:0x${"9".repeat(64)}`;
+  const coin = { ...fixtureMarket(), launched_ms: now - 5 * 86_400_000, pool_key: poolKey, live_inputs: { circulating_supply: "1000000000000000000" } };
+  const controls = saleOpeningControls(coin.launched_ms, now);
+  const requests: string[] = [];
+  const fetch = t.mock.method(globalThis, "fetch", (input: RequestInfo | URL) => {
+    requests.push(new URL(String(input), "https://blast.test").pathname);
+    return new Promise<Response>(() => {});
+  });
+  const candles = Array.from({ length: 12 }, (_, index) => ({ ...answer.candles[0], open: answer.candles[0].close, bucket_start: Math.floor(now / 900_000) * 900_000 - (11 - index) * 900_000, interval: "15m" }));
+  fetch.mock.mockImplementationOnce(async () => Response.json({ ...answer, migration: null, interval: "15m", provenance: { ...answer.provenance, observed_ms: now, lag_ms: 400 }, candles }));
+  const client = createTestQueryClient({ queries: { gcTime: 60_000, staleTime: 60_000 } });
+  client.setQueryData(queryKeys.appHome("24h"), { as_of: { timestamp_ms: now }, columns: { new: [], graduating: [], graduated: [coin] } } as never);
+  client.setQueryData(poolCandlesKey(poolKey, controls), await readPoolCandles(poolKey, DEFAULT_CHART_CONTROLS, new AbortController().signal, null));
+  client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(coin.quote.type), window: "1h" }).queryKey, { price_usd: "1", price_as_of_ms: now } as never);
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  });
+  const { presale, terms } = fixtureDetail("kstl");
+  await act(async () => root.render(withQueryClient(client, <SaleMarket sale={{ ...presale, venue: "cetus" }} terms={terms} nowMs={now} header={{ identity: null, metadata: null } as never} />)));
+  await waitFor(() => container.querySelector("[inert] [data-kline-plot]"), "the press's candles", 3_000);
+  assert.equal(container.querySelector('[aria-label="Loading price history"]'), null);
+  assert.ok(requests.includes("/api/social/home/market"), "the market is still on its way");
+  assert.ok(!requests.some((path) => path.endsWith("/candles")), "the picture reads nothing");
 });
 
 // A graduated sale's Checks need Top 10 and the dev, which ride only the row details. The market

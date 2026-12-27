@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 
 import type { ComponentProps } from "react";
 
-import { trackedPoolCoins, type ListedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import type { ChartPoolRead } from "#web/components/launchpad/chart/chart-client.ts";
 
@@ -20,10 +20,11 @@ const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { coinPageQuery } = await import("#web/components/social/coin-home/home-client.ts");
 const { chartPriceRead } = await import("#web/components/launchpad/chart/chart-live-price.ts");
-const { DEFAULT_CHART_CONTROLS } = await import("#web/components/launchpad/chart/chart-model.ts");
+const { DEFAULT_CHART_CONTROLS, saleOpeningControls } = await import("#web/components/launchpad/chart/chart-model.ts");
 const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
+const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { priceQuery } = await import("#web/components/social/prices/price-client.ts");
 const { EARLY_CANDLES_MS, earlyCandlesKey, poolCandlesKey, readPoolCandles, warmPoolCandles } = await import("./pool-candles.ts");
 const { OpeningPoolChart } = await import("./OpeningPoolChart.tsx");
@@ -34,9 +35,9 @@ const { readPressedCandles } = await import("#web/components/social/bonding/pres
 
 const CANDLES = JSON.parse(readFileSync(
   new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-candles-cetus.json", import.meta.url), "utf8",
-)) as { provenance: { checkpoint: number; timestamp_ms: number }; migration: { venue_pool_key: ListedPoolCoin["poolKey"] }; candles: { close: string }[] };
+)) as { provenance: { checkpoint: number; timestamp_ms: number }; candles: { close: string }[] };
 const NOW = CANDLES.provenance.timestamp_ms + 400;
-const coin = { ...trackedPoolCoins()[0]!, poolKey: CANDLES.migration.venue_pool_key };
+const coin = trackedPoolCoins()[0]!;
 
 /** Signed in: whom the viewer follows is a read the page makes, not the frame. */
 const VIEWER = { status: "ready", account: { account_id: "kai", callsign: "kai", wallets: [] } } as unknown as ComponentProps<typeof SocialAccountContext>["value"];
@@ -66,7 +67,7 @@ async function frame(t: TestContext, { rate = true, figures = true } = {}) {
     await settleQueries(client);
   });
   return { client, host, root, fetch, read, give, giveRate, giveFigures, render: () => act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "token"}><SocialAccountContext value={VIEWER}>
-    <OpeningPoolChart coin={coin} waiting={<p>waiting</p>} />
+    <OpeningPoolChart coinType={coin.coinType} waiting={<p>waiting</p>} />
   </SocialAccountContext></SocialViewerProvider>))) };
 }
 const plot = (host: HTMLElement) => host.querySelector("[data-kline-plot]");
@@ -190,4 +191,24 @@ test("a saved range draws only its own candles in the frame, and at once however
   await waitFor(() => plot(host), "the candles", 3_000);
   assert.equal(waits.mock.calls.filter((call) => (call.arguments as unknown[])[1] === LAST_TRADE_WAIT_MS).length, 0);
   assert.equal(init(plot(host) as HTMLElement)!.getDataList().length, 12);
+});
+
+test("a graduated sale's frame draws from the row it was pressed in, before its page's reads answer", async (t) => {
+  const { client, root, host, read, fetch } = await frame(t, { figures: false });
+  const launchedMs = NOW - 5 * 86_400_000;
+  const coinType = `0x${"0".repeat(62)}c9::moon::MOON`;
+  const sale = `0x${"a".repeat(64)}`;
+  const row = { ...fixtureMarket(), coin_type: coinType, presale_id: sale, lifecycle: "migrated", launched_ms: launchedMs, pool_key: `bluefin:0x${"d".repeat(64)}`,
+    quote: { type: coin.quote.coinType, symbol: coin.quote.symbol, decimals: coin.quote.decimals }, live_inputs: { circulating_supply: "1000000000000000000" } };
+  client.setQueryData(queryKeys.appHome("24h"), { as_of: { timestamp_ms: NOW }, columns: { new: [], graduating: [], graduated: [row] } } as never);
+  const candles = await read(400);
+  const asked = fetch.mock.callCount();
+  await act(async () => root.render(withQueryClient(client, <OpeningPoolChart coinType={coinType} waiting={<p>waiting</p>} />)));
+  assert.equal(host.textContent, "waiting");
+  await act(async () => {
+    client.setQueryData(poolCandlesKey(row.pool_key, saleOpeningControls(launchedMs, NOW)), candles);
+    await settleQueries(client);
+  });
+  await waitFor(() => plot(host), "the sale's candles", 3_000);
+  assert.equal(fetch.mock.callCount(), asked, "the frame reads nothing");
 });

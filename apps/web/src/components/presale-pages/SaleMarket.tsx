@@ -44,6 +44,7 @@ import { SalePriceChart, type MarketExtras } from "./SalePriceChart";
 import { formatChange, formatMove, liveDayMove, presaleHolderShare, priceDirection, type PriceMove } from "./sale-market-format";
 import { CompactChartLoading } from "#web/components/launchpad/chart/ChartView.tsx";
 import { saleOpeningControls, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
+import { OpeningPoolChart } from "#web/components/social/coins/OpeningPoolChart.tsx";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { ServiceTag } from "#web/components/blast-ui/blocks/coin/ServiceTag.tsx";
@@ -590,7 +591,9 @@ export function SaleMarket({
         const pending = marketReading && isMigratorVenue(sale.venue);
         const price = <MarketPriceRow coinHeader={!!content} price={pending ? undefined : NO_VALUE} cap={null} reserveCurrency={content ? undefined : sale.quote_symbol} activity={pending ? null : LAST_TRADE} timing={{ pending }}
           facts={content && <SaleHeaderFacts content={content} market={null} price={null} charted={false} />} />;
-        const chart = pending ? <CompactChartLoading controls={opening} />
+        // The frame's candles stay until the market answers, and the live chart takes their place. They are a picture there too.
+        const loading = <CompactChartLoading controls={opening} />;
+        const chart = pending ? content ? <div inert><OpeningPoolChart coinType={sale.sale_token} presaleId={sale.presale_id} waiting={loading} /></div> : loading
           : <SalePriceChart embedded={!!content} sale={sale} trade={null} enabled={!marketReading} windows={windows} note={extras.note} />;
         if (content) return <CoinTerminal {...content} price={price} foot={null} chart={chart} returns={{}} />;
         return pending ? <div className={coinStyles.market} data-sale-market=""><ChartCard head={price}>{chart}</ChartCard></div> : chart;

@@ -3,12 +3,12 @@
 import type { QueryState } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import type { ListedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import styles from "#web/components/launchpad/chart/Chart.module.css";
 import type { ChartPoolRead } from "#web/components/launchpad/chart/chart-client.ts";
 import { ChartMarketCapSupply, useChartUnits } from "#web/components/launchpad/chart/chart-market-cap.ts";
-import { afterChartSourceRead, chartKey, chartRequest, DEFAULT_CHART_CONTROLS, initialChart } from "#web/components/launchpad/chart/chart-model.ts";
+import { afterChartSourceRead, chartKey, chartRequest, DEFAULT_CHART_CONTROLS, initialChart, saleOpeningControls, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { savedPoolControls } from "#web/components/launchpad/chart/chart-preferences.ts";
 import { ChartView } from "#web/components/launchpad/chart/ChartView.tsx";
 import { OPENING_REFRESH_MS } from "#web/components/launchpad/chart/chart-stream.ts";
@@ -21,8 +21,10 @@ import { CoinChartToolsOpen, CoinPageRanges } from "#web/components/blast-ui/blo
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { useHeldQuoteUsd } from "#web/components/social/prices/use-quote-usd.ts";
 import type { MarketPage } from "#web/components/social/coin-home/market-batch.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSharedRead } from "#web/lib/query/use-shared-read.ts";
 import { candlesAge, candlesAt, EARLY_CANDLES_MS, earlyCandlesKey, POOL_REFRESH_MS, poolCandlesKey, refreshingRead } from "./pool-candles.ts";
+import { heldSalePool, salePoolOf, type SalePool } from "./sale-pool.ts";
 
 const NO_RETURNS = {};
 const ignore = () => {};
@@ -30,13 +32,28 @@ const answer = (state: QueryState<ChartPoolRead> | undefined) => state?.data;
 const reach = (read: ChartPoolRead) => read.section.provenance?.checkpoint ?? -1;
 
 /**
- * A listed coin's candles in the frame a press draws, before its page answers. It reads nothing itself: the press asked
- * for the candles, the dollar rate and the coin's figures, and the page's own chart joins the same reads. Until all three
+ * A pool coin's candles in the frame a press draws, before its page answers: a listed coin's, or a graduated sale's, whose
+ * pool the pressed list or the coin's own read names. It reads nothing itself: the press asked for the candles, the dollar
+ * rate and the coin's figures, and the page's own chart joins the same reads. Until the pool, the rate and the supply
  * are here, `waiting` holds the plot's place. The candles are a picture, so they name no price. It only looks at the cache:
  * an observer here would end the press's reads as the frame goes, before the page has joined them.
  */
-export function OpeningPoolChart({ coin, waiting }: Readonly<{ coin: ListedPoolCoin; waiting: ReactNode }>) {
-  const atoms = useSharedRead<MarketPage, string | null | undefined>(coinPageQuery({ coinType: coin.coinType }).queryKey, (state) => state?.data?.coins[0]?.live_inputs?.circulating_supply);
+export function OpeningPoolChart({ coinType, presaleId, waiting }: Readonly<{ coinType: string; presaleId?: string | null; waiting: ReactNode }>) {
+  const client = useAppQueryClient();
+  const [listed] = useState(() => presaleId ? undefined : indexedPoolCoin(coinType));
+  const [held] = useState(() => listed ? null : heldSalePool(client, coinType));
+  const row = useSharedRead<MarketPage, MarketPage["coins"][number] | undefined>(
+    coinPageQuery({ coinType, presaleId: presaleId ?? held?.presaleId }).queryKey, (state) => state?.data?.coins[0]);
+  const answered = useMemo(() => listed || held ? null : salePoolOf(row), [listed, held, row]);
+  const coin = listed ?? held ?? answered;
+  if (!coin) return waiting;
+  return <RatedOpening coin={coin} atoms={row?.live_inputs?.circulating_supply ?? ("supply" in coin ? coin.supply : null)} waiting={waiting} />;
+}
+
+type OpeningPool = Pick<SalePool, "poolKey" | "symbol" | "decimals" | "quote"> & Partial<Pick<SalePool, "launchedMs">>;
+type OpeningProps = Readonly<{ coin: OpeningPool; waiting: ReactNode }>;
+
+function RatedOpening({ coin, atoms, waiting }: OpeningProps & Readonly<{ atoms: string | null }>) {
   const rate = useHeldQuoteUsd(coin.quote.coinType);
   const supply = useMemo(() => atoms == null ? undefined : { atoms, decimals: coin.decimals }, [atoms, coin.decimals]);
   // As `CoinTerminal` lays the page's chart out: under a desktop's width its tools wait behind a button.
@@ -48,9 +65,12 @@ export function OpeningPoolChart({ coin, waiting }: Readonly<{ coin: ListedPoolC
   </RatedCurrencyProvider>;
 }
 
-function OpeningPlot({ coin, waiting }: Parameters<typeof OpeningPoolChart>[0]) {
+/** What the page's own chart opens on: a sale's whole history, or a listed coin's usual range. */
+const openingControls = ({ launchedMs }: OpeningPool): ChartControls => launchedMs === undefined ? DEFAULT_CHART_CONTROLS : saleOpeningControls(launchedMs, Date.now());
+
+function OpeningPlot({ coin, waiting }: OpeningProps) {
   const { poolKey, symbol, decimals, quote } = coin;
-  const [{ controls, chosen }] = useState(() => savedPoolControls(poolKey, DEFAULT_CHART_CONTROLS));
+  const [{ controls, chosen }] = useState(() => savedPoolControls(poolKey, openingControls(coin)));
   const key = chartKey(controls);
   const own = useSharedRead(poolCandlesKey(poolKey, controls), answer);
   const early = useSharedRead(earlyCandlesKey(poolKey, controls), answer);
