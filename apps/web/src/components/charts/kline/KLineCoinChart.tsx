@@ -271,8 +271,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // They mark the bars in view, where the axis draws them, so they are read from the chart once it lays out.
   const automatic = useContext(AutomaticChartRange);
   const focused = useRef(false);
-  const canFocus = useRef(false);
-  useLayoutEffect(() => { canFocus.current = automatic && interval !== "1s"; }, [automatic, interval]);
+  const opens = useRef<OpeningView>("readable");
+  useLayoutEffect(() => { opens.current = interval === "1s" ? "readable" : automatic ? "recent" : "chosen"; }, [automatic, interval]);
   const [marks, setMarks] = useState({ high: false, low: false, outsideHigh: null as number | null });
   // The key names change with each new high: what keeps clear of them reads them here rather than being rebuilt.
   const keyNamesRef = useRef<readonly KeyName[]>([]);
@@ -301,7 +301,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const foot = height && (layout.pane ? height + 1 + (current.getSize(VOLUME_PANE, "main")?.height ?? layout.pane) : height);
     if (foot && foot !== legendFoot) setLegendFoot(foot);
     const next = priceMarks(visible, tag.current, y, height ?? 0);
-    const outsideHigh = focused.current && canFocus.current ? hiddenPeak(current.getDataList(), visible, y, height ?? 0) : null;
+    const outsideHigh = focused.current ? hiddenPeak(current.getDataList(), visible, y, height ?? 0) : null;
     setMarks(shown => shown.high === next.high && shown.low === next.low && shown.outsideHigh === outsideHigh ? shown : { ...next, outsideHigh });
   });
   // The library lays out in microtasks after a change; the next frame is after all of them.
@@ -325,12 +325,12 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     if (!desktopChartInput() || opening.current?.width !== width) {
       opening.current = { width, scale: Math.max(48, current.getSize("candle_pane", "yAxis")?.width || 72) };
     }
-    focused.current = fitBars(current, opening.current, showActivity, canFocus.current && desktopChartInput(), tag.current);
+    focused.current = fitBars(current, opening.current, showActivity, desktopChartInput() ? opens.current : "readable", tag.current);
     moved.current = false;
   }, []);
   // Asked for by hand, the whole range comes back, not the close-up the page opened on.
   function showWholeRange() {
-    canFocus.current = false;
+    if (interval !== "1s") opens.current = "whole";
     returnToLatest(true);
   }
   const reset = useEffectEvent(() => showWholeRange());
@@ -342,7 +342,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     registerStudies();
     registerDrawings();
     registerPriceAxes();
-    const created = init(element, { decimalFold: { threshold: 4, format: foldZeros }, styles: themeStyles(palette(element)) });
+    const created = init(element, { decimalFold: { threshold: 4, format: foldZeros }, styles: themeStyles(palette(element)), ...(desktopChartInput() && { layout: { barSpaceLimit: { min: MIN_BAR_SPACE } } }) });
     if (!created) return;
     const container = created.getDom();
     if (container) {
@@ -374,23 +374,26 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       inspect();
     };
     let hoverX: number | undefined;
+    const minSpacing = () => {
+      const count = created.getDataList().length;
+      if (!count || !opening.current) return MIN_BAR_SPACE;
+      const { scale } = opening.current;
+      const width = element.clientWidth;
+      const { space, offset } = chartBarFit(width, scale, count, created.getPeriod());
+      // A sparse chart already fits at its chosen spacing. Dense charts can zoom out to the full history.
+      // The axis can be wider than at the opening, which leaves the whole range on thinner candles than this fit.
+      return Math.max(MIN_BAR_SPACE, Math.min(space, (width - scale - 2 * offset) / count, created.getBarSpace().bar));
+    };
     const unbindMouse = !desktopChartInput() ? undefined : bindKLineMouse(created, element, {
       drawing: pointer,
       currentPrice: () => tag.current,
-      minSpacing: () => {
-        const count = created.getDataList().length;
-        if (!count || !opening.current) return 1;
-        const { scale } = opening.current;
-        const width = element.clientWidth;
-        const { space, offset } = chartBarFit(width, scale, count, created.getPeriod());
-        // A sparse chart already fits at its chosen spacing. Dense charts can zoom out to the full history.
-        return Math.max(1, Math.min(space, (width - scale - 2 * offset) / count));
-      },
+      minSpacing,
       price: setPriceRange,
       reset: () => reset(),
       navigated: byHand,
     });
     const unbindTouch = bindChartTouch(created, element, {
+      ...(unbindMouse && { minSpacing }),
       onInspect: () => inspect(),
       onCrosshair: (x) => {
         hoverX = x;
@@ -1202,24 +1205,37 @@ function hiddenPeak(bars: readonly { high: number }[], visible: readonly { high:
   return row < 0 || row > height || visible.every(bar => bar.high < peak) ? peak : null;
 }
 
-/** A readable initial viewport from barFit; dense histories scroll from their newest bar. */
-function fitBars(chart: Chart, { width, scale }: { width: number; scale: number }, showActivity: boolean, automatic: boolean, now: number | null) {
+/** The thinnest candles a chart zooms out to, px: a full page of them fits a small desktop plot. */
+const MIN_BAR_SPACE = .1;
+
+/**
+ * What a chart opens on. `readable`: the newest candles at a readable width. `recent`: the same, closer when an old peak
+ * flattens them. `chosen`: every candle of the range the person chose, unless they would be under a pixel each. `whole`:
+ * every candle, however thin.
+ */
+type OpeningView = "readable" | "recent" | "chosen" | "whole";
+
+/** Sets the opening viewport from barFit; dense histories scroll from their newest bar. Says whether it leaves out bars on a desktop. */
+function fitBars(chart: Chart, { width, scale }: { width: number; scale: number }, showActivity: boolean, opens: OpeningView, now: number | null) {
   const bars = chart.getDataList();
   const count = bars.length;
   const period = chart.getPeriod();
   const normal = chartBarFit(width, scale, count, period);
   const plot = width - (chart.getSize("candle_pane", "yAxis")?.width ?? 72);
   const capacity = Math.max(1, Math.floor((plot - normal.offset) / normal.space));
-  const recent = automatic ? recentBarCount(bars, capacity, now) : null;
-  const { space, offset } = recent ? chartBarFit(width, scale, recent, period) : normal;
+  const recent = opens === "recent" ? recentBarCount(bars, capacity, now) : null;
+  const all = (plot - 2 * normal.offset) / count;
+  const thin = count > capacity && (opens === "whole" || (opens === "chosen" && all >= 1));
+  const { space, offset } = recent ? chartBarFit(width, scale, recent, period)
+    : thin ? { space: Math.max(MIN_BAR_SPACE, all), offset: normal.offset } : normal;
   chart.setBarSpace(space);
   chart.setOffsetRightDistance(offset);
   if (showActivity) {
-    const end = initialBarEnd(bars, capacity);
+    const end = initialBarEnd(bars, thin ? count : capacity);
     if (end < count - 1) chart.scrollToDataIndex(end);
     else chart.scrollToRealTime();
   }
-  return recent !== null;
+  return recent !== null || (opens !== "readable" && !thin && count > capacity);
 }
 
 type Palette = Readonly<Record<"up" | "down" | "ink" | "muted" | "grid" | "card" | "ink2" | "info" | "tint1" | "tint2" | "tint3" | "family", string>>;
