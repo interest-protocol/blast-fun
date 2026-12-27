@@ -11,11 +11,11 @@ import { warmPoolCandles } from "#web/components/social/coins/pool-candles.ts";
 export async function readPressedCandles(client: QueryClient, coinType: string, sale: Readonly<{ presaleId: string; row: ReturnType<typeof coinPageAnswer> }> | null): Promise<void> {
   if (!sale) {
     const pool = indexedPoolCoin(coinType);
-    if (pool) warmPoolCandles(client, pool.poolKey, DEFAULT_CHART_CONTROLS);
+    if (pool) warmPoolCandles(client, pool.poolKey, DEFAULT_CHART_CONTROLS, true);
     return;
   }
   const [market, page] = await Promise.all([client.fetchQuery(coinMarketQuery(coinType)), sale.row]);
   const poolKey = chartedPoolKey(market.pool);
   const launchedMs = page?.coins.find((coin) => coin.presale_id === sale.presaleId)?.launched_ms;
-  if (poolKey && launchedMs) warmPoolCandles(client, poolKey, saleOpeningControls(launchedMs, Date.now()));
+  if (poolKey && launchedMs) warmPoolCandles(client, poolKey, saleOpeningControls(launchedMs, Date.now()), true);
 }

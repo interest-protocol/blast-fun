@@ -1,11 +1,11 @@
 "use client";
 
 import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { readIndexedPool } from "./indexed-pool-query.ts";
-import { keepPoolCandles, POOL_REFRESH_MS, poolCandlesQuery, poolPolling, readPoolCandles, refreshingRead, warmPoolCandles } from "./pool-candles.ts";
+import { currentPoolCandles, earlyCandlesKey, keepPoolCandles, leavePool, POOL_REFRESH_MS, poolCandlesQuery, poolPolling, poolReadRefusal, readOpeningCandles, readPoolCandles, refreshingRead, warmPoolCandles } from "./pool-candles.ts";
 import { ChartHistory } from "#web/components/launchpad/chart/chart-history.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartStream, type LastPrices } from "#web/components/launchpad/chart/chart-stream.ts";
@@ -75,7 +75,9 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   const { queryKey } = poolCandlesQuery(poolKey, controls);
   const query = useQuery({
     queryKey,
-    queryFn: ({ signal }) => readPoolCandles(poolKey, controls, signal, recoveryCheckpoint.current),
+    queryFn: ({ signal }) => recoveryCheckpoint.current === null && checkpoint.current?.poolKey !== poolKey && !client.getQueryData(queryKey)
+      ? readOpeningCandles(client, poolKey, controls, signal)
+      : readPoolCandles(poolKey, controls, signal, recoveryCheckpoint.current),
     ...poolPolling,
     enabled: false,
   }, client);
@@ -185,11 +187,18 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     if (document.hidden) return delay;
     return Math.max(0, Math.max(state.dataUpdatedAt, state.errorUpdatedAt) + delay - Date.now());
   });
-  /** The pool's candles this tab read a moment ago, by its row's press or on the last visit. Older ones wait for a read to stand behind them. */
+  const early = useQuery<ChartPoolRead>({ queryKey: earlyCandlesKey(poolKey, controls), queryFn: skipToken }, client).data;
+  const drawEarly = useRef<((section: Section<ChartCandlePage>) => void) | null>(null);
+  /** What the press read stands as it is. Candles from the last visit may miss trades its stream told of, so they wait for a read. */
   const openingSeed = useEffectEvent((): ChartPoolRead | undefined => {
-    const held = heldCandles(controls);
-    if (!held) return undefined;
-    return Date.now() - (held.section.provenance?.timestampMs ?? 0) < POOL_REFRESH_MS ? held : refreshingRead(held);
+    const current = currentPoolCandles(client, poolKey, controls);
+    if (current) return current;
+    const held = heldCandles(controls) ?? early;
+    return held && refreshingRead(held);
+  });
+  const refused = useEffectEvent(() => poolReadRefusal(client, poolKey, controls));
+  const leave = useEffectEvent((left: string) => {
+    if (checkpoint.current?.poolKey === left) leavePool(client, left, checkpoint.current.seen);
   });
   const unknown = uncovered !== undefined && query.error instanceof PublicError && query.error.httpStatus === 404;
   useEffect(() => {
@@ -204,6 +213,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     // After a refused second read, this stream's own reads start only once the server's "wait" is over. What it shows stays.
     let refusal: Promise<void> | undefined;
     let refusalTimer: ReturnType<typeof setTimeout> | undefined;
+    let first = true;
     let lastSection: Section<ChartCandlePage>;
     const inspect = () => { if (lastSection) void fitContext(lastSection, () => stream.current === client ? lastSection : null); };
     const client = new ChartStream({
@@ -211,6 +221,10 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
       request: () => chartTailRequest(controls, Date.now()),
       load: async (_, at, supersedes) => {
         await refusal;
+        // The press's read, or this size's last one, may have been refused already: the poll asks again when its wait is over.
+        const refusedAlready = first ? refused() : undefined;
+        first = false;
+        if (refusedAlready) throw refusedAlready;
         return chartReadAtLeast(await reachingShown(await load(at, supersedes), shown, () => load(shown, true), (error) => {
           const seconds = error instanceof PublicError ? error.retryAfterSeconds : undefined;
           if (seconds) refusal = new Promise(resolve => { refusalTimer = setTimeout(resolve, seconds * 1_000); });
@@ -230,14 +244,26 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
       },
     });
     stream.current = client;
+    // Until the chart's own read lands, and never over it. The stream does not hear of them, so they give no price.
+    drawEarly.current = (section) => {
+      if (stream.current !== client || lastSection || previous?.poolKey === poolKey) return;
+      lastSection = section;
+      inspect();
+      setState(afterChartSourceRead(initialChart(key, true), key, "venue", section, null));
+    };
     if (pendingRange.current) checked.current = false;
     client.start(seed ? [[poolKey, seed]] : undefined);
     return () => {
       if (stream.current === client) stream.current = null;
       clearTimeout(refusalTimer);
       client.stop();
+      leave(poolKey);
     };
   }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen, contextRetry, lastPrices, history]);
+
+  useEffect(() => {
+    if (early) drawEarly.current?.(refreshingRead(early).section);
+  }, [early]);
 
   if (unknown) return frame(uncovered);
   const view = <div ref={host} className={styles.chartHost} {...gestures} {...reach}><ChartView

@@ -89,6 +89,7 @@ test("a press reads the candles a pool chart opens on: a listed coin's at once, 
   await waitFor(() => candles().length === 1, "the listed coin's candles", 5_000);
   assert.equal(candles()[0]!.pathname, path(pool.poolKey!));
   assert.equal(candles()[0]!.searchParams.get("interval"), "15m");
+  assert.equal(candles()[0]!.searchParams.get("opening"), "1", "the edge may answer it with candles it kept");
   await press("Graduated");
   await waitFor(() => candles().length === 2, "the sale's candles", 5_000);
   assert.equal(candles()[1]!.pathname, path(saleKey));
