@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { PUBLIC_READ_OPTIONS } from "@blast/server/modules/public-reads/shared-runtime.ts";
-import { cachedMarketUpstream, LINKS_SHARED_MS } from "@blast/server/modules/launchpad-market/public-cache.ts";
+import { BEHIND_SHARED_MS, cachedMarketUpstream, LINKS_SHARED_MS, unpack } from "@blast/server/modules/launchpad-market/public-cache.ts";
 import { createMarketRoutes } from "@blast/server/modules/launchpad-market/routes.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
 import { testClient } from "../../../../core/test/fixtures/lib/web-security/client-address.ts";
 
 const origin = "https://synthetic.invalid";
+/** JSON that gzip cannot bring under the shared cache's limit. */
+const unpackable = () => JSON.stringify({ value: randomBytes(512 * 1_024).toString("base64") });
 
 test("market routes use bounded cached text without constructing and re-reading an intermediate Response", async () => {
   let reads = 0;
@@ -94,7 +97,7 @@ test("separate server bundles share uncached responses without turning them into
   const otherBundle = await import(new URL("./public-cache.ts?other-bundle", import.meta.url).href) as typeof import("@blast/server/modules/launchpad-market/public-cache.ts");
   for (const [status, text] of [
     [503, "synthetic unavailable"],
-    [200, JSON.stringify({ value: "x".repeat(256 * 1_024) })],
+    [200, unpackable()],
   ] as const) {
     let reads = 0;
     const publicRead = createPublicPresaleReader();
@@ -116,7 +119,7 @@ test("separate server bundles share uncached responses without turning them into
 });
 
 test("large successful bodies bypass retention and oversized streams are cancelled", { timeout: 1_000 }, async () => {
-  const large = JSON.stringify({ value: "x".repeat(256 * 1_024) });
+  const large = unpackable();
   let reads = 0;
   const upstream = cachedMarketUpstream({ origin, fetch: async () => {
     reads++;
@@ -159,6 +162,23 @@ test("a hint's read past the shared answer reads blast-infra again, once per che
   assert.equal(reads, 2, "viewers of one hint share that read");
 });
 
+test("an answer short of its hint is shared only until its readers ask again", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  let checkpoint = 4, reads = 0;
+  const upstream = cachedMarketUpstream({ origin, fetch: async () => { reads++; return Response.json({ provenance: { checkpoint } }); } }, createPublicPresaleReader());
+  const read = async () => JSON.parse((await upstream.readText!(`${origin}/v1/pools/fixture/candles?interval=1m`, undefined, 5)).text).provenance.checkpoint;
+  assert.deepEqual(await Promise.all([read(), read(), read()]), [4, 4, 4]);
+  assert.equal(reads, 2, "the ordinary read and the hint's, whoever asks");
+  checkpoint = 5;
+  t.mock.timers.tick(BEHIND_SHARED_MS - 1);
+  assert.equal(await read(), 4);
+  t.mock.timers.tick(1);
+  assert.equal(await read(), 5);
+  t.mock.timers.tick(BEHIND_SHARED_MS);
+  await read();
+  assert.equal(reads, 3, "one that reaches it is shared its whole time");
+});
+
 test("a map that is not from the day asked for is refused and never kept, so the next reader gets that day's", async () => {
   const end = Date.UTC(2026, 10, 11) - 1;
   let reads = 0;
@@ -188,6 +208,33 @@ test("a slow read of a coin's holder history is given longer than blast-infra's 
   const { waitMs } = PUBLIC_READ_OPTIONS.market!;
   assert.ok(typeof waitMs === "function");
   assert.deepEqual([`${coin}/links`, `${coin}/links?day=2026-12-01`, `${coin}/distributions`, coin].map(path => waitMs(`${origin}/v1/${path}`)), [7_000, 7_000, 7_000, undefined], "and one replica waits as long for another's read");
+});
+
+test("a busy pool's full candle page is kept packed, so readers at once and just after share one read", async () => {
+  const candles = Array.from({ length: 2_000 }, (_, i) => ({ bucket_start_ms: 1_700_000_000_000 + i * 900_000, open: `3.${i}81237`, high: `3.${i}91237`, low: `3.${i}71237`, close: `3.${i}85237`,
+    volume_quote: String(BigInt(i) * 918_273_645_123n), volume_usd: `${i * 731}.52`, buys: i % 91, sells: i % 87, trades: i % 178, note: "é".repeat(60) }));
+  const page = JSON.stringify({ candles });
+  assert.ok(Buffer.byteLength(page) > 512 * 1_024);
+  const kept = new Map<string, string>();
+  const publicRead = createPublicPresaleReader();
+  let reads = 0;
+  const upstream = cachedMarketUpstream({ origin, fetch: async () => { reads++; return new Response(page); } }, (key, load, ttl) => publicRead(key, async () => {
+    const value = await load();
+    kept.set(key, value as string);
+    return value;
+  }, ttl));
+  const path = `${origin}/v1/pools/fixture/candles?interval=15m&limit=2000`;
+  const replies = await Promise.all([1, 2, 3].map(() => upstream.readText!(path)));
+  for (const reply of [...replies, await upstream.readText!(path)]) assert.deepEqual(reply, { status: 200, text: page });
+  assert.equal(reads, 1);
+  const [[key, value]] = [...kept];
+  assert.notEqual(key, path, "a server that cannot unpack must not find it");
+  assert.ok(value.length < 448 * 1_024);
+  const otherBundle = await import(new URL("./public-cache.ts?unpacking-bundle", import.meta.url).href) as typeof import("@blast/server/modules/launchpad-market/public-cache.ts");
+  const text = unpack(key, value);
+  assert.equal(otherBundle.unpack(key, value), text, "one unpacking for the whole server");
+  assert.equal(await text, page);
+  assert.notEqual(unpack(key, value), text, "and nothing held after it");
 });
 
 test("linked holders and distributions share for the public cache's ceiling, which the Redis cache accepts", async () => {

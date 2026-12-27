@@ -16,7 +16,9 @@ import { SOCIAL_PROFILE_EDIT_PRIVATE_ROUTES } from "./private/social-profile-edi
 import { LAUNCHPAD_IDENTITY_PRIVATE_ROUTES } from "./private/launchpad-identity-contracts.ts";
 import { ASSET_PRIVATE_ROUTES } from "./private/asset-contracts.ts";
 import { LAUNCHPAD_TELEMETRY_PRIVATE_ROUTES } from "./private/launchpad-telemetry-contracts.ts";
+import { ORDER_RECORD_PRIVATE_ROUTES } from "./private/order-records-contracts.ts";
 import { COIN_PAGE_PRIVATE_ROUTES } from "./private/coin-page-contracts.ts";
+import { SOCIAL_APP_PRIVATE_ROUTES } from "./private/social-app-contracts.ts";
 import { SOCIAL_CLAIMS_PRIVATE_ROUTES } from "./private/social-claims-contracts.ts";
 import { PRESALE_PRIVATE_ROUTES } from "./private/presale-contracts.ts";
 import { VESTING_PRIVATE_ROUTES } from "./private/vesting-contracts.ts";
@@ -148,6 +150,7 @@ export const PRIVATE_ROUTES: readonly PrivateRouteContract[] = Object.freeze([
   ...LAUNCHPAD_IDENTITY_PRIVATE_ROUTES,
   ...ASSET_PRIVATE_ROUTES,
   ...LAUNCHPAD_TELEMETRY_PRIVATE_ROUTES,
+  ...ORDER_RECORD_PRIVATE_ROUTES,
   ...COIN_PAGE_PRIVATE_ROUTES,
   ...SOCIAL_PRIVATE_ROUTES,
   ...SOCIAL_READ_PRIVATE_ROUTES,
@@ -161,6 +164,7 @@ export const PRIVATE_ROUTES: readonly PrivateRouteContract[] = Object.freeze([
   ...SOCIAL_COINS_PRIVATE_ROUTES,
   ...SOCIAL_INTENTS_PRIVATE_ROUTES,
   ...SOCIAL_CLAIMS_PRIVATE_ROUTES,
+  ...SOCIAL_APP_PRIVATE_ROUTES,
   ...IDENTITY_ROUTES,
   ...IDENTITY_ROUTES.filter((route) => route.method === "GET").map((route) => ({
     ...route,

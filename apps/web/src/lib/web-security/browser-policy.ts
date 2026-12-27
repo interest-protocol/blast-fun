@@ -4,6 +4,9 @@ import { AFTERMATH_ORIGIN } from "#web/components/launchpad/trade/orders/afterma
 
 const PRIVY_AUTH_ORIGIN = "https://auth.privy.io";
 const PRIVY_API_ORIGIN = "https://api.privy.io";
+// Privy's own servers on our domain. With HttpOnly cookies on in its dashboard, the SDK calls and
+// frames this host instead of auth.privy.io, so sign-in stops if the policy leaves it out.
+const PRIVY_COOKIE_ORIGIN = "https://privy.blast.fun";
 const WALLETCONNECT_EXPLORER_ORIGIN = "https://explorer-api.walletconnect.com";
 // Privy's bot protection (Cloudflare Turnstile), when enabled in its dashboard.
 const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
@@ -22,6 +25,7 @@ const PRIVY_CONNECT_SOURCES = [
 ] as const;
 const PRIVY_FRAME_SOURCES = [
   PRIVY_AUTH_ORIGIN,
+  PRIVY_COOKIE_ORIGIN,
   "https://verify.walletconnect.com",
   "https://verify.walletconnect.org",
   TURNSTILE_ORIGIN,
@@ -130,6 +134,7 @@ export function createContentSecurityPolicy(input: {
         "connect-src 'self'",
         PRIVY_AUTH_ORIGIN,
         PRIVY_API_ORIGIN,
+        PRIVY_COOKIE_ORIGIN,
         SUI_MAINNET_GRPC_URL,
         // The swap estimate asks Cetus's aggregator from the browser (`trade-estimate.ts`), presale on or off.
         CETUS_ROUTER_ORIGIN,

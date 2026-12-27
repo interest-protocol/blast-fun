@@ -15,6 +15,8 @@ export const MISSION_CONTROL_MODULES = [
   "x-verification",
   // Launchpad outcome telemetry: first coin views, verified outcomes and their visitors' digest commitments.
   "launchpad-telemetry",
+  // What traders asked Aftermath for with the orders they signed.
+  "order-records",
   // Launchpad identity: Wallet Proof challenges for protected launchpad writes.
   "launchpad-identity",
   "launchpad-discovery",
@@ -133,6 +135,7 @@ export const TABLE_OWNERSHIP = {
     "mission_control_launchpad_outcomes",
     "mission_control_launchpad_outcome_commitments",
   ],
+  "order-records": ["mission_control_order_records"],
   "launchpad-identity": ["mission_control_launchpad_wallet_challenges"],
   "launchpad-discovery": ["mission_control_bonding_feature"],
   "launchpad-promoted": ["mission_control_promoted_coin"],
@@ -243,6 +246,14 @@ export const TABLE_OWNERSHIP = {
     // 0072 (UI-12 search and watchlist): each account's starred presales.
     "social_history",
     "social_watchlist",
+    // 0240: a coin with a short note from one account to another, who blocked whom, and reports.
+    "social_coin_messages",
+    "social_account_blocks",
+    "social_account_reports",
+    "social_account_deletions",
+    "social_erased_media",
+    // 0241: erases the accounts that are due; only the social worker may call it.
+    "public.social_erase_due_accounts",
     // 0075 (UI-14 coins): the audit record of each withdrawal from a Blast wallet.
     "social_coin_transfers",
     // 0084 (R3-27): the per-account transaction log, written by every money path.

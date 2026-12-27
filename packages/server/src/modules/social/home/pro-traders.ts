@@ -43,6 +43,9 @@ export type ProSetStore = Readonly<{
   put(set: ProSet, onlyIfAbsent?: boolean): Promise<void>;
 }> | null;
 
+/** A wallet's account, and the time from which the naming rule names it. */
+export type ProWallets = ReadonlyMap<string, Readonly<{ accountId: string; fromMs: number }>>;
+
 type ProState = {
   store: ProSetStore;
   /** The last set read or written, and when this process last asked the store. */
@@ -50,8 +53,8 @@ type ProState = {
   /** False while the held set was taken here and its write to the store has not landed. */
   published: boolean;
   checkedMs: number;
-  /** The held set's public wallets (address → account), read again at most every `PRO_SET_RECHECK_MS`. */
-  wallets?: Readonly<{ takenMs: number; readMs: number; value: Promise<ReadonlyMap<string, string>> }>;
+  /** The held set's public wallets, read again at most every `PRO_SET_RECHECK_MS`. */
+  wallets?: Readonly<{ takenMs: number; readMs: number; value: Promise<ProWallets> }>;
 };
 
 function redisStore(): ProSetStore {
@@ -151,29 +154,35 @@ const PRO_HOLDINGS_SQL = `SELECT cb.coin_type, cb.owner FROM chain_read_v1.coin_
   WHERE cb.coin_type = ANY($1::text[]) AND cb.owner = ANY($2::text[]) AND cb.balance > 0`;
 assertChainReadThroughViews(PRO_HOLDINGS_SQL);
 
+/** The pro traders' public wallets now. Null while no set is held. */
+export async function readProWallets(db: ReadableDatabase, nowMs = Date.now()): Promise<ProWallets | null> {
+  const set = await currentSet(nowMs);
+  if (!set) return null;
+  const held = state();
+  if (held.wallets?.takenMs !== set.takenMs || nowMs - held.wallets.readMs >= PRO_SET_RECHECK_MS) {
+    const value = db.read<{ account_id: string; address: string; named_from_ms: string }>(PRO_WALLETS_SQL, [set.accountIds])
+      .then(({ rows }) => new Map(rows.map((row) => [row.address, { accountId: String(row.account_id), fromMs: Math.ceil(Number(row.named_from_ms)) }])));
+    held.wallets = { takenMs: set.takenMs, readMs: nowMs, value };
+    // A failed wallet read is not kept: the next page tries again.
+    value.catch(() => { if (held.wallets?.value === value) held.wallets = undefined; });
+  }
+  return held.wallets.value;
+}
+
 /**
  * How many pro traders (accounts, not wallets) hold each coin: one round for
  * the page, keyed on `(coin_type, owner)`. Null while no set is held, so rows
  * then carry no count. A coin no pro holds is absent (the caller sends 0).
  */
 export async function readProTraders(db: ReadableDatabase, coinTypes: readonly string[], nowMs = Date.now()): Promise<ReadonlyMap<string, number> | null> {
-  const set = await currentSet(nowMs);
-  if (!set) return null;
-  if (coinTypes.length === 0) return new Map();
-  const held = state();
-  if (held.wallets?.takenMs !== set.takenMs || nowMs - held.wallets.readMs >= PRO_SET_RECHECK_MS) {
-    const value = db.read<{ account_id: string; address: string }>(PRO_WALLETS_SQL, [set.accountIds])
-      .then(({ rows }) => new Map(rows.map((row) => [row.address, String(row.account_id)])));
-    held.wallets = { takenMs: set.takenMs, readMs: nowMs, value };
-    // A failed wallet read is not kept: the next page tries again.
-    value.catch(() => { if (held.wallets?.value === value) held.wallets = undefined; });
-  }
-  const wallets = await held.wallets.value;
+  if (coinTypes.length === 0) return (await currentSet(nowMs)) && new Map();
+  const wallets = await readProWallets(db, nowMs);
+  if (wallets === null) return null;
   if (wallets.size === 0) return new Map();
   const { rows } = await db.read<{ coin_type: string; owner: string }>(PRO_HOLDINGS_SQL, [[...new Set(coinTypes)], [...wallets.keys()]]);
   const holders = new Map<string, Set<string>>();
   for (const row of rows) {
-    const account = wallets.get(row.owner);
+    const account = wallets.get(row.owner)?.accountId;
     if (account === undefined) continue;
     const accounts = holders.get(row.coin_type) ?? new Set<string>();
     accounts.add(account);

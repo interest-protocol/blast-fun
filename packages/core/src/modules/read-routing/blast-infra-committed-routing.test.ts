@@ -56,6 +56,8 @@ const paths = [
   `/v1/partners/${id}`,
   "/v1/launchpad/policy",
   `/v1/creator-claims?recipient=${id}`,
+  "/v1/pads/coins?sort=new",
+  `/v1/pads/coins/${id}/candles?interval=1m`,
   `/v1/creator-claims?account=${"a".repeat(64)}`,
 ];
 
@@ -128,6 +130,9 @@ test("full committed mode selects every canonical market/presale read while pres
     await transport(writer + "/v1/presales", { method });
     assert.equal(new URL(seen.at(-1)!.url).origin, writer);
   }
+  await transport(writer + "/v1/pads/trades", { method: "POST", body: "{}" });
+  assert.equal(seen.at(-1)!.url, reader + "/v1/pads/trades");
+  assert.equal(await seen.at(-1)!.text(), "{}");
   await transport("https://unrelated.test/v1/presales");
   assert.equal(seen.at(-1)!.headers.get(BLAST_INFRA_KEY_HEADER), null);
 });

@@ -1,0 +1,214 @@
+// Runs inside a page: `layoutFaults()` in `layout-faults.ts` sends this file's text there. It can import nothing.
+//
+// What a trader would call broken on any screen, whatever it shows. It knows no component, so a new screen is checked
+// the day it exists. Each fault is `<kind>: <what it is on>`, with nothing that changes from run to run.
+
+/** A money amount, a percentage or a count, alone in its box: "$9.4K", "−2.7%", "61,170 JOEY". */
+const FIGURE = /^[~≈<+\-−]?[$€£]?\d[\d.,₀-₉]*\s?([KMBT%]|[KMBT]?\s?[A-Za-z]{2,10})?$/;
+const CONTROLS = "button, a[href], [role=button], [role=tab], [role=radio], [role=switch]";
+const PICTURES = "img, svg, canvas, video";
+/** `data-layout-cut` says that content is meant to run past its edge, as in a rolling ticker. */
+const NOT_READ = "[data-layout-cut], [aria-hidden='true'], [inert], canvas, svg, textarea, input, select";
+
+type Words = Readonly<{ holder: HTMLElement; lines: readonly DOMRect[]; box: DOMRect; text: string }>;
+
+function nameOf(node: HTMLElement): string {
+  // A built module class is its file's hash and its own name: `cyBfFW_checkDot`.
+  const own = (node.classList[0] ?? "").replace(/^_?[\w-]{6}_(?=\w)/, "").replace(/^.*module__\w+__/, "");
+  const words = (node.ariaLabel || node.innerText || "").replace(/\s+/g, " ").trim().slice(0, 48);
+  return node.localName + (own && `.${own}`) + (words && ` "${words}"`);
+}
+
+function parentsOf(node: Element): Element[] {
+  const parents = [];
+  for (let parent = node.parentElement; parent; parent = parent.parentElement) parents.push(parent);
+  return parents;
+}
+
+const clips = (value: string) => value === "hidden" || value === "clip";
+const scrolls = (value: string) => value === "auto" || value === "scroll";
+const shown = (node: Element) => node.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
+/** Words kept for a screen reader: a clipped box of a pixel, or one clipped away whole. */
+const spokenOnly = (node: Element) => [node, ...parentsOf(node)].some((each) => {
+  const { clip, clipPath, overflowX } = getComputedStyle(each);
+  if (clip !== "auto" || /^inset\((50|100)%/.test(clipPath)) return true;
+  const { width, height } = each.getBoundingClientRect();
+  return width <= 1 && height <= 1 && clips(overflowX);
+});
+const isRead = (node: Element) => shown(node) && !node.closest(NOT_READ) && !spokenOnly(node);
+
+/** A header, a dock or an open window: what it covers is covered for now, not for good. */
+function isLayer(node: Element, under: DOMRect): boolean {
+  const { position } = getComputedStyle(node);
+  if (position === "fixed" || position === "sticky") return true;
+  const { width, height } = node.getBoundingClientRect();
+  return position === "absolute" && width * height > 4 * under.width * under.height;
+}
+const inLayerOver = (top: Element, node: Element, box: DOMRect) =>
+  [top, ...parentsOf(top)].some((each) => !each.contains(node) && isLayer(each, box));
+
+function wordsOnScreen(): Words[] {
+  const found: Words[] = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    const holder = node.parentElement;
+    if (!node.data.trim() || !holder || !isRead(holder)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const lines = [...range.getClientRects()].filter(({ width }) => width > 0);
+    if (lines.length) found.push({ holder, lines, box: range.getBoundingClientRect(), text: node.data.replace(/\s+/g, " ").trim() });
+  }
+  return found;
+}
+
+function sidewaysScroll(): string[] {
+  const past = document.documentElement.scrollWidth - innerWidth;
+  if (past <= 1) return [];
+  const held = (node: Element) => parentsOf(node).some((parent) =>
+    parent !== document.body && parent !== document.documentElement && getComputedStyle(parent).overflowX !== "visible");
+  const wide = [...document.body.querySelectorAll<HTMLElement>("*")]
+    .filter((node) => shown(node) && node.getBoundingClientRect().right > innerWidth + 1 && !held(node)).at(-1);
+  return [`the page scrolls sideways: ${wide ? nameOf(wide) : "nothing visible"}`];
+}
+
+/** The nearest box that hides what runs past its left or right edge; null when the reader can scroll to it. */
+function edgeThatCuts({ holder, box }: Words): Element | null {
+  for (const edge of [holder, ...parentsOf(holder)]) {
+    const { overflowX, position } = getComputedStyle(edge);
+    if (edge === document.body || scrolls(overflowX)) return null;
+    if (clips(overflowX)) {
+      const frame = edge.getBoundingClientRect();
+      // Letters may lean a pixel or two past their box.
+      if (Math.max(box.right - frame.right, frame.left - box.left) > 2) return edge;
+    }
+    if (position === "fixed") return null;
+  }
+  return null;
+}
+
+/** Words that end with no mark, and a figure that ends anywhere but at its last digit: "$12.4…" is another amount. */
+function cutWords(words: Words): string[] {
+  const edge = edgeThatCuts(words);
+  if (!edge) return [];
+  const { textOverflow, webkitLineClamp } = getComputedStyle(edge);
+  if (textOverflow !== "ellipsis" && webkitLineClamp === "none") return [`words are cut: ${nameOf(words.holder)}`];
+  return FIGURE.test(words.text) ? [`a figure is cut: ${nameOf(words.holder)}`] : [];
+}
+
+/** A figure, or the word on a button, reads as one thing: it stays on one line. */
+function brokenLines({ holder, lines, text }: Words): string[] {
+  if (new Set(lines.map(({ top }) => Math.round(top / 4))).size < 2) return [];
+  if (FIGURE.test(text)) return [`a figure breaks over two lines: ${nameOf(holder)}`];
+  const button = holder.closest<HTMLElement>("button, [role=tab], [role=radio]");
+  return button && text.length <= 16 && button.innerText.trim() === text ? [`a button's words break over two lines: ${nameOf(button)}`] : [];
+}
+
+/** A box a reader sees: filled, outlined or shadowed. */
+function isDrawn(node: Element): boolean {
+  const { backgroundColor, borderLeftStyle, borderLeftWidth, boxShadow } = getComputedStyle(node);
+  return !/^(transparent|rgba\(.*, 0\))$/.test(backgroundColor) || boxShadow !== "none" || (borderLeftStyle !== "none" && parseFloat(borderLeftWidth) > 0);
+}
+
+/** Words pressed against the edge of the button drawn around them. */
+function wordsAgainstEdge({ holder, box }: Words): string[] {
+  const button = holder.closest<HTMLElement>("button, a[href], [role=button]");
+  const drawn = [holder, ...parentsOf(holder)].find((node) => button?.contains(node) && isDrawn(node));
+  if (!button || !drawn) return [];
+  const frame = drawn.getBoundingClientRect();
+  const room = Math.min(box.left - frame.left, frame.right - box.right);
+  return frame.height > 20 && frame.height < 64 && room < 3 ? [`words touch the edge of their button: ${nameOf(button)}`] : [];
+}
+
+/** How far two boxes lie over each other, less the empty space above and below letters. */
+function overlap(one: DOMRect, other: DOMRect): boolean {
+  const across = Math.min(one.right, other.right) - Math.max(one.left, other.left);
+  const down = Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top);
+  return across > 3 && down > .45 * Math.min(one.height, other.height);
+}
+
+/** What a reader sees of a line: less what a box around it cuts off, as an ellipsis does. */
+function seenOf(line: DOMRect, holder: Element): DOMRect {
+  let [left, right] = [line.left, line.right];
+  for (const edge of [holder, ...parentsOf(holder)]) {
+    if (getComputedStyle(edge).overflowX === "visible") continue;
+    const frame = edge.getBoundingClientRect();
+    [left, right] = [Math.max(left, frame.left), Math.min(right, frame.right)];
+  }
+  return new DOMRect(left, line.top, Math.max(0, right - left), line.height);
+}
+
+/** Words that lie over other words. */
+function wordsOverWords(all: readonly Words[]): string[] {
+  const lines = all.flatMap(({ holder, lines }) => lines.map((line) => ({ holder, line: seenOf(line, holder) })))
+    .filter(({ holder, line }) => {
+      if (!line.width) return false;
+      const hit = document.elementFromPoint(line.left + line.width / 2, line.top + line.height / 2);
+      return hit !== null && !inLayerOver(hit, holder, line);
+    })
+    .sort((a, b) => a.line.top - b.line.top);
+  const faults = [];
+  for (const [at, { holder, line }] of lines.entries()) {
+    for (const other of lines.slice(at + 1)) {
+      if (other.line.top > line.bottom) break;
+      if (other.holder !== holder && overlap(line, other.line)) faults.push(`words lie over words: ${nameOf(holder)} and ${nameOf(other.holder)}`);
+    }
+  }
+  return faults;
+}
+
+/** Words with a picture on top of them. */
+function wordsUnderPicture({ holder, lines }: Words): string[] {
+  const line = seenOf(lines[0]!, holder);
+  const under = [.15, .5, .85].map((part) => document.elementFromPoint(line.left + line.width * part, line.top + line.height / 2))
+    .find((hit) => line.width > 0 && hit?.closest(PICTURES) && !hit.contains(holder) && !inLayerOver(hit, holder, line));
+  return under ? [`a picture lies over words: ${nameOf(holder)}`] : [];
+}
+
+function coveredControl(control: HTMLElement): string[] {
+  if (!isRead(control) || control.matches(":disabled") || getComputedStyle(control).pointerEvents === "none") return [];
+  const box = control.getBoundingClientRect();
+  const hit = box.width > 2 && box.height > 2 ? document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) as HTMLElement | null : null;
+  if (!hit || control.contains(hit) || hit.contains(control) || inLayerOver(hit, control, box)) return [];
+  // A whole row that is a link has smaller controls standing on it.
+  const over = hit.closest(CONTROLS)?.getBoundingClientRect();
+  if (over && box.width * box.height > 4 * over.width * over.height) return [];
+  return [`a control is covered: ${nameOf(control)} by ${nameOf(hit)}`];
+}
+
+/** Values a program shows by mistake. */
+const nonsense = ({ holder, text }: Words) => /\b(NaN|undefined|Infinity)\b|\[object |^null$/.test(text) ? [`a value is no value: ${nameOf(holder)}`] : [];
+
+/** A label with nothing beside it reads as zero: say "0" or draw the dash. */
+function blankFigures(): string[] {
+  return [...document.querySelectorAll<HTMLElement>("dd")]
+    .filter((cell) => isRead(cell) && !cell.innerText.trim() && !cell.querySelector(`${PICTURES}, [aria-label], [aria-busy], [aria-hidden]`))
+    .map((cell) => `a labelled figure is blank: ${nameOf(cell.parentElement ?? cell)}`);
+}
+
+export function layoutFaults(): string[] {
+  // A line that rolls through its window is cut at every moment.
+  const rolling = new Set(document.getAnimations().flatMap(({ effect }) =>
+    effect instanceof KeyframeEffect && effect.getTiming().iterations === Infinity && effect.target ? [effect.target] : []));
+  const words = wordsOnScreen().filter(({ holder }) => ![...rolling].some((target) => target.contains(holder) && target !== document.body));
+  return [...new Set([
+    ...sidewaysScroll(),
+    ...words.flatMap((each) => [...cutWords(each), ...brokenLines(each), ...wordsAgainstEdge(each), ...wordsUnderPicture(each), ...nonsense(each)]),
+    ...wordsOverWords(words),
+    ...blankFigures(),
+    ...[...document.querySelectorAll<HTMLElement>(CONTROLS)].flatMap(coveredControl),
+  ])];
+}
+
+/** Fading in place is no motion. These take a thing across the screen, turn it or change its size. */
+const MOTION = ["transform", "translate", "rotate", "scale", "offsetDistance", "backgroundPositionX", "backgroundPositionY", "strokeDashoffset", "left", "top"];
+
+export function motionThatStays(): string[] {
+  const moving = document.getAnimations().flatMap(({ effect, playState }) => {
+    if (playState !== "running" || !(effect instanceof KeyframeEffect) || effect.getTiming().iterations !== Infinity) return [];
+    const frames = effect.getKeyframes();
+    const isMotion = MOTION.some((property) => new Set(frames.map((frame) => frame[property])).size > 1);
+    return isMotion && effect.target instanceof HTMLElement && shown(effect.target) ? [`it goes on moving under Reduce Motion: ${nameOf(effect.target)}`] : [];
+  });
+  return [...new Set(moving)];
+}

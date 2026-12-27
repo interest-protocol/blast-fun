@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { WebSecurityError } from "./errors.ts";
 
-export const RATE_POLICY_REGISTRY_VERSION = 31;
+export const RATE_POLICY_REGISTRY_VERSION = 32;
 
 /** A server-owned capacity window refused; commercial quota was not consumed. */
 export class OperationalRateLimited extends Error {
@@ -29,6 +29,7 @@ export type RateBucket =
   | "product_feedback"
   | "launchpad_outcome"
   | "launchpad_outcome_commitment"
+  | "order_record"
   | "launchpad_launch_asset"
   | "launchpad_social_post"
   | "launchpad_wallet_proof"
@@ -108,6 +109,7 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_create",
   "social_create_logo",
   "social_watchlist",
+  "social_message",
   "social_transfer",
   "social_trade_quote",
   "social_claim",
@@ -125,6 +127,8 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_read_quote",
   "social_trade_quote_anon",
   "social_me_read",
+  "social_app_wallet",
+  "social_app_session",
   "social_auth_failure",
 ] as const;
 
@@ -371,6 +375,17 @@ export function createRatePolicyRegistry(
         Object.freeze({ limit: 300, windowSeconds: 3_600 }),
       ]),
     }),
+    // What a trader asked for with a signed order (POST /api/launchpad/order-records), per client IP: more
+    // than one hand can sign, and room for several people behind one address.
+    order_record: Object.freeze({
+      bucket: "order_record",
+      version: 1,
+      subjectScope: "ip",
+      windows: Object.freeze([
+        Object.freeze({ limit: 30, windowSeconds: 60 }),
+        Object.freeze({ limit: 300, windowSeconds: 3_600 }),
+      ]),
+    }),
     // Launch image uploads (modules/launch-assets), per client IP, for either
     // credential. PROVISIONAL: reuses the `wallet` values until the owner sets
     // final public limits with the other launchpad write routes.
@@ -565,6 +580,8 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   // Watchlist stars (UI-12): adding and removing, per account. A star is a
   // tap like a follow, so the follow budget.
   social_watchlist: socialPolicy("social_watchlist", "account", 120, 60),
+  // Direct messages and blocks. Sends have their own daily limits in the store.
+  social_message: socialPolicy("social_message", "account", 120, 60),
   // Coins (UI-14): recording and settling withdrawals, per account. One
   // withdrawal is two calls (record, then its digest) plus a few settle
   // retries; settling reads a fullnode, so a few dozen per ten minutes.
@@ -619,6 +636,11 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   social_trade_quote_anon: socialPolicy("social_trade_quote_anon", "ip", 20, 60),
   // The caller's own account, settings, profile editor and unread count.
   social_me_read: socialPolicy("social_me_read", "account", 300, 60),
+  // The iPhone app: its wallet, and one call per transaction the person
+  // approves. Each reads Privy, so a fast trader's minute, not a poll's.
+  social_app_wallet: socialPolicy("social_app_wallet", "account", 120, 60),
+  // One gate cookie lasts two hours; the rest covers restarts and a second phone.
+  social_app_session: socialPolicy("social_app_session", "account", 20, 600),
   // Review L4: wallet session cookies that name no live session, per client
   // IP, counted in memory. Each costs a session lookup on the primary; once
   // full, a cookie is not looked up until the window ends. A stale cookie is
