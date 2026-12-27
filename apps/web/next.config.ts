@@ -23,7 +23,7 @@ function withDevPages(phase: string): readonly string[] {
 
 const nextConfig = (phase: string): NextConfig => ({
   pageExtensions: [...withDevPages(phase)],
-  // The menus link to `/trade` only in a build that has the page. Drop this once production has it too.
+  // The menus link to `/portfolio` only in a build that has the page. Drop this once production has it too.
   env: { NEXT_PUBLIC_TRADE_PAGE: isDevBuild(phase) ? "1" : "" },
   ...(CATALOG_BUILD ? { distDir: ".next-catalog" } : {}),
   reactCompiler: true,
@@ -49,7 +49,9 @@ const nextConfig = (phase: string): NextConfig => ({
       // Pages of the site before the 2026-12-24 release, still in bookmarks and shared links.
       { source: "/bonding", destination: "/", permanent: false },
       { source: "/portfolio/:page(claims|rewards|vestings)", destination: "/claims", permanent: false },
-      { source: "/portfolio/:path*", destination: "/", permanent: false },
+      { source: "/portfolio/:path+", destination: "/", permanent: false },
+      // The Portfolio page takes that address over in a build that has it. There it first stood at `/trade`.
+      isDevBuild(phase) ? { source: "/trade", destination: "/portfolio", permanent: false } : { source: "/portfolio", destination: "/", permanent: false },
     ];
   },
   async rewrites() {

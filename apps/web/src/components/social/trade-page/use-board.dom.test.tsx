@@ -7,7 +7,7 @@ import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-d
 import type { LimitOrder } from "../../launchpad/trade/orders/aftermath-orders.ts";
 import type { useBoard } from "./use-board.ts";
 
-const { document } = installTestDom("http://127.0.0.1/trade");
+const { document } = installTestDom("http://127.0.0.1/portfolio");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");

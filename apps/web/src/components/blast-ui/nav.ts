@@ -16,8 +16,8 @@ export type ShellNavKey = "home" | "trade" | "launch" | "leaderboard" | "vesting
 export const VESTING_PATH = "/vesting";
 export const HISTORY_PATH = "/history";
 export const AIRDROP_PATH = "/airdrop";
-/** The trade page, or null in a build without it (`pageExtensions` in the Next config): the menus then open the swap window. */
-export const TRADE_PATH = TRADE_PAGE_BUILT ? "/trade" : null;
+/** The Portfolio page, or null in a build without it (`pageExtensions` in the Next config): the menus then open the swap window. */
+export const TRADE_PATH = TRADE_PAGE_BUILT ? SOCIAL_PAGE_PATHS.portfolio : null;
 
 export const ABANDONED_NAVIGATION_MS = 15_000;
 
@@ -110,7 +110,7 @@ export const {
 } = SOCIAL_PAGE_PATHS;
 const PAGE_LABELS: ReadonlyMap<string, string> = new Map([
   [HOME_PATH, "Home"],
-  ["/trade", "Portfolio"],
+  [SOCIAL_PAGE_PATHS.portfolio, "Portfolio"],
   [NOTIFICATIONS_PATH, "Signals"],
   [LEADERBOARD_PATH, "Leaderboard"],
   [CLAIMS_PATH, "Claims"],
