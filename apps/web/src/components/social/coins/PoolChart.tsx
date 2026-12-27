@@ -205,7 +205,9 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     const current = currentPoolCandles(client, poolKey, controls);
     if (current) return current;
     const held = heldCandles(controls);
-    return held && candlesAge(held) < EARLY_CANDLES_MS ? refreshingRead(held) : undefined;
+    if (!held || candlesAge(held) >= EARLY_CANDLES_MS) return undefined;
+    // The edge's candles are drawn instead when they reach further.
+    return (held.section.provenance?.checkpoint ?? -1) < edgeCheckpoint(client, poolKey, controls) ? undefined : refreshingRead(held);
   });
   const refused = useEffectEvent(() => {
     const asked = retrying.current;
@@ -249,17 +251,18 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
         if (refusedAlready) throw refusedAlready;
         const read = await load(at, supersedes);
         // The edge's candles count from the moment they are here, drawn or not: a read from before them never stands.
-        const edge = own ? { here: -1, any: -1 } : edgeSeen();
-        const known = Math.max(shown, edge.any);
+        const edge = edgeSeen();
+        const known = Math.max(shown, own ? -1 : edge.any);
         const answer = chartReadAtLeast(await reachingShown(read, known, () => load(known, true), (error) => {
           const seconds = error instanceof PublicError ? error.retryAfterSeconds : undefined;
           if (seconds) refusal = new Promise(resolve => {
             const timer = setTimeout(resolve, seconds * 1_000);
             endRefusal = () => { clearTimeout(timer); resolve(); };
           });
-        }), edge.here < 0 ? plotted : edge.here);
+        }), own || edge.here < 0 ? plotted : edge.here);
         answered = answer.section.provenance?.checkpoint ?? undefined;
-        // Another size's edge candles knew of newer trades: these are drawn, but their price is an older one.
+        // Another size's edge candles knew of newer trades: these are drawn, but their price is an older one until a read
+        // reaches those trades, however many it takes.
         return (answered ?? -1) < edge.any ? refreshingRead(answer) : answer;
       },
       pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices,

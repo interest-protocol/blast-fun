@@ -279,9 +279,11 @@ function useChartViewControls({
   const drawing = chartDrawing({ keepContext, state, source, omitCurve, historyRequest, hidden, live, now, currentPrice });
   const visible = drawing.sources.filter(({ name }) => drawing.shown(name));
   // A graduated coin's first view waits for its pool: the curve alone would end the chart at graduation, as if that were now.
-  // The pool alone is drawn at once, since the curve only adds older candles. A chart already drawn never goes back to waiting.
+  // The curve's own answer may be the first to name that pool, whose read then starts. A graduation with no pool to read waits
+  // for none. The pool alone is drawn at once, since the curve only adds older candles. A chart already drawn never goes back
+  // to waiting.
   const [begun, setBegun] = useState(false);
-  const waiting = !begun && visible.some(({ name, section }) => name === "venue" && section?.state === "loading");
+  const waiting = !begun && visible.some(({ name, section }) => name === "venue" && (section ? section.state === "loading" : !!state.migration?.venuePoolKey));
   if (!begun && !waiting && drawing.geometry) setBegun(true);
   const timestamps = visible.flatMap(({ section }) => section && "provenance" in section ? section.provenance?.timestampMs ?? [] : []);
   const timing = {
