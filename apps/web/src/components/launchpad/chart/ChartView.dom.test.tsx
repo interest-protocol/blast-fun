@@ -184,7 +184,7 @@ test("compact style controls keep one chart, with no last-trade line above it", 
         state={{
           key: "1m|all",
           curve: { state: "available", data: { ...page, candles: Array.from({ length: traded }, (_, i) => ({ ...page.candles[0]!, bucketStart: page.candles[0]!.bucketStart - (traded - 1 - i) * 60_000, close })) }, provenance: { source: "blast-infra", network: "localnet", deployment: "fixture", checkpoint: 1, timestampMs: 1_790_337_631_000, observedAt: 1_790_337_631_000, lagMs: 0 } },
-          venue: { state: "loading" },
+          venue: null,
           migration: null,
         }}
         controls={controls}

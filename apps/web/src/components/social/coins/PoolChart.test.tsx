@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { usdcPoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import type { ChartSource } from "#web/components/launchpad/chart/chart-client.ts";
 import type { ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import type { ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { MarketStreamHub, type MarketStreamRequest } from "#web/components/launchpad/market-stream-hub.ts";
@@ -35,7 +36,7 @@ const CONTROLS = { range: "24h", interval: "1m" } as const;
 
 type Price = ChartPriceUpdate | null;
 
-async function mount(t: test.TestContext, reply: (path: string, url: URL) => Response | Promise<Response>, { price, kind = "pool", wait = true, retry = shouldRetry, initialControls = CONTROLS, coinType, gcTime = 0, before }: { before?: (client: ReturnType<typeof createTestQueryClient>) => void | Promise<void>; gcTime?: number; initialControls?: ChartControls; price?: Price; kind?: "pool" | "coin" | "legacy"; wait?: boolean; retry?: typeof shouldRetry | false; coinType?: string } = {}) {
+async function mount(t: test.TestContext, reply: (path: string, url: URL) => Response | Promise<Response>, { price, kind = "pool", wait = true, retry = shouldRetry, initialControls = CONTROLS, coinType, gcTime = 0, before, coinSource }: { coinSource?: Partial<ChartSource>; before?: (client: ReturnType<typeof createTestQueryClient>) => void | Promise<void>; gcTime?: number; initialControls?: ChartControls; price?: Price; kind?: "pool" | "coin" | "legacy"; wait?: boolean; retry?: typeof shouldRetry | false; coinType?: string } = {}) {
   t.mock.method(Date, "now", () => AT);
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
@@ -51,7 +52,7 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   const view = kind === "coin" ? <CoinChart
-    source={{ curvePoolKey: CANDLES.migration.curve_pool_key, venuePoolKey: null, migration: null, expected: null, symbol: "KSTL", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+    source={{ curvePoolKey: CANDLES.migration.curve_pool_key, venuePoolKey: null, migration: null, expected: null, symbol: "KSTL", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9, ...coinSource }}
     initialControls={initialControls} compact livePreset coinType="test::coin::KSTL"
   /> : <PoolChart
     poolKey={POOL_KEY}
@@ -660,9 +661,9 @@ const page15m = (checkpoint: number, price = "1", at = AT - 400) => ({ ...CANDLE
   provenance: { ...CANDLES.provenance, checkpoint, timestamp_ms: at, observed_ms: at + 400, lag_ms: 400 },
   candles: [{ ...CANDLES.candles[0], open: price, low: price, high: price, close: price, volume_quote: String(checkpoint), bucket_start: candleBucketStart("15m", AT), interval: "15m" }],
 });
-const drawnRead = (container: HTMLElement) => {
+const drawnRead = (container: HTMLElement, decimals = usdcPoolQuote().decimals) => {
   const plot = container.querySelector<HTMLElement>("[data-kline-plot]");
-  return plot ? Math.round(init(plot)!.getDataList().at(-1)!.volume! * 10 ** usdcPoolQuote().decimals) : null;
+  return plot ? Math.round(init(plot)!.getDataList().at(-1)!.volume! * 10 ** decimals) : null;
 };
 const shownPrice = () => chartPriceRead(POOL_KEY)?.price ?? null;
 const edgeCopy = (body: object) => Response.json(body, { headers: { "x-vercel-cache": "STALE" } });
@@ -816,4 +817,28 @@ for (const [answer, after] of [["refused", "60"], ["refused", null], ["empty", n
   await act(async () => listener().fence!(POOL_KEY, checkpoint, { lastEvent: checkpoint }));
   await act(async () => { await settleQueries(chart.client); });
   assert.equal(asked.length, 1);
+});
+
+for (const first of ["curve", "pool"] as const) test(`a graduated coin's first view ${first === "curve" ? "waits for its pool when the curve answers first" : "draws its pool without waiting for the curve"}`, async t => {
+  streamed(t);
+  const { curve_pool_key: curveKey, venue_pool_key: venueKey, cursor, timestamp_ms: graduatedAt } = (CANDLES as unknown as { migration: { curve_pool_key: string; venue_pool_key: string; cursor: string; timestamp_ms: number } }).migration;
+  const gate = Promise.withResolvers<void>();
+  let answered = 0;
+  const chart = await mount(t, async (path, url) => {
+    if (!path.endsWith("/candles") || url.searchParams.get("interval") !== "15m") return Response.json({}, { status: 404 });
+    const curve = path.includes("/blast_curve/");
+    if (curve !== (first === "curve")) await gate.promise;
+    answered += 1;
+    const [candle] = page15m(curve ? 100 : 105, curve ? "1" : "2").candles;
+    return Response.json({ ...page15m(105), migration: CANDLES.migration, candles: [{ ...candle, bucket_start: candleBucketStart("15m", curve ? graduatedAt - 1 : AT) }] });
+  }, { kind: "coin", wait: false, initialControls: opening15m, coinSource: { venuePoolKey: venueKey, migration: { cursor, timestampMs: graduatedAt, curvePoolKey: curveKey, venuePoolKey: venueKey } } });
+  await waitFor(() => answered === 1, "the first answer");
+  if (first === "pool") await waitFor(() => drawnRead(chart.container, 9) === 105, "the pool's candles", 3_000);
+  else {
+    await act(async () => { await Promise.resolve(); });
+    assert.equal(drawnRead(chart.container, 9), null, "the curve alone would end the chart at graduation");
+  }
+  await act(async () => gate.resolve());
+  // Graduation fell in the pool's first 15 minutes, so that candle holds the volume of both.
+  await waitFor(() => drawnRead(chart.container, 9) === 205, "both", 3_000);
 });

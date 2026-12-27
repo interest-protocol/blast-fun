@@ -278,13 +278,18 @@ function useChartViewControls({
   const now = useChartClock(1_000, live);
   const drawing = chartDrawing({ keepContext, state, source, omitCurve, historyRequest, hidden, live, now, currentPrice });
   const visible = drawing.sources.filter(({ name }) => drawing.shown(name));
+  // A graduated coin's first view waits for its pool: the curve alone would end the chart at graduation, as if that were now.
+  // The pool alone is drawn at once, since the curve only adds older candles. A chart already drawn never goes back to waiting.
+  const [begun, setBegun] = useState(false);
+  const waiting = !begun && visible.some(({ name, section }) => name === "venue" && section?.state === "loading");
+  if (!begun && !waiting && drawing.geometry) setBegun(true);
   const timestamps = visible.flatMap(({ section }) => section && "provenance" in section ? section.provenance?.timestampMs ?? [] : []);
   const timing = {
     "data-timing-state": visible.length > 0 && visible.every(({ section }) => section?.state === "available" || section?.state === "empty") && !drawing.missingPriceUnits
       ? "settled" : "pending",
     "data-timing-as-of": timestamps.length > 0 ? Math.min(...timestamps) : undefined,
   };
-  return { source, keepContext, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing };
+  return { source, keepContext, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing, geometry: waiting ? null : drawing.geometry };
 }
 
 function chartDrawing({ keepContext, state, source, omitCurve, historyRequest, hidden, live, now, currentPrice }: Readonly<{
