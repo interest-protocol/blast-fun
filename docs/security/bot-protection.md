@@ -32,7 +32,7 @@ floods at the edge. Add a rule as `log`, read its traffic, then enforce it. Orde
    | `/api/social/trades/quote` | 60 a minute |
    | `/api/social/search`, `/api/launchpad/search` | 120 a minute |
    | `/api/launchpad/discovery` | 240 a minute |
-   | `/api/gate` | 30 in 10 minutes |
+   | `/api/gate`, `/api/social/me/app-session` | 30 in 10 minutes |
    | `/api/presale/sponsor` | 60 in 10 minutes |
    | `/api/presale/allowlists` with `x-blast-api-key` | 300 a minute |
    | `/api/presale/receipts/` | 120 a minute |

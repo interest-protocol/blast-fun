@@ -251,7 +251,7 @@ function isTrackedPoolCoin(key: string): boolean {
   return key === exactPool()?.coinType || trackedPoolCoins().some((coin) => coin.coinType === key);
 }
 
-async function savedCoinExists(social: Social, key: string): Promise<boolean> {
+export async function savedCoinExists(social: Social, key: string): Promise<boolean> {
   if (!isCoinKey(key)) return presaleExists(social, key);
   const { rowCount } = await social.read(STANDALONE_COIN_EXISTS_SQL, [key, isTrackedPoolCoin(key), isPriceOnlyCoin(key)]);
   return rowCount !== null && rowCount > 0;

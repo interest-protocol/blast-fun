@@ -12,10 +12,11 @@ export function createOwnerCardRoute(dependencies: {
   kit: SocialRouteKit; database: () => ReadableDatabase; images: Pick<CardImageService, "image">;
 }) {
   return dependencies.kit.route({ name: `GET ${OWNER_CARD_PATH}`, auth: "account", account: "required", bucket: "social_read", cache: "private" }, async (context) => {
+    // A card erased with its account (0241) has no name or picture left to draw.
     const { rows } = await dependencies.database().read<{ card_record: SeasonZeroCardRecord }>(`
       SELECT c.card_record FROM social_accounts a
       JOIN mission_control_cards c ON c.profile_id = a.profile_id
-      WHERE a.account_id = $1`, [context.account!.account_id]);
+      WHERE a.account_id = $1 AND c.card_record ? 'callsign'`, [context.account!.account_id]);
     const record = rows[0]?.card_record;
     if (!record) throw new SocialRouteError("not_found");
     try {
