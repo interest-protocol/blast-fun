@@ -1,6 +1,6 @@
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 
-import { dropOpenTrade, keepOpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
+import { dropOpenTrade, keepOpenTrade, lastMoment } from "#web/components/launchpad/trade/open-trade.ts";
 
 /** What a wallet sent, until Sui says how it ended. Kept past a reload and shared by the browser's tabs. */
 export type SentTrade = Readonly<{
@@ -54,6 +54,18 @@ export function wasSent(wallet: string, digest: string): boolean {
   return followed.has(digest) || sentTrades(wallet).some((sent) => sent.digest === digest);
 }
 
+/** Whether a form of this wallet sent a swap that may still land. */
+export function hasSentSwap(wallet: string): boolean {
+  return sentTrades(wallet).some(({ swap, sentAt, sponsored }) => swap === true && Date.now() <= lastMoment(sentAt, sponsored));
+}
+
+const listeners = new Set<() => void>();
+/** Tells when this page writes down a sent trade, or knows how one ended. */
+export function onSentTrades(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
 /** Whether any wallet has one, before anything is loaded to follow it. */
 export function anySentTrade(): boolean {
   try {
@@ -90,6 +102,7 @@ export function saveSentTrade(wallet: string, sent: SentTrade): void {
   over.delete(digest);
   keep(wallet, [...sentTrades(wallet).filter((other) => other.digest !== digest), sent]);
   for (const { launchId, side } of coins) if (launchId) keepOpenTrade({ launchId, address: wallet }, { digest, side, sponsored, tapped: true }, sentAt);
+  for (const listener of listeners) listener();
 }
 
 /** Its end is known, or never will be: nobody has to look for it any more, the pages of its coins included. */
@@ -98,4 +111,5 @@ export function clearSentTrade(wallet: string, { digest, coins }: Pick<SentTrade
   over.add(digest);
   if (keep(wallet, sentTrades(wallet))) over.delete(digest);
   for (const { launchId } of coins) if (launchId) dropOpenTrade({ launchId, address: wallet }, digest);
+  for (const listener of listeners) listener();
 }

@@ -189,7 +189,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
               if (sameViewer()) shell.toast(title, options);
             },
             own: claimOwnTrade,
-            follow: (check, wallet, sponsored) => void keepLateSwap(wallet, sponsored, check),
+            follow: (check, wallet, sponsored) => void keepLateSwap(wallet, sponsored, check, true),
           },
           { ...input, canSubmit: () => sameViewer() && input.canSubmit?.() !== false },
         ), (): TradeSendResult => {

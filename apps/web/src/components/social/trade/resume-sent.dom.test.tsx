@@ -15,6 +15,7 @@ const { toast } = await import("sonner");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { resumeSentTrades } = await import("./resume-sent.ts");
 const { keepLateSwap, useLateSwap } = await import("./late-swaps.ts");
+const { clearSentTrade, saveSentTrade } = await import("./sent-trades.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { adoptSentTrades } = await import("./sent-trades.ts");
 const { takeOwnTrade } = await import("../app-home/own-trades.ts");
@@ -187,4 +188,25 @@ for (const payer of ["blast", "wallet"] as const) test(`a sent swap can land for
     await act(async () => window.dispatchEvent(testEvent("focus")));
     await waitFor(() => (host.textContent === "") === over, `what is said after ${minutes} minutes`, 5_000);
   }
+});
+
+test("a swap warns from the moment it is sent, before anything looks for it, and until its record goes", async (t) => {
+  const wallet = normalizeSuiAddress("0xfa"), other = normalizeSuiAddress("0xfb");
+  const host = document.body.appendChild(document.createElement("div"));
+  const [root, client] = [createRoot(host), createTestQueryClient()];
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  function Said({ owner }: Readonly<{ owner: string }>) {
+    return <p>{useLateSwap(owner)}</p>;
+  }
+  await act(async () => root.render(withQueryClient(client, <><Said owner={wallet} /><Said owner={other} /></>)));
+  const said = () => [...host.children].map((line) => /An earlier swap may still go through/.test(line.textContent!));
+  const sent = { digest: "M".repeat(43), sentAt: Date.now(), sponsored: false, coins: [], objects: [] };
+  await act(async () => saveSentTrade(wallet, { ...sent, swap: true }));
+  assert.deepEqual(said(), [true, false], "only its own wallet hears of it");
+  // Sell all found that it can no longer land.
+  await act(async () => clearSentTrade(wallet, sent));
+  assert.deepEqual(said(), [false, false]);
+  await act(async () => saveSentTrade(wallet, sent));
+  assert.deepEqual(said(), [false, false], "a one-tap trade is no form's swap");
+  await act(async () => clearSentTrade(wallet, sent));
 });

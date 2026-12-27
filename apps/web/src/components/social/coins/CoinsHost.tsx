@@ -250,7 +250,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       walletAddress: read.wallet.address,
       acceptFee: ask.acceptFee,
       idempotencyKey: ask.idempotencyKey,
-      trackPending: inline,
+      trackPending: true,
     });
     if (result.status === "fee_required") return result;
     if (result.status === "refused") return { status: "failed", message: result.message, code: result.code };

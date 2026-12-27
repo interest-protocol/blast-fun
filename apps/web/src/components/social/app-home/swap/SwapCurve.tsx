@@ -26,6 +26,7 @@ import type { CurveTradeInput } from "#web/components/launchpad/trade/curve-adap
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
+import { useLateSwap } from "../../trade/late-swaps.ts";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { SWAP_SUCCESS_MS } from "../../coins/SwapForm.tsx";
 import { flippedField } from "../../coins/swap-model.ts";
@@ -145,8 +146,12 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
   const usd = curve === null ? null : curveUsd(direction === "buy" ? amountAtoms : estimate?.out ?? null, curve.quote.decimals, rate);
   const outDecimals = pair.get?.decimals ?? 0;
 
+  // A swap of this wallet may spend the same coins.
+  const late = useLateSwap(wallet?.address);
+
   const controls: SwapControls = {
     ...base,
+    late,
     curveMinimumOut: estimate?.min,
     curveQuote: quoteType === null ? undefined : curveSide(pair, direction, quoteType),
     inCoin: balance === null ? pair.pay : { ...pair.pay, atoms: balance },

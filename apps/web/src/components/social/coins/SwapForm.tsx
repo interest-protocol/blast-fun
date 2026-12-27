@@ -341,6 +341,19 @@ function swapButton(cta: ReturnType<typeof swapCta>, title: string, balancePendi
 
 type PendingSwap = Extract<TradeOutcome, { status: "pending" }>;
 
+/** The swap this form waits for. Another wallet's form waits for nothing: the shell follows that swap. */
+function useSentSwap(wallet: string | null | undefined): readonly [PendingSwap | null, (swap: PendingSwap | null) => void] {
+  const [sent, setSent] = useState<Readonly<{ wallet: typeof wallet; swap: PendingSwap }> | null>(null);
+  return [sent?.wallet === wallet ? sent?.swap ?? null : null, (swap) => setSent(swap && { wallet, swap })];
+}
+
+/** The warning of an earlier swap. The one this form just sent is none; a warning from before its press stays where it is. */
+function useEarlierSwap(wallet: string | null | undefined, locked: boolean) {
+  const unsettled = useLateSwap(wallet);
+  const [warned, setWarned] = useState(false);
+  return { late: locked && !warned ? null : unsettled, pressed: () => setWarned(unsettled !== null) };
+}
+
 /**
  * Recheck only the submitted digest. A new dock press must never resend an unresolved swap. A form that holds
  * its page is free again after `freeAfterMs` (`unknown`), and says so until the swap is settled (`late-swaps.ts`).
@@ -458,10 +471,10 @@ export function useSwapFormControls({
   const [busy, setBusy] = useState(false);
   const [confirmedQuote, setConfirmedQuote] = useState<SocialTradeQuote | null>(null);
   const successful = confirmedQuote !== null;
-  const [submitted, setSubmitted] = useState<PendingSwap | null>(null);
+  const [submitted, setSubmitted] = useSentSwap(trading.walletAddress);
   const pending = submitted !== null;
   const locked = busy || successful || pending;
-  const late = useLateSwap(trading.walletAddress);
+  const { late, pressed: warnedAsPressed } = useEarlierSwap(trading.walletAddress, locked);
   const [failure, setFailure] = useState<Failure | null>(null);
   const balance = useSwapInputBalance(trading, selectedCoin, field, active);
   const { inCoin, balanceKnown, usesExactBalance, balanceStatus, atoms, retryBalance, refreshBalance } = balance;
@@ -589,6 +602,7 @@ export function useSwapFormControls({
     const acceptFee = fee !== null && fee.key === key;
     const idempotencyKey = keys.current.get(quote.quote_id) ?? newKey();
     keys.current.set(quote.quote_id, idempotencyKey);
+    warnedAsPressed();
     setBusy(true);
     const outcome = await trading.trade({ quote, inCoin, outCoin, idempotencyKey, acceptFee }).catch((error): TradeOutcome => ({ status: "failed", code: "execution_unconfirmed", message: publicErrorMessage(error, "This trade could not be confirmed. Check your wallet before retrying.", "execution_unconfirmed") })).finally(() => {
       if (mounted.current) {

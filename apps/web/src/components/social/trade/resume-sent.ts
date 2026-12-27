@@ -26,7 +26,7 @@ async function resumeOnce(kit: Pick<TradeKit, "batch">, wanted: () => boolean): 
   for (const sent of adoptSentTrades(address)) {
     const check = sentTradeCheck(deps.client(), address, sent, deps.moved);
     if (sent.swap) {
-      void followLateSwap(address, check)();
+      void followLateSwap(address, check, true)();
       continue;
     }
     const tell = (sent.sellAll ? shownSales : shownTrades)(address, sent, deps.canSubmit);
