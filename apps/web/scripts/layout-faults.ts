@@ -1,0 +1,75 @@
+// The checks a screen passes whatever it shows. The catalog check runs them on every frame, and
+// `e2e/pages/sweep.spec.ts` on every page.
+import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
+import type { ElementHandle, Page } from "playwright-core";
+
+const inPage = stripTypeScriptTypes(readFileSync(new URL("./layout-faults.browser.ts", import.meta.url), "utf8")).replace(/^export /gm, "");
+
+/** What is cut, covered, broken or past the edge of the page as it stands now (`layout-faults.browser.ts`). */
+export const layoutFaults = (page: Page): Promise<string[]> => page.evaluate(`(() => {${inPage}\nreturn layoutFaults();})()`);
+
+const CHOICES = "[role=tab], [role=radio], [role=switch], button[aria-pressed], button[aria-expanded]";
+/** One screen repeats a few kinds of control: a list of rows, or the days of a chart. */
+const MOST_PRESSES = 8;
+const MOST_IN_ONE_GROUP = 2;
+
+/**
+ * Presses each choice on the screen once and names those that moved away from the finger: the next tap would land on
+ * something else. A choice that leaves the screen when pressed, as one that closes its own window does, is not held to it.
+ */
+export async function choicesThatMove(page: Page): Promise<string[]> {
+  const moved = new Set<string>();
+  const address = page.url();
+  for (const choice of await someChoices(page)) {
+    const before = await settledBox(choice);
+    if (!before || !await choice.click({ timeout: 500 }).then(() => true, () => false)) continue;
+    if (page.url() !== address) break;
+    const after = await settledBox(choice);
+    if (after) {
+      const [across, down] = [after.x - before.x, after.y - before.y].map(Math.round) as [number, number];
+      if (Math.abs(across) > 1 || Math.abs(down) > 1) moved.add(`a pressed choice moves ${Math.abs(down) > 1 ? "down or up" : "sideways"}: ${before.name}`);
+    }
+    await page.keyboard.press("Escape");
+  }
+  return [...moved];
+}
+
+/** The last choices of each group: the first one is often picked already, and pressing it changes nothing. */
+async function someChoices(page: Page) {
+  const list = await page.evaluateHandle(({ selector, inGroup, inAll }) => {
+    const groups = new Map<Element | null, Element[]>();
+    for (const node of document.querySelectorAll(selector)) {
+      const { top, bottom } = node.getBoundingClientRect();
+      if (!node.checkVisibility() || node.closest("[inert], :disabled") || bottom < 0 || top > innerHeight) continue;
+      const group = node.closest("[role=tablist], [role=radiogroup], li, header, form") ?? node.parentElement;
+      groups.set(group, [...(groups.get(group) ?? []), node]);
+    }
+    return [...groups.values()].flatMap((group) => group.slice(-inGroup)).slice(0, inAll);
+  }, { selector: CHOICES, inGroup: MOST_IN_ONE_GROUP, inAll: MOST_PRESSES });
+  return [...(await list.getProperties()).values()].flatMap((entry) => entry.asElement() ?? []) as ElementHandle<Element>[];
+}
+
+type Box = { x: number; y: number; name: string };
+
+/** Where a control is once it has held one place for a tenth of a second. */
+function settledBox(control: ElementHandle<Element>): Promise<Box | null> {
+  return control.evaluate((node) => new Promise<Box | null>((resolve) => {
+    // A row of tabs may scroll the pressed one into view: that is the row moving, not the tab in it.
+    let row = node.parentElement;
+    while (row && !(row.scrollWidth > row.clientWidth && /auto|scroll/.test(getComputedStyle(row).overflowX))) row = row.parentElement;
+    let last = "";
+    let since = performance.now();
+    const end = since + 1_000;
+    const look = () => {
+      if (!node.isConnected || !node.checkVisibility()) return resolve(null);
+      const { x, y } = node.getBoundingClientRect();
+      const now = performance.now();
+      if (`${x} ${y}` !== last) [last, since] = [`${x} ${y}`, now];
+      if (now - since < 100 && now < end) return requestAnimationFrame(look);
+      const words = (node.ariaLabel || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 48);
+      return resolve({ x: x + (row?.scrollLeft ?? 0), y, name: `${node.role ?? node.localName} "${words}"` });
+    };
+    look();
+  }));
+}

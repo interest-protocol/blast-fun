@@ -1,0 +1,113 @@
+{
+  "desktop /claims": [
+    "it moves while the page loads: span.foldBadge"
+  ],
+  "desktop /coin/[coinKey]": [
+    "it moves while the page loads: dl.facts",
+    "it moves while the page loads: section.card"
+  ],
+  "desktop /crew/[callsign]": [
+    "it moves while the page loads: div.acts",
+    "it moves while the page loads: div.recControls",
+    "it moves while the page loads: div.recText",
+    "it moves while the page loads: nav.doors",
+    "it moves while the page loads: section.wallets"
+  ],
+  "desktop /history": [
+    "it moves while the page loads: div.acts",
+    "it moves while the page loads: nav.doors",
+    "it moves while the page loads: section.wallets"
+  ],
+  "desktop /invites": [
+    "it moves while the page loads: div.page"
+  ],
+  "desktop /launch": [
+    "it moves while the page loads: dl.facts"
+  ],
+  "desktop /p/[postId]": [
+    "it moves while the page loads: div.view",
+    "it shows the page for a wrong address"
+  ],
+  "desktop /presale/[presaleId]": [
+    "it moves while the page loads: main.main",
+    "it shows the page for a wrong address"
+  ],
+  "desktop /vesting": [
+    "it moves while the page loads: div.card",
+    "it moves while the page loads: div.filters"
+  ],
+  "desktop /vesting/[scheduleId]": [
+    "it shows the page for a wrong address"
+  ],
+  "desktop /wallet/[address]": [
+    "it moves while the page loads: div.recControls",
+    "it moves while the page loads: div.recText"
+  ],
+  "no answer in the stub": [
+    "GET /api/launchpad/coin-names/…",
+    "GET /api/launchpad/market/coins/…/links",
+    "GET /api/launchpad/market/coins/…/trades",
+    "GET /api/launchpad/market/creator-claims",
+    "GET /api/launchpad/market/wallets/…/launch-rewards",
+    "GET /api/launchpad/promotions/…",
+    "GET /api/launchpad/wallets/…/launches",
+    "GET /api/social/home/smart-money",
+    "GET /api/social/home/trader-profiles",
+    "GET /api/social/home/traders",
+    "GET /api/social/home/trades",
+    "GET /api/social/me/creator-commitment",
+    "GET /api/social/me/creator-earnings",
+    "GET /api/social/me/drafts",
+    "GET /api/social/me/history",
+    "GET /api/social/me/home/trades",
+    "GET /api/social/me/pnl",
+    "GET /api/social/me/portfolio/position",
+    "GET /api/social/me/referrals",
+    "GET /api/social/me/referrals/invitees",
+    "GET /api/social/me/rewards",
+    "GET /api/social/me/vesting",
+    "GET /api/social/me/watchlist",
+    "GET /api/social/profiles/e2e_trader/connections",
+    "GET /api/social/wallets/…",
+    "GET /api/social/wallets/…/trades",
+    "GET /api/vesting",
+    "POST /api/launchpad/telemetry",
+    "POST /api/social/me/browsing-history"
+  ],
+  "phone /coin/[coinKey]": [
+    "it moves while the page loads: div.end",
+    "it moves while the page loads: div.quoteLead",
+    "it moves while the page loads: dl.stats",
+    "it moves while the page loads: li.chip",
+    "it moves while the page loads: span.capPrice"
+  ],
+  "phone /crew/[callsign]": [
+    "it moves while the page loads: div.recControls",
+    "it moves while the page loads: div.recText"
+  ],
+  "phone /crew/[callsign]/followers": [
+    "it moves while the page loads: span.label"
+  ],
+  "phone /crew/[callsign]/following": [
+    "it moves while the page loads: span.label"
+  ],
+  "phone /invites": [
+    "it moves while the page loads: div.page"
+  ],
+  "phone /p/[postId]": [
+    "it moves while the page loads: main.main",
+    "it shows the page for a wrong address"
+  ],
+  "phone /presale/[presaleId]": [
+    "it shows the page for a wrong address"
+  ],
+  "phone /settings": [
+    "it moves while the page loads: section.group"
+  ],
+  "phone /vesting/[scheduleId]": [
+    "it shows the page for a wrong address"
+  ],
+  "phone /wallet/[address]": [
+    "it moves while the page loads: div.recText"
+  ]
+}

@@ -4,6 +4,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextTs from "eslint-config-next/typescript";
 import sonarjs from "eslint-plugin-sonarjs";
 import { backendLayout } from "./backend-layout.mjs";
+import { guardedReads } from "./guarded-reads.mjs";
 import { loadingWords } from "./loading-words.mjs";
 import { sharedControls } from "./shared-controls.mjs";
 import { sharedPatterns } from "./shared-patterns.mjs";
@@ -25,12 +26,14 @@ import sleepsAllowed from "./fixed-sleeps-allowed.json" with { type: "json" };
 export const PLUGIN_SOURCES = {
   "blast-ui": ["loading-words.mjs", "shared-controls.mjs", "shared-controls-legacy.json", "shared-patterns.mjs", "shared-patterns-legacy.json", "ssr-style.mjs", "ssr-style-legacy.json"],
   "blast-text": ["ui-language.mjs", "ui-language-legacy.json"],
+  "blast-data": ["guarded-reads.mjs", "../../packages/core/src/modules/database/transaction.ts", "../../packages/core/src/modules/database/modules.ts"],
 };
 const pluginVersion = (plugin) => createHash("sha256")
   .update(PLUGIN_SOURCES[plugin].map((file) => readFileSync(new URL(file, import.meta.url))).join("\0"))
   .digest("hex");
 const blastUiVersion = pluginVersion("blast-ui");
 const blastTextVersion = pluginVersion("blast-text");
+const blastDataVersion = pluginVersion("blast-data");
 
 // Package boundaries. Flat config replaces a rule's options instead of merging
 // them, so each package gets exactly one no-restricted-imports block.
@@ -316,6 +319,13 @@ export default defineConfig([
     ignores: ["**/*.test.ts", "**/*.test.tsx", "**/test/**", "**/tests/**", "**/*fixture*"],
     plugins: { "blast-text": { meta: { name: "blast-text", version: blastTextVersion }, rules: { "ui-language": uiLanguage } } },
     rules: { "blast-text/ui-language": "error" },
+  },
+  {
+    // Tests hand the guard statements it must refuse.
+    files: ["{packages,apps}/*/src/**/*.ts"],
+    ignores: ["**/*.test.ts"],
+    plugins: { "blast-data": { meta: { name: "blast-data", version: blastDataVersion }, rules: { "guarded-reads": guardedReads } } },
+    rules: { "blast-data/guarded-reads": "error" },
   },
   { settings: { next: { rootDir: "apps/web/" } } },
   {

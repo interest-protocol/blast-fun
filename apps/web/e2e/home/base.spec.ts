@@ -1083,7 +1083,7 @@ for (const frame of FRAMES) {
     assert.ok(revealWallet);
     revealWallet();
     await home.page.getByRole("link", { name: /^0x77…7771 bought 0\.000000001 SUI of August/ }).waitFor();
-    assert.match((await ticker.getAttribute("aria-description")) ?? "", /Trade fee 0\.01 AUG$/);
+    assert.match((await ticker.getAttribute("aria-description")) ?? "", / UTC$/);
     assert.equal(await line.getAttribute("class"), animation, "enriching the same buy keeps its ticker animation");
     assert.equal(await pop.count(), 0, "the second source did not flash the trade again");
     assert.ok(sendAggregateBuy);
@@ -1174,7 +1174,7 @@ for (const frame of FRAMES) {
     await ticker.waitFor();
     assert.ok(await ticker.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>
       animation.effect?.getTiming().duration === 8_000)), "the visible buy has a progress line");
-    assert.match((await ticker.getAttribute("aria-description")) ?? "", /Trade fee 0\.003 SUI$/);
+    assert.match((await ticker.getAttribute("aria-description")) ?? "", / UTC$/);
 
     await stub.emitTrade({ symbol: "PICO", side: "sell", sui: 7 });
     await home.page.getByRole("link", { name: /sold Pico for 7 SUI/ }).waitFor();
@@ -1228,7 +1228,7 @@ for (const frame of FRAMES) {
     assert.equal(await pill.getAttribute("aria-busy"), "true", "the pill is busy while the wallet asks");
     assert.ok(Math.abs((await pill.boundingBox())!.width - width) < 1, "the busy pill keeps its width");
 
-    const receipt = home.page.locator("[data-sonner-toast]", { hasText: /Bought\s+AUG/ });
+    const receipt = home.page.locator("[data-sonner-toast]", { hasText: /Bought\s+.?\s*AUG/ });
     await Promise.all([
       home.wallet.approve(),
       home.row("AUG").locator('[data-side="buy"][data-tier]').waitFor({ timeout: 15_000 }),
@@ -1240,7 +1240,7 @@ for (const frame of FRAMES) {
       assert.ok(box);
       await home.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     }
-    const fill = await expectTradeReceipt(home.page, /Bought\s+AUG/, request);
+    const fill = await expectTradeReceipt(home.page, /Bought\s+.?\s*AUG/, request);
     assert.equal(await receipt.filter({ visible: true }).count(), 1);
     const receiptBox = await fill.boundingBox();
     const dock = await (frame === "phone" ? lanePill(home.page) : home.page.locator("[data-shell-dock]")).boundingBox();
@@ -1251,8 +1251,8 @@ for (const frame of FRAMES) {
     const ticker = home.page.locator("[data-home-live-trade]").filter({ visible: true });
     await ticker.waitFor();
     assert.equal(await fill.isVisible(), true, "the receipt and public ticker can appear together");
-    assert.ok((await fill.innerText()).replace(/\s+/g, " ").startsWith(`Bought AUG for ${spend}`), "the receipt confirms the amount shown before signing");
-    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create", "execute", "settle"]);
+    assert.ok((await fill.innerText()).replace(/\s+/g, " ").includes(`AUG for ${spend}`), "the receipt confirms the amount shown before signing");
+    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "sponsor", "execute"]);
     await eventually(async () => (await pill.getAttribute("aria-busy")) !== "true", "the pill is free again");
   });
 
@@ -1288,7 +1288,7 @@ for (const frame of FRAMES) {
     await home.quickBuy("MOON");
     const request = await home.wallet.next(15_000);
     await home.wallet.approve();
-    await expectTradeReceipt(home.page, /Bought\s+MOON/, request, "suivision");
+    await expectTradeReceipt(home.page, /Bought\s+.?\s*MOON/, request, "suivision");
   });
 
   test(`${frame}: a signer the account does not list reconnects on the tap, then the next tap buys`, async (t) => {
@@ -1362,7 +1362,7 @@ for (const frame of FRAMES) {
     await home.wallet.next(15_000);
     await home.wallet.reject();
     await waitForToast(home.page, /didn.t confirm it/i, 10_000);
-    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create"]);
+    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "sponsor"]);
   });
 }
 

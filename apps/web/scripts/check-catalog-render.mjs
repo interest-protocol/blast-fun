@@ -14,13 +14,16 @@ import { catalogExamples } from './catalog-source.mjs';
 import { checkModalFocus } from './check-modal-focus.mjs';
 import { checkLaunchStory, launchStates } from './check-launch-stories.mjs';
 import { checkMarketStory } from './check-market-stories.mjs';
+import { choicesThatMove, layoutFaults } from './layout-faults.ts';
 import { HOME_PALETTES } from '../src/components/blast-ui/prefs.ts';
 
 const web = fileURLToPath(new URL('../', import.meta.url));
 // CATALOG_ONLY=id,id reruns a few frames; the required-state checks below still see every id.
 const only = process.env.CATALOG_ONLY ? new Set(process.env.CATALOG_ONLY.split(',').map(id => id.trim())) : null;
 const examples = catalogExamples(web);
-const all = examples.map(({ id, frame }) => ({ id, width: frame === 'phone' ? 390 : 1440 }));
+// The first width is the one the frame's own checks run at.
+const WIDTHS = { phone: [390, 320], desktop: [1440], both: [1440, 390, 320] };
+const all = examples.map(({ id, frame }) => ({ id, width: WIDTHS[frame][0], widths: WIDTHS[frame] }));
 const ids = new Set(all.map(item => item.id));
 if (ids.size !== all.length) throw new Error('Two catalog examples share an id');
 // CATALOG_SHARD=K/N mounts every Nth frame, starting with the Kth, so CI can split the catalog across runners.
@@ -400,6 +403,69 @@ async function checkLayout(page, id) {
   if (problem) throw new Error(problem);
 }
 
+// Faults older than the check, by frame. The list only shrinks (`scripts/ledger-growth.test.mjs`): take a line off with
+// the change that repairs it. LAYOUT_LEDGER=write lists what the frames show now.
+const LEDGER = new URL('./layout-faults-legacy.json', import.meta.url);
+const known = JSON.parse(readFileSync(LEDGER, 'utf8'));
+const found = {};
+for (const id of Object.keys(known)) if (!ids.has(id)) throw new Error(id + ' is no longer in the catalog: take it off layout-faults-legacy.json');
+
+/** Keeps a frame's faults for the list, and returns the ones the list doesn't know. */
+function freshFaults(id, faults) {
+  if (faults.length) found[id] = [...new Set([...found[id] ?? [], ...faults])].sort();
+  return process.env.LAYOUT_LEDGER === 'write' ? [] : faults.filter(fault => !known[id]?.includes(fault));
+}
+
+/** What any screen can get wrong, at each width the frame is for. */
+async function checkFaults(page, id, widths) {
+  const fresh = freshFaults(id, await faultsAt(page, widths));
+  if (!fresh.length) return;
+  // A screen still on its way in can look cut or covered for a moment: a fault counts when a second look finds it too.
+  await page.goto(frameUrl(id), { waitUntil: 'domcontentloaded' });
+  await hydrated(page);
+  const again = await faultsAt(page, widths);
+  const both = fresh.filter(fault => again.includes(fault));
+  if (both.length) throw new Error(both.join('; '));
+}
+
+async function faultsAt(page, widths) {
+  const faults = new Set();
+  // A frame has no page margin, so a control's wider press area would count as sideways scroll.
+  await page.evaluate(() => { document.body.style.paddingInline = '1rem'; });
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => document.fonts.ready.then(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))));
+    for (const fault of await layoutFaults(page)) faults.add(width + 'px, ' + fault);
+  }
+  await page.setViewportSize({ width: widths[0], height: 900 });
+  for (const fault of await choicesThatMove(page)) faults.add(widths[0] + 'px, ' + fault);
+  return [...faults];
+}
+
+/** What a frame has to show, beyond being there. */
+async function checkFrame(page, id, width) {
+  await checkCoinChart(page, id);
+  await checkVestingChart(page, id);
+  await checkMarketStory(page, id);
+  await checkGuestHeader(page, id);
+  await checkWayBack(page, id);
+  await checkPortfolioHeader(page, id);
+  await checkToolbarFeedback(page, id);
+  await checkModalFocus(page, id);
+  await checkFrameTheme(page, id);
+  await checkSwitch(page, id);
+  await checkLayout(page, id);
+  if (launchStates.has(id)) {
+    await checkLaunchStory(page, id);
+    await page.goto(frameUrl(id, { theme: 'light' }), { waitUntil: 'domcontentloaded' });
+    await hydrated(page);
+    await page.locator('[data-blast-ui][data-theme="light"]').waitFor();
+    await checkLaunchStory(page, id);
+  }
+  if (id === 'launch-overview-separate-minimum' || id === 'launch-overview-large') await checkLaunchOverview(page);
+  if (menuStories.has(id)) await checkMenu(page, width);
+}
+
 async function worker() {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   page.setDefaultTimeout(10000);
@@ -414,7 +480,7 @@ async function worker() {
   });
   const target = page.locator('[data-kit] > *, [role=dialog]').first();
   while (queue.length) {
-    const { id, width } = queue.shift();
+    const { id, width, widths } = queue.shift();
     const current = count - queue.length;
     if (current % 50 === 0) console.log('Loading frame ' + current + ' of ' + count);
     thrown = null;
@@ -425,29 +491,18 @@ async function worker() {
       // The frame by itself is insufficient. A dialog can have a mounted but empty portal.
       await target.waitFor({ state: 'attached', timeout: 20000 });
       await hydrated(page);
-      await checkCoinChart(page, id);
-      await checkVestingChart(page, id);
-      await checkMarketStory(page, id);
-      await checkGuestHeader(page, id);
-      await checkWayBack(page, id);
-      await checkPortfolioHeader(page, id);
-      await checkToolbarFeedback(page, id);
-      await checkModalFocus(page, id);
-      await checkFrameTheme(page, id);
-      await checkSwitch(page, id);
-      await checkLayout(page, id);
-      if (launchStates.has(id)) {
-        await checkLaunchStory(page, id);
-        await page.goto(frameUrl(id, { theme: 'light' }), { waitUntil: 'domcontentloaded' });
-        await hydrated(page);
-        await page.locator('[data-blast-ui][data-theme="light"]').waitFor();
-        await checkLaunchStory(page, id);
-      }
-      if (id === 'launch-overview-separate-minimum' || id === 'launch-overview-large') await checkLaunchOverview(page);
-      if (menuStories.has(id)) await checkMenu(page, width);
+      await checkFrame(page, id, width);
       if (thrown) throw new Error('Uncaught ' + thrown.message);
     } catch (error) {
-      errors.push(id + ' ' + error.message.slice(0, 180));
+      // The measurements after the sentence change with the machine, so the list keeps the sentence.
+      if (freshFaults(id, [error.message.split(/[:\n]/)[0]]).length) errors.push(id + ' ' + error.message.slice(0, 180));
+    }
+    try {
+      await page.goto(frameUrl(id), { waitUntil: 'domcontentloaded' });
+      await hydrated(page);
+      await checkFaults(page, id, widths);
+    } catch (error) {
+      errors.push(id + ' ' + error.message.slice(0, 400));
     }
   }
 }
@@ -458,6 +513,7 @@ try {
   await waitForCatalog();
   browser = await chromium.launch(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' });
   await Promise.all(Array.from({ length: Number(process.env.CATALOG_WORKERS ?? 2) }, worker));
+  if (process.env.LAYOUT_LEDGER === 'write') writeFileSync(process.env.LAYOUT_LEDGER_FILE ?? LEDGER, JSON.stringify(Object.fromEntries(Object.entries(found).sort()), null, 2) + '\n');
   if (errors.length) throw new Error(errors.join('\n'));
   console.log('Mounted all ' + count + ' catalog frames in Chromium.');
 } finally {

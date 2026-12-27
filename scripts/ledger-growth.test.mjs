@@ -11,8 +11,8 @@ import {
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-// Every ledger under scripts/eslint, and the sentence each one's growth should provoke.
-// All six are here, not only the three this pull request owns: each already states in its
+// Every ledger, and the sentence each one's growth should provoke.
+// Each already states in its
 // own words that it only shrinks — "remove a file from the list when it is converted,
 // never add one" — and a rule nothing runs does not hold, which is this whole change.
 const LEDGERS = [
@@ -31,6 +31,12 @@ const LEDGERS = [
     fix: 'use the shared control from blast-ui; do not ledger a new hand-rolled one' },
   { path: 'scripts/eslint/shared-patterns-legacy.json',
     fix: 'use the shared pattern from blast-ui; do not ledger a new hand-rolled one' },
+  { path: 'apps/web/scripts/layout-faults-legacy.json',
+    fix: 'mend the screen; do not ledger a new fault' },
+  { path: 'apps/web/e2e/pages/faults-legacy.json',
+    fix: 'mend the page; do not ledger a new fault' },
+  { path: 'apps/web/e2e/not-in-ci.json',
+    fix: 'bring the browser test up to date; do not take one out of CI' },
 ];
 
 // What the V2 release brings from `dev`, name by name (Jose, 2026-12-24): three contracts, no coin, and the drawings that

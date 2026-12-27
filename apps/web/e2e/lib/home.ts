@@ -264,6 +264,8 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     }).catch(ignoreClosed) : route.fallback());
   // A signed-in screen reads the wallet's DCA orders and past limit orders straight from Aftermath: none here.
   await context.route(/^https:\/\/aftermath\.finance\/api\/(dca\/active|dca\/past|limit-orders\/past)$/, (route) => route.fulfill({ json: [] }).catch(ignoreClosed));
+  // The venues' own router, which a wallet asks for the worth of a coin: no answer here. A spec that needs one brings its own.
+  await context.route((url) => url.hostname === "api-sui.cetus.zone", (route) => route.fulfill({ status: 503, body: "" }).catch(ignoreClosed));
   // Registered after the block above, so it is matched first.
   await context.route((url) => url.hostname === FULLNODE_HOST, (route) => node(route).catch(ignoreClosed));
   async function node(route: Route) {

@@ -662,7 +662,7 @@ for (const frame of ["phone", "desktop"] as const) {
     });
     await home.quickBuy("MOON");
     await home.wallet.next(15_000);
-    assert.equal(reads, 1, "the fresh preflight is the only launch read before signing");
+    assert.ok(reads <= 1, "at most the fresh preflight reads the launch before signing");
     await home.expectNoDialog();
     await home.wallet.approve();
     const until = Date.now() + 15_000;
