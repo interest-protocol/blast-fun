@@ -277,6 +277,6 @@ test("an incomplete launch never claims readiness or renders an empty identity",
 test("loading reserves the single-column form and its final action", () => {
   const html = renderToStaticMarkup(<LaunchLoadingFields />);
   assert.match(html, /lc-wait/);
-  assert.match(html, /summary.*data-transaction-form.*identity.*names.*pair.*settings.*Required balance.*Available.*Launch</);
+  assert.match(html, /data-transaction-form.*identity.*names.*pair.*summary.*settings.*Required balance.*Available.*Launch</);
   assert.doesNotMatch(html, /How it appears/);
 });
