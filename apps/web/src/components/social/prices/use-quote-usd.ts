@@ -6,12 +6,13 @@ import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { CREATE_QUOTE_TYPE, createQuoteOf, quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
-import { PRICE_MAX_POINTS } from "@blast/core/web/contracts/prices.ts";
+import { PRICE_MAX_POINTS, type SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { launchPriceSource, poolLaunchPrices } from "@blast/core/modules/social/launch/quote-price.ts";
 
 import { coinKey, tabMarketStream, type MarketStreamSubscription } from "#web/components/launchpad/market-stream-hub.ts";
 import { MAX_PRICE_LAG_MS, type StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { useSharedRead } from "#web/lib/query/use-shared-read.ts";
 import { priceQuery } from "./price-client.ts";
 
 /**
@@ -168,6 +169,17 @@ const rateQuery = (type: string) => queryOptions({
 /** Starts the read of a rate that a coin page asks for as it opens: its chart waits for the rate as much as for its candles. */
 export function warmQuoteUsd(client: QueryClient, quoteType: string): void {
   void client.prefetchQuery(rateQuery(quotePriceType(quoteType)));
+}
+
+/** The live rate as the tab holds it now, by the rule of a live page. This never reads it or joins its stream: null until someone else has. */
+export function useHeldQuoteUsd(quoteType: string): string | null {
+  const type = quotePriceType(quoteType);
+  return useSharedRead<SocialPriceHistory | null, string | null>(rateQuery(type).queryKey, (state) => {
+    const { data, dataUpdatedAt = 0 } = state ?? {};
+    const isStale = dataUpdatedAt + rateFreshness(data?.price_as_of_ms, dataUpdatedAt) <= Date.now();
+    const streamed = entries.get((createQuoteOf(type) && coinKey(type)) ?? "")?.rate;
+    return chooseRate(false, type === CREATE_QUOTE_TYPE, streamed ?? NONE, freshRead(data?.price_usd, isStale));
+  });
 }
 
 /** The read's fresh price, and whether this mount's own read is on the way: the first, or a refetch of a stale cached one. */

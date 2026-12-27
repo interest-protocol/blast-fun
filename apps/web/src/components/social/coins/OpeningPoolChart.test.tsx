@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import { trackedPoolCoins, type ListedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import type { ChartPoolRead } from "#web/components/launchpad/chart/chart-client.ts";
 
+import { installLiveSocket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
@@ -14,45 +15,106 @@ installNoopCanvas(dom);
 const { document } = dom;
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { coinPageQuery } = await import("#web/components/social/coin-home/home-client.ts");
 const { chartPriceRead } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { DEFAULT_CHART_CONTROLS } = await import("#web/components/launchpad/chart/chart-model.ts");
+const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
 const { priceQuery } = await import("#web/components/social/prices/price-client.ts");
-const { EARLY_CANDLES_MS, earlyCandlesKey, poolCandlesKey, readPoolCandles } = await import("./pool-candles.ts");
+const { EARLY_CANDLES_MS, earlyCandlesKey, poolCandlesKey, readPoolCandles, warmPoolCandles } = await import("./pool-candles.ts");
 const { OpeningPoolChart } = await import("./OpeningPoolChart.tsx");
 
 const CANDLES = JSON.parse(readFileSync(
   new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-candles-cetus.json", import.meta.url), "utf8",
-)) as { provenance: { timestamp_ms: number }; migration: { venue_pool_key: ListedPoolCoin["poolKey"] }; candles: { close: string }[] };
+)) as { provenance: { checkpoint: number; timestamp_ms: number }; migration: { venue_pool_key: ListedPoolCoin["poolKey"] }; candles: { close: string }[] };
 const NOW = CANDLES.provenance.timestamp_ms + 400;
 const coin = { ...trackedPoolCoins()[0]!, poolKey: CANDLES.migration.venue_pool_key };
+
+const STEP = 15 * 60_000;
+/** Twelve candles whose last trade the chain saw `ageMs` ago, `behind` checkpoints before the fixture's. */
+const answer = (ageMs: number, behind = 0) => ({ ...CANDLES, migration: null, interval: "15m", provenance: { ...CANDLES.provenance, checkpoint: CANDLES.provenance.checkpoint - behind, timestamp_ms: NOW - ageMs, observed_ms: NOW - ageMs + 400, lag_ms: 400 },
+  candles: Array.from({ length: 12 }, (_, index) => ({ ...CANDLES.candles[0], open: CANDLES.candles[0]!.close, bucket_start: Math.floor(NOW / STEP) * STEP - (11 - index) * STEP, interval: "15m" })) });
+
+/** The frame with the press's rate and figures, before any candles. */
+async function frame(t: TestContext, { rate = true, figures = true } = {}) {
+  t.mock.method(Date, "now", () => NOW);
+  const fetch = t.mock.method(globalThis, "fetch", async (): Promise<Response> => Response.json(answer(400)));
+  const read = async (ageMs: number, behind?: number): Promise<ChartPoolRead> => {
+    fetch.mock.mockImplementationOnce(async () => Response.json(answer(ageMs, behind)));
+    return readPoolCandles(coin.poolKey, DEFAULT_CHART_CONTROLS, new AbortController().signal, null);
+  };
+  const client = createTestQueryClient({ queries: { gcTime: 60_000, staleTime: 60_000 } });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); });
+  const giveRate = () => client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(coin.quote.coinType), window: "1h" }).queryKey, { price_usd: "2", price_as_of_ms: NOW } as never);
+  const giveFigures = () => client.setQueryData(coinPageQuery({ coinType: coin.coinType }).queryKey, { coins: [{ ...fixtureMarket(), coin_type: coin.coinType, live_inputs: { circulating_supply: "1000000000000000000" } }] } as never);
+  if (rate) giveRate();
+  if (figures) giveFigures();
+  const give = (key: typeof poolCandlesKey | typeof earlyCandlesKey, candles: ChartPoolRead) => act(async () => {
+    client.setQueryData(key(coin.poolKey, DEFAULT_CHART_CONTROLS), candles);
+    await settleQueries(client);
+  });
+  return { client, host, root, fetch, read, give, giveRate, giveFigures, render: () => act(async () => root.render(withQueryClient(client, <OpeningPoolChart coin={coin} waiting={<p>waiting</p>} />))) };
+}
+const plot = (host: HTMLElement) => host.querySelector("[data-kline-plot]");
+const chainTime = (host: HTMLElement) => Number(host.querySelector("[data-timing-as-of]")?.getAttribute("data-timing-as-of"));
 
 for (const [name, key, ageMs, drawn] of [
   ["the press's own read", poolCandlesKey, 400, true],
   ["the edge's old candles", earlyCandlesKey, 240_000, true],
   ["candles over five minutes old", earlyCandlesKey, EARLY_CANDLES_MS + 1, false],
-] as const) test(`the frame of a pressed coin ${drawn ? "draws" : "does not draw"} ${name}, with no price and no read of its own`, async (t) => {
-  t.mock.method(Date, "now", () => NOW);
-  const step = 15 * 60_000;
-  const end = Math.floor(NOW / step) * step;
-  const answer = { ...CANDLES, migration: null, interval: "15m", provenance: { ...CANDLES.provenance, timestamp_ms: NOW - ageMs, observed_ms: NOW - ageMs + 400, lag_ms: 400 },
-    candles: Array.from({ length: 12 }, (_, index) => ({ ...CANDLES.candles[0], open: CANDLES.candles[0]!.close, bucket_start: end - (11 - index) * step, interval: "15m" })) };
-  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(answer));
-  const read: ChartPoolRead = await readPoolCandles(coin.poolKey, DEFAULT_CHART_CONTROLS, new AbortController().signal, null);
-  const client = createTestQueryClient({ queries: { gcTime: 60_000, staleTime: 60_000 } });
-  const host = document.body.appendChild(document.createElement("div"));
-  const root = createRoot(host);
-  t.after(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); });
-  client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(coin.quote.coinType), window: "1h" }).queryKey, { price_usd: "2", price_as_of_ms: NOW } as never);
+] as const) test(`the frame of a pressed coin ${drawn ? "draws" : "does not draw"} ${name}, with no price, no read and no live stream of its own`, async (t) => {
+  const socket = installLiveSocket();
+  t.after(() => socket.restore());
+  const joined = t.mock.method(MarketStreamHub.prototype, "subscribe", () => ({ state: () => "connecting", ready: () => false, stop: () => {} }));
+  const { host, fetch, read, give, giveRate, giveFigures, render } = await frame(t, { rate: false, figures: false });
+  const candles = await read(ageMs);
   const asked = fetch.mock.callCount();
-  await act(async () => root.render(withQueryClient(client, <OpeningPoolChart coin={coin} waiting={<p>waiting</p>} />)));
+  await render();
   assert.equal(host.textContent, "waiting");
-  await act(async () => { client.setQueryData(key(coin.poolKey, DEFAULT_CHART_CONTROLS), read); });
+  await give(key, candles);
   assert.equal(host.textContent, "waiting", "its market cap is not known yet");
-  await act(async () => { client.setQueryData(coinPageQuery({ coinType: coin.coinType }).queryKey, { coins: [{ ...fixtureMarket(), coin_type: coin.coinType, live_inputs: { circulating_supply: "1000000000000000000" } }] } as never); });
-  if (drawn) await waitFor(() => host.querySelector("[data-kline-plot]"), "the candles", 3_000);
+  await act(async () => { giveFigures(); });
+  assert.equal(host.textContent, "waiting", "nor is the dollar rate");
+  await act(async () => { giveRate(); });
+  if (drawn) await waitFor(() => plot(host), "the candles", 3_000);
   else assert.equal(host.textContent, "waiting");
   assert.equal(chartPriceRead(coin.poolKey), null);
   assert.deepEqual(fetch.mock.calls.slice(asked).map((call) => String((call.arguments as unknown[])[0])), []);
+  assert.equal(joined.mock.callCount(), 0);
+});
+
+test("the edge's newer candles stay when the press's own read comes from a server behind", async (t) => {
+  const { host, read, give, render } = await frame(t);
+  const [newer, older] = [await read(20_000), await read(30_000, 5)];
+  await render();
+  await give(earlyCandlesKey, newer);
+  await waitFor(() => plot(host), "the candles", 3_000);
+  await give(poolCandlesKey, older);
+  assert.equal(chainTime(host), NOW - 20_000);
+});
+
+test("old candles say in view that they wait, and leave at five minutes with the page still away", async (t) => {
+  const { host, read, give, render } = await frame(t);
+  const old = await read(EARLY_CANDLES_MS - 2_500);
+  await render();
+  await give(earlyCandlesKey, old);
+  await waitFor(() => plot(host), "the candles", 2_000);
+  assert.doesNotMatch(host.textContent, /Reconnecting/);
+  await waitFor(() => /Reconnecting/.test(host.textContent), "the notice", 2_000);
+  assert.ok(plot(host), "the candles stay");
+  await waitFor(() => host.textContent === "waiting", "no candles past five minutes", 3_000);
+});
+
+test("a frame that goes leaves the press's candle read running for the page", async (t) => {
+  const { client, root, fetch, render } = await frame(t);
+  const signals: AbortSignal[] = [];
+  fetch.mock.mockImplementation((async (_: unknown, init?: RequestInit) => { if (init?.signal) signals.push(init.signal); return new Promise<Response>(() => {}); }) as never);
+  warmPoolCandles(client, coin.poolKey, DEFAULT_CHART_CONTROLS, true);
+  await render();
+  await waitFor(() => signals.length === 1, "the press's read");
+  await act(async () => root.render(null));
+  assert.equal(client.getQueryState(poolCandlesKey(coin.poolKey, DEFAULT_CHART_CONTROLS))?.fetchStatus, "fetching");
+  assert.equal(signals[0]!.aborted, false);
 });
