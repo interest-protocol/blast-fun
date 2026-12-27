@@ -1375,7 +1375,8 @@ const NO_MARKS: CoinMarks = { verified: false };
 /** The chart and the ticket hold their own room until they stream in. A launch nobody could verify has a short reason for a ticket. */
 function pageSlots(page: CoinPage, slots: CoinScreenSlots) {
   const loading: Partial<Record<keyof TerminalSlots, ReactNode>> = { chart: slots.chartLoading, execution: page.availability.kind === "unverified" ? undefined : <TradeLoading /> };
-  return (name: keyof TerminalSlots) => <SectionBoundary subject={name} loading={loading[name]} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
+  const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} loading={loading[name]} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
+  return slot;
 }
 
 const deployerOf = (view: View) => view.coin?.dev ?? null;
