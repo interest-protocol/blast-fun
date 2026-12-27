@@ -85,7 +85,7 @@ function Breakdown({ fills, wallet, place }: Readonly<{ fills: SignalMark["fills
       {rows.length > 1 && <p className={styles.total}>{rows.length} trades{total !== null && ` · ${dollars(total)}`}</p>}
       {rows.map(({ timestampMs, trader, detail }, i) => <div key={timestampMs + ":" + i} className={styles.fill}>
         <dl className={styles.figures}>
-          <div><dt>{side === "buy" ? "Bought" : "Sold"}</dt><dd><b data-side={detail?.usd == null ? undefined : side}>{dollars(detail?.usd)}</b>{detail?.quote && <CoinAmount {...detail.quote} />}</dd></div>
+          <div><dt>{side === "buy" ? "Bought" : "Sold"}</dt><dd><b data-side={detail?.usd == null ? undefined : side}>{dollars(detail?.usd)}</b>{" "}{detail?.quote && <CoinAmount {...detail.quote} />}</dd></div>
           <div><dt>Market cap</dt><dd>{detail?.cap ?? "Unknown"}</dd></div>
           <div><dt>Time</dt><dd><time dateTime={new Date(timestampMs).toISOString()}>{tradeTime(timestampMs)}</time></dd></div>
         </dl>
