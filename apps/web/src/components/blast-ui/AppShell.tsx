@@ -481,8 +481,9 @@ function ShellAside({ pathname, children }: Readonly<{ pathname: string | null; 
 
 /**
  * A page that a link opens starts at its top. Next leaves the scroll alone while the page's first pixel is on screen, and
- * does not know that the fixed header covers it there: a page left a few pixels down opened with its top cut off. Back and
- * Forward keep their place. Delete this once `e2e/home/page-start.spec.ts` passes without it.
+ * does not know that the fixed header covers it there: a page left a few pixels down opened with its top cut off. It also
+ * leaves Home alone at any place, because Home's outer element draws no box to scroll to. Back and Forward keep their
+ * place. Delete this once `e2e/home/page-start.spec.ts` passes without it.
  */
 function usePageStart(pathname: string) {
   const shown = useRef(pathname);
@@ -497,7 +498,7 @@ function usePageStart(pathname: string) {
     shown.current = pathname;
     stepped.current = false;
     const top = document.getElementById("view")?.getBoundingClientRect().top ?? -1;
-    if (opened && window.scrollY > 0 && top >= 0) window.scrollTo({ top: 0, behavior: "instant" });
+    if (opened && window.scrollY > 0 && (top >= 0 || isHomePath(pathname))) window.scrollTo({ top: 0, behavior: "instant" });
   }, [pathname]);
 }
 
