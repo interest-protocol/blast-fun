@@ -56,7 +56,7 @@ export function orderDiffers(transaction: Transaction, order: OrderToPlace, sign
  * as its call does Aftermath's configs and Sui's clock. One it could write to might be a coin of someone else's.
  */
 function expectedInput({ Pure, Object: object, FundsWithdrawal }: Data["inputs"][number]): boolean {
-  if (object?.SharedObject) return !object.SharedObject.mutable;
+  if (object?.SharedObject) return !object.SharedObject.mutable && !object.SharedObject.mutability;
   return Boolean(Pure || object?.ImmOrOwnedObject || FundsWithdrawal?.withdrawFrom.$kind === "Sender");
 }
 
