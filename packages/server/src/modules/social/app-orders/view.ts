@@ -34,7 +34,7 @@ export function orderView(order: OrderRow, now: number): AppOrder {
         ? { asset_id: asset.asset_id, atoms: null, decimals: null, shown_amount: null, usd: usdText(last.receivedAtoms) }
         : { asset_id: asset.asset_id, atoms: last.receivedAtoms.toString(), decimals: asset.decimals, shown_amount: shownAmount(last.receivedAtoms, asset.decimals, multiplier), usd: null }
       : null,
-    fees_paid: done ? { blast_usd: fees.blast.usd, moving_usd: usdText(movingFee(steps)), network_usd: fees.network.usd } : null,
+    fees_paid: done ? { blast_usd: fees.blast.usd, moving_usd: usdText(movingFee(steps)), network_usd: fees.network.usd, launchpad_usd: fees.launchpad?.usd ?? null, creator_usd: fees.creator?.usd ?? null } : null,
     // Filled once the app's holdings keep what a coin cost.
     profit_usd: null,
     market_cap_usd: null,

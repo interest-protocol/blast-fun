@@ -1,5 +1,5 @@
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import type { APP_LAUNCHPADS, AppApproval, AppChain, AppQuoteRefusal, AppStopReason } from "@blast/core/modules/social/contracts/app-orders.ts";
+import type { AppApproval, AppChain, AppQuoteRefusal, AppStopReason } from "@blast/core/modules/social/contracts/app-orders.ts";
 
 /**
  * What each chain and each bridge brings to an order. The order itself (`machine.ts`, the store and the routes) knows no
@@ -74,7 +74,7 @@ export type TradePrice = Readonly<{
   blastFeeBps: number;
   blastFeeUsd: DollarAtoms;
   /** Another launchpad's own fees, already in the amounts. */
-  launchpad: Readonly<{ pad: (typeof APP_LAUNCHPADS)[number]; feeBps: number; creatorFeeBps: number }> | null;
+  launchpad: Readonly<{ feeBps: number; feeUsd: DollarAtoms; creatorFeeBps: number; creatorFeeUsd: DollarAtoms }> | null;
   priceImpactBps: number | null;
 } & BlastCost>;
 

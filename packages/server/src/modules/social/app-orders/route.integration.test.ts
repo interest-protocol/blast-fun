@@ -109,7 +109,7 @@ test("from the settings to a coin in the wallet, on Sui alone", { skip }, () => 
 
   const quote = appQuoteSchema.parse((await call("quote", "POST", "/quotes", buyFor("20.00"))).body);
   assert.deepEqual([quote.can_order, quote.refusal, quote.moves, quote.fees], [true, null, [],
-    { blast: { bps: 30, usd: "0.06" }, moving: { usd: "0.00", max_usd: "0.00" }, network: { usd: "0.00", payer: "blast" }, launchpad: null }]);
+    { blast: { bps: 30, usd: "0.06" }, moving: { usd: "0.00", max_usd: "0.00" }, network: { usd: "0.00", payer: "blast" }, launchpad: null, creator: null }]);
   const order_id = randomUUID();
   const made = await call("create", "POST", "/orders", { order_id, quote_id: quote.quote_id });
   assert.equal(made.status, 201);

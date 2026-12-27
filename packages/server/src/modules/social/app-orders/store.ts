@@ -1,5 +1,5 @@
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import type { APP_LAUNCHPADS, AppChain, AppSide, AppStepKind, AppStepState, AppStopReason } from "@blast/core/modules/social/contracts/app-orders.ts";
+import type { AppChain, AppSide, AppStepKind, AppStepState, AppStopReason } from "@blast/core/modules/social/contracts/app-orders.ts";
 
 import { DOLLAR_ASSETS, type BuiltTransaction, type SignedTransaction } from "./chains.ts";
 import { orderStatus } from "./machine.ts";
@@ -20,7 +20,8 @@ export type OrderFees = Readonly<{
   blast: Readonly<{ bps: number; usd: string }>;
   moving: Readonly<{ usd: string; max_usd: string }>;
   network: Readonly<{ usd: string; payer: "blast" }>;
-  launchpad: Readonly<{ pad: (typeof APP_LAUNCHPADS)[number]; bps: number; creator_bps: number }> | null;
+  launchpad: Readonly<{ bps: number; usd: string }> | null;
+  creator: Readonly<{ bps: number; usd: string }> | null;
 }>;
 export type Accepted = Readonly<{ min_atoms: string | null; min_usd: string | null; slippage_bps: number | null; fees: OrderFees }>;
 

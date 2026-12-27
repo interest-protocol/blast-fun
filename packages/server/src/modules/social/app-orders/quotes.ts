@@ -182,7 +182,8 @@ export function createAppQuotes(dependencies: QuoteDependencies) {
       blast: { bps: price.blastFeeBps, usd: usdText(price.blastFeeUsd) },
       moving: { usd: usdText(moved.send - moved.arrive), max_usd: usdText(moved.send - moved.minArrive) },
       network: { usd: "0.00", payer: "blast" },
-      launchpad: price.launchpad && { pad: price.launchpad.pad, bps: price.launchpad.feeBps, creator_bps: price.launchpad.creatorFeeBps },
+      launchpad: price.launchpad && { bps: price.launchpad.feeBps, usd: usdText(price.launchpad.feeUsd) },
+      creator: price.launchpad && { bps: price.launchpad.creatorFeeBps, usd: usdText(price.launchpad.creatorFeeUsd) },
     };
   }
 

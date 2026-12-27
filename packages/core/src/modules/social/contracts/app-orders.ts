@@ -44,7 +44,7 @@ export type AppOrderState = (typeof APP_ORDER_STATES)[number];
 /** Why a step stopped. */
 export const APP_STOP_REASONS = [
   "price_changed", "not_approved", "failed_on_chain", "expired", "no_route", "stock_halted", "stock_region", "chain_off", "bridge_refund",
-  "network_fee_unavailable", "balance_changed",
+  "network_fee_unavailable", "balance_changed", "launchpad_off",
 ] as const;
 export const appStopReasonSchema = z.enum(APP_STOP_REASONS);
 export type AppStopReason = z.infer<typeof appStopReasonSchema>;
@@ -78,13 +78,13 @@ export const appApproveRequestSchema = z.strictObject({
 const usd = z.string().regex(/^\d+\.\d{2}$/);
 const atoms = z.string().regex(/^\d+$/);
 
-export const APP_LAUNCHPADS = ["popular", "suipump"] as const;
 export const appFeesSchema = z.object({
   blast: z.object({ bps: z.number().int().min(0), usd }),
   moving: z.object({ usd, max_usd: usd }),
   network: z.object({ usd, payer: z.literal("blast") }),
-  /** What another launchpad and the coin's creator take on a coin that has not graduated there. */
-  launchpad: z.object({ pad: z.enum(APP_LAUNCHPADS), bps: z.number().int().min(0), creator_bps: z.number().int().min(0) }).nullable(),
+  /** What another launchpad and the coin's creator take on a coin that has not graduated there. Null for every other coin. */
+  launchpad: z.object({ bps: z.number().int().min(0), usd }).nullable(),
+  creator: z.object({ bps: z.number().int().min(0), usd }).nullable(),
 });
 export const appOrderAssetSchema = z.object({
   asset_id: appAssetIdSchema, chain: appChainSchema, kind: z.enum(["meme", "coin", "stock"]), symbol: z.string(), decimals: z.number().int().min(0).max(36),
@@ -120,7 +120,7 @@ export const appOrderSchema = z.object({
   received: z.object({
     asset_id: z.string(), atoms: atoms.nullable(), decimals: z.number().int().nullable(), shown_amount: z.string().nullable(), usd: usd.nullable(),
   }).nullable(),
-  fees_paid: z.object({ blast_usd: usd, moving_usd: usd, network_usd: usd }).nullable(),
+  fees_paid: z.object({ blast_usd: usd, moving_usd: usd, network_usd: usd, launchpad_usd: usd.nullable(), creator_usd: usd.nullable() }).nullable(),
   profit_usd: z.string().nullable(),
   market_cap_usd: usd.nullable(),
   /** Where a buy's dollars are. Null while they move, once they are spent, and while that is not known. */
@@ -206,7 +206,7 @@ export type AppQuoteRequest = Readonly<z.infer<typeof appQuoteRequestSchema>>;
 
 export const APP_QUOTE_REFUSALS = [
   "not_enough_dollars", "dollars_split", "balance_unknown", "too_small", "no_route", "move_unavailable", "chain_off", "asset_off",
-  "stock_region", "stock_terms", "stock_halted", "stock_paused", "order_open", "network_fee_unavailable", "price_changed", "app_update_needed",
+  "stock_region", "stock_terms", "stock_halted", "stock_paused", "order_open", "network_fee_unavailable", "price_changed", "app_update_needed", "launchpad_off",
 ] as const;
 export type AppQuoteRefusal = Readonly<{ code: (typeof APP_QUOTE_REFUSALS)[number] } & Record<string, unknown>>;
 
