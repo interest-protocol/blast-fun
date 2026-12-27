@@ -42,6 +42,12 @@ One order runs from the tap to the coin, the dollars or a clear stop (`modules/s
 - Switching a chain off stops new prices and orders. Orders in motion still finish.
 - **Release order:** the migration, then the server, then the website, whose relay carries the paths.
 
+## An open coin
+
+The app reads `/api/launchpad/market/pads/coins/{launch_id}/live` once a second. Everyone who looks at a coin shares its three
+reads of blast-infra. `BLAST_APP_COIN_READ_MS` (1,000 to 10,000) slows every phone down at once, without a new version of the
+app: raise it when blast-infra is too busy.
+
 ## Deleting the account
 
 An open order of the app holds the deletion back, because its money may still arrive. The deletion then starts by itself.

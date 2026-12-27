@@ -25,7 +25,7 @@ export const PAD_COINS_QUERY = Object.keys(LISTS) as readonly (keyof typeof LIST
 export const PAD_PAGE_QUERY = ["limit", "before"] as const;
 
 /** Blast's trades can have a fourth number. */
-const TRADE_CURSOR = /^[0-9]{1,16}(?:-[0-9]{1,10}){2,3}$/;
+export const PAD_TRADE_CURSOR = /^[0-9]{1,16}(?:-[0-9]{1,10}){2,3}$/;
 
 function queryPath(path: string, values: ReadonlyMap<string, string>, shapes: Readonly<Record<string, z.ZodType>>): string {
   const params = new URLSearchParams();
@@ -48,7 +48,7 @@ export function padCoinPath(launchId: string): string {
 }
 
 export function padTradesPath(launchId: string, values: ReadonlyMap<string, string>): string {
-  return queryPath(`${padCoinPath(launchId)}/trades`, values, { limit: LISTS.limit, before: z.string().regex(TRADE_CURSOR) });
+  return queryPath(`${padCoinPath(launchId)}/trades`, values, { limit: LISTS.limit, before: z.string().regex(PAD_TRADE_CURSOR) });
 }
 
 export function padHoldersPath(launchId: string, values: ReadonlyMap<string, string>): string {
@@ -75,7 +75,7 @@ export type PadCoin = Readonly<z.infer<typeof padCoinsSchema>["coins"][number]>;
 
 export const padTradesSchema = z.object({
   trades: z.array(z.object({
-    cursor: z.string().regex(TRADE_CURSOR),
+    cursor: z.string().regex(PAD_TRADE_CURSOR),
     launch_id: z.string(),
     timestamp_ms: z.number().int().nonnegative(),
     trader: z.string().nullable(),

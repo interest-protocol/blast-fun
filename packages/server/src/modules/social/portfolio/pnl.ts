@@ -46,6 +46,9 @@ function launchIdentity(item: AssetMetadata): Pick<PnlAsset, "presale_id" | "lau
 
 /** The bought part of every sale of one launch: its atoms, their cost in 10⁻¹⁸ dollars, how many sales and when the last was. A sale over several pools is one. */
 type SoldCoins = Readonly<{ atoms: bigint; cost: bigint; count: number; last_ms: number | null }>;
+/** The same for the sales of one hour, and what they made. By hour, so a bot's thousand sales take no more memory than one. */
+export type SoldInHour = Readonly<SoldCoins & { hour_ms: number; gain: bigint; last_ms: number }>;
+const HOUR_MS = 3_600_000;
 
 /**
  * A ledger after its last row: all that a new price or balance needs. It holds no rows, so the leaderboard keeps one
@@ -62,6 +65,8 @@ export type PnlHistory = Readonly<{
   gaps: ReadonlyMap<string, HistoryGap>;
   /** What was sold, by launch. */
   sold: ReadonlyMap<string, SoldCoins>;
+  /** What was sold since the time asked for, by launch and hour, the oldest first. */
+  soldLately: ReadonlyMap<string, readonly SoldInHour[]>;
   /** When the bought coins held now were first bought, by launch. */
   boughtMs: ReadonlyMap<string, number>;
   /** Whether receipts settled the ledger: what it says is held must then be the wallet's whole balance. */
@@ -92,8 +97,9 @@ function gapOpenedBy(row: CostBasisRow, before: HistoryGap | undefined): History
   }
 }
 
-export function pnlHistory(ledger: CostBasisLedger, observer?: Parameters<typeof createBasisAccumulator>[0]): PnlHistory {
+export function pnlHistory(ledger: CostBasisLedger, observer?: Parameters<typeof createBasisAccumulator>[0], latelyFromMs = Infinity): PnlHistory {
   const sold = new Map<string, SoldCoins>();
+  const soldLately = new Map<string, SoldInHour[]>();
   const boughtMs = new Map<string, number>();
   let rowMs: number | null = null;
   const { apply, coins, presales, saleCoins } = createBasisAccumulator({
@@ -105,6 +111,13 @@ export function pnlHistory(ledger: CostBasisLedger, observer?: Parameters<typeof
       const before = sold.get(coin.asset_id) ?? { atoms: 0n, cost: 0n, count: 0, last_ms: null };
       const sameSale = rowMs !== null && rowMs === before.last_ms;
       sold.set(coin.asset_id, { atoms: before.atoms + atoms, cost: before.cost + cost, count: before.count + (sameSale ? 0 : 1), last_ms: rowMs });
+      if (rowMs === null || gain === null || rowMs < latelyFromMs) return;
+      const hours = soldLately.get(coin.asset_id) ?? [];
+      const hour_ms = rowMs - (rowMs % HOUR_MS);
+      const same = hours.at(-1)?.hour_ms === hour_ms ? hours.pop() : undefined;
+      hours.push({ hour_ms, atoms: (same?.atoms ?? 0n) + atoms, cost: (same?.cost ?? 0n) + cost, gain: (same?.gain ?? 0n) + gain,
+        count: (same?.count ?? 0) + (same?.last_ms === rowMs ? 0 : 1), last_ms: rowMs });
+      soldLately.set(coin.asset_id, hours);
     },
   });
   const holdsBought = (id: string) => (coins.get(id)?.tracked ?? 0n) > 0n;
@@ -124,7 +137,7 @@ export function pnlHistory(ledger: CostBasisLedger, observer?: Parameters<typeof
   for (const id of ledger.uncoveredAssets ?? []) unaccounted.add(id);
   return {
     book: { coins, presales, saleCoins, truncated: ledger.truncated }, assetIds: pnlAssetIds(ledger), heldAssets: ledger.heldAssets ?? [],
-    unaccounted, gaps, sold, boughtMs,
+    unaccounted, gaps, sold, soldLately, boughtMs,
     settled: ledger.uncoveredAssets !== undefined, rows: ledger.rows.length,
     observation: ledger.observation, overLimit: ledger.overLimit, unread: ledger.unread,
   };

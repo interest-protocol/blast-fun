@@ -2,11 +2,13 @@ import { createHash } from "node:crypto";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { HomeTraderHolding } from "@blast/core/modules/social/contracts/home.ts";
-import type { HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
+import { BEST_TRADES, type HomeBestTrades, type HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
 import { COST_BASIS_ROWS_PER_WALLET } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import { LEDGER_ACCOUNTS_PER_READ, priceTraderAccounts, traderHoldingsOf, traderPortfolioOf, type PricedTraderAccount } from "@blast/server/modules/social/home/traders.ts";
-import { namedResults, resultCoins, traderResults, type StoredTraderResults } from "@blast/server/modules/social/home/trader-results.ts";
+import { bestOfWeek, namedResults, resultCoins, traderResults, type StoredSoldCoin, type StoredTraderResults } from "@blast/server/modules/social/home/trader-results.ts";
+import { actorOf } from "@blast/server/modules/social/home/aggregate.ts";
+import { readPeople } from "@blast/server/modules/social/home/coins.ts";
 import { createTraderHistories } from "@blast/server/modules/social/home/trader-histories.ts";
 import { readPnlAssets, unknownReasons } from "@blast/server/modules/social/portfolio/pnl.ts";
 
@@ -180,7 +182,7 @@ function liveSnapshot(account: PricedTraderAccount | undefined, now: number) {
   const results = portfolio.holdings ? traderResults(account, portfolio.holdings, now) : null;
   // Rank on a small record. Only the returned page reads the potentially large icons.
   return [JSON.stringify({ pnl_usd: livePnl.totals.total_usd, computed_ms: now, value_usd: portfolio.value_usd,
-    holdings_total: portfolio.holdings?.length ?? 0 }), JSON.stringify(portfolio.holdings?.slice(0, 10) ?? []),
+    holdings_total: portfolio.holdings?.length ?? 0, week_best: results ? bestOfWeek(results) : [] }), JSON.stringify(portfolio.holdings?.slice(0, 10) ?? []),
     results && JSON.stringify(results)];
 }
 
@@ -545,6 +547,34 @@ export type ListedTrader = Readonly<{ account_id: string; results: HomeTraderRes
 export async function readListedTrader(replica: ReadableDatabase, primary: ReadableDatabase, callsign: string): Promise<ListedTrader | null> {
   const row = (await primary.read<{ account_id: string; results: StoredTraderResults | null }>(RESULTS_SQL, [callsign])).rows[0];
   return row?.results ? { account_id: row.account_id, results: namedResults(row.results, await readPnlAssets(replica, resultCoins(row.results))) } : null;
+}
+
+/**
+ * `$1` the oldest figure counted, `$2` how many: the best trades of the week over every account the live board shows. A
+ * figure nobody could make anew for a day may name sales that are no longer of the week.
+ */
+const BEST_TRADES_SQL = `SELECT t.account_id::text AS account_id, best.trade
+  FROM social_trader_pnl t
+  JOIN social_accounts a ON a.account_id = t.account_id
+  JOIN social_account_identities i ON i.account_id = t.account_id
+  CROSS JOIN LATERAL jsonb_array_elements(coalesce(t.live_markets->'week_best', '[]'::jsonb)) AS best(trade)
+  WHERE a.portfolio_public AND (t.live_markets->>'computed_ms')::bigint >= $1::bigint AND ${LISTABLE_ACCOUNT_SQL}
+  ORDER BY (best.trade->>'pnl_usd')::numeric DESC, t.account_id, best.trade->>'id' LIMIT $2::int`;
+const BEST_TRADES_FIGURE_MS = 24 * 60 * 60_000;
+
+export async function readBestTrades(replica: ReadableDatabase, primary: ReadableDatabase, nowMs: number): Promise<HomeBestTrades> {
+  const { rows } = await primary.read<{ account_id: string; trade: StoredSoldCoin }>(BEST_TRADES_SQL, [nowMs - BEST_TRADES_FIGURE_MS, BEST_TRADES]);
+  const [people, assets] = await Promise.all([
+    readPeople(primary, rows.map(({ account_id }) => account_id)),
+    readPnlAssets(replica, [...new Set(rows.map(({ trade }) => trade.id))]),
+  ]);
+  const coins = new Map(assets.map((asset) => [asset.launch_id ?? asset.presale_id!, asset]));
+  return { trades: rows.flatMap(({ account_id, trade: { id, ...trade } }) => {
+    const coin = coins.get(id);
+    if (!coin || !people.identities.has(account_id)) return [];
+    return [{ ...trade, coin_type: coin.coin_type, symbol: coin.symbol, icon_url: coin.icon_url || null, decimals: coin.decimals,
+      trader: actorOf({ account_id, wallet: "" }, people.identities) }];
+  }) };
 }
 
 const ORIGINAL_PAGE = storedPage(false);
