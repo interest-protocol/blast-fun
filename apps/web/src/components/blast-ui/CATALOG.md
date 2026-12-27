@@ -652,7 +652,6 @@ Popup/collapsible adapters supply aria-expanded; the shared control owns its che
 | `disclosure-field` | Pick a coin in a form | both |
 | `disclosure-field-invalid` | No coin picked yet | both |
 | `disclosure-native` | Opens a details element | both |
-| `disclosure-card` | First row of a card | both |
 
 ### Field
 
@@ -2960,7 +2959,7 @@ From the quick look at the wallet to the page with every order, coin and chart.
 
 [blocks/home/wallet/WalletDeposit.tsx](blocks/home/wallet/WalletDeposit.tsx) · examples [blocks/home/wallet/WalletDeposit.example.tsx](blocks/home/wallet/WalletDeposit.example.tsx) · `/dev/ui#blocks/home/wallet/WalletDeposit`
 
-The wallet's Deposit tab (Main.dc.html `#ws-panel` when Deposit is picked): the address's QR with the SUI mark in the middle, the address with its copy button, and the way to Bridge.
+The wallet's Deposit tab (Main.dc.html `#ws-panel` when Deposit is picked): the address's QR with the SUI mark in the middle, the whole address, the button that copies it, and the way to Bridge.
 
 | Example | Title | Frame |
 | --- | --- | --- |

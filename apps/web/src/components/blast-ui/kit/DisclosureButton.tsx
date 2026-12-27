@@ -7,7 +7,6 @@ import { ControlChevron } from "../ControlChevron.tsx";
 import styles from "../Controls.module.css";
 import { ActionButton } from "./ActionButton.tsx";
 import { BoardAction } from "./BoardAction.tsx";
-import own from "./DisclosureButton.module.css";
 
 type AccessibleName = { "aria-label": string; "aria-labelledby"?: string } | { "aria-labelledby": string; "aria-label"?: string };
 
@@ -51,10 +50,9 @@ export function DisclosureButton(input: DisclosureButtonProps | RateDisclosurePr
 /**
  * Native details keeps its keyboard/toggle semantics; the shared control owns the indicator, never the browser's ▶.
  * A full-width row with the chevron at its end; `inline` is a quiet line of text with the chevron right after it.
- * `card` is the first row of a card with a 1rem inset, 52 px tall and edge to edge.
  */
-export function DisclosureSummary({ children, className, inline = false, card = false, ...props }: Omit<ComponentPropsWithRef<"summary">, "style"> & { inline?: boolean; card?: boolean }) {
-  return <summary {...props} data-ui-button="" data-ui-size={card ? "lg" : inline ? "sm" : "md"} data-ui-variant="ghost" data-ui-disclosure={inline ? "inline" : ""} className={clsx(styles.button, styles.summary, card && own.card, className)}>
+export function DisclosureSummary({ children, className, inline = false, ...props }: Omit<ComponentPropsWithRef<"summary">, "style"> & { inline?: boolean }) {
+  return <summary {...props} data-ui-button="" data-ui-size={inline ? "sm" : "md"} data-ui-variant="ghost" data-ui-disclosure={inline ? "inline" : ""} className={clsx(styles.button, styles.summary, className)}>
     <span className={styles.disclosureLabel} data-ui-label="">{children}</span>
     <ControlChevron />
   </summary>;
