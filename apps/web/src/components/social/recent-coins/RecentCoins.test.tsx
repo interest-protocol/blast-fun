@@ -4,12 +4,14 @@ import test from "node:test";
 import postcss from "postcss";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { UseSocialAccount } from "../use-social-account.ts";
+import { homeCoinRows } from "../../../../test/fixtures/workspace/coin-fixtures.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { historyKey, parseRecents, recentCoin } from "./recent-coins.ts";
 
 const { document, window } = installTestDom();
 const { act, StrictMode } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { focusManager } = await import("@tanstack/react-query");
 const { renderToString } = await import("react-dom/server");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
@@ -205,6 +207,62 @@ test("switching coins keeps fresh moves while a different batch loads, then trus
   assert.ok(parseRecents(window.localStorage.getItem(scope)).coins.some(c => c.coinType === first.coinType),
     "a missing result alone never erases a saved visit");
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("coming back to the tab reads the other coins again at once, but not after a quick glance away or a failed read", async t => {
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  const user = session("return");
+  const scope = historyKey(user)!;
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const other = recentCoin({ coinType: "0x3::three::THREE", symbol: "THREE", iconUrl: null })!;
+  window.localStorage.setItem(scope, JSON.stringify({ coins: [other], pin: null }));
+  const market = (bps: number, at: number) => ({
+    coins: [{ ...homeCoinRows[0]!, coin_type: other.coinType, lifecycle: "migrated" as const, presale_id: null, change_24h_bps: bps }], missing: [], window: "24h" as const,
+    clock_ms: at, as_of: { checkpoint: 3, timestamp_ms: at, lag_ms: 0 },
+  });
+  const { queryKey } = coinsByIdsQuery([other.coinType], "24h", 1, "market");
+  const reads: string[] = [];
+  let answer = () => Response.json(market(510, Date.now()));
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    reads.push(String(input));
+    return answer();
+  });
+  t.after(async () => {
+    focusManager.setFocused(undefined);
+    Reflect.deleteProperty(document, "visibilityState");
+    await act(async () => root.unmount());
+    client.clear();
+    window.localStorage.removeItem(scope);
+  });
+  const leaveAndReturn = () => act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+  const marketReads = () => reads.filter(url => url.includes(encodeURIComponent(other.coinType)) || url.includes(other.coinType));
+  client.setQueryData(queryKey, market(-320, Date.now()));
+  await act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={user}>
+    <CoinPageRanges value={{ "24h": 840 }}><RecentCoins {...second} /></CoinPageRanges>
+  </SocialAccountContext></QueryProvider>));
+  await leaveAndReturn();
+  assert.equal(marketReads().length, 0, "a fresh answer is not read again");
+  const move = () => host.querySelector("nav li:last-child a")?.getAttribute("title") ?? "";
+  // The answer the tab was left with: `readAt` is when it arrived, `asOf` how old its figures are.
+  const leftWith = (asOf: number, readAt = asOf) => act(async () => { client.setQueryData(queryKey, market(-320, asOf), { updatedAt: readAt }); });
+  await leftWith(Date.now() - 150_000);
+  await leaveAndReturn();
+  assert.equal(marketReads().length, 1, "an old answer is read again on return, not at the next minute");
+  await waitFor(() => move().includes("+5.1%"), "the other coin's percentage comes back");
+
+  await leftWith(Date.now() - 150_000, Date.now());
+  await leaveAndReturn();
+  assert.equal(marketReads().length, 1, "an answer that arrived already expired is not asked for again within five seconds");
+
+  // A hidden page gives up at once instead of retrying (`retryMarketRead`), so this refusal is the read's last word.
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+  answer = () => Response.json({ error: { code: "rate_limited", message: "Slow down" } }, { status: 429, headers: { "retry-after": "60" } });
+  await leftWith(Date.now() - 150_000);
+  await leaveAndReturn();
+  await waitFor(() => client.getQueryState(queryKey)?.status === "error", "the server refuses the read");
+  await leaveAndReturn();
+  assert.equal(marketReads().length, 2, "a return does not ask again before the server's wait is over");
 });
 
 test("a confirmed test presale and pinned curve leave storage together, a quiet coin stays", async t => {
