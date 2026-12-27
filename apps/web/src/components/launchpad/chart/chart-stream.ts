@@ -138,6 +138,11 @@ function latestClose(page: PoolCandlePage) {
   return page.candles.at(-1)?.close;
 }
 
+/** Whether history that holds every trade up to `checkpoint` reaches what was last heard. A page that may lack trades of its own checkpoint holds them up to the one before. */
+function provesUnfenced(proof: Proof, section: Section<PoolCandlePage>, checkpoint: number): boolean {
+  return checkpoint >= proof.checkpoint && (section.provenance?.timestampMs ?? 0) >= proof.timestampMs;
+}
+
 /**
  * The price a history page proves. One that may lack trades of its checkpoint is not `whole`: its price carries a
  * cursor, as a trade's does, so it does not stand for the whole checkpoint (`priceCoversHeader`).
@@ -419,15 +424,20 @@ export class ChartStream {
       // latest trade has none.
       // A fence while the pool's reads are backing off waits its turn: repeated fences cost few reads.
       else {
-        const price = chartPriceRead(key);
-        if (price?.price === null && !price.retained) this.invalidatePrice(key);
-        else if (price?.price != null && (price.provenance.checkpoint ?? -1) < reach) publishChartPrice(key, { ...price, behindFence: true });
+        this.markBehind(key, reach);
         if (pool.retryAttempts > 0) this.retry(key);
         else void this.load(key);
       }
     } catch {
       this.refence(key, checkpoint);
     }
+  }
+
+  /** The stream told of events up to `reach`, and no history has reached them. */
+  private markBehind(key: string, reach: number): void {
+    const price = chartPriceRead(key);
+    if (price?.price === null && !price.retained) this.invalidatePrice(key);
+    else if (price?.price != null && (price.provenance.checkpoint ?? -1) < reach) publishChartPrice(key, { ...price, behindFence: true });
   }
 
   private frame(frame: ChartFrame, chars: number): void {
@@ -640,8 +650,7 @@ export class ChartStream {
     pool.section = this.historySection(section, close, mode === "opening");
     pool.untouched = untouched;
     this.pending.add(key);
-    // A page that may lack trades of its own checkpoint proves only the one before it.
-    const proven = follow && (pool.fence !== null || ((untouched === null ? checkpoint - 1 : checkpoint) >= pool.proof.checkpoint && (section.provenance?.timestampMs ?? 0) >= pool.proof.timestampMs));
+    const proven = follow && (pool.fence !== null || provesUnfenced(pool.proof, section, untouched === null ? checkpoint - 1 : checkpoint));
     if (proven) {
       pool.proof = NO_DOUBT;
       if (checkpoint >= pool.pricedFrom) pool.priceMissing = false;
