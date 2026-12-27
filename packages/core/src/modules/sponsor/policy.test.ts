@@ -663,6 +663,17 @@ test("withdraw: a transfer that names no coin type still passes, and a coin type
   const owned = withdrawal(SALE_TOKEN);
   owned.moveCall({ target: "0x2::coin::value", typeArguments: [SALE_TOKEN], arguments: [ownedCoin(owned, "d7")] });
   assertRefused(evaluateWithdrawPolicy({ kind: await kindOf(owned), sender: SENDER }), /coin::value argument 0 is an owned object, not result/);
+
+  // The type named is that of the coin sent, once.
+  for (const alone of [true, false]) {
+    const tx = new Transaction();
+    const coin = tx.add(coinWithBalance({ type: SALE_TOKEN, balance: 5n, useGasCoin: false }));
+    const [unrelated] = tx.moveCall({ target: "0x2::coin::zero", typeArguments: [SUI] });
+    if (!alone) tx.moveCall({ target: "0x2::coin::value", typeArguments: [SALE_TOKEN], arguments: [coin] });
+    tx.moveCall({ target: "0x2::coin::value", typeArguments: [SUI], arguments: [unrelated] });
+    tx.transferObjects([coin], tx.pure.address(OTHER_WALLET));
+    assertRefused(evaluateWithdrawPolicy({ kind: await kindOf(tx), sender: SENDER }), /coin::value names a coin other than the one sent, or more than one/);
+  }
 });
 
 test("no presale call passes the withdraw policy", async () => {

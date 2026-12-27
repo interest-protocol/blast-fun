@@ -76,9 +76,11 @@ test("a coin withdrawal is built on Blast's gas and passes the sponsor's own wit
   assert.equal(reserved[0].sender, SENDER);
   const kind = bcs.TransactionKind.parse(reserved[0].kindBytes);
   assert.deepEqual(evaluateWithdrawPolicy({ kind, sender: SENDER }), { allowed: true });
-  const named = kind.ProgrammableTransaction!.commands.find(({ MoveCall: call }) => call?.function === "value")?.MoveCall;
-  assert.deepEqual(named?.typeArguments, [sui.coin_type], "the phone reads which coin leaves");
   const bytes = Buffer.from(answer.body.transaction_bytes, "base64");
+  const { commands } = bcs.TransactionData.parse(bytes).V1!.kind.ProgrammableTransaction!;
+  const named = commands.find(({ MoveCall: call }) => call?.function === "value")?.MoveCall;
+  assert.deepEqual(named?.typeArguments, [sui.coin_type], "the phone reads which coin leaves");
+  assert.deepEqual(named?.arguments, commands.at(-1)!.TransferObjects!.objects);
   assert.equal(answer.body.digest, TransactionDataBuilder.getDigestFromBytes(bytes));
   assert.equal(answer.body.expires_at_ms, NOW + 110_000);
 });

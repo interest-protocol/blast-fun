@@ -433,12 +433,12 @@ function check(request: SponsorPolicyRequest): void {
  * UI §14.2): the sender sends some of its own coins to one address. Pure, like
  * `evaluateSponsorPolicy`, and it needs no chain fact: the kind names no
  * presale, and every object it moves is the sender's. Exactly what Sui's coin
- * resolver (`coinWithBalance`), one `coin::value` and one `TransferObjects` emit is allowed:
+ * resolver (`coinWithBalance`), a `coin::value` and one `TransferObjects` emit is allowed:
  *
  * - the derived framework calls (`coin::redeem_funds` from the sender's own
  *   address balance, `coin::send_funds` back to the sender, `coin::destroy_zero`,
  *   `coin::zero`), checked as for a commit;
- * - `coin::value` of an earlier result, which names the type of the coin sent;
+ * - at most one `coin::value`, of the very coin sent, which names its type;
  * - `MergeCoins` and `SplitCoins` over the sender's owned coins or earlier
  *   results, split by pure amounts;
  * - exactly one `TransferObjects`, of `SplitCoins` results only (coins, never
@@ -458,6 +458,12 @@ export function evaluateWithdrawPolicy(
     if (!(error instanceof Refusal)) throw error;
     return { allowed: false, code: "target_not_allowed", reason: error.message };
   }
+}
+
+/** One name for an earlier command's result, whether it is written `Result` or `NestedResult` 0. */
+function resultKey(argument: Argument): string {
+  if (argument.$kind === "Result") return `${argument.Result}.0`;
+  return argument.$kind === "NestedResult" ? argument.NestedResult.join(".") : argument.$kind;
 }
 
 function checkWithdraw(kind: SponsorTransactionKind, sender: string): void {
@@ -490,6 +496,8 @@ function checkWithdraw(kind: SponsorTransactionKind, sender: string): void {
       refuse(`${at}: TransferObjects to something that is not a pure address`);
   }
   const splits = new Set<number>();
+  const named: string[] = [];
+  const sent: string[] = [];
   let transfers = 0;
   commands.forEach((command, index) => {
     const at = `command ${index}`;
@@ -503,6 +511,7 @@ function checkWithdraw(kind: SponsorTransactionKind, sender: string): void {
           : undefined;
         if (!framework) refuse(`${at}: ${target(call)} is not allowed for intent withdraw`);
         checkDerivedCall(`${at}: ${target(call)}`, call, framework);
+        if (framework === COIN_VALUE_CALL) named.push(resultKey(call.arguments[0]!));
         return;
       }
       case "SplitCoins": {
@@ -519,6 +528,7 @@ function checkWithdraw(kind: SponsorTransactionKind, sender: string): void {
       case "TransferObjects": {
         transfers += 1;
         checkWithdrawTransfer(at, command.TransferObjects);
+        sent.push(...command.TransferObjects.objects.map(resultKey));
         return;
       }
       default:
@@ -526,6 +536,8 @@ function checkWithdraw(kind: SponsorTransactionKind, sender: string): void {
     }
   });
   if (transfers !== 1) refuse(`a withdraw makes exactly one TransferObjects, not ${transfers}`);
+  if (named.length > 1 || (named.length === 1 && named[0] !== sent[0]))
+    refuse("coin::value names a coin other than the one sent, or more than one");
   refuseSplitFanOut(commands, SPONSOR_MAX_WITHDRAW_SPLITS);
 }
 
