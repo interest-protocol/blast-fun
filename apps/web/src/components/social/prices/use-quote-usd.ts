@@ -10,16 +10,16 @@ import { PRICE_MAX_POINTS } from "@blast/core/web/contracts/prices.ts";
 import { launchPriceSource, poolLaunchPrices } from "@blast/core/modules/social/launch/quote-price.ts";
 
 import { coinKey, tabMarketStream, type MarketStreamSubscription } from "#web/components/launchpad/market-stream-hub.ts";
-import type { StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
+import { MAX_PRICE_LAG_MS, type StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { priceQuery } from "./price-client.ts";
 
 /**
  * A quote coin's rate on the tab's stream: its latest dollar price, whether that price is still inside the
  * freshness limit, and whether the stream is live. `held`: the hub ends the price, so it outlives a short drop.
- * `late`: the hub ended it for lack of live data, and it only stands in.
+ * `late`: the hub ended it for lack of live data, and it only stands in. `away`: it is from before the tab was away.
  */
-type StreamedRate = Readonly<{ usd: string | null; fresh: boolean; live: boolean; held?: boolean; removed?: boolean; late?: boolean }>;
+type StreamedRate = Readonly<{ usd: string | null; fresh: boolean; live: boolean; held?: boolean; removed?: boolean; late?: boolean; away?: boolean }>;
 
 type Entry = {
   readers: number;
@@ -27,13 +27,17 @@ type Entry = {
   notify: Set<() => void>;
   subscription: MarketStreamSubscription | undefined;
   expiry: ReturnType<typeof setTimeout> | null;
+  /** When a late rate ends. */
+  until: number;
+  /** The tab is shown again: a late rate has at least its whole time from then. */
+  shown: () => void;
 };
 
 const NONE: StreamedRate = { usd: null, fresh: false, live: false };
 const entries = new Map<string, Entry>();
 
 function publish(entry: Entry, rate: StreamedRate): void {
-  if (rate.removed === entry.rate.removed && rate.late === entry.rate.late && rate.held === entry.rate.held && rate.usd === entry.rate.usd && rate.fresh === entry.rate.fresh && rate.live === entry.rate.live) return;
+  if (rate.removed === entry.rate.removed && rate.late === entry.rate.late && rate.away === entry.rate.away && rate.held === entry.rate.held && rate.usd === entry.rate.usd && rate.fresh === entry.rate.fresh && rate.live === entry.rate.live) return;
   entry.rate = rate;
   for (const notify of entry.notify) notify();
 }
@@ -51,7 +55,8 @@ function clear(entry: Entry, removed = false): void {
 
 /**
  * The tab went too long without live data. The last rate stands in for the read, which is out of reach too, so
- * the page keeps its dollar view, marked as delayed, until the app's limit for a price: `left` ms from now.
+ * the page keeps its dollar view, marked as delayed, until the app's limit for a price: `left` ms from now. A tab
+ * shown after longer than that still gets as long as its pool price does (`ChartStream`), so neither blanks first.
  * A removed rate stays removed.
  */
 function lapse(entry: Entry, left: number): void {
@@ -61,19 +66,21 @@ function lapse(entry: Entry, left: number): void {
     return;
   }
   if (entry.expiry) clearTimeout(entry.expiry);
-  entry.expiry = setTimeout(() => clear(entry), left);
+  entry.until = Date.now() + left;
+  // Nobody reads a hidden tab, and its return wants the last rate (`shown`).
+  entry.expiry = setTimeout(() => { if (document.visibilityState !== "hidden") clear(entry); }, left);
   publish(entry, { live: entry.rate.live, usd: entry.rate.usd, fresh: false, late: true });
 }
 
-/** The hub owns checkpoint deadlines. Only a legacy quote uses the local timer and last-rate fallback. */
-function takePrice(entry: Entry, coin: string, { prices, removed, lapsed, checkpoint_ms }: StreamPriceFrame): void {
+/** The hub owns checkpoint deadlines. Only a legacy quote, with no deadline, uses the local timer, and its last rate stands in as long as a lapsed one's. */
+function takePrice(entry: Entry, coin: string, { prices, removed, lapsed, carried, checkpoint_ms }: StreamPriceFrame): void {
   if (removed?.includes(coin)) {
     clear(entry, true);
     return;
   }
   if (lapsed?.includes(coin)) {
     // USDC has par to fall back to.
-    lapse(entry, checkpoint_ms === undefined || coin === coinKey(CREATE_QUOTE_TYPE) ? 0 : freshFor(checkpoint_ms));
+    lapse(entry, checkpoint_ms === undefined || coin === coinKey(CREATE_QUOTE_TYPE) ? 0 : Math.max(MAX_PRICE_LAG_MS, freshFor(checkpoint_ms)));
     return;
   }
   const price = prices.find((each) => each.coin_type === coin);
@@ -81,18 +88,21 @@ function takePrice(entry: Entry, coin: string, { prices, removed, lapsed, checkp
   const left = price.fresh_until_ms === undefined ? freshFor(price.as_of_ms) : null;
   if (left !== null && left <= 0) return;
   if (entry.expiry) clearTimeout(entry.expiry);
-  entry.expiry = left === null ? null : setTimeout(() => publish(entry, { ...entry.rate, fresh: false, late: true }), left);
-  publish(entry, { live: entry.rate.live, usd: price.usd_price, fresh: true, ...(left === null && { held: true }) });
+  entry.expiry = left === null ? null : setTimeout(() => lapse(entry, MAX_PRICE_LAG_MS), left);
+  publish(entry, { live: entry.rate.live, usd: price.usd_price, fresh: true, ...(left === null && { held: true }), ...(carried && { away: true }) });
 }
 
 function open(coin: string): Entry {
-  const entry: Entry = { readers: 0, rate: NONE, notify: new Set(), subscription: undefined, expiry: null };
+  const entry: Entry = { readers: 0, rate: NONE, notify: new Set(), subscription: undefined, expiry: null, until: 0,
+    shown: () => { if (entry.rate.late && document.visibilityState !== "hidden") lapse(entry, Math.max(MAX_PRICE_LAG_MS, entry.until - Date.now())); } };
+  document.addEventListener("visibilitychange", entry.shown);
   entry.subscription = tabMarketStream()?.subscribe({
     pools: [],
     priceCoins: [coin],
     expected: null,
     listener: {
-      state: (state) => publish(entry, { ...entry.rate, live: state === "live" }),
+      // A new price ends `away`, and so does `live`, which waits for this socket's own answer.
+      state: (state) => publish(entry, { ...entry.rate, live: state === "live", away: state === "paused" || (state !== "live" && entry.rate.away) }),
       prices: (frame) => takePrice(entry, coin, frame),
     },
   });
@@ -110,6 +120,7 @@ function join(coin: string, notify: () => void): () => void {
     entry.readers -= 1;
     if (entry.readers > 0) return;
     if (entry.expiry) clearTimeout(entry.expiry);
+    document.removeEventListener("visibilitychange", entry.shown);
     entry.subscription?.stop();
     entries.delete(coin);
   };
@@ -197,11 +208,24 @@ export function useQuoteUsdState(quoteType: string | null, { live = false }: Rea
   const streamed = useStreamedRate(live && type && createQuoteOf(type) ? coinKey(type) : null);
   const read = useFallbackRead(type, !atPar && !streamed.removed && !currentRate(streamed));
   const rate = chooseRate(atPar, live && par, streamed, read.price);
-  // A mount that has had a rate is not waiting when it loses it: a poll after a cached rate goes stale is not the
-  // mount's read, even though no read has answered since mount.
+  const rated = useRatedBefore(type, rate);
+  return { rate, pending: rate === null && read.pending && !rated, late: standsInLate(streamed, read.price) };
+}
+
+/** The stream's price is the one shown, not the read's or par, and it only stands in for one the tab lost. */
+function standsInLate(streamed: StreamedRate, read: string | null): boolean {
+  const shown = streamed.usd !== null && (currentRate(streamed) !== null || read === null);
+  return shown && (streamed.late === true || streamed.away === true);
+}
+
+/**
+ * A mount that has had a rate is not waiting when it loses it: a poll after a cached rate goes stale is not the
+ * mount's read, even though no read has answered since mount.
+ */
+function useRatedBefore(type: string | null, rate: string | null): boolean {
   const [ratedType, setRatedType] = useState<string | null>(null);
   if (rate !== null && type !== null && ratedType !== type) setRatedType(type);
-  return { rate, pending: rate === null && read.pending && ratedType !== type, late: streamed.late === true && read.price === null };
+  return ratedType === type;
 }
 
 /** Launch sizes and the 500-SUI minimum share one price snapshot per coin.

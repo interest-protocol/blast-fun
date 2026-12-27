@@ -85,11 +85,34 @@ function intended(target: EventTarget, controls: ChartControls, pressed: boolean
 }
 
 /**
+ * Calls `onReach` with the candle sizes a trader is about to pick: on a press, or once the pointer rests on a button.
+ * `reach` sits on the chart's host: React passes it the events of the chart's sheet and full screen too.
+ */
+export function useIntervalReach(controls: ChartControls, onReach: (next: readonly ChartControls[], now: number) => void): DOMAttributes<HTMLDivElement> {
+  const dwell = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(dwell.current), []);
+  const reached = (target: EventTarget, pressed: boolean) => {
+    const next = intended(target, controls, pressed);
+    if (next.length) onReach(next, Date.now());
+  };
+  return {
+    onPointerOver: ({ target, pointerType }) => {
+      clearTimeout(dwell.current);
+      if (pointerType === "mouse") dwell.current = setTimeout(() => reached(target, false), DWELL_MS);
+    },
+    onPointerLeave: () => clearTimeout(dwell.current),
+    onPointerDown: ({ target }) => {
+      clearTimeout(dwell.current);
+      reached(target, true);
+    },
+  };
+}
+
+/**
  * Reads candles when the trader reaches for its candle sizes, so the press that follows plots at once. The first touch or
  * hover reads the shortest candles that hold the coin's whole history (`ChartHistory.finest`): every other choice is
  * drawn from them. An interval they cannot answer, on a coin with more trades than a page, is read when the pointer
- * rests on its button. Nothing is read until then. `reach` sits on the chart's host: React passes it the events of the
- * chart's sheet and full screen too.
+ * rests on its button. Nothing is read until then.
  */
 export function useIntervalPrefetch({ controls, pools, read, history }: Readonly<{
   controls: ChartControls;
@@ -98,26 +121,14 @@ export function useIntervalPrefetch({ controls, pools, read, history }: Readonly
   history: ChartHistory;
 }>) {
   const [prefetch] = useState(() => new IntervalPrefetch());
-  const dwell = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(dwell.current), []);
   const load = (next: ChartControls, now: number, whole = false) => prefetch.warm(next, pools(next, now), (pool) => read(pool, next), now,
     (pool, answer) => history.keep(pool, next, answer.section, now), whole);
-  const warm = (target: EventTarget, pressed: boolean) => {
-    const next = intended(target, controls, pressed);
-    if (!next.length) return;
-    const now = Date.now();
+  const reach = useIntervalReach(controls, (next, now) => {
     const finest = history.finest(pools({ range: "all", interval: controls.interval }, now), now);
     if (finest) return load(finest, now, true);
     for (const one of next) {
       if (!history.snapshot(one, pools(one, now), now)) load(one, now);
     }
-  };
-  const reach: DOMAttributes<HTMLDivElement> = {
-    onPointerOver: ({ target, pointerType }) => {
-      clearTimeout(dwell.current);
-      if (pointerType === "mouse") dwell.current = setTimeout(() => warm(target, false), DWELL_MS);
-    },
-    onPointerDown: ({ target }) => warm(target, true),
-  };
+  });
   return { prefetch, reach };
 }

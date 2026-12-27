@@ -3,9 +3,9 @@ import type { DisplayPrice, DisplayPriceClock, DisplayPriceFrame } from "@blast/
 
 /**
  * `removed`: the server says the coin has no price. `lapsed`: the tab went too long without live data, so
- * the last price may be old, and a read made later stands in for it.
+ * the last price may be old, and a read made later stands in for it. `carried`: a lost socket's answer, told to a new listener.
  */
-export type StreamPriceFrame = DisplayPriceFrame & Readonly<{ lapsed?: readonly string[] }>;
+export type StreamPriceFrame = DisplayPriceFrame & Readonly<{ lapsed?: readonly string[]; carried?: true }>;
 
 // Match the reader's lag limit. Both times are supplied by the relay.
 export const MAX_PRICE_LAG_MS = 30_000;
@@ -38,9 +38,12 @@ export class StreamPrices {
   /** The tab's clock at the moment the newest checkpoint was current. */
   private provenAt?: number;
 
-  replay(coin: string): DisplayPriceFrame | undefined {
+  replay(coin: string): StreamPriceFrame | undefined {
     const answer = this.answers.get(coin);
-    if (!answer) return this.carried.get(coin)?.frame;
+    if (!answer) {
+      const frame = this.carried.get(coin)?.frame;
+      return frame && { ...frame, carried: true };
+    }
     return this.frozen ? { ...this.told, prices: [], removed: [coin] } : answer.frame;
   }
 
