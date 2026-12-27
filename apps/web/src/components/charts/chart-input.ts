@@ -48,13 +48,18 @@ export function bindChartWheel(node: HTMLElement, { pan, zoom, page, capture = f
 }
 
 // A native time-axis drag only needs its temporary spacing limit removed at the end.
-type Drag = ((dx: number, dy: number, vertical: boolean, event: MouseEvent) => void) | { end: () => void };
+type Drag = ((dx: number, dy: number, priceTravel: number | null, event: MouseEvent) => void) | { end: () => void };
+
+/** A sideways drag that goes this far up or down takes the prices along from there. */
+const TURN_PX = 24;
 
 /** Measure from the press, including the travel before both libraries cancel a click at five pixels. */
 export function bindChartMouse(node: HTMLElement, begin: (event: MouseEvent) => Drag | undefined, reset: (event: MouseEvent) => void) {
   let drag: Drag | undefined;
   let x = 0, y = 0;
-  let vertical: boolean | undefined;
+  let moving = false;
+  /** The vertical distance at which prices start to follow. */
+  let turn: number | null = null;
   // Touchscreen laptops also send mouse events after a tap.
   let touch = false;
   function pointer(event: PointerEvent) { touch = event.pointerType === "touch"; }
@@ -65,21 +70,24 @@ export function bindChartMouse(node: HTMLElement, begin: (event: MouseEvent) => 
     drag = undefined;
     window.removeEventListener("mousemove", move, true);
     window.removeEventListener("mouseup", end, true);
-    window.removeEventListener("blur", end);
+    window.removeEventListener("blur", blur);
   }
+  /** Both libraries listen for release on the document root. Clear a press lost outside the window. */
+  function release(clientX: number, clientY: number) {
+    end();
+    document.documentElement.dispatchEvent(new MouseEvent("mouseup", { clientX, clientY }));
+  }
+  function blur() { release(x, y); }
   function move(event: MouseEvent) {
-    if (!(event.buttons & 1)) {
-      end();
-      // Both libraries listen for release on the document root. Clear a press lost outside the window.
-      document.documentElement.dispatchEvent(new MouseEvent("mouseup", { clientX: event.clientX, clientY: event.clientY }));
-      return;
-    }
+    if (!(event.buttons & 1)) return release(event.clientX, event.clientY);
     const dx = event.clientX - x, dy = event.clientY - y;
-    if (vertical === undefined) {
+    if (!moving) {
       if (Math.abs(dx) + Math.abs(dy) < 5) return;
-      vertical = Math.abs(dy) >= Math.abs(dx) / 2;
+      moving = true;
+      if (Math.abs(dy) >= Math.abs(dx) / 2) turn = 0;
     }
-    if (typeof drag === "function") drag(dx, dy, vertical, event);
+    if (turn === null && Math.abs(dy) >= TURN_PX) turn = dy;
+    if (typeof drag === "function") drag(dx, dy, turn === null ? null : dy - turn, event);
   }
   function down(event: MouseEvent) {
     if (touch || event.button !== 0) return;
@@ -88,10 +96,11 @@ export function bindChartMouse(node: HTMLElement, begin: (event: MouseEvent) => 
     if (!drag) return;
     x = event.clientX;
     y = event.clientY;
-    vertical = undefined;
+    moving = false;
+    turn = null;
     window.addEventListener("mousemove", move, true);
     window.addEventListener("mouseup", end, true);
-    if (typeof drag === "object") window.addEventListener("blur", end);
+    if (typeof drag === "object") window.addEventListener("blur", blur);
   }
   node.addEventListener("pointerdown", pointer, true);
   node.addEventListener("mousedown", down, true);

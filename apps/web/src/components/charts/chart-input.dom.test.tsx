@@ -149,6 +149,74 @@ test("releasing a second mouse button keeps the left drag active", async t => {
   assert.equal(point().y - start.y, 30);
 });
 
+test("a sideways KLine drag takes the prices along once it turns, without a jump", async t => {
+  const { plot, point, chart } = await candles(t);
+  const start = point(), range = () => chart.getYAxes(pane)[0]!.getRange();
+  const automatic = range();
+  await act(async () => {
+    mouse(plot, "mousedown", 200, 80);
+    mouse(plot, "mousemove", 190, 80);
+    mouse(plot, "mousemove", 150, 100);
+    mouse(plot, "mousemove", 140, 60);
+    await frames();
+  });
+  // 20 px either way is a wobble.
+  await act(async () => { mouse(plot, "mousemove", 140, 95); await frames(); });
+  assert.deepEqual([range().from, range().to], [automatic.from, automatic.to]);
+  await act(async () => { mouse(plot, "mousemove", 140, 104); await frames(); });
+  assert.ok(Math.abs(point().y - start.y) <= 1, "no jump at the turn");
+  await act(async () => { mouse(plot, "mousemove", 140, 144); mouse(plot, "mouseup", 140, 144); await frames(); });
+  assert.ok(Math.abs(point().y - start.y - 40) <= 1, `prices moved ${point().y - start.y}px`);
+  assert.ok(Math.abs(point().x - start.x + 60) <= 1);
+});
+
+test("a turn moves prices from the scale on screen, not the one at the press", async t => {
+  const { plot, chart } = await candles(t, true);
+  const axis = () => chart.getYAxes(pane)[0]!;
+  const before = axis().getRange().to;
+  await act(async () => {
+    mouse(plot, "mousedown", 510, 80);
+    for (let x = 500; x >= 110; x -= 10) mouse(plot, "mousemove", x, 80);
+    await frames();
+  });
+  assert.notEqual(axis().getRange().to, before, "the peak scrolled out");
+  const y = () => axis().convertToPixel(1050);
+  const placed = y();
+  await act(async () => { mouse(plot, "mousemove", 110, 104); await frames(); });
+  assert.ok(Math.abs(y() - placed) <= 1, `jumped ${y() - placed}px`);
+  await act(async () => { mouse(plot, "mousemove", 110, 114); mouse(plot, "mouseup", 110, 114); await frames(); });
+  assert.ok(Math.abs(y() - placed - 10) <= 1, `moved ${y() - placed}px`);
+});
+
+for (const library of ["KLine", "TradingView"]) for (const how of ["blur", "a missed mouseup"]) test(`${how} ends a held ${library} time axis`, async t => {
+  let node: HTMLElement, spacing: () => number;
+  if (library === "KLine") {
+    const { chart } = await candles(t);
+    node = chart.getDom("x_axis_pane", "main")!;
+    spacing = () => chart.getBarSpace().bar;
+  } else {
+    const { chart, plot } = await tradingView(t, true);
+    node = plot.closest("table")!.querySelector<HTMLElement>("tr:last-child td:nth-child(2) canvas:last-child")!;
+    spacing = () => { const { from, to } = chart.timeScale().getVisibleLogicalRange()!; return to - from; };
+  }
+  const opened = spacing();
+  await act(async () => {
+    mouse(node, "mousedown", 200, 250);
+    // TradingView applies the press's spacing limit on the next frame.
+    await frames();
+    for (const x of [190, 170, 150]) mouse(node, "mousemove", x, 250);
+    await frames();
+  });
+  const held = spacing();
+  assert.notEqual(held, opened, "the axis stretches time");
+  await act(async () => {
+    if (how === "blur") window.dispatchEvent(new Event("blur"));
+    for (const clientX of [120, 60]) node.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX, clientY: 250, buttons: 0 }));
+    await frames();
+  });
+  assert.equal(spacing(), held);
+});
+
 test("a pen can drag prices", async t => {
   const { plot, point } = await candles(t);
   const start = point();
@@ -604,7 +672,7 @@ test("TradingView anchors the grabbed price when the last price is vertically ou
   assert.ok(Math.abs(line.priceToCoordinate(grabbed)! - 80) <= 1, String(line.priceToCoordinate(grabbed)));
 });
 
-for (const [direction, dx, dy] of [["vertical", 0, 30], ["shallow", 80, 30], ["diagonal", 80, 50]] as const) test(`Back to live restores prices and the left edge after a ${direction} drag`, async t => {
+for (const [direction, dx, dy] of [["vertical", 0, 30], ["shallow", 80, 20], ["diagonal", 80, 50]] as const) test(`Back to live restores prices and the left edge after a ${direction} drag`, async t => {
   const { chart, plot, prices, handle } = await tradingView(t, true);
   await drag(plot, dx, dy);
   assert.equal(prices.options().autoScale, direction === "shallow");
@@ -655,6 +723,56 @@ test("a presale drag steps from the current price range after a new high", async
     await frames();
   });
   assert.ok(Math.abs(y() - placed - 1) < .01, `moved ${y() - placed}px`);
+});
+
+test("a held presale price axis steps from the current range after a new high", async t => {
+  const { container, show, line } = await presale(t);
+  const axis = () => container.querySelector<HTMLElement>("[data-tradingview-plot] td:last-child canvas:last-child")!;
+  await act(async () => {
+    mouse(axis(), "mousedown", 600, 80);
+    mouse(axis(), "mousemove", 600, 100);
+    await frames();
+  });
+  await show("launch", ["10", "20", "30", "50"]);
+  const y = () => [10, 20, 30].map(price => Number(line().priceToCoordinate((price - 10) * 2.5)));
+  const placed = y();
+  await act(async () => {
+    mouse(axis(), "mousemove", 600, 101);
+    mouse(axis(), "mouseup", 600, 101);
+    await frames();
+  });
+  assert.ok(y().every((now, i) => Math.abs(now - placed[i]!) <= 1), `from ${placed} to ${y()}`);
+  assert.notDeepEqual(y(), placed);
+});
+
+for (const live of [true, false]) test(`TradingView liveViewport=${live} stays put when zoomed in to its last two bars`, async t => {
+  const { chart, plot, x } = await tradingView(t, live);
+  await zoom(plot, -100, 60);
+  const range = () => chart.timeScale().getVisibleLogicalRange()!;
+  const { from, to } = range(), placed = x();
+  await zoom(plot, -100, 5);
+  assert.ok(Math.abs(range().from - from) < .001 && Math.abs(range().to - to) < .001, `${from}–${to} became ${range().from}–${range().to}`);
+  assert.ok(Math.abs(x() - placed) < 1);
+  await zoom(plot, 100);
+  assert.ok(range().to - range().from > to - from, "zooms out again");
+});
+
+test("a sideways TradingView drag takes the prices along once it turns, without a jump", async t => {
+  const { plot, y, x, prices } = await tradingView(t, false);
+  const top = y(), left = x();
+  await act(async () => {
+    mouse(plot, "mousedown", 200, 80);
+    mouse(plot, "mousemove", 190, 80);
+    mouse(plot, "mousemove", 170, 100);
+    await frames();
+  });
+  assert.equal(prices.options().autoScale, true, "a wobble");
+  await act(async () => { mouse(plot, "mousemove", 170, 104); await frames(); });
+  const turned = y();
+  await act(async () => { mouse(plot, "mousemove", 170, 144); mouse(plot, "mouseup", 170, 144); await frames(); });
+  assert.equal(prices.options().autoScale, false);
+  assert.ok(Math.abs(y() - turned - 40) <= 1, `moved ${y() - turned}px from ${top}`);
+  assert.ok(Math.abs(x() - left + 30) <= 1);
 });
 
 test("a new presale high or low keeps a manually placed price still", async t => {
