@@ -36,7 +36,7 @@ import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignal
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { BLAST_LEVELS, BLAST_PRICE_NOW, drawnNameBoxes, namesFrom, type KeyName } from "./level-study.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
-import { ChartIndicators, ChartLevels, CoinPageRanges, EarlierCandlesFrom, ShowGraduated } from "./chart-coin.ts";
+import { ChartIndicators, ChartLevels, CoinPageRanges, EarlierCandlesFrom, QuoteCoinType, ShowGraduated } from "./chart-coin.ts";
 import { CHART_INDICATORS, INDICATOR_PANE, indicatorRoom, type ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import { KEY_LEVEL_LABELS, KeyLevels, type KeyLevel } from "./key-levels.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
@@ -96,8 +96,6 @@ export type KLineCoinChartProps = Readonly<{
   marketCap?: boolean;
   /** The quote coin's symbol, the unit of volume. */
   quoteSymbol: string;
-  /** The quote coin's type, for its logo on the marks' cards. */
-  quoteType?: string | null;
   latestAvailable: boolean;
   label: string;
   /** Show the traders' bubbles on their bars; the page owns the switch. */
@@ -184,7 +182,7 @@ function drawBars(changed: readonly Bar[], before: Bar | undefined, push: (bar: 
 }
 
 /** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
-export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, quoteType, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
+export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
   const { phone, showPrint, contextFrom, readoutFrom } = useChartReadout();
   const onInspect = useContext(ChartTouchInspection);
   const inspect = useEffectEvent(() => onInspect?.());
@@ -211,7 +209,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const coins = marketCap ? circulating : 1;
   const { bars, priceNow } = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade, tradeUsd);
   const { people, signals, hidden: hiddenPeople, unsized, sinceMs, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
-  const units = useMemo<MarkerUnits>(() => ({ quoteSymbol, quoteType, quoteDecimals, memeDecimals, tradeUsd: tradeUsd ?? null, circulating }), [quoteSymbol, quoteType, quoteDecimals, memeDecimals, tradeUsd, circulating]);
+  const units = useMarkerUnits({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd, circulating });
   const minTrade = useContext(MinTrade);
   const dollar = Boolean(quoteUsd);
   const { precision, axisName } = chartScale(bars, marketCap, dollar);
@@ -627,6 +625,12 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
 function paneLayout(floorVolume: boolean, mobile: boolean) {
   if (!floorVolume) return PANE_LAYOUT.desktop;
   return mobile ? PANE_LAYOUT.phone : PANE_LAYOUT.floor;
+}
+
+/** What a mark's card needs to print a trade, the quote coin's type for its logo included. */
+function useMarkerUnits({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd = null, circulating }: Omit<MarkerUnits, "quoteType" | "tradeUsd"> & Readonly<{ tradeUsd?: string | null }>) {
+  const quoteType = useContext(QuoteCoinType);
+  return useMemo<MarkerUnits>(() => ({ quoteSymbol, quoteType, quoteDecimals, memeDecimals, tradeUsd, circulating }), [quoteSymbol, quoteType, quoteDecimals, memeDecimals, tradeUsd, circulating]);
 }
 
 /** Trader-group marks with the wallet the tape names for the same fill, less those under the size filter. */
