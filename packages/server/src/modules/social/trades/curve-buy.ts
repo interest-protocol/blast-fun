@@ -214,6 +214,10 @@ export async function buildRoutedCurveSale(
     minQuoteOut: minOut(expectedQuote, input.slippage_bps),
   }));
   const payout = await router.appendSwap(tx, route.route, quoteCoin, input.slippage_bps);
+  const minimumPayout = minOut(route.route.amountOut, input.slippage_bps);
+  // The swap scales its own minimum to what the curve gave, so hold the payout to the amount this answer names.
+  const [least] = tx.splitCoins(payout, [tx.pure.u64(minimumPayout)]);
+  tx.mergeCoins(payout, [least!]);
   tx.transferObjects([payout], sender);
   const kind = await tx.build({ client: chain.client, onlyTransactionKind: true });
   return {
@@ -223,7 +227,7 @@ export async function buildRoutedCurveSale(
     payout_type: payoutType,
     amount: input.amount,
     slippage_bps: input.slippage_bps,
-    minimum_payout: minOut(route.route.amountOut, input.slippage_bps).toString(),
+    minimum_payout: minimumPayout.toString(),
     expires_at_ms: now + 20_000,
     transaction_kind_bytes: toBase64(kind),
   };
