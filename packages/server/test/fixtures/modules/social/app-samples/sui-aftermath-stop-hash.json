@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "name": "How a stop's hash is worked out",
+  "recipe": "blake2b with 32 bytes of output, over details_bytes. Those are the details in BCS, in the order given here, then the salt without a length.",
+  "examples": [
+    {
+      "name": "stop loss and take profit on a long",
+      "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+      "type": "aftermath_stop",
+      "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+      "details": {
+        "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+        "expires_at_ms": "1801002000000",
+        "is_limit_order": false,
+        "trigger_price": 2,
+        "stop_loss": "500000000000000000",
+        "take_profit": "700000000000000000",
+        "position_is_short": false,
+        "size": "9223372036854775807",
+        "limit_price": "0",
+        "order_type": "0",
+        "fee": null
+      },
+      "salt": "0102030405060708090a0b0c0d0e0f10",
+      "details_bytes": "a97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f33757500201809e1554a30100000002010000b2d3595bf006000000000000000000000000000000000000000000000000010000c68e4ae6b60900000000000000000000000000000000000000000000000000ffffffffffffff7f00000000000000000000000000000000000102030405060708090a0b0c0d0e0f10",
+      "hash": "432495e804eb3788f17a500163c721ff357a12420cd55af295ff3a62ed5d6586"
+    },
+    {
+      "name": "only a stop loss",
+      "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+      "type": "aftermath_stop",
+      "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+      "details": {
+        "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+        "expires_at_ms": "1801002000000",
+        "is_limit_order": false,
+        "trigger_price": 2,
+        "stop_loss": "500000000000000000",
+        "take_profit": null,
+        "position_is_short": false,
+        "size": "9223372036854775807",
+        "limit_price": "0",
+        "order_type": "0",
+        "fee": null
+      },
+      "salt": "0102030405060708090a0b0c0d0e0f10",
+      "details_bytes": "a97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f33757500201809e1554a30100000002010000b2d3595bf0060000000000000000000000000000000000000000000000000000ffffffffffffff7f00000000000000000000000000000000000102030405060708090a0b0c0d0e0f10",
+      "hash": "7fc9b26c51cf41e56bd18218c557f5d28b77d940511a515dca2d0b77c45bc369"
+    },
+    {
+      "name": "only a take profit, on a short",
+      "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+      "type": "aftermath_stop",
+      "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+      "details": {
+        "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+        "expires_at_ms": "1801002000000",
+        "is_limit_order": false,
+        "trigger_price": 2,
+        "stop_loss": null,
+        "take_profit": "450000000000000000",
+        "position_is_short": true,
+        "size": "9223372036854775807",
+        "limit_price": "0",
+        "order_type": "0",
+        "fee": null
+      },
+      "salt": "0102030405060708090a0b0c0d0e0f10",
+      "details_bytes": "a97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f33757500201809e1554a3010000000200010000eda49db83e0600000000000000000000000000000000000000000000000001ffffffffffffff7f00000000000000000000000000000000000102030405060708090a0b0c0d0e0f10",
+      "hash": "4aa48c69fd2312baaa15468266d797cb77eeae6e3bdb5db40030b69652872598"
+    }
+  ]
+}
