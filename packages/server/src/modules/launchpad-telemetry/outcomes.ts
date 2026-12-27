@@ -1,6 +1,5 @@
 /**
  * Verified launch and Buy outcomes: `POST /api/launchpad/outcomes` and its digest commitments.
- * Metrics and alerts to watch: docs/launchpad/telemetry.md.
  *
  * An outcome is a completed chain event, never a click, a signature or a submitted digest: the
  * browser sends only `{ kind, launchId, txDigest }`, and the server reads the transaction from its
