@@ -88,10 +88,47 @@ test("display batches never spend the reserve between two balance reads", async 
   assert.ok(provider.state.balanceUsd >= RESERVE_LOOKUPS * 0.0002);
 });
 
+test("assignments count against the balance display batches rely on", async () => {
+  const batch = Array.from({ length: 100 }, (_, index) => String(index + 1));
+  const provider = socialDataFixture({ profiles: { ...Object.fromEntries(batch.map((id) => [id, { handle: `user_${id}`, followers: 1 }])) }, balanceUsd: (RESERVE_LOOKUPS + 125) * 0.0002 });
+  const { workers } = fleet(provider);
+  assert.equal(await workers[0].displayBlock(25), null);
+  await workers[0].usersByIds(batch.slice(0, 25));
+  for (let sent = 0; sent < 50; sent += 1) await workers[sent % 4]!.userByHandle("user_1");
+  assert.equal((await workers[1]!.displayBlock(100))?.reason, "low_credits");
+  assert.equal(provider.count("ids"), 1);
+});
+
+test("a 429 or 402 met while the balance is read stops the batch", async () => {
+  for (const [status, reason] of [[429, "rate_limited"], [402, "no_credits"]] as const) {
+    const provider = socialDataFixture({ profiles: PROFILES });
+    const { workers: [one, two] } = fleet({ ...provider, fetch: async (url, init) => {
+      if (!url.endsWith("/user/balance")) return provider.fetch(url, init);
+      provider.state.failures.push({ status });
+      await two!.userByHandle("kai");
+      return provider.fetch(url, init);
+    } });
+    const block = await one.displayBlock(1);
+    assert.equal(block?.reason, reason);
+  }
+});
+
+test("a trial answered with something else is no recovery, and counts no profile", async () => {
+  const provider = socialDataFixture({ profiles: PROFILES, balanceUsd: 0 });
+  const { clock, workers } = fleet(provider);
+  await workers[0].userByHandle("mira");
+  provider.state.failures.push("malformed");
+  assert.equal((await workers[1]!.userByHandle("mira")).kind, "unknown");
+  assert.equal((await workers[2]!.userByHandle("mira")).kind, "blocked", "the breaker is still open");
+  clock.ms += ASSIGN_TRIAL_MS;
+  assert.equal((await workers[2]!.userByHandle("mira")).kind, "refused");
+});
+
 test("display batches leave most of the account's requests a minute to assignments", async () => {
   const provider = socialDataFixture({ profiles: PROFILES });
   const { clock, workers } = fleet(provider);
-  for (let sent = 0; sent < DISPLAY_PER_MINUTE; sent += 1) assert.equal(await workers[sent % 4]!.displayBlock(1), null);
+  // The first also reads the balance, which takes a request too.
+  for (let sent = 0; sent < DISPLAY_PER_MINUTE - 1; sent += 1) assert.equal(await workers[sent % 4]!.displayBlock(1), null);
   const block = await workers[0].displayBlock(1);
   assert.equal(block?.reason, "waiting");
   assert.equal((await workers[0].userByHandle("mira")).kind, "ok");
@@ -152,7 +189,7 @@ test("a server error is tried once more for an assignment; an outage never opens
 test("an assignment works while the shared store is away, and the process still remembers a 402", async () => {
   const provider = socialDataFixture({ profiles: PROFILES });
   const down = async () => { throw new Error("store away"); };
-  const store: SocialDataStore = { get: down, set: down, extend: down, remove: down, add: down, lease: down };
+  const store: SocialDataStore = { get: down, set: down, extend: down, remove: down, add: down, spend: down, lease: down };
   const client = createSocialDataClient({ token: "fixture-key", store, fetch: provider.fetch });
   assert.equal((await client.userByHandle("mira")).kind, "ok");
   provider.state.balanceUsd = 0;
@@ -171,7 +208,7 @@ test("what a process learned while the shared store was away reaches the others 
       if (away) throw new Error("store away");
       return run(...args);
     };
-    const store: SocialDataStore = { get: guard(memory.get), set: guard(memory.set), extend: guard(memory.extend), remove: guard(memory.remove), add: guard(memory.add), lease: guard(memory.lease) };
+    const store: SocialDataStore = { get: guard(memory.get), set: guard(memory.set), extend: guard(memory.extend), remove: guard(memory.remove), add: guard(memory.add), spend: guard(memory.spend), lease: guard(memory.lease) };
     const [one, two] = [0, 1].map(() => createSocialDataClient({ token: "fixture-key", store, fetch: provider.fetch }));
     provider.state.failures.push({ status });
     await one!.userByHandle("mira");
@@ -181,6 +218,27 @@ test("what a process learned while the shared store was away reaches the others 
     assert.equal((await two!.displayBlock(1))?.reason, status === 402 ? "no_credits" : "rate_limited");
     assert.equal(provider.count("ids"), 0);
   }
+});
+
+test("a wait that ended while the shared store was away does not cut a newer, longer one", async () => {
+  const provider = socialDataFixture({ profiles: PROFILES });
+  const clock = { ms: Date.UTC(2026, 11, 27, 12) };
+  const now = () => clock.ms;
+  const memory = memorySocialDataStore(now);
+  let away = true;
+  const flaky = Object.fromEntries(Object.entries(memory).map(([name, run]) => [name, async (...args: never[]) => {
+    if (away) throw new Error("store away");
+    return (run as (...args: never[]) => unknown)(...args);
+  }])) as unknown as SocialDataStore;
+  const one = createSocialDataClient({ token: "fixture-key", store: flaky, fetch: provider.fetch, now });
+  const two = createSocialDataClient({ token: "fixture-key", store: memory, fetch: provider.fetch, now });
+  provider.state.failures.push({ status: 429, headers: { "retry-after": "7" } }, { status: 429, headers: { "retry-after": "3600" } });
+  await one.userByHandle("mira");
+  await two.userByHandle("mira");
+  clock.ms += 10_000;
+  away = false;
+  assert.deepEqual(await one.userByHandle("mira"), { kind: "blocked", reason: "rate_limited", retryAfterMs: 3_590_000 });
+  assert.equal((await two.userByHandle("mira")).kind, "blocked");
 });
 
 test("empty answers past three an hour cost credits, and the metrics count them", async () => {

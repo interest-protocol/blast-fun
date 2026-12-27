@@ -81,6 +81,11 @@ test("a lease is given back only by the process that holds it, and a counter kee
   await two!.store.extend("wait", 7_000, 60_000);
   assert.deepEqual(await one!.store.get(["wait"]), ["9000"], "the later of two waits holds");
 
+  await one!.store.add("credits-left", 10, 60_000);
+  const spent = await Promise.all([one!, two!, one!, two!].map(({ store }) => store.spend("credits-left", 3, 2)));
+  assert.equal(spent.filter(Boolean).length, 2, "nobody spends past the floor");
+  assert.equal(await one!.store.spend("never-set", 1, 0), false);
+
   assert.deepEqual([await one!.store.add("day", 5, 150), await two!.store.add("day", -2, 60_000)], [5, 3]);
   await setTimeout(170);
   assert.equal(await one!.store.add("day", 1, 60_000), 1);

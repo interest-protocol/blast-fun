@@ -87,6 +87,9 @@ export function createXFollowerCache(options: Readonly<{
   let counts = { fresh: 0, stale: 0, missing: 0, shared: 0 };
   let reportAtMs = now() + X_FOLLOWERS_REPORT_MS;
 
+  /** Smaller after a 404 for several ids, until an answer comes. */
+  let batchSize = X_USERS_PER_REQUEST;
+  /** This process's part of the day's count. */
   let own = { key: "", spent: 0 };
 
   const isFresh = (entry: Entry | undefined) => entry !== undefined && now() - entry.readMs < entry.freshMs;
@@ -140,24 +143,10 @@ export function createXFollowerCache(options: Readonly<{
     return answers;
   }
 
-  /**
-   * SocialData's docs show a 404 "User not found" without saying when a batch
-   * gets it. One id is then missing. Several may not all be, so each keeps
-   * what was known of it and is asked for again as a missing one is.
-   */
-  function noneFound(ids: readonly string[]): ReadonlyMap<string, Entry> {
-    const answers = answersFor(ids, []);
-    if (ids.length === 1) return answers;
-    return new Map([...answers].map(([id, empty]) => {
-      const { followers, handle } = entries.get(id) ?? empty;
-      return [id, { ...empty, followers, handle }];
-    }));
-  }
-
   /** One request to SocialData while this process holds the fleet's lease. False ends this refresh. */
   async function ask(client: SocialDataClient): Promise<boolean> {
     // Another process may have read them while this one waited for the lease.
-    const next = [...queued].slice(0, X_USERS_PER_REQUEST);
+    const next = [...queued].slice(0, batchSize);
     await readShared(client, next);
     const wanted = next.filter((id) => queued.has(id));
     if (wanted.length === 0) return queued.size > 0;
@@ -175,7 +164,14 @@ export function createXFollowerCache(options: Readonly<{
     const answer = await client.usersByIds(batch.ids);
     if (answer.kind === "refused") await batch.giveBack();
     if (answer.kind === "refused" || answer.kind === "unknown") return false;
-    const answers = answer.kind === "ok" ? answersFor(batch.ids, answer.users) : noneFound(batch.ids);
+    // SocialData's docs show a 404 "User not found" without saying when a batch gets it. It may be about one id of
+    // several, so nothing is concluded: half as many are asked for after the wait, down to the one that is missing.
+    if (answer.kind === "not_found" && batch.ids.length > 1) {
+      batchSize = Math.ceil(batch.ids.length / 2);
+      return false;
+    }
+    batchSize = X_USERS_PER_REQUEST;
+    const answers = answersFor(batch.ids, answer.kind === "ok" ? answer.users : []);
     for (const [id, entry] of answers) {
       keep(id, entry);
       queued.delete(id);

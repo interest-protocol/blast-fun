@@ -33,7 +33,7 @@ const ORIGIN = "https://api.socialdata.tools";
 const LOOKUP_USD = 0.0002;
 /** Kept for fee assignments: $0.10. */
 export const RESERVE_LOOKUPS = 500;
-/** Display batches a minute across the fleet, of the account's 120 requests. */
+/** Requests a minute the fleet's display calls may use, balance reads included, of the account's 120. */
 export const DISPLAY_PER_MINUTE = 30;
 export const BALANCE_FRESH_MS = 10 * 60_000;
 export const ASSIGN_TRIAL_MS = 5_000;
@@ -48,13 +48,14 @@ const SERVER_RETRY_MS = 250;
 
 const RATE = "rate";
 const CREDITS = "credits";
-/** What the last balance read can still pay for, in lookups, less the display batches sent since. */
+/** What the last balance read can still pay for, in lookups, less what was sent since. */
 const BALANCE = "balance";
 const DISPLAY = "display";
 const TRIAL = "trial";
 
 const waitSchema = z.object({ untilMs: z.number(), failures: z.number().int().positive() });
 const balanceSchema = z.object({ balance_usd: z.number() });
+const userSchema = z.object({ id_str: z.string().regex(/^[1-9][0-9]{0,19}$/), screen_name: z.string().regex(/^[A-Za-z0-9_]{1,15}$/) });
 const usersSchema = z.object({ users: z.array(z.object({ id_str: z.string(), screen_name: z.unknown(), followers_count: z.unknown() })) });
 
 export type SocialDataEndpoint = "user_by_handle" | "users_by_ids" | "balance";
@@ -71,11 +72,11 @@ export type SocialDataFetch = (input: string, init: RequestInit) => Promise<Resp
 
 export type SocialDataClient = Readonly<{
   store: SocialDataStore;
-  /** The current profile for a handle, always from SocialData. */
-  userByHandle(handle: string): Promise<SocialDataAnswer | SocialDataBlock>;
+  /** The stable id of the account that has `handle` now, always from SocialData. */
+  userByHandle(handle: string): Promise<Readonly<{ kind: "ok"; id: string }> | Exclude<SocialDataAnswer, { kind: "ok" }> | SocialDataBlock>;
   /** Null when a display batch of `lookups` may go out now, which it then counts. The caller holds the fleet's display lease. */
   displayBlock(lookups: number): Promise<SocialDataBlock | null>;
-  /** The profiles SocialData returned for a display batch, or why there are none. A failure starts the shared display wait. */
+  /** The profiles SocialData returned for a display batch, or why there are none. A failure, or a 404 for several ids, starts the shared display wait. */
   usersByIds(ids: readonly string[]): Promise<Readonly<{ kind: "ok"; users: readonly SocialDataUser[] }> | Exclude<SocialDataAnswer, { kind: "ok" }>>;
 }>;
 
@@ -95,6 +96,12 @@ function usersIn(body: unknown, ids: readonly string[]): readonly SocialDataUser
   return users?.every((user) => ids.includes(user.id_str)) ? users : null;
 }
 
+/** The account behind `handle`, or null. The path takes a numeric id too, so the returned handle must match. */
+function userIn(body: unknown, handle: string): string | null {
+  const user = userSchema.safeParse(body).data;
+  return user?.screen_name.toLowerCase() === handle.toLowerCase() ? user.id_str : null;
+}
+
 export function createSocialDataClient(options: Readonly<{
   token: string;
   store?: SocialDataStore | null;
@@ -106,18 +113,17 @@ export function createSocialDataClient(options: Readonly<{
   const local = memorySocialDataStore(now);
   const store = options.store ?? local;
 
-  /** Marks the shared store has not taken yet, because it was away. */
-  const unshared = new Set<string>();
+  /** Refusals the shared store has not taken yet, because it was away. */
+  const unshared = new Set<typeof RATE | typeof CREDITS>();
 
   const storeAway = (error: unknown) => observeMetric("social.social_data.breaker", { outcome: "store_unavailable", error: errorLabel(error) });
 
-  /** Gives the shared store what this process learned while it was away. */
+  /** Gives the shared store the refusals this process met while it was away and that still hold. A mark that is out of date closes like any other. */
   async function catchUp(): Promise<void> {
     for (const key of unshared) {
-      const [value] = await local.get([key]);
-      if (value === null || value === undefined) await store.remove([key]);
-      else if (key === RATE) await store.extend(key, Number(value), Math.max(1, Number(value) - now()));
-      else await store.set([[key, value]], CREDITS_TTL_MS);
+      const value = (await local.get([key]))[0];
+      if (value && key === RATE) await store.extend(key, Number(value), Math.max(1, Number(value) - now()));
+      if (value && key === CREDITS) await store.set([[key, value]], CREDITS_TTL_MS);
       unshared.delete(key);
     }
   }
@@ -133,19 +139,19 @@ export function createSocialDataClient(options: Readonly<{
     }
   }
 
-  async function onBoth(keys: readonly string[], change: (target: SocialDataStore) => Promise<void>): Promise<void> {
+  async function onBoth(change: (target: SocialDataStore) => Promise<void>, refusal?: typeof RATE | typeof CREDITS): Promise<void> {
     await change(local);
     if (store === local) return;
     try {
       await change(store);
     } catch (error) {
       storeAway(error);
-      for (const key of keys) unshared.add(key);
+      if (refusal) unshared.add(refusal);
     }
   }
 
-  const mark = (key: string, value: string, ttlMs: number) => onBoth([key], (target) => target.set([[key, value]], ttlMs));
-  const clear = (keys: readonly string[]) => onBoth(keys, (target) => target.remove(keys));
+  const mark = (key: string, value: string, ttlMs: number) => onBoth((target) => target.set([[key, value]], ttlMs), key === CREDITS ? key : undefined);
+  const clear = (keys: readonly string[]) => onBoth((target) => target.remove(keys));
 
   async function closeCredits(by: "balance" | "assignment"): Promise<void> {
     await clear([CREDITS, DISPLAY]);
@@ -162,7 +168,7 @@ export function createSocialDataClient(options: Readonly<{
     }
     if (response.status !== 429) return 0;
     const waitMs = retryAfterMs(response.headers.get("retry-after"), now()) ?? RATE_WAIT_MS;
-    await onBoth([RATE], (target) => target.extend(RATE, now() + waitMs, waitMs));
+    await onBoth((target) => target.extend(RATE, now() + waitMs, waitMs), RATE);
     observeMetric("social.social_data.breaker", { outcome: "opened", reason: "rate_limited", waitMs });
     return waitMs;
   }
@@ -222,14 +228,17 @@ export function createSocialDataClient(options: Readonly<{
     return waitMs;
   }
 
-  /** How long a 429 still holds every call. */
-  async function rateWait(): Promise<number> {
-    const [untilMs] = await marks([RATE]);
-    return Number(untilMs ?? 0) - now();
+  /** Counts one display request against the minute's share, or says how long to wait for the next. */
+  async function takeRequest(): Promise<SocialDataBlock | null> {
+    const minute = Math.floor(now() / 60_000);
+    const used = await store.add(`minute:${minute}`, 1, 120_000);
+    return used > DISPLAY_PER_MINUTE ? blocked("users_by_ids", "waiting", (minute + 1) * 60_000 - now()) : null;
   }
 
-  /** Reads the balance and returns why a display batch must still wait, or null. */
+  /** Reads the balance and returns why display calls must still wait, or null. */
   async function checkBalance(lookups: number, creditsOpen: boolean): Promise<SocialDataBlock | null> {
+    const busy = await takeRequest();
+    if (busy) return busy;
     const answer = await send("balance", "/user/balance", {}, { requested: 0, returned: () => 0 }, AbortSignal.timeout(3_000));
     const balance = answer.kind === "ok" ? balanceSchema.safeParse(answer.body).data?.balance_usd : undefined;
     if (balance === undefined) return blocked("users_by_ids", "waiting", await waitDisplay());
@@ -241,49 +250,68 @@ export function createSocialDataClient(options: Readonly<{
     return null;
   }
 
+  /** What holds display calls now, from the marks alone. */
+  async function displayHold(): Promise<Readonly<{ block: SocialDataBlock | null; creditsOpen: boolean }>> {
+    const [rate, wait, credits] = await marks([RATE, DISPLAY, CREDITS]);
+    const creditsOpen = Boolean(credits);
+    const rateMs = Number(rate ?? 0) - now();
+    if (rateMs > 0) return { block: blocked("users_by_ids", "rate_limited", rateMs), creditsOpen };
+    const waitMs = (wait ? waitSchema.safeParse(JSON.parse(wait)).data?.untilMs ?? 0 : 0) - now();
+    return { block: waitMs > 0 ? blocked("users_by_ids", creditsOpen ? "no_credits" : "waiting", waitMs) : null, creditsOpen };
+  }
+
+  /** What holds an assignment now. Without credits one goes through as the fleet's trial; `trying` is that one's own retry. */
+  async function assignHold(trying: boolean): Promise<Readonly<{ block: SocialDataBlock | null; creditsOpen: boolean }>> {
+    const [rate, credits] = await marks([RATE, CREDITS]);
+    const creditsOpen = Boolean(credits);
+    const rateMs = Number(rate ?? 0) - now();
+    if (rateMs > 0) return { block: blocked("user_by_handle", "rate_limited", rateMs), creditsOpen };
+    if (!creditsOpen || trying) return { block: null, creditsOpen };
+    const trial = await store.lease(TRIAL, ASSIGN_TRIAL_MS).catch(() => local.lease(TRIAL, ASSIGN_TRIAL_MS));
+    return { block: trial ? null : blocked("user_by_handle", "no_credits", ASSIGN_TRIAL_MS), creditsOpen };
+  }
+
   return {
     store,
 
     async userByHandle(handle) {
-      const [rate, credits] = await marks([RATE, CREDITS]);
-      const rateMs = Number(rate ?? 0) - now();
-      if (rateMs > 0) return blocked("user_by_handle", "rate_limited", rateMs);
-      if (credits) {
-        const trial = await store.lease(TRIAL, ASSIGN_TRIAL_MS).catch(() => local.lease(TRIAL, ASSIGN_TRIAL_MS));
-        if (!trial) return blocked("user_by_handle", "no_credits", ASSIGN_TRIAL_MS);
-      }
+      const first = await assignHold(false);
+      if (first.block) return first.block;
       const signal = AbortSignal.timeout(4_000);
-      const ask = (retry: number) => send("user_by_handle", `/twitter/user/${encodeURIComponent(handle)}`, {}, { requested: 1, returned: () => 1 }, signal, retry);
+      const ask = (retry: number) => send("user_by_handle", `/twitter/user/${encodeURIComponent(handle)}`, {},
+        { requested: 1, returned: (body) => userIn(body, handle) === null ? null : 1 }, signal, retry);
       let answer = await ask(0);
       // SocialData's docs: a 500 is not billed and a retry typically succeeds.
       if (answer.kind === "refused" && answer.status >= 500) {
         await pause(SERVER_RETRY_MS);
-        // Another process may have met the rate limit meanwhile.
-        const waitMs = await rateWait();
-        if (waitMs > 0) return blocked("user_by_handle", "rate_limited", waitMs);
+        // Another process may have been refused meanwhile.
+        const { block } = await assignHold(first.creditsOpen);
+        if (block) return block;
         answer = await ask(1);
       }
-      if (credits && (answer.kind === "ok" || answer.kind === "not_found")) await closeCredits("assignment");
-      return answer;
+      if (answer.kind === "refused") return answer;
+      // Billed, or it may be: display calls must not count on it any more. Without a balance held, the next one reads it.
+      await store.add(BALANCE, -1, BALANCE_FRESH_MS).catch(storeAway);
+      if (answer.kind === "unknown") return answer;
+      if (first.creditsOpen) await closeCredits("assignment");
+      const id = answer.kind === "ok" ? userIn(answer.body, handle) : null;
+      return id === null ? { kind: "not_found" } : { kind: "ok", id };
     },
 
     async displayBlock(lookups) {
-      const [rate, wait, credits, balance] = await marks([RATE, DISPLAY, CREDITS, BALANCE]);
-      const rateMs = Number(rate ?? 0) - now();
-      if (rateMs > 0) return blocked("users_by_ids", "rate_limited", rateMs);
-      const waitMs = (wait ? waitSchema.safeParse(JSON.parse(wait)).data?.untilMs ?? 0 : 0) - now();
-      if (waitMs > 0) return blocked("users_by_ids", credits ? "no_credits" : "waiting", waitMs);
-      if (credits || Number(balance ?? 0) - lookups < RESERVE_LOOKUPS) {
-        const block = await checkBalance(lookups, Boolean(credits));
-        if (block) return block;
+      const { block, creditsOpen } = await displayHold();
+      if (block) return block;
+      if (creditsOpen || !await store.spend(BALANCE, lookups, RESERVE_LOOKUPS)) {
+        const low = await checkBalance(lookups, creditsOpen);
+        if (low) return low;
+        // The balance read took a while: another process may have been refused, or have spent it, meanwhile.
+        const again = await displayHold();
+        if (again.block) return again.block;
+        if (again.creditsOpen || !await store.spend(BALANCE, lookups, RESERVE_LOOKUPS)) {
+          return blocked("users_by_ids", again.creditsOpen ? "no_credits" : "low_credits", await waitDisplay());
+        }
       }
-      const minute = Math.floor(now() / 60_000);
-      if (await store.add(`minute:${minute}`, 1, 120_000) > DISPLAY_PER_MINUTE) {
-        return blocked("users_by_ids", "waiting", (minute + 1) * 60_000 - now());
-      }
-      // Counted before it is sent; the next balance read corrects it for profiles that did not come back.
-      await store.add(BALANCE, -lookups, BALANCE_FRESH_MS);
-      return null;
+      return takeRequest();
     },
 
     async usersByIds(ids) {
@@ -294,7 +322,9 @@ export function createSocialDataClient(options: Readonly<{
         await waitDisplay();
         return answer;
       }
-      await clear([DISPLAY]);
+      // Not documented for several ids: it may be about one of them.
+      if (answer.kind === "not_found" && ids.length > 1) await waitDisplay();
+      else await clear([DISPLAY]);
       return answer.kind === "ok" ? { kind: "ok", users: usersIn(answer.body, ids) ?? [] } : answer;
     },
   };

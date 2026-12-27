@@ -1,13 +1,6 @@
-import { z } from "zod";
-
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import type { SocialDataClient } from "@blast/server/modules/social/social-data/client.ts";
-
-const socialDataProfile = z.object({
-  id_str: z.string().regex(/^[1-9][0-9]{0,19}$/),
-  screen_name: z.string().regex(/^[A-Za-z0-9_]{1,15}$/),
-});
 
 function waitForLookup(result: Promise<string | null>, signal: AbortSignal): Promise<string | null> {
   return new Promise((resolve, reject) => {
@@ -33,16 +26,9 @@ export function creatorXLookup(client: Pick<SocialDataClient, "userByHandle"> | 
     try {
       const answer = await client.userByHandle(handle);
       if (answer.kind === "not_found") return null;
-      if (answer.kind !== "ok") {
-        const waitMs = "retryAfterMs" in answer ? answer.retryAfterMs : 0;
-        throw new SocialRouteError("creator_x_unavailable", waitMs > 0 ? { retryAfterSeconds: Math.ceil(waitMs / 1_000) } : {});
-      }
-      const user = socialDataProfile.safeParse(answer.body);
-      // SocialData also accepts numeric IDs at this path. Check the returned handle.
-      if (!user.success || user.data.screen_name.toLowerCase() !== handle) {
-        throw new SocialRouteError("creator_x_unavailable");
-      }
-      return user.data.id_str;
+      if (answer.kind === "ok") return answer.id;
+      const waitMs = "retryAfterMs" in answer ? answer.retryAfterMs : 0;
+      throw new SocialRouteError("creator_x_unavailable", waitMs > 0 ? { retryAfterSeconds: Math.ceil(waitMs / 1_000) } : {});
     } finally {
       release();
     }

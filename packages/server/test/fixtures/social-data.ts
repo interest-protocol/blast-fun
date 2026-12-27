@@ -13,6 +13,8 @@ export function socialDataFixture(input: Readonly<{ profiles?: Record<string, Pr
     now: Date.now as () => number,
     /** The next answers for a paid endpoint, before the account's own. */
     failures: [] as Failure[],
+    /** Whether a batch with an unknown id is a 404 for the whole batch. SocialData's docs leave it open. */
+    strictBatches: false,
     /** Holds paid answers until it resolves. */
     gate: Promise.resolve() as Promise<void>,
   };
@@ -52,7 +54,7 @@ export function socialDataFixture(input: Readonly<{ profiles?: Record<string, Pr
     await state.gate;
     // The path takes a numeric id too, as SocialData's does.
     const found = [...profiles].filter(([id, profile]) => asked.some((value) => value === id || (!byIds && value.toLowerCase() === profile.handle.toLowerCase())));
-    const response = paid(found, () => byIds ? json({ users: found.map(userOf) })
+    const response = byIds && state.strictBatches && found.length < asked.length ? paid([], () => json({ status: "error", message: "User not found" }, 404)) : paid(found, () => byIds ? json({ users: found.map(userOf) })
       : found[0] ? json(userOf(found[0])) : json({ status: "error", message: "User not found" }, 404));
     call.status = response.status;
     return response;

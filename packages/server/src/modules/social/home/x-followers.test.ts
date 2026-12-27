@@ -151,6 +151,26 @@ test("a 404 for several accounts, or an answer about others, keeps what was know
   }
 });
 
+test("a 404 for a whole batch hides no account that exists: the missing one is found by halves", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(99) });
+  provider.state.strictBatches = true;
+  const { clock, workers } = fleet({ provider });
+  const ids = [...Object.keys(profilesOf(99)).slice(0, 40), "999", ...Object.keys(profilesOf(99)).slice(40)];
+  const calls = () => provider.count("ids");
+  for (let minute = 0; minute < 90 && workers[0].read(ids).size < 99; minute += 1) {
+    await workers[0].settled();
+    clock.ms += 60_000;
+  }
+  await workers[0].settled();
+  assert.equal(workers[0].read(ids).size, 99);
+  await workers[0].settled();
+  assert.ok(calls() <= 20, `${calls()} requests`);
+  clock.ms += 5 * 60_000;
+  const before = calls();
+  await readAll(workers, ids);
+  assert.equal(calls(), before, "the one that is missing waits its hour");
+});
+
 test("losing the shared count does not let one process pass the day's cap", async () => {
   const provider = socialDataFixture({ profiles: profilesOf(9) });
   const shared = memorySocialDataStore();
@@ -189,7 +209,7 @@ test("no one asks SocialData while the shared store is away, and Home still answ
     if (clock.away) throw new Error("store away");
     return run(...args);
   };
-  const store: SocialDataStore = { get: guard(memory.get), set: guard(memory.set), extend: guard(memory.extend), remove: guard(memory.remove), add: guard(memory.add), lease: guard(memory.lease) };
+  const store: SocialDataStore = { get: guard(memory.get), set: guard(memory.set), extend: guard(memory.extend), remove: guard(memory.remove), add: guard(memory.add), spend: guard(memory.spend), lease: guard(memory.lease) };
   const { workers } = fleet({ provider, count: 4, store });
   await readAll(workers.slice(0, 1), ["1"]);
   clock.away = true;
