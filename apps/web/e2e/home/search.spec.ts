@@ -15,7 +15,7 @@ import type { Locator, Page } from "playwright-core";
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../test/fixtures/social/feed-fixtures.ts";
 import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { COINS, openHome, showNewCoin, type Frame } from "../lib/home.ts";
-import { stub, STUB_URL } from "../lib/stub.ts";
+import { BASE_URL, stub, STUB_URL } from "../lib/stub.ts";
 
 const SEARCH_PATH = process.env.E2E_SEARCH_PATH ?? "/";
 const PICKS_KEY = "blast.srRecent";
@@ -318,6 +318,39 @@ test("desktop: Enter on a recent coin opens it, though Trending lands later and 
     gate.resolve();
   }
 });
+
+/** The server draws the menu bar a second or more before the page's code runs. Here the code waits until the press is made. */
+for (const [frame, what, opens, path = SEARCH_PATH] of [
+  ["desktop", "Search", "Search"],
+  ["desktop", "Sound", "Sound"],
+  ["desktop", "More", "More"],
+  ["desktop", "Search coins, people", "Search"],
+  ["desktop", "/", "Search"],
+  ["phone", "Search", "Search"],
+  ["phone", "Search", "Search", "/leaderboard"],
+] as const) {
+  test(`${frame}: ${what} on ${path} pressed before the page runs opens its window once it does`, async (t) => {
+    const home = await openHome(t, { frame, path: "about:blank" });
+    const { page } = home;
+    const code = Promise.withResolvers<void>();
+    await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+      await code.promise;
+      await route.fallback();
+    });
+    await page.goto(new URL(path, BASE_URL).href, { waitUntil: "commit" });
+    const place = what.startsWith("Search coins") ? page.getByRole("main") : page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" });
+    const button = place.getByRole("button", { name: what === "/" ? "Search" : what });
+    await button.waitFor();
+    if (what === "/") await page.keyboard.press("/");
+    else await button.click();
+    code.resolve();
+    const window = page.getByRole(what === "More" ? "menu" : "dialog", { name: opens });
+    await window.waitFor();
+    // Not pressed twice, which would close a menu again.
+    await page.waitForTimeout(600);
+    assert.equal(await window.count(), 1);
+  });
+}
 
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: a pending search replaces stale options before showing an empty result`, async (t) => {

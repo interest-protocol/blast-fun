@@ -1,11 +1,12 @@
 "use client";
 
+import { takeEarlyChoice, takeEarlyKey } from "../../../early-choice.ts";
 import { shortcutBlocked } from "../../../nav.ts";
 import { keyShortcuts } from "./hotkeys.ts";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
-import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { SOCIAL_TRADE_COINS_MAX_QUERY } from "@blast/core/web/contracts/trades.ts";
 
@@ -48,6 +49,10 @@ export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange
   const input = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
+  const attachTrigger = useCallback((button: HTMLButtonElement | null) => {
+    trigger.current = button;
+    takeEarlyChoice(button);
+  }, []);
   const from = useRef<HTMLElement | null>(opener ?? null);
   const changeOpen = (next: boolean) => {
     if (next && !open) {
@@ -72,6 +77,11 @@ export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange
     document.addEventListener("keydown", handleKey, true);
     return () => document.removeEventListener("keydown", handleKey, true);
   }, [hotkey]);
+  // Once, as Search first starts to listen: the key a trader has just chosen for it must not open it.
+  useEffect(() => {
+    const early = takeEarlyKey();
+    if (early) jump(early);
+  }, []);
 
   return (
     <KitWindow open={open} onOpenChange={changeOpen} onOpenChangeComplete={(next) => {
@@ -84,8 +94,9 @@ export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange
       {opener === undefined && <KitWindowTrigger
         aria-keyshortcuts={hotkey && keyShortcuts(hotkey)}
         className={clsx(kitSlots.searchTrigger, controls.control, styles.searchTrigger)}
+        data-early-press=""
         data-home-search-trigger={listId}
-        ref={trigger}
+        ref={attachTrigger}
       >
         <SearchIcon />
         <span>Search coins, people</span>

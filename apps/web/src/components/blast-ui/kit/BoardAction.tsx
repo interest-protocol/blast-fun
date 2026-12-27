@@ -1,7 +1,8 @@
 "use client";
 
 import clsx from "clsx";
-import type { ComponentPropsWithRef } from "react";
+import { useCallback, type ComponentPropsWithRef } from "react";
+import { takeEarlyChoice } from "../early-choice.ts";
 import styles from "./BoardAction.module.css";
 import { ActionButton } from "./ActionButton.tsx";
 
@@ -40,5 +41,17 @@ export function BoardAction({ surface, className, ...props }: Omit<ComponentProp
   surface: keyof typeof surfaces;
   focusableDisabled?: boolean;
 }) {
-  return <ActionButton {...props} className={clsx(surfaces[surface], className)} />;
+  const look = clsx(surfaces[surface], className);
+  if (surface === "navigation" || surface === "tab") return <BarAction {...props} className={look} />;
+  return <ActionButton {...props} className={look} />;
+}
+
+/** A button of the menu bar, which only opens something: never one that buys, sells or sends. It is drawn before the page runs, and opens its window for a press made in between. */
+function BarAction({ ref, ...props }: ComponentPropsWithRef<typeof ActionButton>) {
+  const attach = useCallback((button: HTMLButtonElement | null) => {
+    takeEarlyChoice(button);
+    if (typeof ref === "function") return ref(button);
+    if (ref) ref.current = button;
+  }, [ref]);
+  return <ActionButton {...props} data-early-press="" ref={attach} />;
 }
