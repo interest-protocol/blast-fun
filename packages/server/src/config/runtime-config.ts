@@ -206,7 +206,7 @@ export type RuntimeConfig = Readonly<{
   coinNames: CoinNameSettings | null;
   /** `BLAST_COIN_NAMES_READ=1`: the coin-names table is on the database this service reads. */
   coinNamesRead: boolean;
-  /** The partner quota namespace, hashed from the raw `BLAST_REDIS_NAMESPACE` and deployment identity. */
+  /** The namespace of the partner quota and of the SocialData account's breaker, hashed from the raw `BLAST_REDIS_NAMESPACE` and deployment identity. */
   quotaNamespace: string;
 }>;
 

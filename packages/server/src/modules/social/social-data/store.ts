@@ -93,9 +93,11 @@ export function memorySocialDataStore(now: () => number = Date.now, maxEntries =
   };
 }
 
-/** The fleet's store in the cache Redis, or null without one (a local run): each process then keeps its own. */
+/**
+ * The fleet's store in the cache Redis, or null without one (a local run): each process then keeps its own.
+ * Its namespace names the environment only, so a new contract or read replica does not reopen the account's breaker.
+ */
 export function configuredSocialDataStore(): SocialDataStore | null {
   const redis = configuredRedis("cache");
-  const namespace = runtimeConfig().publicReadNamespaces?.social;
-  return redis && namespace ? redisSocialDataStore(redis, namespace) : null;
+  return redis ? redisSocialDataStore(redis, runtimeConfig().quotaNamespace) : null;
 }

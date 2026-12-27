@@ -54,6 +54,8 @@ const DISPLAY = "display";
 const TRIAL = "trial";
 
 const waitSchema = z.object({ untilMs: z.number(), failures: z.number().int().positive(), reason: z.enum(["no_credits", "low_credits", "waiting"]) });
+/** The documented 404 for an account that does not exist. */
+const noUserSchema = z.object({ status: z.literal("error"), message: z.string().regex(/user not found/i) });
 const balanceSchema = z.object({ balance_usd: z.number() });
 const userSchema = z.object({ id_str: z.string().regex(/^[1-9][0-9]{0,19}$/), screen_name: z.string().regex(/^[A-Za-z0-9_]{1,15}$/) });
 const usersSchema = z.object({ users: z.array(z.object({ id_str: z.string(), screen_name: z.unknown().optional(), followers_count: z.unknown().optional() })) });
@@ -212,11 +214,13 @@ export function createSocialDataClient(options: Readonly<{
         report("ok", status, returned);
         return { kind: "ok", body };
       }
-      await response.body?.cancel().catch(() => {});
       if (status === 404) {
-        report("not_found", status, 0);
-        return { kind: "not_found" };
+        // Another 404, such as a gateway's, says nothing about the account.
+        const known = noUserSchema.safeParse(await response.json().catch(() => null)).success;
+        report(known ? "not_found" : "unknown", status, 0, known ? undefined : "unexpected_404");
+        return { kind: known ? "not_found" : "unknown" };
       }
+      await response.body?.cancel().catch(() => {});
       report("refused", status, 0);
       return { kind: "refused", status, retryAfterMs: await noteRefusal(response) };
     } catch (error) {

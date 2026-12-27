@@ -117,10 +117,12 @@ test("a trial answered with something else is no recovery, and counts no profile
   const provider = socialDataFixture({ profiles: PROFILES, balanceUsd: 0 });
   const { clock, workers } = fleet(provider);
   await workers[0].userByHandle("mira");
-  provider.state.failures.push("malformed");
-  assert.equal((await workers[1]!.userByHandle("mira")).kind, "unknown");
-  assert.equal((await workers[2]!.userByHandle("mira")).kind, "blocked", "the breaker is still open");
-  clock.ms += ASSIGN_TRIAL_MS;
+  for (const failure of ["malformed", { status: 404 }] as const) {
+    provider.state.failures.push(failure);
+    assert.equal((await workers[1]!.userByHandle("mira")).kind, "unknown");
+    assert.equal((await workers[2]!.userByHandle("mira")).kind, "blocked", "the breaker is still open");
+    clock.ms += ASSIGN_TRIAL_MS;
+  }
   assert.equal((await workers[2]!.userByHandle("mira")).kind, "refused");
 });
 

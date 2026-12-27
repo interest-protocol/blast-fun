@@ -75,7 +75,7 @@ test("an account SocialData leaves out is asked for again after an hour; a failu
   // No user at all is a 404 or an empty list; both are answers.
   assert.equal(workers[0].read(["999"]).size, 0);
 
-  for (const failure of ["timeout", "malformed", { status: 500 }, { status: 429, headers: { "retry-after": "60" } }] as const) {
+  for (const failure of ["timeout", "malformed", { status: 404 }, { status: 500 }, { status: 429, headers: { "retry-after": "60" } }] as const) {
     const flaky = socialDataFixture({ profiles: profilesOf(2) });
     const one = fleet({ provider: flaky });
     flaky.state.failures.push(failure);
@@ -178,12 +178,15 @@ test("a 404 for a whole batch hides no account that exists: the fleet finds the 
   const { clock, workers } = fleet({ provider, count: 4 });
   const ids = ["999", ...Object.keys(profilesOf(99))];
   let minutes = 0;
-  // The processes take turns, so each half is asked for by another one.
-  for (; minutes < 180 && workers.some((worker) => worker.read(ids).size < 99); minutes += 1) {
-    await readAll([...workers.slice(minutes % 4), ...workers.slice(0, minutes % 4)], ids);
+  // After each request it is another process's turn.
+  for (let size = 0; minutes < 180 && size < 99; minutes += 1) {
+    const worker = workers[provider.count("ids") % 4]!;
+    await readAll([worker], ids);
+    size = worker.read(ids).size;
     clock.ms += 60_000;
   }
   assert.ok(minutes <= 70, `${minutes} minutes`);
+  assert.deepEqual(provider.calls.filter((call) => call.endpoint === "ids").slice(0, 8).map((call) => call.asked.length), [100, 50, 25, 13, 7, 4, 2, 1]);
   assert.ok(provider.count("ids") <= 20, `${provider.count("ids")} requests`);
   const before = provider.count("ids");
   await readAll(workers, ids);

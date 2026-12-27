@@ -12,7 +12,7 @@ export function socialDataFixture(input: Readonly<{ profiles?: Record<string, Pr
     balanceUsd: input.balanceUsd ?? 10,
     profiles,
     now: Date.now as () => number,
-    /** The next answers for a paid endpoint, before the account's own. */
+    /** The next answers for a paid endpoint, before the account's own. A 404 here is a gateway's: it does not say "User not found". */
     failures: [] as Failure[],
     /** Whether a batch with an unknown id is a 404 for the whole batch. SocialData's docs leave it open. */
     strictBatches: false,

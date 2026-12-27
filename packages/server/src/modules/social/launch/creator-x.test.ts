@@ -67,7 +67,9 @@ test("an assignment that cannot be checked is refused with the wait, and works a
   await assert.rejects(empty.resolve("mira"), { code: "creator_x_unavailable", retryAfterSeconds: 5 });
   empty.provider.state.balanceUsd = 1;
   assert.equal(await empty.resolve("mira"), SUBJECT);
-  empty.provider.state.failures.push("malformed");
-  await assert.rejects(empty.resolve("mira"), { code: "creator_x_unavailable" });
+  for (const failure of ["malformed", { status: 404 }] as const) {
+    empty.provider.state.failures.push(failure);
+    await assert.rejects(empty.resolve("mira"), { code: "creator_x_unavailable" });
+  }
   await assert.rejects(creatorXLookup(null, 1)("mira"), { code: "creator_x_unavailable" });
 });
