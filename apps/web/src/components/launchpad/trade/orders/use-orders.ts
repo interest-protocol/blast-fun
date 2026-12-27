@@ -28,6 +28,7 @@ import {
   type DcaOrder,
   type LimitOrder,
 } from "./aftermath-orders.ts";
+import { inTime, STEP_MS } from "#web/components/social/trade/trade-turns.ts";
 import { orderDiffers, spendDiffers, type OrderToPlace } from "./order-transaction.ts";
 
 /** Open orders move only when a keeper fills a part or one expires: a half-minute read is fresh enough. */
@@ -108,6 +109,18 @@ function asAskedFor(part: string | null): void {
   if (part) throw new OrderSignError(`Aftermath’s order isn’t the one you asked for (${part}). Nothing was signed.`);
 }
 
+/** The order's transaction as Aftermath builds it, once it is the order asked for and Sui has tried it. */
+async function buildOrder(client: ReturnType<typeof createMainnetClient>, order: OrderToPlace, signature: string): Promise<Uint8Array<ArrayBuffer>> {
+  const transaction = Transaction.fromKind(order.kind === "limit" ? await limitOrderKind(order.request) : await dcaOrderKind(order.request));
+  asAskedFor(orderDiffers(transaction, order, signature));
+  transaction.setSender(order.request.walletAddress);
+  const bytes = await transaction.build({ client });
+  const simulated = await client.core.simulateTransaction({ transaction: bytes, include: { balanceChanges: true, effects: true } });
+  if (simulated.$kind !== "Transaction") throw new OrderSignError("The order would fail on chain. Nothing was signed.");
+  asAskedFor(spendDiffers(simulated.Transaction, order));
+  return bytes;
+}
+
 export type Placed = Readonly<{ digest: string; ok: boolean }>;
 
 /**
@@ -116,16 +129,10 @@ export type Placed = Readonly<{ digest: string; ok: boolean }>;
  * as the market moves while Aftermath builds the order.
  */
 export async function placeOrder(signer: LaunchpadSigner, order: OrderToPlace, checkPrice: () => Promise<void>): Promise<Placed> {
-  await ensureCredential(signer);
-  const txKind = order.kind === "limit" ? await limitOrderKind(order.request) : await dcaOrderKind(order.request);
+  const { signature } = await ensureCredential(signer);
   const client = createMainnetClient();
-  const transaction = Transaction.fromKind(txKind);
-  asAskedFor(orderDiffers(transaction, order));
-  transaction.setSender(signer.address);
-  const bytes = await transaction.build({ client });
-  const simulated = await client.core.simulateTransaction({ transaction: bytes, include: { balanceChanges: true, effects: true } });
-  if (simulated.$kind !== "Transaction") throw new OrderSignError("The order would fail on chain. Nothing was signed.");
-  asAskedFor(spendDiffers(simulated.Transaction, order));
+  // The ticket is held until this ends, and a swap may already have paid for the order.
+  const bytes = await inTime(() => buildOrder(client, order, signature), STEP_MS, () => new OrderSignError("The order took too long to prepare, so it was not signed. Try again."));
   await checkPrice();
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new OrderSignError("The wallet signed a different transaction. Nothing was sent.");

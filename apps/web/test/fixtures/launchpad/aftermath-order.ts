@@ -6,28 +6,40 @@ import type { OrderToPlace } from "#web/components/launchpad/trade/orders/order-
 
 const shared = (tx: Transaction, digit: string) => tx.object(Inputs.SharedObjectRef({ objectId: `0x${digit.repeat(64)}`, initialSharedVersion: "1", mutable: false }));
 
+const COIN = { objectId: `0x${"3".repeat(64)}`, version: "1", digest: "11111111111111111111111111111111" };
+
 type Changes = Readonly<{
   /** Two flag-led bytes stand in for a key the wallet's address says nothing about. */
-  key?: Uint8Array; twice?: boolean;
+  key?: Uint8Array;
+  /** The gas kept for the keeper, when it is not 0.05 SUI a trade. */
+  gas?: bigint;
+  /** The coin the order takes and the one for the keeper change places. */
+  swapped?: boolean;
+  /** Puts one more SUI coin into the keeper's after it was split off. */
+  toppedUp?: boolean;
+  twice?: boolean;
   /** Withdraws the coin from the wallet's own balance in place of splitting it off. */
   withdrawn?: boolean;
 }>;
 
 /** The order transaction Aftermath builds for a request, argument for argument as it did on 27 Dec 2026. A limit's price, stop loss and expiry are in the 32-byte hash alone. */
-export function aftermathOrder({ kind, request }: OrderToPlace, { key = Uint8Array.of(5, 0), twice, withdrawn }: Changes = {}): Transaction {
+export function aftermathOrder({ kind, request }: OrderToPlace, { key = Uint8Array.of(5, 0), gas, swapped, toppedUp, twice, withdrawn }: Changes = {}): Transaction {
   const tx = new Transaction();
   const typeArguments = [request.allocateCoinType, request.buyCoinType];
   const trades = kind === "dca" ? request.tradesAmount : 1;
-  const fee = [tx.pure.u16(request.integratorFee?.feeBps ?? 0), tx.pure.address(request.integratorFee?.feeRecipient ?? "0x0")];
+  const fee = request.integratorFee ? [tx.pure.u16(request.integratorFee.feeBps), tx.pure.address(request.integratorFee.feeRecipient)] : [];
+  const target = ORDER_CALLS[kind].find(({ module, function: name }) => module === "order" && (name === "create_order") === !request.integratorFee)!;
   const place = () => {
     const coin = withdrawn
       ? tx.moveCall({ target: "0x2::coin::redeem_funds", typeArguments: [request.allocateCoinType], arguments: [tx.withdrawal({ amount: request.allocateCoinAmount, type: request.allocateCoinType })] })
-      : tx.splitCoins(tx.gas, [request.allocateCoinAmount]);
-    const coins = [coin, tx.splitCoins(tx.gas, [50_000_000n * BigInt(trades)])];
+      : tx.splitCoins(sameCoin(request.allocateCoinType, SUI_TYPE) ? tx.gas : tx.object(Inputs.ObjectRef(COIN)), [request.allocateCoinAmount]);
+    const keeper = tx.splitCoins(tx.gas, [gas ?? 50_000_000n * BigInt(trades)]);
+    if (toppedUp) tx.mergeCoins(keeper, [tx.splitCoins(tx.gas, [1_000_000_000n])]);
+    const coins = swapped ? [keeper, coin] : [coin, keeper];
     const owner = tx.pure.vector("u8", [...key]);
     const configs = [shared(tx, "1"), shared(tx, "2")];
-    if (kind === "limit") tx.moveCall({ ...ORDER_CALLS.limit[1]!, typeArguments, arguments: [...configs, ...coins, owner, tx.pure.address(request.walletAddress), tx.pure.vector("u8", Array<number>(32).fill(9)), ...fee] });
-    else tx.moveCall({ ...ORDER_CALLS.dca[1]!, typeArguments, arguments: [
+    if (kind === "limit") tx.moveCall({ ...target, typeArguments, arguments: [...configs, ...coins, owner, tx.pure.address(request.walletAddress), tx.pure.vector("u8", Array<number>(32).fill(9)), ...fee] });
+    else tx.moveCall({ ...target, typeArguments, arguments: [
       ...configs, ...coins, shared(tx, "6"), owner, tx.pure.address(request.customRecipient ?? request.walletAddress),
       tx.pure.u64(request.frequencyMs), tx.pure.u64(request.delayTimeMs), tx.pure.u64(request.coinPerTradeAmount), tx.pure.u16(request.maxAllowableSlippageBps),
       tx.pure.u64(request.strategy?.minPrice ?? 0n), tx.pure.u64(request.strategy?.maxPrice ?? 2n ** 64n - 1n), tx.pure.u8(request.tradesAmount), ...fee,

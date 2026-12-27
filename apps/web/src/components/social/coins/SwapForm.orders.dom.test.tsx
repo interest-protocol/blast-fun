@@ -288,7 +288,7 @@ test("another wallet for a DCA stays when the trader's own is read late, and goe
 /** A wallet that has signed Aftermath's terms, and what Aftermath is asked to create; `answer` is its reply. */
 function orderDesk(t: test.TestContext, answer: (path: string, body: string) => Promise<Response>) {
   const address = ME;
-  saveCredential(address, { bytes: "terms", signature: "signed" });
+  saveCredential(address, { bytes: "terms", signature: toBase64(Uint8Array.of(5, 0)) });
   t.after(() => forgetCredential(address));
   const signed: Uint8Array[] = [];
   let declining = false;
@@ -1057,6 +1057,20 @@ for (const tab of ["Limit", "DCA"] as const) for (const [part, built, tried] of 
   const alert = ticket.text('[role="alert"]') ?? "";
   assert.ok(alert.includes(part) && alert.endsWith("Nothing was signed."), alert);
   assert.equal(ticket.field("amount").value, "5000", "the amount stays for another try");
+});
+
+test("an order Sui never tries is given up after 30 seconds, and the ticket is free again", async (t) => {
+  const { signed, signers } = orderDesk(t, aftermathAnswer);
+  t.mock.method(GrpcCoreClient.prototype, "simulateTransaction", () => new Promise(() => {}));
+  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  const ticket = await openTicket(t, { tab: "Limit", side: "sell", signers });
+  await ticket.type("amount", "5000");
+  const wait = globalThis.setTimeout;
+  t.mock.method(globalThis, "setTimeout", (run: () => void, after?: number) => wait(run, after === 30_000 ? 50 : after));
+  await ticket.press("[data-trade]");
+  await waitFor(() => ticket.text('[role="alert"]') !== null, "the ticket says so");
+  assert.equal(ticket.text('[role="alert"]'), "The order took too long to prepare, so it was not signed. Try again.");
+  assert.deepEqual([signed.length, ticket.text("[data-trade]"), ticket.field("amount").value], [0, "Place limit sell", "5000"]);
 });
 
 // Astra, 26 Dec 2026: a page that stays at its old price would refuse every try.
