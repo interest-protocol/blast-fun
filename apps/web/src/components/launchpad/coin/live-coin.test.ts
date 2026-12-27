@@ -93,8 +93,8 @@ test("the stream's move over a period follows a newer price and ends two minutes
   // Its dollar price: up 100% at $1, so 60% at $0.80 with no trade at all, and down though the pool's price went up.
   assert.equal(move(price(7, "0.5", {}, "1.6")), 6_000, "the quote coin's own price moved");
   assert.equal(move(price(8, "0.6", {}, "0.5")), -4_000, "a trade up while the quote coin fell");
-  assert.equal(move(price(8, "0.125", {}, null)), null, "a newer price without its rate");
-  assert.equal(streamedMove({ ...stats, quoteUsd: null }, 10_000, price(8, "0.125"), 1), null, "a frame without its rate");
+  assert.equal(move(price(8, "0.125", {}, null)), -5_000, "a late rate says nothing of the frame's: the pool's price alone");
+  assert.equal(streamedMove({ ...stats, quoteUsd: null }, 10_000, price(8, "0.125"), 1), -5_000, "a frame without its rate");
   assert.equal(move(price(7, "0.5", {}, null)), 10_000);
   assert.equal(move(price(8, "0.125", { poolKey: "cetus:0x2" })), null, "another pool's price");
   assert.equal(streamedMove({ ...stats, price: null }, 10_000, price(8, "0.125"), 1), null, "a frame without its price");

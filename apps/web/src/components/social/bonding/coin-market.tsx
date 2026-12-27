@@ -41,7 +41,7 @@ import { marketValuesAt, marketValuesCheckpoint } from "#web/components/social/c
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { answeredAt, statsRetrying, traderStatsPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { useCoinOpenedAt } from "#web/components/presale-pages/coin-opened-at.tsx";
-import { useCoinReturns, useConfirmedUsd, type LiveUsd } from "#web/components/social/prices/use-coin-returns.ts";
+import { liveUsdPrice, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CoinTerminal, useNarrowCoin } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
@@ -145,8 +145,8 @@ export function PoolTerminal({ price, venue, streamed, streamJoining, launchedMs
   streamed: LiveCoinStats | null; streamJoining: boolean;
 }> & Omit<Parameters<typeof CoinTerminal>[0], "price" | "returns">) {
   const read = price.read?.price != null ? price.read : null;
-  const live = useConfirmedUsd(price.coinType, price.units, useCoinPriceCurrency(), price.read);
-  const { changeBps, dayPeriod, day } = useHeaderMove(price.coinType, streamed, price.units, read, live, streamJoining);
+  const { changeBps, dayPeriod, day } = useHeaderMove(price.coinType, streamed, price.units, read, streamJoining);
+  const live = liveUsdPrice(price.units, useCoinPriceCurrency(), price.read);
   const home = useHomeCoin(price.coinType, streamed);
   const current = homeServes(home.coin, home.readAt, useServingClock(home.coin !== null))();
   const returns = useCoinReturns({ coinType: price.units?.coinType ?? price.coinType, decimals: price.units?.memeDecimals, day, hour: current ? hour : null, stats: streamed, live, launchedMs });
@@ -279,9 +279,10 @@ function homeServes(coin: HomeCoin | null, readAt: number, now: number | null) {
 type DollarPrice = RatedPrice & Readonly<{ usd: string | null }>;
 
 /** The price shown, with its dollars; none while its units or its rate are missing. */
-function dollarPrice(units: PriceUnits | null, rate: string | null, close: ChartPriceUpdate): DollarPrice {
+function dollarPrice(units: PriceUnits | null, currency: ReturnType<typeof useCoinPriceCurrency>, close: ChartPriceUpdate): DollarPrice {
+  const rate = currency?.rate ?? null;
   const prices = units && rate ? poolPrices(units.memeDecimals, units.quoteDecimals, rate) : null;
-  return { close, rate, usd: prices?.usd ? prices.price(close.price) : null };
+  return { close, rate: currency?.late ? null : rate, usd: prices?.usd ? prices.price(close.price) : null };
 }
 
 /**
@@ -314,15 +315,13 @@ function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | nul
   };
 }
 
-/**
- * The header's move and what it covers. `day` is the same move for the 1D tile, which a coin recorded since today has
- * none of. The tile measures at the last `confirmed` price, as its other periods do.
- */
-export function useHeaderMove(coinType: string | null, streamed: LiveCoinStats | null, units: PriceUnits | null, price: ChartPriceUpdate | null, confirmed: LiveUsd | null, streamJoining: boolean) {
+/** The header's move and what it covers. `day` is the same move for the 1D tile, which a coin recorded since today has none of. */
+export function useHeaderMove(coinType: string | null, streamed: LiveCoinStats | null, units: PriceUnits | null, price: ChartPriceUpdate | null, streamJoining: boolean) {
   const { changeAt, periodAt } = useHomeDayChange(coinType, streamed, streamJoining);
-  const rate = useCoinPriceCurrency()?.rate ?? null;
-  const shown = price && dollarPrice(units, rate, price);
-  return { changeBps: changeAt(shown), dayPeriod: periodAt(shown), day: periodAt(confirmed) === "24h" ? changeAt(confirmed) : undefined };
+  const currency = useCoinPriceCurrency();
+  const shown = price && dollarPrice(units, currency, price);
+  const [changeBps, dayPeriod] = [changeAt(shown), periodAt(shown)];
+  return { changeBps, dayPeriod, day: dayPeriod === "24h" ? changeBps : undefined };
 }
 
 /** A legacy coin's market read; it rests while the live screen's stream carries the coin's numbers. */

@@ -664,14 +664,15 @@ test("a graduated pool waits for proof of its price and names its move as the la
   await waitFor(() => !/\d/.test(shown()), "no move from an open of over two minutes ago", 5_000);
   assert.equal(daily(), "1D+50%", "the period tile measures from its own read while that is fresh");
   const opens = client.getQueryCache().find({ queryKey: queryKeys.prices.opens(market.coin_type) })!;
-  await act(async () => opens.setState({ dataUpdatedAt: Date.now() - 130_000 }));
-  await waitFor(() => !/\d%/.test(daily() ?? ""), "no period from opening prices of over two minutes ago", 5_000);
+  await act(async () => opens.setState({ dataUpdatedAt: Date.now() - 250_000 }));
+  await waitFor(() => !/\d%/.test(daily() ?? ""), "no period from opening prices of over four minutes ago", 5_000);
   await act(async () => opens.setState({ dataUpdatedAt: Date.now() }));
   await answered(Date.now(), { status: "success", error: null });
   await waitFor(() => /\+100\.00% 24h/.test(shown()), "the move again once the market is read", 5_000);
   assert.equal(daily(), "1D+100%");
   await publish("0.000399", 8, true);
-  assert.equal(daily(), "1D+100%", "a price nothing confirms yet measures no day: the last confirmed one still does");
+  assert.match(shown(), /^0\.00% 24h/);
+  assert.equal(daily(), "1D0.00%", "the tile is the headline's own move, whatever confirms its price");
   await publish("0.000798", 9);
   // The answer came just now from a server two minutes behind the chain.
   const lagging = { ...market, as_of: { ...market.as_of, lag_ms: 130_000 } };
@@ -679,9 +680,7 @@ test("a graduated pool waits for proof of its price and names its move as the la
   await waitFor(() => !/\d/.test(shown()), "no move from a server that is two minutes behind", 5_000);
   await act(async () => void client.setQueryData(read.queryKey, market));
   await act(async () => publishChartPrice(poolKey, null));
-  assert.equal(daily(), "1D+100%", "a dropped connection does not bring back the market read's older move");
-  await act(async () => void client.setQueryData(read.queryKey, { ...market, as_of: { ...market.as_of, checkpoint: 10 } }));
-  await waitFor(() => daily() === "1D+3.42%", "the market read's own move once it is the newer", 5_000);
+  assert.equal(daily(), "1D+100%", "nor does it leave the last price that the headline still shows");
 });
 
 // This fails if a read on return, or any other of the two, asks a busy server again before the time it named.

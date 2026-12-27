@@ -160,7 +160,7 @@ export function statsAfterRead(stats: LiveCoinStats | null, checkpoint: number |
   return stats && (checkpoint === null || stats.checkpoint > checkpoint) ? stats : null;
 }
 
-/** A pool's price and the dollars per whole quote coin it is shown at. */
+/** A pool's price and the dollars per whole quote coin it is shown at: none where that rate is late. */
 export type RatedPrice = Readonly<{ close: ChartPriceUpdate; rate: string | null }>;
 
 /**
@@ -174,11 +174,11 @@ export function streamedMove(stats: LiveCoinStats | null, changeBps: number | nu
   if (Math.max(now ?? 0, shownAsOf) - stats.asOfMs >= PORTFOLIO_PRICE_MAX_AGE_MS) return null;
   // A price from before the stats is about to be replaced by theirs.
   if (!shown || (shown.close.price !== stats.price && (shown.close.provenance.checkpoint ?? -1) <= stats.checkpoint)) return changeBps;
-  // Without both rates there is only the pool's price to go by, and it has not moved.
-  if (shown.close.price === stats.price && !(shown.rate && stats.quoteUsd)) return changeBps;
-  const [usd, usdThen] = [Number(shown.close.price) * Number(shown.rate), Number(stats.price) * Number(stats.quoteUsd)];
-  if (shown.close.poolKey !== stats.poolKey || !(usd > 0) || !(usdThen > 0)) return null;
-  return Math.round((10_000 + changeBps) * (usd / usdThen) - 10_000);
+  // Without both rates there is only the pool's price to go by.
+  const rated = shown.rate && stats.quoteUsd ? Number(shown.rate) / Number(stats.quoteUsd) : 1;
+  const moved = (shown.close.price === stats.price ? 1 : Number(shown.close.price) / Number(stats.price)) * rated;
+  if (shown.close.poolKey !== stats.poolKey || !(moved > 0) || !Number.isFinite(moved)) return null;
+  return Math.round((10_000 + changeBps) * moved - 10_000);
 }
 
 export type LiveCoin = Readonly<{

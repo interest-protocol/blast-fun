@@ -1,7 +1,6 @@
 "use client";
 
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { PRICE_OPEN_WINDOWS, PRICE_WINDOW_MS, socialPricesPath, socialPricesResponseSchema, type SocialPriceHistory, type SocialPricesResponse } from "@blast/core/web/contracts/prices.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 
@@ -12,13 +11,14 @@ import { priceCoversHeader, type ChartPriceRead } from "#web/components/launchpa
 import { useSharedLifetimeUsd } from "#web/components/launchpad/chart/use-all-time-high.ts";
 import { statsAfterRead, streamedMove, type LiveCoinStats, type RatedPrice } from "#web/components/launchpad/coin/live-coin.ts";
 import { useCoinOpenedAt } from "#web/components/presale-pages/coin-opened-at.tsx";
+import { moveChipPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { marketRetryDelay, readMarketWithCooldown, retryMarketRead } from "#web/components/social/coin-home/market-refresh.ts";
 import { publicJson, publicReadSignal } from "#web/components/social/public-json.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readOnReturn } from "#web/lib/query/polling.ts";
-import { dayOpenServes, OPENS_SERVE_MS, opensPoll, useServingClock } from "./day-open.ts";
+import { dayOpenServes, OPENS_SERVE_MS, useServingClock } from "./day-open.ts";
 import { readAsOf } from "./read-as-of.ts";
 
 /** One coin's opening prices, for the period tiles under its chart. Two points: the tiles draw no line. */
@@ -33,7 +33,7 @@ export function coinOpensQuery(coinType: string) {
     staleTime: PUBLIC_STALE_MS,
     retry: retryMarketRead,
     retryDelay: marketRetryDelay,
-    refetchInterval: opensPoll,
+    refetchInterval: moveChipPoll(),
     // Opening prices roll with the minute: after a longer absence the tiles measure from none until this read.
     refetchOnWindowFocus: (query) => Date.now() - query.state.dataUpdatedAt >= OPENS_SERVE_MS && readOnReturn(query),
   });
@@ -41,8 +41,7 @@ export function coinOpensQuery(coinType: string) {
 
 type PriceOpenWindow = (typeof PRICE_OPEN_WINDOWS)[number];
 type OpensRead = Readonly<{ clockMs: number; asOf: SocialPricesResponse["as_of"]; price: SocialPriceHistory | null }>;
-/** `held`: nothing confirms it now, though something did. */
-export type LiveUsd = RatedPrice & Readonly<{ usd: string; asOfMs: number; held?: true }>;
+type LiveUsd = RatedPrice & Readonly<{ usd: string; asOfMs: number }>;
 
 /** The pool's last close in dollars, or null while its price or its quote's rate is not confirmed. */
 export function liveUsdPrice(units: Readonly<{ memeDecimals: number; quoteDecimals: number }> | null, currency: Pick<CoinPriceCurrency, "rate" | "late"> | null | undefined, read: ChartPriceRead | null): LiveUsd | null {
@@ -53,18 +52,6 @@ export function liveUsdPrice(units: Readonly<{ memeDecimals: number; quoteDecima
   return prices.usd ? { usd: prices.price(read.price), close: read, rate, asOfMs } : null;
 }
 
-/**
- * `liveUsdPrice`, or the last one of this coin while its price or rate is not confirmed. A period's own source can be from
- * before that price, so without it a lost connection would bring back a move that the page has already seen replaced.
- */
-export function useConfirmedUsd(coinType: string | null, ...price: Parameters<typeof liveUsdPrice>): LiveUsd | null {
-  const live = liveUsdPrice(...price);
-  const [last, setLast] = useState<Readonly<{ coinType: string | null; live: LiveUsd }> | null>(null);
-  // By value: a caller can make its price anew at each render.
-  if (live && (last?.coinType !== coinType || last.live.usd !== live.usd || last.live.asOfMs !== live.asOfMs || last.live.close.cursor !== live.close.cursor)) setLast({ coinType, live });
-  return live ?? (last && last.coinType === coinType ? { ...last.live, held: true } : null);
-}
-
 /** Whether the live close is at least as new as the read. */
 function leads({ close, asOfMs }: LiveUsd, { asOf, clockMs, price }: OpensRead): boolean {
   return close.provenance.checkpoint === null ? asOfMs >= (price?.price_as_of_ms ?? clockMs) : priceCoversHeader(close, asOf.checkpoint);
@@ -72,10 +59,10 @@ function leads({ close, asOfMs }: LiveUsd, { asOf, clockMs, price }: OpensRead):
 
 /**
  * The price now: the live close unless the read is newer, so a trade moves every tile without a request. The price of a
- * read whose refresh failed, or that is too old, is no longer now, and neither is one that nothing has confirmed since.
+ * read whose refresh failed, or that is too old, is no longer now.
  */
 function priceNow(read: OpensRead | undefined, failed: boolean, live: LiveUsd | null): string | null {
-  if (live && (!read || leads(live, read))) return failed && live.held ? null : live.usd;
+  if (live && (!read || leads(live, read))) return live.usd;
   return failed ? null : read?.price?.price_usd ?? null;
 }
 
@@ -89,12 +76,15 @@ function useFirstPrice(coinType: string | null, decimals: number | null | undefi
   return perAtom && decimals != null ? (perAtom * 10 ** decimals).toFixed(FIRST_PRICE_DIGITS) : null;
 }
 
+/** Past the longest time between two of their reads (`moveChipPoll`), so that the tiles never go empty in between: 144 s, and up to 45 s that an answer waits in a cache. */
+const TILE_OPENS_MS = 240_000;
+
 /** The opening prices read, and whether they still serve: they age with the clock, so one whose refresh failed, or that is too old, is not measured against. */
 function useOpens(coinType: string | null, enabled: boolean, live: LiveUsd | null) {
   const { data, dataUpdatedAt, isPending, isFetching, isError } = useQuery({ ...coinOpensQuery(coinType ?? ""), enabled: enabled && coinType !== null }, useAppQueryClient());
   const now = useServingClock(enabled);
   const serves = data !== undefined && !isError
-    && dayOpenServes({ until: data.clockMs + OPENS_SERVE_MS, priceAsOf: live?.asOfMs, readAt: readAsOf(dataUpdatedAt, data.asOf), now });
+    && dayOpenServes({ until: data.clockMs, priceAsOf: live?.asOfMs, readAt: readAsOf(dataUpdatedAt, data.asOf), now, forMs: TILE_OPENS_MS });
   return { data, serves, now, reading: isPending || (!serves && isFetching) };
 }
 
