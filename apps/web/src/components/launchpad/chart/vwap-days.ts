@@ -21,5 +21,7 @@ export function vwapMissing({ drawn, firstFullDay, controls }: Readonly<{ drawn:
   const newest = drawn.at(-1)?.page.candles.at(-1)?.bucketStart;
   if (newest === undefined) return undefined;
   if (Math.floor(newest / DAY_MS) < firstFullDay) return "Needs candles from 00:00 UTC";
-  return firstFullDay > 0 ? `From ${fullDay.format(firstFullDay * DAY_MS)}, 00:00 UTC` : undefined;
+  // A range from before the coin's first trade cuts no day.
+  const oldest = Math.floor(Math.min(...drawn.flatMap(({ page }) => page.candles[0]?.bucketStart ?? [])) / DAY_MS);
+  return firstFullDay > 0 && oldest <= firstFullDay ? `From ${fullDay.format(firstFullDay * DAY_MS)}, 00:00 UTC` : undefined;
 }
