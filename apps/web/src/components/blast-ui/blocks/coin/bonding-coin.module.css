@@ -420,10 +420,12 @@
     .pinZone [data-trade-action] { bottom: calc(var(--shell-dock-clearance, 0px) - .75rem); }
   }
 }
+/* The header shows these two, except on a tablet. Doubled to outrank a card that lays its cells out itself. */
+@media (width > 1024px), (max-width: 760px) {
+  .stats.stats > div[data-in-header] { display: none; }
+}
 /* The route skeleton and the first chart frame share one estimate until the plot is measured. */
 @media (width > 1024px) {
-  /* The header shows these two here. Doubled to outrank a card that lays its cells out itself. */
-  .stats.stats > div[data-in-header] { display: none; }
   .page[data-coin-page] .terminalHeader { min-block-size: 9rem; }
   .marketChart {
     /* History, identity and figures (144px) plus the chart toolbar (40px). */
@@ -1379,15 +1381,15 @@
   .page[data-coin-page] .terminalHeader {
     /* The market cap, over the day's move and the price. The price comes last, so it ends on the edge with or without a move. */
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "history history" "identity price" "identity unit" "trade trade" "position position";
-    min-block-size: calc(var(--coin-heading-height, 4rem) + var(--phone-history-height, 0px));
+    grid-template-areas: "history history" "identity price" "identity unit" "facts facts" "trade trade" "position position";
+    min-block-size: calc(var(--coin-heading-height, 4rem) + var(--phone-facts-height, 0px) + var(--phone-history-height, 0px));
     gap: 0;
     padding: .25rem var(--coin-chart-heading-inset, .5rem) .5rem;
   }
   /* Reserve the shell, identity, trade buttons and gap before the measured dock takes over. */
   .marketChart {
     --coin-heading-height: 4rem;
-    --coin-plot-top: calc(var(--shell-header-height, 3rem) + var(--phone-history-height, 0px) + var(--coin-heading-height) + env(safe-area-inset-top, 0px));
+    --coin-plot-top: calc(var(--shell-header-height, 3rem) + var(--phone-history-height, 0px) + var(--coin-heading-height) + var(--phone-facts-height, 0px) + env(safe-area-inset-top, 0px));
     --coin-plot-estimate: calc(var(--coin-plot-top) + 3.5rem + var(--shell-phone-nav-height, 4.5rem));
   }
   .marketChart:has(.terminalHeader > [data-recent-coins]:not(:empty)) {
@@ -1395,6 +1397,7 @@
     /* Reserve the same line, and a gap under it, above the dock through feed reconnects. */
     --phone-status-height: 1.75rem;
   }
+  .marketChart:has(.headerPrice [data-header-facts]) { --phone-facts-height: 1.5rem; }
   .marketChart .reconnecting { line-height: 1rem; }
   .marketChart:has(.headerPrice [data-chart-last-trade="headline"]) {
     --coin-heading-height: 5.25rem;
@@ -1423,8 +1426,20 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  /* A phone reads these under the chart; the server's page, which cannot know it draws for a phone, still carries them. */
-  .page[data-coin-page] .headerPrice .headerFacts { display: none; }
+  /* The day's volume and the holders in the first view, on one line under the name and the price. The high keeps the end. */
+  .page[data-coin-page] .headerPrice .headerFacts {
+    grid-area: facts; align-self: end;
+    flex-wrap: nowrap; gap: 0 1rem; min-inline-size: 0; block-size: 1.25rem;
+    line-height: 1.25rem; white-space: nowrap;
+  }
+  .page[data-coin-page] .headerPrice .headerFacts > div { flex: none; gap: .25rem; }
+  .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="USD high"] { margin-inline-start: auto; }
+  .page[data-coin-page] .headerPrice .headerFacts dd { font-size: .8125rem; }
+  .page[data-coin-page] .headerPrice .headerFacts dd :is(.holderShortcut, button) {
+    margin: 0; padding: 0; min-block-size: 0; min-inline-size: 0; block-size: 1.25rem; font: inherit; color: inherit;
+  }
+  .page[data-coin-page] .headerPrice .headerFacts button { position: relative; }
+  .page[data-coin-page] .headerPrice .headerFacts button::after { content: ""; position: absolute; inset: -.75rem -.5rem -.75rem -3.5rem; }
   .page[data-coin-page] .terminalHeader .heroMark > span { width: 3rem; height: 3rem; }
   .page[data-coin-page] .terminalHeader .identity h1 { font-size: 1.0625rem; line-height: 1.5rem; }
   .page[data-coin-page] .terminalHeader .coinName[data-has-symbol] .coinNameText { display: block; }
@@ -1599,6 +1614,11 @@
 @media (max-width: 410px) {
   .page[data-coin-page] .terminalHeader .heroMark > span { width: 2.5rem; height: 2.5rem; }
   .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel:not([data-cap-label]) ~ strong, .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel:not([data-cap-label]) ~ .priceHold > strong { font-size: 1.375rem; }
+  .page[data-coin-page] .headerPrice .headerFacts { column-gap: .5rem; }
+}
+/* Three long figures fit from the narrowest iPhone up. Below it the high goes: the chart draws it too. */
+@media (max-width: 374px) {
+  .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="USD high"] { display: none; }
 }
 @media (max-width: 360px) {
   .page[data-coin-page] .headerMetadata { column-gap: 0; }
@@ -2079,8 +2099,8 @@
 .marketChart:has([data-empty-history]):has(.emptyVenue) [data-market-fact="DEX"],
 .marketChart:has([data-empty-history]):has(.emptyVenue) .marketStats:has([data-market-fact="DEX"]:only-child),
 .marketChart:has([data-empty-history]) ~ .card:has([data-empty-trades]):not(:has(.vestingTabs)) { display: none; }
-/* The figures a desktop header shows still stand beside the DEX, hidden: nothing else means an empty card. */
-@media (width > 1024px) {
+/* The figures the header shows still stand beside the DEX, hidden: nothing else means an empty card. */
+@media (width > 1024px), (max-width: 760px) {
   .marketChart:has([data-empty-history]):has(.emptyVenue) .marketStats:has([data-market-fact="DEX"]):not(:has([data-market-fact]:not([data-market-fact="DEX"], [data-in-header]))) { display: none; }
 }
 
@@ -2106,10 +2126,23 @@
   @media (width > 760px) {
     .page[data-coin-page] .terminalHeader > [data-recent-coins] { display: none; }
   }
-  @container (width < 44rem) {
-    /* The server's page marks the desktop header's two, and this width shows them: six, so the same two even rows. */
-    .page[data-coin-page] .marketChart .marketStats .stats:has(> [data-in-header]):has(> :nth-child(6):last-child) {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+  @media (width > 760px) {
+    @container (width < 44rem) {
+      /* The server's page marks the header's two, and a tablet shows them: six, so the same two even rows. */
+      .page[data-coin-page] .marketChart .marketStats .stats:has(> [data-in-header]):has(> :nth-child(6):last-child) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+  }
+  /* A phone's header shows those two: the four left share one line, or two even ones on the narrowest. */
+  @media (max-width: 760px) {
+    .page[data-coin-page] .marketChart .marketStats .stats:has(> [data-in-header] ~ [data-in-header]):has(> :nth-child(6):last-child) {
+      grid-template-columns: repeat(4, minmax(max-content, 1fr));
+    }
+    @container (width < 21rem) {
+      .page[data-coin-page] .marketChart .marketStats .stats:has(> [data-in-header] ~ [data-in-header]):has(> :nth-child(6):last-child) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
   }
   /* Only tablets move the history below the disclosures on hydration. */
