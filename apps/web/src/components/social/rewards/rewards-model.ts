@@ -249,8 +249,7 @@ export function quoteText(value: number, symbol: string): string {
 }
 
 /** The coin part: `+1,254 KSTL`. */
-export const coinPart = (value: number, symbol: string) =>
-  `${value > 0 && value < 0.01 ? "<0.01" : qty(value)} ${symbol}`;
+export const coinPart = (value: number, symbol: string) => `${qty(value)} ${symbol}`;
 
 /** Both parts (the gate's `rwAmts`): `+1,254 KSTL · +$2.10 USDC`. */
 export function amountsText(

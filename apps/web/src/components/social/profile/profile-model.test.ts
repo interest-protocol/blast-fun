@@ -188,7 +188,7 @@ test("vesting claims show a short unlocked amount (Jose: no nine-decimal walls) 
 
 test("vesting remaining balances shorten big amounts, include unlocked funds, and hide with other amounts", () => {
   const schedule = { schedule_id: "v", presale: presale("lumn", "trading"), symbol: "LUMN", total: "9007199254740993.000000009", claimed: "0.000000008", claimable: "1", claimable_usd: null, start_ms: NOW - HOUR, cliff_end_ms: NOW - HOUR, end_ms: NOW + HOUR, vested_pct: 50 };
-  assert.equal(vestingView(schedule, false, NOW).balances.remaining, "9007199.25B");
+  assert.equal(vestingView(schedule, false, NOW).balances.remaining, "9007.19T");
   assert.equal(vestingView({ ...schedule, claimed: schedule.total, claimable: "0" }, false, NOW).balances.remaining, "0");
   assert.equal(vestingView({ ...schedule, total: "1", claimed: "2" }, false, NOW).balances.remaining, "—");
   assert.deepEqual(vestingView(schedule, true, NOW).balances, { claimed: "••••", remaining: "••••", available: "••••" });

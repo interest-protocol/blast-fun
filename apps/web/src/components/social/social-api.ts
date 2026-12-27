@@ -82,7 +82,13 @@ export function readsExactly<Body>(contract: SocialResponseBody<Body>): boolean 
  * holds however the contract is later declared.
  */
 export function exactSocialResponse<Body>(contract: SocialResponseBody<Body>): SocialResponseBody<Body> {
-  return { safeParse: (value: unknown) => contract.safeParse(value) };
+  return {
+    // Without the reasons for a refusal, which `readSocialAnswer` would forgive by.
+    safeParse(value) {
+      const read = contract.safeParse(value);
+      return read.success ? read : { success: false };
+    },
+  };
 }
 
 /** One tolerant contract per strict one, so a shape is rebuilt once and not per answer. */
@@ -96,11 +102,10 @@ const tolerantContracts = new WeakMap<object, SocialResponseBody<unknown>>();
  * still fail (Jose, 2026-12-04: "schemas should not throw with unknown fields
  * only wrong fields to allow additive features to be shipped fast").
  *
- * The **top level only**. A closed object nested inside the answer, a row
- * inside an array, and the members of a union still refuse a key they do not
- * name, and a new value for a field that names its values still fails the whole
- * answer. Loosening each of those is a wider change across every contract file,
- * and is not this one.
+ * The **top level only**. Inside the answer, a row, a nested object or the
+ * member of a union still refuses a key it does not name: `readSocialAnswer`
+ * forgives those too, for answers that are only read. A new value for a field
+ * that names its values still fails the whole answer in both.
  *
  * An answer the reader signs never reaches the tolerant path. A contract that
  * names one of `SIGNED_FIELDS` is refused by `isClosedObject` whatever its call
@@ -130,6 +135,58 @@ function tolerantContract<Body>(contract: SocialResponseBody<Body>): SocialRespo
 export function parseSocialResponse<Body>(contract: SocialResponseBody<Body>, value: unknown): { data: Body } | null {
   const parsed = tolerantContract(contract).safeParse(value);
   return parsed.success ? parsed : null;
+}
+
+type Issue = Readonly<{ code?: string; path: readonly PropertyKey[]; keys?: readonly string[]; errors?: readonly (readonly Issue[])[] }>;
+type UnknownKey = Readonly<{ path: readonly PropertyKey[]; key: string }>;
+
+/** The keys these issues call unknown, and whether that is `all` they complain of. */
+function unknownKeys(issues: readonly Issue[], at: readonly PropertyKey[] = []): Readonly<{ keys: readonly UnknownKey[]; all: boolean }> {
+  const read = issues.map(({ code, path, keys = [], errors = [] }) => {
+    const here = [...at, ...path];
+    return code === "unrecognized_keys" ? { keys: keys.map((key) => ({ path: here, key })), all: true } : unknownToMembers(errors, here);
+  });
+  return { keys: read.flatMap(({ keys }) => keys), all: read.every(({ all }) => all) };
+}
+
+/** Of a union's members, the one that knows the most of the answer is the one it was written for. A key that another member knows is no new one, so its value is what is wrong. */
+function unknownToMembers(errors: readonly (readonly Issue[])[], at: readonly PropertyKey[]): ReturnType<typeof unknownKeys> {
+  const members = errors.filter((issues) => !issues.some(({ code, path }) => code === "invalid_type" && path.length === 0)).map((issues) => unknownKeys(issues, at));
+  const best = members.filter(({ all }) => all).sort((a, b) => a.keys.length - b.keys.length)[0];
+  const isNew = (steps: readonly PropertyKey[]) => members.every(({ keys }) => keys.some(({ path, key }) => [...path, key].every((step, index) => step === steps[index])));
+  return best?.keys.every(({ path, key }) => isNew([...path, key])) ? best : { keys: [], all: false };
+}
+
+/** A copy of `value` without those keys. */
+function withoutKeys(value: unknown, unknown: readonly UnknownKey[]): unknown {
+  const copy: unknown = structuredClone(value);
+  for (const { path, key } of unknown) {
+    const owner = path.reduce<unknown>((inner, step) => (inner as Record<PropertyKey, unknown>)[step], copy);
+    delete (owner as Record<string, unknown>)[key];
+  }
+  return copy;
+}
+
+/**
+ * `parseSocialResponse` for an answer that is only read, never signed: a field this bundle does not know is left out
+ * wherever it stands, also inside a row, so a page that was open when the server changed keeps its lists. An answer
+ * that holds transaction bytes gets no such leave.
+ */
+export function readSocialAnswer<Body>(contract: SocialResponseBody<Body>, value: unknown): { data: Body } | null {
+  const reader = tolerantContract(contract);
+  const parsed: { success: true; data: Body } | { success: false; error?: { issues: readonly Issue[] } } = reader.safeParse(value);
+  if (parsed.success) return parsed;
+  const unknown = unknownKeys(parsed.error?.issues ?? []);
+  if (!unknown.all || !unknown.keys.length) return null;
+  const text = JSON.stringify(value);
+  if (SIGNED_FIELDS.some((field) => text.includes(`"${field}"`))) return null;
+  const again = reader.safeParse(withoutKeys(value, unknown.keys));
+  return again.success ? again : null;
+}
+
+/** What a GET brings is only read; the answer to anything else may be what the reader signs next. */
+function answerOf<Body>(method: SocialApiInit["method"], contract: SocialResponseBody<Body>, body: unknown): { data: Body } | null {
+  return method === "GET" ? readSocialAnswer(contract, body) : parseSocialResponse(contract, body);
 }
 
 function socialRequestBody(init: SocialApiInit): Readonly<{ headers: Record<string, string>; body?: Blob | FormData | string }> {
@@ -190,7 +247,7 @@ export async function callSocialApi<Body>(
   }
   const reference = responseDiagnostic(response);
   if (response.ok) {
-    const parsed = parseSocialResponse(contract, body);
+    const parsed = answerOf(init.method, contract, body);
     if (parsed) {
       return { status: "ok", body: parsed.data, httpStatus: response.status };
     }

@@ -12,6 +12,7 @@ import { browserGapTimers, hintedGap, NEW_POSTS_MIN_GAP_MS, NEW_POSTS_POLL_MS, t
 import { arrivals, dripGapMs, TAPE_ROWS } from "./happening-model";
 import { T3 } from "#web/components/blast-ui/motion-tokens.ts";
 import { withoutTestHappening } from "#web/lib/test-launches.ts";
+import { readSocialAnswer } from "../social-api.ts";
 
 /**
  * Home's live data in the browser: one store per tab shared by the right
@@ -58,8 +59,8 @@ export async function fetchHappening(signal?: AbortSignal): Promise<SocialHappen
   const response = await gatedFetch(SOCIAL_HAPPENING_DISCOVER_PATH, { headers: { accept: "application/json" }, credentials: "same-origin", signal });
   const body: unknown = await response.json().catch(() => null);
   if (response.status !== 200) throw responseError(body, response, "Live activity couldn’t load. Try again shortly.");
-  const parsed = happeningReadSchema.safeParse(body);
-  if (!parsed.success) throw new PublicError("Something went wrong on our side.", { ...responseDiagnostic(response), code: "invalid_response" });
+  const parsed = readSocialAnswer(happeningReadSchema, body);
+  if (!parsed) throw new PublicError("Something went wrong on our side.", { ...responseDiagnostic(response), code: "invalid_response" });
   // The server leaves test sales out of every row (`PUBLIC_ACTIVITY` for the tape, `PUBLIC_PRESALES` for the rest); this drops any row whose quote still names Test SUI, with no extra read.
   return withoutTestHappening(parsed.data);
 }

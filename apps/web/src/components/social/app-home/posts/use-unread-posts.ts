@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SOCIAL_FEED_NEW_PATH, socialFeedNewResponseSchema } from "@blast/core/web/contracts/feed.ts";
 
 import { readPostsSeen, shouldAsk, writePostsSeen } from "./unread-posts.ts";
+import { readSocialAnswer } from "../../social-api.ts";
 
 /** An answer and the watermark it counted from: a later read moves the watermark and retires it. */
 type Answer = Readonly<{ since: number; unread: boolean }>;
@@ -31,8 +32,8 @@ function storage(): Storage | null {
 async function countNewer(since: number, signal: AbortSignal): Promise<number | null> {
   const response = await fetch(`${SOCIAL_FEED_NEW_PATH}?since=${since}`, { credentials: "same-origin", headers: { accept: "application/json" }, signal });
   if (!response.ok) return null;
-  const parsed = socialFeedNewResponseSchema.safeParse(await response.json().catch(() => null));
-  return parsed.success ? parsed.data.count : null;
+  const parsed = readSocialAnswer(socialFeedNewResponseSchema, await response.json().catch(() => null));
+  return parsed ? parsed.data.count : null;
 }
 
 /**
