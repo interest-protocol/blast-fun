@@ -123,7 +123,10 @@ const FULLNODE_HOST = "fullnode.mainnet.sui.io";
 export async function showNewCoin(page: Page, coin: Locator) {
   const pill = page.getByRole("button", { name: /^\d+ new coins?$/ });
   await pill.or(coin).first().waitFor();
-  if (await pill.isVisible()) await pill.click();
+  // The list can be drawn anew just before the tap: the coin is in it then, and the pill is gone.
+  if (await pill.isVisible()) await pill.click({ timeout: 5_000 }).catch(async (error) => {
+    if (!(await coin.isVisible())) throw error;
+  });
   await coin.waitFor();
 }
 
