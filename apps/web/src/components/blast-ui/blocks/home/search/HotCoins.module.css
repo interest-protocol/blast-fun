@@ -117,7 +117,7 @@
   [data-blast-ui] .strip .figures { display: grid; gap: 0; justify-content: end; justify-items: end; }
 }
 /* The smallest phones give the line's room to the name. */
-@media (max-width: 374px) {
+@media (max-width: 359px) {
   [data-blast-ui] .strip .rail > * { grid-template-columns: minmax(0, 1fr) minmax(4.5rem, auto); }
   [data-blast-ui] .strip .plot { display: none; }
 }
