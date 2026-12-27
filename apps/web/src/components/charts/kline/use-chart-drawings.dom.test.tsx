@@ -218,6 +218,8 @@ test("a measure moved on longer candles keeps its own times: up and down changes
       box.onPressedMoveStart?.({ overlay: box } as never);
       box.points = box.points.map(point => ({ value: point.value! + .1, timestamp: store.dataIndexToTimestamp(store.timestampToDataIndex(point.timestamp!) + hoursOver) }));
       box.onPressedMoving?.({ overlay: box } as never);
+      const { timeOf } = box.extendData as { timeOf: (id: string, index: number, timestamp: number) => number };
+      assert.equal(timeOf("m", 1, box.points[1]!.timestamp!) - timeOf("m", 0, box.points[0]!.timestamp!), 4 * 60_000, "its label says so on the way too");
       box.onPressedMoveEnd?.({ overlay: box } as never);
     });
     return state().drawings[0]!.points.map(point => point.at);
@@ -230,6 +232,7 @@ test("a price line's label stays under the live price", async (t) => {
   const { chart, drawn } = await mount(t, [saved]);
   const now = chart().getOverlays().find(({ name }) => name === "blastPriceNow" || name.toLowerCase().includes("now"));
   assert.ok(now && drawn()[0]!.zLevel < now.zLevel);
+  assert.equal(drawn()[0]!.fixedZLevel, true, "also under the pointer");
 });
 
 test("an open trader's card takes Escape before the tool in hand", async (t) => {
@@ -268,6 +271,7 @@ test("a drawing held while the unit or the layout changes goes back where it was
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
   await show({ quoteUsd: "4" });
   assert.equal(line.lock, true);
+  assert.equal(line.needDefaultPointFigure, false, "no handle takes a tap");
   await drop();
   assert.deepEqual(state().drawings, [saved]);
 });

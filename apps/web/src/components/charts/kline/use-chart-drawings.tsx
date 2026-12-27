@@ -42,7 +42,14 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
   /** The drawing under a press: the chart's own copy leads until it is let go. */
   const held = useRef<Press | null>(null);
 
-  /** An overlay's points as a drawing keeps them, or null off the candles' prices. A point that `from` has in the same place stays as it was saved. One saved on shorter candles moves by whole candles from its own time, so a day's candles do not round it off. */
+  /** When a point is: one saved on shorter candles moves by whole candles from its own time, so a day's candles do not round it off. */
+  const savedTime = (id: string, index: number, timestamp: number, from: Press["from"]) => {
+    const old = drawings.find(drawing => drawing.id === id)?.points[index], on = from[index]?.on;
+    return old && on !== undefined ? old.at + timestamp - on : timestamp;
+  };
+  /** The same for a drawing on the plot, also while it is dragged. */
+  const timeOf = useEffectEvent((id: string, index: number, timestamp: number) => held.current?.id === id ? savedTime(id, index, timestamp, held.current.from) : timestamp);
+  /** An overlay's points as a drawing keeps them, or null off the candles' prices. A point that `from` has in the same place stays as it was saved. */
   const kept = (overlay: Overlay, id: DrawTool, from: Press["from"] = []): ChartDrawing | null => {
     const before = drawings.find(drawing => drawing.id === overlay.id);
     const points = overlay.points.flatMap(({ timestamp, value }, index): DrawnPoint[] => {
@@ -50,8 +57,7 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
       if (old && from[index]?.timestamp === timestamp && from[index]?.value === value) return [old];
       const price = value === undefined ? null : drawnPrice(value, scale);
       if (timestamp === undefined || value === undefined || price === null || !(price > 0) || !Number.isFinite(price)) return [];
-      const on = from[index]?.on;
-      return [{ at: old && on !== undefined ? old.at + timestamp - on : timestamp, price, unit: scale.dollar ? "usd" : "quote", quote: scale.quote, rate: rateAt(timestamp, value) }];
+      return [{ at: savedTime(overlay.id, index, timestamp, from), price, unit: scale.dollar ? "usd" : "quote", quote: scale.quote, rate: rateAt(timestamp, value) }];
     });
     if (points.length !== drawTool(id).points) return null;
     return { id: overlay.id, tool: id, points };
@@ -91,9 +97,12 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
 
   const overlayOf = useEffectEvent((id: DrawTool, colors: DrawingPaint): OverlayCreate => {
     return {
-      name: DRAWING_STUDIES[id], groupId: GROUP, paneId: PANE, extendData: colors, lock: locked,
+      name: DRAWING_STUDIES[id], groupId: GROUP, paneId: PANE, extendData: { ...colors, timeOf }, lock: locked,
       // The live price's tag stands over a line's own (`BLAST_PRICE_NOW`).
-      ...(id === "line" && { zLevel: -2 }),
+      // It stays there: the library brings a drawing under the pointer to the front.
+      ...(id === "line" && { zLevel: -2, fixedZLevel: true }),
+      // The library's own handles would take a phone's tap. The next hover or click on a computer shows them again.
+      ...(locked && { needDefaultPointFigure: false }),
       // A measure reads from anywhere; a line takes hold of the candle it is placed on.
       mode: id === "measure" ? "normal" : "weak_magnet",
       styles: { point: { color: colors.card, borderColor: colors.ink, borderSize: 1.5, radius: 4.5, activeColor: colors.ink, activeBorderColor: colors.ink, activeBorderSize: 1.5, activeRadius: 5.5 } },

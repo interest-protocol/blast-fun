@@ -1,10 +1,14 @@
-import { registerIndicator, registerOverlay, type Coordinate, type KLineData, type Overlay, type OverlayFigure } from "klinecharts";
+import { registerFigure, registerIndicator, registerOverlay, type Coordinate, type KLineData, type Overlay, type OverlayFigure } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import type { DrawTool } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
 
 /** The library's names for each tool's drawing. */
 export const DRAWING_STUDIES: Record<DrawTool, string> = { line: "blastDrawLine", trend: "blastDrawTrend", measure: "blastDrawMeasure" };
 export type DrawingPaint = Readonly<{ up: string; down: string; ink: string; card: string; upFill: string; downFill: string }>;
+/** `timeOf`: when a point is, while longer candles than it was placed on have hold of it. */
+type DrawingData = DrawingPaint & Readonly<{ timeOf?: (id: string, index: number, timestamp: number) => number }>;
+/** A filled box no press can meet: one the library is only told to ignore still counts as clicked, and keeps a drawing picked. */
+const FILL = "blastDrawFill";
 export const BLAST_VWAP = "BLAST_VWAP";
 
 const DAY_MS = 86_400_000;
@@ -38,31 +42,36 @@ const chip = ({ card }: DrawingPaint, backgroundColor: string, family: string) =
 const LABEL_HALF = 70;
 const LABEL_HEIGHT = 30;
 
-export function measureFigures(overlay: Pick<Overlay<DrawingPaint>, "lock" | "points" | "extendData">, [from, to]: readonly Coordinate[], bounding: Readonly<{ width: number; height: number }>, family: string): OverlayFigure[] {
+export function measureFigures(overlay: Pick<Overlay<DrawingData>, "id" | "lock" | "points" | "extendData">, [from, to]: readonly Coordinate[], bounding: Readonly<{ width: number; height: number }>, family: string): OverlayFigure[] {
   const paint = overlay.extendData, [start, end] = overlay.points;
   if (!from || !to || !paint || !start?.value || !end?.value) return [];
   const left = Math.min(from.x, to.x), right = Math.max(from.x, to.x);
-  if (right < 0 || left > bounding.width) return [];
+  if (right < 0 || left > bounding.width || Math.max(from.y, to.y) < 0 || Math.min(from.y, to.y) > bounding.height) return [];
   const change = (end.value / start.value - 1) * 100;
   const size = Math.abs(change).toFixed(1);
   const sign = Number(size) === 0 ? "" : change > 0 ? "+" : MINUS;
   const color = change >= 0 ? paint.up : paint.down;
-  const time = start.timestamp && end.timestamp ? ` · ${spanText(end.timestamp - start.timestamp)}` : "";
+  const [began, ended] = [start.timestamp, end.timestamp].map((timestamp, index) => timestamp && (paint.timeOf?.(overlay.id, index, timestamp) ?? timestamp));
+  const time = began && ended ? ` · ${spanText(ended - began)}` : "";
   const middle = (from.x + to.x) / 2;
   // Past the end the viewer dragged to, or inside it where the plot ends.
   const above = to.y <= from.y ? to.y >= LABEL_HEIGHT : to.y > bounding.height - LABEL_HEIGHT;
   const corners = [from, { x: to.x, y: from.y }, to, { x: from.x, y: to.y }];
   return figuresOf(overlay, [
     // Taken hold of at its edges and its label. A press inside moves the chart, which a large box would cover.
-    { type: "rect", ignoreEvent: true, attrs: { x: left, y: Math.min(from.y, to.y), width: right - left, height: Math.abs(to.y - from.y) }, styles: { style: "fill", color: change >= 0 ? paint.upFill : paint.downFill } },
+    { type: FILL, attrs: { x: left, y: Math.min(from.y, to.y), width: right - left, height: Math.abs(to.y - from.y) }, styles: { style: "fill", color: change >= 0 ? paint.upFill : paint.downFill } },
     ...corners.map((corner, index) => grip(corner, corners[(index + 1) % 4]!)),
-    { type: "line", ignoreEvent: true, attrs: { coordinates: [{ x: middle, y: from.y }, { x: middle, y: to.y }] }, styles: stroke(color) },
+    { type: FILL, attrs: { x: middle - .75, y: Math.min(from.y, to.y), width: 1.5, height: Math.abs(to.y - from.y) }, styles: { style: "fill", color } },
     { type: "text", attrs: { x: Math.max(LABEL_HALF, Math.min(bounding.width - LABEL_HALF, middle)), y: to.y + (above ? -6 : 6), text: `${sign}${size}%${time}`, align: "center", baseline: above ? "bottom" : "top" },
       styles: chip(paint, color, family) },
   ]);
 }
 
 function registerOverlays() {
+  registerFigure<Readonly<{ x: number; y: number; width: number; height: number }>, Readonly<{ color: string }>>({
+    name: FILL, checkEventOn: () => false,
+    draw: (ctx, { x, y, width, height }, { color }) => { ctx.fillStyle = color; ctx.fillRect(x, y, width, height); },
+  });
   const own = { needDefaultPointFigure: true, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false };
   registerOverlay<DrawingPaint>({
     ...own, name: DRAWING_STUDIES.line, totalStep: 2,
@@ -85,7 +94,7 @@ function registerOverlays() {
       return figuresOf(overlay, [grip(from, to), { type: "line", attrs: { coordinates: [from, to] }, styles: stroke(overlay.extendData.ink) }]);
     },
   });
-  registerOverlay<DrawingPaint>({
+  registerOverlay<DrawingData>({
     ...own, name: DRAWING_STUDIES.measure, totalStep: 3,
     createPointFigures: ({ chart, overlay, coordinates, bounding }) => measureFigures(overlay, coordinates, bounding, chart.getStyles().yAxis.tickText.family),
   });
