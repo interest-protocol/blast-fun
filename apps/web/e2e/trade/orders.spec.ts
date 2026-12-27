@@ -55,8 +55,7 @@ const transactions = (home: Home) => home.wallet.requests().filter(({ kind }) =>
 function orderIn({ bytes }: SignRequest) {
   const { commands, inputs, sender } = Transaction.from(bytes).getData();
   const calls = commands.flatMap((command) => (command.MoveCall ? [command.MoveCall] : []));
-  const [split] = commands.flatMap((command) => (command.SplitCoins ? [command.SplitCoins] : []));
-  const taken = split!.amounts.map((amount) => {
+  const taken = commands.flatMap((command) => command.SplitCoins?.amounts ?? []).map((amount) => {
     const raw = Buffer.from(inputs[(amount as { Input: number }).Input]!.Pure!.bytes, "base64");
     return raw.readBigUInt64LE();
   });
@@ -128,7 +127,7 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
     const request = await press(home, form, "Place limit buy");
     const order = orderIn(request);
     assert.equal(order.sender, home.wallet.address);
-    assert.equal(order.call, "order::create_order");
+    assert.equal(order.call, "order::create_order_with_integrator_fee");
     assert.ok(sameType(order.types[0]!, SUI) && sameType(order.types[1]!, COINS[POOL_COIN]!.coinType), "SUI for the page's coin");
     assert.deepEqual(order.taken, [TEN_SUI, KEEPER], "what was typed, and the gas the form names");
     const [asked] = service.asked;

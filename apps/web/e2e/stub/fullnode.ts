@@ -25,7 +25,7 @@ import { fromBase64, normalizeStructTag, normalizeSuiAddress, toBase58, toBase64
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { VIEWER } from "./board.ts";
 import { ALTERNATE_ADDRESS, ALTERNATE_NAME } from "./header-account.ts";
-import { EPOCH, execute, resetChain, MANIFEST, objectOf, REFERENCE_GAS_PRICE, simulate, SUI_TYPE, transactionOf, type NodeObject, type Ran } from "./chain.ts";
+import { EPOCH, execute, resetChain, MANIFEST, NETWORK_FEE, objectOf, REFERENCE_GAS_PRICE, simulate, SUI_TYPE, transactionOf, type NodeObject, type Ran } from "./chain.ts";
 import { venuePoolObject } from "./coin-market.ts";
 import type { StubLive } from "./route.ts";
 import { heldAtoms, walletCoins } from "./trades.ts";
@@ -101,7 +101,7 @@ function executedMessage(ran: Ran) {
         } : {}) } }
         : { success: true },
       epoch: EPOCH,
-      gasUsed: { computationCost: 1_000n, storageCost: 0n, storageRebate: 0n, nonRefundableStorageFee: 0n },
+      gasUsed: { computationCost: NETWORK_FEE, storageCost: 0n, storageRebate: 0n, nonRefundableStorageFee: 0n },
       transactionDigest: ran.digest,
       changedObjects: ran.changed.map((c) => ({
         objectId: c.objectId, objectType: c.objectType, idOperation: 1,
@@ -120,10 +120,17 @@ function executedMessage(ran: Ran) {
 
 const GAS_BUDGET = 10_000_000n;
 
+type Kind = { data?: { oneofKind?: string; programmableTransaction?: { inputs: { mutable?: boolean; mutability?: number }[] } } };
+/** The node says of each shared input whether it is only read (1) or written (2). */
+function sayAccess(kind: Kind) {
+  for (const input of kind.data?.programmableTransaction?.inputs ?? []) if (input.mutable !== undefined) input.mutability ??= input.mutable ? 2 : 1;
+}
+
 /** A transaction the wallet pays for itself, as the node completes it before it is signed: gas from the sender's SUI. */
-function withGas(transaction: { sender?: string; kind?: unknown } | undefined, live: StubLive) {
+function withGas(transaction: { sender?: string; kind?: Kind } | undefined, live: StubLive) {
   const gas = coinObjects(live, transaction?.sender ?? "", SUI_TYPE);
   if (!transaction?.kind || !gas.length) throw new GrpcStatus(STATUS.INVALID_ARGUMENT, "no transaction, or no SUI for its gas");
+  sayAccess(transaction.kind);
   return {
     transaction: { ...transaction, gasPayment: { owner: transaction.sender, price: REFERENCE_GAS_PRICE, budget: GAS_BUDGET, objects: gas.map(({ objectId, version, digest }) => ({ objectId, version, digest })) } },
     effects: { status: { success: true }, epoch: EPOCH },

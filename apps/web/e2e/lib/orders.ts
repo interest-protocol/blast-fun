@@ -6,13 +6,14 @@
 import assert from "node:assert/strict";
 
 import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-sdk/deployments";
-import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
+import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
 import type { Page, Route } from "playwright-core";
 
 import { AFTERMATH_ORIGIN } from "../../src/components/launchpad/trade/orders/aftermath-origin.ts";
-import { KEEPER_GAS_ATOMS, ORDER_CALLS, TERMS_MESSAGE, type DcaOrder, type DcaOrderRequest, type LimitOrder, type LimitOrderRequest } from "../../src/components/launchpad/trade/orders/aftermath-orders.ts";
-import { VIEWER } from "../stub/board.ts";
+import { TERMS_MESSAGE, type DcaOrder, type DcaOrderRequest, type LimitOrder, type LimitOrderRequest } from "../../src/components/launchpad/trade/orders/aftermath-orders.ts";
+import { aftermathOrder } from "../../test/fixtures/launchpad/aftermath-order.ts";
+import { VIEWER, VIEWER_KEY } from "../stub/board.ts";
 import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
 import type { Home } from "./home.ts";
 
@@ -33,27 +34,10 @@ export type OrderService = Readonly<{
 const encode = (value: unknown) => JSON.stringify(value, (_, item: unknown) => (typeof item === "bigint" ? `${item}n` : item));
 const decode = (text: string): unknown => JSON.parse(text, (_, item: unknown) => (typeof item === "string" && /^-?\d+n$/.test(item) ? BigInt(item.slice(0, -1)) : item));
 
-const target = (kind: Kind) => {
-  const { package: id, module, function: name } = ORDER_CALLS[kind].find((call) => call.function === "create_order")!;
-  return `${id}::${module}::${name}` as const;
-};
+const KEY = VIEWER_KEY.getPublicKey().toSuiBytes();
 
-/** An order that pays in SUI: what it spends and its keeper's gas split off the wallet's SUI, then the contract's one call. */
-async function orderKind(asked: Asked): Promise<string> {
-  const { kind, request } = asked;
-  const tx = new Transaction();
-  const trades = kind === "dca" ? request.tradesAmount : 1;
-  const [spent, gas] = tx.splitCoins(tx.gas, [request.allocateCoinAmount, KEEPER_GAS_ATOMS * BigInt(trades)]);
-  const numbers = kind === "dca"
-    ? [request.frequencyMs, request.delayTimeMs, request.tradesAmount, request.maxAllowableSlippageBps]
-    : [request.expiryDurationMs];
-  tx.moveCall({
-    target: target(kind), typeArguments: [request.allocateCoinType, request.buyCoinType],
-    // The wallet a DCA pays is the contract's seventh argument.
-    arguments: [spent!, gas!, ...numbers.map((number) => tx.pure.u64(number)), tx.pure.address(kind === "dca" ? request.customRecipient ?? request.walletAddress : request.walletAddress)],
-  });
-  return Buffer.from(await tx.build({ onlyTransactionKind: true })).toString("base64");
-}
+/** An order that pays in SUI, built argument for argument as Aftermath does, for the wallet's own key. */
+const orderKind = async (asked: Asked) => Buffer.from(await aftermathOrder(asked, { key: KEY }).build({ onlyTransactionKind: true })).toString("base64");
 
 const created = ({ at }: Asked, txnDigest: string) => ({ timestamp: at, txnDigest });
 
