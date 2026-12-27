@@ -42,9 +42,10 @@ export async function readCurve(
   deployment: BlastDeployment,
   launchId: string,
   nowMs: number,
+  signal?: AbortSignal,
 ): Promise<CurveRead> {
   try {
-    const { object } = await client.core.getObject({ objectId: launchId, include: { content: true } });
+    const { object } = await client.core.getObject({ objectId: launchId, include: { content: true }, signal });
     if (object.owner.$kind !== "Shared") return { status: "unavailable", message: "This launch is not a shared Blast launch." };
     const launch = decodeLaunchObject(
       {
@@ -65,7 +66,7 @@ export async function readCurve(
         objectType: object.type,
         observation: { version: object.version, observedAtMs: nowMs },
         decimals,
-        quote: await readQuoteAsset(client, launch.quoteType),
+        quote: await readQuoteAsset(client, launch.quoteType, signal),
         symbol: parseStructTag(launch.memeType).name,
       },
     };
