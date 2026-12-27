@@ -22,7 +22,7 @@ export function goalText(rank: number, pnl: string, rivalPnl: string): string | 
   const place = rivalPlace(rank);
   const gap = new Decimal(rivalPnl).minus(pnl).times(rank === 1 ? -1 : 1);
   if (gap.lte(0)) return null;
-  const amount = compactPnl(gap.toFixed(2), false);
+  const amount = compactPnl(gap.toString(), false);
   if (rank === 1) return `${amount} ahead of #2`;
   return place === 1 ? `${amount} to #1` : `${amount} to top ${place.toLocaleString("en-US")}`;
 }

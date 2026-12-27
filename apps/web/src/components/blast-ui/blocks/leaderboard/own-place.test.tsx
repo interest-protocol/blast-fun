@@ -53,6 +53,7 @@ test("each place aims at the next goal above it, and the leader reads the lead",
   assert.equal(goalText(1, "1975.87", "1331.17"), "$644.70 ahead of #2");
   assert.equal(goalText(2, "1331.17", "1975.87"), "$644.70 to #1");
   assert.equal(goalText(12, "583.15", "654.62"), "$71.47 to top 10");
+  assert.equal(goalText(12, "583.10", "583.60"), "$0.50 to top 10");
   assert.equal(goalText(816, "-0.61", "0.00"), "$0.61 to top 500");
   assert.equal(goalText(1360, "-693.56", "-2.00"), "$691.56 to top 1,000");
   assert.equal(goalText(1, "10.00", "10.00"), null, "a tied leader leads nobody");
