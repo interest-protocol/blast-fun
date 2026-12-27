@@ -1,0 +1,97 @@
+{
+  "desktop /claims": [
+    "it moves while the page loads: span.foldBadge"
+  ],
+  "desktop /coin/[coinKey]": [
+    "it moves while the page loads: div.head",
+    "it moves while the page loads: dl.facts",
+    "it moves while the page loads: section.card",
+    "it moves while the page loads: span.creator",
+    "it moves while the page loads: span.label"
+  ],
+  "desktop /crew/[callsign]": [
+    "it moves while the page loads: div.recControls",
+    "it moves while the page loads: div.recText",
+    "it moves while the page loads: div.stats",
+    "it says that something failed: Check your connection and try again.",
+    "it says that something failed: Positions couldn\u2019t load.",
+    "it says that something failed: Try again"
+  ],
+  "desktop /history": [
+    "it moves while the page loads: div.stats"
+  ],
+  "desktop /launch": [
+    "it moves while the page loads: dl.facts"
+  ],
+  "desktop /p/[postId]": [
+    "it moves while the page loads: div.view"
+  ],
+  "desktop /presale/[presaleId]": [
+    "it moves while the page loads: div.sale-grid",
+    "it moves while the page loads: main.main",
+    "it moves while the page loads: section.card",
+    "it moves while the page loads: span.balance",
+    "it moves while the page loads: span.creator"
+  ],
+  "desktop /vesting": [
+    "it moves while the page loads: div.card",
+    "it moves while the page loads: div.filters",
+    "it moves while the page loads: span.label"
+  ],
+  "desktop /vesting/[scheduleId]": [
+    "it moves while the page loads: div.card",
+    "it moves while the page loads: div.elapsed",
+    "it moves while the page loads: dl.balances",
+    "it moves while the page loads: dl.scheduleFacts"
+  ],
+  "desktop /wallet/[address]": [
+    "it moves while the page loads: div.recControls",
+    "it moves while the page loads: div.recText",
+    "it says that something failed: Trades could not load",
+    "it says that something failed: Try again"
+  ],
+  "no answer in the stub": [
+    "GET /api/social/sales/\u2026/metadata",
+    "POST /api/social/presales/viewer"
+  ],
+  "phone /coin/[coinKey]": [
+    "it moves while the page loads: div.end",
+    "it moves while the page loads: div.quoteLead",
+    "it moves while the page loads: dl.stats",
+    "it moves while the page loads: li.chip",
+    "it moves while the page loads: span.capPrice"
+  ],
+  "phone /crew/[callsign]": [
+    "it moves while the page loads: div.recControls",
+    "it moves while the page loads: div.recText",
+    "it moves while the page loads: div.stats"
+  ],
+  "phone /crew/[callsign]/followers": [
+    "it moves while the page loads: span.label"
+  ],
+  "phone /crew/[callsign]/following": [
+    "it moves while the page loads: span.label"
+  ],
+  "phone /p/[postId]": [
+    "it moves while the page loads: main.main"
+  ],
+  "phone /presale/[presaleId]": [
+    "it moves while the page loads: div.sale-grid",
+    "it moves while the page loads: section.card",
+    "it moves while the page loads: span.creator"
+  ],
+  "phone /settings": [
+    "it moves while the page loads: section.group"
+  ],
+  "phone /vesting/[scheduleId]": [
+    "it moves while the page loads: button.k-btn",
+    "it moves while the page loads: div.beneficiary",
+    "it moves while the page loads: div.context",
+    "it moves while the page loads: dl.balances"
+  ],
+  "phone /wallet/[address]": [
+    "it moves while the page loads: div.recText",
+    "it says that something failed: Trades could not load",
+    "it says that something failed: Try again"
+  ]
+}

@@ -24,6 +24,7 @@
     "start": "next start",
     "test": "node --no-warnings --import ../../scripts/test-tsx-hooks.mjs --import ./test/register-listed-coins.mjs --test ${BLAST_TEST_SHARD:+--test-shard=$BLAST_TEST_SHARD} --experimental-strip-types 'loadtest/**/*.test.mjs' 'src/**/!(*.integration|*.external).test.ts' 'src/**/!(*.integration|*.external).test.tsx' 'test/**/!(*.integration|*.external).test.ts' 'test/**/!(*.integration|*.external).test.tsx'",
     "test:integration": "node ../../scripts/test-integration.mjs",
+    "test:e2e:ci": "node e2e/run-ci.mjs",
     "test:e2e": "node --no-warnings --import ../../scripts/test-tsx-hooks.mjs --import ./test/register-listed-coins.mjs --test --test-concurrency=1 --test-timeout=180000 --experimental-strip-types 'e2e/**/*.spec.ts'",
     "e2e:stack": "node e2e/stub/start.mjs",
     "typecheck": "tsc --noEmit",

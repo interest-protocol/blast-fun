@@ -269,6 +269,18 @@ const MARKET_READS = [
     LINKS_CACHE_CONTROL,
   ],
   [
+    `pads/coins?sort=active&q=cat&coin_type=${encodeURIComponent(COIN)}`,
+    `pads/coins?sort=active&q=cat&coin_type=${encodeURIComponent(COIN)}`,
+    "launchpad_market_coin",
+    MARKET_CACHE_CONTROL,
+  ],
+  [
+    `pads/coins/${CURVE.id}/trades?limit=10`,
+    `pads/coins/${CURVE.id}/trades?limit=10`,
+    "launchpad_market_trades",
+    MARKET_CACHE_CONTROL,
+  ],
+  [
     `launches/${CURVE.id}/activity?view=classified&wallet_labels=true&limit=00001`,
     `launches/${CURVE.id}/activity?view=classified&limit=1&wallet_labels=true`,
     "launchpad_market_activity",

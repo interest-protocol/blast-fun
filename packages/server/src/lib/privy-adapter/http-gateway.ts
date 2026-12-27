@@ -213,7 +213,7 @@ export function createPrivyHttpGateway(options: PrivyHttpGatewayOptions): PrivyP
       }
       return request("wallets", `/v1/wallets/${walletId}`);
     },
-    createEmbeddedSuiWallet({ chainType, ownerPrivyDid }) {
+    createEmbeddedSuiWallet({ chainType, ownerPrivyDid, externalId }) {
       const idempotencyKey = createHash("sha256")
         .update(`${appId}\0${ownerPrivyDid}\0${chainType}`)
         .digest("hex");
@@ -221,6 +221,7 @@ export function createPrivyHttpGateway(options: PrivyHttpGatewayOptions): PrivyP
         body: JSON.stringify({
           chain_type: chainType,
           owner: { user_id: ownerPrivyDid },
+          ...(externalId === undefined ? {} : { external_id: externalId }),
         }),
         headers: {
           "Content-Type": "application/json",

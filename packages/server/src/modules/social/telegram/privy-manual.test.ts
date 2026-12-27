@@ -59,6 +59,14 @@ test("lists only this user's embedded Privy v2 Sui wallets and checks live signe
   await assert.rejects(api.signer(wallet));
   await assert.rejects(api.wallets("did:privy:../escape"));
   assert.equal(calls.length, 2);
+
+  // An older entry without the ownership flags counts only as the registered wallet, and a flag that says no still does.
+  accounts.splice(0, accounts.length, { ...linked, imported: undefined, user_can_sign: undefined } as unknown as typeof linked);
+  assert.deepEqual(await api.wallets(user), []);
+  assert.deepEqual(await api.wallets(user, key.toSuiAddress().replace(/.$/, (digit) => digit === "0" ? "1" : "0")), []);
+  assert.deepEqual(await api.wallets(user, address), [{ ...wallet, delegated: true, otherSigners: false }]);
+  accounts[0] = { ...linked, imported: true };
+  assert.deepEqual(await api.wallets(user, address), []);
 });
 
 test("rejects extra signers, missing or different override policies, and incomplete configuration", async () => {

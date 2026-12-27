@@ -241,6 +241,13 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   // 0072: each account's starred presales, the web runtime's alone (private, never on the replica).
   social_history: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
   social_watchlist: ["blast_watcher:SELECT", "blast_web:DELETE,INSERT,SELECT"],
+  // 0240: private messages and blocks, the web runtime's alone. A message's text is written once (column grants, below).
+  social_coin_messages: ["blast_web:INSERT,SELECT"],
+  social_account_blocks: ["blast_web:DELETE,INSERT,SELECT"],
+  social_account_reports: ["blast_web:INSERT,SELECT"],
+  // 0241: a person's request to delete their account. The web role cannot write when it falls due (column grants, below).
+  social_account_deletions: ["blast_watcher:SELECT", "blast_web:DELETE,SELECT"],
+  social_erased_media: [],
   // 0072: who search may find, read by the public search route on the replica.
   social_account_search: ["blast_replica:SELECT", "blast_web:SELECT"],
   // 0168: savers per presale (counts only), read by Home Trending on the primary and the replica.
@@ -463,6 +470,12 @@ test("the web migration shares blast-infra's roles and leaves CREATE on public t
         ...["verified_team", "verified_by", "verified_at_ms", "note", "updated_at_ms"].map((column) => `blast_web:social_sale_trust:${column}:UPDATE`),
         // 0208: a marked coin's official X handle, nothing else on the mark.
         "blast_web:social_coin_trust:official_x:UPDATE",
+        // 0240: a message's reader may only mark it read, accept its sender or remove it.
+        ...["account_id", "privacy", "sharing_since", "portfolio_public", "sui_address"]
+          .map((column) => `blast_web:social_account_deletions:${column}:INSERT`),
+        "blast_web:social_coin_messages:read_at:UPDATE",
+        "blast_web:social_coin_messages:accepted_at:UPDATE",
+        "blast_web:social_coin_messages:dismissed_at:UPDATE",
         // 0217: a thesis's moderation, never its text or stamp.
         ...["state", "removed_at", "removed_by", "removal_reason"].map((column) => `blast_web:social_coin_theses:${column}:UPDATE`),
       ].sort(),

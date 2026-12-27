@@ -2,8 +2,8 @@ name: Contributor checks
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
-  # PRs to main get fast feedback. The required queue runs the full suites
+    types: [opened, synchronize, reopened, labeled]
+  # PRs to main get fast feedback; the label `full-checks` asks for every lane. The required queue runs the full suites
   # once against the exact combined revision before merging.
   merge_group:
   workflow_call:
@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["quality"]' || '["quality","build","web 1/3","web 2/3","web 3/3","backend","packages"]') }}
+        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && !contains(github.event.pull_request.labels.*.name, 'full-checks') && '["quality"]' || '["quality","build","web 1/3","web 2/3","web 3/3","backend","packages"]') }}
     # GitHub can report a matrix as successful when a lane never got a runner, so each lane says it passed.
     outputs:
       total: ${{ steps.passed.outputs.total }}
@@ -68,6 +68,10 @@ jobs:
       - name: Check the instruction rules
         if: matrix.lane == 'quality' && github.event_name == 'pull_request' && github.base_ref == 'main'
         run: node --test 'scripts/*.test.mjs' 'scripts/**/*.test.ts'
+      # A merge group is made of changes that passed this one by one.
+      - name: Run the changed unit tests five times at once
+        if: matrix.lane == 'quality' && github.event_name == 'pull_request'
+        run: node scripts/steady-tests.mjs --base HEAD^1
       - name: Run a shard of the web unit tests
         if: startsWith(matrix.lane, 'web')
         env:
@@ -81,6 +85,26 @@ jobs:
       - name: Run the core, server and workers unit tests
         if: matrix.lane == 'packages'
         run: npm run test:packages
+      # Each new migration is compared with both branches, and in the queue with the changes ahead of it.
+      - name: Check the order of the database migrations
+        if: matrix.lane == 'quality' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+        env:
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin main:refs/checks/main dev:refs/checks/dev
+          node scripts/migration-order.mjs --base "${MERGE_GROUP_BASE_SHA:-HEAD^1}" --main refs/checks/main --dev refs/checks/dev
+      # The site on `dev` asks the API of `main`. A route it needs goes to `main` first (AGENTS.md).
+      - name: Check that main's API answers what this site asks
+        if: matrix.lane == 'quality' && github.event_name == 'pull_request' && github.base_ref == 'dev'
+        run: |
+          git worktree add --detach .main refs/checks/main
+          mkdir -p .main/node_modules/@blast
+          for package in core server; do
+            ln -s "../../packages/$package" ".main/node_modules/@blast/$package"
+            if [[ -d packages/$package/node_modules ]]; then ln -s "$PWD/packages/$package/node_modules" ".main/packages/$package/node_modules"; fi
+          done
+          API_ROUTES_ROOT="$PWD/.main" node --test scripts/api-paths.test.ts
+          git worktree remove --force .main
       - name: Check React diagnostics on changed lines
         if: matrix.lane == 'quality'
         working-directory: apps/web

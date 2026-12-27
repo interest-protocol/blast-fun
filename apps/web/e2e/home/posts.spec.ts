@@ -15,7 +15,7 @@ import { WHY_MAX_CODE_POINTS } from "@blast/core/modules/social/whys/validate.ts
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
 
-import { aggregatorDown, eventually, openHome, stub, waitForDesktopToolbar, type Frame, type Home, type HomeOptions } from "../lib/home.ts";
+import { aggregatorDown, eventually, openHome, tickUntil, waitForDesktopToolbar, type Frame, type Home, type HomeOptions } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
@@ -98,8 +98,7 @@ for (const frame of FRAMES) {
 
     // The coin moves, so does what the thesis made of it.
     await posts.live();
-    await stub.tick({ symbol: "MOON", capPct: 100 });
-    await eventually(async () => /6\.8×/.test(await best.innerText()), "the live result");
+    await tickUntil({ symbol: "MOON", capPct: 100 }, async () => /6\.8×/.test(await best.innerText()), "the live result");
 
     const rocket = best.getByRole("button", { name: /^Rocket, / });
     await rocket.click();
@@ -172,8 +171,7 @@ for (const frame of FRAMES) {
     const link = coinLink(posts.post(MOON_POST));
     await eventually(async () => marketCap(await link.getAttribute("aria-label")) !== undefined, "MOON's market cap on its post");
     const before = marketCap(await link.getAttribute("aria-label"));
-    await stub.tick({ symbol: "MOON", capPct: 25, change: 41.5 });
-    await eventually(async () => marketCap(await link.getAttribute("aria-label")) !== before, "MOON's market cap to move");
+    await tickUntil({ symbol: "MOON", capPct: 25, change: 41.5 }, async () => marketCap(await link.getAttribute("aria-label")) !== before, "MOON's market cap to move");
     assert.match((await link.getAttribute("aria-label")) ?? "", /\+41\.5%/);
   });
 
