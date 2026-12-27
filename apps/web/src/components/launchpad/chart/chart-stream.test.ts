@@ -1747,19 +1747,16 @@ test("newer history that is still behind the fence takes over the kept price's t
   assert.equal(shown(), null);
 });
 
-// This fails if a price that ended because the server refused the pool comes back with the next candle size.
-test("a refused pool's price does not come back with the next candle size", async (t) => {
-  for (const quietMs of [29_000, 90_000]) {
-    const { open, shown } = await afterQuiet(t, quietMs);
-    const next = open();
-    next.loads.shift()!.resolve({ page: null, section: { state: "unavailable", reason: "refused:unknown-pool" } });
-    await settle();
-    assert.equal(shown(), null);
-    next.client.stop();
-    const last = open();
-    assert.equal(shown(), null);
-    last.client.stop();
-  }
+// This fails if a price past its own time, which ended because the server refused the pool, comes back with the next candle size.
+test("a refused pool's kept price gets no more time from the next candle size", async (t) => {
+  const { open, shown } = await afterQuiet(t, 90_000);
+  const next = open();
+  next.loads.shift()!.resolve({ page: null, section: { state: "unavailable", reason: "refused:unknown-pool" } });
+  await settle();
+  assert.equal(shown(), null);
+  next.client.stop();
+  open();
+  assert.equal(shown(), null);
 });
 
 // This fails if a tab hidden for a moment as the kept price ends hands the next candle size more time than it had.
@@ -1833,6 +1830,21 @@ test("a replay that history already holds leaves its price", async (t) => {
   assert.deepEqual([chartPriceRead(CURVE)?.price, chartPriceRead(CURVE)?.provenance.checkpoint], ["1", 13]);
 });
 
+// This fails if such a replay brings the price of history from before the last trade that is still to come.
+test("a replay with trades still to come does not bring an older price its history holds", async (t) => {
+  const { s, send } = await resumed(t, false);
+  const read = s.client.refresh();
+  s.loads.shift()!.resolve(answer(12));
+  await read;
+  s.flush();
+  const unpriced = trade(12, 1);
+  s.source().emit("market", { ...unpriced, trade: { ...unpriced.trade, cursor: "12:0:0:0", price: null } });
+  send(12, "1");
+  assert.equal(chartPriceRead(CURVE), null);
+  send(13, "3");
+  assert.equal(chartPriceRead(CURVE)?.price, "3");
+});
+
 // This fails if a trade lost from the replay lets history's older price pass for the one the fence says is missing.
 test("a gap in the replay does not bring a price the fence says is missing", async (t) => {
   const { s, send } = await resumed(t, true);
@@ -1851,12 +1863,33 @@ test("a saved page from before the pool was refused does not confirm its price",
   await settle();
   next.client.stop();
   const last = open(2_000, answer(10));
+  assert.deepEqual(shown(), ["1", 10, true]);
   last.source().ready(10);
-  assert.equal(shown(), null, "not with a fence the page reaches either");
-  last.loads.shift()!.resolve(answer(10));
-  await settle();
-  last.flush();
-  assert.deepEqual(shown(), ["1", 10, false], "the server's next answer does");
+  assert.deepEqual(shown(), ["1", 10, false], "the live stream does");
+});
+
+// This fails if a refusal makes the chart forget how recent its price was, so an older answer passes an older price for confirmed.
+test("after a refusal, an answer no newer than the last known price confirms nothing", async () => {
+  const refused: ChartPoolRead = { page: null, section: { state: "unavailable", reason: "refused:unknown-pool" } };
+  for (const checkpoint of [10, 12]) {
+    const lastPrices = new Map<string, KnownChartPrice>();
+    const before = setup([CURVE], undefined, null, false, lastPrices);
+    before.client.start();
+    before.loads.shift()!.resolve(answer(12));
+    await settle();
+    const refresh = before.client.refresh();
+    before.loads.shift()!.resolve(refused);
+    await refresh;
+    assert.equal(chartPriceRead(CURVE), null);
+    before.client.stop();
+    const last = setup([CURVE], undefined, null, false, lastPrices);
+    last.client.start();
+    last.loads.shift()!.resolve(answer(checkpoint));
+    await settle();
+    const read = chartPriceRead(CURVE);
+    assert.deepEqual([read?.provenance.checkpoint, read?.behindFence === true], [checkpoint, true]);
+    last.client.stop();
+  }
 });
 
 // This fails if a refusal goes unheard while the chart shows a saved page, so the kept price stays and moves on to the next candle size.
