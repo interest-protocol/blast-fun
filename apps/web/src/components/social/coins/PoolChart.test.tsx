@@ -20,7 +20,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartCoin } = await import("#web/components/charts/kline/chart-coin.ts");
 const { PoolChart } = await import("./PoolChart.tsx");
-const { edgeCheckpoint, poolCandlesQuery, warmPoolCandles } = await import("./pool-candles.ts");
+const { earlyCandlesKey, edgeCheckpoint, poolCandlesQuery, readPoolCandles, warmPoolCandles } = await import("./pool-candles.ts");
 const { chartPriceRead } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
 
@@ -846,6 +846,32 @@ test("a pool not found twice and pressed again keeps the edge's candles of the v
   const shown = new Set<unknown>([shownPrice(), drawnRead(chart.container)]);
   await waitFor(() => { shown.add(shownPrice()).add(drawnRead(chart.container)); return shownPrice() === "3"; }, "the current price", 3_000);
   assert.ok(!shown.has("1") && !shown.has(100), "neither the older price nor its candles show");
+});
+
+test("an old edge copy that lands after newer early candles leaves them, and how far the chart's read must reach", async t => {
+  streamed(t);
+  const gate = Promise.withResolvers<void>();
+  const { asked, reply } = reads15m(async (url, count) => {
+    if (count === 1) return Response.json(page15m(105, "2", AT - 6_000));
+    if (url.searchParams.has("at")) return Response.json(page15m(106, "3"));
+    if (!url.searchParams.has("opening")) return Response.json(page15m(100, "1", AT - 9_000));
+    await gate.promise;
+    return edgeCopy(page15m(99, "1", AT - 20_000));
+  });
+  let newer: unknown;
+  const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000, before: async (client) => {
+    newer = await readPoolCandles(POOL_KEY, opening15m, new AbortController().signal, null);
+    warmPoolCandles(client, POOL_KEY, opening15m, true);
+  } });
+  await waitFor(() => asked.length === 2, "the press's read");
+  // As `keepVisit` does with candles made from another size's.
+  await act(async () => { chart.client.setQueryData(earlyCandlesKey(POOL_KEY, opening15m), newer); });
+  await waitFor(() => drawnRead(chart.container) === 105, "the newer candles", 3_000);
+  await act(async () => gate.resolve());
+  const shown = new Set<unknown>();
+  await waitFor(() => { shown.add(shownPrice()).add(drawnRead(chart.container)); return shownPrice() === "3"; }, "the current price", 3_000);
+  assert.ok(!shown.has("1") && !shown.has(99) && !shown.has(100), "neither the older price nor older candles show");
+  assert.deepEqual(asked.slice(1), ["opening", "at any", "at 105"]);
 });
 
 test("a press's read tried again after a failure keeps the edge's candles it already gave", async t => {

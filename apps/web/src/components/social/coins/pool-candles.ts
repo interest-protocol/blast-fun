@@ -51,7 +51,9 @@ export async function readOpeningCandles(client: QueryClient, poolKey: string, c
   // The edge says when it answers with old candles. Their own time is checked too, in case it does not.
   const age = candlesAge(read);
   if (!old && age < POOL_REFRESH_MS) return read;
-  if (age < EARLY_CANDLES_MS && read.section.state === "available") client.setQueryData(earlyKey, read);
+  // A chart opened meanwhile may have drawn newer ones, made from another size this tab holds: those stay.
+  const reached = read.section.provenance?.checkpoint ?? -1;
+  if (age < EARLY_CANDLES_MS && read.section.state === "available" && reached >= edgeCheckpoint(client, poolKey, controls)) client.setQueryData(earlyKey, read);
   return readPoolCandles(poolKey, controls, signal, null);
 }
 
