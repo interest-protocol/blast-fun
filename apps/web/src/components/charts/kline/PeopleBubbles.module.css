@@ -164,12 +164,13 @@
 }
 /* A name gives way to the dollars down to the room its controls need; a longer total goes under it, at the same edge. */
 .groupLine { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 .5rem; }
-.groupIdentity { flex: 1 1 14.75rem; }
+/* As wide in every row whatever the dollars, so the links stand under each other. */
+.groupIdentity { flex: 1 1 14.75rem; max-inline-size: max(14.75rem, calc(100% - 4.5rem)); }
 .groupTotal { margin-inline-start: auto; }
 .groupIdentity, .cardWallet { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; }
 /* Beside a name the wallet is its three controls: copy, page and explorer. */
 .groupIdentity:has(.groupProfile) { --address-preview: none; gap: .125rem; }
-[data-blast-ui] .groupIdentity .groupProfile.groupProfile { --px: .25rem; margin-inline-start: -.25rem; min-inline-size: 0; }
+[data-blast-ui] .groupIdentity .groupProfile.groupProfile { --px: .25rem; margin-inline-start: -.25rem; min-inline-size: 0; justify-content: flex-start; }
 /* The wallet's face, as big as a named trader's and in its place. */
 .groupFace { position: relative; flex: none; inline-size: 1.125rem; block-size: 1.125rem; }
 .groupFace > .unnamed > :global(.k-av) { --k-s: 100%; font-size: .75rem; box-shadow: none; }
