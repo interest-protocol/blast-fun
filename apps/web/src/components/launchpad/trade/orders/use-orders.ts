@@ -117,7 +117,7 @@ async function buildOrder(client: ReturnType<typeof createMainnetClient>, order:
   const bytes = await transaction.build({ client });
   const simulated = await client.core.simulateTransaction({ transaction: bytes, include: { balanceChanges: true, effects: true } });
   if (simulated.$kind !== "Transaction") throw new OrderSignError("The order would fail on chain. Nothing was signed.");
-  asAskedFor(spendDiffers(simulated.Transaction, order));
+  asAskedFor(spendDiffers(transaction, simulated.Transaction, order));
   return bytes;
 }
 

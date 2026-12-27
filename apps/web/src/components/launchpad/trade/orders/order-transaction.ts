@@ -3,7 +3,7 @@ import { bcs } from "@mysten/sui/bcs";
 import type { Transaction } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress, toHex } from "@mysten/sui/utils";
 
-import { KEEPER_GAS_ATOMS, ORDER_CALLS, sameCoin, SUI_TYPE, unexpectedCommand, type DcaOrderRequest, type LimitOrderRequest } from "./aftermath-orders.ts";
+import { KEEPER_GAS_ATOMS, ORDER_CALLS, ORDER_OBJECTS, sameCoin, SUI_TYPE, unexpectedCommand, type DcaOrderRequest, type LimitOrderRequest } from "./aftermath-orders.ts";
 import { GAS_ALLOWANCE } from "./pay-swap.ts";
 
 export type OrderToPlace = Readonly<{ kind: "limit"; request: LimitOrderRequest } | { kind: "dca"; request: DcaOrderRequest }>;
@@ -30,13 +30,14 @@ export function orderDiffers(transaction: Transaction, order: OrderToPlace, sign
   const data = transaction.getData();
   const unexpected = unexpectedCommand(kind, data.commands);
   if (unexpected) return unexpected;
+  if (!data.inputs.every((input) => expectedInput(kind, input))) return "objects";
   const calls = data.commands.flatMap(({ MoveCall: call }) => (call?.module === "order" ? [call] : []));
   const call = calls[0];
   if (!call || calls.length > 1) return "one order";
   const fee = request.integratorFee;
   const withFee = ORDER_CALLS[kind].some(({ module, function: name }) => module === "order" && name === call.function && name !== "create_order");
   const arg = (index: number) => call.arguments[index];
-  const gas = splitAmount(data, arg(AT[kind].gas));
+  const gas = keeperGas(transaction, kind);
   const at = AT[kind];
   const checks: [part: string, same: boolean][] = [
     ["coins", call.typeArguments.length === 2 && sameCoin(call.typeArguments[0]!, request.allocateCoinType) && sameCoin(call.typeArguments[1]!, request.buyCoinType)],
@@ -50,6 +51,12 @@ export function orderDiffers(transaction: Transaction, order: OrderToPlace, sign
   return checks.find(([, same]) => !same)?.[0] ?? null;
 }
 
+/** What an order may be made of: plain values, the wallet's own objects and balance, and the shared objects its call takes. */
+function expectedInput(kind: OrderToPlace["kind"], { Pure, Object: object, FundsWithdrawal }: Data["inputs"][number]): boolean {
+  if (object?.SharedObject) return ORDER_OBJECTS[kind].includes(normalizeSuiAddress(object.SharedObject.objectId));
+  return Boolean(Pure || object?.ImmOrOwnedObject || FundsWithdrawal?.withdrawFrom.$kind === "Sender");
+}
+
 type Simulated = Readonly<{
   balanceChanges: readonly Readonly<{ coinType: string; address: string; amount: string }>[];
   effects: Readonly<{ gasUsed: Readonly<{ computationCost: string; storageCost: string; storageRebate: string }> }>;
@@ -57,10 +64,9 @@ type Simulated = Readonly<{
 
 /**
  * What the simulated order takes from the wallet that it should not, or null when it takes exactly the amount asked
- * for, the network fee and no more SUI than its keeper's gas.
+ * for, the network fee and its keeper's gas.
  */
-export function spendDiffers({ balanceChanges, effects }: Simulated, order: OrderToPlace): string | null {
-  const { request } = order;
+export function spendDiffers(transaction: Transaction, { balanceChanges, effects }: Simulated, { kind, request }: OrderToPlace): string | null {
   const { computationCost, storageCost, storageRebate } = effects.gasUsed;
   const network = BigInt(computationCost) + BigInt(storageCost) - BigInt(storageRebate);
   if (network > GAS_ALLOWANCE) return "network fee";
@@ -70,8 +76,14 @@ export function spendDiffers({ balanceChanges, effects }: Simulated, order: Orde
   const paysSui = sameCoin(request.allocateCoinType, SUI_TYPE);
   const keeper = spent(SUI_TYPE) - network - (paysSui ? request.allocateCoinAmount : 0n);
   if (!paysSui && spent(request.allocateCoinType) !== request.allocateCoinAmount) return "amount";
-  if (keeper < 0n || keeper > mostKeeperGas(order)) return paysSui ? "amount" : "keeper gas";
+  if (keeper !== keeperGas(transaction, kind)) return paysSui ? "amount" : "keeper gas";
   return mine.some(({ coinType, amount }) => BigInt(amount) < 0n && !sameCoin(coinType, request.allocateCoinType) && !sameCoin(coinType, SUI_TYPE)) ? "coins" : null;
+}
+
+/** The SUI the order call takes for its keeper; null when the transaction does not say. */
+function keeperGas(transaction: Transaction, kind: OrderToPlace["kind"]): bigint | null {
+  const data = transaction.getData();
+  return splitAmount(data, data.commands.find(({ MoveCall: call }) => call?.module === "order")?.MoveCall?.arguments[AT[kind].gas]);
 }
 
 const mostKeeperGas = ({ kind, request }: OrderToPlace) => KEEPER_GAS_ATOMS * BigInt(kind === "dca" ? request.tradesAmount : 1);

@@ -64,34 +64,40 @@ test("the keeper's own coin never holds more than its gas, though the sum that l
   assert.equal(differs(dca, dca, { gas: 150_000_000n }), null, "0.05 SUI for each of three trades");
 });
 
+test("a transaction that names anyone else's shared object never passes", () => {
+  for (const order of [limit, dca, inUsd(limit), inUsd(dca)]) assert.equal(differs(order, order, { drain: other }), "objects");
+});
+
 const inUsd = <Order extends OrderToPlace>(order: Order) => withRequest(order, { allocateCoinType: "0x7::usd::USD" } as Partial<Order["request"]>);
+
+/** What is said of what `order` takes from the wallet when its transaction keeps `gas` for the keeper. */
+const spends = (order: OrderToPlace, spend: ReturnType<typeof orderSpend>, gas?: bigint) => spendDiffers(aftermathOrder(order, { key, gas }), spend, order);
 
 test("an order that takes the amount asked for, its keeper's gas and the network fee passes", () => {
   for (const order of [limit, dca, inUsd(limit), inUsd(dca)]) {
-    assert.equal(spendDiffers(orderSpend(order), order), null);
-    assert.equal(spendDiffers(orderSpend(order, { gas: 6_000_000n }), order), null, "less gas for the keeper is fine");
+    assert.equal(spends(order, orderSpend(order)), null);
+    assert.equal(spends(order, orderSpend(order, { gas: 6_000_000n }), 6_000_000n), null, "less gas for the keeper is fine");
   }
 });
 
 test("an order that takes one atom more or less than asked for never passes", () => {
-  for (const order of [inUsd(limit), inUsd(dca)]) for (const by of [1n, -1n]) assert.equal(spendDiffers(orderSpend(order, { amount: order.request.allocateCoinAmount + by }), order), "amount");
+  for (const order of [inUsd(limit), inUsd(dca)]) for (const by of [1n, -1n]) assert.equal(spends(order, orderSpend(order, { amount: order.request.allocateCoinAmount + by })), "amount");
   // Paid in SUI, the amount and the keeper's gas leave as one sum.
-  for (const order of [limit, dca]) assert.equal(spendDiffers(orderSpend(order, { amount: order.request.allocateCoinAmount + 1n }), order), "amount");
-  assert.equal(spendDiffers(orderSpend(limit, { amount: 7_000_000_000n }), limit), "amount");
-  assert.equal(spendDiffers(orderSpend(inUsd(limit), { gas: 50_000_001n }), inUsd(limit)), "keeper gas");
-  assert.equal(spendDiffers(orderSpend(inUsd(dca), { gas: 150_000_001n }), inUsd(dca)), "keeper gas");
+  for (const order of [limit, dca]) for (const by of [1n, -1n]) assert.equal(spends(order, orderSpend(order, { amount: order.request.allocateCoinAmount + by })), "amount");
+  assert.equal(spends(limit, orderSpend(limit), 0n), "amount", "what the keeper does not get went into the order");
+  assert.equal(spends(inUsd(limit), orderSpend(inUsd(limit), { gas: 50_000_001n })), "keeper gas");
 });
 
 test("a network fee above 0.1 SUI never passes", () => {
   const { balanceChanges, effects } = orderSpend(inUsd(limit));
-  assert.equal(spendDiffers({ balanceChanges, effects: { gasUsed: { ...effects.gasUsed, computationCost: "100000000" } } }, inUsd(limit)), "network fee");
+  assert.equal(spends(inUsd(limit), { balanceChanges, effects: { gasUsed: { ...effects.gasUsed, computationCost: "100000000" } } }), "network fee");
 });
 
 test("an order that takes a third coin never passes, and other wallets' balances say nothing", () => {
   const order = inUsd(limit);
   const { balanceChanges, effects } = orderSpend(order);
   const third = { coinType: "0x8::other::OTHER", address: both.walletAddress, amount: "-1" };
-  assert.equal(spendDiffers({ effects, balanceChanges: [...balanceChanges, third] }, order), "coins");
-  assert.equal(spendDiffers({ effects, balanceChanges: [...balanceChanges, { ...third, address: other }] }, order), null);
-  assert.equal(spendDiffers({ effects, balanceChanges: [] }, order), "amount");
+  assert.equal(spends(order, { effects, balanceChanges: [...balanceChanges, third] }), "coins");
+  assert.equal(spends(order, { effects, balanceChanges: [...balanceChanges, { ...third, address: other }] }), null);
+  assert.equal(spends(order, { effects, balanceChanges: [] }), "amount");
 });
