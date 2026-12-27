@@ -75,6 +75,10 @@ jobs:
       - name: Check the instruction rules
         if: matrix.lane == 'quality' && github.event_name == 'pull_request' && github.base_ref == 'main'
         run: node --test 'scripts/*.test.mjs' 'scripts/**/*.test.ts'
+      # A merge group is made of changes that passed this one by one.
+      - name: Run the changed unit tests five times at once
+        if: matrix.lane == 'quality' && github.event_name == 'pull_request'
+        run: node scripts/steady-tests.mjs --base HEAD^1
       - name: Run a shard of the web unit tests
         if: startsWith(matrix.lane, 'web')
         env:

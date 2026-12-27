@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["services"]' || '["services","api 1/2","api 2/2","server 1/5","server 2/5","server 3/5","server 4/5","server 5/5"]') }}
+        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["services"]' || '["services","databases","api 1/2","api 2/2","server 1/5","server 2/5","server 3/5","server 4/5","server 5/5"]') }}
     # GitHub can report a matrix as successful when a lane never got a runner, so each lane says it passed.
     outputs:
       total: ${{ steps.passed.outputs.total }}
@@ -37,6 +37,7 @@ jobs:
       passed-5: ${{ steps.passed.outputs.passed-5 }}
       passed-6: ${{ steps.passed.outputs.passed-6 }}
       passed-7: ${{ steps.passed.outputs.passed-7 }}
+      passed-8: ${{ steps.passed.outputs.passed-8 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -109,24 +110,17 @@ jobs:
             docker pull "$MISSION_CONTROL_TEST_POSTGRES_IMAGE"
             echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
           fi
-          # The services lane only pulls the image here, for its database role tests below.
+          # The databases lane only pulls the image here, for its tests below.
           case "$LANE" in
             api*) npm run test:integration --workspace @blast/backend-api -- --shard "${LANE#api }" 2>&1 | tee ci-artifacts/backend-architecture/physical.log ;;
             server*) npm run test:integration --workspace @blast/server -- --shard "${LANE#server }" 2>&1 | tee ci-artifacts/backend-architecture/shared-server-physical.log ;;
           esac
-      - name: Check database roles and signing workers
-        if: matrix.lane == 'services' && (github.event_name != 'pull_request' || github.base_ref != 'main')
+      - name: Check the database tests of the other workspaces
+        if: matrix.lane == 'databases'
         run: |
-          npm run test:integration --workspace @blast/core -- \
-            src/modules/database/runtime-roles.integration.test.ts \
-            src/modules/database/final-stack.integration.test.ts \
-            2>&1 | tee ci-artifacts/backend-architecture/database-roles.log
-          npm run test:integration --workspace @blast/workers -- \
-            src/modules/coin-registration/coin-registration.integration.test.ts \
-            src/modules/opening-round/opening-round.integration.test.ts \
-            src/modules/vault-rewards/rewards.integration.test.ts \
-            src/modules/vault-buyback/buyback.integration.test.ts \
-            2>&1 | tee ci-artifacts/backend-architecture/signing-workers.log
+          for workspace in core web workers; do
+            npm run test:integration --workspace "@blast/$workspace" 2>&1 | tee "ci-artifacts/backend-architecture/$workspace-physical.log"
+          done
       - name: Build the actual production image with BuildKit
         if: matrix.lane == 'services' && (github.event_name != 'pull_request' || github.base_ref != 'main')
         env:
