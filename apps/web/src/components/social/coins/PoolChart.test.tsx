@@ -72,8 +72,9 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
     frame={(chart) => <div data-test-frame="">{chart}</div>}
     {...price === undefined ? {} : { price }}
   />;
+  let using = client, generation = 0;
   const render = (enabled = false) => act(async () => {
-    root.render(withQueryClient(client, <LiveScreen enabled={enabled}>{kind === "legacy" ? <ChartCoin value="test::coin::KSTL">{view}</ChartCoin> : view}</LiveScreen>));
+    root.render(withQueryClient(using, <LiveScreen key={generation} enabled={enabled}>{kind === "legacy" ? <ChartCoin value="test::coin::KSTL">{view}</ChartCoin> : view}</LiveScreen>));
   });
   await render();
   if (wait) await act(async () => settleQueries(client));
@@ -82,7 +83,14 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
     return chart?.textContent ?? "";
   };
   const leave = () => act(async () => root.render(null));
-  return { asked, container, client, render, leave, text };
+  /** As a wallet switch does: a new chart with an empty cache takes the open one's place in one step. */
+  const replace = () => {
+    using = createTestQueryClient({ queries: { retry, gcTime } });
+    t.after(using.clear.bind(using));
+    generation += 1;
+    return render();
+  };
+  return { asked, container, client, render, leave, replace, text };
 }
 
 const [venue, poolId] = POOL_KEY.split(":");
@@ -934,6 +942,31 @@ for (const [away, awayMs] of [["at once", 0], ["after 31 s", 31_000], ["with a n
   const priced = `${checkpoint + 9}:0:0:0`;
   await act(async () => listener().fence!(POOL_KEY, checkpoint + 9, { lastEvent: checkpoint + 9, last: priced, priced }));
   await waitFor(() => shownPrice() === "2", "the price of a later trade", 3_000);
+});
+
+for (const settled of [false, true]) test(`a wallet switch on an open chart ${settled ? "brings back no lack of a price that a later trade ended" : "keeps word of a trade without a price"}`, async t => {
+  const listener = streamed(t);
+  const { checkpoint } = CANDLES.provenance;
+  let reach = checkpoint;
+  const { reply } = reads15m(() => Response.json(page15m(reach, reach > checkpoint + 5 ? "2" : "1", AT)));
+  const chart = await mount(t, reply, { initialControls: opening15m, gcTime: 60_000 });
+  await waitFor(() => shownPrice() === "1", "the first price", 3_000);
+  reach = checkpoint + 5;
+  await act(async () => listener().fence!(POOL_KEY, reach, { lastEvent: reach, priceMissing: true }));
+  await waitFor(() => drawnRead(chart.container) === reach && shownPrice() === null, "the trade without a price", 3_000);
+  if (settled) {
+    await chart.leave();
+    await chart.render();
+    reach = checkpoint + 9;
+    const priced = `${reach}:0:0:0`;
+    await act(async () => listener().fence!(POOL_KEY, reach, { lastEvent: reach, last: priced, priced }));
+    await waitFor(() => shownPrice() === "2", "the later trade's price", 3_000);
+    reach = checkpoint + 12;
+  } else reach = checkpoint + 5;
+  await chart.replace();
+  const prices = new Set<string | null>();
+  await waitFor(() => { prices.add(shownPrice()); return drawnRead(chart.container) === reach && (!settled || shownPrice() === "2"); }, "the new chart's candles", 3_000);
+  if (!settled) assert.deepEqual([...prices], [null]);
 });
 
 for (const [answer, after] of [["refused", "60"], ["refused", null], ["empty", null]] as const) test(`a pool chart does not repeat a press's read that was ${answer}${after ? " for a minute" : ""}, even at the stream's first fence`, async t => {

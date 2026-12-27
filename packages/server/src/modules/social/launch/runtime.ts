@@ -20,6 +20,7 @@ import { reserveLaunchMediaCleanup } from "./media.ts";
 import { configuredLaunchReadChain } from "@blast/server/modules/launchpad-coin/chain.ts";
 import { createCreatorCapsChain } from "@blast/server/modules/social/creator-claims/chain.ts";
 import { creatorXLookup } from "@blast/server/modules/social/launch/creator-x.ts";
+import { socialDataClient } from "@blast/server/modules/social/social-data/client.ts";
 import { LaunchStepError } from "@blast/server/modules/social/launch/errors.ts";
 import { publicationCoinOf } from "@blast/server/modules/social/launch/publication.ts";
 import { launchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
@@ -168,7 +169,7 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
         if (!client) throw new LaunchStepError("launch_node_unconfigured");
         return withNamedSuiErrors(readLandedPlan(client, row, signal));
       },
-      resolveCreatorX: creatorXLookup(config.launchCreatorXSocialDataKey, config.launchCreatorXLookupConcurrency),
+      resolveCreatorX: creatorXLookup(config.launchCreatorXSocialDataKey ? socialDataClient() : null, config.launchCreatorXLookupConcurrency),
       async canAssignCreatorX(signal) {
         const signer = config.creatorClaimSigner;
         if (!config.launchCreatorXSocialDataKey || !signer) return false;
