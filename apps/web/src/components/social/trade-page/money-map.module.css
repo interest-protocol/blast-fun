@@ -85,7 +85,7 @@ button.tile:active { transform: scale(0.99); }
 .restWorth { display: flex; flex: none; align-items: baseline; gap: 0.5rem; margin-inline-start: auto; }
 .restWorth b { font-weight: 600; }
 .stack { display: flex; flex: none; }
-.stack > * + * { margin-inline-start: -0.5rem; }
+.stack > :not(:first-child) { margin-inline-start: -0.5rem; }
 
 @media (max-width: 760px) {
   .tile[data-size="big"] .worth b { font-size: 2rem; line-height: 2.375rem; }
@@ -93,4 +93,4 @@ button.tile:active { transform: scale(0.99); }
   .tile:not([data-wide], [data-size="big"]) :is(.name, .day, .share) { line-height: 1.125rem; }
   .tile:not([data-wide], [data-size="big"]) .worth b { line-height: 1.25rem; }
 }
-@media (prefers-reduced-motion: reduce) { button.tile { transition: none; } button.tile:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) { button.tile { transition: none; } button.tile:active { transform: none; opacity: .7; } }

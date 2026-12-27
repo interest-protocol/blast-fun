@@ -41,7 +41,7 @@ async function open(t: TestContext, frame: Frame, { standing, coins, cash = true
   if (pools) await page.route((url) => url.pathname === "/api/social/home/coins", async (route) => {
     const response = await route.fetch();
     const body = await response.json();
-    await route.fulfill({ response, json: { ...body, coins: body.coins.map((coin: { symbol: string; launch_id: string }) => coin.symbol === "AUG" ? { ...coin, pool_key: `bluefin:${venuePoolOf(Number(coin.launch_id) - 9_000)}`, pool_liquidity: undefined } : coin) } });
+    await route.fulfill({ response, json: { ...body, coins: body.coins.map((coin: { launch_id?: string | null }) => Number(coin.launch_id) > 9_000 ? { ...coin, pool_key: `bluefin:${venuePoolOf(Number(coin.launch_id) - 9_000)}`, pool_liquidity: undefined } : coin) } });
   });
   if (width) await page.setViewportSize({ width, height: 693 });
   await page.goto(`${BASE_URL}/trade`, { timeout: 60_000 });
