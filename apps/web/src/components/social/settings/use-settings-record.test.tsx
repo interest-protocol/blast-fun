@@ -12,6 +12,7 @@ const { useSocialViewer, SocialViewerProvider } = await import("../SignInGate.ts
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { useAccountSettingsSync } = await import("./use-account-settings-sync.ts");
+const { currentDevicePrefs } = await import("#web/components/blast-ui/device-prefs.ts");
 const { useSettingsRecord } = await import("./use-settings-record.ts");
 const { useSettingsSaver } = await import("./use-settings-saver.ts");
 const { useSoundSwitch } = await import("./use-sound-switch.ts");
@@ -205,4 +206,35 @@ test("a menu-warmed settings read preserves a later device sound choice during a
   await show(false);
   await show(true);
   assert.equal(sound()?.getAttribute("aria-checked"), "false", "a failed save still keeps the device choice");
+});
+
+test("an explorer saved while Settings reads again is kept when that read fails", async (t) => {
+  const reads: ((response: Response) => void)[] = [];
+  t.mock.method(globalThis, "fetch", (_url: string, init?: RequestInit) => init?.method === "PUT"
+    ? new Promise<Response>(() => undefined)
+    : new Promise<Response>((resolve) => { reads.push(resolve); }));
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  resetSoundEnabledCache();
+  t.after(async () => { await act(async () => { root.unmount(); }); client.clear(); });
+  function Page() {
+    const { getAccessToken } = useSocialViewer();
+    useSettingsRecord(client, "alice", getAccessToken);
+    return <ButtonBase onClick={useSoundSwitch()}>Sound</ButtonBase>;
+  }
+  await act(async () => {
+    root.render(withQueryClient(client,
+      <SocialViewerProvider signedIn accountId="alice" callsign="alice" getAccessToken={async () => "alice"}>
+        <FeelProvider><Page /></FeelProvider>
+      </SocialViewerProvider>,
+    ));
+  });
+  // The sound's save is on its way, so an account without a sound is read a second time.
+  await act(async () => { container.querySelector("button")?.click(); });
+  await act(async () => { reads[0]!(Response.json({ ...ANSWER, sound: null })); });
+  await waitFor(() => reads.length === 2, "the second read");
+  client.setQueryData(queryKeys.me.settings("alice"), { ...ANSWER, sound: null, explorer: "suivision" });
+  await act(async () => { reads[1]!(Response.json({ error: { code: "service_unavailable" } }, { status: 503 })); });
+  assert.equal(currentDevicePrefs().explorer, "suivision");
 });
