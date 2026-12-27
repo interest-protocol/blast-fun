@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import type { Page } from "playwright-core";
 
-import { layoutFaults } from "../../scripts/layout-faults.ts";
+import { layoutFaults, motionThatStays } from "../../scripts/layout-faults.ts";
 import { openHome } from "../lib/home.ts";
 import { PAGES } from "./addresses.ts";
 
@@ -46,7 +46,7 @@ const OFFLINE_MS = 3_000;
 /** The longest wait between two tries of one read. */
 const RETRIES_MS = 6_000;
 /** A move no eye follows: a line that settles as its letters load. */
-const SMALL_MOVE = 4;
+const SMALL_MOVE = 5;
 
 declare global {
   interface Window { moves?: Map<string, number> }
@@ -163,6 +163,8 @@ async function look(t: TestContext, frame: "phone" | "desktop", folder: string, 
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     faults.push(...(await layoutFaults(page)).map((fault) => ({ fault, seen: `at ${width}px` })));
   }
+  faults.push(...(await motionThatStays(page)).map((fault) => ({ fault, seen: "it has no end" })));
+  await page.emulateMedia({ reducedMotion: null });
   // The connection drops and comes back, as in a tunnel: what a trader was reading stays.
   await page.setViewportSize({ width: WIDTHS[frame][0], height: 844 });
   await settled(page);

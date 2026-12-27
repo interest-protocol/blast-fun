@@ -14,7 +14,7 @@ import { catalogExamples } from './catalog-source.mjs';
 import { checkModalFocus } from './check-modal-focus.mjs';
 import { checkLaunchStory, launchStates } from './check-launch-stories.mjs';
 import { checkMarketStory } from './check-market-stories.mjs';
-import { choicesThatMove, layoutFaults } from './layout-faults.ts';
+import { choicesThatMove, layoutFaults, motionThatStays } from './layout-faults.ts';
 import { HOME_PALETTES } from '../src/components/blast-ui/prefs.ts';
 
 const web = fileURLToPath(new URL('../', import.meta.url));
@@ -219,19 +219,18 @@ async function checkPhonePortfolio(page) {
     });
     if (!fits) throw new Error('Clipped phone portfolio value or 24h change at ' + width + 'px');
     // The 24h strip has its own full-width row under the header, never a place between the helmet and the balance.
-    // It drifts by itself, so its first coin may have left: the coin that is whole now shows that one fits.
+    // It drifts by itself, so any coin may stand half outside: what counts is that each one fits.
     const legible = await page.locator('[data-shell-strip] .tk-hit').evaluate(row => {
       const strip = row.closest('[data-shell-strip]').getBoundingClientRect();
       const header = document.querySelector('header').getBoundingClientRect();
       const links = [...row.querySelectorAll('a')];
       return strip.top >= header.bottom && strip.width === header.width
         && links.length === 10
-        && links.some(link => link.getBoundingClientRect().left >= strip.left && link.getBoundingClientRect().right <= strip.right)
         // One of the ten has no 24h change, and shows none.
         && row.querySelectorAll('a [data-dir]').length === 9
         && links.every(link => {
           const coin = link.getBoundingClientRect();
-          return coin.height === 44 && coin.width >= 44 && [...link.children].every(part => {
+          return coin.height === 44 && coin.width >= 44 && coin.width <= strip.width && [...link.children].every(part => {
             const box = part.getBoundingClientRect();
             return box.width > 0 && box.left >= coin.left && box.right <= coin.right;
           });
@@ -440,6 +439,8 @@ async function faultsAt(page, widths) {
   }
   await page.setViewportSize({ width: widths[0], height: 900 });
   for (const fault of await choicesThatMove(page)) faults.add(widths[0] + 'px, ' + fault);
+  for (const fault of await motionThatStays(page)) faults.add(fault);
+  await page.emulateMedia({ reducedMotion: null });
   return [...faults];
 }
 

@@ -111,7 +111,7 @@
     "390px, words are cut: span.narrow \"Show under $10\""
   ],
   "coin-fullscreen": [
-    "1440px, a pressed choice moves down or up: button \"Full screen\""
+    "1440px, a pressed choice moves: button \"Full screen\""
   ],
   "coin-holders-pending": [
     "320px, the page scrolls sideways: span.box",
@@ -123,13 +123,13 @@
     "390px, words touch the edge of their button: button.metric \"1D +3.8%\""
   ],
   "coin-name-demo-nogas": [
-    "1440px, a pressed choice moves down or up: button \"Rules\""
+    "1440px, a pressed choice moves: button \"Rules\""
   ],
   "coin-promotions-boost-open": [
-    "1440px, a pressed choice moves down or up: button \"Rules\""
+    "1440px, a pressed choice moves: button \"Rules\""
   ],
   "coin-promotions-name-open": [
-    "1440px, a pressed choice moves down or up: button \"Rules\""
+    "1440px, a pressed choice moves: button \"Rules\""
   ],
   "coin-returns": [
     "320px, words touch the edge of their button: button.metric \"Show Launch · price change +16200.00%\"",
@@ -156,20 +156,20 @@
     "320px, the page scrolls sideways: img.mark"
   ],
   "desktop-header-shortcuts": [
-    "1440px, a pressed choice moves sideways: button \"Launches hotkey, Q. Change\"",
-    "1440px, a pressed choice moves sideways: button \"Leaderboard hotkey, R. Change\"",
-    "1440px, a pressed choice moves sideways: button \"More menu hotkey, O. Change\"",
-    "1440px, a pressed choice moves sideways: button \"Search hotkey, /. Change\"",
-    "1440px, a pressed choice moves sideways: button \"Theses hotkey, E. Change\"",
-    "1440px, a pressed choice moves sideways: button \"Trending hotkey, W. Change\""
+    "1440px, a pressed choice moves: button \"Launches hotkey, Q. Change\"",
+    "1440px, a pressed choice moves: button \"Leaderboard hotkey, R. Change\"",
+    "1440px, a pressed choice moves: button \"More menu hotkey, O. Change\"",
+    "1440px, a pressed choice moves: button \"Search hotkey, /. Change\"",
+    "1440px, a pressed choice moves: button \"Theses hotkey, E. Change\"",
+    "1440px, a pressed choice moves: button \"Trending hotkey, W. Change\""
   ],
   "desktop-hotkeys": [
-    "1440px, a pressed choice moves sideways: button \"Launches hotkey, Q. Change\"",
-    "1440px, a pressed choice moves sideways: button \"Leaderboard hotkey, R. Change\"",
-    "1440px, a pressed choice moves sideways: button \"More menu hotkey, O. Change\"",
-    "1440px, a pressed choice moves sideways: button \"Search hotkey, /. Change\"",
-    "1440px, a pressed choice moves sideways: button \"Theses hotkey, E. Change\"",
-    "1440px, a pressed choice moves sideways: button \"Trending hotkey, W. Change\""
+    "1440px, a pressed choice moves: button \"Launches hotkey, Q. Change\"",
+    "1440px, a pressed choice moves: button \"Leaderboard hotkey, R. Change\"",
+    "1440px, a pressed choice moves: button \"More menu hotkey, O. Change\"",
+    "1440px, a pressed choice moves: button \"Search hotkey, /. Change\"",
+    "1440px, a pressed choice moves: button \"Theses hotkey, E. Change\"",
+    "1440px, a pressed choice moves: button \"Trending hotkey, W. Change\""
   ],
   "desktop-lane-graduating": [
     "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
@@ -190,59 +190,59 @@
     "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
   ],
   "desktop-sort": [
-    "1440px, a pressed choice moves down or up: button \"Sort: Market cap\""
+    "1440px, a pressed choice moves: button \"Sort: Market cap\""
   ],
   "desktop-trending-board": [
-    "1440px, a pressed choice moves sideways: button \"Sort by 1h change\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by volume 1h\""
+    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
   ],
   "desktop-trending-edges": [
-    "1440px, a pressed choice moves sideways: button \"Sort by 1h change\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by volume 1h\""
+    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
   ],
   "desktop-trending-following-none": [
-    "1440px, a pressed choice moves down or up: button \"Following\""
+    "1440px, a pressed choice moves: button \"Following\""
   ],
   "desktop-trending-following-off": [
-    "1440px, a pressed choice moves sideways: button \"Sort by 24h change\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by volume 24h\""
+    "1440px, a pressed choice moves: button \"Sort by 24h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 24h\""
   ],
   "desktop-trending-following-on": [
-    "1440px, a pressed choice moves down or up: button \"Following\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by 24h change\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by volume 24h\""
+    "1440px, a pressed choice moves: button \"Following\"",
+    "1440px, a pressed choice moves: button \"Sort by 24h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 24h\""
   ],
   "desktop-trending-following-quiet": [
-    "1440px, a pressed choice moves down or up: button \"Following\""
+    "1440px, a pressed choice moves: button \"Following\""
   ],
   "desktop-trending-following-signed-out": [
-    "1440px, a pressed choice moves sideways: button \"Sort by 24h change\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by volume 24h\""
+    "1440px, a pressed choice moves: button \"Sort by 24h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 24h\""
   ],
   "desktop-trending-no-liquidity": [
-    "1440px, a pressed choice moves sideways: button \"Sort by 1h change\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by volume 1h\""
+    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
   ],
   "desktop-trending-waiting": [
-    "1440px, a pressed choice moves sideways: button \"Sort by 1h change\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by volume 1h\""
+    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
   ],
   "desktop-trending-worst": [
-    "1440px, a pressed choice moves sideways: button \"Sort by 1h change\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by volume 1h\""
+    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
   ],
   "desktop-trending-worst-no-liquidity": [
-    "1440px, a pressed choice moves sideways: button \"Sort by 1h change\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves sideways: button \"Sort by volume 1h\""
+    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
+    "1440px, a pressed choice moves: button \"Sort by market cap\"",
+    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
   ],
   "fields-file": [
     "320px, the page scrolls sideways: input \"Logo\""
@@ -257,139 +257,139 @@
     "390px, words touch the edge of their button: button.k-btn \"SUPERLONGTICKER. Change coin\""
   ],
   "form-section": [
-    "1440px, a pressed choice moves down or up: button \"FeesYou get 50%\"",
-    "1440px, a pressed choice moves down or up: button \"SupplyReduce supply by 5%\""
+    "1440px, a pressed choice moves: button \"FeesYou get 50%\"",
+    "1440px, a pressed choice moves: button \"SupplyReduce supply by 5%\""
   ],
   "holder-services-sale": [
     "320px, a figure breaks over two lines: b \"41,000,000 NOVA\""
   ],
   "lane-pill": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "lane-pill-arrivals": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "lane-pill-graduated-fresh": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "launch-fee-refunded": [
-    "1440px, a pressed choice moves down or up: button \"AdvancedBluefin · 1% · 759 SUI\""
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
   ],
   "launch-filters-both": [
-    "1440px, a pressed choice moves down or up: button \"Following\"",
-    "1440px, a pressed choice moves down or up: button \"Positions\""
+    "1440px, a pressed choice moves: button \"Following\"",
+    "1440px, a pressed choice moves: button \"Positions\""
   ],
   "launch-filters-followed": [
-    "1440px, a pressed choice moves down or up: button \"Following\""
+    "1440px, a pressed choice moves: button \"Following\""
   ],
   "launch-filters-held": [
-    "1440px, a pressed choice moves down or up: button \"Positions\""
+    "1440px, a pressed choice moves: button \"Positions\""
   ],
   "launch-identity-empty": [
-    "1440px, a pressed choice moves down or up: button \"AdvancedBluefin · 1% · 759 SUI\""
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
   ],
   "launch-identity-missing-fields": [
-    "1440px, a pressed choice moves down or up: button \"AdvancedBluefin · 1% · 759 SUI\""
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
   ],
   "launch-identity-upload-failed": [
-    "1440px, a pressed choice moves down or up: button \"AdvancedBluefin · 1% · 759 SUI\""
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
   ],
   "launch-identity-uploaded": [
-    "1440px, a pressed choice moves down or up: button \"AdvancedBluefin · 1% · 759 SUI\""
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
   ],
   "launch-identity-uploading": [
-    "1440px, a pressed choice moves down or up: button \"AdvancedBluefin · 1% · 759 SUI\""
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
   ],
   "launch-legacy-fee": [
-    "1440px, a pressed choice moves down or up: button \"AdvancedBluefin · 1% · 759 SUI\""
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
   ],
   "launch-oracle-suggestion": [
-    "1440px, a pressed choice moves down or up: button \"AdvancedBluefin · 1% · 3K SUI\""
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 3K SUI\""
   ],
   "launch-overview-separate-minimum": [
     "320px, a figure is cut: span \"1,234.56 USDC\""
   ],
   "launch-pool-minimum": [
-    "1440px, a pressed choice moves down or up: button \"AdvancedBluefin · 1% · 3K LLEAF\""
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 3K LLEAF\""
   ],
   "launch-pool-suggestion": [
-    "1440px, a pressed choice moves down or up: button \"AdvancedBluefin · 1% · 3K LLEAF\""
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 3K LLEAF\""
   ],
   "launch-publishing-paid": [
-    "1440px, a pressed choice moves down or up: button \"AdvancedBluefin · 1% · 759 SUI\""
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
   ],
   "launch-refund-pending": [
-    "1440px, a pressed choice moves down or up: button \"AdvancedBluefin · 1% · 759 SUI\""
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
   ],
   "launch-stable-suggestion": [
-    "1440px, a pressed choice moves down or up: button \"AdvancedBluefin · 1% · 3K USDC\""
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 3K USDC\""
   ],
   "launch-upfront-fee": [
-    "1440px, a pressed choice moves down or up: button \"AdvancedBluefin · 1% · 759 SUI\""
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
   ],
   "launch-waiting-for-payment": [
-    "1440px, a pressed choice moves down or up: button \"AdvancedBluefin · 1% · 759 SUI\""
+    "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
   ],
   "leaderboard-podium": [
-    "1440px, a pressed choice moves down or up: button \"Trades for @blezzed\"",
-    "1440px, a pressed choice moves down or up: button \"Trades for @nightowl\"",
-    "1440px, a pressed choice moves down or up: button \"Trades for @quiet\"",
-    "1440px, a pressed choice moves down or up: button \"Trades for Solstice Capital\""
+    "1440px, a pressed choice moves: button \"Trades for @blezzed\"",
+    "1440px, a pressed choice moves: button \"Trades for @nightowl\"",
+    "1440px, a pressed choice moves: button \"Trades for @quiet\"",
+    "1440px, a pressed choice moves: button \"Trades for Solstice Capital\""
   ],
   "markets-home": [
     "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
   ],
   "markets-home-phone": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "markets-older-theses": [
     "320px, a control is covered: a \"A very long display name for a trader\" by span.figures \"Position private\"",
     "390px, a control is covered: a \"A very long display name for a trader\" by span.k-vb \"Verified\""
   ],
   "phone-coin-card": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-coin-card-graduated": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-coin-row": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-coin-row-graduated": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-coin-row-graduating": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-list-card-empty": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-list-card-loading": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-post-edges": [
     "320px, words lie over words: span \"2\" and span \"+\""
   ],
   "phone-tab-bar": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-tab-bar-off-tab": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-tab-bar-search": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-tabs": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-tabs-grid-filtered": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-tabs-stuck": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-ticker-arrives": [
-    "390px, a pressed choice moves sideways: tab \"Trending\""
+    "390px, a pressed choice moves: tab \"Trending\""
   ],
   "position-sheet-gain": [
     "320px, a figure breaks over two lines: dd \"15.3K MEME\""
@@ -406,24 +406,24 @@
     "390px, the page scrolls sideways: span.hp-art \"N\""
   ],
   "posts-panel-desktop-grid": [
-    "1440px, a pressed choice moves down or up: button \"Reply\"",
-    "1440px, a pressed choice moves down or up: button \"Reply, 2\""
+    "1440px, a pressed choice moves: button \"Reply\"",
+    "1440px, a pressed choice moves: button \"Reply, 2\""
   ],
   "posts-panel-phone-open": [
-    "390px, a pressed choice moves down or up: button \"Team tokens vest for a year. We expect to move t\""
+    "390px, a pressed choice moves: button \"Team tokens vest for a year. We expect to move t\""
   ],
   "price-row-phone": [
     "320px, the page scrolls sideways: img.mark"
   ],
   "profile-board-owner": [
-    "1440px, a pressed choice moves down or up: button \"All wallets\"",
-    "1440px, a pressed choice moves down or up: radio \"1M\""
+    "1440px, a pressed choice moves: button \"All wallets\"",
+    "1440px, a pressed choice moves: radio \"1M\""
   ],
   "profile-board-phone-rewards": [
-    "1440px, a pressed choice moves down or up: button \"All wallets\""
+    "1440px, a pressed choice moves: button \"All wallets\""
   ],
   "profile-board-phone-settings": [
-    "1440px, a pressed choice moves down or up: button \"All wallets\""
+    "1440px, a pressed choice moves: button \"All wallets\""
   ],
   "qbuy-busy": [
     "320px, the page scrolls sideways: svg.k-spin"
@@ -492,7 +492,7 @@
     "320px, a figure breaks over two lines: b \"180K\""
   ],
   "vesting-dev-filters": [
-    "1440px, a pressed choice moves down or up: button \"DEV as creator or recipient\""
+    "1440px, a pressed choice moves: button \"DEV as creator or recipient\""
   ],
   "vesting-unknown": [
     "1440px, a figure breaks over two lines: span \"+307,445,734,561,825,860 atoms\"",
@@ -511,12 +511,12 @@
     "390px, a figure breaks over two lines: span \"5,000,000,000 atoms\""
   ],
   "wallet-deposit": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\"",
-    "1440px, a pressed choice moves down or up: tab \"Withdraw\""
+    "1440px, a pressed choice moves: tab \"Bridge\"",
+    "1440px, a pressed choice moves: tab \"Withdraw\""
   ],
   "wallet-dialog-bridge": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\"",
-    "1440px, a pressed choice moves down or up: tab \"Withdraw\""
+    "1440px, a pressed choice moves: tab \"Bridge\"",
+    "1440px, a pressed choice moves: tab \"Withdraw\""
   ],
   "wallet-phone-full": [
     "320px, words lie over words: span.wl-sym \"oooo\" and button.k-btn \"Deposit\"",
@@ -525,51 +525,51 @@
     "390px, words lie over words: span.wl-val \"$0.57\" and button.k-btn \"Bridge\""
   ],
   "wallet-withdraw-address": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ],
   "wallet-withdraw-checking": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ],
   "wallet-withdraw-counting": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ],
   "wallet-withdraw-done": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ],
   "wallet-withdraw-empty": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ],
   "wallet-withdraw-failed": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ],
   "wallet-withdraw-form": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ],
   "wallet-withdraw-list": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ],
   "wallet-withdraw-loading": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ],
   "wallet-withdraw-lookup": [
-    "1440px, a pressed choice moves sideways: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ],
   "wallet-withdraw-name": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ],
   "wallet-withdraw-none": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ],
   "wallet-withdraw-over": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ],
   "wallet-withdraw-ready": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ],
   "wallet-withdraw-retry": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ],
   "wallet-withdraw-sending": [
-    "1440px, a pressed choice moves down or up: tab \"Bridge\""
+    "1440px, a pressed choice moves: tab \"Bridge\""
   ]
 }

@@ -7,7 +7,7 @@ import { HISTORY_API, savedSchema } from "@blast/core/modules/social/contracts/h
 import { homeTradersPageSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { socialPnlSchema } from "@blast/core/modules/social/contracts/pnl.ts";
 import { SOCIAL_PORTFOLIO_POSITION_PATH, socialPortfolioPositionSchema } from "@blast/core/modules/social/contracts/portfolio-position.ts";
-import { PROMOTION_READ_PATH, promotionRead } from "@blast/core/modules/social/contracts/promotions.ts";
+import { PROMOTION_READ_PATH, PROMOTIONS_PATH, promotionRead, promotionsList } from "@blast/core/modules/social/contracts/promotions.ts";
 import { SOCIAL_REWARDS_PATH, socialRewardsResponseSchema } from "@blast/core/modules/social/contracts/rewards.ts";
 import { routedHistorySchema, routedTradesSchema } from "@blast/core/modules/social/contracts/routed-trades.ts";
 import { socialWalletPageSchema } from "@blast/core/modules/social/contracts/wallet-page.ts";
@@ -21,7 +21,7 @@ import { FIXTURE_NOW, FIXTURE_SALE_KEYS, fixtureDetail } from "../../../../packa
 import { COINS, VIEWER } from "./board.ts";
 import { rewrite } from "./coin-fixtures.ts";
 import { checked } from "./reads.ts";
-import { json, sessionOf, unauthorized, type Route } from "./route.ts";
+import { json, sessionOf, unauthorized, type Route, type RouteRequest } from "./route.ts";
 
 const DAY_MS = 86_400_000;
 const YEAR_MS = 365 * DAY_MS;
@@ -66,6 +66,11 @@ const walletTrade = (at: number, symbol: string) => ({
   quote_atoms: "1250000000", usd_value: at % 2 ? "1234567.89" : "4.00", settlement: "wallet", venue: "blast_curve",
 });
 
+function sale({ params }: RouteRequest) {
+  const detail = SALES.get(params.presaleId!);
+  return detail ? json(today(detail)) : missing();
+}
+
 export const pageRoutes: Route[] = [
   { method: "GET", path: "/api/vesting", handle: () => json({ schedules: [{ ...schedule(), developer: null }], next: null }) },
   {
@@ -73,13 +78,11 @@ export const pageRoutes: Route[] = [
     handle: ({ params }) => params.scheduleId === SCHEDULE_ID ? json({ now_ms: Date.now(), schedule: schedule(), events: [] } satisfies VestingDetail) : missing(),
   },
   { method: "GET", path: "/api/social/me/vesting", handle: signedIn(() => json(checked(walletVestingSchedulesSchema, { wallet: VIEWER.address, schedules: [schedule()] }))) },
-  {
-    method: "GET", path: "/api/social/presales/:presaleId", handle({ params }) {
-      const detail = SALES.get(params.presaleId!);
-      return detail ? json(today(detail)) : missing();
-    },
-  },
+  // The browser's own read, and the page's while it renders.
+  { method: "GET", path: "/api/social/presales/:presaleId", handle: sale },
+  { method: "GET", path: "/internal/public-read/api/v1/presales/:presaleId", handle: sale },
   { method: "GET", path: COIN_NAME_READ_PATH, handle: () => json(checked(coinNameRead, { sale: null, offer: null, name: null })) },
+  { method: "GET", path: PROMOTIONS_PATH, handle: () => json(checked(promotionsList, { promotions: [], offer: null })) },
   { method: "GET", path: PROMOTION_READ_PATH, handle: () => json(checked(promotionRead, { ends_at_ms: null, offer: null })) },
   { method: "GET", path: "/internal/public-read/api/v1/market/coins/:coinType/links", handle: ({ params }) => json(rewrite(LINKS, [[LINKS.coin, params.coinType!]])) },
   {

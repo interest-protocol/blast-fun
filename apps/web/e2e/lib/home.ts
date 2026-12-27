@@ -375,7 +375,8 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
   }
   if (cookies.length) await context.addCookies(cookies);
 
-  context.setDefaultTimeout(10_000);
+  // On CI's small machine `next dev` can take longer than that to build a part of a page the first time.
+  context.setDefaultTimeout(process.env.CI ? 30_000 : 10_000);
   // A test that timed out stops driving the page (and through it the stub) at once.
   t.signal.addEventListener("abort", () => void context.close().catch(() => undefined), { once: true });
   const page = await context.newPage();

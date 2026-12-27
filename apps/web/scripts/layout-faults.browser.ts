@@ -199,3 +199,16 @@ export function layoutFaults(): string[] {
     ...[...document.querySelectorAll<HTMLElement>(CONTROLS)].flatMap(coveredControl),
   ])];
 }
+
+/** Fading in place is no motion. These take a thing across the screen, turn it or change its size. */
+const MOTION = ["transform", "translate", "rotate", "scale", "offsetDistance", "backgroundPositionX", "backgroundPositionY", "strokeDashoffset", "left", "top"];
+
+export function motionThatStays(): string[] {
+  const moving = document.getAnimations().flatMap(({ effect, playState }) => {
+    if (playState !== "running" || !(effect instanceof KeyframeEffect) || effect.getTiming().iterations !== Infinity) return [];
+    const frames = effect.getKeyframes();
+    const isMotion = MOTION.some((property) => new Set(frames.map((frame) => frame[property])).size > 1);
+    return isMotion && effect.target instanceof HTMLElement && shown(effect.target) ? [`it goes on moving under Reduce Motion: ${nameOf(effect.target)}`] : [];
+  });
+  return [...new Set(moving)];
+}

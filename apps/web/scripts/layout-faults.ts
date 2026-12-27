@@ -9,6 +9,13 @@ const inPage = stripTypeScriptTypes(readFileSync(new URL("./layout-faults.browse
 /** What is cut, covered, broken or past the edge of the page as it stands now (`layout-faults.browser.ts`). */
 export const layoutFaults = (page: Page): Promise<string[]> => page.evaluate(`(() => {${inPage}\nreturn layoutFaults();})()`);
 
+/** Names what goes on moving without end for a reader who asked for less motion. Leaves the page in that setting. */
+export async function motionThatStays(page: Page): Promise<string[]> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForTimeout(100);
+  return page.evaluate(`(() => {${inPage}\nreturn motionThatStays();})()`);
+}
+
 const CHOICES = "[role=tab], [role=radio], [role=switch], button[aria-pressed], button[aria-expanded]";
 /** One screen repeats a few kinds of control: a list of rows, or the days of a chart. */
 const MOST_PRESSES = 8;
@@ -28,7 +35,7 @@ export async function choicesThatMove(page: Page): Promise<string[]> {
     const after = await settledBox(choice);
     if (after) {
       const [across, down] = [after.x - before.x, after.y - before.y].map(Math.round) as [number, number];
-      if (Math.abs(across) > 1 || Math.abs(down) > 1) moved.add(`a pressed choice moves ${Math.abs(down) > 1 ? "down or up" : "sideways"}: ${before.name}`);
+      if (Math.abs(across) > 1 || Math.abs(down) > 1) moved.add(`a pressed choice moves: ${before.name}`);
     }
     await page.keyboard.press("Escape");
   }
