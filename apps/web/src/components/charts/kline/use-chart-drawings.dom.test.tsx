@@ -103,13 +103,14 @@ test("a line on a candle's close, high or quiet price stays on it in dollars", a
 });
 
 test("a line keeps to the candles without a rate for now, and one on candles without dollars follows the rate", async (t) => {
-  for (const [candles, value] of [[paid, 3], [sources, 6]] as const) {
+  const running: DrawnSeries[] = [{ ...sources[0]!, page: { ...sources[0]!.page, candles: [...sources[0]!.page.candles, { ...sources[0]!.page.candles[0]!, bucketStart: NOW }] } }];
+  for (const [candles, value, bar, tradeUsd] of [[paid, 3, 200, undefined], [sources, 6, 200, "2"], [running, 6, 300, "2"]] as const) {
     const { show, chart, drawn } = await mount(t, [], "line");
-    await show({ candles });
-    await act(async () => { finish(chart(), drawn()[0]!, 1.5, "candle_pane", chart().getDataList()[200]!.timestamp); });
+    await show({ candles, tradeUsd });
+    await act(async () => { finish(chart(), drawn()[0]!, 1.5, "candle_pane", chart().getDataList()[bar]!.timestamp); });
     await show({ candles, quoteUsd: "4" });
     assert.equal(drawn()[0]!.points[0]!.value, value);
-    assert.equal(chart().getDataList()[200]!.close, value);
+    assert.equal(chart().getDataList()[bar]!.close, value);
   }
 });
 
@@ -253,6 +254,7 @@ test("Escape lets a drawing go and the next click picks it again; a phone's keys
   assert.equal(line.needDefaultPointFigure, false, "the library still counts it as picked");
   await act(async () => { line.onClick?.({ overlay: line } as never); });
   assert.match(container.textContent!, /Price lineRemove/);
+  assert.equal(line.needDefaultPointFigure, true, "also with the pointer still on it");
   await act(async () => { line.onMouseEnter?.({ overlay: line } as never); line.onMouseLeave?.({ overlay: line } as never); });
   assert.equal(line.needDefaultPointFigure, true, "a picked drawing keeps its handles");
   const original = window.matchMedia;

@@ -92,7 +92,11 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
       onPressedMoving: () => { if (held.current) held.current.moved = true; },
       onPressedMoveEnd: ({ overlay }) => moved(overlay, id),
       // The library names a pick once. After Escape, a second click on the same drawing picks it again.
-      onClick: ({ overlay }) => { if (!overlay.lock) setPicked(overlay.id); },
+      onClick: ({ overlay }) => {
+        if (overlay.lock) return;
+        handles(overlay.id, true);
+        setPicked(overlay.id);
+      },
       // The library still counts a drawing as picked after Escape, and would keep its handles.
       onMouseEnter: ({ overlay }) => handles(overlay.id, true),
       onMouseLeave: ({ overlay }) => handles(overlay.id, isPicked(overlay.id)),

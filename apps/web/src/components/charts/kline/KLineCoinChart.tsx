@@ -1163,9 +1163,9 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
     const rate = Number(tradeUsd);
     const index = bars.findIndex(({ timestamp }) => timestamp === at);
     const shown = plotted.bars[index];
-    if (!shown) return undefined;
+    // What `withClosings` takes from the rate now, for a trade without dollars, says nothing about that trade.
+    if (!shown || !(kept.size || bars.some(({ rate, closing }) => rate || closing))) return undefined;
     const quote = now ? closed : withClosings(bars, kept, { trades, interval, quoteDecimals, now: rate, running: bucket });
-    if (!quote.some(({ rate, closing }) => rate || closing)) return undefined;
     const dollars = atPeaks(dollarBars(quote, rate, 1, interval), interval, plotPeaks(allTimeHigh, memeDecimals, 1));
     const near = (["close", "high", "low", "open"] as const).reduce((best, key) => Math.abs(shown[key] - value) < Math.abs(shown[best] - value) ? key : best);
     return dollars[index]![near] / quote[index]![near] || undefined;
