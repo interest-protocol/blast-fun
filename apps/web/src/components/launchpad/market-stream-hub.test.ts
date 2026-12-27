@@ -8,7 +8,7 @@ import { observeFrame } from "#web/components/social/coin-home/use-home-prices.t
 import { ActivityHints } from "#web/components/social/home/activity-hints.ts";
 import { ACTIVITY_ONLY_GRACE_MS, marketHintTransport, setHintDemand } from "#web/lib/live-stream/market-hints.ts";
 import { liveCoinStats } from "./coin/live-coin.ts";
-import { HIDDEN_GRACE_MS, LINGER_MS, MarketStreamHub, RECONNECT_MIN_MS, SET_ANSWER_MS, SETS_PER_MINUTE, SET_WINDOW_MS, STABLE_MS, type MarketEventSource, type MarketStreamState, type MarketTrade } from "./market-stream-hub.ts";
+import { HIDDEN_GRACE_MS, LINGER_MS, MarketStreamHub, RECONNECT_MIN_MS, SET_ANSWER_MS, SETS_PER_MINUTE, SET_WINDOW_MS, STABLE_MS, type FenceDetail, type MarketEventSource, type MarketStreamState, type MarketTrade } from "./market-stream-hub.ts";
 
 const CURVE = `blast_curve:0x${"11".repeat(32)}`;
 const VENUE = `cetus:0x${"22".repeat(32)}`;
@@ -756,6 +756,47 @@ test("a trade replayed from before the fence does not change what the fence said
   assert.deepEqual(await told(), [false]);
 });
 
+// This fails if a fence names a later trade than the one without a price, so that a priced trade still to be replayed seems to come before it.
+test("a fence says which trade has no price and what its replay goes on to", async () => {
+  const s = setup();
+  s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {} } });
+  const told = async () => { let last: FenceDetail | undefined; s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {}, fence: (_key, _at, detail) => { last = detail; } } }); await Promise.resolve(); return [last?.lastEvent, last?.unpriced, last?.through]; };
+  const at = (checkpoint: number) => poolTrade(CURVE, checkpoint).cursor;
+  const unpriced = (checkpoint: number) => ({ ...poolTrade(CURVE, checkpoint), trade: { ...poolTrade(CURVE, checkpoint).trade, price: null } });
+  s.source().hello();
+  s.source().fence(10);
+  s.source().emit("market", poolTrade(CURVE, 11));
+  assert.deepEqual(await told(), [11, undefined, undefined]);
+  s.source().emit("error");
+  s.advance(RECONNECT_MIN_MS);
+  s.source().hello();
+  s.source().emit("status", {
+    state: "live", pool_key: CURVE, checkpoint: 16, provenance: wireProvenance(16),
+    cursor: poolTrade(CURVE, 11).trade.cursor, resumed: true, replay_through: at(16),
+  });
+  s.source().emit("market", unpriced(12));
+  assert.deepEqual(await told(), [12, at(12), at(16)]);
+  s.source().emit("market", { ...unpriced(14), previous: poolTrade(CURVE, 13).trade.cursor });
+  assert.deepEqual(await told(), [16, poolTrade(CURVE, 14).trade.cursor, undefined], "history through 16 is read, and trade 15 is still to come");
+  s.source().emit("market", poolTrade(CURVE, 15));
+  assert.deepEqual(await told(), [16, undefined, undefined]);
+});
+
+// This fails if a screen that joins while a pool waits for its next fence starts from history that misses the lost trade.
+test("a screen that joins before a lost trade's fence needs history through that trade", async () => {
+  const s = setup();
+  s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {} } });
+  s.source().hello();
+  s.source().fence(10);
+  const lost = (checkpoint: number) => s.source().emit("market", { ...poolTrade(CURVE, checkpoint), previous: poolTrade(CURVE, checkpoint - 1).trade.cursor });
+  lost(12);
+  lost(14); // the second waits
+  const reach: (number | string | undefined)[] = [];
+  s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {}, fence: (_key, _at, { lastEvent, last }) => reach.push(lastEvent, last) } });
+  await Promise.resolve();
+  assert.deepEqual(reach, [14, poolTrade(CURVE, 14).trade.cursor]);
+});
+
 test("the history read for a bad trade holds that trade: the next one names it and is not taken for a gap", () => {
   const s = setup();
   const chart = watcher([CURVE]);
@@ -809,6 +850,41 @@ test("a candle interval no chart reads (1s) is skipped, not a bad frame", async 
   assert.deepEqual(chart.fences, [[CURVE, 10]]);
   s.source().emit("market", trade(12));
   assert.equal(chart.trades.length, 1);
+});
+
+// This fails if screens wait for good for a replay whose last event none of them is given.
+test("a replay that ends in a frame no chart reads sends its screens to history", async () => {
+  const s = setup();
+  const chart = watcher();
+  const fences: FenceDetail[] = [];
+  s.hub.subscribe({ pools: chart.pools, expected, migration: () => null, listener: { ...chart.listener, fence: (_key, _at, detail) => fences.push(detail) } });
+  s.source().hello();
+  s.source().fence(10);
+  s.source().emit("market", poolTrade(CURVE, 11));
+  s.source().emit("error");
+  s.advance(RECONNECT_MIN_MS);
+  s.source().hello();
+  const end = "13:0:0:1";
+  s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 13, provenance: wireProvenance(13), cursor: poolTrade(CURVE, 11).trade.cursor, resumed: true, replay_through: end });
+  s.source().emit("market", poolTrade(CURVE, 12));
+  assert.equal(fences.at(-1)?.through, end);
+  const closed = { type: "candle_closed", pool_key: CURVE, cursor: end, checkpoint: 13, timestamp_ms: NOW + 13, provenance: wireProvenance(13), interval: "1s", candle: {} };
+  s.source().emit("market", closed);
+  assert.deepEqual([fences.length, fences.at(-1)?.lastEvent, fences.at(-1)?.through], [3, 13, undefined]);
+  s.source().emit("market", closed);
+  assert.equal(fences.length, 3, "once");
+});
+
+// This fails if the next chart takes an earlier trade of the same checkpoint for the newest one.
+test("a fence names the trade a hint told of when no frame brought it", async () => {
+  const s = setup();
+  const fences: FenceDetail[] = [];
+  s.hub.subscribe({ pools: [CURVE], coin: FLUFF, expected, listener: { state: () => {}, fence: (_key, _at, detail) => fences.push(detail) } });
+  s.source().hello();
+  s.source().fence(10);
+  s.hub.checkTradeHint(FLUFF, "blast_curve", "12:3:0:0");
+  s.advance(750);
+  assert.deepEqual([fences.length, fences.at(-1)?.lastEvent, fences.at(-1)?.last], [2, 12, "12:3:0:0"]);
 });
 
 test("a listener that throws harms only itself", async () => {
