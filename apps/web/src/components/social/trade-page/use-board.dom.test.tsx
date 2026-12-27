@@ -35,7 +35,7 @@ async function mount(t: TestContext) {
   });
   const render = (ids: readonly [string, bigint][], readAt: number, portfolio = {}, limits = ids.map(([id, sui]) => limit(id, sui))) => act(async () => root.render(withQueryClient(client, <Board charted={null} switching={false}
     orders={{ data: { limit: limits, dca: [] }, isError: false, dataUpdatedAt: readAt }}
-    portfolio={{ state: { status: "loading" }, positions: new Set(), coins: [], suiPrice: 2, ...portfolio } as unknown as Input["portfolio"]} />)));
+    portfolio={{ state: { status: "loading" }, positions: new Set(), coins: [], suiPrice: 2, address: "0x1", summaryUpdatedAt: 0, retryHoldings: () => undefined, ...portfolio } as unknown as Input["portfolio"]} />)));
   return { render, board: () => now };
 }
 
@@ -44,14 +44,16 @@ test("an order that was cancelled leaves the total at once, which says it is not
   const { render, board: now } = await mount(t);
   const both: [string, bigint][] = [["a", 10n], ["b", 5n]];
   await render(both, start);
-  assert.deepEqual([now().inOrders, now().ending], [{ usd: 30, more: false }, false]);
+  assert.deepEqual([now().inOrders, now().ending], [{ usd: 30, more: false, old: false }, false]);
   const order = now().items.find(({ id }) => id === "a")!.order!;
   await act(async () => now().onEnding(order));
   assert.deepEqual([now().inOrders?.usd, now().ending], [10, true], "its money is not counted twice");
   assert.equal(now().items.length, 2, "its row stands while the list has it");
   await render([["b", 5n]], start + 5_000);
+  assert.deepEqual([now().inOrders?.usd, now().ending], [10, true], "the wallet was not read since");
+  await render([["b", 5n]], start + 5_000, { summaryUpdatedAt: start + 10_000 });
   assert.deepEqual([now().inOrders?.usd, now().ending], [10, false]);
-  await render(both, Date.now() + 61_000);
+  await render(both, Date.now() + 61_000, { summaryUpdatedAt: start + 10_000 });
   assert.deepEqual([now().inOrders?.usd, now().ending], [30, false], "a later list that still has it is believed");
 });
 
@@ -71,4 +73,34 @@ test("a price that could not be read again is old for its own coin only", async 
   await waitFor(() => now().pricesFailed, "a read that failed", 10_000);
   const old = Object.fromEntries(now().items.map(({ id, order }) => [id, now().orderUnits(order!).old]));
   assert.deepEqual(old, { own: true, other: false });
+});
+
+test("the wallet is read again once money left an order, and the total is not whole until then", async (t) => {
+  const { render, board: now } = await mount(t);
+  let reads = 0;
+  const wallet = { retryHoldings: () => { reads += 1; } };
+  const listedAt = Date.now() - 6_000;
+  await render([["a", 10n], ["b", 5n]], listedAt - 1_000, wallet);
+  assert.equal(now().ending, false);
+  await render([["a", 10n], ["b", 4n]], listedAt, wallet);
+  assert.equal(now().ending, true, "a part of it was traded");
+  await waitFor(() => reads === 1, "one read of the wallet");
+  await render([["a", 10n], ["b", 4n]], listedAt, { ...wallet, summaryUpdatedAt: Date.now() });
+  assert.equal(now().ending, false);
+  await render([["c", 7n]], Date.now() + 1, { ...wallet, address: "0x2", summaryUpdatedAt: 1 });
+  assert.equal(now().ending, false, "another wallet's list is not this one's with orders gone");
+  assert.equal(reads, 1);
+});
+
+test("the wallet's own fresh price stands in for a market that could not be read, and is not called old", async (t) => {
+  const { render, board: now } = await mount(t);
+  const BELL = listedType("BELL");
+  const held = { coins: [{ coin_type: BELL, symbol: "BELL", balance: "2000000000", decimals: 9, value_usd: "8.00" }] };
+  const sale = { ...limit("sale", 1n, BELL), allocatedCoin: { coin: BELL, amount: 1_000_000_000n }, buyCoin: { coin: SUI_COIN_TYPE, amount: 3_000_000_000n } } as LimitOrder;
+  await render([], Date.now(), held, [sale]);
+  await waitFor(() => now().pricesFailed, "a read that failed", 10_000);
+  const units = () => now().orderUnits(now().items.find(({ id }) => id === "sale")!.order!);
+  assert.deepEqual([units().price, units().old, now().inOrders], [2, false, { usd: 4, more: false, old: false }]);
+  await render([], Date.now(), { ...held, holdingsMessage: "Positions couldn’t load." }, [sale]);
+  assert.deepEqual([units().price, units().old, now().inOrders?.old], [2, true, true], "an earlier wallet read is an old price, in the total too");
 });
