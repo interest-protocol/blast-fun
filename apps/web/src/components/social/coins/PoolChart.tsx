@@ -197,17 +197,15 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     return Math.max(0, Math.max(state.dataUpdatedAt, state.errorUpdatedAt) + delay - Date.now());
   });
   const early = useQuery<ChartPoolRead>({ queryKey: earlyCandlesKey(poolKey, controls), queryFn: skipToken }, client).data;
-  const earlyNow = useEffectEvent(() => early);
+  const earlyNow = useEffectEvent(() => client.getQueryData<ChartPoolRead>(earlyCandlesKey(poolKey, controls)));
   const edgeSeen = useEffectEvent(() => ({ here: edgeCheckpoint(client, poolKey, controls), any: edgeCheckpoint(client, poolKey) }));
   const drawEarly = useRef<((read: ChartPoolRead) => void) | null>(null);
-  /** What the press read stands as it is. Candles from the last visit may miss trades its stream told of, so they wait for a read. */
-  const openingSeed = useEffectEvent((): ChartPoolRead | undefined => {
-    const current = currentPoolCandles(client, poolKey, controls);
-    if (current) return current;
+  /** What the press read stands as it is. */
+  const openingSeed = useEffectEvent(() => currentPoolCandles(client, poolKey, controls));
+  /** Candles from the last visit may miss trades its stream told of: they are drawn until a read, as the edge's are, unless those reach further. */
+  const keepVisit = useEffectEvent(() => {
     const held = heldCandles(controls);
-    if (!held || candlesAge(held) >= EARLY_CANDLES_MS) return undefined;
-    // The edge's candles are drawn instead when they reach further.
-    return (held.section.provenance?.checkpoint ?? -1) < edgeCheckpoint(client, poolKey, controls) ? undefined : refreshingRead(held);
+    if (held?.section.state === "available" && (held.section.provenance.checkpoint ?? -1) >= edgeCheckpoint(client, poolKey, controls)) client.setQueryData(earlyCandlesKey(poolKey, controls), held);
   });
   const refused = useEffectEvent(() => {
     const asked = retrying.current;
@@ -224,6 +222,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     // A chart that streams nothing stays silent.
     const previous = checkpoint.current;
     const seed = handoff.current?.key === key ? handoff.current.read : previous?.poolKey === poolKey ? undefined : openingSeed();
+    if (!seed && previous?.poolKey !== poolKey) keepVisit();
     handoff.current = undefined;
     let plotted = previous?.key === key && previous.poolKey === poolKey ? previous.value : undefined;
     // A new size's first read can be a cached one, or an early one from before the newest trade on screen.
@@ -236,6 +235,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     // How far its last answer reached: only one the stream took makes the chart its own.
     let answered: number | undefined;
     let failed: Section<ChartCandlePage> | undefined;
+    let drawnReach = -1;
     let earlyTimer: ReturnType<typeof setTimeout> | undefined;
     let lateTimer: ReturnType<typeof setTimeout> | undefined;
     let lastSection: Section<ChartCandlePage> | undefined;
@@ -291,6 +291,9 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
         setState(section ? afterChartSourceRead(initialChart(key, true), key, "venue", section, null) : initialChart(key, true));
       };
       const { section } = refreshingRead(read);
+      const reached = section.provenance?.checkpoint ?? -1;
+      if (reached <= drawnReach) return;
+      drawnReach = reached;
       draw(section);
       clearTimeout(earlyTimer);
       clearTimeout(lateTimer);
