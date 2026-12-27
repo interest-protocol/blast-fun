@@ -144,7 +144,7 @@ test("a batch asks only for what no process has, also when others took its later
   const store: SocialDataStore = { ...shared, async lease(key, ttlMs) {
     // Before this process's first turn, another one stored ids 1-50 and 101-150.
     if (key === "refresh" && (turns += 1) === 1) {
-      const entry = JSON.stringify({ followers: 1, handle: null, readMs: Date.UTC(2026, 11, 27, 12), freshMs: X_FOLLOWERS_FRESH_MS });
+      const entry = JSON.stringify({ followers: 1, handle: null, missing: false, readMs: Date.UTC(2026, 11, 27, 12), freshMs: X_FOLLOWERS_FRESH_MS });
       await shared.set([...ids.slice(0, 50), ...ids.slice(100)].map((id) => [`profile:${id}`, entry] as const), 60_000);
     }
     return shared.lease(key, ttlMs);
@@ -207,6 +207,22 @@ test("a profile without a handle or a count keeps what was known, and the rest o
   clock.ms += X_FOLLOWERS_MISSING_MS;
   await readAll([cache], ids);
   assert.deepEqual(provider.calls.at(-1)?.asked, ["1", "2", "3", "4"], "only the incomplete ones are asked for again");
+});
+
+test("another process's incomplete profile does not erase what this one knows, a missing one does", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(2) });
+  const { clock, store, start } = fleet({ provider });
+  const [one, other] = [start(), start()];
+  await readAll([one], ["1", "2"]);
+  clock.ms += X_FOLLOWERS_FRESH_MS;
+  await store.remove(["profile:1", "profile:2"]);
+  provider.state.profiles.set("1", { followers: 11 });
+  provider.state.profiles.delete("2");
+  await readAll([other], ["1", "2"]);
+  await readAll([one], ["1", "2"]);
+  assert.deepEqual([...one.read(["1", "2"])], [["1", 11]]);
+  assert.deepEqual([...one.handles(["1", "2"])], [["1", "user_1"]]);
+  assert.equal(provider.count("ids"), 2, "one request each time");
 });
 
 test("losing the shared count does not let one process pass the day's cap", async () => {

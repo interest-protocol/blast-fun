@@ -42,10 +42,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const X_ID = /^[1-9][0-9]{0,19}$/;
 export const X_HANDLE = /^[A-Za-z0-9_]{1,15}$/;
 
-/** `followers` and `handle` are null for an id SocialData answered without. `freshMs` is how long after `readMs` it is asked for again. */
+/** `followers` and `handle` are null when SocialData did not say; `missing` when it returned no profile at all. `freshMs` is how long after `readMs` it is asked for again. */
 const entrySchema = z.object({
   followers: z.number().int().nonnegative().nullable(),
   handle: z.string().regex(X_HANDLE).nullable(),
+  missing: z.boolean(),
   readMs: z.number().int().nonnegative(),
   freshMs: z.number().int().positive(),
 });
@@ -93,6 +94,12 @@ export function createXFollowerCache(options: Readonly<{
 
   const isFresh = (entry: Entry | undefined) => entry !== undefined && now() - entry.readMs < entry.freshMs;
 
+  /** The entry, with what its profile left out as this process knows it. */
+  function filled(id: string, entry: Entry): Entry {
+    const known = entries.get(id);
+    return entry.missing ? entry : { ...entry, followers: entry.followers ?? known?.followers ?? null, handle: entry.handle ?? known?.handle ?? null };
+  }
+
   /** Store an entry as the newest, dropping the oldest past `X_FOLLOWERS_MAX_ENTRIES`. */
   function keep(id: string, entry: Entry): void {
     entries.delete(id);
@@ -106,7 +113,7 @@ export function createXFollowerCache(options: Readonly<{
     ids.forEach((id, index) => {
       const entry = parseEntry(stored[index] ?? null);
       if (entry && entry.readMs > (entries.get(id)?.readMs ?? -1)) {
-        keep(id, entry);
+        keep(id, filled(id, entry));
         counts.shared += 1;
       }
       if (isFresh(entries.get(id))) queued.delete(id);
@@ -130,16 +137,15 @@ export function createXFollowerCache(options: Readonly<{
   /** Each asked id with its answer; an id SocialData left out gets an empty one. */
   function answersFor(ids: readonly string[], users: readonly SocialDataUser[]): ReadonlyMap<string, Entry> {
     const readMs = now();
-    const answers = new Map<string, Entry>(ids.map((id) => [id, { followers: null, handle: null, readMs, freshMs: X_FOLLOWERS_MISSING_MS }]));
+    const answers = new Map<string, Entry>(ids.map((id) => [id, { followers: null, handle: null, missing: true, readMs, freshMs: X_FOLLOWERS_MISSING_MS }]));
     for (const { id_str: id, followers_count: followers, screen_name: handle } of users) {
       const told = {
         followers: typeof followers === "number" && Number.isSafeInteger(followers) && followers >= 0 ? followers : null,
         handle: typeof handle === "string" && X_HANDLE.test(handle) ? handle : null,
       };
-      // What a profile leaves out stays as it was known, and is asked for again as soon as a missing profile is.
-      const known = entries.get(id);
+      // An incomplete profile is asked for again as soon as a missing one is.
       const freshMs = told.followers !== null && told.handle !== null ? X_FOLLOWERS_FRESH_MS : X_FOLLOWERS_MISSING_MS;
-      answers.set(id, { followers: told.followers ?? known?.followers ?? null, handle: told.handle ?? known?.handle ?? null, readMs, freshMs });
+      answers.set(id, filled(id, { ...told, missing: false, readMs, freshMs }));
     }
     return answers;
   }

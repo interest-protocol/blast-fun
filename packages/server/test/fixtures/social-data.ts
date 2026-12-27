@@ -16,7 +16,7 @@ export function socialDataFixture(input: Readonly<{ profiles?: Record<string, Pr
     failures: [] as Failure[],
     /** Whether a batch with an unknown id is a 404 for the whole batch. SocialData's docs leave it open. */
     strictBatches: false,
-    /** Holds paid answers until it resolves. */
+    /** Holds paid answers until it resolves; a cancelled request ends at once. */
     gate: Promise.resolve() as Promise<void>,
   };
   const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers });
@@ -52,7 +52,10 @@ export function socialDataFixture(input: Readonly<{ profiles?: Record<string, Pr
     const asked = byIds ? (JSON.parse(String(init.body)) as { ids: string[] }).ids : [decodeURIComponent(pathname.slice("/twitter/user/".length))];
     const call = { endpoint: byIds ? "ids" as const : "handle" as const, asked, status: 0 };
     calls.push(call);
-    await state.gate;
+    const cancelled = Promise.withResolvers<never>();
+    init.signal?.addEventListener("abort", () => cancelled.reject(init.signal?.reason), { once: true });
+    init.signal?.throwIfAborted();
+    await Promise.race([state.gate, cancelled.promise]);
     // The path takes a numeric id too, as SocialData's does.
     const found = [...profiles].filter(([id, profile]) => asked.some((value) => value === id || (!byIds && value.toLowerCase() === profile.handle?.toLowerCase())));
     const response = byIds && state.strictBatches && found.length < asked.length ? paid([], () => json({ status: "error", message: "User not found" }, 404)) : paid(found, () => byIds ? json({ users: found.map(userOf) })

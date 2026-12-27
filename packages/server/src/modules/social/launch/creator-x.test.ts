@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate as turn } from "node:timers/promises";
 
 import { createXFollowerCache } from "@blast/server/modules/social/home/x-followers.ts";
 import { createSocialDataClient } from "@blast/server/modules/social/social-data/client.ts";
@@ -29,6 +30,7 @@ test("a cancelled publisher leaves the shared lookup running for another publish
   const second = new AbortController();
   const cancelled = resolve("Mira", first.signal);
   const waiting = resolve("mira", second.signal);
+  while (provider.count("handle") === 0) await turn();
   first.abort();
   await assert.rejects(cancelled, { name: "AbortError" });
   gate.resolve();
