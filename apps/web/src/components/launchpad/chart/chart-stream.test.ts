@@ -2412,7 +2412,7 @@ test("a tape from before a trade the chart has had leaves later candles their pr
 });
 
 // This fails if history through a time after the last trade leaves the price blank, or at an older one, once that trade arrives.
-for (const [name, page, late, ends] of [["a saved page", 11, false, "trade"], ["history that comes after the replay", 11, true, "trade"], ["a replay that ends in a candle", 11, false, "candle"]] as const) {
+for (const [name, history, ends] of [["a saved page", "before", 14], ["history that comes after the replay", "after", 14], ["a replay that ends in a candle", "before", 15], ["history that comes within a replay that ends in a candle", "within", 15]] as const) {
   test(`the last trade of a replay brings a price back after a change of candle size: ${name}`, async (t) => {
     const { open, resize, read, fence, send, drop, shown, current } = resized(t);
     open();
@@ -2424,20 +2424,44 @@ for (const [name, page, late, ends] of [["a saved page", 11, false, "trade"], ["
     assert.equal(await read(16), null, "candles cannot tell whether a later trade has a price");
     const s = current();
     s.loads.splice(0);
-    resize(late ? undefined : answer(page));
+    resize(history === "before" ? answer(11) : undefined);
     await settle();
     const closed = minute(15);
-    s.source().emit("hint", { type: "hello", provenance: wireProvenance(16) });
-    s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 16, cursor: "10:1:0:0", provenance: wireProvenance(16), resumed: true, replay_through: ends === "candle" ? closed.cursor : "14:1:0:2" });
+    s.source().emit("hint", { type: "hello", provenance: wireProvenance(ends) });
+    s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: ends, cursor: "10:1:0:0", provenance: wireProvenance(ends), resumed: true, replay_through: ends === 15 ? closed.cursor : trade(14).cursor });
     send(14, "3");
-    if (ends === "candle") { s.source().emit("market", closed); s.flush(); }
-    if (late) await read(page);
-    assert.equal(shown()?.[0], "3");
-    assert.equal(shown()?.[2], true, "history reached a time after it");
+    if (history === "within") await read(11);
+    if (ends === 15) {
+      assert.notEqual(shown()?.[0], "3", "the replay has not ended");
+      s.source().emit("market", closed);
+      s.flush();
+    }
+    if (history === "after") await read(11);
+    assert.deepEqual(shown(), ["3", ends, true], "history reached a time after it");
     s.timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
     assert.equal(s.loads.at(-1)?.at, 16);
   });
 }
+
+// This fails if a chart waits on, and reads history, after a replay whose last event is an opening round's state.
+test("a replay that ends in an opening round's state is over for the chart", async (t) => {
+  const { open, read, fence, send, drop, shown, current } = resized(t);
+  open();
+  await read(9);
+  fence(9);
+  assert.deepEqual(send(10, "2"), ["2", 10, false]);
+  drop();
+  const s = current();
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(12) });
+  s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 12, cursor: "10:1:0:0", provenance: wireProvenance(12), resumed: true, replay_through: round(12, 3).cursor });
+  await read(10);
+  assert.equal(shown()?.[2], true, "the replay has not ended");
+  s.source().emit("market", round(12, 3));
+  s.flush();
+  assert.deepEqual(shown(), ["1", 12, false]);
+  s.timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
+  assert.equal(s.loads.length, 0);
+});
 
 // This fails if the announcement of a trade counts as the stream's word that it has a price.
 test("a trade announced first and delivered late without a price takes the older price away", async (t) => {

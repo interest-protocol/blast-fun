@@ -452,14 +452,15 @@ function upstreamStatus(connection: Connection, state: unknown): boolean {
 }
 
 /**
- * Each chart's frame for `wire`, and the frame trades use; null for an opening round, which is handled
+ * Each chart's frame for `wire`, and the frame trades use; null for an opening round, which is published
  * here. Trades and lifecycles never read the migration; a candle is checked against each chart's. Throws on a bad frame.
  */
 function parseFrames(wire: Record<string, unknown>, key: string, expected: ExpectedDeployment | null, charts: readonly Subscriber[], tradesOnly: boolean) {
   if (tradesOnly && wire.type !== "trade") return { frames: [], frame: undefined };
   if (wire.type === "opening_round") {
-    round(parseChartFrame(wire, key, expected, null));
-    return null;
+    const update = parseChartFrame(wire, key, expected, null);
+    round(update);
+    return { frames: charts.map((subscriber) => [subscriber, update] as const), frame: null };
   }
   // The relay forwards candle intervals no chart reads (`1s`): skipped, not a bad frame.
   if (wire.type === "candle_closed" && (wire.interval === "1s" || !CANDLE_INTERVALS.includes(wire.interval as CandleInterval))) return { frames: [], frame: undefined };
@@ -2066,8 +2067,8 @@ export class MarketStreamHub {
     } catch {
       return this.refenceLocally(connection, key, pool, checkpoint);
     }
-    if (!parsed) return;
     const { frames, frame } = parsed;
+    if (frame === null) return this.roundPassed(pool, String(wire.cursor), frames, data.length);
     if (!frame) return this.unread(connection, key, pool, wire.cursor);
     if (missedTrade(pool, wire)) {
       notePrice(pool, wire);
@@ -2085,6 +2086,13 @@ export class MarketStreamHub {
       historical ? { ...chartFrame, historical: true, ...(pool.unpriced && { priceMissing: true }) } : chartFrame, data.length,
     ));
     this.deliverMarketTrade(connection, pool, frame, subscribers, current, historical, hidden && !replayed);
+  }
+
+  /** An opening round's state is no chart's business, unless it ends the replay they wait for. */
+  private roundPassed(pool: Pool, cursor: string, frames: readonly (readonly [Subscriber, ChartFrame])[], chars: number): void {
+    if (!pool.replaying || cursor !== pool.replayThrough || pool.cursor === cursor) return;
+    pool.cursor = cursor;
+    for (const [subscriber, frame] of frames) if (this.active.has(subscriber)) safely(() => subscriber.request.listener.frame?.({ ...frame, historical: true, ...(pool.unpriced && { priceMissing: true }) }, chars));
   }
 
   /** A frame no screen is given. If it ends the replay they wait for, they read history instead. */
