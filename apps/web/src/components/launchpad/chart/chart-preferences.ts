@@ -86,6 +86,12 @@ function usePageSearch(): string {
   return typeof window === "undefined" || (pathname !== null && pathname !== window.location.pathname) ? "" : window.location.search;
 }
 
+/** What a listed coin's or a sale's pool chart will open on: this coin's saved choice, as `useCoinChartControls` reads it, else `initial`. `chosen`: the viewer set its candle size, so all history is not fitted. */
+export function savedPoolControls(poolKey: string, initial: ChartControls): Readonly<{ controls: ChartControls; chosen: boolean }> {
+  const saved = snapshot("controls");
+  return { controls: preferredChartControls(saved, "", initial, poolKey, false), chosen: choseAllInterval(saved, "", poolKey) };
+}
+
 /**
  * Whether the server read a chart for other controls than the viewer now prefers. The router reuses a coin's page
  * for some seconds, so it can predate a choice. A first load keeps the server's plot: `saved` is null while it hydrates.

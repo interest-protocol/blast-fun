@@ -105,10 +105,9 @@ export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode
   const client = useAppQueryClient();
   useFirstCoinTap();
   return <RouteFeedback onCoinIntent={warmCoinPage} onBegin={(pathname, coin) => {
-    const market = opensMarket(pathname, coin);
-    if (market) readPressedCoin(client, pathname, coin);
-    if (market || pathname.startsWith("/coin/")) warmCoinPage();
-    else warmProfile(pathname);
+    if (!opensMarket(pathname, coin) && !pathname.startsWith("/coin/")) return warmProfile(pathname);
+    readPressedCoin(client, pathname, coin);
+    warmCoinPage();
   }}>{children}</RouteFeedback>;
 }
 
