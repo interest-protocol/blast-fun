@@ -137,3 +137,105 @@ export const appOrderSchema = z.object({
   updated_at_ms: z.number().int(),
 });
 export type AppOrder = Readonly<z.infer<typeof appOrderSchema>>;
+
+export const APP_CONFIG_PATH = "/api/social/app/config";
+export const APP_WALLETS_PATH = "/api/social/app/wallets";
+export const APP_BALANCE_PATH = "/api/social/app/balance";
+export const APP_QUOTES_PATH = "/api/social/app/quotes";
+export const APP_WITHDRAWALS_PATH = "/api/social/app/withdrawals";
+export const APP_WITHDRAWAL_TERMS_PATH = "/api/social/app/withdrawals/terms";
+export const APP_STOCK_TERMS_PATH = "/api/social/app/stock-terms";
+
+const bps = z.number().int().min(0).max(1_000);
+const chainSwitches = z.object({ buy: z.boolean(), sell: z.boolean(), withdraw: z.boolean() });
+export const appConfigSchema = z.object({
+  /** Where a new person's dollars live. */
+  home_chain: appChainSchema,
+  chains: z.object({ sui: chainSwitches, solana: chainSwitches, robinhood: chainSwitches }),
+  moves: z.array(z.object({ from: appChainSchema, to: appChainSchema, via: appChainSchema.nullable(), on: z.boolean(), min_usd: usd })),
+  fees_bps: z.object({ meme: bps, coin: bps, stock: bps, sui_meme: bps }),
+  stocks: z.object({ on: z.boolean(), terms_version: z.string().min(1).max(32) }),
+  max_order_usd: usd,
+  min_app_version: z.string(),
+});
+export type AppConfig = Readonly<z.infer<typeof appConfigSchema>>;
+
+export const appWalletsSchema = z.object({
+  wallets: z.array(z.object({
+    chain: appChainSchema,
+    /** `unavailable`: we could not read it just now. Never offer to make one then. */
+    status: z.enum(["ready", "missing", "unavailable"]),
+    wallet_id: z.string().nullable(),
+    address: z.string().nullable(),
+    other_signers: z.boolean().nullable(),
+  })),
+  deposit_chain: appChainSchema,
+});
+export type AppWallets = Readonly<z.infer<typeof appWalletsSchema>>;
+
+export const appBalanceSchema = z.object({
+  as_of_ms: z.number().int(),
+  available_usd: usd,
+  on_the_way_usd: usd,
+  /** False when a chain could not be read: the total is without it. */
+  complete: z.boolean(),
+  parts: z.array(z.object({
+    chain: appChainSchema, token: z.enum(["USDC", "USDG"]), status: z.enum(["ok", "missing", "unavailable"]),
+    atoms: atoms.nullable(), decimals: z.literal(6), usd: usd.nullable(),
+  })),
+  on_the_way: z.array(z.object({ order_id: z.string(), to_chain: appChainSchema, usd })),
+  next_read_ms: z.number().int().positive(),
+});
+export type AppBalance = Readonly<z.infer<typeof appBalanceSchema>>;
+
+const slippage = z.number().int().min(1).max(2_000).optional();
+const atomsInput = z.string().regex(/^[1-9]\d{0,77}$/);
+export const appQuoteRequestSchema = z.union([
+  z.strictObject({ side: z.literal("buy"), asset_id: appAssetIdSchema, spend_usd: z.string().max(16), slippage_bps: slippage }),
+  z.strictObject({ side: z.literal("sell"), asset_id: appAssetIdSchema, atoms: atomsInput, slippage_bps: slippage }),
+  z.strictObject({ side: z.literal("sell"), asset_id: appAssetIdSchema, all: z.literal(true), slippage_bps: slippage }),
+  /** Buy again with the dollars that arrived. */
+  z.strictObject({ order_id: socialRequestIdSchema, slippage_bps: slippage }),
+]);
+export type AppQuoteRequest = Readonly<z.infer<typeof appQuoteRequestSchema>>;
+
+export const APP_QUOTE_REFUSALS = [
+  "not_enough_dollars", "dollars_split", "balance_unknown", "too_small", "no_route", "move_unavailable", "chain_off", "asset_off",
+  "stock_region", "stock_terms", "stock_halted", "stock_paused", "order_open", "network_fee_unavailable", "price_changed",
+] as const;
+export type AppQuoteRefusal = Readonly<{ code: (typeof APP_QUOTE_REFUSALS)[number] } & Record<string, unknown>>;
+
+export const appQuoteSchema = z.object({
+  quote_id: z.string().nullable(),
+  expires_at_ms: z.number().int().nullable(),
+  side: z.enum(["buy", "sell"]),
+  asset: appOrderAssetSchema,
+  spend_usd: usd.nullable(),
+  slippage_bps: z.number().int(),
+  /** What leaves in a sale, and its value before fees. */
+  sell: z.object({ atoms, shown_amount: z.string(), value_usd: usd.nullable() }).nullable(),
+  /** The coin for a buy, dollars for a sale. Null without a price. */
+  receive: z.union([
+    z.object({ atoms, min_atoms: atoms, shown_amount: z.string(), min_shown_amount: z.string() }),
+    z.object({ chain: appChainSchema, usd, min_usd: usd }),
+  ]).nullable(),
+  fees: appFeesSchema.nullable(),
+  moves: z.array(z.object({
+    from_chain: appChainSchema, to_chain: appChainSchema, send_usd: usd, min_arrive_usd: usd,
+    /** False when the bridge only estimates the least that arrives. */
+    promised: z.boolean(),
+    seconds: z.number().int(),
+  })),
+  price_impact_bps: z.number().int().nullable(),
+  can_order: z.boolean(),
+  refusal: z.looseObject({ code: z.enum(APP_QUOTE_REFUSALS) }).nullable(),
+  next_read_ms: z.number().int().positive(),
+});
+export type AppQuote = Readonly<z.infer<typeof appQuoteSchema>>;
+
+export const appWithdrawalRequestSchema = z.strictObject({
+  order_id: socialRequestIdSchema, chain: appChainSchema, asset_id: appAssetIdSchema, atoms: atomsInput, recipient: z.string().min(1).max(128),
+});
+export const appWithdrawalTermsSchema = z.object({ most_atoms: atoms, decimals: z.number().int(), fee_usd: usd });
+export const appStockTermsRequestSchema = z.strictObject({ version: z.string().min(1).max(32), not_us_person: z.literal(true), country_allowed: z.literal(true) });
+export const appOrdersPageSchema = z.object({ orders: z.array(appOrderSchema), next_cursor: z.string().nullable(), next_read_ms: z.number().int().positive() });

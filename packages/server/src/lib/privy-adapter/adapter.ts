@@ -327,7 +327,7 @@ export function createPrivyOnboardingAdapter(
         existingWallet ??
         createdSuiWallet(
           await providerCall(() =>
-            options.gateway.createEmbeddedSuiWallet({
+            options.gateway.createEmbeddedWallet({
               chainType: "sui",
               ownerPrivyDid: claims.userId,
             }),
@@ -391,7 +391,7 @@ export type EmbeddedSuiWalletResolver = Readonly<{
   resolveExistingEmbeddedSuiWallet(privyDid: string): Promise<string | null>;
 }>;
 
-export function createEmbeddedSuiWalletResolver(
+export function createEmbeddedWalletResolver(
   options: Readonly<{
     cache: EmbeddedSuiWalletCache;
     gateway: Pick<PrivyProviderGateway, "getUser" | "getWallet">;

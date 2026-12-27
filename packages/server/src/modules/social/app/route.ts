@@ -33,7 +33,7 @@ export type SocialAppRoutesDependencies = Readonly<{
   gateKeys: () => GateKeys;
   /** The registered Blast wallet of a Privy user, or null without one. Never makes one. */
   findWallet: (did: string) => Promise<string | null>;
-  createWallet: PrivyProviderGateway["createEmbeddedSuiWallet"];
+  createWallet: PrivyProviderGateway["createEmbeddedWallet"];
   privy: () => Privy;
   /** Whether this account recorded a withdrawal under this digest, on the primary. */
   recordedTransfer: (accountId: string, digest: string) => Promise<boolean>;

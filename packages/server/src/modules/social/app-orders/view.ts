@@ -9,8 +9,7 @@ const SLOW_MOVE_MS = 60_000;
 const NEXT_READ_MS = 1_000;
 const NEXT_READ_LATER_MS = 15_000;
 
-/** `walletId` names the wallet that signs the transaction waiting for the person, and is null when none waits. */
-export function orderView(order: OrderRow, walletId: string | null, now: number): AppOrder {
+export function orderView(order: OrderRow, now: number): AppOrder {
   const steps = currentSteps(order.steps);
   const status = orderStatus(order.side, steps);
   const last = steps.at(-1)!;
@@ -18,7 +17,7 @@ export function orderView(order: OrderRow, walletId: string | null, now: number)
   const { asset, multiplier } = order.terms;
   const current = steps.find((step) => step.state !== "done") ?? null;
   const done = status.final && current === null;
-  const waiting = current?.state === "approve" && walletId !== null ? current : null;
+  const waiting = current?.state === "approve" ? current : null;
 
   return {
     order_id: order.orderId,
@@ -46,7 +45,7 @@ export function orderView(order: OrderRow, walletId: string | null, now: number)
       step: waiting.step,
       attempt: waiting.attempt,
       approve_by_ms: waiting.approveByMs!,
-      wallet_id: walletId!,
+      wallet_id: waiting.ask.walletId,
       amounts: {
         pay: { asset_id: waiting.built!.pay.assetId, atoms: waiting.built!.pay.atoms.toString() },
         receive: { asset_id: waiting.built!.receive.assetId, min_atoms: waiting.built!.receive.minAtoms.toString(), to: waiting.built!.receive.to, promised: waiting.built!.receive.promised },

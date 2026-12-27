@@ -1,8 +1,6 @@
 import { z } from "zod";
-import { MINIMUM_SECRET_LENGTH } from "@blast/core/lib/config/secret.ts";
 
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
-import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { openToken, sealingKey, sealToken } from "@blast/server/lib/sealed-token.ts";
 
 import { BLAST_TRADE_FEE_MAX_BPS } from "@blast/core/lib/blast-trade-fee.ts";
 import type { SocialTradeSide } from "@blast/core/modules/social/contracts/trades.ts";
@@ -51,8 +49,7 @@ export const TRADE_QUOTE_ID_MAX_LENGTH = 3_000;
 
 /** The sealing key for a pepper of at least 32 characters; throws otherwise. */
 export function tradeQuoteKey(pepper: string): Buffer {
-  if (pepper.length < MINIMUM_SECRET_LENGTH) throw new Error("RATE_LIMIT_SUBJECT_PEPPER must be at least 32 characters.");
-  return Buffer.from(hkdfSync("sha256", pepper, Buffer.alloc(0), INFO, 32));
+  return sealingKey(pepper, INFO);
 }
 
 /** A leg: nine fields, and a tenth, the LP type, on an Aftermath DAO-fee leg. */
@@ -214,10 +211,7 @@ function expand(value: unknown): SealedTradeQuote | null {
 
 /** Seals a quote into its `quote_id`. */
 export function sealTradeQuote(key: Buffer, quote: SealedTradeQuote): string {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key, iv);
-  const body = Buffer.concat([cipher.update(deflateRawSync(Buffer.from(JSON.stringify(compact(quote))))), cipher.final()]);
-  return `${PREFIX}${Buffer.concat([iv, body, cipher.getAuthTag()]).toString("base64url")}`;
+  return sealToken(key, PREFIX, compact(quote));
 }
 
 /**
@@ -226,16 +220,10 @@ export function sealTradeQuote(key: Buffer, quote: SealedTradeQuote): string {
  * caller's to judge; an expired quote opens.
  */
 export function openTradeQuote(key: Buffer, token: string): SealedTradeQuote | null {
-  if (typeof token !== "string" || !token.startsWith(PREFIX) || token.length > TRADE_QUOTE_ID_MAX_LENGTH) return null;
-  const raw = token.slice(PREFIX.length);
-  if (!/^[A-Za-z0-9_-]+$/.test(raw)) return null;
-  const bytes = Buffer.from(raw, "base64url");
-  if (bytes.length < 12 + 16 + 1) return null;
+  const opened = openToken(key, PREFIX, token, TRADE_QUOTE_ID_MAX_LENGTH);
+  if (opened === null) return null;
   try {
-    const decipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12));
-    decipher.setAuthTag(bytes.subarray(bytes.length - 16));
-    const plain = Buffer.concat([decipher.update(bytes.subarray(12, bytes.length - 16)), decipher.final()]);
-    return expand(JSON.parse(inflateRawSync(plain, { maxOutputLength: 64 * 1_024 }).toString("utf8")));
+    return expand(opened);
   } catch {
     return null;
   }

@@ -200,7 +200,7 @@ export function createOrderEngine(dependencies: EngineDependencies) {
      * Takes the person's approval of one built transaction. It is written down before it is sent, so from here on only the
      * chain ends the step. Repeating it, with a fresh proof too, answers the order as it is.
      */
-    async approve(input: Readonly<{ orderId: string; accountId: string; step: number; attempt: number; approval: AppApproval; walletId: (step: StepRow) => Promise<string> }>): Promise<OrderRow> {
+    async approve(input: Readonly<{ orderId: string; accountId: string; step: number; attempt: number; approval: AppApproval }>): Promise<OrderRow> {
       const order = await transaction((social) => readOrder(social, input.orderId, input.accountId), { label: "social.app_order_read" });
       if (!order) throw new SocialRouteError("not_found");
       const step = order.steps.find((candidate) => candidate.step === input.step && candidate.attempt === input.attempt);
@@ -215,7 +215,7 @@ export function createOrderEngine(dependencies: EngineDependencies) {
       if (input.approval.type !== step.built!.payload.type) throw new SocialRouteError("approval_refused");
       const signed = await chain.sign({
         built: step.built!, approval: input.approval, key: `${input.orderId}:${input.step}:${input.attempt}`,
-        wallet: { walletId: await input.walletId(step), address: step.ask.sender },
+        wallet: { walletId: step.ask.walletId, address: step.ask.sender },
       });
       if (!signed) throw new SocialRouteError("approval_refused");
       const recorded = await apply(input.orderId, step, { type: "approved" }, { signed, approvedAtMs: now() }, 0);

@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 
-import { createEmbeddedSuiWalletResolver } from "@blast/server/lib/privy-adapter/adapter.ts";
+import { createEmbeddedWalletResolver } from "@blast/server/lib/privy-adapter/adapter.ts";
 import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 import type { PrivyProviderGateway } from "@blast/core/lib/privy-adapter/types.ts";
 import { PresaleRouteError, toPresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
@@ -24,7 +24,7 @@ export function createPresaleEmbeddedWallets(input: Readonly<{
   pool: Pool;
   gateway: Pick<PrivyProviderGateway, "getUser" | "getWallet">;
 }>): PresaleEmbeddedWallets {
-  const resolver = createEmbeddedSuiWalletResolver({
+  const resolver = createEmbeddedWalletResolver({
     cache: new PostgresEmbeddedWalletCache(input.pool),
     gateway: input.gateway,
   });

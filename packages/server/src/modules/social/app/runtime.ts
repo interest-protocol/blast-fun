@@ -34,7 +34,7 @@ export function socialAppRoutes(): SocialAppRoutes {
       kit: sharedSocialRouteKit(),
       gateKeys: () => runtimeConfig().gateKeys,
       findWallet: (did) => presaleEmbeddedWallets().find(did),
-      createWallet: (input) => privyGateway().createEmbeddedSuiWallet(input),
+      createWallet: (input) => privyGateway().createEmbeddedWallet(input),
       privy: appPrivy,
       recordedTransfer: (accountId, digest) => hasTransferDigest(transfersDatabase(), accountId, digest),
     }));

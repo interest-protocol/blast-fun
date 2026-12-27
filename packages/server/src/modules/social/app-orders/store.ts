@@ -10,7 +10,7 @@ type Social = ModuleTransaction<"social">;
  * What one step asks its chain for. Whole amounts as text, because it is stored as JSON. `ownAtoms` is what it takes from
  * the wallet as it stands: all of it for a first step, and for a later one only what it adds to the money that arrives.
  */
-export type StepAsk = Readonly<{ chain: AppChain; sender: string; ownAtoms: string; blastCostUsd: string }> & (
+export type StepAsk = Readonly<{ chain: AppChain; walletId: string; sender: string; ownAtoms: string; blastCostUsd: string }> & (
   | Readonly<{ kind: "move"; toChain: AppChain; recipient: string; minArriveAtoms: string }>
   | Readonly<{ kind: "buy" | "sell"; assetId: string; payAssetId: string; minReceiveAtoms: string; slippageBps: number; feeBps: number }>
   | Readonly<{ kind: "send"; recipient: string; payAssetId: string }>

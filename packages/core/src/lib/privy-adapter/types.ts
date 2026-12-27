@@ -13,8 +13,8 @@ export interface PrivyProviderGateway {
   verifyAccessToken(accessToken: string): Promise<PrivyAccessClaims>;
   getUser(privyDid: string): Promise<unknown>;
   getWallet(walletId: string): Promise<unknown>;
-  createEmbeddedSuiWallet(input: Readonly<{
-    chainType: "sui";
+  createEmbeddedWallet(input: Readonly<{
+    chainType: "sui" | "solana" | "ethereum";
     ownerPrivyDid: string;
     /** Privy keeps one wallet per external id in an app, so a second create for the same id is refused. */
     externalId?: string;
