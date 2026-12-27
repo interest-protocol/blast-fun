@@ -21,8 +21,9 @@ import { CoinChartToolsOpen, CoinPageRanges } from "#web/components/blast-ui/blo
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { useHeldQuoteUsd } from "#web/components/social/prices/use-quote-usd.ts";
 import type { MarketPage } from "#web/components/social/coin-home/market-batch.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useCacheValue, useSharedRead } from "#web/lib/query/use-shared-read.ts";
-import { candlesAge, candlesAt, EARLY_CANDLES_MS, earlyCandlesKey, POOL_REFRESH_MS, poolCandlesKey, refreshingRead } from "./pool-candles.ts";
+import { candlesAge, candlesAt, EARLY_CANDLES_MS, earlyCandlesKey, edgeCheckpoint, POOL_REFRESH_MS, poolCandlesKey, refreshingRead } from "./pool-candles.ts";
 import { saleWatch, type SalePool } from "./sale-pool.ts";
 
 const NO_RETURNS = {};
@@ -34,8 +35,8 @@ const reach = (read: ChartPoolRead) => read.section.provenance?.checkpoint ?? -1
  * A pool coin's candles in the frame a press draws, before its page answers: a listed coin's, or a graduated sale's, whose
  * pool the pressed list or the coin's own read names. It reads nothing itself: the press asked for the candles, the dollar
  * rate and the coin's figures, and the page's own chart joins the same reads. Until the pool, the rate and the supply
- * are here, `waiting` holds the plot's place. The candles are a picture, so they name no price. It only looks at the cache:
- * an observer here would end the press's reads as the frame goes, before the page has joined them.
+ * are here, `waiting` holds the plot's place. The candles are a picture, so they name no price. It looks at the cache without
+ * an observer, which would end the press's reads as the frame goes, before the page has joined them.
  */
 export function OpeningPoolChart({ coinType, presaleId, waiting }: Readonly<{ coinType: string; presaleId?: string | null; waiting: ReactNode }>) {
   const [listed] = useState(() => presaleId ? undefined : indexedPoolCoin(coinType));
@@ -82,7 +83,7 @@ function OpeningPlot({ coin, waiting }: OpeningProps) {
   const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });
   // The press's own read may have come from a server behind the edge's: the newer candles stay.
   const newest = own && early && reach(own) < reach(early) ? early : own ?? early;
-  const { read, late } = useYoung(newest, newest === early);
+  const { read, late } = useYoung(newest, newest !== own);
   const state = useMemo(() => {
     if (!read) return;
     const { section } = refreshingRead(read);
@@ -95,6 +96,11 @@ function OpeningPlot({ coin, waiting }: OpeningProps) {
     const times = drawn && read && !chosen && controls.range === "all" ? openingHistory([refreshingRead(read).section])?.times : undefined;
     if (times?.length) fit(times, controls);
   }, [drawn, read, fit, controls, chosen]);
+  // What it drew is what the page's own chart must reach before it names a price, also when that opens on another size.
+  const client = useAppQueryClient();
+  useEffect(() => {
+    if (drawn && read && reach(read) >= edgeCheckpoint(client, poolKey, controls)) client.setQueryData(earlyCandlesKey(poolKey, controls), read);
+  }, [drawn, read, client, poolKey, controls]);
   if (!drawn) return waiting;
   return <div ref={host} className={styles.chartHost} inert><ChartView
     compact

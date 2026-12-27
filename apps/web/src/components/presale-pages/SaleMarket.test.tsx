@@ -447,7 +447,7 @@ test("a pending market holds the compact chart and waits to request history unti
   assert.ok(container.querySelector('[aria-label="Chart range"]'), "no pool opens the existing sale price chart");
 });
 
-test("on the coin page a pending market keeps the candles the press drew, as a picture, until the live chart takes them over", async (t) => {
+for (const sameSize of [true, false]) test(`on the coin page a pending market keeps the candles the press drew, as a picture, until the live chart takes them over${sameSize ? "" : " on another size, with no price from before them"}`, async (t) => {
   installNoopCanvas({ window: testWindow }, (text) => text.length * 8);
   const { saleOpeningControls } = await import("#web/components/launchpad/chart/chart-model.ts");
   const { poolCandlesKey, readPoolCandles } = await import("../social/coins/pool-candles.ts");
@@ -457,19 +457,28 @@ test("on the coin page a pending market keeps the candles the press drew, as a p
   const now = answer.provenance.timestamp_ms + 400;
   t.mock.method(Date, "now", () => now);
   const poolKey = `cetus:0x${"9".repeat(64)}`;
-  const coin = { ...fixtureMarket(), launched_ms: now - 60 * 86_400_000, pool_key: poolKey, live_inputs: { circulating_supply: "1000000000000000000" } };
+  // The page's clock runs up to 30 seconds behind: around the age where the size changes, its chart opens on the one before.
+  const launched = sameSize ? now - 60 * 86_400_000 : now - 798 * candleIntervalMs("15m") - 10_000;
+  const nowMs = sameSize ? now : now - 30_000;
+  const coin = { ...fixtureMarket(), launched_ms: launched, pool_key: poolKey, live_inputs: { circulating_supply: "1000000000000000000" } };
   const controls = saleOpeningControls(coin.launched_ms, now);
   const requests: string[] = [];
   const market = Promise.withResolvers<Response>();
-  const fetch = t.mock.method(globalThis, "fetch", (input: RequestInfo | URL) => {
-    const { pathname } = new URL(String(input), "https://blast.test");
+  const seen: number = answer.provenance.checkpoint;
+  const asked: (string | null)[] = [];
+  const page = (interval: CandleInterval, checkpoint: number) => Response.json({ ...answer, migration: null, interval, provenance: { ...answer.provenance, checkpoint, observed_ms: now, lag_ms: 400 },
+    candles: Array.from({ length: 12 }, (_, index) => ({ ...answer.candles[0], open: answer.candles[0].close, bucket_start: candleBucketStart(interval, now) - (11 - index) * candleIntervalMs(interval), interval })) });
+  const fetch = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const { pathname, searchParams } = new URL(String(input), "https://blast.test");
     requests.push(pathname);
-    return pathname === "/api/social/home/market" ? market.promise : new Promise<Response>(() => {});
+    if (pathname === "/api/social/home/market") return market.promise;
+    if (sameSize || !pathname.endsWith("/candles") || searchParams.get("interval") !== "15m") return new Promise<Response>(() => {});
+    asked.push(searchParams.get("at"));
+    return page("15m", searchParams.has("at") ? seen + 1 : seen - 5);
   });
   const { interval } = controls;
   assert.notEqual(interval, "15m", "a listed coin's size would not do");
-  const candles = Array.from({ length: 12 }, (_, index) => ({ ...answer.candles[0], open: answer.candles[0].close, bucket_start: candleBucketStart(interval, now) - (11 - index) * candleIntervalMs(interval), interval }));
-  fetch.mock.mockImplementationOnce(async () => Response.json({ ...answer, migration: null, interval, provenance: { ...answer.provenance, observed_ms: now, lag_ms: 400 }, candles }));
+  fetch.mock.mockImplementationOnce(async () => page(interval, seen));
   const client = createTestQueryClient({ queries: { gcTime: 60_000, staleTime: 60_000 } });
   client.setQueryData(queryKeys.appHome("24h"), { as_of: { timestamp_ms: now }, columns: { new: [], graduating: [], graduated: [coin] } } as never);
   client.setQueryData(poolCandlesKey(poolKey, controls), await readPoolCandles(poolKey, controls, new AbortController().signal, null));
@@ -482,7 +491,7 @@ test("on the coin page a pending market keeps the candles the press drew, as a p
     container.remove();
   });
   const { presale, terms } = fixtureDetail("kstl");
-  await act(async () => root.render(withQueryClient(client, <SaleMarket sale={{ ...presale, venue: "cetus", launched_ms: coin.launched_ms }} terms={terms} nowMs={now} header={{ identity: null, metadata: null } as never} />)));
+  await act(async () => root.render(withQueryClient(client, <SaleMarket sale={{ ...presale, venue: "cetus", launched_ms: coin.launched_ms }} terms={terms} nowMs={nowMs} header={{ identity: null, metadata: null } as never} />)));
   await waitFor(() => container.querySelector("[inert] [data-kline-plot]"), "the press's candles", 3_000);
   assert.equal(container.querySelector('[aria-label="Loading price history"]'), null);
   assert.ok(requests.includes("/api/social/home/market"), "the market is still on its way");
@@ -492,6 +501,7 @@ test("on the coin page a pending market keeps the candles the press drew, as a p
   await waitFor(() => { const plot = container.querySelector("[data-kline-plot]"); return plot && !plot.closest("[inert]"); }, "the live chart", 3_000);
   assert.equal(container.querySelectorAll("[data-kline-plot]").length, 1);
   assert.ok(container.textContent!.includes(interval), "on the size the picture had");
+  if (!sameSize) assert.deepEqual(asked.slice(0, 2), [null, String(seen)], "an older answer is asked for again, up to what the picture showed");
 });
 
 // A graduated sale's Checks need Top 10 and the dev, which ride only the row details. The market

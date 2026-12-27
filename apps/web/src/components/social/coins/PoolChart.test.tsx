@@ -20,9 +20,10 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartCoin } = await import("#web/components/charts/kline/chart-coin.ts");
 const { PoolChart } = await import("./PoolChart.tsx");
-const { earlyCandlesKey, edgeCheckpoint, poolCandlesQuery, readPoolCandles, warmPoolCandles } = await import("./pool-candles.ts");
+const { poolCandlesQuery, warmPoolCandles } = await import("./pool-candles.ts");
 const { chartPriceRead } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
+const { earlyCandlesKey, edgeCheckpoint, readPoolCandles } = await import("./pool-candles.ts");
 
 const { CoinChart } = await import("#web/components/launchpad/chart/CoinChart.tsx");
 
