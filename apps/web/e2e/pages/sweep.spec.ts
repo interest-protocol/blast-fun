@@ -130,7 +130,7 @@ type Fault = { fault: string; seen: string };
 
 /** Opens a page as a trader does and tells what is wrong with it. */
 async function look(t: TestContext, frame: "phone" | "desktop", folder: string, path: string): Promise<Fault[]> {
-  const { page } = await openHome(t, { frame, path: "about:blank", signedIn: true });
+  const { page, net } = await openHome(t, { frame, path: "about:blank", signedIn: true });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message.slice(0, 300)));
   const unanswered = new Set<string>();
@@ -147,6 +147,7 @@ async function look(t: TestContext, frame: "phone" | "desktop", folder: string, 
   const answer = await page.goto(path, { timeout: 60_000 });
   assert.ok(answer && answer.status() < 500, `answered ${answer?.status()}`);
   await settled(page);
+  for (const call of net.fullnode) if (call.endsWith(" 12")) unanswered.add(`Sui ${call}`);
   // A read with no answer in the stub is asked again, each time later, before the page says so.
   if (unanswered.size) await settled(page, RETRIES_MS);
   // A page whose files never ran has nothing to move or to fail: it would pass everything below.

@@ -71,6 +71,7 @@ export const accountRoutes: Route[] = [
     }))),
   },
   { method: "GET", path: SOCIAL_PNL_PATH, handle: signedIn(pnlOf) },
+  { method: "GET", path: `/api/social/profiles/${VIEWER.callsign}/pnl`, handle: pnlOf },
   {
     method: "GET", path: REFERRALS_PATH, handle: signedIn(({ url }) => {
       const view = url.searchParams.get("view");
