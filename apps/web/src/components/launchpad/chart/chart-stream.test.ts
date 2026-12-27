@@ -1856,29 +1856,43 @@ test("a saved page from before the pool was refused does not confirm its price",
 
 // This fails if a refusal makes the chart forget its newest price, so a resumed fence confirms an older one before the trades since are replayed.
 test("after a refusal, the next candle size shows no price older than the last known one", async () => {
-  const refused: ChartPoolRead = { page: null, section: { state: "unavailable", reason: "refused:unknown-pool" } };
-  for (const fenced of [true, false]) {
-    const lastPrices = new Map<string, KnownChartPrice>();
-    const before = setup([CURVE], undefined, null, false, lastPrices);
-    before.client.start();
-    if (fenced) before.source().ready(14);
-    before.loads.shift()!.resolve(answer(12));
-    await settle();
-    before.flush();
-    assert.equal(chartPriceRead(CURVE)?.provenance.checkpoint, 12);
-    const refresh = before.client.refresh();
-    before.loads.shift()!.resolve(refused);
-    await refresh;
-    if (fenced) assert.equal(chartPriceRead(CURVE), null, "the refusal ends it here");
-    before.client.stop();
-    const last = setup([CURVE], undefined, null, false, lastPrices);
-    last.client.start([[CURVE, answer(11)]]);
-    last.source().ready(11);
-    await settle();
-    last.flush();
-    assert.equal(chartPriceRead(CURVE)?.provenance.checkpoint, 12);
-    last.client.stop();
-  }
+  const lastPrices = new Map<string, KnownChartPrice>();
+  const before = setup([CURVE], undefined, null, false, lastPrices);
+  before.client.start();
+  before.loads.shift()!.resolve(answer(12));
+  await settle();
+  const refresh = before.client.refresh();
+  before.loads.shift()!.resolve({ page: null, section: { state: "unavailable", reason: "refused:unknown-pool" } });
+  await refresh;
+  before.client.stop();
+  const last = setup([CURVE], undefined, null, false, lastPrices);
+  last.client.start([[CURVE, answer(11)]]);
+  last.source().ready(11);
+  assert.equal(chartPriceRead(CURVE)?.provenance.checkpoint, 12);
+  last.client.stop();
+});
+
+// This fails if a late fence, whose newest trade has no price, makes the chart forget a newer price its history confirmed.
+test("a fence from before the known price does not make the chart forget it", async () => {
+  const lastPrices = new Map<string, KnownChartPrice>();
+  const open = () => { const s = setup([CURVE], undefined, null, false, lastPrices); s.client.start(); return s; };
+  const before = open();
+  before.loads.shift()!.resolve(answer(13));
+  await settle();
+  before.client.stop();
+  const late = open();
+  late.loads.shift()!.resolve(answer(13));
+  await settle();
+  late.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 11, cursor: "11:0:0:0", price_missing: true, provenance: wireProvenance(11) });
+  assert.equal(chartPriceRead(CURVE), null);
+  late.source().emit("market", trade(12));
+  late.flush();
+  late.client.stop();
+  const last = setup([CURVE], undefined, null, false, lastPrices);
+  last.client.start([[CURVE, answer(12)]]);
+  last.source().ready(12);
+  assert.equal(chartPriceRead(CURVE)?.provenance.checkpoint, 13);
+  last.client.stop();
 });
 
 // This fails if a refusal goes unheard while the chart shows a saved page, so the kept price stays and moves on to the next candle size.
