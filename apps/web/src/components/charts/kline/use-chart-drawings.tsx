@@ -45,7 +45,9 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
   /** When a point is: one saved on shorter candles moves by whole candles from its own time, so a day's candles do not round it off. */
   const savedTime = (id: string, index: number, timestamp: number, from: Press["from"]) => {
     const old = drawings.find(drawing => drawing.id === id)?.points[index], on = from[index]?.on;
-    return old && on !== undefined ? old.at + timestamp - on : timestamp;
+    // The end of a line that nobody moved still has its own time, not its candle's.
+    if (!old || on === undefined || timestamp === from[index]?.timestamp) return timestamp;
+    return old.at + timestamp - on;
   };
   /** The same for a drawing on the plot, also while it is dragged. */
   const timeOf = useEffectEvent((id: string, index: number, timestamp: number) => held.current?.id === id ? savedTime(id, index, timestamp, held.current.from) : timestamp);
@@ -93,7 +95,7 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
   };
   const cancel = useEffectEvent(() => pick(null));
   const isPicked = useEffectEvent((id: string) => id === picked);
-  const handles = (id: string, shown: boolean) => { chart.current?.overrideOverlay({ id, needDefaultPointFigure: shown }); };
+  const handles = (id: string, shown: boolean) => { chart.current?.overrideOverlay({ id, needDefaultPointFigure: shown && !locked }); };
 
   const overlayOf = useEffectEvent((id: DrawTool, colors: DrawingPaint): OverlayCreate => {
     return {

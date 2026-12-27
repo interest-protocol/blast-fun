@@ -211,6 +211,11 @@ test("a measure moved on longer candles keeps its own times: up and down changes
   const hours: DrawnSeries[] = [{ source: "venue", page: { ...sources[0]!.page, interval: "1h", candles: Array.from({ length: 60 }, (_, index) => ({ ...sources[0]!.page.candles[0]!, bucketStart: hour + (index - 50) * 3_600_000 })) } }];
   const { show, chart, drawn, state } = await mount(t, [measure]);
   await show({ candles: hours, interval: "1h" });
+  const [box] = drawn();
+  await act(async () => { box!.onPressedMoveStart?.({ overlay: box } as never); });
+  const { timeOf } = box!.extendData as { timeOf: (id: string, index: number, timestamp: number) => number };
+  assert.deepEqual([timeOf("m", 0, measure.points[0]!.at), timeOf("m", 1, hour + 3_600_000)], measure.points.map(point => point.at), "one end moved up: the other keeps its own time");
+  await act(async () => { box!.onPressedMoveEnd?.({ overlay: box } as never); });
   const drag = async (hoursOver: number) => {
     const box = drawn()[0]!;
     const store = (chart() as unknown as { getChartStore: () => { timestampToDataIndex: (at: number) => number; dataIndexToTimestamp: (index: number) => number } }).getChartStore();
@@ -272,6 +277,8 @@ test("a drawing held while the unit or the layout changes goes back where it was
   await show({ quoteUsd: "4" });
   assert.equal(line.lock, true);
   assert.equal(line.needDefaultPointFigure, false, "no handle takes a tap");
+  await act(async () => { line.onMouseLeave?.({ overlay: line } as never); line.onMouseEnter?.({ overlay: line } as never); });
+  assert.equal(line.needDefaultPointFigure, false, "nor after a pointer that was still on it");
   await drop();
   assert.deepEqual(state().drawings, [saved]);
 });

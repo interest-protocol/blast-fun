@@ -118,7 +118,12 @@ export function barChanges(shown: readonly Bar[], next: readonly Bar[]): Readonl
 }
 
 function sameBar(a: Bar, b: Bar): boolean {
-  return a.timestamp === b.timestamp && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume && a.turnover === b.turnover && a.bought === b.bought;
+  return a.timestamp === b.timestamp && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume && a.turnover === b.turnover && sameCount(a.bought, b.bought);
+}
+
+/** Coins summed here trade by trade differ from the server's sum in their last digits. That redraws nothing. */
+function sameCount(a = 0, b = 0): boolean {
+  return Math.abs(a - b) <= b * 1e-9;
 }
 
 /** A live trade in the quote coin, with the coin's USD rate as it arrived when that was known. */
