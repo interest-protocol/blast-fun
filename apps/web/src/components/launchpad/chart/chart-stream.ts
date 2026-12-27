@@ -241,6 +241,17 @@ export class ChartStream {
     this.options.onStatus?.("paused");
   }
 
+  /** The last prices for a chart opened later: history must reach past now to confirm one, as after any gap in live data. */
+  leftPrices(): LastPrices {
+    const last: LastPrices = this.options.lastPrices ?? new Map();
+    const left: LastPrices = Object.assign(new Map(last), { missing: new Map(last.missing), until: new Map(last.until), proof: new Map(last.proof) });
+    for (const key of this.pools.keys()) {
+      const checkpoint = Math.max((last.get(key)?.provenance.checkpoint ?? -1) + 1, last.proof?.get(key)?.checkpoint ?? 0);
+      left.proof!.set(key, { checkpoint, timestampMs: this.chainNow() });
+    }
+    return left;
+  }
+
   async refresh(): Promise<void> {
     await Promise.all([...this.pools.keys()].map((key) => this.load(key)));
   }
@@ -274,11 +285,12 @@ export class ChartStream {
       // pool: its price holds while it stays live (`expirePrice`). Stale history (a frame that came
       // too late), or a close with no price shown (dropped while the stream was stale, or an old
       // read replayed at a fence), is read again rather than leave "—" until the next trade.
-      // Each pool on its own: a pool that is not live is read while the other streams.
+      // Each pool on its own: a pool that is not live is read while the other streams. One with no history yet is read too:
+      // its fence's read may have been refused.
       // A curve the coin has migrated off trades no more: once its history is read, only the venue is polled.
       const curve = this.options.migration()?.curvePoolKey;
       const due = [...this.pools].filter(([key, pool]) => (key !== curve || pool.page === null)
-        && (this.options.livePolls !== false || pool.state !== "live" || pool.section?.state === "stale" || this.priceWanted(pool)));
+        && (this.options.livePolls !== false || pool.state !== "live" || pool.page === null || pool.section?.state === "stale" || this.priceWanted(pool)));
       if (!due.length) return this.poll();
       void Promise.all(due.map(([key]) => this.load(key))).then(() => this.poll());
     }, Math.max(1_000, delay));

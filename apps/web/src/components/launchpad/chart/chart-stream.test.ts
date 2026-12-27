@@ -2168,3 +2168,17 @@ test("a corrected browser clock does not hold a price's mark", async (t) => {
   await settle();
   assert.equal(chartPriceRead(CURVE)?.behindFence, undefined);
 });
+
+test("a live stream whose first history was refused polls for it, though the screen asked for no polls", async (t) => {
+  const s = setup([CURVE], undefined, null, false);
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().ready(10);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  for (const load of s.loads.splice(0)) load.reject(new Error("refused"));
+  await settle();
+  const poll = s.timers.filter(({ ms }) => ms === 15_000).at(-1);
+  assert.ok(poll);
+  poll.run();
+  assert.equal(s.loads.length, 1);
+});

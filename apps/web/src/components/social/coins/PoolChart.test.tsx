@@ -732,6 +732,24 @@ test("a chart's own read from before the edge's candles is read again, and never
   assert.deepEqual(asked, ["opening", "at any", "at 105"]);
 });
 
+test("a press's own read from before the edge's candles names no price, though both landed before the chart opened", async t => {
+  streamed(t);
+  const { asked, reply } = reads15m((url) => {
+    if (url.searchParams.has("opening")) return edgeCopy(page15m(105, "2", AT - 6_000));
+    return Response.json(url.searchParams.has("at") ? page15m(106, "3") : page15m(100, "1", AT - 9_000));
+  });
+  const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000, before: async (client) => {
+    warmPoolCandles(client, POOL_KEY, opening15m, true);
+    await settleQueries(client);
+    assert.equal(asked.length, 2);
+  } });
+  const prices = new Set<string | null>([shownPrice()]);
+  await waitFor(() => { prices.add(shownPrice()); return shownPrice() === "3"; }, "the current price", 3_000);
+  assert.ok(!prices.has("1"), "the older price never shows");
+  await waitFor(() => drawnRead(chart.container) === 106, "the newest candles", 3_000);
+  assert.equal(asked.at(-1), "at 105");
+});
+
 test("the edge's candles leave the chart at five minutes, whatever its own read does", async t => {
   streamed(t);
   const { asked, reply } = reads15m((url) => url.searchParams.has("opening") ? edgeCopy(page15m(100, "1", AT - 299_000)) : new Promise<Response>(() => {}));
@@ -758,7 +776,7 @@ test("an old empty answer from the edge draws nothing and keeps no later read fr
   assert.equal(asked.length, 2);
 });
 
-test("only a chart's very first read may be answered by old candles, not the next size picked before it lands", async t => {
+for (const pressed of [false, true]) test(`only a chart's very first read may be answered by old candles, not the next size picked before it lands${pressed ? ", though the press began it" : ""}`, async t => {
   const saved = window.location.href;
   t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
   streamed(t);
@@ -768,7 +786,7 @@ test("only a chart's very first read may be answered by old candles, not the nex
     const interval = url.searchParams.get("interval");
     asked.push(`${interval}${url.searchParams.has("opening") ? " opening" : ""}`);
     return url.searchParams.has("opening") ? edgeCopy(page15m(100, "1", AT - 60_000)) : new Promise<Response>(() => {});
-  }, { initialControls: opening15m, wait: false, gcTime: 60_000 });
+  }, { initialControls: opening15m, wait: false, gcTime: 60_000, ...pressed && { before: (client) => warmPoolCandles(client, POOL_KEY, opening15m, true) } });
   await waitFor(() => drawnRead(chart.container) === 100, "the old candles", 3_000);
   await act(async () => [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "5m")!.click());
   await waitFor(() => asked.some((read) => read.startsWith("5m")), "the next size");
@@ -797,8 +815,10 @@ test("a coin reopened at once never goes back to a price from before the last tr
     if (!read?.behindFence) confirmed.add(read?.price ?? null);
     return asked.length > before && drawnRead(chart.container) !== null;
   }, "the reopened chart's read", 3_000);
-  assert.ok(!confirmed.has("1"));
   await act(async () => gate.resolve());
+  await waitFor(() => { if (!chartPriceRead(POOL_KEY)?.behindFence) confirmed.add(shownPrice()); return drawnRead(chart.container) === checkpoint + 5; }, "the newer candles", 5_000);
+  assert.deepEqual([...confirmed].filter(Boolean), [], "trades made meanwhile may have moved either price");
+  await act(async () => listener().fence!(POOL_KEY, checkpoint + 5, { lastEvent: checkpoint + 5 }));
   await waitFor(() => drawnRead(chart.container) === checkpoint + 5 && !chartPriceRead(POOL_KEY)?.behindFence, "the current price", 5_000);
   assert.equal(shownPrice(), "2");
 });
@@ -841,4 +861,29 @@ for (const first of ["curve", "pool"] as const) test(`a graduated coin's first v
   await act(async () => gate.resolve());
   // Graduation fell in the pool's first 15 minutes, so that candle holds the volume of both.
   await waitFor(() => drawnRead(chart.container, 9) === 205, "both", 3_000);
+});
+
+test("a candle size refused under the pointer is not asked for again by its press, though coarser candles are drawn from those held", async t => {
+  const saved = window.location.href;
+  t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
+  streamed(t);
+  const sizes: string[] = [];
+  const chart = await mount(t, (path, url) => {
+    if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+    const interval = url.searchParams.get("interval") as CandleInterval;
+    sizes.push(interval);
+    if (interval === "4h") return Response.json({ error: { code: "rate_limited" } }, { status: 429, headers: { "retry-after": "60" } });
+    return Response.json({ ...page15m(CANDLES.provenance.checkpoint), interval, candles: Array.from({ length: 12 }, (_, i) => ({ ...CANDLES.candles[0], open: CANDLES.candles[0]!.close, bucket_start: candleBucketStart(interval, AT) - (11 - i) * 3_600_000, interval })) });
+  }, { initialControls: { range: "all", interval: "1h" }, wait: false, gcTime: 60_000, retry: false });
+  const plot = () => chart.container.querySelector<HTMLElement>("[data-kline-plot]");
+  await waitFor(plot, "the hours", 3_000);
+  const button = [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "4h")!;
+  await act(async () => { button.dispatchEvent(Object.assign(new window.MouseEvent("pointerover", { bubbles: true }), { pointerType: "mouse" })); });
+  const asked = () => sizes.filter((size) => size === "4h").length;
+  await waitFor(() => asked() === 1, "the early read");
+  await act(async () => { await settleQueries(chart.client); });
+  await act(async () => button.click());
+  await waitFor(() => plot() && init(plot()!)!.getPeriod()?.span === 4, "four-hour candles made from the hours", 3_000);
+  await act(async () => { await settleQueries(chart.client); });
+  assert.equal(asked(), 1);
 });
