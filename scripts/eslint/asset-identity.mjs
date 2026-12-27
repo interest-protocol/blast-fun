@@ -250,9 +250,11 @@ const OBJECT_ID = '0x[0-9a-fA-F]{20,}';
 // The `0x` is optional because that is how a type name comes back from chain and from
 // several of our own APIs: `bcd73d…::joey::JOEY` is the same special case written
 // without it. The three colon-separated parts are what make this safe to loosen; the bare
-// id below keeps its `0x`, where dropping it would match any long hex run.
+// id below keeps its `0x`, where dropping it would match any long hex run. The last part
+// starts with a capital because Move requires that of every type name: a lower-case one
+// (`…::launch::buy`) is a function, which names no asset.
 const COIN_TYPE_ID = '(?:0x)?[0-9a-fA-F]{20,}';
-const COIN_TYPE_LITERAL = new RegExp(`${COIN_TYPE_ID}::[A-Za-z_]\\w*::[A-Za-z_]\\w*`, 'g');
+const COIN_TYPE_LITERAL = new RegExp(`${COIN_TYPE_ID}::[A-Za-z_]\\w*::[A-Z]\\w*`, 'g');
 const IDENTITY_LITERAL = new RegExp(`["'\`]${OBJECT_ID}`, 'g');
 // An id written out AND tested on the same line. Merely appearing on the line is not
 // enough: `branchHits` joins a line with the next one to catch a comparison a formatter

@@ -38,7 +38,7 @@ import {
   HOME_WINDOWS,
   type HomeWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
-import type { HomeTraderResults, TraderCoinSales } from "@blast/core/modules/social/contracts/trader-results.ts";
+import type { HomeBestTrades, HomeTraderResults, TraderCoinSales } from "@blast/core/modules/social/contracts/trader-results.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
@@ -1935,6 +1935,10 @@ test("Traders: default and explicit scopes exclude test markets even when the pr
     assert.deepEqual([total, sales.map(({ position, digest, ...sale }) => [Boolean(position && digest), sale])], [line.sales, [[true,
       { timestamp_ms: now - 30_000, amount: line.amount, cost_usd: line.cost_usd, sold_usd: line.sold_usd, pnl_usd: line.pnl_usd }]]]);
     assert.deepEqual([line.cost_usd, line.sold_usd, line.pnl_usd], ["1.00", "3.00", "2.00"]);
+    const best = async () => (await (await traders("?best=week")).json() as HomeBestTrades).trades
+      .map(({ trader: who, symbol, pnl_usd: made }) => [who.type === "account" && who.callsign, symbol, made]);
+    assert.ok((await best()).some(([who, symbol, made]) => who === "maya" && symbol === "QUIET" && made === "2.00"));
+    for (const query of ["?best=day", "?best=week&page=1"]) assert.equal((await traders(query)).status, 400);
     assert.equal((await salesOf("maya", coinOf(P.quiet, "OTHER"))).status, 404);
     assert.equal((await salesOf("nobody", quiet)).status, 404);
     // A transaction names its wallet, so an account that shows none lists no sale.
@@ -1948,6 +1952,7 @@ test("Traders: default and explicit scopes exclude test markets even when the pr
     assert.equal((await traders("?results=maya&page=2")).status, 400);
     await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE callsign='maya'");
     assert.equal((await read("&markets=live")).total, 0);
+    assert.ok((await best()).every(([who]) => who !== "maya"), "a private portfolio has no trade in the list");
     await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE callsign='maya'");
     await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1 WHERE presale_id=$2", [TEST_SUI_COIN_TYPES[1], P.orbit]);
     // The next pass gives every figure a new price. The markets shown are decided there too, from the history already known.

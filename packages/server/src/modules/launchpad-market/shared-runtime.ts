@@ -11,6 +11,6 @@ const visible = marketVisibility(() => autocommitReader(replicaPool(), "social")
 
 /** This server's blast-infra (`RuntimeConfig.infra`): its origin and the fetch that carries its key. */
 export function marketUpstream(): MarketUpstream {
-  const { infra } = runtimeConfig();
-  return { ...cachedMarketUpstream({ origin: infra.origin, fetch: blastInfraFetch({ infra }) }, publicReadCache("market")), visible };
+  const { infra, appCoinReadMs } = runtimeConfig();
+  return { ...cachedMarketUpstream({ origin: infra.origin, fetch: blastInfraFetch({ infra }) }, publicReadCache("market")), visible, coinReadMs: appCoinReadMs };
 }
