@@ -252,7 +252,7 @@ export function createSocialDataClient(options: Readonly<{
   async function checkBalance(lookups: number, creditsOpen: boolean): Promise<SocialDataBlock | null> {
     const busy = await takeRequest();
     if (busy) return busy;
-    const answer = await send("balance", "/user/balance", {}, { requested: 0, returned: () => 0 }, AbortSignal.timeout(3_000));
+    const answer = await send("balance", "/user/balance", {}, { requested: 0, returned: (body) => balanceSchema.safeParse(body).success ? 0 : null }, AbortSignal.timeout(3_000));
     const balance = answer.kind === "ok" ? balanceSchema.safeParse(answer.body).data?.balance_usd : undefined;
     if (balance === undefined) return waitDisplay("waiting");
     observeMetric("social.social_data.balance", { balanceUsd: balance });
@@ -300,20 +300,22 @@ export function createSocialDataClient(options: Readonly<{
       const signal = AbortSignal.timeout(4_000);
       const ask = (retry: number) => send("user_by_handle", `/twitter/user/${encodeURIComponent(handle)}`, {},
         { requested: 1, returned: (body) => userIn(body, handle) === null ? null : 1 }, signal, retry);
+      let { creditsOpen } = first;
       let answer = await ask(0);
       // SocialData's docs: a 500 is not billed and a retry typically succeeds.
       if (answer.kind === "refused" && answer.status >= 500) {
         await pause(SERVER_RETRY_MS);
         // Another process may have been refused meanwhile.
-        const { block } = await assignHold(first.creditsOpen);
-        if (block) return held(block);
+        const again = await assignHold(first.creditsOpen);
+        if (again.block) return held(again.block);
+        creditsOpen ||= again.creditsOpen;
         answer = await ask(1);
       }
       if (answer.kind === "refused") return answer;
       // Billed, or it may be: display calls must not count on it any more. Without a balance held, the next one reads it.
       await store.add(BALANCE, -1, BALANCE_FRESH_MS).catch(storeAway);
       if (answer.kind === "unknown") return answer;
-      if (first.creditsOpen) await closeCredits("assignment");
+      if (creditsOpen) await closeCredits("assignment");
       const id = answer.kind === "ok" ? userIn(answer.body, handle) : null;
       return id === null ? { kind: "not_found" } : { kind: "ok", id };
     },

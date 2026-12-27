@@ -121,8 +121,9 @@ export function createXFollowerCache(options: Readonly<{
   }
 
   /** The part of `ids` the fleet may still ask for today, counted against its cap. */
-  async function withinCap(client: SocialDataClient, ids: readonly string[]): Promise<Readonly<{ ids: readonly string[]; giveBack: () => Promise<void> }>> {
-    const key = `lookups:${new Date(now()).toISOString().slice(0, 10)}`;
+  async function withinCap(client: SocialDataClient, ids: readonly string[]): Promise<Readonly<{ ids: readonly string[]; resetsAtMs: number; giveBack: () => Promise<void> }>> {
+    const day = Math.floor(now() / DAY_MS);
+    const key = `lookups:${new Date(day * DAY_MS).toISOString().slice(0, 10)}`;
     if (own.key !== key) own = { key, spent: 0 };
     const add = async (amount: number) => {
       own.spent += amount;
@@ -131,7 +132,7 @@ export function createXFollowerCache(options: Readonly<{
     const over = Math.min(ids.length, Math.max(0, await add(ids.length) - options.dailyLookups));
     if (over > 0) await add(-over);
     const allowed = ids.slice(0, ids.length - over);
-    return { ids: allowed, giveBack: async () => { await add(-allowed.length); } };
+    return { ids: allowed, resetsAtMs: (day + 1) * DAY_MS, giveBack: async () => { await add(-allowed.length); } };
   }
 
   /** Each asked id with its answer; an id SocialData left out gets an empty one. */
@@ -145,7 +146,7 @@ export function createXFollowerCache(options: Readonly<{
       };
       // An incomplete profile is asked for again as soon as a missing one is.
       const freshMs = told.followers !== null && told.handle !== null ? X_FOLLOWERS_FRESH_MS : X_FOLLOWERS_MISSING_MS;
-      answers.set(id, filled(id, { ...told, missing: false, readMs, freshMs }));
+      answers.set(id, { ...told, missing: false, readMs, freshMs });
     }
     return answers;
   }
@@ -164,17 +165,18 @@ export function createXFollowerCache(options: Readonly<{
     await readShared(client, next);
     const wanted = next.filter((id) => queued.has(id));
     if (wanted.length === 0) return queued.size > 0;
-    const block = await client.displayBlock(wanted.length);
-    if (block) {
-      counts.blocked += 1;
-      counts.blockedBy = block.reason;
-      return false;
-    }
     const batch = await withinCap(client, wanted);
     if (batch.ids.length === 0) {
-      askAtMs = (Math.floor(now() / DAY_MS) + 1) * DAY_MS;
+      askAtMs = batch.resetsAtMs;
       counts.blocked += 1;
       counts.blockedBy = "daily_cap";
+      return false;
+    }
+    const block = await client.displayBlock(batch.ids.length);
+    if (block) {
+      await batch.giveBack();
+      counts.blocked += 1;
+      counts.blockedBy = block.reason;
       return false;
     }
     const answer = await client.usersByIds(batch.ids);
@@ -189,9 +191,10 @@ export function createXFollowerCache(options: Readonly<{
     if (size < X_USERS_PER_REQUEST) await client.store.set([["batch", String(Math.min(X_USERS_PER_REQUEST, size * 2))]], DAY_MS);
     const answers = answersFor(batch.ids, answer.kind === "ok" ? answer.users : []);
     for (const [id, entry] of answers) {
-      keep(id, entry);
+      keep(id, filled(id, entry));
       queued.delete(id);
     }
+    // As SocialData answered: what only this process knew stays here, so an old handle is not passed on as new.
     await client.store.set([...answers].map(([id, entry]) => [profileKey(id), JSON.stringify(entry)] as const), X_FOLLOWERS_KEPT_MS);
     return queued.size > 0;
   }

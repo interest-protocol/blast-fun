@@ -49,6 +49,7 @@ export function socialDataFixture(input: Readonly<{ profiles?: Record<string, Pr
       return json({ balance_usd: state.balanceUsd });
     }
     const byIds = pathname === "/twitter/users-by-ids";
+    if ((init.method ?? "GET") !== (byIds ? "POST" : "GET")) return json({ message: "Method not allowed" }, 405);
     const asked = byIds ? (JSON.parse(String(init.body)) as { ids: string[] }).ids : [decodeURIComponent(pathname.slice("/twitter/user/".length))];
     const call = { endpoint: byIds ? "ids" as const : "handle" as const, asked, status: 0 };
     calls.push(call);

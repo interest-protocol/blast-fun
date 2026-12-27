@@ -188,6 +188,17 @@ test("a server error is tried once more for an assignment; an outage never opens
   assert.equal((await workers[1]!.userByHandle("mira")).kind, "ok");
 });
 
+test("an assignment's second try closes a breaker that opened after its first", async () => {
+  const provider = socialDataFixture({ profiles: PROFILES });
+  const { store, workers } = fleet(provider);
+  provider.state.failures.push({ status: 500 }, { status: 402 });
+  const retried = workers[0].userByHandle("mira");
+  assert.equal((await workers[1]!.userByHandle("kai")).kind, "refused");
+  assert.deepEqual(await store.get(["credits"]), ["empty"]);
+  assert.equal((await retried).kind, "ok");
+  assert.deepEqual(await store.get(["credits"]), [null]);
+});
+
 test("an assignment works while the shared store is away, and the process still remembers a 402", async () => {
   const provider = socialDataFixture({ profiles: PROFILES });
   const down = async () => { throw new Error("store away"); };
@@ -215,7 +226,13 @@ test("what a process learned while the shared store was away reaches the others 
     provider.state.failures.push({ status });
     await one!.userByHandle("mira");
     away = false;
-    if (status === 402) provider.state.balanceUsd = 0;
+    if (status === 402) {
+      // Outage answers say nothing about credits, so the mark can only be the one met earlier.
+      provider.state.failures.push({ status: 503 }, { status: 503 });
+      assert.equal((await one!.userByHandle("mira")).kind, "refused");
+      assert.deepEqual(await memory.get(["credits"]), ["empty"]);
+      provider.state.balanceUsd = 0;
+    }
     assert.equal((await one!.displayBlock(1))?.reason, status === 402 ? "no_credits" : "rate_limited");
     assert.equal((await two!.displayBlock(1))?.reason, status === 402 ? "no_credits" : "rate_limited");
     assert.equal(provider.count("ids"), 0);
@@ -283,4 +300,9 @@ test("the call metric counts what was asked, returned and missing, and never nam
     ["user_by_handle", "refused", 402, 1, 0, 0, false],
   ]);
   assert.doesNotMatch(JSON.stringify(lines), /mira|kai|nobody_here|9900990099|fixture-key/i);
+
+  const unreadable = createSocialDataClient({ token: "fixture-key", fetch: async () => Response.json({ balance: "5" }) });
+  assert.equal((await unreadable.displayBlock(1))?.reason, "waiting");
+  const balance = lines.filter((line) => line.metric === "social.social_data.call").at(-1);
+  assert.deepEqual([balance?.endpoint, balance?.outcome, balance?.error], ["balance", "unknown", "malformed_body"]);
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createSocialDataClient, DISPLAY_WAIT_MS } from "@blast/server/modules/social/social-data/client.ts";
+import { createSocialDataClient, DISPLAY_WAIT_MS, RESERVE_LOOKUPS } from "@blast/server/modules/social/social-data/client.ts";
 import { memorySocialDataStore, type SocialDataStore } from "@blast/server/modules/social/social-data/store.ts";
 import { socialDataFixture } from "../../../../test/fixtures/social-data.ts";
 import {
@@ -226,6 +226,53 @@ test("another process's incomplete profile does not erase what this one knows, a
   assert.deepEqual([...one.read(["1", "2"])], [["1", 11]]);
   assert.deepEqual([...one.handles(["1", "2"])], [["1", "user_1"]]);
   assert.equal(provider.count("ids"), 2, "one request each time");
+});
+
+test("a handle SocialData left out is not passed on to other processes", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(1) });
+  const { clock, start, workers: [cache] } = fleet({ provider });
+  await readAll([cache], ["1"]);
+  clock.ms += X_FOLLOWERS_FRESH_MS;
+  provider.state.profiles.set("1", { followers: 11 });
+  await readAll([cache], ["1"]);
+  assert.equal(cache.handles(["1"]).get("1"), "user_1", "the process that knew it still shows it");
+  const later = start();
+  await readAll([later], ["1"]);
+  assert.equal(later.read(["1"]).get("1"), 11);
+  assert.equal(later.handles(["1"]).size, 0);
+  assert.equal(provider.count("ids"), 2);
+});
+
+test("the day's last lookups need only their own credits, and a blocked request gives them back", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(100), balanceUsd: (RESERVE_LOOKUPS + 50) * 0.0002 });
+  await readAll(fleet({ provider, dailyLookups: 1 }).workers, Object.keys(profilesOf(100)));
+  assert.deepEqual(provider.askedIds(), ["1"]);
+
+  const empty = socialDataFixture({ profiles: profilesOf(1), balanceUsd: 0 });
+  const { clock, workers } = fleet({ provider: empty, dailyLookups: 1 });
+  await readAll(workers, ["1"]);
+  empty.state.balanceUsd = 5;
+  clock.ms += DISPLAY_WAIT_MS;
+  await readAll(workers, ["1"]);
+  assert.deepEqual(empty.askedIds(), ["1"]);
+});
+
+test("a cap found spent just before midnight does not hold the new day", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(2) });
+  const clock = { ms: Date.UTC(2026, 11, 27, 23) };
+  const now = () => clock.ms;
+  provider.state.now = now;
+  const memory = memorySocialDataStore(now);
+  // Redis answers a second later.
+  const store: SocialDataStore = { ...memory, async add(...args) { const total = await memory.add(...args); clock.ms += 1_000; return total; } };
+  const cache = createXFollowerCache({ client: createSocialDataClient({ token: "fixture-key", store, fetch: provider.fetch, now }), dailyLookups: 1, now });
+  await readAll([cache], ["1"]);
+  clock.ms = Date.UTC(2026, 11, 28) - 500;
+  await readAll([cache], ["2"]);
+  assert.deepEqual(provider.askedIds(), ["1"]);
+  clock.ms += X_FOLLOWERS_RECHECK_MS;
+  await readAll([cache], ["2"]);
+  assert.deepEqual(provider.askedIds(), ["1", "2"]);
 });
 
 test("losing the shared count does not let one process pass the day's cap", async () => {
