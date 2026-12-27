@@ -135,6 +135,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/feed", ["GET", "HEAD"]],
   ["/api/social/viewer-state", ["POST"]],
   ["/api/social/telegram", ["GET", "HEAD", "POST"]],
+  ["/api/launchpad/order-records", ["POST"]],
   ["/api/launchpad/outcomes", ["POST"]],
   ["/api/launchpad/telemetry", ["POST"]],
   ["/api/launchpad/launch-assets", ["POST"]],
