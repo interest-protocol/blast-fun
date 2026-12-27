@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Transaction } from "@mysten/sui/transactions";
 
 import {
-  allocate, beginAccount, cancelOrders, cancelTickets, deallocate, held, keepAccount, ORDER_TYPE, setLeverage, shared, shareMarket, trade, transactionOf, useMarket, withdrawn,
+  allocate, assertPosition, beginAccount, cancelOrders, cancelTickets, deallocate, held, keepAccount, ORDER_TYPE, setLeverage, shared, shareMarket, trade, transactionOf, useMarket, withdrawn,
   type PerpsAccount, type PerpsMarket,
 } from "./calls.ts";
 import type { Opening } from "./transactions.ts";
@@ -45,7 +45,8 @@ export function limitOpenTransaction(ask: LimitOpening): Transaction {
   cancelTickets(tx, begun.own, ask.cancelTickets);
   const clearingHouse = shared(tx, ask.market.clearingHouse, true);
   cancelOrders(tx, clearingHouse, begun.own, ask.cancelOrders);
-  if (ask.firstTime) useMarket(tx, clearingHouse, begun.own);
+  if (ask.holds === null) useMarket(tx, clearingHouse, begun.own);
+  else assertPosition(tx, clearingHouse, begun.own, ask.holds);
   allocate(tx, clearingHouse, begun.own, ask.spend);
   setLeverage(tx, clearingHouse, begun.own, ask.leverage);
   shareMarket(tx, trade(tx, ask.market, clearingHouse, begun.own, { ...ask, ...termsOf(ask), reduce: false, freeMargin: false }));

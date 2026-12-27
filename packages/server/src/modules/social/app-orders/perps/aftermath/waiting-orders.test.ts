@@ -17,7 +17,7 @@ const order = {
   sender, market, account, direction: "long", size: 54_300_000_000n, worstPrice: 1_700_000_000n, fee: null,
   orderId: "0f1c", mode: "standard", expiresAtMs: 1_799_017_220_000,
 } as const;
-const entry = { spend: 20_000_000n, leverage: 5, firstTime: false, approveFee: null, cancelTickets: [], cancelOrders: [] };
+const entry = { spend: 20_000_000n, leverage: 5, holds: 0n, approveFee: null, cancelTickets: [], cancelOrders: [] };
 
 /** Each call's name with its plain values, in order, as the phone reads them. */
 function calls(tx: Transaction) {
@@ -56,7 +56,7 @@ test("an opening order first clears what an earlier position left, and always na
   assert.ok(steps.indexOf("clearing_house::cancel_orders") >= 0 && steps.indexOf("clearing_house::cancel_orders") < at);
   assert.ok(at < steps.indexOf("clearing_house::place_limit_order"));
   assert.ok(!steps.includes("clearing_house::create_market_position"));
-  assert.equal(find(limitOpenTransaction({ ...order, ...entry, firstTime: true }), "create_market_position").length, 1);
+  assert.equal(find(limitOpenTransaction({ ...order, ...entry, holds: null }), "create_market_position").length, 1);
 });
 
 test("a waiting close sells a long, only reduces, and moves no money", () => {
@@ -87,12 +87,13 @@ test("a full close first cancels the market's waiting orders", () => {
 });
 
 test("a lower leverage brings its margin first; a higher one returns exactly what was shown, or nothing", () => {
-  const ask = { sender, market, account, leverage: 3, spend: 0n, returns: 0n };
-  assert.deepEqual(names(leverageTransaction({ ...ask, spend: 5n })), [
+  const ask = { sender, market, account, leverage: 3, holds: 100n, spend: 0n, returns: 0n };
+  const steps = (change: object) => names(leverageTransaction({ ...ask, ...change })).filter((name) => !/position$|account_id|base_and_quote|vec_set/.test(name));
+  assert.deepEqual(steps({ spend: 5n }), [
     "account::deposit_collateral", "clearing_house::allocate_collateral", "clearing_house::set_position_initial_margin_ratio",
   ]);
-  assert.deepEqual(names(leverageTransaction(ask)), ["clearing_house::set_position_initial_margin_ratio"]);
-  assert.deepEqual(calls(leverageTransaction({ ...ask, returns: 9n })).map(({ name, values }) => [name, values.at(-1)]).slice(1), [
+  assert.deepEqual(steps({}), ["clearing_house::set_position_initial_margin_ratio"]);
+  assert.deepEqual(calls(leverageTransaction({ ...ask, returns: 9n })).map(({ name, values }) => [name, values.at(-1)]).slice(-2), [
     ["clearing_house::deallocate_collateral", u64(9)], ["account::withdraw_collateral", u64(9)],
   ]);
   assert.throws(() => leverageTransaction({ ...ask, spend: 5n, returns: 9n }), RangeError);

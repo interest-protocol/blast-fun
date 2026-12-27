@@ -1,9 +1,11 @@
 import type { Transaction } from "@mysten/sui/transactions";
 
-import { allocate, deallocate, deposit, held, setLeverage, shared, transactionOf, withdrawn, type PerpsAccount, type PerpsMarket } from "./calls.ts";
+import { allocate, assertPosition, deallocate, deposit, held, setLeverage, shared, transactionOf, withdrawn, type PerpsAccount, type PerpsMarket } from "./calls.ts";
 
 export type LeverageChange = Readonly<{
   sender: string; market: PerpsMarket; account: PerpsAccount; leverage: number;
+  /** The position on the screen, in billionths, below zero for a short. Another one needs another amount. */
+  holds: bigint;
   /** USDC atoms from the wallet that a lower leverage needs as margin. Zero when it needs none. */
   spend: bigint;
   /** USDC atoms that a higher leverage frees and the person takes out. The contract refuses more than that. */
@@ -16,6 +18,7 @@ export function leverageTransaction(ask: LeverageChange): Transaction {
   const tx = transactionOf(ask.sender);
   const own = held(tx, ask.account);
   const clearingHouse = shared(tx, ask.market.clearingHouse, true);
+  assertPosition(tx, clearingHouse, own, ask.holds);
   if (ask.spend > 0n) {
     deposit(tx, own, ask.spend);
     allocate(tx, clearingHouse, own, ask.spend);

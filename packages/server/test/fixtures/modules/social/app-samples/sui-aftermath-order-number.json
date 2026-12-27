@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "name": "What an order's number says",
+  "recipe": "The low 64 bits count orders. Below 2^127 it is a sell, and the high 64 bits are its price. From 2^127 it is a buy, and its price is 2^64 - 1 less the high 64 bits. Prices count billionths of a dollar.",
+  "examples": [
+    {
+      "order_number": "340282366910792754204387609969305313265",
+      "side": "buy",
+      "price": "550000000"
+    },
+    {
+      "order_number": "12912720851596686131246653426",
+      "side": "sell",
+      "price": "700000000"
+    }
+  ],
+  "client_number": {
+    "recipe": "The first 8 bytes of SHA-256 of the order id as UTF-8, big end first.",
+    "order_id": "0191f3a4-5b6c-7d8e-9f00-112233445566",
+    "number": "16528686819280452408"
+  }
+}
