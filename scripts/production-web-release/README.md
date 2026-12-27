@@ -1,9 +1,13 @@
 # Automatic production web release
 
 The user timer `blast-web-release.timer` on our OVH server follows `main`. For each new
-commit it builds, checks the partner API, stages the build on Vercel, promotes it, checks
-the live site and reports **Production partner API (Render)** on GitHub. A failed release is
-recorded on its commit and later merges still release.
+commit it has Vercel build that exact commit, checks the partner API on the staged site,
+promotes it, checks the live site and reports **Production partner API (Render)** on GitHub.
+A failed release is recorded on its commit and later merges still release.
+
+A staged site has its own address and no domain. The build itself searches its output for
+credentials, so a hit fails the build and no site exists. If one is found later, delete that
+deployment in Vercel, replace the credential at its owner, then release the fix.
 
 Vercel's own Git builds are off, and **Auto-assign Custom Production Domains** must stay
 off: the runner refuses to promote otherwise.
@@ -26,8 +30,8 @@ off: the runner refuses to promote otherwise.
 
 ## Set up a new host
 
-1. Install the unit files in `~/.config/systemd/user`, and `automatic.py` beside the provider,
-   prepare and publish scripts in the private `~/.config/blast-web-release`. Those scripts and
+1. Install the unit files in `~/.config/systemd/user`, and `automatic.py` beside the provider
+   and prepare scripts in the private `~/.config/blast-web-release`. Those scripts and
    their credentials are not in this repository.
 2. Install the pinned CLI:
 
