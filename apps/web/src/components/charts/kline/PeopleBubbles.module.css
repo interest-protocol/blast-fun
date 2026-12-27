@@ -136,17 +136,14 @@
 }
 .cardTrades li { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 0 .75rem; }
 .cardTrades li .cardCap { grid-column: 2 / -1; color: var(--muted); font-size: .75rem; }
-.cardKind { margin: 0; color: var(--muted); font-size: .75rem; font-weight: 600; }
-.cardKind [data-side="buy"] { color: var(--coin-chart-up); }
-.cardKind [data-side="sell"] { color: var(--coin-chart-down); }
+.cardKind { display: flex; align-items: center; gap: .25rem; margin: 0; color: var(--muted); font-size: .75rem; font-weight: 600; }
+.cardQuote :global(.coin-amount) { vertical-align: bottom; }
 .cardQuote { color: var(--ink-2); font-weight: 500; }
 .cardTrades time { color: var(--muted); }
 .cardTrades li > :last-child { font-weight: 600; text-align: end; }
 .cardTrades [data-side="buy"], .cardPeople [data-side="buy"] { color: var(--coin-chart-up); }
 .cardTrades [data-side="sell"], .cardPeople [data-side="sell"] { color: var(--coin-chart-down); }
 .groupSide { white-space: nowrap; }
-.groupSide[data-side="buy"] { color: var(--coin-chart-up); }
-.groupSide[data-side="sell"] { color: var(--coin-chart-down); }
 .groupTrades { display: grid; gap: .125rem; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .75rem; }
 .groupTrades li { display: flex; justify-content: space-between; gap: .75rem; }
 /* One width, so a name that arrives moves nothing. */
