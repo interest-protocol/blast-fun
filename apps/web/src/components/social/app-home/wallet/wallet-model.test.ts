@@ -128,8 +128,8 @@ test("counting and sending show on the button, and a failure stays until the for
   assert.equal(counting.line.address, FRIEND, "the address stays while Undo can still stop it");
   assert.equal(form({ amount: "2", to: FRIEND, count: 1 }).announce, counting.announce, "read out once, not every second");
   assert.equal(form({ amount: "2", to: FRIEND, sending: true }).working, "Sending…");
-  assert.deepEqual(form({ amount: "2", to: FRIEND, failure: { message: "The wallet could not sign.", cancelled: false } }).line, { text: "The wallet could not sign.", address: null, err: true });
-  assert.deepEqual(form({ amount: "2", to: FRIEND, failure: { message: "Withdrawal cancelled. Nothing was sent.", cancelled: true } }).line, { text: "Withdrawal cancelled. Nothing was sent.", address: null, err: false }, "a cancel is no error");
+  assert.deepEqual(form({ amount: "2", to: FRIEND, failure: { message: "The wallet could not sign.", cancelled: false } }).line, { text: "The wallet could not sign.", address: FRIEND, err: true }, "a press sends it again, so where to stays");
+  assert.deepEqual(form({ amount: "2", to: FRIEND, failure: { message: "Withdrawal cancelled. Nothing was sent.", cancelled: true } }).line, { text: "Withdrawal cancelled. Nothing was sent.", address: FRIEND, err: false }, "a cancel is no error");
 });
 
 test("the QR leaves the coin mark's middle clear", () => {

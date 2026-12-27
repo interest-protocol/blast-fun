@@ -6,7 +6,7 @@ import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revi
 import type { TradeLook, TradeSettlement } from "./trade-kit.ts";
 import { followTrade } from "./trade-settlement.ts";
 
-const LATE_SWAP = "Your last swap may still go through. Check your activity before you swap again.";
+const LATE_SWAP = "An earlier swap may still go through. Check your activity before you swap again.";
 
 type Late = Readonly<{ owner: string; look: () => Promise<TradeLook> }>;
 

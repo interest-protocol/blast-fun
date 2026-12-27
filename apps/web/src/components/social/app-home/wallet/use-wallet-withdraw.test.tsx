@@ -394,6 +394,7 @@ test("what an earlier withdrawal came to stays said when the form is drawn again
   await draw("desktop");
   assert.equal(form().amount, "2");
   assert.match(host.textContent!, /Your earlier withdrawal of 2 SUI went through/, "a press would send more, so it still says so");
+  assert.ok(host.textContent!.includes("0x" + "b".repeat(64)), "and where a press sends it");
   await draw("other wallet", "c");
   assert.equal(view.step, "list", "another wallet starts empty");
 });

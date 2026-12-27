@@ -12,7 +12,7 @@ import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
-import { cancelOpenOrder, useRefreshOrders } from "./use-orders.ts";
+import { ensureCredential, useRefreshOrders } from "./use-orders.ts";
 import { capText, everySpan } from "./order-math.ts";
 import { usePageMarket } from "./order-store.ts";
 import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
@@ -25,7 +25,7 @@ import { useAsset } from "./order-asset.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { QuoteAsset } from "../quote-asset.ts";
-import { OrderServiceError, sameCoin, savedCredential } from "./aftermath-orders.ts";
+import { cancelOrder, OrderServiceError, sameCoin } from "./aftermath-orders.ts";
 import { capScale, chartSpan, orderTitle, limitDistance, marketPoints, orderPrices, pointsAround, pricesAsCaps, quoteRates, tradedAt, tradeMarks, type Order, type OrderPrices, type Point, type TradeMark } from "./order-history.ts";
 import styles from "./orders.module.css";
 
@@ -214,14 +214,17 @@ export function CancelOrder({ address, order, reserved, word = "Cancel order", o
   async function cancel() {
     if (signer?.address !== address) return set("failed");
     set("busy");
+    let asked = false;
     try {
-      await cancelOpenOrder(signer, order.dca ? "dca" : "limit", order.id);
+      const credential = await ensureCredential(signer);
+      asked = true;
+      await cancelOrder(order.dca ? "dca" : "limit", address, credential, order.id);
       set("checking");
       onEnding?.();
     } catch (error) {
       set("failed");
-      // The answer got lost, and not the wallet's signature, which is saved before the cancel is asked for.
-      if (savedCredential(address) && !(error instanceof OrderServiceError && error.status < 500)) onEnding?.();
+      // Asked for, and the answer got lost.
+      if (asked && !(error instanceof OrderServiceError && error.status < 500)) onEnding?.();
     }
     await refresh(address);
   }
