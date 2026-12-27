@@ -41,7 +41,7 @@ export type MarketTrade = Readonly<{ poolKey: string; checkpoint: number; trade:
   /** Historical only because the tab was hidden when it arrived: live for a listener that works there (its sound). */
   unseen?: true }>;
 
-export type FenceDetail = Readonly<{ lastEvent: number; /** The newest event itself, where the stream named one of that checkpoint. */ last?: string; devHealth?: PoolDevHealth & { readonly asOf: number }; priceMissing?: true; /** The newest trade without a price, while `priceMissing`. */ unpriced?: string; /** The newest event the stream itself has said the latest price from. A hint says only that a trade was made. */ priced?: string; tapeResumed?: true; /** The last event of a replay that is still to come. */ through?: string }>;
+export type FenceDetail = Readonly<{ lastEvent: number; /** The newest event itself, where the stream named one of that checkpoint. */ last?: string; devHealth?: PoolDevHealth & { readonly asOf: number }; priceMissing?: true; /** The newest trade without a price, while `priceMissing`. */ unpriced?: string; /** The newest event the stream itself has said the latest price from. A hint says only that a trade was made. */ priced?: string; /** The newest trade the stream told of without its details: whether it has a price is not known from here. */ announced?: string; tapeResumed?: true; /** The last event of a replay that is still to come. */ through?: string }>;
 
 export type MarketStreamListener = Readonly<{
   /**
@@ -151,8 +151,8 @@ type Observer = { coin: string; listener: CoinTradeListener; seen: string | null
 type Pool = {
   /** Pending activity cursors for this coin page only. Each is cancelled by its trade or the next fence. */
   hinted?: Set<string>;
-  hintOverflow?: number;
-  /** The newest trade a hint named that no frame brought. */
+  hintOverflow?: string;
+  /** The newest trade a hint, or a frame nobody could read, named and no frame brought. */
   missing?: string;
   cancelHint?: () => void;
   fence: number | null; covered: number; seen: number; lastEvent: number; cursor: string | null; fencedAt?: string; tradeCursor: string | null; resumeTrade?: string; replayThrough?: string; replaying?: true; tapeResumed?: true; summary: unknown; coin: string | null; devHealth?: FenceDetail["devHealth"]; unpriced?: string; priced?: string; fencePriceMissing?: boolean; stats?: CoinStatsFrame; relay: "waiting" | "recovering" | "unavailable"; awaiting: boolean; refences: number; cancelRefence: (() => void) | null; cancelCalm: (() => void) | null };
@@ -609,10 +609,16 @@ function fresh(pool: Pool, frame: ChartFrame, summary: unknown): boolean {
   return true;
 }
 
-/** Screens that join, or come back, know of the trade itself, not only of its checkpoint. */
+/** Screens that join, or come back, know of the trade itself, not only of its checkpoint, and need history through it. */
 function noteMissing(pool: Pool, cursor: string): void {
-  pool.seen = Math.max(pool.seen, cursorCheckpoint(cursor) ?? 0);
+  passed(pool, cursorCheckpoint(cursor));
   if (!pool.missing || compareEventCursors(pool.missing, cursor) < 0) pool.missing = cursor;
+}
+
+/** A trade's frame that cannot be read still names the trade. */
+function noteUnread(pool: Pool, { type, trade }: Record<string, unknown>): void {
+  const { cursor } = (trade ?? {}) as Record<string, unknown>;
+  if (type === "trade" && cursorCheckpoint(cursor) !== null) noteMissing(pool, cursor as string);
 }
 
 function clearTradeHints(pool: Pool): void {
@@ -819,7 +825,7 @@ export class MarketStreamHub {
     const pending = pool.hinted ??= new Set();
     if (pending.has(cursor)) return;
     if (pending.size < 64) pending.add(cursor);
-    else pool.hintOverflow = Math.max(pool.hintOverflow ?? 0, at);
+    else if (!pool.hintOverflow || compareEventCursors(pool.hintOverflow, cursor) < 0) pool.hintOverflow = cursor;
     if (pool.cancelHint) return;
     pool.cancelHint = this.deps.schedule(() => {
       pool.cancelHint = undefined;
@@ -1327,6 +1333,7 @@ export class MarketStreamHub {
       ...(coin && coin === coinKey(subscriber.request.coin) && { devHealth }),
       ...(pool.unpriced ? { priceMissing: true, unpriced: pool.unpriced } : {}),
       ...(pool.priced ? { priced: pool.priced } : {}),
+      ...(pool.missing ? { announced: pool.missing } : {}),
       ...(tapeResumed ? { tapeResumed: true } : {}),
       ...(pool.replaying && pool.cursor && withinReplay(pool, pool.cursor) && pool.cursor !== pool.replayThrough ? { through: pool.replayThrough } : {}),
     }));
@@ -2007,8 +2014,7 @@ export class MarketStreamHub {
    * the stream reached, so its screens read history through it. The socket and other pools go on.
    */
   private refenceLocally(connection: Connection, key: string, pool: Pool, checkpoint: number | null): void {
-    pool.seen = Math.max(pool.seen, pool.hintOverflow ?? 0);
-    for (const cursor of pool.hinted ?? []) noteMissing(pool, cursor);
+    for (const cursor of [...pool.hinted ?? [], pool.hintOverflow]) if (cursor) noteMissing(pool, cursor);
     clearTradeHints(pool);
     pool.seen = Math.max(pool.fence ?? 0, pool.seen, checkpoint ?? 0);
     // Screens that join before the new fence need history through here too.
@@ -2058,13 +2064,17 @@ export class MarketStreamHub {
       notePrice(pool, wire);
       return passed(pool, checkpoint);
     }
-    if (data.length > MARKET_STREAM_BUDGET.maxUpstreamFrameChars) return this.refenceLocally(connection, key, pool, checkpoint);
+    if (data.length > MARKET_STREAM_BUDGET.maxUpstreamFrameChars) {
+      noteUnread(pool, wire);
+      return this.refenceLocally(connection, key, pool, checkpoint);
+    }
     const subscribers = this.subscribers.filter((subscriber) => subscriber.pools.has(key) && this.serves(subscriber, key));
     const charts = subscribers.filter((subscriber) => subscriber.request.migration);
     let parsed: ReturnType<typeof parseFrames>;
     try {
       parsed = parseFrames(wire, key, connection.expected, charts, this.narrowed);
     } catch {
+      noteUnread(pool, wire);
       return this.refenceLocally(connection, key, pool, checkpoint);
     }
     const { frames, frame } = parsed;

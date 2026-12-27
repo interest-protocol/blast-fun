@@ -785,7 +785,7 @@ test("a fence says which trade has no price and what its replay goes on to", asy
 // This fails if a screen that joins while a pool waits for its next fence starts from history that misses the lost trade.
 test("a screen that joins before a lost trade's fence needs history through that trade", async () => {
   const s = setup();
-  s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {} } });
+  s.hub.subscribe({ pools: [CURVE], coin: FLUFF, expected, listener: { state: () => {} } });
   s.source().hello();
   s.source().fence(10);
   const lost = (checkpoint: number) => s.source().emit("market", { ...poolTrade(CURVE, checkpoint), previous: poolTrade(CURVE, checkpoint - 1).trade.cursor });
@@ -795,6 +795,25 @@ test("a screen that joins before a lost trade's fence needs history through that
   s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {}, fence: (_key, _at, { lastEvent, last }) => reach.push(lastEvent, last) } });
   await Promise.resolve();
   assert.deepEqual(reach, [14, poolTrade(CURVE, 14).trade.cursor]);
+  // Trade 15 is announced meanwhile: the next screen's history must hold it too.
+  const announced = poolTrade(CURVE, 15).trade.cursor;
+  s.hub.checkTradeHint(FLUFF, "blast_curve", announced);
+  const details: FenceDetail[] = [];
+  s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {}, fence: (_key, _at, detail) => details.push(detail) } });
+  await Promise.resolve();
+  assert.deepEqual(details.map(({ lastEvent, last, announced: named }) => [lastEvent, last, named]), [[15, announced, announced]]);
+});
+
+// This fails if a trade whose frame cannot be read passes for one that was never made: its history alone does not say that it has a price.
+test("a fence names the trade of a frame that could not be read", () => {
+  const s = setup();
+  const fences: FenceDetail[] = [];
+  s.hub.subscribe({ pools: [CURVE], expected, listener: { state: () => {}, fence: (_key, _at, detail) => fences.push(detail) } });
+  s.source().hello();
+  s.source().fence(10);
+  const { trade: made, ...frame } = poolTrade(CURVE, 11);
+  s.source().emit("market", { ...frame, trade: { ...made, side: "sideways" } });
+  assert.deepEqual([fences.length, fences.at(-1)?.announced], [2, made.cursor]);
 });
 
 test("the history read for a bad trade holds that trade: the next one names it and is not taken for a gap", () => {
@@ -872,6 +891,7 @@ test("a replay that ends in a frame no chart reads sends its screens to history"
   s.source().emit("market", closed);
   assert.deepEqual([fences.length, fences.at(-1)?.lastEvent, fences.at(-1)?.through], [3, 13, undefined]);
   s.source().emit("market", closed);
+  s.advance(30_000); // past the wait of a second re-fence
   assert.equal(fences.length, 3, "once");
 });
 
@@ -1461,7 +1481,7 @@ test("coin stats with a 24h change, as blast-infra sends them, reach the screen'
   // decoded away here, along with the per-window flow and the health block; they arrive now.
   const empty = { buyers: null, sellers: null, buys: null, sells: null, trades: null, volumeUsd: null, changeBps: null };
   assert.deepEqual(seen, [{
-    poolKey: CURVE, checkpoint: 20, lifecycle: "live", holders: 412, holdersUnavailable: false,
+    poolKey: CURVE, checkpoint: 20, asOfMs: NOW + 20, price: "0.000088098231292", lifecycle: "live", holders: 412, holdersUnavailable: false,
     holderRead: { holders: 412, checkpoint: 20, atMs: NOW + 20 }, tradedSinceMs: NOW + 20 - 86_400_000,
     fdvUsd: "5230.75", marketCapUsd: "4120.5", progressBps: 7250,
     health: { top10Bps: null, devBps: null, devSold: null, devBoughtBps: null, devSoldBps: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null },

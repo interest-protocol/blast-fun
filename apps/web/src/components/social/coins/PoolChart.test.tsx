@@ -187,6 +187,46 @@ test("a pool chart keeps the newest price it heard when the candle size changes 
   assert.deepEqual([chartPriceRead(POOL_KEY)?.price, chartPriceRead(POOL_KEY)?.behindFence], ["3", true]);
 });
 
+// This fails if a chart does not ask its pool's own trades about one that was announced and never came, so its price stays held.
+for (const kind of ["pool", "coin"] as const) test(`a ${kind} chart asks its pool's trades whether an announced trade has a price`, async (t) => {
+  const requests: MarketStreamRequest[] = [];
+  const socket = installLiveSocket();
+  t.after(() => socket.restore());
+  t.mock.method(MarketStreamHub.prototype, "subscribe", (next: MarketStreamRequest) => {
+    if (next.listener.frame) requests.push(next);
+    return { state: () => "live", ready: () => true, stop: () => {} };
+  });
+  const at = CANDLES.provenance.checkpoint + 2;
+  const provenance = { ...CANDLES.provenance, checkpoint: at, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 };
+  const key = kind === "pool" ? POOL_KEY : CANDLES.migration.curve_pool_key;
+  const trades = Promise.withResolvers<Response>();
+  let asks = 0;
+  await mount(t, (path, url) => {
+    if (path.endsWith("/trades")) {
+      // The coin chart's own trade list reads without a checkpoint.
+      if (url.searchParams.get("at") !== String(at)) return Response.json({}, { status: 404 });
+      asks++;
+      return trades.promise;
+    }
+    if (!path.endsWith("/candles") || url.searchParams.get("interval") === "1d") return Response.json({}, { status: 404 });
+    return Response.json({ ...CANDLES, interval: url.searchParams.get("interval"), provenance, migration: null });
+  }, { kind, wait: false });
+  await waitFor(() => requests.length > 0, "the stream");
+  const { listener } = requests.at(-1)!;
+  const announced = `${at}:1:0:0`;
+  await act(async () => {
+    listener.pool!(key, "live");
+    listener.fence!(key, at, { lastEvent: at, last: announced, announced });
+  });
+  await waitFor(() => chartPriceRead(key)?.behindFence === true, "the close, held", 3_000);
+  assert.equal(asks, 1);
+  const { trades: [row] } = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-trades-cetus.json", import.meta.url), "utf8"));
+  // A curve's trades are never pool swaps.
+  const shape = kind === "pool" ? {} : { kind: "sell", venue_swap: null };
+  await act(async () => trades.resolve(Response.json({ provenance, trades: [{ ...row, ...shape, pool_key: key, venue: key.split(":")[0], cursor: announced, checkpoint: at }] })));
+  await waitFor(() => chartPriceRead(key)?.price === CANDLES.candles.at(-1)!.close && !chartPriceRead(key)?.behindFence, "the close, confirmed", 3_000);
+});
+
 test("a page that holds its price to its own rule decides the chart's current price", async (t) => {
   const fresh = { ...CANDLES, provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 }, migration: null };
   const confirmed: NonNullable<Price> = {
@@ -942,6 +982,34 @@ for (const [away, awayMs] of [["at once", 0], ["after 31 s", 31_000], ["with a n
   const priced = `${checkpoint + 9}:0:0:0`;
   await act(async () => listener().fence!(POOL_KEY, checkpoint + 9, { lastEvent: checkpoint + 9, last: priced, priced }));
   await waitFor(() => shownPrice() === "2", "the price of a later trade", 3_000);
+});
+
+for (const [away, awayMs] of [["at once", 0], ["after 31 s", 31_000], ["with a new query cache, as after a wallet switch", 0]] as const) test(`a price held for a trade that was only announced stays held on the coin's next chart: opened again ${away}`, async t => {
+  let now = AT;
+  const listener = streamed(t);
+  const { checkpoint } = CANDLES.provenance;
+  const reach = checkpoint + 5;
+  const { asked, reply } = reads15m(() => Response.json(page15m(reach, "1", now)));
+  const chart = await mount(t, reply, { initialControls: opening15m, gcTime: 60_000 });
+  const announced = `${reach}:0:0:0`;
+  await act(async () => listener().fence!(POOL_KEY, reach, { lastEvent: reach, last: announced, announced }));
+  await waitFor(() => drawnRead(chart.container) === reach && chartPriceRead(POOL_KEY)?.behindFence === true, "the held price", 3_000);
+  await chart.leave();
+  if (away.startsWith("with")) chart.client.clear();
+  now = AT + awayMs;
+  t.mock.method(Date, "now", () => now);
+  const before = asked.length;
+  await chart.render();
+  // The stream's own word of the trade can be gone by then.
+  await act(async () => listener().fence!(POOL_KEY, reach, { lastEvent: reach }));
+  const confirmed = new Set<string | null>();
+  await waitFor(() => { if (chartPriceRead(POOL_KEY) && !chartPriceRead(POOL_KEY)!.behindFence) confirmed.add(shownPrice()); return asked.length > before && drawnRead(chart.container) === reach; }, "the reopened chart's candles", 3_000);
+  await act(async () => { await settleQueries(chart.client); });
+  if (chartPriceRead(POOL_KEY) && !chartPriceRead(POOL_KEY)!.behindFence) confirmed.add(shownPrice());
+  assert.deepEqual([...confirmed].filter(Boolean), [], "candles do not say whether that trade has a price");
+  const priced = `${reach + 1}:0:0:0`;
+  await act(async () => listener().fence!(POOL_KEY, reach + 1, { lastEvent: reach, last: priced, priced }));
+  await waitFor(() => shownPrice() === "1" && !chartPriceRead(POOL_KEY)?.behindFence, "the price, once a later trade has one", 3_000);
 });
 
 for (const settled of [false, true]) test(`a wallet switch on an open chart ${settled ? "brings back no lack of a price that a later trade ended" : "keeps word of a trade without a price"}`, async t => {

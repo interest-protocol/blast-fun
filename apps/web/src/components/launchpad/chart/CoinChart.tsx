@@ -8,7 +8,7 @@ import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser"
 import { useIntervalPrefetch } from "./interval-prefetch";
 import { ChartHistory } from "./chart-history.ts";
 import type { KnownChartPrice } from "./chart-live-price.ts";
-import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartsVenue, chartTailRequest, readChartPool, readChartSnapshot, type ChartSnapshot, type ChartSource } from "./chart-client";
+import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartsVenue, chartTailRequest, readChartPool, readChartSnapshot, readNewestTrade, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, sparseVenue, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { useChartOverview } from "./use-chart-overview.ts";
 import { AllTimeHigh, useAllTimeHigh } from "./use-all-time-high.ts";
@@ -213,6 +213,7 @@ export function CoinChart({
         await prefetch.first(controls, pool, checkpoint, () => readChartPool(pool, controls, atCheckpoint(dependencies, checkpoint), Date.now(), committed ?? known.current), history, supersedes),
         plotted.get(pool),
       ),
+      ...(controls.range !== "live" && { newestTrade: (pool, checkpoint) => readNewestTrade(pool, atCheckpoint(dependencies, checkpoint)) }),
       onSection: (pool, section, migration, settled = false) => {
         if (stream.current !== client) return;
         const marker = committed ?? migration ?? known.current;

@@ -18,7 +18,7 @@ import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { coinMarketQuery } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
-import { dayOpenServes } from "#web/components/social/prices/day-open.ts";
+import { dayOpenServes, OPENS_SERVE_MS, readAsOf, useServingClock } from "#web/components/social/prices/day-open.ts";
 import { liveUsdPrice, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
 import { shortTicker } from "#web/components/social/coins/coin-display.ts";
 import { actorName, amountShort, dayVolume, volumeIsPartial, volumeLabel, volumeText } from "#web/components/social/coin-home/home-model.ts";
@@ -61,7 +61,6 @@ import { priceInView, useChartPriceRead } from "#web/components/launchpad/chart/
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
-import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { CoinSounds } from "#web/components/launchpad/chart/CoinSounds.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -682,8 +681,8 @@ function usePresaleHeadline(market: HomeCoinMarket, readAt: number, move: PriceM
   const caps = capRate == null ? capRate : poolPrices(market.decimals, market.quote.decimals, capRate);
   const leads = useMarketCapLeads() === true;
   const dollars = poolPrices(market.decimals, market.quote.decimals, currency?.rate);
-  const now = useChartClock(5_000, true);
-  const serves = (priceAsOf?: number | null) => dayOpenServes({ until: market.windows["24h"].to_ms + MINUTE_MS, priceAsOf, readAt, now });
+  const now = useServingClock(true);
+  const serves = (priceAsOf?: number | null) => dayOpenServes({ until: market.windows["24h"].to_ms + OPENS_SERVE_MS, priceAsOf, readAt: readAsOf(readAt, market.as_of), now });
   const current = serves();
   const measured = serves(live?.provenance.timestampMs);
   const dayMove = measured ? (last != null && dollars.usd ? liveDayMove(dollars.price(last), market.windows["24h"].open_usd) : null) ?? move : undefined;
@@ -692,9 +691,6 @@ function usePresaleHeadline(market: HomeCoinMarket, readAt: number, move: PriceM
   const change = presaleChange(market, dayMove, last, prices.usd, cap, waiting);
   return { currency, live, last, prices, caps, leads, priceEmpty: read?.price === null, change, dayMove, current };
 }
-
-/** The market read opens each window at the minute it is read, and is good for that minute. */
-const MINUTE_MS = 60_000;
 
 /** Hold the slot only if this pool's chart can deliver a move. A known move can sit beside a dashed cap. */
 function presaleChange(market: HomeCoinMarket, move: PriceMove | null | undefined, last: string | null, usd: boolean, cap: boolean, waiting: boolean): PriceMoveLabel | null | undefined {
@@ -712,9 +708,9 @@ function SaleChartCard({ market, readAt, launchedMs, symbol, move, activity, sho
   market: HomeCoinMarket; readAt: number; launchedMs: number | null | undefined; symbol: string; move?: PriceMove | null; activity: ReactNode; showCurrency: boolean; children: ReactNode;
 }>) {
   const headline = usePresaleHeadline(market, readAt, move);
-  // A price that ended measures no day: the market read's own move stands while the read serves, as on a coin page.
-  const day = headline.live ? headline.dayMove : headline.current ? move : undefined;
   const live = liveUsdPrice({ memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }, headline.currency, headline.live);
+  // A price that ended, or that nothing confirms yet, measures no day: the market read's own move stands while the read serves, as on a coin page.
+  const day = live ? headline.dayMove : headline.current ? move : undefined;
   const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, day: day?.bps, hour: headline.current ? market.windows["1h"].change_bps : null, stats: null, live, launchedMs });
   const price = <PresaleMarketPrice coinHeader={!!content} market={market} symbol={symbol} headline={headline} activity={activity} showCurrency={showCurrency}
     facts={content && <SaleHeaderFacts content={content} market={market} price={priceInView(headline.live)} charted={!showCurrency} />} />;
