@@ -491,13 +491,14 @@ test("a shared candle only shows arrows for the group on the pin", async t => {
 
 test("the card over a mark says the side in its colour, keeps its explanation behind a button, and draws the coin's logo", async t => {
   const { TraderSignals } = await import("#web/components/blast-ui/blocks/coin/TraderSignals.tsx");
+  const { TradeCount } = await import("./TradeCount.tsx");
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   container.dataset.blastUi = ""; // Where the card is drawn.
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const quote = { amount: "302,464", symbol: "SUI", coinType: "0x2::sui::SUI" };
-  await act(async () => root.render(<TraderSignals marks={[{ x: 48, y: 48, bucket: 120000, side: "sell", fills: [
+  await act(async () => root.render(<TraderSignals Count={TradeCount} marks={[{ x: 48, y: 48, bucket: 120000, side: "sell", fills: [
     { group: "Smart Money", side: "sell", timestampMs: 120001, detail: { usd: 78.93, quote, cap: "$20.1K" } },
     { group: "Whale", side: "buy", timestampMs: 120002, detail: { usd: null, quote: { ...quote, symbol: "NOLOGO", coinType: null }, cap: null } },
   ] }]} />));
