@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import type { Page } from "playwright-core";
 
-import { layoutFaults, motionThatStays } from "../../scripts/layout-faults.ts";
+import { layoutFaults, motionThatStays, strangeFocusRings } from "../../scripts/layout-faults.ts";
 import { openHome } from "../lib/home.ts";
 import { PAGES } from "./addresses.ts";
 
@@ -165,6 +165,7 @@ async function look(t: TestContext, frame: "phone" | "desktop", folder: string, 
   }
   faults.push(...(await motionThatStays(page)).map((fault) => ({ fault, seen: "it has no end" })));
   await page.emulateMedia({ reducedMotion: null });
+  faults.push(...(await strangeFocusRings(page)).map((fault) => ({ fault, seen: "with the Tab key" })));
   // The connection drops and comes back, as in a tunnel: what a trader was reading stays.
   await page.setViewportSize({ width: WIDTHS[frame][0], height: 844 });
   await settled(page);

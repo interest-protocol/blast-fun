@@ -213,7 +213,14 @@ export function motionThatStays(): string[] {
     if (playState !== "running" || !(effect instanceof KeyframeEffect) || effect.getTiming().iterations !== Infinity) return [];
     const frames = effect.getKeyframes();
     const isMotion = MOTION.some((property) => new Set(frames.map((frame) => frame[property])).size > 1);
-    return isMotion && effect.target instanceof HTMLElement && shown(effect.target) ? [`it goes on moving under Reduce Motion: ${nameOf(effect.target)}`] : [];
+    return isMotion && effect.target && shown(effect.target) ? [`it goes on moving under Reduce Motion: ${nameOf(effect.target as HTMLElement)}`] : [];
   });
   return [...new Set(moving)];
+}
+
+/** The browser's own thin blue line, where every other stop of the Tab key shows ours. */
+export function strangeFocusRing(): string[] {
+  const node = document.activeElement;
+  if (!node || node === document.body || !node.matches(":focus-visible")) return [];
+  return getComputedStyle(node).outlineStyle === "auto" ? [`the browser's own focus ring: ${nameOf(node as HTMLElement)}`] : [];
 }

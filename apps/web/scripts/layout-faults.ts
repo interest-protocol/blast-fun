@@ -16,6 +16,20 @@ export async function motionThatStays(page: Page): Promise<string[]> {
   return page.evaluate(`(() => {${inPage}\nreturn motionThatStays();})()`);
 }
 
+/** Stops of the Tab key that one screen is walked through. */
+const MOST_STOPS = 25;
+
+/** Walks the Tab key through the screen and names each stop that shows the browser's ring in place of ours. */
+export async function strangeFocusRings(page: Page): Promise<string[]> {
+  const found = new Set<string>();
+  for (let stop = 0; stop < MOST_STOPS; stop++) {
+    await page.keyboard.press("Tab");
+    const here: string[] = await page.evaluate(`(() => {${inPage}\nreturn strangeFocusRing();})()`);
+    for (const fault of here) found.add(fault);
+  }
+  return [...found];
+}
+
 const CHOICES = "[role=tab], [role=radio], [role=switch], button[aria-pressed], button[aria-expanded]";
 /** One screen repeats a few kinds of control: a list of rows, or the days of a chart. */
 const MOST_PRESSES = 8;

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium, type Browser } from "playwright-core";
 
-import { choicesThatMove, layoutFaults, motionThatStays } from "../../scripts/layout-faults.ts";
+import { choicesThatMove, layoutFaults, motionThatStays, strangeFocusRings } from "../../scripts/layout-faults.ts";
 
 let browser: Browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true }); });
@@ -48,6 +48,14 @@ test("sees a choice that moves when pressed", async () => {
 
 test("sees motion that Reduce Motion does not end", async () => {
   assert.equal((await motionThatStays(await open('<div style="animation:turn 1s infinite">Hot</div>'))).length, 1);
+  const flame = '<style>.f{animation:turn 1s infinite}</style><svg width="20" height="20"><path class="f" d="M0 0h20v20z"/></svg>';
+  assert.equal((await motionThatStays(await open(flame))).length, 1);
   const calm = "<style>@media (prefers-reduced-motion:reduce){.hot{animation:none!important}}</style>";
   assert.deepEqual(await motionThatStays(await open(`${calm}<div class="hot" style="animation:turn 1s infinite">Hot</div>`)), []);
+});
+
+test("sees the browser's own focus ring", async () => {
+  const ours = "<style>:focus-visible{outline:2px solid red}</style><button>Buy</button>";
+  assert.deepEqual(await strangeFocusRings(await open(ours)), []);
+  assert.equal((await strangeFocusRings(await open(`${ours}<div tabindex="0" style="outline:auto">Results</div>`))).length, 1);
 });

@@ -14,7 +14,7 @@ import { catalogExamples } from './catalog-source.mjs';
 import { checkModalFocus } from './check-modal-focus.mjs';
 import { checkLaunchStory, launchStates } from './check-launch-stories.mjs';
 import { checkMarketStory } from './check-market-stories.mjs';
-import { choicesThatMove, layoutFaults, motionThatStays } from './layout-faults.ts';
+import { choicesThatMove, layoutFaults, motionThatStays, strangeFocusRings } from './layout-faults.ts';
 import { HOME_PALETTES } from '../src/components/blast-ui/prefs.ts';
 
 const web = fileURLToPath(new URL('../', import.meta.url));
@@ -443,6 +443,7 @@ async function faultsAt(page, widths) {
   for (const fault of await choicesThatMove(page)) faults.add(widths[0] + 'px, ' + fault);
   for (const fault of await motionThatStays(page)) faults.add(fault);
   await page.emulateMedia({ reducedMotion: null });
+  for (const fault of await strangeFocusRings(page)) faults.add(fault);
   return [...faults];
 }
 
