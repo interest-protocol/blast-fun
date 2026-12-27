@@ -297,7 +297,10 @@ function useChartRate(quoteType: string | null): Readonly<{ quoteUsd: string | n
   return currency ? { quoteUsd: currency.quoteUsd, holding: currency.pending } : { quoteUsd: standalone.rate, holding: standalone.pending };
 }
 
-/** The compact chart labels only a proven close. The legacy view falls back to history until its first price. */
+/**
+ * The price beside the chart, so its line and the header show and drop the same one. A price kept while live data catches
+ * up stays on both: the header marks the wait. The legacy view falls back to history until its first price.
+ */
 function useShownPrice(poolKey: string | null, compact = false): string | null | undefined {
   const price = useChartPrice(poolKey);
   const [pricedPool, setPricedPool] = useState<string | null>(null);

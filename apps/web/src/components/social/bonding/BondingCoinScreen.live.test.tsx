@@ -640,8 +640,8 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey, {
     coins: [{
       ...fixtureMarket(), presale_id: null, coin_type: coinType, price_as_of_ms: homePriceAt, change_24h_bps: 800, holders: 1,
-      // The day opened at $0.002 a coin (a pool price of 1 at $2 a SUI); the open holds for five minutes.
-      live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "0.002", baselines_until_ms: Date.now() + 300_000 },
+      // The day opened at $0.002 a coin (a pool price of 1 at $2 a SUI). That open is Home's until just after its price.
+      live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "0.002", open_24h_until_ms: homePriceAt + 2, baselines_until_ms: Date.now() + 300_000 },
     }], missing: [], clock_ms: Date.now(), window: "24h",
     as_of: { checkpoint: homeAt, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
   });
@@ -688,8 +688,8 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   assert.match(text(), /Holders1(?!\d)/);
   assert.match(text(), /Only 1/);
   // A chart seed older than Home cannot revalue its move. A newer $0.0022 observation can.
-  const publish = (timestampMs: number, checkpoint: number) => act(async () => publishChartPrice(CURVE_POOL_KEY, {
-    provenance: { ...read.provenance, checkpoint, timestampMs }, poolKey: CURVE_POOL_KEY, cursor: null, price: "1.1",
+  const publish = (timestampMs: number, checkpoint: number, price = "1.1") => act(async () => publishChartPrice(CURVE_POOL_KEY, {
+    provenance: { ...read.provenance, checkpoint, timestampMs }, poolKey: CURVE_POOL_KEY, cursor: null, price,
   }));
   await publish(homePriceAt - 1, homeAt);
   assert.match(row(), /\+8\.00%/);
@@ -699,6 +699,9 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await frame(homeAt + 1, { change_24h_bps: null });
   assert.match(row(), /\+10\.00%/);
   assert.match(text(), /Only 1/, "a frame that counted no holders hides no count");
+  // A trade after that open's minute moves the price before Home is read again. The move follows it.
+  await publish(homePriceAt + 2, homeAt + 1, "1.2");
+  await waitFor(() => /\+20\.00%/.test(row()), "the move at a price newer than Home's open", 5_000);
   await frame(homeAt + 2, { change_24h_bps: "1250" }, { holders: 40 });
   await waitFor(() => /\+12\.50%/.test(row()), "the newer streamed move", 5_000);
   assert.match(text(), /Holders40/);

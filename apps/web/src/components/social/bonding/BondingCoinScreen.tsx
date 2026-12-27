@@ -22,6 +22,7 @@ import { checkStatsOf, holderReadOf, newestHolders, type CheckDev, type CheckSou
 import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
 import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import { changeBps as changeSince } from "@blast/core/modules/social/prices/change.ts";
 import { fdvInQuote } from "@blast/core/modules/social/prices/valuation.ts";
 import { atLeastPow10, exactAtoms, exactDecimal, exactText, multiplyExact, shortFloorExact } from "@blast/core/web/exact-amount.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
@@ -1173,8 +1174,9 @@ function useKeptLaunch(coinType: string | null, launchedMs: number | null | unde
 /**
  * The 24h move Home shows for this coin. The stream's move wins when it is newer than Home's read. A young or quiet
  * coin's stream has no trade a day back to measure from, so Home's move stands, revalued at the live price against
- * Home's day open as Home revalues its own row (`coinAtPrice`) while that open is current. Undefined while it is
- * still being read (the slot is held); null when there is none.
+ * Home's day open. It is the last open read, as for a sale's move and the tiles below: that open is good for a minute
+ * and read once a minute, so waiting for the next one would leave the old move beside a new price. Undefined while it
+ * is still being read (the slot is held); null when there is none.
  */
 function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | null, units: PriceUnits | null, price: ChartPriceUpdate | null, streamJoining: boolean): number | null | undefined {
   const { coin, stats, isLoading } = useHomeCoin(coinType, streamed);
@@ -1187,7 +1189,8 @@ function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | nul
   const prices = poolPrices(units.memeDecimals, units.quoteDecimals, rate);
   if (!prices.usd) return coin.change_24h_bps;
   const repriced = coinAtPrice(coin, { coin_type: coin.coin_type, usd_price: prices.price(price.price), as_of_ms: asOf });
-  return repriced.change_24h_bps ?? coin.change_24h_bps;
+  // The same row back: the price is older than Home's, or the coin is not priced yet.
+  return (repriced === coin ? null : changeSince(repriced.price_usd, coin.live_inputs?.open_24h_usd ?? null)) ?? coin.change_24h_bps;
 }
 
 /** The header's move and what it covers. `day` is the same move for the 1D tile, which a coin recorded since today has none of. */
