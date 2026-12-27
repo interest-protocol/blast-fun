@@ -16,7 +16,7 @@ const examples: KitExample[] = [
   },
   {
     id: "leaderboard-place-states",
-    title: "Far down, leading, no trades, signed out",
+    title: "Far down, leading, no coins, signed out",
     frame: "both",
     render: () => (
       <>

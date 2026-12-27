@@ -28,7 +28,7 @@ const everyone: HomeTrader[] = Array.from({ length: 12 }, (_, i) =>
 const reads: BoardQuery[] = [];
 async function load(query: BoardQuery): Promise<HomeTradersPage> {
   reads.push(query);
-  const found = query.search ? everyone.filter((t) => t.key.includes(query.search)) : everyone;
+  const found = query.search ? everyone.filter((t) => t.key.includes(query.search.replace("@", ""))) : everyone;
   return { ...board, ...query, limit: LIMIT, total: found.length, global_total: everyone.length,
     traders: found.slice((query.page - 1) * LIMIT, query.page * LIMIT) };
 }
@@ -65,15 +65,19 @@ test("the reader's place needs an exact handle, and stands without a goal that c
   const only = (...traders: HomeTrader[]) => async () => ({ ...board, traders });
   const failed = async () => { throw Error("Read failed"); };
   assert.equal(await readOwnPlace("reader", board, only(near), async () => "1.00", signal), null);
-  const place = await readOwnPlace("reader", board, only(near, everyone[9]!), failed, signal);
+  const place = await readOwnPlace("reader", null, only(near, everyone[9]!), failed, signal);
   assert.deepEqual([place?.trader.rank, place?.goal], [5, null]);
+  const pages = async ({ page }: BoardQuery) => ({ ...board, page, limit: 1, total: 2, traders: [page === 1 ? near : everyone[9]!] });
+  assert.equal((await readOwnPlace("reader", null, pages, failed, signal))?.trader.rank, 5, "a longer handle can stand before it");
+  const shown = { ...board, page: 1, limit: 12, traders: everyone };
+  assert.equal((await readOwnPlace("reader", shown, failed, failed, signal))?.goal, "$48.00 to top 3", "a goal on screen needs no read");
 });
 
 test("a press on the bar passes the ties to the reader's own row", async (t) => {
   reads.length = 0;
   const host = await mount(t, { callsign: "reader" });
   await waitFor(() => bar(host), "bar");
-  assert.match(bar(host)!.textContent!, /^Rank 5.*You\$48\.00 to top 3\+\$50\.00$/);
+  assert.match(bar(host)!.textContent!, /^Rank 5.*You\$48\.00 to top 3All-time PnL \+\$50\.00Go to your row$/);
   assert.equal(host.querySelector('[data-stat="c:reader"]'), null);
   await act(async () => { bar(host)!.querySelector("button")!.dispatchEvent(testEvent("click")); });
   const row = await waitFor(() => host.querySelector('[data-stat="c:reader"]'), "own row");
@@ -82,18 +86,55 @@ test("a press on the bar passes the ties to the reader's own row", async (t) => 
   assert.deepEqual(reads.filter((q) => !q.search).map((q) => q.page), [1, 2, 3]);
 });
 
+test("a press still reaches a row that moved up since the place was read", async (t) => {
+  const from = everyone.findIndex((e) => e.key === "c:reader");
+  const [own] = everyone.splice(from, 1);
+  const risen = [...everyone];
+  risen.splice(4, 0, { ...own!, rank: 5, portfolio: { ...own!.portfolio, pnl_usd: "51.00" } });
+  everyone.push({ ...own!, rank: 12 });
+  const settled = everyone.slice();
+  t.after(() => { everyone.splice(0, everyone.length, ...settled); });
+  const host = await mount(t, { callsign: "reader" });
+  await waitFor(() => bar(host), "bar");
+  everyone.splice(0, everyone.length, ...risen);
+  await act(async () => { bar(host)!.querySelector("button")!.dispatchEvent(testEvent("click")); });
+  const row = await waitFor(() => host.querySelector('[data-stat="c:reader"]'), "own row");
+  assert.equal(document.activeElement, row!.querySelector("button"));
+});
+
+test("a search typed during a press keeps the keyboard", async (t) => {
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  const slow = async (query: BoardQuery) => {
+    if (!query.search && query.page > 1) await held;
+    return load(query);
+  };
+  const host = await mount(t, { callsign: "reader" }, slow);
+  await waitFor(() => bar(host), "bar");
+  await act(async () => { bar(host)!.querySelector("button")!.dispatchEvent(testEvent("click")); });
+  const input = host.querySelector("input")!;
+  input.focus();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set?.call(input, "reader");
+    input.dispatchEvent(testEvent("input"));
+  });
+  release();
+  await waitFor(() => host.querySelector('[data-stat="c:reader"]'), "found row");
+  assert.equal(document.activeElement, input);
+});
+
 test("the podium names the reader on their own card", async (t) => {
   const host = await mount(t, { callsign: "other_0" });
   assert.match(host.querySelector('[data-place="1"]')!.textContent!, /#1 You/);
   assert.doesNotMatch(host.querySelector('[data-place="2"]')!.textContent!, /You/);
 });
 
-test("no trades shows no place, a guest can sign in, and nobody unlisted or unknown gets a bar", async (t) => {
+test("no coins shows no place, a guest can sign in, and nobody unlisted or unknown gets a bar", async (t) => {
   const idle = account(5, "idle", "0.00");
   const withIdle = async (query: BoardQuery) => query.search ? { ...board, traders: [idle] } : load(query);
   const none = await mount(t, { callsign: "idle" }, withIdle);
   await waitFor(() => bar(none), "bar");
-  assert.match(bar(none)!.textContent!, /YouNo trades yetFind a coin/);
+  assert.match(bar(none)!.textContent!, /YouNo coinsFind a coin/);
   assert.doesNotMatch(bar(none)!.textContent!, /5|\$/);
   assert.match(bar(await mount(t, { signIn: <a href="/sign-in">Sign in</a> }))!.textContent!, /Your placeSign in/);
   assert.equal(bar(await mount(t, { callsign: "unlisted" })), null);

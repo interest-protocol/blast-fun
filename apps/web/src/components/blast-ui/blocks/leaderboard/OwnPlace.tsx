@@ -4,11 +4,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton";
-import { NextIcon } from "../../Icons.tsx";
 import { Face } from "./Face";
 import type { BoardQuery, traders } from "./feed";
 import styles from "./OwnPlace.module.css";
-import { hasNoTrades, readOwnPlace, type LoadFigure, type OwnPlace } from "./own-place";
+import { isIdle, isOwn, readOwnPlace, type LoadFigure, type OwnPlace } from "./own-place";
 import { accountOf, compactPnl, money } from "./scores";
 import { tone } from "./tone.ts";
 
@@ -21,19 +20,39 @@ export function YouTag() {
   return <span className={styles.you}>You</span>;
 }
 
-/** The reader's place, read again with each refresh of the board. A failed read keeps the last one. */
+/** How long a place read by its handle serves while the board refreshes around it. Its own row on screen always wins. */
+const PLACE_REUSE_MS = 5 * 60_000;
+/** A place this old is taken down when it can't be read again. */
+const PLACE_STALE_MS = 15 * 60_000;
+
+/** The reader's place, and the way to read it again now. */
 function usePlace(callsign: string | undefined, data: HomeTradersPage | undefined, load: typeof traders, figure: LoadFigure) {
   const [place, set] = useState<OwnPlace | null>(null);
+  const read = useRef<{ callsign: string; at: number }>(undefined);
   useEffect(() => {
     // A search shows a part of the board. The bar waits behind it.
     if (!callsign || !data || data.search) return;
+    const age = read.current?.callsign === callsign ? Date.now() - read.current.at : Infinity;
+    if (age < PLACE_REUSE_MS && !data.traders.some((t) => isOwn(t, callsign))) return;
     const ctrl = new AbortController();
     readOwnPlace(callsign, data, load, figure, ctrl.signal).then((next) => {
-      if (!ctrl.signal.aborted) set(next);
-    }, () => {});
+      if (ctrl.signal.aborted) return;
+      read.current = { callsign, at: Date.now() };
+      set(next);
+    }, () => {
+      if (!ctrl.signal.aborted && age > PLACE_STALE_MS) set(null);
+    });
     return () => ctrl.abort();
   }, [callsign, data, load, figure]);
-  return place?.callsign === callsign ? place : null;
+  const again = async () => {
+    const next = callsign ? await readOwnPlace(callsign, null, load, figure, AbortSignal.timeout(10_000)) : null;
+    if (next) {
+      read.current = { callsign: next.callsign, at: Date.now() };
+      set(next);
+    }
+    return next;
+  };
+  return { place: place?.callsign === callsign ? place : null, again };
 }
 
 /** Whether the reader's own name shows between the header and the bar. */
@@ -53,7 +72,7 @@ function useInView(node: HTMLElement | null) {
 
 /**
  * The reader's own place on the board: its bar, the ref of its name on the page, and the way there. The way turns to the
- * page of its rank, then on while ties push the row to a later one.
+ * page of its rank, then on while ties push the row to a later one. A row that moved meanwhile is looked up once more.
  */
 export function useOwnPlace({ viewer, data, load, figure, ask }: {
   viewer: BoardViewer | undefined;
@@ -63,34 +82,43 @@ export function useOwnPlace({ viewer, data, load, figure, ask }: {
   ask: (query: BoardQuery) => void;
 }) {
   const callsign = callsignOf(viewer);
-  const place = usePlace(callsign, data, load, figure);
+  const { place, again } = usePlace(callsign, data, load, figure);
   const [name, setName] = useState<HTMLElement | null>(null);
   const seen = useInView(name);
-  const seeking = useRef(false);
+  const seeking = useRef<{ callsign: string; again: boolean }>(undefined);
   const arrive = useCallback((node: HTMLElement) => {
-    seeking.current = false;
+    seeking.current = undefined;
     node.scrollIntoView({ block: "center" });
     node.closest("li")?.querySelector("button")?.focus({ preventScroll: true });
   }, []);
   const nameRef = useCallback((node: HTMLElement | null) => {
     setName(node);
-    if (node && seeking.current) arrive(node);
-  }, [arrive]);
+    if (node && callsign && seeking.current?.callsign === callsign) arrive(node);
+  }, [arrive, callsign]);
+  const turnTo = (rank: number, limit: number) => ask({ search: "", page: Math.ceil(rank / limit) });
+  const stop = () => { seeking.current = undefined; };
   const go = () => {
     if (name) return arrive(name);
     if (!place || !data) return;
-    seeking.current = true;
-    ask({ search: "", page: Math.ceil(place.trader.rank! / data.limit) });
+    seeking.current = { callsign: place.callsign, again: false };
+    turnTo(place.trader.rank!, data.limit);
   };
-  /** Called with each page as it comes. True when it asked for the next one. */
+  /** Called with each page as it comes. */
   const passed = (page: HomeTradersPage) => {
-    if (!seeking.current || !place) return;
-    if (page.traders.some((t) => accountOf(t).callsign === place.callsign)) return;
+    const seek = seeking.current;
+    if (!seek) return;
+    if (page.search || !place || seek.callsign !== callsign) return stop();
+    if (page.traders.some((t) => isOwn(t, callsign))) return;
     const last = page.traders.at(-1)?.rank;
-    if (last != null && last <= place.trader.rank! && page.page * page.limit < page.total) ask({ search: "", page: page.page + 1 });
-    else seeking.current = false;
+    if (last != null && last <= place.trader.rank! && page.page * page.limit < page.total) return ask({ search: "", page: page.page + 1 });
+    if (seek.again) return stop();
+    seek.again = true;
+    again().then((next) => {
+      if (seeking.current !== seek) return;
+      if (next) turnTo(next.trader.rank!, page.limit);
+      else stop();
+    }, stop);
   };
-  const stop = () => { seeking.current = false; };
   const guest = viewer && "signIn" in viewer ? viewer.signIn : undefined;
   return { callsign, nameRef, passed, stop, bar: { place, guest, hidden: seen, go } };
 }
@@ -114,7 +142,7 @@ export function OwnPlaceBar({ place, guest, hidden, go }: {
   if (!place) return null;
   const { trader, goal } = place;
   const { name, callsign, avatarUrl } = accountOf(trader);
-  const idle = hasNoTrades(trader);
+  const idle = isIdle(trader);
   const pnl = trader.portfolio.pnl_usd!;
   const who = (note: string | null) => (
     <span className={styles.who}>
@@ -130,15 +158,17 @@ export function OwnPlaceBar({ place, guest, hidden, go }: {
       {idle ? (
         <>
           <span className={styles.rank} aria-hidden="true">–</span>
-          {who("No trades yet")}
+          {who("No coins")}
           <KitButtonLink href="/" variant="primary">Find a coin</KitButtonLink>
         </>
       ) : (
         <BoardAction surface="plain" className={styles.open} onClick={go}>
           <span className={styles.rank}><span className="sr-only">Rank </span>{trader.rank}</span>
           {who(goal)}
-          <strong className={clsx(styles.pnl, tone(pnl))} title={money(pnl)}>{compactPnl(pnl)}</strong>
-          <span className={styles.go} aria-hidden="true"><NextIcon /></span>
+          <strong className={clsx(styles.pnl, tone(pnl))} title={money(pnl)}>
+            <span className="sr-only">All-time PnL </span>{compactPnl(pnl)}
+          </strong>
+          <span className="sr-only">Go to your row</span>
         </BoardAction>
       )}
     </section>

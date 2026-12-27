@@ -57,7 +57,7 @@ async function pages({ search, page }: BoardQuery): Promise<HomeTradersPage> {
 const reader = account(816, "rocket_otter", "-0.61", { name: "Rocket Otter", holdings_total: 2 });
 const loaders = {
   podium: pages,
-  own: async (query: BoardQuery) => query.search === "rocket_otter" ? { ...board, search: query.search, total: 1, traders: [reader] } : pages(query),
+  own: async (query: BoardQuery) => query.search === "@rocket_otter" ? { ...board, search: query.search, total: 1, traders: [reader] } : pages(query),
   guest: pages,
   pending: () => new Promise<HomeTradersPage>(() => {}),
   empty: async () => ({

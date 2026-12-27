@@ -797,6 +797,7 @@ export function Leaderboard({
   const { search, data, current, failed, error, podium, showTools } = boardView(draft, query, loaded, failedQuery);
   const { callsign, nameRef, passed, stop, bar } = useOwnPlace({ viewer, data, load, figure, ask });
   const arrived = useEffectEvent(passed);
+  const missed = useEffectEvent(stop);
 
   useEffect(() => {
     let ctrl: AbortController | undefined;
@@ -832,7 +833,9 @@ export function Leaderboard({
           if (!request.signal.aborted) show(data);
         })
         .catch(() => {
-          if (!request.signal.aborted) fail(query);
+          if (request.signal.aborted) return;
+          fail(query);
+          missed();
         })
         .finally(() => {
           if (!request.signal.aborted) {
@@ -863,6 +866,10 @@ export function Leaderboard({
     if (callsign && !document.hidden)
       void loadAccount(callsign, AbortSignal.timeout(10_000)).catch(() => {});
   }
+  function type(text: string) {
+    stop();
+    edit(text);
+  }
   function searchNow() {
     if (search !== query.search) ask({ search, page: 1 });
   }
@@ -889,7 +896,7 @@ export function Leaderboard({
           )}
         </div>
         {showTools && (
-          <Tools {...{ data, failed, draft, edit, searchNow, start }} />
+          <Tools {...{ data, failed, draft, searchNow, start }} edit={type} />
         )}
         {failed && data && current && (
           <div className={styles.missed} role="alert">

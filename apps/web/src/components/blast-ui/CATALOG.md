@@ -3095,7 +3095,7 @@ The market caps a launch goes through, in order: its first trade, its graduation
 | --- | --- | --- |
 | `leaderboard-own-place` | The reader's own place, far down | both |
 | `leaderboard-guest` | Signed out | both |
-| `leaderboard-place-states` | Far down, leading, no trades, signed out | both |
+| `leaderboard-place-states` | Far down, leading, no coins, signed out | both |
 
 ### TradeCard
 
