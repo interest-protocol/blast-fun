@@ -96,6 +96,8 @@ export type KLineCoinChartProps = Readonly<{
   marketCap?: boolean;
   /** The quote coin's symbol, the unit of volume. */
   quoteSymbol: string;
+  /** The quote coin's type, for its logo on the marks' cards. */
+  quoteType?: string | null;
   latestAvailable: boolean;
   label: string;
   /** Show the traders' bubbles on their bars; the page owns the switch. */
@@ -182,7 +184,7 @@ function drawBars(changed: readonly Bar[], before: Bar | undefined, push: (bar: 
 }
 
 /** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
-export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
+export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, quoteType, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
   const { phone, showPrint, contextFrom, readoutFrom } = useChartReadout();
   const onInspect = useContext(ChartTouchInspection);
   const inspect = useEffectEvent(() => onInspect?.());
@@ -209,7 +211,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const coins = marketCap ? circulating : 1;
   const { bars, priceNow } = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade, tradeUsd);
   const { people, signals, hidden: hiddenPeople, unsized, sinceMs, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
-  const units = useMemo<MarkerUnits>(() => ({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd: tradeUsd ?? null, circulating }), [quoteSymbol, quoteDecimals, memeDecimals, tradeUsd, circulating]);
+  const units = useMemo<MarkerUnits>(() => ({ quoteSymbol, quoteType, quoteDecimals, memeDecimals, tradeUsd: tradeUsd ?? null, circulating }), [quoteSymbol, quoteType, quoteDecimals, memeDecimals, tradeUsd, circulating]);
   const minTrade = useContext(MinTrade);
   const dollar = Boolean(quoteUsd);
   const { precision, axisName } = chartScale(bars, marketCap, dollar);

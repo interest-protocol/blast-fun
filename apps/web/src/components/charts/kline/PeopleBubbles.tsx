@@ -14,6 +14,7 @@ import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-
 import type { SignalStore } from "./signal-store.ts";
 import type { DevEvents } from "#web/components/blast-ui/blocks/coin/DevSignals.tsx";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { SellReturn } from "#web/components/blast-ui/SellReturn.tsx";
 import { Avatar } from "#web/components/blast-ui/Avatar.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -21,6 +22,7 @@ import { UserIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
+import { TradeSide } from "#web/components/blast-ui/blocks/coin/TradeSide.tsx";
 import { ConceptCorner, WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -51,20 +53,21 @@ const CARD_POSITION = { side: "top", sideOffset: 6, collisionPadding: 12, classN
 const EDGE = 12;
 
 /**
- * Where a bubble's card goes: over the bubble, or under it when the sticky top bar would cover it.
- * The bar's height changes with the screen and with its notices, so it is measured as the card opens.
+ * Where a bubble's card goes: over the bubble, or under it when the sticky top bar would cover it, and beside the menu
+ * at the screen's left. The bars change with the screen and with their notices, so they are measured as the card opens.
  */
 function useCardPosition() {
   const inspect = useContext(ChartTouchInspection);
   const portal = useContext(PortalHost);
-  const [top, setTop] = useState(EDGE);
+  const [{ top, left }, setBars] = useState({ top: EDGE, left: EDGE });
   const onOpenChange = useCallback((open: boolean) => {
     if (!open) return;
     inspect?.();
-    const bars = portal ? [] : Array.from(document.querySelectorAll("[data-shell-desk-header] > header, [data-shell-topbar]"));
-    setTop(Math.max(0, ...bars.map(bar => bar.getBoundingClientRect().bottom)) + EDGE);
+    const reach = (bars: string, edge: "bottom" | "right") => portal ? 0
+      : Math.max(0, ...Array.from(document.querySelectorAll(bars), bar => bar.getBoundingClientRect()[edge]));
+    setBars({ top: reach("[data-shell-desk-header] > header, [data-shell-topbar]", "bottom") + EDGE, left: reach("[data-shell-rail]", "right") + EDGE });
   }, [inspect, portal]);
-  const positioner = useMemo(() => ({ ...CARD_POSITION, collisionPadding: { top, right: EDGE, bottom: EDGE, left: EDGE } }), [top]);
+  const positioner = useMemo(() => ({ ...CARD_POSITION, collisionPadding: { top, right: EDGE, bottom: EDGE, left } }), [top, left]);
   return { positioner, onOpenChange };
 }
 
@@ -396,7 +399,7 @@ function SingleSaleReturn({ person }: Readonly<{ person: Person }>) {
 /** The card a bubble opens: what it marks, the side, who traded, the size in USD and the quote coin, the cap and the time. */
 function PersonCard({ person, who }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity> }>) {
   return <>
-    <p className={styles.cardKind}><span>{personKind(person)}</span> · <span data-side={person.side}>{person.side === "buy" ? "Buy ▲" : "Sell ▼"}</span></p>
+    <p className={styles.cardKind}><span>{personKind(person)}</span> · <TradeSide side={person.side} /></p>
     <Popover.Title className={styles.cardName}>
       {who.anonymous ? <span>{who.name}</span> : <Link href={profilePagePath(who.callsign)}>{who.name}</Link>}
       {person.own && <span className={styles.you}>You</span>}
@@ -416,7 +419,7 @@ function CardFigures({ person }: Readonly<{ person: Person }>) {
   const only = person.trades.length === 1 ? person.trades[0]! : null;
   const figures = only ? tradeFigures(only.quote, only.meme, only.usd, units) : null;
   return <dl className={styles.cardFigures}>
-    <div><dt>{sizeLabel(count, buy)}</dt><dd data-side={person.side}>{tradeUsd(buy ? person.bought : person.sold)}{figures?.quote && <span className={styles.cardQuote}> · {figures.quote}</span>}<SingleSaleReturn person={person} /></dd></div>
+    <div><dt>{sizeLabel(count, buy)}</dt><dd data-side={person.side}>{tradeUsd(buy ? person.bought : person.sold)}{figures?.quote && <span className={styles.cardQuote}> · <CoinAmount {...figures.quote} /></span>}<SingleSaleReturn person={person} /></dd></div>
     {figures && <div><dt>Market cap</dt><dd>{figures.cap ?? "Unknown"}</dd></div>}
     {only && <div><dt>Time</dt><dd><time dateTime={new Date(only.timestampMs).toISOString()}>{tradeTime(only.timestampMs)}</time></dd></div>}
   </dl>;
@@ -474,9 +477,9 @@ function TradeList({ trades }: Readonly<{ trades: readonly PersonTrade[] }>) {
     {trades.map((trade) => {
       const figures = tradeFigures(trade.quote, trade.meme, trade.usd, units);
       return <li key={trade.id}>
-        <span data-side={trade.side}>{trade.side === "buy" ? "Buy ▲" : "Sell ▼"}</span>
+        <TradeSide side={trade.side} />
         <time dateTime={new Date(trade.timestampMs).toISOString()}>{tradeTime(trade.timestampMs)}</time>
-        <span>{tradeUsd(trade.usd)}{figures.quote && <span className={styles.cardQuote}> · {figures.quote}</span>}{trade.side === "sell" && <SellReturn value={returns[trade.id]} />}</span>
+        <span>{tradeUsd(trade.usd)}{figures.quote && <span className={styles.cardQuote}> · <CoinAmount {...figures.quote} /></span>}{trade.side === "sell" && <SellReturn value={returns[trade.id]} />}</span>
         <span className={styles.cardCap}>{figures.cap ? `MC ${figures.cap}` : "MC unknown"}</span>
       </li>;
     })}

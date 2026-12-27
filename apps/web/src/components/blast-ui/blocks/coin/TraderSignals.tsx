@@ -1,18 +1,24 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
+import { InfoIcon } from "../../Icons.tsx";
+import { IconButton } from "../../kit/IconButton.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
+import { TradeSide } from "./TradeSide.tsx";
 import { TraderTag } from "./wallet-concepts.tsx";
 import { SIGNAL_CONCEPTS, signalDetail, type SignalName, type TradePlace } from "./wallet-tags.ts";
 import styles from "./TraderSignals.module.css";
 
 type Side = "buy" | "sell";
+/** An amount of the coin a trade was paid in. */
+export type QuoteSize = Readonly<{ amount: string; symbol: string; coinType?: string | null }>;
 export type SignalFill = {
   side: Side; group: Exclude<SignalName, "Dev">; timestampMs: number; trader?: string | null;
   /** The fill's dollar size, its size in the quote coin and the market cap it traded at; null where unknown. */
-  detail?: Readonly<{ usd: number | null; quote: string | null; cap: string | null }>;
+  detail?: Readonly<{ usd: number | null; quote: QuoteSize | null; cap: string | null }>;
 };
 type SignalMark = { x: number; y: number; bucket: number; side: Side; hit?: number; dim?: boolean; fills: readonly SignalFill[] };
 
@@ -67,13 +73,21 @@ function Breakdown({ fills, wallet, place }: Readonly<{ fills: SignalMark["fills
     if (!rows.length) return null;
     const total = rows.every(row => row.detail?.usd != null) ? rows.reduce((sum, row) => sum + row.detail!.usd!, 0) : null;
     return <section key={side}>
-      <strong><TraderTag concepts={[SIGNAL_CONCEPTS[name]]} side={side} />{name} · {side === "buy" ? "Buy ▲" : "Sell ▼"}{rows.length > 1 && <span className={styles.total}> · {rows.length} trades{total !== null && ` · ${dollars(total)}`}</span>}</strong>
-      <span className={styles.hint}>{signalDetail(name, place)}</span>
+      <header className={styles.head}>
+        <TraderTag concepts={[SIGNAL_CONCEPTS[name]]} side={side} />
+        <strong>{name}</strong>
+        <KitPopover>
+          <KitPopoverTrigger render={<IconButton aria-label={`What ${name} means`} className={styles.info} size="xs"><InfoIcon /></IconButton>} />
+          <KitPopoverNote>{signalDetail(name, place)}</KitPopoverNote>
+        </KitPopover>
+        <TradeSide side={side} />
+      </header>
+      {rows.length > 1 && <p className={styles.total}>{rows.length} trades{total !== null && ` · ${dollars(total)}`}</p>}
       {rows.map(({ timestampMs, trader, detail }, i) => <div key={timestampMs + ":" + i} className={styles.fill}>
-        <time dateTime={new Date(timestampMs).toISOString()}>{tradeTime(timestampMs)}</time>
         <dl className={styles.figures}>
-          <div><dt>Size</dt><dd>{dollars(detail?.usd)}{detail?.quote && <span> · {detail.quote}</span>}</dd></div>
+          <div><dt>{side === "buy" ? "Bought" : "Sold"}</dt><dd><b data-side={detail?.usd == null ? undefined : side}>{dollars(detail?.usd)}</b>{detail?.quote && <CoinAmount {...detail.quote} />}</dd></div>
           <div><dt>Market cap</dt><dd>{detail?.cap ?? "Unknown"}</dd></div>
+          <div><dt>Time</dt><dd><time dateTime={new Date(timestampMs).toISOString()}>{tradeTime(timestampMs)}</time></dd></div>
         </dl>
         {trader ? wallet(trader) : <span className={styles.hint}>Wallet not in the recent trade feed</span>}
       </div>)}

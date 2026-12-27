@@ -26,6 +26,10 @@
   font: 700 .8125rem/.75rem var(--font);
 }
 .inspector {
+  /* Its scroll box reaches over the note's padding: the head's icon wears its ring and badge outside its own box. */
+  margin: -.5rem;
+  padding: .5rem;
+  border-radius: var(--rd-m);
   max-block-size: min(16rem, 45dvh);
   overflow: auto;
   overscroll-behavior: contain;
@@ -33,16 +37,24 @@
 }
 .inspector:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
 .inspector section + section { margin-block-start: .75rem; }
-.inspector strong { display: flex; align-items: center; gap: .5rem; }
-.inspector time { display: block; color: var(--ink-2); padding-block-start: .25rem; }
+.inspector .head { display: flex; align-items: center; gap: .5rem; }
+/* The button's own box is its touch area; the row stays as tall as its words. */
+.inspector .info { margin: -.5rem auto -.5rem -.5rem; color: var(--muted); }
+@media (pointer: coarse) {
+  .inspector .info::after { content: ""; position: absolute; inset: -.375rem; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .marker { transition: opacity var(--t1) var(--ease-std); }
 }
-.inspector .fill { display: grid; gap: .125rem; padding-block: .5rem; border-block-start: 1px solid var(--hair); }
+.inspector .fill { display: grid; gap: .25rem; padding-block: .5rem; border-block-start: 1px solid var(--hair); }
 .inspector .fill:first-of-type { border-block-start: 0; }
-.inspector .figures { display: flex; flex-wrap: wrap; gap: 0 .75rem; margin: 0; }
-.inspector .figures > div { display: flex; gap: .25rem; }
+.inspector .fill:last-child { padding-block-end: 0; }
+.inspector .fill > :last-child { justify-self: start; }
+.inspector .figures { display: grid; gap: .125rem; margin: 0; }
+.inspector .figures > div { display: flex; justify-content: space-between; gap: .75rem; }
 .inspector .figures dt { color: var(--muted); }
-.inspector .figures dd { margin: 0; color: var(--ink); }
+.inspector .figures dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 .5rem; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; text-align: end; color: var(--ink); }
+.inspector .figures [data-side="buy"] { color: var(--coin-chart-up); }
+.inspector .figures [data-side="sell"] { color: var(--coin-chart-down); }
 .inspector .hint { display: block; color: var(--muted); font-size: .75rem; }
-.inspector .total { color: var(--ink-2); font-weight: 500; }
+.inspector .total { margin: .25rem 0 0; color: var(--ink-2); font-weight: 500; }
