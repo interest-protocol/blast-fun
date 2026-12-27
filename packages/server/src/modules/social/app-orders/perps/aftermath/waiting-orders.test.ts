@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { bcs } from "@mysten/sui/bcs";
+import type { Transaction } from "@mysten/sui/transactions";
+
+import type { SharedRef } from "./contract.ts";
+import { leverageTransaction } from "./leverage.ts";
+import { closeTransaction } from "./transactions.ts";
+import { clientNumber, limitCloseTransaction, limitOpenTransaction, removeOrdersTransaction } from "./waiting-orders.ts";
+
+const id = (byte: string) => `0x${byte.repeat(32)}`;
+const ref = (byte: string): SharedRef => ({ objectId: id(byte), initialSharedVersion: "7" });
+const sender = id("aa");
+const market = { clearingHouse: ref("01"), price: ref("02") };
+const account = { account: ref("03"), cap: ref("04") };
+const order = {
+  sender, market, account, direction: "long", size: 54_300_000_000n, worstPrice: 1_700_000_000n, fee: null,
+  orderId: "0f1c", mode: "standard", expiresAtMs: 1_799_017_220_000,
+} as const;
+const entry = { spend: 20_000_000n, start: { leverage: 5, firstTime: false }, approveFee: null, cancelTickets: [], cancelOrders: [] };
+
+/** Each call's name with its plain values, in order, as the phone reads them. */
+function calls(tx: Transaction) {
+  const { commands, inputs } = tx.getData();
+  return commands.flatMap((command) => {
+    if (!command.MoveCall) return [];
+    const values = command.MoveCall.arguments.flatMap((argument) => {
+      const input = argument.$kind === "Input" ? inputs[argument.Input]! : null;
+      return input?.Pure ? [Buffer.from(input.Pure.bytes, "base64").toString("hex")] : [];
+    });
+    return [{ name: `${command.MoveCall.module}::${command.MoveCall.function}`, values }];
+  });
+}
+const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
+const u64 = (value: bigint | number) => hex(bcs.u64().serialize(value).toBytes());
+const some = (value: bigint | number) => hex(bcs.option(bcs.u64()).serialize(value).toBytes());
+const find = (tx: Transaction, name: string) => calls(tx).filter((call) => call.name === `clearing_house::${name}`);
+const names = (tx: Transaction) => calls(tx).map((call) => call.name);
+
+test("a waiting order carries its limit, type, our number and expiry, and holds exactly the margin shown", () => {
+  const tx = limitOpenTransaction({ ...order, ...entry });
+  assert.deepEqual(find(tx, "place_limit_order")[0]!.values, [
+    "00", u64(order.size), u64(order.worstPrice), u64(0), some(clientNumber("0f1c")), "00", some(order.expiresAtMs),
+  ]);
+  assert.deepEqual(find(tx, "allocate_collateral")[0]!.values, [u64(20_000_000n)]);
+  assert.deepEqual(find(tx, "end_session")[0]!.values, ["00", "00"]);
+  const only = limitOpenTransaction({ ...order, ...entry, mode: "post_only" });
+  assert.equal(find(only, "place_limit_order")[0]!.values[3], u64(2));
+});
+
+test("an opening order first clears what an earlier position left, and always names the leverage", () => {
+  const tx = limitOpenTransaction({ ...order, ...entry, cancelTickets: [id("05")], cancelOrders: [5n] });
+  const steps = names(tx);
+  const at = steps.indexOf("clearing_house::set_position_initial_margin_ratio");
+  assert.ok(steps.indexOf("stop_orders::cancel") >= 0 && steps.indexOf("stop_orders::cancel") < at);
+  assert.ok(steps.indexOf("clearing_house::cancel_orders") >= 0 && steps.indexOf("clearing_house::cancel_orders") < at);
+  assert.ok(at < steps.indexOf("clearing_house::place_limit_order"));
+});
+
+test("a waiting close sells a long, only reduces, and moves no money", () => {
+  const tx = limitCloseTransaction(order);
+  const [side, , , , , reduceOnly] = find(tx, "place_limit_order")[0]!.values;
+  assert.deepEqual([side, reduceOnly], ["01", "01"]);
+  assert.deepEqual(names(tx), ["option::none", "clearing_house::start_session", "clearing_house::place_limit_order", "clearing_house::end_session", "clearing_house::share"]);
+});
+
+test("cancelling returns exactly what was shown, or nothing when a position needs it", () => {
+  const ask = { sender, market, account, orders: [2n ** 64n + 1n, 5n] };
+  const tx = removeOrdersTransaction({ ...ask, returns: 9n });
+  assert.deepEqual(names(tx), ["clearing_house::cancel_orders", "clearing_house::deallocate_collateral", "account::withdraw_collateral"]);
+  assert.deepEqual(find(tx, "cancel_orders")[0]!.values, [hex(bcs.vector(bcs.u128()).serialize(ask.orders).toBytes())]);
+  assert.deepEqual(names(removeOrdersTransaction({ ...ask, returns: 0n })), ["clearing_house::cancel_orders"]);
+  assert.throws(() => removeOrdersTransaction({ ...ask, orders: [], returns: 0n }), RangeError);
+});
+
+test("a full close first cancels the market's waiting orders", () => {
+  const close = { ...order, returns: { of: "all", least: 1n } as const, cancelTickets: [] };
+  assert.equal(names(closeTransaction({ ...close, cancelOrders: [5n] }))[0], "clearing_house::cancel_orders");
+  assert.deepEqual(find(closeTransaction({ ...close, cancelOrders: [] }), "cancel_orders"), []);
+});
+
+test("a lower leverage brings its margin first; a higher one moves no money", () => {
+  const ask = { sender, market, account, leverage: 3 };
+  assert.deepEqual(names(leverageTransaction({ ...ask, spend: 5n })), [
+    "account::deposit_collateral", "clearing_house::allocate_collateral", "clearing_house::set_position_initial_margin_ratio",
+  ]);
+  assert.deepEqual(names(leverageTransaction({ ...ask, spend: 0n })), ["clearing_house::set_position_initial_margin_ratio"]);
+});
+
+test("our number for an order is the start of its id's SHA-256", () => {
+  assert.equal(clientNumber("abc"), 0xba7816bf8f01cfean);
+});
