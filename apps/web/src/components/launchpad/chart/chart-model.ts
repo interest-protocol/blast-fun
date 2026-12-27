@@ -166,23 +166,57 @@ export function parseLiveChartControls(
   return fitControls({ ...controls, interval: interval ?? (controls.range === fallback.range ? fallback.interval : rangeInterval(controls.range)) });
 }
 
-export function preferredChartControls(saved: string, search: string, initial: ChartControls, live = true, livePreset = live): ChartControls {
-  const fields = (value: string) => {
-    const query = new URLSearchParams(value);
-    return (key: string) => query.getAll(key).length === 1 ? query.get(key) ?? undefined : undefined;
-  };
-  const url = fields(search);
-  const stored = fields(saved);
+/** Coins whose own choice is kept, newest last. The list travels in a cookie, so it stays short. */
+export const COIN_CHOICES = 20;
+const COIN_FIELD = "coin.";
+
+/** The end of a launch id or pool key is enough to tell a viewer's few coins apart. A launch and its curve pool share it. */
+const coinField = (coin: string) => COIN_FIELD + coin.slice(-10);
+
+type CoinChoice = Readonly<{ range: HistoryRange; interval?: ChartInterval }>;
+
+function parseCoinChoice(value: string | undefined): CoinChoice | undefined {
+  const [name, size] = value?.split("~") ?? [];
+  const range = CHART_RANGES.find(item => item === name);
+  return range && { range, interval: CHART_INTERVALS.find(item => item === size) };
+}
+
+/** The range the viewer last chose on this coin, with the candle size when they chose one there too. */
+export function coinChoice(saved: string, coin: string): CoinChoice | undefined {
+  return parseCoinChoice(linkedField(saved, coinField(coin)));
+}
+
+/** Keeps `choice` as this coin's newest and forgets the coins past `COIN_CHOICES`. */
+export function keepCoinChoice(fields: URLSearchParams, coin: string, { range, interval }: CoinChoice): void {
+  fields.delete(coinField(coin));
+  fields.set(coinField(coin), interval ? `${range}~${interval}` : range);
+  for (const [key] of coinChoices(fields).slice(0, -COIN_CHOICES)) fields.delete(key);
+}
+
+/** Every coin's valid saved choice, oldest first. */
+export function coinChoices(fields: URLSearchParams): [key: string, value: string][] {
+  return [...fields].filter(([key, value]) => key.startsWith(COIN_FIELD) && key.length <= COIN_FIELD.length + 10 && parseCoinChoice(value));
+}
+
+/** Whether all history has a candle size the viewer set for this coin, by link or by choice. Otherwise its age sets it. */
+export function choseAllInterval(saved: string, search: string, coin: string): boolean {
+  if (linkedInterval(search)) return true;
+  const own = coinChoice(saved, coin);
+  return own?.range === "all" && own.interval !== undefined;
+}
+
+/** What a chart opens on: the link, then the viewer's choice on this coin, then their latest choice on any coin, then `initial`. */
+export function preferredChartControls(saved: string, search: string, initial: ChartControls, coin: string, live = true, livePreset = live): ChartControls {
+  const url = (key: string) => linkedField(search, key);
+  const stored = (key: string) => linkedField(saved, key);
   const parse = live ? parseLiveChartControls : parseChartControls;
-  if (!live) {
-    // A pool that opens on its full history should not inherit another coin's time window.
-    const fallback = initial.range === "all" ? initial : parse({ interval: stored("interval"), range: stored("range") }, initial);
-    return parse({ interval: url("interval"), range: url("range") }, fallback);
-  }
-  if (!livePreset && url("range") === "live") return initial;
-  const savedRange = parse({ range: stored("range") }, initial).range;
+  if (live && !livePreset && url("range") === "live") return initial;
+  const own = coinChoice(saved, coin);
+  const savedRange = own?.range ?? parse({ range: stored("range") }, initial).range;
   const range = parse({ range: url("range") }, { ...initial, range: savedRange }).range;
-  const options = [url("interval"), stored(`interval.${range}`), range === stored("range") ? stored("interval") : undefined];
+  const options = [url("interval"), own?.range === range ? own.interval : undefined];
+  // All history's candle size follows each coin's age, so another coin's never carries over.
+  if (range !== "all") options.push(stored(`interval.${range}`), range === stored("range") ? stored("interval") : undefined);
   const chosen = options.find(value => LIVE_CHART_INTERVALS.some(interval => interval === value));
   return parse({ interval: chosen, range }, { range, interval: range === initial.range ? initial.interval : rangeInterval(range) });
 }
@@ -253,7 +287,7 @@ export function candleGaps(page: ChartCandlePage): CandleGap[] {
  * closed at, when it came live.
  */
 export type ChartCandle = Pick<Candle, "bucketStart" | "open" | "high" | "low" | "close" | "volumeQuote" | "trades"> &
-  Partial<Pick<Candle, "buys" | "sells" | "volumeUsd">> & Readonly<{ lastTrade?: Pick<PoolTrade, "volumeUsd" | "quoteAmount"> }>;
+  Partial<Pick<Candle, "buys" | "sells" | "volumeUsd" | "volumeMeme">> & Readonly<{ lastTrade?: Pick<PoolTrade, "volumeUsd" | "quoteAmount"> }>;
 export type ChartCandlePage = Omit<PoolCandlePage, "candles" | "venue"> & Readonly<{ venue: string; candles: readonly ChartCandle[]; truncated?: boolean; liveTrades?: readonly PoolTrade[] }>;
 
 /** One source's chart: blast-infra's section, or loading before its first answer. */

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useRef, type DOMAttributes } from "react";
+import { desktopChartInput } from "../use-mobile-chart-layout.ts";
 
 export const ChartTouchInspection = createContext<(() => void) | null>(null);
 
@@ -7,6 +8,9 @@ export function useChartInspection() {
   const inspectedRef = useRef(false);
   const gesture = useRef<{ x: number; y: number } | null>(null);
   const gestures: DOMAttributes<HTMLDivElement> = {
+    onWheelCapture(event) {
+      if (!desktopChartInput() && event.target instanceof Element && event.target.closest("[data-kline-plot]")) inspectedRef.current = true;
+    },
     onTouchStartCapture(event) {
       if (event.touches.length < 2 || !(event.target instanceof Element)) return;
       const plot = event.target.closest("[data-kline-plot]");
@@ -29,7 +33,6 @@ export function useChartInspection() {
     },
     onPointerUpCapture() { gesture.current = null; },
     onPointerCancelCapture() { gesture.current = null; },
-    onWheelCapture(event) { if (event.target instanceof Element && event.target.closest("[data-kline-plot]")) inspectedRef.current = true; },
     onKeyDownCapture(event) { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) && event.target instanceof Element && event.target.closest("[data-kline-plot]")) inspectedRef.current = true; },
   };
   const inspectTouch = useCallback(() => { inspectedRef.current = true; }, []);

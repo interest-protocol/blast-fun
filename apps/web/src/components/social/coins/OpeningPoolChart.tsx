@@ -9,6 +9,7 @@ import styles from "#web/components/launchpad/chart/Chart.module.css";
 import type { ChartPoolRead } from "#web/components/launchpad/chart/chart-client.ts";
 import { ChartMarketCapSupply, useChartUnits } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { afterChartSourceRead, chartKey, chartRequest, DEFAULT_CHART_CONTROLS, initialChart } from "#web/components/launchpad/chart/chart-model.ts";
+import { savedPoolControls } from "#web/components/launchpad/chart/chart-preferences.ts";
 import { ChartView } from "#web/components/launchpad/chart/ChartView.tsx";
 import { OPENING_REFRESH_MS } from "#web/components/launchpad/chart/chart-stream.ts";
 import { RatedCurrencyProvider } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
@@ -23,8 +24,6 @@ import type { MarketPage } from "#web/components/social/coin-home/market-batch.t
 import { useSharedRead } from "#web/lib/query/use-shared-read.ts";
 import { candlesAge, candlesAt, EARLY_CANDLES_MS, earlyCandlesKey, POOL_REFRESH_MS, poolCandlesKey, refreshingRead } from "./pool-candles.ts";
 
-const CONTROLS = DEFAULT_CHART_CONTROLS;
-const KEY = chartKey(CONTROLS);
 const NO_RETURNS = {};
 const ignore = () => {};
 const answer = (state: QueryState<ChartPoolRead> | undefined) => state?.data;
@@ -51,8 +50,10 @@ export function OpeningPoolChart({ coin, waiting }: Readonly<{ coin: ListedPoolC
 
 function OpeningPlot({ coin, waiting }: Parameters<typeof OpeningPoolChart>[0]) {
   const { poolKey, symbol, decimals, quote } = coin;
-  const own = useSharedRead(poolCandlesKey(poolKey, CONTROLS), answer);
-  const early = useSharedRead(earlyCandlesKey(poolKey, CONTROLS), answer);
+  const [{ controls, chosen }] = useState(() => savedPoolControls(poolKey, DEFAULT_CHART_CONTROLS));
+  const key = chartKey(controls);
+  const own = useSharedRead(poolCandlesKey(poolKey, controls), answer);
+  const early = useSharedRead(earlyCandlesKey(poolKey, controls), answer);
   const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });
   // The press's own read may have come from a server behind the edge's: the newer candles stay.
   const newest = own && early && reach(own) < reach(early) ? early : own ?? early;
@@ -60,15 +61,15 @@ function OpeningPlot({ coin, waiting }: Parameters<typeof OpeningPoolChart>[0]) 
   const state = useMemo(() => {
     if (!read) return;
     const { section } = refreshingRead(read);
-    return afterChartSourceRead(initialChart(KEY, true), KEY, "venue", late && section.state === "stale" ? { ...section, reason: "stream-reconnecting" } : section, null);
-  }, [read, late]);
+    return afterChartSourceRead(initialChart(key, true), key, "venue", late && section.state === "stale" ? { ...section, reason: "stream-reconnecting" } : section, null);
+  }, [read, late, key]);
   // The size the page's chart opens on for this history (`fitOpening` there).
   const { host, overview, fit } = useChartOverview(useRef(false));
   const drawn = state !== undefined && !holding;
   useLayoutEffect(() => {
-    const times = drawn && read ? openingHistory([refreshingRead(read).section])?.times : undefined;
-    if (times?.length) fit(times, CONTROLS);
-  }, [drawn, read, fit]);
+    const times = drawn && read && !chosen && controls.range === "all" ? openingHistory([refreshingRead(read).section])?.times : undefined;
+    if (times?.length) fit(times, controls);
+  }, [drawn, read, fit, controls, chosen]);
   if (!drawn) return waiting;
   return <div ref={host} className={styles.chartHost}><ChartView
     compact
@@ -76,8 +77,8 @@ function OpeningPlot({ coin, waiting }: Parameters<typeof OpeningPoolChart>[0]) 
     state={state}
     currentPrice={null}
     keepContext
-    controls={overview ?? CONTROLS}
-    request={chartRequest(CONTROLS, candlesAt(read))}
+    controls={overview ?? controls}
+    request={chartRequest(controls, candlesAt(read))}
     quoteUsd={quoteUsd}
     tradeUsd={tradeUsd}
     marketCap={marketCap}

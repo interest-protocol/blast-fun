@@ -354,7 +354,7 @@ function pricePending(read: ChartPriceRead | null, units: PriceUnits | null, rat
   return read.price !== null && (read.behindFence === true || !units || ratePending);
 }
 
-function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, dayPeriod = "24h", coinType = null, quoteType, facts, priced = true }: Readonly<{
+export function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, dayPeriod = "24h", coinType = null, quoteType, facts, priced = true }: Readonly<{
   /** False when the page knows no pool to read a price from, so none is on its way. */
   priced?: boolean;
   units: PriceUnits | null; read: ChartPriceRead | null; tradeId?: string | null; activity?: ReactNode; showCurrency?: boolean;

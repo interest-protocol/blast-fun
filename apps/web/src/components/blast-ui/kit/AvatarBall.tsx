@@ -1,5 +1,7 @@
 "use client";
 
+import { isSuiAddress } from "@blast/core/lib/sui/ids.ts";
+import { WalletIcon } from "../Icons.tsx";
 import { useAvatarImage } from "../use-avatar-image.ts";
 import styles from "./AvatarBall.module.css";
 import { tileTone, type TileTone } from "./Tile.tsx";
@@ -23,7 +25,7 @@ export function buyerTone(key: string): BuyerTone {
 export type AvatarSize = "p" | "xs" | "sm" | "default" | "xl";
 
 export type AvatarBallProps = Readonly<{
-  /** The person's name or handle; its first character is the letter when there is no picture. */
+  /** The person's name or handle; its first character is the letter when there is no picture. A whole address shows the wallet sign. */
   name: string;
   /** Their picture: an `https` URL (an X photo tries its original, then its 400 px size) or an inline raster. */
   src?: string | null;
@@ -60,7 +62,7 @@ export function AvatarBall({ name, src, tone, toneKey, size = "default", empty, 
         // eslint-disable-next-line @next/next/no-img-element
         <img alt="" decoding="async" key={image} onError={failed} referrerPolicy="no-referrer" src={image}
           ref={(element) => { if (element?.complete && element.naturalWidth === 0) failed(); }} />
-      ) : (
+      ) : isSuiAddress(name) ? <WalletIcon /> : (
         // The board wraps each interpolated text in a span; keeping it keeps the letter's box identical.
         <span>{[...name][0] ?? ""}</span>
       )}

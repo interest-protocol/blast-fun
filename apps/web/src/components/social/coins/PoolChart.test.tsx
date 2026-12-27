@@ -374,9 +374,9 @@ test("a legacy coin keeps the venue tail on an explicitly selected quiet range",
 });
 
 for (const [width, preference, expected] of [
-  [390, "auto", "4h"], [2012, "auto", "15m"], [390, "link", "15m"], [390, "saved", "4h"],
+  [390, "auto", "4h"], [2012, "auto", "15m"], [390, "link", "15m"], [390, "saved", "15m"],
 ] as const) {
-  test(`legacy Launch fits the opening history locally at ${width}px (${preference})`, async t => {
+  test(`legacy chart opens at the expected candle size at ${width}px (${preference})`, async t => {
     const saved = window.location.href;
     const storage = "blast.coin-chart.controls";
     window.history.replaceState(null, "", preference === "link" ? "/coin/test?interval=15m" : "/coin/test");

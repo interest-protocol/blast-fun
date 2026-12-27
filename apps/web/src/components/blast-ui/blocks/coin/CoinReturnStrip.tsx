@@ -13,9 +13,10 @@ function shortMove(bps: number, full: string) {
   return compactReturn.format(bps / 100).replace("-", "−") + "%";
 }
 
-export function CoinReturnStrip({ active, onRange, external = false }: Readonly<{
+export function CoinReturnStrip({ active, onRange, onRepick, external = false }: Readonly<{
   active: string;
   external?: boolean;
+  onRepick?: () => void;
   onRange?: (next: ReturnWindow) => void;
 }>) {
   const returns = useContext(CoinPageRanges);
@@ -33,7 +34,8 @@ export function CoinReturnStrip({ active, onRange, external = false }: Readonly<
       return <MetricButton key={range} size="compact" disabled={!onRange} label={name} data-return-window={range}
         aria-label={`Show ${name} · price change ${label}`} aria-pressed={selected}
         title={range === "all" ? `Since the first price on this chart · ${label}` : `${name} · ${label}`} onClick={() => {
-          if (active !== range) onRange?.(range);
+          if (selected) onRepick?.();
+          else onRange?.(range);
         }}>
         {returns[range] !== undefined && <span data-direction={bps == null ? undefined : priceDirection(bps)}>{bps == null ? full : shortMove(bps, full)}</span>}
       </MetricButton>;

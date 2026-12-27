@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 import { parsePoolTradesPage, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -246,36 +247,6 @@ test("history from before the candles last shown confirms no price kept from bef
   const shown = chartPriceRead(CURVE);
   assert.equal(shown?.provenance.checkpoint, 12);
   assert.equal(shown?.price != null && shown.behindFence, true, "no order is priced with it");
-});
-
-// This fails if saved candles shown first bring back the price from before a trade without one, once the coin is left and opened again.
-test("after a trade without a price, history from before the candles last shown brings no older price", async (t) => {
-  const lastPrices = new Map<string, KnownChartPrice>();
-  const s = setup(undefined, undefined, null, undefined, lastPrices, () => 13);
-  s.client.start();
-  s.source().ready(10);
-  const older = answer(10);
-  assert.ok(older.section.state === "available");
-  const saved: ChartPoolRead = { ...older, section: { ...older.section, state: "stale", reason: "refreshing-snapshot" } };
-  s.loads.shift()!.resolve(saved);
-  await settle();
-  for (const [checkpoint, price] of [[12, "2"], [14, null], [15, null]] as const) {
-    s.source().emit("market", { ...trade(checkpoint), trade: { ...trade(checkpoint).trade, price } });
-    s.flush();
-    assert.equal(chartPriceRead(CURVE)?.price ?? null, null, `after ${checkpoint}`);
-  }
-  s.client.stop();
-  const next = setup(undefined, undefined, null, undefined, s.client.leftPrices(), () => 15);
-  t.after(() => next.client.stop());
-  next.client.start([[CURVE, saved]]);
-  next.source().ready(14);
-  next.loads.shift()!.resolve(answer(14));
-  await settle();
-  next.flush();
-  assert.equal(chartPriceRead(CURVE)?.price ?? null, null, "opened again");
-  next.source().emit("market", { ...trade(16), trade: { ...trade(16).trade, price: "3" } });
-  next.flush();
-  assert.deepEqual([chartPriceRead(CURVE)?.price, chartPriceRead(CURVE)?.behindFence], ["3", undefined]);
 });
 
 test("a failed opening read reports the delay immediately and stopping cancels the grace period", async () => {
@@ -2854,6 +2825,104 @@ test("a price from before a trade without one does not come back with the next c
     assert.equal(chartPriceRead(CURVE), null);
     next.client.stop();
     assert.equal(lastPrices.has(CURVE), false, painted ? "painted" : "before the next paint");
+  }
+});
+
+// This fails if Limit and DCA, which wait while the price is behind the live line, stay shut when that line is gone for good but plain reads work.
+test("with the live line lost, a plain read that reaches its last fence is a current price again", async (t) => {
+  const s = setup([CURVE], undefined, null, false);
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().ready(10);
+  s.loads.shift()!.resolve(answer(10));
+  await settle();
+  const behind = () => { const read = chartPriceRead(CURVE); return read?.price != null && read.behindFence === true; };
+  assert.equal(behind(), false);
+  s.source().emit("error");
+  assert.equal(behind(), true, "orders wait");
+  const failed = s.client.refresh();
+  s.loads.shift()!.reject(new Error("Failed to fetch"));
+  await failed;
+  assert.equal(behind(), true);
+  s.advance(5_000);
+  const read = s.client.refresh();
+  s.loads.shift()!.resolve(answer(5_000));
+  await read;
+  s.flush();
+  assert.equal(chartPriceRead(CURVE)?.price, "1");
+  assert.equal(behind(), false, "and need no live line to go on");
+});
+
+// This fails if a candle size picked while the live line is gone keeps orders waiting although plain reads have caught up.
+test("with the live line lost, another candle size is a current price again once its own read has caught up", async (t) => {
+  const { next, lastPrices } = await afterTrade(t, answer(10));
+  next.source().ready(12);
+  for (const load of next.loads.splice(0)) load.resolve(answer(12));
+  await settle();
+  next.source().emit("error");
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true);
+  next.client.stop();
+  const s = setup([CURVE], undefined, null, false, lastPrices);
+  t.after(() => s.client.stop());
+  s.client.start();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true, "the last price, marked");
+  s.loads.shift()!.resolve(answer(5_000));
+  await settle();
+  s.flush();
+  assert.deepEqual([chartPriceRead(CURVE)?.price, chartPriceRead(CURVE)?.behindFence], ["1", undefined]);
+});
+
+// The coin page and the trade page draw this row, and Limit and DCA work out their order from it.
+// This fails if an order uses a price from before a trade without one, once the candle size changes.
+test("after a trade without a price and other candle sizes, an order waits for the price of a newer trade", async (t) => {
+  installTestDom();
+  const [{ act, createElement: h }, { createRoot }, { CurrencyContext }, { CoinPositionProvider }, { ChartMarketCapSupply }, { useTicketMarket }, { MarketPrice }, { useChartPriceRead }] = await Promise.all([
+    import("react"), import("react-dom/client"), import("#web/components/blast-ui/blocks/coin/price-currency.ts"), import("#web/components/blast-ui/blocks/coin/CoinPosition.tsx"),
+    import("./chart-market-cap.ts"), import("#web/components/launchpad/trade/orders/order-store.ts"), import("#web/components/social/bonding/BondingCoinScreen.tsx"), import("./chart-live-price.ts"),
+  ]);
+  const SUI = "0x2::sui::SUI", units = { coinType: COIN, symbol: "COIN", memeDecimals: 6, quoteDecimals: 6, quoteSymbol: "SUI", quoteMark: null };
+  const currency = { currency: "usd", rate: "3", quoteUsd: "3", quoteType: SUI, quoteSymbol: "SUI", unit: "USD", pending: false, reading: false, late: false, setCurrency() {} } as const;
+  let order: ReturnType<typeof useTicketMarket> = null;
+  const Ticket = () => { const market = useTicketMarket(COIN); return h("output", { ref: () => { order = market; } }); };
+  const Row = () => h(MarketPrice, { coinType: COIN, quoteType: SUI, units, read: useChartPriceRead(CURVE), showCurrency: false });
+  const root = createRoot(document.createElement("div"));
+  t.after(() => act(async () => root.unmount()));
+  const uses = async () => { await act(async () => settle()); return order === null || order.late ? null : order.quotePerToken; };
+
+  for (const ready of [true, false]) {
+    const { next, lastPrices } = await afterTrade(t, answer(12));
+    await act(async () => root.render(h(CurrencyContext, { value: currency }, h(ChartMarketCapSupply, { value: { atoms: "1000000000000000", decimals: 6 } }, h(CoinPositionProvider, null, h(Row), h(Ticket))))));
+    assert.ok(Number(await uses()) > 0, "an order has a price before");
+    await act(async () => {
+      next.source().ready(12);
+      next.source().emit("market", { ...trade(14), trade: { ...trade(14).trade, price: null } });
+    });
+    assert.equal(await uses(), null, "the trade without one ends it");
+    await act(async () => next.client.stop());
+    // The first new size hears of a priced trade and is left before its history is in, or hears nothing.
+    for (const [index, at] of [12, 14, 14].entries()) {
+      const s = setup([CURVE], undefined, null, undefined, lastPrices);
+      await act(async () => {
+        s.client.start(index === 1 ? [[CURVE, answer(at)]] : undefined);
+        if (index === 0 && ready) { s.source().ready(14); s.source().emit("market", trade(15)); }
+        else for (const load of s.loads.splice(0)) load.resolve(answer(at));
+        await settle();
+        s.flush();
+      });
+      assert.equal(await uses(), null, `candle size ${index + 1}`);
+      await act(async () => s.client.stop());
+    }
+    const s = setup([CURVE], undefined, null, undefined, lastPrices);
+    t.after(() => s.client.stop());
+    await act(async () => {
+      s.client.start([[CURVE, answer(14)]]);
+      s.source().ready(14);
+      s.source().emit("market", { ...trade(16), trade: { ...trade(16).trade, price: "3" } });
+      s.flush();
+      await settle();
+    });
+    assert.equal(await uses(), 3, "the newer trade's own price");
+    await act(async () => { s.client.stop(); root.render(null); });
   }
 });
 

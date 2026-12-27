@@ -27,6 +27,10 @@ const { SocialAccountContext } = await import("#web/components/social/use-social
 const { priceQuery } = await import("#web/components/social/prices/price-client.ts");
 const { EARLY_CANDLES_MS, earlyCandlesKey, poolCandlesKey, readPoolCandles, warmPoolCandles } = await import("./pool-candles.ts");
 const { OpeningPoolChart } = await import("./OpeningPoolChart.tsx");
+const { init } = await import("klinecharts");
+const { LAST_TRADE_WAIT_MS } = await import("#web/components/launchpad/chart/last-trade-wait.ts");
+const { saveChartControls } = await import("#web/components/launchpad/chart/chart-preferences.ts");
+const { readPressedCandles } = await import("#web/components/social/bonding/pressed-coin-candles.ts");
 
 const CANDLES = JSON.parse(readFileSync(
   new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-candles-cetus.json", import.meta.url), "utf8",
@@ -147,4 +151,43 @@ test("a coin pressed again keeps its last visit's candles when the press's read 
   await act(async () => { gate.resolve(Response.json(answer(30_000, 5))); await settleQueries(client); });
   assert.equal(client.getQueryData<ChartPoolRead>(poolCandlesKey(coin.poolKey, DEFAULT_CHART_CONTROLS))?.section.provenance?.timestampMs, NOW - 30_000);
   assert.equal(chainTime(host), NOW - 20_000);
+});
+
+test("a coin with its own saved candle size loads that size on the press and draws only that one in the frame", async (t) => {
+  const { client, host, read, give, fetch, render } = await frame(t);
+  const saved = { ...DEFAULT_CHART_CONTROLS, interval: "1h" } as const;
+  const listed = trackedPoolCoins()[0]!;
+  t.after(() => window.localStorage.clear());
+  saveChartControls(DEFAULT_CHART_CONTROLS, saved, listed.poolKey, true);
+  saveChartControls(DEFAULT_CHART_CONTROLS, saved, coin.poolKey, true);
+  const candles = await read(400);
+  fetch.mock.resetCalls();
+  await readPressedCandles(client, listed.coinType, null);
+  await waitFor(() => fetch.mock.callCount() > 0, "the press's read");
+  const sizes = fetch.mock.calls.map((call) => new URL(String((call.arguments as unknown[])[0]), "https://blast.fun").searchParams.get("interval")).filter(Boolean);
+  assert.deepEqual([...new Set(sizes)], ["1h"]);
+  await render();
+  await give(poolCandlesKey, candles);
+  assert.equal(host.textContent, "waiting", "the usual size is not this coin's");
+  await act(async () => { client.setQueryData(poolCandlesKey(coin.poolKey, saved), candles); await settleQueries(client); });
+  await waitFor(() => plot(host), "the candles", 3_000);
+});
+
+test("a saved range draws only its own candles in the frame, and at once however many trades the newest holds", async (t) => {
+  const { client, host, fetch, render } = await frame(t);
+  const day = { range: "24h", interval: "15m" } as const;
+  t.after(() => window.localStorage.clear());
+  saveChartControls(DEFAULT_CHART_CONTROLS, day, coin.poolKey);
+  const { candles, ...rest } = answer(400);
+  const old = candles.slice(0, 3).map((candle, index) => ({ ...candle, bucket_start: candle.bucket_start - (300 - index) * STEP }));
+  fetch.mock.mockImplementation(async () => Response.json({ ...rest, candles: [...old, ...candles] }));
+  const read = await readPoolCandles(coin.poolKey, day, new AbortController().signal, null);
+  assert.ok(read.page!.candles.at(-1)!.trades > 1, "a page's chart would wait for its trade list");
+  client.setQueryData(poolCandlesKey(coin.poolKey, day), read);
+  // Past its limit a wait would end too, so its timer must never start.
+  const waits = t.mock.method(window, "setTimeout");
+  await render();
+  await waitFor(() => plot(host), "the candles", 3_000);
+  assert.equal(waits.mock.calls.filter((call) => (call.arguments as unknown[])[1] === LAST_TRADE_WAIT_MS).length, 0);
+  assert.equal(init(plot(host) as HTMLElement)!.getDataList().length, 12);
 });
