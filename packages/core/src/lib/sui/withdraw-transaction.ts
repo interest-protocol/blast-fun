@@ -22,6 +22,9 @@ export function withdrawTransaction(request: Withdrawal, sender: string): Transa
   }
   // A sponsored transaction never touches the gas coin: SUI comes from the sender's own coins.
   const coin = tx.add(coinWithBalance({ type: request.coinType, balance: request.atoms, useGasCoin: false }));
+  // An owned coin is named by its object id alone. Sui runs this call only for a coin of the type it names, so whoever
+  // signs can read from the bytes which coin leaves.
+  tx.moveCall({ target: "0x2::coin::value", typeArguments: [request.coinType], arguments: [coin] });
   tx.transferObjects([coin], tx.pure.address(request.recipient));
   return tx;
 }

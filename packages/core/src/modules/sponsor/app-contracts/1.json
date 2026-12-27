@@ -1,0 +1,176 @@
+{
+  "contracts_version": 1,
+  "sui": {
+    "blast_fee": {
+      "parts_per_million": 3000,
+      "launch_parts_per_million": 0,
+      "receiver": "0x818d6d7026632f82367a9ca2413a5bb28aeec2a1b8dedca919ef812577b4d0a2"
+    },
+    "trade": [
+      {
+        "target": "0x9c2cef371c0e80648136f7ae65378ac9476e3fdb860538d00290e6e4f975b192::launch::buy",
+        "type_arguments": 2,
+        "arguments": [
+          { "name": "launch", "kinds": ["shared"] },
+          { "name": "package_version", "kinds": ["shared"], "object": "0x25b905a97e1c4e66be7b332e0d4e4b37a423f7cfb1dbdbe6e088e561df7d0ee3" },
+          { "name": "runtime_config", "kinds": ["shared"], "object": "0xc0b25b6adc2186c116d5bfa6442194c6cdb09eecc6c6907e98c737662b2c97f1" },
+          { "name": "coin_in", "kinds": ["result"] },
+          { "name": "least_out", "kinds": ["pure"] }
+        ]
+      },
+      {
+        "target": "0x9c2cef371c0e80648136f7ae65378ac9476e3fdb860538d00290e6e4f975b192::launch::sell",
+        "type_arguments": 2,
+        "arguments": [
+          { "name": "launch", "kinds": ["shared"] },
+          { "name": "package_version", "kinds": ["shared"], "object": "0x25b905a97e1c4e66be7b332e0d4e4b37a423f7cfb1dbdbe6e088e561df7d0ee3" },
+          { "name": "runtime_config", "kinds": ["shared"], "object": "0xc0b25b6adc2186c116d5bfa6442194c6cdb09eecc6c6907e98c737662b2c97f1" },
+          { "name": "coin_in", "kinds": ["result"] },
+          { "name": "least_out", "kinds": ["pure"] }
+        ]
+      },
+      {
+        "target": "0xffd4058af7d6f6d66c335930cced8c91e38ec943e2392232aee27e8127e684e9::router::new_swap_context_v3",
+        "type_arguments": 2,
+        "arguments": [
+          { "name": "quote_id", "kinds": ["pure"] },
+          { "name": "most_in", "kinds": ["pure"] },
+          { "name": "quoted_in", "kinds": ["pure"] },
+          { "name": "least_out_after_fee", "kinds": ["pure"] },
+          { "name": "slippage", "kinds": ["pure"] },
+          { "name": "coin_in", "kinds": ["result"] },
+          { "name": "fee_parts_per_million", "kinds": ["pure"] },
+          { "name": "fee_receiver", "kinds": ["pure"] }
+        ]
+      },
+      {
+        "target": "0xffd4058af7d6f6d66c335930cced8c91e38ec943e2392232aee27e8127e684e9::router::confirm_swap_v3",
+        "type_arguments": 1,
+        "arguments": [
+          { "name": "swap_context", "kinds": ["result"] }
+        ]
+      },
+      {
+        "target": "0x256bdef56e37720bd8521ffcb484d1e5605909abb1eec7ba09b822f059b735d1::cetus::swap",
+        "type_arguments": 2,
+        "arguments": [
+          { "name": "swap_context", "kinds": ["result"] },
+          { "name": "global_config", "kinds": ["shared"], "object": "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f" },
+          { "name": "pool", "kinds": ["shared"] },
+          { "name": "partner", "kinds": ["shared"], "object": "0x639b5e433da31739e800cd085f356e64cae222966d0f1b11bd9dc76b322ff58b" },
+          { "name": "first_to_second", "kinds": ["pure"] },
+          { "name": "most_in", "kinds": ["pure"] },
+          { "name": "clock", "kinds": ["shared"], "object": "0x0000000000000000000000000000000000000000000000000000000000000006" }
+        ]
+      },
+      {
+        "target": "0x4e7c4ba436f8fd5b3c6bb514880ccd11c5109c83c45b5e037394b94204dbbb80::bluefin::swap",
+        "type_arguments": 2,
+        "arguments": [
+          { "name": "swap_context", "kinds": ["result"] },
+          { "name": "global_config", "kinds": ["shared"], "object": "0x03db251ba509a8d5d8777b6338836082335d93eecbdd09a11e190a1cff51c352" },
+          { "name": "pool", "kinds": ["shared"] },
+          { "name": "first_to_second", "kinds": ["pure"] },
+          { "name": "most_in", "kinds": ["pure"] },
+          { "name": "clock", "kinds": ["shared"], "object": "0x0000000000000000000000000000000000000000000000000000000000000006" }
+        ]
+      },
+      {
+        "target": "0x5ad6890968efcf3d20899e0cec735214f1067b96e77e77d86408989998468bb2::swap::swap_exact_in",
+        "type_arguments": 3,
+        "arguments": [
+          { "name": "pool", "kinds": ["shared"] },
+          { "name": "version", "kinds": ["shared"], "object": "0xb4bfb0f917f12ad2a772bea9b4f22431f6f5f9653162c3ae6fae5b99b21392b7" },
+          { "name": "registry", "kinds": ["shared"], "object": "0xfcc774493db2c45c79f688f88d28023a3e7d98e4ee9f48bbf5c7990f651577ae" },
+          { "name": "fee_vault", "kinds": ["shared"], "object": "0xf194d9b1bcad972e45a7dd67dd49b3ee1e3357a00a50850c52cd51bb450e13b4" },
+          { "name": "treasury", "kinds": ["shared"], "object": "0x28e499dff5e864a2eafe476269a4f5035f1c16f338da7be18b103499abf271ce" },
+          { "name": "insurance_fund", "kinds": ["shared"], "object": "0xf0c40d67b078000e18032334c3325c47b9ec9f3d9ae4128be820d54663d14e3b" },
+          { "name": "referral_vault", "kinds": ["shared"], "object": "0x35d35b0e5b177593d8c3a801462485572fc30861e6ce96a55af6dc4730709278" },
+          { "name": "coin_in", "kinds": ["result"] },
+          { "name": "least_out", "kinds": ["pure"] },
+          { "name": "slippage", "kinds": ["pure"] }
+        ]
+      },
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::redeem_funds",
+        "type_arguments": 1,
+        "arguments": [
+          { "name": "withdrawal", "kinds": ["withdrawal"] }
+        ]
+      },
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::send_funds",
+        "type_arguments": 1,
+        "arguments": [
+          { "name": "coin", "kinds": ["owned", "result"] },
+          { "name": "to", "kinds": ["pure"], "address": "sender" }
+        ]
+      },
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::destroy_zero",
+        "type_arguments": 1,
+        "arguments": [
+          { "name": "coin", "kinds": ["owned"] }
+        ]
+      },
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::zero",
+        "type_arguments": 1,
+        "arguments": []
+      }
+   ],
+    "withdraw": [
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::value",
+        "type_arguments": 1,
+        "arguments": [
+          { "name": "coin", "kinds": ["result"] }
+        ]
+      },
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::redeem_funds",
+        "type_arguments": 1,
+        "arguments": [
+          { "name": "withdrawal", "kinds": ["withdrawal"] }
+        ]
+      },
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::send_funds",
+        "type_arguments": 1,
+        "arguments": [
+          { "name": "coin", "kinds": ["owned", "result"] },
+          { "name": "to", "kinds": ["pure"], "address": "sender" }
+        ]
+      },
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::destroy_zero",
+        "type_arguments": 1,
+        "arguments": [
+          { "name": "coin", "kinds": ["owned"] }
+        ]
+      },
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::zero",
+        "type_arguments": 1,
+        "arguments": []
+      }
+   ],
+    "withdraw_usdc": [
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000002::balance::redeem_funds",
+        "type_arguments": 1,
+        "arguments": [
+          { "name": "withdrawal", "kinds": ["withdrawal"] }
+        ]
+      },
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000002::balance::send_funds",
+        "type_arguments": 1,
+        "arguments": [
+          { "name": "balance", "kinds": ["result"] },
+          { "name": "to", "kinds": ["pure"], "address": "recipient" }
+        ]
+      }
+   ]
+  }
+}
