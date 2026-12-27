@@ -287,7 +287,7 @@ export function candleGaps(page: ChartCandlePage): CandleGap[] {
  * closed at, when it came live.
  */
 export type ChartCandle = Pick<Candle, "bucketStart" | "open" | "high" | "low" | "close" | "volumeQuote" | "trades"> &
-  Partial<Pick<Candle, "buys" | "sells" | "volumeUsd">> & Readonly<{ lastTrade?: Pick<PoolTrade, "volumeUsd" | "quoteAmount"> }>;
+  Partial<Pick<Candle, "buys" | "sells" | "volumeUsd" | "volumeMeme">> & Readonly<{ lastTrade?: Pick<PoolTrade, "volumeUsd" | "quoteAmount"> }>;
 export type ChartCandlePage = Omit<PoolCandlePage, "candles" | "venue"> & Readonly<{ venue: string; candles: readonly ChartCandle[]; truncated?: boolean; liveTrades?: readonly PoolTrade[] }>;
 
 /** One source's chart: blast-infra's section, or loading before its first answer. */

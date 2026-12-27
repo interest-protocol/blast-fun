@@ -1,4 +1,4 @@
-import { registerIndicator, registerOverlay, type Coordinate, type KLineData } from "klinecharts";
+import { registerIndicator, registerOverlay, type Coordinate, type KLineData, type Overlay, type OverlayFigure } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import type { DrawTool } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
 
@@ -27,6 +27,8 @@ export function band(from: Coordinate, to: Coordinate): Coordinate[] {
 }
 
 const grip = (from: Coordinate, to: Coordinate) => ({ type: "polygon", attrs: { coordinates: band(from, to) }, styles: { style: "fill", color: "transparent" } });
+/** A phone's drawings are only looked at: a tap on one is the chart's. */
+const figuresOf = ({ lock }: Pick<Overlay, "lock">, figures: OverlayFigure[]) => lock ? figures.map(figure => ({ ...figure, ignoreEvent: true })) : figures;
 const stroke = (color: string) => ({ style: "solid", size: 1.5, color });
 const chip = ({ card }: DrawingPaint, backgroundColor: string, family: string) => ({
   color: card, backgroundColor, family, size: 12, weight: 600, borderSize: 0, borderRadius: 0, paddingLeft: 6, paddingRight: 6, paddingTop: 4, paddingBottom: 4,
@@ -35,6 +37,30 @@ const chip = ({ card }: DrawingPaint, backgroundColor: string, family: string) =
 /** Half the room a measure's label needs, so it never runs off the plot's sides. */
 const LABEL_HALF = 70;
 const LABEL_HEIGHT = 30;
+
+export function measureFigures(overlay: Pick<Overlay<DrawingPaint>, "lock" | "points" | "extendData">, [from, to]: readonly Coordinate[], bounding: Readonly<{ width: number; height: number }>, family: string): OverlayFigure[] {
+  const paint = overlay.extendData, [start, end] = overlay.points;
+  if (!from || !to || !paint || !start?.value || !end?.value) return [];
+  const left = Math.min(from.x, to.x), right = Math.max(from.x, to.x);
+  if (right < 0 || left > bounding.width) return [];
+  const change = (end.value / start.value - 1) * 100;
+  const size = Math.abs(change).toFixed(1);
+  const sign = Number(size) === 0 ? "" : change > 0 ? "+" : MINUS;
+  const color = change >= 0 ? paint.up : paint.down;
+  const time = start.timestamp && end.timestamp ? ` · ${spanText(end.timestamp - start.timestamp)}` : "";
+  const middle = (from.x + to.x) / 2;
+  // Past the end the viewer dragged to, or inside it where the plot ends.
+  const above = to.y <= from.y ? to.y >= LABEL_HEIGHT : to.y > bounding.height - LABEL_HEIGHT;
+  const corners = [from, { x: to.x, y: from.y }, to, { x: from.x, y: to.y }];
+  return figuresOf(overlay, [
+    // Taken hold of at its edges and its label. A press inside moves the chart, which a large box would cover.
+    { type: "rect", ignoreEvent: true, attrs: { x: left, y: Math.min(from.y, to.y), width: right - left, height: Math.abs(to.y - from.y) }, styles: { style: "fill", color: change >= 0 ? paint.upFill : paint.downFill } },
+    ...corners.map((corner, index) => grip(corner, corners[(index + 1) % 4]!)),
+    { type: "line", ignoreEvent: true, attrs: { coordinates: [{ x: middle, y: from.y }, { x: middle, y: to.y }] }, styles: stroke(color) },
+    { type: "text", attrs: { x: Math.max(LABEL_HALF, Math.min(bounding.width - LABEL_HALF, middle)), y: to.y + (above ? -6 : 6), text: `${sign}${size}%${time}`, align: "center", baseline: above ? "bottom" : "top" },
+      styles: chip(paint, color, family) },
+  ]);
+}
 
 function registerOverlays() {
   const own = { needDefaultPointFigure: true, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false };
@@ -49,57 +75,40 @@ function registerOverlays() {
     createPointFigures: ({ overlay, coordinates: [at], bounding }) => {
       if (!at || !overlay.extendData) return [];
       const from = { x: 0, y: at.y }, to = { x: bounding.width, y: at.y };
-      return [grip(from, to), { type: "line", attrs: { coordinates: [from, to] }, styles: stroke(overlay.extendData.ink) }];
+      return figuresOf(overlay, [grip(from, to), { type: "line", attrs: { coordinates: [from, to] }, styles: stroke(overlay.extendData.ink) }]);
     },
   });
   registerOverlay<DrawingPaint>({
     ...own, name: DRAWING_STUDIES.trend, totalStep: 3,
     createPointFigures: ({ overlay, coordinates: [from, to] }) => {
       if (!from || !to || !overlay.extendData) return [];
-      return [grip(from, to), { type: "line", attrs: { coordinates: [from, to] }, styles: stroke(overlay.extendData.ink) }];
+      return figuresOf(overlay, [grip(from, to), { type: "line", attrs: { coordinates: [from, to] }, styles: stroke(overlay.extendData.ink) }]);
     },
   });
   registerOverlay<DrawingPaint>({
     ...own, name: DRAWING_STUDIES.measure, totalStep: 3,
-    createPointFigures: ({ chart, overlay, coordinates: [from, to], bounding }) => {
-      const paint = overlay.extendData, [start, end] = overlay.points;
-      if (!from || !to || !paint || !start?.value || !end?.value) return [];
-      const change = (end.value / start.value - 1) * 100;
-      const size = Math.abs(change).toFixed(1);
-      const sign = Number(size) === 0 ? "" : change > 0 ? "+" : MINUS;
-      const color = change >= 0 ? paint.up : paint.down;
-      const time = start.timestamp && end.timestamp ? ` · ${spanText(end.timestamp - start.timestamp)}` : "";
-      const middle = (from.x + to.x) / 2;
-      // Past the end the viewer dragged to, or inside it where the plot ends.
-      const above = to.y <= from.y ? to.y >= LABEL_HEIGHT : to.y > bounding.height - LABEL_HEIGHT;
-      return [
-        { type: "rect", attrs: { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), width: Math.abs(to.x - from.x), height: Math.abs(to.y - from.y) }, styles: { style: "fill", color: change >= 0 ? paint.upFill : paint.downFill } },
-        { type: "line", attrs: { coordinates: [{ x: middle, y: from.y }, { x: middle, y: to.y }] }, styles: stroke(color) },
-        { type: "text", attrs: { x: Math.max(LABEL_HALF, Math.min(bounding.width - LABEL_HALF, middle)), y: to.y + (above ? -6 : 6), text: `${sign}${size}%${time}`, align: "center", baseline: above ? "bottom" : "top" },
-          styles: chip(paint, color, chart.getStyles().yAxis.tickText.family) },
-      ];
-    },
+    createPointFigures: ({ chart, overlay, coordinates, bounding }) => measureFigures(overlay, coordinates, bounding, chart.getStyles().yAxis.tickText.family),
   });
 }
 
 /**
- * Each day's average price weighted by volume, from 00:00 UTC. What a bar's trades paid is its
- * turnover in the shown unit (its volume, in the quote coin), and the coins they bought are that over its price. `firstDay` is the first UTC day whose candles are all here: an average from part of a
+ * Each day's average price weighted by volume, from 00:00 UTC. What a bar's trades paid is its turnover in the shown
+ * unit (its volume, in the quote coin). The coins they bought are `bought`, or that over its price where the read did not say. `firstDay` is the first UTC day whose candles are all here: an average from part of a
  * day is another number, so an earlier day draws none. A finished day leaves out its last candle: the line breaks there
  * instead of dropping to the next day's start.
  */
-export function dailyVwap(bars: readonly KLineData[], firstDay: number): { vwap?: number }[] {
-  let day = -1, paid = 0, bought = 0;
+export function dailyVwap(bars: readonly (KLineData & Readonly<{ bought?: number }>)[], firstDay: number): { vwap?: number }[] {
+  let day = -1, paid = 0, coins = 0;
   return bars.map((bar, index) => {
     const now = Math.floor(bar.timestamp / DAY_MS);
-    if (now !== day) { day = now; paid = 0; bought = 0; }
+    if (now !== day) { day = now; paid = 0; coins = 0; }
     const typical = (bar.high + bar.low + bar.close) / 3;
     if (now < firstDay) return {};
     const spent = bar.turnover ?? bar.volume ?? 0;
-    if (typical > 0) { paid += spent; bought += spent / typical; }
+    if (typical > 0) { paid += spent; coins += bar.bought ?? spent / typical; }
     const next = bars[index + 1];
     if (next && Math.floor(next.timestamp / DAY_MS) !== now) return {};
-    return bought > 0 ? { vwap: paid / bought } : {};
+    return coins > 0 ? { vwap: paid / coins } : {};
   });
 }
 

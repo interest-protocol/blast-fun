@@ -69,10 +69,17 @@ export function coinDrawings(saved: string, coin: string): readonly ChartDrawing
   return Array.isArray(list) ? list.flatMap(parseDrawing).slice(0, MAX_DRAWINGS) : NONE;
 }
 
+/** Drawings of a tool this page does not know, from a tab with a newer version: kept as they are. */
+function unknownTools(list: unknown): readonly unknown[] {
+  return Array.isArray(list) ? list.filter(item => isRecord(item) && typeof item.tool === "string" && !DRAW_TOOLS.some(({ id }) => id === item.tool)).slice(0, MAX_DRAWINGS) : [];
+}
+
 /** Everything saved, with this coin's drawings replaced and moved to the newest place. */
 export function withDrawings(saved: string, coin: string, drawings: readonly ChartDrawing[]): string {
-  const others = Object.entries(stored(saved)).filter(([key]) => key !== coin);
-  const all = drawings.length ? [...others, [coin, drawings.slice(0, MAX_DRAWINGS)] as const] : others;
+  const own = stored(saved);
+  const others = Object.entries(own).filter(([key]) => key !== coin);
+  const kept = [...drawings.slice(0, MAX_DRAWINGS), ...unknownTools(Object.hasOwn(own, coin) ? own[coin] : null)];
+  const all = kept.length ? [...others, [coin, kept] as const] : others;
   return JSON.stringify(Object.fromEntries(all.slice(-DRAWN_COINS)));
 }
 
