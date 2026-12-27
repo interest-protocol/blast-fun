@@ -1,0 +1,327 @@
+import { bcs } from "@mysten/sui/bcs";
+import { TransactionDataBuilder } from "@mysten/sui/transactions";
+import { normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
+import { Env } from "@cetusprotocol/aggregator-sdk";
+
+import type { BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
+import { withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
+import { APP_CONTRACTS } from "@blast/core/modules/sponsor/app-contracts.ts";
+import type { BatchTrade } from "@blast/core/modules/social/contracts/trade-batch.ts";
+import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
+import { blastTradeFeeAtoms } from "@blast/core/lib/blast-trade-fee.ts";
+import { createSemaphore } from "@blast/server/lib/concurrency.ts";
+import { createAftermathDaoRouter } from "@blast/server/modules/social/trades/aftermath.ts";
+import { createCetusTradeRouter, type TradeRoute, type TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
+import { sealTradeQuote, tradeQuoteKey } from "@blast/server/modules/social/trades/quote-token.ts";
+import { buildTradeBatch } from "@blast/server/modules/social/trades/trade-batch.ts";
+import { createTradeFixtureChain, TRADE_LAUNCH_ID, TRADE_MEME_TYPE } from "../../../../../../core/test/fixtures/launchpad/trade/trade-fixtures.ts";
+import { NON_PRODUCTION_MANIFEST } from "../../../../../../core/test/fixtures/modules/launchpad-coin/manifest-fixtures.ts";
+import { recordedPools, YUM, YUM_POOL } from "../trades/aftermath-fixtures.ts";
+import { balanceKey, offlineTradeChain, SUI, USDC } from "../trades/fixtures.ts";
+
+/**
+ * The Sui transactions the iPhone app's own check is tested against: each kind of order built by the server's builders
+ * against offline objects, and copies with one thing changed that the phone must refuse. Every wallet, coin and pool is
+ * made up. The format is the app servers' samples format, shared with the other chains.
+ */
+
+type Data = ReturnType<typeof bcs.TransactionData.parse>;
+type V1 = NonNullable<Data["V1"]>;
+type Kind = NonNullable<V1["kind"]["ProgrammableTransaction"]>;
+type Amounts = Readonly<{
+  pay: Readonly<{ asset_id: string; atoms: string }>;
+  receive: Readonly<{ asset_id: string; min_atoms: string; to: string; promised: true }>;
+}>;
+type Refused = Readonly<{ name: string; check: string; change: (data: V1, kind: Kind) => void }>;
+
+const list = APP_CONTRACTS.get(1)!.sui;
+const targetOf = (name: string) => list.trade.find(({ target }) => target.endsWith(name))!.target;
+const packageOf = (name: string) => targetOf(name).split("::")[0]!;
+const FEE: BlastTradeFee = { bps: list.blast_fee.parts_per_million / 100, ppm: list.blast_fee.parts_per_million, receiver: list.blast_fee.receiver };
+
+const madeUp = (seed: string) => `0x${seed.repeat(32)}`;
+const WALLET = madeUp("a7");
+const OTHER = madeUp("b9");
+const FRIEND = madeUp("c4");
+const GAS_PAYER = madeUp("5e");
+const COIN = normalizeStructTag(`${madeUp("d1")}::pepper::PEPPER`);
+const OTHER_COIN = normalizeStructTag(`${madeUp("d2")}::salt::SALT`);
+const UNKNOWN_PACKAGE = madeUp("e6");
+const MAINNET = "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S";
+const TESTNET = "69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD";
+const NOW = 1_798_410_000_000;
+const KEY = tradeQuoteKey("app-samples-offline-test-key-at-least-32-characters");
+const OWNER = { accountId: "00000000-0000-4000-8000-000000000001", sender: WALLET };
+const SLIPPAGE = 100;
+
+/** 3 USDC for a SUI, 2 coins of 6 decimals for a SUI atom's thousandth: round figures, so a reader can check them. */
+const RATE: Readonly<Record<string, readonly [bigint, bigint]>> = {
+  [`${SUI}>${USDC}`]: [3n, 1_000n], [`${USDC}>${SUI}`]: [1_000n, 3n],
+  [`${SUI}>${COIN}`]: [2n, 1n], [`${COIN}>${SUI}`]: [1n, 2n],
+};
+
+/** Cetus and Bluefin through the listed packages, at the fixed rates; a coin's own pool is with SUI. */
+function router(fee: BlastTradeFee | null): TradeRouter {
+  const real = createCetusTradeRouter({ aggregator: { env: Env.Mainnet }, providers: ["CETUS", "BLUEFIN"], fee });
+  return {
+    ...real,
+    async findRoute({ from, target, amount }) {
+      const hops = from === USDC && target === COIN ? [USDC, SUI, COIN] : from === COIN && target === USDC ? [COIN, SUI, USDC] : [from, target];
+      let held = amount;
+      const paths = hops.slice(1).map((next, at) => {
+        const [out, per] = RATE[`${hops[at]!}>${next}`]!;
+        const bluefin = next === COIN || hops[at] === COIN;
+        const leg = {
+          poolId: madeUp(bluefin ? "f2" : "f1"), provider: bluefin ? "BLUEFIN" : "CETUS", direction: next !== COIN, from: hops[at]!, target: next, feeRate: "0.0025",
+          amountIn: held, amountOut: held * out / per, publishedAt: packageOf(bluefin ? "::bluefin::swap" : "::cetus::swap"),
+        };
+        held = leg.amountOut;
+        return leg;
+      });
+      const blastFee = blastTradeFeeAtoms(held, fee);
+      return { status: "route", route: { requestId: "sample", amountIn: amount, amountOut: held - blastFee, blastFee, paths, aggregatorPackage: packageOf("::router::confirm_swap_v3"), deviationRatio: null } };
+    },
+  };
+}
+
+/** The offline launch's identities as the live ones, all 32 bytes long. */
+const LIVE_IDS = [
+  [NON_PRODUCTION_MANIFEST.packages.launchpad.packageId, packageOf("::launch::buy")],
+  [NON_PRODUCTION_MANIFEST.sharedObjects.launchpad.packageVersion.objectId, list.trade[0]!.arguments[1]!.object!],
+  [NON_PRODUCTION_MANIFEST.sharedObjects.launchpad.runtimeConfig.objectId, list.trade[0]!.arguments[2]!.object!],
+] as const;
+function liveIds(kind: Uint8Array): Uint8Array {
+  const hex = LIVE_IDS.reduce((text, [test, live]) => text.replaceAll(normalizeSuiAddress(test).slice(2), live.slice(2)), Buffer.from(kind).toString("hex"));
+  return Buffer.from(hex, "hex");
+}
+
+async function chainWith(curveQuote: string) {
+  const held = Object.fromEntries([SUI, USDC, COIN, YUM, TRADE_MEME_TYPE].map((type) => [balanceKey(WALLET, type), 10n ** 15n]));
+  const offline = offlineTradeChain({ balances: held });
+  const curve = createTradeFixtureChain({ quoteType: curveQuote });
+  const core = {
+    ...curve.client.core,
+    getBalance: offline.client.core.getBalance,
+    getMoveFunction: offline.client.core.getMoveFunction,
+    resolveTransactionPlugin: offline.client.core.resolveTransactionPlugin,
+    listCoins: offline.client.core.listCoins,
+    async getObjects(input: { objectIds: string[] }) {
+      const [found, other] = [await curve.client.core.getObjects(input), await offline.client.core.getObjects(input)];
+      return { objects: found.objects.map((object, at) => (object instanceof Error ? other.objects[at]! : object)) };
+    },
+  };
+  return { ...offline, client: { core } as typeof offline.client };
+}
+
+type Order = Readonly<{ pay: string; receive: string; amount: bigint; curveQuote?: string; aftermath?: boolean }>;
+
+/** One order as the server builds it: the kind, and what the person pays and gets at least. */
+async function trade({ pay, receive, amount, curveQuote, aftermath }: Order) {
+  const fee = curveQuote ? null : FEE;
+  const own = aftermath ? createAftermathDaoRouter({ pools: recordedPools(), base: router(null), fee }) : router(fee);
+  const chain = await chainWith(curveQuote ?? SUI);
+  const quote = async (from: string, target: string, side: "buy" | "sell") => {
+    const answer = await own.findRoute({ from, target, amount, byAmountIn: true, aftermath: aftermath ? { coinType: YUM, poolId: YUM_POOL } : null });
+    if (answer.status !== "route") throw new Error(answer.status);
+    const route: TradeRoute = answer.route;
+    return sealTradeQuote(KEY, {
+      ...OWNER, side, inCoin: from, outCoin: target, amountIn: amount, amountOut: route.amountOut, minOut: minOut(route.amountOut, SLIPPAGE), slippageBps: SLIPPAGE,
+      priceImpactBps: 0, blastFeeBps: fee?.bps ?? 0, issuedAtMs: NOW, expiresAtMs: NOW + 20_000, route,
+    });
+  };
+  const sale = { kind: "sale" as const, coin_type: pay, amount: amount.toString(), min_out: "1", payout: "usdc" as const, slippage_bps: SLIPPAGE };
+  let asked: BatchTrade;
+  if (curveQuote && pay === TRADE_MEME_TYPE) asked = { ...sale, launch_id: TRADE_LAUNCH_ID };
+  else if (curveQuote) asked = { kind: "curve_buy", coin_type: receive, launch_id: TRADE_LAUNCH_ID, min_out: "1000", ...(curveQuote === pay ? { amount: amount.toString() } : { quote_id: await quote(pay, curveQuote, "sell") }) };
+  else asked = receive === USDC ? sale : { kind: "quote", coin_type: receive, quote_id: await quote(pay, receive, "buy") };
+  const batch = await buildTradeBatch({
+    chain, router: own, quoteKey: KEY, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production", now: () => NOW,
+    tradeCoins: async (types) => new Map(types.map((type) => [type, { aftermathPool: aftermath ? YUM_POOL : null }])),
+    slots: createSemaphore(4), gasCapMist: 300_000_000n,
+  }, { trades: [asked] }, OWNER);
+  if (!batch.kind) throw new Error(JSON.stringify(batch.left_out));
+  return { kind: liveIds(batch.kind.sponsored), least: batch.trades[0]!.min_out };
+}
+
+const assetId = (type: string) => `sui:${type}`;
+
+/** An amount, not a rate, so only the phone can hold it to the price on the screen. */
+export const AFTERMATH_FEE_AMOUNT = "a higher Blast fee in its own transfer";
+
+/** Blast's gas on the kind, as the sponsor puts it. */
+function sponsored(kind: Uint8Array): Uint8Array {
+  return bcs.TransactionData.serialize({ V1: {
+    kind: bcs.TransactionKind.parse(kind), sender: WALLET,
+    gasData: { payment: [], owner: GAS_PAYER, price: "750", budget: "20000000" },
+    expiration: { ValidDuring: { minEpoch: "900", maxEpoch: "901", minTimestamp: null, maxTimestamp: null, chain: MAINNET, nonce: 7 } },
+  } }).toBytes();
+}
+
+function toApprove(bytes: Uint8Array, amounts: Amounts) {
+  return {
+    step: 1, attempt: 1, approve_by_ms: NOW + 60_000, type: "sui_transaction", wallet_id: "sample-wallet", address: WALLET,
+    bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes), amounts,
+  };
+}
+
+const callAt = (kind: Kind, name: string) => kind.commands.find(({ MoveCall: call }) => call && `${call.module}::${call.function}` === name)?.MoveCall;
+const callOf = (kind: Kind, name: string) => callAt(kind, name) ?? (() => { throw new Error(`no ${name}`); })();
+const setPure = (kind: Kind, argument: { Input?: number }, bytes: Uint8Array) => { kind.inputs[argument.Input!]!.Pure!.bytes = toBase64(bytes); };
+const readU64 = (kind: Kind, argument: { Input?: number }) => BigInt(bcs.u64().fromBase64(kind.inputs[argument.Input!]!.Pure!.bytes));
+const setU64 = (kind: Kind, argument: { Input?: number }, change: (now: bigint) => bigint) => setPure(kind, argument, bcs.u64().serialize(change(readU64(kind, argument))).toBytes());
+const addressInput = (kind: Kind, address: string) => ({ $kind: "Input" as const, Input: kind.inputs.push({ $kind: "Pure", Pure: { bytes: bcs.Address.serialize(address).toBase64() } }) - 1 });
+const nineTenths = (amount: bigint) => amount * 9n / 10n;
+const lastTransfer = (kind: Kind) => kind.commands.at(-1)!.TransferObjects!;
+const replaceType = (kind: Kind, from: string, to: string) => kind.commands.forEach(({ MoveCall: call }) => {
+  if (call) call.typeArguments = call.typeArguments.map((type) => (normalizeStructTag(type) === from ? to : type));
+});
+const firstSplit = (kind: Kind) => kind.commands.find(({ SplitCoins: split }) => split)!.SplitCoins!;
+/** The place that holds the person to the least amount, by kind of trade. */
+function leastArgument(kind: Kind, receive: string): { Input?: number } {
+  // A `SplitCoins` merged straight back, just before the last transfer, holds whatever came out to that amount.
+  if (kind.commands.at(-2)?.MergeCoins && kind.commands.at(-3)?.SplitCoins) return kind.commands.at(-3)!.SplitCoins!.amounts[0]!;
+  if (receive === TRADE_MEME_TYPE) return callOf(kind, "launch::buy").arguments[4]!;
+  return callAt(kind, "swap::swap_exact_in")?.arguments[8] ?? callAt(kind, "launch::sell")?.arguments[4] ?? callOf(kind, "router::new_swap_context_v3").arguments[3]!;
+}
+
+/** What is wrong for every kind of transaction. */
+const always = (pay: string): readonly Refused[] => [
+  { name: "another sender", check: "sender", change: (data) => { data.sender = OTHER; } },
+  { name: "this wallet pays the network fee", check: "fee_payer", change: (data) => { data.gasData.owner = WALLET; } },
+  { name: "another network", check: "chain", change: (data) => { data.expiration.ValidDuring!.chain = TESTNET; } },
+  { name: "another receiving address", check: "recipient", change: (_, kind) => { lastTransfer(kind).address = addressInput(kind, OTHER); } },
+  { name: "more leaves the wallet", check: "pay_amount", change: (_, kind) => setU64(kind, firstSplit(kind).amounts[0]!, (now) => now * 2n) },
+  { name: "the rest of the coin goes to someone else", check: "extra", change: (_, kind) => {
+    kind.commands.push({ $kind: "TransferObjects", TransferObjects: { objects: [firstSplit(kind).coin], address: addressInput(kind, OTHER) } });
+  } },
+  { name: "another coin leaves", check: "asset", change: (_, kind) => replaceType(kind, pay, OTHER_COIN) },
+];
+
+function tradeRefusals(kind: Kind, { pay, receive }: Order): readonly Refused[] {
+  const has = (name: string) => callAt(kind, name) !== undefined;
+  const first = kind.commands.find(({ MoveCall: call }) => call)!.MoveCall!;
+  const refused: Refused[] = [
+    ...always(pay),
+    { name: "another coin comes back", check: "asset", change: (_, own) => replaceType(own, receive, OTHER_COIN) },
+    { name: "less comes back", check: "receive_amount", change: (_, own) => setU64(own, leastArgument(own, receive), nineTenths) },
+    { name: "an unknown package with a known function name", check: "program", change: (_, own) => { callOf(own, `${first.module}::${first.function}`).package = UNKNOWN_PACKAGE; } },
+    { name: "a known package with an unknown function", check: "program", change: (_, own) => { callOf(own, `${first.module}::${first.function}`).function = "anything"; } },
+    { name: "the coin is sent by a call that does not say where to", check: "program", change: (_, own) => {
+      const sent = lastTransfer(own).objects[0]!;
+      own.commands.pop();
+      own.commands.push({ $kind: "MoveCall", MoveCall: { package: packageOf("::router::confirm_swap_v3"), module: "router", function: "transfer_or_destroy_coin", typeArguments: [receive], arguments: [sent] } });
+    } },
+  ];
+  if (has("cetus::swap")) refused.push({ name: "another settings object for the exchange", check: "program", change: (_, own) => {
+    const input = own.inputs[callOf(own, "cetus::swap").arguments[1]!.Input!]!;
+    input.Object!.SharedObject!.objectId = madeUp("f9");
+  } });
+  if (has("launch::buy") || has("launch::sell")) refused.push({ name: "another settings object for the launch", check: "program", change: (_, own) => {
+    own.inputs[(callAt(own, "launch::buy") ?? callOf(own, "launch::sell")).arguments[2]!.Input!]!.Object!.SharedObject!.objectId = madeUp("f9");
+  } });
+  // An Aftermath trade pays Blast's fee in its own transfer, from a split of what came out.
+  if (has("swap::swap_exact_in")) {
+    const fee = (own: Kind) => own.commands.findIndex(({ TransferObjects: sent }, at) => sent && at < own.commands.length - 1);
+    refused.push(
+      { name: AFTERMATH_FEE_AMOUNT, check: "blast_fee", change: (_, own) => setU64(own, own.commands[fee(own) - 1]!.SplitCoins!.amounts[0]!, (now) => now * 10n) },
+      { name: "the Blast fee is sent to another address", check: "blast_fee", change: (_, own) => { own.commands[fee(own)]!.TransferObjects!.address = addressInput(own, OTHER); } },
+    );
+  }
+  if (has("router::new_swap_context_v3")) {
+    const context = (own: Kind) => callOf(own, "router::new_swap_context_v3").arguments;
+    refused.push({ name: "a higher Blast fee", check: "blast_fee", change: (_, own) => {
+      setPure(own, context(own)[6]!, bcs.u32().serialize(30_000).toBytes());
+      setPure(own, context(own)[7]!, bcs.Address.serialize(FEE.receiver).toBytes());
+    } }, { name: "a fee to another address", check: "blast_fee", change: (_, own) => {
+      setPure(own, context(own)[6]!, bcs.u32().serialize(FEE.ppm).toBytes());
+      setPure(own, context(own)[7]!, bcs.Address.serialize(OTHER).toBytes());
+    } });
+    // Only where the swap itself holds the person to the least amount and takes the coin on the screen.
+    if (!has("launch::buy") && !has("launch::sell") && !has("swap::swap_exact_in")) refused.push({ name: "the price was made for a larger amount, which lowers the least amount", check: "receive_amount", change: (_, own) => setU64(own, context(own)[2]!, (now) => now * 2n) });
+  }
+  return refused;
+}
+
+const withdrawRefusals = (pay: string): readonly Refused[] => [
+  ...always(pay),
+  { name: "the coin's type is not named", check: "asset", change: (_, kind) => {
+    const at = kind.commands.findIndex(({ MoveCall: call }) => call?.function === "value");
+    if (at !== kind.commands.length - 2) throw new Error("the type is named just before the transfer");
+    kind.commands.splice(at, 1);
+  } },
+  { name: "the type is named for another coin object", check: "asset", change: (_, kind) => {
+    const other = { $kind: "Input" as const, Input: kind.inputs.push({ $kind: "Object", Object: { $kind: "ImmOrOwnedObject", ImmOrOwnedObject: { objectId: madeUp("99"), version: "11", digest: MAINNET } } }) - 1 };
+    callOf(kind, "coin::value").arguments = [other];
+  } },
+  { name: "an unknown package", check: "program", change: (_, kind) => { callOf(kind, "coin::value").package = UNKNOWN_PACKAGE; } },
+];
+
+const usdcRefusals: readonly Refused[] = [
+  ...always(USDC).filter(({ check }) => check === "sender" || check === "chain"),
+  { name: "another wallet pays the network fee", check: "fee_payer", change: (data) => { data.gasData.owner = OTHER; } },
+  { name: "a network fee", check: "fee_payer", change: (data) => { data.gasData.price = "750"; data.gasData.budget = "20000000"; } },
+  { name: "another receiving address", check: "recipient", change: (_, kind) => setPure(kind, callOf(kind, "balance::send_funds").arguments[1]!, bcs.Address.serialize(OTHER).toBytes()) },
+  { name: "another coin leaves", check: "asset", change: (_, kind) => replaceType(kind, USDC, OTHER_COIN) },
+  { name: "more leaves the wallet", check: "pay_amount", change: (_, kind) => {
+    const input = kind.inputs.find(({ FundsWithdrawal: withdrawal }) => withdrawal)!.FundsWithdrawal!;
+    input.reservation = { $kind: "MaxAmountU64", MaxAmountU64: "40000000" };
+  } },
+  { name: "an unknown package", check: "program", change: (_, kind) => { callOf(kind, "balance::send_funds").package = UNKNOWN_PACKAGE; } },
+];
+
+function sample(name: string, bytes: Uint8Array, amounts: Amounts, refusals: (kind: Kind) => readonly Refused[]) {
+  const parsed = () => {
+    const data = bcs.TransactionData.parse(bytes).V1!;
+    return { data, kind: data.kind.ProgrammableTransaction! };
+  };
+  return {
+    format: 1, name, source: "invented", contracts_version: 1,
+    screen: {
+      wallets: { sui: WALLET },
+      pay: { asset_id: amounts.pay.asset_id, most_atoms: amounts.pay.atoms },
+      receive: { asset_id: amounts.receive.asset_id, least_atoms: amounts.receive.min_atoms, to: amounts.receive.to },
+      highest_fee_usd: "0.00",
+    },
+    good: [{ name: "as built", to_approve: toApprove(bytes, amounts) }],
+    refuse: refusals(parsed().kind).map(({ name: changed, check, change }) => {
+      const { data, kind } = parsed();
+      change(data, kind);
+      return { name: changed, check, to_approve: toApprove(bcs.TransactionData.serialize({ V1: data }).toBytes(), amounts) };
+    }),
+  };
+}
+
+const USDC_20 = 20_000_000n;
+const TRADES: Readonly<Record<string, Order & { name: string }>> = {
+  "sui-buy-launch": { name: "Buy a coin on its launch curve, which takes SUI", pay: USDC, receive: TRADE_MEME_TYPE, amount: USDC_20, curveQuote: SUI },
+  "sui-sell-launch": { name: "Sell a coin on its launch curve, which pays SUI", pay: TRADE_MEME_TYPE, receive: USDC, amount: 1_000_000_000n, curveQuote: SUI },
+  "sui-buy-launch-usdc": { name: "Buy a coin on its launch curve, which takes USDC", pay: USDC, receive: TRADE_MEME_TYPE, amount: USDC_20, curveQuote: USDC },
+  "sui-sell-launch-usdc": { name: "Sell a coin on its launch curve, which pays USDC", pay: TRADE_MEME_TYPE, receive: USDC, amount: 1_000_000_000n, curveQuote: USDC },
+  "sui-buy-coin": { name: "Buy a coin through Cetus and Bluefin", pay: USDC, receive: COIN, amount: USDC_20 },
+  "sui-sell-coin": { name: "Sell a coin through Bluefin and Cetus", pay: COIN, receive: USDC, amount: 13_000_000_000n },
+  "sui-buy-coin-aftermath": { name: "Buy a coin through Cetus and Aftermath", pay: USDC, receive: YUM, amount: USDC_20, aftermath: true },
+  "sui-sell-coin-aftermath": { name: "Sell a coin through Aftermath and Cetus", pay: YUM, receive: USDC, amount: 1_000_000_000_000n, aftermath: true },
+};
+
+/** Every sample file by name. */
+export async function buildSuiSamples() {
+  const files: Record<string, ReturnType<typeof sample>> = {};
+  for (const [file, order] of Object.entries(TRADES)) {
+    const { kind, least } = await trade(order);
+    files[file] = sample(order.name, sponsored(kind), {
+      pay: { asset_id: assetId(order.pay), atoms: order.amount.toString() },
+      receive: { asset_id: assetId(order.receive), min_atoms: least, to: WALLET, promised: true },
+    }, (own) => tradeRefusals(own, order));
+  }
+  const chain = await chainWith(SUI);
+  const sent = (type: string, atoms: bigint): Amounts => ({ pay: { asset_id: assetId(type), atoms: atoms.toString() }, receive: { asset_id: assetId(type), min_atoms: atoms.toString(), to: FRIEND, promised: true } });
+  const coin = await withdrawTransaction({ coinType: COIN, atoms: 5_000_000n, recipient: FRIEND }, WALLET).build({ client: chain.client, onlyTransactionKind: true });
+  files["sui-withdraw-coin"] = sample("Withdraw a coin", sponsored(coin), sent(COIN, 5_000_000n), () => withdrawRefusals(COIN));
+  // Offline, the builder's own gasless steps: the coin leaves the address balance, and nobody pays a network fee.
+  const usdc = withdrawTransaction({ coinType: USDC, atoms: USDC_20, recipient: FRIEND }, WALLET);
+  usdc.setExpiration({ ValidDuring: { minEpoch: "900", maxEpoch: "901", minTimestamp: null, maxTimestamp: null, chain: MAINNET, nonce: 7 } });
+  const balance = async () => ({ balance: { coinType: USDC, balance: "50000000", coinBalance: "0", addressBalance: "50000000" } });
+  const client = { ...chain.client, core: { ...chain.client.core, getBalance: balance, listCoins: async () => ({ objects: [], hasNextPage: false, cursor: null }) } } as unknown as typeof chain.client;
+  files["sui-withdraw-usdc"] = sample("Withdraw USDC", await usdc.build({ client }), sent(USDC, USDC_20), () => usdcRefusals);
+  return files;
+}
