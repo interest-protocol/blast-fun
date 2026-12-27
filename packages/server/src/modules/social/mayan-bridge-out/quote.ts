@@ -3,6 +3,7 @@ import {
   generateFetchQuoteUrlAndBody,
   type Quote,
   type QuoteOptions,
+  type QuoteParams,
 } from "@mayanfinance/swap-sdk";
 import { z } from "zod";
 
@@ -39,23 +40,12 @@ export type MayanBridgeOutQuoteResult =
   | Readonly<{ kind: "no_route" }>
   | Readonly<{ kind: "unavailable" }>;
 
-/** Reprice once for an approved send. Both addresses come from the verified request. */
-export async function quoteMayanBridgeOut(
-  ask: MayanBridgeOutQuoteRequest,
-  transfer: Readonly<{ sender: string; recipient: string; approval?: MayanBridgeOutApproval }>,
-  options: Readonly<{ signal?: AbortSignal; fetch?: typeof fetch; now?: () => number }> = {},
-): Promise<MayanBridgeOutQuoteResult> {
-  const { url, body } = generateFetchQuoteUrlAndBody({
-    fromChain: "sui",
-    toChain: ask.chain,
-    fromToken: MAYAN_BRIDGE_OUT_INPUTS[ask.from].contract,
-    toToken: mayanBridgeOutput(ask.chain, ask.to).contract,
-    amountIn64: ask.amountIn64,
-    slippageBps: "auto",
-    gasDrop: 0,
-    swapperAddress: transfer.sender,
-    destinationAddress: transfer.recipient,
-  }, ROUTES);
+/** Fast MCTP quotes for one transfer in either direction, as Mayan answers them: the caller checks every field it uses. */
+export async function askMayanFastMctp(
+  params: QuoteParams,
+  options: Readonly<{ signal?: AbortSignal; fetch?: typeof fetch }> = {},
+): Promise<Readonly<{ kind: "quotes"; quotes: readonly [Quote, ...Quote[]] }> | Readonly<{ kind: "no_route" }> | Readonly<{ kind: "unavailable" }>> {
+  const { url, body } = generateFetchQuoteUrlAndBody(params, ROUTES);
   const timeout = AbortSignal.timeout(8_000);
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   try {
@@ -69,17 +59,38 @@ export async function quoteMayanBridgeOut(
     if (!response.ok) return { kind: "unavailable" };
     const parsed = envelope.safeParse(await response.json());
     if (!parsed.success || !checkSdkVersionSupport(parsed.data.minimumSdkVersion)) return { kind: "unavailable" };
-    if (parsed.data.quotes.length === 0) return { kind: "no_route" };
-    const now = (options.now ?? Date.now)();
-    for (const quote of parsed.data.quotes) {
-      const facts = checkMayanBridgeOutQuote(quote, ask, now);
-      if (!facts) continue;
-      return transfer.approval && !staysWithinBridgeOutApproval(facts, transfer.approval)
-        ? { kind: "rate_changed", facts }
-        : { kind: "quoted", quote, facts };
-    }
-    return { kind: "unavailable" };
+    const [first, ...rest] = parsed.data.quotes;
+    return first ? { kind: "quotes", quotes: [first, ...rest] } : { kind: "no_route" };
   } catch {
     return { kind: "unavailable" };
   }
+}
+
+/** Reprice once for an approved send. Both addresses come from the verified request. */
+export async function quoteMayanBridgeOut(
+  ask: MayanBridgeOutQuoteRequest,
+  transfer: Readonly<{ sender: string; recipient: string; approval?: MayanBridgeOutApproval }>,
+  options: Readonly<{ signal?: AbortSignal; fetch?: typeof fetch; now?: () => number }> = {},
+): Promise<MayanBridgeOutQuoteResult> {
+  const answer = await askMayanFastMctp({
+    fromChain: "sui",
+    toChain: ask.chain,
+    fromToken: MAYAN_BRIDGE_OUT_INPUTS[ask.from].contract,
+    toToken: mayanBridgeOutput(ask.chain, ask.to).contract,
+    amountIn64: ask.amountIn64,
+    slippageBps: "auto",
+    gasDrop: 0,
+    swapperAddress: transfer.sender,
+    destinationAddress: transfer.recipient,
+  }, options);
+  if (answer.kind !== "quotes") return answer;
+  const now = (options.now ?? Date.now)();
+  for (const quote of answer.quotes) {
+    const facts = checkMayanBridgeOutQuote(quote, ask, now);
+    if (!facts) continue;
+    return transfer.approval && !staysWithinBridgeOutApproval(facts, transfer.approval)
+      ? { kind: "rate_changed", facts }
+      : { kind: "quoted", quote, facts };
+  }
+  return { kind: "unavailable" };
 }
