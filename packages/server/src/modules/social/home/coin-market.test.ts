@@ -55,6 +55,7 @@ test("the market and holders reads take one canonical coin type; holders' limit 
   assert.equal(parseHoldersLimit(new URLSearchParams("limit=100")), 100);
   for (const bad of ["limit=0", "limit=101", "limit=1.5", "limit=x", "limit=5&limit=6"]) assert.throws(() => parseHoldersLimit(new URLSearchParams(bad)), invalid("limit"), bad);
   assert.equal(socialHomeMarketPath(COIN), `/api/social/home/market?coin=${encodeURIComponent(COIN)}`);
+  assert.equal(socialHomeMarketPath(COIN, false, true), `/api/social/home/market?coin=${encodeURIComponent(COIN)}&pool_price=1`);
   assert.equal(socialHomeHoldersPath(COIN), `/api/social/home/holders?coin=${encodeURIComponent(COIN)}`);
   assert.equal(socialHomeHoldersPath(COIN, 100), `/api/social/home/holders?coin=${encodeURIComponent(COIN)}&limit=100`);
 });

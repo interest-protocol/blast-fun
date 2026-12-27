@@ -100,8 +100,8 @@ import { decodeCursor, encodeCursor, invalidCursor } from "@blast/server/modules
  *
  * **Stages.** `almost` keeps curves still filling with a known progress,
  * however far along, and curves ready to migrate; `graduated`
- * keeps coins that graduated on Blast (migrated sales and curves, V1 coins),
- * never an ecosystem coin; `all`
+ * keeps coins that graduated on Blast (migrated sales and curves) and the
+ * listed meme coins, never another catalog coin; `all`
  * keeps every candidate, which has no curve still filling except Trending's
  * traded ones; `new` keeps every candidate of its own base, which `age`
  * narrows.

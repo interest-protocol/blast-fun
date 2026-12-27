@@ -291,6 +291,27 @@ test("a presale nobody has backed yet stays first in New when a launch joins a f
   assert.deepEqual([missed.length, missed.includes(19)], [20, false]);
 });
 
+test("a launch joins a full New however empty it is, and leaves its seat only to newer launches", () => {
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+  lanes.apply(membership(1, Array.from({ length: 20 }, (_, i) => i + 1)));
+  const launch = (n: number, atMs: number) => lanes.launches([{
+    launchId: `0x${hex(n)}`, coinType: coinOf(n), quoteType: `0x${hex(2)}::sui::SUI`,
+    lifecycle: "live", name: `Launch ${n}`, symbol: "L", iconUrl: null, createdAtMs: atMs, graduatedAtMs: null, quoteRemaining: "1", quoteDecimals: 9,
+    progressBps: 0, partner: null,
+  }], atMs);
+  const shown = () => {
+    lanes.flush();
+    return (JSON.parse(sent.at(-1)!.split("data: ")[1]!).order["1h"] as number[]).filter((id) => id >= 20);
+  };
+  launch(700, 9_000);
+  assert.deepEqual(shown(), [20]);
+  for (let n = 1; n <= 5; n++) launch(700 + n, 9_000 + n);
+  assert.deepEqual(shown(), [25, 24, 23, 22, 21]);
+  lanes.stop();
+});
+
 test("New re-ranks by live progress and restores launch order on a tie", () => {
   const lanes = new HomeLanes(() => {});
   const sent: string[] = [];

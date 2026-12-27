@@ -10,7 +10,7 @@ test("Vercel builds release targets without running database migrations", async 
   const directory = await mkdtemp(join(tmpdir(), "blast-vercel-build-"));
   try {
     const config = JSON.parse(await readFile(new URL("../apps/web/vercel.json", import.meta.url), "utf8"));
-    // The documented release sequence (docs/deploy/BUILD-MEMORY.md): the app build, then the
+    // The release sequence: the app build, then the
     // compiled-candidate partner gate. CI runs the partner-live unit tests. Never a migration.
     await writeFile(join(directory, "npm"), `#!/usr/bin/env node
 import assert from "node:assert/strict";

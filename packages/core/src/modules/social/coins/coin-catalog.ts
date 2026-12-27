@@ -539,6 +539,15 @@ export function blastV1Coin(coinType: string): ListedCoin | undefined {
 }
 
 /**
+ * A listed coin that is a meme coin: a Blast V1 coin or another community's (POP, QCAT, LOFI), never SUI, a stablecoin, a
+ * wrapped coin or a project's token. A coin that is not on our list is none, whatever its ticker.
+ */
+export function listedMeme(coinType: string): ListedCoin | undefined {
+  const coin = coreCoin(coinType);
+  return coin && (coin.kind === "blast_v1" || coin.category === "Community" || coin.verifiedCommunity === true) ? coin : undefined;
+}
+
+/**
  * A coin's shown symbol and name. A listed ticker that replaces the indexed one (hBTC → hashiBTC) brings its listed name
  * too, so hashiBTC never pairs with the indexed name "BTC". Blast V1 coins always use the listed name.
  */

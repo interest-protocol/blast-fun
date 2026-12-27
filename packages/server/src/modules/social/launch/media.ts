@@ -1,9 +1,26 @@
+import { randomBytes } from "node:crypto";
+
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import { reserveAfterResponse, type AfterResponseReservation } from "@blast/server/lib/request-work.ts";
 import type { LaunchAssetRemover } from "@blast/server/modules/launch-assets/store.ts";
 import { CREATE_LOGO_FOLDER } from "@blast/server/modules/social/create/logo.ts";
+import { imageFingerprint } from "@blast/server/modules/social/square-image.ts";
 import type { SocialRequestContext } from "@blast/server/modules/social/route-kit/route.ts";
+
+/**
+ * A 128-bit content fingerprint followed by a fresh 128-bit suffix fits the
+ * existing hex key format. Compare the fingerprint only with the object the
+ * draft already references. Reusing an unattached key would race deletion.
+ */
+export function draftImageKeyPrefix(folder: string, bytes: Buffer, motion?: Buffer): string {
+  return `${folder}/${imageFingerprint(bytes, motion).slice(0, 32)}`;
+}
+
+/** Every upload gets its own key, so removing a replaced picture never removes a later upload of the same one. */
+export function newDraftImageKey(prefix: string): string {
+  return `${prefix}${randomBytes(16).toString("hex")}.webp`;
+}
 
 export type ReserveMediaCleanup = () => AfterResponseReservation | null;
 
@@ -34,6 +51,14 @@ export async function retireRefusedLaunchMedia(
 ): Promise<void> {
   await social.write(TABLE, `INSERT INTO ${TABLE} (draft_id, kind, url) VALUES ($1, $2, $3) ON CONFLICT (url) DO NOTHING`,
     [draftId, kind, url]);
+}
+
+/** Pages already open or cached show a live coin's replaced banner a while longer; a later drain removes it. */
+const REPLACED_COVER_KEPT = "INTERVAL '1 hour'";
+
+export async function retireReplacedLaunchCover(social: ModuleTransaction<"social">, draftId: string, url: string): Promise<void> {
+  await social.write(TABLE, `INSERT INTO ${TABLE} (draft_id, kind, url, retry_after)
+    VALUES ($1, 'cover', $2, clock_timestamp() + ${REPLACED_COVER_KEPT}) ON CONFLICT (url) DO NOTHING`, [draftId, url]);
 }
 
 /** Drain a bounded batch after the response to a media write or publication. */
