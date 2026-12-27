@@ -12,6 +12,7 @@ import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 
 import { readWalletHoldingsBatch, walletHoldingValue, type WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
+import { TRADER_WEEK_MS } from "@blast/core/modules/social/contracts/trader-results.ts";
 import type { SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
 
 import { HOME_TRADERS_DEFAULT_QUERY, HOME_TRADER_COINS, isHomeV1Window, HOME_DEFAULT_WINDOW, type HomeTradersQuery, type HomeKind, type HomeTrader, type HomeTraderCoin, type HomeTraderPortfolio, type HomeTraderHolding, hasPublicPnl, type HomeTradersPage, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
@@ -246,7 +247,7 @@ export async function priceTraderAccounts(db: ReadableDatabase, lister: SocialAc
   const holdings = await readWalletHoldingsBatch(db, addresses);
   const histories = known
     ? new Map([...holdings].map(([id, wallet]) => [id, known(id, addresses.get(id)!, wallet)]))
-    : new Map([...await readPnlLedgers(db, addresses, holdings, "pnl", "as-of", rowsPerWallet)].map(([id, ledger]) => [id, pnlHistory(ledger)]));
+    : new Map([...await readPnlLedgers(db, addresses, holdings, "pnl", "as-of", rowsPerWallet)].map(([id, ledger]) => [id, pnlHistory(ledger, undefined, nowMs - TRADER_WEEK_MS)]));
   const assets = await readPnlAssets(db, [...new Set([...histories.values()].flatMap((history) => history.assetIds))]);
   const assetsByLaunch = new Map(assets.map((asset) => [asset.launch_id ?? asset.presale_id, asset]));
   for (const [id, history] of histories) {

@@ -18,6 +18,7 @@ import { socialPortfolioDatabase } from "@blast/server/modules/social/portfolio/
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
+import type { HomeBestTrades } from "@blast/core/modules/social/contracts/trader-results.ts";
 import { createTraderPnlRefresher, type ListedTrader, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
 import type { TraderSales } from "@blast/server/modules/social/home/trader-sales.ts";
 import { boundedTransactionRead } from "@blast/server/modules/social/home/bounded-read.ts";
@@ -144,6 +145,7 @@ function homeReadCaches() {
     smartMoney: createReadCache<SmartMoneyPage>(HOME_PAGE_READ_TTL_MS, 128),
     saleReplay: createReadCache<SmartMoneySale>(HOME_PAGE_READ_TTL_MS, 128),
     traderResults: createReadCache<ListedTrader | null>(HOME_PAGE_READ_TTL_MS, 256),
+    bestTrades: createReadCache<HomeBestTrades>(HOME_PAGE_READ_TTL_MS, 1),
     // Up to a hundred coins with fifty sales each, about a megabyte: fewer traders than their lists.
     traderSales: createReadCache<TraderSales>(HOME_PAGE_READ_TTL_MS, 64),
     // One entry per fill the tape has asked about lately. The TTL matches the edge's `s-maxage`, so a

@@ -4,7 +4,7 @@ import { historyPnl, pnlHistory } from "@blast/server/modules/social/portfolio/p
 import type { CostBasisRow } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import type { WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import { traderHoldingsOf, traderPortfolioOf } from "./traders.ts";
-import { namedResults, parseTraderResults, resultCoins, traderResults } from "./trader-results.ts";
+import { bestOfWeek, namedResults, parseTraderResults, resultCoins, traderResults } from "./trader-results.ts";
 import { salesOf, shownSales } from "./trader-sales.ts";
 
 const NOW = Date.UTC(2026, 11, 24, 12);
@@ -52,6 +52,30 @@ test("a trader's wins, losses and holdings add up to the figure, each coin once 
     ["HALO", "10.00", "10", "20.00", "-10.00", "2026-12-04"],
     ["GIFT", "5.00", "0", "0.00", "0.00", null],
   ]);
+});
+
+test("the week's lines hold the sales of the last seven days alone, and the best three rank the account", () => {
+  const history = pnlHistory({ truncated: false, rows: [
+    // Sold in two parts, one of them eight days ago, the other over two pools.
+    row("trade_buy", "HALO", "100", "100", 1), row("trade_sell", "HALO", "50", "500", 16),
+    row("trade_sell", "HALO", "20", "30", 20), row("trade_sell", "HALO", "20", "40", 20),
+    row("trade_buy", "KITE", "10", "50", 19), row("trade_sell", "KITE", "10", "20", 21),
+    row("trade_buy", "ORBIT", "10", "10", 19), row("trade_sell", "ORBIT", "5", "90", 23),
+  ] }, undefined, NOW - 7 * 86_400_000);
+  const holdings: WalletHoldings = { sync: { status: "ready", checkpoint: "10", as_of_ms: NOW }, holdings: [hold("HALO", "10", "1"), hold("ORBIT", "5", "4")] };
+  const pnl = historyPnl(history, holdings, metadata, NOW);
+  const account = { wallets: ["wallet"], history, holdings, pnl, livePnl: pnl, portfolio: traderPortfolioOf(holdings, pnl, NOW) };
+  const held = traderHoldingsOf(holdings, pnl, NOW)!;
+  const week = (nowMs: number) => traderResults(account, held, nowMs)!;
+  assert.deepEqual(namedResults(week(NOW), metadata).week!.coins.map(({ symbol, pnl_usd, cost_usd, sold_usd, amount, sales, sold_on }) => [symbol, pnl_usd, cost_usd, sold_usd, amount, sales, sold_on]), [
+    ["ORBIT", "85.00", "5.00", "90.00", "5", 1, "2026-12-23"],
+    ["HALO", "30.00", "40.00", "70.00", "40", 1, "2026-12-20"],
+    ["KITE", "-30.00", "50.00", "20.00", "10", 1, "2026-12-21"],
+  ]);
+  assert.equal(week(NOW).week!.usd, "85.00");
+  assert.deepEqual(bestOfWeek(week(NOW)).map(({ pnl_usd }) => pnl_usd), ["85.00", "30.00"], "a loss is no best trade");
+  // The history is kept while the days pass.
+  assert.deepEqual(week(NOW + 3 * 86_400_000).week!.coins.map(({ pnl_usd }) => pnl_usd), ["85.00", "-30.00"]);
 });
 
 // The amounts of real traders on 24 December: their whole list of sales added up to a third of the figure, or to a loss.
