@@ -46,7 +46,7 @@ import { signalHitSize } from "./trader-marks.ts";
 import { bubbleFootroom, bubbleHeadroom, tradeMarkerInset } from "./people-bubbles.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import type { PlotScale } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
-import { useChartDrawings } from "./use-chart-drawings.tsx";
+import { rootFontSize, useChartDrawings } from "./use-chart-drawings.tsx";
 import { registerDrawings, type DrawingPaint } from "./drawing-studies.ts";
 import { bindKLineMouse, drawingPointer } from "./chart-mouse.ts";
 import { bindChartTouch } from "./chart-touch.ts";
@@ -184,8 +184,6 @@ function printLimit(chart: Chart, anchor: PrintAnchor | null, names: readonly Ke
   const boxes = drawnNameBoxes(chart, names, value => y(value) ?? 0, pane);
   return namesFrom(boxes.filter(box => box.right > Math.min(pane.width / 2, chipStart(anchor?.x ?? pane.width, rem))), top, bottom);
 }
-
-const rootFontSize = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
 /** Draws the changed bars: the newest one glides to its price from where `before`, the last bar drawn, left it. */
 function drawBars(changed: readonly Bar[], before: Bar | undefined, push: (bar: KLineData) => void, glide: CandleGlide | null) {
