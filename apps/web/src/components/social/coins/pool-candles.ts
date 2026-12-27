@@ -70,13 +70,34 @@ type LeftPool = Readonly<{ at: number; seen: number; prices: LastPrices }>;
 /** A read begun this long after the chart closed is newer than all it heard: the CDN keeps an ordinary read ten seconds. */
 const LEFT_POOL_MS = 30_000;
 
+/**
+ * The pools whose newest trade had no price when their last chart closed, without the price from before it. Kept outside the
+ * query cache, which empties after a while and at a wallet switch: only the stream says that a priced trade followed.
+ */
+const unpricedPools = new Map<string, LastPrices>();
+
+const withoutPrice = ({ missing, seen, unpriced, pricedAt }: LastPrices): LastPrices =>
+  Object.assign(new Map(), { missing: new Map(missing), seen: new Map(seen), unpriced: new Map(unpriced), pricedAt: new Map(pricedAt) });
+
 export function leavePool(client: QueryClient, poolKey: string, seen: number, prices: LastPrices): void {
+  if (prices.missing?.has(poolKey)) unpricedPools.set(poolKey, withoutPrice(prices));
+  else unpricedPools.delete(poolKey);
   client.setQueryData<LeftPool>(leftPoolKey(poolKey), { at: Date.now(), seen, prices });
 }
 
 export function leftPool(client: QueryClient, poolKey: string): LeftPool | undefined {
   const left = client.getQueryData<LeftPool>(leftPoolKey(poolKey));
   return left && Date.now() - left.at < LEFT_POOL_MS ? left : undefined;
+}
+
+/**
+ * What the pool's next chart starts from. After a while only a newest trade without a price goes on, not a price: newer
+ * candles leave that trade out too, so they never tell of it.
+ */
+export function pricesLeft(client: QueryClient, poolKey: string): LastPrices {
+  const unpriced = unpricedPools.get(poolKey);
+  // A copy: the chart's stream writes what it hears into it.
+  return leftPool(client, poolKey)?.prices ?? (unpriced ? withoutPrice(unpriced) : new Map());
 }
 
 /**

@@ -16,7 +16,7 @@ import { DesktopHealth } from "../../../service-notices.ts";
 import { DesktopWalletExample, type DesktopWalletExampleState } from "./DesktopHeader.example.client.tsx";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { SlidersIcon } from "../../../Icons.tsx";
-import { DesktopHeader, type DesktopAccountItem, type DesktopBuy } from "./DesktopHeader.tsx";
+import { DesktopHeader, DesktopMoney, type DesktopAccountItem, type DesktopBuy } from "./DesktopHeader.tsx";
 import { DesktopHotkeys } from "./DesktopHotkeys.tsx";
 import { DesktopBalance, type DesktopMove, type DesktopPortfolioCoin, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
 import { DesktopPreset } from "./DesktopPreset.tsx";
@@ -181,12 +181,11 @@ export function HeaderExample({ lead, buy = BOARD_BUY, hint = null, who = "ready
     setPending({ key, side });
     setTimeout(() => setPending(null), 1500);
   };
-  const money = signedIn ? <>
-    <DesktopBalance onWallet={() => undefined} {...exampleBalance(who, total, shownToday, unpriced)}
-      portfolio={who === "unavailable" ? null : examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, unpriced, ...popover("portfolio") })} />
+  const money = signedIn ? <DesktopMoney wallet={<DesktopWalletExample wallets={wallets} />}
+    balance={<DesktopBalance onWallet={() => undefined} {...exampleBalance(who, total, shownToday, unpriced)}
+      portfolio={who === "unavailable" ? null : examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, unpriced, ...popover("portfolio") })} />}>
     {preset}
-    <DesktopWalletExample wallets={wallets} />
-  </> : null;
+  </DesktopMoney> : null;
   return (
     <>
       <DesktopHeader lead={lead} buy={shownBuy} hint={hint} money={who === "loading" ? null : money}

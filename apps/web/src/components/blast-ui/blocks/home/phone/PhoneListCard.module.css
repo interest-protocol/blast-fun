@@ -20,7 +20,8 @@
 
 /* A coin still loading stands where PhoneCoinRow puts it: the same height, picture and edges. */
 [data-blast-ui] .rows :global(.k-sk-visual > .k-row) { min-height: var(--launch-height, 4rem); padding-inline: .5rem .25rem; gap: .5rem; }
-[data-blast-ui] .rows :global(.k-sk-tile) { box-sizing: content-box; width: 2rem; height: 2rem; border: 1px solid transparent; }
+[data-blast-ui] .rows :global(.k-sk-tile) { width: 2.75rem; height: 2.75rem; margin-inline: .125rem; }
+[data-blast-ui] [data-density="focus"] .rows :global(.k-sk-tile) { width: 2.5rem; height: 2.5rem; margin-inline: .25rem; }
 
 /* Keep neighboring lanes swipeable without letting their rows set the pager height. */
 [data-blast-ui] .pager > [inert] {

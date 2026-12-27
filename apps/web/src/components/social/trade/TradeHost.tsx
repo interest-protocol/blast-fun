@@ -29,9 +29,9 @@ import { useWarmThesisTurn } from "../theses/use-theses.ts";
 import { fromPress } from "../transaction-delay.ts";
 import { useCaptureActiveWallet } from "../use-active-wallet.ts";
 import { loadResume, loadSigning, loadTrade } from "./load-trade";
+import { keepLateSwap } from "./late-swaps";
 import { anySentTrade } from "./sent-trades";
 import type { TradeSendDependencies } from "./trade-send";
-import { followTrade } from "./trade-settlement";
 
 /** The browser's route estimate, loaded at the first estimate. */
 const findBrowserRoute: TradeRouteFinder = (request) => import("./trade-estimate").then(({ findBrowserRoute: find }) => find(request));
@@ -189,7 +189,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
               if (sameViewer()) shell.toast(title, options);
             },
             own: claimOwnTrade,
-            follow: (check) => void followTrade(check, sameViewer),
+            follow: (check, wallet, sponsored) => void keepLateSwap(wallet, sponsored, check),
           },
           { ...input, canSubmit: () => sameViewer() && input.canSubmit?.() !== false },
         ), (): TradeSendResult => {
@@ -220,7 +220,9 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
   // A trade sent before the page was loaded again still says on its coin how it ended.
   useEffect(() => {
     if (readyViewer === null || !anySentTrade()) return;
-    void loadResume().then(({ resumeSentTrades }) => resumeSentTrades(tradeKit)).catch(() => undefined);
+    let here = true;
+    void loadResume().then(({ resumeSentTrades }) => resumeSentTrades(tradeKit, () => here && anySentTrade())).catch(() => undefined);
+    return () => { here = false; };
   }, [readyViewer, tradeKit]);
 
   const node = privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null;

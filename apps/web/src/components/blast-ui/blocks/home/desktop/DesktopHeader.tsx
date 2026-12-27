@@ -5,7 +5,7 @@ import { useShellAction } from "../../../shell-actions.tsx";
 import { blastModeSwitch, turnOffBlastMode } from "./blast-mode-switch.ts";
 import { keyShortcuts } from "./hotkeys.ts";
 import { useHeaderExtras } from "../../../header-extras.tsx";
-import { BoltIcon, BookIcon, CoinsIcon, EyeIcon, KeyboardIcon, LogOutIcon, SunIcon, UserIcon, WalletIcon } from "../../../Icons.tsx";
+import { BoltIcon, BookIcon, CoinsIcon, EyeIcon, KeyboardIcon, LogOutIcon, PlusIcon, SunIcon, UserIcon, WalletIcon } from "../../../Icons.tsx";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
@@ -48,7 +48,7 @@ import toolbar from "../../../kit/Toolbar.module.css";
 import styles from "./DesktopHeader.module.css";
 import portfolioStyles from "./DesktopPortfolio.module.css";
 import { useLandFocus } from "./land-focus.ts";
-import { profileSectionNavigate } from "../../../nav.ts";
+import { LAUNCH_PATH, profileSectionNavigate } from "../../../nav.ts";
 
 /** One real buy from the trade feed, for the live pill. */
 export type DesktopBuy = Readonly<{
@@ -118,7 +118,7 @@ export type DesktopHeaderProps = Readonly<{
 }>;
 
 /**
- * The desktop Home bar: the live buy pill centred on it; on the right, money (portfolio and balances),
+ * The desktop Home bar: the live buy pill centred on it; on the right, money (portfolio and balances), Launch,
  * then the combined account and wallet menu. Guests see Sign in. When the bar narrows, the buy pill steps out first.
  */
 export function DesktopHeader({
@@ -161,6 +161,7 @@ export function DesktopHeader({
                 data-header-money={accountFailure || accountState === "signed-in" || accountState === "loading" ? "" : undefined}>
                 {accountFailure ? <>
                   <span aria-hidden="true" className={portfolioStyles.pillSkeleton} data-header-balance="" />
+                  <HeaderLaunch />
                   <span className={styles.retry} data-header-wallet="" data-header-profile="">
                     <HeaderWalletFeedback error accountError={accountFailure.message} />
                     <KitButton size="sm" aria-label="Try again: your account" onClick={accountFailure.retry}>Try again</KitButton>
@@ -168,11 +169,12 @@ export function DesktopHeader({
                 </> : accountState === "guest" || accountState === "guest-pending" ? (
                   <>
                     <GuestSettings />
+                    <HeaderLaunch />
                     <KitButtonLink {...headerSignInProps(signIn, accountState === "guest-pending")} size="sm" variant="primary">
                       Sign in
                     </KitButtonLink>
                   </>
-                ) : money ?? <DesktopMoneySkeleton switching={switchingWallet} />}
+                ) : money ?? <DesktopMoney switching={switchingWallet} />}
               </div>
             </DesktopAccount>
           </ProfileAnchor>
@@ -197,21 +199,67 @@ function KeptBlastMode() {
 /** The shell owns the profile and actions. The portfolio slot supplies the active wallet. */
 const DesktopAccount = createContext<DesktopHeaderProps["account"]>(null);
 
-/** `balance`: the figure that came with the page, once there is one, in the skeleton's place. */
-export function DesktopMoneySkeleton({ switching, balance }: Readonly<{ switching: boolean; balance?: ReactNode }>) {
+/** The keyboard was on a Launch link that this commit takes away. */
+let launchHadFocus = false;
+
+/**
+ * The money beside Launch arrives with a new link of its own. The keyboard's place moves to it: React runs the old
+ * link's cleanup while it still has the focus, then the new link's effect, in one commit.
+ */
+function useLaunchFocus() {
+  const link = useRef<HTMLAnchorElement>(null);
+  useLayoutEffect(() => {
+    const own = link.current;
+    if (launchHadFocus) own?.focus({ preventScroll: true });
+    launchHadFocus = false;
+    return () => {
+      launchHadFocus = own !== null && document.activeElement === own;
+      // No new link came with this commit: a later one must not take the focus.
+      queueMicrotask(() => { launchHadFocus = false; });
+    };
+  }, []);
+  return link;
+}
+
+/** Launch, left of the wallet in every state of the header. */
+function HeaderLaunch() {
+  const key = useHeaderExtras().railKeys?.launch;
+  return <KitButtonLink ref={useLaunchFocus()} aria-label="Launch" aria-keyshortcuts={key && keyShortcuts(key)} className={clsx(styles.launch, toolbar.action)} data-header-launch=""
+    href={LAUNCH_PATH} icon={<PlusIcon size={16} strokeWidth={3} />} size="sm">
+    <span className={styles.launchWord}>Launch</span>
+  </KitButtonLink>;
+}
+
+/**
+ * The header's money: the balance, Launch, the wallet. A slot without its content yet holds its place, so nothing moves
+ * when it comes.
+ */
+export function DesktopMoney({ switching = false, balance, wallet, children }: Readonly<{
+  switching?: boolean;
+  balance?: ReactNode;
+  wallet?: ReactNode;
+  /** A popover anchored elsewhere, such as Buy preset. */
+  children?: ReactNode;
+}>) {
+  return <>
+    {balance ?? <SkeletonRegion label={switching ? "Switching wallets" : "Loading wallet"}>
+      <span className={portfolioStyles.pillSkeleton} data-header-balance="loading"><HeaderWalletSkeleton /></span>
+    </SkeletonRegion>}
+    {children}
+    <HeaderLaunch />
+    {wallet ?? <DesktopWalletSkeleton />}
+  </>;
+}
+
+function DesktopWalletSkeleton() {
   const preview = useWalletPreview();
   return (
-    <div className={styles.money}>
-      {balance ?? <SkeletonRegion label={switching ? "Switching wallets" : "Loading wallet"}>
-        <span className={portfolioStyles.pillSkeleton} data-header-balance="loading"><HeaderWalletSkeleton /></span>
-      </SkeletonRegion>}
-      <span data-header-wallet="loading" data-switch-address={preview.address}>
-        <span className={styles.pending} data-header-profile="">
-          <DesktopAccountFace />
-          <HeaderWalletSkeleton text={preview.label} />
-        </span>
+    <span data-header-wallet="loading" data-switch-address={preview.address}>
+      <span className={styles.pending} data-header-profile="">
+        <DesktopAccountFace />
+        <HeaderWalletSkeleton text={preview.label} />
       </span>
-    </div>
+    </span>
   );
 }
 

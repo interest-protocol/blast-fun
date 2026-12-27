@@ -40,6 +40,8 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--(coin-heading-height|coin-history-height|phone-(facts|history|status)-height|launch-height|plot-height)$/, "size"],
   // The shared list's row, its mark and its one action column, and the gap at a row's edges.
   [/^--list-(row|mark|action)$/, "size"],
+  // A coin's picture in Home's rows.
+  [/^--picture$/, "size"],
   [/^--list-edge$/, "spacing"],
   // The width of a quick percent and of its Edit.
   [/^--pick(-edit)?$/, "size"],

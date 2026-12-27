@@ -192,6 +192,24 @@ test("a coin with its own saved candle size loads that size on the press and dra
   await waitFor(() => plot(host), "the candles", 3_000);
 });
 
+for (const pressed of [false, true]) test(`the frame opens ${pressed ? "whole on a range the viewer pressed" : "as close as the page will where an old peak flattens the candles"}`, async (t) => {
+  for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 840);
+  for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
+  const { client, host, fetch, render } = await frame(t);
+  const controls = pressed ? { ...DEFAULT_CHART_CONTROLS, range: "24h" as const } : DEFAULT_CHART_CONTROLS;
+  t.after(() => window.localStorage.clear());
+  if (pressed) saveChartControls(DEFAULT_CHART_CONTROLS, controls, coin.poolKey);
+  const base = answer(400), price = (times: number) => (Number(CANDLES.candles[0]!.close) * times).toFixed(18);
+  const candles = Array.from({ length: 80 }, (_, index) => ({ ...base.candles[0], open: price(index % 2 ? 1.04 : 1), close: price(index % 2 ? 1 : 1.04), low: price(.99), high: price(index === 4 ? 6 : 1.05), bucket_start: Math.floor(NOW / STEP) * STEP - (79 - index) * STEP }));
+  fetch.mock.mockImplementation(async () => Response.json({ ...base, candles }));
+  client.setQueryData(poolCandlesKey(coin.poolKey, controls), await readPoolCandles(coin.poolKey, controls, new AbortController().signal, null));
+  await render();
+  const chart = init(await waitFor(() => host.querySelector<HTMLElement>("[data-kline-plot]"), "the candles", 3_000) as HTMLElement)!;
+  await waitFor(() => chart.getDataList().length === 80, "all of them", 2_000);
+  const { realFrom } = chart.getVisibleRange();
+  assert.ok(pressed ? realFrom <= 0 : realFrom > 4, `from ${realFrom}`);
+});
+
 test("a saved range draws only its own candles in the frame, and at once however many trades the newest holds", async (t) => {
   const { client, host, fetch, render } = await frame(t);
   const day = { range: "24h", interval: "15m" } as const;

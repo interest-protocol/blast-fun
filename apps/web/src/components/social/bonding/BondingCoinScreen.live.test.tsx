@@ -220,16 +220,16 @@ async function sharePage(t: TestContext, launchId: string) {
   };
 }
 
-/** Holds the card's five-second wait until the returned call ends it. */
+/** Holds the card's five-second wait until the returned call ends it. The page's own five-second clock ticks through the same timer, so every one held since ends. */
 function holdCapWait(t: TestContext) {
   const later = globalThis.setTimeout;
-  let end = () => {};
+  const held: (() => void)[] = [];
   t.mock.method(globalThis, "setTimeout", (run: () => void, ms?: number) => {
     if (ms !== 5_000) return later(run, ms);
-    end = run;
+    held.push(run);
     return later(() => {}, 0);
   });
-  return () => act(async () => end());
+  return () => act(async () => held.splice(0).forEach((run) => run()));
 }
 
 /** On 2026-12-23 a card opened right after a buy kept the market cap from before it. */
@@ -720,8 +720,11 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await homeRead(quiet);
   await publish(quietAt + 1, homeAt + 1, "0.5");
   await waitFor(() => move() === "−50.00%", "a quiet coin's move", 5_000);
-  // Once Home cannot be read either, nothing says what the day opened at, and its last move is of another price.
+  // That read serves two minutes. After that the day's open may be on the other side of the price: the slot waits, unseen.
   const query = client.getQueryCache().find({ queryKey: coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey })!;
+  await act(async () => query.setState({ dataUpdatedAt: Date.now() - 130_000 }));
+  await waitFor(() => move() === undefined && container.querySelector('[class*="priceChange"]') !== null, "no move from a read of over two minutes ago", 5_000);
+  // Once Home cannot be read, nothing says what the day opened at.
   await act(async () => query.setState({ status: "error", error: new Error("Home is down"), errorUpdatedAt: Date.now() }));
   await waitFor(() => container.querySelector('[class*="priceChange"]') === null, "no move once Home fails and its open is too old", 5_000);
   await homeRead(quiet);

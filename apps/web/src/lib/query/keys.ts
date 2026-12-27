@@ -22,6 +22,7 @@ export const queryKeys = {
   },
   /** The account ranking, by search and page. */
   leaderboard: (search: string, page: number) => [ROOT, "public", "leaderboard", search, page] as const,
+  leaderboardFigure: (place: number) => [ROOT, "public", "leaderboard-figure", place] as const,
   workspace: {
     activity: (window: string, rows: number, cursor: string | null) => [ROOT, "public", "workspace-activity", window, rows, cursor] as const,
     feed: (rows: number, cursor: string | null) => [ROOT, "public", "workspace-feed", rows, cursor] as const,

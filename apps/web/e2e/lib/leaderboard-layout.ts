@@ -8,19 +8,20 @@ export async function assertLeaderboardLayout(page: Page) {
   await fourth.waitFor();
   // React swaps the shell after the media query changes on a resize.
   if (await page.evaluate(() => window.matchMedia("(min-width: 761px)").matches)) {
-    await page.locator("[data-shell-dock]").waitFor();
+    await page.locator("header.bar:visible").waitFor();
   }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   // A phone's list keeps the page gutter on both sides: 1rem, or .75rem under 375px. A wider one is a reading page's column, 67.5rem at most,
-  // centred over the trading dock.
+  // centred under the header.
   const edges = await fourth.evaluate((node) => {
     const row = node.getBoundingClientRect();
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const gutter = (innerWidth < 375 ? 0.75 : 1) * rem;
-    const dock = document.querySelector("[data-shell-dock]")?.getBoundingClientRect();
+    const bar = [...document.querySelectorAll("header.bar > *")].find(line => line.getClientRects().length);
+    const box = bar?.getBoundingClientRect(), padding = bar && getComputedStyle(bar);
     const space = window.matchMedia("(max-width: 760px)").matches
       ? { left: gutter, right: document.documentElement.clientWidth - gutter }
-      : { left: dock!.left, right: dock!.right };
+      : { left: box!.left + parseFloat(padding!.paddingLeft), right: box!.right - parseFloat(padding!.paddingRight) };
     const spare = Math.max(0, space.right - space.left - 67.5 * rem) / 2;
     return { left: row.left - space.left - spare, right: row.right - space.right + spare };
   });

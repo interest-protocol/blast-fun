@@ -4,7 +4,7 @@ import { installTestDom } from "#web/test/fixtures/social/test-dom.ts";
 
 // The chart library reads the window as it loads.
 installTestDom();
-const { band, dailyVwap, measureFigures, spanText } = await import("./drawing-studies.ts");
+const { band, dailyVwap, measureFigures, spanText, vwapRuns } = await import("./drawing-studies.ts");
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const bar = (timestamp: number, price: number, volume = 1) => ({ timestamp, open: price, high: price, low: price, close: price, volume });
@@ -12,7 +12,7 @@ const bar = (timestamp: number, price: number, volume = 1) => ({ timestamp, open
 test("the VWAP is what a day's buyers paid per coin, starts again at 00:00 UTC and breaks between days", () => {
   // 10 quote coins at 1 and 10 at 2 bought 15 coins.
   const bars = [bar(DAY, 1, 10), bar(DAY + HOUR, 2, 10), bar(DAY + 2 * HOUR, 2, 0), bar(DAY + 3 * HOUR, 2, 0), bar(2 * DAY, 5, 1)];
-  assert.deepEqual(dailyVwap(bars, 0), [{ vwap: 1 }, { vwap: 20 / 15 }, { vwap: 20 / 15 }, {}, { vwap: 5 }]);
+  assert.deepEqual(dailyVwap(bars, 0), [{ vwap: 1 }, { vwap: 20 / 15 }, { vwap: 20 / 15 }, { vwap: 20 / 15, ends: true }, { vwap: 5 }]);
   assert.deepEqual(dailyVwap(bars, 2), [{}, {}, {}, {}, { vwap: 5 }], "a day whose first candles are not here has none");
   assert.deepEqual(dailyVwap(bars, Infinity), [{}, {}, {}, {}, {}]);
   // One coin each at 1 SUI, while SUI went from $2 to $4: $10 bought three.
@@ -20,6 +20,9 @@ test("the VWAP is what a day's buyers paid per coin, starts again at 00:00 UTC a
   // Opened at the close before it, 100 coins at 1: the read's own count, not one guessed from a high nobody paid.
   assert.deepEqual(dailyVwap([{ ...bar(DAY, 1, 100), open: 10, high: 10, bought: 100 }], 0), [{ vwap: 1 }]);
   assert.deepEqual(dailyVwap([bar(DAY, 1, 0)], 0), [{}], "no trade, no average");
+  const runs = (from: number, to: number) => vwapRuns(dailyVwap(bars, 0), from, to).map((run) => run.map(({ index }) => index));
+  assert.deepEqual(runs(-1, 9), [[0, 1, 2, 3], [4]], "a line for each day, also for a day of one candle");
+  for (let index = 0; index < bars.length; index++) assert.deepEqual(runs(index, index + 1), [[index]], "zoomed in to one candle, its day still shows");
 });
 
 test("a measure's time takes its two largest units", () => {

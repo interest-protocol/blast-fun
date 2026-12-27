@@ -9,6 +9,7 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { holderReadOf, newestHolders } from "./coin-checks.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
+import { dayOpenServes } from "#web/components/social/prices/day-open.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useContext, useState, type ReactNode } from "react";
@@ -146,7 +147,9 @@ export function PoolTerminal({ price, venue, streamed, streamJoining, launchedMs
   const read = price.read?.price != null ? price.read : null;
   const { changeBps, dayPeriod, day } = useHeaderMove(price.coinType, streamed, price.units, read, streamJoining);
   const live = liveUsdPrice(price.units, useCoinPriceCurrency(), price.read);
-  const returns = useCoinReturns({ coinType: price.units?.coinType ?? price.coinType, decimals: price.units?.memeDecimals, day, hour, stats: streamed, live, launchedMs });
+  const home = useHomeCoin(price.coinType, streamed);
+  const current = useHomeServes(home.coin, home.readAt)();
+  const returns = useCoinReturns({ coinType: price.units?.coinType ?? price.coinType, decimals: price.units?.memeDecimals, day, hour: current ? hour : null, stats: streamed, live, launchedMs });
   return <CoinTerminal {...panel} price={<>
       {venue && !read && <span className={styles.emptyVenue}><DexIdentity venue={venue} size={18} /></span>}
       <MarketPrice {...price} changeBps={changeBps} dayPeriod={dayPeriod} />
@@ -181,7 +184,7 @@ export function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | n
   const stats = coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed;
   const pending = Boolean(coinType && (!data || isError || isPlaceholderData || isStale));
   const statsRetry = statsRetrying(data, answeredAt({ dataUpdatedAt, errorUpdatedAt }), openedAt);
-  return { coin, stats, isLoading, firstLoading: isLoading && !isFetched, failed: isError, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
+  return { coin, stats, isLoading, firstLoading: isLoading && !isFetched, failed: isError, readAt: dataUpdatedAt, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
 }
 
 function homeFdvTiming(
@@ -253,40 +256,47 @@ function useKeptLaunch(coinType: string | null, launchedMs: number | null | unde
 }
 
 /**
- * The move from Home's day open to a price of `asOf`. The open serves for a read or two after it rolled, and for no
- * price from after a young coin's first day. Home's own move belongs to Home's price, so a newer price without an open
- * waits for the next read (undefined) or, when Home cannot be read, has no move (null).
+ * The move from Home's day open to a price of `asOf`: undefined once that open no longer serves (`dayOpenServes`), or
+ * for a price from after a young coin's first day. Home's own move belongs to Home's price.
  */
-function changeSinceDayOpen(coin: HomeCoin, usdPrice: string, asOf: number, failedAt: number | null): number | null | undefined {
+function changeSinceDayOpen(coin: HomeCoin, usdPrice: string, asOf: number, serves: (priceAsOf: number) => boolean): number | null | undefined {
   const open = coin.live_inputs?.open_24h_usd;
   const repriced = coinAtPrice(coin, { coin_type: coin.coin_type, usd_price: usdPrice, as_of_ms: asOf });
   // The same row back: the price is older than Home's, or the coin is not priced yet.
   if (repriced === coin || open == null) return coin.change_24h_bps;
-  const until = coin.live_inputs?.open_24h_until_ms ?? coin.live_inputs?.baselines_until_ms ?? 0;
   const from = coin.change_24h_from_ms;
-  const serves = Math.max(asOf, failedAt ?? 0) < until + PORTFOLIO_PRICE_MAX_AGE_MS && (from == null || asOf < from + HOME_WINDOW_MS["24h"]);
-  return serves ? changeSince(repriced.price_usd, open) : failedAt === null ? undefined : null;
+  return serves(asOf) && (from == null || asOf < from + HOME_WINDOW_MS["24h"]) ? changeSince(repriced.price_usd, open) : undefined;
+}
+
+/** Whether Home's last answer still measures a move for this page, and for a price of `priceAsOf` (`dayOpenServes`). */
+function useHomeServes(coin: HomeCoin | null, readAt: number) {
+  const now = useChartClock(5_000, coin !== null);
+  const until = coin?.live_inputs?.open_24h_until_ms ?? coin?.live_inputs?.baselines_until_ms ?? Infinity;
+  return (priceAsOf?: number) => dayOpenServes({ until, priceAsOf, readAt, now });
 }
 
 /**
  * The 24h move Home shows for this coin. The stream's move wins when it is newer than Home's read. A young or quiet
  * coin's stream has no trade a day back to measure from, so Home's move stands, revalued at the live price against
  * Home's day open. That open is good for a minute and read once a minute, so waiting for the next one would leave the
- * old move beside a new price: it serves a little longer (`changeSinceDayOpen`). Undefined while it is still being
- * read (the slot is held); null when there is none.
+ * old move beside a new price: it serves a little longer (`dayOpenServes`). Undefined while it is still being read (the
+ * slot is held); null when there is none, or Home cannot be read and what it last said no longer holds.
  */
 function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | null, units: PriceUnits | null, price: ChartPriceUpdate | null, streamJoining: boolean): number | null | undefined {
-  const { coin, stats, isLoading, failed } = useHomeCoin(coinType, streamed);
+  const { coin, stats, isLoading, failed, readAt } = useHomeCoin(coinType, streamed);
   const rate = useCoinPriceCurrency()?.rate;
-  const failedAt = useChartClock(5_000, failed);
+  const serves = useHomeServes(coin, readAt);
   if (stats?.changeBps != null) return stats.changeBps;
   // Held while Home's read or the stream's first stats may still come; a quiet or failed stream shows no move.
   if (!coin) return isLoading || (streamJoining && !stats) ? undefined : null;
+  const none = failed ? null : undefined;
+  if (!serves()) return none;
   const asOf = price?.provenance.timestampMs;
   if (!price || !units || !rate || asOf == null) return coin.change_24h_bps;
   const prices = poolPrices(units.memeDecimals, units.quoteDecimals, rate);
   if (!prices.usd) return coin.change_24h_bps;
-  return changeSinceDayOpen(coin, prices.price(price.price), asOf, failedAt);
+  const change = changeSinceDayOpen(coin, prices.price(price.price), asOf, serves);
+  return change === undefined ? none : change;
 }
 
 /** The header's move and what it covers. `day` is the same move for the 1D tile, which a coin recorded since today has none of. */

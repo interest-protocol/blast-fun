@@ -30,3 +30,13 @@ test("beside a long amount the words 'Buy preset' leave the dock's button, and t
   assert.deepEqual([styled(words, "min-width"), styled(words, "overflow")], ["0px", "hidden"]);
   assert.deepEqual([styled(amount, "flex-shrink"), styled(amount, "white-space")], ["0", "nowrap"]);
 });
+
+test("the dock leads with the SUI price, and a guest, who has nothing to put in it, gets none", () => {
+  function Dock({ guest }: Readonly<{ guest: boolean }>) {
+    const presetTrigger = useKitPopoverTrigger();
+    return <HomeDock guest={guest} {...(guest ? {} : { presetTrigger, ready: true, suiPrice: 3.2 })} />;
+  }
+  const render = (guest: boolean) => new JSDOM(renderToStaticMarkup(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><Dock guest={guest} /></PresetPrefsProvider>)).window.document;
+  assert.match(render(false).querySelector("[data-shell-dock]")!.firstElementChild!.textContent!, /\$3\.2000/);
+  assert.equal(render(true).body.innerHTML, "");
+});

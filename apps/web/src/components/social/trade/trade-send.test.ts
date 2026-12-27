@@ -428,7 +428,7 @@ test("sent, and the chain does not show it yet: `Trade sent`, no fill claimed an
   const pending = built(quote, "blast", bytes);
   const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: pending }), settled: { ...pending, transaction_bytes: null } });
   const result = await sendTrade(h.deps, { quote, coins: COINS_BUY });
-  assert.deepEqual(result, { status: "pending", title: "Trade sent", digest: pending.digest, payer: "blast" });
+  assert.deepEqual(result, { status: "pending", title: "Trade sent", digest: pending.digest });
   assert.equal(h.toasts[0]!.title, "Buying KSTL");
   assert.equal((h.toasts[0]!.options as { sub?: string }).sub, "Your coins update when it lands");
   assert.deepEqual(h.played, [], "no success cue for a fill nobody has seen");
@@ -486,11 +486,13 @@ test("a swap reported as expired after it was sent is refused, and still followe
     { $kind: "Transaction", Transaction: { checkpoint: "100", effects: { status: { success }, transactionDigest: digest } } }
   )) as unknown as typeof client.core.getTransaction;
   const followed: Parameters<NonNullable<TradeSendDependencies["follow"]>>[0][] = [];
-  const send = () => sendTrade({ ...h.deps, client: () => client, follow: (check) => void followed.push(check) }, { quote, coins: COINS_SELL });
+  const warned: unknown[] = [];
+  const send = () => sendTrade({ ...h.deps, client: () => client, follow: (check, ...of) => { followed.push(check); warned.push(of); } }, { quote, coins: COINS_SELL });
   const result = await send();
   assert.ok(result.status === "refused");
   assert.match(result.message, /not confirmed this trade yet/, "a second try could buy twice");
   assert.deepEqual([followed.length, h.played], [1, []], "nothing sounds before Sui says how it ended");
+  assert.deepEqual(warned, [[ADDRESS, true]], "whichever form sent it, the forms of this wallet warn of it");
   assert.equal(await followed[0]!(), "failed");
   assert.deepEqual([h.played, h.toasts], [["error"], []]);
   success = true;
@@ -524,6 +526,8 @@ test("a sent trade is kept for a reload before it leaves, until its end is known
   const open = await run({ settled: { ...pending, transaction_bytes: null } });
   assert.ok(open.status === "pending" && open.recheck);
   assert.deepEqual(kept(), [record], "nobody knows yet");
+  assert.equal((await run({}, Response.json({ error: { code: "price_moved" } }, { status: 409 }))).status, "refused");
+  assert.deepEqual(kept(), [record], "a second try that was refused says nothing of the first");
   assert.equal(await open.recheck(), "confirmed");
   assert.deepEqual(kept(), []);
 });

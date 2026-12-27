@@ -249,6 +249,36 @@ test("history from before the candles last shown confirms no price kept from bef
   assert.equal(shown?.price != null && shown.behindFence, true, "no order is priced with it");
 });
 
+// This fails if saved candles shown first bring back the price from before a trade without one, once the coin is left and opened again.
+test("after a trade without a price, history from before the candles last shown brings no older price", async (t) => {
+  const lastPrices = new Map<string, KnownChartPrice>();
+  const s = setup(undefined, undefined, null, undefined, lastPrices, () => 13);
+  s.client.start();
+  s.source().ready(10);
+  const older = answer(10);
+  assert.ok(older.section.state === "available");
+  const saved: ChartPoolRead = { ...older, section: { ...older.section, state: "stale", reason: "refreshing-snapshot" } };
+  s.loads.shift()!.resolve(saved);
+  await settle();
+  for (const [checkpoint, price] of [[12, "2"], [14, null], [15, null]] as const) {
+    s.source().emit("market", { ...trade(checkpoint), trade: { ...trade(checkpoint).trade, price } });
+    s.flush();
+    assert.equal(chartPriceRead(CURVE)?.price ?? null, null, `after ${checkpoint}`);
+  }
+  s.client.stop();
+  const next = setup(undefined, undefined, null, undefined, s.client.leftPrices(), () => 15);
+  t.after(() => next.client.stop());
+  next.client.start([[CURVE, saved]]);
+  next.source().ready(14);
+  next.loads.shift()!.resolve(answer(14));
+  await settle();
+  next.flush();
+  assert.equal(chartPriceRead(CURVE)?.price ?? null, null, "opened again");
+  next.source().emit("market", { ...trade(16), trade: { ...trade(16).trade, price: "3" } });
+  next.flush();
+  assert.deepEqual([chartPriceRead(CURVE)?.price, chartPriceRead(CURVE)?.behindFence], ["3", undefined]);
+});
+
 test("a failed opening read reports the delay immediately and stopping cancels the grace period", async () => {
   const s = setup();
   s.advance(60_000);
@@ -2601,16 +2631,20 @@ test("an opening round's state replayed late leaves the price kept on screen", a
   fence(9);
   assert.deepEqual(send(10, "2"), ["2", 10, false]);
   const s = current();
-  s.advance(31_000);
+  s.advance(20_000);
   drop();
   assert.equal(shown()?.[0], "2");
   resumeToRound(s);
   await read(10);
+  const kept = shown()?.[0];
   const candles = s.sections.at(-1)?.section;
+  assert.equal(candles?.state, "available");
+  s.advance(11_000);
   s.source().emit("market", round(12, 3));
   s.flush();
   assert.deepEqual(s.sections.at(-1)?.section, candles, "and the candles as they are");
-  assert.equal(shown()?.[0], "2");
+  assert.ok(kept);
+  assert.equal(shown()?.[0], kept);
 });
 
 // This fails if the announcement of a trade counts as the stream's word that it has a price.

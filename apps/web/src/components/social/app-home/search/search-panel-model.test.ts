@@ -28,6 +28,7 @@ import {
   standingCoins,
   topicKey,
 } from "./search-panel-model.ts";
+import { shownHotCoins } from "#web/components/blast-ui/blocks/home/search/shown-hot-coins.ts";
 
 function coin(symbol: string, name: string, over: Partial<HomeCoinView> = {}): HomeCoinView {
   return {
@@ -309,6 +310,12 @@ test("a Home coin pasted without its leading zeros still matches its Home row", 
   const padded = coin("PAD", "Padded", { address: `0x${"0".repeat(8)}${"ab".repeat(28)}::moon::MOON` });
   const pasted = `0x${"ab".repeat(28)}::moon::MOON`;
   assert.deepEqual(homeCoinMatches([padded], coinSearchQuery(pasted).toLowerCase()).map((c) => c.symbol), ["PAD"]);
+});
+
+test("a phone's Search keeps five hot coins above other groups, for the eye and the arrow keys alike", () => {
+  const cards = hotCoinCards(Array.from({ length: 9 }, (_, n) => coin(`C${n}`, `Coin ${n}`, { address: `0x${n}` })));
+  const count = (phone: boolean, alone: boolean) => panelRowIds([], shownHotCoins(cards, { phone, alone })).length;
+  assert.deepEqual([count(true, false), count(true, true), count(false, false)], [5, 8, 8]);
 });
 
 test("hotCoinCards keeps Home's order, drops a repeat, and carries the line and figures", () => {

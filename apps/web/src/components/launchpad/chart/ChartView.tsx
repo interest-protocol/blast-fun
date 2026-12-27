@@ -49,7 +49,7 @@ import type { ChartUnitChoice } from "./chart-market-cap";
 import { saveChartPreference, useChartPreference, type ShownPreference } from "./chart-preferences";
 import { AllTimeHigh, useRaiseDollarHigh, useRaiseHighByTrade } from "./use-all-time-high.ts";
 import { DEFAULT_MIN_TRADE, MinTrade, parseMinTrade, type MinTradeChoice, type MinTradeSize } from "#web/components/charts/kline/marker-filter.ts";
-import { entryPrice, GraduationLevel, graduationNote, KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, KeyLevels, OrderLevels, type KeyLevelId } from "#web/components/charts/kline/key-levels.ts";
+import { entryPrice, GraduationLevel, graduationNote, KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, KeyLevels, NameChartHigh, OrderLevels, type KeyLevelId } from "#web/components/charts/kline/key-levels.ts";
 import { useHolderPosition } from "#web/components/social/bonding/HolderLine.tsx";
 
 import { candleBucketStart, candleIntervalMs, comparePrices } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -64,7 +64,7 @@ import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DataTable, type DataTableColumn } from "../primitives/DataTable";
 import type { SectionState } from "../primitives/data-state";
 import primitives from "../primitives/primitives.module.css";
-import type { ChartSource } from "./chart-client";
+import { chartsVenue, type ChartSource } from "./chart-client";
 import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { useLastTradeWait } from "./last-trade-wait";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
@@ -292,7 +292,7 @@ function useChartViewControls({
   // for none. The pool alone is drawn at once, since the curve only adds older candles. A chart already drawn never goes back
   // to waiting.
   const [begun, setBegun] = useState(false);
-  const waiting = !begun && visible.some(({ name, section }) => name === "venue" && (section ? section.state === "loading" : !!state.migration?.venuePoolKey));
+  const waiting = !begun && visible.some(({ name, section }) => name === "venue" && (section ? section.state === "loading" : chartsVenue(state.migration?.venuePoolKey ?? null)));
   if (!begun && !waiting && drawing.geometry) setBegun(true);
   const timestamps = visible.flatMap(({ section }) => section && "provenance" in section ? section.provenance?.timestampMs ?? [] : []);
   const timing = {
@@ -997,9 +997,9 @@ function ChartLayers({ visible, dev, own, following, minTrade, keyLevels, indica
   dev?: ReturnType<typeof useShownPreference>; own: ReturnType<typeof useShownPreference>; following?: ReturnType<typeof useShownPreference>; minTrade: MinTradeChoice;
   keyLevels: ReturnType<typeof useKeyLevels>; indicators: readonly ChartIndicatorId[]; children: ReactNode;
 }>) {
-  return <ShowDevTrades value={visible && (dev?.on ?? true)}><ShowOwnTrades value={visible && own.on}><ShowFollowedTrades value={visible && !!following?.on}><ShowGraduated value={visible}><MinTrade value={minTrade}><KeyLevels value={visible ? keyLevels.shown : NO_KEY_LEVELS}>
+  return <ShowDevTrades value={visible && (dev?.on ?? true)}><ShowOwnTrades value={visible && own.on}><ShowFollowedTrades value={visible && !!following?.on}><ShowGraduated value={visible}><MinTrade value={minTrade}><KeyLevels value={visible ? keyLevels.shown : NO_KEY_LEVELS}><NameChartHigh value={visible && keyLevels.switches.ath.on}>
     <ChartIndicators value={indicators}><LaunchMarks>{children}</LaunchMarks></ChartIndicators>
-  </KeyLevels></MinTrade></ShowGraduated></ShowFollowedTrades></ShowOwnTrades></ShowDevTrades>;
+  </NameChartHigh></KeyLevels></MinTrade></ShowGraduated></ShowFollowedTrades></ShowOwnTrades></ShowDevTrades>;
 }
 
 function CompactFilters({ view, ranges, phone }: Readonly<{

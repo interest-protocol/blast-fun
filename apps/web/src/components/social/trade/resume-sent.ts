@@ -9,12 +9,20 @@ import { followLateSwap } from "./late-swaps.ts";
 import type { TradeKit, TradeLook } from "./trade-kit.ts";
 import { followTrade, NOBODY_KNOWS } from "./trade-settlement.ts";
 
-/** Trades sent before the page was loaded again: their coins show them, and say how they ended. The forms warn of a swap. */
-export async function resumeSentTrades(kit: Pick<TradeKit, "batch">): Promise<void> {
+/**
+ * Trades sent before the page was loaded again: their coins show them, and say how they ended. The forms warn of a swap.
+ * A wallet that cannot be read yet is asked again while `wanted`.
+ */
+export async function resumeSentTrades(kit: Pick<TradeKit, "batch">, wanted: () => boolean = () => true): Promise<void> {
+  const resume = () => resumeOnce(kit, wanted);
+  if (await resume().catch(() => "pending") === "pending") await followTrade(resume, wanted);
+}
+
+async function resumeOnce(kit: Pick<TradeKit, "batch">, wanted: () => boolean): Promise<"resumed" | "pending"> {
   const deps = await kit.batch();
-  if ("refused" in deps) return;
+  if ("refused" in deps) return "pending";
   const address = (await deps.wallet())?.address;
-  if (!address) return;
+  if (!address || !wanted()) return "pending";
   for (const sent of adoptSentTrades(address)) {
     const check = sentTradeCheck(deps.client(), address, sent, deps.moved);
     if (sent.swap) {
@@ -25,6 +33,7 @@ export async function resumeSentTrades(kit: Pick<TradeKit, "batch">): Promise<vo
     // Most ended while the page was away.
     void check().then((now) => now === "pending" ? followTrade(check, deps.canSubmit) : now).then(tell);
   }
+  return "resumed";
 }
 
 function shownTrades(wallet: string, { coins, digest }: SentTrade, isCurrentViewer: () => boolean): (now: TradeLook) => void {

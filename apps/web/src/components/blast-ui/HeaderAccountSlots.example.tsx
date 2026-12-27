@@ -2,7 +2,7 @@ import { HeaderWalletSkeleton, HeaderPendingProfile, HeaderWalletFeedback } from
 import { sampleWallet } from "./example-coins.ts";
 import type { KitExample } from "./kit/catalog/example.ts";
 import { HeaderWalletPreview } from "./header-profile-preview.ts";
-import { DesktopHeader, DesktopMoneySkeleton } from "./blocks/home/desktop/DesktopHeader.tsx";
+import { DesktopHeader, DesktopMoney } from "./blocks/home/desktop/DesktopHeader.tsx";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader.tsx";
 
 const wallet = sampleWallet(0x7a3f);
@@ -26,7 +26,7 @@ const examples: KitExample[] = [
     height: 64,
     render: () => (
       <HeaderWalletPreview value={{ address: wallet }}>
-        <DesktopHeader account={null} accountState="loading" buy={null} switchingWallet money={<DesktopMoneySkeleton switching />} />
+        <DesktopHeader account={null} accountState="loading" buy={null} switchingWallet money={<DesktopMoney switching />} />
       </HeaderWalletPreview>
     ),
   },
@@ -37,7 +37,7 @@ const examples: KitExample[] = [
     height: 64,
     render: () => (
       <HeaderWalletPreview value={{ address: wallet, sui: "42500000000" }}>
-        <DesktopHeader account={null} accountState="loading" buy={null} switchingWallet money={<DesktopMoneySkeleton switching />} />
+        <DesktopHeader account={null} accountState="loading" buy={null} switchingWallet money={<DesktopMoney switching />} />
       </HeaderWalletPreview>
     ),
   },

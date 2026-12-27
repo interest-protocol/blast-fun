@@ -19,7 +19,7 @@ const { default: Link } = await import("next/link");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
 /** One load for the file: a module gives its sheet up once. */
-const { styles, parts: [{ AppShell }, { HelmetMark }, { BackLink }, { DesktopHeader }, { DesktopWalletExample }, { DesktopBalance, DesktopServedBalance }] } = await withStyles(() => Promise.all([
+const { styles, parts: [{ AppShell }, { HelmetMark }, { BackLink }, { DesktopHeader, DesktopMoney }, { DesktopWalletExample }, { DesktopBalance, DesktopServedBalance }] } = await withStyles(() => Promise.all([
   import("../src/components/blast-ui/AppShell.tsx"),
   import("../src/components/blast-ui/Icons.tsx"),
   import("../src/components/blast-ui/PageBack.tsx"),
@@ -41,24 +41,24 @@ const owned = { today: null, coins: [], page: null, onPage: none, onSell: none, 
 const LOADING = "a loading wallet", LARGE = "a large balance";
 const MONEY: Readonly<Record<string, ReactNode>> = {
   [LOADING]: undefined,
-  "a small balance": <><DesktopBalance header={small} onWallet={none} portfolio={{ ...owned, total: "$562.10" }} tokens={tokens} />{wallet}</>,
-  [LARGE]: <><DesktopBalance header={large} onWallet={none} portfolio={{ ...owned, total: "$999,999.10" }} tokens={tokens} />{wallet}</>,
-  "the balance that came with the page": <><DesktopServedBalance header={small} onOpen={none} tokens={tokens} />{wallet}</>,
-  "no valuation": <><DesktopBalance header={{ value: null, today: null }} onWallet={none} portfolio={null} tokens={tokens} />{wallet}</>,
+  "a small balance": <DesktopMoney balance={<DesktopBalance header={small} onWallet={none} portfolio={{ ...owned, total: "$562.10" }} tokens={tokens} />} wallet={wallet} />,
+  [LARGE]: <DesktopMoney balance={<DesktopBalance header={large} onWallet={none} portfolio={{ ...owned, total: "$999,999.10" }} tokens={tokens} />} wallet={wallet} />,
+  "the balance that came with the page": <DesktopMoney balance={<DesktopServedBalance header={small} onOpen={none} tokens={tokens} />} wallet={wallet} />,
+  "no valuation": <DesktopMoney balance={<DesktopBalance header={{ value: null, today: null }} onWallet={none} portfolio={null} tokens={tokens} />} wallet={wallet} />,
 };
 
 const BLAST_MODE = "a coin page with Blast mode on";
 /** The pages, and how many parts each one's header has. Blast mode kept on adds its button beside the bell. */
-const PLACES = { "Home": 4, "a coin page": 5, [BLAST_MODE]: 6 } as const;
+const PLACES = { "Home": 5, "a coin page": 6, [BLAST_MODE]: 7 } as const;
 type Place = keyof typeof PLACES;
 
-function draw(place: Place, money: ReactNode, failed = false) {
+function draw(place: Place, money: ReactNode, failed = false, guest = false) {
   const home = place === "Home";
-  const header = <DesktopHeader account={{ menu: [] }} accountFailure={failed ? { retry: none } : undefined} buy={null} money={money}
+  const header = <DesktopHeader account={guest ? null : { menu: [] }} accountFailure={failed ? { retry: none } : undefined} buy={null} money={money}
     lead={<><Link aria-label="Blast home" href="/"><HelmetMark /></Link>{home ? null : <BackLink header href="/" label="Trending" />}</>} />;
   return renderToStaticMarkup(
     <AppRouterContext.Provider value={router}><PathnameContext.Provider value={home ? "/" : "/coin/moon"}>
-      <AppShell aside={null} desktopHeader={header} home={home} notificationsHref="#signals" phoneChrome={null} signedIn unreadCount={12} viewer={null}>Rows</AppShell>
+      <AppShell aside={null} desktopHeader={header} home={home} notificationsHref="#signals" phoneChrome={null} signedIn={!guest} unreadCount={guest ? 0 : 12} viewer={null}>Rows</AppShell>
     </PathnameContext.Provider></AppRouterContext.Provider>,
   );
 }
@@ -67,7 +67,8 @@ function draw(place: Place, money: ReactNode, failed = false) {
 function readHeader(textSize: number) {
   const root = document.documentElement;
   root.style.fontSize = `${textSize}%`;
-  const parts = [...document.querySelectorAll('header :is([aria-label="Blast home"], [aria-label="Turn off Blast mode"], [data-page-return], [href="#signals"], [data-header-balance], [data-header-wallet]):not([data-header-wallet] *)')]
+  const parts = [...document.querySelectorAll('header :is([aria-label="Blast home"], [aria-label="Turn off Blast mode"], [data-page-return], [href="#signals"], [data-header-balance], [data-header-launch], [data-header-wallet]):not([data-header-wallet] *)')]
+    .filter((part) => part.getClientRects().length)
     .map((part) => part.getBoundingClientRect());
   const total = document.querySelector<HTMLElement>("header [data-total]");
   return {
@@ -82,15 +83,29 @@ function readHeader(textSize: number) {
   };
 }
 
+function readGuest(textSize: number) {
+  const root = document.documentElement;
+  root.style.fontSize = `${textSize}%`;
+  const parts = [...document.querySelectorAll("header [aria-label='Blast home'], header [data-page-return], header [data-header-actions] :is(a, button)")]
+    .filter((part) => part.getClientRects().length).map((part) => part.getBoundingClientRect());
+  return {
+    covered: parts.some((part, index) => index > 0 && part.left < parts[index - 1]!.right),
+    outside: root.scrollWidth - Math.round(root.getBoundingClientRect().width),
+    launch: document.querySelector("header [data-header-launch]")!.getClientRects().length > 0,
+  };
+}
+
 /** Checks one state at one size, then remembers a loading balance's width for the state that replaces it. */
 async function checkAt(page: Page, place: Place, state: string, html: string, css: string, textSize: number, width: number, reserved: Map<string, number>) {
   await page.setViewportSize({ width, height: 600 });
   const { room, balance, cut, moveHidden } = await page.evaluate(readHeader, textSize);
   const at = `${state} on ${place} at ${width} px, text ${textSize}%`;
-  assert.deepEqual(room, { covered: false, outside: 0, parts: PLACES[place] }, at);
+  // Launch gives its place to a page's way back.
+  const wayBack = place !== "Home" && textSize === 200 && width <= 860;
+  assert.deepEqual(room, { covered: false, outside: 0, parts: PLACES[place] - (wayBack ? 1 : 0) }, at);
   const tight = place !== "Home" && textSize === 200 && width <= 768;
   const narrowest = tight && place === BLAST_MODE && width === 761;
-  if (!narrowest && !(tight && state === LARGE)) assert.equal(cut, false, `the whole figure: ${at}`);
+  if (!narrowest && !((tight || (textSize === 200 && width === 761)) && state === LARGE)) assert.equal(cut, false, `the whole figure: ${at}`);
   if (textSize === 100 || (place === "Home" && textSize === 150)) assert.equal(moveHidden, false, `the 24h move: ${at}`);
   const size = `${width} ${textSize}`;
   if (state === LOADING) reserved.set(size, balance);
@@ -113,6 +128,22 @@ test("large text keeps the logo, the way back, the bell and the account clear in
       for (const [state, html] of states) {
         await showMarkup(page, html, css);
         for (const [textSize, width] of SIZES) await checkAt(page, place, state, html, css, textSize, width, reserved);
+      }
+    }
+  }
+});
+
+test("large text keeps Launch and Sign in clear for a guest, who has no balance to make room for", async (t) => {
+  const browser = await openChrome(t);
+  if (!browser) return;
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  for (const place of ["Home", "a coin page"] as const) {
+    const html = draw(place, undefined, false, true);
+    for (const css of cssOrders(styles)) {
+      await showMarkup(page, html, css);
+      for (const [textSize, width] of [...SIZES, [225, 1024]] as const) {
+        await page.setViewportSize({ width, height: 600 });
+        assert.deepEqual(await page.evaluate(readGuest, textSize), { covered: false, outside: 0, launch: true }, `${place} at ${width} px, text ${textSize}%`);
       }
     }
   }

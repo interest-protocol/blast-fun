@@ -13,6 +13,7 @@ const { act, useMemo, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { init } = await import("klinecharts");
 const { default: KLineCoinChart } = await import("./KLineCoinChart.tsx");
+const { barPlace } = await import("./use-chart-drawings.tsx");
 const NOW = 1_795_188_300_000;
 const at = NOW - 100 * 60_000;
 
@@ -325,28 +326,53 @@ test("a right click keeps the drawing", async (t) => {
   assert.equal(prevented, true);
 });
 
-test("a picked drawing's bar stands clear of it: at the foot for one drawn at the top of the plot", async (t) => {
+test("a picked drawing's bar is over none of its handles, nor at the foot, where the legend has its button", async (t) => {
   const line = (id: string, price: number): ChartDrawing => ({ ...saved, id, points: [{ ...saved.points[0]!, price }] });
-  const measure = (id: string, from: number, to: number): ChartDrawing => ({ id, tool: "measure", points: [{ ...saved.points[0]!, price: from }, { ...saved.points[0]!, at: at + 600_000, price: to }] });
-  const { container, drawn } = await mount(t, [line("high", 1.95), line("low", 1.05), measure("up", 1.05, 1.95), measure("down", 1.95, .5)]);
-  const pick = (id: string, move?: number) => act(async () => {
+  const { container, chart, drawn } = await mount(t, [line("high", 1.95), line("low", 1.05)]);
+  const pick = (id: string, value?: number, x?: number) => act(async () => {
     const overlay = drawn().find((drawing) => drawing.id === id)!;
-    if (move) {
+    if (value) {
+      const timestamp = x === undefined ? overlay.points[0]!.timestamp : ([chart().convertFromPixel([{ x }], { paneId: "candle_pane" })].flat()[0] as { timestamp: number }).timestamp;
       overlay.onPressedMoveStart?.({ overlay } as never);
-      overlay.points = [{ ...overlay.points[0]!, value: move }];
+      overlay.points = [{ ...overlay.points[0]!, timestamp, value }];
       overlay.onPressedMoving?.({ overlay } as never);
       overlay.onPressedMoveEnd?.({ overlay } as never);
     } else overlay.onSelected?.({ overlay } as never);
   });
-  const atFoot = () => [...container.querySelectorAll("button")].find(({ textContent }) => textContent === "Remove")!.parentElement!.hasAttribute("data-low");
-  await pick("high");
-  assert.equal(atFoot(), true);
+  const place = () => [...container.querySelectorAll("button")].find(({ textContent }) => textContent === "Remove")!.parentElement!.dataset.place;
   await pick("low");
-  assert.equal(atFoot(), false);
-  await pick("low", 1.95);
-  assert.equal(atFoot(), true, "dragged up under the bar");
-  await pick("up");
-  assert.equal(atFoot(), true);
-  await pick("down");
-  assert.equal(atFoot(), false, "its result is at the foot");
+  assert.equal(place(), "center");
+  // The price where the bar's row is.
+  const { value: row } = [chart().convertFromPixel([{ y: 66 }], { paneId: "candle_pane" })].flat()[0] as { value: number };
+  await pick("low", row, 388);
+  assert.equal(place(), "left", "its handle is where the bar was");
+  await pick("low", row, 100);
+  assert.equal(place(), "center", "and here it is not");
+});
+
+test("wherever a drawing's handles and result are, on any computer's plot, the bar has a place clear of them", () => {
+  // A corner of a measure where the bar stands halfway down.
+  assert.equal(barPlace([{ x: 288, y: 224 }, { x: 200, y: 66 }], true, { width: 560, height: 416 }, 16), "middle left");
+  const plots = [420, 560, 700, 1_000, 1_600].flatMap((width) => [340, 416, 700].map((height) => ({ width, height })));
+  for (const { width, height } of plots) {
+    const middle = (width - 64) / 2, centers = { center: middle, left: 108, right: width - 172, middle, "middle left": 108, "middle right": width - 172, upper: middle };
+    const spots = Array.from({ length: 15 }, (_, index) => index * width / 14).flatMap((x) => [10, 40, 66, 90, 130, height / 2 + 16, height - 60].map((y) => ({ x, y })));
+    const pairs = spots.flatMap((from) => spots.map((to) => [from, to]));
+    const covered = [false, true].flatMap((measured) => pairs.filter((handles) => {
+      const place = barPlace(handles, measured, { width, height }, 16), top = place.startsWith("middle") ? height / 2 : place === "upper" ? 108 : 48;
+      return handles.some(({ x, y }) => Math.abs(x - centers[place]) < 100 && y > top && y < top + 36);
+    }));
+    assert.deepEqual(covered, []);
+  }
+});
+
+test("a line not placed yet leaves the axis with the pointer, and comes back with it", async (t) => {
+  const { container, drawn, state } = await mount(t, [], "line");
+  const plot = container.querySelector("[data-drawing]")!;
+  const pointer = (type: string) => act(async () => { plot.dispatchEvent(new dom.window.Event(type)); });
+  await pointer("pointerleave");
+  assert.equal(drawn()[0]?.visible, false);
+  assert.equal(state().tool, "line", "the tool stays in hand");
+  await pointer("pointerenter");
+  assert.equal(drawn()[0]?.visible, true);
 });

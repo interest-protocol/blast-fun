@@ -86,10 +86,14 @@ function usePageSearch(): string {
   return typeof window === "undefined" || (pathname !== null && pathname !== window.location.pathname) ? "" : window.location.search;
 }
 
-/** What a listed coin's or a sale's pool chart will open on: this coin's saved choice, as `useCoinChartControls` reads it, else `initial`. `chosen`: the viewer set its candle size, so all history is not fitted. */
-export function savedPoolControls(poolKey: string, initial: ChartControls): Readonly<{ controls: ChartControls; chosen: boolean }> {
+/** No link names a range, and the viewer pressed none, on this coin or another: the chart may open on a closer look. */
+const choseNoRange = (saved: string, search: string, coin: string) => !linkedRange(search) && !coinChoice(saved, coin) && !linkedRange(saved);
+
+/** What a listed coin's or a sale's pool chart will open on: this coin's saved choice, as `useCoinChartControls` reads it, else `initial`. `chosen`: the viewer set its candle size, so all history is not fitted. `automatic`: nor its range. */
+export function savedPoolControls(poolKey: string, initial: ChartControls): Readonly<{ controls: ChartControls; chosen: boolean; automatic: boolean }> {
   const saved = snapshot("controls");
-  return { controls: preferredChartControls(saved, "", initial, poolKey, false), chosen: choseAllInterval(saved, "", poolKey) };
+  const chosen = choseAllInterval(saved, "", poolKey);
+  return { controls: preferredChartControls(saved, "", initial, poolKey, false), chosen, automatic: !chosen && choseNoRange(saved, "", poolKey) };
 }
 
 /**
@@ -166,7 +170,7 @@ export function useCoinChartControls(compact: boolean | undefined, coin: string,
   // All history fits its candles to the coin until the viewer picks their size here.
   const chosen = choseAllInterval(saved ?? "", pageSearch, coin);
   // A manual commit puts both choices in the page query. Automatic changes leave it alone.
-  const automatic = saved !== null && !chosen && !linkedRange(pageSearch) && !coinChoice(saved, coin) && !linkedRange(saved);
+  const automatic = saved !== null && !chosen && choseNoRange(saved, pageSearch, coin);
   return { controls, ready, commit, chosen, automatic, resolveAuto: (choice: ChartControls) => resolve(choice, false), applyAuto: setControls };
 }
 

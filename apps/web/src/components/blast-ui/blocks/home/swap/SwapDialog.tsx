@@ -29,11 +29,13 @@ import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import type { AmountPick, QuickPercents } from "../../../preset-prefs.ts";
+import { usePhoneLayout } from "../../../use-shell-prefs.ts";
 import { AmountPresets } from "../../coin/AmountPresets.tsx";
 import { SlippageChoices, TradeBalance } from "../../coin/CoinTradeCard.tsx";
 import { quoteRows, type QuoteRows } from "../../coin/quote-rows.tsx";
 import { BackButton } from "../../../PageBack.tsx";
 import { HotCoins, type HotCoinCard } from "../search/HotCoins.tsx";
+import { shownHotCoins } from "../search/shown-hot-coins.ts";
 import { swapDock } from "./swap-dock.tsx";
 import styles from "./SwapDialog.module.css";
 
@@ -379,7 +381,7 @@ type PickerScope = (typeof PICKER_SCOPES)[number]["value"];
  * shows, and where the cards replace that group they take over what it carried — its heading, and
  * the error and Retry button a failed refresh puts there.
  */
-function browseView(picker: SwapPicker, shownScope: PickerScope, browsing: boolean) {
+function browseView(picker: SwapPicker, shownScope: PickerScope, { browsing, phone }: Readonly<{ browsing: boolean; phone: boolean }>) {
   const categorized = picker.groups.some(({ id }) => id === "ecosystem" || id === "memes");
   const hot = browsing && shownScope !== "new" && shownScope !== "graduated" ? picker.hot ?? [] : [];
   const scoped = shownScope === "all"
@@ -387,9 +389,10 @@ function browseView(picker: SwapPicker, shownScope: PickerScope, browsing: boole
     : picker.groups.filter(({ id }) => id === shownScope);
   const trending = scoped.find(({ id }) => id === "trending");
   const replacedTrending = hot.length > 0 && trending !== undefined;
+  const groups = replacedTrending ? scoped.filter(({ id }) => id !== "trending") : scoped;
   return {
-    hot,
-    groups: replacedTrending ? scoped.filter(({ id }) => id !== "trending") : scoped,
+    hot: shownHotCoins(hot, { phone, alone: groups.length === 0 }),
+    groups,
     hotTitle: trending?.title ?? "Trending",
     replacedTrending,
   };
@@ -408,8 +411,9 @@ function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, 
   const queryId = useId();
   const [scope, setScope] = useState<PickerScope>("all");
   const browsing = !picker.query.trim();
+  const phone = usePhoneLayout();
   const shownScope = browsing ? scope : "all";
-  const { hot, groups, hotTitle, replacedTrending } = browseView(picker, shownScope, browsing);
+  const { hot, groups, hotTitle, replacedTrending } = browseView(picker, shownScope, { browsing, phone });
   const noRows = !groups.length && !hot.length;
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0;

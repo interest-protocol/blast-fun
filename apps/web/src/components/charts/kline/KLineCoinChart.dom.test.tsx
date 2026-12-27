@@ -90,6 +90,37 @@ test("quiet history opens on actual activity and corrections preserve an inspect
   assert.notEqual(chart.getBarSpace().bar, 18, "an explicit interval change refits");
 });
 
+for (const touched of [null, "time", "price"] as const) test(`a pool that answers after its curve ${touched ? `leaves the ${touched} scale the person moved` : "opens the whole range"}`, async (t) => {
+  for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 840);
+  for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const [pool] = history();
+  const part = (source: "curve" | "venue", from: number, to: number): DrawnSeries => ({ source, page: { ...pool!.page, source, venue: source === "curve" ? "blast_curve" : "cetus", poolKey: source, candles: pool!.page.candles.slice(from, to) } });
+  const show = (sources: DrawnSeries[]) => act(async () => root.render(
+    <KLineCoinChart sources={sources} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />,
+  ));
+  const curve = part("curve", 0, 45);
+  await show([curve]);
+  const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  await waitFor(() => chart.getDataList().length === 45, "the curve", 2_000);
+  if (touched === "time") await act(async () => { chart.setBarSpace(18); chart.scrollToDataIndex(30); });
+  if (touched === "price") await act(async () => {
+    const axis = chart.getDom("candle_pane", "yAxis")!;
+    for (const [type, clientY] of [["mousedown", 100], ["mousemove", 160], ["mouseup", 160]] as const) axis.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: 10, clientY, buttons: type === "mouseup" ? 0 : 1 }));
+  });
+  const kept = chart.getBarSpace().bar;
+  await show([curve, part("venue", 45, 299)]);
+  await waitFor(() => chart.getDataList().length === 299, "the pool", 2_000);
+  const { realFrom, realTo } = chart.getVisibleRange();
+  if (touched) return assert.equal(chart.getBarSpace().bar, kept);
+  assert.ok(realFrom <= 0 && realTo >= 299, `${realFrom} to ${realTo}`);
+  await act(async () => { chart.setBarSpace(18); chart.scrollToDataIndex(200); });
+  await show([curve, part("venue", 45, 300)]);
+  assert.equal(chart.getBarSpace().bar, 18, "a new candle fits nothing again");
+});
+
 for (const appended of [false, true]) for (const manual of [false, true]) {
   test(`${appended ? "new" : "held"} candle resumes quiet history only before manual navigation (${manual ? "inspecting" : "untouched"})`, async (t) => {
     t.mock.method(Date, "now", () => NOW);

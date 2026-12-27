@@ -89,7 +89,7 @@ function ofTheRest({ sold, stopped }: SellAllEnd, others: number): SaleStop | nu
 /** The toast of a sale Sui had not shown yet says how it ended, whatever is on screen by then. */
 async function followSale(id: string, soldBefore: number, { coins, digest, check }: Extract<SaleStop, { kind: "unsettled" }>, sameViewer: () => boolean): Promise<void> {
   const end = await followTrade(check, sameViewer);
-  if (end === "pending") return;
+  if (end === "pending" || !sameViewer()) return;
   // Coins sold before one that did not land keep their own receipt.
   if (end === "confirmed" || soldBefore === 0) showManyEnded({ id, coins: soldBefore + coins.length, digest, end });
   else showManyEnded({ id: digest, coins: coins.length, digest, end });

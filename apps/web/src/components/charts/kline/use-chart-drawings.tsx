@@ -9,8 +9,39 @@ import styles from "./KLineCoinChart.module.css";
 
 const GROUP = "blast-drawings";
 const PANE = "candle_pane";
-/** Px at the plot's top or foot that the bar and a measure's result need. */
-const BAR_ROOM = 128;
+
+export const rootFontSize = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+
+/** Where the picked drawing's bar stands: in the row under the readout, or halfway down when the drawing has that row's every place. On a small plot two handles can have both rows: then between them. */
+const BAR_PLACES = ["center", "left", "right", "middle", "middle left", "middle right", "upper"] as const;
+export type BarPlace = (typeof BAR_PLACES)[number];
+/** The bar in rem: half its longest width, its rows' tops, its height, and the room a handle keeps around it. */
+const BAR = { half: 6.25, top: 3, upper: 6.75, height: 2.25, room: .75, axis: 4, side: .5 };
+/** A measure's result in px: half its width, and how far it reaches past the measure's end. */
+const RESULT = { half: 70, reach: 32 };
+
+/**
+ * The first place for the bar that is over none of the drawing's handles nor a measure's result: a press there would
+ * remove the drawing instead of taking hold of it. It never stands at the plot's foot, where the legend has its button.
+ */
+export function barPlace(handles: readonly Readonly<{ x: number; y: number }>[], measured: boolean, { width, height }: Readonly<{ width: number; height: number }>, rem: number): BarPlace {
+  const [first, last] = [handles[0], handles.at(-1)];
+  const held = handles.map(({ x, y }) => ({ left: x, right: x, top: y, foot: y }));
+  const result = [];
+  if (measured && first && last) {
+    const x = Math.max(RESULT.half, Math.min(width - RESULT.half, (first.x + last.x) / 2));
+    result.push({ left: x - RESULT.half, right: x + RESULT.half, top: last.y - RESULT.reach, foot: last.y + RESULT.reach });
+  }
+  const { half, room, axis, side } = BAR;
+  const clearOf = (taken: typeof held) => (place: BarPlace) => {
+    const center = place.endsWith("left") ? (side + half) * rem : place.endsWith("right") ? width - (axis + side + half) * rem : (width - axis * rem) / 2;
+    const start = place.startsWith("middle") ? height / 2 : (place === "upper" ? BAR.upper : BAR.top) * rem;
+    return taken.every(({ left, right, top, foot }) => foot < start - room * rem || top > start + (BAR.height + room) * rem
+      || right < center - (half + room) * rem || left > center + (half + room) * rem);
+  };
+  // On a plot too small for both, the result gives way: only a handle is pressed.
+  return BAR_PLACES.find(clearOf([...held, ...result])) ?? BAR_PLACES.find(clearOf(held)) ?? "middle";
+}
 
 type ChartDrawingsOptions = Readonly<{
   chart: RefObject<Chart | null>;
@@ -39,8 +70,7 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
   const { drawings, change, pick } = choice;
   const tool = locked ? null : choice.tool;
   const [putBack, setPutBack] = useState(0);
-  /** `low`: the drawing is up where its bar stands, so the bar goes to the plot's foot. */
-  const [picked, setPicked] = useState<Readonly<{ id: string; low: boolean }> | null>(null);
+  const [picked, setPicked] = useState<Readonly<{ id: string; place: BarPlace }> | null>(null);
   const selected = locked ? undefined : drawings.find(({ id }) => id === picked?.id);
   /** The drawing under a press: the chart's own copy leads until it is let go. */
   const held = useRef<Press | null>(null);
@@ -75,12 +105,13 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
     return [current.convertFromPixel([{ x: [at].flat()[0]?.x }], { paneId: PANE })].flat()[0]?.timestamp;
   };
   const isPicked = useEffectEvent((id: string) => id === picked?.id);
-  const take = useEffectEvent(({ id, points }: Overlay) => {
-    const current = chart.current;
-    const drops = current ? points.map(({ timestamp, value }) => [current.convertToPixel({ timestamp, value }, { paneId: PANE, absolute: true })].flat()[0]?.y ?? BAR_ROOM) : [];
-    // A measure's result is at its end. One drawn from the top down keeps the bar over its start instead.
-    const low = Math.min(...drops) < BAR_ROOM && drops.at(-1)! < (current?.getDom()?.clientHeight ?? 0) - BAR_ROOM;
-    setPicked({ id, low });
+  const take = useEffectEvent(({ id, name, points }: Overlay) => {
+    const current = chart.current, dom = current?.getDom();
+    const handles = points.flatMap(({ timestamp, value }) => {
+      const { x, y } = [current?.convertToPixel({ timestamp, value }, { paneId: PANE, absolute: true })].flat()[0] ?? {};
+      return x === undefined || y === undefined ? [] : [{ x, y }];
+    });
+    setPicked({ id, place: barPlace(handles, name === DRAWING_STUDIES.measure, { width: dom?.clientWidth ?? 0, height: dom?.clientHeight ?? 0 }, rootFontSize()) });
   });
   const placed = useEffectEvent((overlay: Overlay, id: DrawTool) => {
     pointer.placed();
@@ -181,7 +212,15 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
     if (!tool || !current) return;
     const id = start(tool);
     if (element) element.dataset.drawing = "";
+    // A line not placed yet is where the pointer is. Its price would stay over the live one on the axis once the pointer is gone.
+    const away = new AbortController();
+    if (tool === "line" && typeof id === "string") {
+      const show = (visible: boolean) => { current.overrideOverlay({ id, visible }); };
+      element?.addEventListener("pointerleave", () => show(false), { signal: away.signal });
+      element?.addEventListener("pointerenter", () => show(true), { signal: away.signal });
+    }
     return () => {
+      away.abort();
       delete element?.dataset.drawing;
       // Still being placed: a finished one is the coin's.
       for (const overlay of typeof id === "string" ? current.getOverlays({ id }) : []) if (overlay.currentStep !== -1) current.removeOverlay({ id: overlay.id });
@@ -215,5 +254,5 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
 
   if (tool) return <div className={styles.drawing}><span role="status">{drawTool(tool).hint}</span><KitButton size="xs" aria-keyshortcuts="Escape" onClick={() => pick(null)}>Cancel</KitButton></div>;
   if (!selected || locked) return null;
-  return <div className={styles.drawing} data-low={picked?.low || undefined}><span>{drawTool(selected.tool).label}</span><KitButton size="xs" danger aria-keyshortcuts="Delete" onClick={() => remove(selected.id)}>Remove</KitButton></div>;
+  return <div className={styles.drawing} data-place={picked?.place}><span>{drawTool(selected.tool).label}</span><KitButton size="xs" danger aria-keyshortcuts="Delete" onClick={() => remove(selected.id)}>Remove</KitButton></div>;
 }
