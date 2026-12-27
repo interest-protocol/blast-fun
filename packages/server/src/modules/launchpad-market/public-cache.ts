@@ -87,7 +87,7 @@ export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: Publi
   function cacheKey(input: RequestInfo | URL, init?: RequestInit): string | null {
     const url = new URL(input instanceof Request ? input.url : String(input));
     const method = init?.method ?? (input instanceof Request ? input.method : "GET");
-    return method === "GET" && url.origin === origin && /^\/v1\/(?:pools|coins|launches)\//.test(url.pathname) ? url.href : null;
+    return method === "GET" && url.origin === origin && /^\/v1\/(?:(?:pools|coins|launches)\/|pads\/coins)/.test(url.pathname) ? url.href : null;
   }
 
   async function source(input: RequestInfo | URL, init?: RequestInit): Promise<MarketTextResponse> {

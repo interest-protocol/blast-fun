@@ -17,7 +17,8 @@ import type { TransactionSigner } from "#web/components/social/sponsored-transac
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { sponsoredWalletSigner } from "#web/lib/sui-signing.ts";
 import { clearWithdrawReceipt, reloadAfterWithdrawal, rememberWithdrawDigest, saveWithdrawReceipt, withdrawAttempt } from "./withdraw-attempt.ts";
-import { refusalMessage, runWithdraw, withdrawTransaction, type WithdrawSigner } from "./withdraw-flow";
+import { withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
+import { refusalMessage, runWithdraw, type WithdrawSigner } from "./withdraw-flow";
 
 /**
  * Social UI-14: one withdrawal end to end against fakes: the social routes and

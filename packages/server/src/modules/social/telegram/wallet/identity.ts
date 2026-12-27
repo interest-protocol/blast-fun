@@ -20,6 +20,12 @@ export const linkedWallet = z.object({
   address,
 });
 
+/** A registered wallet: Privy leaves the two ownership flags out of some older entries. */
+export const registeredWallet = linkedWallet.extend({
+  imported: linkedWallet.shape.imported.optional(),
+  user_can_sign: linkedWallet.shape.user_can_sign.optional(),
+});
+
 export function publicKey(value: string) {
   // Privy returns either raw Ed25519 or Sui's zero-prefixed Ed25519 key.
   const bytes = /^(?:0x)?(?:00)?[a-fA-F0-9]{64}$/.test(value)

@@ -28,6 +28,7 @@ import { notificationSteps } from "#workers/modules/social/notifications/generat
 import type { PortfolioFullnode } from "#workers/modules/social/portfolio/balances.ts";
 import { smartMoneyStep } from "../smart-money/index.ts";
 import { registerWalletsStep } from "#workers/modules/social/portfolio/register-wallets.ts";
+import { accountDeletionStep } from "#workers/modules/social/account-deletion/step.ts";
 import { portfolioSnapshotSteps } from "#workers/modules/social/portfolio/snapshots.ts";
 import { createSocialAlerts } from "./alerts.ts";
 import { socialWorkerConfigFromEnvironment } from "./config.ts";
@@ -125,6 +126,7 @@ export function openSocialWorker(
           ? { batchSize: config.batchSize, launchpadPackage, network: config.selection.network, notifyTransfers: config.notifyTransfers }
           : null,
       }),
+      accountDeletionStep,
       // Last: once a UTC day it values every account (OA-25 Q16); nothing else reads it.
       ...portfolioSnapshotSteps({
         batchSize: config.portfolioSnapshotBatch,
