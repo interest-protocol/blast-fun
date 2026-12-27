@@ -35,6 +35,8 @@ test("T-009-AC-2 (AC-034): the follow routes take a callsign or a presale id, ne
   for (const path of routes) {
     if (path === "wallets/:address/map" || path === "wallets/:address/routed-trades" || path === "wallets/:address/trades") continue;
     if (path === "me/wallets" || path === "me/wallets/challenge" || path === "me/wallets/session" || path === "me/wallet" || path === "me/following/wallets" || path === "wallets/:address") continue;
+    // The iPhone app's calls for the caller's own Blast wallet; a withdrawal's address travels in the body.
+    if (["me/app-wallet", "me/app-wallet/sign", "me/app-wallet/withdraw", "me/app-wallet/send"].includes(path)) continue;
     assert.doesNotMatch(path, /address|wallet/i, path);
   }
   await assertApiAllow("/api/social/follows/account/kai_9", "DELETE, OPTIONS, PUT");

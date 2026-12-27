@@ -22,3 +22,6 @@ export function walletCoinKey(coinType: string): string {
   if (coinType === SUI_COIN_TYPE) return "sui";
   return coinType === USDC_COIN_TYPE ? "usdc" : coinType;
 }
+
+/** Sui's minimum gasless transfer is 0.01 native USDC (six decimals). */
+export const USDC_MIN_WITHDRAW_ATOMS = 10_000n;

@@ -25,6 +25,7 @@ import {
   walletLaunchRewardsPath,
 } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { PAD_COINS_QUERY, PAD_PAGE_QUERY, padCandlesPath, padCoinPath, padCoinsPath, padHoldersPath, padTradesPath } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venues.ts";
 
 /**
@@ -58,6 +59,8 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * | `GET /partners/{partner_id}`                  | `/v1/partners/{partner_id}`                | `launchpad_market_partner`  |
  * | `GET /partners/{partner_id}/launches`         | `/v1/partners/{partner_id}/launches`       | `launchpad_market_partner_launches` |
  * | `GET /launchpad/policy`                       | `/v1/launchpad/policy`                     | `launchpad_market_policy`   |
+ * | `GET /pads/coins` and `/pads/coins/{launch_id}` (the iPhone app) | `/v1/pads/coins…`       | `launchpad_market_coin`     |
+ * | `GET /pads/coins/{launch_id}/{candles, trades or holders}` | the same under `/v1`          | that read's own, as above   |
  *
  * A visible tab re-reads each destination every 15 s (`useMarketPoll`): one
  * holder page, Activity's pages and flow, and the fees; the chart takes trades
@@ -316,11 +319,19 @@ function matchLaunchpadRead(segments: readonly string[], params: URLSearchParams
   return matchRewardsRead(segments, params) ?? matchPartnerRead(segments, params);
 }
 
+/** How far the body's trades are read. */
+const marketCommitted = (body: unknown): unknown => (body as { provenance?: { timestamp_ms?: unknown } } | null)?.provenance?.timestamp_ms;
+/** Blast's coins are read up to `provenance`, the other pads' up to their own time: the earlier of the two holds for both. */
+const padsCommitted = (body: unknown): unknown => {
+  const times = [marketCommitted(body), (body as { pads_timestamp_ms?: unknown } | null)?.pads_timestamp_ms];
+  return times.every((ms) => typeof ms === "number") ? Math.min(...times) : undefined;
+};
+
 /** The candle page's `Cache-Control`: settled when it ends (`to`) at or before blast-infra's committed checkpoint time. */
-export function candleCache(to: number | undefined, at?: number): (body: unknown) => string {
+export function candleCache(to: number | undefined, at?: number, committedMs = marketCommitted): (body: unknown) => string {
   return (body) => {
     if (!reachedCheckpoint(body, at)) return PRIVATE_NO_STORE;
-    const committed = (body as { provenance?: { timestamp_ms?: unknown } } | null)?.provenance?.timestamp_ms;
+    const committed = committedMs(body);
     return to !== undefined && typeof committed === "number" && committed >= to ? SETTLED_CANDLES_CACHE_CONTROL : MARKET_CACHE_CONTROL;
   };
 }
@@ -447,7 +458,7 @@ function coinRoute(coinType: string, sub: string | undefined, params: URLSearchP
   };
 }
 
-function candleRoute(params: URLSearchParams, path: (request: CandleRequest) => string): Matched {
+function candleRoute(params: URLSearchParams, path: (request: CandleRequest) => string, committed = marketCommitted): Matched {
   let to: number | undefined;
   return {
     route: "candles",
@@ -463,7 +474,7 @@ function candleRoute(params: URLSearchParams, path: (request: CandleRequest) => 
         limit: number(q.get("limit"), LIMIT, "limit"),
       });
     },
-    cache: (body) => candleCache(to)(body),
+    cache: (body) => candleCache(to, undefined, committed)(body),
   };
 }
 
@@ -521,10 +532,29 @@ function poolRoute(venue: string, poolId: string, sub: string | undefined, param
   }
 }
 
+/** Every launchpad's coins, for the iPhone app: the list, a coin, and its candles, trades and holders. */
+function padRoute([list, launchId, sub, ...rest]: readonly string[], params: URLSearchParams): Matched | null {
+  if (list !== "coins" || rest.length > 0) return null;
+  if (launchId === undefined) return { route: "coin", path: () => padCoinsPath(query(params, PAD_COINS_QUERY)), cache: shortCache };
+  switch (sub) {
+  case undefined:
+    return { route: "coin", path: () => (query(params, []), padCoinPath(launchId)), cache: shortCache };
+  case "candles":
+    return candleRoute(params, (request) => padCandlesPath(launchId, request), padsCommitted);
+  case "trades":
+    return { route: "trades", path: () => padTradesPath(launchId, query(params, PAD_PAGE_QUERY)), cache: shortCache };
+  case "holders":
+    return { route: "holders", path: () => padHoldersPath(launchId, query(params, ["limit"])), cache: shortCache };
+  default:
+    return null;
+  }
+}
+
 /** The route `segments` name under the prefix, or null for none. */
 function route(segments: readonly string[], params: URLSearchParams): Matched | null {
   const launchpad = matchLaunchpadRead(segments, params);
   if (launchpad) return launchpad;
+  if (segments[0] === "pads") return padRoute(segments.slice(1), params);
   const [first, second, third, fourth, ...rest] = segments;
   if (rest.length > 0 || (second === undefined && first !== "status")) return null;
   if (first === "status") {

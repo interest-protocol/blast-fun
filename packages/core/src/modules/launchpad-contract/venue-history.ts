@@ -219,8 +219,8 @@ function millis(value: number | undefined, name: string): number | undefined {
   return value;
 }
 
-/** The path of one page of a pool's candles: `limit` back from `to` (exclusive), at or after `from`. */
-function candleQuery(request: CandleRequest): string {
+/** The query of one page of candles: `limit` back from `to` (exclusive), at or after `from`. */
+export function candleQuery(request: CandleRequest): string {
   if (!matchesSchema(z.enum(CANDLE_INTERVALS), request.interval)) throw new CursorError(`interval must be one of ${CANDLE_INTERVALS.join(", ")}`);
   const from = millis(request.from, "from");
   const to = millis(request.to, "to");
