@@ -655,12 +655,22 @@ test("a graduated pool waits for proof of its price and names its move as the la
   });
   assert.equal(currency.value, "quote");
   assert.match(container.textContent!, /\+100\.00% 24h/, "the quote-coin view keeps the live move");
+  // Two minutes after the last read the day's open may be on the other side of the price, as after a return whose read fails.
+  const shown = () => [...container.querySelectorAll('[class*="priceChange"]:not([data-held])')].map((slot) => slot.textContent).join();
+  const read = client.getQueryCache().find({ queryKey: [...queryKeys.home.all, "market", detail.presale.sale_token] })!;
+  const answered = (dataUpdatedAt: number, more = {}) => act(async () => read.setState({ dataUpdatedAt, ...more }));
+  assert.match(shown(), /24h/);
+  await answered(Date.now() - 130_000, { status: "error", error: new Error("The market is down"), errorUpdatedAt: Date.now() });
+  await waitFor(() => !/\d/.test(shown()), "no move from an open of over two minutes ago", 5_000);
+  assert.equal(daily(), "1D+100%", "the period tile measures from its own read");
+  await answered(Date.now(), { status: "success", error: null });
+  await waitFor(() => /\+100\.00% 24h/.test(shown()), "the move again once the market is read", 5_000);
   await act(async () => publishChartPrice(poolKey, null));
   assert.equal(daily(), "1D+3.42%", "a price that ended measures no day: the market read's own move stands");
 });
 
 // This fails if a read on return, or any other of the two, asks a busy server again before the time it named.
-test("a graduated sale's market reads wait as long as a busy server asks", async () => {
+test("a graduated sale's market reads wait as long as a busy server asks", async (t) => {
   const { PublicError } = await import("#web/lib/errors.ts");
   const { coinMarketQuery } = await import("#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts");
   const { coinPageQuery } = await import("../social/coin-home/home-client.ts");
@@ -669,6 +679,36 @@ test("a graduated sale's market reads wait as long as a busy server asks", async
   for (const { retryDelay } of [coinMarketQuery(presale.sale_token), coinPageQuery({ coinType: presale.sale_token, presaleId: presale.presale_id })]) {
     assert.ok(typeof retryDelay === "function" && retryDelay(0, busy) >= 5_000);
   }
+  const { QueryObserver } = await import("@tanstack/react-query");
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  let asked = 0;
+  t.mock.method(globalThis, "fetch", async () => { asked++; return Response.json({ error: { code: "rate_limited" } }, { status: 503, headers: { "retry-after": "5" } }); });
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  t.after(() => client.clear());
+  for (const options of [coinMarketQuery(presale.sale_token), coinPageQuery({ coinType: presale.sale_token, presaleId: presale.presale_id })]) {
+    asked = 0;
+    const open = async () => {
+      const close = new QueryObserver<unknown>(client, options as never).subscribe(() => undefined);
+      await waitFor(() => (client.getQueryState(options.queryKey)?.fetchFailureCount ?? 0) > 0, "the refusal", 5_000);
+      const failure = client.getQueryState(options.queryKey)!.fetchFailureReason;
+      close();
+      return failure;
+    };
+    await open();
+    assert.equal(asked, 1);
+    now += 2_000;
+    const standing = await open();
+    assert.equal(asked, 1, "the page opened again asks nothing while the wait runs");
+    assert.ok(standing instanceof PublicError && standing.retryAfterSeconds === 3 && standing.httpStatus === 503);
+    now += 3_000;
+    await open();
+    assert.equal(asked, 2, "and asks once it is over");
+  }
+  // A last refusal ends the read; the page's own timer keeps the wait too.
+  const { marketPoll } = await import("./sale-market-poll.ts");
+  const refused = { status: "error", dataUpdatedAt: 0, errorUpdatedAt: now, dataUpdateCount: 1, errorUpdateCount: 1, error: new PublicError("Busy.", { httpStatus: 429, retryAfterSeconds: 45 }) };
+  assert.equal(marketPoll(false)({ state: refused }), 45_000);
 });
 
 test("on the live screen, a graduated sale's market reads slow down once the stream carries the coin's stats, and speed up when it drops", async (t) => {
