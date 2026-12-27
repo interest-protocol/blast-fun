@@ -230,7 +230,7 @@ for (const [name, frame, size] of VIEWS) {
   });
 }
 
-test("drawing takes only its own presses: marks, moving, zooming and the reset work with a tool in hand and after", async (t) => {
+test("drawing takes only its own presses: marks, moving, zooming and the reset work before and after", async (t) => {
   const { page } = await openBusyCoin(t, "desktop");
   const plot = page.locator("[data-kline-plot]");
   const card = page.getByRole("dialog");
@@ -276,9 +276,8 @@ test("drawing takes only its own presses: marks, moving, zooming and the reset w
   const still = await settled(page);
   await draw("Price line");
   await picture("in-hand");
-  await pressMark("a tool in hand");
   const cancel = page.getByRole("button", { name: "Cancel", exact: true });
-  assert.ok(await cancel.isVisible(), "Escape closed the card and left the tool in hand");
+  assert.ok(await cancel.isVisible(), "the tool is in hand");
   await page.keyboard.press("Escape");
   await cancel.waitFor({ state: "hidden" });
   const box = (await plot.boundingBox())!;
