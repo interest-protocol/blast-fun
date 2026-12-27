@@ -87,8 +87,6 @@ export function createXFollowerCache(options: Readonly<{
   let counts = { fresh: 0, stale: 0, missing: 0, shared: 0 };
   let reportAtMs = now() + X_FOLLOWERS_REPORT_MS;
 
-  /** Smaller after a 404 for several ids, until an answer comes. */
-  let batchSize = X_USERS_PER_REQUEST;
   /** This process's part of the day's count. */
   let own = { key: "", spent: 0 };
 
@@ -133,20 +131,29 @@ export function createXFollowerCache(options: Readonly<{
     const readMs = now();
     const answers = new Map<string, Entry>(ids.map((id) => [id, { followers: null, handle: null, readMs, freshMs: X_FOLLOWERS_MISSING_MS }]));
     for (const { id_str: id, followers_count: followers, screen_name: handle } of users) {
-      answers.set(id, {
+      const known = {
         followers: typeof followers === "number" && Number.isSafeInteger(followers) && followers >= 0 ? followers : null,
         handle: typeof handle === "string" && X_HANDLE.test(handle) ? handle : null,
-        readMs,
-        freshMs: X_FOLLOWERS_FRESH_MS,
-      });
+      };
+      // A profile with neither says nothing new: what was known stays, and it is asked for again as a missing one is.
+      const told = known.followers !== null || known.handle !== null;
+      answers.set(id, told ? { ...known, readMs, freshMs: X_FOLLOWERS_FRESH_MS }
+        : { followers: entries.get(id)?.followers ?? null, handle: entries.get(id)?.handle ?? null, readMs, freshMs: X_FOLLOWERS_MISSING_MS });
     }
     return answers;
+  }
+
+  /** How many ids the fleet asks for at once: fewer after a 404 for several, more again with each answer. */
+  async function batchSize(client: SocialDataClient): Promise<number> {
+    const [size] = await client.store.get(["batch"]);
+    return Number(size ?? X_USERS_PER_REQUEST);
   }
 
   /** One request to SocialData while this process holds the fleet's lease. False ends this refresh. */
   async function ask(client: SocialDataClient): Promise<boolean> {
     // Another process may have read them while this one waited for the lease.
-    const next = [...queued].slice(0, batchSize);
+    const size = await batchSize(client);
+    const next = [...queued].slice(0, size);
     await readShared(client, next);
     const wanted = next.filter((id) => queued.has(id));
     if (wanted.length === 0) return queued.size > 0;
@@ -167,10 +174,10 @@ export function createXFollowerCache(options: Readonly<{
     // SocialData's docs show a 404 "User not found" without saying when a batch gets it. It may be about one id of
     // several, so nothing is concluded: half as many are asked for after the wait, down to the one that is missing.
     if (answer.kind === "not_found" && batch.ids.length > 1) {
-      batchSize = Math.ceil(batch.ids.length / 2);
+      await client.store.set([["batch", String(Math.ceil(batch.ids.length / 2))]], DAY_MS);
       return false;
     }
-    batchSize = X_USERS_PER_REQUEST;
+    if (size < X_USERS_PER_REQUEST) await client.store.set([["batch", String(Math.min(X_USERS_PER_REQUEST, size * 2))]], DAY_MS);
     const answers = answersFor(batch.ids, answer.kind === "ok" ? answer.users : []);
     for (const [id, entry] of answers) {
       keep(id, entry);

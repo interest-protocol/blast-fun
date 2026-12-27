@@ -31,7 +31,7 @@ import { configuredSocialDataStore, memorySocialDataStore, type SocialDataStore 
  */
 const ORIGIN = "https://api.socialdata.tools";
 const LOOKUP_USD = 0.0002;
-/** Kept for fee assignments: $0.10. */
+/** Kept for fee assignments: $0.10, give or take the lookups that end while a balance is read. */
 export const RESERVE_LOOKUPS = 500;
 /** Requests a minute the fleet's display calls may use, balance reads included, of the account's 120. */
 export const DISPLAY_PER_MINUTE = 30;
@@ -132,7 +132,11 @@ export function createSocialDataClient(options: Readonly<{
   async function marks(keys: readonly string[]): Promise<readonly (string | null)[]> {
     try {
       await catchUp();
-      return await store.get(keys);
+      const values = await store.get(keys);
+      // Another process's wait holds here too if Redis goes away next.
+      const rate = Number(values[keys.indexOf(RATE)] ?? 0);
+      if (rate > now()) await local.extend(RATE, rate, rate - now());
+      return values;
     } catch (error) {
       storeAway(error);
       return local.get(keys);

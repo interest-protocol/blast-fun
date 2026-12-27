@@ -151,24 +151,36 @@ test("a 404 for several accounts, or an answer about others, keeps what was know
   }
 });
 
-test("a 404 for a whole batch hides no account that exists: the missing one is found by halves", async () => {
+test("a 404 for a whole batch hides no account that exists: the fleet finds the missing one by halves", async () => {
   const provider = socialDataFixture({ profiles: profilesOf(99) });
   provider.state.strictBatches = true;
-  const { clock, workers } = fleet({ provider });
-  const ids = [...Object.keys(profilesOf(99)).slice(0, 40), "999", ...Object.keys(profilesOf(99)).slice(40)];
-  const calls = () => provider.count("ids");
-  for (let minute = 0; minute < 90 && workers[0].read(ids).size < 99; minute += 1) {
-    await workers[0].settled();
+  const { clock, workers } = fleet({ provider, count: 4 });
+  const ids = ["999", ...Object.keys(profilesOf(99))];
+  let minutes = 0;
+  // The processes take turns, so each half is asked for by another one.
+  for (; minutes < 180 && workers.some((worker) => worker.read(ids).size < 99); minutes += 1) {
+    await readAll([...workers.slice(minutes % 4), ...workers.slice(0, minutes % 4)], ids);
     clock.ms += 60_000;
   }
-  await workers[0].settled();
-  assert.equal(workers[0].read(ids).size, 99);
-  await workers[0].settled();
-  assert.ok(calls() <= 20, `${calls()} requests`);
-  clock.ms += 5 * 60_000;
-  const before = calls();
+  assert.ok(minutes <= 70, `${minutes} minutes`);
+  assert.ok(provider.count("ids") <= 20, `${provider.count("ids")} requests`);
+  const before = provider.count("ids");
   await readAll(workers, ids);
-  assert.equal(calls(), before, "the one that is missing waits its hour");
+  assert.equal(provider.count("ids"), before, "the one that is missing waits its hour");
+});
+
+test("a profile without a handle or a count keeps what was known", async () => {
+  const provider = socialDataFixture({ profiles: profilesOf(1) });
+  const { clock, workers } = fleet({ provider });
+  await readAll(workers, ["1"]);
+  clock.ms += X_FOLLOWERS_FRESH_MS;
+  provider.state.profiles.set("1", { handle: "", followers: -1 });
+  await readAll(workers, ["1"]);
+  assert.equal(workers[0].read(["1"]).get("1"), 10);
+  provider.state.profiles.set("1", { handle: "user_1", followers: 12 });
+  clock.ms += X_FOLLOWERS_MISSING_MS;
+  await readAll(workers, ["1"]);
+  assert.equal(workers[0].read(["1"]).get("1"), 12);
 });
 
 test("losing the shared count does not let one process pass the day's cap", async () => {

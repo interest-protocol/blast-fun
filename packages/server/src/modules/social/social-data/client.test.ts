@@ -239,6 +239,9 @@ test("a wait that ended while the shared store was away does not cut a newer, lo
   away = false;
   assert.deepEqual(await one.userByHandle("mira"), { kind: "blocked", reason: "rate_limited", retryAfterMs: 3_590_000 });
   assert.equal((await two.userByHandle("mira")).kind, "blocked");
+  away = true;
+  assert.equal((await one.userByHandle("mira")).kind, "blocked", "a wait it only read about holds when the store goes away again");
+  assert.equal(provider.count("handle"), 2);
 });
 
 test("empty answers past three an hour cost credits, and the metrics count them", async () => {
