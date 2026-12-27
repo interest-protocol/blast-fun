@@ -20,7 +20,7 @@ import type { HotCoinCard } from "#web/components/blast-ui/blocks/home/search/in
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
-import { canTrade, openPresaleOf, presaleOf } from "../../coins/pay-route.ts";
+import { canTrade, openPresaleOf, presaleOf, spendableAtoms } from "../../coins/pay-route.ts";
 import { coinQuantity, emptyCoinView, priceText, publicPreferredCoins, rowMarks, type WalletCoinView } from "../../coins/coin-model.ts";
 import { ecosystemCoinViews, pickerFigures, pickerMatch, pickerQuery, tradableCoinView, type Review } from "../../coins/swap-model.ts";
 
@@ -59,6 +59,14 @@ export function cashTradeCoin(coinType: string): SocialTradeCoin {
 
 /** The board's amount when the dialog opens paying SUI. */
 export const OPEN_AMOUNT = "10";
+const OPEN_ATOMS = 10_000_000_000n;
+
+export const heldSui = (held: readonly WalletCoinView[]) => held.find((coin) => coin.coinType === SUI_COIN_TYPE)?.atoms ?? 0n;
+
+/** Whether this much SUI can pay the board's amount and still keep some for gas. */
+export function affordsOpening(sui: bigint): boolean {
+  return spendableAtoms({ coinType: SUI_COIN_TYPE, atoms: sui }) >= OPEN_ATOMS;
+}
 
 const SLIPPAGE_RANGE = `${SOCIAL_TRADE_MIN_SLIPPAGE_BPS / 100}–${SOCIAL_TRADE_MAX_SLIPPAGE_BPS / 100}%`;
 /** The same on the button. */
