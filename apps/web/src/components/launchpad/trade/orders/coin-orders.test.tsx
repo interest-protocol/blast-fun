@@ -17,7 +17,7 @@ const COIN = "0x5::coin::COIN";
 const UNITS = { symbol: "COIN", memeDecimals: 6, quoteDecimals: 9, quoteSymbol: "SUI" };
 
 function Page({ behind }: Readonly<{ behind?: boolean }>) {
-  useCoinOrdersLink({ coinType: COIN, quoteType: "0x2::sui::SUI", capUsd: "20000", quotePerToken: "0.1", quoteUsd: "3", units: UNITS, behind });
+  useCoinOrdersLink({ coinType: COIN, poolKey: "cetus:0x9", quoteType: "0x2::sui::SUI", capUsd: "20000", quotePerToken: "0.1", quoteUsd: "3", units: UNITS, behind });
   const ticket = useTicketMarket(COIN);
   return <output>{`${useMarketFigures(COIN)?.cap ?? "none"}, ticket ${ticket?.cap ?? "none"}${ticket?.late ? " late" : ""}`}</output>;
 }

@@ -12,7 +12,7 @@ const ME = "0x" + "a".repeat(64);
 const SUI = "0x2::sui::SUI";
 const ONE = "0x" + "b".repeat(64) + "::one::ONE";
 const USDC = "0x" + "c".repeat(64) + "::usdc::USDC";
-const swap: PaySwap = { payType: SUI, payAmount: 5_000_000_000n, quoteType: ONE, fee: null, covers: () => true, fits: () => true };
+const swap: PaySwap = { payType: SUI, payAmount: 5_000_000_000n, quoteType: ONE, fee: null, covers: () => true, fits: () => true, checkPrice: async () => undefined };
 const change = (coinType: string, amount: bigint, address = ME) => ({ coinType, address, amount: String(amount) });
 
 test("a SUI → quote swap may spend the amount plus gas and must deliver the quote coin", () => {

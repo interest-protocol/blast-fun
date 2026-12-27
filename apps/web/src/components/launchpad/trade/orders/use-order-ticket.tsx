@@ -78,6 +78,7 @@ import { useSettledPayDefault } from "#web/components/social/coins/use-settled-p
 import { sameCoin, SUI_TYPE } from "./aftermath-orders.ts";
 import { PaySwapError, PaySwapShortError, PaySwapUnsureError, swapIntoQuote } from "./pay-swap.ts";
 import { orderFee } from "./order-fee.ts";
+import { checkOrderPrice, type SignedCap } from "./order-price.ts";
 import { OrderSignError, OrderUncertainError, placeOrder, useRefreshOrders } from "./use-orders.ts";
 import styles from "./orders.module.css";
 
@@ -203,6 +204,12 @@ const orderTakes = (mode: OrderMode, market: OrderMarket, { dcaDraft }: OrderFor
   const most = mode === "dca" ? dcaMost(market, dcaDraft) : amount;
   return amount < most ? amount : most;
 };
+
+/** The market caps the order signs. A DCA without one takes whatever price it meets. */
+function signedCaps(mode: OrderMode, { limit, limitDraft, dca, dcaDraft }: OrderForm): SignedCap[] {
+  const set = mode === "dca" ? [{ cap: dcaDraft.limit, by: dca.cap.by }] : [{ cap: limitDraft.target, by: limit.target.by }, { cap: limitDraft.stop, by: limit.stop.by }];
+  return set.flatMap(({ cap, by }) => (cap === null ? [] : [{ cap, inDollars: by === "cap" }]));
+}
 
 /** The order the wallet is asked for stays on the ticket, with its tab and side, until the wallet answers. */
 export type Placing = Readonly<{
@@ -332,6 +339,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
     clearAmount();
     reread();
   };
+  const checkPrice = () => checkOrderPrice(market, signedCaps(mode, form));
   const covers = (received: bigint) => orderFunded(mode, market, form, swappedOrderAmount(market, received, keeper));
   setPhase({ kind: "signing", step: swapping ? "swap" : "order" });
   placing.hold(market);
@@ -349,7 +357,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
         const amount = swappedOrderAmount(market, received, keeper);
         return orderTakes(mode, market, form, amount) === amount;
       };
-      const swap = await swapIntoQuote(signer, { payType: pay.type, payAmount: paidAtoms, quoteType: market.quoteType, fee, covers, fits });
+      const swap = await swapIntoQuote(signer, { payType: pay.type, payAmount: paidAtoms, quoteType: market.quoteType, fee, covers, fits, checkPrice });
       swapped = swap.received;
       swapDigest = swap.digest;
       checkWallet(signer);
@@ -364,7 +372,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
     const order = mode === "limit"
       ? { kind: mode, request: limitRequest(market, { ...form.limitDraft, amount }, signer.address, fee) }
       : { kind: mode, request: dcaRequest(market, { ...form.dcaDraft, amount }, signer.address, fee) };
-    const placed = await placeOrder(signer, order);
+    const placed = await placeOrder(signer, order, checkPrice);
     if (!placed.ok) {
       fail("The order transaction failed on chain. Only the network fee was spent.");
       return;
