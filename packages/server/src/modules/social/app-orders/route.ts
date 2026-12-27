@@ -29,7 +29,7 @@ const PAGE = 25;
 const OPEN_PAGE = 50;
 const NEXT_BALANCE_READ_MS = 5_000;
 const NEXT_LIST_READ_MS = 5_000;
-const NO_FEES: OrderFees = { blast: { bps: 0, usd: "0.00" }, moving: { usd: "0.00", max_usd: "0.00" }, network: { usd: "0.00", payer: "blast" } };
+const NO_FEES: OrderFees = { blast: { bps: 0, usd: "0.00" }, moving: { usd: "0.00", max_usd: "0.00" }, network: { usd: "0.00", payer: "blast" }, launchpad: null };
 
 export type AppOrderRoutesDependencies = Readonly<{
   kit: SocialRouteKit;

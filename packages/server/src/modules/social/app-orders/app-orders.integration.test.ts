@@ -25,7 +25,7 @@ const ACCOUNT = uuid(0xb00);
 const OTHER = uuid(0xb01);
 const COIN = "solana:DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const APPROVAL: AppApproval = { type: "sui_transaction", authorization_signature: "Z29vZA==", expires_at_ms: 1 };
-const FEES = { blast: { bps: 100, usd: "0.20" }, moving: { usd: "0.27", max_usd: "0.30" }, network: { usd: "0.00", payer: "blast" } } as const;
+const FEES = { blast: { bps: 100, usd: "0.20" }, moving: { usd: "0.27", max_usd: "0.30" }, network: { usd: "0.00", payer: "blast" }, launchpad: null } as const;
 const ACCEPTED: Accepted = { min_atoms: "39000000", min_usd: null, slippage_bps: 100, fees: FEES };
 const digest = (text: string) => createHash("sha256").update(text).digest();
 

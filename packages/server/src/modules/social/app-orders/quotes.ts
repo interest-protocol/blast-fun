@@ -182,6 +182,7 @@ export function createAppQuotes(dependencies: QuoteDependencies) {
       blast: { bps: price.blastFeeBps, usd: usdText(price.blastFeeUsd) },
       moving: { usd: usdText(moved.send - moved.arrive), max_usd: usdText(moved.send - moved.minArrive) },
       network: { usd: "0.00", payer: "blast" },
+      launchpad: price.launchpad && { pad: price.launchpad.pad, bps: price.launchpad.feeBps, creator_bps: price.launchpad.creatorFeeBps },
     };
   }
 
@@ -216,7 +217,7 @@ export function createAppQuotes(dependencies: QuoteDependencies) {
 
     const rate = feeBps(asset);
     const paid = funding.ownAtoms + moved.arrive;
-    const price = await trades.price({ side: "buy", assetId: asset.asset_id, payAtoms: paid, slippageBps, feeBps: rate }, caller.signal);
+    const price = await trades.price({ side: "buy", assetId: asset.asset_id, payAtoms: paid, slippageBps, feeBps: rate, contractsVersion: caller.contractsVersion }, caller.signal);
     if (refused(price)) return { ...base, refusal: off ?? refuse(price.refused, price.details) };
     // The least the person can get is for the least that can arrive.
     const minAtoms = price.minReceiveAtoms * (funding.ownAtoms + moved.minArrive) / paid;
@@ -265,7 +266,7 @@ export function createAppQuotes(dependencies: QuoteDependencies) {
     }
 
     const rate = feeBps(asset);
-    const price = await trades.price({ side: "sell", assetId: asset.asset_id, payAtoms: atoms, slippageBps, feeBps: rate }, caller.signal);
+    const price = await trades.price({ side: "sell", assetId: asset.asset_id, payAtoms: atoms, slippageBps, feeBps: rate, contractsVersion: caller.contractsVersion }, caller.signal);
     const selling = { atoms: atoms.toString(), shown_amount: shownAmount(atoms, asset.decimals, multiplier) };
     if (refused(price)) return { ...base, sell: { ...selling, value_usd: null }, refusal: off ?? refuse(price.refused, price.details) };
     const fees = feesOf(price, { send: 0n, arrive: 0n, minArrive: 0n });

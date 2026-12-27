@@ -36,7 +36,7 @@ export function standInPorts() {
       chain: name,
       price: async (ask) => priceRefusals.shift() ?? {
         receiveAtoms: ask.payAtoms * 2n, minReceiveAtoms: ask.payAtoms * 2n * BigInt(10_000 - ask.slippageBps) / 10_000n,
-        blastFeeBps: ask.feeBps, blastFeeUsd: ask.payAtoms * BigInt(ask.feeBps) / 10_000n, priceImpactBps: 5, blastCostUsd: 1_000n,
+        blastFeeBps: ask.feeBps, blastFeeUsd: ask.payAtoms * BigInt(ask.feeBps) / 10_000n, launchpad: null, priceImpactBps: 5, blastCostUsd: 1_000n,
       },
       build: async (ask) => built(
         { assetId: ask.side === "buy" ? DOLLAR_ASSETS[name] : ask.assetId, atoms: ask.payAtoms },

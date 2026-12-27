@@ -78,10 +78,13 @@ export const appApproveRequestSchema = z.strictObject({
 const usd = z.string().regex(/^\d+\.\d{2}$/);
 const atoms = z.string().regex(/^\d+$/);
 
+export const APP_LAUNCHPADS = ["popular", "suipump"] as const;
 export const appFeesSchema = z.object({
   blast: z.object({ bps: z.number().int().min(0), usd }),
   moving: z.object({ usd, max_usd: usd }),
   network: z.object({ usd, payer: z.literal("blast") }),
+  /** What another launchpad and the coin's creator take on a coin that has not graduated there. */
+  launchpad: z.object({ pad: z.enum(APP_LAUNCHPADS), bps: z.number().int().min(0), creator_bps: z.number().int().min(0) }).nullable(),
 });
 export const appOrderAssetSchema = z.object({
   asset_id: appAssetIdSchema, chain: appChainSchema, kind: z.enum(["meme", "coin", "stock"]), symbol: z.string(), decimals: z.number().int().min(0).max(36),
@@ -202,7 +205,7 @@ export const appQuoteRequestSchema = z.union([
 export type AppQuoteRequest = Readonly<z.infer<typeof appQuoteRequestSchema>>;
 
 export const APP_QUOTE_REFUSALS = [
-  "not_enough_dollars", "dollars_split", "balance_unknown", "too_small", "too_large", "no_route", "move_unavailable", "chain_off", "asset_off",
+  "not_enough_dollars", "dollars_split", "balance_unknown", "too_small", "no_route", "move_unavailable", "chain_off", "asset_off",
   "stock_region", "stock_terms", "stock_halted", "stock_paused", "order_open", "network_fee_unavailable", "price_changed", "app_update_needed",
 ] as const;
 export type AppQuoteRefusal = Readonly<{ code: (typeof APP_QUOTE_REFUSALS)[number] } & Record<string, unknown>>;

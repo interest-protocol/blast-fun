@@ -105,6 +105,7 @@ const ROUTES: readonly [MarketRouteName, string, string][] = [
   ["partner_launches", `/partners/${PARTNER}/launches?limit=100`, `/v1/partners/${PARTNER}/launches?limit=100`],
   ["policy", "/launchpad/policy", "/v1/launchpad/policy"],
   ["coin", `/pads/coins?sort=volume&pad=blast&q=caf%C3%A9%20%26&limit=100`, `/v1/pads/coins?pad=blast&sort=volume&q=caf%C3%A9+%26&limit=100`],
+  ["coin", `/pads/coins?ungraduated=blast,suipump`, `/v1/pads/coins?ungraduated=blast%2Csuipump`],
   ["coin", `/pads/coins/${LAUNCH}`, `/v1/pads/coins/${LAUNCH}`],
   ["candles", `/pads/coins/${LAUNCH}/candles?interval=1m`, `/v1/pads/coins/${LAUNCH}/candles?interval=1m&limit=500`],
   ["trades", `/pads/coins/${LAUNCH}/trades?before=9-1-2-3`, `/v1/pads/coins/${LAUNCH}/trades?before=9-1-2-3`],

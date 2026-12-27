@@ -1,6 +1,9 @@
+import { bcs } from "@mysten/sui/bcs";
 import { previewBuy, previewSell } from "@interest-protocol/blast-sdk/launchpad";
 
+import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { appRouteRefusal, evaluateAppTrade, type AppContractsRefusal } from "@blast/core/modules/sponsor/app-contracts.ts";
 import type { BatchTrade, TradeBatchReason } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
@@ -26,7 +29,7 @@ const NO_FEE = { blastFeeBps: 0, blastFeeUsd: 0n } as const;
 
 export type SuiTradeDependencies = Readonly<{
   batch: () => BatchDependencies;
-  /** For a coin on its Blast launch. Its fee is a setting of its own. */
+  /** For a coin on its Blast launch: without Blast's fee, as the app's contract list says. */
   launchRouter: () => TradeRouter;
   coins(coinTypes: readonly string[]): Promise<ReadonlyMap<string, TradeCoin>>;
   /** The Blast launch of a coin, also after it graduated. */
@@ -34,7 +37,7 @@ export type SuiTradeDependencies = Readonly<{
   gas: Pick<SuiGas, "reserveTrade">;
 }>;
 
-type Refused = Readonly<{ refused: "no_route" }>;
+type Refused = Readonly<{ refused: AppContractsRefusal }>;
 type Swap = Readonly<{ route: TradeRoute; impact: number | null }>;
 
 /**
@@ -55,7 +58,7 @@ export function createSuiTrades({ batch, launchRouter, coins, launchOf, gas }: S
     return launch?.memeType === coinType ? { launch, launchId } : null;
   }
 
-  async function swap(router: TradeRouter, from: string, target: string, amount: bigint, signal: AbortSignal): Promise<Swap | Refused> {
+  async function swap(router: TradeRouter, contractsVersion: number, from: string, target: string, amount: bigint, signal: AbortSignal): Promise<Swap | Refused> {
     const known = await coins([from, target]);
     const [paid, bought] = [known.get(from), known.get(target)];
     if (!paid || !bought) return { refused: "no_route" };
@@ -65,6 +68,8 @@ export function createSuiTrades({ batch, launchRouter, coins, launchOf, gas }: S
     });
     if (answer.status === "no_route") return { refused: "no_route" };
     if (answer.status !== "route" || answer.route.amountIn !== amount) throw new SocialRouteError("service_unavailable");
+    const unknown = appRouteRefusal(answer.route, contractsVersion);
+    if (unknown) return { refused: unknown };
     const { impact } = priceRoute(
       { inCoin: from, outCoin: target, side: "buy", slippageBps: SWAP_SLIPPAGE_BPS }, answer.route, { in: paid, out: bought }, batch().now(), router.fee?.bps ?? 0,
     );
@@ -79,14 +84,14 @@ export function createSuiTrades({ batch, launchRouter, coins, launchOf, gas }: S
     const target = live?.launch.quoteType ?? coinType;
     const router = routerFor(live !== null);
     const feeBps = router.fee?.bps ?? 0;
-    const swapped = target === USDC_COIN_TYPE ? null : await swap(router, USDC_COIN_TYPE, target, ask.payAtoms, signal);
+    const swapped = target === USDC_COIN_TYPE ? null : await swap(router, ask.contractsVersion, USDC_COIN_TYPE, target, ask.payAtoms, signal);
     if (swapped && "refused" in swapped) return swapped;
     const fee = swapped ? { blastFeeBps: feeBps, blastFeeUsd: ask.payAtoms * BigInt(feeBps) / 10_000n } : NO_FEE;
     const paid = swapped ? (live ? minOut(swapped.route.amountOut, SWAP_SLIPPAGE_BPS) : swapped.route.amountOut) : ask.payAtoms;
     const receiveAtoms = live ? previewBuy(live.launch, paid).memeOutNet : paid;
     if (receiveAtoms <= 0n) return { refused: "no_route" };
     const curve = live ? curveImpact(paid, receiveAtoms, (amount) => previewBuy(live.launch, amount).memeOutNet) : null;
-    return { ...fee, receiveAtoms, minReceiveAtoms: minOut(receiveAtoms, ask.slippageBps), priceImpactBps: together(live !== null, curve, swapped), blastCostUsd: 0n };
+    return { ...fee, receiveAtoms, minReceiveAtoms: minOut(receiveAtoms, ask.slippageBps), priceImpactBps: together(live !== null, curve, swapped), launchpad: null, blastCostUsd: 0n };
   }
 
   async function priceSale(ask: TradeAsk, signal: AbortSignal): Promise<TradePrice | Refused> {
@@ -96,13 +101,13 @@ export function createSuiTrades({ batch, launchRouter, coins, launchOf, gas }: S
     const router = routerFor(live !== null);
     const sold = live ? previewSell(live.launch, ask.payAtoms, live.launch.sellBurnBps).quoteOutNet : ask.payAtoms;
     if (sold <= 0n) return { refused: "no_route" };
-    const swapped = from === USDC_COIN_TYPE ? null : await swap(router, from, USDC_COIN_TYPE, sold, signal);
+    const swapped = from === USDC_COIN_TYPE ? null : await swap(router, ask.contractsVersion, from, USDC_COIN_TYPE, sold, signal);
     if (swapped && "refused" in swapped) return swapped;
     const receiveAtoms = swapped?.route.amountOut ?? sold;
     const curve = live ? curveImpact(ask.payAtoms, sold, (amount) => previewSell(live.launch, amount, live.launch.sellBurnBps).quoteOutNet) : null;
     return {
       ...(swapped ? { blastFeeBps: router.fee?.bps ?? 0, blastFeeUsd: swapped.route.blastFee } : NO_FEE),
-      receiveAtoms, minReceiveAtoms: minOut(receiveAtoms, ask.slippageBps), priceImpactBps: together(live !== null, curve, swapped), blastCostUsd: 0n,
+      receiveAtoms, minReceiveAtoms: minOut(receiveAtoms, ask.slippageBps), priceImpactBps: together(live !== null, curve, swapped), launchpad: null, blastCostUsd: 0n,
     };
   }
 
@@ -112,8 +117,8 @@ export function createSuiTrades({ batch, launchRouter, coins, launchOf, gas }: S
     const target = live?.launch.quoteType ?? coinType;
     const base = live && { kind: "curve_buy" as const, coin_type: coinType, launch_id: live.launchId, min_out: ask.minReceiveAtoms.toString() };
     if (base && target === USDC_COIN_TYPE) return { ...base, amount: ask.payAtoms.toString() };
-    const swapped = await swap(router, USDC_COIN_TYPE, target, ask.payAtoms, signal);
-    if ("refused" in swapped) return swapped;
+    const swapped = await swap(router, ask.contractsVersion, USDC_COIN_TYPE, target, ask.payAtoms, signal);
+    if ("refused" in swapped) return { refused: "no_route" };
     const { route } = swapped;
     if (!live && route.amountOut < ask.minReceiveAtoms) return { refused: "price_changed" };
     const { quoteKey, now } = batch();
@@ -141,6 +146,11 @@ export function createSuiTrades({ batch, launchRouter, coins, launchOf, gas }: S
       if ("refused" in trade) return trade;
       const { kind, left_out: [leftOut] } = await buildTradeBatch({ ...batch(), router }, { trades: [trade] }, { accountId: ask.sender, sender: ask.sender }, signal);
       if (!kind) return { refused: refusalOf(leftOut?.reason ?? "try_again") };
+      const checked = evaluateAppTrade({ kind: bcs.TransactionKind.parse(kind.sponsored), sender: ask.sender, contractsVersion: ask.contractsVersion });
+      if (!checked.allowed) {
+        observeMetric("social.app_order", { outcome: "contracts_refused", code: checked.code });
+        return { refused: "no_route" };
+      }
       const usdc = `sui:${USDC_COIN_TYPE}`;
       return gas.reserveTrade({
         sender: ask.sender, kindBytes: kind.sponsored, signal,

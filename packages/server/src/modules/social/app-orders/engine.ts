@@ -84,7 +84,7 @@ export function createOrderEngine(dependencies: EngineDependencies) {
       return ports().sends[ask.chain]?.build({ sender: ask.sender, recipient: ask.recipient, assetId: ask.payAssetId, atoms: step.payAtoms }, signal) ?? off;
     }
     return ports().trades[ask.chain]?.build({
-      side: ask.kind, assetId: ask.assetId, payAtoms: step.payAtoms, slippageBps: ask.slippageBps, feeBps: ask.feeBps,
+      side: ask.kind, assetId: ask.assetId, payAtoms: step.payAtoms, slippageBps: ask.slippageBps, feeBps: ask.feeBps, contractsVersion: ask.contractsVersion,
       sender: ask.sender, minReceiveAtoms: BigInt(ask.minReceiveAtoms),
     }, signal) ?? off;
   }

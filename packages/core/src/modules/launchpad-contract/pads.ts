@@ -16,6 +16,8 @@ const LISTS = {
   /** Text in a name or symbol, or a whole coin type or launch id. */
   q: z.string().min(1).regex(/^\P{Cc}*$/u).refine((text) => new TextEncoder().encode(text).length <= 128),
   coin_type: z.string().regex(COIN_TYPE),
+  /** The launchpads whose coins count before they graduate, `blast,suipump`. Graduated coins always do; without it, all do. */
+  ungraduated: z.string().regex(/^[a-z0-9]{1,32}(,[a-z0-9]{1,32}){0,9}$/),
   limit: z.string().regex(/^([1-9][0-9]?|100)$/),
   offset: z.string().regex(/^(0|[1-9][0-9]{0,5})$/),
 } as const;

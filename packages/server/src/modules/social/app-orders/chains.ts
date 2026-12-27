@@ -1,5 +1,5 @@
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import type { AppApproval, AppChain, AppQuoteRefusal, AppStopReason } from "@blast/core/modules/social/contracts/app-orders.ts";
+import type { APP_LAUNCHPADS, AppApproval, AppChain, AppQuoteRefusal, AppStopReason } from "@blast/core/modules/social/contracts/app-orders.ts";
 
 /**
  * What each chain and each bridge brings to an order. The order itself (`machine.ts`, the store and the routes) knows no
@@ -64,11 +64,19 @@ export type TradeAsk = Readonly<{
   payAtoms: bigint;
   slippageBps: number;
   feeBps: number;
+  /** The number of the contract list in the app (`app-contracts.ts`): the phone signs nothing else. */
+  contractsVersion: number;
 }>;
-export type TradePrice = Readonly<{ receiveAtoms: bigint; minReceiveAtoms: bigint; /** What Blast really takes: none where a trade has no swap to take it from. */
+export type TradePrice = Readonly<{
+  receiveAtoms: bigint;
+  minReceiveAtoms: bigint;
+  /** What Blast really takes: none where a trade has no swap to take it from. */
   blastFeeBps: number;
   blastFeeUsd: DollarAtoms;
-  priceImpactBps: number | null } & BlastCost>;
+  /** Another launchpad's own fees, already in the amounts. */
+  launchpad: Readonly<{ pad: (typeof APP_LAUNCHPADS)[number]; feeBps: number; creatorFeeBps: number }> | null;
+  priceImpactBps: number | null;
+} & BlastCost>;
 
 /** Why there is no price, with the facts the app shows beside it (`{ max_usd }`). */
 export type PriceRefusal = Readonly<{ refused: AppQuoteRefusal["code"]; details?: Readonly<Record<string, unknown>> }>;

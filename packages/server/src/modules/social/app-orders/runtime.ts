@@ -17,7 +17,7 @@ import { startWaitingDeletions } from "../account-deletion/store.ts";
 import { appPrivy } from "../app/runtime.ts";
 import { sharedSocialRouteKit, socialMainnetClient } from "../route-kit/shared-runtime.ts";
 import { readTradeCoins } from "../trades/coins.ts";
-import { socialFreeTradeRouter, socialTradeChain, socialTradeDatabase, socialTradeRouter } from "../trades/runtime.ts";
+import { socialFreeTradeRouter, socialTradeChain, socialTradeDatabase } from "../trades/runtime.ts";
 import { tradeBatchDependencies } from "../trades/trade-batch.ts";
 import type { Ports } from "./chains.ts";
 import { chainInUse, type AppOrderSettings } from "./config.ts";
@@ -41,12 +41,10 @@ function primary(): ReadableDatabase {
  * The fees the app shows are the ones the router takes. Checked where the ports are made, so a wrong setting stops the
  * app's trades instead of showing one fee and taking another.
  */
-function checkFees({ fees_bps: fees, blast_launch_fee_bps: launch, chains: { sui } }: AppOrderSettings): void {
+function checkFees({ fees_bps: fees, chains: { sui } }: AppOrderSettings): void {
   if (!sui.buy && !sui.sell) return;
   const taken = runtimeConfig().tradeFee?.bps ?? 0;
-  if (fees.coin !== taken || fees.sui_meme !== taken || (launch !== 0 && launch !== taken)) {
-    throw new Error("BLAST_APP_ORDERS_JSON: the fees on Sui must be the router's (BLAST_TRADE_FEE_BPS), and blast_launch_fee_bps that or 0.");
-  }
+  if (fees.coin !== taken || fees.sui_meme !== taken) throw new Error("BLAST_APP_ORDERS_JSON: the fees on Sui must be the router's (BLAST_TRADE_FEE_BPS).");
 }
 
 /** The chains that are built. Solana, Robinhood Chain and the moves between them have no port yet, so they are off. */
@@ -70,7 +68,7 @@ function ports(): Ports {
     });
     const trades = createSuiTrades({
       batch: tradeBatchDependencies,
-      launchRouter: () => (settings().blast_launch_fee_bps === 0 ? socialFreeTradeRouter() : socialTradeRouter()),
+      launchRouter: socialFreeTradeRouter,
       coins: (coinTypes) => readTradeCoins(socialTradeDatabase(), coinTypes, Date.now()),
       launchOf: (coinType) => kept(launches, coinType, () => blastLaunchOf(socialTradeDatabase(), coinType)),
       gas,
