@@ -7,7 +7,7 @@ import { EARLY_CHOICE_SCRIPT, takeEarlyChoice, takeEarlyKey } from "./early-choi
 
 /** A page as the server sent it, with the inline script run and nothing listening yet. */
 function page(t: TestContext) {
-  const { window } = new JSDOM('<button role="tab" aria-selected="true">Launches</button><button role="tab" aria-selected="false" id="trending"><span>Trending</span></button><button role="radio" aria-checked="false" id="grid">Grid</button><button id="more" data-early-press>More</button><button id="buy">Buy</button>', { runScripts: "outside-only" });
+  const { window } = new JSDOM('<button role="tab" aria-selected="true">Launches</button><button role="tab" aria-selected="false" id="trending"><span>Trending</span></button><button role="radio" aria-checked="false" id="grid">Grid</button><button id="more" data-early-press>More</button><button id="buy">Buy</button>', { runScripts: "outside-only", url: "https://blast.test/" });
   window.eval(EARLY_CHOICE_SCRIPT);
   const before = globalThis.window;
   Object.assign(globalThis, { window });
@@ -83,4 +83,41 @@ for (const [what, then] of [
   early.at("trending").click();
   then(early);
   assert.deepEqual(await early.start(), []);
+});
+
+for (const [what, then] of [
+  ["sixteen seconds", ({ window }: ReturnType<typeof page>) => void Object.assign(window, { blastEarlyAt: performance.now() - 16_000 })],
+  ["another browser tab", ({ window }: ReturnType<typeof page>) => window.document.dispatchEvent(new window.Event("visibilitychange"))],
+  ["another page", ({ window }: ReturnType<typeof page>) => window.history.pushState(null, "", "/leaderboard")],
+] as const) test(`${what} later, neither an early press nor an early key counts`, async (t) => {
+  const early = page(t);
+  early.at("more").click();
+  then(early);
+  assert.deepEqual(await early.start(), []);
+  const { window } = page(t);
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "/" }));
+  then({ ...early, window });
+  assert.equal(takeEarlyKey(), null);
+});
+
+test("a button that is drawn anew as the page starts gets the press of the one it replaces, and no other does", async (t) => {
+  const { window, at } = page(t);
+  const taken: string[] = [];
+  const draw = (name: string) => {
+    const button = window.document.createElement("button");
+    button.dataset.earlyPress = "";
+    button.textContent = name;
+    button.addEventListener("click", () => taken.push(name));
+    window.document.body.append(button);
+    takeEarlyChoice(button);
+  };
+  const first = at("more");
+  first.click();
+  takeEarlyChoice(first);
+  first.remove();
+  draw("Search");
+  await wait(5);
+  draw("More");
+  await wait(5);
+  assert.deepEqual(taken, ["More"]);
 });

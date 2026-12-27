@@ -79,8 +79,12 @@ export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange
   }, [hotkey]);
   // Once, as Search first starts to listen: the key a trader has just chosen for it must not open it.
   useEffect(() => {
-    const early = takeEarlyKey();
-    if (early) jump(early);
+    // After the page has read this browser's own shortcuts: the first pass still has the usual ones.
+    const timer = setTimeout(() => {
+      const early = takeEarlyKey();
+      if (early) jump(early);
+    });
+    return () => clearTimeout(timer);
   }, []);
 
   return (
