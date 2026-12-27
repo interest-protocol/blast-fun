@@ -61,9 +61,13 @@ export function useViewerPresalesRead(presaleIds: readonly string[], reads = 0) 
     asked.current = reads;
     if (enabled) void client.invalidateQueries({ queryKey: queryKeys.me.presaleViewer(key.split(",")), exact: true });
   }, [client, enabled, key, reads]);
+  // A read that never answered counts as new again on every try. It stays failed until it answers, so its message does
+  // not come and go above the page.
+  const failed = query.isError || (!query.data && query.errorUpdateCount > 0);
   return {
     data: viewer.signedIn ? query.data?.presales ?? null : null,
-    status: !enabled ? "inactive" as const : query.isError ? "error" as const : query.data ? "ready" as const : "loading" as const,
+    trying: query.isFetching,
+    status: !enabled ? "inactive" as const : failed ? "error" as const : query.data ? "ready" as const : "loading" as const,
     retry: () => { void query.refetch(); },
   };
 }
