@@ -33,12 +33,12 @@ import { useWalletPnl } from "../profile/use-profile-data.ts";
 import { useShellMoney } from "../ShellDesktopHeader.tsx";
 import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
 import { useAccountSwitchPending } from "../use-header-account-state.ts";
-import { alertsOf, type BoardItem, canOpen, chosenItem, steppedItem, sumOf } from "./board-model.ts";
+import { alertsOf, type BoardItem, canOpen, chosenItem, steppedItem } from "./board-model.ts";
 import { BoardDetail } from "./BoardDetail.tsx";
 import { BoardTable, useShownItems } from "./BoardTable.tsx";
 import { type CoinSwitch, CoinSwitchContext, type OwnCoin } from "./coin-switch.ts";
 import { PhoneBoard, type PhoneSheet } from "./PhoneBoard.tsx";
-import { coinSums } from "./money-map.ts";
+import { shownSums, wholeOf } from "./money-map.ts";
 import { MoneyMap } from "./MoneyMap.tsx";
 import { EmptyWallet, PortfolioTop } from "./PortfolioTop.tsx";
 import { useLiveTrades } from "./use-live-trades.ts";
@@ -302,9 +302,9 @@ function TradeScreen({ closed, ...props }: PageProps & Readonly<{ /** No order c
     <TradeMarketCard address={address} coin={coin} expected={expected} limits={orders.data?.limit ?? undefined} nowMs={now} onMoved={onMoved} retry={retry} view={view} />
   </div></CoinSwitchContext>;
 
-  const sums = coinSums(board.items, board.addsOf);
+  const sums = shownSums(board);
   // A hidden small balance is still a part of the money.
-  const whole = sumOf(board.all.map(board.addsOf)).usd ?? 0;
+  const whole = wholeOf(board.all.map(board.addsOf));
   const overview = onOverview(screen, phone);
   const { trade, glows, follows } = useLiveTrades({ sums, expected, on: overview });
   const empty = isEmpty(board);

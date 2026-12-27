@@ -43,8 +43,8 @@ const rem = (length: number) => `${length / 16}rem`;
 
 type MapProps = Pick<Telling, "board" | "positions" | "hidden"> & Readonly<{
   sums: readonly CoinSum[];
-  /** Everything a share is a part of, also what the list leaves out. */
-  whole: number;
+  /** Everything a share is a part of, also what the list leaves out. Null when that is not known. */
+  whole: number | null;
   /** Tiles a big trade just moved. */
   glows: ReadonlyMap<string, Glow>;
   pending: boolean;
@@ -84,14 +84,14 @@ function linesOf(sum: CoinSum, { positions, hidden }: Pick<MapProps, "positions"
   ].filter(Boolean);
 }
 
-type TileProps = Pick<MapProps, "board" | "positions" | "hidden" | "phone" | "onPick"> & Readonly<{ sum: CoinSum; share: number; box: Box; first: boolean; glow: Glow | undefined }>;
+type TileProps = Pick<MapProps, "board" | "positions" | "hidden" | "phone" | "onPick"> & Readonly<{ sum: CoinSum; share: number | null; box: Box; first: boolean; glow: Glow | undefined }>;
 
 /** One coin: its name and its day, what it is worth and its share, and with room what it made. The colour is only ever the day's. */
 function Tile({ sum, share, box, first, glow, phone, onPick, ...telling }: TileProps) {
   const { board, hidden } = telling;
   const hydrated = useHydrated();
   const room = roomIn(box, first, phone);
-  const told: Told = { name: nameOf(sum, board), worth: worthText(sum, board, hidden), part: sum.more ? null : shareText(share), day: dayOf(sum, board), waits: onlyOrders(sum), lines: linesOf(sum, telling) };
+  const told: Told = { name: nameOf(sum, board), worth: worthText(sum, board, hidden), part: sum.more || share === null ? null : shareText(share), day: dayOf(sum, board), waits: onlyOrders(sum), lines: linesOf(sum, telling) };
   const { day } = told;
   const place: CSSProperties & Record<`--${string}`, number> = { left: rem(box.x), top: rem(box.y), width: rem(box.w), height: rem(box.h), "--strength": strengthOf(day) };
   const look = { className: styles.tile, "data-size": room.size, "data-wide": room.wide || undefined, "data-day": day?.dir ?? "flat", "data-map-coin": sum.key };
@@ -103,7 +103,7 @@ function Tile({ sum, share, box, first, glow, phone, onPick, ...telling }: TileP
   </div>;
 }
 
-/** What a tile says. `part`: null while a part of the coin has no price, since its share is not known then. */
+/** What a tile says. `part`: null while a part of the coin, or of the wallet, has no price, since its share is not known then. */
 type Told = Readonly<{ name: string; worth: string; part: string | null; day: ReturnType<typeof dayOf>; waits: boolean; lines: readonly string[] }>;
 type Room = ReturnType<typeof roomIn>;
 
@@ -132,13 +132,13 @@ function TileMoney({ box, room: { size, wide, spare }, told: { worth, part, line
 }
 
 /** The coins without a tile, in one line. One coin goes by its own name, and opens. */
-function Rest({ rest, share, board, hidden, phone, onPick, onRest }: Pick<MapProps, "board" | "hidden" | "phone" | "onPick" | "onRest"> & Readonly<{ rest: readonly CoinSum[]; share: number }>) {
+function Rest({ rest, share, board, hidden, phone, onPick, onRest }: Pick<MapProps, "board" | "hidden" | "phone" | "onPick" | "onRest"> & Readonly<{ rest: readonly CoinSum[]; share: number | null }>) {
   const usd = rest.reduce<number | null>((all, sum) => sum.usd === null ? all : (all ?? 0) + sum.usd, null);
   const alone = rest.length === 1 && rest[0]!.lead.kind !== "presale" ? rest[0]! : null;
   const more = rest.some((sum) => sum.more);
   const name = alone ? nameOf(alone, board) : `${rest.length} more`;
   const worth = sumText({ usd, more }, hidden);
-  const part = usd === null || (alone && more) ? null : shareText(share);
+  const part = usd === null || share === null || (alone && more) ? null : shareText(share);
   const press = usePressed(alone ? () => onPick(alone.lead) : onRest);
   return <BoardAction aria-label={`${name}, ${worth}${part ? `, ${part} of your money` : ""}${alone ? "" : ". Go to the list of every coin"}`} className={styles.rest} {...press} surface="plain">
     <span className={styles.stack}>{rest.slice(0, phone ? 3 : 5).map((sum) => <Mark board={board} key={sum.key} size={22} sum={sum} />)}</span>
@@ -168,8 +168,8 @@ export function MoneyMap({ sums, whole, glows, pending, onRest, ...telling }: Ma
     <h2>Where your money is</h2>
     <div className={styles.tiles} data-height={height} ref={place}>
       {pending ? <SkeletonRegion className={styles.waits} label="Loading your coins"><SkeletonBox /><SkeletonBox /><SkeletonBox /></SkeletonRegion>
-        : tiles.map((sum, at) => boxes[at] && <Tile {...telling} box={boxes[at]} first={at === 0} glow={glows.get(sum.key)} key={sum.key} share={(sum.usd ?? 0) / whole} sum={sum} />)}
+        : tiles.map((sum, at) => boxes[at] && <Tile {...telling} box={boxes[at]} first={at === 0} glow={glows.get(sum.key)} key={sum.key} share={whole && (sum.usd ?? 0) / whole} sum={sum} />)}
     </div>
-    {rest.length && !pending ? <Rest {...telling} onRest={onRest} rest={rest} share={restUsd / whole} /> : null}
+    {rest.length && !pending ? <Rest {...telling} onRest={onRest} rest={rest} share={whole && restUsd / whole} /> : null}
   </section>;
 }

@@ -22,7 +22,7 @@ import { usePositionPreferences } from "../profile/use-marked-holdings.ts";
 import { type BoardFilter, type BoardItem, FILTER_NAMES, FILTERS, matchesCoin, onFilter, sumOf } from "./board-model.ts";
 import { BoardRow, Caution, CoinRow, type Telling } from "./board-rows.tsx";
 import styles from "./board.module.css";
-import { coinSums } from "./money-map.ts";
+import { coinSums, shownSums } from "./money-map.ts";
 import { sizeText } from "./trade-money.ts";
 import { ORDER_NAMES, type OrderType } from "./trade-page-model.ts";
 import { SignInToSee } from "./TradeWallet.tsx";
@@ -46,7 +46,7 @@ export function useShownItems(board: Board) {
     return matchesCoin(query ?? "", symbol, name);
   };
   // A coin stands where all of it together puts it, and a price that moves never moves a row.
-  const whole = useRanked(coinSums(board.items, board.addsOf).map((sum) => ({ item: { id: sum.key, sum }, rank: rankOf(sum.items.map(board.valueOf)) }))).map(({ sum }) => sum);
+  const whole = useRanked(shownSums(board).map((sum) => ({ item: { id: sum.key, sum }, rank: rankOf(sum.items.map(board.valueOf)) }))).map(({ sum }) => sum);
   const items = onFilter(board.items, filter).filter(found);
   const sums = filter === "all" ? whole.filter(({ lead }) => found(lead)) : filter === "coins" ? items.flatMap((item) => coinSums([item], board.addsOf)) : null;
   return { filter, setFilter, query, setQuery, sums, shown: sums ? sums.map(({ lead }) => lead) : items } as const;

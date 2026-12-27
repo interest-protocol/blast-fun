@@ -47,6 +47,8 @@ export function useSaleResult({ address, hidden, nameOf, onCard }: SaleProps) {
   const client = useAppQueryClient();
   const { callsign, getAccessToken } = useSocialViewer();
   const toast = useToast();
+  /** The wallet this page is on; null once it is gone. */
+  const here = useRef<string | null>(null);
   /** The sales the record does not know yet. */
   const waits = useRef(new Set<AbortController>());
   /** Amounts may be hidden while the record is asked. */
@@ -59,7 +61,8 @@ export function useSaleResult({ address, hidden, nameOf, onCard }: SaleProps) {
   // Another wallet, or another page: those sales are not this one's news.
   useEffect(() => {
     const open = waits.current;
-    return () => { for (const wait of open) wait.abort(); open.clear(); messages.dismiss(MESSAGE); };
+    here.current = address ?? null;
+    return () => { here.current = null; for (const wait of open) wait.abort(); open.clear(); messages.dismiss(MESSAGE); };
   }, [address]);
 
   const tell = (coinType: string, made: bigint, card: PnlCard | null) => {
@@ -68,7 +71,8 @@ export function useSaleResult({ address, hidden, nameOf, onCard }: SaleProps) {
   };
 
   return async (coinType: string, digest: string | null) => {
-    if (!address || !getAccessToken || digest === null) return;
+    // A sale can end after the page was left, or its wallet: nobody would take its message away again.
+    if (!address || here.current !== address || !getAccessToken || digest === null) return;
     const query = walletPnlQuery(getAccessToken, address);
     const before = assetOf(client.getQueryData<SocialPnl>(query.queryKey), coinType);
     const wait = new AbortController(), { signal } = wait;

@@ -15,7 +15,7 @@ const { useSaleResult } = await import("./use-sale-result.ts");
 const WALLET = `0x${"1".repeat(64)}`, COIN = `0x${"7".repeat(64)}::moon::MOON`;
 
 /** Sells `digest` in a wallet whose record lists `sales`, and waits until the record was asked. */
-async function sell(t: TestContext, sales: Readonly<Record<string, string | null>>, digest: string | null) {
+async function sell(t: TestContext, sales: Readonly<Record<string, string | null>>, digest: string | null, leave = false) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let asked = 0;
   const said: string[] = [];
@@ -34,6 +34,7 @@ async function sell(t: TestContext, sales: Readonly<Record<string, string | null
     return null;
   }
   await act(async () => root.render(withQueryClient(client, <ToastRoute show={(title) => said.push(title)}><SocialViewerProvider signedIn getAccessToken={async () => null}><Page /></SocialViewerProvider></ToastRoute>)));
+  if (leave) await act(async () => root.render(null));
   let over = false;
   void sold(COIN, digest).then(() => { over = true; });
   for (let step = 0; step < 60 && !over; step++) {
@@ -58,4 +59,8 @@ test("a sale that is not listed in time is not guessed at", async (t) => {
 
 test("a sale without a known transaction is not guessed at", async (t) => {
   assert.deepEqual(await sell(t, { elsewhere: "50" }, null), { over: true, asked: 0, said: [] });
+});
+
+test("a sale that ends after its page was left says nothing", async (t) => {
+  assert.deepEqual(await sell(t, { here: "10.5" }, "here", true), { over: true, asked: 0, said: [] });
 });
