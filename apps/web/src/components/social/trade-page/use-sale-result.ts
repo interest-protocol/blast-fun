@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { toast as messages } from "sonner";
 
 import type { PnlAsset, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { PnlCard } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
@@ -17,6 +18,7 @@ import { saleCard } from "./share-card.ts";
 const ASK_AFTER_MS = [5_000, 8_000, 15_000];
 /** Long enough to read the result and to press Share. */
 const STAYS_MS = 8_000;
+const MESSAGE = "sale-result";
 
 const assetOf = (record: SocialPnl | undefined, coinType: string): PnlAsset | undefined => record?.assets.find(({ coin_type }) => coinKey(coin_type) === coinType);
 
@@ -39,16 +41,20 @@ export function useSaleResult({ address, hidden, nameOf, onCard }: SaleProps) {
   const waits = useRef(new Map<string, AbortController>());
   /** Amounts may be hidden while the record is asked. */
   const hides = useRef(hidden);
-  useEffect(() => { hides.current = hidden; }, [hidden]);
+  useEffect(() => {
+    hides.current = hidden;
+    // The amount it says goes with the others.
+    if (hidden) messages.dismiss(MESSAGE);
+  }, [hidden]);
   // Another wallet, or another page: those sales are not this one's news.
   useEffect(() => {
     const open = waits.current;
-    return () => { for (const wait of open.values()) wait.abort(); open.clear(); };
+    return () => { for (const wait of open.values()) wait.abort(); open.clear(); messages.dismiss(MESSAGE); };
   }, [address]);
 
   const tell = (coinType: string, made: bigint, after: NonNullable<ReturnType<typeof assetOf>>) => {
     const card = callsign && address ? saleCard(after, callsign, address) : null, name = nameOf(coinType);
-    toast(hides.current ? `${name} sold for a profit` : `${name} sold, +$${dollars(made)}`, { life: STAYS_MS, id: "sale-result", ...(card && { action: { label: "Share", onClick: () => onCard(card) } }) });
+    toast(hides.current ? `${name} sold for a profit` : `${name} sold, +$${dollars(made)}`, { life: STAYS_MS, id: MESSAGE, ...(card && { action: { label: "Share", onClick: () => onCard(card) } }) });
   };
 
   return async (coinType: string) => {

@@ -208,7 +208,7 @@ export function useBoard({ charted, ...reads }: Reads & Readonly<{ /** The coin 
   const items: BoardItems = hideSmallBalances ? all.filter((item) => item.coinType === charted || !small.has(item)) : all;
 
   return {
-    ...coins, items, small: small.size, holdingOf: (type: string) => held.get(type),
+    ...coins, items, /** Also what the list leaves out as small. */ all, small: small.size, holdingOf: (type: string) => held.get(type),
     /** What an item is worth now: a coin as it is held, an order by what it still holds. */
     valueOf: ({ id }: BoardItem) => values.get(id) ?? null,
     /** What it adds to the total: nothing sure while an order's money may be back in the wallet already. */

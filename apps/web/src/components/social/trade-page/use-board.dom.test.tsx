@@ -11,6 +11,7 @@ const { document } = installTestDom("http://127.0.0.1/trade");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const board = await import("./use-board.ts");
 
 type Input = Parameters<typeof useBoard>[0];
@@ -104,4 +105,14 @@ test("the wallet's own fresh price stands in for a market that could not be read
   assert.deepEqual([units().price, units().old, now().inOrders], [2, false, { usd: 4, more: false, old: false }]);
   await render([], Date.now(), { ...held, holdingsMessage: "Positions couldn’t load." }, [sale]);
   assert.deepEqual([units().price, units().old, now().inOrders?.old], [2, true, true], "an earlier wallet read is an old price, in the total too");
+});
+
+test("a small balance that the list hides is still a part of everything", async (t) => {
+  const { render, board: now } = await mount(t);
+  const coin = (coin_type: string, balance: string, value_usd: string) => ({ coin_type, symbol: coin_type.split("::")[2], decimals: 6, balance, value_usd });
+  setShellPref("hideSmallBalances", true);
+  t.after(() => setShellPref("hideSmallBalances", false));
+  await render([], Date.now(), { coins: [coin(COIN, "60000000", "60.00"), coin(`0x${"8".repeat(64)}::half::HALF`, "500000", "40.00")] });
+  assert.deepEqual([now().items.length, now().all.length], [1, 2]);
+  assert.equal(now().all.reduce((sum, item) => sum + now().addsOf(item)!, 0), 100, "a share is one of $100, not of $60");
 });
