@@ -9,6 +9,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitSheet, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { PortfolioWallet, type PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
 import { LOADING_WALLET } from "../portfolio/loading-wallet.ts";
+import { PortfolioPageLink } from "./PortfolioPageLink.tsx";
 import { ActionGlyph } from "./wallet-icons.tsx";
 import { WALLET_TAB_LABEL, WalletTabs, type WalletPage } from "./wallet-tab.ts";
 
@@ -52,7 +53,7 @@ export function PhoneWalletSheet({ open, onOpenChange, onAction, onSwap, wallet 
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
       <KitSheetPopup aria-label="Wallet" className={clsx(kitSlots.walletSheet, styles.sheet)} id="wl-sheet" initialFocus={focusFirstAction}>
-        <PortfolioWallet {...(wallet ?? LOADING_WALLET)} onSellAll={() => onAction("sell-all")}>{actions}</PortfolioWallet>
+        <PortfolioWallet {...(wallet ?? LOADING_WALLET)} onSellAll={() => onAction("sell-all")}>{actions}<div className={styles.whole}><PortfolioPageLink onFollow={() => onOpenChange(false)} /></div></PortfolioWallet>
       </KitSheetPopup>
     </KitSheet>
   );

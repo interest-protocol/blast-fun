@@ -32,5 +32,7 @@ export function useCoinMarkets(coins: readonly Readonly<{ coinType: string; symb
     const { as_of } = marketClock(page, row.presale_id ?? row.coin_type);
     markets.set(coinKey(row.coin_type) ?? row.coin_type, coinAtPrice(row, newerHomePrice(latest, row, as_of.checkpoint)));
   }
-  return { market: (coinType: string) => markets.get(coinKey(coinType) ?? coinType), pending: reads.some(read => read.isPending) };
+  return { market: (coinType: string) => markets.get(coinKey(coinType) ?? coinType), pending: reads.some(read => read.isPending),
+    /** The last read did not come through: the figures are those of the one before it. */
+    failed: reads.some(read => read.isError), retry: () => Promise.all(reads.map(read => read.refetch())) };
 }

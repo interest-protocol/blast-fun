@@ -6,8 +6,9 @@ import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
-import { HeaderFacts } from "#web/components/blast-ui/blocks/coin/HeaderFacts.tsx";
 import { ActivityError } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
+import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
@@ -29,16 +30,16 @@ import { useTradedSince } from "#web/components/launchpad/trade-figures.ts";
 import { CoinOpenedAtProvider } from "#web/components/presale-pages/coin-opened-at.tsx";
 
 import { MarketPrice, PoolTerminal, QuoteMark, useHomeCoinMarket, useLegacyMarket } from "../bonding/coin-market.tsx";
-import { listedFacts, livePriceCursor } from "../bonding/market-facts.ts";
-import { CoinIdentityHeader } from "../bonding/CoinHeaderParts.tsx";
+import { livePriceCursor } from "../bonding/market-facts.ts";
 import { rowMarks, type WalletCoinView } from "../coins/coin-model.ts";
+import { dollarCoin } from "../coins/swap-model.ts";
 import { PoolChart } from "../coins/PoolChartEntry.tsx";
 import { limitLines } from "./trade-money.ts";
+import styles from "./board.module.css";
+import { CoinSwitcher } from "./CoinSwitcher.tsx";
+import { CoinTabs } from "./CoinTabs.tsx";
 import type { MarketView } from "./trade-market-view.ts";
 import { useChartlessPrice } from "./use-pool-price.ts";
-
-/** Beside the price there is room for two. The rest is on the coin's own page. */
-const HEADER_FACTS: ReadonlySet<string> = new Set(["Holders", "24h volume"]);
 
 type Identity = Readonly<{ coin: WalletCoinView | null; major?: boolean; postQuantum?: string }>;
 
@@ -46,9 +47,14 @@ function MarketIdentity({ coin, major = false, postQuantum }: Identity) {
   if (!coin) return <SkeletonRegion label="Loading coin"><SkeletonBox /></SkeletonRegion>;
   const { coinType, name, symbol, iconUrl } = coin;
   const { verified, community, warning } = rowMarks(coin);
-  return <CoinIdentityHeader compact metadataInChart graduated={false} status={warning ? "Unverified" : ""}
-    coin={{ key: coinType, coinType, iconUrl, symbol, round: major || coin.round }} name={name} symbol={symbol}
-    mark={<CoinIdentityMarks community={community} coinName={name} postQuantum={postQuantum ?? coinMarks(coinType).postQuantum} verified={verified} />} />;
+  return <div className={styles.identity} data-coin-identity="">
+    <h1><CoinSwitcher name={name}>
+      <CoinMark coin={{ key: coinType, coinType, iconUrl, symbol, round: major || coin.round }} detail size={34} />
+      <b>{name}</b>{name === symbol ? null : <small>${symbol}</small>}
+    </CoinSwitcher></h1>
+    <CoinIdentityMarks community={community} coinName={name} postQuantum={postQuantum ?? coinMarks(coinType).postQuantum} verified={verified} />
+    {warning ? <Tag title={warning}>Unverified</Tag> : null}
+  </div>;
 }
 
 /** The card without a market: its chart is on its way, could not be read, or does not exist. */
@@ -70,18 +76,21 @@ type CardProps = Readonly<{
   expected: ExpectedDeployment | null;
   /** The wallet's open limits, on any coin. */
   limits: OpenOrders["limit"] | undefined;
+  /** The wallet whose trades stand beside the chart. */
+  address: string | undefined;
+  nowMs: number;
 }>;
 
 /** The coin page's own chart card: the coin, its market cap and its chart. */
 export function TradeMarketCard({ coin, view, retry, ...market }: CardProps) {
   if (view && coin) return <CoinOpenedAtProvider key={view.coinType}><OpenMarket {...market} coin={coin} view={view} /></CoinOpenedAtProvider>;
   if (retry) return <MarketFrame coin={coin} price={null}><ActivityError retry={retry} title="The chart couldn’t load" /></MarketFrame>;
-  if (view === null && coin) return <MarketFrame coin={coin} price={null}><EmptyState title={`No chart for ${coin.symbol} yet`} /></MarketFrame>;
+  if (view === null && coin) return <MarketFrame coin={coin} price={null}><EmptyState title={dollarCoin(coin.coinType) ? `${coin.symbol} stays at $1` : `No chart for ${coin.symbol} yet`} /></MarketFrame>;
   return <MarketFrame coin={coin} price={waitingPrice}>{waitingChart}</MarketFrame>;
 }
 
 /** The market cap the page's orders wait for, over a form with no chart beside it. */
-export function TradeMarketPrice({ coin, view, ...market }: Omit<CardProps, "retry" | "limits">) {
+export function TradeMarketPrice({ coin, view, ...market }: Omit<CardProps, "retry" | "limits" | "address" | "nowMs">) {
   if (!view || !coin) return view === null ? null : waitingPrice;
   return <CoinOpenedAtProvider key={view.coinType}><OpenPrice {...market} coin={coin} view={view} /></CoinOpenedAtProvider>;
 }
@@ -129,12 +138,11 @@ function PriceFrame({ quote, supply, launch, children }: ReturnType<typeof useOp
   </CoinPriceCurrencyProvider>;
 }
 
-function OpenMarket({ limits, ...props }: OpenProps & Pick<CardProps, "limits">) {
+function OpenMarket({ limits, address, nowMs, ...props }: OpenProps & Pick<CardProps, "limits" | "address" | "nowMs">) {
   const { coin, view, expected } = props;
   const { coinType, poolKey, quote, launch, major, graduation } = view;
-  const { live, market, tradeId, price, frame } = useOpenMarket(props);
+  const { live, market, price, frame } = useOpenMarket(props);
   const orders = useMemo(() => limitLines(limits ?? [], coinType, quote.coinType), [limits, coinType, quote.coinType]);
-  const facts = listedFacts({ untracked: false, homeMarket: market, major }).filter(({ label }) => HEADER_FACTS.has(label));
   return <WalletTradesProvider deployer={null} listed={false}>
     <PriceFrame {...frame}>
       <CoinSounds coinType={coinType} poolKey={poolKey} quoteDecimals={quote.decimals} />
@@ -142,9 +150,11 @@ function OpenMarket({ limits, ...props }: OpenProps & Pick<CardProps, "limits">)
         <PoolTerminal activity={null} foot={null} metadata={null} overview={null}
           hour={market.hour} launchedMs={market.launchedAt} streamed={live.stats} streamJoining={live.joining}
           identity={<MarketIdentity coin={coin} major={major} postQuantum={market.postQuantum} />}
-          price={{ ...price, facts: <HeaderFacts facts={facts} tradeId={tradeId} /> }}
+          price={price}
           chart={<SectionBoundary subject="chart"><OwnTradeHistory value={launch !== null}><ChartCoin value={coinType}>
-            <OrderLevels value={orders}><CoinPlot coin={coin} expected={expected} view={view} /></OrderLevels>
+            <OrderLevels value={orders}>
+              <CoinTabs address={address} coin={coin} expected={expected} nowMs={nowMs} supply={frame.supply?.atoms} view={view}><CoinPlot coin={coin} expected={expected} view={view} /></CoinTabs>
+            </OrderLevels>
           </ChartCoin></OwnTradeHistory></SectionBoundary>} />
       </GraduationLevel>
     </PriceFrame>

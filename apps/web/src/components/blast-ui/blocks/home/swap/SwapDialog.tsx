@@ -5,7 +5,7 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import { focusForTyping } from "../focus-for-typing.ts";
@@ -230,15 +230,26 @@ export function SwapDialog({ open, onOpenChange, selectAmountOnOpen, ...steps }:
   );
 }
 
-/** The same steps in a card that stands on a page: no window, no close button, and the first field takes no focus by itself. */
-export function SwapPanel(steps: SwapSteps) {
+/** The same steps in a card that stands on a page: no window, no close button, and the first field takes no focus unless a press opened it. */
+export function SwapPanel({ head = true, selectAmountOnOpen, takesFocus = false, ...steps }: SwapSteps & Pick<SwapDialogProps, "selectAmountOnOpen"> & Readonly<{
+  /** Off where the card has a title and a way back of its own. */
+  head?: boolean;
+  /** A press opened it, so the keyboard goes to the amount. */
+  takesFocus?: boolean;
+}>) {
   const payRef = useRef<HTMLInputElement>(null);
   const queryRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
   const picking = steps.view.picker !== null;
+  const start = useEffectEvent(() => {
+    if (!takesFocus || picking) return;
+    const to = formFocus("mouse", payRef.current, formRef.current, selectAmountOnOpen);
+    if (typeof to === "object") to.focus({ preventScroll: true });
+  });
+  useEffect(() => start(), []);
   return (
-    <section aria-label={steps.view.title} className={clsx(kitSlots.swapDialog, styles.dialog, styles.panel, picking && styles.picking)}>
-      {picking ? <header className={styles.panelHead}><BackButton onClick={steps.onBack} /><h2>{steps.view.title}</h2></header> : null}
+    <section aria-label={head ? steps.view.title : undefined} className={clsx(kitSlots.swapDialog, styles.dialog, styles.panel, picking && styles.picking)}>
+      {picking && head ? <header className={styles.panelHead}><BackButton onClick={steps.onBack} /><h2>{steps.view.title}</h2></header> : null}
       <SwapStep {...steps} formRef={formRef} payRef={payRef} queryRef={queryRef} />
     </section>
   );

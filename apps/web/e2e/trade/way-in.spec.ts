@@ -1,4 +1,4 @@
-/** The ways into the Trade page: a phone's bottom bar and a computer's side menu. The Swap key keeps its window everywhere, and Portfolio has its button. */
+/** The ways into the Portfolio page: a phone's bottom bar and a computer's side menu. The Swap key keeps its window everywhere, and the quick portfolio has its button. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -7,14 +7,14 @@ import { eventually, openHome } from "../lib/home.ts";
 for (const signedIn of [false, true]) {
   const who = signedIn ? "signed in" : "signed out";
 
-  test(`phone, ${who}: the bar's second icon opens the Trade page and marks it`, async (t) => {
+  test(`phone, ${who}: the bar's second icon opens the Portfolio page and marks it`, async (t) => {
     const { page } = await openHome(t, { frame: "phone", signedIn });
-    const trade = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Trade", exact: true }).filter({ visible: true });
+    const trade = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Portfolio", exact: true }).filter({ visible: true });
     const before = await trade.boundingBox();
     await trade.tap();
     await page.waitForURL("**/trade");
     await page.locator("[data-trade-page]").waitFor({ timeout: 60_000 });
-    await eventually(async () => await trade.getAttribute("aria-current") === "page", "Trade is the current tab");
+    await eventually(async () => await trade.getAttribute("aria-current") === "page", "Portfolio is the current tab");
     assert.deepEqual(await trade.boundingBox(), before, "the icon stays under the thumb");
     assert.equal(await page.getByRole("dialog").filter({ visible: true }).count(), 0, "no window over the page");
     if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: `${process.env.E2E_ARTIFACTS}/way-in-phone-${signedIn}.png` });
@@ -22,13 +22,13 @@ for (const signedIn of [false, true]) {
     await page.waitForURL((url) => url.pathname === "/");
   });
 
-  test(`desktop, ${who}: the menu opens the Trade page`, async (t) => {
+  test(`desktop, ${who}: the menu opens the Portfolio page`, async (t) => {
     const { page } = await openHome(t, { frame: "desktop", signedIn });
-    const trade = page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Trade", exact: true });
+    const trade = page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Portfolio", exact: true });
     await trade.click();
     await page.waitForURL("**/trade");
     await page.locator("[data-trade-page]").waitFor({ timeout: 60_000 });
-    await eventually(async () => await trade.getAttribute("aria-current") === "page", "Trade is the current page");
+    await eventually(async () => await trade.getAttribute("aria-current") === "page", "Portfolio is the current page");
     if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: `${process.env.E2E_ARTIFACTS}/way-in-desktop-${signedIn}.png` });
     await page.goBack();
     await page.waitForURL((url) => url.pathname === "/");
@@ -42,13 +42,13 @@ for (const signedIn of [false, true]) {
     }, "S opens the swap window");
     await page.keyboard.press("Escape");
     await swap.waitFor({ state: "hidden" });
-    assert.equal(await trade.getAttribute("title"), "Trade (C)");
+    assert.equal(await trade.getAttribute("title"), "Portfolio (C)");
     await page.keyboard.press("c");
     await page.waitForURL("**/trade");
     // Off Home the key works too, and on its own page it changes nothing.
     await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Leaderboard" }).click();
     await page.waitForURL("**/leaderboard");
-    await eventually(async () => await trade.getAttribute("title") === "Trade (C)", "the menu names the key off Home too");
+    await eventually(async () => await trade.getAttribute("title") === "Portfolio (C)", "the menu names the key off Home too");
     await page.keyboard.press("c");
     await page.waitForURL("**/trade");
   });

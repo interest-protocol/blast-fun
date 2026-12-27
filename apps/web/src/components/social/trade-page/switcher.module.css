@@ -1,0 +1,30 @@
+/* The coin's name over its chart, and the list of coins a press on it opens. */
+.trigger { display: inline-flex; min-inline-size: 0; max-inline-size: 100%; min-block-size: 2.75rem; align-items: center; gap: 0.625rem; padding-inline: 0.5rem; border-radius: var(--rd-m); color: var(--ink); text-align: start; }
+.trigger svg { flex: none; color: var(--muted); }
+button.trigger[aria-expanded="true"] { background: var(--board-tint-8); }
+@media (hover: hover) and (pointer: fine) { button.trigger:hover { background: var(--board-tint-6); } button.trigger:hover svg { color: var(--ink); } }
+
+.panel.panel.panel { inline-size: 43rem; padding: 0.75rem; }
+.list { --columns: minmax(0, 1fr) 6.5rem 5rem 6rem 6.5rem; display: flex; max-block-size: clamp(16rem, 100svh - 19rem, 34rem); flex-direction: column; }
+.columns { display: grid; grid-template-columns: var(--columns); gap: 0.75rem; padding: 0.75rem 0.5rem 0.25rem; color: var(--muted); font-size: 0.75rem; font-weight: 550; line-height: 1rem; }
+.columns > :not(:first-child), .option > :not(:first-child) { text-align: end; }
+.options { min-block-size: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.options h4 { margin: 0; padding: 0.5rem 0.5rem 0.25rem; color: var(--muted); font-size: 0.8125rem; font-weight: 600; line-height: 1.125rem; }
+.option { display: grid; grid-template-columns: var(--columns); min-block-size: 2.75rem; align-items: center; gap: 0.75rem; padding-inline: 0.5rem; border-radius: var(--rd-m); color: var(--ink); font-size: 0.875rem; font-weight: 600; line-height: 1.25rem; white-space: nowrap; cursor: pointer; }
+.option[aria-selected="true"] { background: var(--board-tint-8); }
+.option[data-current] b { color: var(--pink-text, var(--pink)); }
+.option [data-tone="up"] { color: var(--up); }
+.option [data-tone="down"] { color: var(--down); }
+.coin { display: flex; min-inline-size: 0; align-items: center; gap: 0.5rem; }
+.coin b { overflow: hidden; flex: 0 1 auto; font-weight: 600; text-overflow: ellipsis; }
+.coin small { overflow: hidden; flex: 1 1 0; color: var(--muted); font-size: 0.8125rem; font-weight: 500; text-overflow: ellipsis; }
+.waits { display: grid; gap: 0.5rem; padding: 0.5rem; }
+.wait { block-size: 2.25rem; border-radius: var(--rd-s); }
+
+@media (max-width: 760px) {
+  .list { --columns: minmax(0, 1fr) 4.75rem 4rem; block-size: 70dvh; max-block-size: none; }
+  .wide { display: none; }
+  .option { min-block-size: 3.25rem; gap: 0.5rem; }
+  .columns { gap: 0.5rem; }
+  .trigger { gap: 0.5rem; }
+}

@@ -582,18 +582,18 @@ test("desktop: guests can use Hotkeys and Theme from settings and Feedback from 
   await hotkeys.waitFor({ state: "hidden" });
   assert.equal(await dock.locator("[aria-busy=true]").count(), 0);
   // Trade has Swap's place in a build with the trade page.
-  const built = await rail.getByRole("link", { name: "Trade" }).count() > 0;
-  const swap = built ? rail.getByRole("link", { name: "Trade" }) : rail.getByRole("button", { name: "Swap" });
+  const built = await rail.getByRole("link", { name: "Portfolio", exact: true }).count() > 0;
+  const swap = built ? rail.getByRole("link", { name: "Portfolio", exact: true }) : rail.getByRole("button", { name: "Swap" });
   const initial = await rail.boundingBox();
   await swap.hover();
   await swap.focus();
-  assert.equal(await swap.getAttribute("title"), built ? "Trade (C)" : "Swap (S)");
+  assert.equal(await swap.getAttribute("title"), built ? "Portfolio (C)" : "Swap (S)");
   assert.deepEqual(await rail.boundingBox(), initial);
   assert.equal(await rail.getAttribute("data-open"), null);
   await rail.getByRole("button", { name: "Service status: Services online" }).waitFor();
   const actions = rail.locator(":is(a,button)[aria-label]:visible");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Home", built ? "Trade" : "Swap", "Leaderboard", "More", "Search", "Sound", "Service status: Services online",
+    "Home", built ? "Portfolio" : "Swap", "Leaderboard", "More", "Search", "Sound", "Service status: Services online",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
   assert.equal(await page.locator("[data-header-actions]").getByRole("link", { name: "Signals" }).getAttribute("href"), "/notifications");

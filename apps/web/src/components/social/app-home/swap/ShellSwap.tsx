@@ -2,7 +2,7 @@
 
 import { TRADE_PATH } from "#web/components/blast-ui/nav.ts";
 import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
-import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
+import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
@@ -20,8 +20,10 @@ function TradeKey() {
 
 /** Outside Home the rail, the Swap key, phone tab and cash rows share one window. Coin-specific trades keep their own opener. */
 function PageOpeners({ open }: Readonly<{ open: ReturnType<typeof useSwap>["open"] }>) {
+  const run = useShellActions();
   useSwapActions(open);
-  useShellKey("swap", () => open({ fromShortcut: true }));
+  // By name, so a page with a place of its own for the swap opens it there.
+  useShellKey("swap", () => run("openSwapByKey"));
   return null;
 }
 

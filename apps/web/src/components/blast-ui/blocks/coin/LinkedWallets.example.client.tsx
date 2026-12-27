@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { KitWindowTrigger } from "../../kit/KitWindow.tsx";
-import { HoldersMapSwitch, LinkedCheckRow, LinkedWalletsOverlay, type HoldersView } from "./LinkedWallets.tsx";
+import { HoldersMapSwitch, LinkedCheckRow, LinkedWalletsOverlay, LinksBody, type HoldersView } from "./LinkedWallets.tsx";
 import { LINKED_DAYS, LINKED_READS, LINKED_UNITS, pastFixture } from "./linked-holders.example-data.ts";
 
 /** The Checks row in each state of its read. */
@@ -29,4 +29,9 @@ export function HoldersPastFrame({ back, failed = false, read = "answered" }: Re
   const days = { ...LINKED_DAYS, day, choose, links, pending: false, failed, retry: () => undefined };
   return <HoldersMapSwitch view="map" onView={() => undefined} read={{ ...LINKED_READS[read], days }} units={LINKED_UNITS}
     activity={<KitButton size="sm">Last 24 hours</KitButton>}><p>Top holders list</p></HoldersMapSwitch>;
+}
+
+/** The map by itself, as a page shows it under its own tab. */
+export function LinksBodyFrame() {
+  return <LinksBody read={LINKED_READS.answered} units={LINKED_UNITS} />;
 }

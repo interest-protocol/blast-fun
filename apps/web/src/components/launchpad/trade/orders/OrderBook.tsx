@@ -23,9 +23,9 @@ import { typeSymbol } from "#web/components/social/coins/coin-display.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { chartNumber } from "#web/components/charts/chart-price.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
-import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
 import { pastDcaOrders, pastLimitOrders, sameCoin } from "./aftermath-orders.ts";
-import { ensureCredential, useOpenOrders, useRefreshOrders } from "./use-orders.ts";
+import { ShowLimits } from "./ShowLimits.tsx";
+import { useOpenOrders } from "./use-orders.ts";
 import { lastTrade, orderOutcome, orderPrices, orderList, type Order } from "./order-history.ts";
 import { assetQuery, isFirstRead, useAsset } from "./order-asset.ts";
 import { capText, shortSpan } from "./order-math.ts";
@@ -40,24 +40,6 @@ const PAGE = 10;
 
 function Panel({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
   return <KitWindowPopup title={title} wide><div className={styles.body}>{children}</div></KitWindowPopup>;
-}
-
-/** Limits stay private to the wallet until it signs once in this browser. */
-function ShowLimits({ address }: Readonly<{ address: string }>) {
-  const signer = useActiveTradeSigner();
-  const refresh = useRefreshOrders();
-  const [state, set] = useState<"idle" | "busy" | "failed">("idle");
-  async function show() {
-    set("busy");
-    try {
-      if (signer?.address !== address) return set("failed");
-      await ensureCredential(signer);
-      await refresh(address);
-      set("idle");
-    } catch { set("failed"); }
-  }
-  return <EmptyState compact role={state === "failed" ? "alert" : "status"} title={state === "failed" ? "Limits couldn’t load" : "Sign once to see your limits"}
-    action={<KitButton size="sm" loading={state === "busy"} onClick={() => void show()}>{state === "failed" ? "Try again" : "Show limits"}</KitButton>} />;
 }
 
 const known = (type: string) => createQuoteOf(type) ?? coreCoin(type);

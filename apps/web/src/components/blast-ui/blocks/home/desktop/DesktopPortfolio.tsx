@@ -37,6 +37,7 @@ import { BalancesEye } from "../portfolio/BalancesEye.tsx";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
 import { SellAllButton, type SellAllOffer } from "../portfolio/SellAll.tsx";
 import { ActionGlyph, type WalletTab } from "../wallet/wallet-icons.tsx";
+import { PortfolioPageLink } from "../wallet/PortfolioPageLink.tsx";
 import { WALLET_TAB_LABEL, WalletTabs, type WalletPage } from "../wallet/wallet-tab.ts";
 import styles from "./DesktopPortfolio.module.css";
 import { keyShortcuts } from "./hotkeys.ts";
@@ -398,7 +399,7 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
         <CloseIcon strokeWidth={2} />
       </Dialog.Close>
       <div className={styles.coins} data-behind={shown ? "" : undefined} inert={Boolean(shown)}>
-        <DrawerCoins onPage={onPage} onSwap={swap} portfolio={portfolio} />
+        <DrawerCoins onLeave={stepAside} onPage={onPage} onSwap={swap} portfolio={portfolio} />
       </div>
       <div className={styles.page} data-open={shown ? "" : undefined} data-pf-page={page ?? undefined} inert={!shown}>
         {page === "sell-all" ? portfolio.pageBody?.(shown !== null, () => onPage(null)) : page ? <DrawerPage body={portfolio.pageBody} live={shown !== null} onPage={onPage} page={page} /> : null}
@@ -426,7 +427,7 @@ function DrawerPage({ page, body, live, onPage }: Readonly<{ page: WalletTab; bo
 }
 
 /** The drawer's home: the total, the money buttons, then your coins. */
-function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: DesktopPortfolioProps; onPage: (page: WalletPage) => void; onSwap?: (key?: string) => void }>) {
+function DrawerCoins({ portfolio, onLeave, onPage, onSwap }: Readonly<{ portfolio: DesktopPortfolioProps; onLeave: () => void; onPage: (page: WalletPage) => void; onSwap?: (key?: string) => void }>) {
   const { coins } = portfolio;
   const offered = useContext(WalletTabs);
   const firstHeld = coins?.findIndex((coin) => coin.buy) ?? -1;
@@ -441,6 +442,7 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
           ))}
           {onSwap && <KitButton aria-haspopup="dialog" icon={<SwapIcon />} onClick={() => onSwap()} size="md">Swap</KitButton>}
         </div>
+        <div className={styles.whole}><PortfolioPageLink onFollow={onLeave} /></div>
         {portfolio.orders && <div className={styles.orderInset}>{portfolio.orders}</div>}
         {/* An empty wallet keeps the heading's box and hides its ink, so the empty note lands where the skeleton stood. */}
         <div aria-hidden="true" className={clsx("pf-th", styles.th, coins?.length === 0 && styles.thEmpty)}><span>Coin</span><span>Value</span><span>Gain</span><span /></div>

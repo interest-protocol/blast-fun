@@ -76,7 +76,7 @@ export type WalletHostProps = Readonly<{
   portfolio?: PortfolioWalletProps | null;
   /** Phone: the coins Sell all sells (the portfolio's `sellAll`); null while they load. */
   sellAll?: SellAllSource | null;
-  /** Desktop: "drawer" renders just the open page's panel, for the portfolio drawer to show. */
+  /** Desktop: "drawer" and "page" render just the open page's panel, for the portfolio drawer or the Portfolio page to show. */
   place?: WalletPlace;
   /** Whether the drawer is still open while its page animates out. */
   active?: boolean;

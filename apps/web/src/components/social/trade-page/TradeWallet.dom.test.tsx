@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import type { ComponentProps } from "react";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
@@ -11,8 +10,8 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
-const { showWallet, useWalletSheetOpen } = await import("../app-home/wallet/wallet-store.ts");
-const { MoneyLine, WalletCoins } = await import("./TradeWallet.tsx");
+const { MoneyLine, useBoardPositions } = await import("./TradeWallet.tsx");
+const { Gain } = await import("./board-rows.tsx");
 
 const WALLET = "0x" + "a".repeat(64);
 const KSTL = PROFILE_PNL.assets[0]!;
@@ -23,9 +22,15 @@ const HELD = {
 /** Another 28 cents lost on what was sold. */
 const RECORD = { ...PROFILE_PNL, wallet: WALLET, assets: [{ ...KSTL, basis_usd: "5.03", realized_usd: "-0.28", unrealized_usd: "-0.03", total_usd: "-0.31" }] };
 
-type Props = ComponentProps<typeof WalletCoins>;
+type Props = Parameters<typeof useBoardPositions>[0];
 
-async function mount(t: TestContext, { shown = true, hidden = false, answer = async () => Response.json(RECORD) }: { shown?: boolean; hidden?: boolean; answer?: () => Promise<Response> } = {}) {
+/** Every held coin as the board tells it. */
+function Coins(props: Props) {
+  const { positions, notice } = useBoardPositions(props);
+  return <>{[...positions.values()].map((row) => <p key={row.key}>{row.symbol} {row.value} <Gain amount position={row} /></p>)}{notice}</>;
+}
+
+async function mount(t: TestContext, { hidden = false, answer = async () => Response.json(RECORD) }: { hidden?: boolean; answer?: () => Promise<Response> } = {}) {
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input);
@@ -43,11 +48,8 @@ async function mount(t: TestContext, { shown = true, hidden = false, answer = as
     client.clear();
     container.remove();
   });
-  const show = (shown: boolean) => act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={async () => "token"}>
-    <WalletCoins guest={false} onPick={() => undefined} picked={null} portfolio={portfolio} shown={shown} switching={false} />
-  </SocialViewerProvider>)));
-  await show(shown);
-  return { asked, show, text: () => container.textContent! };
+  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={async () => "token"}><Coins portfolio={portfolio} switching={false} /></SocialViewerProvider>)));
+  return { asked, text: () => container.textContent! };
 }
 
 test("a coin's row says what it made in all, sold and held, as the profile does", async (t) => {
@@ -58,18 +60,14 @@ test("a coin's row says what it made in all, sold and held, as the profile does"
   assert.ok(asked[0]!.includes("wallet=" + WALLET), "of the wallet in the header");
 });
 
-test("the record is asked for once the list is on screen, and no part passes for the whole until it is in", async (t) => {
+test("no part passes for the whole until the record is in", async (t) => {
   let send: (response: Response) => void = () => undefined;
-  const { asked, show, text } = await mount(t, { shown: false, answer: () => new Promise((resolve) => { send = resolve; }) });
-  assert.deepEqual(asked, []);
-  assert.doesNotMatch(text(), /0\.03/);
-  await show(true);
+  const { asked, text } = await mount(t, { answer: () => new Promise((resolve) => { send = resolve; }) });
   await waitFor(() => asked.length === 1, "one request");
   assert.match(text(), /KSTL/, "the coin stands while its result is read");
   assert.doesNotMatch(text(), /0\.03/);
-  await show(false);
   await act(async () => send(Response.json(RECORD)));
-  await waitFor(() => text().includes("0.31"), "the result, kept when the list is swiped away");
+  await waitFor(() => text().includes("0.31"), "the result");
   assert.equal(asked.length, 1);
 });
 
@@ -84,17 +82,54 @@ test("a record that fails says so under the coins, and hidden amounts ask for no
   assert.doesNotMatch(hidden.text(), /0\.03|0\.31/);
 });
 
-test("Withdraw opens the one wallet", async (t) => {
-  const Open = () => <output>{String(useWalletSheetOpen())}</output>;
+test("Deposit and Withdraw ask the page for their own part of the wallet", async (t) => {
+  const board = { inOrders: null, limitsLocked: false, ordersFailed: false } as unknown as Parameters<typeof MoneyLine>[0]["board"];
   const portfolio = { state: { status: "loading" }, hidden: false } as unknown as Props["portfolio"];
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   t.after(async () => {
-    await act(async () => { showWallet(null); root.unmount(); });
+    await act(async () => root.unmount());
     container.remove();
   });
-  await act(async () => root.render(<><MoneyLine orders={undefined} portfolio={portfolio} switching={false} /><Open /></>));
-  assert.equal(container.querySelector("output")!.textContent, "false");
-  await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Withdraw")!.click());
-  assert.equal(container.querySelector("output")!.textContent, "true");
+  const asked: string[] = [];
+  await act(async () => root.render(<MoneyLine alerts={[]} board={board} onPick={() => undefined} onWallet={(tab) => asked.push(tab)} portfolio={portfolio} switching={false} />));
+  for (const name of ["Withdraw", "Deposit"]) await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent === name)!.click());
+  assert.deepEqual(asked, ["withdraw", "deposit"]);
+});
+
+/** The money at the top of the page as words, for a wallet of $100 in coins. */
+async function moneyOf(t: TestContext, orders: Partial<Parameters<typeof MoneyLine>[0]["board"]>, summary: Record<string, unknown> = {}) {
+  const board = { inOrders: null, limitsLocked: false, ordersPending: false, ordersFailed: false, ...orders } as unknown as Parameters<typeof MoneyLine>[0]["board"];
+  const wallet = { sui: { atoms: "0" }, usdc: { atoms: "0" } };
+  const ready = { total_usd: 100, today: { usd: 10, pct: 11 }, breakdown: { coins: 100, committed: 0, claimable: 0 }, wallet, ...summary };
+  const portfolio = { state: { status: "ready", summary: ready }, hidden: false } as unknown as Props["portfolio"];
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  await act(async () => root.render(<MoneyLine alerts={[]} board={board} onPick={() => undefined} onWallet={() => undefined} portfolio={portfolio} switching={false} />));
+  return container.textContent!;
+}
+
+test("the total says when it leaves orders out, and never counts an old list of them", async (t) => {
+  const inOrders = { usd: 40, more: false };
+  assert.match(await moneyOf(t, { inOrders }), /^\$140\+\$9 today.*In orders\$40(?!\+)/);
+  assert.match(await moneyOf(t, { ordersPending: true }), /^\$100\+\+\$9 today/, "orders are on their way");
+  const failed = await moneyOf(t, { inOrders, ordersFailed: true });
+  assert.match(failed, /^\$100\+\+\$9 today/, "an order that ended since is in the wallet already");
+  assert.doesNotMatch(failed, /In orders/);
+});
+
+test("orders without a price are unpriced, not $0", async (t) => {
+  const text = await moneyOf(t, { inOrders: { usd: null, more: true } });
+  assert.match(text, /^\$100\+\+\$9 today/);
+  assert.match(text, /In ordersUnpriced/);
+});
+
+test("figures of an older read say so, and tell no move of today", async (t) => {
+  const text = await moneyOf(t, {}, { outdated: true });
+  assert.match(text, /^\$100Not up to date/);
+  assert.doesNotMatch(text, /today/);
 });

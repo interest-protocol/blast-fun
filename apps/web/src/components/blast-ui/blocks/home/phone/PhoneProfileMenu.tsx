@@ -20,7 +20,7 @@ import { KitMenuSheet, KitMenuSheetPopup, KitSheet, KitSheetHeader, KitSheetPopu
 import { type ServiceHealthView, StatusDetails, StatusIcon } from "../../../ServiceStatus.tsx";
 import { AudioMenu } from "../../../AudioMenu.tsx";
 import { BlastMenuTrigger } from "../../../BlastMenu.tsx";
-import { LEADERBOARD_PATH, profileCallsignOf, profileSectionNavigate, SETTINGS_PATH } from "../../../nav.ts";
+import { LEADERBOARD_PATH, profileCallsignOf, profileSectionNavigate, SETTINGS_PATH, TRADE_PATH } from "../../../nav.ts";
 import { MORE_TOOLS } from "../../../more-tools.ts";
 import { useDisplayFromMenu, useShellAction, useShellActions } from "../../../shell-actions.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
@@ -177,26 +177,34 @@ function MenuButton({ icon, label, mark, children, ...item }: Readonly<{
   return <Menu.Item {...item} aria-haspopup="dialog" className="m-pm-i press" closeOnClick>{icon}<Word label={label} mark={mark} />{children}</Menu.Item>;
 }
 
-function MenuLink({ href, icon, label, prefetch, unread }: Readonly<{
+function MenuLink({ href, icon, label, said = label, prefetch, unread, children }: Readonly<{
   href: string;
   icon: ReactNode;
   label: string;
+  /** What a screen reader hears, when the row has more than its name. */
+  said?: string;
   prefetch?: boolean;
   unread?: boolean;
+  /** A row's figures, at its far edge. */
+  children?: ReactNode;
 }>) {
   return (
-    <Menu.LinkItem aria-label={unread ? label + ", unread" : label} className="m-pm-i press" closeOnClick render={<Link href={href} onNavigate={profileSectionNavigate(href)} prefetch={prefetch} />}>
+    <Menu.LinkItem aria-label={unread ? said + ", unread" : said} className="m-pm-i press" closeOnClick render={<Link href={href} onNavigate={profileSectionNavigate(href)} prefetch={prefetch} />}>
       {icon}
       <Word label={label} mark={unread ? <span aria-hidden="true" className="tdot" /> : null} />
+      {children}
     </Menu.LinkItem>
   );
 }
 
 function PortfolioItem(portfolio: NonNullable<PhoneProfileMenuProps["portfolio"]>) {
-  return <MenuButton aria-label={walletLabel(portfolio.wallet)} icon={<PieIcon />} label="Portfolio" onClick={portfolio.onWallet}>
+  const figures = <>
     <strong className="num">{portfolio.wallet.value ?? NO_VALUE}{totalNote(portfolio.wallet) ? "*" : null}</strong>
     {portfolio.wallet.today && <Delta dir={portfolio.wallet.today.dir} text={portfolio.wallet.today.text} />}
-  </MenuButton>;
+  </>;
+  // One name, one place: with a Portfolio page this row opens it, and the header's total keeps the quick look.
+  if (TRADE_PATH) return <MenuLink href={TRADE_PATH} icon={<PieIcon />} label="Portfolio" said={walletLabel(portfolio.wallet)}>{figures}</MenuLink>;
+  return <MenuButton aria-label={walletLabel(portfolio.wallet)} icon={<PieIcon />} label="Portfolio" onClick={portfolio.onWallet}>{figures}</MenuButton>;
 }
 
 function AppearanceItems() {

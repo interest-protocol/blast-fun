@@ -62,6 +62,8 @@ export type DcaOrder = Readonly<{
     totalTrades: number;
     tradesRemaining: number;
     nextTrade?: Readonly<{ timestamp: number }> | null;
+    /** What one trade may get at least and at most, in the bought coin. Zero for no bound. */
+    strategy?: Readonly<{ minPrice: bigint | string; maxPrice: bigint | string }> | null;
   }>;
 }>;
 

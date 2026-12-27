@@ -292,7 +292,7 @@ export function OpenWallet({ active, finalFocus, frame, place, view }: Readonly<
     // In the drawer nothing else on screen names the sending wallet, so the line carries it — and its
     // full address, so one press copies the exact wallet.
     if (shown === "withdraw") {
-      const from = place === "drawer" && activeWallet ? { name: activeWallet.label, address: activeWallet.address } : undefined;
+      const from = place !== "sheet" && activeWallet ? { name: activeWallet.label, address: activeWallet.address } : undefined;
       return <WalletWithdraw from={from} view={withdraw} onDeposit={() => showWallet("deposit")} />;
     }
     return <DepositPanel address={address} problem={addressProblem} />;

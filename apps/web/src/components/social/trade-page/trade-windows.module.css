@@ -1,0 +1,19 @@
+/* The windows of the Portfolio page: a new limit or DCA, and the coin it is for. */
+
+/* The docked button keeps the window's foot itself, on one ground with it, so nothing scrolls into a gap under it. */
+[data-blast-ui] .order.order { --sheet-px: 1rem; padding-block-end: 0; background-color: var(--glass-ground); }
+
+.coin { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; margin-block-end: 0.75rem; }
+/* The market cap keeps its one line: on a narrow phone the long ticker beside it gives way. */
+.coin.coin > :first-child { flex: 1 1 0; min-inline-size: min-content; }
+.coin.coin strong { overflow-wrap: normal; white-space: nowrap; }
+.coin.coin > button { flex: 0 1 auto; min-inline-size: 0; }
+/* A finger opens "Market cap" from the figure under it as well. */
+.coin.coin [data-cap-label] button { position: relative; }
+.coin.coin [data-cap-label] button::before { content: ""; position: absolute; inset: -0.5rem -0.5rem -1.25rem; }
+.front { display: contents; }
+.behind { display: none; }
+.picker { display: flex; flex-direction: column; block-size: min(34rem, calc(var(--sheet-viewport-height, 100dvh) - 9rem)); min-block-size: 0; }
+
+/* As tall as a limit, so its fields land where they were waited for. */
+.noMarket { display: flex; flex-direction: column; justify-content: flex-end; min-block-size: 22rem; }

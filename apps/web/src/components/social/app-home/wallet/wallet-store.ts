@@ -14,8 +14,8 @@ export type MoneyView = "wallet" | WalletTab | null;
 /** Sell all opens from your balance too, and goes back there. */
 export type WalletView = MoneyView | WalletPage;
 
-/** Where the open wallet shows: its own sheet or dialog, or (desktop) as a page inside the portfolio drawer. */
-export type WalletPlace = "sheet" | "drawer";
+/** Where the open wallet shows: its own sheet or dialog, or (desktop) as a page inside the portfolio drawer or the Portfolio page's side card. */
+export type WalletPlace = "sheet" | "drawer" | "page";
 
 /** `alone`: opened on a page of its own, as from a payment, so closing it leaves no wallet sheet behind. */
 type WalletState = Readonly<{ view: WalletView; place: WalletPlace; alone: boolean }>;
@@ -40,7 +40,7 @@ const readServer = (): WalletState => CLOSED;
 
 /**
  * Opens the wallet on `page`, or the phone wallet sheet (the desktop's Deposit) when left out, in its own
- * sheet or, with `place` "drawer", as a page inside the portfolio drawer. Signed out, it opens sign-in.
+ * sheet or, with `place` "drawer" or "page", inside the portfolio drawer or the Portfolio page. Signed out, it opens sign-in.
  */
 export function openWallet(page?: WalletPage, place: WalletPlace = "sheet"): void {
   set({ view: page ?? "wallet", place, alone: page !== undefined });

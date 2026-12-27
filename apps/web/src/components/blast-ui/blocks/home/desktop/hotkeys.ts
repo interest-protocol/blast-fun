@@ -3,6 +3,7 @@
  * key another action or tab holds swaps the two. Pure, so the screen can keep the keys where it
  * likes (the board saves them to localStorage "blast.keys").
  */
+import { TRADE_PATH } from "../../../nav.ts";
 import { DESKTOP_TAB_KEYS, DESKTOP_TAB_NAME, type DesktopHomeTab } from "./desktop-tabs.ts";
 
 /** What a Home hotkey does, in the Shortcuts dialog's order. */
@@ -13,7 +14,7 @@ export type HomeAction = (typeof HOME_ACTIONS)[number];
 
 export const HOME_ACTION_NAME: Readonly<Record<HomeAction, string>> = {
   search: "Search",
-  trade: "Trade",
+  trade: "Portfolio page",
   leaderboard: "Leaderboard",
   notifications: "Signals",
   account: "Account menu",
@@ -22,7 +23,8 @@ export const HOME_ACTION_NAME: Readonly<Record<HomeAction, string>> = {
   buyMode: "Blast mode",
   preset: "Buy preset",
   swap: "Swap",
-  portfolio: "Portfolio",
+  // The panel that opens over any page. The page of the same name has its own key.
+  portfolio: TRADE_PATH ? "Quick portfolio" : "Portfolio",
   sound: "Sound",
   service: "Service status",
   pay: "SUI / USDC",

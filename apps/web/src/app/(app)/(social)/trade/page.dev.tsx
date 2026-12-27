@@ -7,7 +7,7 @@ import { TradePage } from "#web/components/social/trade-page/TradePage.tsx";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 
-export const metadata: Metadata = { title: "Trade", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Portfolio", robots: { index: false, follow: false } };
 
 /**
  * `/trade`, on dev alone until it is finished: production has no such page (`pageExtensions` in the Next config).

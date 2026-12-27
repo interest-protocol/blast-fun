@@ -1,19 +1,17 @@
 /**
- * The Trade page with a wallet that signs, on a computer and on a phone: a buy, a sale, a limit that is placed and
+ * The Portfolio page with a wallet that signs, on a computer and on a phone: a buy, a sale, a limit that is placed and
  * cancelled, and a DCA. The wallet's key is a throwaway, and the order service, the backend and the node are the stub's.
  */
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
-import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-sdk/deployments";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import type { Locator } from "playwright-core";
 
 import { BASE_URL, COINS, CURVE_COIN, FRAMES, eventually, expectTradeReceipt, leastOut, openHome, passDoubleTap, stub, type Frame, type Home } from "../lib/home.ts";
-import { openOrderService } from "../lib/orders.ts";
+import { openOrderService, serveDeployedMarkets } from "../lib/orders.ts";
 import type { SignRequest } from "../lib/wallet.ts";
 import { POOL_COIN } from "../stub/board.ts";
-import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
 
 const SUI = "0x2::sui::SUI";
 const TEN_SUI = 10_000_000_000n;
@@ -21,30 +19,24 @@ const KEEPER = 50_000_000n;
 const sameType = (a: string, b: string) => a.replace(/^0x0*/, "") === b.replace(/^0x0*/, "");
 
 /** The page on `symbol`, with the order service in place and its market stamped with the deployment the page expects. */
-async function openTrade(t: TestContext, frame: Frame, symbol: string, type?: "limit" | "dca") {
+async function openTrade(t: TestContext, frame: Frame, symbol: string) {
   const home = await openHome(t, { frame, signedIn: true, reducedMotion: true });
   const { page } = home;
   const service = await openOrderService(home);
-  const live = deploymentFingerprint(BLAST_DEPLOYMENTS.mainnet!);
-  await page.route("**/api/launchpad/market/**", async (route) => {
-    const response = await route.fetch().catch(() => null);
-    // A read still on its way when the page closes has no text left to give.
-    const body = await response?.text().catch(() => null);
-    if (!response || typeof body !== "string") return route.abort("failed").catch(() => undefined);
-    return route.fulfill({ response, body: body.replaceAll(FIXTURE_DEPLOYMENT, live) }).catch(() => undefined);
-  });
-  const params = new URLSearchParams({ ...(type ? { type } : {}), coin: COINS[symbol]!.coinType });
-  await page.goto(`${BASE_URL}/trade?${params}`, { timeout: 60_000 });
-  await page.locator("[data-trade-page]").waitFor({ timeout: 90_000 });
+  await serveDeployedMarkets(page);
+  await page.goto(`${BASE_URL}/trade?${new URLSearchParams({ coin: COINS[symbol]!.coinType })}`, { timeout: 60_000 });
+  await page.locator("[data-trade-page]").waitFor({ timeout: 60_000 });
   return { home, page, service };
 }
 
-const windowOf = ({ page }: Home, name: string | RegExp) => page.getByRole("dialog", { name });
+/** On a computer a form stands in the card beside the chart, on a phone in a sheet. */
+const windowOf = ({ page }: Home, name: string | RegExp) => page.getByRole("dialog", { name }).or(page.locator("[data-side-page]").and(page.getByRole("region", { name })));
 const mainAction = (form: Locator) => form.locator("[data-trade]");
-/** A coin's row in the list on screen: a phone keeps its other lists beside it, inert. */
-const rowOf = ({ page }: Home, symbol: string) => page.locator('[data-slot="data-row"]:not([inert] *)').filter({ hasText: symbol, visible: true }).first();
-/** The one button in a phone's thumb row. */
-const thumbButton = ({ page }: Home, name: string) => page.locator("[data-second-bar]").getByRole("button", { name, exact: true });
+/** The way to a new trade. A coin the wallet has says Buy where another says Swap. */
+const start = ({ page }: Home, name: "Swap" | "Limit" | "DCA") => page.locator('[aria-label="Something new"], section[aria-label="Selected"]')
+  .getByRole("button", { name: name === "Swap" ? /^(Swap|Buy)$/ : name, exact: true }).filter({ visible: true }).first();
+const show = ({ page }: Home, name: RegExp) => page.getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name }).click({ timeout: 30_000 });
+const row = ({ page }: Home, symbol: string, kind: string) => page.locator("[data-board-item]").filter({ hasText: symbol }).filter({ hasText: kind }).first();
 
 /** Presses the main button once it says `verb`, and gives what the wallet is asked to sign. */
 async function press(home: Home, form: Locator, verb: string): Promise<SignRequest> {
@@ -79,33 +71,25 @@ async function expectPlaced(home: Home, title: string, request: SignRequest) {
   assert.ok((await toast.getByRole("link", { name: "View transaction" }).getAttribute("href"))!.includes(digest), "the receipt leads to what was signed");
 }
 
-/** A new order's form: on the page on a computer, in a window on a phone. */
-async function orderForm(home: Home, frame: Frame, type: "limit" | "dca") {
-  const title = type === "limit" ? "Limit order" : "DCA";
-  if (frame === "desktop") return home.page.locator(`section[aria-label="${title}"]`);
-  await thumbButton(home, type === "limit" ? "New limit" : "New DCA").click();
-  const form = windowOf(home, title);
+/** A new order's form, in its window. */
+async function orderForm(home: Home, type: "limit" | "dca") {
+  await start(home, type === "limit" ? "Limit" : "DCA").click({ timeout: 30_000 });
+  const form = windowOf(home, type === "limit" ? /limit order$/i : /DCA$/);
   await form.waitFor();
   return form;
 }
 
-/** Leaves the phone's order window, which stays open for a next order. */
-async function leaveForm(home: Home, frame: Frame, form: Locator) {
-  if (frame === "desktop") return;
-  await form.getByRole("button", { name: "Close", exact: true }).click();
+/** Leaves the order window, which stays open for a next order. */
+async function leaveForm(form: Locator) {
+  await form.getByRole("button", { name: /^(Close|Back)$/ }).click();
   await form.waitFor({ state: "hidden" });
 }
 
 for (const frame of Object.keys(FRAMES) as Frame[]) {
   test(`${frame}: a buy at the price of now is signed once and bought`, async (t) => {
     const { home, page } = await openTrade(t, frame, POOL_COIN);
-    let form = page.locator('section[aria-label="Swap"]');
-    if (frame === "phone") {
-      // The wallet's list names the page's coin, which the button then opens on.
-      await rowOf(home, POOL_COIN).waitFor({ timeout: 30_000 });
-      await thumbButton(home, "Swap").click();
-      form = windowOf(home, `Buy ${POOL_COIN}`);
-    }
+    await start(home, "Swap").click({ timeout: 30_000 });
+    const form = windowOf(home, `Buy ${POOL_COIN}`);
     const amount = form.getByRole("textbox", { name: "You pay", exact: true });
     await amount.fill("10", { timeout: 45_000 });
     await leastOut(form, POOL_COIN).waitFor({ timeout: 20_000 });
@@ -120,12 +104,9 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
 
   test(`${frame}: a sale on the curve is signed once and sold`, async (t) => {
     const { home, page } = await openTrade(t, frame, CURVE_COIN);
-    let form = page.locator('section[aria-label="Swap"]');
-    if (frame === "phone") {
-      // A coin you hold opens on its sale.
-      await rowOf(home, CURVE_COIN).getByRole("button").first().click({ timeout: 30_000 });
-      form = windowOf(home, `Sell ${CURVE_COIN}`);
-    } else await form.getByRole("button", { name: "Swap sell and receive coins" }).click({ timeout: 45_000 });
+    if (frame === "phone") await row(home, CURVE_COIN, "Spot").click({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Sell", exact: true }).click({ timeout: 30_000 });
+    const form = windowOf(home, `Sell ${CURVE_COIN}`);
     const amount = form.getByRole("textbox", { name: "You sell", exact: true });
     await form.getByRole("button", { name: `Pay with ${CURVE_COIN}. Change coin` }).waitFor({ timeout: 20_000 });
     await amount.fill("1000");
@@ -139,8 +120,8 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
   });
 
   test(`${frame}: a limit is placed, listed and cancelled`, async (t) => {
-    const { home, page, service } = await openTrade(t, frame, POOL_COIN, "limit");
-    const form = await orderForm(home, frame, "limit");
+    const { home, page, service } = await openTrade(t, frame, POOL_COIN);
+    const form = await orderForm(home, "limit");
     const amount = form.getByRole("textbox", { name: "You pay", exact: true });
     await amount.fill("10", { timeout: 45_000 });
 
@@ -158,26 +139,26 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
     assert.equal(await amount.inputValue(), "", "an empty form for the next order");
     assert.equal(service.registered.length, 1, "the terms were signed once");
     assert.deepEqual(home.wallet.requests().map(({ kind }) => kind), ["signPersonalMessage", "signTransaction"]);
-    await leaveForm(home, frame, form);
+    await leaveForm(form);
 
-    if (frame === "desktop") await page.getByRole("button", { name: `Cancel the ${POOL_COIN} order` }).click({ timeout: 20_000 });
-    else await rowOf(home, POOL_COIN).getByRole("button").first().click({ timeout: 20_000 });
-    const sheet = windowOf(home, "Limit order");
-    await sheet.getByRole("button", { name: "Cancel order", exact: true }).click();
+    await show(home, /Limits/);
+    await row(home, POOL_COIN, "Limit").click({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Cancel limit", exact: true }).click({ timeout: 20_000 });
     assert.deepEqual(service.cancelled, [], "the first press only asks");
-    await sheet.getByRole("button", { name: "Confirm cancel", exact: true }).click();
+    await page.getByRole("button", { name: "Confirm cancel", exact: true }).click();
+    await eventually(async () => service.cancelled.length === 1, "the cancel");
     await page.getByText("No limits waiting").filter({ visible: true }).waitFor({ timeout: 20_000 });
     assert.deepEqual(service.cancelled, [asked.id]);
-    await sheet.waitFor({ state: "hidden" });
 
-    await page.getByRole("radio", { name: "Past", exact: true }).filter({ visible: true }).click();
-    await rowOf(home, POOL_COIN).getByText("Cancelled").waitFor({ timeout: 15_000 });
+    // The ended limit's sheet goes with it on a phone, so the page under it takes the press.
+    await page.getByRole("button", { name: "Past orders" }).click();
+    await windowOf(home, "Past orders").getByText("Cancelled").first().waitFor({ timeout: 15_000 });
     assert.equal(home.wallet.requests().length, 2, "a cancel asks for no new signature");
   });
 
   test(`${frame}: a DCA is placed for the wallet itself and listed`, async (t) => {
-    const { home, service } = await openTrade(t, frame, POOL_COIN, "dca");
-    const form = await orderForm(home, frame, "dca");
+    const { home, page, service } = await openTrade(t, frame, POOL_COIN);
+    const form = await orderForm(home, "dca");
     const amount = form.getByRole("textbox", { name: "Total to spend", exact: true });
     await amount.fill("10", { timeout: 45_000 });
     const request = await press(home, form, "Start DCA");
@@ -190,14 +171,16 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
     assert.equal(asked.request.customRecipient, undefined);
     await home.wallet.approve();
     await expectPlaced(home, "DCA started", request);
-    await leaveForm(home, frame, form);
-    await rowOf(home, POOL_COIN).filter({ hasText: "0 of 5" }).waitFor({ timeout: 20_000 });
+    await leaveForm(form);
+    await row(home, POOL_COIN, "DCA").waitFor({ timeout: 20_000 });
+    if (frame === "phone") await row(home, POOL_COIN, "DCA").click();
+    await page.getByText("0 of 5", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
     assert.equal(transactions(home).length, 1, "one transaction for one press");
   });
 
   test(`${frame}: a limit declined in the wallet places nothing and keeps the form`, async (t) => {
-    const { home, service } = await openTrade(t, frame, POOL_COIN, "limit");
-    const form = await orderForm(home, frame, "limit");
+    const { home, service } = await openTrade(t, frame, POOL_COIN);
+    const form = await orderForm(home, "limit");
     const amount = form.getByRole("textbox", { name: "You pay", exact: true });
     await amount.fill("10", { timeout: 45_000 });
     await press(home, form, "Place limit buy");
@@ -210,9 +193,9 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
 }
 
 test("desktop: on a short window, a DCA's market cap opens clear of the pinned button", async (t) => {
-  const { page } = await openTrade(t, "desktop", CURVE_COIN, "dca");
+  const { home, page } = await openTrade(t, "desktop", CURVE_COIN);
   await page.setViewportSize({ width: 1440, height: 724 });
-  const form = page.locator('section[aria-label="DCA"]');
+  const form = await orderForm(home, "dca");
   await form.getByRole("switch", { name: "Only below a market cap" }).click({ timeout: 45_000 });
   const field = form.getByRole("textbox", { name: "Only below a market cap" });
   await field.waitFor();
@@ -221,4 +204,72 @@ test("desktop: on a short window, a DCA's market cap opens clear of the pinned b
     return !!box && !!button && box.y > 0 && box.y + box.height <= button.y;
   }, "the field stands over the button");
   if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: `${process.env.E2E_ARTIFACTS}/dca-cap.png` });
+});
+
+/** The window at another width, after the page has seen it. */
+async function resize({ page }: Home, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  await page.waitForTimeout(600);
+}
+
+for (const [from, to] of [[1_440, 700], [700, 1_440]] as const) for (const type of ["limit", "dca"] as const) {
+  test(`desktop: a ${type} that is with the wallet cannot be pressed again when the window goes from ${from} to ${to}`, async (t) => {
+    const { home, service } = await openTrade(t, "desktop", POOL_COIN);
+    await resize(home, from);
+    const form = await orderForm(home, type);
+    await form.getByRole("textbox", { name: type === "limit" ? "You pay" : "Total to spend", exact: true }).fill("10", { timeout: 45_000 });
+    const verb = type === "limit" ? "Place limit buy" : "Start DCA";
+    const request = await press(home, form, verb);
+    await resize(home, to);
+    if (process.env.E2E_ARTIFACTS) await home.page.screenshot({ path: `${process.env.E2E_ARTIFACTS}/kept-${type}-${to}.png` });
+    const button = mainAction(form).filter({ visible: true });
+    assert.equal(await button.count(), 1, "the form is still in sight");
+    assert.ok(await button.evaluate((at: HTMLButtonElement) => at.disabled || at.getAttribute("aria-disabled") === "true" || at.getAttribute("aria-busy") === "true"), "and still locked");
+    // Clear of the narrow window's bottom bar, or the press would be on that.
+    const reached = await button.evaluate((at) => {
+      at.scrollIntoView({ block: "center" });
+      const { x, y, width, height } = at.getBoundingClientRect();
+      return at.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    });
+    assert.ok(reached, "nothing covers the button");
+    await button.click({ force: true });
+    await home.page.waitForTimeout(800);
+    assert.deepEqual([service.asked.length, transactions(home).length], [1, 1], "one order for one press");
+    await home.wallet.approve();
+    await expectPlaced(home, type === "limit" ? "Limit buy placed" : "DCA started", request);
+    await leaveForm(form);
+    await home.page.locator('section[aria-label="Selected"]').filter({ visible: true }).waitFor({ state: to < 760 ? "hidden" : "visible" });
+  });
+}
+
+test("desktop: a withdrawal stays as it is when the window gets narrow, and the swap under it has the keyboard after it", async (t) => {
+  const { home, page } = await openTrade(t, "desktop", POOL_COIN);
+  await start(home, "Swap").click({ timeout: 30_000 });
+  const swap = windowOf(home, `Buy ${POOL_COIN}`);
+  await swap.getByRole("textbox", { name: "You pay", exact: true }).waitFor({ timeout: 45_000 });
+  await page.getByRole("button", { name: "Withdraw", exact: true }).click();
+  const wallet = windowOf(home, "Withdraw");
+  await wallet.locator(".ws-cr").first().click({ timeout: 20_000 });
+  const field = wallet.locator("#ws-wd-amt");
+  await field.fill("1", { timeout: 20_000 });
+  await resize(home, 700);
+  assert.equal(await field.inputValue(), "1");
+  await resize(home, 1_440);
+  assert.equal(await field.inputValue(), "1");
+  await wallet.getByRole("button", { name: "Back", exact: true }).first().click();
+  await swap.waitFor();
+  await eventually(async () => await swap.evaluate((at) => at.contains(document.activeElement)), "the keyboard is in the swap again");
+});
+
+test("desktop: Swap in the header's portfolio is the page's own, so there is only one", async (t) => {
+  const { home, page } = await openTrade(t, "desktop", POOL_COIN);
+  await start(home, "Swap").click({ timeout: 30_000 });
+  await windowOf(home, `Buy ${POOL_COIN}`).getByRole("textbox", { name: "You pay", exact: true }).fill("10", { timeout: 45_000 });
+  await page.locator('[data-header-balance="ready"]').first().click({ timeout: 20_000 });
+  const portfolio = page.locator("#pf-sheet");
+  await portfolio.getByRole("button", { name: "Swap", exact: true }).click({ timeout: 20_000 });
+  await portfolio.waitFor({ state: "hidden" });
+  await page.waitForTimeout(1_000);
+  assert.equal(await page.getByRole("dialog").count(), 0, "no window over the page");
+  assert.equal(await page.getByRole("textbox", { name: "You pay", exact: true }).count(), 1, "one form to trade in");
 });
