@@ -585,7 +585,8 @@ function fresh(pool: Pool, frame: ChartFrame, summary: unknown): boolean {
   pool.tradeCursor = frame.trade.cursor;
   if (pool.hinted?.delete(frame.trade.cursor) && !pool.hinted.size && !pool.hintOverflow) clearTradeHints(pool);
   pool.summary = summary ?? null;
-  if (frame.trade.kind !== "opening_round_fill") pool.priceMissing = frame.trade.price === null;
+  // The fence speaks for its newest trade: a priced one replayed from before it does not change that.
+  if (frame.trade.kind !== "opening_round_fill") pool.priceMissing = frame.trade.price === null || (pool.priceMissing === true && withinReplay(pool, frame.cursor));
   return true;
 }
 
@@ -2047,11 +2048,12 @@ export class MarketStreamHub {
     // A listener may stop its subscription or replace the stream: later listeners then get nothing from this frame.
     const current = (subscriber: Subscriber) => this.connection === connection && connection.source !== null && pool.fence !== null && this.active.has(subscriber);
     const alternate = frame.type === "trade" && frame.trade.coinSwapAlternate === true;
-    const replayed = alternate || wire.replayed === true || connection.upstream !== "ok" || withinReplay(pool, frame.cursor);
+    const known = withinReplay(pool, frame.cursor);
+    const replayed = alternate || wire.replayed === true || connection.upstream !== "ok" || known;
     const hidden = !this.deps.visible();
     const historical = replayed || hidden;
     for (const [subscriber, chartFrame] of frames) if (current(subscriber)) safely(() => subscriber.request.listener.frame?.(
-      historical ? { ...chartFrame, historical: true } : chartFrame, data.length,
+      historical ? { ...chartFrame, historical: true, ...(known && { replayed: true }) } : chartFrame, data.length,
     ));
     this.deliverMarketTrade(connection, pool, frame, subscribers, current, historical, hidden && !replayed);
   }

@@ -1732,6 +1732,99 @@ test("history behind the fence leaves a kept price its time", async (t) => {
   assert.ok(next.timers.some(({ ms }) => ms === 30_000));
 });
 
+// This fails if newer history with the kept price's own figure, still behind the fence, blanks it once its old trade's time runs out.
+test("newer history that is still behind the fence takes over the kept price's time", async (t) => {
+  const { open, shown } = await afterQuiet(t, 29_000);
+  const next = open();
+  next.source().ready(12);
+  next.loads.shift()!.resolve(answer(11));
+  await settle();
+  next.flush();
+  assert.deepEqual(shown(), ["1", 11, true]);
+  assert.equal(next.timers.some(({ ms }) => ms < 1_000 && ms > 900), false);
+  fire(next, 30_000);
+  assert.equal(shown(), null);
+});
+
+// This fails if a price that ended because the server refused the pool comes back with the next candle size.
+test("a refused pool's price does not come back with the next candle size", async (t) => {
+  for (const quietMs of [29_000, 90_000]) {
+    const { open, shown } = await afterQuiet(t, quietMs);
+    const next = open();
+    next.loads.shift()!.resolve({ page: null, section: { state: "unavailable", reason: "refused:unknown-pool" } });
+    await settle();
+    assert.equal(shown(), null);
+    next.client.stop();
+    const last = open();
+    assert.equal(shown(), null);
+    last.client.stop();
+  }
+});
+
+// This fails if a tab hidden for a moment as the kept price ends hands the next candle size more time than it had.
+test("a short hide does not move the kept price's deadline for the next candle size", async (t) => {
+  const { open, shown } = await afterQuiet(t, 90_000);
+  const next = open();
+  next.show(false);
+  next.advance(30_000);
+  fire(next, 30_000);
+  next.show(true);
+  next.client.stop();
+  open(120_000);
+  assert.equal(shown(), null);
+});
+
+// This fails if a priced trade replayed after a reconnect passes for the price although the stream said the newest trade has none.
+test("a replayed trade does not bring a price the fence says is missing", async (t) => {
+  const s = setup([CURVE], undefined, null, false);
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().ready(10);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  s.loads.shift()!.resolve(answer(10));
+  await settle();
+  s.source().emit("market", trade(11));
+  s.flush();
+  assert.equal(chartPriceRead(CURVE)?.price, "2");
+  s.source().emit("error");
+  fire(s, 500);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(13) });
+  s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 13, cursor: trade(11).trade.cursor, provenance: wireProvenance(13), resumed: true, replay_through: trade(13).cursor, price_missing: true });
+  s.loads.shift()?.resolve(answer(11));
+  await settle();
+  s.source().emit("market", trade(12));
+  s.flush();
+  assert.equal(chartPriceRead(CURVE), null, "trade 13 is still to come");
+  const unpriced = trade(13);
+  s.source().emit("market", { ...unpriced, trade: { ...unpriced.trade, price: null } });
+  s.flush();
+  assert.equal(chartPriceRead(CURVE), null);
+  s.source().emit("market", trade(14));
+  s.flush();
+  assert.equal(chartPriceRead(CURVE)?.price, "2", "the next priced trade brings it back");
+});
+
+// This fails if the first trade of a checkpoint stays the confirmed price after a later one in it was missed.
+test("a gap within the price's own checkpoint marks it until history holds the whole checkpoint", async (t) => {
+  const s = setup([CURVE], undefined, null, false);
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().ready(10);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  s.loads.shift()!.resolve(answer(10));
+  await settle();
+  s.source().emit("market", trade(12));
+  s.flush();
+  const marked = () => { const read = chartPriceRead(CURVE); return read?.price == null ? null : [read.price, read.behindFence === true]; };
+  assert.deepEqual(marked(), ["2", false]);
+  s.source().emit("market", { ...trade(12, 9, 7), previous: "12:1:0:4" });
+  assert.deepEqual(marked(), ["2", true]);
+  s.loads.shift()!.resolve(answer(12));
+  await settle();
+  s.flush();
+  assert.deepEqual(marked(), ["1", false]);
+});
+
 // This fails if older history, landing after a single change, passes the last price for a confirmed one.
 test("the last price stays marked when a new candle size's history is from before it", async (t) => {
   const { next: ended, lastPrices } = await afterTrade(t, answer(10));
