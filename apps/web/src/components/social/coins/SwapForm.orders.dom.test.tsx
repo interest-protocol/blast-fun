@@ -991,7 +991,7 @@ test("a refused swap is never held against another wallet that pays the same amo
 
 test("a swap that landed before its order's answer was lost claims nothing is left over", async (t) => {
   const { asked, signed, records, toasts, alert } = await routedDca(t, () => {}, () => { throw new Error("network"); });
-  assert.deepEqual(records.map(({ ticket }) => ticket!.paid), [{ coinType: sui.coinType, amount: "10000000000n", swapDigest: "swap" }], "the record says what the trader paid with");
+  assert.deepEqual(records.map(({ ticket }) => ticket!.paid), [{ coinType: sui.coinType, amount: "10000000000n", swap: { digest: "swap", received: "39000000n" } }], "the record says what the trader paid with");
   assert.deepEqual([asked[0]?.allocateCoinAmount, signed.length], ["39000000n", 2], "what the swap brought went into the order");
   assert.match(alert, /may have been placed. Check Your orders/);
   assert.deepEqual(toasts, [], "the coin may be in the order, so nothing says it is in the wallet");
@@ -1347,8 +1347,8 @@ const serverSays = createOrderRecordHandler({
 });
 
 for (const [tab, title, caps, fill] of [
-  ["Limit", "Limit sell placed", { target: { cap: 3_200_000, by: "percent" }, stop: { cap: 1_120_000, by: "percent" } }, async (ticket) => ticket.press('[role="switch"][id$="-order-stop-on"]')],
-  ["DCA", "DCA sell started", { target: { cap: 800_000, by: "percent" } }, async (ticket) => {
+  ["Limit", "Limit sell placed", { target: { cap: 3_200_000, by: "percent", typed: "100" }, stop: { cap: 1_120_000, by: "percent", typed: "30" } }, async (ticket) => ticket.press('[role="switch"][id$="-order-stop-on"]')],
+  ["DCA", "DCA sell started", { target: { cap: 800_000, by: "percent", typed: "50" } }, async (ticket) => {
     await ticket.press('[role="switch"][id$="-order-limit-on"]');
     await ticket.press('[role="switch"][id$="-order-recipient-on"]');
     await ticket.type("recipient", OTHER);

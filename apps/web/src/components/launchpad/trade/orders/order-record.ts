@@ -3,13 +3,13 @@ import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { encode } from "./aftermath-orders.ts";
 import type { OrderToPlace } from "./order-transaction.ts";
 
-/** A market cap in dollars, and whether it was typed as one or as a percent from the coin's own. */
-type Trigger = Readonly<{ cap: number; by: "cap" | "percent" }>;
+/** A market cap in dollars, and the text it was typed as: a cap, or a percent from the coin's own. */
+type Trigger = Readonly<{ cap: number; by: "cap" | "percent"; typed: string }>;
 
 /** What the trader set on the page, which the request to Aftermath does not say. */
 export type OrderTicketRecord = Readonly<{
-  /** `swapDigest`: the swap that turned it into the coin the order spends. */
-  paid: Readonly<{ coinType: string; amount: bigint; swapDigest?: string }>;
+  /** `swap`: what turned it into the coin the order spends, and how much of that it brought. */
+  paid: Readonly<{ coinType: string; amount: bigint; swap?: Readonly<{ digest: string; received: bigint }> }>;
   marketCap: number;
   target?: Trigger;
   stop?: Trigger;

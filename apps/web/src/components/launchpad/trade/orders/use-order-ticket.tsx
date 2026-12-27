@@ -215,7 +215,7 @@ function signedCaps(mode: OrderMode, { limit, limitDraft, dca, dcaDraft }: Order
 
 /** The ticket as it was pressed, for the record of what was asked. */
 function ticketRecord(mode: OrderMode, market: OrderMarket, { limit, limitDraft, dca, dcaDraft }: OrderForm, paid: OrderTicketRecord["paid"]): OrderTicketRecord {
-  const trigger = (cap: number | null, { by }: Target) => (cap === null ? undefined : { cap, by });
+  const trigger = (cap: number | null, { by, text }: Target) => (cap === null ? undefined : { cap, by, typed: text.slice(0, 64) });
   return {
     paid, marketCap: market.cap,
     ...(mode === "dca" ? { target: trigger(dcaDraft.limit, dca.cap) } : { target: trigger(limitDraft.target, limit.target), stop: trigger(limitDraft.stop, limit.stop) }),
@@ -391,7 +391,7 @@ async function submitOrder({ owner, mode, side, market, form, pay, onSwapped, si
     const order = mode === "limit"
       ? { kind: mode, request: limitRequest(market, { ...form.limitDraft, amount }, signer.address, fee) }
       : { kind: mode, request: dcaRequest(market, { ...form.dcaDraft, amount }, signer.address, fee) };
-    const placed = await placeOrder(signer, order, ticketRecord(mode, market, form, { coinType: pay.type, amount: paidAtoms, swapDigest: swapDigest ?? undefined }), checkPrice);
+    const placed = await placeOrder(signer, order, ticketRecord(mode, market, form, { coinType: pay.type, amount: paidAtoms, swap: swapDigest !== null && swapped !== null ? { digest: swapDigest, received: swapped } : undefined }), checkPrice);
     if (!placed.ok) {
       fail("The order transaction failed on chain. Only the network fee was spent.");
       return;
