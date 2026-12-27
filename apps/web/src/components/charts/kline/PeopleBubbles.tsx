@@ -14,6 +14,7 @@ import { TRADER_PROFILES_LIMIT, type TraderProfile } from "@blast/core/modules/s
 import type { SignalStore } from "./signal-store.ts";
 import type { DevEvents } from "#web/components/blast-ui/blocks/coin/DevSignals.tsx";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { SellReturn } from "#web/components/blast-ui/SellReturn.tsx";
 import { Avatar } from "#web/components/blast-ui/Avatar.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -22,6 +23,7 @@ import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
+import { TradeSide } from "#web/components/blast-ui/blocks/coin/TradeSide.tsx";
 import { ConceptCorner, WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -503,7 +505,7 @@ function PersonCard({ person, who }: Readonly<{ person: Person; who: ReturnType<
   const wallet = who.anonymous && person.address !== null;
   const tag = (person.own || (person.followed && !who.anonymous)) && <span className={styles.you}>{person.own ? "You" : "Following"}</span>;
   return <>
-    <p className={styles.cardKind}><span>{personKind(person)}</span> · <span data-side={person.side}>{person.side === "buy" ? "Buy ▲" : "Sell ▼"}</span></p>
+    <p className={styles.cardKind}><span>{personKind(person)}</span> · <TradeSide side={person.side} /></p>
     <Popover.Title className={wallet ? "sr-only" : styles.cardName}>
       {who.anonymous ? <span>{who.name}</span> : <Link href={profilePagePath(who.callsign)}>{who.name}</Link>}
       {!wallet && tag}
@@ -523,7 +525,7 @@ function CardFigures({ person }: Readonly<{ person: Person }>) {
   const only = person.trades.length === 1 ? person.trades[0]! : null;
   const figures = only ? tradeFigures(only.quote, only.meme, only.usd, units) : null;
   return <dl className={styles.cardFigures}>
-    <div><dt>{sizeLabel(count, buy)}</dt><dd data-side={person.side}>{sizeText([person])}{figures?.quote && <span className={styles.cardQuote}> · {figures.quote}</span>}<SingleSaleReturn person={person} /></dd></div>
+    <div><dt>{sizeLabel(count, buy)}</dt><dd data-side={person.side}>{sizeText([person])}{figures?.quote && <span className={styles.cardQuote}> · <CoinAmount {...figures.quote} /></span>}<SingleSaleReturn person={person} /></dd></div>
     {figures && <div><dt>Market cap</dt><dd>{figures.cap ?? "Unknown"}</dd></div>}
     {only && <div><dt>Time</dt><dd><time dateTime={new Date(only.timestampMs).toISOString()}>{tradeTime(only.timestampMs)}</time></dd></div>}
   </dl>;
@@ -580,9 +582,9 @@ function TradeList({ trades }: Readonly<{ trades: readonly PersonTrade[] }>) {
     {trades.map((trade) => {
       const figures = tradeFigures(trade.quote, trade.meme, trade.usd, units);
       return <li key={trade.id}>
-        <span data-side={trade.side}>{trade.side === "buy" ? "Buy ▲" : "Sell ▼"}</span>
+        <TradeSide side={trade.side} />
         <time dateTime={new Date(trade.timestampMs).toISOString()}>{tradeTime(trade.timestampMs)}</time>
-        <span>{trade.usd === null ? "Unknown size" : tradeUsd(trade.usd)}{figures.quote && <span className={styles.cardQuote}> · {figures.quote}</span>}{trade.side === "sell" && <SellReturn value={returns[trade.id]} />}</span>
+        <span>{trade.usd === null ? "Unknown size" : tradeUsd(trade.usd)}{figures.quote && <span className={styles.cardQuote}> · <CoinAmount {...figures.quote} /></span>}{trade.side === "sell" && <SellReturn value={returns[trade.id]} />}</span>
         <span className={styles.cardCap}>{figures.cap ? `MC ${figures.cap}` : "MC unknown"}</span>
       </li>;
     })}
@@ -595,7 +597,7 @@ function GroupCard({ people, side, profile }: Readonly<{ people: readonly Person
   const word = sideWord(people, side);
   return <>
     <Popover.Title className={styles.cardName}>
-      <span className={styles.groupSide} data-side={word === "Buys and sells" ? undefined : side}>{word}{word === "Buy" ? " ▲" : word === "Sell" ? " ▼" : ""}</span>
+      {word === "Buy" || word === "Sell" ? <TradeSide side={side} /> : <span className={styles.groupSide}>{word}</span>}
       <span>{sizeText(people)}</span>
     </Popover.Title>
     <p className={styles.scope}>{tradersText(people)} · {tradeCount(tradeTotals(people).trades)}</p>
