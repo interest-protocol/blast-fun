@@ -16,7 +16,7 @@ import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigur
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
-import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
+import { coinMarketQuery } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { liveUsdPrice, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
 import { shortTicker } from "#web/components/social/coins/coin-display.ts";
@@ -24,8 +24,6 @@ import { actorName, amountShort, dayVolume, volumeIsPartial, volumeLabel, volume
 import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
 import { Avatar } from "#web/components/social/post/PostMedia.tsx";
 import { readableUsd, subscriptZeros } from "#web/lib/market-format.ts";
-import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
-import { queryKeys } from "#web/lib/query/keys.ts";
 import { readOnReturn } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
@@ -517,14 +515,8 @@ export function useSaleMarketReads(sale: Pick<SocialPresaleDetail["presale"], "p
   const query = useQuery({ ...coinPageQuery({ coinType: sale.sale_token, presaleId: sale.presale_id }), refetchInterval: traderStatsPoll(listening, openedAt) }, client);
   // The coin's FDV and its day's move in dollars (interest-protocol/blast-v2#534), on Home's public root.
   const marketQuery = useQuery(
-    {
-      queryKey: [...queryKeys.home.all, "market", sale.sale_token],
-      queryFn: ({ signal }) => fetchCoinMarket(sale.sale_token, signal),
-      staleTime: PUBLIC_STALE_MS,
-      refetchInterval,
-      // With the row: the header measures the live price from this read's day open.
-      refetchOnWindowFocus: readOnReturn,
-    },
+    // On return with the row: the header measures the live price from this read's day open.
+    { ...coinMarketQuery(sale.sale_token), refetchInterval, refetchOnWindowFocus: readOnReturn },
     client,
   );
   const market = marketQuery.data?.coin_type === sale.sale_token ? marketQuery.data : null;
