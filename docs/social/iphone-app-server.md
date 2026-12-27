@@ -11,7 +11,9 @@ was sent. `modules/social/app/` holds only what a native app cannot do for itsel
 - Every transaction needs the person's own approval, made on their phone for those exact bytes. The server holds no
   standing right to sign.
 - Small buys without Face ID (Jose, 2026-12-25): the phone approves them, while the app is open and under the limits
-  the person set. It is the app's rule; the server gets no route and no right for it. Selling and withdrawing ask.
+  the person set. It is the app's rule; the server gets no route and no right for it. Withdrawing asks.
+- Sells without Face ID (Jose, 2026-12-27): one tap up to a daily limit the person sets, by the same rule. Above it the
+  sell asks.
 - Deleting an account (Jose, 2026-12-26): delete everything of ours, and keep the sign-in, so nobody loses what the
   wallet still holds.
 
@@ -21,6 +23,8 @@ was sent. `modules/social/app/` holds only what a native app cannot do for itsel
   send twice.
 - `PUT /api/social/me/transfers/{request_id}` records a withdrawal before it is signed. The server then refuses to build
   that id again, and refuses to sign without the record.
+- The phone reads what leaves from the bytes, never from our words. Every withdrawal names its coin's type, because an
+  owned coin is only an object id. **Release order:** the server, whose gas rules must allow that call, then the website.
 - A USDC withdrawal pays no gas and stays valid for up to two days. Without a result it is still on its way, not expired.
 
 ## Deleting the account

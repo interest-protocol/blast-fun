@@ -99,6 +99,17 @@ const VESTING_CLAIM = `${LINEAR_VESTING_MODULE}::claim`;
 
 const FRAMEWORK_PACKAGES = new Set([normalizeSuiAddress("0x1"), normalizeSuiAddress("0x2")]);
 const FRAMEWORK_CALLS = new Map(SPONSOR_FRAMEWORK_CALLS.map((call) => [call.target, call]));
+/** `coin::value<T>(&Coin<T>)`: a withdrawal names the type of the coin it sends with it, and it changes nothing. */
+const COIN_VALUE_CALL: SponsorDerivedCall = {
+  target: `${normalizeSuiAddress("0x2")}::coin::value`,
+  argumentCount: 1,
+  typeArgumentCount: 1,
+  argumentKinds: [["result"]],
+  recipientArguments: [],
+  fixedArguments: [],
+  sharedObjects: [],
+};
+const WITHDRAW_CALLS = new Map([...FRAMEWORK_CALLS, [COIN_VALUE_CALL.target, COIN_VALUE_CALL]]);
 const SWAP_CALLS = new Map(SPONSOR_SWAP_CALLS.map((call) => [call.target, call]));
 
 class Refusal extends Error {}
@@ -422,11 +433,12 @@ function check(request: SponsorPolicyRequest): void {
  * UI §14.2): the sender sends some of its own coins to one address. Pure, like
  * `evaluateSponsorPolicy`, and it needs no chain fact: the kind names no
  * presale, and every object it moves is the sender's. Exactly what Sui's coin
- * resolver (`coinWithBalance`) and one `TransferObjects` emit is allowed:
+ * resolver (`coinWithBalance`), one `coin::value` and one `TransferObjects` emit is allowed:
  *
  * - the derived framework calls (`coin::redeem_funds` from the sender's own
  *   address balance, `coin::send_funds` back to the sender, `coin::destroy_zero`,
  *   `coin::zero`), checked as for a commit;
+ * - `coin::value` of an earlier result, which names the type of the coin sent;
  * - `MergeCoins` and `SplitCoins` over the sender's owned coins or earlier
  *   results, split by pure amounts;
  * - exactly one `TransferObjects`, of `SplitCoins` results only (coins, never
@@ -487,7 +499,7 @@ function checkWithdraw(kind: SponsorTransactionKind, sender: string): void {
         const call = command.MoveCall;
         const pkg = normalizeSuiAddress(call.package);
         const framework = FRAMEWORK_PACKAGES.has(pkg)
-          ? FRAMEWORK_CALLS.get(target(call))
+          ? WITHDRAW_CALLS.get(target(call))
           : undefined;
         if (!framework) refuse(`${at}: ${target(call)} is not allowed for intent withdraw`);
         checkDerivedCall(`${at}: ${target(call)}`, call, framework);
