@@ -330,3 +330,17 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
     await expectNoOverflow(page);
   });
 }
+
+test("the page scrolls with the pointer over the table", async (t) => {
+  const { page } = await openBoard(t, "desktop", full);
+  await page.setViewportSize({ width: 1440, height: 680 });
+  await page.getByRole("button", { name: "Show limits" }).filter({ visible: true }).waitFor({ timeout: 30_000 });
+  await show(page, "DCAs");
+  const top = () => page.evaluate(() => scrollY);
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  const end = await top();
+  assert.ok(end > 100, "the page is taller than the window");
+  await items(page).first().hover();
+  await page.mouse.wheel(0, -2000);
+  await eventually(async () => (await top()) < end, "the page to follow the wheel");
+});

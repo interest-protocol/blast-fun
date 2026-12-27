@@ -10,7 +10,7 @@
 }
 .head { display: flex; flex: none; align-items: center; gap: 0.25rem; min-block-size: 2.75rem; padding: 0.5rem 1rem 0; }
 .head h2 { min-inline-size: 0; margin: 0; overflow: hidden; font-size: 1.0625rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.body { display: flex; flex: 1; min-block-size: 0; flex-direction: column; overflow: hidden auto; overscroll-behavior: contain; padding: 0.25rem 1rem 1rem; scrollbar-width: thin; }
+.body { display: flex; flex: 1; min-block-size: 0; flex-direction: column; overflow: hidden auto; padding: 0.25rem 1rem 1rem; scrollbar-width: thin; }
 .body > * { flex: none; }
 /* An order's docked button keeps the card's foot itself. */
 .body.docked { padding-block: 0; }

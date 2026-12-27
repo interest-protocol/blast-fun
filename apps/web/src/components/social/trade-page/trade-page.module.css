@@ -83,7 +83,7 @@
   .total { display: grid; font-size: 1.75rem; line-height: 2rem; }
   .total > :nth-child(2) { line-height: 1.125rem; }
   .parts { grid-row: 2; grid-column: 1 / -1; justify-content: space-between; }
-  .parts > :last-child { text-align: end; }
+  .parts > :last-child:not(:first-child) { text-align: end; }
   .moneyActions { display: contents; }
   .unread ~ .moneyActions { display: grid; grid-column: 1 / -1; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
   .alerts { grid-row: 3; grid-column: 1 / -1; }
