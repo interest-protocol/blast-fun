@@ -1,10 +1,10 @@
 import type { Transaction } from "@mysten/sui/transactions";
 
 import {
-  allocate, beginAccount, call, cancelOrders, cancelTickets, deallocate, deposit, held, keepAccount, ORDER_TYPE, setLeverage, setStop, shared, shareMarket,
-  trade, transactionOf, USDC, useMarket, withdrawn, type PartnerFee, type PerpsAccount, type PerpsMarket,
+  allocate, beginAccount, call, cancelOrders, cancelTickets, deallocate, deposit, held, keepAccount, MONEY, ORDER_TYPE, setLeverage, setStop, shared, shareMarket,
+  trade, transactionOf, useMarket, withdrawn, type PartnerFee, type PerpsAccount, type PerpsMarket,
 } from "./calls.ts";
-import { CLOCK, INTEGRATOR_INFO_TYPE, USDC_PRICE, type SharedRef } from "./contract.ts";
+import { CLOCK, INTEGRATOR_INFO_TYPE, MONEY_PRICE, type SharedRef } from "./contract.ts";
 import { stopValues, type StopTicket } from "./stops.ts";
 
 /**
@@ -95,7 +95,7 @@ export function closeTransaction(ask: Closing): Transaction {
     tx.transferObjects([withdrawn(tx, own, tx.pure.u64(returns.atoms))], ask.sender);
     return tx;
   }
-  const money = withdrawn(tx, own, call(tx, "account::collateral_balance", USDC, [own.account]));
+  const money = withdrawn(tx, own, call(tx, "account::collateral_balance", MONEY, [own.account]));
   const [least] = tx.splitCoins(money, [returns.least]);
   tx.mergeCoins(money, [least!]);
   tx.transferObjects([money], ask.sender);
@@ -139,8 +139,8 @@ export function runStopTransaction(ask: Readonly<{ market: PerpsMarket; account:
   const tx = transactionOf(ask.stop.executor);
   const values = stopValues(ask.stop);
   const executor = call(tx, "clearing_house::no_domain_executor", [], []);
-  const [, locked, market] = call(tx, "stop_orders::place_stop_order_sltp", USDC, [
-    shared(tx, ask.market.clearingHouse, true), shared(tx, ask.market.price, false), shared(tx, USDC_PRICE, false), shared(tx, CLOCK, false),
+  const [, locked, market] = call(tx, "stop_orders::place_stop_order_sltp", MONEY, [
+    shared(tx, ask.market.clearingHouse, true), shared(tx, ask.market.price, false), shared(tx, MONEY_PRICE, false), shared(tx, CLOCK, false),
     tx.pure.id(ask.ticketId), shared(tx, ask.account, true),
     tx.pure.option("u64", values.expires_at_ms), tx.pure.bool(values.is_limit_order), tx.pure.u8(values.trigger_price),
     tx.pure.option("u256", values.stop_loss), tx.pure.option("u256", values.take_profit), tx.pure.bool(values.position_is_short),
