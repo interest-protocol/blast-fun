@@ -760,18 +760,18 @@ function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, 
     price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={tradeId} /> : missing}
     reserve={held ? <CoinPriceFigure price={prices.price(last)} quoteSymbol={quoteSymbol} tradeId={null} /> : null}
     cap={cap} change={change}
-    holder={<SaleHolder market={market} symbol={symbol} capUsd={caps && shown ? caps.price(shown.price) : null} price={shown?.price} behind={shown?.behindFence} />} />;
+    holder={<SaleHolder market={market} symbol={symbol} capUsd={caps && shown ? caps.price(shown.price) : null} price={shown?.price} poolKey={shown?.poolKey} behind={shown?.behindFence} />} />;
 }
 
 /**
  * The holder's line, and the live cap handed to the trade card's Limit and DCA with the wallet's open
  * orders placed under the position, as on every coin page.
  */
-function SaleHolder({ market, symbol, capUsd, price, behind }: Readonly<{ market: HomeCoinMarket; symbol: string; capUsd: string | null; price: string | undefined; behind?: boolean }>) {
+function SaleHolder({ market, symbol, capUsd, price, poolKey, behind }: Readonly<{ market: HomeCoinMarket; symbol: string; capUsd: string | null; price: string | undefined; poolKey: string | undefined; behind?: boolean }>) {
   const units = { symbol, memeDecimals: market.decimals, quoteDecimals: market.quote.decimals, quoteSymbol: market.quote.symbol };
   const quotePerToken = price == null ? null : poolPrices(market.decimals, market.quote.decimals).price(price);
   const quoteUsd = useCoinPriceCurrency()?.rate ?? null;
-  const orders = useCoinOrdersLink({ coinType: market.coin_type, quoteType: market.quote.type, capUsd, quotePerToken, quoteUsd, units, behind });
+  const orders = useCoinOrdersLink({ coinType: market.coin_type, poolKey, quoteType: market.quote.type, capUsd, quotePerToken, quoteUsd, units, behind });
   return <><HolderLine coinType={market.coin_type} capUsd={capUsd} units={units} />{orders}</>;
 }
 
