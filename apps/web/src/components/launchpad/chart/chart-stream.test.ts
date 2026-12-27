@@ -2399,14 +2399,64 @@ test("a tape from before a trade the chart has had leaves later candles their pr
   const charts = resized(t);
   const { open, read, fence, send, current } = charts;
   open();
-  await read(12);
-  fence(12);
+  await read(10);
+  fence(10);
   assert.deepEqual(send(13, "3"), ["3", 13, false]);
   current().source().emit("error");
   open();
   await liveTape(charts)(11, null);
   open();
   assert.deepEqual(await read(5_000), ["1", 5_000, false]);
+});
+
+// This fails if history through a time after the last trade leaves the price blank once that trade arrives.
+test("the last trade of a replay brings a price back after a change of candle size", async (t) => {
+  const { open, read, fence, send, drop, resume, shown, current } = resized(t);
+  open();
+  await read(9);
+  fence(9);
+  assert.equal(send(10, null), null);
+  drop();
+  void current().client.refresh();
+  assert.equal(await read(15), null, "candles cannot tell whether a later trade has a price");
+  // The other candle size has a saved page.
+  open(answer(11));
+  resume(10, 14);
+  assert.deepEqual(send(14, "3"), ["3", 14, true]);
+  current().timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
+  assert.equal(current().loads.at(-1)?.at, 15);
+  assert.equal(shown()?.[0], "3");
+});
+
+// This fails if a trade that Live's tape already held takes away the price of the one after it.
+test("trades that Live's tape already holds leave its price", async (t) => {
+  const charts = resized(t);
+  const { open, fence, send } = charts;
+  open();
+  fence(10);
+  assert.equal(await liveTape(charts)(12, null, "3"), "3");
+  assert.deepEqual(send(11, null), ["3", 12, false]);
+  assert.deepEqual(send(12, "3"), ["3", 12, false]);
+});
+
+// This fails if a replay cut short before its last trade forgets that this trade has a price.
+test("history through a replay's priced end brings a price although the replay never came to it", async (t) => {
+  const { open, read, fence, send, drop, resume, current } = resized(t);
+  open();
+  await read(9);
+  fence(9);
+  assert.equal(send(10, null), null);
+  drop();
+  void current().client.refresh();
+  await read(12);
+  // By the time the stream is back, that history is too old to bring a price.
+  current().advance(60_000);
+  assert.equal(resume(10, 12), null);
+  assert.equal(send(11, null), null);
+  current().source().emit("error");
+  current().loads.splice(0);
+  void current().client.refresh();
+  assert.equal((await read(100_000))?.[0], "1");
 });
 
 // This fails if a replay takes a price off the screen that history through its end already shows.
