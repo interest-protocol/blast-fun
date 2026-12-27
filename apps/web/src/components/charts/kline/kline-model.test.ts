@@ -95,6 +95,8 @@ test("a trade extends its open bar or opens the next one at the previous close",
   assert.equal(foldTrade(counted, "1m", { timestampMs: T0 + 30_000, price: 2.5, volume: 4 })?.bought, undefined, "one trade that does not say leaves it unknown");
   const [last] = counted;
   assert.equal(barChanges([last!], [{ ...last!, bought: 5 }]).kind === "update" && (barChanges([last!], [{ ...last!, bought: 5 }]) as { bars: readonly unknown[] }).bars.length, 1, "a corrected count reaches the plot");
+  const older = (bought: number) => [{ ...bars[0]!, bought }, bar(T0 + MINUTE, 2, 2, 2, 2, 1)];
+  assert.equal(barChanges(older(.1 + .2), older(.3)).kind, "update", "a sum's last digits reload no chart");
   assert.equal(foldTrade(bars, "1m", { timestampMs: T0 + 1, price: 0, volume: 1 }), null);
 });
 

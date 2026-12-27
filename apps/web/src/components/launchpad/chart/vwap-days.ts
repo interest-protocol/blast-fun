@@ -17,9 +17,10 @@ export function firstFullDay(drawn: readonly DrawnSeries[], request: ChartReques
 /** The start of every candle on the plot, newest first. */
 function* candleStarts(drawn: readonly DrawnSeries[], interval: ChartControls["interval"]) {
   let last: number | undefined;
-  for (const { page } of drawn.toReversed()) {
-    for (let index = page.candles.length - 1; index >= 0; index--) {
-      const start = candleBucketStart(interval, page.candles[index]!.bucketStart);
+  for (let pool = drawn.length - 1; pool >= 0; pool--) {
+    const { candles } = drawn[pool]!.page;
+    for (let index = candles.length - 1; index >= 0; index--) {
+      const start = candleBucketStart(interval, candles[index]!.bucketStart);
       if (start !== last) yield last = start;
     }
   }
