@@ -1104,18 +1104,21 @@ export class ChartStream {
   private framePrice(pool: Pool, frame: ChartFrame, close: string | undefined): ChartPriceRead | null | undefined {
     // Only trades say that none was missed before them: another frame leaves the price of history that ends early as it is.
     if (sentLate(pool, frame) || (frame.type !== "trade" && pool.held < pool.seen.checkpoint)) {
-      const known = pool.priced || pool.priceMissing ? null : this.newerPrice(pool, frame.checkpoint, { proven: true, whole: false }) ?? this.lateClose(pool, frame, close);
-      return this.asSeen(pool, known) ?? undefined;
+      if (pool.priceMissing) return undefined;
+      const known = pool.priced ? null : this.newerPrice(pool, frame.checkpoint, { proven: true, whole: false });
+      return this.asSeen(pool, known ?? this.lateClose(pool, frame, close)) ?? undefined;
     }
     pool.held = frame.checkpoint;
     if (pool.section?.state === "available" && close !== undefined) return closeAt(frame, close);
     return pool.section?.state === "empty" ? { price: null, provenance: frame.provenance } : null;
   }
 
-  /** With no price on screen, a frame past the history shown brings its close, marked: the chart has read of a time after it. In a replay only the last one does. */
+  /** The frame that ends a replay brings its close, and so does a late trade while no price is on screen, unless the price known is as new. Marked: the chart has read of a time after it. */
   private lateClose(pool: Pool, frame: ChartFrame, close: string | undefined): KnownChartPrice | null {
-    const waiting = this.pendingPrices.get(frame.poolKey);
-    if (pool.through || pool.section?.state !== "available" || close === undefined || (waiting?.price != null && !isBefore(pricePoint(waiting), frame))) return null;
+    const known = this.pendingPrices.get(frame.poolKey) ?? chartPriceRead(frame.poolKey);
+    // Only replayed frames have moved `held` on by now.
+    if (pool.held !== frame.checkpoint && (pool.priced || frame.type !== "trade")) return null;
+    if (pool.through || pool.section?.state !== "available" || close === undefined || (known?.price != null && !isBefore(pricePoint(known), frame))) return null;
     return { ...closeAt(frame, close), behindFence: true };
   }
 
