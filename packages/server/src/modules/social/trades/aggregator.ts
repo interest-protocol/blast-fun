@@ -20,7 +20,7 @@ import {
   type TradeRouteAnswer,
   type TradeRouteRequest,
 } from "@blast/core/modules/social/trades/cetus-route.ts";
-import type { TradePackages } from "@blast/core/modules/social/trades/trade-packages.ts";
+import { TRADE_PACKAGES, unlistedPackage, type TradePackages } from "@blast/core/modules/social/trades/trade-packages.ts";
 
 export {
   DEFAULT_TRADE_PROVIDERS,
@@ -166,6 +166,9 @@ export function createCetusTradeRouter(input: Readonly<{
       if (route.blastFee !== blastTradeFeeAtoms(route.amountOut + route.blastFee, fee)) {
         throw new Error("The route was priced with another Blast fee than this router charges.");
       }
+      // A quote lives on for a moment after the list changes, so the list in force now decides.
+      const unlisted = unlistedPackage(route, packages ?? TRADE_PACKAGES);
+      if (unlisted) throw new Error(`The route calls a package that is not listed: ${unlisted}`);
       const minimum = minOut(route.amountOut, slippageBps);
       // Supply the gross equivalent so the SDK's fee deduction leaves exactly the quoted minimum.
       return swapper.routerSwap({
