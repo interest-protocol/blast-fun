@@ -24,6 +24,7 @@ import { actorName, amountShort, dayVolume, volumeIsPartial, volumeLabel, volume
 import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
 import { Avatar } from "#web/components/social/post/PostMedia.tsx";
 import { readableUsd, subscriptZeros } from "#web/lib/market-format.ts";
+import { readOnReturn } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { HomeCoinMarket } from "@blast/core/web/contracts/coin-market.ts";
@@ -509,7 +510,8 @@ export function useSaleMarketReads(sale: Pick<SocialPresaleDetail["presale"], "p
   const query = useQuery({ ...coinPageQuery({ coinType: sale.sale_token, presaleId: sale.presale_id }), refetchInterval: traderStatsPoll(listening, openedAt) }, client);
   // The coin's FDV and its day's move in dollars (interest-protocol/blast-v2#534), on Home's public root.
   const marketQuery = useQuery(
-    { ...coinMarketQuery(sale.sale_token), refetchInterval },
+    // On return with the row: the header measures the live price from this read's day open.
+    { ...coinMarketQuery(sale.sale_token), refetchInterval, refetchOnWindowFocus: readOnReturn },
     client,
   );
   const market = marketQuery.data?.coin_type === sale.sale_token ? marketQuery.data : null;

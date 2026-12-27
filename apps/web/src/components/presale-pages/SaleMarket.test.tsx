@@ -10,6 +10,7 @@ import type { MarketExtras } from "./SalePriceChart.tsx";
 
 const { document, window: testWindow } = installTestDom();
 const { act } = await import("react");
+const { focusManager } = await import("@tanstack/react-query");
 const { createRoot } = await import("react-dom/client");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { SaleMarket, SaleMarketView } = await import("./SaleMarket.tsx");
@@ -673,8 +674,11 @@ test("on the live screen, a graduated sale's market reads slow down once the str
     as_of: { checkpoint: 1, timestamp_ms: FIXTURE_NOW, lag_ms: 0 }, pool_volumes: {},
   };
   client.setQueryData(marketKey, market);
+  const reads = { market: 0, coins: 0 };
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     if (String(input) === LIVE_TICKET_PATH) return liveTicket();
+    if (String(input).startsWith("/api/social/home/market?")) reads.market++;
+    if (String(input).startsWith("/api/social/home/coins?")) reads.coins++;
     if (String(input).startsWith("/api/social/home/market?")) return Response.json(market);
     if (String(input).startsWith("/api/social/home/coins?")) return Response.json(coins);
     return Response.json({ error: { code: "not_found" } }, { status: 404 });
@@ -690,7 +694,8 @@ test("on the live screen, a graduated sale's market reads slow down once the str
   });
   const { pollInterval } = await import("#web/lib/query/polling.ts");
   // The period each market read's timer follows now: 15 or 60 (s).
-  const timers = () => [marketKey, coinsByIdsQuery([detail.presale.presale_id], "24h", 100, "row").queryKey].map((key) => {
+  const keys = [marketKey, coinsByIdsQuery([detail.presale.presale_id], "24h", 100, "row").queryKey];
+  const timers = () => keys.map((key) => {
     const query = client.getQueryCache().find({ queryKey: key, exact: true })!;
     const interval = query.observers[0]!.options.refetchInterval;
     const ms = typeof interval === "function" ? interval(query as never) : interval;
@@ -715,6 +720,12 @@ test("on the live screen, a graduated sale's market reads slow down once the str
   assert.deepEqual(timers(), [60_000, 60_000], "live with the coin's stats: a read a minute");
   assert.equal(live.sockets.length, 1, "the chart's socket, not a second one");
   assert.deepEqual(socket.query.getAll("pool"), [poolKey], "the stream is not widened");
+  // Back after five minutes: the day's open and the row are both read again at once, not at the next poll.
+  t.after(() => focusManager.setFocused(undefined));
+  for (const key of keys) client.getQueryCache().find({ queryKey: key, exact: true })!.setState({ dataUpdatedAt: Date.now() - 300_000 });
+  const before = { ...reads };
+  await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+  await waitFor(() => reads.market === before.market + 1 && reads.coins === before.coins + 1, "both reads on return", 5_000);
   await act(async () => socket.drop());
   await waitFor(() => timers().every((each) => each === 15_000), "the 15 s timers resume", 5_000);
 });
