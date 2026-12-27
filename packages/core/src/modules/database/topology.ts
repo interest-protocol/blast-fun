@@ -25,8 +25,7 @@ type Environment = Readonly<Record<string, string | undefined>>;
 
 /**
  * Where production runs: every production endpoint must be in this Neon
- * region, beside the Vercel region. Compute sizing lives in the Neon console
- * (docs/mission-control/capacity.md, "Shared Neon runtime").
+ * region, beside the Vercel region, unless Render is configured (docs/database.md).
  */
 export const NEON_REGION = "aws-us-east-1";
 export const VERCEL_REGION = "iad1";

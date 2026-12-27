@@ -71,10 +71,13 @@ export type MarketSet = Readonly<{
   tradeCues?: boolean;
   swapCoin?: string;
 }>;
-/** A socket's handle: `set` changes its pools, coins and presale in place; kept pools keep their fence. */
+/**
+ * A socket's handle: `set` changes its pools, coins and presale in place; kept pools keep their fence. With `only`,
+ * no cue or tape topic outside it starts, whatever today's coin list adds for the same coins.
+ */
 export type MarketSubscription = Readonly<{
   stop(): void;
-  set(next: MarketSet): void;
+  set(next: MarketSet, only?: ReadonlySet<string>): void;
 }>;
 /** `set` mutates the pools, coins and presale; `activity` stays as the socket opened. */
 type Client = {
@@ -231,7 +234,7 @@ const event = (name: string, value: unknown, id?: string) =>
     `${id ? `id: ${id}\n` : ""}event: ${name}\ndata: ${JSON.stringify(value)}\n\n`,
   );
 const HEARTBEAT = event("heartbeat", {});
-const COIN_SWAPS_PREFIX = "coin_swaps:";
+export const COIN_SWAPS_PREFIX = "coin_swaps:";
 const coinTape = (frame: MarketCoinTapeFrame) => event("coin_tape", frame);
 
 function validTapeRow(swap: MarketCoinSwap, coin: string, from: number, through: number, prior?: MarketCoinSwap): boolean {
@@ -604,7 +607,7 @@ export class MarketStreamRelay {
     this.#greetHints(client);
     if (this.#behind) this.#send(client, event("status", { state: this.#behind }));
     this.#setDiscovery(client, discovery === true);
-    const subscription = { stop: client.stop, set: (next: MarketSet) => this.#set(client, next) };
+    const subscription = { stop: client.stop, set: (next: MarketSet, only?: ReadonlySet<string>) => this.#set(client, next, only) };
     // A refused send already dropped the client: start nothing for it.
     if (!this.#clients.has(client)) return subscription;
     if (!this.#heartbeat) this.#heartbeat = setInterval(() => this.#beat(), B.heartbeatMs);
@@ -618,10 +621,10 @@ export class MarketStreamRelay {
    * added ones join and catch up, and a pool new to the process is subscribed upstream now, or on
    * the next hello while the upstream is away. Kept pools are untouched. The caller checked `fits`.
    */
-  #set(client: Client, next: MarketSet): void {
+  #set(client: Client, next: MarketSet, only?: ReadonlySet<string>): void {
     if (!this.#clients.has(client)) return;
     // `fits` counted this socket's own pools: topics it frees go to lane pools only after its own joins.
-    this.#holdingLanes(() => this.#setNow(client, next));
+    this.#holdingLanes(() => this.#setNow(client, next, only));
   }
 
   /** Runs `work` with lane pools held still, then gives them what is left once (unless an outer pass will). */
@@ -662,7 +665,7 @@ export class MarketStreamRelay {
     }
   }
 
-  #setNow(client: Client, next: MarketSet): void {
+  #setNow(client: Client, next: MarketSet, only?: ReadonlySet<string>): void {
     const removed = client.pools.filter((pool) => !next.pools.includes(pool));
     const added = next.pools.filter((pool) => !client.pools.includes(pool));
     this.#releaseTopics(client, removed);
@@ -679,14 +682,16 @@ export class MarketStreamRelay {
       this.#joinPresale(client, next.presale);
       if (next.presale && client.activity && this.#hintReady) this.#send(client, event("hint", this.#hintPong(true)));
     }
-    const cuePools = trackedCuePools(next.priceCoins, next.tradeCues);
+    const allowed = (topic: string) => !only || only.has(topic);
+    const cuePools = trackedCuePools(next.priceCoins, next.tradeCues).filter(allowed);
+    const hasTape = (coin: string) => allowed(COIN_SWAPS_PREFIX + coin);
     const fresh = [...new Set([...added, ...cuePools])].filter((pool) => !this.#topics.has(pool));
-    const freshCoins = trackedSwapCoins(next.priceCoins, next).filter((coin) => !this.#coinSwaps.has(coin));
+    const freshCoins = trackedSwapCoins(next.priceCoins, next).filter((coin) => hasTape(coin) && !this.#coinSwaps.has(coin));
     this.#reclaimLaneTopics(fresh.length + freshCoins.length, new Set([...added, ...cuePools]));
     this.#joinTopics(client, added);
     if (this.#clients.has(client)) this.#setCues(client, cuePools);
     if (this.#clients.has(client)) {
-      this.#setCoinSwaps(client, trackedCueCoins(next.priceCoins, next.tradeCues), next.swapCoin);
+      this.#setCoinSwaps(client, trackedCueCoins(next.priceCoins, next.tradeCues).filter(hasTape), next.swapCoin);
     }
     this.#subscribeFresh(fresh);
   }

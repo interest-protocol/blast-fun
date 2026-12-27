@@ -932,7 +932,11 @@ export const homeCoinMarketReadModelSchema = homeCoinMarketSchema.extend({
   launch_usd: homeMarketWindowSchema.shape.open_usd.optional(),
   pool: z.xor([
     z.null(),
-    homeCoinMarketSchema.shape.pool.options[1].extend({ venue: z.string() }),
+    homeCoinMarketSchema.shape.pool.options[1].extend({
+      venue: z.string(),
+      // Only sent for pool_price=1: a tab loaded before it existed refuses keys it does not know.
+      price: z.string().regex(/^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/).nullable().optional(),
+    }),
   ]),
 });
 

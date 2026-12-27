@@ -1,70 +1,55 @@
-# Runbook: manual claim
+# Runbook: claim a presale by hand
 
-Buyers claim their own tokens or refund in the app; no worker claims for them.
-Use this runbook when a buyer cannot claim in the app (a broken page, a lost
-session), or to finish a sale for everyone still owed.
+Buyers claim their own tokens or refund in the app, and no worker claims for them.
+Use this when a buyer cannot claim in the app, or to pay everyone still owed.
 
-`blast_presale::claim<S, Q>(presale, participant)` is permissionless. **Anyone can call it for any participant**, and it always pays the participant, never the caller:
-
-- after a migration, the tokens and any refund;
-- after a cancellation, the full refund.
-
-The caller pays gas and receives the storage rebate of the removed commitment field. Network: mainnet. Never use a worker key for a manual call. Sign with an operator wallet that holds only gas.
-
-## 0. Look first
-
-Read the chain. The sale must be `Migrated` or `Cancelled`; otherwise `claim` aborts with `EInvalidLifecycle`:
-
-```ts
-import { PresaleClient } from "@interest-protocol/blast-sdk/presale";
-const sale = await new PresaleClient(client, identity.presale).getPresale("<id>");
-```
-
-## 1. Who is still owed
-
-The sale's `CommitmentKey` dynamic fields are the only source. Do not use an index or a spreadsheet:
+Anyone can call `claim` for any participant. It always pays the participant, never
+the caller, and never twice. Sign with an operator wallet that holds only gas,
+never with a worker key.
 
 ```ts
 import { bcs } from "@mysten/sui/bcs";
 import { normalizeStructTag } from "@mysten/sui/utils";
+import { getBlastDeployment, presaleDeployment } from "@interest-protocol/blast-sdk/deployments";
+import { PresaleClient, PresaleTransactions } from "@interest-protocol/blast-sdk/presale";
 
-const keyType = normalizeStructTag(`${identity.presale.originalPackageId}::blast_presale::CommitmentKey`);
-const owed: string[] = [];
-let cursor: string | null = null;
-do {
-  const page = await client.core.listDynamicFields({ parentId: "<id>", cursor, limit: 500 });
-  for (const field of page.dynamicFields) {
-    if (field.$kind === "DynamicField" && normalizeStructTag(field.name.type) === keyType) owed.push(bcs.Address.parse(field.name.bcs));
-  }
-  cursor = page.hasNextPage ? page.cursor : null;
-} while (cursor);
-owed.sort();
+const deployment = presaleDeployment(getBlastDeployment("mainnet"));
+const sale = await new PresaleClient(client, deployment).getPresale("<presale id>");
 ```
 
-The commitment of one wallet: `getPresaleCommitment(client, "<id>", wallet, identity.presale.originalPackageId)` from the SDK. It returns null once the wallet is claimed.
+1. `sale.lifecycle` must be `Migrated` or `Cancelled`. Anything else aborts with
+   `EInvalidLifecycle`.
+2. List who is still owed from the chain. Never use an index or a spreadsheet. For one
+   wallet, `PresaleClient.getCommitment(presaleId, wallet)` returns null once it is claimed.
 
-## 2. Claim
+   ```ts
+   const keyType = normalizeStructTag(`${deployment.originalPackageId}::blast_presale::CommitmentKey`);
+   const owed: string[] = [];
+   let cursor: string | null = null;
+   do {
+     const page = await client.core.listDynamicFields({ parentId: sale.objectId, cursor, limit: 500 });
+     for (const field of page.dynamicFields)
+       if (field.$kind === "DynamicField" && normalizeStructTag(field.name.type) === keyType)
+         owed.push(bcs.Address.parse(field.name.bcs));
+     cursor = page.hasNextPage ? page.cursor : null;
+   } while (cursor);
+   ```
 
-One PTB can carry many claims of one sale. Keep a batch at 100 or fewer, and halve it if the dry run fails on size or gas:
+3. Claim up to 100 wallets in one transaction. Dry-run it (`client.core.simulateTransaction`),
+   then sign and send. Halve the batch if the dry run fails on size or gas.
 
-```ts
-import { PresaleTransactions } from "@interest-protocol/blast-sdk/presale";
+   ```ts
+   const tx = new PresaleTransactions(deployment).claim({
+     saleTokenType: sale.saleTokenType,
+     quoteType: sale.quoteType,
+     presale: { objectId: sale.objectId, initialSharedVersion: sale.initialSharedVersion },
+     participants: owed.slice(0, 100),
+   });
+   ```
 
-const tx = new PresaleTransactions(identity.presale).claim({
-  memeType: sale.memeType,
-  quoteType: sale.quoteType,
-  presale: { objectId: sale.objectId, initialSharedVersion: sale.initialSharedVersion, mutable: true },
-  participants: owed.slice(0, 100),
-});
-```
+4. List again and repeat until nobody is owed.
 
-Always dry-run first (`client.core.simulateTransaction`), then sign and execute.
-
-- `ENoCommitment` in the dry run means a wallet in the batch was claimed meanwhile. List again (section 1) and rebuild.
-- A participant claiming for themselves uses the same call with `participants: [theirAddress]`.
-
-## 3. After
-
-Repeat sections 1 and 2 until the listing is empty. A wallet is never paid twice: a claimed field is gone, and a second `claim` aborts.
-
-If one wallet's claim keeps failing, dry-run it alone and read the error. `CoinDenyListError` means the Quote's issuer has deny-listed the address: the commitment stays safe on chain and can be claimed once the address can receive the coin. Nothing on Blast's side can pay it elsewhere.
+`ENoCommitment` means a wallet in the batch was claimed meanwhile: list again.
+`CoinDenyListError` means the quote coin's issuer blocked that address. Leave it out of
+the batch. Its commitment stays safe on chain and can be claimed once the issuer unblocks
+the address. Blast cannot pay it anywhere else.
