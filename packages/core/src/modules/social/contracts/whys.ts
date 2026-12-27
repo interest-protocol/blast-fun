@@ -123,7 +123,7 @@ export const WHY_REPORT_MAX_CODE_POINTS = 280;
 
 // The published limit describes the submitted value. The route has always
 // normalized before applying that limit to the stored value.
-const reportReasonSchema = z.string()
+export const reportReasonSchema = z.string()
   .normalize("NFC")
   .trim()
   .refine((reason) => whyLength(reason) <= WHY_REPORT_MAX_CODE_POINTS)
