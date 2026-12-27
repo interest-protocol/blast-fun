@@ -144,9 +144,8 @@ export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Win
   const list = detail === "market" && holderLimit === 1 && window === "24h";
   return queryOptions({
     queryKey: detail ? [...key, detail === "row" ? "row_details" : "rolling_market_details"] : key,
-    queryFn: ({ client, signal, queryKey }): Promise<MarketPage> => list
-      ? readMarketList(client, queryKey, presaleIds, window, detail, signal)
-      : fetchHomeCoins(presaleIds, window, signal, holderLimit, detail),
+    queryFn: ({ client, signal, queryKey }) => readMarketWithCooldown(client.getQueryCache().find({ queryKey, exact: true }),
+      (): Promise<MarketPage> => list ? readMarketList(client, queryKey, presaleIds, window, detail, signal) : fetchHomeCoins(presaleIds, window, signal, holderLimit, detail)),
     staleTime: list ? marketStaleTime : PUBLIC_STALE_MS,
     ...marketReadPolicy,
     // A coin page's Checks (Top 10, the dev's share) keep their last figures through one refresh that missed the
@@ -186,7 +185,8 @@ export async function coinPageAnswer(client: QueryClient, coin: Parameters<typeo
 export function recentCoinsQuery(ids: readonly string[]) {
   return queryOptions({
     ...coinsByIdsQuery(ids, "24h", 1, "market"),
-    queryFn: ({ client, queryKey }) => readMarketList(client, queryKey, ids, "24h", "market"),
+    queryFn: ({ client, queryKey }) => readMarketWithCooldown(client.getQueryCache().find({ queryKey, exact: true }),
+      () => readMarketList(client, queryKey, ids, "24h", "market")),
   });
 }
 

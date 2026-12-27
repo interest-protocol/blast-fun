@@ -14,7 +14,7 @@ import {
 import { queryOptions } from "@tanstack/react-query";
 import { PUBLIC_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { marketRetryDelay } from "#web/components/social/coin-home/market-refresh.ts";
+import { marketRetryDelay, readMarketWithCooldown } from "#web/components/social/coin-home/market-refresh.ts";
 import { publicJson, publicReadSignal } from "#web/components/social/public-json.ts";
 import { callSocialApi, type SocialResponseBody } from "#web/components/social/social-api.ts";
 import type { AccessTokenSource } from "#web/components/social/social-fetch.ts";
@@ -38,10 +38,11 @@ export function fetchCoinMarket(coinType: string, signal: AbortSignal): Promise<
   return readMarketJson<HomeCoinMarket>(socialHomeMarketPath(coinType, false, true), "The coin's market", homeMarketReadSchema, signal);
 }
 
-/** A graduated sale's market as its page keeps it. A retry waits as long as a busy server asks, as the coin's row does. */
+/** A graduated sale's market as its page keeps it. A busy server's own wait is kept, as the coin's row keeps it. */
 export const coinMarketQuery = (coinType: string) => queryOptions({
   queryKey: [...queryKeys.home.all, "market", coinType],
-  queryFn: ({ signal }) => fetchCoinMarket(coinType, signal),
+  queryFn: ({ client, queryKey, signal }) =>
+    readMarketWithCooldown(client.getQueryCache().find({ queryKey, exact: true }), () => fetchCoinMarket(coinType, signal)),
   staleTime: PUBLIC_STALE_MS,
   retryDelay: marketRetryDelay,
 });
