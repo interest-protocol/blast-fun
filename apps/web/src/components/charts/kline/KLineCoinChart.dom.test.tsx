@@ -311,9 +311,12 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   assert.ok(marker, "the only match on the newest candle is inspectable");
   assert.equal(marker.style.left, (320 - parseFloat(marker.style.width) / 2) + "px");
   act(() => marker.click()); // Read at once: the chart's next frame redraws its own marks.
-  const card = document.querySelector('[aria-label="Trades on this candle"]')?.textContent ?? "";
-  assert.match(card, /One trade of \$1,000 or more\./, "a pool's marker says the pool's size alone");
-  assert.match(card, /Top 50 by net realized profit on Blast, in profit only\./, "its Smart Money is told as Holders tells it");
+  const explained = (name: string) => {
+    act(() => document.querySelector<HTMLButtonElement>(`[aria-label="What ${name} means"]`)!.click());
+    return document.body.textContent!;
+  };
+  assert.match(explained("Whale"), /One trade of \$1,000 or more\./, "a pool's marker says the pool's size alone");
+  assert.match(explained("Smart Money"), /Top 50 by net realized profit on Blast, in profit only\./, "its Smart Money is told as Holders tells it");
   const target = chart.getDom("candle_pane", "main")!;
   t.mock.method(target, "getBoundingClientRect", () => ({ top: 0, height: 395 }));
   const fingers = [{ clientX: 80, clientY: 40, target }, { clientX: 80, clientY: 120, target }];
@@ -397,6 +400,36 @@ test("a shared candle only shows arrows for the group on the pin", async t => {
   assert.ok(tag()?.querySelector('[data-wallet-label="whale"]'));
   await show("Smart Money");
   assert.equal(container.querySelector("[data-trade-side]")?.getAttribute("data-trade-side"), "both");
+});
+
+test("the card over a mark says the side in its colour, keeps its explanation behind a button, and draws the coin's logo", async t => {
+  const { TraderSignals } = await import("#web/components/blast-ui/blocks/coin/TraderSignals.tsx");
+  const container = dom.document.createElement("div");
+  dom.document.body.append(container);
+  container.dataset.blastUi = ""; // Where the card is drawn.
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const quote = { amount: "302,464", symbol: "SUI", coinType: "0x2::sui::SUI" };
+  await act(async () => root.render(<TraderSignals marks={[{ x: 48, y: 48, bucket: 120000, side: "sell", fills: [
+    { group: "Smart Money", side: "sell", timestampMs: 120001, detail: { usd: 78.93, quote, cap: "$20.1K" } },
+    { group: "Whale", side: "buy", timestampMs: 120002, detail: { usd: null, quote: { ...quote, symbol: "NOLOGO", coinType: null }, cap: null } },
+  ] }]} />));
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label^="Smart Money"]')!.click());
+  const [sold, bought] = [...dom.document.querySelectorAll('[aria-label="Trades on this candle"] section')];
+  for (const [card, side, word] of [[sold, "sell", "Sell"], [bought, "buy", "Buy"]] as const) {
+    const said = card!.querySelector(`header [data-side="${side}"]`);
+    assert.equal(said?.textContent, word, "the word alone: its arrow is an icon");
+    assert.ok(said?.querySelector("svg"));
+  }
+  assert.ok(sold!.querySelector("[data-coin-mark]"), "a coin with a logo shows it");
+  assert.match(sold!.textContent!, /\$78\.93 302,464 SUI/, "and still says its name to a screen reader");
+  assert.match(bought!.textContent!, /302,464\u00a0NOLOGO/, "a coin without one keeps its ticker");
+  assert.equal(bought!.querySelector("dd [data-side]"), null, "a size nobody knows takes no side's colour");
+  const rule = /Top 50 by net realized profit/;
+  assert.doesNotMatch(dom.document.body.textContent!, rule);
+  await act(async () => sold!.querySelector<HTMLButtonElement>('[aria-label="What Smart Money means"]')!.click());
+  assert.match(dom.document.body.textContent!, rule);
+  assert.ok(sold!.isConnected, "the card stays open under its explanation");
 });
 
 test("the legend stands on the foot it is given, short of the price axis, and Show all clears the size filter", async t => {

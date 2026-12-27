@@ -22,6 +22,7 @@ import { useRouter } from "next/navigation";
 import { lazy, Suspense, use, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 
 import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, type SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { DEFAULT_SLIPPAGE_BPS } from "#web/components/launchpad/trade/amount.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
@@ -39,6 +40,7 @@ import { priceText, type WalletCoinView } from "../../coins/coin-model.ts";
 import { presaleOf, type OpenPresale } from "../../coins/pay-route.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import { useLiveTradeCoin } from "../../coins/use-live-trade-coin.ts";
+import { useWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
 import type { CommitDraft } from "../../commit/CommitPanel.tsx";
 import { PresalePageLink } from "../../commit/PresalePageLink.tsx";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
@@ -52,7 +54,7 @@ import { trendingPageOptions } from "../use-trending-page.ts";
 import { useTrendingRead } from "../use-trending-read.ts";
 import { EMPTY_TRADE_AMOUNT, exactMaxAmount, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
-  actionView, canPickCoin, canPress, choosePair, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
+  actionView, affordsOpening, canPickCoin, canPress, choosePair, heldSui, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
   pickedCoin, pickerView, portfolioCoinViews, quickPicks, SEARCH_ROWS, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, unheldCoin, usdFigure,
   type CoinFigures, type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
@@ -145,7 +147,7 @@ export function SwapSession(props: SwapSessionProps) {
   const { request, active, onTraded } = props;
   const { accountId, address, portfolio } = useHomeTradingWallet(active);
   const held = useMemo(() => portfolioCoinViews(portfolio), [portfolio]);
-  const { pair, setPair, field, setField, turn, setBuyingSale } = usePair({ request, held, accountId, address, active });
+  const { pair, setPair, field, setField, turn, setBuyingSale } = usePair({ request, held, known: portfolio !== null, accountId, address, active });
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
   const [otherQuote, setOtherQuote] = useState<ReadonlySet<string>>(() => new Set());
@@ -192,7 +194,10 @@ export function SwapSession(props: SwapSessionProps) {
       const next = withQuoteCoin(pair, route.direction, quote);
       if (next === null) return;
       setPair(next);
-      if (next.pay.coinType !== pair.pay.coinType) setField(typedAmount(switchedAmount(next, route.direction), next.pay.decimals));
+      if (next.pay.coinType !== pair.pay.coinType) {
+        const opens = switchedAmount(next, route.direction);
+        setField(typedAmount(opens, next.pay.decimals), opens !== "");
+      }
     };
     return (
       <Suspense fallback={<SwapLoading state={state} />}>
@@ -215,22 +220,43 @@ export function SwapSession(props: SwapSessionProps) {
 
 const inSale = (pair: SwapPair) => presaleOf(pair.get) !== null;
 
+/**
+ * The board's amount stands in the field until the trader types, and stays only for a wallet that can pay it. The
+ * portfolio may be an old one or fail, so the fresh balance, the read the form shares, has the last word.
+ */
+function useSuggestion({ starts, paysSui, address, active, held, known }: Readonly<{ starts: boolean; paysSui: boolean; address: string | undefined; active: boolean; held: readonly WalletCoinView[]; known: boolean }>) {
+  const [suggested, setSuggested] = useState(starts);
+  const fresh = useWalletCoinBalance(address, SUI_COIN_TYPE, active && suggested);
+  const listed = known ? heldSui(held) : null;
+  const sui = fresh.status === "ready" ? fresh.atoms : listed;
+  const tooMuch = suggested && paysSui && sui !== null && !affordsOpening(sui);
+  if (tooMuch || (suggested && paysSui && fresh.status === "ready")) setSuggested(false);
+  return { suggest: setSuggested, tooMuch };
+}
+
 /** The two coins and the amount. The trader sets them; a sale that starts trading and a wallet that leaves change them too. */
-function usePair({ request, held, active, ...trader }: Pick<ViewState, "request" | "held" | "active"> & Trader) {
+function usePair({ request, held, known, active, ...trader }: Pick<ViewState, "request" | "held" | "active"> & Trader & Readonly<{ /** The wallet's coins are read. */ known: boolean }>) {
   const [chosen, setPair] = useState<SwapPair>(() => openingPair(request, held));
-  const [field, setField] = useState<TradeAmount>(() => typedAmount(chosen.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", chosen.pay.decimals));
+  const [field, showField] = useState<TradeAmount>(() => typedAmount(chosen.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", chosen.pay.decimals));
+  const { suggest, tooMuch } = useSuggestion({ starts: field.typed === OPEN_AMOUNT, paysSui: chosen.pay.coinType === SUI_COIN_TYPE, address: trader.address, active, held, known });
+  if (tooMuch) showField(EMPTY_TRADE_AMOUNT);
   const [buyingSale, setBuyingSale] = useState(false);
   const pair = useLivePair(chosen, active && !buyingSale);
   if (inSale(chosen) && !inSale(pair)) {
     // The coin trades now, and the pair is an ordinary one.
     setPair(pair);
     // The trader was typing in the presale's form: an older amount of Swap's own must not appear under a live button.
-    setField(typedAmount("", pair.pay.decimals));
+    showField(typedAmount("", pair.pay.decimals));
   }
   const { left, another, turn } = useWalletTurn(trader, active);
   // The coins stay. What the last wallet held, and a Max of it, say nothing about the next one.
   if (left) setPair({ ...pair, pay: unheldCoin(pair.pay), get: pair.get && unheldCoin(pair.get) });
-  if (another || (left && field.mode !== "typed")) setField(typedAmount("", pair.pay.decimals));
+  if (another || (left && field.mode !== "typed")) showField(typedAmount("", pair.pay.decimals));
+  /** `opens`: the amount is the board's, not the trader's. */
+  const setField = (next: TradeAmount, opens = false) => {
+    showField(next);
+    suggest(opens);
+  };
   return { pair, setPair, field, setField, turn, setBuyingSale };
 }
 
