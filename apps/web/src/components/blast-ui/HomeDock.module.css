@@ -58,12 +58,11 @@
 @container home-dock (width < 40rem) {
   .dock .swap.swap, .dock .swapPlaceholder { width:2.25rem; padding:0; }
   .dock .swapWord { display:none; }
-  .quote { min-width:5.5rem; }
 }
-@container home-dock (width < 33.5rem) {
+@container home-dock (width < 36rem) {
   .dock .market { display:none; }
 }
-@container home-dock (width < 27rem) {
+@container home-dock (width < 29rem) {
   .dock .cash.cash { display:none; }
 }
 @media (pointer: coarse) {

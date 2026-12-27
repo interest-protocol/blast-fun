@@ -34,25 +34,28 @@ function readDock(textSize: number) {
     parts: parts.length,
     outside: parts.some(({ left, right }) => left < frame.left || right > frame.right + .5),
     covered: parts.some(({ left }, at) => at > 0 && left < parts[at - 1]!.right),
-    cut: [...dock.querySelectorAll<HTMLElement>("[data-guide-preset] b, [data-balance], [aria-label='Swap'] span")].some((figure) =>
-      figure.getClientRects().length > 0 && figure.getBoundingClientRect().right > figure.closest("button")!.getBoundingClientRect().right + .5),
+    cut: [...dock.querySelectorAll<HTMLElement>("[data-guide-preset] b, [data-balance], [aria-label='Swap'] span")].some((figure) => {
+      const button = figure.closest("button")!;
+      const end = button.querySelector("[data-ui-chevron]")?.getBoundingClientRect().left ?? button.getBoundingClientRect().right;
+      return figure.getClientRects().length > 0 && figure.getBoundingClientRect().right > end + .5;
+    }),
   };
 }
 
 /** Text size, window width, and how many of price, balances, Swap and Buy preset still have room. */
-const SIZES = [[100, 761, 4], [100, 1054, 4], [100, 1440, 4], [125, 1024, 4], [150, 1024, 4], [200, 1440, 4], [200, 1280, 3], [200, 1024, 2], [200, 761, 2]] as const;
+const SIZES = [[100, 761, 4], [100, 1054, 4], [100, 1440, 4], [125, 1024, 4], [125, 880, 3], [125, 835, 3], [150, 1024, 3], [200, 1440, 4], [200, 1280, 3], [200, 1024, 2], [200, 761, 2]] as const;
 
 test("large text keeps Swap and Buy preset inside the bottom bar: the price gives way first, then the balances", async (t) => {
   const browser = await openChrome(t);
   if (!browser) return;
   const page = await browser.newPage({ reducedMotion: "reduce" });
-  for (const ready of [true, false]) {
-    const html = renderToStaticMarkup(<PresetPrefsProvider initial={{ ...PRESET_DEFAULT_PREFS, amount: "250" }}><Dock ready={ready} /></PresetPrefsProvider>);
+  for (const [ready, prefs] of [[true, { amount: "250" }], [false, { amount: "250" }], [true, { amount: "100.123456", pay: "usdc" }]] as const) {
+    const html = renderToStaticMarkup(<PresetPrefsProvider initial={{ ...PRESET_DEFAULT_PREFS, ...prefs }}><Dock ready={ready} /></PresetPrefsProvider>);
     for (const css of cssOrders(styles)) {
       await showMarkup(page, html, css);
       for (const [textSize, width, parts] of SIZES) {
         await page.setViewportSize({ width, height: 600 });
-        assert.deepEqual(await page.evaluate(readDock, textSize), { parts, outside: false, covered: false, cut: false }, `${ready ? "ready" : "loading"} at ${width} px, text ${textSize}%`);
+        assert.deepEqual(await page.evaluate(readDock, textSize), { parts, outside: false, covered: false, cut: false }, `${ready ? "ready" : "loading"} at ${width} px, text ${textSize}%, ${prefs.amount}`);
       }
     }
   }
