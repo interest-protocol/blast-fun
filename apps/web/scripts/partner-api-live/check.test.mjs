@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { createCandidateFetch } from './runtime.mjs';
-import { frontendClientAddress } from '../../../../packages/core/src/modules/backend-api/frontend-ingress.ts';
 import { checkedFixtureId, checkedOrigin, compileContract, createHttp, GateFailure, PARTNER, runCheck, validateBody, validateRead } from './check.mjs';
 import { v1PresaleDetail } from '../../../../packages/server/src/modules/partner-api/v1/presales.ts';
 const fixtures = JSON.parse(readFileSync(new URL('./responses.fixture.json', import.meta.url)));
@@ -308,7 +307,7 @@ test('503 diagnostics identify only known market failure reasons', () => {
   }
 });
 
-test('compiled transport reaches backend admin and satisfies the unchanged production ingress contract', async (t) => {
+test('reads reach the candidate and operator calls only the backend, revocation after a cancel included', async (t) => {
   const calls = [];
   async function listen(handler) {
     const server = createServer(handler);
@@ -324,16 +323,14 @@ test('compiled transport reaches backend admin and satisfies the unchanged produ
   });
   const origin = await listen((request, response) => {
     calls.push({ destination: 'candidate', headers: request.headers });
-    const incoming = new Request('http://127.0.0.1' + request.url, { headers: request.headers });
-    const address = frontendClientAddress(incoming, { vercel: true, localRun: false });
-    response.writeHead(request.url.startsWith('/api/admin/') ? 404 : address ? 200 : 503,
+    response.writeHead(request.url.startsWith('/api/admin/') ? 404 : 200,
       { 'Content-Type': 'application/json' });
     response.end('{}');
   });
   const controller = new AbortController();
   const token = 'existing-operator-token'.repeat(2);
   const http = createHttp({ origin, token, signal: controller.signal, adminOrigin,
-    readFetcher: createCandidateFetch(origin, { compiled: true }) });
+    readFetcher: createCandidateFetch(origin) });
   const admin = await http.admin({ action: 'issue' });
   const read = await http.read('/api/v1/market/status', key);
   controller.abort();
@@ -344,13 +341,12 @@ test('compiled transport reaches backend admin and satisfies the unchanged produ
   assert.equal(calls[0].headers['x-vercel-forwarded-for'], undefined);
   assert.equal(calls[0].headers['x-blast-partner-key'], undefined);
   assert.equal(calls[1].headers.authorization, undefined);
-  assert.equal(calls[1].headers['x-vercel-forwarded-for'], '127.0.0.1');
+  assert.equal(calls[1].headers['x-vercel-forwarded-for'], undefined);
   assert.equal(calls[2].headers.authorization, 'Bearer ' + 'existing-operator-token'.repeat(2));
   assert.equal(calls[2].headers['x-vercel-forwarded-for'], undefined);
 });
 
-test('compiled ingress cannot be attached to a remote target and backend configuration is mandatory', () => {
-  assert.throws(() => createCandidateFetch('https://web.test', { compiled: true }));
+test('backend configuration is mandatory', () => {
   assert.throws(() => createHttp({ origin: 'http://127.0.0.1:3000', token: 'operator'.repeat(8) }));
 });
 
