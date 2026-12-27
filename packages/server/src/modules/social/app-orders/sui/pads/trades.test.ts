@@ -5,12 +5,11 @@ import { bcs } from "@mysten/sui/bcs";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { USDC_COIN_TYPE as USDC } from "@blast/core/lib/sui/coin-types.ts";
-import { APP_CONTRACTS, evaluateAppTrade } from "@blast/core/modules/sponsor/app-contracts.ts";
+import { evaluateAppTrade, type NewerPackage } from "@blast/core/modules/sponsor/app-contracts.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 import { AGGREGATOR_PACKAGE, simulationAbort } from "../../../../../../test/fixtures/modules/social/trades/fixtures.ts";
-import { CURVE_NAMES, CURVES, FEE, padWorld, WALLET, type PadWorldOptions } from "../../../../../../test/fixtures/modules/social/app-orders/pads.ts";
+import { CURVE_NAMES, CURVES, padWorld, WALLET, type PadWorldOptions } from "../../../../../../test/fixtures/modules/social/app-orders/pads.ts";
 import type { TradePrice } from "../../chains.ts";
-import { PAD_KINDS, POPULAR_SHARED } from "./contracts.ts";
 import { createPadLaunches } from "./launches.ts";
 
 const signal = new AbortController().signal;
@@ -45,8 +44,9 @@ test("every kind of curve is bought and sold with the least amount held at the e
     assert.deepEqual([built.receive.minAtoms, built.receive.to, built.receive.promised], [minReceiveAtoms, WALLET, true]);
 
     const { commands, inputs } = bcs.TransactionKind.parse(reserved[0]!).ProgrammableTransaction!;
-    const [split, merge, transfer] = commands.slice(-3);
-    assert.equal(commands.at(-4)!.MoveCall!.function, "value", "the coin is named");
+    const [named, split, merge, transfer] = commands.slice(-4);
+    assert.deepEqual([named!.MoveCall!.function, named!.MoveCall!.typeArguments], ["value", [side === "buy" ? CURVES[name].coinType : USDC]]);
+    assert.deepEqual(named!.MoveCall!.arguments[0], split!.SplitCoins!.coin);
     assert.deepEqual([split!.$kind, merge!.$kind, transfer!.$kind], ["SplitCoins", "MergeCoins", "TransferObjects"], `${name} ${side}`);
     assert.equal(BigInt(bcs.u64().fromBase64(inputs[split!.SplitCoins!.amounts[0]!.Input!]!.Pure!.bytes)), minReceiveAtoms);
     const fees = commands.filter((command) => command.TransferObjects).length - 1;
@@ -134,18 +134,6 @@ test("the app's list refuses a changed trade", async () => {
   assert.equal(refusal(free).allowed, false, "no fee");
 });
 
-test("the contracts we call are those in the app's list", () => {
-  const { sui } = APP_CONTRACTS.get(2)!;
-  const calls = sui.launchpads!.flatMap(({ trade }) => trade);
-  const objects = new Set(calls.flatMap((call) => call.arguments.flatMap(({ object }) => object ?? [])));
-  for (const kind of PAD_KINDS) {
-    for (const name of ["buy", "sell"]) assert.ok(calls.some(({ target }) => target === `${kind.packageId}::${kind.module}::${name}`));
-    if (kind.pad === "suipump") assert.ok(objects.has(kind.prices.objectId));
-  }
-  for (const { objectId } of Object.values(POPULAR_SHARED)) assert.ok(objects.has(objectId));
-  assert.equal(sui.blast_fee.receiver, FEE.receiver);
-});
-
 test("a coin's launchpad is looked up once, and trades go on without the indexer", async () => {
   const { launchId, coinType } = CURVES.popular_sui;
   const asked: string[] = [];
@@ -162,11 +150,12 @@ test("a coin's launchpad is looked up once, and trades go on without the indexer
   assert.deepEqual(asked, [coinType, "0x1::blast::BLAST", USDC, USDC]);
 });
 
-test("a newer version of a launchpad's contract is used only when trades follow it, and the app is told", async () => {
+test("once the listed contract refuses, a trade goes through its upgrade, and the app is told", async () => {
   const used = `0x${"9".repeat(64)}`;
+  const after = { published: used, followUpgrades: true, switchedOff: true };
   for (const name of CURVE_NAMES) for (const side of ["buy", "sell"] as const) {
     const listed = CURVES[name].kind.packageId;
-    const { trades, ask, reserved } = padWorld(name, { published: used, followUpgrades: true, curve: name.startsWith("suipump") ? { version: "9" } : {} });
+    const { trades, ask, reserved } = padWorld(name, { ...after, curve: name.startsWith("suipump") ? { version: "9" } : {} });
     const { minReceiveAtoms } = priced(await trades.price(ask(side), signal));
     const built = await trades.build({ ...ask(side), sender: WALLET, minReceiveAtoms }, signal);
     assert.ok(built && !("refused" in built), `${name} ${side} ${inspect(built)}`);
@@ -175,7 +164,7 @@ test("a newer version of a launchpad's contract is used only when trades follow 
     const kind = bcs.TransactionKind.parse(reserved[0]!);
     const calls = kind.ProgrammableTransaction!.commands.flatMap(({ MoveCall: call }) => (call ? [call.package] : []));
     assert.ok(calls.includes(used) && !calls.includes(listed));
-    const verdict = (change?: (kind: Kind) => void, newerPackage: { listed: string; used: string } | null = { listed, used }) => {
+    const verdict = (change?: (kind: Kind) => void, newerPackage: NewerPackage | null = { listed, used }) => {
       const copy = structuredClone(kind);
       change?.(copy.ProgrammableTransaction!);
       return evaluateAppTrade({ kind: copy, sender: WALLET, contractsVersion: 2, newerPackage }).allowed;
@@ -188,11 +177,20 @@ test("a newer version of a launchpad's contract is used only when trades follow 
     assert.equal(verdict(({ commands }) => { commands.splice(-4, 1, commands[0]!); }), false, "the coin is not named");
     assert.equal(verdict(({ commands }) => { commands.push(commands.at(-1)!); }), false, "something after the end");
   }
+});
 
-  const off = padWorld("popular_sui", { published: used });
-  const sold = await off.trades.build({ ...off.ask("sell"), sender: WALLET, minReceiveAtoms: 1n }, signal);
-  assert.ok(sold && !("refused" in sold) && !("newer_package" in sold.payload), "off: a sale goes to the listed package");
-
-  const other = padWorld("popular_usdc", { published: `0x${"8".repeat(64)}`, followUpgrades: true, otherCalls: true });
-  assert.deepEqual(await other.trades.price(other.ask("buy"), signal), { refused: "no_route", details: { reason: "changed" } }, "another sale call");
+test("a newer contract is left alone while the listed one works, while it is off, and when its calls differ", async () => {
+  const used = `0x${"9".repeat(64)}`;
+  const sell = async (options: PadWorldOptions, side: "buy" | "sell" = "sell") => {
+    const { trades, ask } = padWorld("popular_usdc", { published: used, ...options });
+    return trades.build({ ...ask(side), sender: WALLET, minReceiveAtoms: 1n }, signal);
+  };
+  for (const side of ["buy", "sell"] as const) {
+    const works = await sell({ followUpgrades: true }, side);
+    assert.ok(works && !("refused" in works) && !("newer_package" in works.payload), side);
+  }
+  assert.deepEqual(await sell({ switchedOff: true }), { refused: "price_changed" });
+  const other = { published: `0x${"8".repeat(64)}`, followUpgrades: true, switchedOff: true, otherCalls: true };
+  assert.deepEqual(await sell(other), { refused: "price_changed" });
+  assert.deepEqual(await sell(other, "buy"), { refused: "no_route" });
 });

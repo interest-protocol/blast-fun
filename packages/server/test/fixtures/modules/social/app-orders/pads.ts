@@ -13,7 +13,7 @@ import { createPadTrades } from "@blast/server/modules/social/app-orders/sui/pad
 import { createSuiSwap } from "@blast/server/modules/social/app-orders/sui/swap.ts";
 import type { TradeRoute, TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import type { TradeChain, TradeSimulationResult } from "@blast/server/modules/social/trades/chain.ts";
-import { AGGREGATOR_PACKAGE, offlineTradeChain, replayRouter } from "../trades/fixtures.ts";
+import { AGGREGATOR_PACKAGE, offlineTradeChain, replayRouter, simulationAbort, simulationSuccess } from "../trades/fixtures.ts";
 
 const { receiver, parts_per_million: ppm } = APP_CONTRACTS.get(2)!.sui.blast_fee;
 export const FEE = { bps: ppm / 100, ppm, receiver };
@@ -96,6 +96,8 @@ export type PadWorldOptions = Readonly<{
   /** What the launchpad's upgrade cap names, when it is not the package we know. */
   published?: string;
   followUpgrades?: boolean;
+  /** The launchpad switched the listed package off: it aborts. */
+  switchedOff?: boolean;
   /** Whether the newer package takes another argument for a sale. */
   otherCalls?: boolean;
   buying?: Readonly<{ popular: boolean; suipump: boolean }>;
@@ -106,7 +108,8 @@ export type PadWorldOptions = Readonly<{
 /** One live curve, offline, with the wallet's coins and the swap's price. */
 export function padWorld(name: CurveName, options: PadWorldOptions = {}) {
   const { kind, launchId, shared, coinType, json, usdc } = CURVES[name];
-  const offline = offlineTradeChain({ simulation: options.dryRun && (() => options.dryRun!) });
+  const offline = offlineTradeChain({ simulation: (bytes) => options.dryRun
+    ?? (options.switchedOff && Buffer.from(bytes).includes(Buffer.from(kind.packageId.slice(2), "hex")) ? simulationAbort(kind.packageId, kind.module, 1) : simulationSuccess()) });
   const coins: Readonly<Record<string, typeof USDC_COIN>> = { [USDC]: USDC_COIN, [coinType]: PAD_COIN };
   const { flags = {} } = options;
   const known: Readonly<Record<string, object>> = {

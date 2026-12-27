@@ -11,8 +11,8 @@ import { CANDLE_INTERVALS, candleBucketStart, type CandleInterval } from "./venu
 const CANDLES = 60;
 const TRADES = 50;
 export const PAD_LIVE_QUERY = ["interval", "after"] as const;
-/** How long the app waits between two reads, and how long one is shared. Not above the shared cache's ten seconds. */
-export const PAD_LIVE_READ_MS = Object.freeze({ default: 1_000, max: 10_000 });
+/** How long the app waits between two reads, and how long one is shared: from a second to the shared cache's ten. */
+export const PAD_READ_MS = Object.freeze({ min: 1_000, max: 10_000, coin: 1_000, list: 5_000 });
 
 const NO_TRADE = "0-0-0";
 const interval = z.enum(CANDLE_INTERVALS);

@@ -32,6 +32,11 @@ was sent. `modules/social/app/` holds only what a native app cannot do for itsel
 One order runs from the tap to the coin, the dollars or a clear stop (`modules/social/app-orders/`, migration 0244).
 `BLAST_APP_ORDERS_JSON` says what the app may do; without it everything is off, and a mistake in it stops the start.
 
+Popular and SuiPump upgrade their contracts whenever they like, and can switch the version in the app's list off minutes later. With
+`pad_upgrades` on, a trade that the listed version refuses is built once more through the version that the launchpad's upgrade cap
+names. `to_approve.newer_package` then says which package was `listed` and which is `used`; the phone checks on Sui itself that the one
+is an upgrade of the other. Without that field the list applies as it is.
+
 - **Fees** (Jose, 2026-12-27): 0.3% on Sui, and none on a coin that is still on its Blast launch, its swap between USDC
   and SUI included. blast.fun keeps its own rule. The rates are part of the app's contract list
   (`modules/sponsor/app-contracts/`), so a new rate needs a new list and an app that has it.
@@ -46,7 +51,7 @@ One order runs from the tap to the coin, the dollars or a clear stop (`modules/s
 
 The app reads `/api/launchpad/market/pads/coins/{launch_id}/live` once a second. Everyone who looks at a coin shares its three
 reads of blast-infra. `BLAST_APP_COIN_READ_MS` (1,000 to 10,000) slows every phone down at once, without a new version of the
-app: raise it when blast-infra is too busy.
+app: raise it when blast-infra is too busy. `BLAST_APP_LIST_READ_MS` does the same for the lists of coins.
 
 ## Deleting the account
 

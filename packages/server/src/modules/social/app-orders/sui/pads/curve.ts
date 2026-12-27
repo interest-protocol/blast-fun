@@ -5,7 +5,7 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction } from "@mysten/sui/transactions";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
-import { padKind, POPULAR_SHARED, sameId, type PadKind } from "./contracts.ts";
+import { padKind, sameId, type PadKind } from "./contracts.ts";
 
 const ALL_BPS = 10_000n;
 const CLOCK = { objectId: normalizeSuiAddress("0x6"), initialSharedVersion: "1", mutable: false } as const;
@@ -17,8 +17,8 @@ type Fill = Readonly<{ out: bigint; /** The launchpad's and the creator's fees, 
 /** Another launchpad's curve while it trades. */
 export type PadCurve = Readonly<{
   kind: PadKind;
-  /** The package to call: the kind's own, or an upgrade of it. */
-  packageId: string;
+  /** An upgrade of the kind's own package, for when that one refuses. Null when there is none, or trades don't follow upgrades. */
+  newerPackage: string | null;
   curve: Readonly<{ objectId: string; initialSharedVersion: string }>;
   quoteType: string;
   feeBps: number;
@@ -100,13 +100,13 @@ function suipumpCurve(state: SuiPumpState, kind: Extract<PadKind, { pad: "suipum
 }
 
 /** What Popular keeps beside the curve's own fields, asked of its contract in one run without a wallet. */
-async function popularFlags(client: ClientWithCoreApi, { packageId, module }: Pick<PadKind, "packageId" | "module">, curve: PadCurve["curve"], typeArguments: string[], signal?: AbortSignal): Promise<PopularFlags> {
+async function popularFlags(client: ClientWithCoreApi, kind: Extract<PadKind, { pad: "popular" }>, curve: PadCurve["curve"], typeArguments: string[], signal?: AbortSignal): Promise<PopularFlags> {
   const tx = new Transaction();
   tx.setSender(normalizeSuiAddress("0x0"));
   const object = tx.sharedObjectRef({ ...curve, mutable: false });
   const read = (name: string, ...more: ReturnType<typeof tx.sharedObjectRef>[]) =>
-    tx.moveCall({ target: `${packageId}::${module}::${name}`, typeArguments, arguments: [object, ...more] });
-  tx.moveCall({ target: `${packageId}::config::is_sell_only`, arguments: [tx.sharedObjectRef({ ...POPULAR_SHARED.config, mutable: false })] });
+    tx.moveCall({ target: `${kind.packageId}::${kind.module}::${name}`, typeArguments, arguments: [object, ...more] });
+  tx.moveCall({ target: `${kind.packageId}::config::is_sell_only`, arguments: [tx.sharedObjectRef({ ...kind.shared.config, mutable: false })] });
   read("launch_phase", tx.sharedObjectRef(CLOCK));
   read("is_vested");
   read("creator_tax_bps");
@@ -162,24 +162,24 @@ export async function readPadCurve(client: ClientWithCoreApi, launchId: string, 
   const { kind, quoteType } = known;
   const curve = { objectId: launchId, initialSharedVersion: object.owner.Shared.initialSharedVersion };
   const last = lastPublished(client, kind, signal);
-  const called = async () => {
+  const upgrade = async () => {
     const newest = followUpgrades ? await last : null;
-    return newest !== null && !sameId(newest, kind.packageId) && await sameCalls(client, kind, newest, signal) ? newest : kind.packageId;
+    return newest !== null && !sameId(newest, kind.packageId) && await sameCalls(client, kind, newest, signal) ? newest : null;
   };
-  const calling = called();
+  const upgraded = upgrade();
   const facts = async (): Promise<ReturnType<typeof popularCurve> | ReturnType<typeof suipumpCurve> | "graduated" | "closed"> => {
     if (kind.pad === "suipump") {
       const state = suipumpSchema.parse(object.json);
-      return state.graduated ? "graduated" : suipumpCurve(state, kind, await calling !== kind.packageId, nowMs);
+      return state.graduated ? "graduated" : suipumpCurve(state, kind, await upgraded !== null, nowMs);
     }
     // The curve that takes USDC names the same number after its quote.
     const { virtual_sui: sui, virtual_quote: quote = sui, ...fields } = object.json as Record<string, unknown>;
     const state = popularSchema.parse({ ...fields, virtuals: quote });
     if (state.status !== 0) return state.status === 2 ? "graduated" : "closed";
-    return popularCurve(state, await popularFlags(client, { packageId: await calling, module: kind.module }, curve, kind.namesQuote ? [coinType, quoteType] : [coinType], signal), nowMs);
+    return popularCurve(state, await popularFlags(client, kind, curve, kind.namesQuote ? [coinType, quoteType] : [coinType], signal), nowMs);
   };
-  const [newest, packageId, state] = await Promise.all([last, calling, facts()]);
+  const [newest, newerPackage, state] = await Promise.all([last, upgraded, facts()]);
   if (typeof state === "string") return state;
   const { stopped, ...rest } = state;
-  return { kind, packageId, curve, quoteType, buysStopped: newest === null || !sameId(newest, packageId) ? "changed" : stopped, ...rest };
+  return { kind, newerPackage, curve, quoteType, buysStopped: newest === null || !sameId(newest, newerPackage ?? kind.packageId) ? "changed" : stopped, ...rest };
 }
