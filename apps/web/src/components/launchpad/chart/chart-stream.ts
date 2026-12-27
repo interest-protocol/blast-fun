@@ -58,6 +58,9 @@ type Pool = {
 };
 /** The last checkpoint the stream told of, and when live data last ended. */
 type Proof = Readonly<{ checkpoint: number; timestampMs: number }>;
+/** How long an opening may refresh older candles before the chart says so in view. */
+export const OPENING_REFRESH_MS = 800;
+
 const NO_DOUBT: Proof = { checkpoint: 0, timestampMs: 0 };
 type Options = Readonly<{
   pools: readonly string[];
@@ -80,6 +83,8 @@ type Options = Readonly<{
   onStatus?: (status: ChartStreamStatus) => void;
   /** Each pool's price when the chart's last stream stopped: a chart that changes candle size never goes back to an older one. */
   lastPrices?: LastPrices;
+  /** The checkpoint of trades the chart has shown from elsewhere, or -1: until its history reaches it or a trade passes it, the newest close is an older price. */
+  shownFrom?: (poolKey: string) => number;
   hub?: MarketStreamHub | null;
   visible?: () => boolean;
   schedule?: (run: () => void, ms: number) => () => void;
@@ -130,6 +135,11 @@ function leftPool(state: MarketStreamState): boolean {
 
 function openingRefresh(section: Pool["section"]): section is Extract<Section<PoolCandlePage>, { state: "stale" }> & { reason: "refreshing-snapshot" } {
   return section?.state === "stale" && section.reason === "refreshing-snapshot";
+}
+
+/** `next`, except that a wait already told of in view stays told while it goes on. */
+function stillWaiting(shown: Pool["section"], next: Section<PoolCandlePage>): Section<PoolCandlePage> {
+  return openingRefresh(next) && shown?.state === "stale" && shown.reason === "stream-reconnecting" ? { ...next, reason: shown.reason } : next;
 }
 
 const refusedRead = (section: ChartPoolRead["section"]): boolean => section.state === "unavailable" && section.reason.startsWith("refused:");
@@ -198,13 +208,6 @@ export class ChartStream {
       this.acceptRead(key, answer.page, answer.section, checkpoint, "opening", answer.unsettled ? null : checkpoint);
     }
     this.showLastPrices();
-    // A cached close stays unpriced. Give only the first refresh a chance to
-    // finish before declaring an outage. This never delays the read itself.
-    if ([...this.pools.values()].some(pool => openingRefresh(pool.section))) {
-      this.cancelOpening = this.schedule(() => {
-        for (const [key, pool] of this.pools) if (openingRefresh(pool.section)) this.markStale(key);
-      }, 800);
-    }
     const hub = this.options.hub === undefined ? tabMarketStream() : this.options.hub;
     // Without a socket (no WebSocket) the chart stays on its HTTP polls.
     if (hub) {
@@ -230,6 +233,15 @@ export class ChartStream {
     if (!this.options.pollMs || !reads.length) this.poll();
   }
 
+  /** A cached close stays unpriced. Its refresh gets this long to finish before the chart says in view that it waits. This never delays the read itself. */
+  private limitRefresh(): void {
+    if (this.cancelOpening || ![...this.pools.values()].some(pool => openingRefresh(pool.section))) return;
+    this.cancelOpening = this.schedule(() => {
+      this.cancelOpening = null;
+      for (const [key, pool] of this.pools) if (openingRefresh(pool.section)) this.markStale(key);
+    }, OPENING_REFRESH_MS);
+  }
+
   stop(): void {
     this.stopped = true;
     this.generation++;
@@ -247,6 +259,17 @@ export class ChartStream {
       this.invalidatePrice(key);
     }
     this.options.onStatus?.("paused");
+  }
+
+  /** The last prices for a chart opened later: history must reach past now to confirm one, as after any gap in live data. */
+  leftPrices(): LastPrices {
+    const last: LastPrices = this.options.lastPrices ?? new Map();
+    const left: LastPrices = Object.assign(new Map(last), { missing: new Map(last.missing), until: new Map(last.until), proof: new Map(last.proof) });
+    for (const key of this.pools.keys()) {
+      const checkpoint = Math.max((last.get(key)?.provenance.checkpoint ?? -1) + 1, last.proof?.get(key)?.checkpoint ?? 0);
+      left.proof!.set(key, { checkpoint, timestampMs: this.chainNow() });
+    }
+    return left;
   }
 
   async refresh(): Promise<void> {
@@ -282,11 +305,12 @@ export class ChartStream {
       // pool: its price holds while it stays live (`expirePrice`). Stale history (a frame that came
       // too late), or a close with no price shown (dropped while the stream was stale, or an old
       // read replayed at a fence), is read again rather than leave "—" until the next trade.
-      // Each pool on its own: a pool that is not live is read while the other streams.
+      // Each pool on its own: a pool that is not live is read while the other streams. One whose history has not
+      // reached its fence is read too: the fence's read may have been refused.
       // A curve the coin has migrated off trades no more: once its history is read, only the venue is polled.
       const curve = this.options.migration()?.curvePoolKey;
       const due = [...this.pools].filter(([key, pool]) => (key !== curve || pool.page === null)
-        && (this.options.livePolls !== false || pool.state !== "live" || pool.section?.state === "stale" || this.priceWanted(pool)));
+        && (this.options.livePolls !== false || pool.state !== "live" || pool.cutoff === null || pool.section?.state === "stale" || this.priceWanted(pool)));
       if (!due.length) return this.poll();
       void Promise.all(due.map(([key]) => this.load(key))).then(() => this.poll());
     }, Math.max(1_000, delay));
@@ -656,10 +680,12 @@ export class ChartStream {
     const close = latestClose(page);
     // REST cache age and the upstream lag at the time of the read are independent.
     // Keep an expired close inspectable without presenting it as the live price.
-    pool.section = this.historySection(section, close, mode === "opening");
+    pool.section = stillWaiting(pool.section, this.historySection(section, close, mode === "opening"));
+    this.limitRefresh();
     pool.untouched = untouched;
     this.pending.add(key);
-    const proven = follow && (pool.fence !== null || provesUnfenced(pool.proof, section, untouched === null ? checkpoint - 1 : checkpoint));
+    // History from before the candles last shown confirms nothing, nor does it a price kept from before them.
+    const proven = follow && checkpoint >= (this.options.shownFrom?.(key) ?? -1) && (pool.fence !== null || provesUnfenced(pool.proof, section, untouched === null ? checkpoint - 1 : checkpoint));
     if (proven) {
       pool.proof = NO_DOUBT;
       if (checkpoint >= pool.pricedFrom) pool.priceMissing = false;
@@ -928,6 +954,14 @@ export class ChartStream {
     if (pool.buffered.length > MAX_BUFFER_FRAMES || pool.buffered.reduce((sum, item) => sum + item.chars, 0) > MAX_BUFFER_CHARS) this.refence(frame.poolKey, frame.checkpoint);
   }
 
+  /** A trade from before the candles last shown (`shownFrom`), or one of several in their last checkpoint: its candle is drawn, and no price is taken from it. */
+  private behindShown(key: string, pool: Pool, frame: ChartFrame, page: PoolCandlePage): boolean {
+    if (pool.section?.state === "available" || frame.checkpoint > (this.options.shownFrom?.(key) ?? -1)) return false;
+    pool.section = { state: "stale", data: page, provenance: frame.provenance, reason: pool.section?.state === "stale" ? pool.section.reason : "refreshing-snapshot" };
+    this.limitRefresh();
+    return true;
+  }
+
   /** The price once this frame is on the chart. Undefined leaves the one on screen: a late trade only draws its candle. */
   private framePrice(pool: Pool, frame: ChartFrame, close: string | undefined): ChartPriceRead | null | undefined {
     if (sentLate(pool, frame)) return pool.priced || pool.priceMissing ? undefined : this.newerPrice(pool, frame.checkpoint, { proven: true, whole: false });
@@ -945,18 +979,23 @@ export class ChartStream {
     pool.untouched = null;
     try {
       pool.page = applyChartFrame(pool.page, frame, this.options.request());
-      const close = latestClose(pool.page);
-      const stillEmpty = pool.section.state === "empty" && close === undefined && !pool.priceMissing;
-      pool.section = this.priceRemaining(frame.provenance) <= 0
-        ? { state: "stale", data: pool.page, provenance: frame.provenance, reason: "indexer-lag" }
-        : stillEmpty ? { state: "empty", provenance: frame.provenance } : { state: "available", data: pool.page, provenance: frame.provenance };
-      const price = this.framePrice(pool, frame, close);
-      if (pool.section.state === "stale" && price === null) this.invalidatePrice(key);
-      if (price !== undefined) this.pendingPrices.set(key, price);
+      if (!this.behindShown(key, pool, frame, pool.page)) this.priceFrame(key, pool, frame, pool.page);
       this.pending.add(key);
       if (publish) this.queuePublish();
     } catch {
       this.refence(key, frame.checkpoint);
     }
+  }
+
+  /** The page's close after `frame`, as the price while it is fresh. */
+  private priceFrame(key: string, pool: Pool, frame: ChartFrame, page: PoolCandlePage): void {
+    const close = latestClose(page);
+    const stillEmpty = pool.section?.state === "empty" && close === undefined && !pool.priceMissing;
+    pool.section = this.priceRemaining(frame.provenance) <= 0
+      ? { state: "stale", data: page, provenance: frame.provenance, reason: "indexer-lag" }
+      : stillEmpty ? { state: "empty", provenance: frame.provenance } : { state: "available", data: page, provenance: frame.provenance };
+    const price = this.framePrice(pool, frame, close);
+    if (pool.section.state === "stale" && price === null) this.invalidatePrice(key);
+    if (price !== undefined) this.pendingPrices.set(key, price);
   }
 }

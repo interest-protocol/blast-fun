@@ -11,6 +11,8 @@ export const QuoteCoinType = createContext<string | null>(null);
 
 /** False for a coin listed from its pool: the server keeps no trades by trader for it and refuses to be asked. */
 export const OwnTradeHistory = createContext(true);
+/** The frame of a pressed coin draws no overlay that needs a read: the page's own chart reads and draws those. Indicators are worked out from the candles, so they stay. */
+export const CandlesOnly = createContext(false);
 
 /** Return the mounted plot to its opening scales without replacing the selected history. */
 export const ChartReset = createContext<RefObject<(() => void) | null> | null>(null);

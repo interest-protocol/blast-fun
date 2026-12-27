@@ -16,7 +16,7 @@ import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigur
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
-import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
+import { coinMarketQuery } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { liveUsdPrice, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
 import { shortTicker } from "#web/components/social/coins/coin-display.ts";
@@ -24,8 +24,6 @@ import { actorName, amountShort, dayVolume, volumeIsPartial, volumeLabel, volume
 import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
 import { Avatar } from "#web/components/social/post/PostMedia.tsx";
 import { readableUsd, subscriptZeros } from "#web/lib/market-format.ts";
-import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
-import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { HomeCoinMarket } from "@blast/core/web/contracts/coin-market.ts";
@@ -45,7 +43,7 @@ import type { PriceWindow } from "@blast/core/web/contracts/prices.ts";
 import { SalePriceChart, type MarketExtras } from "./SalePriceChart";
 import { formatChange, formatMove, liveDayMove, presaleHolderShare, priceDirection, type PriceMove } from "./sale-market-format";
 import { CompactChartLoading } from "#web/components/launchpad/chart/ChartView.tsx";
-import { allChartInterval, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
+import { saleOpeningControls, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { ServiceTag } from "#web/components/blast-ui/blocks/coin/ServiceTag.tsx";
@@ -515,12 +513,7 @@ export function useSaleMarketReads(sale: Pick<SocialPresaleDetail["presale"], "p
   const query = useQuery({ ...coinPageQuery({ coinType: sale.sale_token, presaleId: sale.presale_id }), refetchInterval: traderStatsPoll(listening, openedAt) }, client);
   // The coin's FDV and its day's move in dollars (interest-protocol/blast-v2#534), on Home's public root.
   const marketQuery = useQuery(
-    {
-      queryKey: [...queryKeys.home.all, "market", sale.sale_token],
-      queryFn: ({ signal }) => fetchCoinMarket(sale.sale_token, signal),
-      staleTime: PUBLIC_STALE_MS,
-      refetchInterval,
-    },
+    { ...coinMarketQuery(sale.sale_token), refetchInterval },
     client,
   );
   const market = marketQuery.data?.coin_type === sale.sale_token ? marketQuery.data : null;
@@ -562,9 +555,7 @@ export function SaleMarket({
 }>) {
   const listening = useLiveListening();
   // Size the first read to this launch once. Live clock ticks must not reset a chosen window.
-  const [opening] = useState<ChartControls>(() => ({
-    range: "all", interval: allChartInterval(sale.launched_ms ?? sale.end_ms, nowMs),
-  }));
+  const [opening] = useState(() => saleOpeningControls(sale.launched_ms ?? sale.end_ms, nowMs));
   const { query, marketQuery, marketReading, market, live, coin, stats } = useSaleMarketReads(sale);
   useReportListening(live.live);
   return (

@@ -8,6 +8,7 @@ import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useViewerStateStore } from "#web/components/social/ViewerState.tsx";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { CandlesOnly } from "./chart-coin.ts";
 import { profileAt, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 
 /** The people the viewer follows: their wallets in lower case and, for trades that come with a name in place of a wallet, their public names. */
@@ -19,11 +20,12 @@ const ASKED_WALLETS = TRADER_PROFILES_LIMIT / 2;
 
 const NOTHING = () => () => {};
 
-/** The followed wallets, from the read the tape's names already make: each one's face and name come from its trade's own lookup (`followedTrader`). Empty for a visitor, and while `enabled` is false: a chart with no Following switch asks for nobody. */
+/** The followed wallets, from the read the tape's names already make: each one's face and name come from its trade's own lookup (`followedTrader`). Empty for a visitor, and while `enabled` is false: a chart with no Following switch asks for nobody. Empty too in a pressed coin's frame, which reads nothing. */
 export function useFollowedTraders(enabled = true): Followed {
   const { signedIn, getAccessToken } = useSocialViewer();
   const accountId = useContext(SocialAccountContext)?.account?.account_id;
-  const { wallets } = useFollowingWallets(enabled && signedIn && accountId && getAccessToken ? { accountId, getAccessToken } : null);
+  const candlesOnly = useContext(CandlesOnly);
+  const { wallets } = useFollowingWallets(enabled && !candlesOnly && signedIn && accountId && getAccessToken ? { accountId, getAccessToken } : null);
   return useMemo(() => wallets?.length ? new Set(wallets.map(wallet => wallet.toLowerCase())) : NOBODY, [wallets]);
 }
 

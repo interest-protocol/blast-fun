@@ -10,6 +10,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { LAST_TRADE_WAIT_MS, useLastTradeWait } = await import("./last-trade-wait.ts");
+const { CandlesOnly } = await import("#web/components/charts/kline/chart-coin.ts");
 const { usePublishWalletTrades, WalletTradesProvider } = await import("../activity/wallet-trades.tsx");
 const { ChartView } = await import("./ChartView.tsx");
 const { chartRequest } = await import("./chart-model.ts");
@@ -69,6 +70,27 @@ test("a page that shows the chart without a trade list draws at once", async (t)
   }
   await act(async () => root.render(<WalletTradesProvider deployer={null} listed={false}><Probe /></WalletTradesProvider>));
   assert.ok(seen.length > 0 && seen.every((waits) => !waits));
+});
+
+test("a pressed coin's page draws at once after its frame drew the same candles, and the next opening waits again", async (t) => {
+  const { show, pass, state, seen, leave } = mount(t);
+  const framed = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(framed);
+  t.after(async () => { await act(async () => root.unmount()); framed.remove(); });
+  function Frame() {
+    return <p>{useLastTradeWait({ coin: "a", interval: "1d", drawn: SEVERAL, quoteUsd: "1", listed: true }) ? "waits" : "draws"}</p>;
+  }
+  await act(async () => root.render(<CandlesOnly value={true}><Frame /></CandlesOnly>));
+  assert.equal(framed.textContent, "draws", "the frame has no trade list to wait for");
+  await act(async () => root.render(null));
+  await show({ drawn: null });
+  await show({});
+  assert.equal(seen.includes("a:waits"), false);
+  await leave();
+  await show({});
+  assert.equal(state(), "waits");
+  await pass(LAST_TRADE_WAIT_MS);
+  assert.equal(state(), "draws");
 });
 
 test("a late or failed list holds the first draw for the limit and no longer", async (t) => {
