@@ -194,12 +194,13 @@ export function groupedExact(value: Exact, places: number, mode: "half-up" | "fl
 }
 
 /**
- * The gate's `numShort`, exact: `1.84B` from a billion and `1.25M` from a
+ * The gate's `numShort`, exact: `1.2T` from a trillion, `1.84B` from a billion and `1.25M` from a
  * million (two places, as the boards write them), `12.5K` from a thousand (one
  * place, none from 100K), else whole and grouped. Rounds half up, as `toFixed`
  * means to.
  */
 export function numShortExact(value: Exact): string {
+  if (atLeastPow10(value, 12) || carriesUp(value, 9, 2)) return `${trimZeros(fixedExact(shiftExact(value, 12), 2))}T`;
   if (atLeastPow10(value, 9) || carriesUp(value, 6, 2)) return `${trimZeros(fixedExact(shiftExact(value, 9), 2))}B`;
   if (atLeastPow10(value, 6) || carriesUp(value, 3, 0)) return `${trimZeros(fixedExact(shiftExact(value, 6), 2))}M`;
   if (atLeastPow10(value, 3)) return `${trimZeros(fixedExact(shiftExact(value, 3), atLeastPow10(value, 5) ? 0 : 1))}K`;
@@ -207,10 +208,11 @@ export function numShortExact(value: Exact): string {
 }
 
 /**
- * A coin amount for a narrow tile, exact: `1.3B`, `1.3M`, `18K`, `5.4K`, `412`,
+ * A coin amount for a narrow tile, exact: `1.3T`, `1.3B`, `1.3M`, `18K`, `5.4K`, `412`,
  * `41.3`. A carry moves up a unit: `999,950,000` reads `1B`, `999,999` reads `1M`, `999.6` reads `1K`.
  */
 export function shortQtyExact(value: Exact): string {
+  if (atLeastPow10(value, 12) || carriesUp(value, 9, 1)) return `${trimZeros(fixedExact(shiftExact(value, 12), 1))}T`;
   if (atLeastPow10(value, 9) || carriesUp(value, 6, 1)) return `${trimZeros(fixedExact(shiftExact(value, 9), 1))}B`;
   if (atLeastPow10(value, 6) || carriesUp(value, 3, 0)) return `${trimZeros(fixedExact(shiftExact(value, 6), 1))}M`;
   if (atLeastPow10(value, 4)) return `${fixedExact(shiftExact(value, 3), 0)}K`;
@@ -230,6 +232,7 @@ function carriesUp(value: Exact, power: number, places: number): boolean {
  * `1.99B`.
  */
 export function shortFloorExact(value: Exact): string {
+  if (atLeastPow10(value, 12)) return `${trimZeros(fixedExact(shiftExact(value, 12), 2, "floor"))}T`;
   if (atLeastPow10(value, 9)) return `${trimZeros(fixedExact(shiftExact(value, 9), 2, "floor"))}B`;
   if (atLeastPow10(value, 6)) return `${trimZeros(fixedExact(shiftExact(value, 6), 2, "floor"))}M`;
   if (atLeastPow10(value, 5)) return `${fixedExact(shiftExact(value, 3), 0, "floor")}K`;
@@ -278,12 +281,13 @@ export function pxNumExact(value: Exact): string {
 }
 
 /**
- * The gate's `qty`: `2.31M`, `1.2B`, whole and grouped from 10,000
+ * The gate's `qty`: `2.31M`, `1.2B`, `1.5T`, whole and grouped from 10,000
  * (`47,619`), else at most two places (`4,239.83`, `0.5`). Rounds half up;
  * `floor` rounds down, so an amount never reads as a round figure it has not reached.
  */
 export function qtyExact(value: Exact, mode: "half-up" | "floor" = "half-up"): string {
   // 999,999,999 rounds to 1,000.00M; it reads 1B.
+  if (atLeastPow10(value, 12) || (mode === "half-up" && carriesUp(value, 9, 2))) return `${groupedExact(shiftExact(value, 12), 2, mode)}T`;
   if (atLeastPow10(value, 9) || (mode === "half-up" && carriesUp(value, 6, 2))) return `${groupedExact(shiftExact(value, 9), 2, mode)}B`;
   if (atLeastPow10(value, 6)) return `${groupedExact(shiftExact(value, 6), 2, mode)}M`;
   if (atLeastPow10(value, 4)) return groupedExact(value, 0, mode);

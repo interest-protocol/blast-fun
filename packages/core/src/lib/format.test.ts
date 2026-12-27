@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { atomsGrouped, atomsText, atomsValue, bxPx, bxUsd, cents, fieldNumber, fillPct, fillPercent, HIDDEN_AMOUNT, monthsBetween, NO_PNL, pnlPercent, pnlText, px, qty, short, shortCoinType, shortQty, tapeAgo, usd, usd0, quoteUsd, utc, venueName } from "./format.ts";
+import { atomsGrouped, atomsText, atomsValue, bxPx, bxSigned, bxUsd, cents, fieldNumber, fillPct, fillPercent, HIDDEN_AMOUNT, monthsBetween, NO_PNL, pnlPercent, pnlText, px, qty, short, shortFloor, shortCoinType, shortQty, tapeAgo, usd, usd0, quoteUsd, utc, venueName } from "./format.ts";
 
 test("UI-01: money formats build the prototype's strings (FEATURE-MAP §0.2)", () => {
   assert.equal(usd(2000), "$2,000");
@@ -307,9 +307,9 @@ test("quoteUsd multiplies whole quote coins by the price exactly, and only USDC 
 });
 
 // Fails if the number formats round the float instead of the printed decimal, lose a minus, or print `-$0`.
-test("qty, bxUsd and bxPx round the printed number half up and keep its minus unless it reads as zero", () => {
+test("qty, bxUsd and bxPx round the printed number half up and keep its minus", () => {
   assert.deepEqual([qty(1_005_000), bxUsd(1.005), bxPx(1.115)], ["1.01M", "$1.01", "$1.12"]);
-  assert.deepEqual([qty(-2_500_000), bxUsd(-5.5), bxUsd(-0.004), bxPx(1_410.35)], ["−2.5M", "−$5.50", "$0", "$1,410.35"]);
+  assert.deepEqual([qty(-2_500_000), bxUsd(-5.5), bxUsd(-0), bxPx(1_410.35)], ["−2.5M", "−$5.50", "$0", "$1,410.35"]);
   // One minus in money text: every path writes U+2212 before the dollar sign, and a zero carries none.
   assert.deepEqual([usd(-1_200), cents(-0.5), usd0(-0.4), short(-450)], ["−$1,200", "−$0.50", "$0", "−$450"]);
 });
@@ -444,4 +444,15 @@ test("only targets below half a cent use paired exact figures", async () => {
   assert.deepEqual(tinyTargetFigures(usdc, "0", "1"), { raised: "0", target: "0.000001" });
   assert.deepEqual(tinyTargetFigures(usdc, null, "1"), { raised: null, target: "0.000001" });
   assert.deepEqual(tinyTargetFigures(usdc, "5000", "1"), { raised: null, target: "0.000001" });
+});
+
+test("an amount too small to show never reads as nothing", () => {
+  assert.deepEqual([shortQty(0.04), shortQty(0.05), qty(0.004), qty(0.005), qty(-0.001)], ["<0.1", "0.1", "<0.01", "0.01", "−<0.01"]);
+  assert.deepEqual([bxUsd(0.004), bxUsd(0.005), bxSigned(0.001), bxSigned(-0.001)], ["<$0.01", "$0.01", "+<$0.01", "−<$0.01"]);
+  assert.deepEqual([shortQty(0), qty(0), bxUsd(0)], ["0", "0", "$0"]);
+});
+
+test("a thousand billion reads as a trillion", () => {
+  assert.deepEqual([short(1e12), short(999_999_999_999), short(1.25e12)], ["$1T", "$1T", "$1.25T"]);
+  assert.deepEqual([shortQty(1e12), shortQty(999_960_000_000), qty(1.5e12), shortFloor(999_999_999_999), shortFloor(1.259e12)], ["1T", "1T", "1.5T", "999.99B", "1.25T"]);
 });
