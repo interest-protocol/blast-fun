@@ -1195,6 +1195,7 @@ html :where([data-blast-ui]) input:where([data-kit], [data-kit] *){font:inherit}
 [data-blast-ui] span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 [data-blast-ui] .tr{container-type:inline-size}
 [data-blast-ui] .tr-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px 12px 16px}
+[data-blast-ui] .tr-ctl .k-seg{--h:32px}
 [data-blast-ui] .tr-ctl .k-seg>:is(button,a){padding:0 12px;font-size:13px;font-weight:600}
 [data-blast-ui] .tr-sc{display:flex;align-items:center;gap:8px}
 [data-blast-ui] .tr-tbl{--tr:40px minmax(0,1fr) 96px 68px 68px 80px 84px 84px 80px 72px 84px}

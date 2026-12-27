@@ -28,6 +28,8 @@
 
 /* The name copies its full link. Its text lines up with the titles above, and its touch height reaches past the line. */
 .row .text > b > button { margin-block: -.75rem; margin-inline-start: -.5rem; }
+/* A long name ends in dots before the button; pressing or resting on it still gives the whole link. */
+.row.row .text > b > button > span:last-of-type { display: block; overflow: hidden; text-overflow: ellipsis; }
 
 .label { display: flex; gap: .5rem; }
 .price { color: var(--muted); font-weight: 500; }
@@ -37,6 +39,11 @@
 @container (width < 30rem) {
   .row { column-gap: .5rem; }
   .label { display: grid; gap: 0; justify-items: center; line-height: 1.25rem; }
+}
+/* On a phone the button of a name the coin has stands under it, so both show whole. */
+@container (width < 21rem) {
+  .row:has(b > button) > .buy { grid-column: 2; justify-self: start; margin-block-start: .5rem; }
+  .row:has(b > button) .label { display: flex; gap: .5rem; }
 }
 @media (width < 48rem) {
   .card { padding: 1rem; }
