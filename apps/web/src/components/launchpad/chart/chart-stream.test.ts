@@ -1636,25 +1636,38 @@ test("a change of candle size with nothing cached shows the last price, marked, 
   assert.equal(shown(), null, "nor does it outlive its own limit");
 });
 
+/** Opens the stream of the next candle size, `atMs` on the clock, after one that live data followed for `quietMs` with no trade. */
+async function afterQuiet(t: test.TestContext, quietMs: number) {
+  const lastPrices = new Map<string, KnownChartPrice>();
+  const live = { type: "hello", provenance: wireProvenance(10) };
+  const before = setup([CURVE], undefined, null, false, lastPrices);
+  t.after(() => before.client.stop());
+  before.client.start();
+  before.source().ready(10);
+  before.source().emit("hint", live);
+  before.loads.shift()!.resolve(answer(10));
+  await settle();
+  before.advance(quietMs);
+  if (quietMs > 30_000) before.timers.find(({ ms }) => ms === 29_980)!.run();
+  assert.equal(chartPriceRead(CURVE)?.price, "1", "live data stands behind it");
+  before.client.stop();
+  const open = (atMs = quietMs, seed?: ChartPoolRead) => {
+    const s = setup([CURVE], undefined, null, false, lastPrices);
+    t.after(() => s.client.stop());
+    s.advance(atMs);
+    s.client.start(seed && [[CURVE, seed]]);
+    return s;
+  };
+  const shown = () => { const read = chartPriceRead(CURVE); return read?.price == null ? null : [read.price, read.provenance.checkpoint, read.behindFence === true]; };
+  return { open, shown, live };
+}
+
 // This fails if a quiet pool's price, still current on a live stream, goes blank while a new candle size loads because its trade is old.
 test("a change of candle size keeps a quiet live pool's price, marked, until its history lands", async (t) => {
   for (const quietMs of [29_000, 90_000]) {
-    const lastPrices = new Map<string, KnownChartPrice>();
-    const before = setup([CURVE], undefined, null, false, lastPrices);
-    before.client.start();
-    before.source().ready(10);
-    before.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
-    before.loads.shift()!.resolve(answer(10));
-    await settle();
-    before.advance(quietMs);
-    if (quietMs > 30_000) before.timers.find(({ ms }) => ms === 29_980)!.run();
-    assert.equal(chartPriceRead(CURVE)?.price, "1", "live data stands behind it");
-    before.client.stop();
-
-    const open = () => { const s = setup([CURVE], undefined, null, false, lastPrices); t.after(() => s.client.stop()); s.advance(quietMs); s.client.start(); return s; };
+    const { open, shown } = await afterQuiet(t, quietMs);
     open().client.stop();
     const next = open();
-    const shown = () => { const read = chartPriceRead(CURVE); return read?.price == null ? null : [read.price, read.provenance.checkpoint, read.behindFence === true]; };
     assert.deepEqual(shown(), ["1", 10, true], `after ${quietMs} ms without a trade, through a second change too`);
     next.loads.shift()!.resolve(answer(9));
     await settle();
@@ -1665,6 +1678,58 @@ test("a change of candle size keeps a quiet live pool's price, marked, until its
     assert.equal(shown(), null, "with no live data it ends after its time");
     next.client.stop();
   }
+});
+
+// This fails if a page the last stream added to, which can lack trades of its checkpoint, lets orders use the kept price.
+test("a page that may lack trades of the kept price's checkpoint does not confirm it", async (t) => {
+  const { open, shown } = await afterQuiet(t, 29_000);
+  open(29_000, { ...answer(10), unsettled: true });
+  assert.deepEqual(shown(), ["1", 10, true]);
+});
+
+// This fails if the kept price outlives live data's word that the newest trade has none.
+test("a kept price ends when the fence says the latest trade has no price", async (t) => {
+  const { open, shown, live } = await afterQuiet(t, 90_000);
+  const next = open();
+  next.loads.shift()!.resolve(answer(10));
+  await settle();
+  assert.deepEqual(shown(), ["1", 10, true], "that history is too old to price");
+  next.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 10, cursor: "10:0:0:0", price_missing: true, provenance: wireProvenance(10) });
+  next.source().emit("hint", live);
+  assert.equal(shown(), null);
+  next.client.stop();
+  open();
+  assert.equal(shown(), null, "nor does the next candle size bring it back");
+});
+
+// This fails if each change of candle size gives a price that nothing confirmed another 30 seconds.
+test("a kept price that nothing confirmed keeps its first deadline through more changes", async (t) => {
+  const { open, shown, live } = await afterQuiet(t, 90_000);
+  const next = open();
+  next.loads.shift()!.resolve(answer(10));
+  await settle();
+  next.source().ready(10);
+  next.source().emit("hint", live);
+  assert.deepEqual(shown(), ["1", 10, true]);
+  next.advance(20_000);
+  next.client.stop();
+  const last = open(110_000);
+  assert.deepEqual(shown(), ["1", 10, true]);
+  assert.ok(last.timers.some(({ ms }) => ms === 10_000), "10 seconds are left");
+  assert.equal(last.timers.some(({ ms }) => ms === 30_000), false);
+});
+
+// This fails if history still behind the fence cuts the kept price's time to what is left of its old trade's.
+test("history behind the fence leaves a kept price its time", async (t) => {
+  const { open, shown } = await afterQuiet(t, 29_000);
+  const next = open();
+  next.source().ready(12);
+  next.loads.shift()!.resolve(answer(10));
+  await settle();
+  next.flush();
+  assert.deepEqual(shown(), ["1", 10, true]);
+  assert.equal(next.timers.some(({ ms }) => ms < 1_000 && ms > 900), false, "its proof's last second does not end it");
+  assert.ok(next.timers.some(({ ms }) => ms === 30_000));
 });
 
 // This fails if older history, landing after a single change, passes the last price for a confirmed one.
