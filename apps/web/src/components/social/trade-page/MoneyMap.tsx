@@ -42,6 +42,8 @@ const rem = (length: number) => `${length / 16}rem`;
 
 type MapProps = Pick<Telling, "board" | "positions" | "hidden"> & Readonly<{
   sums: readonly CoinSum[];
+  /** Everything a share is a part of, also what the list leaves out. */
+  whole: number;
   /** Tiles a big trade just moved. */
   glows: ReadonlyMap<string, Glow>;
   pending: boolean;
@@ -145,7 +147,7 @@ function Rest({ rest, share, board, hidden, phone, onPick, onRest }: Pick<MapPro
 }
 
 /** Where the money is: a tile for every coin that is a real part of it, as big as its share, and one line for the others. */
-export function MoneyMap({ sums, glows, pending, onRest, ...telling }: MapProps) {
+export function MoneyMap({ sums, whole, glows, pending, onRest, ...telling }: MapProps) {
   const { place, width } = useWidth();
   const narrow = width === null ? telling.phone : width < NARROW;
   const split = splitCoins(sums, narrow);
@@ -153,7 +155,6 @@ export function MoneyMap({ sums, glows, pending, onRest, ...telling }: MapProps)
   const drawn = keptMap(held, sums, split);
   if (drawn !== held) setHeld(drawn);
 
-  const total = sums.reduce((all, { usd }) => all + (usd ?? 0), 0);
   if (!pending && !split.tiles.length) return null;
   const tiles = drawn.tiles.flatMap((key) => sums.find((sum) => sum.key === key) ?? []);
   const boxes = width === null ? [] : placeTiles(drawn.shares, width, narrow);
@@ -165,8 +166,8 @@ export function MoneyMap({ sums, glows, pending, onRest, ...telling }: MapProps)
     <h2>Where your money is</h2>
     <div className={styles.tiles} data-height={height} ref={place}>
       {pending ? <SkeletonRegion className={styles.waits} label="Loading your coins"><SkeletonBox /><SkeletonBox /><SkeletonBox /></SkeletonRegion>
-        : tiles.map((sum, at) => boxes[at] && <Tile {...telling} box={boxes[at]} first={at === 0} glow={glows.get(sum.key)} key={sum.key} share={(sum.usd ?? 0) / total} sum={sum} />)}
+        : tiles.map((sum, at) => boxes[at] && <Tile {...telling} box={boxes[at]} first={at === 0} glow={glows.get(sum.key)} key={sum.key} share={(sum.usd ?? 0) / whole} sum={sum} />)}
     </div>
-    {rest.length && !pending ? <Rest {...telling} onRest={onRest} rest={rest} share={restUsd / total} /> : null}
+    {rest.length && !pending ? <Rest {...telling} onRest={onRest} rest={rest} share={restUsd / whole} /> : null}
   </section>;
 }

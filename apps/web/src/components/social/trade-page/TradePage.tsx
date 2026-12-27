@@ -33,7 +33,7 @@ import { useWalletPnl } from "../profile/use-profile-data.ts";
 import { useShellMoney } from "../ShellDesktopHeader.tsx";
 import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
 import { useAccountSwitchPending } from "../use-header-account-state.ts";
-import { alertsOf, type BoardItem, canOpen, chosenItem, steppedItem } from "./board-model.ts";
+import { alertsOf, type BoardItem, canOpen, chosenItem, steppedItem, sumOf } from "./board-model.ts";
 import { BoardDetail } from "./BoardDetail.tsx";
 import { BoardTable, useShownItems } from "./BoardTable.tsx";
 import { type CoinSwitch, CoinSwitchContext, type OwnCoin } from "./coin-switch.ts";
@@ -303,12 +303,14 @@ function TradeScreen({ closed, ...props }: PageProps & Readonly<{ /** No order c
   </div></CoinSwitchContext>;
 
   const sums = coinSums(board.items, board.addsOf);
+  // A hidden small balance is still a part of the money.
+  const whole = sumOf(board.all.map(board.addsOf)).usd ?? 0;
   const overview = onOverview(screen, phone);
   const { trade, glows, follows } = useLiveTrades({ sums, expected, on: overview });
   const empty = isEmpty(board);
   const alerts = alertsOf(board.items, board.orderUnits, now);
   const onRest = () => { screen.table.setFilter("all"); screen.table.setQuery(null); toTable(); };
-  const map = <MapOrStart address={address} board={board} empty={empty} glows={glows} hidden={hidden} onDeposit={() => onWallet("deposit")} onPick={(item) => open(() => pick(item))} onRest={onRest} phone={phone} positions={positions} sums={sums} switching={switching} />;
+  const map = <MapOrStart address={address} board={board} empty={empty} glows={glows} hidden={hidden} onDeposit={() => onWallet("deposit")} onPick={(item) => open(() => pick(item))} onRest={onRest} phone={phone} positions={positions} sums={sums} switching={switching} whole={whole} />;
 
   const forms = <TradeWindows balances={balances} beside={!phone} closed={closed} coin={coin} held={held} holdings={screen.holdings} onHeld={screen.setHeld} onSold={(type) => void share.onSold(type)} retry={retry} state={state} view={view} windows={windows}
     onCoin={(next) => { screen.setNamed(next); page.openCoin(coinKey(next.coinType) ?? next.coinType); }}
