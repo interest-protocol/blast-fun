@@ -131,12 +131,12 @@ export function BoardDetail({ item, coinType, telling, address, onStep, onSell, 
       <IconButton aria-label="Previous" disabled={actions.held} onClick={() => onStep(-1)} size="sm" title="Up arrow key" tone="muted"><ArrowUpIcon size={18} /></IconButton>
       <IconButton aria-label="Next" disabled={actions.held} onClick={() => onStep(1)} size="sm" title="Down arrow key" tone="muted"><ArrowDownIcon size={18} /></IconButton>
     </div> : null}
-    <h2 className={clsx("num", styles.what)}>{item?.order ? <OrderLine board={board} hidden={telling.hidden} item={item} /> : (item && telling.positions.get(item.coinType)?.amount) || symbol}</h2>
+    <h2 className={clsx("num", styles.what)}>{item?.order ? <OrderLine board={board} hidden={telling.hidden} item={item} /> : (item && telling.positions.get(item.coinType)?.amount) || (symbol && `Trade ${symbol}`)}</h2>
     {item?.order?.dca ? <progress aria-label="Trades done" className={clsx(styles.bar, styles.wide)} max={item.order.dca.overview.totalTrades} value={dcaDone(item.order.dca.overview)} /> : null}
     {item ? <Facts facts={factsOf(item, telling)} /> : null}
     <div className={styles.acts}>
       {item ? <ItemAction address={address} held={actions.held} item={item} onSell={onSell} telling={telling} /> : null}
-      <h3>{symbol ? `New on ${symbol}` : "New"}</h3>
+      {item ? <h3>New on {symbol}</h3> : null}
       <NewButtons {...actions} />
     </div>
   </section>;

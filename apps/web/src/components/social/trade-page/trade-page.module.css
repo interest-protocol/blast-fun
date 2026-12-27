@@ -36,15 +36,16 @@
 
 /* The coin's header lays itself out by this card's width, as it does by the market column's on the coin's page. */
 .chart { container-type: inline-size; }
-/* The tiles under the chart repeat its own timeframes; the board below is worth more than they are. */
-.chart [data-coin-returns] { display: none; }
 .chart [data-cap-price] > [data-direction] { margin-inline-start: 0.375rem; }
 @container (width >= 44rem) {
   .chart.chart [data-coin-chart-header] {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(13.5rem);
+    text-align: end;
     grid-template-areas: "identity price";
     min-block-size: 0;
   }
+  /* The market cap, the price and the day's move end on one line, level with the tabs under them. */
+  .chart [data-coin-chart-header] :is([data-no-price], :has(> [data-no-price])) { justify-content: flex-end; }
 }
 
 @media (width >= 64rem) {
@@ -52,10 +53,12 @@
   .layout > :nth-child(3) { grid-column: 1 / -1; }
   /* The coin page's fit to the window, less the board under it. `--coin-plot-top` is measured; until then it is a guess. */
   .page .chart [data-compact-chart]:not(dialog *) {
-    --coin-plot-estimate: max(14.5rem, 100svh - var(--coin-plot-top, var(--plot-top)) - var(--shell-dock-clearance, 0px) - 3.25rem - clamp(13.5rem, 24svh, 24rem));
+    --coin-plot-estimate: max(13.5rem, 100svh - var(--coin-plot-top, var(--plot-top)) - var(--shell-dock-clearance, 0px) - 5.75rem - clamp(12rem, 21.5svh, 24rem));
     --kline-grow: calc(var(--coin-plot-estimate) - 26rem);
   }
   .chart { --plot-top: 17rem; }
+  /* A chart that is on its way, or cannot come, keeps the room the card beside it needs. */
+  .view { min-block-size: 30rem; }
 }
 
 /* A phone draws `PhoneBoard` instead. Until the browser says it is one, the server's wide page stays out of sight. */
@@ -66,6 +69,7 @@
   .total { display: grid; font-size: 1.75rem; line-height: 2rem; }
   .total > :nth-child(2) { line-height: 1.125rem; }
   .parts { grid-row: 2; grid-column: 1 / -1; justify-content: space-between; }
+  .parts > :last-child { text-align: end; }
   .moneyActions { display: contents; }
   .balances { grid-row: 3; grid-column: 1 / -1; margin: 0; }
 }

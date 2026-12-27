@@ -53,7 +53,7 @@ export function PhoneWalletSheet({ open, onOpenChange, onAction, onSwap, wallet 
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
       <KitSheetPopup aria-label="Wallet" className={clsx(kitSlots.walletSheet, styles.sheet)} id="wl-sheet" initialFocus={focusFirstAction}>
-        <PortfolioWallet {...(wallet ?? LOADING_WALLET)} onSellAll={() => onAction("sell-all")}>{actions}<PortfolioPageLink onFollow={() => onOpenChange(false)} /></PortfolioWallet>
+        <PortfolioWallet {...(wallet ?? LOADING_WALLET)} onSellAll={() => onAction("sell-all")}>{actions}<div className={styles.whole}><PortfolioPageLink onFollow={() => onOpenChange(false)} /></div></PortfolioWallet>
       </KitSheetPopup>
     </KitSheet>
   );

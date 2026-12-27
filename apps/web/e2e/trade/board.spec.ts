@@ -127,6 +127,14 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
       }
       await page.getByRole("radio", { name: "Chart", exact: true }).click();
       await list("DCAs").first().click();
+      // The range a trader picks goes along to the next coin.
+      const range = page.getByRole("group", { name: "Price returns" }).first().getByRole("button", { name: /^Show 1h/ });
+      await range.click();
+      await eventually(async () => await range.getAttribute("aria-pressed") === "true", "one hour on the first coin");
+      await list("DCAs").nth(2).click();
+      await card.getByText("DCA 3 of 4").waitFor();
+      await eventually(async () => await range.getAttribute("aria-pressed") === "true", "one hour on the next coin too");
+      await list("DCAs").first().click();
     } else {
       await page.getByText("1 of 7").waitFor();
       await page.waitForTimeout(1_500);

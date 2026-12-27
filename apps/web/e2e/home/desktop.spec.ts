@@ -593,7 +593,7 @@ test("desktop: guests can use Hotkeys and Theme from settings and Feedback from 
   await rail.getByRole("button", { name: "Service status: Services online" }).waitFor();
   const actions = rail.locator(":is(a,button)[aria-label]:visible");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Home", built ? "Trade" : "Swap", "Leaderboard", "More", "Search", "Sound", "Service status: Services online",
+    "Home", built ? "Portfolio" : "Swap", "Leaderboard", "More", "Search", "Sound", "Service status: Services online",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
   assert.equal(await page.locator("[data-header-actions]").getByRole("link", { name: "Signals" }).getAttribute("href"), "/notifications");

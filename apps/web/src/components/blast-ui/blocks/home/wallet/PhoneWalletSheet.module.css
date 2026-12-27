@@ -12,3 +12,6 @@
 
 /* Four side by side: the icon stands over its word, so the longest one fits on the narrowest phone. */
 .actions.actions.actions.actions button { --h: 3.5rem; --fs: .8125rem; flex-direction: column; gap: .25rem; padding-inline: 0; }
+/* The way to the whole page, under what can be done here. */
+.whole { flex: none; margin-block-start: .5rem; }
+.whole:empty { display: none; }

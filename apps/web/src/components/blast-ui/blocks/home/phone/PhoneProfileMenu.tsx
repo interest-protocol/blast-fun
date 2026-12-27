@@ -177,17 +177,22 @@ function MenuButton({ icon, label, mark, children, ...item }: Readonly<{
   return <Menu.Item {...item} aria-haspopup="dialog" className="m-pm-i press" closeOnClick>{icon}<Word label={label} mark={mark} />{children}</Menu.Item>;
 }
 
-function MenuLink({ href, icon, label, prefetch, unread }: Readonly<{
+function MenuLink({ href, icon, label, said = label, prefetch, unread, children }: Readonly<{
   href: string;
   icon: ReactNode;
   label: string;
+  /** What a screen reader hears, when the row has more than its name. */
+  said?: string;
   prefetch?: boolean;
   unread?: boolean;
+  /** A row's figures, at its far edge. */
+  children?: ReactNode;
 }>) {
   return (
-    <Menu.LinkItem aria-label={unread ? label + ", unread" : label} className="m-pm-i press" closeOnClick render={<Link href={href} onNavigate={profileSectionNavigate(href)} prefetch={prefetch} />}>
+    <Menu.LinkItem aria-label={unread ? said + ", unread" : said} className="m-pm-i press" closeOnClick render={<Link href={href} onNavigate={profileSectionNavigate(href)} prefetch={prefetch} />}>
       {icon}
       <Word label={label} mark={unread ? <span aria-hidden="true" className="tdot" /> : null} />
+      {children}
     </Menu.LinkItem>
   );
 }
@@ -198,7 +203,7 @@ function PortfolioItem(portfolio: NonNullable<PhoneProfileMenuProps["portfolio"]
     {portfolio.wallet.today && <Delta dir={portfolio.wallet.today.dir} text={portfolio.wallet.today.text} />}
   </>;
   // One name, one place: with a Portfolio page this row opens it, and the header's total keeps the quick look.
-  if (TRADE_PATH) return <Menu.LinkItem aria-label={walletLabel(portfolio.wallet)} className="m-pm-i press" closeOnClick render={<Link href={TRADE_PATH} />}><PieIcon /><Word label="Portfolio" />{figures}</Menu.LinkItem>;
+  if (TRADE_PATH) return <MenuLink href={TRADE_PATH} icon={<PieIcon />} label="Portfolio" said={walletLabel(portfolio.wallet)}>{figures}</MenuLink>;
   return <MenuButton aria-label={walletLabel(portfolio.wallet)} icon={<PieIcon />} label="Portfolio" onClick={portfolio.onWallet}>{figures}</MenuButton>;
 }
 
