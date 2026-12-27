@@ -136,6 +136,11 @@ function openingRefresh(section: Pool["section"]): section is Extract<Section<Po
   return section?.state === "stale" && section.reason === "refreshing-snapshot";
 }
 
+/** `next`, except that a wait already told of in view stays told while it goes on. */
+function stillWaiting(shown: Pool["section"], next: Section<PoolCandlePage>): Section<PoolCandlePage> {
+  return openingRefresh(next) && shown?.state === "stale" && shown.reason === "stream-reconnecting" ? { ...next, reason: shown.reason } : next;
+}
+
 const refusedRead = (section: ChartPoolRead["section"]): boolean => section.state === "unavailable" && section.reason.startsWith("refused:");
 
 function latestClose(page: PoolCandlePage) {
@@ -668,10 +673,7 @@ export class ChartStream {
     const close = latestClose(page);
     // REST cache age and the upstream lag at the time of the read are independent.
     // Keep an expired close inspectable without presenting it as the live price.
-    const delayed = pool.section?.state === "stale" && pool.section.reason === "stream-reconnecting";
-    pool.section = this.historySection(section, close, mode === "opening");
-    // The wait goes on: what was said of it stays.
-    if (delayed && openingRefresh(pool.section)) pool.section = { ...pool.section, reason: "stream-reconnecting" };
+    pool.section = stillWaiting(pool.section, this.historySection(section, close, mode === "opening"));
     if (mode !== "opening") this.limitRefresh();
     pool.untouched = untouched;
     this.pending.add(key);
@@ -944,6 +946,15 @@ export class ChartStream {
     if (pool.buffered.length > MAX_BUFFER_FRAMES || pool.buffered.reduce((sum, item) => sum + item.chars, 0) > MAX_BUFFER_CHARS) this.refence(frame.poolKey, frame.checkpoint);
   }
 
+  /** A trade from before the candles last shown (`shownFrom`): its candle is drawn, and no price is taken from it. */
+  private behindShown(key: string, pool: Pool, frame: ChartFrame, page: PoolCandlePage): boolean {
+    if (pool.section?.state === "available" || frame.checkpoint >= (this.options.shownFrom?.(key) ?? -1)) return false;
+    pool.section = { state: "stale", data: page, provenance: frame.provenance, reason: pool.section?.state === "stale" ? pool.section.reason : "refreshing-snapshot" };
+    this.limitRefresh();
+    this.pending.add(key);
+    return true;
+  }
+
   private apply(key: string, frame: ChartFrame, chars: number, publish = true): void {
     const pool = this.pools.get(key)!;
     if (pool.cutoff === null) { this.buffer(pool, frame, chars); return; }
@@ -952,10 +963,7 @@ export class ChartStream {
     pool.untouched = null;
     try {
       pool.page = applyChartFrame(pool.page, frame, this.options.request());
-      if (pool.section.state !== "available" && frame.checkpoint < (this.options.shownFrom?.(key) ?? -1)) {
-        pool.section = { state: "stale", data: pool.page, provenance: frame.provenance, reason: pool.section.state === "stale" ? pool.section.reason : "refreshing-snapshot" };
-        this.limitRefresh();
-        this.pending.add(key);
+      if (this.behindShown(key, pool, frame, pool.page)) {
         if (publish) this.queuePublish();
         return;
       }
