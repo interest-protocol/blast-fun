@@ -64,7 +64,7 @@ import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DataTable, type DataTableColumn } from "../primitives/DataTable";
 import type { SectionState } from "../primitives/data-state";
 import primitives from "../primitives/primitives.module.css";
-import type { ChartSource } from "./chart-client";
+import { chartsVenue, type ChartSource } from "./chart-client";
 import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { useLastTradeWait } from "./last-trade-wait";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
@@ -292,7 +292,7 @@ function useChartViewControls({
   // for none. The pool alone is drawn at once, since the curve only adds older candles. A chart already drawn never goes back
   // to waiting.
   const [begun, setBegun] = useState(false);
-  const waiting = !begun && visible.some(({ name, section }) => name === "venue" && (section ? section.state === "loading" : !!state.migration?.venuePoolKey));
+  const waiting = !begun && visible.some(({ name, section }) => name === "venue" && (section ? section.state === "loading" : chartsVenue(state.migration?.venuePoolKey ?? null)));
   if (!begun && !waiting && drawing.geometry) setBegun(true);
   const timestamps = visible.flatMap(({ section }) => section && "provenance" in section ? section.provenance?.timestampMs ?? [] : []);
   const timing = {
