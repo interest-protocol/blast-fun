@@ -374,23 +374,26 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       inspect();
     };
     let hoverX: number | undefined;
+    const minSpacing = () => {
+      const count = created.getDataList().length;
+      if (!count || !opening.current) return MIN_BAR_SPACE;
+      const { scale } = opening.current;
+      const width = element.clientWidth;
+      const { space, offset } = chartBarFit(width, scale, count, created.getPeriod());
+      // A sparse chart already fits at its chosen spacing. Dense charts can zoom out to the full history.
+      // The axis can be wider than at the opening, which leaves the whole range on thinner candles than this fit.
+      return Math.max(MIN_BAR_SPACE, Math.min(space, (width - scale - 2 * offset) / count, created.getBarSpace().bar));
+    };
     const unbindMouse = !desktopChartInput() ? undefined : bindKLineMouse(created, element, {
       drawing: pointer,
       currentPrice: () => tag.current,
-      minSpacing: () => {
-        const count = created.getDataList().length;
-        if (!count || !opening.current) return MIN_BAR_SPACE;
-        const { scale } = opening.current;
-        const width = element.clientWidth;
-        const { space, offset } = chartBarFit(width, scale, count, created.getPeriod());
-        // A sparse chart already fits at its chosen spacing. Dense charts can zoom out to the full history.
-        return Math.max(MIN_BAR_SPACE, Math.min(space, (width - scale - 2 * offset) / count));
-      },
+      minSpacing,
       price: setPriceRange,
       reset: () => reset(),
       navigated: byHand,
     });
     const unbindTouch = bindChartTouch(created, element, {
+      ...(unbindMouse && { minSpacing }),
       onInspect: () => inspect(),
       onCrosshair: (x) => {
         hoverX = x;
@@ -1203,7 +1206,7 @@ function hiddenPeak(bars: readonly { high: number }[], visible: readonly { high:
 }
 
 /** The thinnest candles a chart zooms out to, px: a full page of them fits a small desktop plot. */
-const MIN_BAR_SPACE = .25;
+const MIN_BAR_SPACE = .1;
 
 /**
  * What a chart opens on. `readable`: the newest candles at a readable width. `recent`: the same, closer when an old peak
