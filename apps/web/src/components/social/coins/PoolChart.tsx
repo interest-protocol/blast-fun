@@ -51,11 +51,14 @@ function savedCandles(client: QueryClient, poolKey: string, controls: ChartContr
   return (saved.data.section.provenance.checkpoint ?? -1) < shown ? undefined : { key, read: saved.data };
 }
 
-/** `read`, or when it misses a trade the chart already showed at `shown`, one more `readAgain` at that trade if it answers. */
-async function reachingShown(read: ChartPoolRead, shown: number, readAgain: () => Promise<ChartPoolRead>): Promise<ChartPoolRead> {
+/**
+ * `read`, or when it misses a trade the chart already showed at `shown`, one more `readAgain` at that trade if it answers.
+ * Otherwise `read` is still drawn, since a new size has no other candles, and `onRefused` hears why the second read failed.
+ */
+async function reachingShown(read: ChartPoolRead, shown: number, readAgain: () => Promise<ChartPoolRead>, onRefused: (error: unknown) => void): Promise<ChartPoolRead> {
   const reaches = ({ page, section }: ChartPoolRead) => page !== null && (section.provenance?.checkpoint ?? -1) >= shown;
   if (reaches(read)) return read;
-  const again = await readAgain().catch(() => read);
+  const again = await readAgain().catch((error: unknown) => { onRefused(error); return read; });
   return reaches(again) ? again : read;
 }
 
@@ -101,7 +104,8 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   }, client);
   const handoff = useRef<Handoff | undefined>(undefined);
   const [lastPrices] = useState(() => new Map<string, KnownChartPrice>());
-  const checkpoint = useRef<{ key: string; poolKey: string; value: number } | undefined>(undefined);
+  // `value` is what the drawn candles reach; `seen` is the newest any size has reached, so older candles never lower it.
+  const checkpoint = useRef<{ key: string; poolKey: string; value: number; seen: number } | undefined>(undefined);
   // A sale's live pool chart draws the coin's ATH line, as a bonding coin's chart does. On a listed coin's page the same
   // read only gives the first price, which the move since then compares with.
   const allTimeHigh = usePoolAllTimeHigh(live && coinType ? coinType : pageCoin, poolKey, quote.coinType, query.data !== undefined, {
@@ -139,7 +143,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     const next = commit(choice, true, displayed);
     const nextKey = chartKey(next);
     // The stream just stopped left the price it showed. Without one the newest trade has no price, and saved candles would name an older one.
-    const held = lastPrices.has(poolKey) ? savedCandles(client, poolKey, next, checkpoint.current?.value ?? -1) : undefined;
+    const held = lastPrices.has(poolKey) ? savedCandles(client, poolKey, next, checkpoint.current?.seen ?? -1) : undefined;
     handoff.current = held;
     if (held) setState(afterChartSourceRead(initialChart(nextKey, true), nextKey, "venue", held.read.section, null));
   };
@@ -211,19 +215,28 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     const previous = checkpoint.current;
     let plotted = previous?.key === key && previous.poolKey === poolKey ? previous.value : undefined;
     // A new size's first read can be a cached one, or an early one from before the newest trade on screen.
-    const shown = previous?.poolKey === poolKey && previous.key !== key ? previous.value : -1;
+    const shown = previous?.poolKey === poolKey && previous.key !== key ? previous.seen : -1;
+    // After a refused second read, this stream's own reads start only once the server's "wait" is over. What it shows stays.
+    let refusal: Promise<void> | undefined;
+    let refusalTimer: ReturnType<typeof setTimeout> | undefined;
     let lastSection: Section<ChartCandlePage>;
     const inspect = () => { if (lastSection) void fitContext(lastSection, () => stream.current === client ? lastSection : null); };
     const client = new ChartStream({
       pools: [poolKey], ...(coinType ? { coin: coinType } : {}), expected: null, migration: () => null,
       request: () => chartTailRequest(controls, Date.now()),
-      load: async (_, at, supersedes) => chartReadAtLeast(await reachingShown(await load(at, supersedes), shown, () => load(shown, true)), plotted),
+      load: async (_, at, supersedes) => {
+        await refusal;
+        return chartReadAtLeast(await reachingShown(await load(at, supersedes), shown, () => load(shown, true), (error) => {
+          const seconds = error instanceof PublicError ? error.retryAfterSeconds : undefined;
+          if (seconds) refusal = new Promise(resolve => { refusalTimer = setTimeout(resolve, seconds * 1_000); });
+        }), plotted);
+      },
       pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices,
       onSection: (_, section) => {
         if (stream.current !== client) return;
         if (section.state !== "unavailable" && section.provenance.checkpoint !== null) {
           plotted = section.provenance.checkpoint;
-          checkpoint.current = { key, poolKey, value: plotted };
+          checkpoint.current = { key, poolKey, value: plotted, seen: Math.max(plotted, checkpoint.current?.poolKey === poolKey ? checkpoint.current.seen : -1) };
         }
         lastSection = retainChartHistory(lastSection, section);
         inspect();
@@ -235,6 +248,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     client.start(seed ? [[poolKey, seed]] : undefined);
     return () => {
       if (stream.current === client) stream.current = null;
+      clearTimeout(refusalTimer);
       client.stop();
     };
   }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen, contextRetry, lastPrices]);
