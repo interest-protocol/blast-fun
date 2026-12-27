@@ -30,7 +30,7 @@ function Coins(props: Props) {
   return <>{[...positions.values()].map((row) => <p key={row.key}>{row.symbol} {row.value} <Gain amount position={row} /></p>)}{notice}</>;
 }
 
-async function mount(t: TestContext, { hidden = false, answer = async () => Response.json(RECORD) }: { hidden?: boolean; answer?: () => Promise<Response> } = {}) {
+async function mount(t: TestContext, { hidden = false, coin = HELD, answer = async () => Response.json(RECORD) }: { hidden?: boolean; coin?: PortfolioCoin; answer?: () => Promise<Response> } = {}) {
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input);
@@ -38,7 +38,7 @@ async function mount(t: TestContext, { hidden = false, answer = async () => Resp
     asked.push(url);
     return answer();
   });
-  const portfolio = { address: WALLET, state: { status: "loading" }, positions: "ready", coins: [HELD], hidden, retryHoldings: () => undefined } as unknown as Props["portfolio"];
+  const portfolio = { address: WALLET, state: { status: "loading" }, positions: "ready", coins: [coin], hidden, retryHoldings: () => undefined } as unknown as Props["portfolio"];
   const container = document.body.appendChild(document.createElement("div"));
   container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
@@ -58,6 +58,12 @@ test("a coin's row says what it made in all, sold and held, as the profile does"
   assert.doesNotMatch(text(), /0\.03/, "not only what is left");
   assert.equal(asked.length, 1);
   assert.ok(asked[0]!.includes("wallet=" + WALLET), "of the wallet in the header");
+});
+
+test("a price that moved since the record was read moves the result with the worth", async (t) => {
+  const { text } = await mount(t, { coin: { ...HELD, value_usd: "9.00", pnl_usd: "3.97" } });
+  await waitFor(() => text().includes("3.69"), "3.97 up on what is left, 0.28 lost before");
+  assert.doesNotMatch(text(), /0\.31/);
 });
 
 test("no part passes for the whole until the record is in", async (t) => {

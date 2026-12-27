@@ -81,7 +81,7 @@ export function keptRanks(held: Ranked | null, items: readonly Readonly<{ id: st
 
 export type Unit = Readonly<{ symbol: string; decimals: number }>;
 /** A coin on the board as its order needs it: `price` in the order's quote coin, `cap` in dollars. */
-export type OrderUnits = Readonly<{ asset: Unit | null; quote: Unit | null; price: number | null; cap: number | null }>;
+export type OrderUnits = Readonly<{ asset: Unit | null; quote: Unit | null; price: number | null; cap: number | null; /** The last read of the price failed. */ old?: boolean }>;
 
 /** "40 USDC": one trade of a DCA, or all of a limit. A coin nobody could name keeps its ticker. */
 function spendText(order: Order, { asset, quote }: OrderUnits, hidden: boolean, named: boolean): string {
@@ -148,7 +148,7 @@ export type Alert = Readonly<{ item: BoardItem; tone: "warn" | "near"; text: str
 /** A limit this close to its price may fill any moment, in percent. */
 const NEAR = 2;
 
-/** The orders to look at now, the most pressing first: one that failed, one that ends, one that is stuck, one about to fill. */
+/** The orders to look at now, the most pressing first: one that failed, one that ends, one that is stuck, one about to fill. An old price says nothing about the last two. */
 export function alertsOf(items: BoardItems, unitsOf: (order: Order) => OrderUnits, now: number): readonly Alert[] {
   return items.flatMap((item): (Alert & { rank: number })[] => {
     const { order } = item;
@@ -156,12 +156,12 @@ export function alertsOf(items: BoardItems, unitsOf: (order: Order) => OrderUnit
     const units = unitsOf(order), verb = order.buy ? "buy" : "sell";
     if (order.dca) {
       if (dcaFailed(order)) return [{ item, tone: "warn", rank: 0, text: `last ${verb} failed` }];
-      const waits = dcaWaits(order, units);
+      const waits = units.old ? null : dcaWaits(order, units);
       return waits ? [{ item, tone: "warn", rank: 2, text: `DCA waits ${waits}` }] : [];
     }
     const { text, soon } = endOf(order.limit!.expiryTimestamp, now);
     if (soon) return [{ item, tone: "warn", rank: 1 + Math.max(0, order.limit!.expiryTimestamp - now) / DAY / 2, text: text ? `limit ends in ${text}` : "limit is ending" }];
-    const away = limitAway(order, units);
+    const away = units.old ? null : limitAway(order, units);
     if (away === null || away >= NEAR) return [];
     return [{ item, tone: "near", rank: 3 + away, text: away === 0 ? `${verb} is at its price` : `${verb} is ${awayText(away)}` }];
   }).sort((a, b) => a.rank - b.rank);

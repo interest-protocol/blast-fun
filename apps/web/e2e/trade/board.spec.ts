@@ -270,6 +270,10 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
     assert.ok(await search.isVisible(), "Enter never takes a coin of the search before");
     await search.fill("night");
     await eventually(async () => /NIGHT/.test(await coins.first().innerText({ timeout: 1_000 }).catch(() => "")), "the coin by that name again");
+    // The Enter that ends a word composed on a Chinese or Japanese keyboard, as Chrome and as Safari send it.
+    for (const composing of [{ isComposing: true }, { keyCode: 229 }]) await search.dispatchEvent("keydown", { key: "Enter", ...composing });
+    await page.waitForTimeout(300);
+    assert.ok(await search.isVisible(), "it chooses a word, not a coin");
     await search.press("Enter");
     await list.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: /Change coin/ }).filter({ visible: true, hasText: "NIGHT" }).waitFor();

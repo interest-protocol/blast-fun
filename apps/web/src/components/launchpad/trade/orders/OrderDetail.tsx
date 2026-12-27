@@ -201,8 +201,8 @@ function Plot(props: PlotProps) {
   </div>;
 }
 
-/** Ends an open order after a second press. `reserved`: what comes back to the wallet. */
-export function CancelOrder({ address, order, reserved, word = "Cancel order" }: Readonly<{ address: string; order: Order; reserved: ReactNode; word?: string }>) {
+/** Ends an open order after a second press. `reserved`: what comes back to the wallet. `onEnding`: the order is on its way out. */
+export function CancelOrder({ address, order, reserved, word = "Cancel order", onEnding }: Readonly<{ address: string; order: Order; reserved: ReactNode; word?: string; onEnding?: () => void }>) {
   const { wallet } = useActiveWallet();
   const signer = useActiveTradeSigner();
   const refresh = useRefreshOrders();
@@ -217,6 +217,7 @@ export function CancelOrder({ address, order, reserved, word = "Cancel order" }:
     try {
       await cancelOpenOrder(signer, order.dca ? "dca" : "limit", order.id);
       set("checking");
+      onEnding?.();
     } catch { set("failed"); }
     await refresh(address);
   }
