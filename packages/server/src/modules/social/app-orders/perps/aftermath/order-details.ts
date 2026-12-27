@@ -2,7 +2,7 @@ import { bcs } from "@mysten/sui/bcs";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction } from "@mysten/sui/transactions";
 
-import { call, MONEY, shared } from "./calls.ts";
+import { call, money, shared } from "./calls.ts";
 import type { SharedRef } from "./contract.ts";
 import { waitingOrderId, type OrderOnChain } from "./lists.ts";
 
@@ -20,7 +20,7 @@ export async function readOrderDetails(client: ClientWithCoreApi, markets: reado
   let commands = 0;
   for (const { marketId, clearingHouse, numbers } of markets) {
     if (numbers.length === 0) continue;
-    const book = call(tx, "clearing_house::orderbook", MONEY, [shared(tx, clearingHouse, false)]);
+    const book = call(tx, "clearing_house::orderbook", money(), [shared(tx, clearingHouse, false)]);
     commands += 1;
     for (const number of numbers) {
       call(tx, "orderbook::get_order", [], [book, tx.pure.u128(number)]);
