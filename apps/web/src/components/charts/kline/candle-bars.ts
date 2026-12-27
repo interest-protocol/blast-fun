@@ -9,10 +9,10 @@ const HOUR_MS = 3_600_000;
 
 /**
  * One KLineCharts bar: a bucket's start (ms), its prices in the shown unit, its quote volume and, when its trades had a
- * dollar price, its `tradedRate` and their count. `turnover` is a dollar bar's volume in the shown unit. `closing` is the rate its last trade paid, when known. `inherited`
+ * dollar price, its `tradedRate` and their count. `turnover` is a dollar bar's volume in the shown unit, `bought` the coins its trades moved, when the read said. `closing` is the rate its last trade paid, when known. `inherited`
  * marks a dollar bar whose open is the close before it.
  */
-export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; turnover?: number; rate?: number; trades?: number; closing?: number; inherited?: true }>;
+export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; turnover?: number; bought?: number; rate?: number; trades?: number; closing?: number; inherited?: true }>;
 
 function displayBucket(start: number, source: CandleInterval, interval?: CandleInterval) {
   return interval && interval !== source ? candleBucketStart(interval, start) : start;
@@ -37,6 +37,7 @@ export function barReader(memeDecimals: number | null, quoteDecimals: number | n
       low: Number(price(candle.low)),
       close: Number(price(candle.close)),
       volume,
+      ...(candle.volumeMeme !== undefined && memeDecimals !== null && { bought: quoteCoins(candle.volumeMeme, memeDecimals) }),
       ...(rate && { rate, trades: candle.trades }),
       ...(closing && { closing }),
     };
@@ -79,9 +80,16 @@ export function joinBars(earlier: Bar, later: Bar): Bar {
     low: Math.min(earlier.low, later.low),
     close: later.close,
     volume,
+    ...joinBought(earlier, later),
     ...(rate && { rate, trades: (earlier.trades ?? 0) + (later.trades ?? 0) }),
     ...(later.closing && { closing: later.closing }),
   };
+}
+
+/** Unknown when a bar that traded does not say its own. */
+function joinBought(...bars: readonly Bar[]): Pick<Bar, "bought"> {
+  const traded = bars.filter(({ volume }) => volume > 0);
+  return traded.length && traded.every(({ bought }) => bought !== undefined) ? { bought: traded.reduce((sum, { bought }) => sum + bought!, 0) } : {};
 }
 
 function quoteCoins(atoms: bigint, quoteDecimals: number | null): number {
@@ -199,7 +207,7 @@ function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonl
     const priced = (price: number) => carried !== null && price === bar.open ? carried : price * worth[index]!;
     const open = priced(bar.open);
     const close = sameDollars(value, open) ? open : value;
-    drawn.push({ timestamp, open, high: Math.max(priced(bar.high), open, close), low: Math.min(priced(bar.low), open, close), close, volume, turnover: volume * worth[index]!, ...(inherited && { inherited }) });
+    drawn.push({ timestamp, open, high: Math.max(priced(bar.high), open, close), low: Math.min(priced(bar.low), open, close), close, volume, turnover: volume * worth[index]!, ...(bar.bought !== undefined && { bought: bar.bought }), ...(inherited && { inherited }) });
   }
   return drawn;
 }

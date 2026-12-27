@@ -26,7 +26,7 @@ const saved: ChartDrawing = { id: "saved", tool: "line", points: [{ at, price: 1
 const paid: DrawnSeries[] = [{ ...sources[0]!, page: { ...sources[0]!.page, candles: sources[0]!.page.candles.map((candle, index) => index < 10 ? { ...candle, high: "1.5", open: "1.5", low: "1.5", volumeQuote: 0n, trades: 0 }
   : { ...candle, trades: 3, volumeUsd: "1.5", lastTrade: { quoteAmount: 1_000_000_000n, volumeUsd: "2" } }) } }];
 
-type Shown = Readonly<{ candles?: DrawnSeries[]; tradeUsd?: string; quoteUsd?: string | null; interval?: "1m" | "5m" | "1d"; peak?: LifetimeHigh; drawings?: readonly ChartDrawing[] }>;
+type Shown = Readonly<{ candles?: DrawnSeries[]; tradeUsd?: string; quoteUsd?: string | null; interval?: "1m" | "5m" | "1h" | "1d"; peak?: LifetimeHigh; drawings?: readonly ChartDrawing[] }>;
 
 async function mount(t: TestContext, start: readonly ChartDrawing[], hand: DrawTool | null = null) {
   t.mock.method(Date, "now", () => NOW);
@@ -86,6 +86,9 @@ test("a finished drawing is kept in the plot's own unit, and Delete removes the 
   const field = container.appendChild(dom.document.createElement("input"));
   await act(async () => { field.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Backspace", bubbles: true })); });
   assert.equal(state().drawings.length, 2, "Backspace in a field edits the field");
+  const elsewhere = container.appendChild(dom.document.createElement("button"));
+  await act(async () => { elsewhere.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Delete", bubbles: true })); });
+  assert.equal(state().drawings.length, 2, "Delete on another control is not for the chart");
   await press("Delete");
   assert.deepEqual(state().drawings, [saved]);
   assert.deepEqual(drawn().map(({ id }) => id), ["saved"]);
@@ -200,6 +203,45 @@ test("moving one end of a line leaves the other as it was saved, whatever the vi
     line.onPressedMoveEnd?.({ overlay: line } as never);
   });
   assert.deepEqual(state().drawings[0]?.points, [{ at, price: 1.9, unit: "quote", quote: "SUI", rate: undefined }, far]);
+});
+
+test("a measure moved on longer candles keeps its own times: up and down changes none, sideways moves it by whole candles", async (t) => {
+  const hour = Math.floor(at / 3_600_000) * 3_600_000 - 3_600_000;
+  const measure: ChartDrawing = { id: "m", tool: "measure", points: [hour + 58 * 60_000, hour + 62 * 60_000].map(time => ({ at: time, price: 1.25, unit: "quote" as const, quote: "SUI" })) };
+  const hours: DrawnSeries[] = [{ source: "venue", page: { ...sources[0]!.page, interval: "1h", candles: Array.from({ length: 60 }, (_, index) => ({ ...sources[0]!.page.candles[0]!, bucketStart: hour + (index - 50) * 3_600_000 })) } }];
+  const { show, chart, drawn, state } = await mount(t, [measure]);
+  await show({ candles: hours, interval: "1h" });
+  const drag = async (hoursOver: number) => {
+    const box = drawn()[0]!;
+    const store = (chart() as unknown as { getChartStore: () => { timestampToDataIndex: (at: number) => number; dataIndexToTimestamp: (index: number) => number } }).getChartStore();
+    await act(async () => {
+      box.onPressedMoveStart?.({ overlay: box } as never);
+      box.points = box.points.map(point => ({ value: point.value! + .1, timestamp: store.dataIndexToTimestamp(store.timestampToDataIndex(point.timestamp!) + hoursOver) }));
+      box.onPressedMoving?.({ overlay: box } as never);
+      box.onPressedMoveEnd?.({ overlay: box } as never);
+    });
+    return state().drawings[0]!.points.map(point => point.at);
+  };
+  assert.deepEqual(await drag(0), measure.points.map(point => point.at));
+  assert.deepEqual(await drag(2), measure.points.map(point => point.at + 2 * 3_600_000));
+});
+
+test("a price line's label stays under the live price", async (t) => {
+  const { chart, drawn } = await mount(t, [saved]);
+  const now = chart().getOverlays().find(({ name }) => name === "blastPriceNow" || name.toLowerCase().includes("now"));
+  assert.ok(now && drawn()[0]!.zLevel < now.zLevel);
+});
+
+test("an open trader's card takes Escape before the tool in hand", async (t) => {
+  const { container, press, state } = await mount(t, [], "line");
+  const card = container.querySelector("[data-kline-chart]")!.appendChild(dom.document.createElement("button"));
+  card.setAttribute("aria-haspopup", "dialog");
+  card.setAttribute("data-popup-open", "");
+  await press("Escape");
+  assert.equal(state().tool, "line");
+  card.remove();
+  await press("Escape");
+  assert.equal(state().tool, null);
 });
 
 test("a drawing held while the unit or the layout changes goes back where it was", async (t) => {

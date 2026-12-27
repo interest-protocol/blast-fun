@@ -39,6 +39,9 @@ test("drawings are kept per coin, the newest coins only, and a broken one is dro
   assert.equal(coinDrawings(withDrawings("", "x", Array.from({ length: MAX_DRAWINGS + 5 }, (_, index) => line(String(index)))), "x").length, MAX_DRAWINGS);
   const broken = JSON.stringify({ x: [line("ok"), { ...line("tool"), tool: "arrow" }, { ...line("nan"), points: [{ ...line("nan").points[0], price: null }] }, { ...line("unit"), points: [{ ...line("unit").points[0], unit: "eur" }] }, { ...line("few"), tool: "trend" }, 4, null] });
   assert.deepEqual(coinDrawings(broken, "x"), [line("ok")]);
+  const newer = { ...line("arrow"), tool: "arrow" };
+  const kept = withDrawings(JSON.stringify({ x: [line("a"), newer] }), "x", []);
+  assert.deepEqual(JSON.parse(kept), { x: [newer] }, "a tool from a newer version is not this page's to remove");
   for (const text of ["", "{", "[]", "null", "4"]) assert.deepEqual(coinDrawings(text, "x"), []);
   assert.deepEqual(coinDrawings("{}", "constructor"), []);
 });

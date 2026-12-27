@@ -23,6 +23,9 @@ type ChartDrawingsOptions = Readonly<{
   locked: boolean;
 }>;
 
+/** `from`: the points as the press found them, each with the time of the candle it stood `on`. */
+type Press = { id: string; moved: boolean; from: readonly (Overlay["points"][number] & Readonly<{ on?: number }>)[] };
+
 const NOTHING_DRAWN: ChartDrawingChoice = { drawings: [], change: () => {}, tool: null, pick: () => {} };
 
 /**
@@ -37,20 +40,28 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
   const [picked, setPicked] = useState<string | null>(null);
   const selected = locked ? undefined : drawings.find(({ id }) => id === picked);
   /** The drawing under a press: the chart's own copy leads until it is let go. */
-  const held = useRef<{ id: string; moved: boolean; from: Overlay["points"] } | null>(null);
+  const held = useRef<Press | null>(null);
 
-  /** An overlay's points as a drawing keeps them, or null off the candles' prices. A point that `from` has in the same place stays as it was saved. */
-  const kept = (overlay: Overlay, id: DrawTool, from: Overlay["points"] = []): ChartDrawing | null => {
+  /** An overlay's points as a drawing keeps them, or null off the candles' prices. A point that `from` has in the same place stays as it was saved. One saved on shorter candles moves by whole candles from its own time, so a day's candles do not round it off. */
+  const kept = (overlay: Overlay, id: DrawTool, from: Press["from"] = []): ChartDrawing | null => {
     const before = drawings.find(drawing => drawing.id === overlay.id);
     const points = overlay.points.flatMap(({ timestamp, value }, index): DrawnPoint[] => {
       const old = before?.points[index];
       if (old && from[index]?.timestamp === timestamp && from[index]?.value === value) return [old];
       const price = value === undefined ? null : drawnPrice(value, scale);
       if (timestamp === undefined || value === undefined || price === null || !(price > 0) || !Number.isFinite(price)) return [];
-      return [{ at: timestamp, price, unit: scale.dollar ? "usd" : "quote", quote: scale.quote, rate: rateAt(timestamp, value) }];
+      const on = from[index]?.on;
+      return [{ at: old && on !== undefined ? old.at + timestamp - on : timestamp, price, unit: scale.dollar ? "usd" : "quote", quote: scale.quote, rate: rateAt(timestamp, value) }];
     });
     if (points.length !== drawTool(id).points) return null;
     return { id: overlay.id, tool: id, points };
+  };
+  /** The candle a time is drawn on: with longer candles than it was placed on, the one that holds it. */
+  const candleOf = (timestamp?: number) => {
+    const current = chart.current;
+    if (!current || timestamp === undefined) return undefined;
+    const at = current.convertToPixel({ timestamp }, { paneId: PANE });
+    return [current.convertFromPixel([{ x: [at].flat()[0]?.x }], { paneId: PANE })].flat()[0]?.timestamp;
   };
   const placed = useEffectEvent((overlay: Overlay, id: DrawTool) => {
     pointer.placed();
@@ -81,13 +92,15 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
   const overlayOf = useEffectEvent((id: DrawTool, colors: DrawingPaint): OverlayCreate => {
     return {
       name: DRAWING_STUDIES[id], groupId: GROUP, paneId: PANE, extendData: colors, lock: locked,
+      // The live price's tag stands over a line's own (`BLAST_PRICE_NOW`).
+      ...(id === "line" && { zLevel: -2 }),
       // A measure reads from anywhere; a line takes hold of the candle it is placed on.
       mode: id === "measure" ? "normal" : "weak_magnet",
       styles: { point: { color: colors.card, borderColor: colors.ink, borderSize: 1.5, radius: 4.5, activeColor: colors.ink, activeBorderColor: colors.ink, activeBorderSize: 1.5, activeRadius: 5.5 } },
       onDrawEnd: ({ overlay }) => placed(overlay, id),
       onPressedMoveStart: ({ overlay }) => {
         pointer.hold();
-        held.current = { id: overlay.id, moved: false, from: overlay.points.map(point => ({ ...point })) };
+        held.current = { id: overlay.id, moved: false, from: overlay.points.map(point => ({ ...point, on: candleOf(point.timestamp) })) };
       },
       onPressedMoving: () => { if (held.current) held.current.moved = true; },
       onPressedMoveEnd: ({ overlay }) => moved(overlay, id),
@@ -112,8 +125,11 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
 
   /** Brings the plot's drawings in line with the coin's, each at its place in this view. */
   const draw = useEffectEvent(() => {
-    const current = chart.current, colors = paint();
-    if (!current || !colors) return;
+    const current = chart.current;
+    // Every live rate comes through here, and the colours are read from the page.
+    if (!current || !(drawings.length || current.getOverlays({ groupId: GROUP }).length)) return;
+    const colors = paint();
+    if (!colors) return;
     const gone = new Set(current.getOverlays({ groupId: GROUP }).filter(({ currentStep }) => currentStep === -1).map(({ id }) => id));
     const standing = new Set(gone);
     for (const drawing of drawings) {
@@ -152,12 +168,15 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
   const active = tool !== null || selected !== undefined;
   const key = useEffectEvent((event: KeyboardEvent) => {
     if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable], [role=menu]")) return;
+    const frame = chart.current?.getDom()?.closest("[data-kline-chart]");
     if (event.key === "Escape") {
+      // A trader's card is over the plot: it closes first.
+      if (frame?.querySelector("[aria-haspopup=dialog][data-popup-open]")) return;
       // One press: the tool in hand goes with the drawing picked before it.
       if (picked) handles(picked, false);
       setPicked(null);
       pick(null);
-    } else if (!tool && selected && (event.key === "Delete" || event.key === "Backspace")) remove(selected.id);
+    } else if (!tool && selected && (event.key === "Delete" || event.key === "Backspace") && (event.target === document.body || (event.target instanceof Node && frame?.contains(event.target)))) remove(selected.id);
     else return;
     // Full screen closes on Escape too: the first press only puts the pencil down.
     event.preventDefault();
