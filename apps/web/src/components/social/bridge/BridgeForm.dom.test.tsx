@@ -32,7 +32,7 @@ const { act } = await import("react");
 const { focusManager } = await import("@tanstack/react-query");
 const { createRoot } = await import("react-dom/client");
 const { GC_MS } = await import("#web/lib/query/client.ts");
-const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { BridgeSubmissions } = await import("./RecentBridges.tsx");
 const { BridgeForm } = await import("./BridgeForm.tsx");
 const { Sheet } = await import("#web/components/blast-ui/Sheet.tsx");
@@ -682,7 +682,7 @@ test("closing Bridge while the fresh quote is on its way opens no wallet", async
     await waitFor(() => calls.quotes.length > asked, "the fresh quote is asked");
     await form.hide();
     await act(async () => release(QUOTE));
-    await waitFor(() => form.client.isMutating() === 0, "the stopped press settles");
+    await act(async () => settleQueries(form.client));
     assert.equal(calls.sends, 0);
   } finally {
     release(QUOTE);
@@ -879,7 +879,7 @@ test("nothing is sent when Bridge closes, the wallet changes or the quote runs o
       if (change === "quote ran out") time += 24 * 60 * 60 * 1000;
       await act(async () => allowance.resolve(true));
       // A closed card has no button to read: the press itself says when it is over.
-      await waitFor(() => form.client.isMutating() === 0, "the press settles");
+      await act(async () => settleQueries(form.client));
       assert.equal(calls.sends, 0, change);
       if (change === "quote ran out") assert.match(form.codes(), /Code: bridge_quote_failed/);
     } finally {
@@ -1613,7 +1613,7 @@ test("a press on the older send never clears a newer one that arrived under it",
       await act(async () => window.dispatchEvent(new window.StorageEvent("storage", { key: EVM_RECORD, newValue: newer })));
       await waitFor(() => /Arbitrum/.test(form.text()), "the card draws the newer send");
     });
-    await waitFor(() => form.client.isMutating() === 0, "the press settles");
+    await act(async () => settleQueries(form.client));
     assert.equal(window.localStorage.getItem(EVM_RECORD), newer);
     assert.equal(form.button().textContent, "I checked, start over");
   } finally {
@@ -1678,7 +1678,7 @@ test("the wallet stays locked until the send has its answer", async (t) => {
     await waitFor(() => calls.sends === 1, "the wallet is asked");
     assert.equal(locked, true);
     await act(async () => answer.resolve("0xhash"));
-    await waitFor(() => form.client.isMutating() === 0, "the send settles");
+    await act(async () => settleQueries(form.client));
     assert.equal(locked, false);
   } finally {
     answer.resolve("0xhash");

@@ -517,7 +517,8 @@ test("T-005-AC-6: paging by cursor walks a selection exactly once; a tampered cu
     assert.equal(pages, Math.floor(all.length / 3) + 1);
     const last = nextItemCursor(all.slice(0, 3), 3);
     assert.ok(last);
-    assert.throws(() => decodeItemCursor(`${last.slice(0, -1)}${last.endsWith("A") ? "B" : "A"}`), (error: unknown) =>
+    const middle = last.length >> 1;
+    assert.throws(() => decodeItemCursor(`${last.slice(0, middle)}${last[middle] === "A" ? "B" : "A"}${last.slice(middle + 1)}`), (error: unknown) =>
       error instanceof SocialRouteError && error.code === "invalid_parameter");
   });
 });

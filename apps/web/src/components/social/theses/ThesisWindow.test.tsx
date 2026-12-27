@@ -10,7 +10,7 @@ import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../t
 installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { ThesisWindow } = await import("./ThesisWindow.tsx");
@@ -56,7 +56,7 @@ async function bought(t: TestContext, person: string, posts: readonly Response[]
   const press = (key: string) => act(async () => { field()!.dispatchEvent(testEvent("keydown", { key })); });
   await render(person);
   await open();
-  await waitFor(() => client.isFetching() === 0, "the first reads");
+  await act(async () => settleQueries(client));
   return { bodies, turn, render, open, type, press, idle: () => client.isMutating() === 0 };
 }
 
