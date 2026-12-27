@@ -31,14 +31,14 @@ export function CoinOpening({ coin, late = false, chart }: Readonly<{ coin: Open
   </div>;
 }
 
-/** Draws a listed coin's candles once its code is here. */
+/** Draws a listed coin's or a graduated sale's candles once its code is here. */
 export type OpeningChart = typeof OpeningPoolChart;
 
-/** The frame itself, with what the pressed row knew, and a listed coin's candles once the press's reads are here. */
+/** The frame itself, with what the pressed row knew, and a pool coin's candles once the press's reads are here. */
 export function CoinPicture({ coin, late, cover = false, chart: Chart }: Readonly<{ coin: OpeningCoin; late: boolean; cover?: boolean; chart?: OpeningChart }>) {
-  const listed = Chart && coin.address ? indexedPoolCoin(coin.address) : null;
+  const { address, presaleId } = coin;
   return <CoinLoading cover={cover} identity={<Identity coin={coin} />} price={<Price coin={coin} late={late} />}
-    chart={Chart && listed ? (waiting) => <Chart coin={listed} waiting={waiting} /> : undefined} />;
+    chart={Chart && address ? (waiting) => <Chart coinType={address} presaleId={presaleId} waiting={waiting} /> : undefined} />;
 }
 
 /**

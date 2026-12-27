@@ -23,6 +23,7 @@ const { PoolChart } = await import("./PoolChart.tsx");
 const { leavePool, poolCandlesQuery, warmPoolCandles } = await import("./pool-candles.ts");
 const { chartPriceRead } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
+const { earlyCandlesKey, edgeCheckpoint, readPoolCandles } = await import("./pool-candles.ts");
 
 const { CoinChart } = await import("#web/components/launchpad/chart/CoinChart.tsx");
 
@@ -100,6 +101,27 @@ test("a sale pool the market read does not know keeps the sale's earlier chart a
   const chart = await mount(t, () => Response.json({ error: { code: "not_found" } }, { status: 404 }));
   assert.match(chart.text(), /The earlier sale chart/);
   assert.equal(chart.asked.filter((path) => path === CANDLE_PATH).length, 1, "an unknown pool is asked for once");
+});
+
+for (const indexed of [true, false]) test(`a chart that joined a press's read of a pool not indexed yet asks once for itself, and ${indexed ? "draws its answer" : "keeps the earlier chart when it is still unknown"}`, async (t) => {
+  const fresh = { ...CANDLES, provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 }, migration: null };
+  const pressed = Promise.withResolvers<Response>();
+  let reads = 0;
+  const missing = () => Response.json({ error: { code: "not_found" } }, { status: 404 });
+  const chart = await mount(t, (path) => {
+    if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+    reads += 1;
+    if (reads === 1) return pressed.promise;
+    return indexed ? Response.json(fresh) : missing();
+  }, { wait: false, gcTime: 60_000, before: (client) => warmPoolCandles(client, POOL_KEY, CONTROLS, true) });
+  assert.equal(reads, 1, "the chart joined the press's read");
+  await act(async () => { pressed.resolve(missing()); await settleQueries(chart.client); });
+  await waitFor(() => reads === 2, "the chart's own read", 3_000);
+  await act(async () => settleQueries(chart.client));
+  if (indexed) await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "the candles", 3_000);
+  else await waitFor(() => /The earlier sale chart/.test(chart.text()), "the earlier chart", 3_000);
+  if (indexed) assert.doesNotMatch(chart.text(), /earlier sale chart/);
+  else assert.equal(reads, 2, "and no more than that");
 });
 
 for (const known of [true, false]) test(`a sale's live pool chart reads the coin's lifetime high ${known ? "once its chart answers" : "never for a pool the market read does not know"}`, async (t) => {
@@ -792,6 +814,84 @@ test("a press's own read from before the edge's candles names no price, though b
   assert.ok(!prices.has("1"), "the older price never shows");
   await waitFor(() => drawnRead(chart.container) === 106, "the newest candles", 3_000);
   assert.equal(asked.at(-1), "at 105");
+});
+
+test("a press's read that answers not found leaves the edge's candles as what the chart's own read must reach", async t => {
+  streamed(t);
+  const pressed = Promise.withResolvers<Response>();
+  const { asked, reply } = reads15m((url, count) => {
+    if (url.searchParams.has("opening")) return edgeCopy(page15m(105, "2", AT - 6_000));
+    if (count === 2) return pressed.promise;
+    return Response.json(url.searchParams.has("at") ? page15m(106, "3") : page15m(100, "1", AT - 9_000));
+  });
+  const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000, before: (client) => warmPoolCandles(client, POOL_KEY, opening15m, true) });
+  await waitFor(() => drawnRead(chart.container) === 105, "the edge's candles", 3_000);
+  await act(async () => pressed.resolve(Response.json({ error: { code: "not_found" } }, { status: 404 })));
+  const shown = new Set<unknown>();
+  await waitFor(() => { shown.add(shownPrice()).add(drawnRead(chart.container)); return shownPrice() === "3"; }, "the current price", 3_000);
+  assert.ok(!shown.has("1") && !shown.has(100), "neither the older price nor its candles show");
+  assert.deepEqual(asked, ["opening", "at any", "at any", "at 105"]);
+});
+
+test("a pool not found twice and pressed again keeps the edge's candles of the visit before as what its read must reach", async t => {
+  streamed(t);
+  const missing = () => Response.json({ error: { code: "not_found" } }, { status: 404 });
+  let found = false;
+  const { asked, reply } = reads15m((url) => {
+    if (url.searchParams.has("at")) return Response.json(page15m(106, "3"));
+    if (found) return Response.json(page15m(100, "1", AT - 9_000));
+    return url.searchParams.has("opening") ? edgeCopy(page15m(105, "2", AT - 6_000)) : missing();
+  });
+  const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000, before: (client) => warmPoolCandles(client, POOL_KEY, opening15m, true) });
+  await waitFor(() => /The earlier sale chart/.test(chart.text()), "the pool to be unknown", 3_000);
+  assert.deepEqual(asked, ["opening", "at any", "at any"]);
+  await chart.leave();
+  found = true;
+  warmPoolCandles(chart.client, POOL_KEY, opening15m, true);
+  await act(async () => settleQueries(chart.client));
+  await chart.render();
+  const shown = new Set<unknown>([shownPrice(), drawnRead(chart.container)]);
+  await waitFor(() => { shown.add(shownPrice()).add(drawnRead(chart.container)); return shownPrice() === "3"; }, "the current price", 3_000);
+  assert.ok(!shown.has("1") && !shown.has(100), "neither the older price nor its candles show");
+});
+
+test("an old edge copy that lands after newer early candles leaves them, and how far the chart's read must reach", async t => {
+  streamed(t);
+  const gate = Promise.withResolvers<void>();
+  const { asked, reply } = reads15m(async (url, count) => {
+    if (count === 1) return Response.json(page15m(105, "2", AT - 6_000));
+    if (url.searchParams.has("at")) return Response.json(page15m(106, "3"));
+    if (!url.searchParams.has("opening")) return Response.json(page15m(100, "1", AT - 9_000));
+    await gate.promise;
+    return edgeCopy(page15m(99, "1", AT - 20_000));
+  });
+  let newer: unknown;
+  const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000, before: async (client) => {
+    newer = await readPoolCandles(POOL_KEY, opening15m, new AbortController().signal, null);
+    warmPoolCandles(client, POOL_KEY, opening15m, true);
+  } });
+  await waitFor(() => asked.length === 2, "the press's read");
+  // As `keepVisit` does with candles made from another size's.
+  await act(async () => { chart.client.setQueryData(earlyCandlesKey(POOL_KEY, opening15m), newer); });
+  await waitFor(() => drawnRead(chart.container) === 105, "the newer candles", 3_000);
+  await act(async () => gate.resolve());
+  const shown = new Set<unknown>();
+  await waitFor(() => { shown.add(shownPrice()).add(drawnRead(chart.container)); return shownPrice() === "3"; }, "the current price", 3_000);
+  assert.ok(!shown.has("1") && !shown.has(99) && !shown.has(100), "neither the older price nor older candles show");
+  assert.deepEqual(asked.slice(1), ["opening", "at any", "at 105"]);
+});
+
+test("a press's read tried again after a failure keeps the edge's candles it already gave", async t => {
+  const { asked, reply } = reads15m((url, count) => {
+    if (url.searchParams.has("opening")) return edgeCopy(page15m(count === 1 ? 105 : 100, "2", AT - 6_000));
+    return count === 2 ? Response.json({ error: { code: "service_unavailable" } }, { status: 503 }) : Response.json(page15m(106, "3"));
+  });
+  const { client } = await mount(t, reply, { kind: "legacy", wait: false, gcTime: 60_000 });
+  asked.length = 0;
+  warmPoolCandles(client, POOL_KEY, opening15m, true);
+  await waitFor(() => asked.length === 3, "the second try", 10_000);
+  assert.deepEqual(asked, ["opening", "at any", "at any"]);
+  assert.equal(edgeCheckpoint(client, POOL_KEY, opening15m), 105);
 });
 
 test("a coin pressed again keeps its last visit's candles when the press's read is from before them", async t => {
