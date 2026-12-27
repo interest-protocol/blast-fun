@@ -40,6 +40,8 @@ type Pool = {
   held: number;
   /** The last event of a replay still coming: until then its frames follow one another with none missing. */
   through: Point | null;
+  /** The newest trade known to have a price, or an event the stream says it from. */
+  pricedAt: Point;
   /** The last event of a replay whose newest trade has a price. */
   pricedThrough: Point;
   /** While the price is missing: history from this checkpoint on holds a priced trade heard of since. */
@@ -120,10 +122,10 @@ const MAX_BUFFER_CHARS = 65_536;
 /**
  * Each pool's last price, the pools whose newest trade has none with the checkpoint that ends it (`missing`), when a
  * price with no live data behind it ends (`until`), what its history must reach to confirm a price (`proof`), the
- * newest point known (`seen`), and the newest trade without a price (`unpriced`): the stream that hears of it writes
- * it here for the next.
+ * newest point known (`seen`), and the newest trades without a price (`unpriced`) and with one (`pricedAt`): the
+ * stream that hears of it writes it here for the next.
  */
-export type LastPrices = Map<string, KnownChartPrice> & { missing?: Map<string, number>; until?: Map<string, number>; proof?: Map<string, Proof>; seen?: Map<string, Point>; unpriced?: Map<string, Point> };
+export type LastPrices = Map<string, KnownChartPrice> & { missing?: Map<string, number>; until?: Map<string, number>; proof?: Map<string, Proof>; seen?: Map<string, Point>; unpriced?: Map<string, Point>; pricedAt?: Map<string, Point> };
 
 /** The chart's word for the hub's summary state. */
 function chartStatus(state: Exclude<MarketStreamState, "live">): ChartStreamStatus {
@@ -227,7 +229,7 @@ export class ChartStream {
 
   constructor(options: Options) {
     this.options = options;
-    for (const pool of options.pools) this.pools.set(pool, { fence: null, reach: null, cutoff: null, priceMissing: options.lastPrices?.missing?.has(pool) ?? false, cancelPriceExpiry: null, priceHeld: false, priced: false, priceKept: false, keptUntil: 0, newer: options.lastPrices?.get(pool) ?? null, proof: options.lastPrices?.proof?.get(pool) ?? NO_DOUBT, seen: options.lastPrices?.seen?.get(pool) ?? START, unpriced: options.lastPrices?.unpriced?.get(pool) ?? START, held: -1, through: null, pricedThrough: START, pricedFrom: options.lastPrices?.missing?.get(pool) ?? Infinity, page: null, section: null, loading: false, readAt: 0, buffered: [], retryAttempts: 0, cancelRetry: null, inflight: null, untouched: null, generation: 0, state: null, parkedAt: null, away: false, voided: false });
+    for (const pool of options.pools) this.pools.set(pool, { fence: null, reach: null, cutoff: null, priceMissing: options.lastPrices?.missing?.has(pool) ?? false, cancelPriceExpiry: null, priceHeld: false, priced: false, priceKept: false, keptUntil: 0, newer: options.lastPrices?.get(pool) ?? null, proof: options.lastPrices?.proof?.get(pool) ?? NO_DOUBT, seen: options.lastPrices?.seen?.get(pool) ?? START, unpriced: options.lastPrices?.unpriced?.get(pool) ?? START, held: -1, through: null, pricedAt: options.lastPrices?.pricedAt?.get(pool) ?? START, pricedThrough: START, pricedFrom: options.lastPrices?.missing?.get(pool) ?? Infinity, page: null, section: null, loading: false, readAt: 0, buffered: [], retryAttempts: 0, cancelRetry: null, inflight: null, untouched: null, generation: 0, state: null, parkedAt: null, away: false, voided: false });
   }
 
   start(initial?: readonly (readonly [string, ChartPoolRead])[]): void {
@@ -488,6 +490,7 @@ export class ChartStream {
     pool.through = through ? eventPoint(through) : null;
     pool.seen = later(pool.seen, pool.through ?? last);
     if (priceMissing) pool.unpriced = later(pool.unpriced, unpriced ? eventPoint(unpriced) : last);
+    else pool.pricedAt = later(pool.pricedAt, pool.through ?? last);
     // The replay's newest trade has a price, so history through its end has that price even if the replay never comes.
     const endsPriced = pool.through !== null && !priceMissing && isBefore(pool.unpriced, pool.through);
     pool.pricedThrough = endsPriced ? pool.through! : START;
@@ -521,9 +524,11 @@ export class ChartStream {
       if (pool.priceMissing) {
         pool.unpriced = later(pool.unpriced, point);
         this.invalidatePrice(frame.poolKey);
+      } else {
+        pool.pricedAt = later(pool.pricedAt, point);
+        // The trade waits for the history it goes on top of, and the price on screen is from before it.
+        if (pool.cutoff === null) this.markBehind(frame.poolKey, frame.checkpoint);
       }
-      // The trade waits for the history it goes on top of, and the price on screen is from before it.
-      else if (pool.cutoff === null) this.markBehind(frame.poolKey, frame.checkpoint);
     }
     if (pool.cutoff === null) this.buffer(pool, frame, chars);
     else this.apply(frame.poolKey, frame, chars);
@@ -724,13 +729,13 @@ export class ChartStream {
     // Keep an expired close inspectable without presenting it as the live price.
     pool.section = this.historySection(section, close, mode === "opening");
     pool.untouched = untouched;
-    const complete = this.tapeRead(key, pool, page, checkpoint);
+    this.tapeRead(key, pool, page, checkpoint);
     const proven = follow && (pool.fence !== null || provesUnfenced(pool.proof, section, untouched === null ? checkpoint - 1 : checkpoint));
     if (proven) {
       pool.proof = NO_DOUBT;
       if (checkpoint >= pool.pricedFrom) pool.priceMissing = false;
     }
-    const reads = { proven: proven && complete, whole: untouched !== null };
+    const reads = { proven, whole: untouched !== null };
     this.pending.add(key);
     this.holds(pool, checkpoint, reads.whole);
     const price = this.asSeen(pool, this.newerPrice(pool, checkpoint, reads) ?? historyPrice(key, section, close, { checkpoint, follow, ...reads }, page.source === "curve" && !!page.migration));
@@ -748,27 +753,23 @@ export class ChartStream {
     if (follow && this.caughtUp()) this.options.onStatus?.("streaming");
   }
 
-  /** Live's tape names its newest trade, so it says by itself whether the latest price is known. False when that leaves a price known since in doubt. */
-  private tapeRead(key: string, pool: Pool, page: StreamChartPage, checkpoint: number): boolean {
+  /** Live's tape names its newest trade, so it says by itself whether the latest price is known. */
+  private tapeRead(key: string, pool: Pool, page: StreamChartPage, checkpoint: number): void {
     const last = latestExecution(page);
-    if (!last) return true;
+    if (!last) return;
     const point = eventPoint(last.cursor);
-    if (!isBefore(pool.unpriced, point)) return true;
     if (last.price !== null) {
-      pool.priceMissing = false;
-      if (pool.proof.checkpoint === Infinity) pool.proof = NO_DOUBT;
-      return true;
+      pool.pricedAt = later(pool.pricedAt, point);
+      if (isBefore(pool.unpriced, point)) pool.priceMissing = false;
+      return;
     }
+    if (isBefore(point, pool.unpriced)) return;
     pool.unpriced = point;
-    // The chart knows of more than this tape holds. A later trade can have a price, but only live data or a newer tape says so.
-    if (checkpoint < pool.seen.checkpoint) {
-      this.proveFrom(pool, Infinity);
-      return false;
-    }
+    // The chart knows of more than this tape holds: until something says that a later trade has a price, `asSeen` marks what it shows.
+    if (isBefore(point, pool.pricedAt) || checkpoint < pool.seen.checkpoint) return;
     pool.priceMissing = true;
     pool.pricedFrom = Infinity;
     this.invalidatePrice(key);
-    return true;
   }
 
   /** History through `checkpoint` is on screen. */
@@ -820,12 +821,12 @@ export class ChartStream {
     return null;
   }
 
-  /** A price from before the newest point seen, or a coin's lack of one, waits, marked, for history that reaches it. One from before a trade without a price is gone. */
+  /** A price from before the newest point seen, or a coin's lack of one, waits, marked, for history that reaches it. So does one while the newest trade known has none: candles leave that trade out. One from before it is gone. */
   private asSeen(pool: Pool, price: ChartPriceRead | null): ChartPriceRead | null {
     if (!price) return null;
     const point = price.price === null ? { checkpoint: price.provenance.checkpoint ?? -1, cursor: null } : pricePoint(price);
     if (price.price !== null && gone(pool, point)) return null;
-    return isBefore(point, pool.seen) ? { ...price, behindFence: true } : price;
+    return isBefore(point, pool.seen) || isBefore(pool.pricedAt, pool.unpriced) ? { ...price, behindFence: true } : price;
   }
 
   /** The price waits, marked, for history that reaches the newest point seen, or there is none and the history shown ends before it. */
@@ -871,6 +872,7 @@ export class ChartStream {
     (lastPrices.proof ??= new Map()).set(key, pool.proof);
     (lastPrices.seen ??= new Map()).set(key, pool.seen);
     (lastPrices.unpriced ??= new Map()).set(key, pool.unpriced);
+    (lastPrices.pricedAt ??= new Map()).set(key, pool.pricedAt);
     const saved = lastPrices.get(key);
     if (saved && gone(pool, pricePoint(saved))) lastPrices.delete(key);
   }

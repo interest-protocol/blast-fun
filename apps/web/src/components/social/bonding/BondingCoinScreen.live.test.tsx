@@ -688,23 +688,24 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   const text = () => container.textContent ?? "";
   assert.match(text(), /Holders1(?!\d)/);
   assert.match(text(), /Only 1/);
+  // The slot of a move still to come holds a hidden sample.
+  const move = () => /\S\d+\.\d\d%/.exec(container.querySelector('[class*="priceChange"]:not([data-held])')?.textContent ?? "")?.[0];
   // A chart seed older than Home cannot revalue its move. A newer $0.0022 observation can.
   const publish = (timestampMs: number, checkpoint: number, price = "1.1") => act(async () => publishChartPrice(CURVE_POOL_KEY, {
     provenance: { ...read.provenance, checkpoint, timestampMs }, poolKey: CURVE_POOL_KEY, cursor: null, price,
   }));
   await publish(homePriceAt - 1, homeAt);
-  assert.match(row(), /\+8\.00%/);
+  assert.equal(move(), "+8.00%");
   await publish(homePriceAt + 1, homeAt + 1);
-  await waitFor(() => /\+10\.00%/.test(row()), "Home's move at the live price", 5_000);
+  await waitFor(() => move() === "+10.00%", "Home's move at the live price", 5_000);
   // The stream has no trade a day back for a quiet coin: its frame carries no move, and Home's stands.
   await frame(homeAt + 1, { change_24h_bps: null });
-  assert.match(row(), /\+10\.00%/);
+  assert.equal(move(), "+10.00%");
   assert.match(text(), /Only 1/, "a frame that counted no holders hides no count");
   // A trade after that open's minute moves the price before Home is read again. The move follows it.
   await publish(homePriceAt + 2, homeAt + 1, "1.2");
-  await waitFor(() => /\+20\.00%/.test(row()), "the move at a price newer than Home's open", 5_000);
+  await waitFor(() => move() === "+20.00%", "the move at a price newer than Home's open", 5_000);
   // Without a newer read that open is too old in the end. Home's own move is of an older price, so none shows until it is read.
-  const move = () => /\S\d+\.\d\d%/.exec(container.querySelector('[class*="priceChange"]:not([data-held])')?.textContent ?? "")?.[0];
   await publish(homePriceAt + 2 + 120_000, homeAt + 1, "1.3");
   await waitFor(() => move() === undefined, "no move once Home's open is too old", 5_000);
   // So it is a day after a young coin's first price, from when another price opens its day.
