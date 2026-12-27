@@ -140,18 +140,21 @@ export function parseSocialResponse<Body>(contract: SocialResponseBody<Body>, va
 type Issue = Readonly<{ code?: string; path: readonly PropertyKey[]; keys?: readonly string[]; errors?: readonly (readonly Issue[])[] }>;
 type UnknownKey = Readonly<{ path: readonly PropertyKey[]; key: string }>;
 
-/** The unknown keys that are all these issues complain of, or null when something else is wrong too. */
-function onlyUnknownKeys(issues: readonly Issue[], at: readonly PropertyKey[] = []): readonly UnknownKey[] | null {
-  const found: UnknownKey[] = [];
-  for (const { code, path, keys = [], errors = [] } of issues) {
+/** The keys these issues call unknown, and whether that is `all` they complain of. */
+function unknownKeys(issues: readonly Issue[], at: readonly PropertyKey[] = []): Readonly<{ keys: readonly UnknownKey[]; all: boolean }> {
+  const read = issues.map(({ code, path, keys = [], errors = [] }) => {
     const here = [...at, ...path];
-    // Of a union's members, the one that knows the most of the answer is the one it was written for.
-    const unknown = code === "unrecognized_keys" ? keys.map((key) => ({ path: here, key }))
-      : errors.flatMap((member) => { const its = onlyUnknownKeys(member, here); return its ? [its] : []; }).sort((a, b) => a.length - b.length)[0];
-    if (!unknown) return null;
-    found.push(...unknown);
-  }
-  return found;
+    return code === "unrecognized_keys" ? { keys: keys.map((key) => ({ path: here, key })), all: true } : unknownToMembers(errors, here);
+  });
+  return { keys: read.flatMap(({ keys }) => keys), all: read.every(({ all }) => all) };
+}
+
+/** Of a union's members, the one that knows the most of the answer is the one it was written for. A key that another member knows is no new one, so its value is what is wrong. */
+function unknownToMembers(errors: readonly (readonly Issue[])[], at: readonly PropertyKey[]): ReturnType<typeof unknownKeys> {
+  const members = errors.filter((issues) => !issues.some(({ code, path }) => code === "invalid_type" && path.length === 0)).map((issues) => unknownKeys(issues, at));
+  const best = members.filter(({ all }) => all).sort((a, b) => a.keys.length - b.keys.length)[0];
+  const isNew = (steps: readonly PropertyKey[]) => members.every(({ keys }) => keys.some(({ path, key }) => [...path, key].every((step, index) => step === steps[index])));
+  return best?.keys.every(({ path, key }) => isNew([...path, key])) ? best : { keys: [], all: false };
 }
 
 /** A copy of `value` without those keys. */
@@ -173,9 +176,11 @@ export function readSocialAnswer<Body>(contract: SocialResponseBody<Body>, value
   const reader = tolerantContract(contract);
   const parsed: { success: true; data: Body } | { success: false; error?: { issues: readonly Issue[] } } = reader.safeParse(value);
   if (parsed.success) return parsed;
-  const unknown = parsed.error && onlyUnknownKeys(parsed.error.issues);
-  if (!unknown?.length || SIGNED_FIELDS.some((field) => JSON.stringify(value).includes(`"${field}"`))) return null;
-  const again = reader.safeParse(withoutKeys(value, unknown));
+  const unknown = unknownKeys(parsed.error?.issues ?? []);
+  if (!unknown.all || !unknown.keys.length) return null;
+  const text = JSON.stringify(value);
+  if (SIGNED_FIELDS.some((field) => text.includes(`"${field}"`))) return null;
+  const again = reader.safeParse(withoutKeys(value, unknown.keys));
   return again.success ? again : null;
 }
 

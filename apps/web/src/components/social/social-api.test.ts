@@ -86,6 +86,8 @@ test("an answer that is only read is read whole when a newer server says more in
   };
   assert.deepEqual(readSocialAnswer(board, newer)?.data, BOARD, "every known field is kept, also of the longer of two like members");
   assert.equal(newer.rows[0]!.later, 1, "the answer itself is left as it came");
+  const either = z.union([z.strictObject({ text: z.string() }), z.strictObject({ coin })]);
+  assert.deepEqual(readSocialAnswer(either, { coin: { symbol: "MOON", price: null, later: 1 } })?.data, { coin: { symbol: "MOON", price: null } });
   assert.deepEqual(readSocialAnswer(z.array(coin), [{ symbol: "MOON", price: null, later: 1 }])?.data, [{ symbol: "MOON", price: null }]);
 });
 
@@ -93,6 +95,8 @@ test("an answer that is wrong inside is still refused, whatever else a newer ser
   assert.equal(readSocialAnswer(board, { ...BOARD, rows: [{ kind: "coin", later: 1, coin: { symbol: 5, price: null } }] }), null);
   assert.equal(readSocialAnswer(board, { ...BOARD, rows: [{ kind: "new", later: 1 }] }), null);
   assert.equal(readSocialAnswer(board, { ...BOARD, owner: { later: 1 } }), null);
+  assert.equal(readSocialAnswer(board, { ...BOARD, owner: { name: "a", age: "3" } }), null, "a field one member knows is wrong, not new");
+  assert.equal(readSocialAnswer(board, { ...BOARD, owner: { name: "a", age: "3", later: 1 } }), null);
 });
 
 test("an answer that holds transaction bytes gets no leave for an unknown field inside it", () => {
