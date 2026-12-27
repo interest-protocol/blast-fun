@@ -305,10 +305,10 @@
 [data-phone-home] .row .tile :global(.k-tile) { --k-s:var(--picture); --k-r:20%; width:var(--picture); height:var(--picture); }
 [data-density="focus"] [data-phone-home] .wrap .row .tile { --picture:2.5rem; }
 [data-phone-home] .row .verified { left:0; right:auto; }
-/* The Boosted mark stands on the picture's other lower corner. Its 44px start right of the picture's middle,
-   so a press there still opens the coin. */
-[data-phone-home] .row .paid { inset:auto auto 0 2rem; place-items:start; inline-size:2.75rem; block-size:2.75rem; padding:.75rem 0 0 .25rem; }
-[data-density="focus"] [data-phone-home] .row .paid { padding-block-start:1rem; }
+/* The Boosted mark stands on the picture's other lower corner. Its 44px end before the words, and the corner over the
+   picture's middle is cut from them, so a press there still opens the coin. */
+[data-phone-home] .row .paid { inset:auto auto 0 1rem; place-items:start end; inline-size:2.75rem; block-size:2.75rem; padding:.75rem .25rem 0 0; clip-path:polygon(1rem 0, 100% 0, 100% 100%, 0 100%, 0 .75rem, 1rem .75rem); }
+[data-density="focus"] [data-phone-home] .row .paid { padding-block-start:1rem; clip-path:polygon(1rem 0, 100% 0, 100% 100%, 0 100%, 0 1.25rem, 1rem 1.25rem); }
 [data-phone-home] .row .copy {
   position:relative; z-index:2; flex:0 0 44px;
   width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--muted);
