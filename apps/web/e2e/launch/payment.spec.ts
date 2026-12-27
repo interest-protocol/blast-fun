@@ -67,9 +67,11 @@ for (const theme of ["light", "dark"] as const) {
 
     // Enough SUI and a whole coin: Launch opens the review, and nothing is signed before its Confirm.
     atoms = "50000000000";
+    const named = page.waitForResponse((response) => response.ok() && response.request().method() === "PUT" && !!response.request().postData()?.includes("Northern Lights"));
     await page.locator('[data-f="name"]').fill("Northern Lights");
     await page.locator('[data-launch-page] input[type="file"]').first().setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
     await page.getByRole("button", { name: /^Replace logo/ }).waitFor();
+    await named;
     await page.reload({ waitUntil: "domcontentloaded" });
     await action.getByText("Launch $GLOW", { exact: true }).waitFor();
     await reviewKeepsConfirmInView(page, theme);

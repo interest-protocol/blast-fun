@@ -507,6 +507,23 @@ export async function eventually(check: () => boolean | Promise<boolean>, what: 
   }
 }
 
+/**
+ * Moves a coin's price until the page shows it. A page that opens a tab or signs in joins the coin's prices anew and
+ * misses a tick sent meanwhile; on the site the coin's next trade brings the same figures, and so does this.
+ */
+export async function tickUntil(input: Parameters<typeof stub.tick>[0], shown: () => Promise<boolean>, what: string): Promise<void> {
+  const { cap, change } = await stub.tick(input);
+  let last = Date.now();
+  await eventually(async () => {
+    if (await shown()) return true;
+    if (Date.now() - last > 2_000) {
+      await stub.tick({ symbol: input.symbol, cap, change: change / 100 });
+      last = Date.now();
+    }
+    return false;
+  }, what, 20_000);
+}
+
 /** The newest visible toast's text, waiting up to `timeout` ms for one matching `text`. A miss names every toast that came by. */
 export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): Promise<{ text: string; type: string | null }> {
   const toasts = page.locator("[data-sonner-toast]");

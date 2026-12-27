@@ -15,6 +15,7 @@ import { socialFeedNewResponseSchema, socialFeedPageSchema } from "@blast/core/m
 import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX, isHomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema, homeFollowingReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import { homeFollowingRequestSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
+import { socialItemResponseSchema } from "@blast/core/modules/social/contracts/item-routes.ts";
 import { socialFeedItemSchema, type FeedItem, type FeedItemAccountActor, type FeedItemPresale } from "@blast/core/modules/social/contracts/items.ts";
 import { notificationIdSchema, socialNotificationUnreadNewestSchema, socialNotificationUnreadSchema, type SocialNotification } from "@blast/core/modules/social/contracts/notifications.ts";
 import { PORTFOLIO_COINS_PAGE_SIZE, portfolioCoinPageSchema, socialPortfolioSchema } from "@blast/core/modules/social/contracts/portfolio.ts";
@@ -396,6 +397,12 @@ export function readRoutes(): Route[] {
         const since = r.url.searchParams.get("since");
         if (!since || !/^(0|[1-9][0-9]*)$/.test(since)) return bad("since");
         return json(checked(socialFeedNewResponseSchema, { count: 0, more: false, actors: [], as_of: asOf() }));
+      },
+    },
+    {
+      method: "GET", path: "/api/social/items/:entry_id", handle({ live, params }) {
+        const item = feedItems(live.board).find(({ entry_id }) => entry_id === params.entry_id);
+        return item ? json(checked(socialItemResponseSchema, { item, as_of: asOf() })) : json({ error: { code: "not_found", message: "Unknown post" } }, 404);
       },
     },
     ...(["PUT", "DELETE"] as const).map((method): Route => ({

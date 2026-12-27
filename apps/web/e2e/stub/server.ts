@@ -25,6 +25,7 @@ import { coinPageRoutes } from "./coin-page.ts";
 import { createRoutes } from "./create.ts";
 import { launchRoutes, resetLaunch } from "./launch.ts";
 import { socialRoutes } from "./social.ts";
+import { pageRoutes } from "./page-reads.ts";
 import { readRoutes, resetReads, setPortfolioEmpty } from "./reads.ts";
 import { fullnode, resetFullnode, unanswered } from "./fullnode.ts";
 import { resetTheses, thesisRoutes } from "./theses.ts";
@@ -238,7 +239,7 @@ const socket = createLiveSocket({
 const websocket = { ...socket.websocket, open(ws: unknown) { socket.websocket.open?.(ws); if (autoTicker) setTimeout(tickerBuy, 1_500); } };
 
 const sessions = new Set<string>([VIEWER.sessionToken]);
-const routes: Route[] = [...socialRoutes(), ...accountRoutes, ...createRoutes, ...launchRoutes, ...readRoutes(), ...tradeRoutes(), ...coinPageRoutes(), ...coinMarketRoutes(), ...thesisRoutes()];
+const routes: Route[] = [...socialRoutes(), ...accountRoutes, ...createRoutes, ...launchRoutes, ...readRoutes(), ...tradeRoutes(), ...coinPageRoutes(), ...coinMarketRoutes(), ...thesisRoutes(), ...pageRoutes];
 
 function setLaneMode(next: StubLaneMode) {
   laneMode = next;

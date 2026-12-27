@@ -219,13 +219,14 @@ async function checkPhonePortfolio(page) {
     });
     if (!fits) throw new Error('Clipped phone portfolio value or 24h change at ' + width + 'px');
     // The 24h strip has its own full-width row under the header, never a place between the helmet and the balance.
+    // It drifts by itself, so its first coin may have left: the coin that is whole now shows that one fits.
     const legible = await page.locator('[data-shell-strip] .tk-hit').evaluate(row => {
       const strip = row.closest('[data-shell-strip]').getBoundingClientRect();
       const header = document.querySelector('header').getBoundingClientRect();
       const links = [...row.querySelectorAll('a')];
-      const first = links[0].getBoundingClientRect();
       return strip.top >= header.bottom && strip.width === header.width
-        && links.length === 10 && first.left >= strip.left && first.right <= strip.right
+        && links.length === 10
+        && links.some(link => link.getBoundingClientRect().left >= strip.left && link.getBoundingClientRect().right <= strip.right)
         // One of the ten has no 24h change, and shows none.
         && row.querySelectorAll('a [data-dir]').length === 9
         && links.every(link => {

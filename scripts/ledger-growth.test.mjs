@@ -31,6 +31,8 @@ const LEDGERS = [
     fix: 'use the shared control from blast-ui; do not ledger a new hand-rolled one' },
   { path: 'scripts/eslint/shared-patterns-legacy.json',
     fix: 'use the shared pattern from blast-ui; do not ledger a new hand-rolled one' },
+  { path: 'scripts/eslint/own-figures-legacy.json',
+    fix: 'use a shared figure writer; do not ledger a new hand-written one' },
   { path: 'apps/web/scripts/layout-faults-legacy.json',
     fix: 'mend the screen; do not ledger a new fault' },
   { path: 'apps/web/e2e/pages/faults-legacy.json',

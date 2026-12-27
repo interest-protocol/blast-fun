@@ -1,4 +1,5 @@
 import { COINS, PRESALE, VIEWER } from "../stub/board.ts";
+import { OPEN_SALE_ID, SCHEDULE_ID } from "../stub/page-reads.ts";
 
 const ID = `0x${"7".repeat(64)}`;
 
@@ -20,8 +21,8 @@ export const PAGES: Readonly<Record<string, string>> = {
   leaderboard: "/leaderboard",
   notifications: "/notifications",
   "off-the-board": "/off-the-board",
-  "p/[postId]": "/p/none",
-  "presale/[presaleId]": `/presale/${PRESALE.presaleId}`,
+  "p/[postId]": "/p/a-1002-1-0-0",
+  "presale/[presaleId]": `/presale/${OPEN_SALE_ID}`,
   "presale/[presaleId]/receipt/[wallet]": `/presale/${PRESALE.presaleId}/receipt/${VIEWER.address}`,
   "presale/allowlists/new": "/presale/allowlists/new",
   privacy: "/privacy",
@@ -29,7 +30,7 @@ export const PAGES: Readonly<Record<string, string>> = {
   "sign-in": "/sign-in",
   terms: "/terms",
   vesting: "/vesting",
-  "vesting/[scheduleId]": `/vesting/${ID}`,
+  "vesting/[scheduleId]": `/vesting/${SCHEDULE_ID}`,
   "vesting/new": "/vesting/new",
   "wallet/[address]": `/wallet/${ID}`,
 };
