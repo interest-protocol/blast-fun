@@ -718,6 +718,26 @@ for (const [name, { pressed, ageMs, drawn }] of Object.entries({
   assert.deepEqual(asked, ["opening", "at any"], "one early answer, then one read of its own");
 });
 
+test("the edge's old candles leave out those from before a chosen range, as the chart's own read does", async t => {
+  streamed(t);
+  const day = { range: "24h", interval: "15m" } as const;
+  const newest = candleBucketStart("15m", AT);
+  const answer = (at: number) => ({ ...page15m(100, "1", at), candles: [320, 310, 300, 4, 3, 2, 1, 0].map((ago) => ({ ...page15m(100).candles[0], bucket_start: newest - ago * 15 * 60_000 })) });
+  const gate = Promise.withResolvers<void>();
+  const { asked, reply } = reads15m(async (url) => {
+    if (url.searchParams.has("opening")) return edgeCopy(answer(AT - 240_000));
+    await gate.promise;
+    return Response.json(answer(AT - 400));
+  });
+  const chart = await mount(t, reply, { initialControls: day, wait: false, gcTime: 60_000 });
+  const bars = () => { const plot = chart.container.querySelector<HTMLElement>("[data-kline-plot]"); return plot ? init(plot)!.getDataList().length : 0; };
+  await waitFor(() => asked.length === 2 && bars() > 0, "the old candles", 3_000);
+  assert.equal(bars(), 5);
+  await act(async () => gate.resolve());
+  await waitFor(() => shownPrice() !== null, "its own candles", 3_000);
+  assert.equal(bars(), 5);
+});
+
 test("a chart's own read from before the edge's candles is read again, and never takes their place", async t => {
   streamed(t);
   const { asked, reply } = reads15m((url) => {

@@ -5,7 +5,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { readIndexedPool } from "./indexed-pool-query.ts";
-import { candlesAge, currentPoolCandles, EARLY_CANDLES_MS, earlyCandlesKey, edgeCheckpoint, keepPoolCandles, leavePool, leftPool, POOL_REFRESH_MS, poolCandlesQuery, poolPolling, poolReadRefusal, readOpeningCandles, readPoolCandles, refreshingRead, warmPoolCandles } from "./pool-candles.ts";
+import { candlesAge, candlesAt, currentPoolCandles, EARLY_CANDLES_MS, earlyCandlesKey, edgeCheckpoint, keepPoolCandles, leavePool, leftPool, POOL_REFRESH_MS, poolCandlesQuery, poolPolling, poolReadRefusal, readOpeningCandles, readPoolCandles, refreshingRead, warmPoolCandles } from "./pool-candles.ts";
 import { ChartHistory } from "#web/components/launchpad/chart/chart-history.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartStream, OPENING_REFRESH_MS, type LastPrices } from "#web/components/launchpad/chart/chart-stream.ts";
@@ -334,7 +334,8 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     state={state.key === key && !holding ? state : initialChart(key, true)}
     currentPrice={latest?.price ?? null}
     controls={displayed}
-    request={chartRequest(controls, query.data?.readAt ?? 0)}
+    // The history read holds candles from before a chosen range: those are left out of early candles too.
+    request={chartRequest(controls, query.data?.readAt ?? candlesAt(early))}
     quoteUsd={quoteUsd}
     tradeUsd={tradeUsd}
     marketCap={marketCap}

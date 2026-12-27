@@ -28,8 +28,9 @@ export async function readPoolCandles(poolKey: string, controls: ChartControls, 
   return { ...read, readAt, controls };
 }
 
-/** How long ago the chain stood where these candles end. */
-export const candlesAge = (read: ChartPoolRead) => Date.now() - (read.section.provenance?.timestampMs ?? 0);
+/** When the chain stood where these candles end. */
+export const candlesAt = (read: ChartPoolRead | undefined) => read?.section.provenance?.timestampMs ?? 0;
+export const candlesAge = (read: ChartPoolRead) => Date.now() - candlesAt(read);
 
 /** Candles an edge near the trader kept, or this tab from the coin's last visit, drawn while the read that replaces them is on its way. Nothing else reads them. */
 export const earlyCandlesKey = (poolKey: string, controls: ChartControls) => ["pool-early-candles", poolKey, chartKey(controls)] as const;
