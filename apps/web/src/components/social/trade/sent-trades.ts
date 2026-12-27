@@ -12,6 +12,8 @@ export type SentTrade = Readonly<{
   coins: readonly Readonly<{ side: "buy" | "sell"; coin: string; symbol: string; amount: string; iconUrl?: string | null; launchId?: string }>[];
   /** One press of Sell all sent it: its coins have one message together. */
   sellAll?: true;
+  /** A form's swap: after a reload the forms warn of it (`late-swaps.ts`), and nothing shows its coins. */
+  swap?: true;
   /** The wallet's own objects it uses, at the version it uses them. */
   objects: readonly Readonly<{ id: string; version: string }>[];
 }>;
@@ -75,7 +77,7 @@ export function saveSentTrade(wallet: string, sent: SentTrade): void {
 }
 
 /** Its end is known, or never will be: nobody has to look for it any more, the pages of its coins included. */
-export function clearSentTrade(wallet: string, { digest, coins }: SentTrade): void {
+export function clearSentTrade(wallet: string, { digest, coins }: Pick<SentTrade, "digest" | "coins">): void {
   keep(wallet, sentTrades(wallet).filter((sent) => sent.digest !== digest));
   for (const { launchId } of coins) if (launchId) dropOpenTrade({ launchId, address: wallet }, digest);
 }

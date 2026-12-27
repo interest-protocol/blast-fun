@@ -64,6 +64,8 @@ export type TradeDependencies = Readonly<{
   /** Privy's embedded key or Slush: either signs only. */
   signer: TransactionSigner;
   onPhase?: (phase: TradePhase) => void;
+  /** Called with the signed trade right before it is sent. */
+  onSend?: (trade: SocialTrade & Readonly<{ digest: string }>, bytes: Uint8Array, sponsored: boolean) => void;
   canSubmit?: () => boolean;
   press?: TransactionPress;
 }>;
@@ -148,7 +150,9 @@ function ended(trade: SocialTrade, request: TradeRequest, mayHaveSubmitted: bool
 
 /** Through the sponsor when Blast pays, else on the fullnode. */
 function sendBuiltTrade(deps: TradeDependencies, trade: SocialTrade, bytes: Uint8Array, signature: string): Promise<Sent> {
-  return trade.network_fee?.payer === "blast" && trade.reservation_id
+  const sponsored = trade.network_fee?.payer === "blast" && trade.reservation_id;
+  if (trade.digest !== null) deps.onSend?.({ ...trade, digest: trade.digest }, bytes, !!sponsored);
+  return sponsored
     ? sendSponsored(deps.api, trade.reservation_id, signature)
     : executeOnFullnode(deps.client, bytes, signature);
 }
