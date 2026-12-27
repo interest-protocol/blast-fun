@@ -23,6 +23,8 @@
 .summary > div:nth-child(2) { text-align: center; }
 .summary > div:last-child { text-align: end; }
 .summary > div:not(:first-child) > dt::before { content: "\2192\20" / ""; }
+/* A figure and its currency stay together; only a second currency wraps. */
+.summary > div:not(:last-child) dd { white-space: nowrap; }
 /* The largest figures on the form. */
 .summary dd {
   margin: 0;
@@ -52,6 +54,7 @@
 }
 @container (max-width: 18rem) {
   .summary { column-gap: .25rem; }
+  .summary dd { font-size: 1.125rem; letter-spacing: -.035em; }
 }
 @media (prefers-contrast: more), (forced-colors: active) {
   .summary { border-bottom: 1px solid var(--ink-2); }
