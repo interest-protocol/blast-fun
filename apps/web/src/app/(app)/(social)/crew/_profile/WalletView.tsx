@@ -15,7 +15,6 @@ import { CopyLabel, CopyStatus, useCopy } from "#web/components/blast-ui/CopyBut
 import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -45,12 +44,20 @@ export function WalletActions({ address }: Readonly<{ address: string }>) {
     return true;
   }, "Copying is blocked here. Copy the address from the bar.");
   return <>
-    <KitButton aria-label={copied ? "Address copied" : "Copy address"} className={toolbar.action} onClick={() => void copy()} size="lg">
+    <KitButton aria-label={copied ? "Address copied" : "Copy address"} onClick={() => void copy()} size="sm">
       <CopyLabel center copied={copied}>Copy</CopyLabel>
     </KitButton>
     <CopyStatus copied={copied} />
-    {explorer ? <KitButtonLink aria-label={explorer.label} className={toolbar.action} href={explorer.url} rel="noopener noreferrer" size="lg" target="_blank" icon={<ExternalIcon />}>{explorer.name}</KitButtonLink> : null}
+    {explorer ? <KitButtonLink aria-label={explorer.label} href={explorer.url} rel="noopener noreferrer" size="sm" target="_blank" icon={<ExternalIcon />}>{explorer.name}</KitButtonLink> : null}
   </>;
+}
+
+/**
+ * Trades first when the server already read some, so they are on screen at once. Every other wallet opens on
+ * what it holds, as a profile does. The server decides it, so no late read moves the tab.
+ */
+function firstSection(receipts: ReceiptSeed | undefined): Section {
+  return receipts?.direct?.trades.length || receipts?.routes?.trades.length ? "trades" : "positions";
 }
 
 type RecordProps = Readonly<{
@@ -60,7 +67,7 @@ type RecordProps = Readonly<{
 }>;
 
 function WalletRecord({ address, nowMs, page, retry, month, receipts, readAt = nowMs }: RecordProps) {
-  const [section, select] = useState<Section>("trades");
+  const [section, select] = useState(() => firstSection(receipts));
   useListContent("wallet:section", section, select, { restoreOnMount: true });
   const hydrated = useHydrated();
   const hidden = useAmountsHidden();
