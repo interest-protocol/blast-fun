@@ -6,6 +6,9 @@ import type { PersonTrade } from "./people-bubbles.ts";
 /** The coin the chart draws, for its floating trades; null draws none. */
 export const ChartCoin = createContext<string | null>(null);
 
+/** The type of the coin the chart's trades are paid in, for its logo on a mark's card. */
+export const QuoteCoinType = createContext<string | null>(null);
+
 /** False for a coin listed from its pool: the server keeps no trades by trader for it and refuses to be asked. */
 export const OwnTradeHistory = createContext(true);
 
