@@ -90,6 +90,11 @@ test("a trade extends its open bar or opens the next one at the previous close",
   assert.deepEqual(foldTrade(bars, "1m", { timestampMs: T0 + MINUTE + 1, price: 1.5, volume: 3 }), bar(T0 + MINUTE, 2, 2, 1.5, 1.5, 3));
   assert.deepEqual(foldTrade(bars, "1s", { timestampMs: T0 + 1_500, price: 3, volume: 1 }), bar(T0 + 1_000, 2, 3, 2, 3, 1));
   assert.equal(foldTrade(bars, "1m", { timestampMs: T0 - 1, price: 9, volume: 1 }), null, "history already holds it");
+  const counted = [{ ...bars[0]!, bought: 6 }];
+  assert.equal(foldTrade(counted, "1m", { timestampMs: T0 + 30_000, price: 2.5, volume: 4, bought: 1.6 })?.bought, 7.6);
+  assert.equal(foldTrade(counted, "1m", { timestampMs: T0 + 30_000, price: 2.5, volume: 4 })?.bought, undefined, "one trade that does not say leaves it unknown");
+  const [last] = counted;
+  assert.equal(barChanges([last!], [{ ...last!, bought: 5 }]).kind === "update" && (barChanges([last!], [{ ...last!, bought: 5 }]) as { bars: readonly unknown[] }).bars.length, 1, "a corrected count reaches the plot");
   assert.equal(foldTrade(bars, "1m", { timestampMs: T0 + 1, price: 0, volume: 1 }), null);
 });
 

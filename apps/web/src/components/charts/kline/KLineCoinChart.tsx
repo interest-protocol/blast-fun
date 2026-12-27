@@ -1145,7 +1145,8 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
       const pool = sources.find(({ page }) => page.poolKey === poolKey);
       if (!pool || (pool.observedAt != null && timestampMs <= pool.observedAt)) return [];
       const paid = Number(quote.price(price));
-      return [{ timestampMs, price: paid, volume: Number(shiftDecimal(memeAmount.toString(), -memeDecimals)) * paid, rate }];
+      const bought = Number(shiftDecimal(memeAmount.toString(), -memeDecimals));
+      return [{ timestampMs, price: paid, volume: bought * paid, bought, rate }];
     });
     return filled(foldTrades(history, interval, unseen));
   }, [history, interval, quietTo, memeDecimals, quoteDecimals, sources, pending]);

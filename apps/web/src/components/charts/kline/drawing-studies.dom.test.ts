@@ -37,11 +37,13 @@ test("the pointer takes hold of a line from a few px on either side", () => {
 
 test("a measure is held by its edges and label, leaves the plot with its box, and is only looked at on a phone", () => {
   const paint = { up: "g", down: "r", ink: "i", card: "c", upFill: "g", downFill: "r" };
-  const at = (x: number, lock = false) => measureFigures({ lock, extendData: paint, points: [{ timestamp: DAY, value: 1 }, { timestamp: DAY + HOUR, value: 2 }] }, [{ x, y: 200 }, { x: x + 100, y: 100 }], { width: 800, height: 400 }, "f");
-  const taken = at(300).filter(({ ignoreEvent }) => !ignoreEvent).map(({ type }) => type);
+  const at = (x: number, lock = false, y = 0) => measureFigures({ id: "m", lock, extendData: paint, points: [{ timestamp: DAY, value: 1 }, { timestamp: DAY + HOUR, value: 2 }] }, [{ x, y: y + 200 }, { x: x + 100, y: y + 100 }], { width: 800, height: 400 }, "f");
+  const taken = at(300).filter(({ type }) => type !== "blastDrawFill").map(({ type }) => type);
   assert.deepEqual(taken, ["polygon", "polygon", "polygon", "polygon", "text"]);
   assert.deepEqual(at(-150), []);
   assert.deepEqual(at(850), []);
+  assert.deepEqual(at(300, false, -210), [], "over the plot");
+  assert.deepEqual(at(300, false, 310), [], "under it");
   assert.notDeepEqual(at(-50), []);
   assert.ok(at(300, true).every(({ ignoreEvent }) => ignoreEvent));
 });
