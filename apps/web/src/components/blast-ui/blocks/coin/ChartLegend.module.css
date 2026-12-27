@@ -19,6 +19,8 @@
   overflow-x: clip;
   pointer-events: none;
 }
+.legend[data-held],
+.legend[data-held] * { visibility: hidden; }
 .legend { translate: 0 -100%; }
 .legend > * { flex: none; pointer-events: auto; }
 /* A see-through scrim, so the chip reads over the faint volume bars and they still show through. */

@@ -274,3 +274,41 @@ test("a card says Profile for a named trader and Wallet for the others, each add
     for (const time of item.querySelectorAll("time")) assert.ok(tag.compareDocumentPosition(time) & 4, "the tag stands before every time");
   }
 });
+
+for (const input of ["wheel", "drag"]) test(`a trader mark passes a ${input} to the plot but keeps its clicks`, async t => {
+  const { show, marks, chart } = openChart(t);
+  await show(ROWS);
+  await waitFor(() => marks().length === 5, "the marks", 3_000);
+  const mark = marks()[2]!;
+  const x = () => (chart().convertToPixel({ dataIndex: 22 }, { paneId: "candle_pane" }) as { x: number }).x;
+  const start = x();
+  const mouse = (type: string, dx: number) => mark.dispatchEvent(new MouseEvent(type, {
+    bubbles: true, cancelable: true, clientX: start + dx, clientY: 100, button: 0, buttons: type === "mousedown" || type === "mousemove" ? 1 : 0, detail: 1,
+  }));
+  const wheel = (node: Element, init: WheelEventInit) =>
+    node.dispatchEvent(new dom.window.WheelEvent("wheel", { bubbles: true, cancelable: true, ...init }));
+  if (input === "wheel") {
+    await act(async () => {
+      assert.equal(wheel(mark, { deltaY: 40 }), true);
+      assert.equal(wheel(mark, { deltaX: -16 }), false);
+    });
+    assert.equal(x(), start + 16);
+  } else {
+    await act(async () => {
+      mouse("mousedown", 0);
+      mouse("mousemove", 4);
+      assert.equal(x(), start);
+      mouse("mousemove", 5);
+      mouse("mouseup", 5);
+      mouse("click", 5);
+    });
+    assert.equal(x(), start + 5);
+    assert.equal(mark.getAttribute("aria-expanded"), "false");
+  }
+  const placed = x();
+  await act(async () => { mark.click(); });
+  const card = await waitFor(() => document.querySelector('ul[aria-label="Traders"]'), "the card", 2_000);
+  assert.equal(wheel(card!, { ctrlKey: true, deltaY: -120 }), true);
+  await act(async () => { mark.click(); mouse("dblclick", 0); });
+  assert.equal(x(), placed);
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { InfoIcon } from "../../Icons.tsx";
@@ -27,16 +27,18 @@ type SignalMark = { x: number; y: number; bucket: number; side: Side; hit?: numb
 const tradeTime = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format;
 
 type Wallet = (address: string) => ReactNode;
+/** The badge the chart's marks wear for several trades: nothing for one. */
+type Count = ComponentType<Readonly<{ trades: number; side: Side | "both"; className?: string }>>;
 const copyWallet: Wallet = address => <CopyAddress inline value={address} copyLabel="Copy address" />;
 
 /** `wallet` draws a fill's wallet; the chart passes one that also links its explorer page. `place` is where the marked trades happened. */
-export function TraderSignals({ marks, onInspect, wallet = copyWallet, place }: Readonly<{ marks: readonly SignalMark[]; onInspect?: () => void; wallet?: Wallet; place?: TradePlace }>) {
+export function TraderSignals({ marks, Count, onInspect, wallet = copyWallet, place }: Readonly<{ marks: readonly SignalMark[]; Count: Count; onInspect?: () => void; wallet?: Wallet; place?: TradePlace }>) {
   return <div className={styles.layer}>
-    {marks.map(mark => <Signal key={mark.bucket + mark.side} mark={mark} onInspect={onInspect} wallet={wallet} place={place} />)}
+    {marks.map(mark => <Signal key={mark.bucket + mark.side} mark={mark} Count={Count} onInspect={onInspect} wallet={wallet} place={place} />)}
   </div>;
 }
 
-function Signal({ mark, onInspect, wallet, place }: Readonly<{ mark: SignalMark; onInspect?: () => void; wallet: Wallet; place?: TradePlace }>) {
+function Signal({ mark, Count, onInspect, wallet, place }: Readonly<{ mark: SignalMark; Count: Count; onInspect?: () => void; wallet: Wallet; place?: TradePlace }>) {
   const hydrated = useHydrated();
   if (!hydrated) return null;
   const { fills, x, y, hit } = mark;
@@ -44,13 +46,16 @@ function Signal({ mark, onInspect, wallet, place }: Readonly<{ mark: SignalMark;
   const both = fills.some(fill => fill.group === primary.group && fill.side !== primary.side);
   const groups = [...new Set(fills.map(fill => fill.group))];
   const trades = [...new Set(fills.map(fill => fill.group + " · " + (fill.side === "buy" ? "Buy" : "Sell")))];
-  const label = [trades[0] + " · " + dollars(primary.detail?.usd) + " · " + tradeTime(primary.timestampMs), ...trades.slice(1)].join(", ");
+  const side = both ? "both" : primary.side;
+  // A mark of two groups wears both their tags; its card counts each.
+  const count = groups.length === 1 ? fills.length : 1;
+  const label = [trades[0] + " · " + dollars(primary.detail?.usd) + " · " + tradeTime(primary.timestampMs), ...trades.slice(1), ...(count > 1 ? [`${count} trades`] : [])].join(", ");
   return <KitPopover onOpenChange={open => { if (open) onInspect?.(); }}>
-    <KitPopoverTrigger openOnHover className={styles.marker} data-dim={mark.dim}
+    <KitPopoverTrigger openOnHover className={styles.marker} data-chart-signal="" data-dim={mark.dim}
       aria-label={label}
       style={hydrated ? { left: x, top: y, width: hit, height: hit } : undefined}>
-      <TraderTag concepts={groups.map(group => SIGNAL_CONCEPTS[group])} side={both ? "both" : primary.side} wallet={onlyWallet(fills)} />
-      {groups.length === 1 && fills.length > 1 && <b aria-hidden="true">+</b>}
+      <TraderTag concepts={groups.map(group => SIGNAL_CONCEPTS[group])} side={side} wallet={onlyWallet(fills)} />
+      <Count trades={count} side={side} className={styles.count} />
     </KitPopoverTrigger>
     <KitPopoverNote label={trades.join(", ")}>
       <div className={styles.inspector} role="region" aria-label="Trades on this candle" tabIndex={0}>

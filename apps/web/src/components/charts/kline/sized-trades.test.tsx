@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { installTestDom } from "#web/test/fixtures/social/test-dom.ts";
+import type { CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { PersonTrade } from "./people-bubbles.ts";
 import type { MinTradeSize } from "./marker-filter.ts";
 import type { TradesFrom } from "./sized-trades.ts";
@@ -10,7 +11,11 @@ installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartCoin } = await import("./chart-coin.ts");
-const { ChartTradesFrom, keepSizedTrades, sizedPersonTrades, useWiderTrades } = await import("./sized-trades.ts");
+const { ChartHeardTrades, ChartTradesFrom, keepSizedTrades, sizedPersonTrades, useHeardTrades, useWiderTrades } = await import("./sized-trades.ts");
+const { useBarPeople } = await import("./PeopleBubbles.tsx");
+const { WalletTradesProvider } = await import("#web/components/launchpad/activity/wallet-trades.tsx");
+const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
+const { installLiveSocket } = await import("#web/test/fixtures/lib/live-socket.testing.ts");
 const { parseSizedTradesPage } = await import("@blast/core/modules/launchpad-contract/venue-history.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 
@@ -108,4 +113,75 @@ test("the marks reach past the tape, once per size, and say where they begin", a
     globalThis.fetch = previous;
     client.clear();
   }
+});
+
+/** /trade has no trade list, so a trade made while it was open got no mark until a reload. */
+test("a page without a trade list marks the trades its stream brings, with no read of its own, and keeps them for another candle size", async (t) => {
+  type Listener = Parameters<InstanceType<typeof MarketStreamHub>["observe"]>[1];
+  const listeners = new Set<Listener>();
+  const socket = installLiveSocket();
+  t.mock.method(MarketStreamHub.prototype, "observe", (_coin: string, next: Listener) => { listeners.add(next); return () => listeners.delete(next); });
+  const paths: string[] = [];
+  const provenance = { ...CETUS.provenance, observed_ms: Date.now(), timestamp_ms: Date.now(), lag_ms: 0 };
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const path = String(input);
+    if (path.endsWith("/status")) return Response.json({ provenance });
+    paths.push(path);
+    return Response.json({ ...CETUS, provenance, trades: [], searched_to: null });
+  });
+  const client = createTestQueryClient();
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    socket.restore();
+  });
+  const at = 1_798_300_800_000;
+  const bars = [{ timestamp: at, open: 1, high: 2, low: 1, close: 2, volume: 1 }];
+  let marked: readonly string[] = [];
+  function Plot({ size }: Readonly<{ size: CandleInterval }>) {
+    const { people } = useBarPeople(true, bars, size, null, 9, "3");
+    const wallets = people.map(({ address, trades }) => `${address} ${trades.length}`);
+    return <output ref={() => { marked = wallets; }} />;
+  }
+  function Page({ size, from }: Readonly<{ size: CandleInterval; from: TradesFrom }>) {
+    return <ChartHeardTrades value={useHeardTrades(from)}><Plot key={size} size={size} /></ChartHeardTrades>;
+  }
+  const show = async (size: CandleInterval, { listed = false, from = FROM, coin = COIN } = {}) => {
+    await act(async () => root.render(withQueryClient(client, <WalletTradesProvider deployer={null} listed={listed}>
+      <ChartCoin value={coin}><ChartTradesFrom value={from}><Page size={size} from={from} /></ChartTradesFrom></ChartCoin>
+    </WalletTradesProvider>)));
+    await act(async () => settleQueries(client));
+  };
+  const [model] = parseSizedTradesPage(FROM.source, {}, CETUS).trades;
+  const hear = (id: string, trader: string, usd: string, poolKey = POOL) => act(async () => {
+    const trade = { ...model!, cursor: id, trader, volumeUsd: usd, timestampMs: at + 60_000 };
+    for (const { trade: tell } of listeners) tell({ poolKey, checkpoint: 1, trade, summary: null });
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  });
+
+  await show("1h");
+  assert.deepEqual(marked, []);
+  const reads = paths.length;
+  await hear("9:0:0:0", "0xa", "9000");
+  assert.deepEqual(marked, ["0xa 1"], "a trade by anyone gets its mark at once");
+  await hear("9:0:0:0", "0xa", "9000");
+  await hear("8:0:0:0", "0xb", "5");
+  assert.deepEqual(marked, ["0xa 1"], "once, and never under the chosen size");
+  assert.equal(paths.length, reads, "the stream's trades cost no read");
+  await show("15m");
+  assert.deepEqual(marked, ["0xa 1"], "another candle size starts the plot again and keeps the mark");
+  await act(async () => {
+    for (let id = 0; id < 1_100; id++) for (const { trade: tell } of listeners) tell({ poolKey: POOL, checkpoint: 1, trade: { ...model!, cursor: `${100 + id}:0:0:0`, trader: "0xc", volumeUsd: "2", timestampMs: at + 120_000 }, summary: null });
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  });
+  await show("1h");
+  assert.deepEqual(marked, ["0xa 1"], "many small trades push no big one out");
+  await show("5m", { from: { ...FROM, source: { poolKey: "cetus:0x1" } } });
+  assert.deepEqual(marked, [], "a chart of one pool marks that pool's trades only");
+  await show("15m", { coin: `0x${"4".repeat(64)}::other::OTHER` });
+  assert.deepEqual(marked, [], "nor another coin's");
+  const before = listeners.size;
+  await show("15m", { listed: true });
+  assert.ok(listeners.size < before, "a page with a trade list does not listen twice");
 });

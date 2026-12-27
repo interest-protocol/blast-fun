@@ -1,4 +1,4 @@
-import { spacedMarks } from "../../charts/kline/trader-marks.ts";
+import { spacedMarks, type NameBox, type SignalMark } from "../../charts/kline/trader-marks.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -441,6 +441,7 @@ test("a group with no labelled trade in the sample says so", async (t) => {
 });
 
 const { traderMarks, positionSignals } = await import("../../charts/kline/trader-marks.ts");
+const { edgePriceBoxes } = await import("../../charts/kline/people-bubbles.ts");
 /** Each group's levels and markers from fills of that group, one per timestamp. */
 function groupLevels(groups: Readonly<{ whale?: true; smart?: true }>, ...times: number[]) {
   const tape = times.map(timestampMs => ({ ...buy(String(timestampMs), 9000n, 3n), timestampMs, whale: groups.whale, trader: "0xa" }));
@@ -540,6 +541,31 @@ test("a trader's own pin slides past the name of their entry, on either side, an
   const lanes = (names: Parameters<typeof positionSignals>[6]) => positionSignals(crowd, wicks, 0, 260, 320, true, names).map(mark => mark.y);
   assert.ok(lanes([]).includes(166), "the lane under test");
   assert.ok(!lanes([{ top: 158, bottom: 174, left: 250, right: 318 }]).includes(166));
+});
+
+test("a pin keeps clear of the lowest price and of a line's name, and none is lost for it", () => {
+  const trade = { side: "buy" as const, label: "buy", group: "Whale" as const, count: 1, value: 42, marks: [{ value: 42, timestampMs: 120001 }] };
+  const covered = (pin: SignalMark, box: NameBox) => pin.x + 16 > box.left && pin.x - 16 < box.right && pin.y + 16 > box.top && pin.y - 16 < box.bottom;
+  // The lowest candle's own buy, and a buy two candles on, over the end of the price's text.
+  const wicks = [{ x: 100, high: 60, low: 150 }, { x: 150, high: 60, low: 146 }, { x: 400, high: 20, low: 40 }];
+  const [, low] = edgePriceBoxes(wicks.map(({ x, high, low }) => ({ x, top: high, bottom: low })), 900, { high: 50, low: 50 });
+  const raw = traderMarks([trade, { ...trade, marks: [{ value: 42, timestampMs: 180001 }] }], "1m", new Map([[120000, 100], [180000, 150]]), () => 140, 200, 900);
+  assert.ok(positionSignals(raw, wicks, 0, 200, 900).every((pin) => covered(pin, low!)), "without the price both stand on it");
+  const pins = positionSignals(raw, wicks, 0, 200, 900, false, [low!], 3);
+  assert.equal(pins.length, 2);
+  for (const pin of pins) assert.ok(!covered(pin, low!) && pin.y > 150, "clear of it, still under its candle");
+
+  // The high's name lies on the newest candle, whose top leaves no place over it and whose low none under it.
+  const name = { left: 800, right: 898, top: 8, bottom: 24 }, full = [{ x: 860, high: 34, low: 190 }, { x: 770, high: 90, low: 120 }];
+  const sell = traderMarks([{ ...trade, side: "sell" as const }], "1m", new Map([[120000, 860]]), () => 40, 200, 900);
+  const [aside] = positionSignals(sell, full, 0, 200, 900, false, [name], 3);
+  assert.ok(aside && !covered(aside, name) && aside.x === 784 && aside.anchorX === 860, JSON.stringify(aside));
+  // No room anywhere: it still shows.
+  assert.equal(positionSignals(sell, full, 0, 200, 900, false, [{ left: 0, right: 900, top: 0, bottom: 200 }], 3).length, 1);
+  // Two pins with room for one of them under the price: the other stays where it was.
+  const near = [{ x: 100, high: 60, low: 150 }, { x: 118, high: 60, low: 110 }];
+  const two = traderMarks([trade, { ...trade, marks: [{ value: 42, timestampMs: 180001 }] }], "1m", new Map([[120000, 100], [180000, 118]]), () => 100, 200, 900);
+  assert.equal(positionSignals(two, near, 40, 200, 900, false, [{ left: 90, right: 200, top: 112, bottom: 164 }], 3).length, positionSignals(two, near, 40, 200, 900).length);
 });
 
 test("repeated buys cannot exhaust the pin budget before an older sell", () => {
@@ -656,4 +682,38 @@ test("a row that came back while the menu is open stays when its next read fails
     await act(async () => root.unmount());
     host.remove();
   }
+});
+
+test("making room for an older buy keeps both trades on a combined pin", () => {
+  const bars = [{ x: 60, high: 15, low: 22 }, { x: 80, high: 78, low: 90 }, { x: 100, high: 97, low: 110 }];
+  const raw = traderMarks((["buy", "sell"] as const).map(side => ({
+    side, value: 80, count: 2, label: "", marks: (side === "buy" ? [60, 80] : [80, 100]).map(x => ({
+      value: x === 60 ? 20 : x, timestampMs: x * 60000,
+    })),
+  })), "1m", new Map(bars.map(({ x }) => [x * 60000, x])), v => v, 130, 320);
+  // The name brings the middle buy and sell together. Without it the newest sell hides the middle sell.
+  const sides = (marks: SignalMark[]) => positionSignals(marks, bars, 0, 130, 320, false, [
+    { left: 50, right: 84, top: 64, bottom: 110 },
+  ]).filter(pin => pin.bucket === 80 * 60000).flatMap(pin => pin.fills.map(fill => fill.side)).sort();
+  assert.deepEqual(sides(raw.filter(mark => mark.x !== 60)), ["buy", "sell"]);
+  assert.deepEqual(sides(raw), ["buy", "sell"]);
+});
+
+test("restoring a combined pin past a name counts each trade once", () => {
+  const bars = [{ x: 60, high: 50, low: 90 }, { x: 80, high: 10, low: 60 }, { x: 100, high: 60, low: 110 }];
+  const raw = traderMarks((["buy", "sell"] as const).map(side => ({
+    side, value: 45, count: 1, label: "", marks: (side === "buy" ? [80] : [60, 80, 100]).map(x => ({ value: 45, timestampMs: x * 60000 })),
+  })), "1m", new Map(bars.map(({ x }) => [x * 60000, x])), v => v, 130, 320);
+  const pins = positionSignals(raw, bars, 0, 130, 320, false, [{ left: 20, right: 90, top: 90, bottom: 110 }]);
+  assert.deepEqual(pins.flatMap(pin => pin.fills).sort((a, b) => a.timestampMs - b.timestampMs),
+    raw.flatMap(pin => pin.fills).sort((a, b) => a.timestampMs - b.timestampMs));
+});
+
+test("two displaced pins restore their shared buy and sell only once", () => {
+  const bars = [{ x: 60, high: 100, low: 100 }, { x: 80, high: 95, low: 100 }, { x: 100, high: 0, low: 0 }];
+  const raw = traderMarks((["buy", "sell"] as const).map(side => ({
+    side, value: 100, count: 2, label: "", marks: (side === "buy" ? [80, 100] : [60, 80]).map(x => ({ value: x === 100 ? 0 : 100, timestampMs: x * 60000 })),
+  })), "1m", new Map(bars.map(({ x }) => [x * 60000, x])), v => v, 170, 320);
+  const pins = positionSignals(raw, bars, 0, 170, 320, true, [{ left: 70, right: 130, top: 65, bottom: 85 }]);
+  assert.deepEqual(pins.filter(pin => pin.bucket === 80 * 60000).map(pin => pin.fills.length), [2]);
 });

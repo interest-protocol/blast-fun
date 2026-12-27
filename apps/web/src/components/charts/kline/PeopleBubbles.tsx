@@ -4,9 +4,9 @@ import { useQuery, type Query } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
 import { ChartCoin, CreatorMarks, ShowDevTrades, ShowFollowedTrades, ShowOwnTrades } from "./chart-coin.ts";
-import { MinTrade, filterPersonTrades } from "./marker-filter.ts";
+import { MinTrade, clearsMinimum, filterPersonTrades, type MinTradeSize } from "./marker-filter.ts";
 import Link from "next/link";
-import { utils, type Chart } from "klinecharts";
+import type { Chart } from "klinecharts";
 import type { BaseUIEvent } from "@base-ui/react/types";
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
@@ -24,6 +24,7 @@ import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { TradeSide } from "#web/components/blast-ui/blocks/coin/TradeSide.tsx";
+import { TradeCount } from "./TradeCount.tsx";
 import { ConceptCorner, WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -32,11 +33,12 @@ import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.
 import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { edgePriceBoxes, includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, currentRows, unnamedFaces, countText, rememberProfiles, tradeTotals, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { useFirstMarksWait } from "./first-marks.ts";
+import { edgePriceBoxes, includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, currentRows, unnamedFaces, rememberProfiles, tradeTotals, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { followedAsks, followedTrader, useAskFollowed, useFollowedNames, useFollowedTraders } from "./followed-traders.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
-import { useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
-import { drawnNameBoxes, type KeyName } from "./level-study.ts";
+import { ChartHeardTrades, ChartTradesFrom, sizedPersonTrades, useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
+import { drawnNameBoxes, edgePriceWidths, type KeyName } from "./level-study.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import { MarkerUnitsContext, tradeFigures } from "./trade-detail.ts";
@@ -86,7 +88,7 @@ async function loadCreatorTrades(coin: string, signal: AbortSignal) {
 const creatorSignals = (on: boolean, history: Readonly<{ signals?: DevEvents }> | null | undefined) => on ? history?.signals ?? NO_EVENTS : NO_EVENTS;
 
 function useCreatorHistory(coin: string | null) {
-  const { data, isStale, refetch } = useQuery({
+  const { data, isLoading, isStale, refetch } = useQuery({
     queryKey: [...queryKeys.home.all, "creator-trades", coin],
     enabled: !!coin,
     queryFn: ({ signal }) => loadCreatorTrades(coin!, signal),
@@ -97,16 +99,19 @@ function useCreatorHistory(coin: string | null) {
     retry: false,
   }, useAppQueryClient());
   useRereadAfterGap(coin, isStale, refetch);
-  return data;
+  return { history: data, reading: isLoading };
 }
 
 /** Tells whether someone the viewer follows made a trade, by the names answered so far, and asks for the ones still missing once no earlier trade is on its way (`waiting`). */
-function useFollowedTrades(following: boolean, wallets: ReturnType<typeof useFollowedTraders>, recent: readonly PersonTrade[], waiting: boolean) {
+function useFollowedTrades(following: boolean, wallets: ReturnType<typeof useFollowedTraders>, trades: readonly PersonTrade[], min: MinTradeSize, waiting: boolean) {
+  // Nobody is asked about a trade the size filter leaves off.
+  const recent = useMemo(() => following ? trades.filter(({ usd, side, labels }) => clearsMinimum({ usd, side, dev: labels.includes("deployer") }, min)) : trades, [following, trades, min]);
   const followed = useFollowedNames(wallets, recent, following);
   const seen = useSeenTraderProfiles(following);
   const asks = useMemo(() => following && !waiting ? followedAsks(recent, followed, seen) : [], [following, waiting, recent, followed, seen]);
   useAskFollowed(asks);
-  return useCallback((trade: PersonTrade) => following && followedTrader(trade, followed, seen) !== null, [following, followed, seen]);
+  const isFollowed = useCallback((trade: PersonTrade) => following && followedTrader(trade, followed, seen) !== null, [following, followed, seen]);
+  return { isFollowed, asking: asks.length > 0 };
 }
 
 /** Whether the layer a trade belongs to is on: the viewer's own first, then people they follow, the dev, and everyone. */
@@ -118,7 +123,7 @@ function layerShown(trade: PersonTrade, mine: boolean, followed: boolean, on: Re
 /**
  * The eligible trades: each layer the viewer switched on (every trader, the people they follow, dev trades, their own trades), cut to the
  * size filter. `hidden`: the filter left some off. `unsized`: it kept some whose size nobody knows. `sinceMs`: where
- * the wallet bubbles begin (`useWiderTrades`).
+ * the wallet bubbles begin (`useWiderTrades`). `held`: the coin's first marks wait to show at once (`useFirstMarksWait`).
  */
 export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: CandleInterval | undefined, coinTrades: readonly PersonTrade[] | null, quoteDecimals: number | null, quoteUsd: string | null) {
   const activity = useWalletTrades();
@@ -131,17 +136,24 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const following = followed.size > 0;
   const wider = enabled || following;
   const min = useContext(MinTrade).value;
-  const history = useCreatorHistory(showDev ? launch : null);
+  const { history, reading: readingCreator } = useCreatorHistory(showDev ? launch : null);
   const { wallets: own, profile } = useOwnTrader();
   const callsign = profile?.callsign;
   const mine = showOwn && own.size > 0;
   const any = wider || mine || (showDev && !!launch);
-  const tape = useMemo(() => any && coinTrades === null
-    ? personTrades(activity, deployer, quoteDecimals, quoteUsd) : [], [activity, deployer, quoteDecimals, quoteUsd, any, coinTrades]);
+  const heard = useContext(ChartHeardTrades);
+  const pools = useContext(ChartTradesFrom)?.pools;
+  const tape = useMemo(() => {
+    if (!any || coinTrades !== null) return [];
+    // A page has a trade list or hears the stream itself, never both.
+    if (heard.length) return sizedPersonTrades({ trades: heard }, deployer, pools ?? [], { decimals: quoteDecimals, usd: quoteUsd });
+    return personTrades(activity, deployer, quoteDecimals, quoteUsd);
+  }, [activity, heard, pools, deployer, quoteDecimals, quoteUsd, any, coinTrades]);
   const { trades: wide, sinceMs, waiting } = useWiderTrades(coinTrades ?? tape, min, wider, { decimals: quoteDecimals, usd: quoteUsd });
-  const recent = useWithOwnTrades(wide, coinTrades !== null, mine);
+  const { trades: recent, reading: readingOwn } = useWithOwnTrades(wide, coinTrades !== null, mine);
   const kept = useContext(CreatorMarks);
-  const isFollowed = useFollowedTrades(following, followed, recent, waiting);
+  const { isFollowed, asking } = useFollowedTrades(following, followed, recent, min, waiting);
+  const held = useFirstMarksWait(waiting || readingCreator || readingOwn || asking);
   const sized = useMemo(() => {
     if (!any) return null;
     const merged = coinTrades ? recent : includeCreatorTrades(recent, history?.trades, deployer, kept);
@@ -150,14 +162,14 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   }, [any, enabled, showDev, showOwn, isFollowed, coinTrades, recent, deployer, history, kept, min, own, callsign]);
   const signals = creatorSignals(showDev && !!launch, history);
   const people = useMemo(() => sized ? barPeople(sized.shown, bars, own, callsign, interval, isFollowed) : NO_PEOPLE, [sized, bars, own, callsign, interval, isFollowed]);
-  return { people, signals, hidden: sized?.hidden ?? false, unsized: sized?.unsized ?? false, sinceMs, hasMarkers: people.length > 0 || signals.length > 0 };
+  return { people, signals, hidden: sized?.hidden ?? false, unsized: sized?.unsized ?? false, sinceMs, held, hasMarkers: people.length > 0 || signals.length > 0 };
 }
 
 /**
  * The chart shares activity and identity reads with the tape. Launch charts keep up to 200 recent
  * creator trades visible even when the wider Traders overlay is off.
  */
-export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS, keyNames = NO_KEY_NAMES, tagAt = null, priceHeight, interval, allVenues, subscribePriceRange, arriving, topInset = 0 }: Readonly<{
+export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS, keyNames = NO_KEY_NAMES, tagAt = null, priceHeight, interval, allVenues, subscribePriceRange, arriving, topInset = 0, held = false }: Readonly<{
   chart: RefObject<Chart | null>;
   people: readonly Person[];
   signalStore?: SignalStore;
@@ -175,6 +187,8 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
   arriving: () => Bar | null;
   /** Px at the top of the price pane that bubbles keep clear of. */
   topInset?: number;
+  /** Laid out but not shown yet: their names are asked for meanwhile. */
+  held?: boolean;
 }>) {
   const seen = useSeenTraderProfiles(!allVenues);
   const { profile: ownProfile } = useOwnTrader();
@@ -187,7 +201,7 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
     return bubbleProfile(person, seen, ownProfile);
   }, [allVenues, ownProfile, seen]);
   const askNames = useFaceNames(bubbles, seen, !allVenues);
-  return <div ref={layer} className={styles.layer}>
+  return <div ref={layer} className={styles.layer} data-held={held || undefined}>
     {/* Each dev event's pin sits on its candle's column at the foot of the plot; the list is the legend over the floor's left. */}
     {pins.map(pin => <span key={pin.x} className={styles.devPin} aria-hidden="true"
       style={hydrated ? { left: pin.x, top: pin.y } : undefined}>{pin.vest ? <WalletConceptIcon concept="vested" /> : "↗"}</span>)}
@@ -375,14 +389,7 @@ function barsInView(chart: Chart, arriving: Bar | null): readonly PricedBar[] {
 function edgePrices(chart: Chart, arriving: Bar | null, width: number) {
   const { realFrom, realTo } = chart.getVisibleRange();
   const bars = chart.getDataList().slice(Math.max(0, realFrom), Math.max(0, realTo)).map((bar) => bar.timestamp === arriving?.timestamp ? arriving : bar);
-  const { high, low } = chart.getStyles().candle.priceMark;
-  const wide = (price: number, { textSize, textWeight, textFamily }: typeof high) => {
-    const text = chart.getThousandsSeparator().format(utils.formatPrecision(price, chart.getSymbol()?.pricePrecision));
-    return Math.ceil(utils.calcTextWidth(chart.getDecimalFold().format(text), textSize, textWeight, textFamily));
-  };
-  return edgePriceBoxes(barSpans(chart, bars).filter((span) => span !== null), width, {
-    high: wide(Math.max(...bars.map((bar) => bar.high)), high), low: wide(Math.min(...bars.map((bar) => bar.low)), low),
-  });
+  return edgePriceBoxes(barSpans(chart, bars).filter((span) => span !== null), width, edgePriceWidths(chart, bars));
 }
 
 /** A trader without a name wears the face of their wallet, whose address the card shows too; without an address, a plain icon. */
@@ -392,8 +399,8 @@ function UnnamedFace({ address }: Readonly<{ address: string | null }>) {
 }
 
 /** A trader's face with its side's ring, the trades it stands for, and what kind of trader it is. */
-function MarkFace({ person, who, size, trades }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity>; size: number; trades: number }>) {
-  const count = countText(trades);
+function MarkFace({ person, side, who, size, trades }: Readonly<{ person: Person; side: Bubble["side"]; who: ReturnType<typeof personIdentity>; size: number; trades: number }>) {
+  const count = trades > 1;
   // The dev's tag wins the corner: it is the one a trader asks about first. A counted mark keeps its face free of the
   // other tags; its card has them.
   const badge = person.labels.includes("deployer") ? "deployer" : count ? undefined : person.labels[0];
@@ -401,7 +408,7 @@ function MarkFace({ person, who, size, trades }: Readonly<{ person: Person; who:
   return <>
     {who.anonymous ? <UnnamedFace address={person.address} />
       : <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={size} />}
-    {count ? <span className={styles.count} aria-hidden="true">{count}</span> : null}
+    <TradeCount trades={trades} side={side} />
     {corner && (count ? <span className={styles.lowCorner}>{corner}</span> : corner)}
   </>;
 }
@@ -450,7 +457,7 @@ const TraderMark = memo(function TraderMark({ bubble: { people, side, x, y, doll
         title={explorer?.label}
         {...dyn({ left: x - size / 2, top: y - size / 2, width: size, height: size })}
       >
-        <MarkFace person={person} who={who} size={size} trades={totals.trades} />
+        <MarkFace person={person} side={side} who={who} size={size} trades={totals.trades} />
       </Popover.Trigger>
       <PopoverSurface positioner={positioner} popup={{ className: alone ? styles.card : `${styles.card} ${styles.groupCard}` }}>
         {(rows?.length ?? people.length) > 1 ? <GroupCard people={rows ?? []} side={side} profile={profile} /> : <>

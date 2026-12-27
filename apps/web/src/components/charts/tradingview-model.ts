@@ -63,8 +63,8 @@ function regridChartRange(range: IRange<number>, before: readonly number[], afte
 }
 
 /** Preserve fractional spacing. Keep the newest bar in place at the live edge, or anchor history by time. */
-export function rebaseCoinChartRange(range: IRange<number>, before: readonly number[], after: readonly number[], width: number) {
-  const following = atLiveEdge(range, before.length, width);
+export function rebaseCoinChartRange(range: IRange<number>, before: readonly number[], after: readonly number[], width: number, follow = true) {
+  const following = follow && atLiveEdge(range, before.length, width);
   const regridded = regridChartRange(range, before, after);
   if (regridded) return following ? liveChartRange(regridded, after.length, width) : regridded;
   if (following) {
@@ -96,8 +96,14 @@ export function queuedChartRange(readNative: () => IRange<number> | null, writeN
   };
 }
 
-export function zoomChartRange(range: IRange<number>, anchor: number, wheelDelta: number) {
-  const factor = Math.exp(Math.max(-1, Math.min(1, wheelDelta * 0.002)));
+/** Limit the step before moving the anchor. At full fit even a panned view stays put. */
+export function zoomFactor(pixels: number, room: number) {
+  return Math.min(Math.max(1, room), Math.exp(Math.max(-1, Math.min(.25, pixels * .002))));
+}
+
+function zoomChartRange(range: IRange<number>, anchor: number, wheelDelta: number, fit = Infinity) {
+  const factor = zoomFactor(wheelDelta, (fit - 1) / (range.to - range.from));
+  if (factor === 1) return range;
   return {
     from: anchor - (anchor - range.from) * factor,
     to: anchor + (range.to - anchor) * factor,
@@ -105,18 +111,19 @@ export function zoomChartRange(range: IRange<number>, anchor: number, wheelDelta
 }
 
 /** Use the target range for pointer zoom even when the canvas still shows the previous frame. */
-export function zoomChartRangeAtPixel(range: IRange<number>, x: number | null, width: number, delta: number) {
+export function zoomChartRangeAtPixel(range: IRange<number>, x: number | null, width: number, delta: number, fit?: number) {
   const anchor = x === null || !width
     ? (range.from + range.to) / 2
     : range.to - (width - 1 - x) * barsPerPixel(range, width);
-  return zoomChartRange(range, anchor, delta);
+  return zoomChartRange(range, anchor, delta, fit);
 }
 
-export function keyboardChartRange(key: string, range: IRange<number>, pointCount: number, width: number) {
+export function keyboardChartRange(key: string, range: IRange<number>, pointCount: number, width: number, fit?: number) {
   if (key === "ArrowLeft" || key === "ArrowRight")
     return panChartRange(range, (key === "ArrowLeft" ? -1 : 1) * width / 8, width);
   if (key !== "+" && key !== "-" && key !== "=") return null;
-  const zoom = zoomChartRange(range, (range.from + range.to) / 2, key === "-" ? 120 : -120);
+  const zoom = zoomChartRange(range, (range.from + range.to) / 2, key === "-" ? 120 : -120, fit);
+  if (zoom === range) return range;
   return atLiveEdge(range, pointCount, width) ? liveChartRange(zoom, pointCount, width) : zoom;
 }
 

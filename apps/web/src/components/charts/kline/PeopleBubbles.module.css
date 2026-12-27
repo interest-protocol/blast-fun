@@ -3,6 +3,7 @@
 
 /* Fills the plot over the canvas; only the bubbles take the pointer, so the chart still pans and zooms. */
 .layer { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.layer[data-held] { visibility: hidden; }
 
 .bubble {
   min-inline-size: 0;
@@ -47,25 +48,6 @@
 .unnamed { position: absolute; inset: 0; display: grid; }
 .bubble .unnamed > :global(.k-av) { --k-s: 100%; font-size: .75rem; box-shadow: none; }
 
-/* How many trades one mark stands for, in its side's colour on the face's top right corner; more figures grow away from the face. */
-.count {
-  position: absolute;
-  inset-block-start: -.375rem;
-  inset-inline-start: calc(100% - .5625rem);
-  min-inline-size: .9375rem;
-  padding-inline: .1875rem;
-  box-sizing: border-box;
-  border-radius: 62.4375rem;
-  background: var(--coin-chart-up);
-  color: var(--card);
-  font-size: .75rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: .9375rem;
-  text-align: center;
-  box-shadow: 0 0 0 .0625rem var(--bg);
-}
-.bubble[data-side="sell"] .count { background: var(--coin-chart-down); }
 /* The trader's own tag moves down when the count has the corner. */
 .lowCorner { position: absolute; inset-inline-end: 0; inset-block-end: .5rem; block-size: 0; }
 
