@@ -23,7 +23,8 @@
 [data-phone-home] .bar .view { flex:0 0 5.5rem; }
 [data-phone-home] .bar [role=tab] > span { width:100%; justify-content:center; }
 @media (width < 360px) {
-  [data-phone-home] .bar [role=tab] { font-size:.8125rem; }
+  /* By its word, not a third each: the same space stands between all three. */
+  [data-phone-home] .bar [role=tab] { flex:1 1 auto; font-size:.8125rem; }
 }
 
 /* Reserve the same space as the Launches view switch so changing tabs never moves a tap target. */

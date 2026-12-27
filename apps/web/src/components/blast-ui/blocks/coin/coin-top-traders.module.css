@@ -12,6 +12,8 @@
 .person, .avatar { display: flex; min-inline-size: 0; align-items: center; gap: .5rem; }
 .avatar { flex: none; overflow: hidden; border-radius: 50%; }
 .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+/* It clips itself, so its room for a finger is padding, within the row's own height. */
+@media (pointer: coarse) { a.name { padding-block: .75rem; margin-block: -.75rem; } }
 .result, .person { min-inline-size: 0; }
 .result strong { font-weight: 600; }
 .result [data-dir="up"] { color: var(--up); }
