@@ -26,7 +26,7 @@ import {
 } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { PAD_COINS_QUERY, PAD_PAGE_QUERY, padCandlesPath, padCoinPath, padCoinsPath, padHoldersPath, padTradesPath } from "@blast/core/modules/launchpad-contract/pads.ts";
-import { PAD_LIVE_QUERY, PAD_LIVE_READ_MS, padLiveAnswer, padLivePaths, padLiveRequest, type PadLiveRequest } from "@blast/core/modules/launchpad-contract/pad-live.ts";
+import { PAD_LIVE_QUERY, PAD_READ_MS, padLiveAnswer, padLivePaths, padLiveRequest, type PadLiveRequest } from "@blast/core/modules/launchpad-contract/pad-live.ts";
 import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venues.ts";
 
 /**
@@ -169,8 +169,8 @@ export type MarketUpstream = Readonly<{
    * `sharedMs`: how long this read is shared, in place of the usual time.
    */
   readText?: (input: RequestInfo | URL, init?: RequestInit, at?: number, answers?: (body: unknown) => boolean, sharedMs?: number) => Promise<MarketTextResponse>;
-  /** How often the app reads an open coin (`RuntimeConfig.appCoinReadMs`). */
-  coinReadMs?: number;
+  /** How often the app reads an open coin, and a list of coins (`RuntimeConfig.appReadMs`). */
+  appReadMs?: Readonly<{ coin: number; list: number }>;
 }>;
 
 export type MarketRoutesDependencies = Readonly<{
@@ -244,9 +244,13 @@ type Matched = Readonly<{
   at?: () => number | undefined;
   /** How long the read is shared, in place of the usual time. */
   sharedMs?: number;
+  /** The app's list of coins: shared for the app's own pace, which its 200 names as `next_read_ms`. */
+  paced?: true;
 }>;
 
 const shortCache = () => MARKET_CACHE_CONTROL;
+/** What the app polls: never served older than its pace. */
+const pacedCache = (paceMs: number) => `public, max-age=0, s-maxage=${Math.floor(paceMs / 1_000)}`;
 /** A wallet's reads are its reader's own page: never stored on the CDN. */
 const privateCache = () => PRIVATE_NO_STORE;
 
@@ -379,6 +383,7 @@ function match(segments: readonly string[], params: URLSearchParams, checkpoints
     },
     cache: (body) => (reachedCheckpoint(body, at) ? matched.cache(body) : PRIVATE_NO_STORE),
     answers: matched.answers,
+    paced: matched.paced,
     at: () => (Number.isFinite(at) ? at : undefined),
   };
 }
@@ -542,7 +547,7 @@ function poolRoute(venue: string, poolId: string, sub: string | undefined, param
 /** Every launchpad's coins, for the iPhone app: the list, a coin, and its candles, trades and holders. */
 function padRoute([list, launchId, sub, ...rest]: readonly string[], params: URLSearchParams): Matched | null {
   if (list !== "coins" || rest.length > 0) return null;
-  if (launchId === undefined) return { route: "coin", path: () => padCoinsPath(query(params, PAD_COINS_QUERY)), cache: shortCache };
+  if (launchId === undefined) return { route: "coin", path: () => padCoinsPath(query(params, PAD_COINS_QUERY)), cache: shortCache, paced: true };
   switch (sub) {
   case undefined:
     return { route: "coin", path: () => (query(params, []), padCoinPath(launchId)), cache: shortCache };
@@ -719,15 +724,27 @@ function liveCoin(segments: readonly string[] | null): string | null {
   return segments?.length === 4 && segments[0] === "pads" && segments[1] === "coins" && segments[3] === "live" ? segments[2] : null;
 }
 
-/** An open coin's changes: three shared reads, cut for this reader. A read that fails is the whole answer's failure. */
-function createLiveRead({ upstream }: Pick<MarketRoutesDependencies, "upstream">, relay: ReturnType<typeof createMarketRelay>) {
-  function readMs(): number {
-    try {
-      return upstream().coinReadMs ?? PAD_LIVE_READ_MS.default;
-    } catch {
-      return PAD_LIVE_READ_MS.default;
-    }
+type Relay = ReturnType<typeof createMarketRelay>;
+
+/** How often the app reads an open coin or a list (`RuntimeConfig.appReadMs`). Not configured is the relay's answer to give. */
+function appPace({ upstream }: Pick<MarketRoutesDependencies, "upstream">, read: "coin" | "list"): number {
+  try {
+    return upstream().appReadMs?.[read] ?? PAD_READ_MS[read];
+  } catch {
+    return PAD_READ_MS[read];
   }
+}
+
+/** The app's list of coins, which says when to read it again. */
+async function pacedList(relay: Relay, path: string, matched: Matched, sharedMs: number): Promise<Response> {
+  const response = await relay(path, { ...matched, sharedMs });
+  if (response.status !== 200) return response;
+  const cached = response.headers.get("Cache-Control") === PRIVATE_NO_STORE ? PRIVATE_NO_STORE : pacedCache(sharedMs);
+  return json(200, { ...(await response.json() as object), next_read_ms: sharedMs }, cached);
+}
+
+/** An open coin's changes: three shared reads, cut for this reader. A read that fails is the whole answer's failure. */
+function createLiveRead(dependencies: Pick<MarketRoutesDependencies, "upstream">, relay: Relay) {
   return async (launchId: string, params: URLSearchParams): Promise<Response> => {
     let request: PadLiveRequest;
     let paths: ReturnType<typeof padLivePaths>;
@@ -737,14 +754,14 @@ function createLiveRead({ upstream }: Pick<MarketRoutesDependencies, "upstream">
     } catch (error) {
       return marketParameterFailure(error);
     }
-    const sharedMs = readMs();
+    const sharedMs = appPace(dependencies, "coin");
     const [coin, candles, trades] = await Promise.all((["coin", "candles", "trades"] as const).map((route, index) =>
       relay(paths[index], { route, path: () => paths[index], cache: shortCache, sharedMs })));
     const failed = [coin, candles, trades].find((response) => response.status !== 200);
     if (failed) return failed;
     try {
       const answer = padLiveAnswer(request, [await coin.json(), await candles.json(), await trades.json()], sharedMs);
-      return json(200, answer, `public, max-age=0, s-maxage=${Math.floor(sharedMs / 1_000)}`);
+      return json(200, answer, pacedCache(sharedMs));
     } catch {
       metric("candles", "bad_gateway", { status: 200 });
       return refusal(502, "bad_gateway", "Market data could not be read.");
@@ -770,7 +787,7 @@ export function createMarketRead(dependencies: Pick<MarketRoutesDependencies, "u
     } catch (error) {
       return marketParameterFailure(error);
     }
-    return relay(path, matched);
+    return matched.paced ? pacedList(relay, path, matched, appPace(dependencies, "list")) : relay(path, matched);
   };
 }
 

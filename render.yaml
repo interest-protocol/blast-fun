@@ -38,6 +38,8 @@ projects:
                 sync: false
               - key: BLAST_APP_COIN_READ_MS
                 sync: false
+              - key: BLAST_APP_LIST_READ_MS
+                sync: false
               - key: BLAST_APP_ORDERS_JSON
                 sync: false
               - key: BLAST_BACKEND_EXPECTED_QUOTA_NAMESPACE
