@@ -319,6 +319,7 @@ function ShellFrame({
 }: AppShellProps) {
   const pathname = usePublicPathname();
   const pageRef = useShellPageRestoration(pathname);
+  usePageStart(pathname);
   const navigated = useHasNavigated(pathname);
   const run = useShellActions();
   useToastAfterReload();
@@ -473,6 +474,28 @@ function ShellAside({ pathname, children }: Readonly<{ pathname: string | null; 
       <div className={styles.asideCards} key={pathname}>{children}</div>
     </aside>
   );
+}
+
+/**
+ * A page that a link opens starts at its top. Next leaves the scroll alone while the page's first pixel is on screen, and
+ * does not know that the fixed header covers it there: a page left a few pixels down opened with its top cut off. Back and
+ * Forward keep their place. Delete this once `e2e/home/page-start.spec.ts` passes without it.
+ */
+function usePageStart(pathname: string) {
+  const shown = useRef(pathname);
+  const stepped = useRef(false);
+  useLayoutEffect(() => {
+    const step = () => { stepped.current = window.location.pathname !== shown.current; };
+    window.addEventListener("popstate", step, true);
+    return () => window.removeEventListener("popstate", step, true);
+  }, []);
+  useLayoutEffect(() => {
+    const opened = shown.current !== pathname && !stepped.current && !window.location.hash;
+    shown.current = pathname;
+    stepped.current = false;
+    const top = document.getElementById("view")?.getBoundingClientRect().top ?? -1;
+    if (opened && window.scrollY > 0 && top >= 0) window.scrollTo({ top: 0, behavior: "instant" });
+  }, [pathname]);
 }
 
 function useShellPageRestoration(pathname: string) {
