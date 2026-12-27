@@ -63,5 +63,5 @@ test("sees the browser's own focus ring", async () => {
 
 test("sees a control too small for a finger, and counts the room around it", async () => {
   const page = await open('<style>button{border:0;padding:0;display:block;margin:40px;height:28px;width:60px;position:relative}.pad::after{content:"";position:absolute;inset:-8px}</style><button>Copy</button><button class="pad">Sell</button>');
-  assert.deepEqual(await smallTargets(page), ['a control too low for a finger: button "Copy"']);
+  assert.deepEqual(await smallTargets(page), ['a control is too small for a finger: button "Copy"']);
 });

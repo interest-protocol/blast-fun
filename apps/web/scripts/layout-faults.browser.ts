@@ -258,8 +258,8 @@ export function smallTargets(): string[] {
     if (!isRead(control) || control.matches(":disabled") || getComputedStyle(control).display === "inline") return [];
     const box = control.getBoundingClientRect();
     if (box.top < margin || box.left < 0 || box.bottom > innerHeight - margin || box.right > innerWidth || box.width < 2) return [];
-    const small = [reach(control, box, 0) < FINGER.down && "low", reach(control, box, 1) < FINGER.across && "narrow"].filter(Boolean);
-    return small.length ? [`a control too ${small.join(" and ")} for a finger: ${nameOf(control)}`] : [];
+    const isSmall = reach(control, box, 0) < FINGER.down || reach(control, box, 1) < FINGER.across;
+    return isSmall ? [`a control is too small for a finger: ${nameOf(control)}`] : [];
   });
   return [...new Set(faults)];
 }

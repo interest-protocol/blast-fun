@@ -526,7 +526,7 @@ async function worker() {
       await hydrated(page);
       await checkFaults(page, thumb, id, widths);
     } catch (error) {
-      errors.push(id + ' ' + error.message.slice(0, 400));
+      errors.push(id + ' ' + error.message.slice(0, 4000));
     }
   }
 }
