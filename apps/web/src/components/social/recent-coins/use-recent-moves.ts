@@ -1,6 +1,6 @@
 "use client";
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, type Query } from "@tanstack/react-query";
 import { useContext } from "react";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
@@ -19,6 +19,9 @@ import { recentMarketBatches, type RecentCoin } from "./recent-coins.ts";
 
 /** Undefined while loading, null when no reliable comparison is available. */
 export type RecentMove = Readonly<{ change: number | null | undefined; since?: number; name?: string; kind?: OpeningCoin["kind"] }>;
+
+/** The least time between an answer and a read on return: an answer can arrive already expired, and tabs are switched fast. */
+const RETURN_READ_MS = 5_000;
 
 const coinFacts = (row: HomeCoin) => ({ name: row.name, kind: openingKind(row) }) satisfies Partial<RecentMove>;
 
@@ -96,6 +99,10 @@ export function useRecentMoves(coins: readonly RecentCoin[], current: string) {
   const client = useAppQueryClient();
   const reads = useQueries({ queries: batches.map(ids => ({
     ...recentCoinsQuery(ids), refetchInterval: marketPoll,
+    // The minute read stops while the tab is hidden, and moves over two minutes old are not shown: read again on return.
+    // Never within 5 s of the last answer, and after a failed read the poll decides, so a server's wait is kept.
+    refetchOnWindowFocus: ({ state }: Pick<Query, "state">) =>
+      state.errorUpdatedAt <= state.dataUpdatedAt && Date.now() - state.dataUpdatedAt >= RETURN_READ_MS,
   })) }, client);
   const excluded = new Set(reads.flatMap(read => read.data?.excluded ?? []));
   const answers = reads.flatMap(read => read.isSuccess && !read.failureCount ? [read.data] : []);

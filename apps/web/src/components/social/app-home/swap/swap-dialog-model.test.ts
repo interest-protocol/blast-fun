@@ -293,6 +293,5 @@ test("the picker checks a held coin our list or the server verified, not a copy 
 });
 
 test("the board's 10 SUI is for a wallet that can pay it and keep its gas", () => {
-  const holding = (atoms: bigint) => affordsOpening([{ ...suiCoin(), atoms }]);
-  assert.deepEqual([affordsOpening([]), holding(6_280_000_000n), holding(10_000_000_000n), holding(140_100_000_000n)], [false, false, false, true]);
+  assert.deepEqual([0n, 6_280_000_000n, 10_000_000_000n, 140_100_000_000n].map(affordsOpening), [false, false, false, true]);
 });
