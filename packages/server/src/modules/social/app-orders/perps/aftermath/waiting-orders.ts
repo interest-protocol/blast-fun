@@ -21,11 +21,14 @@ type Terms = Readonly<{ orderId: string; mode: WaitingMode; expiresAtMs: number 
 export type LimitOpening = Omit<Opening, "stop"> & Terms;
 export type LimitClosing = Pick<Opening, "sender" | "market" | "direction" | "size" | "worstPrice" | "fee"> & Terms & Readonly<{ account: PerpsAccount }>;
 export type OrderRemoval = Readonly<{
-  sender: string; market: PerpsMarket; account: PerpsAccount;
-  /** Aftermath's numbers of the orders. */
-  orders: readonly bigint[];
-  /** USDC atoms back to the wallet. Zero when the orders held nothing, or the position needs it. */
-  returns: bigint;
+  sender: string; account: PerpsAccount;
+  markets: readonly Readonly<{
+    market: PerpsMarket;
+    /** Aftermath's numbers of the orders. None when only the money of an ended order is left there. */
+    orders: readonly bigint[];
+    /** USDC atoms out of this market. Zero when the orders held nothing, or the position needs it. */
+    returns: bigint;
+  }>[];
 }>;
 
 /** Our number for an order in the book, from the app's own id: the phone works out the same one. */
@@ -58,16 +61,17 @@ export function limitCloseTransaction(ask: LimitClosing): Transaction {
   return tx;
 }
 
-/** Takes orders of one market out of the book, and sends the money they held to the wallet. */
+/** Takes orders out of the book, and sends the money they held to the wallet. All of them or none. */
 export function removeOrdersTransaction(ask: OrderRemoval): Transaction {
-  if (ask.orders.length === 0) throw new RangeError("Name at least one waiting order.");
+  if (ask.markets.length === 0 || ask.markets.some(({ orders, returns }) => orders.length === 0 && returns === 0n)) throw new RangeError("Each market needs an order to cancel or money to take back.");
   const tx = transactionOf(ask.sender);
   const own = held(tx, ask.account);
-  const clearingHouse = shared(tx, ask.market.clearingHouse, true);
-  cancelOrders(tx, clearingHouse, own, ask.orders);
-  if (ask.returns > 0n) {
-    deallocate(tx, ask.market, clearingHouse, own, ask.returns);
-    tx.transferObjects([withdrawn(tx, own, tx.pure.u64(ask.returns))], ask.sender);
+  for (const { market, orders, returns } of ask.markets) {
+    const clearingHouse = shared(tx, market.clearingHouse, true);
+    cancelOrders(tx, clearingHouse, own, orders);
+    if (returns > 0n) deallocate(tx, market, clearingHouse, own, returns);
   }
+  const total = ask.markets.reduce((sum, { returns }) => sum + returns, 0n);
+  if (total > 0n) tx.transferObjects([withdrawn(tx, own, tx.pure.u64(total))], ask.sender);
   return tx;
 }

@@ -67,12 +67,17 @@ test("a waiting close sells a long, only reduces, and moves no money", () => {
 });
 
 test("cancelling returns exactly what was shown, or nothing when a position needs it", () => {
-  const ask = { sender, market, account, orders: [2n ** 64n + 1n, 5n] };
-  const tx = removeOrdersTransaction({ ...ask, returns: 9n });
+  const orders = [2n ** 64n + 1n, 5n];
+  const remove = (...markets: { orders: bigint[]; returns: bigint }[]) => removeOrdersTransaction({ sender, account, markets: markets.map((each) => ({ market, ...each })) });
+  const tx = remove({ orders, returns: 9n });
   assert.deepEqual(names(tx), ["clearing_house::cancel_orders", "clearing_house::deallocate_collateral", "account::withdraw_collateral"]);
-  assert.deepEqual(find(tx, "cancel_orders")[0]!.values, [hex(bcs.vector(bcs.u128()).serialize(ask.orders).toBytes())]);
-  assert.deepEqual(names(removeOrdersTransaction({ ...ask, returns: 0n })), ["clearing_house::cancel_orders"]);
-  assert.throws(() => removeOrdersTransaction({ ...ask, orders: [], returns: 0n }), RangeError);
+  assert.deepEqual(find(tx, "cancel_orders")[0]!.values, [hex(bcs.vector(bcs.u128()).serialize(orders).toBytes())]);
+  assert.deepEqual(names(remove({ orders, returns: 0n })), ["clearing_house::cancel_orders"]);
+  const both = calls(remove({ orders, returns: 9n }, { orders: [6n], returns: 4n }));
+  assert.deepEqual(both.filter(({ name }) => /collateral/.test(name)).map(({ values }) => values), [[u64(9)], [u64(4)], [u64(13)]]);
+  assert.deepEqual(names(remove({ orders: [], returns: 9n })), ["clearing_house::deallocate_collateral", "account::withdraw_collateral"]);
+  assert.throws(() => remove({ orders: [], returns: 0n }), RangeError);
+  assert.throws(() => remove(), RangeError);
 });
 
 test("a full close first cancels the market's waiting orders", () => {
@@ -81,12 +86,16 @@ test("a full close first cancels the market's waiting orders", () => {
   assert.deepEqual(find(closeTransaction({ ...close, cancelOrders: [] }), "cancel_orders"), []);
 });
 
-test("a lower leverage brings its margin first; a higher one moves no money", () => {
-  const ask = { sender, market, account, leverage: 3 };
+test("a lower leverage brings its margin first; a higher one returns exactly what was shown, or nothing", () => {
+  const ask = { sender, market, account, leverage: 3, spend: 0n, returns: 0n };
   assert.deepEqual(names(leverageTransaction({ ...ask, spend: 5n })), [
     "account::deposit_collateral", "clearing_house::allocate_collateral", "clearing_house::set_position_initial_margin_ratio",
   ]);
-  assert.deepEqual(names(leverageTransaction({ ...ask, spend: 0n })), ["clearing_house::set_position_initial_margin_ratio"]);
+  assert.deepEqual(names(leverageTransaction(ask)), ["clearing_house::set_position_initial_margin_ratio"]);
+  assert.deepEqual(calls(leverageTransaction({ ...ask, returns: 9n })).map(({ name, values }) => [name, values.at(-1)]).slice(1), [
+    ["clearing_house::deallocate_collateral", u64(9)], ["account::withdraw_collateral", u64(9)],
+  ]);
+  assert.throws(() => leverageTransaction({ ...ask, spend: 5n, returns: 9n }), RangeError);
 });
 
 test("our number for an order is the start of its id's SHA-256", () => {
