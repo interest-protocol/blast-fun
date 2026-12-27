@@ -22,8 +22,8 @@ export type LevelStudy = Readonly<{
   keyNames?: () => readonly KeyName[];
 }>;
 
-/** A key level's line value on the price axis, its name and its formatted value. */
-export type KeyName = Readonly<{ value: number; label: string; text: string }>;
+/** A key level's line value on the price axis, its name and its formatted value; `noteFoot` as `clearOfCandles` takes it. */
+export type KeyName = Readonly<{ value: number; label: string; text: string; noteFoot?: number }>;
 
 /** A key level's chip: 11px semibold text on a 16px row, so stacked chips sit a row and a gap apart. */
 export const KEY_CHIP_TEXT = { size: 11, weight: 600 } as const;
@@ -110,8 +110,12 @@ export function keyNameBoxes(names: readonly KeyName[], pixel: (value: number) =
 /** What the chart draws for one bar, in px: its left and right edge, and its high and low. */
 type DrawnBar = Readonly<{ left: number; right: number; high: number; low: number }>;
 
-/** `box`, or the same row at the plot's left edge when it would cover candles that the left edge would not. The bar readout can cover it there, only while a bar is read. */
-export function clearOfCandles(box: NameBox, bars: readonly DrawnBar[]): NameBox {
+/**
+ * `box`, or the same row at the plot's left edge when it would cover candles that the left edge would not. The bar readout can cover it there, only while a bar is read.
+ * The earlier-candles note stays there, down to `noteFoot` px: a name that would go under it keeps its place.
+ */
+export function clearOfCandles(box: NameBox, bars: readonly DrawnBar[], noteFoot = 0): NameBox {
+  if (box.top < noteFoot) return box;
   const covers = ({ left, right, top, bottom }: NameBox) =>
     bars.some(bar => bar.right > left && bar.left < right && bar.low > top && bar.high < bottom);
   const moved = { ...box, left: KEY_NAME_INSET, right: KEY_NAME_INSET + box.right - box.left };
@@ -134,11 +138,11 @@ function drawnBars(chart: Chart, pixel: (value: number) => number, reach: number
 }
 
 /** Where one name's chip stands, its row and width known. */
-export function drawnNameBox(chart: Chart, name: Readonly<{ y: number; text: string }>, pixel: (value: number) => number, width: number): NameBox {
+export function drawnNameBox(chart: Chart, name: Readonly<{ y: number; text: string; noteFoot?: number }>, pixel: (value: number) => number, width: number): NameBox {
   const right = width - KEY_NAME_INSET;
   const top = name.y - KEY_CHIP_HEIGHT / 2;
   const box = { top, bottom: top + KEY_CHIP_HEIGHT, left: right - nameWidth(chart, name.text), right };
-  return clearOfCandles(box, drawnBars(chart, pixel, width - box.left));
+  return clearOfCandles(box, drawnBars(chart, pixel, width - box.left), name.noteFoot);
 }
 
 function nameWidth(chart: Chart, text: string) {
@@ -151,7 +155,7 @@ export function drawnNameBoxes(chart: Chart, names: readonly KeyName[], pixel: (
   if (!names.length) return [];
   const boxes = keyNameBoxes(names, pixel, height, width, text => nameWidth(chart, text) - 2 * KEY_CHIP_PAD, priceTagRow(chart, pixel, height));
   const bars = drawnBars(chart, pixel, width - Math.min(...boxes.map(box => box.left)));
-  return boxes.map(box => clearOfCandles(box, bars));
+  return boxes.map((box, index) => clearOfCandles(box, bars, names[index].noteFoot));
 }
 
 /** How wide the chart library writes the highest and the lowest price of `bars`. */

@@ -395,6 +395,77 @@ test("each open limit has its own line, named by its side, at the price it waits
   assert.deepEqual(lines.map(({ points, extendData }) => [points[0]!.value, (extendData as { label: string }).label]), [[1.5, "Buy"], [2.5, "Sell"]]);
 });
 
+/** The note stands in the plot's top left corner. A dragged price axis can bring a line's name and the newest candles into its rows. */
+test("a line's name moves off the newest candles to the left edge, but never under the earlier-candles note", async t => {
+  const { ChartLevels, EarlierCandlesFrom } = await import("./chart-coin.ts");
+  const { ChartPeopleTrades } = await import("./chart-people-trades.ts");
+  const { KeyLevels } = await import("./key-levels.ts");
+  const { BLAST_LEVELS, drawnNameBoxes } = await import("./level-study.ts");
+  const { ChartTradeContext } = await import("../../launchpad/chart/chart-trade-context.ts");
+  for (const [side, size] of [["clientWidth", 840], ["offsetWidth", 840], ["clientHeight", 420], ["offsetHeight", 420]] as const) t.mock.getter(dom.window.HTMLElement.prototype, side, () => size);
+  const candles = Array.from({ length: 60 }, (_, index) => {
+    const price = index < 40 ? 1 : 2;
+    return { bucketStart: NOW - (60 - index) * 60_000, open: `${price}`, high: `${price + .4}`, low: `${price - .4}`, close: `${price}`, volumeQuote: 1_000_000_000n, trades: 1 };
+  });
+  const sources = [{ source: "venue", page: { poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1m", migration: null, candles } }] as DrawnSeries[];
+  const NOTE = { top: 8, bottom: 32 };
+  const trade = { trade: null, poolKey: null, receivedAt: null, decimals: 9, symbol: "SUI", placement: "candle" } as const;
+  for (const layout of ["readout", "trades", "print"] as const) {
+    const container = dom.document.body.appendChild(dom.document.createElement("div"));
+    const root = createRoot(container);
+    t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+    const show = (from: number | undefined) => act(async () => root.render(<EarlierCandlesFrom value={from}><ChartTradeContext value={layout === "print" ? trade : null}>
+      <ChartPeopleTrades value={layout === "readout" ? null : []}><ChartLevels value={[{ side: "buy", count: 1, value: 1, label: "", group: "Whale", marks: [] }]}>
+        <KeyLevels value={[{ id: "entry", price: "2.1", note: "wide as many candles" }]}>
+          <KLineCoinChart sources={sources} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+        </KeyLevels>
+      </ChartLevels></ChartPeopleTrades></ChartTradeContext></EarlierCandlesFrom>));
+    await show(NOW);
+    const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+    await waitFor(() => chart.getDataList().length === 60, "the candles", 2_000);
+    const axis = () => chart.getYAxes({ paneId: "candle_pane" })[0]!;
+    /** The name as the chart draws it, and the box the marks keep clear of. */
+    const name = () => {
+      const pane = chart.getSize("candle_pane", "main")!;
+      const pixel = (value: number) => axis().convertToPixel(value);
+      const [line] = chart.getOverlays({ groupId: "key-levels" });
+      const figures = [line!.createPointFigures!({ chart, overlay: line!, coordinates: [{ x: 0, y: pixel(2.1) }], bounding: pane, yAxis: axis() } as unknown as Parameters<NonNullable<NonNullable<typeof line>["createPointFigures"]>>[0])].flat();
+      const drawn = (figures.find(figure => figure.type === "text")!.attrs as { x: number }).x;
+      const names = (chart.getIndicators({ name: BLAST_LEVELS })[0]!.extendData as { keyNames: () => Parameters<typeof drawnNameBoxes>[1] }).keyNames();
+      const [box] = drawnNameBoxes(chart, names, pixel, pane);
+      assert.equal(box!.left, drawn, `${layout}: the marks keep clear of the name where it is drawn`);
+      return box!;
+    };
+    const fits = chart.convertToPixel([{ timestamp: NOW - 60_000, value: 2.4 }], { paneId: "candle_pane" }) as { y: number }[];
+    assert.ok(fits[0]!.y > NOTE.bottom, `${layout}: until the axis is dragged no candle reaches the note's rows`);
+    assert.match(container.querySelector("[data-earlier-candles]")!.textContent!, /Last candle/);
+
+    const target = chart.getDom("candle_pane", "main")!;
+    t.mock.method(target, "getBoundingClientRect", () => ({ top: 0, left: 0, height: chart.getSize("candle_pane", "main")!.height }));
+    const drag = async (to: number) => {
+      const by = to - axis().convertToPixel(2.1);
+      const fingers = [{ clientX: 80, clientY: 140, target }, { clientX: 80, clientY: 220, target }];
+      const touch = (type: string) => Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: type === "touchend" ? [] : fingers, changedTouches: fingers });
+      await act(async () => {
+        target.dispatchEvent(touch("touchstart"));
+        for (const finger of fingers) finger.clientY += by;
+        target.dispatchEvent(touch("touchmove"));
+        target.dispatchEvent(touch("touchend"));
+      });
+      assert.ok(Math.abs(axis().convertToPixel(2.1) - to) < 1, `${layout}: the line stands at ${to} px`);
+    };
+    await drag(24);
+    assert.ok(name().left > 300, `${layout}: the note is there, so the name stays at its own end`);
+    await show(undefined);
+    assert.equal(container.querySelector("[data-earlier-candles]"), null);
+    assert.equal(name().left, 2, `${layout}: with no note the name leaves the candles for the left edge`);
+    await show(NOW);
+    assert.ok(name().left > 300, `${layout}: and it comes back with the note`);
+    await drag(60);
+    assert.equal(name().left, 2, `${layout}: under the note's rows the left edge is free`);
+  }
+});
+
 test("a shared candle only shows arrows for the group on the pin", async t => {
   const { TraderSignals } = await import("#web/components/blast-ui/blocks/coin/TraderSignals.tsx");
   const { TradeCount } = await import("./TradeCount.tsx");

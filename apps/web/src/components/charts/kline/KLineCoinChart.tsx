@@ -560,7 +560,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
 
   // The highest trade on screen. In the quote coin every bar's high is its trade's own.
   const barsHigh = useMemo(() => provenHigh(bars, opensAtTrade(sources), !dollar || preciseDollars(interval), priceNow), [bars, sources, dollar, interval, priceNow]);
-  const keyNames = useKeyLevelLines(chart, bars, barsHigh, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }, theme, phone);
+  const keyNames = useKeyLevelLines(chart, bars, barsHigh, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }, theme, phone, readoutFrom !== undefined);
   const markerTop = tradeMarkerInset(bubbleInset, 0, priceHeight - floor, signalHitSize(mobile));
   const { levels, hidden } = useSizedLevels(minTrade.value, units);
   const [signalStore] = useState(createSignalStore);
@@ -691,8 +691,11 @@ function linesOf(levels: readonly KeyLevel[], barsHigh: number, { memeDecimals, 
   });
 }
 
+/** The px from the plot's top to the foot of the earlier-candles note (`.readoutRegion` and one line), or none without the note. */
+const earlierNoteFoot = (shown: boolean) => shown ? 2 * rootFontSize() : undefined;
+
 /** ATH, graduation and the other key levels as labelled lines across the plot; returns their names for the trade labels to avoid. */
-function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], barsHigh: number, scale: LevelScale, theme: string, phone: boolean) {
+function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], barsHigh: number, scale: LevelScale, theme: string, phone: boolean, noted: boolean) {
   const levels = useContext(KeyLevels);
   // A phone's plot has room for the name alone: with its note, the graduation chip was half as wide as the candles.
   const keyLevels = phone ? levels.map(level => ({ ...level, note: undefined })) : levels;
@@ -706,11 +709,12 @@ function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], 
     current.removeOverlay({ groupId: KEY_LEVEL_GROUP });
     if (anchor === undefined) return;
     const values = levelLines.map(line => line.value);
+    const noteFoot = earlierNoteFoot(noted);
     levelLines.forEach(({ value, text }, index) => {
-      current.createOverlay({ name: BLAST_KEY_LEVEL, groupId: KEY_LEVEL_GROUP, lock: true, extendData: { ...text, index, levels: values }, points: [{ timestamp: anchor, value }] });
+      current.createOverlay({ name: BLAST_KEY_LEVEL, groupId: KEY_LEVEL_GROUP, lock: true, extendData: { ...text, index, levels: values, noteFoot }, points: [{ timestamp: anchor, value }] });
     });
-  }, [chart, levelLines, anchor, theme]);
-  return useMemo(() => levelLines.map(({ value, text }) => ({ value, label: text.label, text: text.value })), [levelLines]);
+  }, [chart, levelLines, anchor, theme, noted]);
+  return useMemo(() => levelLines.map(({ value, text }) => ({ value, label: text.label, text: text.value, noteFoot: earlierNoteFoot(noted) })), [levelLines, noted]);
 }
 
 function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
