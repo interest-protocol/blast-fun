@@ -228,8 +228,9 @@ export class ChartStream {
     for (const [key, pool] of this.pools) {
       pool.cancelRetry?.();
       if (pool.parkedAt !== null) this.doubt(key, pool);
+      const current = pool.parkedAt === null && this.followed(pool);
       this.dropFence(pool);
-      this.keepLastPrice(key, pool);
+      this.keepLastPrice(key, pool, current);
       this.invalidatePrice(key);
     }
     this.options.onStatus?.("paused");
@@ -664,6 +665,8 @@ export class ChartStream {
     for (const [key, pool] of this.pools) {
       const left = (this.options.lastPrices?.until?.get(key) ?? 0) - this.now();
       if (left <= 0 || pool.priceMissing || !pool.newer || key === curve) continue;
+      // The mark stays with the price: history from before it confirms nothing.
+      this.proveFrom(pool, pool.newer.provenance.checkpoint ?? 0);
       pool.newer = { ...pool.newer, quiet: true, behindFence: true };
       pool.priced = true;
       this.keepPrice(key, left);
@@ -727,7 +730,8 @@ export class ChartStream {
     return this.missesTrades(pool) ? pool.newer!.provenance.checkpoint : null;
   }
 
-  private keepLastPrice(key: string, pool: Pool): void {
+  /** `current`: live data stood behind the price until now, so a quiet pool's gets its time from here, however old its trade. */
+  private keepLastPrice(key: string, pool: Pool, current = false): void {
     const { lastPrices } = this.options;
     if (lastPrices) (lastPrices.proof ??= new Map()).set(key, pool.proof);
     // The latest trade has no price, so none from before it is the price either, here or in the next stream.
@@ -748,7 +752,8 @@ export class ChartStream {
     const known = lastPrices?.get(key)?.provenance.checkpoint ?? -1;
     if (!lastPrices || (price.provenance.checkpoint ?? -1) < known) return;
     lastPrices.set(key, price);
-    if (pending === undefined && pool.priceKept) (lastPrices.until ??= new Map()).set(key, pool.keptUntil);
+    if (current) (lastPrices.until ??= new Map()).set(key, this.now() + KEPT_PRICE_MS);
+    else if (pending === undefined && pool.priceKept) (lastPrices.until ??= new Map()).set(key, pool.keptUntil);
     else lastPrices.until?.delete(key);
   }
 
@@ -795,6 +800,11 @@ export class ChartStream {
     return true;
   }
 
+  /** On the live screen, live data brings every trade of the pool, on top of history that reaches it. */
+  private followed(pool: Pool): boolean {
+    return this.options.livePolls === false && pool.state === "live" && pool.cutoff !== null;
+  }
+
   /**
    * The price's proof ran out. On the live screen a pool that is live and followed by its history
    * keeps it: the stream brings every trade, and the relay calls the stream `stale` once the
@@ -803,8 +813,7 @@ export class ChartStream {
   private expirePrice(key: string): void {
     const pool = this.pools.get(key)!;
     pool.cancelPriceExpiry = null;
-    const following = this.options.livePolls === false && pool.state === "live" && pool.cutoff !== null;
-    if (pool.priced && (pool.parkedAt !== null || following)) pool.priceHeld = true;
+    if (pool.priced && (pool.parkedAt !== null || this.followed(pool))) pool.priceHeld = true;
     else this.invalidatePrice(key);
   }
 

@@ -1636,6 +1636,37 @@ test("a change of candle size with nothing cached shows the last price, marked, 
   assert.equal(shown(), null, "nor does it outlive its own limit");
 });
 
+// This fails if a quiet pool's price, still current on a live stream, goes blank while a new candle size loads because its trade is old.
+test("a change of candle size keeps a quiet live pool's price, marked, until its history lands", async (t) => {
+  for (const quietMs of [29_000, 90_000]) {
+    const lastPrices = new Map<string, KnownChartPrice>();
+    const before = setup([CURVE], undefined, null, false, lastPrices);
+    before.client.start();
+    before.source().ready(10);
+    before.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+    before.loads.shift()!.resolve(answer(10));
+    await settle();
+    before.advance(quietMs);
+    if (quietMs > 30_000) before.timers.find(({ ms }) => ms === 29_980)!.run();
+    assert.equal(chartPriceRead(CURVE)?.price, "1", "live data stands behind it");
+    before.client.stop();
+
+    const open = () => { const s = setup([CURVE], undefined, null, false, lastPrices); t.after(() => s.client.stop()); s.advance(quietMs); s.client.start(); return s; };
+    open().client.stop();
+    const next = open();
+    const shown = () => { const read = chartPriceRead(CURVE); return read?.price == null ? null : [read.price, read.provenance.checkpoint, read.behindFence === true]; };
+    assert.deepEqual(shown(), ["1", 10, true], `after ${quietMs} ms without a trade, through a second change too`);
+    next.loads.shift()!.resolve(answer(9));
+    await settle();
+    next.flush();
+    assert.deepEqual(shown(), ["1", 10, true], "history from before it confirms nothing");
+    next.advance(30_000);
+    next.timers.find(({ ms }) => ms === 30_000)!.run();
+    assert.equal(shown(), null, "with no live data it ends after its time");
+    next.client.stop();
+  }
+});
+
 // This fails if older history, landing after a single change, passes the last price for a confirmed one.
 test("the last price stays marked when a new candle size's history is from before it", async (t) => {
   const { next: ended, lastPrices } = await afterTrade(t, answer(10));
