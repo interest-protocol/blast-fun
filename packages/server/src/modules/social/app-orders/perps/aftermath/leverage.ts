@@ -17,6 +17,6 @@ export function leverageTransaction(ask: LeverageChange): Transaction {
     deposit(tx, own, ask.spend);
     allocate(tx, clearingHouse, own, ask.spend);
   }
-  setLeverage(tx, clearingHouse, own, { leverage: ask.leverage, firstTime: false });
+  setLeverage(tx, clearingHouse, own, ask.leverage);
   return tx;
 }

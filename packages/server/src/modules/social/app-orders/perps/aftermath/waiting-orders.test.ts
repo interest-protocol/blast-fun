@@ -17,7 +17,7 @@ const order = {
   sender, market, account, direction: "long", size: 54_300_000_000n, worstPrice: 1_700_000_000n, fee: null,
   orderId: "0f1c", mode: "standard", expiresAtMs: 1_799_017_220_000,
 } as const;
-const entry = { spend: 20_000_000n, start: { leverage: 5, firstTime: false }, approveFee: null, cancelTickets: [], cancelOrders: [] };
+const entry = { spend: 20_000_000n, leverage: 5, firstTime: false, approveFee: null, cancelTickets: [], cancelOrders: [] };
 
 /** Each call's name with its plain values, in order, as the phone reads them. */
 function calls(tx: Transaction) {
@@ -55,6 +55,8 @@ test("an opening order first clears what an earlier position left, and always na
   assert.ok(steps.indexOf("stop_orders::cancel") >= 0 && steps.indexOf("stop_orders::cancel") < at);
   assert.ok(steps.indexOf("clearing_house::cancel_orders") >= 0 && steps.indexOf("clearing_house::cancel_orders") < at);
   assert.ok(at < steps.indexOf("clearing_house::place_limit_order"));
+  assert.ok(!steps.includes("clearing_house::create_market_position"));
+  assert.equal(find(limitOpenTransaction({ ...order, ...entry, firstTime: true }), "create_market_position").length, 1);
 });
 
 test("a waiting close sells a long, only reduces, and moves no money", () => {

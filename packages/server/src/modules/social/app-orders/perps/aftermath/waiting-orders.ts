@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Transaction } from "@mysten/sui/transactions";
 
 import {
-  allocate, beginAccount, cancelOrders, cancelTickets, deallocate, held, keepAccount, ORDER_TYPE, setLeverage, shared, shareMarket, trade, transactionOf, withdrawn,
+  allocate, beginAccount, cancelOrders, cancelTickets, deallocate, held, keepAccount, ORDER_TYPE, setLeverage, shared, shareMarket, trade, transactionOf, useMarket, withdrawn,
   type PerpsAccount, type PerpsMarket,
 } from "./calls.ts";
 import type { Opening } from "./transactions.ts";
@@ -18,12 +18,7 @@ const TYPES: Readonly<Record<WaitingMode, bigint>> = { standard: ORDER_TYPE.STAN
 
 /** Every waiting order ends some day, so none stays in the book that the person forgot. */
 type Terms = Readonly<{ orderId: string; mode: WaitingMode; expiresAtMs: number }>;
-export type LimitOpening = Omit<Opening, "stop" | "start"> & Terms & Readonly<{
-  /** Named in every opening order, also when it stays the same: it is what holds the size to the margin in the bytes. */
-  start: NonNullable<Opening["start"]>;
-  /** Orders that an earlier position left behind in this market. They would act on the new one. */
-  cancelOrders: readonly bigint[];
-}>;
+export type LimitOpening = Omit<Opening, "stop"> & Terms;
 export type LimitClosing = Pick<Opening, "sender" | "market" | "direction" | "size" | "worstPrice" | "fee"> & Terms & Readonly<{ account: PerpsAccount }>;
 export type OrderRemoval = Readonly<{
   sender: string; market: PerpsMarket; account: PerpsAccount;
@@ -47,8 +42,9 @@ export function limitOpenTransaction(ask: LimitOpening): Transaction {
   cancelTickets(tx, begun.own, ask.cancelTickets);
   const clearingHouse = shared(tx, ask.market.clearingHouse, true);
   cancelOrders(tx, clearingHouse, begun.own, ask.cancelOrders);
-  setLeverage(tx, clearingHouse, begun.own, ask.start);
+  if (ask.firstTime) useMarket(tx, clearingHouse, begun.own);
   allocate(tx, clearingHouse, begun.own, ask.spend);
+  setLeverage(tx, clearingHouse, begun.own, ask.leverage);
   shareMarket(tx, trade(tx, ask.market, clearingHouse, begun.own, { ...ask, ...termsOf(ask), reduce: false, freeMargin: false }));
   keepAccount(tx, begun, ask.sender);
   return tx;
