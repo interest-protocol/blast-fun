@@ -265,7 +265,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
         // reaches those trades, however many it takes.
         return (answered ?? -1) < edge.any ? refreshingRead(answer) : answer;
       },
-      pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices,
+      pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices, shownFrom: () => edgeSeen().any,
       onSection: (_, section, _migration, settled = false) => {
         if (stream.current !== client) return;
         history.keep(poolKey, controls, section, Date.now(), settled);

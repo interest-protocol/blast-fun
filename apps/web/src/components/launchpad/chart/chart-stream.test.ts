@@ -37,7 +37,7 @@ class Source implements MarketEventSource {
 }
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker | null = null, livePolls?: boolean, lastPrices?: Map<string, KnownChartPrice>) {
+function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker | null = null, livePolls?: boolean, lastPrices?: Map<string, KnownChartPrice>, shownFrom?: () => number) {
   let now = NOW;
   let uptime = NOW;
   let visible = true;
@@ -61,7 +61,7 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
     pools, coin: COIN, expected, migration: () => migration, request: () => ({ ...chartRequest({ interval: "1s", range: "all" }, NOW), ...(requestFrom === undefined ? {} : { from: requestFrom }) }),
     load: (pool, at) => new Promise<ChartPoolRead>((resolve, reject) => loads.push({ pool, at, resolve, reject })),
     onSection: (pool, section) => sections.push({ pool, section }), onStatus: (status) => statuses.push(status),
-    hub, visible: () => visible, schedule, now: () => now, uptime: () => uptime, ...(livePolls === undefined ? {} : { livePolls }), ...(lastPrices && { lastPrices }),
+    hub, visible: () => visible, schedule, now: () => now, uptime: () => uptime, ...(livePolls === undefined ? {} : { livePolls }), ...(lastPrices && { lastPrices }), ...(shownFrom && { shownFrom }),
     publish: (run) => { publications.push(run); return () => { const index = publications.indexOf(run); if (index >= 0) publications.splice(index, 1); }; }, random: () => 0,
   });
   /** The hub's linger after its last screen: the socket closes when it runs. */
@@ -191,6 +191,33 @@ test("the first cached close stays unpriced and becomes visibly delayed after 80
   assert.deepEqual(s.sections.at(-1)?.section, { ...seed, reason: "stream-reconnecting" });
   assert.equal(chartPriceRead(CURVE), null);
   assert.equal(s.loads.length, 1);
+});
+
+test("history from before the candles last shown names no price and says that it waits, until a trade reaches them", async (t) => {
+  const s = setup(undefined, undefined, null, undefined, undefined, () => 13);
+  t.after(() => s.client.stop());
+  const last = () => s.sections.at(-1)!.section;
+  const waits = () => { const section = last(); return section.state === "stale" ? section.reason : null; };
+  const older = (checkpoint: number): ChartPoolRead => {
+    const read = answer(checkpoint);
+    return read.section.state === "available" ? { ...read, section: { ...read.section, state: "stale", reason: "refreshing-snapshot" } } : read;
+  };
+  s.client.start();
+  s.source().ready(10);
+  s.loads.shift()!.resolve(older(10));
+  await settle();
+  assert.equal(waits(), "refreshing-snapshot");
+  s.timers.find(timer => timer.ms === 800)!.run();
+  assert.equal(waits(), "stream-reconnecting");
+  s.source().emit("market", trade(12));
+  s.flush();
+  assert.equal(last().provenance?.checkpoint, 12, "its candle is drawn");
+  assert.equal(waits(), "stream-reconnecting");
+  assert.equal(chartPriceRead(CURVE), null, "a trade from before the shown ones is no current price");
+  s.source().emit("market", trade(13));
+  s.flush();
+  assert.equal(last().state, "available");
+  assert.notEqual(chartPriceRead(CURVE)?.price ?? null, null);
 });
 
 test("a failed opening read reports the delay immediately and stopping cancels the grace period", async () => {

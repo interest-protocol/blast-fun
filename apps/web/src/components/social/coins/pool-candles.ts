@@ -31,7 +31,7 @@ export async function readPoolCandles(poolKey: string, controls: ChartControls, 
 /** How long ago the chain stood where these candles end. */
 export const candlesAge = (read: ChartPoolRead) => Date.now() - (read.section.provenance?.timestampMs ?? 0);
 
-/** Candles an edge near the trader kept, drawn while the read that replaces them is on its way. Nothing else reads them. */
+/** Candles an edge near the trader kept, or this tab from the coin's last visit, drawn while the read that replaces them is on its way. Nothing else reads them. */
 export const earlyCandlesKey = (poolKey: string, controls: ChartControls) => ["pool-early-candles", poolKey, chartKey(controls)] as const;
 
 /**
@@ -109,6 +109,9 @@ export function poolReadRefusal(client: QueryClient, poolKey: string, controls: 
  */
 export function warmPoolCandles(client: QueryClient, poolKey: string, controls: ChartControls, opening = false): void {
   const fresh = poolCandlesQuery(poolKey, controls);
+  const held = opening && !currentPoolCandles(client, poolKey, controls) ? client.getQueryData<PoolCandles>(fresh.queryKey) : undefined;
+  // The answer that takes their place in the cache can come from a server behind them: the newer candles stay drawn.
+  if (held?.section.state === "available" && (held.section.provenance?.checkpoint ?? -1) >= edgeCheckpoint(client, poolKey, controls)) client.setQueryData(earlyCandlesKey(poolKey, controls), held);
   const query = opening && !client.getQueryData(fresh.queryKey)
     ? { ...fresh, queryFn: ({ signal }: { signal: AbortSignal }) => readOpeningCandles(client, poolKey, controls, signal) }
     : { ...fresh, staleTime: opening && !currentPoolCandles(client, poolKey, controls) ? 0 : fresh.staleTime };
