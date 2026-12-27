@@ -423,8 +423,8 @@ async function checkFaults(page, id, widths) {
   // A screen still on its way in can look cut or covered for a moment: a fault counts when a second look finds it too.
   await page.goto(frameUrl(id), { waitUntil: 'domcontentloaded' });
   await hydrated(page);
-  const again = await faultsAt(page, widths);
-  const both = fresh.filter(fault => again.includes(fault));
+  const again = new Set(await faultsAt(page, widths));
+  const both = fresh.filter(fault => again.has(fault));
   if (both.length) throw new Error(both.join('; '));
 }
 

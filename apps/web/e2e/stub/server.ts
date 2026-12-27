@@ -16,6 +16,7 @@ import { appHomeCoinSchema } from "@blast/core/modules/social/contracts/app-home
 import type { HintSink } from "../../../../packages/server/src/lib/hint-subscription.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
+import { accountRoutes } from "./account-reads.ts";
 import { LANES, PRESALE, VIEWER, type Lane } from "./board.ts";
 import { advanceCurve } from "./chain.ts";
 import { Board } from "./home-read.ts";
@@ -237,7 +238,7 @@ const socket = createLiveSocket({
 const websocket = { ...socket.websocket, open(ws: unknown) { socket.websocket.open?.(ws); if (autoTicker) setTimeout(tickerBuy, 1_500); } };
 
 const sessions = new Set<string>([VIEWER.sessionToken]);
-const routes: Route[] = [...socialRoutes(), ...createRoutes, ...launchRoutes, ...readRoutes(), ...tradeRoutes(), ...coinPageRoutes(), ...coinMarketRoutes(), ...thesisRoutes()];
+const routes: Route[] = [...socialRoutes(), ...accountRoutes, ...createRoutes, ...launchRoutes, ...readRoutes(), ...tradeRoutes(), ...coinPageRoutes(), ...coinMarketRoutes(), ...thesisRoutes()];
 
 function setLaneMode(next: StubLaneMode) {
   laneMode = next;

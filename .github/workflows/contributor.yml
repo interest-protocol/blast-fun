@@ -155,10 +155,13 @@ jobs:
         run: node e2e/stub/start.mjs --next
       - name: Open every page
         if: matrix.lane == 'pages'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
         run: npm run test:e2e:ci -w @blast/web -- pages
       - name: Run a share of the browser tests
         if: startsWith(matrix.lane, 'browser')
         env:
+          CHROME_PATH: /usr/bin/google-chrome
           LANE: ${{ matrix.lane }}
         run: npm run test:e2e:ci -w @blast/web -- "${LANE#browser }"
       - name: Show the site's own log
