@@ -3,6 +3,7 @@ import { infiniteQueryOptions, keepPreviousData, QueryObserver, queryOptions, re
 
 import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
+import { readOnReturn } from "#web/lib/query/polling.ts";
 import {
   HOME_DEFAULT_WINDOW,
   HOME_LAUNCHER_PARAM,
@@ -160,8 +161,11 @@ export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Win
  * asks through here, because another id or holder limit is another key, and the same coin is read twice.
  */
 export function coinPageQuery({ coinType, presaleId }: Readonly<{ coinType: string | null; presaleId?: string | null }>) {
-  if (presaleId) return coinsByIdsQuery([presaleId], "24h", HOME_MAX_HOLDERS, "row");
-  return coinsByIdsQuery(coinType ? [coinType] : [], "24h", undefined, "row");
+  const read = presaleId
+    ? coinsByIdsQuery([presaleId], "24h", HOME_MAX_HOLDERS, "row")
+    : coinsByIdsQuery(coinType ? [coinType] : [], "24h", undefined, "row");
+  // The day open it carries is good for a minute: after a longer absence the header has no 24h move until this read.
+  return { ...read, refetchOnWindowFocus: readOnReturn };
 }
 
 /**
