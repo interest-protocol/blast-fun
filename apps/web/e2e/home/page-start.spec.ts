@@ -12,11 +12,13 @@ test("desktop: a page opened from the menu starts at its top, and Back keeps its
 
   await to("/leaderboard");
   await page.waitForURL("**/leaderboard");
-  await page.locator("#view a").first().waitFor();
+  await eventually(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight >= 40), "a page long enough to scroll");
   // Less than the fixed header: the case Next leaves alone.
   for (const down of [12, 40]) {
     await page.evaluate((top) => window.scrollTo(0, top), down);
     assert.equal(await at(), down);
+    // The page notes its place once the scroll has settled.
+    await page.waitForTimeout(300);
     await to("/");
     await page.waitForURL((url) => url.pathname === "/");
     await home.row("MOON").waitFor();
