@@ -4,6 +4,7 @@
     "trade": "0xb6332a2bd1ea20cb03a79a083c63f85ea2891a1f684b1ce331e886768ae6dd78"
   },
   "types": "0xb4d5d077a8997f8dcbfefe36dd61ec8f26dfa0f789ba83e81e55252fd30eb3a2",
+  "partialCloseTypes": "0xe34a3f147407219c1dcf1c349217fcf0de710c53f66101013d6ee734c1279756",
   "exchange": {
     "objectId": "0xbe3c5d2d066c8ec04b4f280fab7c560f78deff91c7abcbdb38a750b797c29c82",
     "initialSharedVersion": 1070552445

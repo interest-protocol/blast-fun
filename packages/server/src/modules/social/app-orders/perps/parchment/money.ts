@@ -62,7 +62,7 @@ export type Position = Readonly<{
   winLimit: bigint | null;
 }>;
 
-/** What the contracts keep back from a win, out of 10000, and Blast's share of what is left. */
+/** What the contracts keep back from a win, out of 10000, and Blast's share of the win before those fees. */
 export type Shares = Readonly<{ winShareBps: bigint; blastFeeBps: bigint }>;
 export type Result = Readonly<{ returns: bigint; venueFees: bigint; blastFee: bigint; liquidated: boolean; atWinLimit: boolean }>;
 
@@ -92,7 +92,7 @@ export function closeAt(position: Position, exitWad: bigint, shares: Shares): Re
   const closeFromProfit = lower(closeFee, profit);
   const closeFromMargin = lower(closeFee - closeFromProfit, margin - loss);
   const left = profit - closeFromProfit;
-  const blastFee = lower(part(profit, shares.blastFeeBps), left);
+  const blastFee = lower(part(win, shares.blastFeeBps), left);
   return {
     returns: margin - loss - closeFromMargin + left - blastFee,
     venueFees: winFee + longHoldFee + closeFromProfit + closeFromMargin,
@@ -120,8 +120,8 @@ export function partOf(position: Position, shareBps: bigint): Position {
 /** The largest part that can close while what stays is still large enough. 0 means only everything. */
 export function largestPart({ margin, size }: Pick<Position, "margin" | "size">, least: Readonly<{ margin: bigint; size: bigint }>): number {
   if (margin <= least.margin || size <= least.size) return 0;
-  // Rounded down, so the part that stays never falls below either.
-  const share = (whole: bigint, stays: bigint) => (whole - stays) * BPS / whole;
+  // The part that closes is rounded down, so this is the last share that leaves `stays`.
+  const share = (whole: bigint, stays: bigint) => ((whole - stays + 1n) * BPS - 1n) / whole;
   const [byMargin, bySize] = [share(margin, least.margin), share(size, least.size)];
   return Number(byMargin < bySize ? byMargin : bySize);
 }

@@ -2,12 +2,12 @@ import type { Transaction } from "@mysten/sui/transactions";
 
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 
-import type { ApiMarket, ApiPosition, ParchmentApi } from "./api.ts";
+import type { ApiConfig, ApiMarket, ApiPosition, ParchmentApi } from "./api.ts";
 import type { ParchmentChain, PersonsAccount } from "./chain.ts";
 import { MARKETS, PACKAGES, type Category, type Market, type Packages } from "./contracts.ts";
 import { closeAt, closeOrLiquidation, largestPart, liquidationPrice, partOf, sizeCostPpm, winLimit, type Position, type Result, type Shares } from "./money.ts";
 import type { ParchmentSettings } from "./settings.ts";
-import { closeTransaction, openTransaction, withdrawTransaction, type Account, type Close, type Open } from "./transactions.ts";
+import { cancelTransaction, closeTransaction, openTransaction, withdrawTransaction, type Account, type Close, type Open } from "./transactions.ts";
 
 /**
  * Parchment for the app: markets, what a trade would do, positions, and the transactions for them. All money is in atoms
@@ -15,7 +15,8 @@ import { closeTransaction, openTransaction, withdrawTransaction, type Account, t
  */
 export type Refusal =
   | "off" | "app_update_needed" | "market_unknown" | "market_paused" | "market_closed" | "price_stale" | "leverage" | "too_small" | "too_large" | "market_full"
-  | "no_position" | "position_pending" | "min_hold" | "part_too_large" | "part_too_small" | "no_account" | "nothing_to_return";
+  | "no_position" | "position_pending" | "min_hold" | "part_too_large" | "part_too_small" | "no_account" | "nothing_to_return"
+  | "no_order" | "order_ended" | "too_early";
 type Refused = Readonly<{ refused: Refusal }>;
 
 export type MarketStatus = "open" | "close_only" | "closed" | "paused";
@@ -26,27 +27,33 @@ export type MarketFacts = Readonly<{
   status: MarketStatus; closesAtMs: number | null;
 }>;
 export type Liquidation = Readonly<{ priceWad: bigint; /** From the price now, as a share of it. */ distanceBps: number }>;
+/** The contracts fill at the price of that moment, better or worse than the one shown. */
+export type NoPriceLimit = "none";
 export type OpenQuote = Readonly<{
   open: Open; priceWad: bigint; priceAtMs: number; size: bigint; liquidation: Liquidation;
   /** Leaves the wallet, and can all be lost. */
   spend: bigint;
   /** The most that can come back after fees, for a close within the first hour. The pool's cash at the fill decides the last word. */
   mostReturned: bigint;
+  priceLimit: NoPriceLimit;
 }>;
 export type HeldPosition = Readonly<{
   positionId: bigint; accountId: string; market: Market; isLong: boolean; openedAtMs: number; leverage: number; margin: bigint; size: bigint; entryWad: bigint;
   liquidationWad: bigint; liquidationDistanceBps: number | null; priceWad: bigint | null; priceAtMs: number | null;
-  /** Null without a fresh price. */
+  /** Null without a fresh price, or while the limit of its win isn't known. */
   ifClosedNow: Result | null; mostReturned: bigint | null; maxClosePartBps: number; closesAtMs: number | null; closing: boolean;
 }>;
 export type CloseQuote = Readonly<{
   close: Close; accountId: string; isLong: boolean; priceWad: bigint; priceAtMs: number; before: HeldPosition;
-  /** At the price now. Parchment promises no price. */
-  result: Result;
+  /** At the price now. Null while the limit of the win isn't known; closing works all the same. */
+  result: Result | null;
+  priceLimit: NoPriceLimit;
+  /** Parchment closes everything when the part no longer fits at the fill, or the position is near its liquidation price. */
+  mayCloseAll: boolean;
 }>;
 export type OpenAsk = Readonly<{ marketId: string; isLong: boolean; leverage: number; spend: bigint }>;
 
-type PersonRead = Readonly<{ found: readonly ApiPosition[]; limits: ReadonlyMap<bigint, bigint>; closing: ReadonlySet<bigint> }>;
+type PersonRead = Readonly<{ accounts: Awaited<ReturnType<ParchmentApi["accounts"]>>; found: readonly ApiPosition[]; limits: ReadonlyMap<bigint, bigint>; closing: ReadonlySet<bigint> }>;
 
 const BPS = 10_000n;
 const FAR = 10n;
@@ -72,10 +79,12 @@ const held = (position: ApiPosition, limit: bigint | null): Position & Readonly<
   longHoldBps: position.longHoldExtraBps, winLimit: limit,
 });
 
-/** A part pays the request's fee itself, and Parchment allows that from its smallest margin on. So both parts need that much. */
-function mostPart(position: Position, { risk }: ApiMarket): number {
+/** The smallest part that can close. When the account can't pay the request's fee the part pays it, and then it needs the margin of a whole position. */
+const leastPart = ({ risk, execFee }: ApiMarket, { partialCloseMinSlice: least }: ApiConfig, free: bigint) => ({ margin: free < execFee ? risk.minMargin : least.margin, size: least.notional });
+const smallerThan = (position: Position, least: ReturnType<typeof leastPart>) => position.margin < least.margin || position.size < least.size;
+function mostPart(position: Position, { risk }: ApiMarket, least: ReturnType<typeof leastPart>): number {
   const most = largestPart(position, { margin: risk.minMargin, size: risk.minNotional });
-  return partOf(position, BigInt(most)).margin < risk.minMargin ? 0 : most;
+  return smallerThan(partOf(position, BigInt(most)), least) ? 0 : most;
 }
 
 /** What a win at its limit pays: a price so far away that every curve is past it. */
@@ -84,7 +93,11 @@ const atItsLimit = (position: Position, shares: Shares) => closeAt(position, pos
 export type ParchmentDependencies = Readonly<{ api: ParchmentApi; chain: ParchmentChain; settings: () => ParchmentSettings; packages?: Packages; now?: () => number }>;
 
 export function createParchment({ api, chain, settings, packages = PACKAGES, now = Date.now }: ParchmentDependencies) {
-  const shares = async (): Promise<Shares> => ({ winShareBps: (await api.config()).trim.maxShareBps, blastFeeBps: BigInt(settings().builder?.feeBps ?? 0) });
+  const newBuilder = () => {
+    const { builder } = settings();
+    return builder?.newTrades ? { id: builder.id, feeBps: builder.feeBps } : null;
+  };
+  const shares = ({ trim }: ApiConfig, builder: Readonly<{ feeBps: number }> | null): Shares => ({ winShareBps: trim.maxShareBps, blastFeeBps: BigInt(builder?.feeBps ?? 0) });
   const marketNow = async (marketId: string) => (await api.markets()).find((market) => market.marketId === marketId);
   /** The request's fee comes out of what closes, so it is taken off here too. */
   const afterRequestFee = (result: Result, fee: bigint): Result => ({ ...result, returns: result.returns > fee ? result.returns - fee : 0n, venueFees: result.venueFees + fee });
@@ -108,10 +121,10 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
   }
 
   async function quoteOpen({ marketId, isLong, leverage, spend }: OpenAsk): Promise<OpenQuote | Refused> {
-    const { open, builder } = settings();
-    if (!open) return { refused: "off" };
+    if (!settings().open) return { refused: "off" };
     const known = venueMarket(marketId);
-    const [market, limits, config, cut] = await Promise.all([marketNow(marketId), api.payoutLimits(), api.config(), shares()]);
+    const [market, limits, config] = await Promise.all([marketNow(marketId), api.payoutLimits(), api.config()]);
+    const builder = newBuilder();
     if (!known || !market) return { refused: "market_unknown" };
     // After an upgrade the older contracts can stop taking requests. Nobody gets in through a door that may close.
     if (config.packageId !== packages.core || config.tradePackageId !== packages.trade) return { refused: "app_update_needed" };
@@ -142,34 +155,38 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
     const liquidationWad = liquidationPrice({ isLong, entryWad: price.priceWad, leverage: times, bufferWad: risk.bustBufferWad });
     return {
       open: { market: known, isLong, leverage: times, marginAtoms, depositAtoms: spend, execFeeAtoms: execFee, builder }, ...price, size, spend,
-      liquidation: { priceWad: liquidationWad, distanceBps: distanceBps(price.priceWad, liquidationWad) }, mostReturned: atItsLimit(position, cut),
+      liquidation: { priceWad: liquidationWad, distanceBps: distanceBps(price.priceWad, liquidationWad) }, mostReturned: atItsLimit(position, shares(config, builder)), priceLimit: "none",
     };
   }
 
   /** One read for each person at a time. Their screen asks every second. */
   const people = createReadCache<PersonRead>(1_000, 5_000, now);
   const person = (owner: string) => people.read(owner, async () => {
-    const [found, limits, pending] = await Promise.all([api.positions(owner), api.ownLimits(owner), api.pendingOrders(owner)]);
-    return { found, limits, closing: new Set(pending.flatMap(({ kind, positionId }) => (kind === "close" && positionId !== null ? [positionId] : []))) };
+    const [accounts, found, limits, pending] = await Promise.all([api.accounts(owner), api.positions(owner), api.ownLimits(owner).catch(() => new Map<bigint, bigint>()), api.pendingOrders(owner)]);
+    return { accounts, found, limits, closing: new Set(pending.flatMap(({ kind, positionId }) => (kind === "close" && positionId !== null ? [positionId] : []))) };
   });
 
   async function read(owner: string) {
-    const [{ found, limits, closing }, live, cut, config] = await Promise.all([person(owner), api.markets(), shares(), api.config()]);
+    const [{ accounts, found, limits, closing }, live, config, rules] = await Promise.all([person(owner), api.markets(), api.config(), api.payoutLimits().catch(() => null)]);
+    const cut = shares(config, settings().builder);
     return found.filter(({ status }) => status === "open").flatMap((position) => {
       const known = venueMarket(position.marketId);
       if (!known) return [];
       const market = live.find(({ marketId }) => marketId === position.marketId);
       const price = market ? freshPrice(market, now()) : null;
       const facts = held(position, limits.get(position.positionId) ?? null);
+      // A new position can be in one answer before its limit is in the other. Without it the win would look too large.
+      const limitKnown = facts.winLimit !== null || rules?.enabled === false;
+      const least = market ? leastPart(market, config, accounts.find(({ accountId }) => accountId === position.accountId)?.free ?? 0n) : null;
       const view: HeldPosition = {
         positionId: position.positionId, accountId: position.accountId, market: known, isLong: position.isLong, openedAtMs: position.openedAtMs, leverage: Number(position.leverage), margin: position.margin,
         size: position.notional, entryWad: position.entryWad, liquidationWad: position.bustWad, liquidationDistanceBps: price ? distanceBps(price.priceWad, position.bustWad) : null,
-        priceWad: price?.priceWad ?? null, priceAtMs: price?.priceAtMs ?? null, ifClosedNow: price && market ? afterRequestFee(closeOrLiquidation(facts, price.priceWad, cut), market.execFee) : null,
+        priceWad: price?.priceWad ?? null, priceAtMs: price?.priceAtMs ?? null, ifClosedNow: price && market && limitKnown ? afterRequestFee(closeOrLiquidation(facts, price.priceWad, cut), market.execFee) : null,
         mostReturned: facts.winLimit === null ? null : atItsLimit(facts, cut),
-        maxClosePartBps: market && config.partialClose && config.tradePackageId === packages.trade ? mostPart(facts, market) : 0,
+        maxClosePartBps: market && least && config.partialClose && config.tradePackageId === packages.trade ? mostPart(facts, market, least) : 0,
         closesAtMs: position.autoCloseAtMs, closing: closing.has(position.positionId),
       };
-      return [{ view, facts, market, price, cut }];
+      return [{ view, facts, market, price, cut, limitKnown, least }];
     });
   }
 
@@ -177,17 +194,17 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
   async function quoteClose(owner: string, positionId: bigint, shareBps: number): Promise<CloseQuote | Refused> {
     const mine = (await read(owner)).find(({ view }) => view.positionId === positionId);
     if (!mine) return { refused: "no_position" };
-    const { view: before, facts, market, price, cut } = mine;
+    const { view: before, facts, market, price, cut, limitKnown, least } = mine;
     if (before.closing) return { refused: "position_pending" };
-    if (!market || statusOf(market) === "paused") return { refused: "market_paused" };
+    if (!market || !least || statusOf(market) === "paused") return { refused: "market_paused" };
     if (now() < before.openedAtMs + market.timing.minHoldMs) return { refused: "min_hold" };
     if (!price) return { refused: "price_stale" };
     if (shareBps !== 10_000 && shareBps > before.maxClosePartBps) return { refused: "part_too_large" };
     const closing = { ...partOf(facts, BigInt(shareBps)), liquidationWad: facts.liquidationWad };
-    if (shareBps !== 10_000 && closing.margin < market.risk.minMargin) return { refused: "part_too_small" };
+    if (shareBps !== 10_000 && smallerThan(closing, least)) return { refused: "part_too_small" };
     return {
       close: { market: before.market, positionId, shareBps, execFeeAtoms: market.execFee }, accountId: before.accountId, isLong: before.isLong, ...price, before,
-      result: afterRequestFee(closeOrLiquidation(closing, price.priceWad, cut), market.execFee),
+      result: limitKnown ? afterRequestFee(closeOrLiquidation(closing, price.priceWad, cut), market.execFee) : null, priceLimit: "none", mayCloseAll: shareBps !== 10_000,
     };
   }
 
@@ -199,13 +216,18 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
     accounts: chain.accounts,
     /** What lies in the accounts, and what still has to be paid out. */
     async money(owner: string): Promise<Readonly<{ free: bigint; waiting: bigint }>> {
-      const [accounts, waiting] = await Promise.all([api.accounts(owner), api.waiting(owner)]);
+      const [{ accounts }, waiting] = await Promise.all([person(owner), api.waiting(owner)]);
       return { free: accounts.reduce((sum, { free }) => sum + free, 0n), waiting };
     },
     /** The first trade makes the account, and the next ones use it. */
-    async buildOpen(sender: string, { open }: OpenQuote, signal: AbortSignal): Promise<Transaction | Refused> {
+    async buildOpen(sender: string, { open, size }: OpenQuote, signal: AbortSignal): Promise<Transaction | Refused> {
       if (!settings().open) return { refused: "off" };
       const [account] = await chain.accounts(sender, signal);
+      if (account) {
+        const [{ accounts }, market] = await Promise.all([person(sender), marketNow(open.market.objectId)]);
+        const used = accounts.find(({ accountId }) => accountId === account.accountId)?.openNotional ?? 0n;
+        if (!market || used + size > market.risk.maxAccountNotional) return { refused: "too_large" };
+      }
       return openTransaction(sender, packages, account ? asAccount(account) : null, open, open.builder !== null);
     },
     async buildClose(sender: string, { close, accountId, isLong }: CloseQuote, signal: AbortSignal): Promise<Transaction | Refused> {
@@ -220,9 +242,21 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
       if (!account) return { refused: "no_account" };
       return atoms > 0n ? { transaction: withdrawTransaction(sender, packages, asAccount(account), atoms), atoms } : { refused: "nothing_to_return" };
     },
-    /** How the request in `digest` ended, read from Sui, or null while it still runs. */
-    async orderEnd(digest: string, signal: AbortSignal) {
+    /** The person's own way out of a request that nobody filled. It asks only Sui, so it works without Parchment's service. */
+    async buildCancel(sender: string, digest: string, signal: AbortSignal): Promise<Transaction | Refused> {
+      const request = await chain.orderOf(digest, signal);
+      if (!request) return { refused: "no_order" };
+      if (now() < request.cancelFromMs) return { refused: "too_early" };
+      const [accounts, order] = await Promise.all([chain.accounts(sender, signal), chain.waitingOrder(request.orderId, signal)]);
+      const account = accounts.find(({ accountId }) => accountId === request.accountId);
+      if (!account) return { refused: "no_account" };
+      return order ? cancelTransaction(sender, packages, asAccount(account), order) : { refused: "order_ended" };
+    },
+    /** How the request in `digest` ended, read from Sui, or null while it still runs. `cancelled` is the person's own way out, when they took it. */
+    async orderEnd(digest: string, signal: AbortSignal, cancelled: string | null = null) {
       const order = await chain.orderOf(digest, signal);
+      const own = order && cancelled ? await chain.end(order.orderId, cancelled, signal) : null;
+      if (own) return own;
       const last = order ? (await api.order(order.orderId)).finalDigest : null;
       return order && last ? chain.end(order.orderId, last, signal) : null;
     },

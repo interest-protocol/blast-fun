@@ -4,7 +4,7 @@ import { toBase64 } from "@mysten/sui/utils";
 
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { CLOCK, MARKETS, PACKAGES } from "@blast/server/modules/social/app-orders/perps/parchment/contracts.ts";
-import { closeTransaction, openTransaction, withdrawTransaction, type Account, type Open } from "@blast/server/modules/social/app-orders/perps/parchment/transactions.ts";
+import { cancelTransaction, closeTransaction, openTransaction, withdrawTransaction, type Account, type Open } from "@blast/server/modules/social/app-orders/perps/parchment/transactions.ts";
 
 /**
  * Sample transactions for the phone: good ones as the server builds them, and changed ones that it must refuse. Each
@@ -22,6 +22,7 @@ const ASSET = `sui:${USDC_COIN_TYPE}`;
 const market = (symbol: string) => MARKETS.find((candidate) => candidate.symbol === symbol)!;
 const [BTC, ETH] = [market("BTC"), market("ETH")] as const;
 const ACCOUNT: Account = { account: { objectId: of("ac"), initialSharedVersion: 1_200_000_000 }, cap: Inputs.ObjectRef({ objectId: of("ca"), version: "41", digest: DIGEST }) };
+const ORDER = { objectId: of("0e"), initialSharedVersion: 1_200_000_001 };
 const EXEC_FEE = 5_000n;
 const OPEN: Open = { market: BTC, isLong: true, leverage: 100n, marginAtoms: 19_995_000n, depositAtoms: 20_000_000n, execFeeAtoms: EXEC_FEE, builder: null };
 
@@ -155,6 +156,16 @@ const withdraw: readonly Change[] = [
       { $kind: "TransferObjects", TransferObjects: { objects: [{ $kind: "NestedResult", NestedResult: [last, 0] }], address: { $kind: "Input", Input: data.inputs.length - 1 } } });
   } },
 ];
+const cancel: readonly Change[] = [
+  ...everyTime, ...program("cancel"), ...otherKeys("cancel", [0, 1, 3, 2]),
+  { name: "another request", check: "order", change: (data) => argument(data, "cancel", 4, shared(of("0f"), true)) },
+  { name: "another account", check: "account", change: (data) => argument(data, "cancel", 1, shared(of("ad"), true)) },
+  { name: "money leaves the account in the same transaction", check: "extra", change: (data) => {
+    insertCall(data, 1, "cancel", `${PACKAGES.core}::exchange::withdraw`, [u64(1_000_000n)], [0, 3, 1, 2]);
+    data.inputs.push(address(OTHER));
+    data.commands.push({ $kind: "TransferObjects", TransferObjects: { objects: [{ $kind: "Result", Result: 1 }], address: { $kind: "Input", Input: data.inputs.length - 1 } } });
+  } },
+];
 
 const dollars = (atoms: bigint) => (Number(atoms) / 1e6).toFixed(2);
 type Amounts = Readonly<{ pay: bigint; receive: bigint }>;
@@ -202,6 +213,7 @@ export async function makeSamples() {
     ]),
     "sui-parchment-close": await sample("Close a position on Parchment", { ...closing, share_bps: 10_000 }, none, closeTransaction(WALLET, PACKAGES, ACCOUNT, { market: BTC, positionId: 18_401n, shareBps: 10_000, execFeeAtoms: EXEC_FEE }, true), close),
     "sui-parchment-close-part": await sample("Close half of a position on Parchment", { ...closing, share_bps: 5_000 }, none, closeTransaction(WALLET, PACKAGES, ACCOUNT, { market: BTC, positionId: 18_401n, shareBps: 5_000, execFeeAtoms: EXEC_FEE }, true), partial),
+    "sui-parchment-cancel": await sample("Take back a request on Parchment that nobody filled", { ...held, order_id: ORDER.objectId }, none, cancelTransaction(WALLET, PACKAGES, ACCOUNT, ORDER), cancel),
     "sui-parchment-withdraw": await sample("Take the dollars back from Parchment", { ...held, returns_usd: dollars(21_580_000n) }, { pay: 0n, receive: 21_580_000n }, withdrawTransaction(WALLET, PACKAGES, ACCOUNT, 21_580_000n), withdraw),
   };
 }

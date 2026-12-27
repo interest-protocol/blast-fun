@@ -11,9 +11,11 @@ export const EXCHANGE: SharedObject = contracts.exchange;
 export const CONFIG: SharedObject = contracts.config;
 export const CLOCK: SharedObject = { objectId: "0x6", initialSharedVersion: 1 };
 
-/** The package that first defined the types. It never changes. */
+/** The packages that first defined the types. They never change. */
 export const ACCOUNT_CAP_TYPE = `${contracts.types}::account::AccountCap`;
 export const EVENTS = `${contracts.types}::events`;
+/** A part that closed. Its event came with an upgrade, so another package defines it. */
+export const PARTIAL_CLOSE_EVENT = `${contracts.partialCloseTypes}::trade::PartialCloseEventV1`;
 
 /** The markets the app offers. Parchment's answers carry no names, and a market that isn't here is never traded. */
 export const MARKETS = contracts.markets as readonly Market[];

@@ -16,6 +16,7 @@ test("each transaction makes exactly these calls, in this order", () => {
     "sui-parchment-open": ["SplitCoins", "exchange::deposit", "order::assert_exec_fee_at_most", "coin::zero", "order::request_open"],
     "sui-parchment-close": ["order::assert_exec_fee_at_most", "coin::zero", "order::request_close"],
     "sui-parchment-close-part": ["order::assert_exec_fee_at_most", "coin::zero", "order::request_close_partial"],
+    "sui-parchment-cancel": ["order::cancel"],
     "sui-parchment-withdraw": ["exchange::withdraw", "TransferObjects"],
   });
   for (const { good } of Object.values(samples)) {

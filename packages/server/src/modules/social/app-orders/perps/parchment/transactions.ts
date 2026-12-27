@@ -54,6 +54,7 @@ function calls(tx: Transaction, packages: Packages) {
         exchange(), shared(open.market, false), account, cap, config(), tx.pure.u64(open.marginAtoms), tx.pure.u64(open.leverage), tx.pure.bool(open.isLong),
         tx.pure.u64(WHOLE_SIZE_BPS), tx.pure.u128(anyPrice(open.isLong)), tx.pure.option("u32", open.builder?.id ?? null), noTopUp(), clock(),
       ]),
+    cancel: (account: TransactionArgument, cap: TransactionArgument, order: SharedObject) => call(`${packages.trade}::order::cancel`, [exchange(), account, cap, config(), shared(order, true), clock()]),
     requestClose: (account: TransactionArgument, cap: TransactionArgument, { market, positionId, shareBps }: Close, isLong: boolean) =>
       call(`${packages.trade}::order::${shareBps === 10_000 ? "request_close" : "request_close_partial"}`, [
         exchange(), shared(market, false), account, cap, config(), tx.pure.u64(positionId), ...(shareBps === 10_000 ? [] : [tx.pure.u64(shareBps)]),
@@ -88,6 +89,13 @@ export function closeTransaction(sender: string, packages: Packages, { account, 
   const { tx, to } = start(sender, packages);
   to.feeAtMost(close.market, close.execFeeAtoms);
   to.requestClose(to.shared(account, true), tx.object(cap), close, isLong);
+  return tx;
+}
+
+/** Ends a request that nobody filled in time. Its money goes back into the account, and its fee is gone. */
+export function cancelTransaction(sender: string, packages: Packages, { account, cap }: Account, order: SharedObject): Transaction {
+  const { tx, to } = start(sender, packages);
+  to.cancel(to.shared(account, true), tx.object(cap), order);
   return tx;
 }
 

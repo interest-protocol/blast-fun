@@ -42,7 +42,7 @@ test("half a close pays Parchment's own preview, and the rest stays large enough
 
   const least = { margin: 900_000n, size: 45_000_000n };
   assert.equal(largestPart({ margin: 900_000n, size: 90_000_000n }, least), 0);
-  for (const held of [whole, { margin: 1_333_333n, size: 66_666_650n }, { margin: 99_995_000n, size: 9_999_500_000n }]) {
+  for (const held of [whole, { margin: 1_333_333n, size: 66_666_650n }, { margin: 1_800_359n, size: 180_035_900n }, { margin: 99_995_000n, size: 9_999_500_000n }]) {
     const most = BigInt(largestPart(held, least));
     const stays = (share: bigint) => held.margin - held.margin * share / 10_000n >= least.margin && held.size - held.size * share / 10_000n >= least.size;
     assert.ok(stays(most) && !stays(most + 1n));
@@ -57,8 +57,8 @@ test("a win stops at its limit, and every fee comes out of it", () => {
 
   const held = position(true, 1_000_000n, 100_000_000n, 10n ** 18n, 0n, { winLimit: 20_000_000n, longHoldBps: 420n });
   assert.deepEqual(closeAt(held, 2n * 10n ** 18n, { ...SHARES, blastFeeBps: 100n }), {
-    // 20.00 less 3% and 4.2%, less the close fee, less Blast's 1% of 18.56.
-    returns: 1_000_000n + 20_000_000n - 600_000n - 840_000n - 4_000n - 185_600n, venueFees: 1_444_000n, blastFee: 185_600n, liquidated: false, atWinLimit: true,
+    // 20.00 less 3% and 4.2%, less the close fee, less Blast's 1% of the 20.00.
+    returns: 1_000_000n + 20_000_000n - 600_000n - 840_000n - 4_000n - 200_000n, venueFees: 1_444_000n, blastFee: 200_000n, liquidated: false, atWinLimit: true,
   });
 });
 
