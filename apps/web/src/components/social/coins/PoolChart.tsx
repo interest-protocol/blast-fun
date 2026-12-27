@@ -5,7 +5,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { readIndexedPool } from "./indexed-pool-query.ts";
-import { candlesAge, candlesAt, currentPoolCandles, EARLY_CANDLES_MS, earlyCandlesKey, edgeCheckpoint, keepPoolCandles, leavePool, leftPool, POOL_REFRESH_MS, poolCandlesQuery, poolPolling, poolReadRefusal, readOpeningCandles, readPoolCandles, refreshingRead, warmPoolCandles } from "./pool-candles.ts";
+import { candlesAge, candlesAt, currentPoolCandles, EARLY_CANDLES_MS, earlyCandlesKey, edgeCheckpoint, keepPoolCandles, leavePool, leftPool, POOL_REFRESH_MS, poolCandlesQuery, poolPolling, poolReadRefusal, pricesLeft, readOpeningCandles, readPoolCandles, refreshingRead, warmPoolCandles } from "./pool-candles.ts";
 import { ChartHistory } from "#web/components/launchpad/chart/chart-history.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartStream, OPENING_REFRESH_MS, type LastPrices } from "#web/components/launchpad/chart/chart-stream.ts";
@@ -89,7 +89,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   }, client);
   const handoff = useRef<Handoff | undefined>(undefined);
   // A coin reopened at once starts from the price its last chart ended on, as a new candle size does.
-  const [lastPrices] = useState((): LastPrices => leftPool(client, poolKey)?.prices ?? new Map());
+  const [lastPrices] = useState((): LastPrices => pricesLeft(client, poolKey));
   // `value` is what the drawn candles reach; `seen` is the newest any size has reached, so older candles never lower it.
   const checkpoint = useRef<{ key: string; poolKey: string; value: number; seen: number } | undefined>(undefined);
   // A sale's live pool chart draws the coin's ATH line, as a bonding coin's chart does. On a listed coin's page the same

@@ -72,6 +72,28 @@ export const TradesQuery = Schema.Struct({
   min_usd: Schema.optionalKey(Schema.Literals(TRADE_MIN_USD.map((usd) => `${usd}` as const))),
 });
 
+/** The relay's path builders check each value. */
+export const PadCoinsQuery = Schema.Struct({
+  ...checkpoint,
+  pad: Schema.optionalKey(Schema.String),
+  status: Schema.optionalKey(Schema.String),
+  sort: Schema.optionalKey(Schema.String),
+  q: Schema.optionalKey(Schema.String),
+  coin_type: Schema.optionalKey(Schema.String),
+  limit: Schema.optionalKey(Schema.String),
+  offset: Schema.optionalKey(Schema.String),
+});
+
+export const PadHoldersQuery = Schema.Struct({
+  ...checkpoint,
+  limit: Schema.optionalKey(Limit),
+});
+
+export const PadTradesQuery = Schema.Struct({
+  ...PadHoldersQuery.fields,
+  before: Schema.optionalKey(Schema.String),
+});
+
 export const CreatorClaimsQuery = Schema.Struct({
   ...page,
   recipient: Schema.optionalKey(ObjectId),

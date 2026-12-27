@@ -20,7 +20,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartCoin } = await import("#web/components/charts/kline/chart-coin.ts");
 const { PoolChart } = await import("./PoolChart.tsx");
-const { poolCandlesQuery, warmPoolCandles } = await import("./pool-candles.ts");
+const { leavePool, poolCandlesQuery, warmPoolCandles } = await import("./pool-candles.ts");
 const { chartPriceRead } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
 
@@ -50,7 +50,13 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  t.after(async () => {
+    await act(async () => root.unmount());
+    // The tab remembers a pool left without a price, and every test here opens the same one.
+    leavePool(client, POOL_KEY, -1, new Map());
+    client.clear();
+    container.remove();
+  });
   const view = kind === "coin" ? <CoinChart
     source={{ curvePoolKey: CANDLES.migration.curve_pool_key, venuePoolKey: null, migration: null, expected: null, symbol: "KSTL", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9, ...coinSource }}
     initialControls={initialControls} compact livePreset coinType="test::coin::KSTL"
@@ -906,21 +912,28 @@ test("a coin reopened at once never goes back to a price from before the last tr
   assert.equal(shownPrice(), "2");
 });
 
-test("a coin left before its own candles landed keeps word of a trade without a price", async t => {
+for (const [away, awayMs] of [["at once", 0], ["after 31 s", 31_000], ["with a new query cache, as after a wallet switch", 0]] as const) test(`a coin left before its own candles landed keeps word of a trade without a price: opened again ${away}`, async t => {
+  let now = AT;
   const listener = streamed(t);
   const { checkpoint } = CANDLES.provenance;
-  const { asked, reply } = reads15m((_, count) => count === 2 ? new Promise<Response>(() => {}) : Response.json(page15m(count === 1 ? checkpoint : checkpoint + 5, "1", count === 1 ? AT - 20_000 : AT)));
+  const { asked, reply } = reads15m((url, count) => count === 2 ? new Promise<Response>(() => {}) : Response.json(page15m(count === 1 ? checkpoint : url.searchParams.has("at") ? checkpoint + 9 : checkpoint + 5, url.searchParams.has("at") ? "2" : "1", count === 1 ? AT - 20_000 : now)));
   const chart = await mount(t, reply, { initialControls: opening15m, wait: false, gcTime: 60_000, before: async (client) => { await client.fetchQuery(poolCandlesQuery(POOL_KEY, opening15m)); } });
   await waitFor(() => drawnRead(chart.container) === checkpoint && asked.length === 2, "the held candles", 3_000);
   await act(async () => listener().fence!(POOL_KEY, checkpoint + 5, { lastEvent: checkpoint + 5, priceMissing: true }));
   await chart.leave();
   await act(async () => { await chart.client.cancelQueries(); });
+  if (away.startsWith("with")) chart.client.clear();
+  now = AT + awayMs;
+  t.mock.method(Date, "now", () => now);
   const before = asked.length;
   const prices = new Set<string | null>();
   await chart.render();
   await waitFor(() => { prices.add(shownPrice()); return asked.length > before && drawnRead(chart.container) === checkpoint + 5; }, "the reopened chart's candles", 3_000);
   prices.add(shownPrice());
   assert.deepEqual([...prices], [null]);
+  const priced = `${checkpoint + 9}:0:0:0`;
+  await act(async () => listener().fence!(POOL_KEY, checkpoint + 9, { lastEvent: checkpoint + 9, last: priced, priced }));
+  await waitFor(() => shownPrice() === "2", "the price of a later trade", 3_000);
 });
 
 for (const [answer, after] of [["refused", "60"], ["refused", null], ["empty", null]] as const) test(`a pool chart does not repeat a press's read that was ${answer}${after ? " for a minute" : ""}, even at the stream's first fence`, async t => {

@@ -365,6 +365,15 @@ test("the cookie exemptions admit only the expected routes, methods and headers"
     "refuse",
   );
 
+  const appSession = "/api/social/me/app-session";
+  const token = { authorization: "Bearer eyJ0.eyJ1.c2ln" };
+  assert.equal(exempt(api(appSession, { method: "POST", headers: token })), "app-session");
+  assert.equal(exempt(api(appSession, { method: "POST" })), "refuse");
+  assert.equal(exempt(api(appSession, { method: "POST", headers: bearer })), "refuse", "not a token");
+  assert.equal(exempt(api(appSession, { headers: token })), "refuse");
+  for (const path of ["/api/social/me", "/api/social/me/app-wallet/sign", "/api/social/trades"])
+    assert.equal(exempt(api(path, { method: "POST", headers: token })), "refuse", "the token opens only the session call");
+
   const drain = "/api/launchpad/observability/timing-drain";
   const drainSignature = { "x-vercel-signature": "0".repeat(40) };
   assert.equal(exempt(api(drain, { method: "POST", headers: drainSignature })), "vercel-timing-drain");
@@ -383,6 +392,7 @@ test("the cookie exemptions admit only the expected routes, methods and headers"
       "og-image",
       "vercel-timing-drain",
       "gate-refresh",
+      "app-session",
     ],
     "the allowlist is exactly the documented one",
   );
@@ -795,6 +805,8 @@ const WIRED: ReadonlyArray<readonly [RateBucket, string]> = [
   ["social_me_read", "modules/social/accounts/settings-route.ts"],
   ["social_me_read", "modules/social/profile-edit/route.ts"],
   ["social_me_read", "modules/social/notifications/route.ts"],
+  ["social_app_wallet", "modules/social/app/route.ts"],
+  ["social_app_session", "modules/social/app/route.ts"],
 ];
 
 /** Read the canonical owner of a route or security primitive. */
