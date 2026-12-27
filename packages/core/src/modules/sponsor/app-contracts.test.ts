@@ -16,8 +16,17 @@ const packageOf = (name: string) => list.sui.trade.find((call) => call.target.in
 const route = (...packages: string[]) => ({ aggregatorPackage: packageOf("::router::"), paths: packages.map((publishedAt) => ({ publishedAt })) });
 
 test("a published list never changes: a new package gets a new number", () => {
-  const digest = createHash("sha256").update(readFileSync(new URL("./app-contracts/1.json", import.meta.url))).digest("hex");
-  assert.equal(digest, "b846f985ba4ae2988a1fef601de35d7f99a724dc5c9dcbe235bac9960dc55f16");
+  const digests = ["1", "2"].map((number) => createHash("sha256").update(readFileSync(new URL(`./app-contracts/${number}.json`, import.meta.url))).digest("hex"));
+  assert.deepEqual(digests, [
+    "b846f985ba4ae2988a1fef601de35d7f99a724dc5c9dcbe235bac9960dc55f16",
+    "8b4c2cddcc3fe19d3d3fd2c7dd9fcc9e77c78d5eff2a578b57dc15f983286168",
+  ]);
+});
+
+test("the second list is the first with the other launchpads' trades beside it", () => {
+  const { launchpads, ...rest } = APP_CONTRACTS.get(2)!.sui;
+  assert.deepEqual(rest, list.sui);
+  assert.deepEqual(launchpads?.map(({ pad }) => pad), ["popular", "suipump"]);
 });
 
 test("the list says what the server's own checks say about each function", () => {

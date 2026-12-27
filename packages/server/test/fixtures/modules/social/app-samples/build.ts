@@ -17,6 +17,7 @@ import { buildTradeBatch } from "@blast/server/modules/social/trades/trade-batch
 import { createTradeFixtureChain, TRADE_LAUNCH_ID, TRADE_MEME_TYPE } from "../../../../../../core/test/fixtures/launchpad/trade/trade-fixtures.ts";
 import { NON_PRODUCTION_MANIFEST } from "../../../../../../core/test/fixtures/modules/launchpad-coin/manifest-fixtures.ts";
 import { recordedPools, YUM, YUM_POOL } from "../trades/aftermath-fixtures.ts";
+import { CURVES, padWorld, WALLET as PAD_WALLET, type CurveName } from "../app-orders/pads.ts";
 import { balanceKey, offlineTradeChain, SUI, USDC } from "../trades/fixtures.ts";
 
 /**
@@ -184,6 +185,33 @@ function leastArgument(kind: Kind, receive: string): { Input?: number } {
   return callAt(kind, "swap::swap_exact_in")?.arguments[8] ?? callAt(kind, "launch::sell")?.arguments[4] ?? callOf(kind, "router::new_swap_context_v3").arguments[3]!;
 }
 
+/** The buy or the sale on another launchpad's curve. */
+const PAD_CALLS = APP_CONTRACTS.get(2)!.sui.launchpads!.flatMap(({ trade: calls }) => calls).filter(({ target }) => /::(buy|sell)$/.test(target));
+const padCallOf = (kind: Kind) => kind.commands.find(({ MoveCall: call }) => call && PAD_CALLS.some(({ target }) => target === `${call.package}::${call.module}::${call.function}`))?.MoveCall;
+function padRefusals(kind: Kind): readonly Refused[] {
+  const { package: id, module, function: name } = padCallOf(kind)!;
+  const listed = PAD_CALLS.find(({ target }) => target === `${id}::${module}::${name}`)!.arguments;
+  const refused: Refused[] = [
+    { name: "a referral for the launchpad", check: "program", change: (_, own) => {
+      const referral = padCallOf(own)!.arguments[listed.findIndex((argument) => argument.name === "referral")]!;
+      setPure(own, referral, bcs.option(bcs.Address).serialize(OTHER).toBytes());
+    } },
+    { name: "a second trade on the launchpad", check: "extra", change: (_, own) => {
+      own.commands.push({ $kind: "MoveCall", MoveCall: structuredClone(padCallOf(own)!) });
+    } },
+  ];
+  const settings = listed.findIndex(({ object }) => object && object !== normalizeSuiAddress("0x6"));
+  if (settings !== -1) refused.push({ name: "another settings object for the launchpad", check: "program", change: (_, own) => {
+    own.inputs[padCallOf(own)!.arguments[settings]!.Input!]!.Object!.SharedObject!.objectId = madeUp("f9");
+  } });
+  const fee = (own: Kind) => own.commands.findIndex(({ TransferObjects: sent }, at) => sent && at < own.commands.length - 1);
+  if (fee(kind) !== -1) refused.push(
+    { name: "a higher Blast fee", check: "blast_fee", change: (_, own) => setU64(own, own.commands[fee(own) - 1]!.SplitCoins!.amounts[0]!, (now) => now * 10n) },
+    { name: "a fee to another address", check: "blast_fee", change: (_, own) => { own.commands[fee(own)]!.TransferObjects!.address = addressInput(own, OTHER); } },
+  );
+  return refused;
+}
+
 /** What is wrong for every kind of transaction. */
 const always = (pay: string): readonly Refused[] => [
   { name: "another sender", check: "sender", change: (data) => { data.sender = OTHER; } },
@@ -200,8 +228,11 @@ const always = (pay: string): readonly Refused[] => [
 function tradeRefusals(kind: Kind, { pay, receive }: Order): readonly Refused[] {
   const has = (name: string) => callAt(kind, name) !== undefined;
   const first = kind.commands.find(({ MoveCall: call }) => call)!.MoveCall!;
+  const pad = padCallOf(kind) !== undefined;
   const refused: Refused[] = [
     ...always(pay),
+    ...(pad ? padRefusals(kind) : []),
+    ...(pad && first !== padCallOf(kind) ? [{ name: "an unknown package for the launchpad", check: "program", change: (_: V1, own: Kind) => { padCallOf(own)!.package = UNKNOWN_PACKAGE; } }] : []),
     { name: "another coin comes back", check: "asset", change: (_, own) => replaceType(own, receive, OTHER_COIN) },
     { name: "less comes back", check: "receive_amount", change: (_, own) => setU64(own, leastArgument(own, receive), nineTenths) },
     { name: "an unknown package with a known function name", check: "program", change: (_, own) => { callOf(own, `${first.module}::${first.function}`).package = UNKNOWN_PACKAGE; } },
@@ -237,7 +268,7 @@ function tradeRefusals(kind: Kind, { pay, receive }: Order): readonly Refused[] 
       setPure(own, context(own)[7]!, bcs.Address.serialize(OTHER).toBytes());
     } });
     // Only where the swap itself holds the person to the least amount and takes the coin on the screen.
-    if (!has("launch::buy") && !has("launch::sell") && !has("swap::swap_exact_in")) refused.push({ name: "the price was made for a larger amount, which lowers the least amount", check: "receive_amount", change: (_, own) => setU64(own, context(own)[2]!, (now) => now * 2n) });
+    if (!pad && !has("launch::buy") && !has("launch::sell") && !has("swap::swap_exact_in")) refused.push({ name: "the price was made for a larger amount, which lowers the least amount", check: "receive_amount", change: (_, own) => setU64(own, context(own)[2]!, (now) => now * 2n) });
   }
   return refused;
 }
@@ -269,13 +300,13 @@ const usdcRefusals: readonly Refused[] = [
   { name: "an unknown package", check: "program", change: (_, kind) => { callOf(kind, "balance::send_funds").package = UNKNOWN_PACKAGE; } },
 ];
 
-function sample(name: string, bytes: Uint8Array, amounts: Amounts, refusals: (kind: Kind) => readonly Refused[], slippageBps: number | null = null) {
+function sample(name: string, bytes: Uint8Array, amounts: Amounts, refusals: (kind: Kind) => readonly Refused[], slippageBps: number | null = null, contractsVersion = 1) {
   const parsed = () => {
     const data = bcs.TransactionData.parse(bytes).V1!;
     return { data, kind: data.kind.ProgrammableTransaction! };
   };
   return {
-    format: 1, name, source: "invented", contracts_version: 1,
+    format: 1, name, source: "invented", contracts_version: contractsVersion,
     screen: {
       wallets: { sui: WALLET },
       pay: { asset_id: amounts.pay.asset_id, most_atoms: amounts.pay.atoms },
@@ -304,6 +335,14 @@ const TRADES: Readonly<Record<string, Order & { name: string }>> = {
   "sui-sell-coin-aftermath": { name: "Sell a coin through Aftermath and Cetus", pay: YUM, receive: USDC, amount: 1_000_000_000_000n, aftermath: true },
 };
 
+const PADS: Readonly<Record<CurveName, readonly [file: string, words: string]>> = {
+  popular_sui: ["popular", "Popular, whose curve takes SUI"],
+  popular_usdc: ["popular-usdc", "Popular, whose curve takes USDC"],
+  suipump_first: ["suipump-1", "SuiPump, first contract"],
+  suipump_second: ["suipump-2", "SuiPump, second contract"],
+  suipump_third: ["suipump-3", "SuiPump, third contract"],
+};
+
 /** Every sample file by name. */
 export async function buildSuiSamples() {
   const files: Record<string, ReturnType<typeof sample>> = {};
@@ -313,6 +352,20 @@ export async function buildSuiSamples() {
       pay: { asset_id: assetId(order.pay), atoms: order.amount.toString() },
       receive: { asset_id: assetId(order.receive), min_atoms: least, to: WALLET, promised: true },
     }, (own) => tradeRefusals(own, order), SLIPPAGE);
+  }
+  const signal = new AbortController().signal;
+  for (const [curve, [file, words]] of Object.entries(PADS) as [CurveName, (typeof PADS)[CurveName]][]) for (const side of ["buy", "sell"] as const) {
+    const { trades, ask, reserved } = padWorld(curve);
+    const asked = ask(side);
+    const price = await trades.price(asked, signal);
+    if (!price || "refused" in price) throw new Error(`${file}: no price`);
+    await trades.build({ ...asked, sender: PAD_WALLET, minReceiveAtoms: price.minReceiveAtoms }, signal);
+    const coin = CURVES[curve].coinType;
+    const [pay, receive] = side === "buy" ? [USDC, coin] : [coin, USDC];
+    files[`sui-${side}-${file}`] = sample(`${side === "buy" ? "Buy" : "Sell"} a coin on ${words}`, sponsored(reserved[0]!), {
+      pay: { asset_id: assetId(pay), atoms: asked.payAtoms.toString() },
+      receive: { asset_id: assetId(receive), min_atoms: price.minReceiveAtoms.toString(), to: PAD_WALLET, promised: true },
+    }, (own) => tradeRefusals(own, { pay, receive, amount: asked.payAtoms }), asked.slippageBps, asked.contractsVersion);
   }
   const chain = await chainWith(SUI);
   const sent = (type: string, atoms: bigint): Amounts => ({ pay: { asset_id: assetId(type), atoms: atoms.toString() }, receive: { asset_id: assetId(type), min_atoms: atoms.toString(), to: FRIEND, promised: true } });
