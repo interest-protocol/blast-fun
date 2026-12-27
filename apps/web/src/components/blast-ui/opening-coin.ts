@@ -31,6 +31,11 @@ export type OpeningCoin = Readonly<{
   }>;
 }>;
 
+/** The coin with the sale its link opens, so its frame looks for the read the press starts by that sale. */
+export function withLinkedSale(pathname: string, coin: OpeningCoin): OpeningCoin {
+  return pathname.startsWith("/presale/") ? { ...coin, presaleId: pathname.slice("/presale/".length) } : coin;
+}
+
 /** Whether a link opens a coin's market. A coin sold in a presale keeps the sale's address when it graduates. */
 export function opensMarket(href: string, coin: OpeningCoin | undefined): boolean {
   if (!coin) return false;
