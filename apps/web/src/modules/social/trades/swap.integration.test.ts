@@ -529,6 +529,26 @@ test("X and Slush swaps stay sponsored after the old daily limit", { skip }, asy
   });
 });
 
+test("a trade the wallet pays for stays open for as long as Sui can still take it, then expires", { skip }, async () => {
+  await withFixture(async ({ executed, create, settle, setNow }) => {
+    const paid = async (coins: Readonly<{ from?: string; amount?: bigint }>) => {
+      const { quoteId, quote } = await offer({ account: ACCOUNT, sender: EMBEDDED, ...coins });
+      return { quote, built: await tradeOf(await create({ ...requestFor(quoteId, quote), accept_fee: true }), 201) };
+    };
+    const [late, lost] = [await paid({}), await paid({ from: USDC, amount: 1_000_000n })];
+    const ended = async ({ built }: typeof late) => { const { status, failure_code } = await tradeOf(await settle(built.trade_id), 200); return [status, failure_code]; };
+    const start = Date.now();
+    for (const hours of [1, 47]) {
+      setNow(start + hours * 60 * 60_000);
+      assert.deepEqual([await ended(late), await ended(lost)], [["built", null], ["built", null]], `after ${hours} hours`);
+    }
+    executed.set(late.built.digest!, landed(EMBEDDED, late.quote.outCoin, late.quote.amountOut));
+    assert.deepEqual(await ended(late), ["confirmed", null], "it landed after all");
+    setNow(start + 49 * 60 * 60_000);
+    assert.deepEqual(await ended(lost), ["failed", "expired"]);
+  }, { sponsorUnavailable: true });
+});
+
 test("the wallet can explicitly cover a fee when the sponsor is unavailable", { skip }, async () => {
   await withFixture(async ({ admin, create }) => {
     const { quoteId, quote } = await offer({ account: ACCOUNT, sender: EMBEDDED });

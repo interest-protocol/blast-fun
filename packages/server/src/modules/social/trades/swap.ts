@@ -148,8 +148,12 @@ export type SocialSwapRoutesDependencies = Readonly<{
 
 /** How long a wallet-paid trade's bytes are ours to settle: the sponsor's reservation life (120 s − 10 s). */
 export const WALLET_TRADE_TTL_MS = 110_000;
-/** Past `expires_at_ms`, how long the settle route still looks for the digest before calling it expired. */
-export const TRADE_SETTLE_GRACE_MS = 60_000;
+/**
+ * Past `expires_at_ms`, how long the settle route still looks for the digest before calling it expired. Nobody sends a
+ * sponsored trade after its reservation. One the wallet pays for can land until the epoch after its own ends, whenever
+ * it was signed, and a trade called expired is never looked at again.
+ */
+const TRADE_SETTLE_GRACE_MS = { blast: 60_000, wallet: 48 * 60 * 60_000 } as const;
 /** A wallet-paid trade's gas budget: the dry run's gas × 1.2, within these bounds (the sponsor's). */
 export const TRADE_MAX_GAS_BUDGET_MIST = 50_000_000n;
 
@@ -543,7 +547,7 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
     let failure: SocialTradeFailure | null = null;
     let filled: bigint | null = null;
     if (!executed) {
-      if (at <= Number(row.expires_at_ms) + TRADE_SETTLE_GRACE_MS) return null;
+      if (at <= Number(row.expires_at_ms) + TRADE_SETTLE_GRACE_MS[row.fee_payer === "wallet" ? "wallet" : "blast"]) return null;
       state = "failed";
       failure = "expired";
     } else if (executed.success) {
