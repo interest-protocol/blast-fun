@@ -1100,6 +1100,13 @@ export class ChartStream {
     return true;
   }
 
+  /** A replay brings every event up to its end, so each of its frames moves on what the chart holds. */
+  private passReplay(pool: Pool, frame: ChartFrame): void {
+    if (!pool.through) return;
+    pool.held = frame.checkpoint;
+    if (!isBefore(frame, pool.through)) pool.through = null;
+  }
+
   /** The price once this frame is on the chart. Undefined leaves the one on screen: a late trade only draws its candle. */
   private framePrice(pool: Pool, frame: ChartFrame, close: string | undefined): ChartPriceRead | null | undefined {
     // Only trades say that none was missed before them: another frame leaves the price of history that ends early as it is.
@@ -1122,15 +1129,20 @@ export class ChartStream {
     return { ...closeAt(frame, close), behindFence: true };
   }
 
-  /** An opening round's state ends the replay (the hub sends no other). It is no trade: history stays as it is, and so does a price too old to stand by itself. The close of history now stands up to here. */
+  /**
+   * An opening round's state ends the replay (the hub sends no other). It is no trade, so it changes no candle, and one
+   * too old to bring a price leaves the price on screen. Else it says what a candle there would: the close of the
+   * history shown is the price up to here, unless a price known since is not in that history.
+   */
   private roundEnds(key: string, pool: Pool, frame: ChartFrame, publish: boolean): void {
-    pool.held = frame.checkpoint;
-    pool.through = null;
-    const read = this.pendingPrices.get(key) ?? chartPriceRead(key);
-    const close = pool.section?.state === "available" ? latestClose(pool.page!) : pool.section?.state === "empty" ? null : undefined;
-    if (!read || pool.priceMissing || read.price !== close || this.priceRemaining(read.provenance) <= 0) return;
-    const provenance = { ...read.provenance, checkpoint: frame.checkpoint };
-    this.pendingPrices.set(key, this.asSeen(pool, read.price === null ? { price: null, provenance } : { poolKey: read.poolKey, price: read.price, cursor: frame.cursor, provenance, quiet: true }));
+    this.passReplay(pool, frame);
+    const close = latestClose(pool.page!);
+    const drawn = pool.section?.provenance?.checkpoint ?? -1;
+    const known = [this.pendingPrices.get(key) ?? chartPriceRead(key), pool.newer];
+    const price = this.asSeen(pool, this.framePrice(pool, frame, close) ?? null);
+    if (!price || pool.priceMissing || this.priceRemaining(price.provenance) <= 0) return;
+    if (known.some((read) => read?.price != null && read.price !== close && (read.provenance.checkpoint ?? -1) >= drawn)) return;
+    this.pendingPrices.set(key, price);
     this.pending.add(key);
     if (publish) this.queuePublish();
   }
@@ -1144,10 +1156,7 @@ export class ChartStream {
     pool.untouched = null;
     try {
       pool.page = applyChartFrame(pool.page, frame, this.options.request());
-      if (pool.through) {
-        pool.held = frame.checkpoint;
-        if (!isBefore(frame, pool.through)) pool.through = null;
-      }
+      this.passReplay(pool, frame);
       if (!this.behindShown(key, pool, frame, pool.page)) this.priceFrame(key, pool, frame, pool.page);
       this.pending.add(key);
       if (publish) this.queuePublish();

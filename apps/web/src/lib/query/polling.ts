@@ -26,3 +26,15 @@ export function pollInterval(baseMs: number, query: AnsweredQuery): number {
   const at = Math.max(dataUpdatedAt, errorUpdatedAt);
   return dataUpdateCount + errorUpdateCount <= 1 && dataUpdatedAt >= errorUpdatedAt ? spreadMs(baseMs, at, 0.2, 1) : spreadMs(baseMs, at);
 }
+
+/** The least time between an answer and a read on return: an answer can arrive already expired, and tabs are switched fast. */
+const RETURN_READ_MS = 5_000;
+
+/**
+ * A `refetchOnWindowFocus` for a polled read: its timer rests while the tab is hidden, so without it an old answer
+ * stands for up to a whole period after the return. Never within 5 s of the last answer, and after a failed read the
+ * poll decides, so a server's wait is kept.
+ */
+export function readOnReturn({ state }: Readonly<{ state: Pick<AnsweredQuery["state"], "dataUpdatedAt" | "errorUpdatedAt"> }>): boolean {
+  return state.errorUpdatedAt <= state.dataUpdatedAt && Date.now() - state.dataUpdatedAt >= RETURN_READ_MS;
+}
