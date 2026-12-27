@@ -1303,7 +1303,7 @@ function openingTitle(view: ChartViewControls, opening: string): string {
 }
 
 /** Whether a source is a pool whose curve is on the same chart, before it. */
-const drawnAfterCurve = (view: ChartViewControls, name: ChartSourceName) => name === "venue" && view.sources.length > 1;
+const drawnAfterCurve = (view: ChartViewControls, name: ChartSourceName) => name === "venue" && view.drawn.some(({ source }) => source === "curve");
 
 const loadingBars = (view: ChartViewControls) => view.sources.some(({ name, section }) => view.shown(name) && section?.state === "loading");
 
@@ -1316,6 +1316,6 @@ const noTrades = (page: ChartCandlePage) => page.candles.every((candle) => candl
 
 function CompactSourceNotices({ view }: Readonly<{ view: ReturnType<typeof useChartViewControls> }>) {
   if (view.contextFrom !== undefined) return null;
-  return <>{view.sources.map(({ name, section }) => hasData(section)
-    ? <LimitedNote key={name} page={section.data} request={view.request} range={view.controls.range} pool={drawnAfterCurve(view, name)} /> : null)}</>;
+  return <>{view.drawn.map(({ source, page }) =>
+    <LimitedNote key={source} page={page} request={view.request} range={view.controls.range} pool={drawnAfterCurve(view, source)} />)}</>;
 }
