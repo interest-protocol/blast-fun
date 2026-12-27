@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { installTestDom } from "./fixtures/social/test-dom.ts";
+import { cssOrders, openChrome, showMarkup, withStyles } from "./fixtures/styled-page.ts";
+
+installTestDom();
+const { useKitPopoverTrigger } = await import("../src/components/blast-ui/kit/KitPopover.tsx");
+const { PRESET_DEFAULT_PREFS } = await import("../src/components/blast-ui/preset-prefs.ts");
+const { PresetPrefsProvider } = await import("../src/components/blast-ui/use-preset-prefs.tsx");
+/** One load for the file: a module gives its sheet up once. */
+const { styles, parts: [{ HomeDock }, { default: shell }] } = await withStyles(() => Promise.all([
+  import("../src/components/social/HomeDock.tsx"),
+  import("../src/components/blast-ui/AppShell.module.css"),
+]));
+
+function Dock({ ready }: Readonly<{ ready: boolean }>) {
+  const presetTrigger = useKitPopoverTrigger();
+  return <div className={shell.shell} data-app-shell="">
+    {ready ? <HomeDock guest={false} balances={{ sui: "999999000000000", usdc: "999999000000" }} loading={false} onPortfolio={() => {}} presetTrigger={presetTrigger} ready suiPrice={3.2} />
+      : <HomeDock guest={false} />}
+  </div>;
+}
+
+/** The parts a reader sees from left to right, and whether one leaves the dock or lies on the next. */
+function readDock(textSize: number) {
+  document.documentElement.style.fontSize = `${textSize}%`;
+  const dock = document.querySelector("[data-shell-dock]")!;
+  const frame = dock.getBoundingClientRect();
+  const parts = [...dock.children].filter((part) => part.getClientRects().length).map((part) => part.getBoundingClientRect());
+  return {
+    parts: parts.length,
+    outside: parts.some(({ left, right }) => left < frame.left || right > frame.right + .5),
+    covered: parts.some(({ left }, at) => at > 0 && left < parts[at - 1]!.right),
+    cut: [...dock.querySelectorAll<HTMLElement>("[data-guide-preset] b, [data-balance]")].some((figure) =>
+      figure.getClientRects().length > 0 && figure.getBoundingClientRect().right > figure.closest("button")!.getBoundingClientRect().right + .5),
+  };
+}
+
+/** Text size, window width, and how many of price, balances and Buy preset still have room. */
+const SIZES = [[100, 761, 3], [100, 1054, 3], [100, 1440, 3], [125, 1024, 3], [150, 1024, 3], [200, 1440, 3], [200, 1280, 2], [200, 1024, 1], [200, 761, 1]] as const;
+
+test("large text keeps Buy preset inside the bottom bar: the price gives way first, then the balances", async (t) => {
+  const browser = await openChrome(t);
+  if (!browser) return;
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  for (const ready of [true, false]) {
+    const html = renderToStaticMarkup(<PresetPrefsProvider initial={{ ...PRESET_DEFAULT_PREFS, amount: "250" }}><Dock ready={ready} /></PresetPrefsProvider>);
+    for (const css of cssOrders(styles)) {
+      await showMarkup(page, html, css);
+      for (const [textSize, width, parts] of SIZES) {
+        await page.setViewportSize({ width, height: 600 });
+        assert.deepEqual(await page.evaluate(readDock, textSize), { parts, outside: false, covered: false, cut: false }, `${ready ? "ready" : "loading"} at ${width} px, text ${textSize}%`);
+      }
+    }
+  }
+});

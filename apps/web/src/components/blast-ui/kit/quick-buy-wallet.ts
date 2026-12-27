@@ -10,6 +10,9 @@ export type QuickBuyWait = Readonly<{ id: string; text: string }>;
 
 export const QuickBuyWalletPending = createContext<QuickBuyWait | null>(null);
 
+/** The visitor is a guest: a press on any ⚡ opens sign-in. The shell says so for every page. */
+export const QuickBuyGuest = createContext(false);
+
 /**
  * A known trader waits for the signing wallet; while the session restores the visitor may still be
  * a guest, so the reason names the account rather than a wallet they may not have.

@@ -7,7 +7,8 @@
 }
 .dock {
   composes: place;
-  display:flex; align-items:center; min-height:3.25rem; gap:1rem; padding-inline:.5rem;
+  container: home-dock / inline-size;
+  display:flex; align-items:center; justify-content:flex-end; min-height:3.25rem; gap:clamp(.5rem, 100vw - 66.5rem, 1rem); padding-inline:.5rem;
   border-radius: var(--rd-toolbar);
   background: var(--raised);
   color:var(--ink-2); font-size:.8125rem; font-weight:500;
@@ -37,19 +38,26 @@
 .preset[aria-expanded="false"] [data-ui-chevron] { transform:rotate(180deg); }
 .preset.preset[aria-expanded="true"] [data-ui-chevron] { transform:none; }
 @media (width > 760px) { :global(html):has(.place) { scroll-padding-bottom:5rem; } }
-@media (width < 1080px) {
-  .dock { gap:.5rem; }
+/* The dock measures itself, so larger text gives way as a narrower window does: first the spare room, then the word
+   "Available", then the price, then the balances, which the header shows too. Buy preset stands nowhere else. */
+@container home-dock (width < 60rem) {
   .dock .cash.cash { min-width:18.5rem; gap:.5rem; padding:0 .25rem; }
 }
-@media (width < 970px) {
+@container home-dock (width < 53rem) {
   .dock .cash.cash { min-width:14rem; }
   .dock .cash .available { display:none; }
 }
-@media (width < 880px) {
+@container home-dock (width < 47.75rem) {
   .dock .preset.preset { min-width:11.5rem; }
   /* A very long amount takes its room from the balance's spare space. */
   .dock .cash.cash { flex:0 1 14rem; min-width:12rem; }
   .dock .presetPlaceholder { width:11.5rem; }
+}
+@container home-dock (width < 34rem) {
+  .dock .market { display:none; }
+}
+@container home-dock (width < 25.5rem) {
+  .dock .cash.cash { display:none; }
 }
 @media (pointer: coarse) {
   .dock .preset.preset, .dock .cash.cash, .dock .presetPlaceholder { min-height:44px; }
