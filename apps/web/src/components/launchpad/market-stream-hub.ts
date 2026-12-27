@@ -59,7 +59,7 @@ export type MarketStreamListener = Readonly<{
    * be fenced again while it stays live (the relay re-fenced it, or a frame was lost): read again.
    */
   fence?: (poolKey: string, checkpoint: number, detail: FenceDetail) => void;
-  /** The newest trade the stream told of without its details, at once: the pool's next fence can take a while, and never comes from a lost connection. */
+  /** The newest trade the stream told of and no screen got, without its details or without a price, at once: the pool's next fence can take a while, and never comes from a lost connection. */
   announced?: (poolKey: string, cursor: string) => void;
   /** Every validated frame after the fence; only for subscriptions that name a `migration`. */
   frame?: (frame: ChartFrame, chars: number) => void;
@@ -847,13 +847,14 @@ export class MarketStreamHub {
     }, 750);
   }
 
-  /** The pool's screens hear now of the trades that were announced and never came. */
+  /** The pool's screens hear now of trades that were announced and never came, or that have no price and came while screens get no frames. */
   private tellMissing(key: string, pool: Pool): void {
     for (const cursor of [...pool.hinted ?? [], pool.hintOverflow]) if (cursor) noteMissing(pool, cursor);
     clearTradeHints(pool);
-    const { missing } = pool;
-    if (!missing) return;
-    for (const { pools, request } of [...this.subscribers]) if (pools.has(key)) safely(() => request.listener.announced?.(key, missing));
+    const { missing, unpriced } = pool;
+    const newest = missing && unpriced ? compareEventCursors(missing, unpriced) < 0 ? unpriced : missing : missing ?? unpriced;
+    if (!newest) return;
+    for (const { pools, request } of [...this.subscribers]) if (pools.has(key)) safely(() => request.listener.announced?.(key, newest));
   }
 
   private repairHints(connection: Connection, key: string, pool: Pool): void {
