@@ -503,6 +503,8 @@ async function worker() {
       // The frame by itself is insufficient. A dialog can have a mounted but empty portal.
       await target.waitFor({ state: 'attached', timeout: 20000 });
       await hydrated(page);
+      // A frame that failed on the server is a whole, quiet page: the app's own error page, with the error's number.
+      if (await page.locator('.err-code', { hasText: 'Reference:' }).count()) throw new Error('The frame fails on the server');
       await checkFrame(page, id, width);
       if (thrown) throw new Error('Uncaught ' + thrown.message);
       return '';

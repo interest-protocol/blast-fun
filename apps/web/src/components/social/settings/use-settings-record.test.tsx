@@ -221,7 +221,8 @@ test("an explorer saved while Settings reads again is kept when that read fails"
   function Page() {
     const { getAccessToken } = useSocialViewer();
     useSettingsRecord(client, "alice", getAccessToken);
-    return <ButtonBase onClick={useSoundSwitch()}>Sound</ButtonBase>;
+    const toggle = useSoundSwitch();
+    return <ButtonBase onClick={() => toggle(false)}>Sound</ButtonBase>;
   }
   await act(async () => {
     root.render(withQueryClient(client,
