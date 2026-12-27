@@ -240,13 +240,13 @@ test("drawing takes only its own presses: marks, moving, zooming and the reset w
   };
   const said = (count: number) => page.getByRole("button", { name: count ? `Draw, ${count} on this coin` : "Draw", exact: true }).waitFor();
   /** A mark opens its card where it stands, and the chart stays. */
-  const pressMark = async (step: string, presses = 1) => {
+  const pressMark = async (step: string) => {
     const before = await settled(page);
     const box = (await page.locator("[data-traders]").last().boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await card.waitFor({ timeout: 5_000 });
     assert.deepEqual(await chartPlace(page), before, `${step}: the chart stays under the card`);
-    for (let press = 0; press < presses; press++) await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
     await card.waitFor({ state: "hidden" });
   };
   /** The wheel zooms, a drag beside the drawings moves, and a double click brings the start back. */
@@ -274,8 +274,11 @@ test("drawing takes only its own presses: marks, moving, zooming and the reset w
   const still = await settled(page);
   await draw("Price line");
   await picture("in-hand");
-  // The first Escape puts the tool down, the next closes the card.
-  await pressMark("a tool in hand", 2);
+  await pressMark("a tool in hand");
+  const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+  assert.ok(await cancel.isVisible(), "Escape closed the card and left the tool in hand");
+  await page.keyboard.press("Escape");
+  await cancel.waitFor({ state: "hidden" });
   const box = (await plot.boundingBox())!;
   const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
   await draw("Price line");
@@ -291,6 +294,12 @@ test("drawing takes only its own presses: marks, moving, zooming and the reset w
   await page.keyboard.press("Escape");
   await pressMark("two drawings");
   await travel("two drawings");
+  const visible = (await settled(page)).visible;
+  await page.mouse.move(...at(.42, .52));
+  await page.mouse.down();
+  await page.mouse.move(...at(.34, .52), { steps: 6 });
+  await page.mouse.up();
+  assert.notDeepEqual((await settled(page)).visible, visible, "a drag inside a measure moves the chart");
   await page.reload({ waitUntil: "load" });
   await said(2);
   await page.getByRole("button", { name: /^Draw/ }).click();
