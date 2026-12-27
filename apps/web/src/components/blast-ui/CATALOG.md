@@ -1277,6 +1277,17 @@ Share, Copy image and Download for the PNG as drawn, with what happened said und
 | `card-actions-drawing` | While the picture is drawn | both |
 | `card-actions-failed` | The picture could not be drawn: the link still copies | both |
 
+### ChartDrawMenu
+
+[blocks/coin/ChartDrawMenu.tsx](blocks/coin/ChartDrawMenu.tsx) · examples [blocks/coin/ChartDrawMenu.example.tsx](blocks/coin/ChartDrawMenu.example.tsx) · `/dev/ui#blocks/coin/ChartDrawMenu`
+
+The chart's Draw menu, beside Indicators on the desktop toolbar: pick a tool, then click on the chart.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-draw-none` | Draw: nothing on the coin yet | desktop |
+| `coin-draw-some` | Draw: three drawings on the coin | desktop |
+
 ### ChartIndicatorsMenu
 
 [blocks/coin/ChartIndicatorsMenu.tsx](blocks/coin/ChartIndicatorsMenu.tsx) · examples [blocks/coin/ChartIndicatorsMenu.example.tsx](blocks/coin/ChartIndicatorsMenu.example.tsx) · `/dev/ui#blocks/coin/ChartIndicatorsMenu`

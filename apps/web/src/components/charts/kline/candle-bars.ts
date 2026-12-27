@@ -9,10 +9,10 @@ const HOUR_MS = 3_600_000;
 
 /**
  * One KLineCharts bar: a bucket's start (ms), its prices in the shown unit, its quote volume and, when its trades had a
- * dollar price, its `tradedRate` and their count. `closing` is the rate its last trade paid, when known. `inherited`
+ * dollar price, its `tradedRate` and their count. `turnover` is a dollar bar's volume in the shown unit. `closing` is the rate its last trade paid, when known. `inherited`
  * marks a dollar bar whose open is the close before it.
  */
-export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; rate?: number; trades?: number; closing?: number; inherited?: true }>;
+export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; turnover?: number; rate?: number; trades?: number; closing?: number; inherited?: true }>;
 
 function displayBucket(start: number, source: CandleInterval, interval?: CandleInterval) {
   return interval && interval !== source ? candleBucketStart(interval, start) : start;
@@ -199,7 +199,7 @@ function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonl
     const priced = (price: number) => carried !== null && price === bar.open ? carried : price * worth[index]!;
     const open = priced(bar.open);
     const close = sameDollars(value, open) ? open : value;
-    drawn.push({ timestamp, open, high: Math.max(priced(bar.high), open, close), low: Math.min(priced(bar.low), open, close), close, volume, ...(inherited && { inherited }) });
+    drawn.push({ timestamp, open, high: Math.max(priced(bar.high), open, close), low: Math.min(priced(bar.low), open, close), close, volume, turnover: volume * worth[index]!, ...(inherited && { inherited }) });
   }
   return drawn;
 }

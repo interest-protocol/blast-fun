@@ -108,6 +108,26 @@
   z-index: 3;
 }
 .latest > * { box-shadow: var(--sh-pop); }
+/* The tool in hand, or the drawing picked: under the readout's row, so neither covers the other. */
+.drawing {
+  position: absolute;
+  inset-block-start: 3rem;
+  inset-inline: 0 4rem;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  inline-size: fit-content;
+  margin-inline: auto;
+  padding: .25rem .25rem .25rem .75rem;
+  border-radius: var(--rd-m);
+  background: var(--card);
+  box-shadow: var(--sh-pop);
+  color: var(--ink);
+  font-size: .8125rem;
+  font-weight: 600;
+}
+.plot [data-drawing], .plot [data-drawing] * { cursor: crosshair !important; }
 
 
 /* The upper edge stays clear of the graduation label and the price axis. */

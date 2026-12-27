@@ -15,6 +15,11 @@ import dynamic from "next/dynamic";
 import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { FullscreenPanel, useFullscreenPanel } from "#web/components/blast-ui/kit/FullscreenPanel.tsx";
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
+import { ChartDrawMenu } from "#web/components/blast-ui/blocks/coin/ChartDrawMenu.tsx";
+import type { DrawTool } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
+import { useCoinDrawings } from "./coin-drawings.ts";
+import { firstFullDay, vwapMissing } from "./vwap-days.ts";
+import { useMobileChartLayout } from "#web/components/charts/use-mobile-chart-layout.ts";
 import { ChartIndicatorsMenu, type IndicatorChoice } from "#web/components/blast-ui/blocks/coin/ChartIndicatorsMenu.tsx";
 import { indicatorPanes, parseIndicators, toggleIndicator, type ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
@@ -64,7 +69,7 @@ import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { useLastTradeWait } from "./last-trade-wait";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { CandlesOnly, ChartCoin, ChartIndicators, ChartLevels, ChartReset, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
+import { CandlesOnly, ChartCoin, ChartIndicators, ChartLevels, ChartReset, CoinPageRanges, CreatorMarks, DrawnOnChart, EarlierCandlesFrom, FirstFullDay, type ChartDrawingChoice, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_INTERVALS, CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, fitControls, intervalOffReason, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
@@ -347,7 +352,7 @@ function chartDrawing({ keepContext, state, source, omitCurve, historyRequest, h
   const hasPriceUnits = source.memeDecimals !== null && source.quoteDecimals !== null;
   const geometry = hasPriceUnits ? chartExtents(drawn, plotRequest.from, liveEnd ?? (plotRequest.from === undefined ? null : chainTime || null)) : null;
   const missingPriceUnits = Boolean(latest) && !hasPriceUnits;
-  return { venuePoolKey, request, migration, sources, selectable, drawn, olderTrades, contextFrom, label, shown, geometry, hasPriceUnits, missingPriceUnits, latestAvailable: hasLatest, latest: close };
+  return { venuePoolKey, request, migration, sources, selectable, drawn, firstFullDay: firstFullDay(drawn, plotRequest, migration?.timestampMs), olderTrades, contextFrom, label, shown, geometry, hasPriceUnits, missingPriceUnits, latestAvailable: hasLatest, latest: close };
 }
 
 function earlierContext(reads: ReturnType<typeof chartSources>, hidden: readonly ChartSourceName[], from: number | undefined, enabled: boolean) {
@@ -910,6 +915,26 @@ function useCompactLayout() {
   return { tools, phone, pageRanges, ranges };
 }
 
+/** The viewer's drawings on the page's coin. The frame of a pressed coin has no coin yet: its own chart draws them. */
+function useDrawings(page: boolean): ChartDrawingChoice | null {
+  const coin = useContext(ChartCoin);
+  const [drawings, change] = useCoinDrawings(page ? coin : null);
+  const [tool, pick] = useState<DrawTool | null>(null);
+  return useMemo(() => page && coin !== null ? { drawings, change, tool, pick } : null, [page, coin, drawings, change, tool]);
+}
+
+/** Drawing takes a mouse. The button is there from the first frame, so the row never shifts. */
+function DrawMenu({ drawing }: Readonly<{ drawing: ChartDrawingChoice | null }>) {
+  if (useMobileChartLayout()) return null;
+  const clear = () => {
+    // Only the ones on screen: another tab can have added one since.
+    const shown = new Set(drawing?.drawings.map(({ id }) => id));
+    drawing?.pick(null);
+    drawing?.change(all => all.filter(({ id }) => !shown.has(id)));
+  };
+  return <ChartDrawMenu count={drawing?.drawings.length ?? 0} disabled={!drawing} pick={tool => drawing?.pick(tool)} clear={clear} className={styles.phoneTraders} />;
+}
+
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const { tools, phone, pageRanges, ranges } = useCompactLayout();
   const { traders, creator, allVenues } = useChartTraders(view.keepContext);
@@ -924,16 +949,18 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   // Indicators are a desktop coin page's (and its full screen's); a phone keeps the bare candles.
   const desktopPage = pageRanges && !phone;
   const indicators = useIndicatorChoice();
+  const drawing = useDrawings(pageRanges);
   const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
   const { retained, plotted, choose, reset } = useIntervalTransition(view);
   const empty = emptyHistory(view, { pageRanges, retained });
-  return <CoinChartToolsOpen value={tools}><PortalHost value={expanded}><ChartStudies view={view} visible={visible}>
+  return <DrawnOnChart value={drawing}><CoinChartToolsOpen value={tools}><PortalHost value={expanded}><ChartStudies view={view} visible={visible}>
     <CompactChartFrame head={<>
       <CompactChartTitle view={view} />
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
         <CompactFilters view={{ ...view, onControls: choose }} ranges={ranges} phone={phone} />
-        <PageChartTools page={pageRanges} phone={phone} indicators={indicators}
+        <PageChartTools page={pageRanges} phone={phone} indicators={{ ...indicators, missing: { BLAST_VWAP: vwapMissing(view) } }}
+          draw={<DrawMenu drawing={drawing} />}
           expand={<ExpandChartButton phone={phone} expanded={!!expanded} trigger={trigger} toggle={toggle} />}>
           {/* Held while the bars load, so the row never shifts when they arrive. */}
           <ChartTradersToggle visible={visible} setVisible={setVisible} view={view} phone={phone} iconOnly={ranges} traders={traders} dev={creator} allVenues={allVenues}
@@ -942,26 +969,26 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
       </div>
     </>} footer={!empty && <CoinReturnStrip external={source.curvePoolKey === null} active={view.controls.range} onRepick={() => reset.current?.()} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={plotted.geometry && <CompactSourceNotices view={plotted} />} timing={view.timing}>
     <ChartLayers visible={drawn} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={desktopPage ? indicators.on : NO_INDICATORS}>
-      <ChartReset value={reset}><CompactChartBody view={plotted} traders={drawn && traders.on} empty={empty} /></ChartReset>
+      <ChartReset value={reset}><FirstFullDay value={plotted.firstFullDay}><CompactChartBody view={plotted} traders={drawn && traders.on} empty={empty} /></FirstFullDay></ChartReset>
     </ChartLayers>
     {retained ? <ChartPriceStatus className={clsx(styles.note, styles.alertCard, styles.intervalStatus)}
       state="refreshing" switching={{ from: retained.controls.interval, to: view.controls.interval }} /> : <CompactStatus view={view} />}
   </CompactChartFrame></ChartStudies></PortalHost>
     {pageRanges && <FullscreenPanel ref={dialog} className={styles.fullChart}
       label={source.symbol + " chart"} onClose={closed} />}
-  </CoinChartToolsOpen>;
+  </CoinChartToolsOpen></DrawnOnChart>;
 }
 
 /**
  * The coin page's end of the chart row. Phone: unit, full screen, then Overlays (`children`). Desktop: unit, then what
- * draws on the chart side by side (Indicators, Overlays), full screen at the row's end. Elsewhere only Overlays.
+ * draws on the chart side by side (Draw, Indicators, Overlays), full screen at the row's end. Elsewhere only Overlays.
  */
-function PageChartTools({ page, phone, indicators, expand, children }: Readonly<{ page: boolean; phone: boolean; indicators: IndicatorChoice; expand: ReactNode; children: ReactNode }>) {
+function PageChartTools({ page, phone, indicators, draw, expand, children }: Readonly<{ draw: ReactNode; page: boolean; phone: boolean; indicators: IndicatorChoice; expand: ReactNode; children: ReactNode }>) {
   const compact = useContext(CoinChartToolsOpen) !== null;
   if (!page) return children;
   if (compact) return <><PriceCurrencySelect />{expand}{children}</>;
   if (phone) return <><PriceCurrencySelect size="sm" mark />{expand}{children}</>;
-  return <><PriceCurrencySelect size="sm" mark="plain" /><ChartIndicatorsMenu choice={indicators} className={styles.phoneTraders} />{children}{expand}</>;
+  return <><PriceCurrencySelect size="sm" mark="plain" />{draw}<ChartIndicatorsMenu choice={indicators} className={styles.phoneTraders} />{children}{expand}</>;
 }
 
 /** What the chart draws besides the candles, as the toolbar's menus set it. */

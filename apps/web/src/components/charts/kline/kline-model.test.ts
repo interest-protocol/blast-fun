@@ -22,7 +22,7 @@ const bar = (timestamp: number, open: number, high: number, low: number, close: 
 test("a coin's bars are priced per whole token, in USD when the quote rate is known, and the migration bucket is one bar", () => {
   // SUI at 3.12 USDC is 0.00312 quote atoms per SUI atom (9 vs 6 decimals).
   const sui = klineBars([series("venue", [[T0, "0.003", "0.0033", "0.0029", "0.00312", 5_000_000n]])], 9, 6, "1");
-  assert.deepEqual(sui, [bar(T0, 3, 3.3, 2.9, 3.12, 5)]);
+  assert.deepEqual(sui, [{ ...bar(T0, 3, 3.3, 2.9, 3.12, 5), turnover: 5 }]);
   const joined = klineBars([
     series("curve", [[T0, "1", "2", "1", "2", 1_000_000_000n]]),
     series("venue", [[T0, "2", "4", "0.5", "3", 2_000_000_000n], [T0 + MINUTE, "3", "3", "3", "3", 0n]]),

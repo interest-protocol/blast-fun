@@ -37,7 +37,7 @@ import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignal
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { BLAST_LEVELS, BLAST_PRICE_NOW, drawnNameBoxes, namesFrom, ticksUnderTags, type KeyName } from "./level-study.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
-import { AutomaticChartRange, ChartIndicators, ChartLevels, ChartReset, CoinPageRanges, EarlierCandlesFrom, QuoteCoinType, ShowGraduated } from "./chart-coin.ts";
+import { AutomaticChartRange, ChartIndicators, ChartLevels, ChartReset, CoinPageRanges, EarlierCandlesFrom, FirstFullDay, QuoteCoinType, ShowGraduated } from "./chart-coin.ts";
 import { CHART_INDICATORS, INDICATOR_PANE, indicatorRoom, type ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import { KEY_LEVEL_LABELS, KeyLevels, type KeyLevel } from "./key-levels.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
@@ -45,7 +45,10 @@ import { TradeCount } from "./TradeCount.tsx";
 import { signalHitSize } from "./trader-marks.ts";
 import { bubbleFootroom, bubbleHeadroom, tradeMarkerInset } from "./people-bubbles.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
-import { bindKLineMouse } from "./chart-mouse.ts";
+import type { PlotScale } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
+import { useChartDrawings } from "./use-chart-drawings.tsx";
+import { registerDrawings, type DrawingPaint } from "./drawing-studies.ts";
+import { bindKLineMouse, drawingPointer } from "./chart-mouse.ts";
 import { bindChartTouch } from "./chart-touch.ts";
 import { MinTrade, marksNote, type MinTradeSize } from "./marker-filter.ts";
 import { attachTraders, MarkerUnitsContext, sizedLevels, type MarkerUnits } from "./trade-detail.ts";
@@ -203,6 +206,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const shown = useRef<readonly Bar[]>([]);
   const push = useRef<((bar: KLineData) => void) | null>(null);
   const glide = useRef<CandleGlide | null>(null);
+  const [pointer] = useState(drawingPointer);
   const arriving = useCallback(() => glide.current?.arriving() ?? null, []);
   const [view] = useState(() => ({
     hovered: signal<number | null>(null),
@@ -222,7 +226,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const coinTrades = useContext(ChartPeopleTrades);
   const circulating = useCirculating();
   const coins = marketCap ? circulating : 1;
-  const { bars, priceNow } = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade, tradeUsd);
+  const { bars, priceNow, rateAt } = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade, tradeUsd);
   const { people, signals, hidden: hiddenPeople, unsized, sinceMs, held, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
   const units = useMarkerUnits({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd, circulating });
   const minTrade = useContext(MinTrade);
@@ -231,6 +235,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const floorVolume = useFloorVolume(mobile);
   const layout = paneLayout(floorVolume, mobile);
   const indicators = useContext(ChartIndicators);
+  const vwapFrom = useVwapFrom(interval);
   // Each indicator pane adds its height under the price, so turning one on grows the plot and leaves the candles their
   // height. Full screen fills a fixed box instead (`.fullChart`), where the panes take their share of it.
   const plotHeight = plotHeightFor(floorVolume, mobile) + indicatorRoom(indicators);
@@ -335,6 +340,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const element = host.current;
     if (!element) return;
     registerStudies();
+    registerDrawings();
     registerPriceAxes();
     const created = init(element, { decimalFold: { threshold: 4, format: foldZeros }, styles: themeStyles(palette(element)) });
     if (!created) return;
@@ -369,6 +375,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     };
     let hoverX: number | undefined;
     const unbindMouse = !desktopChartInput() ? undefined : bindKLineMouse(created, element, {
+      drawing: pointer,
       currentPrice: () => tag.current,
       minSpacing: () => {
         const count = created.getDataList().length;
@@ -442,7 +449,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       element.dataset.timingState = "pending";
       dispose(element);
     };
-  }, [view, fit]);
+  }, [view, fit, pointer]);
 
   // Before the bars: the axis they ask for holds this price.
   useLayoutEffect(() => { tag.current = tagAt; }, [tagAt]);
@@ -533,7 +540,11 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   useLayoutEffect(() => {
     stepped.current = () => stepping ? view.hovered.get() : null;
   }, [stepping, view]);
-  useChartIndicators(chart, host, indicators, { theme, precision, stepped });
+  useChartIndicators(chart, host, indicators, { theme, precision, stepped, vwapFrom });
+  const drawingNote = useChartDrawings({
+    chart, pointer, rateAt, theme, locked: mobile, paint: () => drawingPaint(host.current),
+    scale: drawingScale(units, dollar, coins),
+  });
   // An indicator pane can take the price pane's height without the plot resizing (a capped plot): measure it again.
   useEffect(() => { readMarksAfterLayout(); }, [indicators]);
   useEffect(() => {
@@ -702,6 +713,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
           // On the price pane's floor, over the faint volume, where candles, labels and marks never go; with volume in
           // its own pane, over that pane's foot. Never over an indicator pane or the time axis, short of the price axis.
           foot={legendFoot - 4} axis={priceAxis ?? 64} />}
+        {drawingNote}
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={() => returnToLatest()} />
       </BubbleStage>
       {phone && earlierCandles(bars, contextFrom)}
@@ -814,9 +826,9 @@ const paneHeights = (chart: Chart, ids: readonly string[]) => Object.fromEntries
   return height ? [[id, height]] : [];
 }));
 
-type IndicatorScale = Readonly<{ theme: string; precision: number; stepped: RefObject<() => number | null> }>;
+type IndicatorScale = Readonly<{ theme: string; precision: number; stepped: RefObject<() => number | null>; vwapFrom: number }>;
 
-function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, on: readonly ChartIndicatorId[], { theme, precision, stepped }: IndicatorScale) {
+function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, on: readonly ChartIndicatorId[], { theme, precision, stepped, vwapFrom }: IndicatorScale) {
   const drawn = useRef<DrawnPanes<typeof on>>(null);
   useLayoutEffect(() => {
     const current = chart.current;
@@ -831,6 +843,7 @@ function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTML
       BOLL: [line(colors.muted, true), line(colors.ink2, true), line(colors.muted, true)],
       MACD: [line(colors.ink2), line(colors.info)],
       RSI: [line(colors.info)],
+      BLAST_VWAP: [{ ...line(colors.info), size: 2 }],
     };
     const ids: string[] = [];
     const paneIds: string[] = [];
@@ -843,7 +856,7 @@ function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTML
       // MACD is in the price's unit, so it takes the price's digits (a coin under a cent would otherwise read 0); RSI is 0–100.
       const digits = item.id === "MACD" ? precision : 2;
       current.createIndicator({
-        name: item.id, id, paneId: pane ? `pane_${item.id}` : "candle_pane", calcParams: [...item.params], ...(pane ? { precision: digits } : {}),
+        name: item.id, id, paneId: pane ? `pane_${item.id}` : "candle_pane", calcParams: indicatorParams(item, vwapFrom), ...(pane ? { precision: digits } : {}),
         styles: { lines: lines[item.id], bars: [{ upColor: faded(colors.up, .5), downColor: faded(colors.down, .5), noChangeColor: faded(colors.muted, .5) }] },
         createTooltipDataSource: pane ? paneLegend(item, { colors: lines[item.id].map(({ color }) => color), muted: colors.muted, digits, stepped }) : emptyLegend,
       }, !pane);
@@ -858,10 +871,12 @@ function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTML
       for (const id of ids) current.removeIndicator({ id });
       current.resize();
     };
-  }, [chart, host, on, theme, precision, stepped]);
+  }, [chart, host, on, theme, precision, stepped, vwapFrom]);
 }
 
 const emptyLegend = () => ({ name: "", calcParamsText: "", features: [], legends: [] });
+
+const indicatorParams = ({ id, params }: (typeof CHART_INDICATORS)[number], vwapFrom: number): number[] => id === "BLAST_VWAP" ? [vwapFrom] : [...params];
 
 /** The figures each pane's legend names, in the line colours' order: key in the library's result, then its label. */
 const PANE_FIGURES: Partial<Record<ChartIndicatorId, readonly (readonly [string, string])[]>> = {
@@ -1137,12 +1152,25 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
     [bars, kept, trades, interval, quoteDecimals, now, coins, bucket]);
   const keeps = keepClosings(kept, closed);
   if (keeps !== kept) setKept(keeps);
-  return useMemo(() => {
+  const plotted = useMemo(() => {
     const paid = bars.at(-1)?.close ?? null;
     if (now === null) return { bars, priceNow: paid };
     const drawn = dollarBars(closed, now, coins, interval);
     return { bars: atPeaks(drawn, interval, plotPeaks(allTimeHigh, memeDecimals, coins)), priceNow: paid && paid * now };
   }, [bars, closed, memeDecimals, now, coins, interval, allTimeHigh]);
+  /** USD per quote coin where `value` stands on the candle at `at`: a candle's prices are drawn at its trades' rates, its close at the last one's, a high at the coin's dollar high. None past the newest candle, or while no trade on the plot has a dollar price. */
+  const rateAt = (at: number, value: number) => {
+    const rate = Number(tradeUsd);
+    const index = bars.findIndex(({ timestamp }) => timestamp === at);
+    const shown = plotted.bars[index];
+    if (!shown) return undefined;
+    const quote = now ? closed : withClosings(bars, kept, { trades, interval, quoteDecimals, now: rate, running: bucket });
+    if (!quote.some(({ rate, closing }) => rate || closing)) return undefined;
+    const dollars = atPeaks(dollarBars(quote, rate, 1, interval), interval, plotPeaks(allTimeHigh, memeDecimals, 1));
+    const near = (["close", "high", "low", "open"] as const).reduce((best, key) => Math.abs(shown[key] - value) < Math.abs(shown[best] - value) ? key : best);
+    return dollars[index]![near] / quote[index]![near] || undefined;
+  };
+  return { ...plotted, rateAt };
 }
 
 /** The coin's dollar highs of this visit on the plot's scale, oldest first. None when they are not known there. */
@@ -1200,6 +1228,23 @@ type Palette = Readonly<Record<"up" | "down" | "ink" | "muted" | "grid" | "card"
 function palette(element: HTMLElement): Palette {
   const tokens = { up: "--coin-chart-up", down: "--coin-chart-down", ink: "--ink", muted: "--muted", card: "--card", ink2: "--ink-2", info: "--info", tint1: "--ink-tint-1", tint2: "--ink-tint-2", tint3: "--ink-tint-3" };
   return { ...tokenColors(element, tokens), grid: gridColor(element), family: getComputedStyle(element).fontFamily };
+}
+
+/** What turns a price the viewer drew at into its place on the plot. */
+function drawingScale({ quoteType, quoteSymbol, tradeUsd }: MarkerUnits, dollar: boolean, coins: number | null): PlotScale {
+  return { dollar, quote: quoteType ?? quoteSymbol, rate: Number(tradeUsd) || null, coins };
+}
+
+/** The first UTC day with a VWAP. A daily candle is a day's whole trading: an average inside it says nothing. */
+function useVwapFrom(interval: CandleInterval): number {
+  const firstFullDay = useContext(FirstFullDay);
+  return dailyCandles(interval) ? Infinity : firstFullDay;
+}
+
+function drawingPaint(element: HTMLElement | null): DrawingPaint | null {
+  if (!element) return null;
+  const { up, down, ink, card } = palette(element);
+  return { up, down, ink, card, upFill: faded(up, .14), downFill: faded(down, .14) };
 }
 
 /** `color`, as the browser resolves it, at `opacity`. */

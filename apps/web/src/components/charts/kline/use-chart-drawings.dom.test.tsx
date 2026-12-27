@@ -1,0 +1,271 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import type { Chart, Overlay } from "klinecharts";
+import type { ChartDrawing, DrawTool } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
+import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
+import { installNoopCanvas, installTestDom } from "#web/test/fixtures/social/test-dom.ts";
+import { DrawnOnChart } from "./chart-coin.ts";
+import { AllTimeHigh, type LifetimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
+
+const dom = installTestDom();
+installNoopCanvas(dom, (text) => text.length * 8);
+const { act, useMemo, useState } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { init } = await import("klinecharts");
+const { default: KLineCoinChart } = await import("./KLineCoinChart.tsx");
+const NOW = 1_795_188_300_000;
+const at = NOW - 100 * 60_000;
+
+const sources: DrawnSeries[] = [{ source: "venue", page: {
+  poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1m", migration: null,
+  candles: Array.from({ length: 300 }, (_, index) => ({ bucketStart: NOW - (300 - index) * 60_000, open: "1", high: "2", low: "1", close: "1.5", volumeQuote: 1_000_000_000n, trades: 1 })),
+} }];
+const saved: ChartDrawing = { id: "saved", tool: "line", points: [{ at, price: 1.25, unit: "quote", quote: "SUI" }] };
+
+/** Each candle's average trade paid $1.50 per SUI, its last one $2; the first ten had no trade. */
+const paid: DrawnSeries[] = [{ ...sources[0]!, page: { ...sources[0]!.page, candles: sources[0]!.page.candles.map((candle, index) => index < 10 ? { ...candle, high: "1.5", open: "1.5", low: "1.5", volumeQuote: 0n, trades: 0 }
+  : { ...candle, trades: 3, volumeUsd: "1.5", lastTrade: { quoteAmount: 1_000_000_000n, volumeUsd: "2" } }) } }];
+
+type Shown = Readonly<{ candles?: DrawnSeries[]; tradeUsd?: string; quoteUsd?: string | null; interval?: "1m" | "5m" | "1d"; peak?: LifetimeHigh; drawings?: readonly ChartDrawing[] }>;
+
+async function mount(t: TestContext, start: readonly ChartDrawing[], hand: DrawTool | null = null) {
+  t.mock.method(Date, "now", () => NOW);
+  for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 840);
+  for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  let now: Readonly<{ drawings: readonly ChartDrawing[]; tool: DrawTool | null }> = { drawings: start, tool: hand };
+  function Page({ quoteUsd = null, interval = "1m", candles = sources, tradeUsd, peak }: Shown) {
+    const [drawings, change] = useState(start);
+    const [tool, pick] = useState(hand);
+    now = { drawings, tool };
+    const choice = useMemo(() => ({ drawings, change, tool, pick }), [drawings, tool]);
+    return <AllTimeHigh value={peak ?? null}><DrawnOnChart value={choice}>
+      <KLineCoinChart key={interval} sources={candles} tradeUsd={tradeUsd ?? quoteUsd} interval={interval} memeDecimals={9} quoteDecimals={9} quoteUsd={quoteUsd} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+    </DrawnOnChart></AllTimeHigh>;
+  }
+  const show = (props: Shown = {}) => act(async () => root.render(<Page {...props} />));
+  await show();
+  const chart = () => init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  const drawn = () => chart().getOverlays({ groupId: "blast-drawings" });
+  const press = (key: string) => act(async () => { dom.document.body.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+  return { container, show, chart, drawn, press, state: () => now };
+}
+
+test("a saved line is on the plot from its first paint, and follows the currency and the candle size", async (t) => {
+  const { show, drawn, state } = await mount(t, [saved]);
+  assert.deepEqual(drawn().map(({ id, points }) => [id, points[0]?.value]), [["saved", 1.25]]);
+  await show({ quoteUsd: "4" });
+  assert.equal(drawn()[0]?.points[0]?.value, 5, "the same price in dollars");
+  await show({ quoteUsd: "4", interval: "5m" });
+  assert.equal(drawn().length, 1, "a new chart draws it again");
+  await show();
+  assert.equal(drawn()[0]?.points[0]?.value, 1.25);
+  assert.deepEqual(state().drawings, [saved], "a switch never rewrites what was drawn");
+});
+
+/** What the library does at a drawing's last click. */
+function finish(chart: Chart, drawing: Overlay, value: number, paneId = "candle_pane", timestamp = at) {
+  Object.assign(drawing, { points: [{ timestamp, value }], currentStep: -1, paneId });
+  (chart as unknown as { getChartStore: () => { progressOverlayComplete: () => void } }).getChartStore().progressOverlayComplete();
+  drawing.onDrawEnd?.({ overlay: drawing } as never);
+}
+
+test("a finished drawing is kept in the plot's own unit, and Delete removes the one picked", async (t) => {
+  const { container, chart, drawn, press, state } = await mount(t, [saved], "line");
+  assert.match(container.textContent!, /Click a price/);
+  const drawing = drawn().find(({ id }) => id !== "saved")!;
+  await act(async () => {
+    finish(chart(), drawing, 1.5);
+    drawing.onSelected?.({ overlay: drawing } as never);
+  });
+  assert.equal(state().tool, null, "the tool is put down");
+  assert.deepEqual(state().drawings[1], { id: drawing.id, tool: "line", points: [{ at, price: 1.5, unit: "quote", quote: "SUI", rate: undefined }] });
+  assert.match(container.textContent!, /Price lineRemove/);
+  const field = container.appendChild(dom.document.createElement("input"));
+  await act(async () => { field.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Backspace", bubbles: true })); });
+  assert.equal(state().drawings.length, 2, "Backspace in a field edits the field");
+  await press("Delete");
+  assert.deepEqual(state().drawings, [saved]);
+  assert.deepEqual(drawn().map(({ id }) => id), ["saved"]);
+});
+
+test("a line on a candle's close, high or quiet price stays on it in dollars", async (t) => {
+  for (const [bar, value, of] of [[200, 1.5, "close"], [200, 2, "high"], [3, 1.5, "close"]] as const) {
+    const { show, chart, drawn } = await mount(t, [], "line");
+    await show({ candles: paid, tradeUsd: "3" });
+    const candle = () => chart().getDataList()[bar]!;
+    await act(async () => { finish(chart(), drawn()[0]!, value, "candle_pane", candle().timestamp); });
+    await show({ candles: paid, quoteUsd: "3" });
+    assert.ok(Math.abs(drawn()[0]!.points[0]!.value! - candle()[of]) < 1e-9, `${of} of ${bar}: ${drawn()[0]!.points[0]!.value} is not ${candle()[of]}`);
+  }
+});
+
+test("a line keeps to the candles without a rate for now, and one on candles without dollars follows the rate", async (t) => {
+  for (const [candles, value] of [[paid, 3], [sources, 6]] as const) {
+    const { show, chart, drawn } = await mount(t, [], "line");
+    await show({ candles });
+    await act(async () => { finish(chart(), drawn()[0]!, 1.5, "candle_pane", chart().getDataList()[200]!.timestamp); });
+    await show({ candles, quoteUsd: "4" });
+    assert.equal(drawn()[0]!.points[0]!.value, value);
+    assert.equal(chart().getDataList()[200]!.close, value);
+  }
+});
+
+test("a line on a day's high stays on the coin's dollar high", async (t) => {
+  const day = 86_400_000, start = Math.floor(NOW / day) * day;
+  const days: DrawnSeries[] = [{ source: "venue", page: { ...paid[0]!.page, interval: "1d", candles: paid[0]!.page.candles.slice(200, 240).map((candle, index) => ({ ...candle, bucketStart: start - (39 - index) * day })) } }];
+  const peak = { price: 2, usd: 3.4e-9, usdAt: start - 10 * day } as unknown as LifetimeHigh;
+  const { show, chart, drawn } = await mount(t, [], "line");
+  const shown = { candles: days, interval: "1d", tradeUsd: "3", peak } as const;
+  await show(shown);
+  await act(async () => { finish(chart(), drawn()[0]!, 2, "candle_pane", start - 10 * day); });
+  await show({ ...shown, quoteUsd: "3" });
+  const high = chart().getDataList().find(({ timestamp }) => timestamp === start - 10 * day)!.high;
+  assert.ok(Math.abs(high - 3.4) < 1e-9, `the day reaches ${high}`);
+  assert.ok(Math.abs(drawn()[0]!.points[0]!.value! - high) < 1e-9);
+});
+
+test("Escape puts a tool down and leaves nothing half drawn", async (t) => {
+  const { drawn, press, state } = await mount(t, [], "trend");
+  assert.equal(drawn().length, 1);
+  await press("Escape");
+  assert.equal(state().tool, null);
+  assert.equal(drawn().length, 0);
+});
+
+test("a live rate leaves a line alone while it is dragged, and letting go keeps where it was dropped", async (t) => {
+  const { show, drawn, state } = await mount(t, [saved]);
+  await show({ quoteUsd: "4" });
+  const line = drawn()[0]!;
+  await act(async () => {
+    line.onPressedMoveStart?.({ overlay: line } as never);
+    line.points = [{ timestamp: at, value: 8 }];
+    line.onPressedMoving?.({ overlay: line } as never);
+  });
+  await show({ quoteUsd: "5" });
+  assert.equal(line.points[0]?.value, 8);
+  await act(async () => { line.onPressedMoveEnd?.({ overlay: line } as never); });
+  assert.equal(state().drawings[0]?.points[0]?.unit, "usd");
+  assert.equal(state().drawings[0]?.points[0]?.price, 8);
+  await act(async () => {
+    line.onPressedMoveStart?.({ overlay: line } as never);
+    line.onPressedMoveEnd?.({ overlay: line } as never);
+  });
+  assert.equal(state().drawings[0]?.points[0]?.price, 8, "a press without a move changes nothing");
+  await act(async () => {
+    line.onPressedMoveStart?.({ overlay: line } as never);
+    line.points = [{ timestamp: at, value: -1 }];
+    line.onPressedMoving?.({ overlay: line } as never);
+    line.onPressedMoveEnd?.({ overlay: line } as never);
+  });
+  assert.equal(drawn()[0]?.points[0]?.value, 8, "dropped under zero, it goes back");
+});
+
+test("a click on a pane under the price draws nothing", async (t) => {
+  const { chart, drawn, state } = await mount(t, [], "line");
+  await act(async () => { finish(chart(), drawn()[0]!, 40, "pane_RSI"); });
+  assert.deepEqual(state(), { drawings: [], tool: null });
+});
+
+test("a press on a drawing leaves the candles where they are; anywhere else it pans them", async (t) => {
+  const { chart, drawn } = await mount(t, [saved]);
+  const plot = chart().getDom("candle_pane", "main")!;
+  const x = () => (chart().convertToPixel({ timestamp: at }, { paneId: "candle_pane" }) as { x: number }).x;
+  const mouse = (target: EventTarget, type: string, clientX: number) => target.dispatchEvent(new dom.window.MouseEvent(type, { clientX, clientY: 100, buttons: 1, bubbles: true, cancelable: true }));
+  const drag = () => act(async () => { mouse(plot, "mousedown", 300); mouse(window, "mousemove", 340); mouse(window, "mousemove", 360); mouse(window, "mouseup", 360); });
+  const before = x();
+  // The library looks for a drawing under every press, whether or not the pointer moved onto it first.
+  const take = () => drawn()[0]!.onPressedMoveStart?.({ overlay: drawn()[0]! } as never);
+  plot.addEventListener("mousedown", take);
+  await drag();
+  assert.equal(x(), before);
+  plot.removeEventListener("mousedown", take);
+  await drag();
+  assert.notEqual(x(), before);
+});
+
+test("moving one end of a line leaves the other as it was saved, whatever the view it is moved in", async (t) => {
+  const far = { at: at + 60_000, price: 1.75, unit: "usd", quote: "SUI", rate: 2 } as const;
+  const { show, drawn, state } = await mount(t, [{ id: "trend", tool: "trend", points: [{ at, price: 1.25, unit: "usd", quote: "SUI", rate: 2 }, far] }]);
+  await show({ quoteUsd: "3", interval: "5m" });
+  await show();
+  const line = drawn()[0]!;
+  await act(async () => {
+    line.onPressedMoveStart?.({ overlay: line } as never);
+    line.points = [{ timestamp: at, value: 1.9 }, line.points[1]!];
+    line.onPressedMoving?.({ overlay: line } as never);
+    line.onPressedMoveEnd?.({ overlay: line } as never);
+  });
+  assert.deepEqual(state().drawings[0]?.points, [{ at, price: 1.9, unit: "quote", quote: "SUI", rate: undefined }, far]);
+});
+
+test("a drawing held while the unit or the layout changes goes back where it was", async (t) => {
+  const { show, drawn, state } = await mount(t, [saved]);
+  const line = drawn()[0]!;
+  const lift = () => act(async () => {
+    line.onPressedMoveStart?.({ overlay: line } as never);
+    line.points = [{ timestamp: at, value: 1.4 }];
+    line.onPressedMoving?.({ overlay: line } as never);
+  });
+  const drop = () => act(async () => {
+    line.points = [{ timestamp: at, value: 1.4 }];
+    line.onPressedMoving?.({ overlay: line } as never);
+    line.onPressedMoveEnd?.({ overlay: line } as never);
+  });
+  await lift();
+  await show({ quoteUsd: "4" });
+  await drop();
+  assert.deepEqual(state().drawings, [saved]);
+  assert.equal(line.points[0]?.value, 5);
+  await show();
+  await lift();
+  const original = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
+  await show({ quoteUsd: "4" });
+  assert.equal(line.lock, true);
+  await drop();
+  assert.deepEqual(state().drawings, [saved]);
+});
+
+test("another unit halfway through a line starts the line over", async (t) => {
+  const { show, drawn, state } = await mount(t, [], "trend");
+  const half = drawn()[0]!;
+  await act(async () => { half.points = [{ timestamp: at, value: 1.5 }]; half.currentStep = 2; });
+  await show({ quoteUsd: "4" });
+  assert.equal(state().tool, "trend");
+  assert.equal(drawn().length, 1);
+  assert.notEqual(drawn()[0]!.id, half.id);
+  assert.deepEqual(drawn()[0]!.points, []);
+});
+
+test("Escape lets a drawing go and the next click picks it again; a phone's keys remove nothing", async (t) => {
+  const { container, show, drawn, press, state } = await mount(t, [saved]);
+  const line = drawn()[0]!;
+  await act(async () => { line.onClick?.({ overlay: line } as never); line.onSelected?.({ overlay: line } as never); });
+  await press("Escape");
+  assert.doesNotMatch(container.textContent!, /Remove/);
+  assert.equal(line.needDefaultPointFigure, false, "its handles go too");
+  await act(async () => { line.onMouseEnter?.({ overlay: line } as never); });
+  assert.equal(line.needDefaultPointFigure, true);
+  await act(async () => { line.onMouseLeave?.({ overlay: line } as never); });
+  assert.equal(line.needDefaultPointFigure, false, "the library still counts it as picked");
+  await act(async () => { line.onClick?.({ overlay: line } as never); });
+  assert.match(container.textContent!, /Price lineRemove/);
+  await act(async () => { line.onMouseEnter?.({ overlay: line } as never); line.onMouseLeave?.({ overlay: line } as never); });
+  assert.equal(line.needDefaultPointFigure, true, "a picked drawing keeps its handles");
+  const original = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
+  await show({ quoteUsd: "4" });
+  assert.doesNotMatch(container.textContent!, /Remove/);
+  await press("Delete");
+  assert.deepEqual(state().drawings, [saved]);
+});
+
+test("a right click keeps the drawing", async (t) => {
+  const { drawn } = await mount(t, [saved]);
+  let prevented = false;
+  drawn()[0]!.onRightClick?.({ overlay: drawn()[0]!, preventDefault: () => { prevented = true; } } as never);
+  assert.equal(prevented, true);
+});

@@ -1,5 +1,7 @@
 import type { TradeLevel } from "./trade-levels.ts";
 import type { ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
+import type { ChartDrawing, DrawTool } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
+import type { ChangeDrawings } from "#web/components/launchpad/chart/coin-drawings.ts";
 import { createContext, type RefObject } from "react";
 import type { PersonTrade } from "./people-bubbles.ts";
 
@@ -38,3 +40,10 @@ export const ChartLevels = createContext<readonly TradeLevel[] | null>(null);
 
 /** The technical indicators the viewer turned on (Indicators menu); none by default. */
 export const ChartIndicators = createContext<readonly ChartIndicatorId[]>([]);
+
+/** The first UTC day (days since 1970) whose candles are all on the plot, so a day's average is of the whole day. */
+export const FirstFullDay = createContext(0);
+
+/** The viewer's drawings on the coin and the tool in hand. `pick(null)` puts it down. */
+export type ChartDrawingChoice = Readonly<{ drawings: readonly ChartDrawing[]; change: ChangeDrawings; tool: DrawTool | null; pick: (tool: DrawTool | null) => void }>;
+export const DrawnOnChart = createContext<ChartDrawingChoice | null>(null);

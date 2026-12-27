@@ -1,5 +1,5 @@
 /**
- * The coin chart's technical indicators, all KLineCharts built-ins, all off until the viewer turns one on.
+ * The coin chart's technical indicators, KLineCharts built-ins and our own VWAP, all off until the viewer turns one on.
  * `price` ones draw over the candles; `pane` ones get their own pane under the price, which grows the plot
  * rather than shrinking the candles. Volume is not here: every coin chart already draws it.
  */
@@ -7,6 +7,7 @@ export const CHART_INDICATORS = [
   { id: "MA", kind: "price", label: "Moving average", detail: "7 · 25", params: [7, 25] },
   { id: "EMA", kind: "price", label: "EMA", detail: "12 · 26", params: [12, 26] },
   { id: "BOLL", kind: "price", label: "Bollinger bands", detail: "20 · 2", params: [20, 2] },
+  { id: "BLAST_VWAP", kind: "price", label: "VWAP", detail: "From 00:00 UTC", params: [] },
   { id: "MACD", kind: "pane", label: "MACD", detail: "12 · 26 · 9", params: [12, 26, 9] },
   { id: "RSI", kind: "pane", label: "RSI", detail: "14", params: [14] },
 ] as const;

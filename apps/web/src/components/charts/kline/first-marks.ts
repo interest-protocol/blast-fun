@@ -28,7 +28,7 @@ export function useFirstMarksOnce(): FirstMarks {
     const now = performance.now();
     const began = since.current?.coin === coin ? since.current : { coin, at: now };
     since.current = began;
-    return Math.max(0, began.at + FIRST_MARKS_WAIT_MS - now);
+    return Math.max(0, FIRST_MARKS_WAIT_MS - (now - began.at));
   }, []);
   return useMemo(() => ({ shown, show, left }), [shown, left]);
 }

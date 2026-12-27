@@ -3,7 +3,27 @@ import { bindChartMouse, bindChartWheel } from "../chart-input.ts";
 import { pointerX, zoomFactor } from "../tradingview-model.ts";
 import { priceRangeAt } from "./chart-touch.ts";
 
+/** A double click places a measure's last point; it is not also the plot's reset. */
+const PLACED_MS = 500;
+
+/** Whether the last press took hold of one of the viewer's drawings, for the plot to leave that press to it. */
+export function drawingPointer() {
+  let held = false;
+  let placedAt = -Infinity;
+  return {
+    /** A press begins, before the library finds what is under it: a hover can be stale once the wheel moved the plot. */
+    press() { held = false; },
+    hold() { held = true; },
+    placed() { placedAt = performance.now(); },
+    holds: () => held,
+    /** The press was on a drawing, or placed its last point. */
+    busy: () => held || performance.now() - placedAt < PLACED_MS,
+  };
+}
+export type DrawingPointer = ReturnType<typeof drawingPointer>;
+
 type MouseControls = {
+  drawing: DrawingPointer;
   currentPrice: () => number | null;
   minSpacing: () => number;
   price: (range: AxisRange | null) => void;
@@ -15,7 +35,7 @@ function markAt(event: Event) {
   return event.target instanceof Element && event.target.closest('[data-traders], [data-chart-signal], [data-chart-last-trade="candle"]');
 }
 
-export function bindKLineMouse(chart: Chart, host: HTMLElement, { currentPrice, minSpacing, price, reset, navigated }: MouseControls) {
+export function bindKLineMouse(chart: Chart, host: HTMLElement, { drawing, currentPrice, minSpacing, price, reset, navigated }: MouseControls) {
   const plot = chart.getDom("candle_pane", "main")!;
   const stage = host.parentElement!;
   const { min, max } = chart.getLayoutOptions().barSpaceLimit;
@@ -87,6 +107,7 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { currentPrice, 
   const onAxis = (event: MouseEvent) => chart.getDom("candle_pane", "yAxis")?.contains(event.target as Node);
   const unbindMouse = bindChartMouse(stage, event => {
     draggedMark = null;
+    drawing.press();
     const mark = markAt(event);
     const target = event.target as Node;
     if (chart.getDom("x_axis_pane", "main")?.contains(target)) return { end: nativeNavigation(true) };
@@ -117,6 +138,8 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { currentPrice, 
     // Prices can rescale during the sideways part. Move them from where they stand when they start to follow.
     let held: typeof range | undefined;
     return (dx, _, priceTravel, move) => {
+      // The library moves the drawing it found under the press: the candles stay.
+      if (drawing.holds()) return;
       if (priceTravel !== null) held ??= axis.getRange();
       if (mark) {
         if (!draggedMark) mark.dispatchEvent(new MouseEvent("mouseleave"));
@@ -131,7 +154,7 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { currentPrice, 
     };
   }, event => {
     if (onAxis(event)) price(null);
-    else if (plot.contains(event.target as Node)) reset();
+    else if (plot.contains(event.target as Node) && !drawing.busy()) reset();
   });
   return () => {
     document.removeEventListener("keydown", keydown, true);

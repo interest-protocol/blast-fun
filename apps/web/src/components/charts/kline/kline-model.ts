@@ -118,7 +118,7 @@ export function barChanges(shown: readonly Bar[], next: readonly Bar[]): Readonl
 }
 
 function sameBar(a: Bar, b: Bar): boolean {
-  return a.timestamp === b.timestamp && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
+  return a.timestamp === b.timestamp && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume && a.turnover === b.turnover;
 }
 
 /** A live trade in the quote coin, with the coin's USD rate as it arrived when that was known. */
