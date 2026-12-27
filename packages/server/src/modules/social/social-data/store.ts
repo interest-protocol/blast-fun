@@ -8,6 +8,8 @@ import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 export type SocialDataStore = Readonly<{
   get(keys: readonly string[]): Promise<readonly (string | null)[]>;
   set(entries: readonly (readonly [key: string, value: string])[], ttlMs: number): Promise<void>;
+  /** Holds the later of `untilMs` and the time already there, so a short wait never cuts a longer one. */
+  extend(key: string, untilMs: number, ttlMs: number): Promise<void>;
   remove(keys: readonly string[]): Promise<void>;
   /** Adds to a counter that lives `ttlMs` from its first use, and returns the new total. */
   add(key: string, amount: number, ttlMs: number): Promise<number>;
@@ -16,6 +18,7 @@ export type SocialDataStore = Readonly<{
 }>;
 
 const SET_ALL = redisScript("for i = 1, #KEYS do redis.call('SET', KEYS[i], ARGV[i + 1], 'PX', ARGV[1]) end return #KEYS");
+const EXTEND = redisScript("if (tonumber(redis.call('GET', KEYS[1]) or '0') or 0) >= tonumber(ARGV[1]) then return 0 end redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2]) return 1");
 const ADD = redisScript("local total = redis.call('INCRBY', KEYS[1], ARGV[1]) if redis.call('PTTL', KEYS[1]) < 0 then redis.call('PEXPIRE', KEYS[1], ARGV[2]) end return total");
 const RELEASE = redisScript("if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0");
 
@@ -31,6 +34,7 @@ export function redisSocialDataStore(redis: RedisCommands, namespace: string): S
       if (entries.length === 0) return;
       await SET_ALL(redis, entries.map(([key]) => keyOf(key)), [String(ttlMs), ...entries.map(([, value]) => value)]);
     },
+    async extend(key, untilMs, ttlMs) { await EXTEND(redis, [keyOf(key)], [String(untilMs), String(ttlMs)]); },
     async remove(keys) {
       if (keys.length > 0) await redis.execute(["DEL", ...keys.map(keyOf)]);
     },
@@ -61,6 +65,7 @@ export function memorySocialDataStore(now: () => number = Date.now, maxEntries =
   return {
     get: async (keys) => keys.map((key) => read(key)?.value ?? null),
     async set(values, ttlMs) { for (const [key, value] of values) write(key, value, now() + ttlMs); },
+    async extend(key, untilMs, ttlMs) { if (Number(read(key)?.value ?? 0) < untilMs) write(key, String(untilMs), now() + ttlMs); },
     async remove(keys) { for (const key of keys) entries.delete(key); },
     async add(key, amount, ttlMs) {
       const held = read(key);

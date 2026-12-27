@@ -15,7 +15,8 @@ import { socialDataClient, type SocialDataClient, type SocialDataUser } from "@b
  * backend processes share, and asks SocialData only for what none of them has:
  * one process at a time, up to 100 ids a request, so an id is read once for
  * the fleet. `homeXFollowerDailyLookups` caps the profiles the fleet asks for
- * per UTC day.
+ * per UTC day; each process also counts its own, in case Redis drops the
+ * shared count.
  *
  * A count is kept six hours and shown while it is replaced. An id SocialData
  * answered without (suspended, deleted, protected) is asked for again after an
@@ -41,11 +42,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const X_ID = /^[1-9][0-9]{0,19}$/;
 export const X_HANDLE = /^[A-Za-z0-9_]{1,15}$/;
 
-/** `followers` and `handle` are null for an id SocialData answered without. */
+/** `followers` and `handle` are null for an id SocialData answered without. `freshMs` is how long after `readMs` it is asked for again. */
 const entrySchema = z.object({
   followers: z.number().int().nonnegative().nullable(),
   handle: z.string().regex(X_HANDLE).nullable(),
   readMs: z.number().int().nonnegative(),
+  freshMs: z.number().int().positive(),
 });
 type Entry = Readonly<z.infer<typeof entrySchema>>;
 
@@ -85,8 +87,9 @@ export function createXFollowerCache(options: Readonly<{
   let counts = { fresh: 0, stale: 0, missing: 0, shared: 0 };
   let reportAtMs = now() + X_FOLLOWERS_REPORT_MS;
 
-  const isFresh = (entry: Entry | undefined) => entry !== undefined
-    && now() - entry.readMs < (entry.followers === null && entry.handle === null ? X_FOLLOWERS_MISSING_MS : X_FOLLOWERS_FRESH_MS);
+  let own = { key: "", spent: 0 };
+
+  const isFresh = (entry: Entry | undefined) => entry !== undefined && now() - entry.readMs < entry.freshMs;
 
   /** Store an entry as the newest, dropping the oldest past `X_FOLLOWERS_MAX_ENTRIES`. */
   function keep(id: string, entry: Entry): void {
@@ -108,38 +111,57 @@ export function createXFollowerCache(options: Readonly<{
     });
   }
 
-  /** Up to a request's worth of `ids` within the fleet's cap for the day, counted against it. */
+  /** The part of `ids` the fleet may still ask for today, counted against its cap. */
   async function withinCap(client: SocialDataClient, ids: readonly string[]): Promise<Readonly<{ ids: readonly string[]; giveBack: () => Promise<void> }>> {
     const key = `lookups:${new Date(now()).toISOString().slice(0, 10)}`;
-    const spent = await client.store.add(key, ids.length, 2 * DAY_MS);
-    const over = Math.min(ids.length, Math.max(0, spent - options.dailyLookups));
-    if (over > 0) await client.store.add(key, -over, 2 * DAY_MS);
+    if (own.key !== key) own = { key, spent: 0 };
+    const add = async (amount: number) => {
+      own.spent += amount;
+      return Math.max(own.spent, await client.store.add(key, amount, 2 * DAY_MS));
+    };
+    const over = Math.min(ids.length, Math.max(0, await add(ids.length) - options.dailyLookups));
+    if (over > 0) await add(-over);
     const allowed = ids.slice(0, ids.length - over);
-    return { ids: allowed, giveBack: async () => { await client.store.add(key, -allowed.length, 2 * DAY_MS); } };
+    return { ids: allowed, giveBack: async () => { await add(-allowed.length); } };
   }
 
   /** Each asked id with its answer; an id SocialData left out gets an empty one. */
   function answersFor(ids: readonly string[], users: readonly SocialDataUser[]): ReadonlyMap<string, Entry> {
     const readMs = now();
-    const answers = new Map<string, Entry>(ids.map((id) => [id, { followers: null, handle: null, readMs }]));
+    const answers = new Map<string, Entry>(ids.map((id) => [id, { followers: null, handle: null, readMs, freshMs: X_FOLLOWERS_MISSING_MS }]));
     for (const { id_str: id, followers_count: followers, screen_name: handle } of users) {
-      if (typeof id !== "string" || !answers.has(id)) continue;
       answers.set(id, {
         followers: typeof followers === "number" && Number.isSafeInteger(followers) && followers >= 0 ? followers : null,
         handle: typeof handle === "string" && X_HANDLE.test(handle) ? handle : null,
         readMs,
+        freshMs: X_FOLLOWERS_FRESH_MS,
       });
     }
     return answers;
   }
 
+  /**
+   * SocialData's docs show a 404 "User not found" without saying when a batch
+   * gets it. One id is then missing. Several may not all be, so each keeps
+   * what was known of it and is asked for again as a missing one is.
+   */
+  function noneFound(ids: readonly string[]): ReadonlyMap<string, Entry> {
+    const answers = answersFor(ids, []);
+    if (ids.length === 1) return answers;
+    return new Map([...answers].map(([id, empty]) => {
+      const { followers, handle } = entries.get(id) ?? empty;
+      return [id, { ...empty, followers, handle }];
+    }));
+  }
+
   /** One request to SocialData while this process holds the fleet's lease. False ends this refresh. */
   async function ask(client: SocialDataClient): Promise<boolean> {
     // Another process may have read them while this one waited for the lease.
-    await readShared(client, [...queued].slice(0, X_USERS_PER_REQUEST));
-    const wanted = [...queued].slice(0, X_USERS_PER_REQUEST);
-    if (wanted.length === 0) return false;
-    const block = await client.displayBlock();
+    const next = [...queued].slice(0, X_USERS_PER_REQUEST);
+    await readShared(client, next);
+    const wanted = next.filter((id) => queued.has(id));
+    if (wanted.length === 0) return queued.size > 0;
+    const block = await client.displayBlock(wanted.length);
     if (block) {
       askAtMs = now() + block.retryAfterMs;
       return false;
@@ -153,8 +175,7 @@ export function createXFollowerCache(options: Readonly<{
     const answer = await client.usersByIds(batch.ids);
     if (answer.kind === "refused") await batch.giveBack();
     if (answer.kind === "refused" || answer.kind === "unknown") return false;
-    // SocialData's docs show a 404 "User not found" without saying when a batch gets it. Ours: read it as no users.
-    const answers = answersFor(batch.ids, answer.kind === "ok" ? answer.users : []);
+    const answers = answer.kind === "ok" ? answersFor(batch.ids, answer.users) : noneFound(batch.ids);
     for (const [id, entry] of answers) {
       keep(id, entry);
       queued.delete(id);

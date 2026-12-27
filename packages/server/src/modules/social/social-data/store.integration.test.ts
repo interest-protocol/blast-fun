@@ -57,7 +57,7 @@ test("processes on their own Redis connections share one refresh, one breaker an
   assert.equal((await workers[0]!.client.usersByIds(["1"])).kind, "refused");
   const refusals = await Promise.all(workers.map(({ client }) => client.userByHandle("user_1")));
   assert.equal(refusals.filter((answer) => answer.kind === "refused").length, 1, "one trial for the fleet");
-  assert.ok((await Promise.all(workers.map(({ client }) => client.displayBlock()))).every((block) => block?.reason === "no_credits"));
+  assert.ok((await Promise.all(workers.map(({ client }) => client.displayBlock(1)))).every((block) => block?.reason === "no_credits"));
   provider.state.balanceUsd = 1;
   await workers[0]!.store.remove(["trial"]);
   assert.equal((await workers[4]!.client.userByHandle("user_1")).kind, "ok");
@@ -76,6 +76,10 @@ test("a lease is given back only by the process that holds it, and a counter kee
   assert.equal(await one!.store.lease("turn", 60_000), null, "a late release leaves the next holder's lease");
   await next();
   assert.ok(await one!.store.lease("turn", 60_000));
+
+  await one!.store.extend("wait", 9_000, 60_000);
+  await two!.store.extend("wait", 7_000, 60_000);
+  assert.deepEqual(await one!.store.get(["wait"]), ["9000"], "the later of two waits holds");
 
   assert.deepEqual([await one!.store.add("day", 5, 150), await two!.store.add("day", -2, 60_000)], [5, 3]);
   await setTimeout(170);

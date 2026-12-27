@@ -1,7 +1,7 @@
 import type { SocialDataFetch } from "../../src/modules/social/social-data/client.ts";
 
 type Profile = Readonly<{ handle: string; followers: number }>;
-type Failure = Readonly<{ status: number; headers?: Record<string, string> }> | "timeout" | "malformed";
+type Failure = Readonly<{ status: number; headers?: Record<string, string> }> | "timeout" | "malformed" | "strangers";
 
 /** SocialData for tests: made-up X accounts, one balance, and its documented answers and prices. Nothing leaves the process. */
 export function socialDataFixture(input: Readonly<{ profiles?: Record<string, Profile>; balanceUsd?: number }> = {}) {
@@ -10,6 +10,7 @@ export function socialDataFixture(input: Readonly<{ profiles?: Record<string, Pr
   const state = {
     balanceUsd: input.balanceUsd ?? 10,
     profiles,
+    now: Date.now as () => number,
     /** The next answers for a paid endpoint, before the account's own. */
     failures: [] as Failure[],
     /** Holds paid answers until it resolves. */
@@ -18,13 +19,22 @@ export function socialDataFixture(input: Readonly<{ profiles?: Record<string, Pr
   const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers });
   const userOf = ([id, profile]: readonly [string, Profile]) => ({ id: Number(id), id_str: id, screen_name: profile.handle, followers_count: profile.followers });
 
+  /** Answers without data in the last hour: three are free, then each costs a lookup. */
+  let empty: number[] = [];
+  function bill(returned: number): void {
+    if (returned > 0) { state.balanceUsd -= returned * 0.0002; return; }
+    empty = [...empty.filter((ms) => state.now() - ms < 3_600_000), state.now()];
+    if (empty.length > 3) state.balanceUsd -= 0.0002;
+  }
+
   function paid(found: readonly (readonly [string, Profile])[], answer: () => Response): Response {
     const failure = state.failures.shift();
     if (failure === "timeout") throw new DOMException("timed out", "TimeoutError");
     if (failure === "malformed") return json({ unexpected: true });
+    if (failure === "strangers") return json({ users: [{ id_str: "0", screen_name: "stranger", followers_count: 1 }] });
     if (failure) return json({ status: "error" }, failure.status, failure.headers);
     if (state.balanceUsd <= 0) return json({ status: "error", message: "Insufficient balance" }, 402);
-    state.balanceUsd -= found.length * 0.0002;
+    bill(found.length);
     return answer();
   }
 
