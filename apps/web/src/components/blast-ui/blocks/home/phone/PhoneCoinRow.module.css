@@ -346,6 +346,9 @@
   margin:0;
 }
 [data-density="focus"] .wrap .actions { bottom:0; }
+/* A press on the figures opens the coin: Buy and Sell answer only from under that line down. In the shorter row that is from their face on. */
+[data-phone-home] .wrap .actions > :not(:focus-visible) { clip-path:inset(.25rem 0 0); }
+[data-density="focus"] [data-phone-home] .wrap .actions > :not(:focus-visible) { clip-path:inset(.5rem 0 0); }
 [data-density="focus"] .wrap .row .figures:global(.lr-end) { top:.0625rem; }
 @container phone-coin (width < 21rem) {
   [data-phone-home] .wrap .actions { grid-template-columns:44px auto; }
