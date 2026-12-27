@@ -196,19 +196,27 @@ test("BEGIN on a dead pooled connection retries once on a fresh client", async (
 });
 
 test("a read that pg gave up on is sent once, also when its timer fires before the clock shows the whole budget", async () => {
-  for (const read of [
-    (pool: Pool) => autocommitRead(pool, "profile", "SELECT 1"),
-    (pool: Pool) => withTransaction(pool, (transaction) => transaction.read("SELECT 1")),
+  const alone = (pool: Pool) => autocommitRead(pool, "profile", "SELECT 1");
+  const inTransaction = (pool: Pool) => withTransaction(pool, (transaction) => transaction.read("SELECT 1"));
+  for (const { read, slow, sent } of [
+    { read: alone, slow: /^SELECT/, sent: ["SELECT"] },
+    { read: inTransaction, slow: /^BEGIN/, sent: ["BEGIN"] },
+    { read: inTransaction, slow: /^SELECT/, sent: ["BEGIN", "SELECT", "ROLLBACK"] },
   ]) {
     const pool = createRuntimePool("postgresql://unused@127.0.0.1:1/unused", poolSettingsFromEnvironment({}));
-    let connections = 0;
+    const statements: string[] = [];
+    const query = async (statement: string | { text: string }) => {
+      const text = typeof statement === "string" ? statement : statement.text;
+      statements.push(text.split(/[ ;]/, 1)[0]!);
+      if (slow.test(text)) throw new Error("Query read timeout");
+      return { rows: [], rowCount: 0 };
+    };
     pool.connect = (async () => {
-      connections += 1;
-      return { on() {}, removeListener() {}, release() {}, query: async () => { throw new Error("Query read timeout"); } };
+      return { on() {}, removeListener() {}, release() {}, query };
     }) as unknown as Pool["connect"];
     try {
       await assert.rejects(read(pool), /Query read timeout/);
-      assert.equal(connections, 1);
+      assert.deepEqual(statements, sent);
     } finally { await pool.end(); }
   }
 });

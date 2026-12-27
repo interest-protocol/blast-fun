@@ -57,7 +57,7 @@ async function bought(t: TestContext, person: string, posts: readonly Response[]
   await render(person);
   await open();
   await act(async () => settleQueries(client));
-  return { bodies, turn, render, open, type, press, idle: () => client.isMutating() === 0 };
+  return { bodies, turn, render, open, type, press, settled: () => act(async () => settleQueries(client)) };
 }
 
 test("the words can be written before the server knows the buy, outlive the window, and go out from it", async (t) => {
@@ -82,7 +82,7 @@ test("the words can be written before the server knows the buy, outlive the wind
 
 test("while a post is on its way from the window, the coin page's box waits with it", async (t) => {
   const thesis = thesisCard(98, "sol", { hoursAgo: 0, text: "Adding here." });
-  const { bodies, idle } = await bought(t, "sol", [notSeen(), Response.json({ thesis, next_at_ms: Date.now() + 6 * HOUR }, { status: 201 })],
+  const { bodies, settled } = await bought(t, "sol", [notSeen(), Response.json({ thesis, next_at_ms: Date.now() + 6 * HOUR }, { status: 201 })],
     <ThesisWriter coinType={LISTED_COIN} symbol="MANIFEST" />);
   const box = () => document.querySelector<HTMLTextAreaElement>('form textarea:not([role="dialog"] *)');
   await waitFor(() => box() !== null, "the page's box");
@@ -92,7 +92,7 @@ test("while a post is on its way from the window, the coin page's box waits with
   await waitFor(() => bodies.length === 1, "the first try");
   assert.ok(box()!.disabled, "the words are on their way");
   await act(async () => { box()!.dispatchEvent(testEvent("keydown", { key: "Enter" })); });
-  await waitFor(idle, "the end of the post", 5_000);
+  await settled();
   assert.equal(bodies.length, 2, "one post, asked twice");
   assert.deepEqual(toasts(), ["Your thesis is posted"]);
   await waitFor(() => /Your next thesis opens at/.test(document.body.textContent), "the page's box to say when the next one opens");
@@ -113,10 +113,10 @@ test("a buy the server still does not know at the last try says so, not that the
   const wait = globalThis.setTimeout;
   const hurry = (run: () => void, ms?: number) => wait(run, ms === 1_500 || ms === 3_000 || ms === 6_000 ? 0 : ms);
   t.mock.method(globalThis, "setTimeout", hurry as typeof wait);
-  const { bodies, type, press, idle } = await bought(t, "kim", [notSeen(), notSeen(), notSeen(), notSeen()]);
+  const { bodies, type, press, settled } = await bought(t, "kim", [notSeen(), notSeen(), notSeen(), notSeen()]);
   await type("Adding here.");
   await press("Enter");
-  await waitFor(idle, "the last try");
+  await settled();
   assert.equal(bodies.length, 4);
   assert.match(document.querySelector('[role="dialog"]')!.textContent, /We don’t see your buy yet\. Try again in a moment\./);
   assert.equal(field()!.value, "Adding here.");
@@ -157,7 +157,7 @@ test("a turn used in another tab closes the window at Post, and a message says w
 });
 
 test("a thesis goes out only as the person who pressed Post, and nobody else sees their window", async (t) => {
-  const { bodies, render, type, press, idle } = await bought(t, "leo", [notSeen()]);
+  const { bodies, render, type, press, settled } = await bought(t, "leo", [notSeen()]);
   await type("Mine alone.");
   // A press that waited for the connection would go out as whoever is signed in once it is back.
   onlineManager.setOnline(false);
@@ -169,7 +169,7 @@ test("a thesis goes out only as the person who pressed Post, and nobody else see
   await render("leo");
   assert.ok(document.querySelector('[role="dialog"]') === null, "nor does it come back by itself");
   await render("mika");
-  await waitFor(idle, "the end of the tries", 5_000);
+  await settled();
   assert.equal(bodies.length, 1, "the next try is never sent as them");
   assert.deepEqual(toasts(), []);
 });

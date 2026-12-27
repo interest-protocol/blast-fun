@@ -48,6 +48,26 @@ test("a figure that slides in a box of its own is cut", async () => {
   assert.deepEqual(await layoutFaults(await open('<output style="display:block;width:80px;overflow:auto">0.12345678912345678</output>')), ['a figure is cut: output "0.12345678912345678"']);
 });
 
+test("a figure in a box that slides is cut, also inside an element of its own; a list may slide", async () => {
+  const box = (inside: string) => open(`<div style="width:80px;overflow:auto;white-space:nowrap">${inside}</div>`);
+  assert.deepEqual(await layoutFaults(await box("<b>0.12345678912345678</b>")), ['a figure is cut: b "0.12345678912345678"']);
+  assert.deepEqual(await layoutFaults(await box("<b>1,234.56</b> <b>1,234.57</b> <b>1,234.58</b>")), []);
+});
+
+test("a label in two elements breaks like one; one written as two lines, or with smaller letters, does not", async () => {
+  const label = (inside: string, width: number) => open(`<dl style="width:${width}px"><dt>${inside}</dt><dd>12%</dd></dl>`);
+  assert.equal((await layoutFaults(await label("Top 10 <span>hold</span>", 60))).filter((fault) => fault.startsWith("a label breaks")).length, 1);
+  assert.deepEqual(await layoutFaults(await label("Top 10<br>hold", 60)), []);
+  assert.deepEqual(await layoutFaults(await label('Top 10 <small style="font-size:9px">hold</small>', 200)), []);
+});
+
+test("choices are compared as they stand on the screen, not as they are written", async () => {
+  const tabs = (style: string) => open(`<div role="tablist" style="display:flex;${style}"><span role="tab">Launches</span><span role="tab">Trending</span></div>`);
+  assert.equal((await layoutFaults(await tabs("flex-direction:row-reverse;justify-content:flex-end"))).length, 1);
+  assert.deepEqual(await layoutFaults(await tabs("flex-direction:column-reverse;align-items:flex-start")), []);
+  assert.deepEqual(await layoutFaults(await tabs("flex-direction:column;align-items:center")), []);
+});
+
 test("a plain page has no fault", async () => {
   const page = await open('<h1>Coins</h1><p>MOON <b>$12.40</b></p><button style="padding:8px 16px">Buy</button><div style="animation:fade 1s infinite">Live</div>');
   assert.deepEqual([...await layoutFaults(page), ...await choicesThatMove(page), ...await motionThatStays(page)], []);

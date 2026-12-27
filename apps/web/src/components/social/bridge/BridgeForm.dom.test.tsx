@@ -13,13 +13,15 @@ import type { PressSignal } from "../sponsored-transaction.ts";
 import type { BridgeRow, BridgeSdk, EvmWallet, QuoteInput, SourceWallet } from "./bridge-sdk.ts";
 import type { BridgeWallets } from "./BridgeForm.tsx";
 import { recordingProvider } from "./evm-submission.ts";
+import { isSendRecordUnavailable } from "./send-record.ts";
 import { rememberSolanaSubmission, settleSolanaSubmission, withSolanaSubmissionLock } from "./solana-submission.ts";
 
 const dom = installTestDom();
 const held = new Set<string>();
-// jsdom has no Web Locks, and every send takes one. This browser has no other tab holding it.
+// jsdom has no Web Locks, and every send takes one. Who only asks for a free lock gets none while it is held.
 Object.defineProperty(navigator, "locks", { configurable: true, value: {
-  async request(name: string, _options: LockOptions, work: (lock: object | null) => unknown) {
+  async request(name: string, { ifAvailable }: LockOptions, work: (lock: object | null) => unknown) {
+    if (ifAvailable && held.has(name)) return work(null);
     held.add(name);
     try {
       return await work({});
@@ -285,7 +287,7 @@ async function lostSolanaSend(shareSends: boolean) {
   const sdk = fakeSdk(calls, [QUOTES.solToSuiUsdc], {
     async send(_quote, _request, _wallet, onSigned) {
       calls.sends += 1;
-      assert.ok([...held].some((name) => name.includes(address)), "the wallet is held while a send runs");
+      await assert.rejects(withSolanaSubmissionLock(address, async () => assert.fail("a second send started")), isSendRecordUnavailable, "one send at a time for a wallet");
       rememberSolanaSubmission(address, "sol-hash", { slot: 200, blockhash: "blockhash", lastValidBlockHeight: 340 });
       onSigned("sol-hash");
       throw new Error("RPC disconnected after broadcasting");

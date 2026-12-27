@@ -102,7 +102,8 @@ function edgeThatCuts({ holder, box }: Words): Element | null {
 function cutWords(words: Words): string[] {
   const { holder, text } = words;
   // A list may slide under the finger, a figure in a box of its own may not.
-  if (FIGURE.test(text) && scrolls(getComputedStyle(holder).overflowX) && holder.scrollWidth > holder.clientWidth + 1) return [`a figure is cut: ${nameOf(holder)}`];
+  const slides = FIGURE.test(text) && [holder, ...parentsOf(holder)].find((node) => scrolls(getComputedStyle(node).overflowX)) as HTMLElement | undefined;
+  if (slides && slides.innerText.trim() === text && slides.scrollWidth > slides.clientWidth + 1) return [`a figure is cut: ${nameOf(holder)}`];
   const edge = edgeThatCuts(words);
   if (!edge) return [];
   const { paddingLeft, paddingRight, textOverflow, webkitLineClamp } = getComputedStyle(edge);
@@ -117,9 +118,20 @@ function cutWords(words: Words): string[] {
 function brokenLines({ holder, lines, text }: Words): string[] {
   if (new Set(lines.map(({ top }) => Math.round(top / 4))).size < 2) return [];
   if (FIGURE.test(text)) return [`a figure breaks over two lines: ${nameOf(holder)}`];
-  if (text.length <= 24 && holder.closest("dt")?.textContent?.trim() === text) return [`a label breaks over two lines: ${nameOf(holder)}`];
   const button = holder.closest<HTMLElement>("button, [role=tab], [role=radio]");
   return button && text.length <= 16 && button.innerText.trim() === text ? [`a button's words break over two lines: ${nameOf(button)}`] : [];
+}
+
+/** The words of one label, in one element or in several. A label written as two lines (`innerText` has the break) may have them. */
+function brokenLabels(words: readonly Words[]): string[] {
+  const labels = Map.groupBy(words, ({ holder }) => holder.closest<HTMLElement>("dt"));
+  return [...labels].flatMap(([label, parts]) => {
+    const text = label?.innerText.trim();
+    if (!label || !text || text.length > 24 || text.includes("\n")) return [];
+    const [first, ...rest] = parts.flatMap(({ lines }) => lines).sort((a, b) => a.top - b.top);
+    // Smaller letters start lower on the same line, but never under its middle.
+    return first && rest.some(({ top }) => top > first.top + first.height / 2) ? [`a label breaks over two lines: ${nameOf(parts.length === 1 ? parts[0]!.holder : label)}`] : [];
+  });
 }
 
 /** A box a reader sees: filled, outlined or shadowed. */
@@ -212,11 +224,10 @@ function choicesThatMeet(words: readonly Words[]): string[] {
     const choice = holder.closest<HTMLElement>("[role=tab], [role=radio]");
     return choice && !isDrawn(choice) ? [{ choice, box }] : [];
   });
-  return choices.flatMap(({ choice, box }, at) => {
-    const next = choices[at + 1];
-    if (!next || next.choice === choice || next.choice.parentElement !== choice.parentElement || next.box.top > box.bottom) return [];
-    return next.box.left - box.right < 4 && next.box.left > box.left ? [`two choices read as one word: ${nameOf(choice)} and ${nameOf(next.choice)}`] : [];
-  });
+  return choices.flatMap(({ choice, box }) => choices
+    .filter((next) => next.choice !== choice && next.choice.parentElement === choice.parentElement
+      && next.box.left > box.left && next.box.left - box.right < 4 && next.box.top < box.bottom && next.box.bottom > box.top)
+    .map((next) => `two choices read as one word: ${nameOf(choice)} and ${nameOf(next.choice)}`));
 }
 
 export function layoutFaults(): string[] {
@@ -231,6 +242,7 @@ export function layoutFaults(): string[] {
     ...wordsOverWords(words),
     ...blankFigures(),
     ...choicesThatMeet(words),
+    ...brokenLabels(words),
     ...[...document.querySelectorAll<HTMLElement>(CONTROLS)].flatMap(coveredControl),
   ])];
 }
