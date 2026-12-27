@@ -13,6 +13,7 @@ export type Packages = Readonly<Record<keyof typeof PACKAGES, string>>;
 /** The package that first defined the account's types. It never changes. */
 const TYPES = "0xb4d5d077a8997f8dcbfefe36dd61ec8f26dfa0f789ba83e81e55252fd30eb3a2";
 export const ACCOUNT_CAP_TYPE = `${TYPES}::account::AccountCap`;
+export const EVENTS = `${TYPES}::events`;
 
 export type SharedObject = Readonly<{ objectId: string; initialSharedVersion: number }>;
 export const EXCHANGE: SharedObject = { objectId: "0xbe3c5d2d066c8ec04b4f280fab7c560f78deff91c7abcbdb38a750b797c29c82", initialSharedVersion: 1070552445 };
