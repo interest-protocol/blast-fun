@@ -38,11 +38,8 @@
 .inspector:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
 .inspector section:not(:first-child) { margin-block-start: .75rem; }
 .inspector .head { display: flex; align-items: center; gap: .5rem; }
-/* The button's own box is its touch area; the row stays as tall as its words. */
+/* The kit gives the button its touch area; the row stays as tall as its words. */
 .inspector .info { margin: -.5rem auto -.5rem -.5rem; color: var(--muted); }
-@media (pointer: coarse) {
-  .inspector .info::after { content: ""; position: absolute; inset: -.375rem; }
-}
 @media (prefers-reduced-motion: no-preference) {
   .marker { transition: opacity var(--t1) var(--ease-std); }
 }

@@ -436,7 +436,7 @@ test("the card over a mark says the side in its colour, keeps its explanation be
     assert.ok(said?.querySelector("svg"));
   }
   assert.ok(sold!.querySelector("[data-coin-mark]"), "a coin with a logo shows it");
-  assert.match(sold!.textContent!, /\$78\.93302,464 SUI/, "and still says its name to a screen reader");
+  assert.match(sold!.textContent!, /\$78\.93 302,464 SUI/, "and still says its name to a screen reader");
   assert.match(bought!.textContent!, /302,464\u00a0NOLOGO/, "a coin without one keeps its ticker");
   assert.equal(bought!.querySelector("dd [data-side]"), null, "a size nobody knows takes no side's colour");
   const rule = /Top 50 by net realized profit/;
