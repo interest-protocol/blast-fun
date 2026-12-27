@@ -19,6 +19,7 @@ test("a day's VWAP needs its candles from 00:00 UTC, and candles under a day", (
   const view = (interval: "1h" | "1d", day: number) => ({ drawn: drawn(start + 9 * HOUR, 3), firstFullDay: day, controls: { interval, range: "24h" as const } });
   assert.equal(vwapMissing(view("1h", 0)), undefined, "every day has its line");
   assert.equal(vwapMissing(view("1h", 20_000)), "From Oct 4, 00:00 UTC", "the plot can still hold the day before");
+  assert.equal(vwapMissing(view("1h", 19_990)), undefined, "a range longer than the coin's life names no day before its launch");
   assert.equal(vwapMissing(view("1h", 20_001)), "Needs candles from 00:00 UTC");
   const from = (first: number, count: number) => vwapMissing({ ...view("1h", 0), drawn: drawn(first, count) });
   for (const count of [1, 2, 3]) assert.equal(from(start, count), undefined, "one candle is enough for a mark");
