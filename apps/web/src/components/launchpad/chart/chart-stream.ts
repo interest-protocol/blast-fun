@@ -67,7 +67,7 @@ type Options = Readonly<{
   request: () => ChartRequest;
   /**
    * `recoveryCheckpoint`: the checkpoint a read must reach to start the stream, or null when none is due.
-   * `supersedes`: an earlier read of this pool still runs and may never settle, so do not join it.
+   * `supersedes`: an earlier read of this pool may never settle, or is from before the server refused the pool, so do not join it.
    */
   load: (poolKey: string, recoveryCheckpoint: number | null, supersedes: boolean) => Promise<ChartPoolRead>;
   pollMs?: () => number | false;
@@ -559,7 +559,8 @@ export class ChartStream {
     const poolGeneration = pool.generation;
     const current = () => !this.stopped && generation === this.generation && poolGeneration === pool.generation;
     const required = Math.max(pool.reach ?? 0, pool.section?.provenance?.checkpoint ?? 0);
-    const supersedes = pool.voided;
+    // After a refusal only a new answer counts, not one read ahead before it.
+    const supersedes = pool.voided || this.options.lastPrices?.refused?.has(key) === true;
     pool.voided = false;
     try {
       const answer = await this.options.load(key, this.readReach(pool), supersedes);
@@ -734,9 +735,13 @@ export class ChartStream {
 
   /** Live data ended: history from before now, even one newer than what is on screen, can be a cached copy, which says nothing of the trades since. */
   private doubt(key: string, pool: Pool): void {
+    this.proveFrom(pool, this.lastKnown(key, pool) + 1, this.chainNow());
+  }
+
+  /** The newest checkpoint that a price or history of the pool came from. */
+  private lastKnown(key: string, pool: Pool): number {
     const read = this.pendingPrices.get(key) ?? chartPriceRead(key);
-    const known = Math.max(read?.provenance.checkpoint ?? -1, pool.newer?.provenance.checkpoint ?? -1, pool.section?.provenance?.checkpoint ?? -1);
-    this.proveFrom(pool, known + 1, this.chainNow());
+    return Math.max(read?.provenance.checkpoint ?? -1, pool.newer?.provenance.checkpoint ?? -1, pool.section?.provenance?.checkpoint ?? -1);
   }
 
   /** The history shown ends at another price than the one known since. */
@@ -789,6 +794,8 @@ export class ChartStream {
     if (refused) {
       // Nor does history from before now, here or another candle size's saved page.
       const { lastPrices } = this.options;
+      // The price goes, not how recent it was: an older answer must not bring an older one.
+      this.proveFrom(pool, this.lastKnown(key, pool));
       pool.untouched = null;
       pool.newer = null;
       lastPrices?.delete(key);

@@ -46,7 +46,7 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
   let connection = () => {};
   const sources: Source[] = [];
   const urls: string[] = [];
-  const loads: { pool: string; at: number | null; resolve: (answer: ChartPoolRead) => void; reject: (error: unknown) => void }[] = [];
+  const loads: { pool: string; at: number | null; supersedes: boolean; resolve: (answer: ChartPoolRead) => void; reject: (error: unknown) => void }[] = [];
   const sections: { pool: string; section: Section<PoolCandlePage> }[] = [];
   const statuses: ChartStreamStatus[] = [];
   const timers: { run: () => void; ms: number }[] = [];
@@ -59,7 +59,7 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
   });
   const client = new ChartStream({
     pools, coin: COIN, expected, migration: () => migration, request: () => ({ ...chartRequest({ interval: "1s", range: "all" }, NOW), ...(requestFrom === undefined ? {} : { from: requestFrom }) }),
-    load: (pool, at) => new Promise<ChartPoolRead>((resolve, reject) => loads.push({ pool, at, resolve, reject })),
+    load: (pool, at, supersedes) => new Promise<ChartPoolRead>((resolve, reject) => loads.push({ pool, at, supersedes, resolve, reject })),
     onSection: (pool, section) => sections.push({ pool, section }), onStatus: (status) => statuses.push(status),
     hub, visible: () => visible, schedule, now: () => now, uptime: () => uptime, ...(livePolls === undefined ? {} : { livePolls }), ...(lastPrices && { lastPrices }),
     publish: (run) => { publications.push(run); return () => { const index = publications.indexOf(run); if (index >= 0) publications.splice(index, 1); }; }, random: () => 0,
@@ -1852,10 +1852,37 @@ test("a saved page from before the pool was refused does not confirm its price",
   const last = open(2_000, answer(10));
   last.source().ready(10);
   assert.equal(shown(), null, "not with a fence the page reaches either");
+  assert.equal(last.loads[0]!.supersedes, true, "nor a page read ahead before the refusal");
   last.loads.shift()!.resolve(answer(10));
   await settle();
   last.flush();
   assert.deepEqual(shown(), ["1", 10, false], "the server's next answer does");
+  void last.client.refresh();
+  assert.equal(last.loads[0]!.supersedes, false);
+});
+
+// This fails if a refusal makes the chart forget how recent its price was, so an older answer passes an older price for confirmed.
+test("after a refusal, an answer older than the last known price confirms nothing", async () => {
+  const refused: ChartPoolRead = { page: null, section: { state: "unavailable", reason: "refused:unknown-pool" } };
+  for (const [checkpoint, marked] of [[10, true], [12, false]] as const) {
+    const lastPrices = new Map<string, KnownChartPrice>();
+    const before = setup([CURVE], undefined, null, false, lastPrices);
+    before.client.start();
+    before.loads.shift()!.resolve(answer(12));
+    await settle();
+    const refresh = before.client.refresh();
+    before.loads.shift()!.resolve(refused);
+    await refresh;
+    assert.equal(chartPriceRead(CURVE), null);
+    before.client.stop();
+    const last = setup([CURVE], undefined, null, false, lastPrices);
+    last.client.start();
+    last.loads.shift()!.resolve(answer(checkpoint));
+    await settle();
+    const read = chartPriceRead(CURVE);
+    assert.deepEqual([read?.provenance.checkpoint, read?.behindFence === true], [checkpoint, marked]);
+    last.client.stop();
+  }
 });
 
 // This fails if a refusal goes unheard while the chart shows a saved page, so the kept price stays and moves on to the next candle size.
