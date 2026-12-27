@@ -3086,6 +3086,16 @@ The market caps a launch goes through, in order: its first trade, its graduation
 | `leaderboard-empty` | No ranked accounts | both |
 | `leaderboard-retry` | Rankings unavailable | both |
 
+### OwnPlace
+
+[blocks/leaderboard/OwnPlace.tsx](blocks/leaderboard/OwnPlace.tsx) · examples [blocks/leaderboard/OwnPlace.example.tsx](blocks/leaderboard/OwnPlace.example.tsx) · `/dev/ui#blocks/leaderboard/OwnPlace`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `leaderboard-own-place` | The reader's own place, far down | both |
+| `leaderboard-guest` | Signed out | both |
+| `leaderboard-place-states` | Far down, leading, no coins, signed out | both |
+
 ### TradeCard
 
 [blocks/leaderboard/TradeCard.tsx](blocks/leaderboard/TradeCard.tsx) · examples [blocks/leaderboard/TradeCard.example.tsx](blocks/leaderboard/TradeCard.example.tsx) · `/dev/ui#blocks/leaderboard/TradeCard`
