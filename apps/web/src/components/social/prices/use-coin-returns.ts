@@ -1,43 +1,47 @@
 "use client";
 
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { PRICE_OPEN_WINDOWS, PRICE_WINDOW_MS, type SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
+import { useState } from "react";
+import { PRICE_OPEN_WINDOWS, PRICE_WINDOW_MS, socialPricesPath, socialPricesResponseSchema, type SocialPriceHistory, type SocialPricesResponse } from "@blast/core/web/contracts/prices.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 
 import type { CoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import type { CoinReturns } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
-import { priceCoversHeader, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { priceCoversHeader, type ChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useSharedLifetimeUsd } from "#web/components/launchpad/chart/use-all-time-high.ts";
-import { statsAfterRead, streamedMove, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import { statsAfterRead, streamedMove, type LiveCoinStats, type RatedPrice } from "#web/components/launchpad/coin/live-coin.ts";
 import { useCoinOpenedAt } from "#web/components/presale-pages/coin-opened-at.tsx";
-import { moveChipPoll } from "#web/components/presale-pages/sale-market-poll.ts";
-import { PUBLIC_STALE_MS, QueryTransientError } from "#web/lib/query/client.ts";
+import { marketRetryDelay, readMarketWithCooldown, retryMarketRead } from "#web/components/social/coin-home/market-refresh.ts";
+import { publicJson, publicReadSignal } from "#web/components/social/public-json.ts";
+import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readOnReturn } from "#web/lib/query/polling.ts";
-import { dayOpenServes, OPENS_SERVE_MS, readAsOf, useServingClock } from "./day-open.ts";
-import { fetchPrices } from "./price-client.ts";
+import { dayOpenServes, OPENS_SERVE_MS, opensPoll, readAsOf, useServingClock } from "./day-open.ts";
 
 /** One coin's opening prices, for the period tiles under its chart. Two points: the tiles draw no line. */
 export function coinOpensQuery(coinType: string) {
   return queryOptions({
     queryKey: queryKeys.prices.opens(coinType),
-    queryFn: async ({ signal }): Promise<OpensRead> => {
-      const answer = await fetchPrices({ coins: [coinType], points: 2, opens: true }, signal);
-      if (answer === null) throw new QueryTransientError("The prices did not answer.");
-      return { clockMs: answer.clock_ms, checkpoint: answer.as_of.checkpoint, lagMs: answer.as_of.lag_ms, price: answer.prices[0] ?? null };
-    },
+    // A busy server's own wait is kept, as the coin's other reads keep it.
+    queryFn: ({ client, queryKey, signal }): Promise<OpensRead> => readMarketWithCooldown(client.getQueryCache().find({ queryKey, exact: true }), async () => {
+      const answer = await publicJson(socialPricesPath({ coins: [coinType], points: 2, opens: true }), "The prices", socialPricesResponseSchema, { signal: publicReadSignal(signal) });
+      return { clockMs: answer.clock_ms, asOf: answer.as_of, price: answer.prices[0] ?? null };
+    }),
     staleTime: PUBLIC_STALE_MS,
-    refetchInterval: moveChipPoll(),
-    // Opening prices roll with the clock: after a longer absence the tiles measure from none until this read.
-    refetchOnWindowFocus: readOnReturn,
+    retry: retryMarketRead,
+    retryDelay: marketRetryDelay,
+    refetchInterval: opensPoll,
+    // Opening prices roll with the minute: after a longer absence the tiles measure from none until this read.
+    refetchOnWindowFocus: (query) => Date.now() - query.state.dataUpdatedAt >= OPENS_SERVE_MS && readOnReturn(query),
   });
 }
 
 type PriceOpenWindow = (typeof PRICE_OPEN_WINDOWS)[number];
-type OpensRead = Readonly<{ clockMs: number; checkpoint: number; lagMs: number; price: SocialPriceHistory | null }>;
-type LiveUsd = Readonly<{ usd: string; close: ChartPriceUpdate; asOfMs: number }>;
+type OpensRead = Readonly<{ clockMs: number; asOf: SocialPricesResponse["as_of"]; price: SocialPriceHistory | null }>;
+/** `held`: nothing confirms it now, though something did. */
+export type LiveUsd = RatedPrice & Readonly<{ usd: string; asOfMs: number; held?: true }>;
 
 /** The pool's last close in dollars, or null while its price or its quote's rate is not confirmed. */
 export function liveUsdPrice(units: Readonly<{ memeDecimals: number; quoteDecimals: number }> | null, currency: Pick<CoinPriceCurrency, "rate" | "late"> | null | undefined, read: ChartPriceRead | null): LiveUsd | null {
@@ -45,20 +49,32 @@ export function liveUsdPrice(units: Readonly<{ memeDecimals: number; quoteDecima
   const asOfMs = read?.provenance.timestampMs;
   if (!units || !rate || read?.price == null || read.behindFence || asOfMs == null) return null;
   const prices = poolPrices(units.memeDecimals, units.quoteDecimals, rate);
-  return prices.usd ? { usd: prices.price(read.price), close: read, asOfMs } : null;
+  return prices.usd ? { usd: prices.price(read.price), close: read, rate, asOfMs } : null;
+}
+
+/**
+ * `liveUsdPrice`, or the last one of this coin while its price or rate is not confirmed. A period's own source can be from
+ * before that price, so without it a lost connection would bring back a move that the page has already seen replaced.
+ */
+export function useConfirmedUsd(coinType: string | null, ...price: Parameters<typeof liveUsdPrice>): LiveUsd | null {
+  const live = liveUsdPrice(...price);
+  const [last, setLast] = useState<Readonly<{ coinType: string | null; live: LiveUsd }> | null>(null);
+  // By value: a caller can make its price anew at each render.
+  if (live && (last?.coinType !== coinType || last.live.usd !== live.usd || last.live.asOfMs !== live.asOfMs || last.live.close.cursor !== live.close.cursor)) setLast({ coinType, live });
+  return live ?? (last && last.coinType === coinType ? { ...last.live, held: true } : null);
 }
 
 /** Whether the live close is at least as new as the read. */
-function leads({ close, asOfMs }: LiveUsd, { checkpoint, clockMs, price }: OpensRead): boolean {
-  return close.provenance.checkpoint === null ? asOfMs >= (price?.price_as_of_ms ?? clockMs) : priceCoversHeader(close, checkpoint);
+function leads({ close, asOfMs }: LiveUsd, { asOf, clockMs, price }: OpensRead): boolean {
+  return close.provenance.checkpoint === null ? asOfMs >= (price?.price_as_of_ms ?? clockMs) : priceCoversHeader(close, asOf.checkpoint);
 }
 
 /**
  * The price now: the live close unless the read is newer, so a trade moves every tile without a request. The price of a
- * read whose refresh failed, or that is too old, is no longer now.
+ * read whose refresh failed, or that is too old, is no longer now, and neither is one that nothing has confirmed since.
  */
 function priceNow(read: OpensRead | undefined, failed: boolean, live: LiveUsd | null): string | null {
-  if (live && (!read || leads(live, read))) return live.usd;
+  if (live && (!read || leads(live, read))) return failed && live.held ? null : live.usd;
   return failed ? null : read?.price?.price_usd ?? null;
 }
 
@@ -77,7 +93,7 @@ function useOpens(coinType: string | null, enabled: boolean, live: LiveUsd | nul
   const { data, dataUpdatedAt, isPending, isFetching, isError } = useQuery({ ...coinOpensQuery(coinType ?? ""), enabled: enabled && coinType !== null }, useAppQueryClient());
   const now = useServingClock(enabled);
   const serves = data !== undefined && !isError
-    && dayOpenServes({ until: data.clockMs + OPENS_SERVE_MS, priceAsOf: live?.asOfMs, readAt: readAsOf(dataUpdatedAt, { lag_ms: data.lagMs }), now });
+    && dayOpenServes({ until: data.clockMs + OPENS_SERVE_MS, priceAsOf: live?.asOfMs, readAt: readAsOf(dataUpdatedAt, data.asOf), now });
   return { data, serves, now, reading: isPending || (!serves && isFetching) };
 }
 
@@ -98,8 +114,8 @@ export function useCoinReturns({ coinType, decimals, enabled = true, day, hour, 
   const opens = serves ? lastOpens : undefined;
   const now = priceNow(data, !serves, live);
   const move = (open: string | null | undefined) => changeBps(now, open ?? null);
-  const newer = statsAfterRead(stats, data?.checkpoint ?? null);
-  const sent = (window: "1h" | "6h") => streamedMove(newer, newer?.windows[window].changeBps, live?.close ?? null, clock);
+  const newer = statsAfterRead(stats, data?.asOf.checkpoint ?? null);
+  const sent = (window: "1h" | "6h") => streamedMove(newer, newer?.windows[window].changeBps, live, clock);
   const known: Partial<Record<PriceOpenWindow, number | null>> = {
     "1h": sent("1h") ?? move(opens?.["1h"]) ?? hour, "6h": sent("6h"), "24h": day,
   };

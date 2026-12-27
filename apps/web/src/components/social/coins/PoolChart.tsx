@@ -44,7 +44,7 @@ async function reachingShown(read: ChartPoolRead, shown: number, readAgain: () =
 const unframed = (chart: ReactNode) => chart;
 
 /** Reads the pool's newest trade, once a busy server's "wait" is over. Live's own history is the pool's trades. */
-const newestTradeRead = ({ range }: ChartControls, wait: () => Promise<void> | undefined) => range === "live" ? {} : {
+const newestTradeRead = ({ range }: ChartControls, wait: () => Promise<void>) => range === "live" ? {} : {
   newestTrade: async (poolKey: string, at: number) => {
     await wait();
     return readNewestTrade(poolKey, atCheckpoint(browserMarketDependencies(null), at));
@@ -257,12 +257,15 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     let lateTimer: ReturnType<typeof setTimeout> | undefined;
     let lastSection: Section<ChartCandlePage> | undefined;
     const inspect = () => { if (lastSection) void fitContext(lastSection, () => stream.current === client ? lastSection ?? null : null); };
+    const waited = async () => {
+      await refusal;
+      if (stream.current !== client) throw new Error("The chart closed while its read waited");
+    };
     const client = new ChartStream({
       pools: [poolKey], ...(coinType ? { coin: coinType } : {}), expected: null, migration: () => null,
       request: () => chartTailRequest(controls, Date.now()),
       load: async (_, at, supersedes) => {
-        await refusal;
-        if (stream.current !== client) throw new Error("The chart closed while its read waited");
+        await waited();
         // The press's read may have been refused already: the poll asks again when its wait is over.
         const refusedAlready = own ? undefined : refused();
         if (refusedAlready) throw refusedAlready;
@@ -282,7 +285,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
         // reaches those trades, however many it takes.
         return (answered ?? -1) < edge.any ? refreshingRead(answer) : answer;
       },
-      ...newestTradeRead(controls, () => refusal),
+      ...newestTradeRead(controls, waited),
       pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices: startPrices(), shownFrom: () => edgeSeen().any,
       onSection: (_, section, _migration, settled = false) => {
         if (stream.current !== client) return;

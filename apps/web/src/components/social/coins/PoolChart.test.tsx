@@ -1012,6 +1012,31 @@ for (const [away, awayMs] of [["at once", 0], ["after 31 s", 31_000], ["with a n
   await waitFor(() => shownPrice() === "1" && !chartPriceRead(POOL_KEY)?.behindFence, "the price, once a later trade has one", 3_000);
 });
 
+for (const [away, awayMs] of [["at once", 0], ["after 31 s", 31_000]] as const) test(`a busy server's wait for the newest trade is kept on the coin's next chart: opened again ${away}`, async t => {
+  let now = AT, asks = 0;
+  const listener = streamed(t);
+  const reach = CANDLES.provenance.checkpoint + 5;
+  const { asked, reply } = reads15m(() => Response.json(page15m(reach, "1", now)));
+  const chart = await mount(t, (path, url) => {
+    if (!path.endsWith("/trades")) return reply(path, url);
+    asks++;
+    return Response.json({ error: { code: "rate_limited" } }, { status: 429, headers: { "retry-after": "60" } });
+  }, { initialControls: opening15m, gcTime: 60_000 });
+  const announced = `${reach}:0:0:0`;
+  await act(async () => listener().fence!(POOL_KEY, reach, { lastEvent: reach, last: announced, announced }));
+  await waitFor(() => asks > 0, "the newest trade's read", 3_000);
+  await act(async () => { await settleQueries(chart.client); });
+  await chart.leave();
+  now = AT + awayMs;
+  t.mock.method(Date, "now", () => now);
+  const [before, askedBefore] = [asked.length, asks];
+  await chart.render();
+  await act(async () => listener().fence!(POOL_KEY, reach, { lastEvent: reach, last: announced, announced }));
+  await waitFor(() => (awayMs === 0 || asked.length > before) && drawnRead(chart.container) === reach, "the reopened chart's candles", 3_000);
+  await act(async () => { await settleQueries(chart.client); });
+  assert.equal(asks, askedBefore);
+});
+
 for (const settled of [false, true]) test(`a wallet switch on an open chart ${settled ? "brings back no lack of a price that a later trade ended" : "keeps word of a trade without a price"}`, async t => {
   const listener = streamed(t);
   const { checkpoint } = CANDLES.provenance;
