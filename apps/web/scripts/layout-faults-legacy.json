@@ -424,12 +424,15 @@
     "a control is too small for a finger: a.sale-holder-account \"Nova @nova\""
   ],
   "lane-pill": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "lane-pill-arrivals": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "lane-pill-graduated-fresh": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "launch-balance": [
@@ -551,6 +554,7 @@
     "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
   ],
   "markets-home-phone": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "markets-older-theses": [
@@ -566,12 +570,15 @@
     "a control is too small for a finger: button.mark \"Boosted, Paper Moon\""
   ],
   "phone-coin-card": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-coin-card-graduated": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-coin-row": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-coin-row-copy": [
@@ -579,9 +586,11 @@
     "390px, a list slides a little sideways: div.nosb \"$14,251 +$96 Top 10 #1 S SEED +21.8% #2 M MQ +10\""
   ],
   "phone-coin-row-graduated": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-coin-row-graduating": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-coin-row-presale": [
@@ -589,33 +598,57 @@
     "390px, a list slides a little sideways: div.nosb \"$14,251 +$96 Top 10 #1 S SEED +21.8% #2 M MQ +10\""
   ],
   "phone-list-card-empty": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-list-card-loading": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-post-edges": [
     "320px, words lie over words: span \"2\" and span \"+\""
   ],
+  "phone-profile-menu": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\""
+  ],
+  "phone-profile-menu-full": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\""
+  ],
+  "phone-profile-menu-guest": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\""
+  ],
+  "phone-profile-menu-long-name": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\""
+  ],
+  "phone-profile-menu-one-wallet": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\""
+  ],
   "phone-tab-bar": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-tab-bar-off-tab": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-tab-bar-search": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-tabs": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-tabs-grid-filtered": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-tabs-stuck": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-ticker-arrives": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "popover-note": [

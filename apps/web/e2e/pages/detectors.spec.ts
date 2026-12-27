@@ -28,7 +28,7 @@ const FAULTS: Readonly<Record<string, string>> = {
   "a picture lies over words": '<div style="position:relative">Price of the coin<img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="position:absolute;left:0;top:0;width:180px;height:24px"></div>',
   "a control is covered": '<div style="position:relative;height:40px"><button style="width:80px;height:36px">Sell</button><div style="position:absolute;left:0;top:0;width:90px;height:40px"></div></div>',
   "a value is no value": "<p>$NaN</p>",
-  "a value falls under its label": '<dl style="width:200px"><div style="display:flex;flex-wrap:wrap"><dt>Fee</dt><dd>1%</dd></div><div style="display:flex;flex-wrap:wrap"><dt>Pays out</dt><dd>daily</dd></div><div style="display:flex;flex-wrap:wrap"><dt>Pays out from</dt><dd>$100 for each holder</dd></div></dl>',
+  "a label breaks over two lines": '<dl style="width:60px"><dt>Top 10 hold</dt><dd>12%</dd></dl>',
   "two choices read as one word": '<div role="tablist" style="display:flex"><span role="tab">Launches</span><span role="tab">Trending</span></div>',
   "a labelled figure is blank": "<dl><div><dt>Volume</dt><dd></dd></div></dl>",
 };
@@ -42,6 +42,10 @@ for (const [fault, body] of Object.entries(FAULTS)) {
 test("what a list has scrolled out of sight lies over nothing", async () => {
   const page = await open('<div style="height:40px;overflow:auto"><p style="margin:0 0 20px">First</p><button>Second coin</button></div><div style="height:60px;background:#ccc">You get 12 SUI</div>');
   assert.deepEqual(await layoutFaults(page), []);
+});
+
+test("a figure that slides in a box of its own is cut", async () => {
+  assert.deepEqual(await layoutFaults(await open('<output style="display:block;width:80px;overflow:auto">0.12345678912345678</output>')), ['a figure is cut: output "0.12345678912345678"']);
 });
 
 test("a plain page has no fault", async () => {

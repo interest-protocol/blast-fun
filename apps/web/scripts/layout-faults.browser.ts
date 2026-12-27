@@ -100,6 +100,9 @@ function edgeThatCuts({ holder, box }: Words): Element | null {
 
 /** Words that end with no mark, and a figure that ends anywhere but at its last digit: "$12.4…" is another amount. */
 function cutWords(words: Words): string[] {
+  const { holder, text } = words;
+  // A list may slide under the finger, a figure in a box of its own may not.
+  if (FIGURE.test(text) && scrolls(getComputedStyle(holder).overflowX) && holder.scrollWidth > holder.clientWidth + 1) return [`a figure is cut: ${nameOf(holder)}`];
   const edge = edgeThatCuts(words);
   if (!edge) return [];
   const { paddingLeft, paddingRight, textOverflow, webkitLineClamp } = getComputedStyle(edge);
@@ -110,10 +113,11 @@ function cutWords(words: Words): string[] {
   return FIGURE.test(words.text) ? [`a figure is cut: ${nameOf(words.holder)}`] : [];
 }
 
-/** A figure, or the word on a button, reads as one thing: it stays on one line. */
+/** A figure, a short label or the word on a button reads as one thing: it stays on one line. */
 function brokenLines({ holder, lines, text }: Words): string[] {
   if (new Set(lines.map(({ top }) => Math.round(top / 4))).size < 2) return [];
   if (FIGURE.test(text)) return [`a figure breaks over two lines: ${nameOf(holder)}`];
+  if (text.length <= 24 && holder.closest("dt")?.textContent?.trim() === text) return [`a label breaks over two lines: ${nameOf(holder)}`];
   const button = holder.closest<HTMLElement>("button, [role=tab], [role=radio]");
   return button && text.length <= 16 && button.innerText.trim() === text ? [`a button's words break over two lines: ${nameOf(button)}`] : [];
 }
@@ -202,19 +206,6 @@ function blankFigures(): string[] {
     .map((cell) => `a labelled figure is blank: ${nameOf(cell.parentElement ?? cell)}`);
 }
 
-/** A row of a list of facts whose value fell under its label, where the rows beside it keep both on one line. */
-function fallenValues(): string[] {
-  return [...document.querySelectorAll<HTMLElement>("dl")].flatMap((list) => {
-    const rows = [...list.querySelectorAll<HTMLElement>("dt")].flatMap((label) => {
-      const value = label.nextElementSibling;
-      if (value?.localName !== "dd" || !isRead(label) || !isRead(value)) return [];
-      return [{ label, fell: value.getBoundingClientRect().top >= label.getBoundingClientRect().bottom - 2 }];
-    });
-    const fallen = rows.filter(({ fell }) => fell);
-    return fallen.length * 2 < rows.length ? fallen.map(({ label }) => `a value falls under its label: ${nameOf(label)}`) : [];
-  });
-}
-
 /** Choices side by side whose words stand as close as the letters in a word. */
 function choicesThatMeet(words: readonly Words[]): string[] {
   const choices = words.flatMap(({ holder, box }) => {
@@ -239,7 +230,6 @@ export function layoutFaults(): string[] {
     ...words.flatMap((each) => [...cutWords(each), ...brokenLines(each), ...wordsAgainstEdge(each), ...wordsUnderPicture(each), ...nonsense(each)]),
     ...wordsOverWords(words),
     ...blankFigures(),
-    ...fallenValues(),
     ...choicesThatMeet(words),
     ...[...document.querySelectorAll<HTMLElement>(CONTROLS)].flatMap(coveredControl),
   ])];

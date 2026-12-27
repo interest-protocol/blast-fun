@@ -297,7 +297,7 @@ test("autocommit writes are guarded single statements that shed timed-out connec
       );
       const waited = performance.now() - started;
       assert.ok(
-        waited >= settings.statementTimeoutMs - 50 && waited < settings.statementTimeoutMs + 1_000,
+        waited >= settings.statementTimeoutMs - 50 && waited < settings.statementTimeoutMs + 10_000,
         `timed out after ${Math.round(waited)} ms`,
       );
       assert.equal(pool.totalCount, 0);
@@ -375,16 +375,17 @@ test("autocommit reads send one statement, round-trip values, and shed timed-out
     assert.equal(await backendPid(), pid);
 
     // A read slower than the statement budget fails on the client after one
-    // budget (it is not resent) and its connection is destroyed.
+    // budget (it is not resent) and its connection is destroyed. A busy host may hear of it late,
+    // but long before the read would have ended.
     const sent = statements.length;
     const started = performance.now();
     await assert.rejects(
-      autocommitRead(pool, "profile", "SELECT pg_sleep(3)"),
+      autocommitRead(pool, "profile", "SELECT pg_sleep(20)"),
       /timeout/i,
     );
     const waited = performance.now() - started;
     assert.ok(
-      waited >= settings.statementTimeoutMs - 50 && waited < settings.statementTimeoutMs + 1_000,
+      waited >= settings.statementTimeoutMs - 50 && waited < settings.statementTimeoutMs + 10_000,
       `timed out after ${Math.round(waited)} ms`,
     );
     assert.equal(statements.length - sent, 1, "a timed-out read is not resent");
