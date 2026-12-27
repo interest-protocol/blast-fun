@@ -909,38 +909,44 @@ function bindPlotMouse(node: HTMLElement, chart: IChartApi, drawn: ChartHandle["
     const prices = chart.priceScale("right");
     const line = drawn.find(series => series.getPane().paneIndex() === 0 && series.coordinateToPrice(0) !== null);
     if (event.clientX - node.getBoundingClientRect().left >= width) {
-      const range = pane === 0 ? prices.getVisibleRange() : null;
-      if (!range || !line) return;
+      if (pane !== 0 || !line) return;
       const bounds = chart.panes()[0]!.getHTMLElement()!.getBoundingClientRect();
       const height = chart.paneSize().height;
       const last = visibleLatestPrice();
       const y = last === null ? null : line.priceToCoordinate(last);
-      const anchor = y !== null && y >= 0 && y <= height ? last : line.coordinateToPrice(event.clientY - bounds.top);
-      if (anchor === null || !height) return;
+      const anchorY = y !== null && y >= 0 && y <= height ? y : event.clientY - bounds.top;
+      if (!height) return;
       event.stopPropagation();
+      let previous = 0;
       return (_, dy) => {
-        const factor = Math.exp(dy / height);
+        // A trade can rebase the prices while the button is down. The anchor keeps its pixel.
+        const range = prices.getVisibleRange();
+        const anchor = line.coordinateToPrice(anchorY);
+        if (!range || anchor === null) return;
+        const factor = Math.exp((dy - previous) / height);
+        previous = dy;
         prices.setVisibleRange({ from: anchor + (range.from - anchor) * factor, to: anchor + (range.to - anchor) * factor });
         pricesChanged();
       };
     }
     // A data update can rebase both time and price while the button is down.
-    let lastX = 0, lastY = 0;
-    return (dx, dy, vertical) => {
+    let lastX = 0, lastTravel = 0;
+    return (dx, _, priceTravel) => {
       const logical = viewport.read();
       const width = scale.width();
       if (!logical || !width) return;
       startManual();
-      if (vertical && pane === 0 && line && dy !== lastY) {
+      const step = (priceTravel ?? 0) - lastTravel;
+      if (step && pane === 0 && line) {
         const range = prices.getVisibleRange();
         // The series conversion includes the scale's top and bottom margins.
         const unit = Number(line.coordinateToPrice(0)) - Number(line.coordinateToPrice(1));
-        const shift = (dy - lastY) * unit;
+        const shift = step * unit;
         if (range && shift) prices.setVisibleRange({ from: range.from + shift, to: range.to + shift });
       }
       viewport.write(panChartRange(logical, lastX - dx, width));
       lastX = dx;
-      lastY = dy;
+      lastTravel += step;
     };
   }, event => {
     if (paneAt(event) !== 0) return;

@@ -102,7 +102,9 @@ export function zoomFactor(pixels: number, room: number) {
 }
 
 function zoomChartRange(range: IRange<number>, anchor: number, wheelDelta: number, fit = Infinity) {
-  const factor = zoomFactor(wheelDelta, (fit - 1) / (range.to - range.from));
+  const span = range.to - range.from;
+  // The library stops at two bars, a span of one, but would still move the right edge.
+  const factor = Math.max(Math.min(1, 1 / span), zoomFactor(wheelDelta, (fit - 1) / span));
   if (factor === 1) return range;
   return {
     from: anchor - (anchor - range.from) * factor,

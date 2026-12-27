@@ -99,30 +99,35 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { currentPrice, 
     const axis = chart.getYAxes({ paneId: "candle_pane" })[0];
     const height = chart.getSize("candle_pane", "main")?.height;
     if (!axis || !height) return;
-    if (scaling) event.stopPropagation();
     const range = axis.getRange();
     // The price tag can differ from the close of an old candle. Use it only inside both axes.
     const now = scaling && chart.getVisibleRange().realTo >= chart.getDataList().length ? currentPrice() : null;
     const start = now !== null && now >= range.from && now <= range.to
       ? height * (range.to - now) / range.range : event.clientY - plot.getBoundingClientRect().top;
     const minimum = Math.min(range.range, axis.minSpan(chart.getSymbol()?.pricePrecision ?? 0) * 8);
-    let previous = 0;
-    return (dx, dy, vertical, move) => {
-      if (!scaling) {
-        if (mark) {
-          if (!draggedMark) mark.dispatchEvent(new MouseEvent("mouseleave"));
-          draggedMark = mark;
-          move.stopPropagation();
-        } else panned.add(move);
-        // A live update resets the library's scroll origin. Apply only the distance since the last move.
-        if (dx !== previous) chart.scrollByDistance(dx - previous);
-        previous = dx;
-        navigated();
-        if (!pricePane || !vertical) return;
-      }
-      const span = scaling ? Math.max(minimum, range.range * Math.exp(dy / height)) : range.range;
-      const next = priceRangeAt(range, start, scaling ? start : start + dy, height, span);
+    const place = (from: typeof range, y: number, span: number) => {
+      const next = priceRangeAt(from, start, y, height, span);
       if (next) price(next);
+    };
+    if (scaling) {
+      event.stopPropagation();
+      return (_, dy) => place(range, start, Math.max(minimum, range.range * Math.exp(dy / height)));
+    }
+    let previous = 0;
+    // Prices can rescale during the sideways part. Move them from where they stand when they start to follow.
+    let held: typeof range | undefined;
+    return (dx, _, priceTravel, move) => {
+      if (priceTravel !== null) held ??= axis.getRange();
+      if (mark) {
+        if (!draggedMark) mark.dispatchEvent(new MouseEvent("mouseleave"));
+        draggedMark = mark;
+        move.stopPropagation();
+      } else panned.add(move);
+      // A live update resets the library's scroll origin. Apply only the distance since the last move.
+      if (dx !== previous) chart.scrollByDistance(dx - previous);
+      previous = dx;
+      navigated();
+      if (pricePane && held) place(held, start + (priceTravel ?? 0), held.range);
     };
   }, event => {
     if (onAxis(event)) price(null);
