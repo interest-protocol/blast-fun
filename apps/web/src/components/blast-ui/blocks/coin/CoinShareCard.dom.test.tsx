@@ -57,6 +57,38 @@ test("a trade that lands as the last wait ends gets a wait of its own", async (t
   assert.equal(waits.length, 2);
 });
 
+// This fails if a card opened just after a return states the old market cap, never stands at all, or misses the live one.
+test("a card never states a cap the page only keeps from before, and takes the live one when it lands", async (t) => {
+  const later = globalThis.setTimeout;
+  let waited = () => {};
+  t.mock.method(globalThis, "setTimeout", (run: () => void, ms?: number) => {
+    if (ms !== 5_000) return later(run, ms);
+    waited = run;
+    return later(() => {}, 0);
+  });
+  const sheet = await openSheet(t);
+  await sheet.page({ ownTrade: 2, capPending: true, capLate: true, cap: "$9K" });
+  await act(async () => waited());
+  assert.match(sheet.card(), /Market cap —/);
+  assert.equal(document.querySelector('[role="dialog"] rect[width="400"]'), null, "after its wait it stands, without the figure");
+  await sheet.page({ ownTrade: 2, cap: "$12K" });
+  assert.match(sheet.card(), /\$12K/);
+  await sheet.page({ ownTrade: 3, capPending: true, capLate: true, cap: "$9K" });
+  await act(async () => waited());
+  await sheet.page({ ownTrade: 3, capPending: true, cap: "$8K" });
+  assert.match(sheet.card(), /Market cap —/, "nor the page's first figure, once the kept one ends");
+  // Opened as the kept price is about to end: its wait ends on the page's first figure, which is old too.
+  const old = { ...RISK, facts: [{ label: "Market cap", value: "$9K" }, { label: "Holders", value: "12" }] };
+  await sheet.page({ ownTrade: 4, capPending: true, capLate: true, cap: "$9K" }, old);
+  await sheet.page({ ownTrade: 4, capPending: true, cap: "$8K" }, old);
+  await act(async () => waited());
+  assert.match(sheet.card(), /Market cap —/);
+  await sheet.chooseRisk();
+  assert.match(sheet.card(), /Market cap —, Holders 12/, "the risk card leaves it out too");
+  await sheet.page({ ownTrade: 4, cap: "$12K" }, { ...old, facts: [{ label: "Market cap", value: "$12K" }] });
+  assert.match(sheet.card(), /Market cap \$12K/);
+});
+
 test("the risk card stays chosen while the page's checks are away", async (t) => {
   const sheet = await openSheet(t);
   await sheet.chooseRisk();

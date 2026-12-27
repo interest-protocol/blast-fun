@@ -76,7 +76,7 @@ const canClick = ({ isPrimary, button }: PointerEvent<HTMLButtonElement>) => isP
  * on "Not enough SUI" or "Sign in" buys if the button turns ready before it lifts, and a held Enter keeps
  * pressing by itself.
  */
-function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPressed: boolean; terms: string }>) {
+export function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPressed: boolean; terms: string }>) {
   const presses = useRef<readonly Press[]>([]);
   const kind = act?.kind ?? null;
 

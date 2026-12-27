@@ -149,7 +149,7 @@ export function registerStudies() {
   // A reference price (ATH, graduation, your entry): a quiet dashed line, and two chips that read as one at the plot's
   // right edge: its name against its value on the price axis. Overlays never widen the price scale, so a level outside
   // the view is pinned to the edge it lies beyond, with an arrow, instead of squeezing the candles to fit it. The chips
-  // keep clear of the bar readout in the top left corner. On a phone a name that would cover the newest candles stands
+  // keep clear of the bar readout in the top left corner. A name that would cover the newest candles stands
   // at the plot's left edge instead (`clearOfCandles`).
   registerOverlay<KeyLevelText>({
     name: BLAST_KEY_LEVEL,
