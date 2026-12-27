@@ -72,6 +72,7 @@ test("a curve that can't be bought now says why, and still sells", async () => {
     ["suipump_third", { curve: { version: "4" } }, "changed"],
     ["suipump_second", { curve: { created_at_ms: String(Date.parse("2026-12-27T23:39:50Z")) } }, "launching"],
     ["suipump_first", { curve: { current_grad_threshold: "918000000000" } }, "nearly_full"],
+    ["suipump_first", { curve: { current_grad_threshold: "900000000000" } }, "nearly_full"],
   ];
   for (const [name, options, reason] of cases) {
     const { trades, ask } = padWorld(name, options);

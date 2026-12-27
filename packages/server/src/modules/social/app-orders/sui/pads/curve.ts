@@ -28,7 +28,7 @@ export type PadCurve = Readonly<{
   sell(sold: bigint): Fill | null;
 }>;
 
-/** `graduated`: it trades in a pool, as any other coin. `closed`: full, and its pool is not open yet. `not_ours`: a curve we don't trade. */
+/** `graduated`: it trades in a pool, as any other coin. `closed`: a full Popular curve whose pool is not open yet; a SuiPump one still sells. `not_ours`: a curve we don't trade. */
 export type PadCurveState = PadCurve | "graduated" | "closed" | "not_ours";
 
 const up = (value: bigint, by: bigint) => (value + by - 1n) / by;
@@ -136,8 +136,7 @@ export async function readPadCurve(client: ClientWithCoreApi, launchId: string, 
   const facts = async (): Promise<ReturnType<typeof popularCurve> | ReturnType<typeof suipumpCurve> | "graduated" | "closed"> => {
     if (kind.pad === "suipump") {
       const state = suipumpSchema.parse(object.json);
-      if (state.graduated) return "graduated";
-      return state.sui_reserve >= state.current_grad_threshold || state.token_reserve === 0n ? "closed" : suipumpCurve(state, kind, nowMs);
+      return state.graduated ? "graduated" : suipumpCurve(state, kind, nowMs);
     }
     // The curve that takes USDC names the same number after its quote.
     const { virtual_sui: sui, virtual_quote: quote = sui, ...fields } = object.json as Record<string, unknown>;
