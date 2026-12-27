@@ -2529,16 +2529,20 @@ test("an opening round's state replayed late leaves the price kept on screen", a
   fence(9);
   assert.deepEqual(send(10, "2"), ["2", 10, false]);
   const s = current();
-  s.advance(31_000);
+  s.advance(20_000);
   drop();
   assert.equal(shown()?.[0], "2");
   resumeToRound(s);
   await read(10);
+  const kept = shown()?.[0];
   const candles = s.sections.at(-1)?.section;
+  assert.equal(candles?.state, "available");
+  s.advance(11_000);
   s.source().emit("market", round(12, 3));
   s.flush();
   assert.deepEqual(s.sections.at(-1)?.section, candles, "and the candles as they are");
-  assert.equal(shown()?.[0], "2");
+  assert.ok(kept);
+  assert.equal(shown()?.[0], kept);
 });
 
 // This fails if the announcement of a trade counts as the stream's word that it has a price.

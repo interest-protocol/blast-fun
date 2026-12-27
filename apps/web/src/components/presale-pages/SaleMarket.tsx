@@ -26,6 +26,7 @@ import { Avatar } from "#web/components/social/post/PostMedia.tsx";
 import { readableUsd, subscriptZeros } from "#web/lib/market-format.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
+import { readOnReturn } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { HomeCoinMarket } from "@blast/core/web/contracts/coin-market.ts";
@@ -521,6 +522,8 @@ export function useSaleMarketReads(sale: Pick<SocialPresaleDetail["presale"], "p
       queryFn: ({ signal }) => fetchCoinMarket(sale.sale_token, signal),
       staleTime: PUBLIC_STALE_MS,
       refetchInterval,
+      // With the row: the header measures the live price from this read's day open.
+      refetchOnWindowFocus: readOnReturn,
     },
     client,
   );
