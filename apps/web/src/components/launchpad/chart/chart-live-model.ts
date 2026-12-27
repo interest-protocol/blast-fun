@@ -17,8 +17,8 @@ export function chartPriceRemaining(provenance: Provenance, now: number): number
 }
 
 type Envelope = Readonly<{ cursor: string; checkpoint: number; timestampMs: number; poolKey: string; provenance: Provenance }>;
-/** `replayed`: the stream sent it again after a reconnect, so its fence already knew of it. */
-export type ChartFrame = Envelope & { historical?: true; replayed?: true } & (
+/** `priceMissing`: the pool's newest trade has no price, as far as the stream knows, whatever this frame's. */
+export type ChartFrame = Envelope & { historical?: true; priceMissing?: true } & (
   | Readonly<{ type: "trade"; trade: PoolTrade }>
   | Readonly<{ type: "candle_closed"; candle: Candle; interval: CandleInterval }>
   | Readonly<{ type: "lifecycle" }>

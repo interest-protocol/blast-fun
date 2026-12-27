@@ -448,8 +448,7 @@ export class ChartStream {
     // A frame after the pool lost its fence: the next fence and its read cover it.
     if (pool.fence === null) return;
     if (frame.type === "trade" && frame.trade.kind !== "opening_round_fill") {
-      // The fence spoke for the newest trade: a priced one replayed from before it does not change that.
-      pool.priceMissing = frame.trade.price === null || (pool.priceMissing && frame.replayed === true);
+      pool.priceMissing = frame.trade.price === null || frame.priceMissing === true;
       pool.pricedFrom = Infinity;
       if (pool.priceMissing) this.invalidatePrice(frame.poolKey);
     }
@@ -778,6 +777,8 @@ export class ChartStream {
     const pool = this.pools.get(key)!;
     if (pool.priceKept && !refused) return;
     if (refused) {
+      // Nor does history from before now, such as another candle size's saved page, confirm one.
+      this.doubt(key, pool);
       pool.newer = null;
       this.options.lastPrices?.delete(key);
     }

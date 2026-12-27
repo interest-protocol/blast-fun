@@ -1774,8 +1774,8 @@ test("a short hide does not move the kept price's deadline for the next candle s
   assert.equal(shown(), null);
 });
 
-// This fails if a priced trade replayed after a reconnect passes for the price although the stream said the newest trade has none.
-test("a replayed trade does not bring a price the fence says is missing", async (t) => {
+/** A stream that lost its socket after trade 11 and resumes it with a fence at 13, which says whether trade 13 has a price. */
+async function resumed(t: test.TestContext, priceMissing: boolean) {
   const s = setup([CURVE], undefined, null, false);
   t.after(() => s.client.stop());
   s.client.start();
@@ -1789,19 +1789,55 @@ test("a replayed trade does not bring a price the fence says is missing", async 
   s.source().emit("error");
   fire(s, 500);
   s.source().emit("hint", { type: "hello", provenance: wireProvenance(13) });
-  s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 13, cursor: trade(11).trade.cursor, provenance: wireProvenance(13), resumed: true, replay_through: trade(13).cursor, price_missing: true });
+  s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 13, cursor: trade(11).trade.cursor, provenance: wireProvenance(13), resumed: true, replay_through: trade(13).cursor, ...(priceMissing && { price_missing: true }) });
   s.loads.shift()?.resolve(answer(11));
   await settle();
-  s.source().emit("market", trade(12));
-  s.flush();
+  const send = (checkpoint: number, price: string | null, previous?: string) => {
+    const frame = trade(checkpoint);
+    s.source().emit("market", { ...frame, trade: { ...frame.trade, price }, ...(previous && { previous }) });
+    s.flush();
+  };
+  return { s, send };
+}
+
+// This fails if a priced trade replayed after a reconnect passes for the price although the stream said the newest trade has none.
+test("a replayed trade does not bring a price the fence says is missing", async (t) => {
+  const { send } = await resumed(t, true);
+  send(12, "2");
   assert.equal(chartPriceRead(CURVE), null, "trade 13 is still to come");
-  const unpriced = trade(13);
-  s.source().emit("market", { ...unpriced, trade: { ...unpriced.trade, price: null } });
+  send(13, null);
+  assert.equal(chartPriceRead(CURVE), null);
+  send(14, "2");
+  assert.equal(chartPriceRead(CURVE)?.price, "2", "the next priced trade brings it back");
+});
+
+// This fails if a replayed trade with no price keeps the header blank after the newer, priced one that the fence spoke for.
+test("a replayed trade with no price does not outlast the priced one replayed after it", async (t) => {
+  const { send } = await resumed(t, false);
+  send(12, null);
+  send(13, "3");
+  assert.equal(chartPriceRead(CURVE)?.price, "3");
+});
+
+// This fails if a trade lost from the replay lets history's older price pass for the one the fence says is missing.
+test("a gap in the replay does not bring a price the fence says is missing", async (t) => {
+  const { s, send } = await resumed(t, true);
+  send(12, "2", "12:0:0:0");
+  s.loads.shift()!.resolve(answer(13));
+  await settle();
   s.flush();
   assert.equal(chartPriceRead(CURVE), null);
-  s.source().emit("market", trade(14));
-  s.flush();
-  assert.equal(chartPriceRead(CURVE)?.price, "2", "the next priced trade brings it back");
+});
+
+// This fails if a candle size's saved page confirms the price of a pool the server has just refused.
+test("a saved page from before the pool was refused does not confirm its price", async (t) => {
+  const { open, shown } = await afterQuiet(t, 2_000);
+  const next = open();
+  next.loads.shift()!.resolve({ page: null, section: { state: "unavailable", reason: "refused:unknown-pool" } });
+  await settle();
+  next.client.stop();
+  open(2_000, answer(10));
+  assert.deepEqual(shown(), ["1", 10, true]);
 });
 
 // This fails if the first trade of a checkpoint stays the confirmed price after a later one in it was missed.
