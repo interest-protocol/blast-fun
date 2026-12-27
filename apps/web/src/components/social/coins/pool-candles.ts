@@ -66,12 +66,25 @@ type LeftPool = Readonly<{ at: number; seen: number; prices: LastPrices }>;
 const LEFT_POOL_MS = 30_000;
 
 export function leavePool(client: QueryClient, poolKey: string, seen: number, prices: LastPrices): void {
+  // As long as the tab: nothing but the stream ends the lack of a price (`pricesLeft`).
+  client.setQueryDefaults(["pool-left"], { gcTime: Infinity });
   client.setQueryData<LeftPool>(leftPoolKey(poolKey), { at: Date.now(), seen, prices });
 }
 
 export function leftPool(client: QueryClient, poolKey: string): LeftPool | undefined {
   const left = client.getQueryData<LeftPool>(leftPoolKey(poolKey));
   return left && Date.now() - left.at < LEFT_POOL_MS ? left : undefined;
+}
+
+/**
+ * What the pool's next chart starts from. After a while only a newest trade without a price goes on, not a price: newer
+ * candles leave that trade out too, so they never tell of it. The stream's fence says whether a priced one followed.
+ */
+export function pricesLeft(client: QueryClient, poolKey: string): LastPrices {
+  const recent = leftPool(client, poolKey);
+  if (recent) return recent.prices;
+  const { missing, seen, unpriced, pricedAt } = client.getQueryData<LeftPool>(leftPoolKey(poolKey))?.prices ?? {};
+  return Object.assign(new Map(), missing?.has(poolKey) && { missing, seen, unpriced, pricedAt });
 }
 
 /**
