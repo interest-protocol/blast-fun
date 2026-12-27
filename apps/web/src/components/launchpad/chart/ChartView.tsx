@@ -318,9 +318,9 @@ function chartDrawing({ keepContext, state, source, omitCurve, historyRequest, h
   const label = (name: ChartSourceName) => sourceLabel(name, venuePoolKey);
   const selectable = sources.filter(({ section, carriedClose }) => hasData(section) && (section.data.candles.length > 0 || carriedClose));
   // A hidden pool draws only when it is all there is, which is not known while the chosen one loads.
-  const choosing = sources.some(({ name, section }) => !hidden.includes(name) && section?.state === "loading");
-  const shown = (name: ChartSourceName) =>
-    (!choosing && selectable.length === 1 && selectable[0]?.name === name) || !hidden.includes(name);
+  const chosen = (name: ChartSourceName) => !hidden.includes(name);
+  const choosing = sources.some(({ name, section }) => chosen(name) && section?.state === "loading");
+  const shown = (name: ChartSourceName) => (!choosing && selectable.length === 1 && selectable[0]?.name === name) || chosen(name);
 
   const drawn: DrawnSeries[] = sources.flatMap(({ name, section, opening, carriedClose }) =>
     hasData(section) && (section.data.candles.length || carriedClose) && shown(name) ? [{
