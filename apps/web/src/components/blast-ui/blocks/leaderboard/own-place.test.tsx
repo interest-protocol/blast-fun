@@ -87,19 +87,55 @@ test("a press on the bar passes the ties to the reader's own row", async (t) => 
 });
 
 test("a press still reaches a row that moved up since the place was read", async (t) => {
+  const settled = everyone.slice();
+  t.after(() => { everyone.splice(0, everyone.length, ...settled); });
   const from = everyone.findIndex((e) => e.key === "c:reader");
   const [own] = everyone.splice(from, 1);
   const risen = [...everyone];
   risen.splice(4, 0, { ...own!, rank: 5, portfolio: { ...own!.portfolio, pnl_usd: "51.00" } });
   everyone.push({ ...own!, rank: 12 });
-  const settled = everyone.slice();
-  t.after(() => { everyone.splice(0, everyone.length, ...settled); });
   const host = await mount(t, { callsign: "reader" });
   await waitFor(() => bar(host), "bar");
   everyone.splice(0, everyone.length, ...risen);
   await act(async () => { bar(host)!.querySelector("button")!.dispatchEvent(testEvent("click")); });
   const row = await waitFor(() => host.querySelector('[data-stat="c:reader"]'), "own row");
   assert.equal(document.activeElement, row!.querySelector("button"));
+});
+
+test("switching accounts during a press goes nowhere, and a row that left takes the bar down", async (t) => {
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  let looked = 0;
+  const gone = async (query: BoardQuery): Promise<HomeTradersPage> => {
+    if (query.search !== "@reader") {
+      const page = await load(query);
+      return query.search ? page : { ...page, traders: page.traders.filter((e) => e.key !== "c:reader") };
+    }
+    if (looked++ % 2 === 0) return load(query);
+    await held;
+    return { ...board, ...query, total: 0, traders: [] };
+  };
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); });
+  const show = (callsign: string) => act(async () => root.render(
+    <Leaderboard load={gone} loadAccount={async (own) => accountResults(own)} viewer={{ callsign }} figure={async () => "98.00"} />,
+  ));
+  await show("reader");
+  await waitFor(() => bar(host), "bar");
+  await act(async () => { bar(host)!.querySelector("button")!.dispatchEvent(testEvent("click")); });
+  await waitFor(() => looked === 2, "second look");
+  await show("other_11");
+  await waitFor(() => bar(host)?.textContent!.startsWith("Rank 12") || host.querySelector('[data-stat="c:other_11"]'), "the other account");
+  const before = reads.length;
+  await act(async () => { release(); await held; });
+  assert.equal(reads.length, before, "the old press asks for no page");
+  assert.ok(bar(host), "the other account keeps its bar");
+  await show("reader");
+  await waitFor(() => bar(host), "bar");
+  await act(async () => { bar(host)!.querySelector("button")!.dispatchEvent(testEvent("click")); });
+  await waitFor(() => !bar(host), "no bar");
 });
 
 test("a search typed during a press keeps the keyboard", async (t) => {

@@ -22,10 +22,8 @@ export function YouTag() {
 
 /** How long a place read by its handle serves while the board refreshes around it. Its own row on screen always wins. */
 const PLACE_REUSE_MS = 5 * 60_000;
-/** A place this old is taken down when it can't be read again. */
-const PLACE_STALE_MS = 15 * 60_000;
 
-/** The reader's place, and the way to read it again now. */
+/** The reader's place, and the way to read it again now. A place that can't be read again when due is taken down. */
 function usePlace(callsign: string | undefined, data: HomeTradersPage | undefined, load: typeof traders, figure: LoadFigure) {
   const [place, set] = useState<OwnPlace | null>(null);
   const read = useRef<{ callsign: string; at: number }>(undefined);
@@ -40,19 +38,16 @@ function usePlace(callsign: string | undefined, data: HomeTradersPage | undefine
       read.current = { callsign, at: Date.now() };
       set(next);
     }, () => {
-      if (!ctrl.signal.aborted && age > PLACE_STALE_MS) set(null);
+      if (!ctrl.signal.aborted) set(null);
     });
     return () => ctrl.abort();
   }, [callsign, data, load, figure]);
-  const again = async () => {
-    const next = callsign ? await readOwnPlace(callsign, null, load, figure, AbortSignal.timeout(10_000)) : null;
-    if (next) {
-      read.current = { callsign: next.callsign, at: Date.now() };
-      set(next);
-    }
-    return next;
+  const reread = (own: string) => readOwnPlace(own, null, load, figure, AbortSignal.timeout(10_000));
+  const keep = (own: string, next: OwnPlace | null) => {
+    read.current = { callsign: own, at: Date.now() };
+    set(next);
   };
-  return { place: place?.callsign === callsign ? place : null, again };
+  return { place: place?.callsign === callsign ? place : null, reread, keep };
 }
 
 /** Whether the reader's own name shows between the header and the bar. */
@@ -82,10 +77,12 @@ export function useOwnPlace({ viewer, data, load, figure, ask }: {
   ask: (query: BoardQuery) => void;
 }) {
   const callsign = callsignOf(viewer);
-  const { place, again } = usePlace(callsign, data, load, figure);
+  const { place, reread, keep } = usePlace(callsign, data, load, figure);
   const [name, setName] = useState<HTMLElement | null>(null);
   const seen = useInView(name);
   const seeking = useRef<{ callsign: string; again: boolean }>(undefined);
+  // Another account never lands where the last one was going.
+  useEffect(() => { seeking.current = undefined; }, [callsign]);
   const arrive = useCallback((node: HTMLElement) => {
     seeking.current = undefined;
     node.scrollIntoView({ block: "center" });
@@ -113,11 +110,14 @@ export function useOwnPlace({ viewer, data, load, figure, ask }: {
     if (last != null && last <= place.trader.rank! && page.page * page.limit < page.total) return ask({ search: "", page: page.page + 1 });
     if (seek.again) return stop();
     seek.again = true;
-    again().then((next) => {
+    reread(seek.callsign).then((next) => {
       if (seeking.current !== seek) return;
+      keep(seek.callsign, next);
       if (next) turnTo(next.trader.rank!, page.limit);
       else stop();
-    }, stop);
+    }, () => {
+      if (seeking.current === seek) stop();
+    });
   };
   const guest = viewer && "signIn" in viewer ? viewer.signIn : undefined;
   return { callsign, nameRef, passed, stop, bar: { place, guest, hidden: seen, go } };
