@@ -30,7 +30,8 @@ export const lastMoment = (sentMs: number, sponsored: boolean): number => sentMs
 /** How long the form that sent it has to say the end itself. */
 const OWN_FORM_MS = 4_000;
 
-const keyOf = ({ launchId, address }: Place) => `blast:open-trade:v1:${normalizeSuiAddress(address)}:${launchId}`;
+const walletKey = (address: string) => `blast:open-trade:v1:${normalizeSuiAddress(address)}:`;
+const keyOf = ({ launchId, address }: Place) => walletKey(address) + launchId;
 /** The trades nobody has to look for in this tab: their own form is still on them, or their end is known. */
 const attended = new Set<string>();
 const listeners = new Set<() => void>();
@@ -77,6 +78,20 @@ export function dropOpenTrade(place: Place, digest: string): boolean {
 /** The open trades no form of this tab is on, the oldest first. */
 export function leftOpen(place: Place): readonly OpenTrade[] {
   return openTrades(place).filter(({ digest }) => !attended.has(digest));
+}
+
+/**
+ * Whether a curve's form of this wallet left a trade that may still go through, whichever coin it is on. Only the coin's
+ * own page asks for its end, so without a look in this tab it counts until its last moment.
+ */
+export function hasLeftTrade(address: string): boolean {
+  const start = walletKey(address);
+  try {
+    return Object.keys(window.localStorage).some((key) => key.startsWith(start)
+      && leftOpen({ launchId: key.slice(start.length), address }).some(({ digest, tapped, untilMs }) => !tapped && (looks.has(digest) || Date.now() <= untilMs)));
+  } catch {
+    return false;
+  }
 }
 
 /** Hears a change made here, and one made in another tab. */

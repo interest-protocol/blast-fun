@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 
-import { lastMoment, lookAtTrade } from "#web/components/launchpad/trade/open-trade.ts";
+import { hasLeftTrade, lastMoment, lookAtTrade, onOpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
 import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
 
 import { hasSentSwap, onSentTrades } from "./sent-trades.ts";
@@ -42,12 +42,13 @@ export function followLateSwap(owner: string, ask: () => Promise<TradeLook>, rec
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
-  const stop = onSentTrades(listener);
-  return () => { listeners.delete(listener); stop(); };
+  // The second one also hears what another window of the browser saved.
+  const stops = [onSentTrades(listener), onOpenTrade(listener)];
+  return () => { listeners.delete(listener); for (const stop of stops) stop(); };
 };
 
 /** Said from the moment it is sent, also before anything is loaded to look for it: the record says it by itself. */
-const mayLand = (owner: string) => hasSentSwap(owner) || late.some((swap) => swap.owner === owner && !swap.recorded);
+const mayLand = (owner: string) => hasSentSwap(owner) || hasLeftTrade(owner) || late.some((swap) => swap.owner === owner && !swap.recorded);
 
 /** What a form says beside anything else while a swap of this wallet may still land. The shell looks for it too, and the balances move when it finds it settled. */
 export function useLateSwap(owner: string | null | undefined): string | null {

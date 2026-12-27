@@ -1,6 +1,6 @@
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 
-import { dropOpenTrade, keepOpenTrade, lastMoment } from "#web/components/launchpad/trade/open-trade.ts";
+import { dropOpenTrade, keepOpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
 
 /** What a wallet sent, until Sui says how it ended. Kept past a reload and shared by the browser's tabs. */
 export type SentTrade = Readonly<{
@@ -54,9 +54,9 @@ export function wasSent(wallet: string, digest: string): boolean {
   return followed.has(digest) || sentTrades(wallet).some((sent) => sent.digest === digest);
 }
 
-/** Whether a form of this wallet sent a swap that may still land. */
+/** Whether a form of this wallet sent a swap nobody knows the end of. No clock ends it: only Sui can say that it did not go through. */
 export function hasSentSwap(wallet: string): boolean {
-  return sentTrades(wallet).some(({ swap, sentAt, sponsored }) => swap === true && Date.now() <= lastMoment(sentAt, sponsored));
+  return sentTrades(wallet).some(({ swap }) => swap === true);
 }
 
 const listeners = new Set<() => void>();

@@ -19,7 +19,7 @@ const { clearSentTrade, saveSentTrade } = await import("./sent-trades.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { adoptSentTrades } = await import("./sent-trades.ts");
 const { takeOwnTrade } = await import("../app-home/own-trades.ts");
-const { keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } = await import("#web/components/launchpad/trade/open-trade.ts");
+const { dropOpenTrade, keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } = await import("#web/components/launchpad/trade/open-trade.ts");
 
 const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => wordsOf(toast).replace(/\s+/g, " ")).join(" / ");
 
@@ -209,4 +209,18 @@ test("a swap warns from the moment it is sent, before anything looks for it, and
   await act(async () => saveSentTrade(wallet, sent));
   assert.deepEqual(said(), [false, false], "a one-tap trade is no form's swap");
   await act(async () => clearSentTrade(wallet, sent));
+  // No clock ends it, and another window's swap counts too.
+  const old = { ...sent, swap: true, sponsored: true, sentAt: Date.now() - 40 * 60_000 };
+  window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([old]));
+  await act(async () => void window.dispatchEvent(testEvent("storage")));
+  assert.deepEqual(said(), [true, false]);
+  await act(async () => clearSentTrade(wallet, sent));
+  // A swap on a coin's curve that its form left warns the forms of every coin.
+  const place = { launchId: "launch-1", address: wallet };
+  await act(async () => keepOpenTrade(place, { digest: "N".repeat(43), side: "buy", sponsored: false }));
+  assert.deepEqual(said(), [false, false], "its own form is still on it");
+  await act(async () => leaveOpenTrade("N".repeat(43)));
+  assert.deepEqual(said(), [true, false]);
+  await act(async () => void dropOpenTrade(place, "N".repeat(43)));
+  assert.deepEqual(said(), [false, false]);
 });
