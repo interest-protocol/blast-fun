@@ -633,6 +633,7 @@ function ClaimGas({ view: { amounts, wallet } }: Readonly<{ view: DetailView }>)
   if (!amounts || amounts.releasable <= BigInt(0)) return null;
   // Its line is there while the wallet is read, so what stands below stays.
   if (hasWallet && wallet.walletLoading) return <p aria-hidden="true"><SkeletonText>Gas covered by Blast</SkeletonText></p>;
+  if (hasWallet && wallet.walletError) return <p>Gas can’t be checked right now</p>;
   if (wallet.fee === "sponsored") return <p>Gas covered by Blast</p>;
   if (wallet.fee === "wallet") return <p>Network gas paid in SUI</p>;
   return null;
