@@ -505,11 +505,17 @@ for (const frame of ["desktop", "phone"] as const) {
   });
 }
 
-for (const frame of ["desktop", "phone"] as const) {
-  test(`${frame}: Swap opens empty for a wallet that cannot spend the board's 10 SUI`, async (t) => {
+for (const [frame, portfolio] of [["desktop", "current"], ["phone", "current"], ["desktop", "old"], ["desktop", "failed"]] as const) {
+  test(`${frame}: Swap opens empty for a wallet that cannot spend the board's 10 SUI, with a ${portfolio} portfolio`, async (t) => {
     const home = await openHome(t, { frame, signedIn: true });
     const { page } = home;
-    await page.route(/\/api\/social\/me(?:\/portfolio(?:\?|$)|$)/, async (route) => {
+    // Swap's own balance read is always the fresh one.
+    await page.route(/\/api\/social\/.*balance_coin=/, async (route) => {
+      const response = await route.fetch();
+      return route.fulfill({ response, body: (await response.text()).replaceAll("140100000000", "6280000000") });
+    });
+    if (portfolio !== "old") await page.route(/\/api\/social\/me(?:\/portfolio(?:\?|$)|$)/, async (route) => {
+      if (portfolio === "failed" && route.request().url().includes("/portfolio")) return route.fulfill({ status: 503, body: "{}" });
       const response = await route.fetch();
       return route.fulfill({ response, body: (await response.text()).replaceAll("140100000000", "6280000000") });
     });
@@ -517,7 +523,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await home.row("MOON").waitFor();
     await waitForPress(page);
     // The wallet's coins are here once the header shows what they are worth.
-    await page.locator(frame === "phone" ? ".mp" : '[data-header-balance="ready"]').filter({ hasText: "$" }).first().waitFor();
+    if (portfolio !== "failed") await page.locator(frame === "phone" ? ".mp" : '[data-header-balance="ready"]').filter({ hasText: "$" }).first().waitFor();
     await openSwap(page);
     const dialog = swapDialog(page);
     await dialog.getByRole("heading", { name: "Swap" }).waitFor({ timeout: 15_000 });

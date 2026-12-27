@@ -22,6 +22,7 @@ import { useRouter } from "next/navigation";
 import { lazy, Suspense, use, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 
 import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, type SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { DEFAULT_SLIPPAGE_BPS } from "#web/components/launchpad/trade/amount.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
@@ -39,6 +40,7 @@ import { priceText, type WalletCoinView } from "../../coins/coin-model.ts";
 import { presaleOf, type OpenPresale } from "../../coins/pay-route.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import { useLiveTradeCoin } from "../../coins/use-live-trade-coin.ts";
+import { useWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
 import type { CommitDraft } from "../../commit/CommitPanel.tsx";
 import { PresalePageLink } from "../../commit/PresalePageLink.tsx";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
@@ -237,11 +239,17 @@ function usePair({ request, held, known, active, amounts, onPair, ...trader }: P
   };
   const keptField = amounts && ((of: SwapPair) => kept(of)?.read(of.pay.coinType) ?? EMPTY_TRADE_AMOUNT);
   const [field, showField] = useState<TradeAmount>(() => keptField?.(chosen) ?? typedAmount(chosen.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", chosen.pay.decimals));
-  // The board's amount stays only for a wallet that can pay it. One that is known a moment later empties it, unless the trader typed.
+  // The board's amount stays only for a wallet that can pay it, unless the trader typed. The portfolio may be an old one or
+  // fail, so the fresh balance, the read the form shares, has the last word.
   const [suggested, setSuggested] = useState(!keptField && field.typed === OPEN_AMOUNT);
-  if (suggested && known) {
-    setSuggested(false);
-    if (!affordsOpening(held)) showField(EMPTY_TRADE_AMOUNT);
+  const fresh = useWalletCoinBalance(trader.address, SUI_COIN_TYPE, active && suggested);
+  const listed = known ? held.find((coin) => coin.coinType === SUI_COIN_TYPE)?.atoms ?? 0n : null;
+  const sui = fresh.status === "ready" ? fresh.atoms : listed;
+  if (suggested && chosen.pay.coinType === SUI_COIN_TYPE && sui !== null) {
+    if (!affordsOpening(sui)) {
+      setSuggested(false);
+      showField(EMPTY_TRADE_AMOUNT);
+    } else if (fresh.status === "ready") setSuggested(false);
   }
   const [buyingSale, setBuyingSale] = useState(false);
   const pair = useLivePair(chosen, active && !buyingSale);

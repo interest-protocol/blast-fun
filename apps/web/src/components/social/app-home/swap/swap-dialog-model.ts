@@ -64,10 +64,9 @@ export function cashTradeCoin(coinType: string): SocialTradeCoin {
 export const OPEN_AMOUNT = "10";
 const OPEN_ATOMS = 10_000_000_000n;
 
-/** Whether what a wallet holds can pay the board's amount and still keep SUI for gas. */
-export function affordsOpening(held: readonly WalletCoinView[]): boolean {
-  const sui = held.find((coin) => coin.coinType === SUI_COIN_TYPE);
-  return sui !== undefined && spendableAtoms(sui) >= OPEN_ATOMS;
+/** Whether this much SUI can pay the board's amount and still keep some for gas. */
+export function affordsOpening(sui: bigint): boolean {
+  return spendableAtoms({ coinType: SUI_COIN_TYPE, atoms: sui }) >= OPEN_ATOMS;
 }
 
 const SLIPPAGE_RANGE = `${SOCIAL_TRADE_MIN_SLIPPAGE_BPS / 100}–${SOCIAL_TRADE_MAX_SLIPPAGE_BPS / 100}%`;
