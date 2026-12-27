@@ -4,6 +4,7 @@ import test, { type TestContext } from "node:test";
 
 import type { ComponentProps } from "react";
 
+import { candleBucketStart, candleIntervalMs } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import type { ChartPoolRead } from "#web/components/launchpad/chart/chart-client.ts";
@@ -193,22 +194,80 @@ test("a saved range draws only its own candles in the frame, and at once however
   assert.equal(init(plot(host) as HTMLElement)!.getDataList().length, 12);
 });
 
-test("a graduated sale's frame draws from the row it was pressed in, before its page's reads answer", async (t) => {
-  const { client, root, host, read, fetch } = await frame(t, { figures: false });
-  const launchedMs = NOW - 5 * 86_400_000;
-  const coinType = `0x${"0".repeat(62)}c9::moon::MOON`;
-  const sale = `0x${"a".repeat(64)}`;
-  const row = { ...fixtureMarket(), coin_type: coinType, presale_id: sale, lifecycle: "migrated", launched_ms: launchedMs, pool_key: `bluefin:0x${"d".repeat(64)}`,
-    quote: { type: coin.quote.coinType, symbol: coin.quote.symbol, decimals: coin.quote.decimals }, live_inputs: { circulating_supply: "1000000000000000000" } };
-  client.setQueryData(queryKeys.appHome("24h"), { as_of: { timestamp_ms: NOW }, columns: { new: [], graduating: [], graduated: [row] } } as never);
-  const candles = await read(400);
+const SALE = `0x${"a".repeat(64)}`;
+const SALE_COIN = `0x${"0".repeat(62)}c9::moon::MOON`;
+const SALE_POOL = `bluefin:0x${"d".repeat(64)}`;
+/** Old enough that its candles are wider than a listed coin's. */
+const LAUNCHED = NOW - 60 * 86_400_000;
+const saleControls = saleOpeningControls(LAUNCHED, NOW);
+const saleRow = (supply: string, pool: object = { pool_key: SALE_POOL }) => ({ ...fixtureMarket(), coin_type: SALE_COIN, presale_id: SALE, lifecycle: "migrated", launched_ms: LAUNCHED, ...pool,
+  quote: { type: coin.quote.coinType, symbol: coin.quote.symbol, decimals: coin.quote.decimals }, live_inputs: { circulating_supply: supply } });
+
+/** A sale's candles, asked for as the press asks. */
+async function saleCandles(fetch: Awaited<ReturnType<typeof frame>>["fetch"]): Promise<ChartPoolRead> {
+  const { interval } = saleControls;
+  const step = candleIntervalMs(interval);
+  const body = answer(400);
+  fetch.mock.mockImplementationOnce(async () => Response.json({ ...body, interval, candles: body.candles.map((candle, index) => ({ ...candle, interval, bucket_start: candleBucketStart(interval, NOW) - (11 - index) * step })) }));
+  const read = await readPoolCandles(SALE_POOL, saleControls, new AbortController().signal, null);
+  const url = new URL(String((fetch.mock.calls.at(-1)!.arguments as unknown[])[0]), "https://blast.fun");
+  assert.ok(url.pathname.includes(SALE_POOL.replace(":", "/")));
+  assert.equal(url.searchParams.get("interval"), interval);
+  assert.notEqual(interval, DEFAULT_CHART_CONTROLS.interval);
+  return read;
+}
+const lastClose = (host: HTMLElement) => init(plot(host) as HTMLElement)!.getDataList().at(-1)!.close;
+
+test("a graduated sale's frame draws its own size from the row it was pressed in, on the newest supply the tab holds", async (t) => {
+  const { client, root, host, fetch } = await frame(t, { figures: false });
+  const page = coinPageQuery({ coinType: SALE_COIN, presaleId: SALE }).queryKey;
+  client.setQueryData(page, { as_of: { timestamp_ms: NOW - 60_000, checkpoint: 1 }, coins: [saleRow("1000000000000000000")] } as never);
+  client.setQueryData(queryKeys.appHome("24h"), { as_of: { timestamp_ms: NOW - 30_000, checkpoint: 2 }, columns: { new: [], graduating: [], graduated: [saleRow("2000000000000000000")] } } as never);
+  const candles = await saleCandles(fetch);
   const asked = fetch.mock.callCount();
-  await act(async () => root.render(withQueryClient(client, <OpeningPoolChart coinType={coinType} waiting={<p>waiting</p>} />)));
+  await act(async () => root.render(withQueryClient(client, <OpeningPoolChart coinType={SALE_COIN} presaleId={SALE} waiting={<p>waiting</p>} />)));
   assert.equal(host.textContent, "waiting");
-  await act(async () => {
-    client.setQueryData(poolCandlesKey(row.pool_key, saleOpeningControls(launchedMs, NOW)), candles);
-    await settleQueries(client);
-  });
+  await act(async () => { client.setQueryData(poolCandlesKey(SALE_POOL, saleControls), candles); await settleQueries(client); });
   await waitFor(() => plot(host), "the sale's candles", 3_000);
+  const first = lastClose(host);
+  await act(async () => { client.setQueryData(page, { as_of: { timestamp_ms: NOW, checkpoint: 3 }, coins: [saleRow("4000000000000000000")] } as never); });
+  await waitFor(() => lastClose(host) !== first, "the page's newer supply", 3_000);
+  assert.ok(Math.abs(lastClose(host) / first - 2) < 1e-6, "the older page answer was not the one drawn first");
   assert.equal(fetch.mock.callCount(), asked, "the frame reads nothing");
+});
+
+test("a sale no list names draws once its own read, asked for by the sale, names the pool", async (t) => {
+  const { client, root, host, fetch } = await frame(t, { figures: false });
+  client.setQueryData(poolCandlesKey(SALE_POOL, saleControls), await saleCandles(fetch));
+  await act(async () => root.render(withQueryClient(client, <OpeningPoolChart coinType={SALE_COIN} presaleId={SALE} waiting={<p>waiting</p>} />)));
+  assert.equal(host.textContent, "waiting");
+  const liquidity = { pool_liquidity: { chain: "sui", pool_key: SALE_POOL, usd: "1", reserves_as_of_ms: NOW } };
+  await act(async () => { client.setQueryData(coinPageQuery({ coinType: SALE_COIN, presaleId: SALE }).queryKey, { as_of: { timestamp_ms: NOW, checkpoint: 1 }, coins: [saleRow("1000000000000000000", liquidity)] } as never); });
+  await waitFor(() => plot(host), "the sale's candles", 3_000);
+});
+
+test("on a narrow page the picture's tools follow the page's own button", async (t) => {
+  const original = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query === "(max-width: 1024px)" }));
+  const { CoinChartToolsOpen } = await import("#web/components/blast-ui/blocks/coin/coin-returns.ts");
+  const { client, root, host, read, give } = await frame(t);
+  await give(poolCandlesKey, await read(400));
+  const show = (open: boolean) => act(async () => root.render(withQueryClient(client, <CoinChartToolsOpen value={open}><OpeningPoolChart coinType={coin.coinType} waiting={<p>waiting</p>} /></CoinChartToolsOpen>)));
+  await show(false);
+  await waitFor(() => plot(host), "the candles", 3_000);
+  assert.ok(host.querySelector('[data-coin-panel="closed"]'));
+  await show(true);
+  assert.ok(host.querySelector('[data-coin-panel="open"]'));
+  assert.ok(plot(host)!.closest("[inert]"), "nothing in the picture can be pressed");
+});
+
+test("a press whose pool is not indexed yet leaves no verdict behind, and the next press asks again", async (t) => {
+  const { client, fetch } = await frame(t);
+  const key = poolCandlesKey(SALE_POOL, saleControls);
+  fetch.mock.mockImplementation(async () => Response.json({ error: { code: "not_found", message: "Unknown pool" } }, { status: 404 }));
+  fetch.mock.resetCalls();
+  warmPoolCandles(client, SALE_POOL, saleControls, true);
+  await waitFor(() => fetch.mock.callCount() === 1 && client.getQueryState(key) === undefined, "the answer to be dropped", 3_000);
+  warmPoolCandles(client, SALE_POOL, saleControls, true);
+  await waitFor(() => fetch.mock.callCount() === 2, "the next press's read", 3_000);
 });

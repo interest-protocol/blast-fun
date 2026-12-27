@@ -2,7 +2,7 @@ import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { HomeCoinMarket } from "@blast/core/modules/social/contracts/coin-market.ts";
 import type { HomeAmount } from "@blast/core/modules/social/contracts/home.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
@@ -447,9 +447,9 @@ test("a pending market holds the compact chart and waits to request history unti
   assert.ok(container.querySelector('[aria-label="Chart range"]'), "no pool opens the existing sale price chart");
 });
 
-test("on the coin page a pending market keeps the candles the press drew, as a picture", async (t) => {
+test("on the coin page a pending market keeps the candles the press drew, as a picture, until the live chart takes them over", async (t) => {
   installNoopCanvas({ window: testWindow }, (text) => text.length * 8);
-  const { DEFAULT_CHART_CONTROLS, saleOpeningControls } = await import("#web/components/launchpad/chart/chart-model.ts");
+  const { saleOpeningControls } = await import("#web/components/launchpad/chart/chart-model.ts");
   const { poolCandlesKey, readPoolCandles } = await import("../social/coins/pool-candles.ts");
   const { priceQuery } = await import("../social/prices/price-client.ts");
   const { quotePriceType } = await import("@blast/core/web/contracts/create.ts");
@@ -457,18 +457,22 @@ test("on the coin page a pending market keeps the candles the press drew, as a p
   const now = answer.provenance.timestamp_ms + 400;
   t.mock.method(Date, "now", () => now);
   const poolKey = `cetus:0x${"9".repeat(64)}`;
-  const coin = { ...fixtureMarket(), launched_ms: now - 5 * 86_400_000, pool_key: poolKey, live_inputs: { circulating_supply: "1000000000000000000" } };
+  const coin = { ...fixtureMarket(), launched_ms: now - 60 * 86_400_000, pool_key: poolKey, live_inputs: { circulating_supply: "1000000000000000000" } };
   const controls = saleOpeningControls(coin.launched_ms, now);
   const requests: string[] = [];
+  const market = Promise.withResolvers<Response>();
   const fetch = t.mock.method(globalThis, "fetch", (input: RequestInfo | URL) => {
-    requests.push(new URL(String(input), "https://blast.test").pathname);
-    return new Promise<Response>(() => {});
+    const { pathname } = new URL(String(input), "https://blast.test");
+    requests.push(pathname);
+    return pathname === "/api/social/home/market" ? market.promise : new Promise<Response>(() => {});
   });
-  const candles = Array.from({ length: 12 }, (_, index) => ({ ...answer.candles[0], open: answer.candles[0].close, bucket_start: Math.floor(now / 900_000) * 900_000 - (11 - index) * 900_000, interval: "15m" }));
-  fetch.mock.mockImplementationOnce(async () => Response.json({ ...answer, migration: null, interval: "15m", provenance: { ...answer.provenance, observed_ms: now, lag_ms: 400 }, candles }));
+  const { interval } = controls;
+  assert.notEqual(interval, "15m", "a listed coin's size would not do");
+  const candles = Array.from({ length: 12 }, (_, index) => ({ ...answer.candles[0], open: answer.candles[0].close, bucket_start: candleBucketStart(interval, now) - (11 - index) * candleIntervalMs(interval), interval }));
+  fetch.mock.mockImplementationOnce(async () => Response.json({ ...answer, migration: null, interval, provenance: { ...answer.provenance, observed_ms: now, lag_ms: 400 }, candles }));
   const client = createTestQueryClient({ queries: { gcTime: 60_000, staleTime: 60_000 } });
   client.setQueryData(queryKeys.appHome("24h"), { as_of: { timestamp_ms: now }, columns: { new: [], graduating: [], graduated: [coin] } } as never);
-  client.setQueryData(poolCandlesKey(poolKey, controls), await readPoolCandles(poolKey, DEFAULT_CHART_CONTROLS, new AbortController().signal, null));
+  client.setQueryData(poolCandlesKey(poolKey, controls), await readPoolCandles(poolKey, controls, new AbortController().signal, null));
   client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(coin.quote.type), window: "1h" }).queryKey, { price_usd: "1", price_as_of_ms: now } as never);
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -478,11 +482,16 @@ test("on the coin page a pending market keeps the candles the press drew, as a p
     container.remove();
   });
   const { presale, terms } = fixtureDetail("kstl");
-  await act(async () => root.render(withQueryClient(client, <SaleMarket sale={{ ...presale, venue: "cetus" }} terms={terms} nowMs={now} header={{ identity: null, metadata: null } as never} />)));
+  await act(async () => root.render(withQueryClient(client, <SaleMarket sale={{ ...presale, venue: "cetus", launched_ms: coin.launched_ms }} terms={terms} nowMs={now} header={{ identity: null, metadata: null } as never} />)));
   await waitFor(() => container.querySelector("[inert] [data-kline-plot]"), "the press's candles", 3_000);
   assert.equal(container.querySelector('[aria-label="Loading price history"]'), null);
   assert.ok(requests.includes("/api/social/home/market"), "the market is still on its way");
   assert.ok(!requests.some((path) => path.endsWith("/candles")), "the picture reads nothing");
+  assert.ok(container.querySelector("[inert] [data-kline-plot]"));
+  await act(async () => { market.resolve(Response.json(fixtureCoinMarket({ quote: coin.quote, pool: { id: poolKey.slice("cetus:".length), venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: now } }))); });
+  await waitFor(() => { const plot = container.querySelector("[data-kline-plot]"); return plot && !plot.closest("[inert]"); }, "the live chart", 3_000);
+  assert.equal(container.querySelectorAll("[data-kline-plot]").length, 1);
+  assert.ok(container.textContent!.includes(interval), "on the size the picture had");
 });
 
 // A graduated sale's Checks need Top 10 and the dev, which ride only the row details. The market

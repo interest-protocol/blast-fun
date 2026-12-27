@@ -1,7 +1,7 @@
 "use client";
 
 import type { QueryState } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
@@ -24,7 +24,7 @@ import type { MarketPage } from "#web/components/social/coin-home/market-batch.t
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSharedRead } from "#web/lib/query/use-shared-read.ts";
 import { candlesAge, candlesAt, EARLY_CANDLES_MS, earlyCandlesKey, POOL_REFRESH_MS, poolCandlesKey, refreshingRead } from "./pool-candles.ts";
-import { heldSalePool, salePoolOf, type SalePool } from "./sale-pool.ts";
+import { heldSalePool, type SalePool } from "./sale-pool.ts";
 
 const NO_RETURNS = {};
 const ignore = () => {};
@@ -41,13 +41,11 @@ const reach = (read: ChartPoolRead) => read.section.provenance?.checkpoint ?? -1
 export function OpeningPoolChart({ coinType, presaleId, waiting }: Readonly<{ coinType: string; presaleId?: string | null; waiting: ReactNode }>) {
   const client = useAppQueryClient();
   const [listed] = useState(() => presaleId ? undefined : indexedPoolCoin(coinType));
-  const [held] = useState(() => listed ? null : heldSalePool(client, coinType));
-  const row = useSharedRead<MarketPage, MarketPage["coins"][number] | undefined>(
-    coinPageQuery({ coinType, presaleId: presaleId ?? held?.presaleId }).queryKey, (state) => state?.data?.coins[0]);
-  const answered = useMemo(() => listed || held ? null : salePoolOf(row), [listed, held, row]);
-  const coin = listed ?? held ?? answered;
-  if (!coin) return waiting;
-  return <RatedOpening coin={coin} atoms={row?.live_inputs?.circulating_supply ?? ("supply" in coin ? coin.supply : null)} waiting={waiting} />;
+  // The page's own read, by the sale when the press knew it. Its answer is one of the reads `heldSalePool` looks in.
+  const page = useSharedRead<MarketPage, MarketPage | undefined>(coinPageQuery({ coinType, presaleId }).queryKey, (state) => state?.data);
+  if (listed) return <RatedOpening coin={listed} atoms={page?.coins[0]?.live_inputs?.circulating_supply ?? null} waiting={waiting} />;
+  const sale = heldSalePool(client, coinType);
+  return sale ? <RatedOpening coin={sale} atoms={sale.supply} waiting={waiting} /> : waiting;
 }
 
 type OpeningPool = Pick<SalePool, "poolKey" | "symbol" | "decimals" | "quote"> & Partial<Pick<SalePool, "launchedMs">>;
@@ -58,8 +56,10 @@ function RatedOpening({ coin, atoms, waiting }: OpeningProps & Readonly<{ atoms:
   const supply = useMemo(() => atoms == null ? undefined : { atoms, decimals: coin.decimals }, [atoms, coin.decimals]);
   // As `CoinTerminal` lays the page's chart out: under a desktop's width its tools wait behind a button.
   const narrow = useNarrowCoin();
+  // On the page that button is here already, and opens them.
+  const tools = useContext(CoinChartToolsOpen);
   return <RatedCurrencyProvider quoteType={coin.quote.coinType} quoteSymbol={coin.quote.symbol} state={{ rate, pending: rate === null, late: false }}>
-    <ChartMarketCapSupply value={supply}><CoinChartToolsOpen value={narrow ? false : null}>
+    <ChartMarketCapSupply value={supply}><CoinChartToolsOpen value={tools ?? (narrow ? false : null)}>
       <CoinPageRanges value={NO_RETURNS}><CandlesOnly value={true}><OpeningPlot coin={coin} waiting={waiting} /></CandlesOnly></CoinPageRanges>
     </CoinChartToolsOpen></ChartMarketCapSupply>
   </RatedCurrencyProvider>;
@@ -91,7 +91,7 @@ function OpeningPlot({ coin, waiting }: OpeningProps) {
     if (times?.length) fit(times, controls);
   }, [drawn, read, fit, controls, chosen]);
   if (!drawn) return waiting;
-  return <div ref={host} className={styles.chartHost}><ChartView
+  return <div ref={host} className={styles.chartHost} inert><ChartView
     compact
     source={{ curvePoolKey: null, venuePoolKey: poolKey, migration: null, expected: null, symbol, memeDecimals: decimals, quoteDecimals: quote.decimals, quoteType: quote.coinType, quoteSymbol: quote.symbol }}
     state={state}

@@ -593,7 +593,7 @@ export function SaleMarket({
           facts={content && <SaleHeaderFacts content={content} market={null} price={null} charted={false} />} />;
         // The frame's candles stay until the market answers, and the live chart takes their place. They are a picture there too.
         const loading = <CompactChartLoading controls={opening} />;
-        const chart = pending ? content ? <div inert><OpeningPoolChart coinType={sale.sale_token} presaleId={sale.presale_id} waiting={loading} /></div> : loading
+        const chart = pending ? content ? <OpeningPoolChart coinType={sale.sale_token} presaleId={sale.presale_id} waiting={loading} /> : loading
           : <SalePriceChart embedded={!!content} sale={sale} trade={null} enabled={!marketReading} windows={windows} note={extras.note} />;
         if (content) return <CoinTerminal {...content} price={price} foot={null} chart={chart} returns={{}} />;
         return pending ? <div className={coinStyles.market} data-sale-market=""><ChartCard head={price}>{chart}</ChartCard></div> : chart;

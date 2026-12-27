@@ -30,8 +30,11 @@ test("the pool comes from whichever public read the tab holds, the newest one fi
   client.setQueryData(queryKeys.appHome("24h"), { as_of: { timestamp_ms: 10 }, columns: { new: [], graduating: [], graduated: [row] } });
   assert.equal(heldSalePool(client, "0xc9::moon::MOON")?.supply, "5", "a short address is the same coin");
   client.setQueryData(queryKeys.home.discover("a"), { as_of: { timestamp_ms: 20 }, coins: [{ ...row, live_inputs: { circulating_supply: "7" } }] });
-  client.setQueryData(queryKeys.home.coins("24h", ["b"]), { as_of: { timestamp_ms: 30 }, coins: [{ ...row, pool_key: undefined }] });
-  assert.equal(heldSalePool(client, TYPE)?.supply, "7", "a newer row that names no pool hides none");
+  client.setQueryData(queryKeys.home.coins("24h", ["b"]), { as_of: { timestamp_ms: 30 }, coins: [{ ...row, pool_key: undefined, live_inputs: { circulating_supply: "8" } }] });
+  assert.deepEqual([heldSalePool(client, TYPE)?.poolKey, heldSalePool(client, TYPE)?.supply], [POOL, "8"], "a newer row that names no pool still names the supply");
+  // One answer can hold rows of different ages: each row's own time counts.
+  client.setQueryData(queryKeys.home.coins("24h", ["c"]), { as_of: { timestamp_ms: 40 }, row_clocks: { [row.presale_id!]: { as_of: { timestamp_ms: 5 }, clock_ms: 5 } }, coins: [{ ...row, live_inputs: { circulating_supply: "4" } }] });
+  assert.equal(heldSalePool(client, TYPE)?.supply, "8");
   assert.equal(heldSalePool(client, `0x${"0".repeat(62)}ca::moon::MOON`), null);
   client.clear();
 });
