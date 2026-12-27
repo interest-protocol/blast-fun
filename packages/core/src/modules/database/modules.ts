@@ -249,6 +249,12 @@ export const TABLE_OWNERSHIP = {
     "social_account_reports",
     "social_account_deletions",
     "social_erased_media",
+    // 0242: the app's wallets and orders on every chain, a deletion that waits for them, and the accepted stock terms.
+    "social_app_wallets",
+    "social_app_orders",
+    "social_app_order_steps",
+    "social_account_deletion_waits",
+    "social_app_stock_terms",
     // 0241: erases the accounts that are due; only the social worker may call it.
     "public.social_erase_due_accounts",
     // 0075 (UI-14 coins): the audit record of each withdrawal from a Blast wallet.

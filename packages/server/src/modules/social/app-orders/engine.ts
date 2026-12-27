@@ -1,0 +1,308 @@
+import { observeMetric } from "@blast/core/lib/metrics.ts";
+import type { AppApproval, AppSide } from "@blast/core/modules/social/contracts/app-orders.ts";
+import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
+
+import type { SocialRequestContext } from "../route-kit/route.ts";
+import { DOLLAR_ASSETS, type BuildResult, type MovePort, type Ports } from "./chains.ts";
+import { currentSteps, nextStep, orderStatus, type StepEvent } from "./machine.ts";
+import {
+  claimOrder, heldAtoms, insertOrder, insertStep, lockOrder, payAssetOf, readOrder, saveOpen, saveStep,
+  type Accepted, type OrderRow, type OrderTerms, type StepAsk, type StepRow,
+} from "./store.ts";
+
+/** How long the phone has to sign, from the first transaction it was given for a step. */
+export const SIGN_WINDOW_MS = 120_000;
+/** Longer than a look may take, so a server that stopped halfway gives its turn back. */
+const LOOK_MS = 15_000;
+const LOOK_TIMEOUT_MS = 12_000;
+/** Between two looks at one order, by the age of its approval. */
+const AGAIN_MS = 1_000;
+const AGAIN_LATER_MS = 30_000;
+const QUICK_FOR_MS = 180_000;
+/** An approved transaction with no result after this shows as `checking`. */
+const CHECKING_AFTER_MS = 10_000;
+
+export type EngineDependencies = Readonly<{
+  /** A transaction on the primary, as `blast_web`. */
+  transaction: SocialRequestContext["transaction"];
+  ports: () => Ports;
+  /** The order just ended. Runs in the same transaction. */
+  onClosed?: (social: Parameters<Parameters<SocialRequestContext["transaction"]>[0]>[0], accountId: string) => Promise<void>;
+  now?: () => number;
+}>;
+
+export type NewOrder = Readonly<{
+  orderId: string;
+  accountId: string;
+  side: AppSide;
+  assetId: string;
+  requestDigest: Buffer;
+  terms: OrderTerms;
+  asks: readonly StepAsk[];
+  /** What the wallets hold of every coin the order takes, read just now: two orders never spend the same coins. */
+  balances: ReadonlyMap<string, bigint>;
+}>;
+
+/** The first step that is not done, in its newest attempt. */
+function currentStep(order: OrderRow): StepRow | null {
+  return currentSteps(order.steps).find((step) => step.state !== "done") ?? null;
+}
+
+/**
+ * Orders in motion. The database decides: every change holds the order's row and goes through `nextStep`, so a late,
+ * repeated or parallel call changes nothing. Chains are asked outside a transaction, and what they answer counts only if
+ * the step is still where it was.
+ */
+export function createOrderEngine(dependencies: EngineDependencies) {
+  const { transaction, ports } = dependencies;
+  const now = dependencies.now ?? Date.now;
+
+  /** Applies one event, and gives a later step the money that arrived. Null when it no longer applies. */
+  async function apply(orderId: string, seen: StepRow, event: StepEvent, change: Partial<StepRow> = {}, lookAgainMs = LOOK_MS): Promise<OrderRow | null> {
+    return transaction(async (social) => {
+      const order = await lockOrder(social, orderId);
+      const step = order && currentStep(order);
+      if (!order || !step || step.step !== seen.step || step.attempt !== seen.attempt || step.builds !== seen.builds) return null;
+      const next = nextStep(step, event);
+      if (!next) return null;
+      let saved = await saveStep(social, order, { ...next, ...change }, lookAgainMs);
+      const following = next.state === "done" ? currentStep(saved) : null;
+      if (following && change.receivedAtoms != null) {
+        saved = await saveStep(social, saved, { ...following, payAtoms: BigInt(following.ask.ownAtoms) + least(change.receivedAtoms, next.payAtoms) }, lookAgainMs);
+      }
+      if (!saved.open) {
+        observeMetric("social.app_order", { outcome: orderStatus(saved.side, saved.steps).state, chain: next.chain });
+        await dependencies.onClosed?.(social, saved.accountId);
+      }
+      return saved;
+    }, { label: "social.app_order_step" });
+  }
+
+  async function build(step: StepRow, signal: AbortSignal): Promise<BuildResult> {
+    const { ask } = step;
+    const off = { refused: "chain_off" } as const;
+    if (ask.kind === "move") {
+      const move = moveOf(ports().moves, step);
+      return move ? move.build({ sender: ask.sender, recipient: ask.recipient, sendAtoms: step.payAtoms, minArriveAtoms: BigInt(ask.minArriveAtoms) }, signal) : off;
+    }
+    if (ask.kind === "send") {
+      return ports().sends[ask.chain]?.build({ sender: ask.sender, recipient: ask.recipient, assetId: ask.payAssetId, atoms: step.payAtoms }, signal) ?? off;
+    }
+    return ports().trades[ask.chain]?.build({
+      side: ask.kind, assetId: ask.assetId, payAtoms: step.payAtoms, slippageBps: ask.slippageBps, feeBps: ask.feeBps,
+      sender: ask.sender, minReceiveAtoms: BigInt(ask.minReceiveAtoms),
+    }, signal) ?? off;
+  }
+
+  /** Builds the transaction for a step that waits for one, or ends a step nobody signed in time. */
+  async function prepare(order: OrderRow, step: StepRow, signal: AbortSignal): Promise<OrderRow | null> {
+    // Counted from the moment this step could start, also when no transaction could be built.
+    const until = step.signUntilMs ?? order.updatedAtMs + SIGN_WINDOW_MS;
+    if (now() >= until) return apply(order.orderId, step, { type: "unsigned" });
+    if (step.state === "approve" && now() < step.approveByMs!) return null;
+    const built = await build(step, signal);
+    if ("refused" in built) return apply(order.orderId, step, { type: "refused", reason: built.refused });
+    if (!fits(step, built)) {
+      observeMetric("social.app_order", { outcome: "build_mismatch", chain: step.chain });
+      return apply(order.orderId, step, { type: "refused", reason: "no_route" });
+    }
+    return apply(order.orderId, step, { type: "built" }, { built, builds: step.builds + 1, approveByMs: built.approveByMs, signUntilMs: until });
+  }
+
+  /** Asks the chain what became of an approved transaction. */
+  async function settle(order: OrderRow, step: StepRow, signal: AbortSignal): Promise<OrderRow | null> {
+    const chain = ports().chains[step.chain];
+    if (!chain) return null;
+    const outcome = await chain.outcome(step.signed!, step.built!, signal);
+    switch (outcome.status) {
+      case "landed": return apply(order.orderId, step, { type: "landed" }, { transactionId: outcome.transactionId, receivedAtoms: step.kind === "move" ? null : outcome.receivedAtoms });
+      case "failed": return apply(order.orderId, step, { type: "rejected", reason: "failed_on_chain" }, { transactionId: outcome.transactionId });
+      case "never": return apply(order.orderId, step, { type: "rejected", reason: "expired" });
+      case "unknown": {
+        // It may never have been sent: we could have stopped between writing it down and sending it.
+        await chain.send(step.signed!).catch(() => undefined);
+        const arrived = step.kind === "move" ? await follow(order, step, signal) : null;
+        return arrived ?? (now() - step.approvedAtMs! < CHECKING_AFTER_MS ? null : apply(order.orderId, step, { type: "unknown" }));
+      }
+    }
+  }
+
+  /** One look at a step on its chain. The order after it, or null when nothing changed. */
+  function look(order: OrderRow, step: StepRow, signal: AbortSignal): Promise<OrderRow | null> {
+    if (step.state === "waiting" || step.state === "approve") return prepare(order, step, signal);
+    return step.state === "moving" ? follow(order, step, signal) : settle(order, step, signal);
+  }
+
+  async function follow(order: OrderRow, step: StepRow, signal: AbortSignal): Promise<OrderRow | null> {
+    const progress = await moveOf(ports().moves, step)?.progress(step.signed!, step.built!, signal);
+    if (progress?.status === "arrived") return apply(order.orderId, step, { type: "arrived" }, { receivedAtoms: progress.atoms });
+    if (progress?.status === "refunded") return apply(order.orderId, step, { type: "refunded" }, { receivedAtoms: progress.atoms });
+    return null;
+  }
+
+  /** A few looks in a row, because a result can start the next step. A chain that fails to answer changes nothing. */
+  async function run(claimed: OrderRow): Promise<void> {
+    const signal = AbortSignal.timeout(LOOK_TIMEOUT_MS);
+    let order: OrderRow | null = claimed;
+    try {
+      for (let looks = 0; looks < 3 && order?.open; looks++) {
+        const step: StepRow = currentStep(order)!;
+        // Nobody knows yet. Asking again at once cannot help.
+        if (looks > 0 && step.state === "checking") break;
+        order = await look(order, step, signal);
+      }
+    } catch {
+      observeMetric("social.app_order", { outcome: "look_failed", side: claimed.side });
+    }
+  }
+
+  /** Brings an order as far as its chains allow now. One caller at a time looks; the others get the order as it stands. */
+  async function advance(orderId: string, accountId?: string): Promise<OrderRow | null> {
+    const order = await transaction((social) => claimOrder(social, orderId, LOOK_MS, accountId), { label: "social.app_order_claim" });
+    if (order) {
+      await run(order);
+      await rest(orderId);
+    }
+    return transaction((social) => readOrder(social, orderId, accountId), { label: "social.app_order_read" });
+  }
+
+  /** Lets the next look at an order wait as long as its step needs. */
+  async function rest(orderId: string): Promise<void> {
+    await transaction(async (social) => {
+      const order = await lockOrder(social, orderId);
+      const step = order?.open ? currentStep(order) : null;
+      if (order && step) await saveNextLook(social, order, againMs(step, now()));
+    }, { label: "social.app_order_rest" });
+  }
+
+  return Object.freeze({
+    advance,
+
+    /** Makes the order, or finds the one this id already made. */
+    async create(input: NewOrder): Promise<Readonly<{ order: OrderRow; created: boolean }>> {
+      const created = await transaction(async (social) => {
+        // One at a time for each person: two orders at once would both see the same free dollars.
+        await social.read("SELECT 1 FROM social_accounts WHERE account_id = $1 AND deleted_at IS NULL FOR UPDATE", [input.accountId]);
+        const existing = await lockOrder(social, input.orderId);
+        if (existing) return sameOrder(existing, input);
+        const { rows: [waiting] } = await social.read("SELECT 1 FROM social_account_deletion_waits WHERE account_id = $1", [input.accountId]);
+        if (waiting) throw new SocialRouteError("account_deleting");
+        for (const ask of input.asks) await claimFree(social, input.accountId, ask, input.balances);
+        // False when this price already made another order, or another account made this id a moment ago.
+        if (!(await insertOrder(social, input))) throw new SocialRouteError("order_conflict");
+        for (const [index, ask] of input.asks.entries()) await insertStep(social, input.orderId, index + 1, 1, ask);
+        return true;
+      }, { label: "social.app_order_create" });
+      return { order: (await advance(input.orderId, input.accountId))!, created };
+    },
+
+    /**
+     * Takes the person's approval of one built transaction. It is written down before it is sent, so from here on only the
+     * chain ends the step. Repeating it, with a fresh proof too, answers the order as it is.
+     */
+    async approve(input: Readonly<{ orderId: string; accountId: string; step: number; attempt: number; approval: AppApproval; walletId: (step: StepRow) => Promise<string> }>): Promise<OrderRow> {
+      const order = await transaction((social) => readOrder(social, input.orderId, input.accountId), { label: "social.app_order_read" });
+      if (!order) throw new SocialRouteError("not_found");
+      const step = order.steps.find((candidate) => candidate.step === input.step && candidate.attempt === input.attempt);
+      if (step?.signed) return (await advance(input.orderId, input.accountId))!;
+      if (!step || step !== currentStep(order) || step.state !== "approve") throw new SocialRouteError("order_changed");
+      if (now() >= step.approveByMs!) {
+        await advance(input.orderId, input.accountId);
+        throw new SocialRouteError("order_changed");
+      }
+      const chain = ports().chains[step.chain];
+      if (!chain) throw new SocialRouteError("service_unavailable");
+      if (input.approval.type !== step.built!.payload.type) throw new SocialRouteError("approval_refused");
+      const signed = await chain.sign({
+        built: step.built!, approval: input.approval, key: `${input.orderId}:${input.step}:${input.attempt}`,
+        wallet: { walletId: await input.walletId(step), address: step.ask.sender },
+      });
+      if (!signed) throw new SocialRouteError("approval_refused");
+      const recorded = await apply(input.orderId, step, { type: "approved" }, { signed, approvedAtMs: now() }, 0);
+      if (recorded) await chain.send(signed).catch(() => observeMetric("social.app_order", { outcome: "send_unanswered", chain: step.chain }));
+      else {
+        // The same approval twice at once is fine. A step that ended or was built again meanwhile is not.
+        const current = await transaction((social) => readOrder(social, input.orderId, input.accountId), { label: "social.app_order_read" });
+        if (!current!.steps.some((other) => other.step === step.step && other.attempt === step.attempt && other.signed)) throw new SocialRouteError("order_changed");
+      }
+      return (await advance(input.orderId, input.accountId))!;
+    },
+
+    async cancel(orderId: string, accountId: string): Promise<OrderRow> {
+      const order = await transaction((social) => readOrder(social, orderId, accountId), { label: "social.app_order_read" });
+      if (!order) throw new SocialRouteError("not_found");
+      const step = order.open ? currentStep(order) : null;
+      // Cancelled already, or over: the answer says which.
+      if (!step) return order;
+      const cancelled = await apply(orderId, step, { type: "cancelled" }, {}, 0);
+      if (cancelled) return cancelled;
+      const current = (await transaction((social) => readOrder(social, orderId, accountId), { label: "social.app_order_read" }))!;
+      if (!current.open) return current;
+      throw new SocialRouteError(currentStep(current)?.signed ? "order_sent" : "order_changed");
+    },
+
+    /** Buys again with the dollars that arrived. Moves no money. */
+    async retry(input: Readonly<{ orderId: string; accountId: string; attempt: number; requestDigest: Buffer; accepted: Accepted; ask: StepAsk & { kind: "buy" }; balanceAtoms: bigint }>): Promise<OrderRow> {
+      await transaction(async (social) => {
+        await social.read("SELECT 1 FROM social_accounts WHERE account_id = $1 FOR UPDATE", [input.accountId]);
+        const order = await lockOrder(social, input.orderId);
+        if (!order || order.accountId !== input.accountId) throw new SocialRouteError("not_found");
+        const last = currentSteps(order.steps).at(-1)!;
+        if (last.attempt === input.attempt && last.requestDigest?.equals(input.requestDigest)) return;
+        if (order.open) throw new SocialRouteError("order_checking");
+        if (!orderStatus(order.side, order.steps).canRetry || input.attempt !== last.attempt + 1) throw new SocialRouteError("order_changed");
+        const held = await heldAtoms(social, input.accountId, input.ask.payAssetId);
+        if (held.atoms + BigInt(input.ask.ownAtoms) > input.balanceAtoms) throw new SocialRouteError("dollars_used");
+        await insertStep(social, input.orderId, last.step, input.attempt, input.ask, { accepted: input.accepted, requestDigest: input.requestDigest });
+        await saveOpen(social, (await lockOrder(social, input.orderId))!, 0);
+      }, { label: "social.app_order_retry" });
+      return (await advance(input.orderId, input.accountId))!;
+    },
+  });
+}
+
+export type OrderEngine = ReturnType<typeof createOrderEngine>;
+
+async function saveNextLook(social: Social, order: OrderRow, waitMs: number): Promise<void> {
+  await social.write("social_app_orders", "UPDATE social_app_orders SET next_look_at = now() + $2 * interval '1 millisecond' WHERE order_id = $1 AND open", [order.orderId, waitMs]);
+}
+
+/** Quick while a person waits for it, slow for what can take hours. */
+function againMs(step: StepRow, at: number): number {
+  return step.approvedAtMs !== null && at - step.approvedAtMs > QUICK_FOR_MS ? AGAIN_LATER_MS : AGAIN_MS;
+}
+
+function moveOf(moves: readonly MovePort[], step: StepRow): MovePort | undefined {
+  return moves.find((move) => move.from === step.chain && move.to === step.toChain);
+}
+
+/** More can arrive than left. The person agreed to spend what left. */
+const least = (one: bigint, other: bigint) => (one < other ? one : other);
+
+/** A port builds what was asked, or nothing: the last check before the phone sees it. */
+function fits(step: StepRow, built: Exclude<BuildResult, { refused: unknown }>): boolean {
+  const { ask } = step;
+  const minimum = ask.kind === "move" ? BigInt(ask.minArriveAtoms) : ask.kind === "send" ? step.payAtoms : BigInt(ask.minReceiveAtoms);
+  const receives = ask.kind === "move" ? DOLLAR_ASSETS[ask.toChain] : ask.kind === "send" ? ask.payAssetId : ask.kind === "buy" ? ask.assetId : DOLLAR_ASSETS[ask.chain];
+  return built.pay.assetId === step.payAssetId && built.pay.atoms <= step.payAtoms
+    && built.receive.assetId === receives && built.receive.minAtoms >= minimum
+    && built.receive.to === (ask.kind === "move" || ask.kind === "send" ? ask.recipient : ask.sender);
+}
+
+type Social = Parameters<typeof saveOpen>[0];
+
+/** Refuses when open orders and this step together take more than the wallet holds. */
+async function claimFree(social: Social, accountId: string, ask: StepAsk, balances: ReadonlyMap<string, bigint>): Promise<void> {
+  const own = BigInt(ask.ownAtoms);
+  if (own === 0n) return;
+  const assetId = payAssetOf(ask);
+  const held = await heldAtoms(social, accountId, assetId);
+  if (held.atoms + own <= (balances.get(assetId) ?? 0n)) return;
+  throw held.orderId ? new SocialRouteError("order_open", { extra: { order_id: held.orderId } }) : new SocialRouteError("invalid_amount");
+}
+
+/** The same id with the same request is the same order. Anything else is somebody's mistake. */
+function sameOrder(existing: OrderRow, input: NewOrder): false {
+  if (existing.accountId !== input.accountId || !existing.requestDigest.equals(input.requestDigest)) throw new SocialRouteError("order_conflict");
+  return false;
+}

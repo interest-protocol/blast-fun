@@ -1,8 +1,9 @@
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { AppApproval, AppChain, AppStopReason } from "@blast/core/modules/social/contracts/app-orders.ts";
 
 /**
  * What each chain and each bridge brings to an order. The order itself (`machine.ts`, the store and the routes) knows no
- * chain: it asks these ports, and `registry.ts` names them. None of them stores anything or decides an order's state.
+ * chain: it asks these ports, and `Ports` names them. None of them stores anything or decides an order's state.
  */
 
 /** Dollars are atoms of USDC or USDG, both with 6 decimals. */
@@ -17,7 +18,8 @@ export type BuiltTransaction = Readonly<{
   facts: Readonly<Record<string, unknown>>;
   /** What leaves and the least that comes back, as built. */
   pay: Readonly<{ assetId: string; atoms: bigint }>;
-  receive: Readonly<{ assetId: string; minAtoms: bigint; to: string }>;
+  /** `promised`: the transaction or its signed order enforces `minAtoms`. False when it is only the service's price. */
+  receive: Readonly<{ assetId: string; minAtoms: bigint; to: string; promised: boolean }>;
 }>;
 
 export type BuildResult = BuiltTransaction | Readonly<{ refused: AppStopReason }>;
@@ -36,15 +38,24 @@ export type ChainPort = Readonly<{
   chain: AppChain;
   /**
    * Checks that the approval is this wallet's, for exactly the built bytes, and adds Blast's fee payment. Sends nothing.
-   * Null refuses the approval; the step then still waits for a good one.
+   * Null refuses the approval; the step then still waits for a good one. `key` names this one attempt for good: a chain that
+   * knows no transaction id before sending uses it as its reference and its idempotency key.
    */
-  sign(built: BuiltTransaction, approval: AppApproval, wallet: Readonly<{ walletId: string; address: string }>): Promise<SignedTransaction | null>;
+  sign(ask: Readonly<{
+    built: BuiltTransaction;
+    approval: AppApproval;
+    wallet: Readonly<{ walletId: string; address: string }>;
+    key: string;
+  }>): Promise<SignedTransaction | null>;
   /** Safe to repeat with the same `signed`. An error says nothing about whether it ran. */
   send(signed: SignedTransaction): Promise<void>;
   outcome(signed: SignedTransaction, built: BuiltTransaction, signal: AbortSignal): Promise<Outcome>;
-  /** The wallet's checked dollar coin, or null when it cannot be read now. */
-  dollars(address: string, signal: AbortSignal): Promise<DollarAtoms | null>;
+  /** What the wallet holds of one coin, or null when it cannot be read now. Null is never zero. */
+  balance(address: string, assetId: string, signal: AbortSignal): Promise<bigint | null>;
 }>;
+
+/** Estimated: the network fee and the deposits that Blast pays. Counted for each person and day. */
+type BlastCost = Readonly<{ blastCostUsd: DollarAtoms }>;
 
 export type TradeAsk = Readonly<{
   side: "buy" | "sell";
@@ -54,7 +65,7 @@ export type TradeAsk = Readonly<{
   slippageBps: number;
   feeBps: number;
 }>;
-export type TradePrice = Readonly<{ receiveAtoms: bigint; minReceiveAtoms: bigint; blastFeeUsd: DollarAtoms; priceImpactBps: number | null }>;
+export type TradePrice = Readonly<{ receiveAtoms: bigint; minReceiveAtoms: bigint; blastFeeUsd: DollarAtoms; priceImpactBps: number | null } & BlastCost>;
 
 export type TradePort = Readonly<{
   chain: AppChain;
@@ -63,7 +74,7 @@ export type TradePort = Readonly<{
   build(ask: TradeAsk & Readonly<{ sender: string; minReceiveAtoms: bigint }>, signal: AbortSignal): Promise<BuildResult>;
 }>;
 
-export type MovePrice = Readonly<{ arriveAtoms: DollarAtoms; minArriveAtoms: DollarAtoms; seconds: number }>;
+export type MovePrice = Readonly<{ arriveAtoms: DollarAtoms; minArriveAtoms: DollarAtoms; promised: boolean; seconds: number } & BlastCost>;
 export type MoveProgress =
   | Readonly<{ status: "arrived"; atoms: DollarAtoms; transactionId: string }>
   | Readonly<{ status: "refunded"; atoms: DollarAtoms }>
@@ -79,3 +90,28 @@ export type MovePort = Readonly<{
   /** Reads only the bridge and the receiving chain. No answer is `moving`. */
   progress(signed: SignedTransaction, built: BuiltTransaction, signal: AbortSignal): Promise<MoveProgress>;
 }>;
+
+/** Money or a coin to another address on the same chain. */
+export type SendPort = Readonly<{
+  chain: AppChain;
+  /** Whether `address` can receive on this chain. Reads nothing. */
+  validRecipient(address: string): boolean;
+  /** The most that can leave now, or null when it cannot be read. */
+  most(ask: Readonly<{ sender: string; assetId: string }>, signal: AbortSignal): Promise<Readonly<{ atoms: bigint; decimals: number }> | null>;
+  build(ask: Readonly<{ sender: string; recipient: string; assetId: string; atoms: bigint }>, signal: AbortSignal): Promise<BuildResult>;
+}>;
+
+/** What this deployment can do. A chain or a direction without a port is off. */
+export type Ports = Readonly<{
+  chains: Readonly<Partial<Record<AppChain, ChainPort>>>;
+  trades: Readonly<Partial<Record<AppChain, TradePort>>>;
+  sends: Readonly<Partial<Record<AppChain, SendPort>>>;
+  moves: readonly MovePort[];
+}>;
+
+/** The one dollar coin we count on each chain. */
+export const DOLLAR_ASSETS: Readonly<Record<AppChain, string>> = {
+  sui: `sui:${USDC_COIN_TYPE}`,
+  solana: "solana:EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  robinhood: "robinhood:0x5fc5360d0400a0fd4f2af552add042d716f1d168",
+};
