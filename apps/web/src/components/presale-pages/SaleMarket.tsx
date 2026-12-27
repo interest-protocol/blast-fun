@@ -742,8 +742,7 @@ function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, 
   const { currency, live, last, prices, caps, leads, priceEmpty, change } = headline;
   const quoteSymbol = prices.usd ? undefined : market.quote.symbol;
   const shown = currency?.pending ? null : live;
-  const judged = presaleDelayRead(useChartPriceRead(chartedPoolKey(market.pool)), live, market.pool?.as_of_ms);
-  const delayed = usePriceDelay(market.coin_type, judged);
+  const delayed = usePriceDelay(market.coin_type, presaleDelayRead(useChartPriceRead(chartedPoolKey(market.pool)), live, market.pool?.as_of_ms));
   const held = !shown && !currency?.pending && last != null;
   const timing = {
     pending: shown ? shown.behindFence === true : [held, currency?.pending, !priceEmpty].some(Boolean),
@@ -761,7 +760,7 @@ function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, 
     price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={tradeId} /> : missing}
     reserve={held ? <CoinPriceFigure price={prices.price(last)} quoteSymbol={quoteSymbol} tradeId={null} /> : null}
     cap={cap} change={change}
-    holder={<SaleHolder market={market} symbol={symbol} capUsd={caps && shown ? caps.price(shown.price) : null} price={shown?.price} poolKey={shown?.poolKey} behind={judged?.behindFence} />} />;
+    holder={<SaleHolder market={market} symbol={symbol} capUsd={caps && shown ? caps.price(shown.price) : null} price={shown?.price} poolKey={shown?.poolKey} behind={shown?.behindFence} />} />;
 }
 
 /**

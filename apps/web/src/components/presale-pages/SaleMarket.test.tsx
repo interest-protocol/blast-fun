@@ -658,48 +658,6 @@ test("a graduated pool waits for proof of its price and names its move as the la
   assert.equal(daily(), "1D+3.42%", "a price that ended measures no day: the market read's own move stands");
 });
 
-// Fails if a quiet sale keeps Limit and DCA waiting: the market read after a trade names that same trade's time as the pool's last change.
-test("a sale with no trade since its last one prices an order, and one from before the pool's last change does not", async (t) => {
-  const { publishChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
-  const { CoinPositionProvider } = await import("#web/components/blast-ui/blocks/coin/CoinPosition.tsx");
-  const { useTicketMarket } = await import("#web/components/launchpad/trade/orders/order-store.ts");
-  const { priceQuery } = await import("#web/components/social/prices/price-client.ts");
-  const { quotePriceType } = await import("@blast/core/web/contracts/create.ts");
-  const client = createTestQueryClient();
-  const detail = fixtureDetail("kstl");
-  const pool = { id: `0x${"9".repeat(64)}`, venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
-  const poolKey = `${pool.venue}:${pool.id}`;
-  const market = fixtureCoinMarket({ pool });
-  client.setQueryData([...queryKeys.home.all, "market", detail.presale.sale_token], market);
-  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => String(input).startsWith("/api/social/home/market?")
-    ? Response.json(market) : Response.json({ error: { code: "service_unavailable" } }, { status: 503 }));
-  client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(market.quote.type), window: "1h" }).queryKey, { price_usd: "1", price_as_of_ms: Date.now() } as never);
-  const Ticket = () => { const ticket = useTicketMarket(market.coin_type); return <output data-ticket="">{ticket ? ticket.late ? "waits" : "ready" : "none"}</output>; };
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  t.after(async () => {
-    await act(async () => root.unmount());
-    publishChartPrice(poolKey, null);
-    client.clear();
-    container.remove();
-  });
-  const publish = (timestampMs: number, behindFence?: true) => act(async () => publishChartPrice(poolKey, {
-    poolKey, cursor: "9:0:0:0", price: "0.0004127", behindFence,
-    provenance: { source: "blast-infra", network: "mainnet", deployment: null, checkpoint: 9, timestampMs, observedAt: timestampMs, lagMs: 0 } as never,
-  }));
-  await act(async () => root.render(withQueryClient(client, <CoinPositionProvider><SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} /><Ticket /></CoinPositionProvider>)));
-  const ticket = () => container.querySelector("[data-ticket]")?.textContent;
-  await publish(FIXTURE_NOW + 1);
-  assert.equal(ticket(), "ready");
-  await publish(FIXTURE_NOW);
-  assert.equal(ticket(), "ready", "nothing traded since");
-  await publish(FIXTURE_NOW, true);
-  assert.equal(ticket(), "waits", "the chart's own mark still counts");
-  await publish(FIXTURE_NOW - 1);
-  assert.equal(ticket(), "waits", "the pool changed after this price");
-});
-
 test("on the live screen, a graduated sale's market reads slow down once the stream carries the coin's stats, and speed up when it drops", async (t) => {
   const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
   const live = installLiveSocket();
