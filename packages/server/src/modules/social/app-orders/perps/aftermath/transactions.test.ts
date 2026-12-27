@@ -39,6 +39,19 @@ test("a first trade makes the account, trades and hands over the key in one tran
   ]);
 });
 
+test("a transaction that makes an account holds the steps of its trade and nothing else", () => {
+  const steps = new Set([
+    ...callsIn("sui-aftermath-first-trade"), "MergeCoins", "add_integrator_config", "create_integrator_info", "create_stop_order_ticket",
+  ]);
+  const makers = [...samples].filter(([name, sample]) => "good" in sample && callsIn(name).includes("create_account")).map(([name]) => name);
+  assert.ok(makers.length >= 2);
+  for (const name of makers) {
+    const calls = callsIn(name);
+    for (const once of ["create_account", "public_party_transfer"]) assert.equal(calls.filter((step) => step === once).length, 1, once);
+    assert.deepEqual(calls.filter((step) => !steps.has(step)), [], name);
+  }
+});
+
 test("an opening first clears what an old position left, and a full close clears its own", () => {
   const open = callsIn("sui-aftermath-open");
   const close = callsIn("sui-aftermath-close");

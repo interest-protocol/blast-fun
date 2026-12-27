@@ -25,7 +25,7 @@ export type StopTicket = Readonly<{
 export const CLOSING_TICKET = 0n;
 /** The mark price: Aftermath's index with the order book's average. The order book alone, 1, is easy to push. */
 const MARK_PRICE = 2;
-/** However large the position is by then. */
+/** However large the position is by then. An order that only reduces is cut to the position's size. */
 export const WHOLE_POSITION = (1n << 63n) - 1n;
 /** What Aftermath wants locked in each ticket. Whoever cancels or runs the ticket gets it. */
 export const TICKET_SUI = 1_000_000n;

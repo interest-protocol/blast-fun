@@ -26,6 +26,7 @@
       "margin": "20000000",
       "leverage": 5,
       "order_type": 1,
+      "holds": null,
       "cancel_tickets": [],
       "cancel_orders": [],
       "new_account": true
@@ -264,7 +265,7 @@
       }
     },
     {
-      "name": "a larger size",
+      "name": "another size than shown",
       "check": "size",
       "to_approve": {
         "step": 1,
