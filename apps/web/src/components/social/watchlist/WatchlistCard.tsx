@@ -80,7 +80,7 @@ export function WatchlistCardView({
           action={status === "ready" ? <KitButtonLink href="/" size="xs" variant="text">Browse launches</KitButtonLink> : undefined}
           className={styles.compactEmpty}
           row
-          title="No followed presales"
+          title={status === "visitor" ? "Coins you follow show here" : "No followed presales"}
         />
       ) : null}
       {status === "loading" && items.length === 0 ? <WatchlistRowsSkeleton /> : null}
