@@ -25,7 +25,7 @@ import { FeedbackSheet } from "./FeedbackSheet";
 import { BellIcon, DocIcon, DotsIcon, HomeIcon, LeaderboardIcon, MapIcon, PencilIcon, SearchIcon, SwapIcon, TelegramIcon, XLogo } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
 import { isMoreTool, MORE_TOOLS } from "./more-tools.ts";
-import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, shellNavKeyFor, shortcutBlocked, shortcutFor, type ShellNavKey } from "./nav";
+import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, shellNavKeyFor, isSearchCommand, shortcutBlocked, shortcutFor, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { ShellActionsProvider, useShellAction, useShellActions } from "./shell-actions";
 import type { ShellViewer } from "./shell-viewer";
@@ -332,6 +332,11 @@ function ShellFrame({
   const homeKeys = useHeaderExtras().railKeys;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (isSearchCommand(event)) {
+        event.preventDefault();
+        shellActionHandlers(run, home).onSearch();
+        return;
+      }
       if (homeKeys) return;
       const action = shortcutFor(event, isEditable(event.target) ? event.target : null, shortcutBlocked(event.target));
       if (!action) return;
@@ -340,7 +345,7 @@ function ShellFrame({
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [homeKeys, run]);
+  }, [home, homeKeys, run]);
 
   const { onSearch, onSwap } = shellActionHandlers(run, home);
   const guest = !signedIn && !viewerLoading;
