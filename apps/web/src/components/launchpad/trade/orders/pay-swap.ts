@@ -48,7 +48,8 @@ export type PaySwap = Readonly<{
   checkPrice: () => Promise<void>;
 }>;
 
-export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Promise<Readonly<{ received: bigint; digest: string }>> {
+/** The swap's transaction, once Sui has tried it and it does only what was asked. */
+async function buildSwap(client: ReturnType<typeof createMainnetClient>, signer: LaunchpadSigner, swap: PaySwap): Promise<Uint8Array<ArrayBuffer>> {
   const route = await aftermathPost<SwapRoute>("router/trade-route", {
     coinInType: swap.payType,
     coinOutType: swap.quoteType,
@@ -58,7 +59,6 @@ export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Pro
   const { txKind } = await aftermathPost<{ txKind: string }>("router/v1/transactions/trade", {
     walletAddress: signer.address, completeRoute: route, slippage: SLIPPAGE, isSponsoredTx: false,
   });
-  const client = createMainnetClient();
   const transaction = Transaction.fromKind(txKind);
   transaction.setSender(signer.address);
   const bytes = await transaction.build({ client });
@@ -73,6 +73,12 @@ export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Pro
   if (problem) throw new PaySwapError(`The swap moved coins Blast did not expect (${problem}). Nothing was signed.`);
   const brings = [quoted, gained(balanceChanges, signer.address, swap.quoteType)];
   if (!brings.every(swap.fits)) throw new PaySwapError("The swap would bring more than one order can hold. Nothing was sent. Enter a smaller amount.");
+  return bytes;
+}
+
+export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Promise<Readonly<{ received: bigint; digest: string }>> {
+  const client = createMainnetClient();
+  const bytes = await inTime(() => buildSwap(client, signer, swap), STEP_MS, () => new PaySwapError("The swap took too long to prepare, so nothing was signed. Try again."));
   await swap.checkPrice();
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new PaySwapError("The wallet signed a different transaction. Nothing was sent.");
