@@ -53,6 +53,9 @@ const SettlementField = bcs.struct("Field", { id, key: bcs.bool(), value: bcs.st
 const CLEARING_HOUSE_TYPE = `${AFTERMATH_TYPES}::clearing_house::ClearingHouse<${USDC_COIN_TYPE}>`;
 export const POSITION_KEY = `${AFTERMATH_TYPES}::keys::PositionKey`;
 const SETTLEMENT_KEY = `${AFTERMATH_TYPES}::keys::SettlementPricesKey`;
+/** What an account allows one partner, under the partner's number. */
+const FeeLimitField = bcs.struct("Field", { id, integrator_id: u32, max_fee: u32 });
+const FEE_LIMIT_KEY = `${AFTERMATH_TYPES}::keys::IntegratorConfigKey`;
 const TICKET_KEY = `${AFTERMATH_TYPES}::keys::OrderTicketKey`;
 /** Sui gives at most this many objects in one answer. */
 const OBJECTS = 50;
@@ -195,6 +198,12 @@ export function createAftermathChain(client: () => ClientWithCoreApi) {
           asks: value.asks_quantity, bids: value.bids_quantity, orders: Number(value.pending_orders), initialRatio: value.initial_margin_ratio,
         }] as const];
       }));
+    },
+    /** The most that this partner may take from the account's trades, in billionths of the size. Null when its owner never allowed one. */
+    async feeLimit(accountId: string, integratorId: number, signal?: AbortSignal): Promise<number | null> {
+      const [object] = await objects([deriveDynamicFieldID(accountId, FEE_LIMIT_KEY, u32.serialize(integratorId).toBytes())], signal);
+      if (object instanceof ObjectError && object.reason === "notFound") return null;
+      return FeeLimitField.parse(there(object).content).max_fee;
     },
     /** Every stop ticket in the account, of any market and also those made elsewhere. */
     async tickets(accountId: string, signal?: AbortSignal): Promise<readonly TicketOnChain[]> {

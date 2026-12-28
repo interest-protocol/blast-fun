@@ -23,7 +23,7 @@ test("the worker reads the stops of its key and says what became of each", { ski
   async function write({ executor = EXECUTOR, account = ACCOUNT as string | null, age = "1 minute" } = {}) {
     const [orderId, hash] = [randomUUID(), createHash("sha256").update(randomUUID()).digest()];
     await admin.query("INSERT INTO social_app_orders (order_id, account_id, side, asset_id, request_digest, terms) VALUES ($1, $2, 'perp_stop', 'sui:0x2::sui::SUI', $3, '{}')", [orderId, person, hash]);
-    const ticket = { executor, market: id("a9"), direction: "long", stopLoss: "900", takeProfit: null, expiresAtMs: "1801000000000", salt: "05".repeat(16) };
+    const ticket = { executor, market: id("a9"), direction: "long", stopLoss: "900", takeProfit: null, expiresAtMs: "1801000000000", salt: "05".repeat(16), fee: null };
     await admin.query("INSERT INTO social_app_perp_stops (hash, order_id, account_id, ticket, venue_account, created_at) VALUES ($1, $2, $3, $4, $5, now() - $6::interval)", [hash, orderId, person, ticket, account, age]);
     return { orderId, hash: hash.toString("hex") };
   }

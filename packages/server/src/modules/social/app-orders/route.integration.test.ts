@@ -331,6 +331,22 @@ test("two orders never bring two stops to one market", { skip }, () => withApp(a
   assert.equal((await orders(openAt("aftermath"))).status, 201, "one without a stop may go");
 }));
 
+test("two orders never allow Blast's fee twice", { skip }, () => withApp(async (world) => {
+  const { chains, perps, settings, call } = world;
+  settings(perpsOn({ aftermath: { open: true, partner: { id: 9, feeBps: 5 } } }));
+  assert.throws(() => settings(perpsOn({ aftermath: { open: true, partner: { id: 9, feeBps: 6 } } })), "no more than what people allow");
+  chains.balances.set(`${WALLETS.ada} ${USDC}`, 90_000_000n);
+  perps.free.set("aftermath", 0n);
+  perps.fee.allows = true;
+  await call("perpTerms", "PUT", "/perps-terms", TERMS);
+  const first = await perpOrder(world, openAt("aftermath"));
+  const second = await perpOrder(world, { ...openAt("aftermath"), market_id: `aftermath:${hex("a2")}` });
+  assert.deepEqual([(await call("read", "GET", `/orders/${first.order_id}`)).body.state, second.state], ["cancelled", "approve"], "nobody signed the first one yet");
+  await signs(world, second.order_id);
+  const quote_id = (await call("perpQuote", "POST", "/perps/quotes", openAt("aftermath"))).body.quote_id;
+  assert.equal(code(await call("create", "POST", "/orders", { order_id: randomUUID(), quote_id })), "order_open");
+}));
+
 test("a finished trade names the person's own order, and nobody else's", { skip }, () => withApp(async (world) => {
   const { call, chains, settings, perps, fills, wallet } = world;
   settings(perpsOn());

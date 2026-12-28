@@ -1,9 +1,10 @@
 import type { Transaction } from "@mysten/sui/transactions";
 
 import {
-  allocate, assertPosition, beginAccount, cancelOrders, cancelTickets, deallocate, deposit, held, keepAccount, ORDER_TYPE, setLeverage, setStop, settle, shared, shareMarket,
-  trade, transactionOf, useMarket, withdrawAll, withdrawn, type PartnerFee, type PerpsAccount, type PerpsMarket, type Ticket,
+  allocate, allowFee, assertPosition, beginAccount, cancelOrders, cancelTickets, deallocate, deposit, held, keepAccount, ORDER_TYPE, setLeverage, setStop, settle, shared, shareMarket,
+  trade, transactionOf, useMarket, withdrawAll, withdrawn, type PerpsAccount, type PerpsMarket, type Ticket,
 } from "@blast/core/modules/perps/aftermath/calls.ts";
+import type { PartnerFee } from "@blast/core/modules/perps/aftermath/contract.ts";
 import { WHOLE_POSITION, type StopTicket } from "@blast/core/modules/perps/aftermath/stops.ts";
 
 /**
@@ -50,6 +51,8 @@ export type Flip = MarketOrder & Readonly<{
   /** The position on the screen: `size` opens the other way whatever closes, so it must still be this one. */
   holds: bigint;
   add: bigint;
+  /** As in `Opening`. */
+  approveFee: PartnerFee | null;
   stop: StopTicket | null;
   cancelTickets: readonly string[];
   cancelOrders: readonly bigint[];
@@ -122,6 +125,7 @@ export function settleTransaction(ask: Settlement): Transaction {
 export function flipTransaction(ask: Flip): Transaction {
   const tx = transactionOf(ask.sender);
   const own = held(tx, ask.account);
+  if (ask.approveFee) allowFee(tx, own, ask.approveFee);
   if (ask.add > 0n) deposit(tx, own, ask.add);
   cancelTickets(tx, own, ask.cancelTickets);
   const clearingHouse = shared(tx, ask.market.clearingHouse, true);

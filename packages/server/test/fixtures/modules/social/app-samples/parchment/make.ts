@@ -159,6 +159,16 @@ const open: readonly Change[] = [
   { name: "a win may count on a part of the size", check: "win_size", change: (data) => argument(data, "request_open", 8, u64(3_000n)) },
   { name: "a fee for someone else", check: "blast_fee", change: (data) => argument(data, "request_open", 10, pure((tx) => tx.pure.option("u32", 77))) },
 ];
+/** For a trade that pays Blast 1% of a win. The number is invented: the list has the real one once Blast is registered. */
+const BUILDER = { id: 4_242, feeBps: 100 };
+const u32 = (value: number) => pure((tx) => tx.pure.u32(value));
+const openWithFee: readonly Change[] = [
+  ...open.filter(({ check }) => check !== "blast_fee"),
+  { name: "the fee goes to somebody else", check: "blast_fee", change: (data) => argument(data, "request_open", 10, pure((tx) => tx.pure.option("u32", 77))) },
+  { name: "a higher most is allowed than shown", check: "fee_approval", change: (data) => argument(data, "approve_builder", 5, pure((tx) => tx.pure.u16(1_000))) },
+  { name: "somebody else is allowed a fee", check: "fee_approval", change: (data) => argument(data, "approve_builder", 4, u32(77)) },
+  { name: "somebody else is allowed a fee too", check: "fee_approval", change: (data) => insertCall(data, position(data, "approve_builder"), "approve_builder", `${PACKAGES.trade}::builder::approve_builder`, [u32(77), pure((tx) => tx.pure.u16(100))], [0, 1, 2, 3]) },
+];
 const close: readonly Change[] = [
   ...everyTime, ...program("request_close"), ...request("request_close", 7), ...otherKeys("request_close", [0, 2, 4, 3]),
   { name: "another position", check: "position", change: (data) => argument(data, "request_close", 5, u64(18_402n)) },
@@ -196,7 +206,7 @@ const cancel: readonly Change[] = [
 const dollars = (atoms: bigint) => (Number(atoms) / 1e6).toFixed(2);
 type Amounts = Readonly<{ pay: bigint; receive: bigint }>;
 
-async function sample(name: string, perp: Readonly<Record<string, unknown>>, amounts: Amounts, tx: () => Transaction, changes: readonly Change[]) {
+async function sample(name: string, perp: Readonly<Record<string, unknown>>, amounts: Amounts, tx: () => Transaction, changes: readonly Change[], partner?: number) {
   const good = await sponsored(tx());
   const others = amounts.pay === 0n ? [] : await Promise.all(Object.entries(OTHER_WALLETS).map(async ([from, client]) => ({ name: from, data: await sponsored(tx(), client) })));
   const approve = (data: Data) => {
@@ -211,7 +221,7 @@ async function sample(name: string, perp: Readonly<Record<string, unknown>>, amo
     };
   };
   return {
-    format: 1, name, source: "invented",
+    format: 1, name, source: "invented", ...(partner !== undefined && { blast_partner: partner }),
     screen: {
       wallets: { sui: WALLET },
       pay: amounts.pay === 0n ? null : { asset_id: ASSET, most_atoms: String(amounts.pay) },
@@ -231,6 +241,8 @@ const closing = { ...held, position_id: "parchment:18401", market_id: `parchment
 export async function makeSamples() {
   const none = { pay: 0n, receive: 0n };
   const paid = { pay: OPEN.depositAtoms, receive: 0n };
+  const withFee: Open = { ...OPEN, builder: BUILDER };
+  const fee = { partner: BUILDER.id, bps: BUILDER.feeBps, allows: BUILDER.feeBps };
   return {
     "sui-parchment-open-first": await sample("First trade on Parchment: account, deposit and open", { ...onOpen, new_account: true }, paid, () => openTransaction(WALLET, PACKAGES, null, OPEN, false), [
       ...open, ...otherKeys("request_open", [0, 2, 4, 3]),
@@ -240,6 +252,12 @@ export async function makeSamples() {
       ...open, ...otherKeys("request_open", [0, 2, 4, 3]),
       { name: "another account", check: "account", change: (data) => argument(data, "deposit", 2, shared(of("ad"), true)) },
     ]),
+    "sui-parchment-fee-open-first": await sample("First trade on Parchment with Blast's fee: account, deposit, the most that Blast may take, and open", { ...onOpen, new_account: true, fee }, paid,
+      () => openTransaction(WALLET, PACKAGES, null, withFee, true), [...openWithFee, ...otherKeys("request_open", [0, 2, 4, 3])], BUILDER.id),
+    "sui-parchment-fee-open": await sample("Another trade on Parchment with Blast's fee", { ...onOpen, ...held, new_account: false, fee }, paid, () => openTransaction(WALLET, PACKAGES, ACCOUNT, withFee, true), [
+      ...openWithFee, ...otherKeys("request_open", [0, 2, 4, 3]),
+      { name: "another account", check: "account", change: (data) => argument(data, "deposit", 2, shared(of("ad"), true)) },
+    ], BUILDER.id),
     "sui-parchment-close": await sample("Close a position on Parchment", { ...closing, share_bps: 10_000 }, none, () => closeTransaction(WALLET, PACKAGES, ACCOUNT, { market: BTC, positionId: 18_401n, shareBps: 10_000, execFeeAtoms: EXEC_FEE }, true), close),
     "sui-parchment-close-part": await sample("Close half of a position on Parchment", { ...closing, share_bps: 5_000 }, none, () => closeTransaction(WALLET, PACKAGES, ACCOUNT, { market: BTC, positionId: 18_401n, shareBps: 5_000, execFeeAtoms: EXEC_FEE }, true), partial),
     "sui-parchment-cancel": await sample("Take back a request on Parchment that nobody filled", { ...held, order_id: ORDER.objectId }, none, () => cancelTransaction(WALLET, PACKAGES, ACCOUNT, ORDER), cancel),

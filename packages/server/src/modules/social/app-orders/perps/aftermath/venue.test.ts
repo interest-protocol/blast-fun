@@ -32,7 +32,7 @@ const long: PositionOnChain = { margin: 20n * WAD, base: 50n * WAD, quote: 100n 
 const BUY = (((1n << 64n) - 1n - 1_800_000_000n) << 64n) + 7n;
 const waitingBuy = { ...long, bids: 10n * WAD, orders: 1 };
 const pending = [{ orderId: BUY, currentSize: 10n * G, initialSize: 10n * G }];
-const ownStop: StopTicket = { executor: EXECUTOR, market: MARKET, direction: "long", stopLoss: (18n * WAD) / 10n, takeProfit: null, expiresAtMs: BigInt(NOW + 9), salt: SALT };
+const ownStop: StopTicket = { executor: EXECUTOR, market: MARKET, direction: "long", stopLoss: (18n * WAD) / 10n, takeProfit: null, expiresAtMs: BigInt(NOW + 9), salt: SALT, fee: null };
 const hashOf = (stop: StopTicket) => Buffer.from(stopHash(stop)).toString("hex");
 const ticket = (stop: StopTicket): TicketOnChain => ({ id: id("71"), executors: [stop.executor], hash: hashOf(stop) });
 const ID = `aftermath:812:${MARKET}`;
@@ -40,16 +40,18 @@ const ID = `aftermath:812:${MARKET}`;
 type World = Readonly<{
   market?: MarketOnChain; accounts?: readonly AccountOnChain[]; position?: PositionOnChain | null; /** Null when Aftermath's service doesn't answer. */ pending?: typeof pending | null; tickets?: readonly TicketOnChain[]; book?: Book | null; executor?: string | null;
   settlement?: Readonly<{ price: bigint; money: bigint }>;
+  /** Blast's fee in billionths, and what the account allows. */
+  fee?: number; allowed?: number | null;
 }>;
 function actions(world: World = {}) {
   const { position = null } = world;
   const chain: Omit<AftermathChain, "standing" | "accountRefs"> = {
     markets: async () => [world.market ?? market], accounts: async () => world.accounts ?? [account], positions: async () => new Map(position ? [[MARKET, position]] : []),
-    tickets: async () => world.tickets ?? [], settlement: async () => world.settlement ?? null,
+    tickets: async () => world.tickets ?? [], settlement: async () => world.settlement ?? null, feeLimit: async () => world.allowed ?? null,
   };
   const book = world.book === undefined ? { bids: [{ price: 1.999, size: 900 }], asks: [{ price: 2.001, size: 900 }] } : world.book;
   const state = createAftermathState({
-    chain, now: () => NOW,
+    chain, now: () => NOW, partner: () => (world.fee ? { integratorId: 9, fee: world.fee } : null),
     api: {
       book: async () => { if (!book) throw new Error("Aftermath is away."); return book; },
       markets: async () => {
@@ -207,4 +209,89 @@ test("cancelling a limit order brings back the margin that it put in", async () 
   assert.deepEqual([priced.refusal, priced.least], [null, 4_000_000n]);
   // Sui counts an order that Aftermath's list doesn't show yet.
   assert.deepEqual((await price({ position: { ...waitingBuy, orders: 2 }, pending }, "cancel_waiting", cancel)).refusal, { code: "account_changing" });
+});
+
+/** The numbers that the calls of this name get, one after the other. */
+async function numbersIn(action: Name, { plan }: PerpPriced<PerpPlan>, world: World, name: string) {
+  const built = await build(action, plan, world);
+  assert.ok("transaction" in built);
+  const { commands, inputs } = built.transaction.getData();
+  return commands.flatMap(({ MoveCall: call }) => (call?.function === name ? [call.arguments.flatMap((given) => {
+    const bytes = given.$kind === "Input" ? inputs[given.Input]!.Pure?.bytes : undefined;
+    return bytes ? [Buffer.from(bytes, "base64").readUInt32LE()] : [];
+  })] : []));
+}
+const FEE = 500_000;
+
+test("the first trade with Blast's fee allows it once, and shows both fees apart", async () => {
+  for (const [name, world] of [["a new account", { accounts: [] }], ["an account from before", {}]] as const) {
+    const priced = await price({ ...world, fee: FEE }, "open", OPEN);
+    const free = await price(world, "open", OPEN);
+    assert.deepEqual([priced.shown.allows_fee_bps, priced.shown.exact?.fee], [5, { partner: 9, billionths: FEE, allows: FEE }], name);
+    assert.deepEqual([priced.shown.fees?.blast.bps, priced.shown.fees?.blast.on, free.shown.fees?.blast.on, free.shown.exact?.fee], [5, true, false, null], name);
+    const [size, blast, venue] = [priced.shown.size_usd, priced.shown.fees?.blast.usd, priced.shown.fees?.venue.usd].map(Number) as [number, number, number];
+    assert.ok(Math.abs(blast - size * 0.0005) < 0.011 && Math.abs(venue - size * 0.00045) < 0.011, `${blast} ${venue}`);
+    assert.ok(size < Number(free.shown.size_usd), "the fee comes out of what was typed");
+    assert.deepEqual(await numbersIn("open", priced, world, "add_integrator_config"), [[9, FEE]], name);
+    assert.deepEqual(await numbersIn("open", priced, world, "create_integrator_info"), [[9, FEE]], name);
+  }
+});
+
+test("after that nothing is allowed again, and an earlier lower limit stays the fee", async () => {
+  for (const [allowed, charged] of [[FEE, FEE], [200_000, 200_000], [900_000, FEE]] as const) {
+    const world = { fee: FEE, allowed };
+    const priced = await price(world, "open", OPEN);
+    assert.deepEqual([priced.shown.allows_fee_bps, priced.shown.exact?.fee], [undefined, { partner: 9, billionths: charged, allows: null }]);
+    assert.deepEqual(await numbersIn("open", priced, world, "add_integrator_config"), []);
+    assert.deepEqual(await numbersIn("open", priced, world, "create_integrator_info"), [[9, charged]]);
+  }
+});
+
+test("a way out pays the fee only when the account allows it, and never asks", async () => {
+  const close = { position_id: ID, share_bps: 10_000 };
+  const free = await price({ position: long }, "close", close);
+  for (const share_bps of [10_000, 5_000]) {
+    const without = await price({ position: long, fee: FEE }, "close", { ...close, share_bps });
+    assert.deepEqual([without.shown.fees?.blast.on, without.shown.exact?.fee, without.shown.allows_fee_bps], [false, null, undefined]);
+    const world = { position: long, fee: FEE, allowed: FEE };
+    const paid = await price(world, "close", { ...close, share_bps });
+    assert.deepEqual(await numbersIn("close", paid, world, "create_integrator_info"), [[9, FEE]]);
+    if (share_bps === 10_000) {
+      // $99.95 at the bid: five cents to Blast, beside the venue's.
+      assert.equal(paid.shown.fees?.blast.usd, "0.05");
+      assert.equal(Number(paid.shown.closing?.returns_usd).toFixed(2), (Number(free.shown.closing?.returns_usd) - 0.05).toFixed(2));
+      assert.equal(paid.shown.closing?.fees_usd, "0.10");
+      assert.ok(paid.least < free.least);
+    }
+  }
+});
+
+test("a flip allows the fee first and pays it on both of its trades", async () => {
+  const world = { position: long, fee: FEE };
+  const priced = await price(world, "flip", { position_id: ID });
+  assert.equal(priced.shown.allows_fee_bps, 5);
+  assert.deepEqual(await numbersIn("flip", priced, world, "add_integrator_config"), [[9, FEE]]);
+  assert.deepEqual(await numbersIn("flip", priced, world, "create_integrator_info"), [[9, FEE], [9, FEE]]);
+  assert.equal(priced.shown.fees?.blast.usd, "0.10");
+});
+
+test("a stop carries the fee in its hash, and shows it before it is set", async () => {
+  const ask = { position_id: ID, stop_loss_usd: "1.8", take_profit_usd: null };
+  const stopWith = async (world: World) => { const priced = await price({ position: long, ...world }, "set_stop", ask); return { priced, stop: storedStop(newStopOf(JSON.parse(JSON.stringify(priced.plan)))!.ticket) }; };
+  const paid = await stopWith({ fee: FEE, allowed: FEE });
+  const none = await stopWith({ fee: FEE });
+  assert.deepEqual([paid.stop.fee, none.stop.fee], [{ integratorId: 9, fee: FEE }, null]);
+  assert.notEqual(hashOf({ ...paid.stop }), hashOf({ ...paid.stop, fee: null }));
+  // 50 coins at $1.80 are $90.
+  assert.deepEqual([paid.priced.shown.fees?.blast.usd, none.priced.shown.fees?.blast.on], ["0.05", false]);
+});
+
+test("a stop whose fee the account no longer allows is known before it is needed", async () => {
+  const stop: StopTicket = { ...ownStop, fee: { integratorId: 9, fee: FEE } };
+  const read = async (allowed: number | null) => {
+    const chain = { tickets: async () => [ticket(stop)], feeLimit: async () => allowed } as unknown as AftermathChain;
+    const state = createAftermathState({ chain, api: {} as never, orderDetails: async () => new Map(), stopsOf: async () => new Map([[hashOf(stop), stop]]) });
+    return (await state.stops(account.accountId, caller.signal)).map(({ feeRefused }) => feeRefused);
+  };
+  assert.deepEqual([await read(FEE), await read(400_000), await read(null)], [[false], [true], [true]]);
 });

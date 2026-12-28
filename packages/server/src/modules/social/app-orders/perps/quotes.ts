@@ -61,7 +61,7 @@ export const isPerpQuote = (quoteId: string) => quoteId.startsWith(PREFIX);
 const NOT_SHOWN: Omit<AppPerpShown, "action"> = {
   market_id: null, position_id: null, direction: null, leverage: null, spend_usd: "0.00", margin_usd: null, max_size_usd: null, size_usd: null, size: null, price_usd: null, worst_price_usd: null,
   price_limit: null, fees: null, liquidation: null, most_you_can_lose_usd: null, max_payout_usd: null, before: null, after: null, closing: null, opening: null, removes: null,
-  stop_loss_usd: null, take_profit_usd: null, stop_expires_at_ms: null, waiting: null, returns_usd: null, least_returns_usd: null, max_take_out_usd: null, exact: null, setup_needed: false,
+  stop_loss_usd: null, take_profit_usd: null, stop_expires_at_ms: null, waiting: null, returns_usd: null, least_returns_usd: null, max_take_out_usd: null, exact: null, setup_needed: false, allows_fee_bps: null,
 };
 
 /** The price of anything a person does with perps, on both venues, and the order it becomes. */

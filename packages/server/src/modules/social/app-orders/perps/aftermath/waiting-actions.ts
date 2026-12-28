@@ -4,12 +4,15 @@ import type { AppPerpRefusal, AppPerpShown } from "@blast/core/modules/social/co
 
 import { usdAtoms, usdText } from "../../amounts.ts";
 import { perpAction, type PerpActions, type PerpCaller, type PerpPriced } from "../actions.ts";
-import { marginRatio, type PartnerFee, type PerpsAccount } from "@blast/core/modules/perps/aftermath/calls.ts";
+import { marginRatio, type PerpsAccount } from "@blast/core/modules/perps/aftermath/calls.ts";
+import { partnerFeeSchema } from "@blast/core/modules/perps/aftermath/stops.ts";
 import { leverageTransaction } from "./leverage.ts";
 import { marketKey } from "./lists.ts";
 import { abs, BILLIONTH, larger, MILLIONTH, traded, type Holding } from "@blast/core/modules/perps/aftermath/numbers.ts";
 import { largestNew, noBook, roomInMarket, unusable, type Now, type Refusal } from "./plans.ts";
-import { billionthsText, costText, feesView, holdingView, liquidationView, signedText } from "./shown.ts";
+import type { PartnerFee } from "@blast/core/modules/perps/aftermath/contract.ts";
+import { chargedFee, type BlastFee } from "./state.ts";
+import { billionthsText, costText, feeBps, feeExact, feesView, holdingView, liquidationView, signedText } from "./shown.ts";
 import { priceFrom, refusalView, takeOutFrom, waitingTerms } from "./waiting-answers.ts";
 import { clientNumber, limitCloseTransaction, limitOpenTransaction, removeOrdersTransaction, WAITING_TYPES, type WaitingMode } from "./waiting-orders.ts";
 import {
@@ -26,8 +29,7 @@ export type WaitingState = Readonly<{
   held: PlanHolding | null;
   /** Null before the first trade. */
   account: PerpsAccount | null;
-  /** Blast's fee, and whether the person's account allows it already. Null takes none. */
-  fee: Readonly<{ partner: PartnerFee; approved: boolean }> | null;
+  fee: BlastFee;
 }>;
 export type WaitingActionDependencies = Readonly<{
   /** `accountNumber` null is the account that the app trades with. A refusal when nothing can be said now. */
@@ -41,12 +43,11 @@ const id = z.string().regex(/^0x[0-9a-f]{64}$/);
 const ref = z.strictObject({ objectId: id, initialSharedVersion: whole });
 const market = z.strictObject({ clearingHouse: ref, price: ref });
 const account = z.strictObject({ account: ref, cap: ref });
-const partner = z.strictObject({ integratorId: z.number().int(), fee: z.number().int() });
 const order = {
-  market, direction: z.enum(["long", "short"]), size: whole, limit: whole, mode: z.enum(["standard", "post_only"]), expiresAtMs: z.number().int().positive(), fee: partner.nullable(),
+  market, direction: z.enum(["long", "short"]), size: whole, limit: whole, mode: z.enum(["standard", "post_only"]), expiresAtMs: z.number().int().positive(), fee: partnerFeeSchema.nullable(),
 };
 const limitOpenPlan = z.strictObject({
-  ...order, account: account.nullable(), leverage: z.number().int(), holds: signedWhole.nullable(), approveFee: z.boolean(),
+  ...order, account: account.nullable(), leverage: z.number().int(), holds: signedWhole.nullable(), approveFee: partnerFeeSchema.nullable(),
   /** The margin that the order puts in, by which a cancel knows later what it holds. */
   spend: whole, cancelTickets: z.array(id), cancelOrders: z.array(whole),
 });
@@ -70,10 +71,11 @@ function refusedWith<Shown extends PerpPriced<never>["shown"]>(shown: Shown, ref
   return { shown, plan: null, refusal, spend: 0n, least: 0n };
 }
 
-type LimitNumbers = Readonly<{ direction: Direction; mode: WaitingMode; size: string; limit: string; expiresAtMs: number }>;
+type LimitNumbers = Readonly<{ direction: Direction; mode: WaitingMode; size: string; limit: string; expiresAtMs: number; fee: PartnerFee | null; approveFee?: PartnerFee | null }>;
 /** The numbers of a limit order as they are in the bytes. Our number on it needs the order's id, so it comes with the build. */
 const limitExact = (plan: LimitNumbers, opens: boolean, margin: string, cancels: readonly string[]) => ({
   order_type: Number(WAITING_TYPES[plan.mode]), side: (plan.direction === "long") !== opens, size: plan.size, price: plan.limit, margin, expires_at_ms: plan.expiresAtMs, order_numbers: cancels,
+  fee: feeExact({ charged: plan.fee, approves: plan.approveFee ?? null }),
 });
 
 /** The holding after a trade of `size` at its limit, with the highest fee it can cost, and without money that the venue may pay. */
@@ -99,8 +101,10 @@ export function createWaitingActions({ read, settings }: WaitingActionDependenci
       const state = await read(caller, marketId, null);
       if (isUnread(state)) return refusedWith(shown, state);
       const { now, held, fee } = state;
+      const charged = chargedFee(fee, true);
+      const approves = fee?.approved ? null : charged;
       const priced = planMarket(now);
-      const base = { ...shown, price_usd: billionthsText(priced.mark), before: holdingView(now.holding, now.market, now.nowMs), setup_needed: state.account === null };
+      const base = { ...shown, price_usd: billionthsText(priced.mark), before: holdingView(now.holding, now.market, now.nowMs), setup_needed: state.account === null, ...(approves && { allows_fee_bps: feeBps(approves) }) };
       const stopped = unusable(now, now.nowMs) ?? noBook(now);
       if (stopped) return refusedWith(base, refusalView(stopped));
       const terms = termsOf(request);
@@ -122,7 +126,7 @@ export function createWaitingActions({ read, settings }: WaitingActionDependenci
       const expiresAtMs = expiryOf(now, terms);
       const stored = {
         market: now.market.refs, account: state.account, direction: request.direction, size: String(plan.size), limit: String(plan.limit), mode: request.mode, expiresAtMs,
-        fee: fee?.partner ?? null, approveFee: fee !== null && !fee.approved, leverage: plan.leverage, holds: held ? String(held.base) : null, spend: String(plan.spend),
+        fee: charged, approveFee: approves, leverage: plan.leverage, holds: held ? String(held.base) : null, spend: String(plan.spend),
         cancelTickets: [...plan.cancelTickets], cancelOrders: texts(plan.cancelOrders),
       };
       return {
@@ -139,7 +143,7 @@ export function createWaitingActions({ read, settings }: WaitingActionDependenci
     async build({ sender, orderId }, plan) {
       const transaction = limitOpenTransaction({
         sender, market: plan.market, account: plan.account, direction: plan.direction, size: BigInt(plan.size), worstPrice: BigInt(plan.limit), mode: plan.mode, orderId, expiresAtMs: plan.expiresAtMs,
-        fee: plan.fee, approveFee: plan.approveFee ? plan.fee : null, spend: BigInt(plan.spend), leverage: plan.leverage, holds: plan.holds === null ? null : BigInt(plan.holds),
+        fee: plan.fee, approveFee: plan.approveFee, spend: BigInt(plan.spend), leverage: plan.leverage, holds: plan.holds === null ? null : BigInt(plan.holds),
         cancelTickets: plan.cancelTickets, cancelOrders: numbers(plan.cancelOrders),
       });
       return { transaction, toApprove: { exact: { ...limitExact(plan, true, plan.spend, plan.cancelOrders), client_number: String(clientNumber(orderId)) } } };
@@ -158,7 +162,7 @@ export function createWaitingActions({ read, settings }: WaitingActionDependenci
       const { held, account: own, fee } = state;
       if (!held || held.base === 0n || !own || !state.now.holding) return refusedWith(shown, { code: "already_gone" });
       // No step here can allow a fee, so an account that doesn't allow it yet pays none.
-      const partnerFee = fee?.approved ? fee.partner : null;
+      const partnerFee = chargedFee(fee, false);
       const now: Now = partnerFee ? state.now : { ...state.now, blastFee: 0n };
       const priced = planMarket(now);
       const direction: Direction = held.base > 0n ? "long" : "short";

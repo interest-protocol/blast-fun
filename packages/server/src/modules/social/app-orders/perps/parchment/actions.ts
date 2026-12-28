@@ -74,7 +74,8 @@ export function createParchmentVenue(parchment: Parchment): PerpVenue {
       size_usd: usdText(size), max_size_usd: usdText(maxSize), size: coins(size, priceWad), price_usd: priceText(priceWad), price_limit: "none", fees: feesView(spend - margin, 0n, open.builder?.feeBps ?? 0),
       liquidation: liquidationView(liquidation.priceWad, liquidation.distanceBps), most_you_can_lose_usd: usdText(spend), max_payout_usd: usdText(mostReturned),
       after: holdingView({ margin, size, entryWad: priceWad, liquidationWad: liquidation.priceWad }), setup_needed: accountId === null,
-      exact: { account_id: accountId, deposit: String(open.depositAtoms), margin: String(open.marginAtoms), returns: null, leverage: String(open.leverage), request_fee: String(open.execFeeAtoms) },
+      exact: { account_id: accountId, deposit: String(open.depositAtoms), margin: String(open.marginAtoms), returns: null, leverage: String(open.leverage), request_fee: String(open.execFeeAtoms),
+        fee: open.builder && { partner: open.builder.id, bps: open.builder.feeBps, allows: open.builder.feeBps } },
     };
   }
   type OpenAsk = Readonly<{ marketId: string; accountId: string | null; isLong: boolean; leverage: number; spend: string }>;

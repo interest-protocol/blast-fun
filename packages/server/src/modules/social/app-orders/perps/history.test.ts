@@ -57,7 +57,7 @@ test("a close without profit or loss counts when the app made it, but not the op
 });
 
 test("a stop that ran shows the price that was asked and the one that it got", async () => {
-  const ticket = { executor: `0x${"e7".repeat(32)}`, market: MARKET, direction: "long", stopLoss: "2100000000000000000", takeProfit: null, expiresAtMs: "1801002000000", salt: "11".repeat(16) };
+  const ticket = { executor: `0x${"e7".repeat(32)}`, market: MARKET, direction: "long", stopLoss: "2100000000000000000", takeProfit: null, expiresAtMs: "1801002000000", salt: "11".repeat(16), fee: null };
   const { trades: [trade] } = await world({ fills: page([fill("ran", 10)]), stops: [{ transactionIds: ["tried", "ran"], reached: "stop_loss", reachedAtMs: AT - 1_000, ticket }] })();
   assert.equal(trade!.ended_by, "stop_loss");
   assert.deepEqual(trade!.stop, { asked_usd: "2.1", reached_at_ms: AT - 1_000, closed_at_ms: AT - 10, average_price_usd: "2" });

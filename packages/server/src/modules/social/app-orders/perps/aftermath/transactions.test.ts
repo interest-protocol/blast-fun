@@ -6,12 +6,13 @@ import { deriveObjectID } from "@mysten/sui/utils";
 import { tradeEnd } from "@blast/core/modules/sponsor/app-contracts.ts";
 
 import { aftermathSamples, decoded } from "../../../../../../test/fixtures/modules/social/app-samples/aftermath.ts";
+import { feeSamples } from "../../../../../../test/fixtures/modules/social/app-samples/aftermath-fee.ts";
 import { waitingSamples } from "../../../../../../test/fixtures/modules/social/app-samples/aftermath-waiting.ts";
 import { ACCOUNT_CAP_TYPE, AFTERMATH_TYPES, REGISTRY } from "@blast/core/modules/perps/aftermath/contract.ts";
 import { marginRatio } from "@blast/core/modules/perps/aftermath/calls.ts";
 
 const FOLDER = new URL("../../../../../../test/fixtures/modules/social/app-samples/", import.meta.url);
-const samples = new Map([...await aftermathSamples(), ...await waitingSamples()]);
+const samples = new Map([...await aftermathSamples(), ...await waitingSamples(), ...await feeSamples()]);
 type File = { good: { to_approve: { bytes: string } }[]; refuse: { name: string; to_approve: { bytes: string } }[] };
 
 const endOf = (bytes: string) => tradeEnd(decoded(bytes).kind, 1);

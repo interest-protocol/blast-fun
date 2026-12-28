@@ -2,7 +2,7 @@ import { coinWithBalance, Transaction, type TransactionArgument, type Transactio
 
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
-import { ACCOUNT_CAP_TYPE, ADMIN_TYPE, AFTERMATH_PACKAGE, AFTERMATH_POSITIONS, CLOCK, INTEGRATOR_INFO_TYPE, MONEY_PRICE, REGISTRY, type SharedRef } from "./contract.ts";
+import { ACCOUNT_CAP_TYPE, ADMIN_TYPE, AFTERMATH_PACKAGE, AFTERMATH_POSITIONS, CLOCK, INTEGRATOR_INFO_TYPE, MONEY_PRICE, REGISTRY, type PartnerFee, type SharedRef } from "./contract.ts";
 import { CLOSING_TICKET, stopHash, TICKET_SUI, type StopTicket } from "./stops.ts";
 
 /** The steps that our Aftermath transactions are put together from. */
@@ -10,8 +10,6 @@ import { CLOSING_TICKET, stopHash, TICKET_SUI, type StopTicket } from "./stops.t
 export type PerpsMarket = Readonly<{ clearingHouse: SharedRef; price: SharedRef }>;
 /** `cap` is the owner's key to the account. */
 export type PerpsAccount = Readonly<{ account: SharedRef; cap: SharedRef }>;
-/** Blast's fee: the number that Aftermath gave us, and billionths of the size. */
-export type PartnerFee = Readonly<{ integratorId: number; fee: number }>;
 
 const ONE = 10n ** 18n;
 /** The type arguments of nearly every call: the market's money, and with it the right of the account's owner. */
@@ -63,13 +61,19 @@ export function beginAccount(tx: Transaction, ask: Readonly<{ account: PerpsAcco
   const made = ask.account ? null : call(tx, "account::create_account", money(), [shared(tx, REGISTRY, true)]);
   const own: Held = ask.account ? held(tx, ask.account) : { account: made![0]!, cap: made![2]! };
   deposit(tx, own, ask.spend);
-  if (ask.approveFee) {
-    call(tx, "account::add_integrator_config", owners(), [
-      own.account, own.cap, shared(tx, REGISTRY, false), tx.pure.u32(ask.approveFee.integratorId), tx.pure.u32(ask.approveFee.fee),
-    ]);
-  }
+  if (ask.approveFee) allowFee(tx, own, ask.approveFee);
   return { own, made: made ? made[1]! : null };
 }
+
+/** Once for an account: the most that Blast may take from its trades. A second time the contract refuses it. */
+export function allowFee(tx: Transaction, { account, cap }: Held, { integratorId, fee }: PartnerFee): void {
+  call(tx, "account::add_integrator_config", owners(), [account, cap, shared(tx, REGISTRY, false), tx.pure.u32(integratorId), tx.pure.u32(fee)]);
+}
+
+/** The fee of one trade, as the contract takes it. */
+export const feeOfTrade = (tx: Transaction, fee: PartnerFee | null) => (fee
+  ? call(tx, "account::create_integrator_info", [], [tx.pure.u32(fee.integratorId), tx.pure.u32(fee.fee)])
+  : tx.moveCall({ target: "0x1::option::none", typeArguments: [INTEGRATOR_INFO_TYPE] }));
 
 /** A new account becomes usable by later transactions, and its key goes to the person. */
 export function keepAccount(tx: Transaction, { own, made }: Begun, sender: string): void {
@@ -125,9 +129,7 @@ export type SessionOrder = Readonly<{
 /** A trade in its session. `reduce` can only make the position smaller. The market that comes back must be shared again. */
 export function trade(tx: Transaction, market: PerpsMarket, clearingHouse: TransactionObjectArgument, { account, cap }: Held, order: SessionOrder) {
   const sells = (order.direction === "short") !== order.reduce;
-  const fee = order.fee
-    ? call(tx, "account::create_integrator_info", [], [tx.pure.u32(order.fee.integratorId), tx.pure.u32(order.fee.fee)])
-    : tx.moveCall({ target: "0x1::option::none", typeArguments: [INTEGRATOR_INFO_TYPE] });
+  const fee = feeOfTrade(tx, order.fee);
   const session = call(tx, "clearing_house::start_session", owners(), [
     clearingHouse, cap, account, shared(tx, market.price, false), shared(tx, MONEY_PRICE, false), fee, shared(tx, CLOCK, false),
   ]);

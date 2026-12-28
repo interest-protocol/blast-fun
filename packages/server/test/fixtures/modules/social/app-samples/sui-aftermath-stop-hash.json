@@ -48,6 +48,31 @@
       "hash": "7fc9b26c51cf41e56bd18218c557f5d28b77d940511a515dca2d0b77c45bc369"
     },
     {
+      "name": "a stop loss that pays Blast 0.05%, to an invented partner number",
+      "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+      "type": "aftermath_stop",
+      "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+      "details": {
+        "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+        "expires_at_ms": "1801002000000",
+        "is_limit_order": false,
+        "trigger_price": 2,
+        "stop_loss": "500000000000000000",
+        "take_profit": null,
+        "position_is_short": false,
+        "size": "9223372036854775807",
+        "limit_price": "0",
+        "order_type": "0",
+        "fee": {
+          "integrator_id": 4242,
+          "fee": 500000
+        }
+      },
+      "salt": "0102030405060708090a0b0c0d0e0f10",
+      "details_bytes": "a97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f33757500201809e1554a30100000002010000b2d3595bf0060000000000000000000000000000000000000000000000000000ffffffffffffff7f00000000000000000000000000000000019210000020a107000102030405060708090a0b0c0d0e0f10",
+      "hash": "8a85cace66af8d6a70d265db5b0698be50cbfddac21e2871502c4590641c3285"
+    },
+    {
       "name": "only a take profit, on a short",
       "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
       "type": "aftermath_stop",

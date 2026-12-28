@@ -56,7 +56,7 @@ function actions(world: World = {}) {
 const NOTHING = {
   action: "", position_id: null, direction: null, leverage: null, spend_usd: "0.00", margin_usd: null, max_size_usd: null, size_usd: null, size: null, price_usd: null, worst_price_usd: null, price_limit: null, fees: null, liquidation: null,
   most_you_can_lose_usd: null, max_payout_usd: null, before: null, after: null, closing: null, opening: null, removes: null, stop_loss_usd: null, take_profit_usd: null, stop_expires_at_ms: null, waiting: null,
-  returns_usd: null, least_returns_usd: null, max_take_out_usd: null, exact: null, setup_needed: false,
+  returns_usd: null, least_returns_usd: null, max_take_out_usd: null, exact: null, setup_needed: false, allows_fee_bps: null,
 };
 /** The answer has to fit the locked shape once the shared part has filled the rest. */
 const shownOf = ({ shown, refusal }: PerpPriced<Record<string, unknown>>): AppPerpShown => {
@@ -73,6 +73,7 @@ test("a first limit order shows its margin and builds exactly the numbers it sho
   const priced = await price("limit_open", open);
   const shown = shownOf(priced);
   assert.equal(shown.exact?.side, false);
+  assert.deepEqual([shown.allows_fee_bps, shown.exact?.fee], [5, { partner: 9, billionths: 500_000, allows: 500_000 }]);
   assert.deepEqual([shown.setup_needed, shown.margin_usd, shown.most_you_can_lose_usd, shown.worst_price_usd, shown.before, shown.waiting?.held_usd, shown.waiting?.expires_at_ms], [true, "20.00", "20.00", "1.8", null, "20.00", NOW + WEEK * 1_000]);
   assert.equal(shown.after?.entry_price_usd, "1.8");
   assert.equal(priced.spend, usd(20));
@@ -112,6 +113,7 @@ test("a limit that closes moves no money, sells a long, and pays no fee that the
     assert.deepEqual([priced.spend, priced.least, shown.size, shown.after?.size, shown.fees?.blast.bps], [0n, 0n, "25", "25", bps]);
     assert.ok(Number(shown.closing?.profit_usd) === 2.5, String(shown.closing?.profit_usd));
     const { exact } = await build("limit_close", priced);
+    assert.deepEqual([exact.fee, shown.allows_fee_bps], [approved ? { partner: 9, billionths: 500_000, allows: null } : null, null]);
     assert.deepEqual([exact.order_type, exact.side, exact.price, exact.margin], [2, true, "2100000000", "0"]);
   }
 });

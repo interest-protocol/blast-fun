@@ -6,8 +6,7 @@ import { Transaction } from "@mysten/sui/transactions";
 
 import { tradeEnd } from "@blast/core/modules/sponsor/app-contracts.ts";
 
-import { MARKETS, PACKAGES } from "./contracts.ts";
-import { openTransaction } from "./transactions.ts";
+import { PACKAGES } from "./contracts.ts";
 import { makeSamples } from "../../../../../../test/fixtures/modules/social/app-samples/parchment/make.ts";
 
 const samples = await makeSamples();
@@ -25,6 +24,8 @@ test("each transaction makes exactly these calls, in this order", () => {
   assert.deepEqual(made, {
     "sui-parchment-open-first": ["SplitCoins", "exchange::new_account", "exchange::deposit", "order::assert_exec_fee_at_most", "coin::zero", "order::request_open", "exchange::share_account"],
     "sui-parchment-open": ["SplitCoins", "exchange::deposit", "order::assert_exec_fee_at_most", "coin::zero", "order::request_open"],
+    "sui-parchment-fee-open-first": ["SplitCoins", "exchange::new_account", "exchange::deposit", "builder::approve_builder", "order::assert_exec_fee_at_most", "coin::zero", "order::request_open", "exchange::share_account"],
+    "sui-parchment-fee-open": ["SplitCoins", "exchange::deposit", "builder::approve_builder", "order::assert_exec_fee_at_most", "coin::zero", "order::request_open"],
     "sui-parchment-close": ["order::assert_exec_fee_at_most", "coin::zero", "order::request_close"],
     "sui-parchment-close-part": ["order::assert_exec_fee_at_most", "coin::zero", "order::request_close_partial"],
     "sui-parchment-cancel": ["order::cancel"],
@@ -45,11 +46,6 @@ test("a transaction that makes an account holds the steps of its trade and nothi
   ];
   const trade = ["order::assert_exec_fee_at_most", "coin::zero", "order::request_open", "exchange::share_account"];
   assert.deepEqual(samples["sui-parchment-open-first"].good.map(({ to_approve }) => calls(to_approve.bytes)), deposits.map((deposit) => [...deposit, "exchange::new_account", "exchange::deposit", ...trade]));
-
-  const builder = { id: 7, feeBps: 100 };
-  const open = { market: MARKETS[0]!, isLong: true, leverage: 100n, marginAtoms: 19_995_000n, depositAtoms: 20_000_000n, execFeeAtoms: 5_000n, builder };
-  const withFee = openTransaction(`0x${"a7".repeat(32)}`, PACKAGES, null, open, true).getData().commands.flatMap(({ MoveCall }) => (MoveCall ? [`${MoveCall.module}::${MoveCall.function}`] : []));
-  assert.deepEqual(withFee, ["exchange::new_account", "exchange::deposit", "builder::approve_builder", ...trade]);
 });
 
 test("every sample ends by Sui's clock, except the changed ones about the end", () => {

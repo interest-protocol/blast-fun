@@ -303,20 +303,28 @@ export function createStopRunner(dependencies: StopRunnerDependencies) {
     running.add(job);
   }
 
+  /** Starts a reached stop. Null when it can't run now, and then the app says why. */
+  function starting(stop: Watched, side: StopSide, market: MarketOnChain): (() => void) | null {
+    const account = stop.accountId ? accounts.get(stop.accountId) : undefined;
+    if (market.paused !== 0) show(stop, side, "venue_paused");
+    else if (!account) show(stop, side, "unknown");
+    else if (now() >= stop.notBeforeMs) return () => start(stop, market, side, account);
+    return null;
+  }
+
   function decide(markets: ReadonlyMap<string, MarketOnChain>) {
     const due: { stop: Watched; side: StopSide; go: () => void }[] = [];
     for (const stop of watched.values()) {
       const market = markets.get(stop.written.stop.market);
-      const account = stop.accountId ? accounts.get(stop.accountId) : undefined;
-      if (stop.busy || !stop.ticketId || !account || !market || stop.goneAtMs !== null || expired(stop) || !pricesFresh(market, now())) continue;
+      if (stop.busy || !stop.ticketId || !market || stop.goneAtMs !== null || expired(stop) || !pricesFresh(market, now())) continue;
       const side = reachedAt(stop.written.stop, markPrice(market, now()));
       if (side === null) {
         if (stop.sinceMs !== null || stop.shown.reached !== null) notNow(stop);
         continue;
       }
       stop.sinceMs ??= now();
-      if (market.paused !== 0) show(stop, side, "venue_paused");
-      else if (now() >= stop.notBeforeMs) due.push({ stop, side, go: () => start(stop, market, side, account) });
+      const go = starting(stop, side, market);
+      if (go) due.push({ stop, side, go });
     }
     // Whoever waits longest goes first. The rest is there again in a second, and the app says that its price is reached.
     due.sort((a, b) => a.stop.sinceMs! - b.stop.sinceMs!);
@@ -342,6 +350,8 @@ export function createStopRunner(dependencies: StopRunnerDependencies) {
   async function tellHow(watching: boolean, late: number, unread: ReadonlySet<string>) {
     await alert("stop_prices_stale", !watching, {}, REFRESH_MS);
     await alert("stops_late", late > 0, { stops: late });
+    const unreadable = [...watched.values()].filter(({ accountId, ticketId }) => accountId && ticketId && !accounts.has(accountId)).length;
+    await alert("stop_account_unread", unreadable > 0, { stops: unreadable }, REFRESH_MS);
     for (const key of raised) if (key.startsWith(UNREAD) && !unread.has(key.slice(UNREAD.length))) await alert(key, false);
     for (const symbol of unread) await alert(`${UNREAD}${symbol}`, true, {}, REFRESH_MS);
     if (watching && await dependencies.canPay()) await store.watched(now());

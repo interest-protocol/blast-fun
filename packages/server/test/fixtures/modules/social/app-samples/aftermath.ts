@@ -21,13 +21,13 @@ export const STRANGER = `0x${"bad0".repeat(16)}`;
 const BLAST_GAS = `0x${"5e".repeat(32)}`;
 const EXECUTOR = `0x${"e7".repeat(32)}`;
 const COIN = `0x${"c0".repeat(32)}`;
-const TICKET = `0x${"71".repeat(32)}`;
+export const TICKET = `0x${"71".repeat(32)}`;
 export const OLD_TICKET = `0x${"72".repeat(32)}`;
 const DIGEST = "11111111111111111111111111111111";
 const MAINNET = "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S";
 const USDC = `sui:${USDC_COIN_TYPE}`;
 export const G = 10n ** 9n;
-const WAD = 10n ** 18n;
+export const WAD = 10n ** 18n;
 export const DAY = 86_400_000n;
 export const NOW = 1_798_410_000_000n;
 /** Every transaction for the phone stops by Sui's clock, 2.5 minutes after it was built. */
@@ -136,7 +136,7 @@ export const u64 = (value: bigint) => bcs.u64().serialize(value).toBytes();
 export const bool = (value: boolean) => bcs.bool().serialize(value).toBytes();
 export const address = (value: string) => bcs.Address.serialize(value).toBytes();
 
-export type Refusal = Readonly<{ name: string; check: string; change: (data: Data["V1"] & object, calls: Calls) => void; ofEnd?: true }>;
+export type Refusal = Readonly<{ name: string; check: string; change: (data: Data["V1"] & object, calls: Calls) => void; ofEnd?: true; /** The proof tells of this stop, just as the changed bytes do. */ proof?: StopTicket }>;
 
 const EVERYWHERE: readonly Refusal[] = [
   { name: "another sender", check: "sender", change: (data) => { data.sender = STRANGER; } },
@@ -190,10 +190,10 @@ export const OTHER_POSITION: Refusal = { name: "it trades on another position th
 export const TO_STRANGER: Refusal = { name: "another receiving address", check: "recipient", change: (_, { program, pure }) => { program.commands.findLast((command) => command.TransferObjects)!.TransferObjects!.address = pure(address(STRANGER)); } };
 const OTHER_MARKET: Refusal = { name: "another market", check: "market", change: (_, { swapObject }) => { swapObject(SUI_MARKET.clearingHouse.objectId, ETH_MARKET.clearingHouse); } };
 /** The long on the screen, in the contract's billionths. */
-const HOLDS = 100n * G;
+export const HOLDS = 100n * G;
 const LESS_AT_LEAST: Refusal = { name: "a lower least amount than shown", check: "receive_amount", change: (_, { program, pure }) => { program.commands.findLast((command) => command.SplitCoins)!.SplitCoins!.amounts[0] = pure(u64(9_000_000n)); } };
 
-const closing = (long: boolean): readonly Refusal[] => [
+export const closing = (long: boolean): readonly Refusal[] => [
   ...order(!long),
   TO_STRANGER,
   { name: "it can open the other way", check: "reduce_only", change: (_, { set }) => { set("place_limit_order", 6, bool(false)); } },
@@ -202,7 +202,7 @@ const closing = (long: boolean): readonly Refusal[] => [
 const setsStop = (nameOfCall: string, hashAt: number): readonly Refusal[] => [
   { name: "a hash of other values", check: "stop_hash", change: (_, { set }) => { set(nameOfCall, hashAt, bcs.vector(bcs.u8()).serialize(stopHash(stopOf({ stopLoss: 540n * WAD / 1000n }))).toBytes()); } },
 ];
-const newStop: readonly Refusal[] = [
+export const newStop: readonly Refusal[] = [
   ...setsStop("create_stop_order_ticket", 7),
   { name: "another address may run the stop", check: "stop_executor", change: (_, { set }) => { set("create_stop_order_ticket", 3, bcs.vector(bcs.Address).serialize([STRANGER]).toBytes()); } },
   { name: "a second address may run the stop", check: "stop_executor", change: (_, { set }) => { set("create_stop_order_ticket", 3, bcs.vector(bcs.Address).serialize([EXECUTOR, STRANGER]).toBytes()); } },
@@ -210,9 +210,9 @@ const newStop: readonly Refusal[] = [
 ];
 
 const SALT = Uint8Array.from({ length: 16 }, (_, at) => at + 1);
-const stopOf = (change: Partial<StopTicket> = {}): StopTicket => ({
+export const stopOf = (change: Partial<StopTicket> = {}): StopTicket => ({
   executor: EXECUTOR, market: SUI_MARKET.clearingHouse.objectId, direction: "long", stopLoss: 500n * WAD / 1000n, takeProfit: 700n * WAD / 1000n,
-  expiresAtMs: NOW + 30n * DAY, salt: SALT, ...change,
+  expiresAtMs: NOW + 30n * DAY, salt: SALT, fee: null, ...change,
 });
 
 export type Sample = Readonly<{
@@ -222,6 +222,8 @@ export type Sample = Readonly<{
   stop?: StopTicket;
   /** Money comes from the wallet, so the bytes have two good shapes. */
   pays?: boolean;
+  /** Blast's number at the venue. The list has it once Blast is registered, and until then the app refuses this file's good ones too. */
+  partner?: number;
   refuse: readonly Refusal[];
 }>;
 
@@ -229,14 +231,14 @@ export const OPENING: Opening = {
   sender: SENDER, market: SUI_MARKET, account: ACCOUNT, direction: "long", size: 100n * G, worstPrice: 575_000_000n, fee: null, spend: 20_000_000n,
   leverage: 5, holds: 0n, approveFee: null, stop: null, cancelTickets: [], cancelOrders: [],
 };
-const CLOSING = { sender: SENDER, market: SUI_MARKET, account: ACCOUNT, direction: "long", size: 100n * G, worstPrice: 545_000_000n, fee: null } as const;
+export const CLOSING = { sender: SENDER, market: SUI_MARKET, account: ACCOUNT, direction: "long", size: 100n * G, worstPrice: 545_000_000n, fee: null } as const;
 export const seen = (action: string, change: Readonly<Record<string, unknown>> = {}) => ({
   venue: "aftermath", action, market: SUI_MARKET.clearingHouse.objectId, direction: "long", account_id: ACCOUNT.account.objectId, key_id: ACCOUNT.cap.objectId,
   ...change,
 });
 export const OPEN_SEEN = { size: "100000000000", worst_price: "575000000", margin: "20000000", leverage: 5, order_type: 1, holds: "0", cancel_tickets: [], cancel_orders: [] };
 /** `size` is what the order in the bytes closes. All of a position is the largest number there is. */
-const CLOSE_SEEN = { size: String(WHOLE_POSITION), worst_price: "545000000", order_type: 1, cancel_tickets: [], cancel_orders: [] };
+export const CLOSE_SEEN = { size: String(WHOLE_POSITION), worst_price: "545000000", order_type: 1, cancel_tickets: [], cancel_orders: [] };
 
 const SAMPLES: readonly Sample[] = [
   {
@@ -301,7 +303,7 @@ const SAMPLES: readonly Sample[] = [
   },
   {
     file: "sui-aftermath-flip", name: "Turn a long into a short of the same size", pays: true, money: { pay: 1_000_000n },
-    tx: () => flipTransaction({ ...CLOSING, leverage: 5, holds: HOLDS, add: 1_000_000n, stop: null, cancelTickets: [TICKET], cancelOrders: [] }),
+    tx: () => flipTransaction({ ...CLOSING, leverage: 5, holds: HOLDS, add: 1_000_000n, approveFee: null, stop: null, cancelTickets: [TICKET], cancelOrders: [] }),
     perp: seen("flip", { ...CLOSE_SEEN, new_size: "100000000000", margin: "1000000", leverage: 5, holds: String(HOLDS), cancel_tickets: [TICKET] }),
     refuse: [...EXISTING, MORE_LEAVES, OTHER_POSITION, ...order(false),
       { name: "the new position is larger", check: "size", change: (_, { set }) => { set("place_limit_order", 2, u64(200n * G), 1); } },
@@ -348,10 +350,10 @@ const SAMPLES: readonly Sample[] = [
 export async function sampleFile(sample: Sample) {
   const bytes = await bytesOf(sample.tx());
   const proof = sample.stop ? stopProof(sample.stop) : null;
-  const approve = (changedBytes: Uint8Array) => toApprove(changedBytes, sample.money, proof);
+  const approve = (changedBytes: Uint8Array, its = proof) => toApprove(changedBytes, sample.money, its);
   const { pay, receive } = sample.money;
   return {
-    format: 1, name: sample.name, source: "invented", contracts_version: null,
+    format: 1, name: sample.name, source: "invented", contracts_version: null, ...(sample.partner !== undefined && { blast_partner: sample.partner }),
     screen: {
       wallets: { sui: SENDER },
       pay: pay === undefined ? null : { asset_id: USDC, most_atoms: String(pay) },
@@ -362,7 +364,7 @@ export async function sampleFile(sample: Sample) {
       { name: "as built", to_approve: approve(bytes) },
       ...(sample.pays ? [{ name: "paid from the address balance", to_approve: approve(await bytesOf(sample.tx(), "balance")) }] : []),
     ],
-    refuse: [...EVERYWHERE, ...sample.refuse].map((refusal) => ({ name: refusal.name, check: refusal.check, to_approve: approve(changed(bytes, refusal)) })),
+    refuse: [...EVERYWHERE, ...sample.refuse].map((refusal) => ({ name: refusal.name, check: refusal.check, to_approve: approve(changed(bytes, refusal), refusal.proof && stopProof(refusal.proof)) })),
   };
 }
 
@@ -377,6 +379,7 @@ function hashExample() {
     examples: [
       example("stop loss and take profit on a long", stopOf()),
       example("only a stop loss", stopOf({ takeProfit: null })),
+      example("a stop loss that pays Blast 0.05%, to an invented partner number", stopOf({ takeProfit: null, fee: { integratorId: 4_242, fee: 500_000 } })),
       example("only a take profit, on a short", stopOf({ direction: "short", stopLoss: null, takeProfit: 450n * WAD / 1000n })),
     ],
   };

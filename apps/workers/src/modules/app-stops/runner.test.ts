@@ -21,14 +21,14 @@ function world(stops: readonly Partial<WrittenStop & { ticket: Partial<StopTicke
     nowMs: START, price: 100n, paused: 0, priceAtMs: null as number | null, database: true, pays: true,
     /** What Sui holds: the hash of each ticket. */
     tickets: new Map<string, string>(), left: 0n, answers: [] as (Sent | Error)[], outcomes: new Map<string, "executed" | "failed">(),
-    sent: [] as string[], ended: new Map<string, string>(), left_part: new Map<string, boolean>(), shown: [] as string[], alerts: new Set<string>(), watched: 0, lookups: 0,
+    sent: [] as string[], ended: new Map<string, string>(), left_part: new Map<string, boolean>(), shown: [] as string[], alerts: new Set<string>(), graces: new Map<string, number>(), watched: 0, lookups: 0,
     /** What never answers, and what a node that is behind doesn't know yet. */
     hangs: new Set<string>(), behind: false, unreadPositions: 0, unreadMarkets: [] as string[], unreadAccounts: [] as string[],
   };
   const answers = async (what: string) => { if (state.hangs.has(what)) await new Promise<never>(() => undefined); };
   const written = stops.map(({ ticket, ...stop }, index): WrittenStop => ({
     hash: `h${index}`, accountId: ACCOUNT, ticketId: null, createdAtMs: START, reached: null, reachedAtMs: null, problem: null, transactionIds: [],
-    stop: { executor: EXECUTOR, market: MARKET, direction: "long", stopLoss: 90n * WAD, takeProfit: 120n * WAD, expiresAtMs: BigInt(START + 86_400_000), salt: new Uint8Array(16), ...ticket }, ...stop,
+    stop: { executor: EXECUTOR, market: MARKET, direction: "long", stopLoss: 90n * WAD, takeProfit: 120n * WAD, expiresAtMs: BigInt(START + 86_400_000), salt: new Uint8Array(16), fee: null, ...ticket }, ...stop,
   }));
   for (const { hash } of written) state.tickets.set(`t-${hash}`, hash);
   const market = (): MarketOnChain => {
@@ -76,7 +76,7 @@ function world(stops: readonly Partial<WrittenStop & { ticket: Partial<StopTicke
       return answer;
     },
     outcomeOf: async (digest) => state.outcomes.get(digest) ?? null,
-    alerts: { async raise(key) { state.alerts.add(key); return "sent"; }, async clear(key) { state.alerts.delete(key); } },
+    alerts: { async raise(key, _, options) { state.alerts.add(key); state.graces.set(key, options?.graceMs ?? 0); return "sent"; }, async clear(key) { state.alerts.delete(key); } },
   });
   /** `passes` seconds go by. */
   const pass = async (passes = 1) => {
@@ -269,6 +269,19 @@ test("a market that can't be read raises an alert and leaves the others running"
   state.unreadMarkets = [];
   await pass();
   assert.deepEqual([...state.alerts], []);
+});
+
+test("an account that stays unread raises an alert, and its reached stop shows a problem and counts as late", async () => {
+  const { state, pass } = world();
+  state.unreadAccounts = [ACCOUNT];
+  await pass();
+  assert.equal(state.graces.get("stop_account_unread"), 30_000, "one missed read tells nobody");
+  state.price = 90n;
+  await pass(31);
+  assert.deepEqual([state.sent, state.shown, [...state.alerts].sort()], [[], ["h0 stop_loss 1000 unknown"], ["stop_account_unread", "stops_late"]]);
+  state.unreadAccounts = [];
+  await pass(31);
+  assert.deepEqual([state.sent, [...state.alerts]], [["t-h0"], []]);
 });
 
 test("a stop that waits its turn shows that its price is reached, and counts as late", async () => {

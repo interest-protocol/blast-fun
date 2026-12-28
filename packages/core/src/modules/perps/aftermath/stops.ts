@@ -3,6 +3,8 @@ import { bcs } from "@mysten/sui/bcs";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { z } from "zod";
 
+import type { PartnerFee } from "./contract.ts";
+
 /**
  * A stop loss, a take profit, or both, as one ticket in the account. The chain holds only a hash of it, and one address
  * of ours that may run it: that address can close this position when its price is reached, or drop the ticket, and
@@ -20,6 +22,8 @@ export type StopTicket = Readonly<{
   expiresAtMs: bigint;
   /** 16 random bytes. They keep the prices secret until the ticket runs. */
   salt: Uint8Array;
+  /** What Blast takes when it runs. It is in the hash, so it can't grow later, and the account must still allow it then. */
+  fee: PartnerFee | null;
 }>;
 
 /** The contract's kinds of ticket. The other one, 1, can also open a position: never use it, and the phone refuses it. */
@@ -49,10 +53,12 @@ const Details = bcs.struct("StopOrderDetails", {
 
 const whole = z.string().regex(/^-?\d{1,78}$/).transform(BigInt);
 const objectId = z.string().regex(/^0x[0-9a-f]{64}$/);
+/** `PartnerFee` in what we store. */
+export const partnerFeeSchema = z.strictObject({ integratorId: z.number().int().min(0).max(4_294_967_295), fee: z.number().int().min(1).max(10_000_000) });
 /** A ticket as it is stored, with its numbers as text. */
 export const stopTicketSchema = z.object({
   executor: objectId, market: objectId, direction: z.enum(["long", "short"]), stopLoss: whole.nullable(), takeProfit: whole.nullable(), expiresAtMs: whole,
-  salt: z.string().regex(/^[0-9a-f]{32}$/).transform((hex) => new Uint8Array(Buffer.from(hex, "hex"))),
+  salt: z.string().regex(/^[0-9a-f]{32}$/).transform((hex) => new Uint8Array(Buffer.from(hex, "hex"))), fee: partnerFeeSchema.nullable(),
 });
 /** The values as they were before they were stored. */
 export const storedStop = (ticket: unknown): StopTicket => stopTicketSchema.parse(ticket);
@@ -83,7 +89,7 @@ export function stopValues(stop: StopTicket) {
     size: WHOLE_POSITION,
     limit_price: 0n,
     order_type: 0n,
-    fee: null,
+    fee: stop.fee && { integrator_id: stop.fee.integratorId, fee: stop.fee.fee },
   };
 }
 

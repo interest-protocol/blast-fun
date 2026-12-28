@@ -7,7 +7,7 @@ import { marketKey } from "./lists.ts";
 import { leverageOf, markPrice, openFunding, type Holding } from "@blast/core/modules/perps/aftermath/numbers.ts";
 import { directionOf, MOST_SLIPPAGE_BPS, planClose, removable, toAtoms, unusable, type Now } from "./plans.ts";
 import { atomsUp, costText, dollarsText, holdingView, liquidationView, priceText, signedText } from "./shown.ts";
-import { nowOf, type AftermathState, type OwnStop } from "./state.ts";
+import { chargedFee, nowOf, type AftermathState, type OwnStop } from "./state.ts";
 
 const EVERYTHING = { shareBps: 10_000, slippageBps: MOST_SLIPPAGE_BPS, free: 0n } as const;
 /** A part of a close can be anything but all of it. */
@@ -30,7 +30,7 @@ export function readAftermathHoldings({ state, stopRecords, partlyStopped }: Aft
     const [records, parts] = await Promise.all([hashes.length > 0 ? stopRecords(hashes) : new Map<string, StopRecord>(), holders.length > 0 ? partlyStopped(holders) : []]);
     const read = overview.map(({ account, held, nowMs }) => {
       const each = held.map((one) => {
-        const now = nowOf({ ...one, nowMs });
+        const now = nowOf({ ...one, nowMs }, chargedFee(one.fee, false));
         const holding = now.holding!;
         const closed = holding.base === 0n ? null : planClose(now, EVERYTHING);
         const returns = closed && !("refused" in closed) ? closed : null;
@@ -58,10 +58,11 @@ const UNWATCHED_AFTER_MS = 10_000;
 /** A stop that is still there this long after its price was reached is late. */
 const LATE_AFTER_MS = 10_000;
 
-export function stopView({ ticket, stop }: OwnStop, record: StopRecord | undefined, priced: boolean, nowMs: number): NonNullable<AppPerpPosition["stop"]> {
-  const [expiresAtMs, reachedAtMs, problem] = [Number(stop.expiresAtMs), record?.reachedAtMs ?? null, record?.problem ?? null];
+export function stopView({ ticket, stop, feeRefused }: OwnStop, record: StopRecord | undefined, priced: boolean, nowMs: number): NonNullable<AppPerpPosition["stop"]> {
+  const [expiresAtMs, reachedAtMs, problem] = [Number(stop.expiresAtMs), record?.reachedAtMs ?? null, feeRefused ? "refused" as const : record?.problem ?? null];
   const status = () => {
     if (expiresAtMs <= nowMs) return "ended";
+    if (feeRefused) return "failed";
     if (!priced || nowMs - (record?.watchedAtMs ?? 0) > UNWATCHED_AFTER_MS) return "not_watching";
     if (reachedAtMs === null) return "watching";
     if (problem !== null) return "failed";

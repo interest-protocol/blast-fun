@@ -17,6 +17,9 @@ export const INTEGRATOR_INFO_TYPE = `${AFTERMATH_TYPES}::account::IntegratorInfo
 /** An object that many may use at once: a shared one, or the account's key, which stays its owner's. */
 export type SharedRef = Readonly<{ objectId: string; initialSharedVersion: string }>;
 
+/** Blast's fee: the number that Aftermath gave us, and billionths of the size. */
+export type PartnerFee = Readonly<{ integratorId: number; fee: number }>;
+
 export const REGISTRY: SharedRef = contracts.registry;
 /** The price of USDC, which every market counts and pays in. */
 export const MONEY_PRICE: SharedRef = contracts.money_price;

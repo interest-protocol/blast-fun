@@ -98,6 +98,7 @@ function checkProgram(program: Program, perps: Perps, terms: Terms): boolean {
   const calls = program.commands.map(({ MoveCall: call }, at) => (call ? readCall(call, at, listed.get(targetOf(call))!, { perps, program, reader }) : null));
   checkMarkets(calls, perps, reader);
   for (const call of calls) if (call) checkCall(call, calls, terms.executor, reader);
+  checkFee(calls, perps.blast_fee, reader);
   const newStop = checkGas(program, calls, reader);
   checkWallet(program, terms.pays);
   checkPaid(program, calls, terms.pays, reader);
@@ -157,6 +158,30 @@ function checkCall({ name, of }: ReadCall, calls: ReadonlyArray<ReadCall | null>
       return must(u64(of.type) === 0n, "a stop that can open a position");
     }
   }
+}
+
+/** Blast's fee goes to Blast's own number, and neither it nor what the person allows is above the list's. */
+function checkFee(calls: ReadonlyArray<ReadCall | null>, { partner, most }: Perps["blast_fee"], { pure }: Reader): void {
+  const toBlast = (number: number) => must(partner !== null && number === partner, "a fee for somebody else");
+  const upTo = (fee: number) => must(fee >= 1 && fee <= most, "another fee");
+  const made = (argument: Argument | undefined) => calls[from(argument) ?? -1]?.name ?? "";
+  let allowed = 0;
+  for (const { name, of } of calls.filter((call) => call !== null)) {
+    if (name === "account::add_integrator_config" || name === "builder::approve_builder") {
+      allowed += 1;
+      toBlast(bcs.u32().parse(pure(of.partner)));
+      upTo((name === "builder::approve_builder" ? bcs.u16() : bcs.u32()).parse(pure(of.most_fee)));
+    } else if (name === "account::create_integrator_info") {
+      toBlast(bcs.u32().parse(pure(of.partner)));
+      upTo(bcs.u32().parse(pure(of.fee)));
+    } else if (name === "clearing_house::start_session") {
+      must(["option::none", "account::create_integrator_info"].includes(made(of.fee)), "a fee from elsewhere");
+    } else if (name === "order::request_open") {
+      const builder = bcs.option(bcs.u32()).parse(pure(of.builder));
+      if (builder !== null) toBlast(builder);
+    }
+  }
+  must(allowed <= 1, "a fee allowed twice");
 }
 
 /** Blast's gas coin: one ticket's deposit leaves it, and a cancelled ticket's comes back. */

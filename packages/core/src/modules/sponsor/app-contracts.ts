@@ -36,6 +36,11 @@ type PadContract = Readonly<{
 /** One perps exchange. Its calls name their exact types (`perpsTypeOf`), so the phone and the sponsor's check compare those too. */
 type AppPerps = Readonly<{
   venue: "aftermath" | "parchment";
+  /**
+   * The only fee of Blast's that a trade may carry. `partner` is Blast's number at the venue: while it is null no trade
+   * carries a fee or allows one. `most` out of `per` is the highest fee, and the highest that a person is asked to allow.
+   */
+  blast_fee: Readonly<{ partner: number | null; most: number; per: number; of: "size" | "profit" }>;
   /** The commands beside the calls. */
   other_commands: readonly string[];
   shared_objects: Readonly<Partial<Record<string, Readonly<{ object: string; initial_shared_version: number; storage_id?: number }>>>>;

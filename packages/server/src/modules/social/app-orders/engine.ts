@@ -476,7 +476,7 @@ const isEnding = (perp: PerpTerms) => bringsStop(perp) || perp.closing?.share_bp
 /**
  * Two orders that each looked right alone: a limit order that opens, placed while a close is on its way, would open the
  * position again later. Two stops, priced before either stood on Sui, would both stay there. And two first trades would
- * make two accounts. An order that nobody signed yet gives way to the new one, and one that is on its way has to end
+ * make two accounts, or allow Blast's fee twice. An order that nobody signed yet gives way to the new one, and one that is on its way has to end
  * first. Answers the steps that gave way.
  */
 async function clearPerpMarket(social: Social, { accountId, terms: { perp }, asks: [ask] }: NewOrder): Promise<readonly StepRow[]> {
@@ -488,7 +488,7 @@ async function clearPerpMarket(social: Social, { accountId, terms: { perp }, ask
     if (!before || trade?.ask.kind !== "perp_trade" || hasEnded(trade)) continue;
     const opensLater = (ask.action === "limit_open" && isEnding(before)) || (trade.ask.action === "limit_open" && isEnding(perp));
     const clash = opensLater || (bringsStop(before) && bringsStop(perp));
-    if (!(clash && before.market_id === perp.market_id) && !(perp.setup_needed && before.setup_needed)) continue;
+    if (!(clash && before.market_id === perp.market_id) && !(perp.setup_needed && before.setup_needed) && !(before.allows_fee_bps && perp.allows_fee_bps)) continue;
     if (trade.signed) throw new SocialRouteError("order_open", { extra: { order_id: other.orderId } });
     await saveStep(social, other, nextStep(trade, { type: "cancelled" })!, 0);
     gave.push(trade);

@@ -26,6 +26,7 @@ import { DOLLAR_ASSETS, type Ports } from "./chains.ts";
 import { chainInUse, type AppOrderSettings } from "./config.ts";
 import { createOrderEngine, type OrderEngine } from "./engine.ts";
 import { createAftermathApi } from "./perps/aftermath/api.ts";
+import { FEE_OF_ONE_BPS } from "./perps/aftermath/shown.ts";
 import { accountInUse, createAftermathChain } from "@blast/core/modules/perps/aftermath/chain.ts";
 import { storedStop } from "@blast/core/modules/perps/aftermath/stops.ts";
 import { readAftermathHoldings } from "./perps/aftermath/holdings.ts";
@@ -85,6 +86,10 @@ function perps() {
     const state = createAftermathState({
       chain: createAftermathChain(suiClient), api, orderDetails,
       stopsOf: async (hashes) => new Map((await perpStopsOf(primary(), hashes)).map(({ hash, ticket }) => [hash, storedStop(ticket)])),
+      partner: () => {
+        const partner = settings().perps?.aftermath.partner;
+        return partner ? { integratorId: partner.id, fee: partner.feeBps * FEE_OF_ONE_BPS } : null;
+      },
     });
     const parchmentApi = createParchmentApi();
     const parchment = createParchment({ api: parchmentApi, chain: createParchmentChain(suiClient), settings: () => settings().perps?.parchment ?? { open: false, builder: null } });

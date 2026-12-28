@@ -420,6 +420,7 @@
     "perps": [
       {
         "venue": "aftermath",
+        "blast_fee": { "partner": null, "most": 500000, "per": 1000000000, "of": "size" },
         "other_commands": ["SplitCoins", "TransferObjects", "MergeCoins"],
         "shared_objects": {
           "registry": { "object": "0xda0bd7a60182efd662b70e0de99218bbd2b6c4bbe9de23c0bb5a87ec52b37c37", "initial_shared_version": 964249054 },
@@ -590,6 +591,25 @@
             ]
           },
           {
+            "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::account::add_integrator_config",
+            "type_arguments": ["usdc", "admin"],
+            "arguments": [
+              { "name": "account", "kinds": ["shared", "result"] },
+              { "name": "key", "kinds": ["shared", "result"] },
+              { "name": "registry", "kinds": ["shared"], "object": "0xda0bd7a60182efd662b70e0de99218bbd2b6c4bbe9de23c0bb5a87ec52b37c37" },
+              { "name": "partner", "kinds": ["pure"] },
+              { "name": "most_fee", "kinds": ["pure"] }
+            ]
+          },
+          {
+            "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::account::create_integrator_info",
+            "type_arguments": [],
+            "arguments": [
+              { "name": "partner", "kinds": ["pure"] },
+              { "name": "fee", "kinds": ["pure"] }
+            ]
+          },
+          {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::account::create_account",
             "type_arguments": ["usdc"],
             "arguments": [
@@ -730,6 +750,7 @@
       },
       {
         "venue": "parchment",
+        "blast_fee": { "partner": null, "most": 100, "per": 10000, "of": "profit" },
         "other_commands": ["MergeCoins", "SplitCoins", "TransferObjects"],
         "shared_objects": {
           "exchange": { "object": "0xbe3c5d2d066c8ec04b4f280fab7c560f78deff91c7abcbdb38a750b797c29c82", "initial_shared_version": 1070552445 },
@@ -804,6 +825,18 @@
             ]
           },
           {
+            "target": "0xb6332a2bd1ea20cb03a79a083c63f85ea2891a1f684b1ce331e886768ae6dd78::builder::approve_builder",
+            "type_arguments": ["usdc"],
+            "arguments": [
+              { "name": "exchange", "kinds": ["shared"], "object": "0xbe3c5d2d066c8ec04b4f280fab7c560f78deff91c7abcbdb38a750b797c29c82", "mutable": true },
+              { "name": "config", "kinds": ["shared"], "object": "0xc36e4f450d45380909f7828b56198298301961df4897d58c1889e6bdce77cccb", "mutable": false },
+              { "name": "account", "kinds": ["result", "shared"], "mutable": true },
+              { "name": "key", "kinds": ["owned", "result"] },
+              { "name": "partner", "kinds": ["pure"] },
+              { "name": "most_fee", "kinds": ["pure"] }
+            ]
+          },
+          {
             "target": "0xb6332a2bd1ea20cb03a79a083c63f85ea2891a1f684b1ce331e886768ae6dd78::order::assert_exec_fee_at_most",
             "type_arguments": ["usdc"],
             "arguments": [
@@ -868,7 +901,7 @@
               { "name": "is_long", "kinds": ["pure"] },
               { "name": "least_win_part_bps", "kinds": ["pure"] },
               { "name": "price_limit", "kinds": ["pure"] },
-              { "name": "builder", "kinds": ["pure"], "none": true },
+              { "name": "builder", "kinds": ["pure"] },
               { "name": "extra_fee_coin", "kinds": ["result"] },
               { "name": "clock", "kinds": ["shared"], "object": "0x0000000000000000000000000000000000000000000000000000000000000006", "mutable": false }
             ]

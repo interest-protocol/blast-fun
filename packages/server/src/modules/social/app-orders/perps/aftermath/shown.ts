@@ -3,6 +3,7 @@ import type { AppPerpHolding, AppPerpShown } from "@blast/core/modules/social/co
 import { decimalText, usdText } from "../../amounts.ts";
 import type { MarketOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
 import { abs, BILLIONTH, ceilTo, larger, liquidationPrice, markPrice, MILLIONTH, over, times, type Holding } from "@blast/core/modules/perps/aftermath/numbers.ts";
+import type { PartnerFee } from "@blast/core/modules/perps/aftermath/contract.ts";
 import type { Now } from "./plans.ts";
 
 /** An Aftermath position and its fees as the app shows them. */
@@ -48,6 +49,13 @@ export function liquidationView(holding: Holding | null, market: MarketOnChain, 
   // Waiting orders and funding move it, and Aftermath sells no more than it has to.
   return { price_usd: billionthsText(ends / BILLIONTH), distance_bps: Number(((ends > mark ? ends - mark : mark - ends) * BPS) / mark), compared_with: "mark", fixed: false, takes: "part" };
 }
+
+/** 0.01% is a hundred thousand billionths. */
+export const FEE_OF_ONE_BPS = 100_000;
+export const feeBps = ({ fee }: PartnerFee) => fee / FEE_OF_ONE_BPS;
+/** Blast's fee as it is in the bytes, and what the trade allows first. Null when it pays Blast nothing. */
+export const feeExact = ({ charged, approves }: Readonly<{ charged: PartnerFee | null; approves: PartnerFee | null }>) =>
+  charged && { partner: charged.integratorId, billionths: charged.fee, allows: approves && approves.fee };
 
 /** `blast` and `venue` in USDC atoms. */
 export function feesView({ blastFee }: Pick<Now, "blastFee">, fees: Readonly<{ blast: bigint; venue: bigint }>): NonNullable<AppPerpShown["fees"]> {

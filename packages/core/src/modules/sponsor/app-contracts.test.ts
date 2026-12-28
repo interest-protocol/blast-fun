@@ -21,7 +21,7 @@ test("a published list never changes: a new package gets a new number", () => {
   const digests = ["1", "2"].map((number) => createHash("sha256").update(readFileSync(new URL(`./app-contracts/${number}.json`, import.meta.url))).digest("hex"));
   assert.deepEqual(digests, [
     "71dd370f54b166409efe19c829f3f68c85910b70dd6ca124522d5e7291ad8798",
-    "395d80e9cb23507f09f097639f3ccf452c0767e7f0991f5bf0db7800e1c12c20",
+    "3926340731be900e9c727bca6c70c3168e3b50dbbea0257671c2763f871b0b89",
   ]);
 });
 
@@ -32,7 +32,7 @@ test("the second list is the first with the other launchpads' trades and the per
   assert.deepEqual(perps?.map(({ venue }) => venue), ["aftermath", "parchment"]);
 });
 
-test("a spot trade can never use a perps call, and no listed perps call takes a Blast fee", () => {
+test("a spot trade can never use a perps call, and no perps trade carries a fee before Blast has its number", () => {
   const { trade, launchpads, perps } = APP_CONTRACTS.get(2)!.sui;
   const spot = new Set([...trade, ...launchpads!.flatMap((pad) => pad.trade)].map(({ target }) => target));
   const framework = [address("0").replace(/0$/, "1"), address("0").replace(/0$/, "2")];
@@ -46,9 +46,7 @@ test("a spot trade can never use a perps call, and no listed perps call takes a 
     ] } }).toBytes());
     assert.equal(evaluateAppTrade({ kind, sender: address("a"), contractsVersion: 2 }).refusal, "no_route", target);
   }
-  assert.equal(calls.some(({ target }) => /integrator|approve_builder/.test(target)), false);
-  const open = calls.find(({ target }) => target.endsWith("::order::request_open"))!;
-  assert.equal(open.arguments.find(({ name }) => name === "builder")?.none, true);
+  assert.deepEqual(perps!.map(({ blast_fee }) => blast_fee), [{ partner: null, most: 500_000, per: 1_000_000_000, of: "size" }, { partner: null, most: 100, per: 10_000, of: "profit" }]);
 });
 
 test("a trade's end is the listed three calls, whatever number the clock has, and nothing else", () => {
