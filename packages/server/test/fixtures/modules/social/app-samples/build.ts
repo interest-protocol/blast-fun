@@ -5,7 +5,8 @@ import { Env } from "@cetusprotocol/aggregator-sdk";
 
 import type { BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
 import { withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
-import { APP_CONTRACTS } from "@blast/core/modules/sponsor/app-contracts.ts";
+import { APP_CONTRACTS, tradeEnd } from "@blast/core/modules/sponsor/app-contracts.ts";
+import { endingAt } from "@blast/core/modules/sponsor/end-time.ts";
 import type { BatchTrade } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 import { blastTradeFeeAtoms } from "@blast/core/lib/blast-trade-fee.ts";
@@ -32,7 +33,7 @@ type Amounts = Readonly<{
   pay: Readonly<{ asset_id: string; atoms: string }>;
   receive: Readonly<{ asset_id: string; min_atoms: string; to: string; promised: true }>;
 }>;
-type Refused = Readonly<{ name: string; check: string; change: (data: V1, kind: Kind) => void }>;
+type Refused = Readonly<{ name: string; check: string; change: (data: V1, kind: Kind) => void; /** The change is of the finished transaction, its end included. */ finished?: true }>;
 
 const list = APP_CONTRACTS.get(1)!.sui;
 const targetOf = (name: string) => list.trade.find(({ target }) => target.endsWith(name))!.target;
@@ -49,10 +50,14 @@ const OTHER_COIN = normalizeStructTag(`${madeUp("d2")}::salt::SALT`);
 const UNKNOWN_PACKAGE = madeUp("e6");
 const MAINNET = "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S";
 const TESTNET = "69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD";
-const NOW = 1_798_410_000_000;
+export const NOW = 1_798_410_000_000;
+/** The server gives a trade 2.5 minutes; the phone takes no more than 3. */
+const ENDS_AT = NOW + 150_000;
+export const LATEST_END = NOW + 180_000;
 const KEY = tradeQuoteKey("app-samples-offline-test-key-at-least-32-characters");
 const OWNER = { accountId: "00000000-0000-4000-8000-000000000001", sender: WALLET };
 const SLIPPAGE = 100;
+const CLOCK = normalizeSuiAddress("0x6");
 
 /** 3 USDC for a SUI, 2 coins of 6 decimals for a SUI atom's thousandth: round figures, so a reader can check them. */
 const RATE: Readonly<Record<string, readonly [bigint, bigint]>> = {
@@ -92,7 +97,10 @@ const LIVE_IDS = [
 ] as const;
 function liveIds(kind: Uint8Array): Uint8Array {
   const hex = LIVE_IDS.reduce((text, [test, live]) => text.replaceAll(normalizeSuiAddress(test).slice(2), live.slice(2)), Buffer.from(kind).toString("hex"));
-  return Buffer.from(hex, "hex");
+  const live = bcs.TransactionKind.parse(Buffer.from(hex, "hex"));
+  // Sui gives its clock only to read. Offline, every object of a swap counts as changed.
+  for (const { Object: object } of live.ProgrammableTransaction!.inputs) if (object?.SharedObject?.objectId === CLOCK) object.SharedObject.mutable = false;
+  return bcs.TransactionKind.serialize(live).toBytes();
 }
 
 async function chainWith(curveQuote: string) {
@@ -189,6 +197,9 @@ const always = (pay: string): readonly Refused[] => [
   { name: "another sender", check: "sender", change: (data) => { data.sender = OTHER; } },
   { name: "this wallet pays the network fee", check: "fee_payer", change: (data) => { data.gasData.owner = WALLET; } },
   { name: "another network", check: "chain", change: (data) => { data.expiration.ValidDuring!.chain = TESTNET; } },
+  { name: "no end, so a signed one could run at any time", check: "expiry", change: (data) => { data.expiration = { $kind: "None", None: true }; } },
+  { name: "an end without a beginning", check: "expiry", change: (data) => { data.expiration = { $kind: "Epoch", Epoch: 901 }; } },
+  { name: "valid for more than two epochs", check: "expiry", change: (data) => { data.expiration.ValidDuring!.maxEpoch = "902"; } },
   { name: "another receiving address", check: "recipient", change: (_, kind) => { lastTransfer(kind).address = addressInput(kind, OTHER); } },
   { name: "more leaves the wallet", check: "pay_amount", change: (_, kind) => setU64(kind, firstSplit(kind).amounts[0]!, (now) => now * 2n) },
   { name: "the rest of the coin goes to someone else", check: "extra", change: (_, kind) => {
@@ -239,7 +250,14 @@ function tradeRefusals(kind: Kind, { pay, receive }: Order): readonly Refused[] 
     // Only where the swap itself holds the person to the least amount and takes the coin on the screen.
     if (!has("launch::buy") && !has("launch::sell") && !has("swap::swap_exact_in")) refused.push({ name: "the price was made for a larger amount, which lowers the least amount", check: "receive_amount", change: (_, own) => setU64(own, context(own)[2]!, (now) => now * 2n) });
   }
-  return refused;
+  const endCalls = (own: Kind) => own.commands.slice(-3).map(({ MoveCall: call }) => call!);
+  return [...refused,
+    { name: "no time at which it stops", check: "end", finished: true, change: (_, own) => { own.commands.splice(-3); } },
+    { name: "a stop that comes too late", check: "end", finished: true, change: (_, own) => setU64(own, endCalls(own)[1]!.arguments[0]!, () => BigInt(NOW + 600_000)) },
+    { name: "the time is read but never tested", check: "end", finished: true, change: (_, own) => { own.commands.splice(-1); } },
+    { name: "something after the end", check: "end", finished: true, change: (_, own) => { own.commands.push(own.commands.at(-4)!); } },
+    { name: "the end is tested against itself, not the clock", check: "end", finished: true, change: (_, own) => { const [, left] = endCalls(own); left!.arguments[1] = left!.arguments[0]!; } },
+  ];
 }
 
 const withdrawRefusals = (pay: string): readonly Refused[] => [
@@ -257,7 +275,7 @@ const withdrawRefusals = (pay: string): readonly Refused[] => [
 ];
 
 const usdcRefusals: readonly Refused[] = [
-  ...always(USDC).filter(({ check }) => check === "sender" || check === "chain"),
+  ...always(USDC).filter(({ check }) => check === "sender" || check === "chain" || check === "expiry"),
   { name: "another wallet pays the network fee", check: "fee_payer", change: (data) => { data.gasData.owner = OTHER; } },
   { name: "a network fee", check: "fee_payer", change: (data) => { data.gasData.price = "750"; data.gasData.budget = "20000000"; } },
   { name: "another receiving address", check: "recipient", change: (_, kind) => setPure(kind, callOf(kind, "balance::send_funds").arguments[1]!, bcs.Address.serialize(OTHER).toBytes()) },
@@ -269,25 +287,38 @@ const usdcRefusals: readonly Refused[] = [
   { name: "an unknown package", check: "program", change: (_, kind) => { callOf(kind, "balance::send_funds").package = UNKNOWN_PACKAGE; } },
 ];
 
-function sample(name: string, bytes: Uint8Array, amounts: Amounts, refusals: (kind: Kind) => readonly Refused[], slippageBps: number | null = null) {
-  const parsed = () => {
-    const data = bcs.TransactionData.parse(bytes).V1!;
+function sample(name: string, bytes: Uint8Array, amounts: Amounts, refusals: (kind: Kind) => readonly Refused[], slippageBps: number | null = null, contractsVersion = 1) {
+  // Only a trade has a price limit, and only a trade ends in minutes.
+  const finish = (unfinished: Uint8Array) => {
+    if (slippageBps === null) return unfinished;
+    const data = bcs.TransactionData.parse(unfinished).V1!;
+    return bcs.TransactionData.serialize({ V1: { ...data, kind: bcs.TransactionKind.parse(endingAt(bcs.TransactionKind.serialize(data.kind).toBytes(), ENDS_AT)) } }).toBytes();
+  };
+  // A trade that the app's own order code built has its end already. The changes are made without it.
+  const whole = bcs.TransactionData.parse(bytes).V1!;
+  const ended = tradeEnd(whole.kind, contractsVersion);
+  const open = ended ? bcs.TransactionData.serialize({ V1: { ...whole, kind: { ProgrammableTransaction: ended.rest } } }).toBytes() : bytes;
+  const built = ended ? bytes : finish(bytes);
+  const parsed = (from = open) => {
+    const data = bcs.TransactionData.parse(from).V1!;
     return { data, kind: data.kind.ProgrammableTransaction! };
   };
   return {
-    format: 1, name, source: "invented", contracts_version: 1,
+    format: 1, name, source: "invented", contracts_version: contractsVersion,
     screen: {
       wallets: { sui: WALLET },
       pay: { asset_id: amounts.pay.asset_id, most_atoms: amounts.pay.atoms },
       receive: { asset_id: amounts.receive.asset_id, least_atoms: amounts.receive.min_atoms, to: amounts.receive.to },
       highest_fee_usd: "0.00",
       slippage_bps: slippageBps,
+      now_ms: NOW,
     },
-    good: [{ name: "as built", to_approve: toApprove(bytes, amounts) }],
-    refuse: refusals(parsed().kind).map(({ name: changed, check, change }) => {
-      const { data, kind } = parsed();
+    good: [{ name: "as built", to_approve: toApprove(built, amounts) }],
+    refuse: refusals(parsed().kind).map(({ name: changed, check, change, finished }) => {
+      const { data, kind } = parsed(finished ? built : open);
       change(data, kind);
-      return { name: changed, check, to_approve: toApprove(bcs.TransactionData.serialize({ V1: data }).toBytes(), amounts) };
+      const made = bcs.TransactionData.serialize({ V1: data }).toBytes();
+      return { name: changed, check, to_approve: toApprove(finished ? made : finish(made), amounts) };
     }),
   };
 }
