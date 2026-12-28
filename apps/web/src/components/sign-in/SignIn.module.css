@@ -76,6 +76,9 @@
   gap: 1rem;
 }
 .card > * { flex-shrink: 0; }
+/* No close button here, so the mark and the title stand on the card's middle at every width. */
+.card > .mark { align-self: center; }
+:global([data-blast-ui]) .page .card > div > h2 { padding-inline: 0; text-align: center; }
 .back { margin-top: 0.5rem; }
 @media (max-width: 760px) {
   .page { padding: 1rem 0; }
