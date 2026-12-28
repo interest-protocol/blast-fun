@@ -409,7 +409,7 @@ export function createAftermathDaoRouter(input: Readonly<{
      * slippage of its own; one that feeds a Cetus suffix expects its leg's
      * output less the slippage, and the suffix's context expects the
      * minimum plus the fee with none. The suffix scales that limit to its
-     * actual input, so check the absolute net minimum after the fee as well.
+     * actual input. Every route checks the absolute net minimum after the fee.
      * A Cetus prefix keeps the slippage on its own output.
      */
     async appendSwap(tx: Transaction, route: TradeRoute, inputCoin: TransactionObjectArgument, slippageBps: number) {
@@ -450,10 +450,9 @@ export function createAftermathDaoRouter(input: Readonly<{
         const [cut] = tx.splitCoins(coin, [tx.pure.u64(route.blastFee)]);
         tx.transferObjects([cut!], fee.receiver);
       }
-      if (suffix.length > 0) {
-        const [payout] = tx.splitCoins(coin, [tx.pure.u64(minimum)]);
-        tx.mergeCoins(coin, [payout!]);
-      }
+      // Every route ends with this check of its own, whatever the venue checked.
+      const [payout] = tx.splitCoins(coin, [tx.pure.u64(minimum)]);
+      tx.mergeCoins(coin, [payout!]);
       return coin;
     },
   };
