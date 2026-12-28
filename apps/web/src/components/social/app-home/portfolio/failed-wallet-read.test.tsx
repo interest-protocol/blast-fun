@@ -54,7 +54,7 @@ function repeatOnMockedTime(t: TestContext) {
 }
 
 /** Home with rows that trade. `answer` is the server's to each full wallet read; `reads` are the seconds they were asked at. */
-async function home(t: TestContext, answer: () => Response, older?: SocialPortfolio) {
+async function home(t: TestContext, answer: () => Response, older?: SocialPortfolio, olderBy = 0) {
   const start = 1_800_000_000_000;
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: start });
   repeatOnMockedTime(t);
@@ -65,7 +65,8 @@ async function home(t: TestContext, answer: () => Response, older?: SocialPortfo
     return answer();
   });
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
-  if (older) client.setQueryData(portfolioQuery(async () => null, undefined, false, WALLET).queryKey, older);
+  const wallet = portfolioQuery(async () => null, undefined, false, WALLET).queryKey;
+  if (older) client.setQueryData(wallet, older, { updatedAt: start - olderBy });
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
   const quickBuys = createQuickBuys();
@@ -82,7 +83,9 @@ async function home(t: TestContext, answer: () => Response, older?: SocialPortfo
       await act(async () => { t.mock.timers.tick(1_000); for (let turn = 0; turn < 20; turn += 1) await Promise.resolve(); });
     }
   };
-  return { reads, pass, seen };
+  /** An answer that another part of the page asked for. */
+  const answered = (read: SocialPortfolio) => act(async () => { client.setQueryData(wallet, read); });
+  return { reads, pass, seen, answered };
 }
 
 const failed = (headers?: HeadersInit) => Response.json({ error: { code: "service_unavailable", message: "Try again." } }, { status: 503, headers });
@@ -119,4 +122,15 @@ test("an answered wallet read behind the summary is asked again every five secon
   const { reads, pass } = await home(t, () => Response.json(walletAt(answers.shift() ?? "9")), walletAt("1"));
   await pass(60);
   assert.deepEqual(reads, [0, 5, 10]);
+});
+
+test("coins of an earlier read keep that read's time while a newer answer is not finished", async (t) => {
+  const { pass, seen, answered } = await home(t, () => Response.json(walletAt("8")), walletAt("9"), 60_000);
+  const shown = () => [seen.portfolio!.coins?.length, seen.portfolio!.coinsUpdatedAt - Date.now()];
+  assert.deepEqual(shown(), [1, -60_000]);
+  await answered({ ...walletAt("8"), coins: [] });
+  assert.deepEqual(shown(), [1, -60_000], "or money that came back since would be missing with nothing said");
+  await answered(walletAt("10"));
+  await pass(1);
+  assert.deepEqual(shown(), [1, -1_000]);
 });

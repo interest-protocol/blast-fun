@@ -3,9 +3,9 @@ import { headerDollars } from "#web/components/blast-ui/header-figures.ts";
 import { portfolioValue } from "#web/components/blast-ui/portfolio.ts";
 
 import type { usePortfolio } from "../app-home/portfolio";
-import type { Board } from "./use-board.ts";
+import type { Sum } from "./board-model.ts";
 
-export type OrderSums = Pick<Board, "inOrders" | "ending" | "limitsLocked" | "ordersPending" | "ordersFailed">;
+export type OrderSums = Readonly<{ inOrders: (Sum & Readonly<{ old: boolean }>) | null; ending: boolean; limitsLocked: boolean; ordersPending: boolean; ordersFailed: boolean }>;
 
 /** The wallet and what waits inside its orders, and what the wallet moved today, in dollars and as a percent of all of it. */
 export function everything(state: ReturnType<typeof usePortfolio>["state"], inside: number) {

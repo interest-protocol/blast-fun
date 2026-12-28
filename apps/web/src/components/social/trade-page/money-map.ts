@@ -41,9 +41,9 @@ export function coinSums(items: BoardItems, valueOf: (item: BoardItem) => number
 }
 
 /** The coins the list shows, each counted whole: also the small balance the list leaves out beside the coin's orders. */
-export function shownSums({ all, items, addsOf }: Readonly<{ all: BoardItems; items: BoardItems; addsOf: (item: BoardItem) => number | null }>): readonly CoinSum[] {
+export function shownSums({ all, items, addsOf, hasMore }: Readonly<{ all: BoardItems; items: BoardItems; addsOf: (item: BoardItem) => number | null; hasMore: (item: BoardItem) => boolean }>): readonly CoinSum[] {
   const shown = new Set(items.map(({ id }) => id));
-  return coinSums(all, addsOf).filter((sum) => sum.items.some(({ id }) => shown.has(id)));
+  return coinSums(all, addsOf).filter((sum) => sum.items.some(({ id }) => shown.has(id))).map((sum) => sum.items.some(hasMore) ? { ...sum, more: true } : sum);
 }
 
 /** What every share is a part of. Null while something has no price: then no share is known. */

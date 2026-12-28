@@ -304,7 +304,7 @@ function TradeScreen({ closed, ...props }: PageProps & Readonly<{ /** No order c
 
   const sums = shownSums(board);
   // A hidden small balance is still a part of the money.
-  const whole = wholeOf(board.all.map(board.addsOf));
+  const whole = board.whole ? wholeOf(board.all.map(board.addsOf)) : null;
   const overview = onOverview(screen, phone);
   const { trade, glows, follows } = useLiveTrades({ sums, expected, on: overview });
   const empty = isEmpty(board);

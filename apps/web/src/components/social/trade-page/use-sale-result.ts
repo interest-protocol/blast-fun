@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { toast as messages } from "sonner";
 
 import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-money.ts";
-import { exactDecimal, fixedExact } from "@blast/core/web/exact-amount.ts";
+import { addExact, compareExact, exactDecimal, fixedExact, subtractExact, ZERO_EXACT } from "@blast/core/web/exact-amount.ts";
 import type { PnlAsset, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { PnlCard } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -25,17 +25,31 @@ const MESSAGE = "sale-result";
 
 const assetOf = (record: SocialPnl | undefined, coinType: string): PnlAsset | undefined => record?.assets.find(({ coin_type }) => coinKey(coin_type) === coinType);
 
-function profitCents(usd: string | null): bigint | null {
-  const size = usd === null ? null : exactDecimal(usd.replace(/^-/, ""));
-  if (!size) return null;
-  const made = cents(fixedExact(size, 2));
-  return usd!.startsWith("-") ? -made : made;
+/** The sum of exact decimals, in whole cents: rounded once, or a sale in many parts is some cents off. */
+function sumCents(parts: readonly string[]): bigint | null {
+  let [up, down] = [ZERO_EXACT, ZERO_EXACT];
+  for (const part of parts) {
+    const size = exactDecimal(part.replace(/^-/, ""));
+    if (!size) return null;
+    if (part.startsWith("-")) down = addExact(down, size);
+    else up = addExact(up, size);
+  }
+  const gain = compareExact(up, down) >= 0;
+  const made = cents(fixedExact(gain ? subtractExact(up, down)! : subtractExact(down, up)!, 2));
+  return gain ? made : -made;
 }
 
-/** What one sale made, in cents, by its own transaction: another sale of the coin never counts in. Null while the record does not list it, or does not know its cost. */
-export function saleMade(sales: readonly SmartMoneyFill[], coinType: string, digest: string): bigint | null {
-  const made = sales.filter((sale) => sale.digest === digest && sale.side === "sell" && coinKey(sale.coin) === coinType).map(({ profitUsd }) => profitCents(profitUsd));
-  return made.length ? made.reduce((sum, part) => sum === null || part === null ? null : sum + part) : null;
+/**
+ * One sale by its own transaction: what it made, in cents, and how many atoms it sold (null when that is not told). Another
+ * sale of the coin never counts in. Null while the record does not list it, or does not know its cost.
+ */
+export function saleOf(sales: readonly SmartMoneyFill[], coinType: string, digest: string): Readonly<{ made: bigint; sold: bigint | null }> | null {
+  const parts = sales.filter((sale) => sale.digest === digest && sale.side === "sell" && coinKey(sale.coin) === coinType);
+  const profits = parts.flatMap(({ profitUsd }) => profitUsd ?? []);
+  const made = parts.length && profits.length === parts.length ? sumCents(profits) : null;
+  if (made === null) return null;
+  const amounts = parts.flatMap(({ amount }) => amount && /^[0-9]+$/.test(amount) ? [BigInt(amount)] : []);
+  return { made, sold: amounts.length === parts.length ? amounts.reduce((sum, atoms) => sum + atoms, 0n) : null };
 }
 
 const isProfit = (made: bigint) => made > 0n;
@@ -81,12 +95,12 @@ export function useSaleResult({ address, hidden, nameOf, onCard }: SaleProps) {
       await new Promise((resolve) => setTimeout(resolve, ms));
       if (signal.aborted) return;
       const sales = await walletSales(address, null, signal).catch(() => null);
-      const made = sales && saleMade(sales.trades, coinType, digest);
-      if (made === null) continue;
+      const sale = sales && saleOf(sales.trades, coinType, digest);
+      if (!sale) continue;
       // The table beside it tells the same result, from the same moment.
       const after = assetOf(await client.fetchQuery({ ...query, staleTime: 0 }).catch(() => undefined), coinType);
       if (signal.aborted) return;
-      if (isProfit(made)) tell(coinType, made, callsign ? saleCard(before, after, callsign, address) : null);
+      if (isProfit(sale.made)) tell(coinType, sale.made, callsign ? saleCard(before, after, sale.sold, callsign, address) : null);
       break;
     }
     waits.current.delete(wait);
