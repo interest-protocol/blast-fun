@@ -36,7 +36,7 @@ async function mount(t: TestContext) {
   });
   const render = (ids: readonly [string, bigint][], readAt: number, portfolio = {}, limits = ids.map(([id, sui]) => limit(id, sui))) => act(async () => root.render(withQueryClient(client, <Board charted={null} switching={false}
     orders={{ data: { limit: limits, dca: [] }, isError: false, dataUpdatedAt: readAt }}
-    portfolio={{ state: { status: "loading" }, positions: new Set(), coins: [], suiPrice: 2, address: "0x1", summaryUpdatedAt: 0, retryHoldings: () => undefined, ...portfolio } as unknown as Input["portfolio"]} />)));
+    portfolio={{ state: { status: "loading" }, positions: new Set(), coins: [], suiPrice: 2, address: "0x1", summaryUpdatedAt: 0, oldPrices: new Set(), retryHoldings: () => undefined, ...portfolio } as unknown as Input["portfolio"]} />)));
   return { render, board: () => now };
 }
 
@@ -137,4 +137,42 @@ test("a small balance that the list hides is still a part of everything", async 
   await render([], Date.now(), { coins: [coin(COIN, "60000000", "60.00"), coin(`0x${"8".repeat(64)}::half::HALF`, "500000", "40.00")] });
   assert.deepEqual([now().items.length, now().all.length], [1, 2]);
   assert.equal(now().all.reduce((sum, item) => sum + now().addsOf(item)!, 0), 100, "a share is one of $100, not of $60");
+});
+
+const ready = (more = {}) => ({ state: { status: "ready", summary: { total_usd: 100, today: null, wallet: { sui: { units: 50, usd: 100 }, usdc: { units: 0, usd: 0 } }, ...more } } });
+
+test("an order counted at a price of earlier says so", async (t) => {
+  const { render, board: now } = await mount(t);
+  await render([["a", 10n]], Date.now());
+  assert.deepEqual(now().inOrders, { usd: 20, more: false, old: false });
+  await render([["a", 10n]], Date.now(), { oldPrices: new Set([SUI_COIN_TYPE]) });
+  assert.deepEqual(now().inOrders, { usd: 20, more: false, old: true });
+});
+
+test("a presale without a dollar price keeps its row, and then no share is known", async (t) => {
+  const { render, board: now } = await mount(t);
+  const read = { coinsCash: ready().state.summary.wallet, coinsUpdatedAt: 1 };
+  await render([], Date.now(), { ...ready(), ...read, coinsPresales: { usd: 0, more: false } });
+  assert.deepEqual([now().items.map(({ kind }) => kind), now().whole], [["cash"], true]);
+  await render([], Date.now(), { ...ready({ total_usd: null, unpriced_assets: true }), ...read, coinsPresales: { usd: 0, more: true } });
+  assert.deepEqual([now().items.map((item) => [item.kind, now().valueOf(item)]), now().whole], [[["cash", 100], ["presale", null]], false]);
+  await render([], Date.now(), { ...ready({ total_usd: null, unpriced_assets: true }), ...read, coinsPresales: { usd: 30, more: true } });
+  assert.deepEqual(now().items.map((item) => [now().valueOf(item), now().hasMore(item)]), [[100, false], [30, true]], "what is known of it stays");
+});
+
+test("money that went into a presale is not in the cash too", async (t) => {
+  const { render, board: now } = await mount(t);
+  const newer = ready({ breakdown: { coins: 40, committed: 60, claimable: 0 } });
+  await render([], Date.now(), { ...newer, coinsCash: ready().state.summary.wallet, coinsPresales: { usd: 0, more: false }, coinsUpdatedAt: 1 });
+  assert.deepEqual(now().items.map((item) => [item.kind, now().valueOf(item)]), [["cash", 100]], "as it was, until the full read is new");
+});
+
+test("no share is known while the coins, or the orders, could not be read", async (t) => {
+  const { render, board: now } = await mount(t);
+  const whole = async (portfolio = {}, limits?: LimitOrder[] | null) => { await render([], Date.now(), { ...ready(), ...portfolio }, limits as LimitOrder[]); return now().whole; };
+  assert.equal(await whole(), true);
+  assert.equal(await whole({ coins: null, positions: "unavailable" }), false, "the total is of a read that knew them");
+  assert.equal(await whole({ coins: null, positions: "pending" }), false);
+  assert.equal(await whole({ holdingsMessage: "Positions couldn’t load." }), false, "the coins are of an earlier read than the total");
+  assert.equal(await whole({}, null), false, "the limits are locked");
 });

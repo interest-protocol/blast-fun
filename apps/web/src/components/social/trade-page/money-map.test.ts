@@ -25,7 +25,7 @@ test("a coin counts whole: what is held and what waits in its orders, and nothin
 test("a small balance the list hides still counts in its coin", () => {
   const worth: Record<string, number> = { half: 40, order: 10, usdc: 50, dust: 1 };
   const all = [item("half", "coin", "half"), item("order", "limit", "half"), item("usdc", "cash", "usdc"), item("dust", "coin", "dust")];
-  const sums = shownSums({ all, items: [all[1]!, all[2]!], addsOf: ({ id }) => worth[id]! });
+  const sums = shownSums({ all, items: [all[1]!, all[2]!], addsOf: ({ id }) => worth[id]!, hasMore: () => false });
   assert.deepEqual(sums.map(({ key, usd }) => [key, usd]), [["half", 50], ["usdc", 50]], "half of it, not a tenth; and a coin that is hidden whole stays out");
 });
 

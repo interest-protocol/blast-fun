@@ -24,6 +24,7 @@ import { typeSymbol } from "../coins/coin-display.ts";
 import { usePositionPreferences } from "../profile/use-marked-holdings.ts";
 import { type BoardItem, type BoardItems, keptRanks, type OrderUnits, type Ranked, sumOf, type Unit } from "./board-model.ts";
 import { coinRates, dearestFirst, walletParts } from "./trade-money.ts";
+import { isMissing, type OrderSums } from "./wallet-total.ts";
 import type { TradePortfolio } from "./TradeWallet.tsx";
 
 export type BoardCoin = Readonly<{ type: string; symbol: string; name: string | null; icon: string | null; iconPending: boolean }>;
@@ -42,7 +43,7 @@ export function useRanked<Item extends Readonly<{ id: string }>>(items: readonly
 }
 
 /** What every coin on the board is called and worth, from one read of all their markets. */
-function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, PortfolioCoin>, { suiPrice, holdingsMessage }: TradePortfolio, charted: string | null) {
+function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, PortfolioCoin>, { suiPrice, holdingsMessage, oldPrices }: TradePortfolio, charted: string | null) {
   const { market, isOld, failed: pricesFailed, retry: retryPrices } = useCoinMarkets(types.map((coinType) => ({ coinType, symbol: "" })), types.length > 0);
   // The coin on the chart has one price on the page: the chart's.
   const live = useMarketFigures(charted);
@@ -77,7 +78,7 @@ function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, P
     const priced = isCash(type) ? null : Number(market(type)?.price_usd ?? 0);
     if (priced) return { usd: priced, old: isOld(type) };
     const rate = rates.get(type);
-    return rate ? { usd: rate.usd, old: !isCash(type) && holdingsMessage !== undefined } : { usd: null, old: isOld(type) };
+    return rate ? { usd: rate.usd, old: oldPrices.has(type) || (!isCash(type) && holdingsMessage !== undefined) } : { usd: null, old: isOld(type) };
   };
   const usdOf = (type: string) => priceOf(type).usd;
   const orderUnits = (order: Order): OrderUnits => {
@@ -100,17 +101,17 @@ function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, P
 type Orders = Pick<ReturnType<typeof useOpenOrders>, "data" | "isError" | "dataUpdatedAt">;
 
 /** The SUI and USDC to trade with, and what waits in presales: the rest of the wallet's total. */
-function restOf({ state, coinsCash }: TradePortfolio): readonly Readonly<{ item: BoardItem; usd: number | null; amount: string | null }>[] {
+function restOf({ state, coinsCash, coinsPresales }: TradePortfolio): readonly Readonly<{ item: BoardItem; usd: number | null; amount: string | null; more?: boolean }>[] {
   if (state.status !== "ready") return [];
-  // Of the same read as the coins, or a sale stands in both.
+  // Both of the same read as the coins, or money that moved from one to another stands in both.
   const wallet = coinsCash ?? state.summary.wallet;
-  const presales = walletParts(state)?.presales ?? 0;
+  const presales = coinsPresales ?? { usd: walletParts(state)?.presales ?? 0, more: false };
   const cash = wallet ? [["sui", SUI_COIN_TYPE, wallet.sui], ["usdc", USDC_COIN_TYPE, wallet.usdc]] as const : [];
   return [
     ...cash.filter(([, , { units }]) => units > 0).map(([pay, type, coin]) => ({
       item: { id: type, kind: "cash" as const, coinType: type, order: null }, usd: coin.usd, amount: cashCoinOf(pay, coin, false).amount ?? null,
     })),
-    ...(presales > 0 ? [{ item: { id: "presales", kind: "presale" as const, coinType: "", order: null }, usd: presales, amount: null }] : []),
+    ...(presales.usd > 0 || presales.more ? [{ item: { id: "presales", kind: "presale" as const, coinType: "", order: null }, usd: presales.usd || null, amount: null, more: presales.more }] : []),
   ];
 }
 
@@ -178,6 +179,17 @@ function useMoneyBack(orders: readonly Order[] | undefined, listedAt: number, { 
   return waits;
 }
 
+type Waiting = Readonly<{ usd: number | null; price: Readonly<{ usd: number | null; old: boolean }> }>;
+
+/** What stands in orders, beside the wallet's own total. Null without any. `old`: something in it is counted at an old price. */
+const insideSum = (waiting: readonly Waiting[]) => waiting.length ? { ...sumOf(waiting.map(({ usd }) => usd)), old: waiting.some(({ price }) => price.usd !== null && price.old) } : null;
+
+/** All of the wallet and its orders was read and has a price: of anything less a share would be too big. */
+function isWhole(state: TradePortfolio["state"], rest: ReturnType<typeof restOf>, reads: ReturnType<typeof readsOf> & OrderSums): boolean {
+  if (state.status !== "ready" || state.summary.total_usd === null) return false;
+  return !reads.coinsPending && !reads.coinsFailed && !isMissing(reads) && !rest.some(({ more }) => more);
+}
+
 /** Everything the wallet has in one list, the most money first, in an order that then holds still. */
 export function useBoard({ charted, ...reads }: Reads & Readonly<{ /** The coin on the chart. */ charted: string | null }>) {
   const { orders, portfolio, switching } = reads;
@@ -211,16 +223,20 @@ export function useBoard({ charted, ...reads }: Reads & Readonly<{ /** The coin 
   const ending = waiting.length < placed.length || onItsWay;
   const list = readsOf(reads);
 
+  const inOrders = insideSum(waiting.map((order) => ({ usd: inside(order), price: coins.priceOf(insideType(order)) })));
+
   return {
     ...coins, items, /** Also what the list leaves out as small. */ all, small: small.size, holdingOf: (type: string) => held.get(type),
     /** What an item is worth now: a coin as it is held, an order by what it still holds. */
     valueOf: ({ id }: BoardItem) => values.get(id) ?? null,
     /** What it adds to the total: nothing sure while an order's money may be back in the wallet already. */
     addsOf: ({ id, order }: BoardItem) => order && (orders.isError || isEnding(order)) ? null : values.get(id) ?? null,
+    /** Something in it has no price, beside what it is worth: only of the presales, which are many in one row. */
+    hasMore: ({ id }: BoardItem) => rest.some(({ item, usd, more }) => item.id === id && usd !== null && more === true),
     /** The amount of a cash row: "12.5 SUI". */
     cashOf: (type: string) => rest.find(({ item }) => item.id === type)?.amount ?? null,
-    /** What stands in orders, beside the wallet's own total. Null without any. */
-    inOrders: waiting.length ? { ...sumOf(waiting.map(inside)), /** Something in it is counted at an old price. */ old: waiting.some((order) => { const { usd, old } = coins.priceOf(insideType(order)); return usd !== null && old; }) } : null,
+    inOrders,
+    whole: isWhole(portfolio.state, rest, { ...list, inOrders, ending }),
     /** Money that left an order is on its way back, and in neither figure for sure. */
     ending, onEnding,
     ...list,

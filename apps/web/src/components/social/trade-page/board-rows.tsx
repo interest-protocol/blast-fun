@@ -20,7 +20,7 @@ import {
 } from "./board-model.ts";
 import styles from "./board.module.css";
 import { type CoinSum, ordersText, worthText } from "./money-map.ts";
-import { moneyText } from "./trade-money.ts";
+import { sumText } from "./trade-money.ts";
 import type { Board } from "./use-board.ts";
 
 /** What the rows and the side card tell an item from. */
@@ -135,7 +135,7 @@ export function BoardRow({ item, chosen, phone, onPick, ...telling }: RowProps) 
   const { board, hidden } = telling;
   const { what, gain, state, short } = told(item, telling);
   const name = item.kind === "presale" ? "Presales" : board.coinOf(item.coinType).symbol;
-  const value = moneyText(board.valueOf(item), hidden);
+  const value = sumText({ usd: board.valueOf(item), more: board.hasMore(item) }, hidden);
   const cells = phone ? <>
     <Mark board={board} item={item} size={34} />
     <span className={styles.said}>
