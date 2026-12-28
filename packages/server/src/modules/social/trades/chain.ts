@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { z } from "zod";
 import { bcs } from "@mysten/sui/bcs";
 import type { ClientWithCoreApi, SuiClientTypes } from "@mysten/sui/client";
@@ -116,16 +118,24 @@ export function simulationBytes(input: Readonly<{ kind: Uint8Array; sender: stri
 /** The aggregator v3 contract's abort for a fill below the swap context's minimum (`errors`, code 1). */
 const SLIPPAGE_ABORT = Object.freeze({ module: "errors", code: 1 });
 
-/** An Aftermath route's payout check splits and restores the minimum before transferring the output. */
+type BuiltCommand = Readonly<{
+  $kind: string;
+  SplitCoins?: Readonly<{ coin: unknown }>;
+  MergeCoins?: Readonly<{ destination: unknown; sources: readonly Readonly<{ $kind: string; NestedResult?: readonly number[] }>[] }>;
+}>;
+
+/** A payout check splits the minimum off a coin and puts it straight back. Failing there, the coin held less. */
 export function minimumOutFailed(
   error: SuiClientTypes.ExecutionError | null | undefined,
-  commands: () => readonly { $kind: string }[] | undefined,
+  commands: () => readonly BuiltCommand[] | undefined,
 ): boolean {
   if (error?.command === undefined || !/insufficient\s*coin\s*balance/i.test(error.message)) return false;
+  const at = error.command;
   const built = commands();
-  return built !== undefined && error.command === built.length - 3 &&
-    built[error.command]?.$kind === "SplitCoins" && built.at(-2)?.$kind === "MergeCoins" &&
-    built.at(-1)?.$kind === "TransferObjects";
+  const [split, merge] = [built?.[at]?.SplitCoins, built?.[at + 1]?.MergeCoins];
+  if (!split || merge?.sources.length !== 1) return false;
+  const [source] = merge.sources;
+  return isDeepStrictEqual(source!.NestedResult, [at, 0]) && isDeepStrictEqual(merge.destination, split.coin);
 }
 
 export type TradeDryRun =
