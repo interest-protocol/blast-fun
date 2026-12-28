@@ -141,7 +141,7 @@ test("unfollowing a presale followed with the older button removes it from the F
   assert.equal(star.getAttribute("aria-pressed"), "false");
   assert.equal(reads, 2);
   assert.equal(Boolean(row()), false, "the unsaved presale should leave the card");
-  assert.match(container.textContent ?? "", /No followed presales/);
+  assert.match(container.textContent ?? "", /Coins you follow show here/);
 });
 
 test("while the session is still being read the card waits: it never says a trader follows nothing", async (t) => {
