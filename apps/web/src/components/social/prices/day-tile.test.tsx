@@ -109,12 +109,12 @@ async function mount(t: TestContext, venue: Venue) {
   const state = (key: readonly unknown[], next: object) => client.getQueryCache().find({ queryKey: key, exact: true })?.setState(next);
   const control = {
     page: (checkpoint: number, read: PageRead) => step(() => void client.setQueryData(venue.key, venue.answer(checkpoint, read))),
-    /** The tiles' own read. `opens`: what came as the day's opening price, undefined where none of them came. */
-    tiles: (checkpoint: number, price: string | null, open: string | null, opens: "with" | "without" = "with") => step(() => void client.setQueryData<OpensRead>(opensKey, {
+    /** The tiles' own read. `opens`: what came as the day's opening price, "without" where none of them came, "none" where it says there was none a day ago. */
+    tiles: (checkpoint: number, price: string | null, open: string | null, opens: "with" | "without" | "none" = "with") => step(() => void client.setQueryData<OpensRead>(opensKey, {
       clockMs: Date.now(), asOf: asOf(checkpoint), price: price === null ? null : {
         presale_id: null, coin_type: venue.coinType, tier: "5m", from_ms: 0, points: [], price_usd: price, price_as_of_ms: Date.now() - 1_000,
         price_24h_usd: open, change_24h_bps: changeBps(price, open), day_open_usd: null, day_open_ms: null,
-        ...(opens === "with" && { opens: { "1h": price, "6h": price, "24h": open, "7d": open, "30d": open } }),
+        ...(opens !== "without" && { opens: { "1h": price, "6h": price, "24h": opens === "none" ? null : open, "7d": open, "30d": open } }),
       },
     })),
     tilesFail: () => step(() => state(opensKey, { status: "error", error: new Error("The prices are down"), errorUpdatedAt: Date.now(), fetchStatus: "idle" })),
@@ -134,6 +134,7 @@ async function mount(t: TestContext, venue: Venue) {
       listener.stats?.({ type: "coin_stats", coin: venue.coinType, pool_key: venue.poolKey, checkpoint, timestamp_ms: Date.now() - seconds * 1_000, cursor: `${checkpoint}:0:0:0`, provenance: {}, price: venue.raw(usd), market: { change_24h_bps: String(bps) } });
     }),
     aged: (seconds: number) => step(() => { for (const key of [venue.key, opensKey]) state(key, { dataUpdatedAt: Date.now() - seconds * 1_000 }); }),
+    hasTile: () => container.querySelector('[data-return-window="24h"]') !== null,
     /** The 1D tile's figure, or null without one. */
     day: () => /[+−]?[\d.]+%/.exec(container.querySelector('[data-return-window="24h"]')?.textContent?.replace(/^1D/, "") ?? "")?.[0] ?? null,
   };
@@ -221,7 +222,7 @@ for (const [name, venue] of PAGES) {
 
   // This fails if a read that came without its opening prices hides the day, or one that says there is none brings an older day back.
   test(`${name} measures the day from a read without opening prices, and shows none that a newer read denies`, async (t) => {
-    const { page, tiles, chart, noChart, aged, day } = await mount(t, venue());
+    const { page, tiles, chart, noChart, aged, day, hasTile } = await mount(t, venue());
     await page(100, TEN);
     await tiles(110, "0.95", "1", "without");
     await aged(PAST_HEADER);
@@ -229,6 +230,11 @@ for (const [name, venue] of PAGES) {
     await chart(120, "1.05");
     assert.equal(day(), "+5.00%");
     await noChart();
+    // It says there was no price a day ago, whatever else came with it: a young coin has no such tile.
+    await tiles(110, "0.95", "1", "none");
+    await aged(PAST_HEADER);
+    assert.equal(day(), null, "an opening price that never was");
+    assert.equal(hasTile(), false);
     for (const [step, read] of [
       ["no opening price", () => tiles(110, "0.95", null)], ["none in either place", () => tiles(110, "0.95", null, "without")], ["no price at all", () => tiles(110, null, null)],
     ] as const) {
