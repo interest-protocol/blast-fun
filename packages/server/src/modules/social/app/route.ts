@@ -5,6 +5,7 @@ import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { recordMetric } from "@blast/core/lib/metrics.ts";
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { readWithdrawal } from "@blast/core/lib/sui/read-withdrawal.ts";
 import { MAIN_WALLET_PREFIX } from "@blast/core/lib/privy-adapter/wallet-role.ts";
 import type { PrivyProviderGateway } from "@blast/core/lib/privy-adapter/types.ts";
@@ -21,6 +22,7 @@ import {
   type AppSignResponse,
   type AppWallet,
 } from "@blast/core/modules/social/contracts/app-wallet.ts";
+import { APP_LATEST_END_MS } from "@blast/core/modules/sponsor/end-time.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 
@@ -76,7 +78,8 @@ function endsSoon(bytes: Uint8Array): boolean {
  *   It uses no key of ours, and changing a byte breaks the proof. A withdrawal
  *   is signed only once it is on record, under its digest and with the coin,
  *   amount and recipient its bytes name, so one request id can never have two
- *   signed transactions. Nothing is sent to Sui here.
+ *   signed transactions. One of another coin than USDC must also end within
+ *   three minutes by Sui's clock. Nothing is sent to Sui here.
  */
 export function createSocialAppRoutes(dependencies: SocialAppRoutesDependencies) {
   const { kit, gateKeys, findWallet, createWallet, privy, recordedTransfer } = dependencies;
@@ -88,6 +91,22 @@ export function createSocialAppRoutes(dependencies: SocialAppRoutesDependencies)
     // The registered address is the account's. Never offer another one in its place.
     if (!wallet) throw new SocialRouteError("service_unavailable");
     return { wallet: { id: wallet.walletId, address, other_signers: wallet.delegated || wallet.otherSigners } };
+  }
+
+  async function checkWithdrawal(accountId: string, bytes: Uint8Array): Promise<void> {
+    const recorded = await recordedTransfer(accountId, TransactionDataBuilder.getDigestFromBytes(bytes));
+    const made = recorded && readWithdrawal(bytes);
+    if (!made || made.recipient !== recorded.recipient || made.coinType !== recorded.coin_type || made.atoms !== BigInt(recorded.amount)) {
+      throw new SocialRouteError("transfer_unrecorded");
+    }
+    // USDC without a network fee can't carry an end in minutes. Every other coin does.
+    if (made.coinType === USDC_COIN_TYPE) {
+      if (made.endMs !== null) throw new SocialRouteError("invalid_request");
+      return;
+    }
+    if (made.endMs === null || made.endMs > now() + APP_LATEST_END_MS) throw new SocialRouteError("invalid_request");
+    // Too late to land: the app asks for a new one.
+    if (made.endMs <= now()) throw new SocialRouteError("approval_refused");
   }
 
   return Object.freeze({
@@ -140,13 +159,7 @@ export function createSocialAppRoutes(dependencies: SocialAppRoutesDependencies)
           throw new SocialRouteError("invalid_request");
         }
         if (!endsSoon(bytes)) throw new SocialRouteError("invalid_request");
-        if (onlyMovesCoins(bytes)) {
-          const recorded = await recordedTransfer(context.account!.account_id, TransactionDataBuilder.getDigestFromBytes(bytes));
-          const made = recorded && readWithdrawal(bytes);
-          if (!made || made.recipient !== recorded.recipient || made.coinType !== recorded.coin_type || made.atoms !== BigInt(recorded.amount)) {
-            throw new SocialRouteError("transfer_unrecorded");
-          }
-        }
+        if (onlyMovesCoins(bytes)) await checkWithdrawal(context.account!.account_id, bytes);
         try {
           const { signature } = await privy().approve({ walletId: input.wallet_id, address }, bytes, {
             expiresAtMs: input.expires_at_ms,

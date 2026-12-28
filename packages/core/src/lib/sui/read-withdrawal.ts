@@ -1,6 +1,7 @@
 import { bcs } from "@mysten/sui/bcs";
 import { fromBase64, normalizeStructTag, normalizeSuiAddress, toHex } from "@mysten/sui/utils";
 
+import { readEnd } from "./read-end.ts";
 import type { Withdrawal } from "./withdraw-transaction.ts";
 
 type Program = NonNullable<NonNullable<ReturnType<typeof bcs.TransactionData.parse>["V1"]>["kind"]["ProgrammableTransaction"]>;
@@ -97,13 +98,16 @@ function readBalanceSend(program: Reader, { typeArguments, arguments: [balance, 
 /**
  * The withdrawal that a transaction's bytes make: what `withdrawTransaction`
  * was asked for. Null unless they send one coin, once, to one address and
- * give the rest back to the sender.
+ * give the rest back to the sender. `endMs`: the time their own last calls
+ * stop them at (`readEnd`), null without one.
  */
-export function readWithdrawal(bytes: Uint8Array): Withdrawal | null {
+export function readWithdrawal(bytes: Uint8Array): (Withdrawal & Readonly<{ endMs: number | null }>) | null {
   const data = bcs.TransactionData.parse(bytes).V1;
   if (!data?.kind.ProgrammableTransaction) return null;
-  const program = reader(data.kind.ProgrammableTransaction);
+  const end = readEnd(data.kind.ProgrammableTransaction);
+  const program = reader(end?.rest ?? data.kind.ProgrammableTransaction);
   const send = onlySend(program, data.sender);
   if (!send) return null;
-  return send.TransferObjects ? readCoinSend(program, send.TransferObjects) : readBalanceSend(program, send.MoveCall!);
+  const made = send.TransferObjects ? readCoinSend(program, send.TransferObjects) : readBalanceSend(program, send.MoveCall!);
+  return made && { ...made, endMs: end?.endMs ?? null };
 }

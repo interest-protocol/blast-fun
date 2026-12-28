@@ -26,6 +26,10 @@ was sent. `modules/social/app/` holds only what a native app cannot do for itsel
 - The phone reads what leaves from the bytes, never from our words. Every withdrawal names its coin's type, because an
   owned coin is only an object id. **Release order:** the server, whose gas rules must allow that call, then the website.
 - A USDC withdrawal pays no gas and stays valid for up to two days. Without a result it is still on its way, not expired.
+- An app withdrawal of any other coin ends 2.5 minutes after the server built it, by Sui's clock, with the same three last
+  calls as a trade (`trade_end`). The server signs none that ends later than three minutes from now. When the person takes
+  too long, the app asks for a new one with a new id. The website's withdrawals don't have an end: a page that waits for a
+  slow approval still sends.
 
 ## Deleting the account
 

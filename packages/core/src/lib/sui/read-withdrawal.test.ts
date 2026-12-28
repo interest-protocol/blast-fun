@@ -43,7 +43,7 @@ test("a withdrawal reads back as asked for, wherever the wallet's money lies", a
       transaction.setGasPrice(1_000);
       transaction.setGasBudget(2_000_000);
       transaction.setGasPayment([{ objectId: "0x1", version: "1", digest: DIGEST }]);
-      assert.deepEqual(readWithdrawal(await transaction.build({ client: wallet(coins, addressBalance) })), asked, `${coinType}: ${name}`);
+      assert.deepEqual(readWithdrawal(await transaction.build({ client: wallet(coins, addressBalance) })), { ...asked, endMs: null }, `${coinType}: ${name}`);
     }
   }
 });

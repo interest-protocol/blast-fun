@@ -38,6 +38,7 @@ import {
   cetusSwapBesideCommit,
 } from "../../../test/fixtures/modules/sponsor/fixtures.ts";
 import { withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
+import { endingAt } from "./end-time.ts";
 import { linearVestingClaim } from "./linear-vesting.ts";
 import { VESTING_PACKAGE } from "@blast/core/modules/vesting/model.ts";
 import {
@@ -673,6 +674,15 @@ test("withdraw: a transfer that names no coin type still passes, and a coin type
     tx.moveCall({ target: "0x2::coin::value", typeArguments: [SUI], arguments: [unrelated] });
     tx.transferObjects([coin], tx.pure.address(OTHER_WALLET));
     assertRefused(evaluateWithdrawPolicy({ kind: await kindOf(tx), sender: SENDER }), /coin::value names a coin other than the one sent, or more than one/);
+  }
+});
+
+test("withdraw: it may end by Sui's clock, with the three calls last and once", async () => {
+  for (const source of COIN_SOURCES) {
+    const kind = await kindOf(withdrawal(SALE_TOKEN), { source });
+    const ended = endingAt(bcs.TransactionKind.serialize(kind).toBytes(), 1_800_000_000_000);
+    assert.deepEqual(evaluateWithdrawPolicy({ kind: bcs.TransactionKind.parse(ended), sender: SENDER }), { allowed: true }, source);
+    assertRefused(evaluateWithdrawPolicy({ kind: bcs.TransactionKind.parse(endingAt(ended, 1_800_000_000_000)), sender: SENDER }), /clock::timestamp_ms is not allowed for intent withdraw/);
   }
 });
 
