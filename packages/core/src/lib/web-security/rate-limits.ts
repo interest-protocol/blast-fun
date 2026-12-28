@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { WebSecurityError } from "./errors.ts";
 
-export const RATE_POLICY_REGISTRY_VERSION = 32;
+export const RATE_POLICY_REGISTRY_VERSION = 33;
 
 /** A server-owned capacity window refused; commercial quota was not consumed. */
 export class OperationalRateLimited extends Error {
@@ -57,6 +57,7 @@ export const WEB_ROUTE_RATE_BUCKETS = [
   "launchpad_discovery",
   "launchpad_wallet_launches",
   "launchpad_theses_read",
+  "guest_coin_read_global",
   "mission_control_card_image",
 ] as const;
 
@@ -465,6 +466,9 @@ const WEB_ROUTE_RATE_POLICIES: Readonly<Record<WebRouteRateBucket, RatePolicy>> 
   // A wallet's own launches as discovery rows: read on opening the portfolio's Launches and paging.
   launchpad_wallet_launches: singleWindow("launchpad_wallet_launches", "ip", [{ limit: 120, windowSeconds: 60 }]),
   launchpad_theses_read: singleWindow("launchpad_theses_read", "ip", [{ limit: 240, windowSeconds: 60 }]),
+  // Every signed-out reader of the iPhone app on one site together, on top of each address's own limits. The short window
+  // holds a burst down. Answers from the CDN don't count. A first guess: measure before the reads are switched on.
+  guest_coin_read_global: singleWindow("guest_coin_read_global", "global", [{ limit: 600, windowSeconds: 10 }, { limit: 1_800, windowSeconds: 60 }]),
   // A published card's public image (`/card/{id}/image`, outside `/api`, so
   // no gate; review M3): a request the CDN did not answer reads the card and
   // may render. Unfurlers (X, Slack, Discord, Telegram) fetch from shared

@@ -87,6 +87,10 @@ test(
           ...DEFAULT_RATE_POLICIES.defillama_public_global,
           windows: [{ limit: 1, windowSeconds: 60 }],
         },
+        guest_coin_read_global: {
+          ...DEFAULT_RATE_POLICIES.guest_coin_read_global,
+          windows: [{ limit: 1, windowSeconds: 60 }],
+        },
         social_read_prices: {
           ...DEFAULT_RATE_POLICIES.social_read_prices,
           windows: [{ limit: 1, windowSeconds: 60 }],
@@ -171,6 +175,37 @@ test(
         bucket,
       );
     }
+    const list = new Request(
+      `http://127.0.0.1:${runtime.server.port}/internal/public-read/api/v1/market/pads/coins`,
+    );
+    const listed = async (from: string, guest: boolean) => {
+      const signed = signGatewayRequest(list, secret, from, namespace);
+      if (guest) {
+        signed.set("x-blast-guest-read", "1");
+      }
+      const answer = await fetch(list.url, { headers: signed });
+      await answer.body?.cancel();
+      return answer.status;
+    };
+    const beforeGuests = commands;
+    assert.deepEqual(
+      [await listed("198.51.100.20", true), await listed("198.51.100.21", true)],
+      [200, 429],
+      "Guests share one limit, whatever their address.",
+    );
+    assert.equal(commands - beforeGuests, 2, "A guest spends both limits in one Redis call.");
+    assert.ok(
+      lastCommand.some((part) => part.includes(":launchpad_market_coin:")),
+      "and keep the limit of their address",
+    );
+    assert.equal(
+      await listed("198.51.100.21", false),
+      200,
+      "A reader with a cookie is not held up by guests.",
+    );
+    assert.ok(!lastCommand.some((part) => part.includes(":guest_coin_read_global:")));
+    reads -= 2;
+
     const metrics = new Request(`${reportingUrl}/metrics?date=2026-11-07`);
     const throttled = await fetch(metrics.url, {
       headers: signGatewayRequest(metrics, secret, "198.51.100.8", namespace),

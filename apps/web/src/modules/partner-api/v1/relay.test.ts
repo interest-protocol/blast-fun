@@ -4,6 +4,7 @@ import { registerHooks } from "node:module";
 import { Socket } from "node:net";
 import test, { type TestContext } from "node:test";
 import { quotaNamespace } from "@blast/core/lib/web-security/redis-rate-limits.ts";
+import { GUEST_READ_HEADER } from "@blast/core/modules/backend-api/guest-read.ts";
 import { verifyGatewayRequest } from "@blast/core/modules/backend-api/gateway.ts";
 import { takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
 
@@ -170,6 +171,23 @@ test("selected frontend public routes always use the signed backend without forw
   }
   assert.equal(forwarded.length, routes.length, "Each frontend read forwards exactly once");
   assert.deepEqual(waits.mock.calls.map(call => call.arguments[0]), routes.map(([path]) => /\/(?:links|distributions)$/.test(path) ? 8_000 : 5_000), "a coin's holder history gets longer than the backend's seven seconds");
+});
+
+test("the proxy's word that a coin read is a guest's reaches the backend beside a valid proof", async (t) => {
+  configure(t, true);
+  const forwarded: Request[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    forwarded.push(new Request(input, init));
+    return Response.json({ coins: [] });
+  });
+  const list = await handler("../../../app/api/launchpad/market/pads/coins/route.ts");
+  for (const guest of ["1", null]) {
+    const headers = new Headers({ "x-vercel-forwarded-for": "198.18.0.1", ...(guest && { [GUEST_READ_HEADER]: guest }) });
+    assert.equal((await list(new Request("https://frontend.invalid/api/launchpad/market/pads/coins", { headers }))).status, 200);
+    const request = forwarded.at(-1)!;
+    assert.equal(request.headers.get(GUEST_READ_HEADER), guest);
+    assert.ok(verifyGatewayRequest(request, secret, quotaNamespace(process.env.BLAST_REDIS_NAMESPACE, deploymentIdentity(process.env))));
+  }
 });
 
 test("only DeFiLlama reporting routes allow anonymous versioned reads", async (t) => {

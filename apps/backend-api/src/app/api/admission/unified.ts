@@ -37,6 +37,7 @@ import {
   PartnerResponseUnavailable,
   PartnerScheduler,
 } from "@blast/server/modules/partner-api-keys/scheduler.ts";
+import { GUEST_READ_HEADER } from "@blast/core/modules/backend-api/guest-read.ts";
 import { firstPartyReadCodes } from "@blast/server/modules/partner-api/v1/failures.ts";
 import {
   firstPartyEndpointBucket,
@@ -148,7 +149,9 @@ export function createAdmission(dependencies: AdmissionDependencies) {
     const buckets: RateBucket[] =
       endpoint === "defillama_read"
         ? [endpoint, "defillama_public_global", "partner_read_global"]
-        : [endpoint];
+        : request.headers.get(GUEST_READ_HEADER) === "1"
+          ? [endpoint, "guest_coin_read_global"]
+          : [endpoint];
     const refused = await routeLimitRefusal(client, buckets, {
       limiter: quotaPort(proof.consumeAll),
       ...firstPartyReadCodes(url.pathname),

@@ -15,6 +15,7 @@ import { isPresaleApiKey } from "@blast/server/modules/presale/api-keys/keys.ts"
 import { APP_SESSION_PATH } from "@blast/core/modules/social/contracts/app-wallet.ts";
 
 import type { GateConfig } from "../web-config.ts";
+import { GUEST_COIN_PATH, guestCoinRead } from "./guest-coin-reads.ts";
 
 /**
  * The first-party API gate (docs/security/bot-protection.md). Every `/api/*`
@@ -145,6 +146,13 @@ export const API_GATE_EXEMPTIONS: readonly ApiGateExemption[] = Object.freeze<Ap
     path: routePattern(APP_SESSION_PATH),
     when: bearerToken,
     why: "The iPhone app loads no page. The backend verifies its Privy token and answers with the gate cookie.",
+  },
+  {
+    name: "guest-coin-read",
+    methods: ["GET"],
+    path: GUEST_COIN_PATH,
+    when: (request, gate) => gate.guestCoinReads && guestCoinRead(new URL(request.url)),
+    why: "The iPhone app shows coins before sign-in. Public data, bounded questions, one shared limit; off unless configured.",
   },
 ]);
 

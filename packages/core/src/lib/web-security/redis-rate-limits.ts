@@ -40,6 +40,7 @@ export const FIRST_PARTY_READ_BUCKETS: ReadonlySet<RateBucket> = new Set([
 const REDIS_RATE_BUCKETS: ReadonlySet<RateBucket> = new Set([
   "defillama_read",
   "defillama_public_global",
+  "guest_coin_read_global",
   "admin_login_ip",
   "admin_login_global",
   "partner_read",

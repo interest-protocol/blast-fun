@@ -6,6 +6,16 @@ rotation of its secret in `apps/web/.env.example`.
 **A leaked `BLAST_GATE_SECRET`:** set a new one, leave `BLAST_GATE_SECRET_PREVIOUS` empty and
 redeploy. That revokes every cookie at once. Open tabs refresh on their own.
 
+**Coins before sign-in:** with `BLAST_GUEST_COIN_READS=on` the iPhone app reads the coin list, a coin, its candles, trades and
+holders without the cookie. The questions are bounded (`guest-coin-reads.ts`), and all guests of a site together share
+`guest_coin_read_global` on top of the limits per address.
+
+- Before switching it on: the API that knows that limit is live (an older one counts guests by address only), and the limit was
+  measured against what the indexer and Redis have to spare. Only production needs it; every site has a count of its own.
+- Before the API goes back to an older version: switch it off first.
+- To stop it: set `off` and redeploy, or, at once, deny `/api/launchpad/market/pads/` in the firewall. The firewall rule also
+  stops the coins of signed-in people in the app.
+
 **Under attack:** turn on Attack Mode in the Vercel dashboard, or run
 `vercel firewall attack-mode enable`.
 

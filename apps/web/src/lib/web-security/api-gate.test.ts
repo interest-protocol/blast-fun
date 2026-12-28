@@ -51,7 +51,7 @@ const SECRET = "gate-unit-secret-is-at-least-thirty-two-characters";
 const OTHER = "another-gate-secret-at-least-thirty-two-characters";
 const ENV = { BLAST_GATE_SECRET: SECRET, NODE_ENV: "production" } as const;
 const KEYS: GateKeys = gateKeys(ENV)!;
-const GATE: GateConfig = { keys: KEYS, cronSecret: null };
+const GATE: GateConfig = { keys: KEYS, cronSecret: null, guestCoinReads: false };
 const NOW = Date.parse("2026-10-07T12:00:00.000Z");
 const ORIGIN = "https://www.blast.fun";
 
@@ -393,6 +393,7 @@ test("the cookie exemptions admit only the expected routes, methods and headers"
       "vercel-timing-drain",
       "gate-refresh",
       "app-session",
+      "guest-coin-read",
     ],
     "the allowlist is exactly the documented one",
   );

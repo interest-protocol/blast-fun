@@ -24,6 +24,8 @@ export type GateConfig = Readonly<{
   keys: GateKeys | null;
   /** `CRON_SECRET`: Vercel Cron's bearer, which skips the gate on maintenance routes. */
   cronSecret: string | null;
+  /** `BLAST_GUEST_COIN_READS=on`: the iPhone app reads coins before sign-in, without a cookie (`guest-coin-reads.ts`). */
+  guestCoinReads: boolean;
 }>;
 
 /**
@@ -152,6 +154,11 @@ function liveSocketConfig(environment: Environment, relay: RelayConfig): LiveSoc
   return { url: url.href, origin: url.origin };
 }
 
+function guestCoinReads(value: string | undefined): boolean {
+  if (value && value !== "on" && value !== "off") throw new Error("BLAST_GUEST_COIN_READS must be on or off.");
+  return value === "on";
+}
+
 function gateConfig(environment: Environment, production: boolean): GateConfig {
   const current = production
     ? requiredSecret(environment, "BLAST_GATE_SECRET")
@@ -162,5 +169,6 @@ function gateConfig(environment: Environment, production: boolean): GateConfig {
     // Without a secret, local runs get a per-process key and hosted builds refuse gated requests.
     keys: current === null ? gateKeys(environment) : rotatingGateKeys(current, previous),
     cronSecret: optionalSecret(environment, "CRON_SECRET"),
+    guestCoinReads: guestCoinReads(environment.BLAST_GUEST_COIN_READS?.trim()),
   };
 }

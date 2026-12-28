@@ -37,6 +37,8 @@ import { phoneDocument } from "#web/lib/phone-document.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
+import { isGuestCoinRead } from "#web/lib/web-security/guest-coin-reads.ts";
+import { GUEST_READ_HEADER } from "@blast/core/modules/backend-api/guest-read.ts";
 import { isPartnerRequest, partnerResponseHeaders, PARTNER_KEY_HEADER } from "@blast/core/modules/backend-api/partner-http.ts";
 import { anonymousPartnerHeaders } from "@blast/server/modules/partner-api/v1/response.ts";
 import { applyPartnerBrowserHeaders } from "#web/lib/web-security/partner-response.ts";
@@ -240,6 +242,12 @@ function markWalletDocument(request: NextRequest, headers: Headers) {
   if (isSuiAddress(address)) headers.set("x-blast-wallet-document", "1");
 }
 
+/** A client's own word on whether it is a guest is never forwarded. */
+function markGuest(request: NextRequest, headers: Headers): void {
+  if (isGuestCoinRead(request, webConfig().gate)) headers.set(GUEST_READ_HEADER, "1");
+  else headers.delete(GUEST_READ_HEADER);
+}
+
 function routeRequest(request: NextRequest, nonce: string): NextResponse {
   if ((request.nextUrl.pathname === "/telegram" || request.nextUrl.pathname === "/api/social/telegram") && !webConfig().telegramEnabled) {
     return applyBrowserSecurity(notFound(request.nextUrl.pathname), nonce);
@@ -251,6 +259,7 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
   requestHeaders.delete(PROFILE_REWRITE_HEADER);
   requestHeaders.delete("x-blast-home-document");
   requestHeaders.delete("x-blast-wallet-document");
+  markGuest(request, requestHeaders);
   const plainHeaders = new Headers(requestHeaders);
   // The dev component catalog sits in the retired `/dev` namespace, which
   // stays not-found wherever the catalog is off (production).

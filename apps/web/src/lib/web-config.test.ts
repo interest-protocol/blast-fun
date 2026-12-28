@@ -51,6 +51,7 @@ test("production parses every server setting the web process uses", () => {
   assert.deepEqual(config.gate, {
     keys: { signing: GATE, verifying: [GATE, "previous-gate-secret-at-least-32-characters"] },
     cronSecret: "c".repeat(32),
+    guestCoinReads: false,
   });
   assert.equal(config.privyAppId, "privy-app");
   assert.equal(config.boostsUrl, "https://boosts.blast.test/");
@@ -83,7 +84,7 @@ test("production refuses each of its five required values by name", () => {
 test("outside production every value is optional and an unset one turns its feature off", () => {
   const config = parseWebConfig(preview);
   assert.equal(config.relay.apiOrigin, null);
-  assert.deepEqual(config.gate, { keys: null, cronSecret: null });
+  assert.deepEqual(config.gate, { keys: null, cronSecret: null, guestCoinReads: false });
   assert.equal(config.privyAppId, null);
   assert.equal(config.boostsUrl, null);
   assert.equal(config.expectedDeployment, null);
@@ -222,4 +223,10 @@ test("the Telegram deposit address has an independent non-production kill switch
   assert.equal(parseWebConfig({
     ...production, BLAST_TELEGRAM_ENABLED: "true", BLAST_TELEGRAM_AI_DEPOSITS_ENABLED: "true",
   }).telegramDepositsEnabled, false);
+});
+
+test("coin reads before sign-in are off unless the setting says on, and any other value stops the start", () => {
+  const reads = (value: string) => parseWebConfig({ ...preview, BLAST_GUEST_COIN_READS: value }).gate.guestCoinReads;
+  assert.deepEqual([reads(""), reads("off"), reads("on")], [false, false, true]);
+  assert.throws(() => reads("true"), /BLAST_GUEST_COIN_READS/);
 });
