@@ -22,6 +22,7 @@ import {
 } from "@blast/server/modules/social/launch/routed-payment.ts";
 import type { TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import { sealTradeQuote, tradeQuoteKey, type SealedTradeQuote } from "@blast/server/modules/social/trades/quote-token.ts";
+import { pricedOverEarlierPackage } from "../../../../test/fixtures/modules/social/trades/aftermath-fixtures.ts";
 import { TEST_BLAST_FEE } from "../../../../test/fixtures/modules/social/trades/fixtures.ts";
 
 const KEY = tradeQuoteKey("launch-routed-payment-test-pepper-0123456789");
@@ -87,7 +88,7 @@ test("both legs open for the Blast wallet that created the launch, each swapping
   assert.equal(open({ fee: idOf({ outCoin: SUI, minOut: FEE }) }).firstBuy, null);
 });
 
-test("a quote that is not this creator's, not current or not enough is refused, naming the field", () => {
+test("a quote that is not this creator's, not current or not enough is refused, naming the field", async () => {
   const first = (change: Partial<SealedTradeQuote>, context: Partial<Parameters<typeof openLaunchRouting>[0]> = {}) => () => open({ firstBuy: idOf(change) }, context);
   assert.throws(first({ accountId: "00000000-0000-4000-8000-000000000002" }), refusedWith("first_buy_quote_id", "quote_not_yours"));
   assert.throws(first({ sender: normalizeSuiAddress("0xc2") }), refusedWith("first_buy_quote_id", "quote_not_yours"));
@@ -95,6 +96,7 @@ test("a quote that is not this creator's, not current or not enough is refused, 
   // Another instance may seal a quote a moment ahead of this clock; more than 5 s ahead is not current.
   assert.equal(open({ firstBuy: idOf({ issuedAtMs: NOW + 5_000 }) }).firstBuy?.issuedAtMs, NOW + 5_000);
   assert.throws(first({ issuedAtMs: NOW + 5_001 }), refusedWith("first_buy_quote_id", "quote_expired"));
+  assert.throws(first({ route: await pricedOverEarlierPackage(sealed().route) }), refusedWith("first_buy_quote_id", "quote_expired"));
   assert.throws(first({ blastFeeBps: 0 }), refusedWith("first_buy_quote_id", "quote_fee_changed"));
   assert.throws(first({ outCoin: SUI }), refusedWith("first_buy_quote_id", "quote_coin"));
   assert.throws(first({ inCoin: USDC }), refusedWith("first_buy_quote_id", "quote_coin"));

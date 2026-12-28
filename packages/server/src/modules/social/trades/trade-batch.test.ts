@@ -24,6 +24,7 @@ import {
 import type { TradeRoute, TradeRouter } from "./aggregator.ts";
 import type { TradeSimulationResult } from "./chain.ts";
 import { sealTradeQuote, tradeQuoteKey } from "./quote-token.ts";
+import { pricedOverEarlierPackage } from "../../../../test/fixtures/modules/social/trades/aftermath-fixtures.ts";
 import { buildTradeBatch, sponsorTradeBatch } from "./trade-batch.ts";
 
 const HELD = 1_000_000n;
@@ -222,11 +223,13 @@ test("presses are paid in their order until the SUI runs out", async () => {
   assert.deepEqual(batch.left_out, [{ coin_type: meme(2), reason: "insufficient_balance" }]);
 });
 
-test("a price waits 90 seconds for the wallet, for its own account only", async () => {
+test("a price waits 90 seconds for the wallet, for its own account and its DAO-fee package only", async () => {
   const { dependencies, buy } = await wallet({ held: { [balanceKey(SENDER, SUI)]: 10n * PRESS } });
-  const batch = await buildTradeBatch(dependencies, { trades: [await buy(0, { ageMs: 90_000 }), await buy(1, { ageMs: 90_001 }), await buy(2, { blastFeeBps: 1 })] }, OWNER);
+  const { route } = await dependencies.router.findRoute({ from: SUI, target: meme(3), amount: PRESS, byAmountIn: true }) as { route: TradeRoute };
+  const stale = await buy(3, { route: await pricedOverEarlierPackage(route) });
+  const batch = await buildTradeBatch(dependencies, { trades: [await buy(0, { ageMs: 90_000 }), await buy(1, { ageMs: 90_001 }), await buy(2, { blastFeeBps: 1 }), stale] }, OWNER);
   assert.deepEqual(batch.trades.map((trade) => trade.coin_type), [meme(0)]);
-  assert.deepEqual(batch.left_out, [{ coin_type: meme(1), reason: "try_again" }, { coin_type: meme(2), reason: "try_again" }]);
+  assert.deepEqual(batch.left_out, [{ coin_type: meme(1), reason: "try_again" }, { coin_type: meme(2), reason: "try_again" }, { coin_type: meme(3), reason: "try_again" }]);
   for (const other of [{ accountId: "00000000-0000-4000-8000-000000000002" }, { sender: normalizeSuiAddress("0x5") }]) {
     await assert.rejects(buildTradeBatch(dependencies, { trades: [await buy(0), await buy(1, other)] }, OWNER), { code: "invalid_request" });
   }
