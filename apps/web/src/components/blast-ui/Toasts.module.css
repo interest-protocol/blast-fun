@@ -63,7 +63,7 @@ ol.toasts > li.toast.rich[data-sonner-toast] {
   grid-template-columns: 1.5rem minmax(0, 1fr);
   align-items: start;
   gap: 0.75rem;
-  width: 21.5rem;
+  width: 100%;
   padding: 1rem;
 }
 
@@ -216,6 +216,8 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
 @media (min-width: 761px) {
   /* `--over-button`: over the coin page's Buy or Sell while that stands in this corner (`clearTradeButton`), `--over-foot`: over an open form's foot. */
   ol.toasts[data-sonner-toaster] {
+    /* Beside a centred form (`--toast-beside`, its width) where the window has the room; `--over-foot` lifts it over the form's button where not. */
+    width: clamp(16rem, (100% - var(--rail) - .75rem - var(--toast-beside, -100vw)) / 2 - var(--shell-gutter) - .75rem, 21.5rem);
     bottom: max(calc(var(--dock-clear, 0rem) + 1rem + env(safe-area-inset-bottom, 0px)), var(--over-button, 0px), var(--over-foot, 0px));
     /* On the page's right edge, where the header, the panels and the dock end (HomeDock.module.css). */
     right: calc(var(--shell-gutter) + max(0px, (100% - var(--rail) - .75rem - var(--shell-measure)) / 2));
@@ -234,8 +236,6 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
     transform: translateX(-50%);
     align-items: center;
   }
-
-  ol.toasts > li.toast.rich[data-sonner-toast] { width: 100%; }
 }
 
 /* Keep accessible feedback in place under reduced motion; rapid dismissals retarget smoothly. */

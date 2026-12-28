@@ -19,7 +19,7 @@ import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { launchPostQuantumTermsSchema } from "@blast/core/web/contracts/launch.ts";
 import { keepFocusedFieldVisible } from "./launch-reveal";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
-import { CheckIcon, PlusIcon, SearchIcon, UploadIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, SearchIcon, UploadIcon } from "#web/components/blast-ui/Icons.tsx";
 import {
   LAUNCH_DESCRIPTION_MAX,
   LAUNCH_HANDLE_MAX,
@@ -314,7 +314,7 @@ function DescriptionSection({ form, onCover, onCoverRemove }: Omit<LaunchImageAc
   const wrong = descriptionError || links.some((link) => shown(form, link.path));
   const written = draft.description || state.cover || state.coverPreview || links.some((link) => draft[link.path]);
   return (
-    <LaunchSection icon={written ? <CheckIcon strokeWidth={2.6} /> : <PlusIcon strokeWidth={2.2} />} locked={launchFieldsLocked(state)} name="Description & links" open={state.descriptionOpen} value={written ? "Added" : "Optional"}
+    <LaunchSection locked={launchFieldsLocked(state)} name="Description & links" open={state.descriptionOpen} value={written ? "Added" : "Optional"}
       warning={wrong ? "Check details" : undefined} onToggle={() => launchStore.set({ descriptionOpen: !state.descriptionOpen })}>
       <CrField label="Description" htmlFor={ids + "-desc"} error={<CrErr message={descriptionError} path="description" />}>
         <TextArea id={ids + "-desc"} aria-label="Description" aria-invalid={Boolean(descriptionError) || undefined}

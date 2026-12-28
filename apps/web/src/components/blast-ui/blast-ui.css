@@ -606,6 +606,7 @@ body[data-sheet-open] { overflow: hidden; }
   html:has([data-shell-dock]) { --dock-clear: 4rem; }
   /* A narrow coin page keeps its Buy and Sell in a bar in that corner: right above it. */
   html:has([data-coin-trade-dock]) { --dock-clear: 7.75rem; }
+  html:has([data-launch-page]) { --toast-beside: 45rem; }
 }
 @media (max-width: 760px) {
   /* A second bar over the tab bar: Home's lanes, a profile's sections, a coin's trade bar. */

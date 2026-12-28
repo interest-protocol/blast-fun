@@ -243,10 +243,9 @@ export function FormSetting({ label, htmlFor, children, more, open = false }: Re
   </div>;
 }
 
-/** A group of settings behind one full-width button: its name, then what is set in it now. It opens in one move. */
-export function FormSection({ icon, id, label, value, warning, disabled, open, onToggle, children, ...panel }: Readonly<{
-  /** Says at a glance whether there is something in it: a plus, then a check. */
-  icon?: ReactNode;
+/** A group of settings behind one full-width button: its name, then what is set in it now. It opens in one move.
+ * No icon of its own, so every group in a form looks the same (owner ruling 2026-12-28). */
+export function FormSection({ id, label, value, warning, disabled, open, onToggle, children, ...panel }: Readonly<{
   /** The panel's, for the button that names it. */
   id: string;
   label: string;
@@ -260,7 +259,7 @@ export function FormSection({ icon, id, label, value, warning, disabled, open, o
   children: ReactNode;
 }> & DataProps) {
   return <div>
-    <DisclosureButton aria-controls={id} aria-expanded={open} className={styles.section} disabled={disabled} leadingIcon={icon} onClick={onToggle}>
+    <DisclosureButton aria-controls={id} aria-expanded={open} className={styles.section} disabled={disabled} onClick={onToggle}>
       <span>{label}</span>
       <span data-warning={warning ? "" : undefined}>{warning ? <><AlertCircleIcon strokeWidth={2.2} />{warning}</> : value}</span>
     </DisclosureButton>
