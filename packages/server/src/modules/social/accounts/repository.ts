@@ -34,6 +34,7 @@ type WalletRow = {
   address: string;
   kind: SocialWalletKind;
   linked_at_ms: string;
+  app: string | null;
 };
 
 /**
@@ -370,6 +371,14 @@ export class PostgresSocialAccounts implements SocialAccountLoader {
       [[...new Set(accountIds)]], { label: "social.account_wallets_batch", prepare: true });
     for (const row of rows.rows) result.get(row.account_id)!.push({ address: row.address, kind: row.kind, linked_at_ms: Number(row.linked_at_ms) });
     return result;
+  }
+
+  /** The wallets with the app that each was linked from. Older pages of the website don't take that, so `wallets` leaves it out. */
+  async walletsWithApps(accountId: string): Promise<SocialAccountWallet[]> {
+    const result = await autocommitRead<WalletRow>(this.#pool(), "social", WALLETS_BY_ACCOUNT, [accountId], {
+      label: "social.account_wallets", prepare: true,
+    });
+    return result.rows.map((row) => ({ address: row.address, kind: row.kind, linked_at_ms: Number(row.linked_at_ms), ...(row.app ? { app: row.app } : {}) }));
   }
 
   async wallets(accountId: string): Promise<SocialAccountWallet[]> {

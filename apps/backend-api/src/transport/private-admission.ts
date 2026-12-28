@@ -16,7 +16,7 @@ const limits = {
   render: 2,
   allowlist: 1,
   "long-work": 4,
-} satisfies Record<Exclude<PrivateResourceLane, "perps">, number>;
+} satisfies Record<Exclude<PrivateResourceLane, "perps" | "orders">, number>;
 
 /**
  * Whoever asks for the picture of a shared link never asks again, and one that is already drawn leaves in
@@ -31,6 +31,8 @@ function privateResourceLane(route: PrivateRouteContract): PrivateResourceLane |
   switch (route.id) {
     case "social.trades.quote":
       return "quote";
+    case "social.standing-orders":
+      return "orders";
     case "social.trades.create":
       return "trade";
   }
@@ -51,6 +53,9 @@ export function createPrivateAdmission(ordinaryCapacity: number) {
   // Few of them may wait (`waitPlaces` and `VENUE_WAITERS` of the perps reads), so what the server holds is always answered.
   const maxPerps = Math.max(1, Math.floor((ordinaryCapacity * 3) / 8));
   let perps = 0;
+  // The same for the orders that people have at Aftermath, which takes seconds to list them.
+  const maxOrders = Math.max(1, Math.floor((ordinaryCapacity * 5) / 16));
+  let orders = 0;
   let total = 0;
   let waitingPictures = 0;
   // Each one that waits holds an ordinary place, so a small copy lets fewer wait.
@@ -77,7 +82,21 @@ export function createPrivateAdmission(ordinaryCapacity: number) {
     };
   }
 
-  function fullness(name: Exclude<PrivateResourceLane, "perps">): "lane" | "aggregate" | undefined {
+  function reserveOrders() {
+    if (orders >= maxOrders) {
+      observeAdmission("orders", "busy", { cause: "lane" });
+      throw refusal(503, "busy");
+    }
+    orders++;
+    observeAdmission("orders", "admitted");
+    return () => {
+      orders--;
+    };
+  }
+
+  function fullness(
+    name: Exclude<PrivateResourceLane, "perps" | "orders">,
+  ): "lane" | "aggregate" | undefined {
     if (inflight[name] >= limits[name]) {
       return "lane";
     }
@@ -109,6 +128,9 @@ export function createPrivateAdmission(ordinaryCapacity: number) {
     }
     if (name === "perps") {
       return reservePerps();
+    }
+    if (name === "orders") {
+      return reserveOrders();
     }
     if (name === "render") {
       await waitForPicturePlace(signal);

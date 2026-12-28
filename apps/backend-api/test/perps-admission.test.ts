@@ -25,3 +25,13 @@ test("phones that wait for a perps venue fill their own places and never a withd
   held[0]!();
   assert.equal(typeof (await enter("markets")), "function");
 });
+
+test("people who wait for their orders leave the places of other work", async () => {
+  const { reserve, enter } = perps(64);
+  const orders = () => reserve(route("social.standing-orders"), signal);
+  const held = await Promise.all(Array.from({ length: 20 }, orders));
+  await assert.rejects(orders());
+  assert.equal(typeof (await enter("book")), "function");
+  held[0]!();
+  assert.equal(typeof (await orders()), "function");
+});

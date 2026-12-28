@@ -349,11 +349,13 @@ test("T-002-AC-1, AC-2, AC-4, AC-5, AC-6: member, new account and no account res
         // No x_or_google_sign_in, main_wallet, signing_wallet or wallet app: this read did not ask, as an older strict tab would not.
       },
     });
+    const repository = new PostgresSocialAccounts(() => web);
     // A client that asks also gets the app that signed each link, when it is known.
     assert.deepEqual((await meBody(await route.GET(get(bearer(NEW_DID), true), testClient()))).account?.wallets, [
       { address: W.newEmbedded, kind: "embedded", linked_at_ms: ms("2026-02-01T00:00:00Z") },
       { address: W.newSlush, kind: "slush", linked_at_ms: ms("2026-02-02T00:00:00Z"), app: "Slush" },
     ]);
+    assert.deepEqual([await repository.walletsWithApps(newAccountId), await repository.wallets(newAccountId)].map((wallets) => wallets.map(({ app }) => app)), [[undefined, "Slush"], [undefined, undefined]]);
 
     // AC-2: a Privy user with neither gets account null, and nothing is created.
     assert.deepEqual(await meBody(await route.GET(get(bearer(NOBODY_DID)), testClient())), { account: null });

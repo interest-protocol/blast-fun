@@ -58,6 +58,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/me/x-handle", ["POST"]],
   ["/api/social/me/settings", ["GET", "HEAD", "PUT"]],
   ["/api/social/me/deletion", ["GET", "POST", "DELETE"]],
+  ["/api/social/me/standing-orders", ["GET"]],
   ["/api/social/me/reports", ["POST"]],
   ["/api/social/me/blocks", ["GET"]],
   ["/api/social/me/messages", ["GET", "POST"]],

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { WebSecurityError } from "./errors.ts";
 
-export const RATE_POLICY_REGISTRY_VERSION = 33;
+export const RATE_POLICY_REGISTRY_VERSION = 34;
 
 /** A server-owned capacity window refused; commercial quota was not consumed. */
 export class OperationalRateLimited extends Error {
@@ -130,6 +130,7 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_app_session",
   "social_app_perps",
   "social_app_perps_market",
+  "social_app_orders",
   "social_auth_failure",
 ] as const;
 
@@ -635,6 +636,8 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   social_app_perps: socialPolicy("social_app_perps", "account", 180, 60),
   // The open market every second and the list every five, with room for a person who goes through markets and intervals.
   social_app_perps_market: socialPolicy("social_app_perps_market", "account", 240, 60),
+  // A person's own DCAs and limit orders, every five seconds while they are on screen.
+  social_app_orders: socialPolicy("social_app_orders", "account", 60, 60),
   // Review L4: wallet session cookies that name no live session, per client
   // IP, counted in memory. Each costs a session lookup on the primary; once
   // full, a cookie is not looked up until the window ends. A stale cookie is
