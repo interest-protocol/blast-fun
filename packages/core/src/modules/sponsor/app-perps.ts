@@ -24,6 +24,9 @@ const TICKET_MIST = 1_000_000n;
 const MOST_U128 = (1n << 128n) - 1n;
 const WHOLE_BPS = 10_000n;
 
+/** Where the person's dollars go into a venue. */
+const DEPOSITS: ReadonlySet<string> = new Set(["account::deposit_collateral", "exchange::deposit"]);
+
 const functionOf = ({ target }: Pick<ListedCall, "target">) => target.slice(target.indexOf("::") + 2);
 const targetOf = ({ package: id, module, function: name }: NonNullable<Command["MoveCall"]>) => `${normalizeSuiAddress(id)}::${module}::${name}`;
 /** The commands whose result this argument is. */
@@ -97,6 +100,7 @@ function checkProgram(program: Program, perps: Perps, terms: Terms): boolean {
   for (const call of calls) if (call) checkCall(call, calls, terms.executor, reader);
   const newStop = checkGas(program, calls, reader);
   checkWallet(program, terms.pays);
+  checkPaid(program, calls, terms.pays, reader);
   return newStop;
 }
 
@@ -203,6 +207,20 @@ function checkWallet({ inputs }: Program, pays: bigint): void {
     return sum + BigInt(amount);
   }, 0n);
   must(taken <= pays, "more than what was shown");
+}
+
+/** What a venue is given, from the wallet's balance or from its coins: written out amounts, and together no more than what was shown. */
+function checkPaid({ commands }: Program, calls: ReadonlyArray<ReadCall | null>, pays: bigint, { u64 }: Reader): void {
+  const placeOf = (argument: Argument | undefined) => (argument?.$kind === "NestedResult" ? argument.NestedResult.join() : argument?.$kind === "Result" ? `${argument.Result},0` : null);
+  const grown = new Set(commands.flatMap(({ MergeCoins: merge }) => (merge ? [placeOf(merge.destination)] : [])));
+  const paid = calls.reduce((sum, call) => {
+    if (call === null || !DEPOSITS.has(call.name)) return sum;
+    const { money } = call.of;
+    const split = commands[from(money) ?? -1]?.SplitCoins;
+    must(split !== undefined && split.coin.$kind !== "GasCoin" && !grown.has(placeOf(money)), "a deposit without its amount");
+    return sum + u64(split.amounts[money?.$kind === "NestedResult" ? money.NestedResult[1] : 0]);
+  }, 0n);
+  must(paid <= pays, "more than what was shown");
 }
 
 function sameType(one: string, other: string): boolean {

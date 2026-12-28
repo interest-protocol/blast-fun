@@ -107,7 +107,11 @@ export const appPerpShownSchema = z.object({
     waiting_payout_usd: usd.nullable().optional(),
   }).nullable(),
   opening: z.object({ size: amount, size_usd: usd, fees_usd: usd }).nullable(),
-  removes: z.object({ stop: z.boolean(), waiting_orders: z.number().int() }).nullable(),
+  removes: z.object({
+    stop: z.boolean(), waiting_orders: z.number().int(),
+    /** Orders that a full close leaves waiting, because Aftermath's service doesn't answer and nobody can name them. They can open a position again. */
+    waiting_orders_left: z.number().int().optional(),
+  }).nullable(),
   stop_loss_usd: amount.nullable(), take_profit_usd: amount.nullable(), stop_expires_at_ms: atMs.nullable(),
   waiting: appWaitingTermsSchema.nullable(),
   returns_usd: usd.nullable(), least_returns_usd: usd.nullable(), max_take_out_usd: usd.nullable(),
@@ -157,6 +161,8 @@ export const appPerpPositionsSchema = z.object({
       ticket_id: z.string(), made_in: z.string().nullable(), status: z.enum(["watching", "not_watching", "running", "late", "failed", "ended"]),
       expires_at_ms: atMs, reached_at_ms: atMs.nullable(), problem: z.enum(["no_liquidity", "venue_paused", "refused", "unknown"]).nullable(),
     }).nullable(),
+    /** When a stop ran and closed only a part. What is left has no stop. */
+    stop_left_part_at_ms: atMs.nullable(),
     force_close_at_ms: atMs.nullable(), pending: z.string().nullable(), as_of_ms: atMs,
   })),
   next_read_ms: z.number().int().positive(),

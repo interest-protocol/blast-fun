@@ -108,9 +108,9 @@ export function createAppOrderRoutes(dependencies: AppOrderRoutesDependencies) {
       return shown(context, existing);
     }
     if (isPerpQuote(input.quote_id)) {
-      const { side, terms, ask } = await perps().quotes.open(await callerOf(context), input.quote_id);
+      const { side, exit, terms, ask } = await perps().quotes.open(await callerOf(context), input.quote_id);
       const { order, created } = await engine().create({
-        orderId: input.order_id, accountId, side, assetId: terms.asset.asset_id, requestDigest, terms, asks: [ask],
+        orderId: input.order_id, accountId, side, assetId: terms.asset.asset_id, requestDigest, terms, asks: [ask], exit,
         balances: await balancesFor([ask], context.request.signal), stop: ask.venue === "aftermath" ? newStopOf(ask.plan) : null,
       });
       return shown(context, order, created ? 201 : 200);
@@ -201,6 +201,8 @@ export function createAppOrderRoutes(dependencies: AppOrderRoutesDependencies) {
     const moving = open.flatMap((order) => currentSteps(order.steps)
       .filter((step) => step.kind === "move" && ["sent", "checking", "moving"].includes(step.state))
       .map((step) => ({ order_id: order.orderId, to_chain: step.toChain!, atoms: step.payAtoms })));
+    // It left the wallet with a request, and no position holds it before the venue has filled that.
+    const asked = open.flatMap((order) => currentSteps(order.steps)).reduce((sum, step) => (step.kind === "perp_trade" && step.state === "moving" ? sum + step.payAtoms : sum), 0n);
     const body: AppBalance = {
       as_of_ms: now(),
       available_usd: usdText(parts.reduce((sum, { free }) => sum + free, 0n)),
@@ -208,7 +210,7 @@ export function createAppOrderRoutes(dependencies: AppOrderRoutesDependencies) {
       complete: parts.every(({ part }) => part.status !== "unavailable"),
       parts: parts.map(({ part }) => part),
       on_the_way: moving.map(({ atoms, ...move }) => ({ ...move, usd: usdText(atoms) })),
-      in_perps_usd: inPerps === null ? null : usdText(inPerps),
+      in_perps_usd: inPerps === null ? null : usdText(inPerps + asked),
       next_read_ms: NEXT_BALANCE_READ_MS,
     };
     return context.json(body);

@@ -37,6 +37,8 @@ export type PerpPriced<Plan extends PerpPlan> = Readonly<{
   spend: bigint;
   /** The least USDC atoms that the transaction brings to the wallet, or it does nothing at all. */
   least: bigint;
+  /** Of an action that changes the leverage: what it is now. */
+  leverageBefore?: number;
 }>;
 
 export type PerpBuild = Readonly<{

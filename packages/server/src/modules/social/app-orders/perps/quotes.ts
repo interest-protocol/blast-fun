@@ -54,7 +54,7 @@ export type PerpQuoteDependencies = Readonly<{
   now: () => number;
 }>;
 /** What an order needs from the price the person tapped. */
-export type OpenedPerpQuote = Readonly<{ side: Sealed["side"]; terms: OrderTerms; ask: StepAsk & Readonly<{ kind: "perp_trade" }> }>;
+export type OpenedPerpQuote = Readonly<{ side: Sealed["side"]; exit: boolean; terms: OrderTerms; ask: StepAsk & Readonly<{ kind: "perp_trade" }> }>;
 
 export const isPerpQuote = (quoteId: string) => quoteId.startsWith(PREFIX);
 
@@ -89,8 +89,13 @@ export function createPerpQuotes({ database, settings, venues, dollars, key, now
     return rows.length > 0 ? null : { code: "perps_terms", terms_version: perps.terms_version };
   }
 
-  function tooMuch(action: Name, { shown, spend }: PerpPriced<PerpPlan>): AppPerpRefusal | null {
+  function tooMuch(action: Name, { shown, spend, leverageBefore }: PerpPriced<PerpPlan>): AppPerpRefusal | null {
     const { perps } = settings();
+    if (perps && action === "set_leverage") {
+      // Less than now is always fine, also when it is still more than our own most.
+      const most = perps.max_leverage;
+      return most !== null && (shown.leverage ?? 0) > most && (shown.leverage ?? 0) > (leverageBefore ?? 0) ? { code: "perps_leverage", most } : null;
+    }
     if (!perps || !ADDS.includes(action)) return null;
     const margin = Number(shown.after?.margin_usd ?? shown.margin_usd ?? 0);
     const most = usdText(perps.max_margin_usd);
@@ -158,7 +163,7 @@ export function createPerpQuotes({ database, settings, venues, dollars, key, now
       const shown: PerpShownOrder = { ...(sealed.shown as AppPerpShown), venue: sealed.venue, returned_usd: null };
       const blast = shown.fees?.blast;
       return {
-        side: sealed.side,
+        side: sealed.side, exit: sealed.exit,
         terms: {
           asset: sealed.asset, multiplier: null, spendUsd: sealed.spend === "0" ? null : usdText(BigInt(sealed.spend)), perp: shown,
           accepted: {

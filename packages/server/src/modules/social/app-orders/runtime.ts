@@ -47,7 +47,7 @@ import { createPerpsMarketRoutes, type PerpsMarketRoutes } from "./perps/market-
 import { createPerpsMarkets } from "./perps/markets.ts";
 import { APP_QUOTE_KEY_PURPOSE, createAppQuotes, type AppQuotes } from "./quotes.ts";
 import { createAppOrderRoutes, type AppOrderRoutes } from "./route.ts";
-import { limitOrdersOf, perpAccountsOf, perpStopsOf, stopRecordsOf } from "./store.ts";
+import { limitOrdersOf, partlyStoppedOf, perpAccountsOf, perpStopsOf, perpVenuesOf, stopRecordsOf } from "./store.ts";
 import { blastLaunchOf, suiAsset, walletOwner } from "./sui/assets.ts";
 import { createSuiChain } from "./sui/chain.ts";
 import { createSuiGas } from "./sui/gas.ts";
@@ -107,8 +107,8 @@ function perps() {
         dollars: async (address, signal) => await ports().chains.sui?.balance(address, DOLLAR_ASSETS.sui, signal) ?? null,
       }),
       positions: createPerpPositions({
-        venues: { aftermath: readAftermathHoldings({ state, stopRecords: (hashes) => stopRecordsOf(primary(), hashes) }), parchment: readParchmentHoldings(parchment) },
-        madeBy: (accountId) => perpAccountsOf(primary(), accountId),
+        venues: { aftermath: readAftermathHoldings({ state, stopRecords: (hashes) => stopRecordsOf(primary(), hashes), partlyStopped: (accountIds) => partlyStoppedOf(primary(), accountIds) }), parchment: readParchmentHoldings(parchment) },
+        madeBy: (accountId) => perpAccountsOf(primary(), accountId), usedBy: (accountId) => perpVenuesOf(primary(), accountId),
       }),
       markets: createPerpsMarkets({
         state, api, parchment, openPositions: (marketId) => countOpenPositions(suiClient(), marketId), shared: publicReadCache("social"),

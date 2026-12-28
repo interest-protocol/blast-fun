@@ -7,7 +7,7 @@ import { DOLLAR_ASSETS, type BuildResult, type MovePort, type Ports } from "./ch
 import type { PerpEnd } from "./perps/actions.ts";
 import { currentSteps, hasEnded, nextStep, orderStatus, stepNow, type StepEvent } from "./machine.ts";
 import {
-  claimOrder, heldAtoms, insertOrder, insertPerpAccount, insertPerpStop, insertStep, lockOrder, payAssetOf, readOrder, saveOpen, saveStep,
+  claimOrder, heldAtoms, insertOrder, insertPerpAccount, insertPerpStop, insertStep, lockOrder, openPerpOrders, payAssetOf, readOrder, saveOpen, saveStep,
   type Accepted, type OrderRow, type OrderTerms, type PerpAccountRow, type PerpStop, type StepAsk, type StepRow,
 } from "./store.ts";
 
@@ -42,11 +42,15 @@ export type NewOrder = Readonly<{
   balances: ReadonlyMap<string, bigint>;
   /** The values of a stop that this order puts on Sui as a hash. */
   stop?: PerpStop | null;
+  /** A way out of a venue. An account that waits to be deleted still has it. */
+  exit?: boolean;
 }>;
 
 const currentStep = (order: OrderRow): StepRow | null => stepNow(order.steps);
 /** After this long without an account in a transaction that should have made one, the order goes on without its proof. */
 const ACCOUNT_WAIT_MS = 60_000;
+/** A take-back waits no longer than this for its venue's word. */
+const VENUE_WAIT_MS = 4_000;
 
 /**
  * Orders in motion. The database decides: every change holds the order's row and goes through `nextStep`, so a late,
@@ -189,12 +193,20 @@ export function createOrderEngine(dependencies: EngineDependencies) {
   /** One look at a step on its chain. The order after it, or null when nothing changed. */
   async function look(order: OrderRow, step: StepRow, signal: AbortSignal): Promise<OrderRow | null> {
     if (step.kind === "perp_trade" && step.state === "moving") return followRequest(order, signal);
-    if (step.kind === "perp_take_back") {
-      const ended = await followRequest(order, signal);
-      if (ended) return ended;
-    }
+    if (step.kind === "perp_take_back") return lookAtTakeBack(order, step, signal);
     if (step.state === "waiting" || step.state === "approve") return prepare(order, step, signal);
     return step.state === "moving" ? follow(order, step, signal) : settle(order, step, signal);
+  }
+
+  /**
+   * The person's own way out asks only its chain. Whether the venue ended the request meanwhile is worth knowing, but a
+   * venue that doesn't answer must not hold it up.
+   */
+  async function lookAtTakeBack(order: OrderRow, step: StepRow, signal: AbortSignal): Promise<OrderRow | null> {
+    const own = step.signed ? await settle(order, step, signal) : null;
+    if (own && currentSteps(own.steps).find(({ kind }) => kind === "perp_take_back")?.state !== "checking") return own;
+    const ended = await answerWithin(followRequest(order, signal), VENUE_WAIT_MS);
+    return ended ?? own ?? (step.signed ? null : prepare(order, step, signal));
   }
 
   async function follow(order: OrderRow, step: StepRow, signal: AbortSignal): Promise<OrderRow | null> {
@@ -250,7 +262,8 @@ export function createOrderEngine(dependencies: EngineDependencies) {
         const existing = await lockOrder(social, input.orderId);
         if (existing) return sameOrder(existing, input);
         const { rows: [waiting] } = await social.read("SELECT 1 FROM social_account_deletion_waits WHERE account_id = $1", [input.accountId]);
-        if (waiting) throw new SocialRouteError("account_deleting");
+        if (waiting && !input.exit) throw new SocialRouteError("account_deleting");
+        await clearPerpMarket(social, input);
         for (const ask of input.asks) await claimFree(social, input.accountId, ask, input.balances);
         // False when this price already made another order, or another account made this id a moment ago.
         if (!(await insertOrder(social, input))) throw new SocialRouteError("order_conflict");
@@ -396,6 +409,34 @@ async function claimFree(social: Social, accountId: string, ask: StepAsk, balanc
   const held = await heldAtoms(social, accountId, assetId);
   if (held.atoms + own <= (balances.get(assetId) ?? 0n)) return;
   throw held.orderId ? new SocialRouteError("order_open", { extra: { order_id: held.orderId } }) : new SocialRouteError("invalid_amount");
+}
+
+/** What ends a whole position or guards it. An order that opens one later must not slip in beside it. */
+const isEnding = (action: string, { closing, stop_expires_at_ms: stopUntil }: NonNullable<OrderTerms["perp"]>) => (action === "set_stop" ? stopUntil !== null : closing?.share_bps === 10_000);
+
+/**
+ * Two orders that each looked right alone: a limit order that opens, placed while a close is on its way, would open the
+ * position again later. And two first trades would make two accounts. An order that nobody signed yet gives way to the
+ * new one, and one that is on its way has to end first.
+ */
+async function clearPerpMarket(social: Social, { accountId, terms: { perp }, asks: [ask] }: NewOrder): Promise<void> {
+  if (!perp || ask?.kind !== "perp_trade") return;
+  for (const other of await openPerpOrders(social, accountId, perp.venue)) {
+    const [trade] = currentSteps(other.steps);
+    const before = other.terms.perp;
+    if (!before || trade?.ask.kind !== "perp_trade" || hasEnded(trade)) continue;
+    const opensLater = (ask.action === "limit_open" && isEnding(trade.ask.action, before)) || (trade.ask.action === "limit_open" && isEnding(ask.action, perp));
+    if (!(opensLater && before.market_id === perp.market_id) && !(perp.setup_needed && before.setup_needed)) continue;
+    if (trade.signed) throw new SocialRouteError("order_open", { extra: { order_id: other.orderId } });
+    await saveStep(social, other, nextStep(trade, { type: "cancelled" })!, 0);
+  }
+}
+
+/** Null when it fails or takes longer. */
+async function answerWithin<Answer>(work: Promise<Answer>, ms: number): Promise<Answer | null> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms); });
+  return Promise.race([work.catch(() => null), late]).finally(() => clearTimeout(timer));
 }
 
 /** The same id with the same request is the same order. Anything else is somebody's mistake. */

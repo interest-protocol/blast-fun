@@ -1,6 +1,6 @@
 import type { AppPerpPosition } from "@blast/core/modules/social/contracts/app-perps.ts";
 
-import type { StopRecord } from "../../store.ts";
+import type { PartlyStopped, StopRecord } from "../../store.ts";
 import type { ReadHoldings, VenueHoldings } from "../positions.ts";
 import type { AccountOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
 import { marketKey } from "./lists.ts";
@@ -17,14 +17,17 @@ export type AftermathHoldingsDependencies = Readonly<{
   state: Pick<AftermathState, "overview">;
   /** What we know about these stops, by the hash on Sui. */
   stopRecords: (hashes: readonly string[]) => Promise<ReadonlyMap<string, StopRecord>>;
+  /** Stops of these accounts that ran and left a part of their position. */
+  partlyStopped: (accountIds: readonly string[]) => Promise<readonly PartlyStopped[]>;
 }>;
 
 /** What a person has at Aftermath, as Sui has it now. Closed-now numbers come from the order book, so they include what a close would move. */
-export function readAftermathHoldings({ state, stopRecords }: AftermathHoldingsDependencies): ReadHoldings {
+export function readAftermathHoldings({ state, stopRecords, partlyStopped }: AftermathHoldingsDependencies): ReadHoldings {
   return async (owner, signal): Promise<VenueHoldings> => {
     const overview = await state.overview(owner, signal);
     const hashes = overview.flatMap(({ held }) => held.flatMap(({ stops }) => stops.map(({ ticket }) => ticket.hash)));
-    const records = hashes.length > 0 ? await stopRecords(hashes) : new Map<string, StopRecord>();
+    const holders = overview.flatMap(({ account, held }) => (held.some(({ position }) => position.base !== 0n) ? [account.accountId] : []));
+    const [records, parts] = await Promise.all([hashes.length > 0 ? stopRecords(hashes) : new Map<string, StopRecord>(), holders.length > 0 ? partlyStopped(holders) : []]);
     const read = overview.map(({ account, held, nowMs }) => {
       const each = held.map((one) => {
         const now = nowOf({ ...one, nowMs });
@@ -35,6 +38,7 @@ export function readAftermathHoldings({ state, stopRecords }: AftermathHoldingsD
           margin: toAtoms(holding.margin), worth: returns ? returns.returns : toAtoms(holding.margin),
           view: holding.base === 0n ? null : positionView(account, now, holding, {
             funding: openFunding(one.market, one.position, nowMs), stop: one.stops.find(({ stop }) => stop.direction === directionOf(holding)) ?? null, records,
+            leftAtMs: parts.find((part) => part.accountId === account.accountId && part.marketId === one.market.marketId && part.direction === directionOf(holding))?.atMs ?? null,
             ifClosed: returns && { profit_usd: signedText(returns.profit), returns_usd: dollarsText(returns.returns * 10n ** 12n), fees_usd: costText(atomsUp(returns.fees.blast + returns.fees.venue)) },
           }),
         };
@@ -66,8 +70,8 @@ export function stopView({ ticket, stop }: OwnStop, record: StopRecord | undefin
   return { ticket_id: ticket.id, made_in: record?.madeIn ?? null, status: status(), expires_at_ms: expiresAtMs, reached_at_ms: reachedAtMs, problem };
 }
 
-function positionView(account: AccountOnChain, now: Now, holding: Holding, { funding, stop, records, ifClosed }: Readonly<{
-  funding: bigint; stop: OwnStop | null; records: ReadonlyMap<string, StopRecord>; ifClosed: AppPerpPosition["if_closed_now"];
+function positionView(account: AccountOnChain, now: Now, holding: Holding, { funding, stop, records, leftAtMs, ifClosed }: Readonly<{
+  funding: bigint; stop: OwnStop | null; records: ReadonlyMap<string, StopRecord>; leftAtMs: number | null; ifClosed: AppPerpPosition["if_closed_now"];
 }>): AppPerpPosition {
   const { market, nowMs } = now;
   const usable = unusable(now, nowMs) === null;
@@ -82,7 +86,7 @@ function positionView(account: AccountOnChain, now: Now, holding: Holding, { fun
     can_increase: market.paused === 0, can_add_margin: market.paused === 0, max_remove_margin_usd: usable ? dollarsText(removable(now) * 10n ** 12n) : "0.00", max_close_part_bps: MOST_PART_BPS,
     reductions: [],
     stop_loss_usd: wadText(stop?.stop.stopLoss ?? null), take_profit_usd: wadText(stop?.stop.takeProfit ?? null),
-    stop: stop && stopView(stop, records.get(stop.ticket.hash), usable, nowMs),
+    stop: stop && stopView(stop, records.get(stop.ticket.hash), usable, nowMs), stop_left_part_at_ms: stop ? null : leftAtMs,
     force_close_at_ms: null, pending: null, as_of_ms: nowMs,
   };
 }

@@ -29,7 +29,7 @@ export function readParchmentHoldings(parchment: Pick<Parchment, "accounts" | "p
           if_closed_now: closed && { profit_usd: signedUsd(closed.returns - margin), returns_usd: usdText(closed.returns), fees_usd: costText(closed.venueFees + closed.blastFee) },
           funding_usd: null, liquidation: position.liquidationDistanceBps === null ? null : liquidationView(position.liquidationWad, position.liquidationDistanceBps),
           can_increase: !closing, can_add_margin: false, max_remove_margin_usd: "0.00", max_close_part_bps: closing ? 0 : position.maxClosePartBps, reductions: [],
-          stop_loss_usd: null, take_profit_usd: null, stop: null, force_close_at_ms: position.closesAtMs, pending: closing ? "close" : null, as_of_ms: position.priceAtMs ?? now(),
+          stop_loss_usd: null, take_profit_usd: null, stop: null, stop_left_part_at_ms: null, force_close_at_ms: position.closesAtMs, pending: closing ? "close" : null, as_of_ms: position.priceAtMs ?? now(),
         } as const;
       }),
     };

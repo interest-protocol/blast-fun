@@ -188,6 +188,9 @@ export const opening = (long: boolean): readonly Refusal[] => [
 export const MORE_LEAVES: Refusal = { name: "more leaves the wallet", check: "pay_amount", change: (_, { program, pure }) => { program.commands.find((command) => command.SplitCoins)!.SplitCoins!.amounts[0] = pure(u64(400_000_000n)); } };
 export const OTHER_POSITION: Refusal = { name: "it trades on another position than the one shown", check: "position", change: (_, { set }) => { set("singleton", 0, bcs.u256().serialize(50n * WAD).toBytes()); } };
 export const TO_STRANGER: Refusal = { name: "another receiving address", check: "recipient", change: (_, { program, pure }) => { program.commands.findLast((command) => command.TransferObjects)!.TransferObjects!.address = pure(address(STRANGER)); } };
+const OTHER_MARKET: Refusal = { name: "another market", check: "market", change: (_, { swapObject }) => { swapObject(SUI_MARKET.clearingHouse.objectId, ETH_MARKET.clearingHouse); } };
+/** The long on the screen, in the contract's billionths. */
+const HOLDS = 100n * G;
 const LESS_AT_LEAST: Refusal = { name: "a lower least amount than shown", check: "receive_amount", change: (_, { program, pure }) => { program.commands.findLast((command) => command.SplitCoins)!.SplitCoins!.amounts[0] = pure(u64(9_000_000n)); } };
 
 const closing = (long: boolean): readonly Refusal[] => [
@@ -261,6 +264,13 @@ const SAMPLES: readonly Sample[] = [
     refuse: [...EXISTING, ...opening(true), MORE_LEAVES, OTHER_POSITION, ...newStop],
   },
   {
+    file: "sui-aftermath-open-new-market", name: "Open a long in a market that this account never used", pays: true, money: { pay: 20_000_000n },
+    tx: () => openTransaction({ ...OPENING, holds: null }), perp: seen("open", { ...OPEN_SEEN, holds: null }),
+    refuse: [...EXISTING, ...opening(true), MORE_LEAVES,
+      { name: "the market is entered with someone else's account", check: "account", change: (_, { find, shared }) => { find("create_market_position").arguments[2] = shared(OTHER_ACCOUNT.account); } },
+      { name: "the market is entered with someone else's key", check: "account", change: (_, { find, shared }) => { find("create_market_position").arguments[1] = shared(OTHER_ACCOUNT.cap); } }],
+  },
+  {
     file: "sui-aftermath-increase", name: "Add to a long", pays: true, money: { pay: 20_000_000n },
     tx: () => openTransaction({ ...OPENING, holds: 100n * G }), perp: seen("increase", { ...OPEN_SEEN, holds: "100000000000" }), refuse: [...EXISTING, ...opening(true), MORE_LEAVES, OTHER_POSITION],
   },
@@ -278,36 +288,36 @@ const SAMPLES: readonly Sample[] = [
     tx: () => settleTransaction({ sender: SENDER, market: SUI_MARKET, account: ACCOUNT, least: 19_000_000n, cancelTickets: [TICKET], cancelOrders: [77n] }),
     perp: seen("close", { share_bps: 10_000, settled: true, cancel_tickets: [TICKET], cancel_orders: ["77"] }),
     refuse: [...EXISTING, TO_STRANGER, LESS_AT_LEAST,
-      { name: "another market", check: "market", change: (_, { swapObject }) => { swapObject(SUI_MARKET.clearingHouse.objectId, ETH_MARKET.clearingHouse); } }],
+      OTHER_MARKET],
   },
   {
     file: "sui-aftermath-close-part", name: "Close half of a long, with an exact amount back", money: { receive: 9_500_000n },
-    tx: () => closeTransaction({ ...CLOSING, size: 50n * G, returns: { of: "part", atoms: 9_500_000n }, cancelTickets: [], cancelOrders: [] }),
-    perp: seen("close", { ...CLOSE_SEEN, size: "50000000000", share_bps: 5_000 }),
-    refuse: [...EXISTING, ...closing(true),
+    tx: () => closeTransaction({ ...CLOSING, size: 50n * G, returns: { of: "part", atoms: 9_500_000n, holds: HOLDS }, cancelTickets: [], cancelOrders: [] }),
+    perp: seen("close", { ...CLOSE_SEEN, size: "50000000000", share_bps: 5_000, holds: String(HOLDS) }),
+    refuse: [...EXISTING, OTHER_POSITION, ...closing(true),
       { name: "less comes back", check: "receive_amount", change: (_, { set }) => { set("withdraw_collateral", 3, u64(5_000_000n)); } },
       { name: "more margin leaves the position than comes back", check: "margin", change: (_, { set }) => { set("deallocate_collateral", 5, u64(15_000_000n)); } },
       { name: "all spare margin leaves the position", check: "end_session", change: (_, { set }) => { set("end_session", 4, bool(true)); } }],
   },
   {
     file: "sui-aftermath-flip", name: "Turn a long into a short of the same size", pays: true, money: { pay: 1_000_000n },
-    tx: () => flipTransaction({ ...CLOSING, leverage: 5, add: 1_000_000n, stop: null, cancelTickets: [TICKET], cancelOrders: [] }),
-    perp: seen("flip", { ...CLOSE_SEEN, new_size: "100000000000", margin: "1000000", leverage: 5, cancel_tickets: [TICKET] }),
-    refuse: [...EXISTING, MORE_LEAVES, ...order(false),
+    tx: () => flipTransaction({ ...CLOSING, leverage: 5, holds: HOLDS, add: 1_000_000n, stop: null, cancelTickets: [TICKET], cancelOrders: [] }),
+    perp: seen("flip", { ...CLOSE_SEEN, new_size: "100000000000", margin: "1000000", leverage: 5, holds: String(HOLDS), cancel_tickets: [TICKET] }),
+    refuse: [...EXISTING, MORE_LEAVES, OTHER_POSITION, ...order(false),
       { name: "the new position is larger", check: "size", change: (_, { set }) => { set("place_limit_order", 2, u64(200n * G), 1); } },
       { name: "the first order opens too", check: "reduce_only", change: (_, { set }) => { set("place_limit_order", 6, bool(false)); } }],
   },
   {
     file: "sui-aftermath-add-margin", name: "Add margin", pays: true, money: { pay: 5_000_000n },
-    tx: () => addMarginTransaction({ sender: SENDER, market: SUI_MARKET, account: ACCOUNT, atoms: 5_000_000n }), perp: seen("add_margin", { margin: "5000000" }),
-    refuse: [...EXISTING, MORE_LEAVES,
-      { name: "another market", check: "market", change: (_, { swapObject }) => { swapObject(SUI_MARKET.clearingHouse.objectId, ETH_MARKET.clearingHouse); } },
+    tx: () => addMarginTransaction({ sender: SENDER, market: SUI_MARKET, account: ACCOUNT, atoms: 5_000_000n, holds: HOLDS }), perp: seen("add_margin", { margin: "5000000", holds: String(HOLDS) }),
+    refuse: [...EXISTING, MORE_LEAVES, OTHER_POSITION,
+      OTHER_MARKET,
       { name: "less margin than the money that leaves", check: "margin", change: (_, { set }) => { set("allocate_collateral", 3, u64(1_000_000n)); } }],
   },
   {
     file: "sui-aftermath-remove-margin", name: "Take margin out", money: { receive: 4_000_000n },
-    tx: () => removeMarginTransaction({ sender: SENDER, market: SUI_MARKET, account: ACCOUNT, atoms: 4_000_000n }), perp: seen("remove_margin", { margin: "4000000" }),
-    refuse: [...EXISTING, TO_STRANGER,
+    tx: () => removeMarginTransaction({ sender: SENDER, market: SUI_MARKET, account: ACCOUNT, atoms: 4_000_000n, holds: HOLDS }), perp: seen("remove_margin", { margin: "4000000", holds: String(HOLDS) }),
+    refuse: [...EXISTING, TO_STRANGER, OTHER_POSITION,
       { name: "more margin leaves the position", check: "margin", change: (_, { set }) => { set("deallocate_collateral", 5, u64(9_000_000n)); } },
       { name: "less comes back", check: "receive_amount", change: (_, { set }) => { set("withdraw_collateral", 3, u64(1_000_000n)); } }],
   },
@@ -318,14 +328,14 @@ const SAMPLES: readonly Sample[] = [
   },
   {
     file: "sui-aftermath-set-stop", name: "Set a stop loss and a take profit on an open long", money: {}, stop: stopOf(),
-    tx: () => stopTransaction({ sender: SENDER, account: ACCOUNT, set: { ticket: null, stop: stopOf() }, cancelTickets: [] }),
-    perp: seen("set_stop", { ticket_id: null, stop_loss_usd: "0.5000", take_profit_usd: "0.7000" }), refuse: [...EXISTING, ...newStop],
+    tx: () => stopTransaction({ sender: SENDER, account: ACCOUNT, set: { ticket: null, stop: stopOf(), market: SUI_MARKET, holds: HOLDS }, cancelTickets: [] }),
+    perp: seen("set_stop", { ticket_id: null, stop_loss_usd: "0.5000", take_profit_usd: "0.7000", holds: String(HOLDS) }), refuse: [...EXISTING, OTHER_POSITION, OTHER_MARKET, ...newStop],
   },
   {
     file: "sui-aftermath-change-stop", name: "Change a stop, or give it a new date", money: {}, stop: stopOf({ stopLoss: 520n * WAD / 1000n, takeProfit: null }),
-    tx: () => stopTransaction({ sender: SENDER, account: ACCOUNT, set: { ticket: { id: TICKET, executor: EXECUTOR }, stop: stopOf({ stopLoss: 520n * WAD / 1000n, takeProfit: null }) }, cancelTickets: [] }),
-    perp: seen("set_stop", { ticket_id: TICKET, stop_loss_usd: "0.5200", take_profit_usd: null }),
-    refuse: [...EXISTING, ...setsStop("edit_stop_order_ticket_details", 4),
+    tx: () => stopTransaction({ sender: SENDER, account: ACCOUNT, set: { ticket: { id: TICKET, executor: EXECUTOR }, stop: stopOf({ stopLoss: 520n * WAD / 1000n, takeProfit: null }), market: SUI_MARKET, holds: HOLDS }, cancelTickets: [] }),
+    perp: seen("set_stop", { ticket_id: TICKET, stop_loss_usd: "0.5200", take_profit_usd: null, holds: String(HOLDS) }),
+    refuse: [...EXISTING, OTHER_POSITION, OTHER_MARKET, ...setsStop("edit_stop_order_ticket_details", 4),
       { name: "another ticket", check: "ticket", change: (_, { set }) => { set("edit_stop_order_ticket_details", 3, address(OLD_TICKET)); } }],
   },
   {

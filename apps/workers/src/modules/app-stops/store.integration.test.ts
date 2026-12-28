@@ -52,7 +52,7 @@ test("the worker reads the stops of its key and says what became of each", { ski
   const { reached, reachedAtMs, problem, transactionIds } = (await open()).get(watched.hash)!;
   assert.deepEqual([reached, reachedAtMs, problem, transactionIds], ["stop_loss", 1_798_420_000_000, "no_liquidity", ["first", "second"]]);
   await store.progress(watched.hash, null, null, null);
-  await store.ended(watched.hash, "ran");
+  await store.ended(watched.hash, "ran", true);
   stops = await open();
   assert.ok(!stops.has(watched.hash));
 

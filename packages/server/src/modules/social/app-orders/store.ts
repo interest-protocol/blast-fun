@@ -154,6 +154,13 @@ export async function lockOrder(social: Social, orderId: string): Promise<OrderR
   return (await withSteps(social, rows))[0] ?? null;
 }
 
+/** A person's unfinished orders at one venue, with their rows held. */
+export async function openPerpOrders(social: Social, accountId: string, venue: AppPerpVenue): Promise<readonly OrderRow[]> {
+  const { rows } = await social.read<RawOrder>(`SELECT ${ORDER_COLUMNS} FROM social_app_orders o
+    WHERE o.account_id = $1 AND o.open AND o.terms -> 'perp' ->> 'venue' = $2 ORDER BY o.order_id FOR UPDATE`, [accountId, venue]);
+  return withSteps(social, rows);
+}
+
 export type OrderCursor = Readonly<{ createdAtMs: number; orderId: string }>;
 
 /** Newest first. Open ones come all at once: there are never many. */
@@ -269,6 +276,14 @@ export async function insertPerpAccount(social: Social, person: string, row: Per
     [row.venue, row.accountId, person, row.keyId, row.number, row.initialSharedVersion, row.orderId, row.transactionId, row.bytes, row.signature]);
 }
 
+/** The venues where a transaction of this person has landed, also when the account that it made could not be kept. */
+export async function perpVenuesOf(db: ReadableDatabase, person: string): Promise<readonly AppPerpVenue[]> {
+  const { rows } = await db.read<{ venue: AppPerpVenue }>(`
+    SELECT DISTINCT o.terms -> 'perp' ->> 'venue' AS venue FROM social_app_orders o JOIN social_app_order_steps s ON s.order_id = o.order_id AND s.kind = 'perp_trade' AND s.approved_at IS NOT NULL
+    WHERE o.account_id = $1 AND o.side LIKE 'perp\\_%'`, [person]);
+  return rows.map(({ venue }) => venue);
+}
+
 export async function perpAccountsOf(db: ReadableDatabase, person: string): Promise<readonly PerpAccountRow[]> {
   const { rows } = await db.read<{
     venue: AppPerpVenue; venue_account: string; key_id: string; number: string | null; initial_shared_version: string; order_id: string; transaction_id: string; bytes: Buffer; signature: Buffer;
@@ -309,4 +324,18 @@ export async function stopRecordsOf(db: ReadableDatabase, hashes: readonly strin
   return new Map(rows.map((row) => [row.hash.toString("hex"), {
     madeIn: row.transaction_id, watchedAtMs: row.watched_at?.getTime() ?? null, reachedAtMs: row.reached_at?.getTime() ?? null, problem: row.problem,
   }]));
+}
+
+/** A stop that ran and could not close all of its position, until the person does something in that market. */
+export type PartlyStopped = Readonly<{ accountId: string; marketId: string; direction: "long" | "short"; atMs: number }>;
+export async function partlyStoppedOf(db: ReadableDatabase, accountIds: readonly string[]): Promise<readonly PartlyStopped[]> {
+  const { rows } = await db.read<{ account: string; market: string; direction: "long" | "short"; ended_at: Date }>(`
+    SELECT coalesce(p.venue_account, a.venue_account) AS account, p.ticket ->> 'market' AS market, p.ticket ->> 'direction' AS direction, r.ended_at
+    FROM social_app_perp_stop_runs r JOIN social_app_perp_stops p ON p.hash = r.hash
+    LEFT JOIN social_app_perp_accounts a ON a.order_id = p.order_id AND a.venue = 'aftermath'
+    WHERE r.left_part AND coalesce(p.venue_account, a.venue_account) = ANY($1) AND NOT EXISTS (
+      SELECT 1 FROM social_app_orders o JOIN social_app_order_steps s ON s.order_id = o.order_id AND s.transaction_id IS NOT NULL
+      WHERE o.account_id = p.account_id AND o.created_at > r.ended_at AND o.terms -> 'perp' ->> 'market_id' = 'aftermath:' || (p.ticket ->> 'market'))
+    ORDER BY r.ended_at DESC`, [accountIds]);
+  return rows.map(({ account, market, direction, ended_at }) => ({ accountId: account, marketId: market, direction, atMs: ended_at.getTime() }));
 }

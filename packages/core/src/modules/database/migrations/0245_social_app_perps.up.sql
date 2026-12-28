@@ -61,10 +61,14 @@ CREATE TABLE social_app_perp_stop_runs (
   transaction_ids text[] NOT NULL DEFAULT '{}',
   ended text CHECK (ended IN ('ran', 'gone')),
   ended_at timestamptz,
+  -- It ran, and an order book that was nearly empty left a part of the position open.
+  left_part boolean NOT NULL DEFAULT false,
   seen_at timestamptz NOT NULL DEFAULT now(),
   CHECK ((reached IS NULL) = (reached_at IS NULL)),
-  CHECK ((ended IS NULL) = (ended_at IS NULL))
+  CHECK ((ended IS NULL) = (ended_at IS NULL)),
+  CHECK (NOT left_part OR ended = 'ran')
 );
+CREATE INDEX social_app_perp_stop_runs_left_idx ON social_app_perp_stop_runs (hash) WHERE left_part;
 
 -- The last moment at which the worker had fresh prices and could pay, by the address that runs the stops.
 CREATE TABLE social_app_perp_stop_service (
@@ -85,6 +89,8 @@ GRANT SELECT, INSERT ON social_app_perp_accounts, social_app_perp_stops, social_
 GRANT SELECT ON social_app_perp_stop_runs, social_app_perp_stop_service TO blast_web;
 GRANT SELECT ON social_app_perp_stops TO blast_watcher;
 GRANT SELECT (venue, venue_account, order_id) ON social_app_perp_accounts TO blast_watcher;
+-- Whether anybody signed the order that a stop belongs to.
+GRANT SELECT (order_id, step, attempt, state, approved_at) ON social_app_order_steps TO blast_watcher;
 GRANT SELECT, INSERT, UPDATE ON social_app_perp_stop_runs, social_app_perp_stop_service TO blast_watcher;
 
 -- Blast pays the network fee of a perps transaction under rules of its own.

@@ -57,7 +57,18 @@ test("a limit order never turns a position, never waits beside a stop, and keeps
   assert.equal(refusal(planLimitOpen(market, null, { ...open, leverage: 21 })), "perps_leverage");
   assert.equal(refusal(planLimitOpen(market, null, { ...open, leverage: null })), "perps_leverage");
   // A limit that takes profit is on the other side, but only reduces.
-  assert.equal(refusal(planLimitOpen(market, { ...long, orders: [order({ side: "sell", reduceOnly: true })] }, { ...open, leverage: null })), null);
+  assert.equal(refusal(planLimitOpen(market, { ...long, orders: [order({ side: "sell", reduceOnly: true, left: 25n * G })] }, { ...open, leverage: null })), null);
+});
+
+test("no order that opens waits beside orders that close the whole position", () => {
+  const long = holding({ base: 50n * G });
+  const reduces = (left: bigint, number = 1n) => order({ number, side: "sell", reduceOnly: true, left });
+  assert.equal(refusal(planLimitOpen(market, { ...long, orders: [reduces(30n * G), reduces(20n * G, 2n)] }, { ...open, leverage: null })), "order_is_waiting");
+  const close = { limit: 1_950_000_000n, mode: "standard", expiresInSeconds: WEEK } as const;
+  const adding = { ...long, orders: [order({ number: 3n, left: 10n * G }), reduces(20n * G)] };
+  assert.equal(refusal(planLimitClose(market, adding, { ...close, shareBps: 5_000 })), null);
+  assert.equal(refusal(planLimitClose(market, adding, { ...close, shareBps: 6_000 })), "order_is_waiting");
+  assert.equal(refusal(planLimitClose(market, long, { ...close, shareBps: 10_000 })), null);
 });
 
 test("what an earlier position left is cancelled with a new order", () => {

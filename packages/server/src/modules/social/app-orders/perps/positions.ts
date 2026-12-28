@@ -25,11 +25,13 @@ export type PerpPositionsDependencies = Readonly<{
   venues: Readonly<Record<AppPerpVenue, ReadHoldings>>;
   /** The accounts that the person's own orders made, with the bytes and the signature that made each. */
   madeBy: (accountId: string) => Promise<readonly PerpAccountRow[]>;
+  /** Where the person has traded, also when no account was kept: then the venue still has to be asked. */
+  usedBy: (accountId: string) => Promise<readonly AppPerpVenue[]>;
   now?: () => number;
 }>;
 
 /** What a person has at both venues, read from the venues each time. */
-export function createPerpPositions({ venues, madeBy, now = Date.now }: PerpPositionsDependencies) {
+export function createPerpPositions({ venues, madeBy, usedBy, now = Date.now }: PerpPositionsDependencies) {
   const people = createReadCache<Readonly<Record<AppPerpVenue, VenueHoldings | null>>>(SHARED_MS, WALLETS, now);
   const holdings = (address: string) => people.read(address, async () => {
     const signal = AbortSignal.timeout(8_000);
@@ -61,10 +63,10 @@ export function createPerpPositions({ venues, madeBy, now = Date.now }: PerpPosi
     },
     /** What the balance shows beside the free dollars, in USDC atoms. Null when a venue where the person has an account doesn't answer. */
     async worth(accountId: string, address: string): Promise<bigint | null> {
-      const used = new Set((await madeBy(accountId)).map(({ venue }) => venue));
-      if (used.size === 0) return 0n;
+      const used = await usedBy(accountId);
+      if (used.length === 0) return 0n;
       const found = await holdings(address);
-      if ([...used].some((venue) => found[venue] === null)) return null;
+      if (used.some((venue) => found[venue] === null)) return null;
       return APP_PERP_VENUES.reduce((sum, venue) => (found[venue]?.accounts ?? []).reduce((total, { worth }) => total + worth, sum), 0n);
     },
   });

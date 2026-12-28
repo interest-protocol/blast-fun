@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { APP_STEP_STATES } from "@blast/core/modules/social/contracts/app-orders.ts";
-import { nextStep, orderStatus, type StepEvent, type StepProgress } from "./machine.ts";
+import { nextStep, orderStatus, stepNow, type StepEvent, type StepProgress } from "./machine.ts";
 
 const step = (over: Partial<StepProgress> = {}): StepProgress => ({ step: 1, attempt: 1, kind: "buy", state: "waiting", reason: null, ...over });
 const run = (from: StepProgress, ...events: StepEvent[]) =>
@@ -53,4 +53,16 @@ test("the order's state follows its steps", () => {
   }
   assert.equal(orderStatus("withdraw", [step({ kind: "send", state: "checking" })]).state, "checking");
   assert.equal(orderStatus("withdraw", [step({ kind: "send", state: "done" })]).state, "sent");
+});
+
+test("a take-back that ended holds nothing up", () => {
+  const trade = step({ kind: "perp_trade", state: "done" });
+  const back = step({ step: 3, kind: "perp_return" });
+  for (const state of ["failed", "cancelled", "done"] as const) {
+    const taken = step({ step: 2, kind: "perp_take_back", state });
+    assert.equal(stepNow([trade, taken, back]), back, state);
+    assert.equal(stepNow([{ ...trade, state: "moving" }, taken])?.kind, "perp_trade", state);
+  }
+  const taking = step({ step: 2, kind: "perp_take_back", state: "sent" });
+  assert.equal(stepNow([{ ...trade, state: "moving" }, taking]), taking);
 });

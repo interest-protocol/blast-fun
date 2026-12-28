@@ -50,6 +50,8 @@ export type ClosePlan = Fill & Readonly<{
   /** In USDC, after fees. */
   profit: bigint;
   after: Holding | null; liquidation: bigint | null;
+  /** Margin that waiting orders keep in the market after a full close, in USDC atoms. */
+  stays: bigint;
 }>;
 export type FlipPlan = Fill & Readonly<{ leverage: number; add: bigint; /** Margin that goes on, in USDC. */ stays: bigint; profit: bigint; opening: Fees; closing: Fees; after: Holding; liquidation: bigint | null }>;
 export type MarginPlan = Readonly<{ atoms: bigint; after: Holding; liquidation: bigint | null }>;
@@ -75,7 +77,7 @@ function worstPriceOf(market: MarketOnChain, buys: boolean, slippageBps: number)
   const best = buys ? market.bestAsk : market.bestBid;
   if (best === null) return null;
   const slippage = BigInt(slippageBps);
-  return buys ? floorTo((best * (BPS + slippage)) / BPS, market.tick) : ceilTo((best * (BPS - slippage)) / BPS, market.tick);
+  return buys ? floorTo((best * (BPS + slippage)) / BPS, market.tick) : ceilTo(ceilTo(best * (BPS - slippage), BPS) / BPS, market.tick);
 }
 
 function fill({ market, book, blastFee }: Now, buys: boolean, size: bigint, worstPrice: bigint): Fill | Refusal {
@@ -182,7 +184,7 @@ export function planOpen(now: Now, ask: Readonly<{ direction: Direction; spend: 
 }
 
 /** Closes a position or a part of it. A full close brings everything that is free in the account, a part one exact amount. */
-export function planClose(now: Now, ask: Readonly<{ shareBps: number; slippageBps: number; /** USDC atoms in the account, outside of every market. */ free: bigint }>): ClosePlan | Refusal {
+export function planClose(now: Now, ask: Readonly<{ shareBps: number; slippageBps: number; /** USDC atoms in the account, outside of every market. */ free: bigint; /** Its waiting orders stay, and keep the margin that they need. */ ordersStay?: boolean }>): ClosePlan | Refusal {
   const { market, holding } = now;
   if (!holding || holding.base === 0n) return { refused: "already_gone" };
   const stopped = unusable(now, now.nowMs);
@@ -200,17 +202,22 @@ export function planClose(now: Now, ask: Readonly<{ shareBps: number; slippageBp
   const expected = traded(holding, trade(filled, buys), money);
   const worst = traded(holding, trade(atWorst(now, filled), buys), money);
   const profit = expected.margin - holding.margin;
+  const mark = markPrice(market, now.nowMs);
+  if (all && ask.ordersStay) {
+    // Without a position the orders need more margin the higher the price is.
+    const [comes, leastComes] = [toAtoms(freeMargin(expected, mark, money)), toAtoms(freeMargin(worst, (mark * (BPS + DRIFT_BPS)) / BPS, money))];
+    return { ...filled, returns: ask.free + comes, least: floorTo(ask.free + leastComes, CENT), profit, after: null, liquidation: null, stays: toAtoms(expected.margin) - comes };
+  }
   if (all) {
     // Everything leaves the market here, its waiting orders with it.
-    return { ...filled, returns: ask.free + toAtoms(expected.margin), least: floorTo(ask.free + toAtoms(worst.margin), CENT), profit, after: null, liquidation: null };
+    return { ...filled, returns: ask.free + toAtoms(expected.margin), least: floorTo(ask.free + toAtoms(worst.margin), CENT), profit, after: null, liquidation: null, stays: 0n };
   }
-  const mark = markPrice(market, now.nowMs);
   // The part's margin and its result, but no more than the rest can miss after a move against it.
   const part = (holding.margin * size) / whole + worst.margin - holding.margin;
   const spare = freeMargin(worst, moved(worst, mark), money);
   const returns = floorTo(toAtoms(smaller(part, spare)), CENT);
   const after = { ...expected, margin: expected.margin - toWad(returns) };
-  return { ...filled, returns, least: returns, profit, after, liquidation: liquidationPrice(after, market) };
+  return { ...filled, returns, least: returns, profit, after, liquidation: liquidationPrice(after, market), stays: 0n };
 }
 
 /** The mark price after a move against the holding. For a long both ends count: a higher price asks for more margin. */

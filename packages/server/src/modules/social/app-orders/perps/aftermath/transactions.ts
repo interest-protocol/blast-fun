@@ -38,7 +38,7 @@ export type Opening = MarketOrder & Readonly<{
  */
 export type Closing = MarketOrder & Readonly<{
   sender: string; market: PerpsMarket; account: PerpsAccount;
-  returns: Readonly<{ of: "all"; least: bigint } | { of: "part"; atoms: bigint }>;
+  returns: Readonly<{ of: "all"; least: bigint } | { of: "part"; atoms: bigint; /** The position on the screen. */ holds: bigint }>;
   /** With `all`, every ticket and every waiting order of this market. */
   cancelTickets: readonly string[];
   cancelOrders: readonly bigint[];
@@ -47,6 +47,8 @@ export type Flip = MarketOrder & Readonly<{
   sender: string; market: PerpsMarket; account: PerpsAccount;
   /** For the new position. Its margin is what the old one leaves, and `add` USDC atoms from the wallet when that is too little. */
   leverage: number;
+  /** The position on the screen: `size` opens the other way whatever closes, so it must still be this one. */
+  holds: bigint;
   add: bigint;
   stop: StopTicket | null;
   cancelTickets: readonly string[];
@@ -59,10 +61,10 @@ export type Settlement = Readonly<{
 export type StopChange = Readonly<{
   sender: string; account: PerpsAccount;
   /** Changes `ticket` in its place, or makes one. */
-  set: Readonly<{ ticket: Ticket | null; stop: StopTicket }> | null;
+  set: Readonly<{ ticket: Ticket | null; stop: StopTicket; /** The position that the stop was priced for. */ market: PerpsMarket; holds: bigint }> | null;
   cancelTickets: readonly string[];
 }>;
-export type MarginChange = Readonly<{ sender: string; market: PerpsMarket; account: PerpsAccount; atoms: bigint }>;
+export type MarginChange = Readonly<{ sender: string; market: PerpsMarket; account: PerpsAccount; atoms: bigint; holds: bigint }>;
 export type Withdrawal = Readonly<{ sender: string; account: PerpsAccount; atoms: bigint }>;
 
 const FILLS_NOW = { type: ORDER_TYPE.ALL_OR_NOTHING, clientId: null, expiresAtMs: null } as const;
@@ -93,6 +95,7 @@ export function closeTransaction(ask: Closing): Transaction {
   const own = held(tx, ask.account);
   const clearingHouse = shared(tx, ask.market.clearingHouse, true);
   cancelOrders(tx, clearingHouse, own, ask.cancelOrders);
+  if (returns.of === "part") assertPosition(tx, clearingHouse, own, returns.holds);
   const market = trade(tx, ask.market, clearingHouse, own, { ...ask, ...FILLS_NOW, size, reduce: true, freeMargin: returns.of === "all" });
   if (returns.of === "part" && returns.atoms !== 0n) deallocate(tx, ask.market, market, own, returns.atoms);
   shareMarket(tx, market);
@@ -113,7 +116,7 @@ export function settleTransaction(ask: Settlement): Transaction {
 }
 
 /**
- * Closes a position, however large it is by then, and opens `size` the other way. `direction` is that of the position that closes, and one
+ * Closes a position and opens `size` the other way. `direction` is that of the position that closes, and one
  * worst price counts for both orders, because both are on the same side of the book.
  */
 export function flipTransaction(ask: Flip): Transaction {
@@ -123,6 +126,7 @@ export function flipTransaction(ask: Flip): Transaction {
   cancelTickets(tx, own, ask.cancelTickets);
   const clearingHouse = shared(tx, ask.market.clearingHouse, true);
   cancelOrders(tx, clearingHouse, own, ask.cancelOrders);
+  assertPosition(tx, clearingHouse, own, ask.holds);
   const closed = trade(tx, ask.market, clearingHouse, own, { ...ask, ...FILLS_NOW, size: WHOLE_POSITION, reduce: true, freeMargin: false });
   if (ask.add > 0n) allocate(tx, closed, own, ask.add);
   setLeverage(tx, closed, own, ask.leverage);
@@ -136,6 +140,7 @@ export function flipTransaction(ask: Flip): Transaction {
 export function stopTransaction(ask: StopChange): Transaction {
   const tx = transactionOf(ask.sender);
   const own = held(tx, ask.account);
+  if (ask.set) assertPosition(tx, shared(tx, ask.set.market.clearingHouse, true), own, ask.set.holds);
   cancelTickets(tx, own, ask.cancelTickets);
   if (ask.set) setStop(tx, own, ask.set.stop, ask.set.ticket);
   return tx;
@@ -145,8 +150,10 @@ export function stopTransaction(ask: StopChange): Transaction {
 export function addMarginTransaction(ask: MarginChange): Transaction {
   const tx = transactionOf(ask.sender);
   const own = held(tx, ask.account);
+  const clearingHouse = shared(tx, ask.market.clearingHouse, true);
+  assertPosition(tx, clearingHouse, own, ask.holds);
   deposit(tx, own, ask.atoms);
-  allocate(tx, shared(tx, ask.market.clearingHouse, true), own, ask.atoms);
+  allocate(tx, clearingHouse, own, ask.atoms);
   return tx;
 }
 
@@ -154,7 +161,9 @@ export function addMarginTransaction(ask: MarginChange): Transaction {
 export function removeMarginTransaction(ask: MarginChange): Transaction {
   const tx = transactionOf(ask.sender);
   const own = held(tx, ask.account);
-  deallocate(tx, ask.market, shared(tx, ask.market.clearingHouse, true), own, ask.atoms);
+  const clearingHouse = shared(tx, ask.market.clearingHouse, true);
+  assertPosition(tx, clearingHouse, own, ask.holds);
+  deallocate(tx, ask.market, clearingHouse, own, ask.atoms);
   tx.transferObjects([withdrawn(tx, own, tx.pure.u64(ask.atoms))], ask.sender);
   return tx;
 }

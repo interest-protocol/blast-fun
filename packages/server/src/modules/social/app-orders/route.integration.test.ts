@@ -28,7 +28,7 @@ import { standInPerps } from "./perps/stand-in-venues.ts";
 import { APP_QUOTE_KEY_PURPOSE, createAppQuotes, QUOTE_LIFETIME_MS, type AssetFacts } from "./quotes.ts";
 import { createAppOrderRoutes, type AppOrderRoutes } from "./route.ts";
 import { standInPorts } from "./stand-in-ports.ts";
-import { perpAccountsOf } from "./store.ts";
+import { perpAccountsOf, perpVenuesOf } from "./store.ts";
 import { createAppWallets } from "./wallets.ts";
 
 /** The app's own calls, with Sui switched on alone, over the real tables and stand-in chains. */
@@ -83,7 +83,7 @@ async function withApp(run: (world: World) => Promise<void>): Promise<void> {
       database: primary, settings: () => settings, venues: () => perps.venues, now, key: () => sealingKey("app-route-fixture-pepper-0123456789", APP_PERP_QUOTE_KEY_PURPOSE),
       dollars: async (address) => chains.balances.get(`${address} ${USDC}`) ?? 0n,
     });
-    const positions = createPerpPositions({ venues: perps.holdings, madeBy: (accountId) => perpAccountsOf(primary(), accountId), now });
+    const positions = createPerpPositions({ venues: perps.holdings, madeBy: (accountId) => perpAccountsOf(primary(), accountId), usedBy: (accountId) => perpVenuesOf(primary(), accountId), now });
     const suiWallet = async (did: string) => ({ id: `w_${did.slice(10)}`, address: WALLETS[did.slice(10)]!, other_signers: false });
     const noProvider = async () => { throw new Error("no provider in tests"); };
     const wallets = createAppWallets({

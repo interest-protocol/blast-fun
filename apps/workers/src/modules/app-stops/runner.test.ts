@@ -43,11 +43,11 @@ function world(stops: readonly Partial<WrittenStop & { ticket: Partial<StopTicke
     },
     async seen() {}, async signed() { if (!state.database) throw new Error("no database"); },
     async progress(hash, reached, atMs, problem) { state.shown.push([hash, reached, atMs === null ? null : atMs - START, problem].join(" ")); },
-    async ended(hash, how) { state.ended.set(hash, how); },
+    async ended(hash, how, leftPart) { state.ended.set(hash, leftPart ? `${how}, a part left` : how); },
     async watched() { state.watched += 1; },
   };
   const runner = createStopRunner({
-    executor: EXECUTOR, store, atOnce: 2, now: () => state.nowMs, log: () => undefined, canPay: async () => state.pays,
+    executor: EXECUTOR, store, atOnce: 2, now: () => state.nowMs, sleep: async () => undefined, log: () => undefined, canPay: async () => state.pays,
     chain: {
       markets: async () => [market()],
       tickets: async () => { state.lookups += 1; return [...state.tickets].map(([ticket, hash]) => ({ id: ticket, hash, executors: [EXECUTOR] })); },
@@ -202,7 +202,8 @@ test("a position that is only partly closed raises an alert", async () => {
   await pass();
   Object.assign(state, { price: 90n, left: 5n });
   await pass();
-  assert.ok(state.alerts.has("stop_left_open:5"));
+  assert.equal(state.ended.get("h0"), "ran, a part left");
+  assert.ok(state.alerts.has("stop_left_open:t-h0"));
 });
 
 test("in a crash the ones that wait longest go first, a few at a time", async () => {

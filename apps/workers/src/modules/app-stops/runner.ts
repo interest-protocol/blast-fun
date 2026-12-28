@@ -2,6 +2,8 @@
 // contract checks the price, the values and the position again, and a ticket runs once: sending one twice, or from two
 // processes, closes nothing twice. So whenever something is unclear, this tries again rather than waits.
 
+import { setTimeout as delay } from "node:timers/promises";
+
 import { errorLabel } from "@blast/core/lib/metrics.ts";
 import type { AftermathChain, MarketOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
 import type { SharedRef } from "@blast/core/modules/perps/aftermath/contract.ts";
@@ -27,6 +29,8 @@ const TRIES_BEFORE_PROBLEM = 3;
 export const LATE_AFTER_MS = 10_000;
 /** A node can know that the ticket is gone before it knows our transaction. */
 const OUTCOME_WAIT_MS = 60_000;
+/** A node can show the position as it was before our transaction for a moment. */
+const POSITION_WAIT_MS = 2_000;
 /** Aborts of the order book when nobody is there to trade with. */
 const NO_OFFERS = new Set(["11", "46"]);
 
@@ -49,6 +53,7 @@ export type StopRunnerDependencies = Readonly<{
   /** Stops sent at the same time. */
   atOnce: number;
   now?: () => number;
+  sleep?: (ms: number) => Promise<unknown>;
 }>;
 
 type Account = Readonly<{ number: bigint; ref: SharedRef }>;
@@ -63,7 +68,7 @@ type Watched = {
 };
 
 export function createStopRunner(dependencies: StopRunnerDependencies) {
-  const { executor, chain, store, alerts, log, atOnce, now = Date.now } = dependencies;
+  const { executor, chain, store, alerts, log, atOnce, now = Date.now, sleep = delay } = dependencies;
   const watched = new Map<string, Watched>();
   const accounts = new Map<string, Account>();
   const running = new Set<Promise<void>>();
@@ -100,8 +105,26 @@ export function createStopRunner(dependencies: StopRunnerDependencies) {
 
   async function end(stop: Watched, how: "ran" | "gone") {
     watched.delete(stop.written.hash);
-    log(APP_STOP_METRICS.ended, { how, ticketId: stop.ticketId, afterMs: stop.sinceMs === null ? null : now() - stop.sinceMs });
-    await tell("ended", store.ended(stop.written.hash, how));
+    const leftPart = how === "ran" && await isLeft(stop).catch((error: unknown) => {
+      failed("left")(error);
+      return false;
+    });
+    log(APP_STOP_METRICS.ended, { how, leftPart, ticketId: stop.ticketId, afterMs: stop.sinceMs === null ? null : now() - stop.sinceMs });
+    await tell("ended", store.ended(stop.written.hash, how, leftPart));
+    if (leftPart) await alerts.raise(`stop_left_open:${stop.ticketId}`, { market: stop.written.stop.market });
+  }
+
+  /** An order book that was nearly empty can leave a part of the position open, now without a stop. The app tells the person. */
+  async function isLeft({ accountId, written: { stop } }: Watched): Promise<boolean> {
+    const account = accountId ? accounts.get(accountId) : undefined;
+    if (!account) return false;
+    const holds = async () => {
+      const base = (await chain.positions(account.number, [stop.market])).get(stop.market)?.base ?? 0n;
+      return base !== 0n && base > 0n === (stop.direction === "long");
+    };
+    if (!(await holds())) return false;
+    await sleep(POSITION_WAIT_MS);
+    return holds();
   }
 
   /** The ticket no longer stands with these values: we ran it, or the person cancelled or changed it. */
@@ -162,12 +185,6 @@ export function createStopRunner(dependencies: StopRunnerDependencies) {
     await show(stop, side, stop.tries >= TRIES_BEFORE_PROBLEM ? problem : null);
   }
 
-  /** The stop ran. An order book that was nearly empty can leave a part of the position open, now without a stop. */
-  async function checkClosed({ written: { stop } }: Watched, account: Account) {
-    const left = (await chain.positions(account.number, [stop.market])).get(stop.market)?.base ?? 0n;
-    if (left !== 0n && left > 0n === (stop.direction === "long")) await alerts.raise(`stop_left_open:${account.number}`, { market: stop.market });
-  }
-
   async function run(stop: Watched, market: MarketOnChain, side: StopSide, account: Account) {
     // An earlier transaction of ours may have landed after we stopped waiting for it.
     if (stop.transactionIds.length > 0) await checkStanding([stop]);
@@ -180,10 +197,7 @@ export function createStopRunner(dependencies: StopRunnerDependencies) {
     const error = result.simulationError ?? result.executionError ?? null;
     const abort = error?.$kind === "MoveAbort" ? String(error.MoveAbort.abortCode) : null;
     log(APP_STOP_METRICS.run, { outcome: result.outcome, reason: result.reason ?? error?.$kind ?? null, abort, digest: result.digest, ticketId: stop.ticketId, side, tries: stop.tries, afterMs: now() - (stop.sinceMs ?? now()) });
-    if (result.outcome === "executed") {
-      await end(stop, "ran");
-      return checkClosed(stop, account);
-    }
+    if (result.outcome === "executed") return end(stop, "ran");
     if (abort === STOP_ABORTS.priceNotReached) return notNow(stop);
     if (abort === STOP_ABORTS.noTicket) return checkStanding([stop]);
     if (abort === STOP_ABORTS.noSuchPosition) {

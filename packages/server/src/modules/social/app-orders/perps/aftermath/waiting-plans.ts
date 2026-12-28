@@ -63,7 +63,7 @@ export type PlanHolding = Readonly<{
 
 export type PlanRefusal = Readonly<{
   refused: "limit_fills_now" | "limit_too_far" | "other_direction_open" | "too_small" | "too_many_waiting" | "stop_is_set" | "expiry_wrong" | "perps_leverage" | "margin_too_low"
-    | "position_open" | "already_gone";
+    | "position_open" | "already_gone" | "order_is_waiting";
   /** For `too_small`: the least money or size that works, in atoms. */
   least?: bigint;
   most?: number;
@@ -108,6 +108,13 @@ function wrongTerms(market: PlanMarket, buys: boolean, limit: bigint, { mode, ex
   return null;
 }
 
+/**
+ * Whether the orders that reduce would close the position, together with `more`. An order that opens must not wait beside
+ * them: it would open a new position after the old one is gone, when nobody expects it.
+ */
+const closesAll = ({ base, orders }: PlanHolding, more: bigint, lot: bigint) =>
+  sum(orders.filter(({ reduceOnly }) => reduceOnly), base < 0n ? "buy" : "sell") + more >= floorTo(abs(base), lot);
+
 export type LimitOpenPlan = LimitPlan & Readonly<{
   leverage: number; spend: bigint;
   /** All the margin in the market afterwards: the most that can be lost. */
@@ -127,6 +134,7 @@ export function planLimitOpen(market: PlanMarket, holding: PlanHolding | null, a
   const opening = stay.filter(({ reduceOnly }) => !reduceOnly);
   if (base !== 0n && base > 0n !== buys || opening.some(({ side }) => (side === "buy") !== buys)) return { refused: "other_direction_open" };
   if (base !== 0n && holding!.tickets.length > 0) return { refused: "stop_is_set" };
+  if (base !== 0n && closesAll(holding!, 0n, market.lot)) return { refused: "order_is_waiting" };
   if (stay.length >= MOST_WAITING) return { refused: "too_many_waiting", most: MOST_WAITING };
 
   // The leverage is the market's, so a new order can't have its own.
@@ -165,6 +173,7 @@ export function planLimitClose(market: PlanMarket, holding: PlanHolding, ask: Li
   const amount = floorTo((abs(holding.base) * BigInt(ask.shareBps)) / 10_000n, market.lot);
   const least = ceiling(market.leastOrder * ATOM, limit * market.lot) * market.lot;
   if (amount < least) return { refused: "too_small", least: ceiling(least * limit, ATOM) };
+  if (holding.orders.some(({ reduceOnly }) => !reduceOnly) && closesAll(holding, amount, market.lot)) return { refused: "order_is_waiting" };
   return limitPlan(market, buys, limit, ask.mode, amount);
 }
 

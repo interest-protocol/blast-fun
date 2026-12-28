@@ -32,17 +32,19 @@ const direction = z.enum(["long", "short"]);
 const removes = { cancelTickets: z.array(id), cancelOrders: z.array(whole) };
 const order = { market: marketRefs, direction, size: whole, worstPrice: whole };
 const openPlan = z.object({ ...order, ...removes, account: accountRefs.nullable(), spend: whole, leverage: z.number(), holds: whole.nullable(), stop: stopTicketSchema.nullable() });
+/** The account's number, and how many orders waited there when it was priced: one that came since would open a position again later. */
+const waits = z.object({ account: whole, orders: z.number().int() });
 const closePlan = z.union([
   z.object({
     ...order, ...removes, account: accountRefs,
-    returns: z.discriminatedUnion("of", [z.object({ of: z.literal("all"), least: whole }), z.object({ of: z.literal("part"), atoms: whole })]),
+    returns: z.discriminatedUnion("of", [z.object({ of: z.literal("all"), least: whole }), z.object({ of: z.literal("part"), atoms: whole, holds: whole })]), waits: waits.nullable(),
   }),
-  z.object({ settled: z.literal(true), market: marketRefs, account: accountRefs, least: whole, ...removes }),
+  z.object({ settled: z.literal(true), market: marketRefs, account: accountRefs, least: whole, ...removes, waits }),
 ]);
-const flipPlan = z.object({ ...order, ...removes, account: accountRefs, leverage: z.number(), add: whole, stop: stopTicketSchema.nullable() });
-const marginPlan = z.object({ market: marketRefs, account: accountRefs, atoms: whole });
+const flipPlan = z.object({ ...order, ...removes, account: accountRefs, leverage: z.number(), holds: whole, add: whole, stop: stopTicketSchema.nullable(), waits });
+const marginPlan = z.object({ market: marketRefs, account: accountRefs, atoms: whole, holds: whole });
 const stopPlan = z.object({
-  account: accountRefs, cancelTickets: z.array(id), set: z.object({ ticket: z.object({ id, executor: id }).nullable(), stop: stopTicketSchema }).nullable(),
+  account: accountRefs, cancelTickets: z.array(id), set: z.object({ ticket: z.object({ id, executor: id }).nullable(), stop: stopTicketSchema, market: marketRefs, holds: whole }).nullable(),
 });
 const withdrawPlan = z.object({ account: accountRefs, atoms: whole });
 const accountInPlan = z.object({ account: z.object({ account: ref }) });
@@ -82,17 +84,17 @@ export type AftermathTradeDependencies = Readonly<{
 }>;
 
 export function createAftermathTradeActions({ state, executor, salt = newSalt }: AftermathTradeDependencies): PerpActions {
-  async function look(caller: PerpCaller, marketId: string, number: bigint | null): Promise<Here | "changing" | null> {
-    const read = await state.read(caller.wallet.address, marketId, number, caller.signal);
+  async function look(caller: PerpCaller, marketId: string, number: bigint | null, leaves = false): Promise<Here | "changing" | null> {
+    const read = await state.read(caller.wallet.address, marketId, number, caller.signal, leaves);
     if (read === null || read === "changing") return read;
     return { ...read, mark: markPrice(read.market, read.nowMs), now: nowOf(read) };
   }
 
   /** The position that an id names, or the reason why there is nothing to do with it. */
-  async function heldBy(caller: PerpCaller, positionId: string): Promise<Held | Priced> {
+  async function heldBy(caller: PerpCaller, positionId: string, leaves = false): Promise<Held | Priced> {
     const [, number, marketId] = positionId.split(":");
     const shown = { market_id: marketKey(marketId!), position_id: positionId };
-    const here = await look(caller, marketId!, BigInt(number!));
+    const here = await look(caller, marketId!, BigInt(number!), leaves);
     if (here === "changing") return refuses("account_changing", shown);
     if (!here?.account || !here.now.holding || here.now.holding.base === 0n) return refuses("already_gone", shown);
     return here as Held;
@@ -103,6 +105,9 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
     market_id: marketKey(market.marketId), price_usd: priceText(mark), setup_needed: account === null,
     ...(account && position && position.base !== 0n && { position_id: positionKey(account.number, market.marketId), before: holdingView(now.holding!, market, now.nowMs) }),
   });
+  const holdsOf = ({ now }: Held) => now.holding.base / BILLIONTH;
+  const waitsOf = ({ account, position }: Held) => ({ account: account.number, orders: position!.orders });
+  const stillWaits = async (market: string, { account, orders }: z.output<typeof waits>, signal: AbortSignal) => (await state.waitingCount(account, market, signal)) === orders;
   const cancelled = ({ stops, waiting }: Here) => ({ cancelTickets: stops.map(({ ticket }) => ticket.id), cancelOrders: waiting.pending.map(({ orderId }) => orderId) });
   const exactRemoval = ({ cancelTickets, cancelOrders }: ReturnType<typeof cancelled>) => ({ cancel_tickets: cancelTickets, cancel_orders: cancelOrders.map(String) });
   const removesView = ({ cancelTickets, cancelOrders }: ReturnType<typeof cancelled>) => ({ stop: cancelTickets.length > 0, waiting_orders: cancelOrders.length });
@@ -169,6 +174,8 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
   async function priceSettled(caller: PerpCaller, here: Held, shown: Priced["shown"]): Promise<Priced> {
     const last = await state.settlement(here.market.marketId, caller.signal);
     if (!last) return refuses("market_closed", shown);
+    // The contract wants every one of them named.
+    if (here.waiting.unlisted > 0) return refuses("account_changing", shown);
     const { returns, least, profit } = planSettled(here.now.holding, here.account.free, last);
     const gone = cancelled(here);
     return {
@@ -177,12 +184,12 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
         closing: closing({ share_bps: EVERYTHING, returns_usd: usdText(returns), least_returns_usd: usdText(least), profit_usd: signedText(profit), fees_usd: "0.00" }),
         exact: { settled: true, returns: String(least), ...exactRemoval(gone) },
       },
-      refusal: null, spend: 0n, least, plan: plainPlan({ settled: true, market: here.market.refs, account: here.account.refs, least, ...gone }),
+      refusal: null, spend: 0n, least, plan: plainPlan({ settled: true, market: here.market.refs, account: here.account.refs, least, ...gone, waits: waitsOf(here) }),
     };
   }
 
   async function changeMargin(caller: PerpCaller, positionId: string, amount: string, adds: boolean): Promise<Priced> {
-    const here = await heldBy(caller, positionId);
+    const here = await heldBy(caller, positionId, !adds);
     if (isPriced(here)) return here;
     const atoms = usdAtoms(amount) ?? 0n;
     const shown: Priced["shown"] = { ...seenOf(here), direction: directionOf(here.now.holding), spend_usd: adds ? usdText(atoms) : "0.00", max_take_out_usd: usdText(removable(here.now)) };
@@ -193,9 +200,9 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
     return {
       shown: {
         ...shown, margin_usd: margin, after, liquidation: liquidationView(plan.after, here.market, here.nowMs), most_you_can_lose_usd: margin,
-        ...(!adds && { returns_usd: usdText(atoms), least_returns_usd: usdText(atoms) }), exact: { margin: String(adds ? atoms : 0n), returns: adds ? null : String(atoms) },
+        ...(!adds && { returns_usd: usdText(atoms), least_returns_usd: usdText(atoms) }), exact: { margin: String(adds ? atoms : 0n), returns: adds ? null : String(atoms), holds: String(holdsOf(here)) },
       },
-      refusal: null, spend: adds ? atoms : 0n, least: adds ? 0n : atoms, plan: plainPlan({ market: here.market.refs, account: here.account.refs, atoms }),
+      refusal: null, spend: adds ? atoms : 0n, least: adds ? 0n : atoms, plan: plainPlan({ market: here.market.refs, account: here.account.refs, atoms, holds: holdsOf(here) }),
     };
   }
 
@@ -219,33 +226,35 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
     close: perpAction("close", {
       side: "perp_close", exit: true, plan: closePlan,
       async price(caller, ask) {
-        const here = await heldBy(caller, ask.position_id);
+        const here = await heldBy(caller, ask.position_id, true);
         if (isPriced(here)) return here;
-        const { market, account, now } = here;
+        const { market, account, now, waiting: { unlisted } } = here;
         const held = directionOf(now.holding);
         const shown: Priced["shown"] = { ...seenOf(here), direction: held };
         const all = ask.share_bps === EVERYTHING;
         if (market.paused !== 0 && all) return priceSettled(caller, here, shown);
-        const plan = planClose(now, { shareBps: ask.share_bps, slippageBps: ask.slippage_bps ?? DEFAULT_SLIPPAGE_BPS, free: account.free });
+        const plan = planClose(now, { shareBps: ask.share_bps, slippageBps: ask.slippage_bps ?? DEFAULT_SLIPPAGE_BPS, free: account.free, ordersStay: unlisted > 0 });
         if ("refused" in plan) return { ...refuses("already_gone", shown), refusal: refusalView(plan) };
         const gone = all ? cancelled(here) : { cancelTickets: [], cancelOrders: [] };
         return {
           shown: {
             ...shown, size: sizeText(plan.size * BILLIONTH), size_usd: dollarsText(plan.cost), price_usd: priceText(plan.price), worst_price_usd: priceText(plan.worstPrice * BILLIONTH),
-            price_limit: "enforced", fees: noBlastFee(now, plan.fees.venue), after: holdingView(plan.after, market, now.nowMs), liquidation: liquidationView(plan.after, market, now.nowMs), removes: removesView(gone),
+            price_limit: "enforced", fees: noBlastFee(now, plan.fees.venue), after: holdingView(plan.after, market, now.nowMs), liquidation: liquidationView(plan.after, market, now.nowMs), removes: { ...removesView(gone), waiting_orders_left: all ? unlisted : 0 },
             closing: closing({
               share_bps: ask.share_bps, returns_usd: usdText(plan.returns), least_returns_usd: usdText(plan.least), profit_usd: signedText(times(plan.profit, market.money.price)), fees_usd: venueFee(plan.fees.venue),
+              ...(all && unlisted > 0 && { stays_usd: usdText(plan.stays) }),
             }),
-            exact: { size: String(all ? WHOLE_POSITION : plan.size), worst_price: String(plan.worstPrice), margin: null, returns: String(plan.least), order_type: 1, ...exactRemoval(gone) },
+            exact: { size: String(all ? WHOLE_POSITION : plan.size), worst_price: String(plan.worstPrice), margin: null, returns: String(plan.least), holds: all ? null : String(holdsOf(here)), order_type: 1, ...exactRemoval(gone) },
           },
           refusal: null, spend: 0n, least: plan.least,
           plan: plainPlan({
             market: market.refs, account: account.refs, direction: held, size: plan.size, worstPrice: plan.worstPrice, ...gone,
-            returns: all ? { of: "all", least: plan.least } : { of: "part", atoms: plan.returns },
+            returns: all ? { of: "all", least: plan.least } : { of: "part", atoms: plan.returns, holds: holdsOf(here) }, waits: all ? waitsOf(here) : null,
           }),
         };
       },
-      async build({ sender }, plan) {
+      async build({ sender, signal }, plan) {
+        if (plan.waits && !(await stillWaits(plan.market.clearingHouse.objectId, plan.waits, signal))) return { refused: "price_changed" };
         return { transaction: "settled" in plan ? settleTransaction({ sender, ...plan }) : closeTransaction({ sender, ...plan, fee: null }) };
       },
     }),
@@ -273,16 +282,17 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
           opening: { size, size_usd: dollarsText(plan.cost), fees_usd: venueFee(plan.opening.venue) },
           exact: {
             size: String(WHOLE_POSITION), new_size: String(plan.size), worst_price: String(plan.worstPrice), margin: String(plan.add), returns: null, leverage_ratio: String(marginRatio(plan.leverage)), order_type: 1,
-            ...exactRemoval(gone),
+            holds: String(holdsOf(here)), ...exactRemoval(gone),
           },
         } satisfies Priced["shown"];
         if (isRefused(stop)) return { shown: priced, plan: null, refusal: stop, ...NOTHING };
         return {
           shown: priced, refusal: null, spend: plan.add, least: 0n,
-          plan: plainPlan({ market: market.refs, account: account.refs, direction: old, size: plan.size, worstPrice: plan.worstPrice, leverage: plan.leverage, add: plan.add, stop, ...gone }),
+          plan: plainPlan({ market: market.refs, account: account.refs, direction: old, size: plan.size, worstPrice: plan.worstPrice, leverage: plan.leverage, holds: holdsOf(here), add: plan.add, stop, ...gone, waits: waitsOf(here) }),
         };
       },
-      async build({ sender }, plan) {
+      async build({ sender, signal }, plan) {
+        if (!(await stillWaits(plan.market.clearingHouse.objectId, plan.waits, signal))) return { refused: "price_changed" };
         return { transaction: flipTransaction({ sender, ...plan, fee: null }), ...proofOf(plan.stop) };
       },
     }),
@@ -297,7 +307,8 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
     set_stop: perpAction("set_stop", {
       side: "perp_stop", exit: false, plan: stopPlan,
       async price(caller, ask) {
-        const here = await heldBy(caller, ask.position_id);
+        // Taking a stop away is a way out too.
+        const here = await heldBy(caller, ask.position_id, ask.stop_loss_usd === null && ask.take_profit_usd === null);
         if (isPriced(here)) return here;
         const { account, now, waiting, stops, market } = here;
         const held = directionOf(now.holding);
@@ -311,8 +322,8 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
         const ticket: Ticket | null = changes && stop ? { id: changes.ticket.id, executor: stop.executor } : null;
         const cancelTickets = stops.filter((each) => each !== changes).map(({ ticket: { id: other } }) => other);
         return {
-          shown: { ...shown, removes: { stop: !stop, waiting_orders: 0 }, exact: { ticket_id: ticket?.id ?? null, cancel_tickets: cancelTickets } },
-          refusal: null, ...NOTHING, plan: plainPlan({ account: account.refs, cancelTickets, set: stop && { ticket, stop } }),
+          shown: { ...shown, removes: { stop: !stop, waiting_orders: 0 }, exact: { ticket_id: ticket?.id ?? null, cancel_tickets: cancelTickets, holds: stop && String(holdsOf(here)) } },
+          refusal: null, ...NOTHING, plan: plainPlan({ account: account.refs, cancelTickets, set: stop && { ticket, stop, market: market.refs, holds: holdsOf(here) } }),
         };
       },
       async build({ sender }, plan) {

@@ -1,6 +1,8 @@
 import { bcs } from "@mysten/sui/bcs";
 import { ObjectError, type ClientWithCoreApi } from "@mysten/sui/client";
 
+import { observeMetric } from "@blast/core/lib/metrics.ts";
+
 import { ACCOUNT_CAP_TYPE, EVENTS, FREE_BALANCES, PARTIAL_CLOSE_EVENT, type SharedObject } from "./contracts.ts";
 
 /** What Sui itself says about an account and an order. Parchment's own service is only asked where to look. */
@@ -22,8 +24,14 @@ const PartialClose = bcs.struct("PartialCloseEventV1", {
   gross: u64, net: u64, queued: bool, builder_amount: u64, returned: u64,
 });
 
-/** By the contract's own number for how an order ended. Every other number gave the money of the request back and changed nothing. */
-const ENDS: Readonly<Record<number, OrderEnd["end"]>> = { 0: "filled", 1: "liquidated", 10: "gone", 11: "filled", 13: "session_closed" };
+/**
+ * By the contract's own number for how an order ended, all of them: cancelled, expired, and the refunds, which gave the money of the request
+ * back and changed nothing. 4 is no longer used. A number that is not here comes from a newer contract, and nobody knows what it means.
+ */
+const ENDS: Readonly<Record<number, OrderEnd["end"]>> = {
+  0: "filled", 1: "liquidated", 10: "gone", 11: "filled", 13: "session_closed",
+  ...Object.fromEntries([2, 3, 5, 6, 7, 8, 9, 12, 14, 15, 16].map((outcome) => [outcome, "not_filled" as const])),
+};
 const OPENS = 0;
 /** The contract's own shortest wait. */
 const LEAST_WAIT_MS = 5_000;
@@ -122,7 +130,11 @@ export function createParchmentChain(client: () => ClientWithCoreApi) {
       const whole = found(all, "ClosePositionEventV1", ClosePosition).find(ofPosition);
       const part = ofType(all, PARTIAL_CLOSE_EVENT, PartialClose).find(ofPosition);
       const fees = found(all, "CloseFeesEventV2", CloseFees).find(ofPosition);
-      const end = ENDS[finalized.outcome] ?? "not_filled";
+      const end = ENDS[finalized.outcome];
+      if (!end) {
+        observeMetric("social.app_perps", { outcome: "unknown_order_end", number: finalized.outcome });
+        throw new Error(`Parchment ended an order with ${finalized.outcome}, which nobody here knows.`);
+      }
       return {
         end: end === "session_closed" && finalized.kind === OPENS ? "not_filled" : end, positionId: BigInt(finalized.position_id), priceWad: BigInt(finalized.price_wad), atMs: Number(finalized.finalized_ms),
         kind: finalized.kind === OPENS ? "open" : "close", closed: whole ? "all" : part ? "part" : null, money: whole && fees ? wholeClose(whole, fees) : part ? partClose(part) : null,

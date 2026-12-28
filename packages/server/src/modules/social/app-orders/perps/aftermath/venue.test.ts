@@ -38,7 +38,7 @@ const ticket = (stop: StopTicket): TicketOnChain => ({ id: id("71"), executors: 
 const ID = `aftermath:812:${MARKET}`;
 
 type World = Readonly<{
-  market?: MarketOnChain; accounts?: readonly AccountOnChain[]; position?: PositionOnChain | null; pending?: typeof pending; tickets?: readonly TicketOnChain[]; book?: Book | null; executor?: string | null;
+  market?: MarketOnChain; accounts?: readonly AccountOnChain[]; position?: PositionOnChain | null; /** Null when Aftermath's service doesn't answer. */ pending?: typeof pending | null; tickets?: readonly TicketOnChain[]; book?: Book | null; executor?: string | null;
   settlement?: Readonly<{ price: bigint; money: bigint }>;
 }>;
 function actions(world: World = {}) {
@@ -52,7 +52,10 @@ function actions(world: World = {}) {
     chain, now: () => NOW,
     api: {
       book: async () => { if (!book) throw new Error("Aftermath is away."); return book; },
-      markets: async () => [{ marketId: MARKET, collateralUsd: 0, baseAssetAmount: 0, bidsQuantity: 0, asksQuantity: 0, leverage: 5, pendingOrders: world.pending ?? [] }],
+      markets: async () => {
+        if (world.pending === null) throw new Error("Aftermath is away.");
+        return [{ marketId: MARKET, collateralUsd: 0, baseAssetAmount: 0, bidsQuantity: 0, asksQuantity: 0, leverage: 5, pendingOrders: world.pending ?? [] }];
+      },
     },
     orderDetails: async () => new Map([[waitingOrderId(MARKET, BUY), { account: account.number, left: pending[0]!.currentSize, reduceOnly: false, expiresAtMs: null, clientId: String(clientNumber("mine")) }]]),
     stopsOf: async () => new Map([[hashOf(ownStop), ownStop]]),
@@ -66,9 +69,10 @@ const caller: PerpCaller = { accountId: "person", wallet: { chain: "sui", wallet
 type Name = keyof ReturnType<typeof actions>;
 const price = (world: World, action: Name, ask: Record<string, unknown>) => actions(world)[action]!.price(caller, { action, ...ask });
 
+const build = (action: Name, plan: PerpPlan | null, world: World) => actions(world)[action]!.build({ sender: OWNER, orderId: "o", signal: caller.signal }, JSON.parse(JSON.stringify(plan)));
 /** The calls that the stored plan becomes, after a round through JSON as in the database. */
-async function calls(action: Name, { plan }: PerpPriced<PerpPlan>) {
-  const built = await actions()[action]!.build({ sender: OWNER, orderId: "o", signal: caller.signal }, JSON.parse(JSON.stringify(plan)));
+async function calls(action: Name, { plan }: PerpPriced<PerpPlan>, world: World = {}) {
+  const built = await build(action, plan, world);
   assert.ok("transaction" in built);
   return { proof: built.toApprove?.proof, names: built.transaction.getData().commands.flatMap(({ MoveCall: call }) => (call ? [call.function] : [])) };
 }
@@ -105,7 +109,43 @@ test("a full close takes the stop and every waiting order with it, and brings th
   // $20 of margin, $1.50 free, a cent a coin lost to the spread and the fee.
   assert.equal(priced.shown.closing?.returns_usd, "21.40");
   assert.ok(priced.least > 20_800_000n && priced.least < 21_400_000n);
-  assert.deepEqual((await calls("close", priced)).names.filter((name) => /cancel|withdraw/.test(name)), ["cancel_orders", "cancel", "withdraw_collateral"]);
+  assert.deepEqual((await calls("close", priced, { position: waitingBuy })).names.filter((name) => /cancel|withdraw/.test(name)), ["cancel_orders", "cancel", "withdraw_collateral"]);
+});
+
+test("a full close and a flip are not built once another order waits, which would open the position again", async () => {
+  for (const action of ["close", "flip"] as const) {
+    const { plan } = await price({ position: long }, action, { position_id: ID, share_bps: 10_000 });
+    assert.deepEqual(await build(action, plan, { position: waitingBuy }), { refused: "price_changed" }, action);
+    assert.ok("transaction" in await build(action, plan, { position: long }), action);
+  }
+});
+
+test("without Aftermath's service a position with waiting orders still closes, and says that they stay", async () => {
+  const world = { position: waitingBuy, pending: null };
+  const closed = await price(world, "close", { position_id: ID, share_bps: 10_000 });
+  assert.deepEqual([closed.refusal, closed.shown.removes, closed.shown.exact?.cancel_orders], [null, { stop: false, waiting_orders: 0, waiting_orders_left: 1 }, []]);
+  // Ten coins still wait at $2 and five times leverage, so $4 of margin stays with them.
+  assert.deepEqual([closed.shown.closing?.returns_usd, closed.shown.closing?.stays_usd], ["17.40", "4.00"]);
+  assert.ok(closed.least < 17_400_000n - 20_000n);
+  assert.ok((await calls("close", closed, world)).names.includes("withdraw_collateral"));
+  assert.equal((await price(world, "remove_margin", { position_id: ID, amount_usd: "0.01" })).refusal?.code, "margin_too_low", "it is answered");
+  assert.equal((await price({ ...world, tickets: [ticket(ownStop)] }, "set_stop", { position_id: ID, stop_loss_usd: null, take_profit_usd: null })).refusal, null);
+  await assert.rejects(price(world, "flip", { position_id: ID }));
+  await assert.rejects(price(world, "set_stop", { position_id: ID, stop_loss_usd: "1.8", take_profit_usd: null }));
+});
+
+test("what a price said about a position counts only for that position", async () => {
+  const asks: readonly (readonly [Name, Record<string, unknown>])[] = [
+    ["flip", {}], ["close", { share_bps: 5_000 }], ["add_margin", { amount_usd: "5" }], ["remove_margin", { amount_usd: "5" }], ["set_stop", { stop_loss_usd: "1.8", take_profit_usd: null }],
+  ];
+  const world = { position: { ...long, margin: 30n * WAD } };
+  for (const [action, ask] of asks) {
+    const priced = await price(world, action, { position_id: ID, ...ask });
+    assert.equal(priced.shown.exact?.holds, String(50n * G), action);
+    const { names } = await calls(action, priced, world);
+    assert.ok(names.indexOf("base_and_quote_amounts") >= 0 && names.indexOf("base_and_quote_amounts") < names.findIndex((name) => /place|allocate|deallocate|ticket$/.test(name)), action);
+  }
+  assert.equal((await price(world, "close", { position_id: ID, share_bps: 10_000 })).shown.exact?.holds, null, "all of it, however large");
 });
 
 test("nothing is priced while the lists and Sui disagree about waiting orders", async () => {
@@ -131,15 +171,16 @@ test("a stop must stand between the liquidation and the price, and needs our add
 
 test("a stop is changed in its place, made again after a new address, and removed without one", async () => {
   const of = async (more: object, world: World = {}) => (await calls("set_stop", await price({ position: long, tickets: [ticket(ownStop)], ...world }, "set_stop", { position_id: ID, stop_loss_usd: "1.9", take_profit_usd: null, ...more }))).names;
-  assert.deepEqual(await of({}), ["edit_stop_order_ticket_details"]);
-  assert.deepEqual(await of({}, { executor: id("e8") }), ["cancel", "create_stop_order_ticket"]);
-  assert.deepEqual(await of({ stop_loss_usd: null }, { executor: null }), ["cancel"]);
+  const first = ["account_id", "position", "base_and_quote_amounts", "singleton", "remove"];
+  assert.deepEqual(await of({}), [...first, "edit_stop_order_ticket_details"]);
+  assert.deepEqual(await of({}, { executor: id("e8") }), [...first, "cancel", "create_stop_order_ticket"]);
+  assert.deepEqual(await of({ stop_loss_usd: null }, { executor: null }), ["cancel"], "whatever the position is by then");
 });
 
 test("a flip names the new direction and builds with the old one", async () => {
   const priced = await price({ position: long }, "flip", { position_id: ID, stop_loss_usd: "2.1" });
   assert.deepEqual([priced.refusal, priced.shown.direction, priced.plan?.direction, priced.shown.closing?.stays_usd], [null, "short", "long", "19.90"]);
-  assert.deepEqual((await calls("flip", priced)).names.filter((name) => name === "place_limit_order").length, 2);
+  assert.deepEqual((await calls("flip", priced, { position: long })).names.filter((name) => name === "place_limit_order").length, 2);
 });
 
 test("only money that is spare leaves a position, and only a wallet's own account pays out", async () => {

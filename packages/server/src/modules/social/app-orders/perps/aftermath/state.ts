@@ -21,12 +21,20 @@ export type MarketOfPerson = Readonly<{
   /** Null when the account never used this market. */
   position: PositionOnChain | null;
   /** Every order that waits, as many as Sui counts, with what the book on Sui says about each. */
-  waiting: Readonly<{ pending: MarketEntry["pendingOrders"]; onChain: ReadonlyMap<string, OrderOnChain> }>;
+  waiting: Readonly<{
+    pending: MarketEntry["pendingOrders"]; onChain: ReadonlyMap<string, OrderOnChain>;
+    /** Orders that Sui counts and nobody could name, because Aftermath's service doesn't answer. Only a way out goes on then. */
+    unlisted: number;
+  }>;
   stops: readonly OwnStop[];
   nowMs: number;
 }>;
 /** Aftermath's list of waiting orders and Sui don't agree yet: an order was just placed, filled or cancelled. */
 export type Changing = "changing";
+
+const NONE_WAIT: MarketOfPerson["waiting"] = { pending: [], onChain: new Map(), unlisted: 0 };
+/** `leaves` is for a way out: it goes on when nobody can name the orders that wait. */
+type Asked = Readonly<{ signal: AbortSignal; leaves: boolean }>;
 
 export type AftermathStateDependencies = Readonly<{
   chain: Omit<AftermathChain, "standing" | "accountRefs">;
@@ -43,12 +51,17 @@ export function createAftermathState({ chain, api, orderDetails, stopsOf, now = 
   const readBook = (marketId: string) => books.read(marketId, () => api.book(marketId)).catch(() => null);
   const readMarkets = () => markets.read("all", () => chain.markets());
 
-  async function waitingOf(market: MarketOnChain, account: AccountOnChain, position: PositionOnChain | null, signal: AbortSignal): Promise<MarketOfPerson["waiting"] | Changing> {
-    if (!position || position.orders === 0) return { pending: [], onChain: new Map() };
-    const pending = (await api.markets(account.number)).find(({ marketId }) => marketId === market.marketId)?.pendingOrders ?? [];
+  async function waitingOf(market: MarketOnChain, account: AccountOnChain, position: PositionOnChain | null, { signal, leaves }: Asked): Promise<MarketOfPerson["waiting"] | Changing> {
+    if (!position || position.orders === 0) return NONE_WAIT;
+    const listed = await api.markets(account.number).catch((error: unknown) => {
+      if (!leaves) throw error;
+      return null;
+    });
+    if (!listed) return { ...NONE_WAIT, unlisted: position.orders };
+    const pending = listed.find(({ marketId }) => marketId === market.marketId)?.pendingOrders ?? [];
     if (new Set(pending.map(({ orderId }) => orderId)).size !== position.orders) return "changing";
     const onChain = await orderDetails([{ marketId: market.marketId, clearingHouse: market.refs.clearingHouse, numbers: pending.map(({ orderId }) => orderId) }], signal);
-    return pending.every(({ orderId }) => onChain.has(waitingOrderId(market.marketId, orderId))) ? { pending, onChain } : "changing";
+    return pending.every(({ orderId }) => onChain.has(waitingOrderId(market.marketId, orderId))) ? { pending, onChain, unlisted: 0 } : "changing";
   }
 
   /** The account's stops that the app made, in every market. One from somewhere else hides its market, so it is left out. */
@@ -76,19 +89,21 @@ export function createAftermathState({ chain, api, orderDetails, stopsOf, now = 
       }));
     },
     accounts: chain.accounts, positions: chain.positions, settlement: chain.settlement,
+    /** How many orders wait in one market, as Sui counts them now. */
+    waitingCount: async (number: bigint, marketId: string, signal: AbortSignal): Promise<number> => (await chain.positions(number, [marketId], signal)).get(marketId)?.orders ?? 0,
     /**
      * One market for one person: with the account that `number` names, or the one that new positions go to. Null for a
      * market or an account that isn't theirs or ours.
      */
-    async read(owner: string, marketId: string, number: bigint | null, signal: AbortSignal): Promise<MarketOfPerson | Changing | null> {
+    async read(owner: string, marketId: string, number: bigint | null, signal: AbortSignal, leaves = false): Promise<MarketOfPerson | Changing | null> {
       const [all, book, accounts] = await Promise.all([readMarkets(), readBook(marketId), chain.accounts(owner, signal)]);
       const market = all.find((each) => each.marketId === marketId);
       const account = number === null ? accountInUse(accounts) : accounts.find((each) => each.number === number) ?? null;
       if (!market || (number !== null && !account)) return null;
-      if (!account) return { market, book, account, position: null, waiting: { pending: [], onChain: new Map() }, stops: [], nowMs: now() };
+      if (!account) return { market, book, account, position: null, waiting: NONE_WAIT, stops: [], nowMs: now() };
       const [positions, own] = await Promise.all([chain.positions(account.number, [marketId], signal), stops(account.accountId, signal)]);
       const position = positions.get(marketId) ?? null;
-      const waiting = await waitingOf(market, account, position, signal);
+      const waiting = await waitingOf(market, account, position, { signal, leaves });
       return waiting === "changing" ? waiting : { market, book, account, position, waiting, stops: own.filter(({ stop }) => stop.market === marketId), nowMs: now() };
     },
   });

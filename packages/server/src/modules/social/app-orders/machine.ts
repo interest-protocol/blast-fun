@@ -87,7 +87,8 @@ export function currentSteps<Step extends StepProgress>(steps: readonly Step[]):
 
 /** The step that something can happen to now: the first that is not done. A person who takes a request back acts beside it. */
 export function stepNow<Step extends StepProgress>(steps: readonly Step[]): Step | null {
-  const current = currentSteps(steps);
+  // A take-back that ended holds nothing up, however it ended.
+  const current = currentSteps(steps).filter((step) => step.kind !== "perp_take_back" || !hasEnded(step));
   const step = current.find(({ state }) => state !== "done") ?? null;
   return step?.kind === "perp_trade" && step.state === "moving" ? current.find((other) => other.kind === "perp_take_back" && !hasEnded(other)) ?? step : step;
 }

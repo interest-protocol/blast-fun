@@ -300,7 +300,7 @@ export function createWaitingActions({ read, settings }: WaitingActionDependenci
           ...known, spend_usd: usdText(plan.spend), size: billionthsText(abs(held.base)), returns_usd: usdText(plan.returns), least_returns_usd: usdText(plan.returns), most_you_can_lose_usd: usdText(plan.margin),
           after: holdingView(after, on, nowMs), liquidation: liquidationView(after, on, nowMs), exact: leverageExact(stored),
         },
-        plan: stored, refusal: null, spend: plan.spend, least: plan.returns,
+        plan: stored, refusal: null, spend: plan.spend, least: plan.returns, leverageBefore: held.leverage,
       };
     },
     async build({ sender }, plan) {
