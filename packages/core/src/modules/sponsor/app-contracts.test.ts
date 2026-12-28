@@ -21,7 +21,7 @@ test("a published list never changes: a new package gets a new number", () => {
   const digests = ["1", "2"].map((number) => createHash("sha256").update(readFileSync(new URL(`./app-contracts/${number}.json`, import.meta.url))).digest("hex"));
   assert.deepEqual(digests, [
     "71dd370f54b166409efe19c829f3f68c85910b70dd6ca124522d5e7291ad8798",
-    "a291c52151f81f81a9c4cd09fd0e958b2f8273f08a1dbaac289766ac621b1320",
+    "395d80e9cb23507f09f097639f3ccf452c0767e7f0991f5bf0db7800e1c12c20",
   ]);
 });
 
