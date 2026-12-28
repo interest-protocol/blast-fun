@@ -4,7 +4,7 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import type { ChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import type { CoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
-import type { DayMove } from "./use-coin-returns.ts";
+import type { DayMove } from "./day-move.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -131,19 +131,21 @@ test("without a newer read, the frame's moves stay as long as the read before it
 
 // This fails if the day's tile goes back to its own read's older price once the header's move is over, or stays behind a newer one.
 for (const [checkpoint, day] of [[6, 5_000], [5, 5_000], [4, 10_000]] as const) test(`once the header's day is over, its last move of checkpoint ${checkpoint} ${day === 5_000 ? "stays before" : "gives way to"} the read of 5`, async (t) => {
-  const { pass, text } = await tiles(t, () => ({ aged: 0 }), { lastDay: { bps: 5_000, checkpoint } });
+  const { pass, text } = await tiles(t, () => ({ aged: 0 }), { lastDay: { bps: 5_000, answer: checkpoint, price: checkpoint } });
   await pass(1);
   assert.equal(text(), `${day} 10000`);
 });
 
 // This fails if the hour's tile takes a trade's price in the quote coin alone, or a rate from before the frame.
 for (const [published, move] of [[1, "10 10"], [-1, "-10 -10"]] as const) test(`a trade newer than the frame moves a period in dollars, by a rate published ${published > 0 ? "after" : "before"} the frame's`, async (t) => {
-  const { show, text } = await tiles(t, () => ({ aged: 0 }), {
+  const { show, pass, text } = await tiles(t, (count) => count === 1 ? { aged: 0 } : "pending", {
     stats: { checkpoint: 6, asOfMs: NOW, price: "0.5005", poolKey: "bluefin:0x1", quoteUsd: { rate: "1.998", rateAsOf: NOW }, windows: { "1h": { changeBps: 10 }, "6h": { changeBps: 10 } } } as unknown as LiveCoinStats,
     currency: { rate: "2.002", rateAsOf: NOW + published * 1_000 },
   });
   await show(close("0.4995", 7));
-  assert.equal(text(), move);
+  await pass(230, () => assert.equal(text(), move));
+  await pass(20);
+  assert.equal(text(), "— —");
 });
 
 // This fails if opening prices that nothing can refresh are measured against for ever.
