@@ -155,7 +155,7 @@ test("PTB shape: the coin, the pinned DAO-fee swap expecting the minimum plus th
   const router = recordedAftermathRouter(TEST_BLAST_FEE);
   const built = await route(router, SUI, YUM, 1_000_000_000n);
   const { commands, names, pure, address, shared } = await commandsOf(router, built, SUI);
-  assert.deepEqual(names, ["SplitCoins", "swap::swap_exact_in", "SplitCoins", "TransferObjects", "TransferObjects"]);
+  assert.deepEqual(names, ["SplitCoins", "swap::swap_exact_in", "SplitCoins", "TransferObjects", "SplitCoins", "MergeCoins", "TransferObjects"]);
   const call = commands[1]!.MoveCall!;
   assert.equal(normalizeSuiAddress(call.package), AFTERMATH_DAO.package);
   assert.deepEqual(call.typeArguments.map((type) => normalizeStructTag(type)), [recordedPool().lpType, SUI, YUM]);
@@ -170,13 +170,16 @@ test("PTB shape: the coin, the pinned DAO-fee swap expecting the minimum plus th
   assert.deepEqual(split.coin, { $kind: "Result", Result: 1 });
   assert.equal(pure(split.amounts[0]), built.blastFee.toString());
   assert.equal(address(commands[3]!.TransferObjects!.address), TEST_FEE_RECEIVER);
-  assert.equal(address(commands[4]!.TransferObjects!.address), normalizeSuiAddress(SENDER));
+  assert.equal(address(commands[6]!.TransferObjects!.address), normalizeSuiAddress(SENDER));
 
-  // With no fee configured, nothing is split off.
+  assert.equal(pure(commands[4]!.SplitCoins!.amounts[0]), minOut(built.amountOut, SLIPPAGE).toString(), "the payout holds the minimum");
+  assert.deepEqual(commands[5]!.MergeCoins!.destination, commands[4]!.SplitCoins!.coin);
+
+  // With no fee configured, no fee is split off.
   const plain = recordedAftermathRouter(null);
   const free = await route(plain, SUI, YUM, 1_000_000_000n);
   assert.equal(free.blastFee, 0n);
-  assert.deepEqual((await commandsOf(plain, free, SUI)).names, ["SplitCoins", "swap::swap_exact_in", "TransferObjects"]);
+  assert.deepEqual((await commandsOf(plain, free, SUI)).names, ["SplitCoins", "swap::swap_exact_in", "SplitCoins", "MergeCoins", "TransferObjects"]);
 });
 
 test("selling for the pool's quote coin takes the fee in it", async () => {
@@ -184,7 +187,7 @@ test("selling for the pool's quote coin takes the fee in it", async () => {
   const built = await route(router, YUM, SUI, 2_000_000_000_000n);
   assert.equal(built.amountOut + built.blastFee, 303_071_360n, "the chain's fill (fixture)");
   assert.equal(built.paths[0]!.direction, false);
-  assert.deepEqual((await commandsOf(router, built, YUM)).names, ["SplitCoins", "swap::swap_exact_in", "SplitCoins", "TransferObjects", "TransferObjects"]);
+  assert.deepEqual((await commandsOf(router, built, YUM)).names, ["SplitCoins", "swap::swap_exact_in", "SplitCoins", "TransferObjects", "SplitCoins", "MergeCoins", "TransferObjects"]);
 });
 
 test("USDC on a SUI pool: a fee-less Cetus leg before a buy, after a sell; the minimum is held by the route's last swap", async () => {
@@ -195,7 +198,7 @@ test("USDC on a SUI pool: a fee-less Cetus leg before a buy, after a sell; the m
   assert.equal(buy.aggregatorPackage, AGGREGATOR_PACKAGE, "the Cetus leg's aggregator, for its slippage abort");
   assert.equal(buy.requestId, "stub-quote");
   const bought = await commandsOf(router, buy, USDC);
-  assert.deepEqual(bought.names, ["SplitCoins", "router::new_swap_context_v3", "cetus::swap", "router::confirm_swap_v3", "swap::swap_exact_in", "SplitCoins", "TransferObjects", "TransferObjects"]);
+  assert.deepEqual(bought.names, ["SplitCoins", "router::new_swap_context_v3", "cetus::swap", "router::confirm_swap_v3", "swap::swap_exact_in", "SplitCoins", "TransferObjects", "SplitCoins", "MergeCoins", "TransferObjects"]);
   const context = bought.commands[1]!.MoveCall!;
   assert.equal(bought.u32(context.arguments[6]), 0, "the context charges no fee: the DAO route takes Blast's");
   assert.equal(bought.address(context.arguments[7]), normalizeSuiAddress("0x0"), "the context's fee recipient is 0x0");
@@ -230,6 +233,21 @@ test("a smaller Aftermath fill cannot lower the absolute net payout minimum in t
   const error = { $kind: "Unknown", Unknown: null, message: "Insufficient coin balance for operation." } as const;
   assert.equal(minimumOutFailed({ ...error, command: 7 }, () => commands), true);
   assert.equal(minimumOutFailed({ ...error, command: 0 }, () => commands), false, "an input split can still fail for insufficient balance");
+});
+
+test("a route without a Blast fee checks its payout too, and a smaller one is a missed minimum", async () => {
+  const router = recordedAftermathRouter(null);
+  for (const [from, target, amount] of [[SUI, YUM, 1_000_000_000n], [USDC, YUM, 3_000_000n], [YUM, SUI, 2_000_000_000_000n]] as const) {
+    const built = await route(router, from, target, amount);
+    assert.equal(built.blastFee, 0n);
+    const { commands, names, pure } = await commandsOf(router, built, from);
+    assert.deepEqual(names.slice(-4), ["swap::swap_exact_in", "SplitCoins", "MergeCoins", "TransferObjects"]);
+    const [swap, split] = [commands.length - 4, commands.length - 3];
+    assert.deepEqual(commands[split]!.SplitCoins!.coin, { $kind: "Result", Result: swap });
+    assert.equal(pure(commands[split]!.SplitCoins!.amounts[0]), minOut(built.amountOut, SLIPPAGE).toString());
+    const error = { $kind: "Unknown", Unknown: null, message: "Insufficient coin balance for operation.", command: split } as const;
+    assert.equal(minimumOutFailed(error, () => commands), true);
+  }
 });
 
 test("exact out: the least input whose net output after Blast's fee is at least the amount", async () => {

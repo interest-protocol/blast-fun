@@ -116,7 +116,7 @@ export function simulationBytes(input: Readonly<{ kind: Uint8Array; sender: stri
 /** The aggregator v3 contract's abort for a fill below the swap context's minimum (`errors`, code 1). */
 const SLIPPAGE_ABORT = Object.freeze({ module: "errors", code: 1 });
 
-/** The Aftermath-to-Cetus net-payout check splits and restores the minimum before transferring the output. */
+/** An Aftermath route's payout check splits and restores the minimum before transferring the output. */
 export function minimumOutFailed(
   error: SuiClientTypes.ExecutionError | null | undefined,
   commands: () => readonly { $kind: string }[] | undefined,
