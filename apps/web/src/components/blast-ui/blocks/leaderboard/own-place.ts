@@ -76,7 +76,7 @@ export function isDisproved(rank: number, shown: HomeTradersPage): boolean {
   if (first == null || last == null) return false;
   const fromHere = rank > first || rank > (shown.page - 1) * shown.limit;
   const isLast = shown.page * shown.limit >= shown.total;
-  return fromHere && (isLast || rank < last);
+  return fromHere && (isLast || (rank !== last && rank <= shown.page * shown.limit));
 }
 
 /** The signed-in account's place, from the unsearched page on screen or by its handle. Null when the board does not list it. */

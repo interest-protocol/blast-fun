@@ -63,6 +63,8 @@ function usePlace(callsign: string | undefined, data: HomeTradersPage | undefine
     const age = read.current?.callsign === callsign ? Date.now() - read.current.at : Infinity;
     const here = data.traders.some((t) => isOwn(t, callsign));
     if (age < PLACE_REUSE_MS && !here) return;
+    // The row on screen is the newest word. Leaving the page before it is read through must not leave an older one in use.
+    if (here) read.current = undefined;
     const ctrl = new AbortController();
     readOwnPlace(callsign, data, load, figure, ctrl.signal).then((place) => {
       if (ctrl.signal.aborted) return;

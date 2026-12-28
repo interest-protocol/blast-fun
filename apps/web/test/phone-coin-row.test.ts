@@ -30,8 +30,8 @@ async function assertRowFeedback(page: Page, row: Locator, controls: Locator[]) 
 }
 
 /** The two row heights of Home (AppHomeScreen.module.css). */
-const ROW = "max(4rem, 64px)";
-const FOCUS_ROW = "max(3.5rem, 56px)";
+const ROW = "max(4rem, 44px + 1.25rem)";
+const FOCUS_ROW = "max(3.5rem, 44px + .75rem)";
 
 /** A press on the figures must never reach Buy or Sell, whatever the browser's text size, with the keyboard on them or not. */
 async function assertFiguresOpenCoin(page: Page) {

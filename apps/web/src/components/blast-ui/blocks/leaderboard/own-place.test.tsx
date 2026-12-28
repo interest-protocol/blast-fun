@@ -114,6 +114,7 @@ test("a page speaks against a rank that belongs on it, and not at its edges, whe
   // Ranks by page: 1 to 4, then 5 four times, then 5, 5, 11, 12.
   assert.deepEqual([1, 3, 4, 9].map((rank) => isDisproved(rank, shown(1))), [true, true, false, false]);
   assert.equal(isDisproved(5, shown(2)), false, "a tie runs on to the next page");
+  assert.equal(isDisproved(7, shown(2)), true, "nobody has a rank a tie on this page skips");
   assert.deepEqual([5, 7, 12].map((rank) => isDisproved(rank, shown(3))), [false, true, true]);
   const fifties = { ...board, page: 2, limit: 50, total: 200, traders: [account(51, "a", "9.00"), account(100, "b", "1.00")] };
   assert.deepEqual([50, 51, 99, 100].map((rank) => isDisproved(rank, fifties)), [false, true, true, false], "rank 51 cannot stand on page one");
