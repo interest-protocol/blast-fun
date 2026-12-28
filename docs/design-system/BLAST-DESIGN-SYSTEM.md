@@ -191,13 +191,22 @@ where it stands now.
   minimum); icons, marks and dots keep their glyph sizes. Line-heights sit on 4:
   16 for 12px text, 20 for 13–15px. Modules write the steps as rem, or up to
   32px as `--blast-space-1`, `-2`, `-3`, `-4`, `-6` and `-8` (the number counts 4px steps). `spacing-scale.test.ts`
-  checks every Home V2 stylesheet, the generated kit included; the few derived
-  values sit in `spacing-ledger.ts` with their reason.
+  checks every stylesheet, the generated kit included (2026-12-28); the few derived
+  values sit in `spacing-ledger.ts` with their reason. `spacing-legacy.json` counts what is
+  left on the charts, Portfolio and the publish scene, and may only shrink.
+  - A page, its title, its section names and its first card start on one line. A section
+    name has no indent of its own.
+  - A card holds its content 16 from its edge; a form that is the page (Launch, a presale) and
+    a coin page's side column 24 on a computer. Cards on one page stand 16 apart, groups 24.
+  - Text under a row's name starts where the name starts: write the indent as the picture plus
+    the gap, `calc(2.5rem + .75rem)`, never as one measured number.
+  - What fades under a sticky button fades over 24.
 - **Corners** follow the scale 12/8/6/4 (`--rd-l`, `--rd-m`, `--rd-s`,
   `--rd-xs`), 16 (`--rd-f`) for a phone sheet, and a pill or circle for
   round shapes. A corner inside a padded container is the container's corner
-  minus the padding, so a 12px popover with a 4px inset holds 8px rows. The old
-  `--r-*` roles remain only for pages outside Home V2. Round shapes are only for
+  minus the padding, so a 12px popover with a 4px inset holds 8px rows. Every
+  content card is 12, whatever page it is on. The old `--r-*` roles remain only in what
+  `spacing-legacy.json` lists. Round shapes are only for
   avatars, dots, status chips and the picker and switch pills.
 - **Type.** Page titles are 36/650 at -.04em, line-height 40px, in the display
   face (32/650 at 36px on phones), always through `PageHeader`. A heading above a card is
@@ -822,7 +831,7 @@ pink active tab underline, neutral focus and meaningful live feedback.
     it never covers the last field. The action row sits after the step's
     cards, on the page background, and the bar is opaque `--bg` from edge to
     edge, so nothing scrolls through around the buttons. Its top edge is the
-    sheet button area's fade (1.3125rem, clear to `--bg`), so what scrolls
+    sheet button area's fade (1.5rem, clear to `--bg`), so what scrolls
     under it softens instead of being sliced. At 390 × 844 the last field
     above the bar ends at least 8px above the fade: the folded column's card
     drops its chrome on phones and renders nothing when it would be empty.

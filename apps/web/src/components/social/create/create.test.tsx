@@ -706,9 +706,9 @@ test("R3-86-AC-2: the grouped list's geometry is oa41's (8306–8322)", () => {
     assert.ok(at >= 0, selector);
     return css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at)).trim();
   };
-  assert.equal(rule(".qp-group"), "display: flex; flex-direction: column; border-radius: var(--r-sm); background: var(--raised); overflow: hidden;");
-  assert.match(rule(".qp-row"), /gap: 13px; min-height: 64px; padding: 12px 16px;/);
-  assert.match(rule(".qp-row + .qp-row::before"), /left: 63px; right: 0; height: 1px; background: var\(--hair-2\);/);
+  assert.equal(rule(".qp-group"), "display: flex; flex-direction: column; border-radius: var(--rd-l); background: var(--raised); overflow: hidden;");
+  assert.match(rule(".qp-row"), /gap: 12px; min-height: 64px; padding: 12px 16px;/);
+  assert.match(rule(".qp-row + .qp-row::before"), /left: calc\(16px \+ 36px \+ 12px\); right: 0; height: 1px; background: var\(--hair-2\);/);
   assert.equal(rule(".qp-row .t b"), "font-size: 16px; font-weight: 600; letter-spacing: -.01em;");
   assert.equal(rule(".qp-row .t span"), "font-size: 13px; color: var(--muted);");
   assert.match(rule(".qp-check"), /width: 22px; height: 22px; .*color: var\(--ink\); opacity: 0; transform: scale\(\.6\);/);
@@ -717,7 +717,7 @@ test("R3-86-AC-2: the grouped list's geometry is oa41's (8306–8322)", () => {
   assert.match(css, /\.qp-row:hover \{ background: color-mix\(in oklab, var\(--ink\) 3%, var\(--raised\)\); \}/);
   assert.equal(rule(".qp-row:active"), "background: color-mix(in oklab, var(--ink) 8%, var(--raised)); transition-duration: 0s;");
   assert.match(rule(".qp-group .qp-row:focus-visible"), /box-shadow: inset 0 0 0 2px var\(--focus-color,var\(--ink\)\);/);
-  assert.equal(rule(".qp-foot"), "margin: -8px 4px 0; font-size: 13px; line-height: 1.45; color: var(--muted); text-wrap: pretty;");
+  assert.equal(rule(".qp-foot"), "margin: -8px 4px 0; font-size: 13px; line-height: 20px; color: var(--muted); text-wrap: pretty;");
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ :global\(\[data-blast-ui\]\) \.qp-check \{ transition: none; transform: none; \} \}/);
 });
 

@@ -2,7 +2,7 @@
 .shell {
   min-height: 100dvh;
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.25rem;
 }
 
 .header {

@@ -115,7 +115,7 @@ function PairSearch({ form, onClose, search }: Readonly<{ form: Form; onClose: (
               }}
               title={name}
             >
-              <QuoteMark size={34} symbol={symbol} />
+              <QuoteMark size={36} symbol={symbol} />
               <span className={styles.coinTicker}>{symbol}</span>
               {selected && <span className={styles.pairCheck} aria-hidden="true"><CheckIcon strokeWidth={2.6} /></span>}
             </BoardAction>

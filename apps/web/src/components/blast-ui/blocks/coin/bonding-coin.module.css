@@ -289,7 +289,7 @@
 .migrationState { display: grid; gap: .5rem; }
 .migrationState > strong { font-size: 1.0625rem; font-weight: 650; }
 .marketChart { min-width: 0; position: relative; isolation: isolate; }
-.card { composes: surface from "../../FadeCard.module.css"; padding: 1rem; background: var(--card); border-radius: var(--rd-f); min-width: 0; overflow: hidden; }
+.card { composes: surface from "../../FadeCard.module.css"; padding: 1rem; background: var(--card); border-radius: var(--rd-l); min-width: 0; overflow: hidden; }
 .card h2 { font-size: 1.0625rem; font-weight: 650; margin: 0 0 1rem; }
 .amount { display: inline-flex; align-items: center; gap: .25rem; font-variant-numeric: tabular-nums; }
 /* How far the curve has filled: the board's `.gr` block. The percentage leads at display size and
@@ -450,7 +450,7 @@
 .detailPanel .facts { margin-top: 1rem; }
 @media (min-width: 761px) {
   /* The currency switch keeps the first line, so a price or trade arriving never wraps it below. */
-  .marketPriceRow { flex-wrap: nowrap; padding: .75rem 1rem; border-radius: var(--rd-f); background: var(--card); }
+  .marketPriceRow { flex-wrap: nowrap; padding: .75rem 1rem; border-radius: var(--rd-l); background: var(--card); }
   .marketPrice { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: baseline; }
   .priceControls { flex: none; }
   /* The coin's name stays on one line beside its mark; a long one ends in an ellipsis, and a press shows it whole. */
@@ -548,7 +548,7 @@
   min-inline-size: 0;
   gap: 1rem;
   padding: 1rem;
-  border-radius: var(--rd-f);
+  border-radius: var(--rd-l);
   overflow-wrap: anywhere;
 }
 .creatorTitle { min-block-size: 2.75rem; }
@@ -1222,7 +1222,7 @@
 .page[data-coin-page] .headerMetadata { gap: .25rem .5rem; }
 
 @media (min-width: 761px) {
-  .page[data-coin-page] .card { border-radius: var(--rd-f); }
+  .page[data-coin-page] .card { border-radius: var(--rd-l); }
   .page[data-coin-page] .marketChart {
     border-radius: 0;
     background: transparent;
@@ -1717,7 +1717,7 @@
   min-inline-size: 0;
   gap: .5rem;
   padding: 1rem 1.5rem;
-  border-radius: var(--rd-f);
+  border-radius: var(--rd-l);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -1867,7 +1867,7 @@
   /* One height from the first frame, before the phone layout, the figures and the late reads: the heading, Top 10 with its
      Top 25, a pair with the dev's sale on a second line, and one more pair. With fewer checks the tiles share the room. */
   .market .phoneChecksPreview { display: block; }
-  .market .phoneFeesPreview { display: block; block-size: 11.5rem; border-radius: var(--rd-f); } /* The title and two amounts, before the phone layout resolves. */
+  .market .phoneFeesPreview { display: block; block-size: 11.5rem; border-radius: var(--rd-l); } /* The title and two amounts, before the phone layout resolves. */
   .market .phoneChecksPreview, .page[data-coin-page] .market .checks { min-block-size: 19.5rem; }
   /* From here down the dev's sale takes a third line. */
   @media (width < 23rem) {

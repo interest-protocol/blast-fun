@@ -133,7 +133,7 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
                     role="radio"
                     surface="plain"
                   >
-                    <QuoteMark size={34} symbol={symbol} />
+                    <QuoteMark size={36} symbol={symbol} />
                     <span className={cx("t")}>
                       <b>{symbol}</b>
                       {second === null ? null : <span>{second}</span>}

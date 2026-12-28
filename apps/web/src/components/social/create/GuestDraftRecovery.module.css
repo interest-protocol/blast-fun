@@ -7,10 +7,10 @@
   min-inline-size: 0;
   max-inline-size: 30rem;
   margin-inline: auto;
-  padding: 2.5rem 1.25rem 1.5rem;
+  padding: 2.5rem 1rem 1.5rem;
   color: var(--muted);
   font-size: 0.9375rem;
-  line-height: 1.375rem;
+  line-height: 1.25rem;
   text-align: center;
 }
 .recovery :is(h1, p) { max-inline-size: 100%; margin: 0; overflow-wrap: anywhere; text-wrap: balance; }
@@ -19,7 +19,7 @@
 .recovery .error { display: flex; align-items: flex-start; gap: 0.5rem; color: var(--warn); text-align: start; }
 .error svg { flex: none; inline-size: 1.125rem; block-size: 1.125rem; margin-block-start: 0.125rem; }
 
-.main { display: grid; gap: 0.5rem; inline-size: 100%; margin-block-start: 1.25rem; }
+.main { display: grid; gap: 0.5rem; inline-size: 100%; margin-block-start: 1rem; }
 .more { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-block-start: 0.75rem; }
 
 /* The file field itself is out of sight: its label is the button, and shows its focus. */

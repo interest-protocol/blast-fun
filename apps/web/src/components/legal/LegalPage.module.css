@@ -40,7 +40,7 @@
 .tocFold { display: none; }
 /* No numbers: a section can be 1A, which the list would count as 2. */
 .toc ol { margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .875rem; }
-.toc a { display: block; min-block-size: 0; padding-block: .375rem; }
+.toc a { display: block; min-block-size: 0; padding-block: 0.5rem; }
 .document { min-inline-size: 0; font-size: 1rem; line-height: 1.5rem; }
 .document section { scroll-margin-block-start: 1.5rem; }
 .document h2, .document h3 {

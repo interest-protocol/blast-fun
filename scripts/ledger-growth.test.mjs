@@ -35,6 +35,8 @@ const LEDGERS = [
     fix: 'use a shared figure writer; do not ledger a new hand-written one' },
   { path: 'apps/web/scripts/layout-faults-legacy.json',
     fix: 'mend the screen; do not ledger a new fault' },
+  { path: 'apps/web/src/components/blast-ui/spacing-legacy.json',
+    fix: 'use a step of the spacing scale; do not ledger a new value' },
   { path: 'apps/web/e2e/pages/faults-legacy.json',
     fix: 'mend the page; do not ledger a new fault' },
   { path: 'apps/web/e2e/not-in-ci.json',

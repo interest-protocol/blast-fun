@@ -4,7 +4,7 @@
 .review:focus { outline: none; }
 .head { display: grid; gap: var(--blast-space-3); min-inline-size: 0; }
 /* A sheet's close button takes the corner beside a coin with no banner. */
-.head[data-sheet]:not(:has(> img)) { padding-inline-end: 2.75rem; }
+.head[data-sheet]:not(:has(> img)) { padding-inline-end: 3rem; }
 .head > img { display: block; inline-size: 100%; block-size: auto; aspect-ratio: 3 / 1; object-fit: cover; border-radius: var(--rd-l); }
 /* The coin stands on its banner's fading foot, as on its page. */
 .head > .coin:not(:first-child) { margin-block-start: -6rem; padding-block-start: 2.5rem; background: linear-gradient(to bottom, transparent, var(--card) 45%); }

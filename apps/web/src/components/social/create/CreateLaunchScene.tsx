@@ -61,7 +61,7 @@ export function CreateLaunchScene({ name, symbol, logo, quoteSymbol, venue, stag
     </div>
     <span className={cx("cr-launch-connect")}><i /><i /><i /></span>
     <div className={cx("cr-launch-quote")}>
-      <span className={cx("cr-launch-quote-volume")}><QuoteMark symbol={quoteSymbol} size={34} /></span>
+      <span className={cx("cr-launch-quote-volume")}><QuoteMark symbol={quoteSymbol} size={36} /></span>
       <span className={cx("cr-launch-ticker")}>{quoteDisplaySymbol(quoteSymbol)}</span>
     </div>
     <div className={cx("cr-launch-platform")}><span /><span /><span /></div>

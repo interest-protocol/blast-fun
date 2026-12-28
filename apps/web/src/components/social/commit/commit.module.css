@@ -9,7 +9,7 @@
  * Doubled class for specificity: one class would race the shared sheet rule. */
 .trade.trade {
   width: min(28.75rem, 100%);
-  gap: 1.0625rem;
+  gap: 1rem;
 }
 
 /* How far the raise is, then the form. The button is the form's own end; a window keeps it in reach on its bottom edge. */
@@ -38,10 +38,10 @@
 .page :global(.k-amt):not(:focus-within, :hover), .page :global(.k-amt):has(input:disabled) { --picks-opacity: 0; --picks-visibility: hidden; }
 
 /* What the trader already has in the sale: the one raised part of the form, so it is found at a glance. */
-.held { --amount-inset: 0.875rem; padding-block: 0.625rem; border-radius: var(--r-sm); background: var(--raised); }
+.held { --amount-inset: 0.75rem; padding-block: 0.75rem; border-radius: var(--rd-l); background: var(--raised); }
 
-.readNotice { display: grid; gap: 0.875rem; padding: 1.25rem; border: 1px solid var(--hair); border-radius: var(--r-sm); background: var(--raised); }
-.readNotice p { margin: 0; color: var(--muted); font-size: 0.875rem; line-height: 1.5; }
+.readNotice { display: grid; gap: 0.75rem; padding: 1rem; border: 1px solid var(--hair); border-radius: var(--rd-l); background: var(--raised); }
+.readNotice p { margin: 0; color: var(--muted); font-size: 0.875rem; line-height: 1.25rem; }
 .readNotice button { justify-self: start; }
 
 /* ----- the dialog around it (§11) ----- */
@@ -49,15 +49,15 @@
 .mhead {
   display: flex;
   align-items: center;
-  gap: 0.8125rem;
-  padding-right: 2.75rem;
+  gap: 0.75rem;
+  padding-right: 3rem;
 }
 .mhead .t {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  line-height: 1.3;
+  line-height: 1.25rem;
   overflow-wrap: anywhere;
 }
 .mhead .t b {
@@ -79,8 +79,8 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  padding: 0.9375rem;
-  border-radius: var(--r-sm);
+  padding: 1rem;
+  border-radius: var(--rd-l);
   background: var(--raised);
 }
 .raiseRow {
@@ -120,13 +120,13 @@
 .plain {
   margin: 0;
   font-size: 0.875rem;
-  line-height: 1.5;
+  line-height: 1.25rem;
   color: var(--ink-2);
 }
 
 @media (max-width: 760px) {
   /* The coin stands beside the close button, on its line: the two centres meet. */
-  .mhead { margin-block: -0.4375rem 0; padding-inline: 2.875rem 0; }
+  .mhead { margin-block: -0.5rem 0; padding-inline: 3rem 0; }
   .mhead .t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mhead .t > span { flex-wrap: wrap; overflow-wrap: normal; }
   .legend { flex-wrap: wrap; }

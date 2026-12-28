@@ -6,7 +6,7 @@
 .rows [data-level="ok"] { color: var(--up); }
 .rows [data-level="watch"] { color: var(--warn); }
 .rows [data-level]:is([data-level="risk"], [data-level="extreme"]) { color: var(--down); }
-.rows [data-level] > svg { inline-size: 1em; block-size: 1em; margin-inline-end: .375rem; vertical-align: -.125em; }
+.rows [data-level] > svg { inline-size: 1em; block-size: 1em; margin-inline-end: 0.5rem; vertical-align: -.125em; }
 .why { color: var(--muted); font-weight: 400; }
 
 .splits { display: grid; gap: 2rem 3rem; padding-block-start: .5rem; }
@@ -21,7 +21,7 @@
 /* The Promote card stands open on the page like the rest. */
 .details > :global(#promote) { padding: 0; background: none; box-shadow: none; }
 
-.creator { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: .875rem; color: var(--ink-2); font-size: .9375rem; line-height: 1.5rem; }
+.creator { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1rem; color: var(--ink-2); font-size: .9375rem; line-height: 1.5rem; }
 
 .loading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-block-size: 3.25rem; color: var(--muted); font-size: .9375rem; }
 

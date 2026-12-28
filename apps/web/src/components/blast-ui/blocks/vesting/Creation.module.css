@@ -1,4 +1,5 @@
-.page {
+/* The title stands where every page title does. Twice, so it wins over the shared vesting page whatever loads last. */
+.page.page {
   padding-top: 0;
 }
 .layout {
@@ -325,7 +326,7 @@
     margin: 0;
     padding-block: 1rem 0.5rem;
     gap: .5rem;
-    border-image: linear-gradient(to bottom, transparent, var(--bg) 1.3125rem) fill 0 / 0 / 0 100vmax;
+    border-image: linear-gradient(to bottom, transparent, var(--bg) 1.5rem) fill 0 / 0 / 0 100vmax;
   }
   :global(html):has(.reviewAction) {
     scroll-padding-bottom: calc(max(5.5rem, calc(3rem + env(safe-area-inset-bottom, 0px))) + 5.5rem);
