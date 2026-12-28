@@ -425,11 +425,18 @@
           "registry": { "object": "0xda0bd7a60182efd662b70e0de99218bbd2b6c4bbe9de23c0bb5a87ec52b37c37", "initial_shared_version": 964249054 },
           "money_price": { "object": "0x96ea92a33842446845c38992f5de53971471156e26b269c19a1f5864109ada03", "initial_shared_version": 964249068, "storage_id": 1 }
         },
-        "price_object": { "parent": "0xd41beee10826d597570e36e781a67a7398e3e6fdf9dbcb297e76b88e89a3aba6", "key_type": "0x9237337d846fc90b0a7acbdee4ab91809298691873d28e1d64d91e6303ff6ba4::price_feed_storage::PriceFeedStorageKey" },
+        "types": {
+          "admin": { "defined_in": "0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677", "name": "authority::ADMIN" },
+          "account": { "defined_in": "0x3ec740df8428aa9c93aaef7f8cc1542ac3194fd014826b51bfe245346d64efc7", "name": "authority::ACCOUNT" },
+          "admin_cap": { "defined_in": "0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677", "name": "authority::AuthorityCap", "parameters": ["account", "admin"] },
+          "integrator_info": { "defined_in": "0x3ec740df8428aa9c93aaef7f8cc1542ac3194fd014826b51bfe245346d64efc7", "name": "account::IntegratorInfo" },
+          "price_key": { "defined_in": "0x9237337d846fc90b0a7acbdee4ab91809298691873d28e1d64d91e6303ff6ba4", "name": "price_feed_storage::PriceFeedStorageKey" }
+        },
+        "price_object": { "parent": "0xd41beee10826d597570e36e781a67a7398e3e6fdf9dbcb297e76b88e89a3aba6", "key_type": "price_key" },
         "calls": [
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::account::deposit_collateral",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", "0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677::authority::ADMIN"],
+            "type_arguments": ["usdc", "admin"],
             "arguments": [
               { "name": "account", "kinds": ["shared", "result"] },
               { "name": "key", "kinds": ["shared", "result"] },
@@ -439,7 +446,7 @@
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::clearing_house::allocate_collateral",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", "0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677::authority::ADMIN"],
+            "type_arguments": ["usdc", "admin"],
             "arguments": [
               { "name": "market", "kinds": ["shared", "result"] },
               { "name": "key", "kinds": ["shared", "result"] },
@@ -449,14 +456,14 @@
           },
           {
             "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::redeem_funds",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "withdrawal", "kinds": ["withdrawal"] }
             ]
           },
           {
             "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::send_funds",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "money", "kinds": ["result"] },
               { "name": "to", "kinds": ["pure"] }
@@ -464,7 +471,7 @@
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::clearing_house::cancel_orders",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", "0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677::authority::ADMIN"],
+            "type_arguments": ["usdc", "admin"],
             "arguments": [
               { "name": "market", "kinds": ["shared"] },
               { "name": "key", "kinds": ["shared"] },
@@ -474,7 +481,7 @@
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::clearing_house::deallocate_collateral",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", "0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677::authority::ADMIN"],
+            "type_arguments": ["usdc", "admin"],
             "arguments": [
               { "name": "market", "kinds": ["shared", "result"] },
               { "name": "key", "kinds": ["shared"] },
@@ -487,7 +494,7 @@
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::account::withdraw_collateral",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "account", "kinds": ["shared"] },
               { "name": "key", "kinds": ["shared"] },
@@ -497,7 +504,7 @@
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::stop_orders::edit_stop_order_ticket_details",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", "0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677::authority::ADMIN"],
+            "type_arguments": ["usdc", "admin"],
             "arguments": [
               { "name": "account", "kinds": ["shared"] },
               { "name": "key", "kinds": ["shared"] },
@@ -508,12 +515,12 @@
           },
           {
             "target": "0x0000000000000000000000000000000000000000000000000000000000000001::option::none",
-            "type_arguments": ["0x3ec740df8428aa9c93aaef7f8cc1542ac3194fd014826b51bfe245346d64efc7::account::IntegratorInfo"],
+            "type_arguments": ["integrator_info"],
             "arguments": []
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::clearing_house::start_session",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", "0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677::authority::ADMIN"],
+            "type_arguments": ["usdc", "admin"],
             "arguments": [
               { "name": "market", "kinds": ["shared", "result"] },
               { "name": "key", "kinds": ["shared", "result"] },
@@ -526,7 +533,7 @@
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::clearing_house::place_limit_order",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "session", "kinds": ["result"] },
               { "name": "sells", "kinds": ["pure"] },
@@ -540,7 +547,7 @@
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::clearing_house::end_session",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", "0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677::authority::ADMIN"],
+            "type_arguments": ["usdc", "admin"],
             "arguments": [
               { "name": "session", "kinds": ["result"] },
               { "name": "key", "kinds": ["shared", "result"] },
@@ -551,14 +558,14 @@
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::clearing_house::share",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "market", "kinds": ["result"] }
             ]
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::clearing_house::close_position_at_settlement_prices",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "market", "kinds": ["shared"] },
               { "name": "account", "kinds": ["shared"] },
@@ -567,7 +574,7 @@
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::stop_orders::cancel",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", "0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677::authority::ADMIN"],
+            "type_arguments": ["usdc", "admin"],
             "arguments": [
               { "name": "account", "kinds": ["shared"] },
               { "name": "key", "kinds": ["shared"] },
@@ -577,21 +584,21 @@
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::account::collateral_balance",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "account", "kinds": ["shared"] }
             ]
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::account::create_account",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "registry", "kinds": ["shared"], "object": "0xda0bd7a60182efd662b70e0de99218bbd2b6c4bbe9de23c0bb5a87ec52b37c37" }
             ]
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::clearing_house::create_market_position",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", "0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677::authority::ADMIN"],
+            "type_arguments": ["usdc", "admin"],
             "arguments": [
               { "name": "market", "kinds": ["shared"] },
               { "name": "key", "kinds": ["result"] },
@@ -600,7 +607,7 @@
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::clearing_house::set_position_initial_margin_ratio",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", "0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677::authority::ADMIN"],
+            "type_arguments": ["usdc", "admin"],
             "arguments": [
               { "name": "market", "kinds": ["shared", "result"] },
               { "name": "key", "kinds": ["result", "shared"] },
@@ -610,7 +617,7 @@
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::stop_orders::create_stop_order_ticket",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", "0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677::authority::ADMIN"],
+            "type_arguments": ["usdc", "admin"],
             "arguments": [
               { "name": "account", "kinds": ["result", "shared"] },
               { "name": "key", "kinds": ["result", "shared"] },
@@ -624,7 +631,7 @@
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::account::consume_policy_and_share_account",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "account", "kinds": ["result"] },
               { "name": "policy", "kinds": ["result"] }
@@ -639,7 +646,7 @@
           },
           {
             "target": "0x0000000000000000000000000000000000000000000000000000000000000002::transfer::public_party_transfer",
-            "type_arguments": ["0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677::authority::AuthorityCap<0x3ec740df8428aa9c93aaef7f8cc1542ac3194fd014826b51bfe245346d64efc7::authority::ACCOUNT, 0x4e2df80a5e2fd0392878298c51ce15164222111ccea05504b9291b158f552677::authority::ADMIN>"],
+            "type_arguments": ["admin_cap"],
             "arguments": [
               { "name": "key", "kinds": ["result"] },
               { "name": "party", "kinds": ["result"] }
@@ -647,14 +654,14 @@
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::account::account_id",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "account", "kinds": ["shared"] }
             ]
           },
           {
             "target": "0xe54757433d663835bda85cfc89c6c44bc8d952e941affa5ae57bba0baa226c1b::clearing_house::position",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "market", "kinds": ["shared"] },
               { "name": "account_number", "kinds": ["result"] }
@@ -732,21 +739,21 @@
         "calls": [
           {
             "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::destroy_zero",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "money", "kinds": ["owned"] }
             ]
           },
           {
             "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::redeem_funds",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "withdrawal", "kinds": ["withdrawal"] }
             ]
           },
           {
             "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::send_funds",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "money", "kinds": ["owned", "result"] },
               { "name": "to", "kinds": ["pure"] }
@@ -754,12 +761,12 @@
           },
           {
             "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::zero",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": []
           },
           {
             "target": "0xa971faa9a05b08a281f0140f4854782b6267a1c8aea98e12a6a9f6f201ef732e::exchange::deposit",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "exchange", "kinds": ["shared"], "object": "0xbe3c5d2d066c8ec04b4f280fab7c560f78deff91c7abcbdb38a750b797c29c82", "mutable": true },
               { "name": "config", "kinds": ["shared"], "object": "0xc36e4f450d45380909f7828b56198298301961df4897d58c1889e6bdce77cccb", "mutable": false },
@@ -770,7 +777,7 @@
           },
           {
             "target": "0xa971faa9a05b08a281f0140f4854782b6267a1c8aea98e12a6a9f6f201ef732e::exchange::new_account",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "exchange", "kinds": ["shared"], "object": "0xbe3c5d2d066c8ec04b4f280fab7c560f78deff91c7abcbdb38a750b797c29c82", "mutable": true },
               { "name": "config", "kinds": ["shared"], "object": "0xc36e4f450d45380909f7828b56198298301961df4897d58c1889e6bdce77cccb", "mutable": false }
@@ -778,7 +785,7 @@
           },
           {
             "target": "0xa971faa9a05b08a281f0140f4854782b6267a1c8aea98e12a6a9f6f201ef732e::exchange::share_account",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "account", "kinds": ["result"] },
               { "name": "key", "kinds": ["result"] },
@@ -787,7 +794,7 @@
           },
           {
             "target": "0xa971faa9a05b08a281f0140f4854782b6267a1c8aea98e12a6a9f6f201ef732e::exchange::withdraw",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "exchange", "kinds": ["shared"], "object": "0xbe3c5d2d066c8ec04b4f280fab7c560f78deff91c7abcbdb38a750b797c29c82", "mutable": true },
               { "name": "config", "kinds": ["shared"], "object": "0xc36e4f450d45380909f7828b56198298301961df4897d58c1889e6bdce77cccb", "mutable": false },
@@ -798,7 +805,7 @@
           },
           {
             "target": "0xb6332a2bd1ea20cb03a79a083c63f85ea2891a1f684b1ce331e886768ae6dd78::order::assert_exec_fee_at_most",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "market", "kinds": ["shared"], "mutable": false },
               { "name": "most_atoms", "kinds": ["pure"] }
@@ -806,7 +813,7 @@
           },
           {
             "target": "0xb6332a2bd1ea20cb03a79a083c63f85ea2891a1f684b1ce331e886768ae6dd78::order::cancel",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "exchange", "kinds": ["shared"], "object": "0xbe3c5d2d066c8ec04b4f280fab7c560f78deff91c7abcbdb38a750b797c29c82", "mutable": true },
               { "name": "account", "kinds": ["shared"], "mutable": true },
@@ -818,7 +825,7 @@
           },
           {
             "target": "0xb6332a2bd1ea20cb03a79a083c63f85ea2891a1f684b1ce331e886768ae6dd78::order::request_close",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "exchange", "kinds": ["shared"], "object": "0xbe3c5d2d066c8ec04b4f280fab7c560f78deff91c7abcbdb38a750b797c29c82", "mutable": true },
               { "name": "market", "kinds": ["shared"], "mutable": false },
@@ -833,7 +840,7 @@
           },
           {
             "target": "0xb6332a2bd1ea20cb03a79a083c63f85ea2891a1f684b1ce331e886768ae6dd78::order::request_close_partial",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "exchange", "kinds": ["shared"], "object": "0xbe3c5d2d066c8ec04b4f280fab7c560f78deff91c7abcbdb38a750b797c29c82", "mutable": true },
               { "name": "market", "kinds": ["shared"], "mutable": false },
@@ -849,7 +856,7 @@
           },
           {
             "target": "0xb6332a2bd1ea20cb03a79a083c63f85ea2891a1f684b1ce331e886768ae6dd78::order::request_open",
-            "type_arguments": ["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"],
+            "type_arguments": ["usdc"],
             "arguments": [
               { "name": "exchange", "kinds": ["shared"], "object": "0xbe3c5d2d066c8ec04b4f280fab7c560f78deff91c7abcbdb38a750b797c29c82", "mutable": true },
               { "name": "market", "kinds": ["shared"], "mutable": false },

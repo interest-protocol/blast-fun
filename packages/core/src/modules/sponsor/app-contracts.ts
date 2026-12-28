@@ -4,6 +4,7 @@ import { fromBase64, normalizeSuiAddress, toHex } from "@mysten/sui/utils";
 import type { SponsorArgumentKind } from "./argument-kinds.ts";
 import first from "./app-contracts/1.json" with { type: "json" };
 import second from "./app-contracts/2.json" with { type: "json" };
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { blastTradeFeeAtoms } from "@blast/core/lib/blast-trade-fee.ts";
 import { SWAP_CONTEXT } from "./cetus-router.ts";
 import { evaluateTradePolicy, isAftermathDaoSwap, type SponsorDerivedCall, type SponsorPolicyDecision, type SponsorTransactionKind } from "./policy.ts";
@@ -30,16 +31,19 @@ type PadContract = Readonly<{
   curve: Readonly<{ defined_in: string; name: string; names_quote: boolean; /** The curve's own `version` numbers that we read. */ versions?: readonly string[] }>;
 }>;
 
-/** One perps exchange. Its calls name their exact coins, so the phone and the sponsor's check compare those too. */
+/** One perps exchange. Its calls name their exact types (`perpsTypeOf`), so the phone and the sponsor's check compare those too. */
 type AppPerps = Readonly<{
   venue: "aftermath" | "parchment";
   /** The commands beside the calls. */
   other_commands: readonly string[];
   shared_objects: Readonly<Partial<Record<string, Readonly<{ object: string; initial_shared_version: number; storage_id?: number }>>>>;
+  /** The contracts' own types, by the name the calls use. USDC is not here: `usdc` is the app's and the server's one USDC. */
+  types?: Readonly<Partial<Record<string, Readonly<{ defined_in: string; name: string; parameters?: readonly string[] }>>>>;
   /** A market's price object is derived from `parent` with a `key_type` key that holds its u32 `base_storage_id`. */
   price_object?: Readonly<{ parent: string; key_type: string }>;
   calls: readonly Readonly<{
     target: string;
+    /** Names from `types`, `usdc`, or one of Move's own types. */
     type_arguments: readonly string[];
     arguments: readonly Readonly<{ name: string; kinds: readonly string[]; object?: string; mutable?: boolean; /** Always an empty option. */ none?: boolean }>[];
   }>[];
@@ -67,6 +71,18 @@ export type AppContracts = Readonly<{
 }>;
 
 export const APP_CONTRACTS: ReadonlyMap<number, AppContracts> = new Map([first, second as AppContracts].map((list) => [list.contracts_version, list]));
+/** The full type behind a name in a perps call. */
+export function perpsTypeOf({ types }: Pick<AppPerps, "types">, name: string): string {
+  if (name === "usdc") return USDC_COIN_TYPE;
+  const type = types?.[name];
+  if (!type) {
+    if (name !== "u256") throw new Error(`The perps list names no type ${name}.`);
+    return name;
+  }
+  const parameters = type.parameters?.map((parameter) => perpsTypeOf({ types }, parameter)) ?? [];
+  return `${type.defined_in}::${type.name}${parameters.length ? `<${parameters.join(", ")}>` : ""}`;
+}
+
 export const newestAppContracts = (): AppContracts => [...APP_CONTRACTS.values()].at(-1)!;
 
 /** `no_route`: no app can sign it. `app_update_needed`: a newer app can. */

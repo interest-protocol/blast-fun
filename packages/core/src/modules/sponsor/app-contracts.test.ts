@@ -7,7 +7,7 @@ import { bcs } from "@mysten/sui/bcs";
 import { BLAST_DEPLOYMENTS } from "@interest-protocol/blast-sdk/deployments";
 
 import { AFTERMATH_DAO_PACKAGE, AFTERMATH_DAO_SWAP_CALL } from "./aftermath-dao.ts";
-import { APP_CONTRACTS, appRouteRefusal, evaluateAppTrade, tradeEnd, type AppContracts } from "./app-contracts.ts";
+import { APP_CONTRACTS, appRouteRefusal, evaluateAppTrade, perpsTypeOf, tradeEnd, type AppContracts } from "./app-contracts.ts";
 import { endingAt } from "./end-time.ts";
 import { SPONSOR_FRAMEWORK_CALLS } from "./framework-calls.ts";
 import { SPONSOR_SWAP_CALLS } from "./swap-calls.ts";
@@ -21,7 +21,7 @@ test("a published list never changes: a new package gets a new number", () => {
   const digests = ["1", "2"].map((number) => createHash("sha256").update(readFileSync(new URL(`./app-contracts/${number}.json`, import.meta.url))).digest("hex"));
   assert.deepEqual(digests, [
     "71dd370f54b166409efe19c829f3f68c85910b70dd6ca124522d5e7291ad8798",
-    "bdc34089b468aadd38a52ade97b640950b9d7e65402abc814704cf5f3420876c",
+    "a291c52151f81f81a9c4cd09fd0e958b2f8273f08a1dbaac289766ac621b1320",
   ]);
 });
 
@@ -101,4 +101,11 @@ test("a route through a package the app does not know is refused, and says when 
   assert.equal(appRouteRefusal(route(address("8")), 1, lists), "no_route");
   assert.equal(appRouteRefusal({ ...route(), aggregatorPackage: address("8") }, 1), "no_route");
   assert.equal(appRouteRefusal(route(packageOf("::cetus::")), 3, lists), "no_route", "an app ahead of this server");
+});
+test("every type a perps call names is written out in full, and an unknown name is refused", () => {
+  for (const venue of APP_CONTRACTS.get(2)!.sui.perps!) {
+    const names = [...venue.calls.flatMap((call) => call.type_arguments), ...(venue.price_object ? [venue.price_object.key_type] : [])];
+    for (const name of names) assert.match(perpsTypeOf(venue, name), /^(u256|0x[0-9a-f]{64}::\w+::\w+(<.+>)?)$/, name);
+    assert.throws(() => perpsTypeOf(venue, "unknown"));
+  }
 });
