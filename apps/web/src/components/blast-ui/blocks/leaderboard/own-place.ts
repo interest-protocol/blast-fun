@@ -27,8 +27,8 @@ export function goalText(rank: number, pnl: string, rivalPnl: string): string | 
   return place === 1 ? `${amount} to #1` : `${amount} to top ${place.toLocaleString("en-US")}`;
 }
 
-/** `asOf`: when the figure was computed, for one older than the board. An old figure aims at nothing. */
-export type OwnPlace = Readonly<{ callsign: string; trader: HomeTrader; goal: string | null; asOf: ReturnType<typeof pnlAsOf> }>;
+/** `asOf`: when the figure was computed, for one older than the board. An old figure aims at nothing. `clockMs`: the board's clock as the rank was read. */
+export type OwnPlace = Readonly<{ callsign: string; clockMs: number; trader: HomeTrader; goal: string | null; asOf: ReturnType<typeof pnlAsOf> }>;
 type LoadBoard = (query: BoardQuery, signal: AbortSignal) => Promise<HomeTradersPage>;
 /** The figure at a place on the unsearched board, null when nobody stands there. */
 export type LoadFigure = (place: number, signal: AbortSignal) => Promise<string | null>;
@@ -64,6 +64,21 @@ export function placeBeside(place: OwnPlace, shown: HomeTradersPage): OwnPlace {
   return { ...place, asOf, goal: old ? null : goalText(trader.rank!, trader.portfolio.pnl_usd!, rival.portfolio.pnl_usd) };
 }
 
+/**
+ * Whether a page that does not list the account shows its rank to be wrong: the row belongs on it. A row never
+ * stands before the position its rank names, only after it, so a tie at the page's first rank can have begun on the page
+ * before, and one at its last rank can go on.
+ */
+export function isDisproved(rank: number, shown: HomeTradersPage): boolean {
+  if (rank > shown.total) return true;
+  const first = shown.traders[0]?.rank;
+  const last = shown.traders.at(-1)?.rank;
+  if (first == null || last == null) return false;
+  const fromHere = rank > first || rank > (shown.page - 1) * shown.limit;
+  const isLast = shown.page * shown.limit >= shown.total;
+  return fromHere && (isLast || (rank !== last && rank <= shown.page * shown.limit));
+}
+
 /** The signed-in account's place, from the unsearched page on screen or by its handle. Null when the board does not list it. */
 export async function readOwnPlace(
   callsign: string,
@@ -75,9 +90,9 @@ export async function readOwnPlace(
   const row = shown?.traders.find((t) => isOwn(t, callsign));
   const found = shown && row ? { trader: row, clockMs: shown.clock_ms } : await findOwn(callsign, load, signal);
   if (found?.trader.rank == null || found.trader.portfolio.pnl_usd === null) return null;
-  const { trader } = found;
-  const asOf = pnlAsOf(trader.pnl_as_of_ms, found.clockMs);
-  if (isIdle(trader) || asOf) return { callsign, trader, goal: null, asOf };
+  const { trader, clockMs } = found;
+  const asOf = pnlAsOf(trader.pnl_as_of_ms, clockMs);
+  if (isIdle(trader) || asOf) return { callsign, clockMs, trader, goal: null, asOf };
   const rival = await figureAt(rivalPlace(found.trader.rank), shown, figure, signal);
-  return { callsign, trader, asOf, goal: rival === null ? null : goalText(found.trader.rank, found.trader.portfolio.pnl_usd, rival) };
+  return { callsign, clockMs, trader, asOf, goal: rival === null ? null : goalText(found.trader.rank, found.trader.portfolio.pnl_usd, rival) };
 }
