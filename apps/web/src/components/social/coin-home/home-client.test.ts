@@ -1,5 +1,6 @@
+import { readOnReturn } from "#web/lib/query/polling.ts";
 import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketClock, marketPoll } from "./market-batch.ts";
@@ -346,6 +347,42 @@ test("the coin page's answer survives another reader closing and a failed first 
   globalThis.fetch = async () => answers.shift()!;
   assert.equal((await coinPageAnswer(market.client, { coinType: b }))?.coins[0]?.coin_type, b);
   assert.equal(await coinPageAnswer(market.client, { coinType: c }), null);
+});
+
+// This fails if a coin page left for minutes waits for its minute poll on return: its day open has rolled by then, so
+// the header would show no 24h move until that poll.
+test("coming back to a coin page reads its figures again at once, never after a quick switch or a failed read", async t => {
+  const { client, requests, answer } = marketClient(t);
+  // As the app's own client: no read on return unless a query asks for it.
+  client.setDefaultOptions({ queries: { refetchOnWindowFocus: false } });
+  client.mount();
+  t.after(() => { client.unmount(); focusManager.setFocused(undefined); });
+  const settled = () => new Promise(resolve => setTimeout(resolve, 20));
+  const comeBack = async () => { focusManager.setFocused(false); focusManager.setFocused(true); await settled(); };
+  for (const page of [coinPageQuery({ coinType: a }), coinPageQuery({ coinType: a, presaleId: b })]) {
+    requests.length = 0;
+    client.setQueryData<unknown>(page.queryKey, answer([a]), { updatedAt: Date.now() - 300_000 });
+    const observer = new QueryObserver(client, { ...page, refetchOnMount: false, retry: false });
+    const stop = observer.subscribe(() => undefined);
+    await settled();
+    assert.equal(requests.length, 0);
+    await comeBack();
+    assert.equal(requests.length, 1, "back after five minutes");
+    await comeBack();
+    assert.equal(requests.length, 1, "a quick switch");
+    // Within five seconds of an answer none is asked for, even one that arrived already expired.
+    const { state } = client.getQueryCache().find({ queryKey: page.queryKey })!;
+    const now = t.mock.method(Date, "now", () => state.dataUpdatedAt + 4_999);
+    assert.equal(readOnReturn({ state }), false);
+    now.mock.mockImplementation(() => state.dataUpdatedAt + 5_000);
+    assert.equal(readOnReturn({ state }), true);
+    now.mock.restore();
+    const query = client.getQueryCache().find({ queryKey: page.queryKey })!;
+    query.setState({ dataUpdatedAt: Date.now() - 300_000, errorUpdatedAt: Date.now() - 1_000 });
+    await comeBack();
+    assert.equal(requests.length, 1, "after a failed read the poll decides");
+    stop();
+  }
 });
 
 test("a strip whose figures ran out asks the server again, never its own last answer", async t => {

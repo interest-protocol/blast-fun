@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { HomeCoinMarket } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { HomeAmount } from "@blast/core/modules/social/contracts/home.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
 import { installLiveSocket, LIVE_TICKET_PATH, liveTicket } from "../../../test/fixtures/lib/live-socket.testing.ts";
@@ -10,6 +11,7 @@ import type { MarketExtras } from "./SalePriceChart.tsx";
 
 const { document, window: testWindow } = installTestDom();
 const { act } = await import("react");
+const { focusManager } = await import("@tanstack/react-query");
 const { createRoot } = await import("react-dom/client");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { SaleMarket, SaleMarketView } = await import("./SaleMarket.tsx");
@@ -23,6 +25,7 @@ const { createTestQueryClient, withQueryClient } = await import(
 const { fixtureCoinMarket, fixtureMarket } = await import(
   "../../../test/fixtures/presale-pages/market-fixtures.ts"
 );
+const { coinOpensQuery } = await import("../social/prices/use-coin-returns.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { FIXTURE_NOW, fixtureDetail, fixtureViewerEntry } = await import(
   "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts"
@@ -585,11 +588,11 @@ test("a graduated pool waits for proof of its price and names its move as the la
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     if (String(input).startsWith("/api/social/home/market?")) return Response.json(market);
     if (String(input).startsWith("/api/social/prices?") && String(input).includes("opens=1")) return Response.json({
-      window: "24h", clock_ms: FIXTURE_NOW, as_of: { checkpoint: 4, timestamp_ms: FIXTURE_NOW, lag_ms: 0 },
+      window: "24h", clock_ms: FIXTURE_NOW, as_of: { checkpoint: market.as_of.checkpoint, timestamp_ms: FIXTURE_NOW, lag_ms: 0 },
       prices: [{
         presale_id: null, coin_type: market.coin_type, tier: "5m", from_ms: 0, points: [], price_usd: "0.4", price_as_of_ms: FIXTURE_NOW,
         price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
-        opens: { "1h": "0.4", "6h": "0.32", "24h": "0.399", "7d": "0.1", "30d": null },
+        opens: { "1h": "0.4", "6h": "0.32", "24h": "0.532", "7d": "0.1", "30d": null },
       }],
     });
     return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
@@ -654,8 +657,115 @@ test("a graduated pool waits for proof of its price and names its move as the la
   });
   assert.equal(currency.value, "quote");
   assert.match(container.textContent!, /\+100\.00% 24h/, "the quote-coin view keeps the live move");
+  // Two minutes after the last read the day's open may be on the other side of the price, as after a return whose read fails.
+  const shown = () => [...container.querySelectorAll('[class*="priceChange"]:not([data-held])')].map((slot) => slot.textContent).join();
+  const read = client.getQueryCache().find({ queryKey: [...queryKeys.home.all, "market", detail.presale.sale_token] })!;
+  const answered = (dataUpdatedAt: number, more = {}) => act(async () => read.setState({ dataUpdatedAt, ...more }));
+  assert.match(shown(), /24h/);
+  await answered(Date.now() - 130_000, { status: "error", error: new Error("The market is down"), errorUpdatedAt: Date.now() });
+  await waitFor(() => !/\d/.test(shown()), "no move from an open of over two minutes ago", 5_000);
+  assert.equal(daily(), "1D+100%", "the day's tile keeps the headline's opening price before one of the same age (+50%)");
+  assert.equal(container.querySelector('[data-return-window="7d"]')?.textContent, "1W+698%", "and the other periods measure from that read");
+  await publish("0.000798", 7, true);
+  assert.equal(daily(), "1D+100%", "nor while nothing confirms the price");
+  await publish("0.000798", 7);
+  await answered(Date.now() - 250_000);
+  const opens = client.getQueryCache().find({ queryKey: queryKeys.prices.opens(market.coin_type) })!;
+  await act(async () => opens.setState({ dataUpdatedAt: Date.now() - 250_000 }));
+  await waitFor(() => !/\d%/.test(daily() ?? ""), "no period from opening prices of over four minutes ago", 5_000);
+  await act(async () => opens.setState({ dataUpdatedAt: Date.now() }));
+  await answered(Date.now(), { status: "success", error: null });
+  await waitFor(() => /\+100\.00% 24h/.test(shown()), "the move again once the market is read", 5_000);
+  assert.equal(daily(), "1D+100%");
+  await publish("0.000399", 8, true);
+  assert.match(shown(), /^0\.00% 24h/);
+  assert.equal(daily(), "1D0.00%", "the tile is the headline's own move, whatever confirms its price");
+  await publish("0.000798", 9);
+  // The answer came just now from a server two minutes behind the chain.
+  const lagging = { ...market, as_of: { ...market.as_of, lag_ms: 130_000 } };
+  await act(async () => void client.setQueryData(read.queryKey, lagging));
+  await waitFor(() => !/\d/.test(shown()), "no move from a server that is two minutes behind", 5_000);
+  await act(async () => void client.setQueryData(read.queryKey, market));
   await act(async () => publishChartPrice(poolKey, null));
   assert.equal(daily(), "1D+3.42%", "a price that ended measures no day: the market read's own move stands");
+});
+
+// This fails if a price that cannot be told in dollars makes the market's old move newer than the tiles' own read, or that read shows a dash because its opening prices did not come with it.
+for (const opens of [{ "1h": "1", "6h": "1", "24h": "1", "7d": "1", "30d": "1" }, undefined]) test(`a graduated sale's tile takes its own newer read${opens ? "" : " without opening prices"} over the market's old move while the quote's rate is missing`, async (t) => {
+  const { publishChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
+  const client = createTestQueryClient();
+  const detail = fixtureDetail("kstl");
+  const pool = { id: `0x${"9".repeat(64)}`, venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
+  const poolKey = `${pool.venue}:${pool.id}`;
+  const base = fixtureCoinMarket({ pool });
+  const market = { ...base, quote: { ...base.quote, type: SUI_COIN_TYPE, symbol: "SUI", decimals: 9 }, as_of: { ...base.as_of, checkpoint: 100, timestamp_ms: Date.now(), lag_ms: 0 } };
+  const marketKey = [...queryKeys.home.all, "market", detail.presale.sale_token];
+  client.setQueryData(marketKey, market);
+  client.setQueryData(coinOpensQuery(market.coin_type).queryKey, { clockMs: Date.now(), asOf: { checkpoint: 110, timestamp_ms: Date.now(), lag_ms: 0 }, price: {
+    presale_id: null, coin_type: market.coin_type, tier: "5m", from_ms: 0, points: [], price_usd: "0.95", price_as_of_ms: 1,
+    price_24h_usd: "1", change_24h_bps: -500, day_open_usd: null, day_open_ms: null, opens,
+  } });
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    publishChartPrice(poolKey, null);
+    client.clear();
+    container.remove();
+  });
+  await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />)));
+  const daily = () => container.querySelector('[data-return-window="24h"]')?.textContent;
+  await waitFor(() => daily() === "1D+3.42%", "the market's day", 5_000);
+  await act(async () => publishChartPrice(poolKey, {
+    poolKey, cursor: null, price: "0.5",
+    provenance: { source: "blast-infra", network: "mainnet", deployment: null, checkpoint: 120, timestampMs: FIXTURE_NOW + 1, observedAt: FIXTURE_NOW + 1, lagMs: 0 } as never,
+  }));
+  await act(async () => client.getQueryCache().find({ queryKey: marketKey })!.setState({ dataUpdatedAt: Date.now() - 150_000 }));
+  await waitFor(() => daily() === "1D−5.00%", "the tiles' own newer day", 5_000);
+});
+
+// This fails if a read on return, or any other of the two, asks a busy server again before the time it named.
+test("a graduated sale's market reads wait as long as a busy server asks", async (t) => {
+  const { PublicError } = await import("#web/lib/errors.ts");
+  const { coinMarketQuery } = await import("#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts");
+  const { coinPageQuery } = await import("../social/coin-home/home-client.ts");
+  const { presale } = fixtureDetail("kstl");
+  const busy = new PublicError("Busy.", { httpStatus: 503, retryAfterSeconds: 5 });
+  for (const { retryDelay } of [coinMarketQuery(presale.sale_token), coinPageQuery({ coinType: presale.sale_token, presaleId: presale.presale_id })]) {
+    assert.ok(typeof retryDelay === "function" && retryDelay(0, busy) >= 5_000);
+  }
+  const { QueryObserver } = await import("@tanstack/react-query");
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  let asked = 0;
+  t.mock.method(globalThis, "fetch", async () => { asked++; return Response.json({ error: { code: "rate_limited" } }, { status: 503, headers: { "retry-after": "5" } }); });
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  t.after(() => client.clear());
+  for (const options of [coinMarketQuery(presale.sale_token), coinPageQuery({ coinType: presale.sale_token, presaleId: presale.presale_id })]) {
+    asked = 0;
+    const open = async () => {
+      const close = new QueryObserver<unknown>(client, options as never).subscribe(() => undefined);
+      await waitFor(() => (client.getQueryState(options.queryKey)?.fetchFailureCount ?? 0) > 0, "the refusal", 5_000);
+      const failure = client.getQueryState(options.queryKey)!.fetchFailureReason;
+      close();
+      return failure;
+    };
+    await open();
+    assert.equal(asked, 1);
+    now += 2_000;
+    const standing = await open();
+    assert.equal(asked, 1, "the page opened again asks nothing while the wait runs");
+    assert.ok(standing instanceof PublicError && standing.retryAfterSeconds === 3 && standing.httpStatus === 503);
+    now += 3_000;
+    await open();
+    assert.equal(asked, 2, "and asks once it is over");
+  }
+  // A last refusal ends the read; the page's own timer keeps the wait too.
+  const { marketPoll } = await import("./sale-market-poll.ts");
+  const refused = { status: "error", dataUpdatedAt: 0, errorUpdatedAt: now, dataUpdateCount: 1, errorUpdateCount: 1, error: new PublicError("Busy.", { httpStatus: 429, retryAfterSeconds: 45 }) };
+  assert.equal(marketPoll(false)({ state: refused }), 45_000);
 });
 
 test("on the live screen, a graduated sale's market reads slow down once the stream carries the coin's stats, and speed up when it drops", async (t) => {
@@ -673,8 +783,11 @@ test("on the live screen, a graduated sale's market reads slow down once the str
     as_of: { checkpoint: 1, timestamp_ms: FIXTURE_NOW, lag_ms: 0 }, pool_volumes: {},
   };
   client.setQueryData(marketKey, market);
+  const reads = { market: 0, coins: 0 };
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     if (String(input) === LIVE_TICKET_PATH) return liveTicket();
+    if (String(input).startsWith("/api/social/home/market?")) reads.market++;
+    if (String(input).startsWith("/api/social/home/coins?")) reads.coins++;
     if (String(input).startsWith("/api/social/home/market?")) return Response.json(market);
     if (String(input).startsWith("/api/social/home/coins?")) return Response.json(coins);
     return Response.json({ error: { code: "not_found" } }, { status: 404 });
@@ -690,7 +803,8 @@ test("on the live screen, a graduated sale's market reads slow down once the str
   });
   const { pollInterval } = await import("#web/lib/query/polling.ts");
   // The period each market read's timer follows now: 15 or 60 (s).
-  const timers = () => [marketKey, coinsByIdsQuery([detail.presale.presale_id], "24h", 100, "row").queryKey].map((key) => {
+  const keys = [marketKey, coinsByIdsQuery([detail.presale.presale_id], "24h", 100, "row").queryKey];
+  const timers = () => keys.map((key) => {
     const query = client.getQueryCache().find({ queryKey: key, exact: true })!;
     const interval = query.observers[0]!.options.refetchInterval;
     const ms = typeof interval === "function" ? interval(query as never) : interval;
@@ -715,6 +829,12 @@ test("on the live screen, a graduated sale's market reads slow down once the str
   assert.deepEqual(timers(), [60_000, 60_000], "live with the coin's stats: a read a minute");
   assert.equal(live.sockets.length, 1, "the chart's socket, not a second one");
   assert.deepEqual(socket.query.getAll("pool"), [poolKey], "the stream is not widened");
+  // Back after five minutes: the day's open and the row are both read again at once, not at the next poll.
+  t.after(() => focusManager.setFocused(undefined));
+  for (const key of keys) client.getQueryCache().find({ queryKey: key, exact: true })!.setState({ dataUpdatedAt: Date.now() - 300_000 });
+  const before = { ...reads };
+  await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+  await waitFor(() => reads.market === before.market + 1 && reads.coins === before.coins + 1, "both reads on return", 5_000);
   await act(async () => socket.drop());
   await waitFor(() => timers().every((each) => each === 15_000), "the 15 s timers resume", 5_000);
 });
