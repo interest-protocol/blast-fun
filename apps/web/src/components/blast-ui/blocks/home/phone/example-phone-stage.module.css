@@ -34,6 +34,7 @@
 [data-blast-ui] .over {
   position: fixed;
   inset: 0;
+  z-index: 40;
   pointer-events: none;
 }
 [data-blast-ui] .over > * {
