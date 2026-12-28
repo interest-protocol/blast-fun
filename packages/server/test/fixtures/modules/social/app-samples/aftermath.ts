@@ -4,6 +4,7 @@ import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { deriveObjectID, fromBase64, toBase64 } from "@mysten/sui/utils";
 
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { endingAt } from "@blast/core/modules/sponsor/end-time.ts";
 import { AFTERMATH_PACKAGE, AFTERMATH_TYPES, ACCOUNT_CAP_TYPE, REGISTRY } from "@blast/server/modules/social/app-orders/perps/aftermath/contract.ts";
 import { stopDetails, stopHash, stopValues, WHOLE_POSITION, type StopTicket } from "@blast/server/modules/social/app-orders/perps/aftermath/stops.ts";
 import {
@@ -29,6 +30,8 @@ export const G = 10n ** 9n;
 const WAD = 10n ** 18n;
 export const DAY = 86_400_000n;
 export const NOW = 1_798_410_000_000n;
+/** Every transaction for the phone stops by Sui's clock, 2.5 minutes after it was built. */
+const ENDS_AT = Number(NOW) + 150_000;
 
 const accountOf = (number: bigint) => {
   const account = deriveObjectID(REGISTRY.objectId, `${AFTERMATH_TYPES}::keys::AccountKey`, bcs.u64().serialize(number).toBytes());
@@ -62,7 +65,7 @@ function wallet(kind: "coin" | "balance"): ClientWithCoreApi {
 }
 
 async function bytesOf(tx: Transaction, money: "coin" | "balance" = "coin"): Promise<Uint8Array> {
-  const whole = Transaction.fromKind(await tx.build({ client: wallet(money), onlyTransactionKind: true }));
+  const whole = Transaction.fromKind(endingAt(await tx.build({ client: wallet(money), onlyTransactionKind: true }), ENDS_AT));
   whole.setSender(SENDER);
   whole.setGasOwner(BLAST_GAS);
   whole.setGasPayment([]);
@@ -100,10 +103,18 @@ function stopProof(stop: StopTicket) {
 }
 const text = (value: bigint | null) => (value === null ? null : String(value));
 
-/** The same bytes with one thing changed. */
-function changed(bytes: Uint8Array, change: (data: Data["V1"] & object, calls: Calls) => void): Uint8Array {
+/** The same bytes with one thing changed. The end stays right and last, unless the change is of the end itself. */
+function changed(bytes: Uint8Array, { change, ofEnd }: Refusal): Uint8Array {
   const data = bcs.TransactionData.parse(bytes);
+  const { commands } = data.V1!.kind.ProgrammableTransaction!;
+  const end = ofEnd ? [] : commands.splice(-3);
   change(data.V1!, callsOf(data));
+  if (!ofEnd) {
+    const first = commands.length;
+    end[1]!.MoveCall!.arguments[1] = { $kind: "Result", Result: first };
+    end[2]!.MoveCall!.arguments[0] = { $kind: "Result", Result: first + 1 };
+    commands.push(...end);
+  }
   return bcs.TransactionData.serialize(data).toBytes();
 }
 
@@ -137,7 +148,7 @@ export const u64 = (value: bigint) => bcs.u64().serialize(value).toBytes();
 export const bool = (value: boolean) => bcs.bool().serialize(value).toBytes();
 export const address = (value: string) => bcs.Address.serialize(value).toBytes();
 
-export type Refusal = Readonly<{ name: string; check: string; change: Parameters<typeof changed>[1] }>;
+export type Refusal = Readonly<{ name: string; check: string; change: (data: Data["V1"] & object, calls: Calls) => void; ofEnd?: true }>;
 
 const EVERYWHERE: readonly Refusal[] = [
   { name: "another sender", check: "sender", change: (data) => { data.sender = STRANGER; } },
@@ -145,6 +156,11 @@ const EVERYWHERE: readonly Refusal[] = [
   { name: "another network", check: "chain", change: (data) => { Object.assign(data.expiration.ValidDuring!, { chain: "11111111111111111111111111111111" }); } },
   { name: "an unknown package with a known function name", check: "program", change: (_, { program }) => { program.commands.find((command) => command.MoveCall?.package === AFTERMATH_PACKAGE)!.MoveCall!.package = STRANGER; } },
   { name: "a known package with an unknown function", check: "program", change: (_, { program }) => { program.commands.find((command) => command.MoveCall?.package === AFTERMATH_PACKAGE)!.MoveCall!.function = "new_assistant_account_cap"; } },
+  { name: "no time at which it stops", check: "end", ofEnd: true, change: (_, { program }) => { program.commands.splice(-3); } },
+  { name: "a stop that comes too late", check: "end", ofEnd: true, change: (_, { set }) => { set("checked_sub", 0, u64(NOW + 600_000n)); } },
+  { name: "the time is read but never tested", check: "end", ofEnd: true, change: (_, { program }) => { program.commands.splice(-1); } },
+  { name: "something after the end", check: "end", ofEnd: true, change: (_, { program }) => { program.commands.push(program.commands.at(-4)!); } },
+  { name: "the end is tested against itself, not the clock", check: "end", ofEnd: true, change: (_, { find }) => { const left = find("checked_sub"); left.arguments[1] = left.arguments[0]!; } },
   { name: "the network fee's coin goes to someone", check: "extra", change: (_, { add, pure }) => { add({ $kind: "TransferObjects", TransferObjects: { objects: [{ $kind: "GasCoin", GasCoin: true }], address: pure(address(STRANGER)) } }); } },
 ];
 
@@ -342,13 +358,13 @@ export async function sampleFile(sample: Sample) {
       wallets: { sui: SENDER },
       pay: pay === undefined ? null : { asset_id: USDC, most_atoms: String(pay) },
       receive: receive === undefined ? null : { asset_id: USDC, least_atoms: String(receive), to: SENDER },
-      highest_fee_usd: "0.00", slippage_bps: null, perp: sample.perp,
+      highest_fee_usd: "0.00", slippage_bps: null, now_ms: Number(NOW), perp: sample.perp,
     },
     good: [
       { name: "as built", to_approve: approve(bytes) },
       ...(sample.pays ? [{ name: "paid from the address balance", to_approve: approve(await bytesOf(sample.tx(), "balance")) }] : []),
     ],
-    refuse: [...EVERYWHERE, ...sample.refuse].map(({ name, check, change }) => ({ name, check, to_approve: approve(changed(bytes, change)) })),
+    refuse: [...EVERYWHERE, ...sample.refuse].map((refusal) => ({ name: refusal.name, check: refusal.check, to_approve: approve(changed(bytes, refusal)) })),
   };
 }
 

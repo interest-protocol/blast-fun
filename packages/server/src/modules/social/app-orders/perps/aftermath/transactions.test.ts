@@ -3,6 +3,8 @@ import { readFile, writeFile } from "node:fs/promises";
 import test from "node:test";
 import { deriveObjectID } from "@mysten/sui/utils";
 
+import { tradeEnd } from "@blast/core/modules/sponsor/app-contracts.ts";
+
 import { aftermathSamples, decoded } from "../../../../../../test/fixtures/modules/social/app-samples/aftermath.ts";
 import { waitingSamples } from "../../../../../../test/fixtures/modules/social/app-samples/aftermath-waiting.ts";
 import { ACCOUNT_CAP_TYPE, AFTERMATH_TYPES, REGISTRY } from "./contract.ts";
@@ -12,7 +14,9 @@ const FOLDER = new URL("../../../../../../test/fixtures/modules/social/app-sampl
 const samples = new Map([...await aftermathSamples(), ...await waitingSamples()]);
 type File = { good: { to_approve: { bytes: string } }[]; refuse: { name: string; to_approve: { bytes: string } }[] };
 
-const programOf = (file: string, good = 0) => decoded((samples.get(file) as File).good[good]!.to_approve.bytes).kind.ProgrammableTransaction!;
+const endOf = (bytes: string) => tradeEnd(decoded(bytes).kind, 1);
+/** Without the three calls at the end, which every transaction has. */
+const programOf = (file: string, good = 0) => endOf((samples.get(file) as File).good[good]!.to_approve.bytes)!.rest;
 const callsIn = (file: string) => programOf(file).commands.map(({ MoveCall: call, $kind }) => call?.function ?? $kind);
 
 /** The iPhone app checks its own code against these files, so a change here is a change for the app. Write them with WRITE_APP_SAMPLES=1. */
@@ -30,6 +34,15 @@ test("every refused sample differs from the good one, and from the other refused
     const { good, refuse } = sample as File;
     const all = [...good, ...refuse].map(({ to_approve }) => to_approve.bytes);
     assert.equal(new Set(all).size, all.length, name);
+  }
+});
+
+test("every good sample stops by Sui's clock, and only the ones that change the end don't", () => {
+  for (const [name, sample] of samples) {
+    if (!("refuse" in sample)) continue;
+    const { good, refuse } = sample as File & { refuse: { check: string }[] };
+    for (const { to_approve } of good) assert.equal(endOf(to_approve.bytes)?.endMs, 1_798_410_150_000, name);
+    for (const { check, name: change, to_approve } of refuse) assert.equal(endOf(to_approve.bytes)?.endMs === 1_798_410_150_000, check !== "end", `${name}: ${change}`);
   }
 });
 
