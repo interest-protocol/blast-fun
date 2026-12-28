@@ -39,7 +39,7 @@ import { BLAST_LEVELS, BLAST_PRICE_NOW, drawnNameBoxes, namesFrom, ticksUnderTag
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { AutomaticChartRange, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartPicture, ChartReset, ChartStyle, CoinPageRanges, EarlierCandlesFrom, FirstFullDay, QuoteCoinType, ShowGraduated } from "./chart-coin.ts";
 import { CHART_INDICATORS, INDICATOR_PANE, indicatorParamsOf, indicatorRoom, type ChartIndicatorId, type IndicatorSettings } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
-import { CHART_STYLES, type ChartStyleId } from "#web/components/blast-ui/blocks/coin/chart-styles.ts";
+import { STYLE_TYPES, type ChartStyleId } from "#web/components/blast-ui/blocks/coin/chart-styles.ts";
 import { KEY_LEVEL_LABELS, KeyLevels, NameChartHigh, type KeyLevel } from "./key-levels.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
 import { TradeCount } from "./TradeCount.tsx";
@@ -235,7 +235,6 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const layout = paneLayout(floorVolume, mobile);
   const indicators = useContext(ChartIndicators);
   const indicatorSettings = useContext(ChartIndicatorSettings);
-  const pickedStyle = useContext(ChartStyle);
   const vwapFrom = useVwapFrom(interval);
   // Each indicator pane adds its height under the price, so turning one on grows the plot and leaves the candles their
   // height. Full screen fills a fixed box instead (`.fullChart`), where the panes take their share of it.
@@ -556,12 +555,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   }, [marketCap]);
 
   useChartVolume(chart, host, layout, theme);
-  // One candle makes no line, so a coin's first shows as itself.
-  const chartStyle = bars.length > 1 || (pickedStyle !== "line" && pickedStyle !== "area") ? pickedStyle : "candles";
-  // After the volume, whose theme styles put the candles back.
-  useLayoutEffect(() => {
-    if (host.current) chart.current?.setStyles({ candle: candleStyle(chartStyle, palette(host.current)) });
-  }, [chartStyle, layout, theme]);
+  const joinsCandles = useCandleStyle(chart, host, bars.length, layout, theme);
   // Arrow keys step the readout without moving the library's crosshair, so the pane legends read the stepped bar from here.
   const stepped = useRef<() => number | null>(() => null);
   useLayoutEffect(() => {
@@ -662,12 +656,11 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
 
   useLayoutEffect(() => {
     const current = chart.current;
-    // It joins one candle to the next, which a line already does.
-    if (!current || interval === "1s" || chartStyle === "line" || chartStyle === "area") return;
+    if (!current || interval === "1s" || !joinsCandles) return;
     const boundary = migrationAt === undefined ? undefined : candleBucketStart(interval, migrationAt);
     current.createIndicator({ name: BLAST_CONTINUITY, id: BLAST_CONTINUITY, paneId: "candle_pane", extendData: boundary }, true);
     return () => { current.removeIndicator({ id: BLAST_CONTINUITY }); };
-  }, [interval, migrationAt, chartStyle]);
+  }, [interval, migrationAt, joinsCandles]);
 
   // The highest trade on screen. In the quote coin every bar's high is its trade's own.
   const barsHigh = useMemo(() => provenHigh(bars, opensAtTrade(sources), !dollar || preciseDollars(interval), priceNow), [bars, sources, dollar, interval, priceNow]);
@@ -855,6 +848,18 @@ const paneHeights = (chart: Chart, ids: readonly string[]) => Object.fromEntries
   const height = chart.getSize(id, "main")?.height;
   return height ? [[id, height]] : [];
 }));
+
+/** Draws the price in the viewer's style; call it after the volume, whose theme styles put the candles back. Says whether the candles still need joining, which a line does itself. */
+function useCandleStyle(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, count: number, layout: unknown, theme: string): boolean {
+  const picked = useContext(ChartStyle);
+  const isLine = picked === "line" || picked === "area";
+  // One candle makes no line, so a coin's first shows as itself.
+  const style = isLine && count < 2 ? "candles" : picked;
+  useLayoutEffect(() => {
+    if (host.current) chart.current?.setStyles({ candle: candleStyle(style, palette(host.current)) });
+  }, [chart, host, style, layout, theme]);
+  return !isLine;
+}
 
 const indicatorLine = (color: string, size = 1) => ({ color, size, smooth: false, style: "solid" as const, dashedValue: [4, 3] });
 
@@ -1313,7 +1318,7 @@ function floorVolumeCreate(colors: Palette): IndicatorCreate<unknown, unknown, F
 function candleStyle(style: ChartStyleId, { ink }: Palette): DeepPartial<Styles["candle"]> {
   const fill = (opacity: number) => faded(ink, style === "area" ? opacity : 0);
   return {
-    type: CHART_STYLES.find(({ id }) => id === style)!.type,
+    type: STYLE_TYPES[style],
     area: { lineColor: ink, lineSize: 2, value: "close", backgroundColor: [{ offset: 0, color: fill(.02) }, { offset: 1, color: fill(.24) }], point: { show: false } },
   };
 }

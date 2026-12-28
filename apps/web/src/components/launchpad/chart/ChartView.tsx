@@ -468,7 +468,7 @@ function ChartControlsPanel({ view }: Readonly<{ view: ReturnType<typeof useChar
   );
 }
 
-function PhoneChartFilters({ view, chartStyle, picture }: Readonly<{ view: ChartViewControls; chartStyle?: ChartStyleChoice; picture?: ReturnType<typeof useChartPicture> }>) {
+function PhoneChartFilters({ view, chartStyle, picture }: Readonly<{ view: ChartViewControls; chartStyle: ChartStyleChoice; picture: ReturnType<typeof useChartPicture> }>) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const { controls, unitChoice } = view;
@@ -505,13 +505,13 @@ function PhoneChartFilters({ view, chartStyle, picture }: Readonly<{ view: Chart
           <Seg aria-label="Chart unit" className={toolbar.control} size="lg" items={[{ value: "market-cap", label: "Market cap" }, { value: "price", label: "Price" }]}
             value={unitChoice.value} onValueChange={unitChoice.onChange} />
         </fieldset>}
-        {chartStyle && <fieldset>
+        <fieldset>
           <legend>Chart style</legend>
           <div className={styles.choices}>
             {CHART_STYLES.map(({ id, label }) => <KitButton key={id} size="lg" className={toolbar.filter} aria-pressed={chartStyle.value === id} onClick={() => chartStyle.set(id)}>{id === "hollow" ? "Hollow" : label}</KitButton>)}
           </div>
-        </fieldset>}
-        {picture && <KitButton block size="lg" disabled={!view.geometry} onClick={picture.share}>Save picture</KitButton>}
+        </fieldset>
+        <KitButton block size="lg" disabled={!view.geometry} onClick={picture.share}>Save picture</KitButton>
         <ChartLegend view={view} inFilters />
       </div>
       <KitButton block size="lg" variant="primary" onClick={close}>Done</KitButton>
@@ -758,12 +758,12 @@ function useIndicatorChoice(): IndicatorChoice {
   };
 }
 
-/** Candles until the viewer picks another style, which every coin then opens with. */
-function useChartStyleChoice(): ChartStyleChoice {
+/** Candles until the viewer picks another style, which every coin then opens with. A chart with no menu for it (`offered`) keeps candles. */
+function useChartStyleChoice(offered: boolean): ChartStyleChoice {
   const saved = useChartPreference("style");
   const [chosen, setChosen] = useState<ChartStyleId>();
   return {
-    value: chosen ?? parseChartStyle(saved),
+    value: offered ? chosen ?? parseChartStyle(saved) : "candles",
     set(value) {
       setChosen(value);
       saveChartPreference("style", value);
@@ -985,7 +985,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   // Indicators are a desktop coin page's (and its full screen's); a phone keeps the bare candles.
   const desktopPage = pageRanges && !phone;
   const indicators = useIndicatorChoice();
-  const chartStyle = useChartStyleChoice();
+  const chartStyle = useChartStyleChoice(ranges);
   const drawing = useDrawings(pageRanges);
   const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
@@ -997,7 +997,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
     <CompactChartFrame head={<>
       <CompactChartTitle view={view} />
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
-        <CompactFilters view={{ ...view, onControls: choose }} ranges={ranges} phone={phone} chartStyle={pageRanges ? chartStyle : undefined} picture={pageRanges ? picture : undefined} />
+        <CompactFilters view={{ ...view, onControls: choose }} ranges={ranges} phone={phone} chartStyle={chartStyle} picture={picture} />
         <PageChartTools page={pageRanges} phone={phone} indicators={{ ...indicators, missing: { BLAST_VWAP: vwapMissing(view) } }}
           draw={<DrawMenu drawing={drawing} />}
           picture={<ChartPictureMenu download={picture.download} copy={picture.copy} disabled={!plotted.geometry} className={styles.phoneTraders} />}
@@ -1008,7 +1008,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
         </PageChartTools>
       </div>
     </>} footer={!empty && <CoinReturnStrip external={source.curvePoolKey === null} active={view.controls.range} onRepick={() => reset.current?.()} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={plotted.geometry && <CompactSourceNotices view={plotted} />} timing={view.timing}>
-    <ChartLayers visible={drawn} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={desktopPage ? indicators.on : NO_INDICATORS} settings={indicators.settings} chartStyle={pageRanges ? chartStyle.value : "candles"}>
+    <ChartLayers visible={drawn} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={desktopPage ? indicators.on : NO_INDICATORS} settings={indicators.settings} chartStyle={chartStyle.value}>
       <ChartReset value={reset}><ChartPicture value={picture.plot}><FirstFullDay value={plotted.firstFullDay}><CompactChartBody view={plotted} traders={drawn && traders.on} empty={empty} /></FirstFullDay></ChartPicture></ChartReset>
     </ChartLayers>
     {retained ? <ChartPriceStatus className={clsx(styles.note, styles.alertCard, styles.intervalStatus)}
@@ -1044,8 +1044,7 @@ function ChartLayers({ visible, dev, own, following, minTrade, keyLevels, indica
 
 function CompactFilters({ view, ranges, phone, chartStyle, picture }: Readonly<{
   view: ChartViewControls; ranges: boolean; phone: boolean;
-  /** The coin page's own: other charts draw plain candles. */
-  chartStyle?: ChartStyleChoice; picture?: ReturnType<typeof useChartPicture>;
+  chartStyle: ChartStyleChoice; picture: ReturnType<typeof useChartPicture>;
 }>) {
   const { unitChoice } = view;
   if (ranges && phone) return <PhoneChartFilters view={view} chartStyle={chartStyle} picture={picture} />;
@@ -1057,7 +1056,7 @@ function CompactFilters({ view, ranges, phone, chartStyle, picture }: Readonly<{
     </HoverTip>}
     <IntervalButtons controls={view.controls} onControls={view.onControls} every />
     <IntervalSelect controls={view.controls} onControls={view.onControls} />
-    {chartStyle && <ChartStyleMenu choice={chartStyle} className={styles.phoneTraders} />}
+    <ChartStyleMenu choice={chartStyle} className={styles.phoneTraders} />
     {unitChoice && <Seg aria-label="Chart unit" className={styles.unitChoice} size="sm"
       items={[{ value: "market-cap", label: "MCap" }, { value: "price", label: "Price" }]} value={unitChoice.value} onValueChange={unitChoice.onChange} />}
   </>;

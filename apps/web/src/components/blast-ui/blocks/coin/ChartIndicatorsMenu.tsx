@@ -81,10 +81,10 @@ function IndicatorNumbers({ id, item, params, adjust }: Readonly<{ id: string; i
     row.querySelector("input")?.focus();
   };
   return <div id={id} className={own.fields}>
-    {item.fields.map((name, index) => <label key={name}><span>{name}</span>
-      <TextField size="sm" inputMode="decimal" value={texts[index]} aria-label={`${item.label}: ${name}`} {...decimalFieldProps(text => write(index, text))}
+    {item.fields.map((name, index) => <div key={name}><label htmlFor={`${id}-${index}`}>{name}</label>
+      <TextField id={`${id}-${index}`} size="sm" inputMode="decimal" value={texts[index]} aria-label={`${item.label}: ${name}`} {...decimalFieldProps(text => write(index, text))}
         onBlur={() => take(index)} onKeyDown={event => { if (event.key === "Enter") take(index); }} />
-    </label>)}
+    </div>)}
     <KitButton size="xs" variant="text" disabled={params.join() === item.params.join()} onClick={event => reset(event.currentTarget.parentElement!)}>Reset</KitButton>
   </div>;
 }
