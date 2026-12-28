@@ -26,6 +26,8 @@
   text-align: left;
 }
 .row.tall { min-height: 4rem; }
+/* The words turn their switch: their press area is the row, whole. */
+.row > label.text { align-self: stretch; justify-content: center; cursor: pointer; }
 .text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25rem; }
 .row .text b { font-size: 0.9375rem; font-weight: 500; }
 .row .text > span { font-size: 0.8125rem; color: var(--muted); }

@@ -221,3 +221,16 @@ test("failed account settings never invent notification or privacy switch values
   assert.equal((html.match(/Unavailable/g) ?? []).length, 8);
   assert.match(html, /Copy full Blast wallet address/);
 });
+
+test("a switch's words turn it too, and never point at one that is not there", () => {
+  const names = (html: string) => [...html.matchAll(/<label class="text" for="([^"]+)"><b>([^<]+)<\/b>/g)].map((match) => ({ id: match[1]!, name: match[2]! }));
+  const html = view();
+  const words = names(html);
+  assert.ok(words.length > 5);
+  for (const { id, name } of words) {
+    const control = html.match(new RegExp(`<button(?=[^>]*id="${id}")[^>]*>`))?.[0] ?? "";
+    assert.match(control, /role="switch"/, name);
+    assert.ok(control.includes(`aria-label="${name}"`), name);
+  }
+  assert.ok(!names(view({ mode: "error", settings: null })).some(({ name }) => name === "Transaction delay"));
+});
