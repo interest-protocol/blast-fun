@@ -170,6 +170,11 @@ function quoteMove(then: QuoteRate | null, now: QuoteRate | null): number {
   return Number(now.rate) / Number(then.rate);
 }
 
+/** Whether a price adds nothing to the frame's: none, an older one, or the same one read again. The same price can be a trade of its own, or only read again: candles name no trade. */
+export function repeatsFrame(stats: LiveCoinStats, shown: ChartPriceUpdate | null): boolean {
+  return !shown || (shown.provenance.checkpoint ?? -1) <= stats.checkpoint || (shown.price === stats.price && (shown.cursor === null || shown.poolKey !== stats.poolKey));
+}
+
 /**
  * The stream's move over a period (`changeBps`, of `stats`) for the pool's price `shown`. A trade can come up to a second
  * before the stats that count it: until then the move follows the price in dollars by the same open, with the quote coin's
@@ -180,8 +185,7 @@ export function streamedMove(stats: LiveCoinStats | null, changeBps: number | nu
   if (!stats || changeBps == null) return null;
   const shownAsOf = shown?.provenance.timestampMs ?? 0;
   if (Math.max(now ?? 0, shownAsOf) - stats.asOfMs >= forMs) return null;
-  // The same price can be a trade of its own, or only read again: candles name no trade.
-  if (!shown || (shown.provenance.checkpoint ?? -1) <= stats.checkpoint || (shown.price === stats.price && (shown.cursor === null || shown.poolKey !== stats.poolKey))) return changeBps;
+  if (!shown || repeatsFrame(stats, shown)) return changeBps;
   if (stats.price === null || shown.poolKey !== stats.poolKey || !(Number(stats.price) > 0)) return null;
   return Math.round((10_000 + changeBps) * (Number(shown.price) / Number(stats.price)) * quoteMove(stats.quoteUsd, quote) - 10_000);
 }
