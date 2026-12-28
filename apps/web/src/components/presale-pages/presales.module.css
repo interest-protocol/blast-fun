@@ -243,7 +243,8 @@
 }
 
 /* ---------- 2026-10-27 redesign: the presale page ---------- */
-:global([data-blast-ui]) .trading-market-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-left: auto; }
+/* On a phone the chart runs to the edges of the screen; what stands over it keeps to the page line. */
+:global([data-blast-ui]) .trading-market-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-left: auto; padding-inline-start: var(--coin-chart-heading-inset, 0px); }
 :global([data-blast-ui]) .trading-price-plot > :is([role="alert"], [role="status"]):not(.trading-chart-loading) { box-sizing: border-box; height: 100%; justify-content: center; }
 :global([data-blast-ui]) .sale-holder-pagination { justify-content: space-between; }
 

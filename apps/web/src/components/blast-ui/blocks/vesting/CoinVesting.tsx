@@ -67,7 +67,7 @@ export function CoinVestingSummary({ rows, now, partial, aggregate, open }: Figu
   const summary = partial ? null : coinSummary(rows, now);
   const roles = partial ? aggregate : summary;
   if (!first || !hasOutstanding(summary, partial, aggregate)) return null;
-  const content = <span className={styles.strip}>
+  const content = <span className={styles.strip} data-layout-inset="">
     <LockIcon className={styles.lock} />
     <span className={styles.stats}>
       <span className={styles.title}>

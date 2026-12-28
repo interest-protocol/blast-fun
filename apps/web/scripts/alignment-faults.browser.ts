@@ -1,7 +1,8 @@
 // Runs inside a page, after `layout-faults.browser.ts`: `alignmentFaults()` in `layout-faults.ts` sends both texts there.
 //
 // Whether what stands under each other starts and ends on one line, and whether equal things stand equally far apart. It
-// knows no component. A step of more than a few pixels is a layout; one of 2 to 12 px is a slip nobody meant.
+// knows no component: `data-layout-inset` says that a part stands in from the page's line on purpose, as a row of tabs on
+// the line of a card's words does. A step of more than a few pixels is a layout; one of 2 to 12 px is a slip nobody meant.
 import { isRead, nameOf, parentsOf, shown, spokenOnly } from "./layout-faults.browser.ts";
 
 type Block = Readonly<{ node: HTMLElement; left: number; right: number | null }>;
@@ -40,10 +41,19 @@ function isCentring(node: Element): boolean {
   return textAlign === "center" || textAlign === "-webkit-center";
 }
 
+/** An icon starts where its drawing does: its box has empty room around it. */
+function drawingOf(icon: Element): Omit<Block, "node"> {
+  const shapes = [...icon.querySelectorAll("path, circle, rect, line, polyline, polygon, ellipse")]
+    .map((shape) => shape.getBoundingClientRect()).filter(({ width, height }) => width || height);
+  const boxes = shapes.length ? shapes : [icon.getBoundingClientRect()];
+  return { left: Math.min(...boxes.map(({ left }) => left)), right: Math.max(...boxes.map(({ right }) => right)) };
+}
+
 /** Where a reader sees a block start and end. Words end where they end, so only a box or a picture has a right line. */
 function edgesOf(node: HTMLElement): Omit<Block, "node"> | null {
   const box = node.getBoundingClientRect();
-  if (node.matches("img, svg, canvas, video, input, textarea, select") || standsOut(node)) return { left: box.left, right: box.right };
+  if (node.matches("svg")) return drawingOf(node);
+  if (node.matches("img, canvas, video, input, textarea, select") || standsOut(node)) return { left: box.left, right: box.right };
   if (isCentring(node)) return null;
   const lefts: number[] = [];
   const rights: number[] = [];
@@ -64,6 +74,8 @@ function edgesOf(node: HTMLElement): Omit<Block, "node"> | null {
   return lefts.length ? { left: Math.min(...lefts), right: slides || !rights.length ? null : Math.max(...rights) } : null;
 }
 
+/** The parts of a line of words, such as an age and a volume, stand as the words do. */
+const LEAST_PART = 24;
 const kindOf = (node: Element) => `${node.localName}.${node.classList[0] ?? ""}`;
 const isStack = (parts: readonly Element[]) => parts.every((part, at) =>
   !at || part.getBoundingClientRect().top >= parts[at - 1]!.getBoundingClientRect().bottom - 1);
@@ -78,7 +90,7 @@ function blocksOf(node: HTMLElement): Block[] {
   // A list is one block, however long it is, or its rows would outvote the page.
   const isList = parts.length > 2 && parts.every((part) => kindOf(part) === kindOf(parts[0]!));
   if ((isWholeWidth || !standsOut(node)) && parts.length && isStack(parts)) return (isList ? parts.slice(0, 1) : parts).flatMap(blocksOf);
-  const edges = edgesOf(node);
+  const edges = node.closest("[data-layout-inset]") ? null : edgesOf(node);
   return edges ? [{ node, ...edges }] : [];
 }
 
@@ -107,6 +119,7 @@ function unevenGaps(): string[] {
     const parts = partsOf(node);
     if (parts.length < 3 || parts.some((part) => kindOf(part) !== kindOf(parts[0]!) || getComputedStyle(part).display === "inline")) return [];
     const boxes = parts.map((part) => part.getBoundingClientRect());
+    if (boxes.some(({ height }) => height < LEAST_PART)) return [];
     const gaps = (from: "bottom" | "right", to: "top" | "left") => boxes.slice(1).map((box, at) => box[to] - boxes[at]![from]);
     const [down, across] = [gaps("bottom", "top"), gaps("right", "left")];
     const steps = [down, across].find((each) => each.every((gap) => gap >= -1));

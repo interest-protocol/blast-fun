@@ -452,7 +452,7 @@ function ProgressFacts({ view, tradeId, streamed, displayedFdv, inHeader = false
   // on a graduated coin whose liquidity was missing.
   const cells = rowFacts(marketFacts(market, holders, poolFacts(view), displayedFdv ?? market.fdvUsd ?? null), inHeader);
   if (cells.every((fact) => fact.inHeader) && !venue) return null;
-  return <dl className={styles.stats}>
+  return <dl className={styles.stats} data-layout-inset="">
     {cells.map(({ value, ...fact }) => (
       <Fact key={fact.label} {...fact}>
         {value === undefined ? ABSENT : fact.label === "24h volume" ? value : <LiveFigureCue tradeId={tradeId} value={String(value)}>{value}</LiveFigureCue>}
