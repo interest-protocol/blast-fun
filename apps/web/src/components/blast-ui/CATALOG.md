@@ -185,7 +185,7 @@ A compact date or time label; hover shows the exact UTC timestamp and a press co
 
 [DockSkeleton.tsx](DockSkeleton.tsx) · examples [DockSkeleton.example.tsx](DockSkeleton.example.tsx) · `/dev/ui#DockSkeleton`
 
-Reserve the same three slots in the streamed shell and while the account resolves.
+Reserve the same four slots in the streamed shell and while the account resolves.
 
 | Example | Title | Frame |
 | --- | --- | --- |

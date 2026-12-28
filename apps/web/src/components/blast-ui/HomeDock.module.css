@@ -26,9 +26,11 @@
 .dock .cash.cash { display:flex; align-items:center; justify-content:center; min-width:20.25rem; gap:.75rem; padding:0 .75rem; height:2.25rem; font-size:inherit; }
 .dock .cash .balanceSlots { gap:inherit; }
 .dock .cash .available, .quickLabel { color:var(--ink-2); font-weight:500; }
-.dock .pricePlaceholder, .dock .balancePlaceholder, .dock .presetPlaceholder { background:var(--ink-tint-10); }
+.dock .pricePlaceholder, .dock .balancePlaceholder, .dock .swapPlaceholder, .dock .presetPlaceholder { background:var(--ink-tint-10); }
 .pricePlaceholder, .balancePlaceholder { width:4.5rem; height:.875rem; }
 .dock .presetPlaceholder { width:12.75rem; height:2.25rem; border-radius:var(--rd-toolbar); }
+.dock .swapPlaceholder { flex:none; width:5.5rem; height:2.25rem; border-radius:var(--rd-m); }
+.dock .swap.swap { flex:none; width:5.5rem; min-height:2.25rem; font-size:inherit; background:var(--ink-tint-10); box-shadow:inset 0 0 0 1px var(--hair-2),inset 0 1px 0 var(--control-highlight); }
 .dock .preset.preset { flex:0 9999 auto; min-width:12.75rem; font-size:inherit; white-space:nowrap; background:var(--ink-tint-10); }
 /* An amount too long for the dock pushes "preset" out of the button and then "Buy", each whole; the amount stays. */
 .quickLabel { block-size:1.25rem; min-width:0; overflow:hidden; text-align:end; }
@@ -39,7 +41,7 @@
 .preset.preset[aria-expanded="true"] [data-ui-chevron] { transform:none; }
 @media (width > 760px) { :global(html):has(.place) { scroll-padding-bottom:5rem; } }
 /* The dock measures itself, so larger text gives way as a narrower window does: first the spare room, then the word
-   "Available", then the price, then the balances, which the header shows too. Buy preset stands nowhere else. */
+   "Available", then the word "Swap", then the price, then the balances, which the header shows too. Buy preset stands nowhere else. */
 @container home-dock (width < 60rem) {
   .dock .cash.cash { min-width:18.5rem; gap:.5rem; padding:0 .25rem; }
 }
@@ -51,12 +53,17 @@
   .dock .preset.preset { min-width:11.5rem; }
   .dock .presetPlaceholder { width:11.5rem; }
 }
-@container home-dock (width < 34rem) {
+@container home-dock (width < 40rem) {
+  .dock .swap.swap, .dock .swapPlaceholder { width:2.25rem; padding:0; }
+  .dock .swapWord { display:none; }
+}
+@container home-dock (width < 36rem) {
   .dock .market { display:none; }
 }
-@container home-dock (width < 25.5rem) {
+@container home-dock (width < 29rem) {
   .dock .cash.cash { display:none; }
 }
 @media (pointer: coarse) {
-  .dock .preset.preset, .dock .cash.cash, .dock .presetPlaceholder { min-height:44px; }
+  .dock .preset.preset, .dock .cash.cash, .dock .swap.swap, .dock .swapPlaceholder, .dock .presetPlaceholder { min-height:44px; }
+  .dock .swap.swap, .dock .swapPlaceholder { min-width:44px; }
 }

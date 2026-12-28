@@ -16,11 +16,12 @@ export function DockPriceSkeleton() {
   </SkeletonRegion>;
 }
 
-/** Reserve the same three slots in the streamed shell and while the account resolves. */
+/** Reserve the same four slots in the streamed shell and while the account resolves. */
 export function DockSkeleton() {
   return <>
     <div className={styles.market}><DockPriceSkeleton /></div>
     <DockBalanceSkeleton />
+    <SkeletonBox className={styles.swapPlaceholder} />
     <SkeletonBox className={styles.presetPlaceholder} />
   </>;
 }
