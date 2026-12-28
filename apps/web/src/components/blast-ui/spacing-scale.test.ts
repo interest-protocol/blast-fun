@@ -2,33 +2,26 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
+import legacy from "./spacing-legacy.json" with { type: "json" };
 import { LEDGER_CAP, SPACING_LEDGER, type LedgerEntry } from "./spacing-ledger.ts";
 import { checkCss, type Violation } from "./spacing-scale.ts";
 
 /**
- * Home V2 keeps to the 8-point scale (2026-12-09): every stylesheet the Home screens load,
- * the generated kit.css included, so the board is checked through its port. Catalog
- * example glue (`*.example.module.css`, `kit/example-rows.module.css`) matches the board's
- * sub-pixel lane offsets for the catalog's pixel comparisons and ships nowhere, so it is
- * left out.
+ * Every page keeps to the 8-point scale: Home since 2026-12-09, the rest since 2026-12-28. The
+ * generated kit.css is included, so the board is checked through its port. Catalog example glue
+ * (`*.example.module.css`, `kit/example-rows.module.css`) matches the board's sub-pixel lane
+ * offsets for the catalog's pixel comparisons and ships nowhere, the `/dev` pages ship nowhere
+ * either, and the PnL card is a picture with its own fixed size, so those are left out.
  */
 const WEB = new URL("../../../", import.meta.url);
-const SCOPED_DIRS = ["src/components/blast-ui/", "src/components/social/app-home/"];
-const EXAMPLE_GLUE = /(\.example\.module\.css|\/kit\/example-rows\.module\.css)$/;
+const OUTSIDE = /(\.example\.module\.css|\/kit\/example-rows\.module\.css)$|^src\/app\/(dev|\(mission-control\)\/card)\//;
 
-function moduleSheets(dir: string): string[] {
-  return readdirSync(new URL(dir, WEB), { withFileTypes: true }).flatMap((entry) => {
-    const path = `${dir}${entry.name}`;
-    if (entry.isDirectory()) return moduleSheets(`${path}/`);
-    return entry.name.endsWith(".module.css") && !EXAMPLE_GLUE.test(path) ? [path] : [];
-  });
-}
+const FILES = readdirSync(new URL("src/", WEB), { recursive: true })
+  .map((path) => `src/${String(path).replaceAll("\\", "/")}`)
+  .filter((path) => path.endsWith(".css") && !OUTSIDE.test(path));
 
-const FILES = [
-  "src/components/blast-ui/kit/kit.css",
-  "src/components/blast-ui/blast-ui.css",
-  ...SCOPED_DIRS.flatMap(moduleSheets),
-];
+/** Old values per file, on screens that have not moved to the scale yet. A count may only shrink. */
+const LEGACY: Readonly<Record<string, number>> = legacy;
 
 /** The phone width (max-width 760px), the other widths, or neither. */
 function mediaOf(v: Violation): LedgerEntry["media"] {
@@ -43,14 +36,17 @@ function matches(entry: LedgerEntry, v: Violation): boolean {
     && entry.property === v.property && entry.value === v.value;
 }
 
-test("Home V2 stylesheets keep to the 8-point scale", () => {
-  assert.ok(FILES.length > 100, `expected the Home V2 stylesheets, found ${FILES.length}`);
+test("every stylesheet keeps to the 8-point scale", () => {
+  assert.ok(FILES.length > 250, `expected every stylesheet, found ${FILES.length}`);
   const found = FILES.flatMap((file) => checkCss(readFileSync(new URL(file, WEB), "utf8"), file));
   const open = found.filter((v) => !SPACING_LEDGER.some((entry) => matches(entry, v)));
   assert.deepEqual(
-    open.map((v) => `${v.file} ${mediaOf(v)} ${v.selector} { ${v.property}: ${v.value} } — ${v.reason}`),
+    open.filter((v) => !(v.file in LEGACY))
+      .map((v) => `${v.file} ${mediaOf(v)} ${v.selector} { ${v.property}: ${v.value} } — ${v.reason}`),
     [],
   );
+  const counts = Object.fromEntries(Object.keys(LEGACY).map((file) => [file, open.filter((v) => v.file === file).length]));
+  assert.deepEqual(counts, LEGACY, "a new value off the scale, or a mended one: lower its count in spacing-legacy.json, never raise it");
   const stale = SPACING_LEDGER.filter((entry) => !found.some((v) => matches(entry, v)));
   assert.deepEqual(stale.map((e) => `${e.file} ${e.selector} ${e.property}`), [], "ledger entries that match nothing");
   assert.ok(SPACING_LEDGER.length <= LEDGER_CAP, `the ledger holds ${SPACING_LEDGER.length} entries, over its cap of ${LEDGER_CAP}`);

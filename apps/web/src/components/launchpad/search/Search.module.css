@@ -83,7 +83,7 @@
 .resultsRegion,
 .results {
   display: grid;
-  gap: 20px;
+  gap: 1rem;
   min-width: 0;
 }
 
@@ -92,7 +92,7 @@
   margin: 0;
   color: var(--lp-muted);
   font-size: 13px;
-  line-height: 18px;
+  line-height: 1.25rem;
 }
 
 .order {
@@ -169,9 +169,9 @@
     "match match match"
     "identity identity identity";
   grid-template-columns: 32px minmax(0, 1fr) auto;
-  column-gap: 10px;
+  column-gap: 0.5rem;
   min-height: 44px;
-  padding: 8px 10px;
+  padding: 8px 0.75rem;
   border-radius: 8px;
   color: var(--lp-ink);
   text-decoration: none;
@@ -214,7 +214,7 @@
   overflow: hidden;
   color: var(--lp-muted);
   font-size: 13px;
-  line-height: 18px;
+  line-height: 1.25rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -228,7 +228,7 @@
 .lifecycle {
   grid-area: lifecycle;
   align-self: start;
-  padding: 0 6px;
+  padding: 0 0.5rem;
   border-radius: 6px;
   background: var(--lp-badge);
   font-size: 12px;
@@ -248,12 +248,12 @@
 .exact {
   display: inline-block;
   margin-right: 2px;
-  padding: 0 5px;
+  padding: 0 0.25rem;
   border: 1px solid var(--lp-accent-text);
   border-radius: 6px;
   color: var(--lp-accent-text);
   font-weight: 700;
-  line-height: 14px;
+  line-height: 1rem;
 }
 
 .identity,
@@ -281,7 +281,7 @@
 
 .about {
   grid-area: about;
-  margin-top: 6px;
+  margin-top: 0.5rem;
   font-size: 12px;
   font-weight: 600;
   line-height: 16px;

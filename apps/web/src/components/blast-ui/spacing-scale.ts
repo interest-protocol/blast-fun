@@ -23,7 +23,7 @@ type Kind = "spacing" | "offset" | "layout" | "size" | "line-height" | "radius" 
 /** Custom properties by kind. A custom property with a length that is not listed fails: give it a kind. */
 const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--coin-chart-heading-inset$/, "spacing"],
-  [/^--ticket-inset$/, "spacing"],
+  [/^--(ticket-inset|box-p[xy])$/, "spacing"],
   [/^--coin-banner$/, "layout"],
   [/^--blast-(space-\d+|gutter)$/, "spacing"],
   [/^--(pad|px|py|gap|sheet-(px|top)|page-gutter|phone-gutter|shell-page-inline|control-pad(-start|-end|-block)?|control-gap|card-gap|field-pad-(start|end)|card-pad|header-gap|header-slot-gap|page-title-top|page-title-gap|stick-top|(dock-)?lead|rail-footer-(padding|control-gap|glyph-inset)|amount-inset|address-(inset|outset))$/, "spacing"],
@@ -38,6 +38,12 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--(coin-heading-height|coin-history-height|phone-(facts|history|status)-height|launch-height|plot-height)$/, "size"],
   // The shared list's row, its mark and its one action column, and the gap at a row's edges.
   [/^--list-(row|mark|action)$/, "size"],
+  // A coin's logo in the Launch form and its currency marks, a wallet's tile, a post's rocket button and a window's title line.
+  [/^--(logo-size|qmark|wallet-tile-height|face|title-line)$/, "size"],
+  // A record's columns: an icon, two names, a share and its actions.
+  [/^--cr-cols$/, "size"],
+  // The presale's price line: how thick it is, and its labels' type size.
+  [/^--(stroke|label)$/, "ignore"],
   // How far a coin page's smaller figures stand under their labels.
   [/^--figure-drop$/, "spacing"],
   // A coin's picture in Home's rows.

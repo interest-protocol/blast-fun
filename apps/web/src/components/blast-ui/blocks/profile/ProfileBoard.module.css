@@ -71,7 +71,7 @@
 }
 @container profile (min-width: 46rem) {
   .wrap { grid-template-columns: clamp(15.5rem, 26%, 17rem) minmax(0, 1fr); column-gap: 4%; }
-  .identity { display: flex; flex-direction: column; padding-inline-start: .5rem; }
+  .identity { display: flex; flex-direction: column; }
   .portrait { margin-block-end: 1rem; }
   .identity .doors { display: grid; margin-block-start: 1.5rem; }
   .identity .doors a { flex-direction: row; justify-content: flex-start; gap: .75rem; padding-inline: .75rem; font-size: .875rem; }
