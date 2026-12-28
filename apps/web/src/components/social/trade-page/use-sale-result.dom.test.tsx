@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import type { PnlCard } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom("http://127.0.0.1/portfolio");
@@ -30,7 +29,7 @@ async function sell(t: TestContext, sales: Readonly<Record<string, string | null
   t.after(async () => { t.mock.timers.reset(); await act(async () => root.unmount()); client.clear(); });
   let sold!: ReturnType<typeof useSaleResult>;
   function Page() {
-    sold = useSaleResult({ address: WALLET, hidden: false, nameOf: () => "MOON", onCard: (_card: PnlCard) => undefined });
+    sold = useSaleResult({ address: WALLET, hidden: false, nameOf: () => "MOON", onCard: () => undefined });
     return null;
   }
   await act(async () => root.render(withQueryClient(client, <ToastRoute show={(title) => said.push(title)}><SocialViewerProvider signedIn getAccessToken={async () => null}><Page /></SocialViewerProvider></ToastRoute>)));

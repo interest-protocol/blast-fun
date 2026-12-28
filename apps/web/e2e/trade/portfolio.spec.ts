@@ -243,7 +243,7 @@ test("a tab that lost its prices keeps the map until the new ones are there", as
   await serveDeployedMarkets(page);
   let away = false;
   const told: string[] = [];
-  let send = (_message: string) => {};
+  let send: (message: string) => void = () => {};
   await page.routeWebSocket(/\/v1\/socket/, (socket) => {
     send = (message) => socket.send(message);
     socket.connectToServer().onMessage((message) => {
