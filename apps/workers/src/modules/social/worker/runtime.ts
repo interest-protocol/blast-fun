@@ -220,9 +220,7 @@ export function createSocialWorker({
     const count = defaults[0]?.count ?? 0;
     if (count < MIN_DEFAULT_ACCOUNTS) await alerts.raise("defaults_incomplete", { count, required: MIN_DEFAULT_ACCOUNTS });
     else alerts.clear("defaults_incomplete");
-    const unlisted = await unlistedTradePackages?.(now());
-    for (const named of unlisted ?? []) await alerts.raise(`${UNLISTED}:${named.split(":")[1]}`, { package: named });
-    if (unlisted?.length === 0) for (const key of alerts.active()) if (key.startsWith(`${UNLISTED}:`)) alerts.clear(key);
+    await tellUnlisted(await unlistedTradePackages?.(now()));
     const packages = await packageUpgrades?.(now());
     if (packages) {
       await tellPackageUpgrades(packages.newer);
@@ -235,6 +233,14 @@ export function createSocialWorker({
       else alerts.clear(`step_late:${step.name}`);
     }
     lastChecksMs = now();
+  }
+
+  /** One alert per package; all of them clear once every package is listed. No answer changes nothing. */
+  async function tellUnlisted(unlisted: readonly string[] | undefined): Promise<void> {
+    if (!unlisted) return;
+    for (const named of unlisted) await alerts.raise(`${UNLISTED}:${named.split(":")[1]}`, { package: named });
+    if (unlisted.length > 0) return;
+    for (const key of alerts.active()) if (key.startsWith(`${UNLISTED}:`)) alerts.clear(key);
   }
 
   /** Told once per silence: a package is forgotten when the node answers for it, and remembered only after the alert went out. */
