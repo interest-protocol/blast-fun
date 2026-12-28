@@ -1188,17 +1188,20 @@ function useKeptLaunch(coinType: string | null, launchedMs: number | null | unde
   return launchedMs ?? (kept?.coinType === coinType ? kept.at : null);
 }
 
+type HomeMove = Readonly<{ bps: number | null | undefined; atPrice: boolean }>;
+
 /**
  * The move from Home's day open to a price of `asOf`: undefined once that open no longer serves (`dayOpenServes`), or
- * for a price from after a young coin's first day. Home's own move belongs to Home's price.
+ * for a price from after a young coin's first day. Home's own move belongs to Home's price: `atPrice` says that this is not that one.
  */
-function changeSinceDayOpen(coin: HomeCoin, usdPrice: string, asOf: number, serves: (priceAsOf: number) => boolean): number | null | undefined {
+function changeSinceDayOpen(coin: HomeCoin, usdPrice: string, asOf: number, serves: (priceAsOf: number) => boolean): HomeMove {
   const open = coin.live_inputs?.open_24h_usd;
   const repriced = coinAtPrice(coin, { coin_type: coin.coin_type, usd_price: usdPrice, as_of_ms: asOf });
   // The same row back: the price is older than Home's, or the coin is not priced yet.
-  if (repriced === coin || open == null) return coin.change_24h_bps;
+  if (repriced === coin || open == null) return { bps: coin.change_24h_bps, atPrice: false };
   const from = coin.change_24h_from_ms;
-  return serves(asOf) && (from == null || asOf < from + HOME_WINDOW_MS["24h"]) ? changeSince(repriced.price_usd, open) : undefined;
+  const measured = serves(asOf) && (from == null || asOf < from + HOME_WINDOW_MS["24h"]);
+  return { bps: measured ? changeSince(repriced.price_usd, open) : undefined, atPrice: measured };
 }
 
 /** Whether Home's last answer still measures a move for this page, and for a price of `priceAsOf` (`dayOpenServes`). */
@@ -1227,24 +1230,26 @@ function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | nul
   const now = useServingClock(coin !== null || streamed !== null);
   const serves = homeServes(coin, readAt, now, forMs);
   const fromStream = (price: ChartPriceUpdate | null) => streamedMove(moveStats, moveStats?.changeBps, price, currency, now, forMs);
-  const fromHome = (price: ChartPriceUpdate | null): number | null | undefined => {
+  const fromHome = (price: ChartPriceUpdate | null): HomeMove => {
     // Held while Home's read or the stream's first stats may still come; a quiet or failed stream shows no move.
-    if (!coin) return isLoading || (streamJoining && !stats) ? undefined : null;
-    const none = failed || "retainedMarketAsOf" in coin ? null : undefined;
+    if (!coin) return { bps: isLoading || (streamJoining && !stats) ? undefined : null, atPrice: false };
+    const none = { bps: failed || "retainedMarketAsOf" in coin ? null : undefined, atPrice: false };
     if (!serves()) return none;
     const asOf = price?.provenance.timestampMs;
     const usd = price && asOf != null ? dollarPrice(units, currency?.rate, price.price) : null;
-    if (usd === null || asOf == null) return coin.change_24h_bps;
+    if (usd === null || asOf == null) return { bps: coin.change_24h_bps, atPrice: false };
     const change = changeSinceDayOpen(coin, usd, asOf, serves);
-    return change === undefined ? none : change;
+    return change.bps === undefined ? none : change;
   };
   return (price: ChartPriceUpdate | null) => {
     const ofStream = fromStream(price);
+    const { bps, atPrice } = ofStream === null ? fromHome(price) : { bps: ofStream, atPrice: price?.poolKey === moveStats?.poolKey };
     return {
-      bps: ofStream ?? fromHome(price),
+      bps,
       /** What that move covers, "24h" or less. The stream only sends full days. */
       period: shortPeriod(coin && homeAsOf !== undefined && ofStream === null ? movePeriod(coin, "24h", homeAsOf) : undefined),
-      checkpoint: Math.max((ofStream === null ? checkpoint : moveStats?.checkpoint) ?? -1, price?.provenance.checkpoint ?? -1),
+      /** The newest that the move knows of: the price's only where it is the move at that price. */
+      checkpoint: Math.max((ofStream === null ? checkpoint : moveStats?.checkpoint) ?? -1, (atPrice && price?.provenance.checkpoint) || -1),
     };
   };
 }
