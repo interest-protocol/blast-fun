@@ -28,7 +28,7 @@ export function PhoneStage({ children, over, frameRef }: Readonly<{ children: Re
           {children}
         </div>
       </div>
-      {over}
+      {over && <div className={styles.over}>{over}</div>}
     </div>
   );
 }

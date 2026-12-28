@@ -431,11 +431,11 @@ test("Deposit waits in its final frame, and nothing can be copied before the add
   const { root, container, dispose } = mountHome();
   const address = `0x${"ab".repeat(32)}`;
   const line = () => container.querySelector(".ws-av");
-  const copy = () => container.querySelector<HTMLButtonElement>("button[aria-label='Copy your Sui address']");
+  const copy = () => container.querySelector<HTMLButtonElement>("button[aria-label='Copy address']");
   const bridge = () => container.querySelector<HTMLButtonElement>(".ws-note button");
   try {
     await act(async () => root.render(<WalletDeposit address={null} onBridge={noop} qr={null} />));
-    assert.equal(container.querySelector("[role=status]")?.textContent, "Loading your address");
+    assert.equal(container.querySelector(".vh[role=status]")?.textContent, "Loading your address");
     assert.equal(container.querySelector("[role=img]"), null);
     assert.equal(copy()?.disabled, true);
     assert.equal(bridge()?.disabled, true, "no wallet to bridge to yet");
@@ -459,7 +459,7 @@ test("Deposit waits in its final frame, and nothing can be copied before the add
     assert.ok(container.querySelector("[role=img] path"));
     assert.equal(copy()?.disabled, false);
     assert.equal(bridge()?.disabled, false);
-    assert.equal(container.querySelector("[role=status]")?.textContent, "Your address is ready");
+    assert.equal(container.querySelector(".vh[role=status]")?.textContent, "Your address is ready");
   } finally {
     await dispose();
   }

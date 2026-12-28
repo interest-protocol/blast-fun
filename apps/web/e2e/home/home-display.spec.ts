@@ -9,11 +9,13 @@ for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: Home keeps one row height per mode, remembers Focus and loads Top 10 on demand`, async (t) => {
     const { page, row, live } = await openHome(t, { frame, signedIn: true, reducedMotion: true });
     const rankings = page.getByRole("navigation", { name: "Top 10 trending coins" });
-    const check = async (expected: number) => {
+    const heights = frame === "phone" ? { standard: 64, focus: 56 } : { standard: 72, focus: 64 };
+    const check = async (mode: keyof typeof heights) => {
+      const expected = heights[mode];
       for (const width of frame === "phone" ? [320, 390] : [1054, 1280, 1440]) {
         await page.setViewportSize({ width, height: 844 });
         await row("MOON").waitFor();
-        await page.locator(`[data-density="${expected === 72 ? "standard" : "focus"}"]`).waitFor({ state: "attached" });
+        await page.locator(`[data-density="${mode}"]`).waitFor({ state: "attached" });
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         // A streamed fallback can detach on reload. Collect the entire sample in one frame.
         const sample = await page.waitForFunction(({ phone, height }) => {
@@ -21,10 +23,10 @@ for (const frame of ["desktop", "phone"] as const) {
           const heights = [...document.querySelectorAll(selector)].slice(0, 6).map((item) => item.getBoundingClientRect().height);
           return heights[0] === height ? heights : null;
         }, { phone: frame === "phone", height: expected });
-        const heights = await sample.jsonValue();
-        assert.ok(heights);
-        assert.ok(heights.length >= 3, `missing rows at ${width}px`);
-        assert.deepEqual([...new Set(heights)], [expected], `row heights at ${width}px`);
+        const rows = await sample.jsonValue();
+        assert.ok(rows);
+        assert.ok(rows.length >= 3, `missing rows at ${width}px`);
+        assert.deepEqual([...new Set(rows)], [expected], `row heights at ${width}px`);
         // Desktop reserves a scrollbar gutter even when the OS draws no scrollbar.
         const layout = await page.evaluate(() => ({
           viewport: window.innerWidth, content: document.body.clientWidth,
@@ -57,7 +59,7 @@ for (const frame of ["desktop", "phone"] as const) {
       }
     };
     await live({ scope: "home_lanes" });
-    await check(72);
+    await check("standard");
     assert.equal(await rankings.count(), 0);
     const profile = page.locator("button[data-header-profile]:visible").first();
     assert.equal(await page.getByRole("button", { name: "Display", exact: true }).count(), 0);
@@ -82,10 +84,10 @@ for (const frame of ["desktop", "phone"] as const) {
     await display.click();
     await page.getByRole("radio", { name: "Focus", exact: true }).click();
     await page.keyboard.press("Escape");
-    await check(64);
+    await check("focus");
     await page.reload();
     await live({ scope: "home_lanes" });
-    await check(64);
+    await check("focus");
     const toggle = page.getByRole("button", { name: "Top 10", exact: true });
     if (frame === "phone") {
       assert.equal(await toggle.count(), 0);
@@ -149,7 +151,8 @@ test("desktop: a coin preview stays beside the row over Buy and the tabs hold st
   await signals.getByRole("img", { name: "21 buys and 7 sells in the last 24 hours" }).waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const slot = await signals.boundingBox();
-  const risk = page.locator("div:has(> [data-level])").first();
+  // The level is read on the first hover and brings its own line: the preview has its size once the level is in.
+  const risk = page.locator("div:has(> [data-level]:not([data-level=pending]))").first();
   await item.locator(".lr2-lnk").hover();
   await risk.waitFor();
   assert.equal(await signals.isVisible(), false);
@@ -177,6 +180,39 @@ test("desktop: a coin preview stays beside the row over Buy and the tabs hold st
   }
 });
 
+/** On 2026-12-27 a ring stood outside its picture: those coins came out 4px larger than the others and off the page's line, and a phone's picture had 6px over it and 14px under it. */
+for (const frame of ["desktop", "phone"] as const) for (const density of ["Standard", "Focus"] as const) {
+  test(`${frame} ${density}: a coin's picture is one size with and without its ring, with even room over and under it`, async t => {
+    const { page, row } = await openHome(t, { frame, signedIn: true, reducedMotion: true });
+    // The phone's Trending has both kinds in one list, the desktop has them in neighboring lanes.
+    if (frame === "phone") await page.getByRole("tab", { name: "Trending", exact: true }).click();
+    await row("AUG").first().waitFor();
+    await row("SNOW").first().waitFor();
+    if (density === "Focus") await page.evaluate(() => document.querySelector("[data-density]:has([data-desktop-home], [data-phone-home])")!.setAttribute("data-density", "focus"));
+    const squares = await page.evaluate(() => ["AUG", "SNOW", "MOON"].map(symbol => {
+      const link = [...document.querySelectorAll<HTMLElement>("[data-desktop-home] .lr2, [data-phone-home] .k-row")]
+        .find(one => one.checkVisibility() && one.querySelector(".ticker, .lr-tk, .k-row-title")?.textContent?.startsWith(symbol))!;
+      const box = link.getBoundingClientRect();
+      const tile = link.querySelector(".k-tile")!.getBoundingClientRect();
+      const ring = link.querySelector<SVGPathElement>(".lr-rsvg .tr");
+      const stroke = ring ? parseFloat(getComputedStyle(ring).strokeWidth) * ring.getScreenCTM()!.a : 0;
+      return { symbol, ringed: Boolean(ring), size: tile.width + stroke * 2, start: tile.left - stroke - box.left, over: tile.top - box.top, under: box.bottom - tile.bottom };
+    }));
+    assert.deepEqual(squares.map(({ ringed }) => ringed), [false, true, true]);
+    // The phone's pictures start where its tabs and buttons do.
+    if (frame === "phone") {
+      const tabs = (await page.getByRole("tablist").first().boundingBox())!.x;
+      const picture = (await row("AUG").first().locator(".k-tile").first().boundingBox())!.x;
+      assert.ok(Math.abs(picture - tabs) <= .5, `the picture starts at ${picture}px, the tabs at ${tabs}px`);
+    }
+    for (const { symbol, size, start, over, under } of squares) {
+      assert.ok(Math.abs(size - squares[0]!.size) <= 1.5, `${symbol}: ${size}px, not ${squares[0]!.size}`);
+      assert.ok(Math.abs(start - squares[0]!.start) <= 1, `${symbol} starts at ${start}px, not ${squares[0]!.start}`);
+      assert.ok(Math.abs(over - under) <= 1, `${symbol}: ${over}px over the picture, ${under}px under it`);
+    }
+  });
+}
+
 test("phone: Trending follows Launches density, exposes held Sell and offers only supported windows", async t => {
   const { page, row, wallet } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
   await row("MOON").first().waitFor();
@@ -192,9 +228,11 @@ test("phone: Trending follows Launches density, exposes held Sell and offers onl
       const base = parseFloat(getComputedStyle(document.documentElement).fontSize);
       return nodes.map(node => Math.round(node.getBoundingClientRect().height / base * 16));
     });
-    assert.deepEqual([...new Set(dimensions)], [72]);
+    assert.deepEqual([...new Set(dimensions)], [64]);
     const graph = (await chart.boundingBox())!;
-    assert.ok(graph.x + graph.width <= (await sell.boundingBox())!.x);
+    const press = (await sell.boundingBox())!;
+    // Sell is painted 28px tall inside its 44px press area.
+    assert.ok(graph.y + graph.height <= press.y + (press.height - 28) / 2, "the price line stands above Sell");
   }
   await sell.click();
   const menu = page.getByRole("menu", { name: "Sell August", exact: true });
@@ -208,7 +246,7 @@ test("phone: Trending follows Launches density, exposes held Sell and offers onl
   await page.getByRole("radio", { name: "Focus", exact: true }).click();
   await page.keyboard.press("Escape");
   await chart.waitFor({ state: "hidden" });
-  assert.equal((await coin.boundingBox())?.height, 64);
+  assert.equal((await coin.boundingBox())?.height, 56);
   const times = page.getByRole("radiogroup", { name: "Timeframe" });
   assert.equal(await times.getByRole("radio").count(), 5);
   await page.getByRole("button", { name: /My coins/ }).first().click();

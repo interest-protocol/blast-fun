@@ -16,7 +16,7 @@ function sources(directory: string): string[] {
 }
 
 test("the shell mounts the one tooltip group, at 180ms with no close delay", () => {
-  assert.match(read("./TooltipGroup.tsx"), /<Tooltip\.Provider delay=\{TOOLTIP_DELAY_MS\} closeDelay=\{0\}>/);
+  assert.match(read("./TooltipGroup.tsx"), /<Tooltip\.Provider delay=\{delay \?\? TOOLTIP_DELAY_MS\} closeDelay=\{0\}/);
   assert.match(read("./TooltipGroup.tsx"), /TOOLTIP_DELAY_MS = 180;/);
   assert.match(read("./AppShell.tsx"), /<TooltipGroup>\s*<ShellFrame \{\.\.\.props\} \/>\s*<\/TooltipGroup>/);
 });

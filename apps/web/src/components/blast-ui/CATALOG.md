@@ -185,7 +185,7 @@ A compact date or time label; hover shows the exact UTC timestamp and a press co
 
 [DockSkeleton.tsx](DockSkeleton.tsx) · examples [DockSkeleton.example.tsx](DockSkeleton.example.tsx) · `/dev/ui#DockSkeleton`
 
-Reserve the same three slots in the streamed shell and while the account resolves.
+Reserve the same four slots in the streamed shell and while the account resolves.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -602,7 +602,6 @@ The board's small inline copy control (`button.lr2-cp`, 22 px, a 34 px hit area)
 | --- | --- | --- |
 | `copy-adjacent` | Avatar and coin tile sizes | both |
 | `copy-control-row` | Idle, desktop rich row | desktop |
-| `copy-control-button` | Button, wallet deposit address | desktop |
 
 ### CopyName
 
@@ -1608,7 +1607,7 @@ Cumulative trading fees, excluding the separate one-off creation charge.
 
 [blocks/coin/HeaderFacts.tsx](blocks/coin/HeaderFacts.tsx) · examples [blocks/coin/HeaderFacts.example.tsx](blocks/coin/HeaderFacts.example.tsx) · `/dev/ui#blocks/coin/HeaderFacts`
 
-A coin header's market facts, beside the cap and the price: a short muted label over each figure.
+A coin header's market facts, beside the cap and the price: a short muted label over each figure, or before it on a phone's one line.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2347,7 +2346,7 @@ A desktop Home lane row (`CoinRow`).
 
 [blocks/home/desktop/DesktopHeader.tsx](blocks/home/desktop/DesktopHeader.tsx) · examples [blocks/home/desktop/DesktopHeader.example.tsx](blocks/home/desktop/DesktopHeader.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopHeader`
 
-The desktop Home bar: the live buy pill centred on it; on the right, money (portfolio and balances), then the combined account and wallet menu.
+The desktop Home bar: the live buy pill centred on it; on the right, money (portfolio and balances), Launch, then the combined account and wallet menu.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2383,6 +2382,7 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (port
 | `desktop-header-named` | Header, a Blast account: their callsign and picture, not a wallet address | desktop |
 | `desktop-header-named-no-picture` | Header, a Blast account with no picture, and the longest callsign | desktop |
 | `desktop-header-signed-out` | Header, signed out | desktop |
+| `desktop-header-account-loading` | Header, account loading: Launch already stands in its place | desktop |
 | `desktop-header-no-buy` | Header, before the first buy | desktop |
 | `desktop-header-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | desktop |
 
@@ -2909,7 +2909,7 @@ The phone wallet sheet (Mobile.dc.html `#wl-sheet`), opened from the header's wa
 
 [blocks/home/wallet/WalletDeposit.tsx](blocks/home/wallet/WalletDeposit.tsx) · examples [blocks/home/wallet/WalletDeposit.example.tsx](blocks/home/wallet/WalletDeposit.example.tsx) · `/dev/ui#blocks/home/wallet/WalletDeposit`
 
-The wallet's Deposit tab (Main.dc.html `#ws-panel` when Deposit is picked): the address's QR with the SUI mark in the middle, the address with its copy button, and the way to Bridge.
+The wallet's Deposit tab (Main.dc.html `#ws-panel` when Deposit is picked): the address's QR with the SUI mark in the middle, the whole address, the button that copies it, and the way to Bridge.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -3048,6 +3048,16 @@ The market caps a launch goes through, in order: its first trade, its graduation
 | `leaderboard-pending` | Waiting for rankings | both |
 | `leaderboard-empty` | No ranked accounts | both |
 | `leaderboard-retry` | Rankings unavailable | both |
+
+### OwnPlace
+
+[blocks/leaderboard/OwnPlace.tsx](blocks/leaderboard/OwnPlace.tsx) · examples [blocks/leaderboard/OwnPlace.example.tsx](blocks/leaderboard/OwnPlace.example.tsx) · `/dev/ui#blocks/leaderboard/OwnPlace`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `leaderboard-own-place` | The reader's own place, far down | both |
+| `leaderboard-guest` | Signed out | both |
+| `leaderboard-place-states` | Far down, leading, no coins, signed out | both |
 
 ### TradeCard
 

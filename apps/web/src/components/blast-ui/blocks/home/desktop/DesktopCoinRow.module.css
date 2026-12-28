@@ -170,10 +170,26 @@
   border-radius: var(--rd-toolbar);
 }
 [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 3rem; }
+/* A wide lane has room to show the shape of the day. */
+@container (width >= 25.5rem) {
+  [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 3.5rem; }
+  /* Room for a usual cap and a two-digit move, so the price lines stand in one column. */
+  [data-blast-ui] [data-desktop-home] .row:global(.lr2) > :global(.lr-end) { min-inline-size: 7.5rem; }
+}
+@container (width >= 30rem) {
+  [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 7rem; }
+}
 [data-desktop-home] .row:global(.lr2) > .main:global(.k-row-main) { flex:1 1 0; min-width:0; }
-[data-desktop-home] .tile { inline-size:2.75rem; justify-content:center; }
-[data-desktop-home] .tile > :global(.lr2-ic) { flex-basis:2rem; width:2rem; height:2rem; margin:0; }
-[data-desktop-home] .tile :global(.lr2-ic > .k-tile) { --k-s:2rem; --k-r:20%; font-size:.8125rem; }
+/* The picture is what a coin is known by, so it takes the row's height. A narrow lane keeps more of its width for the words. */
+[data-desktop-home] .tile { --picture:2.5rem; inline-size:calc(var(--picture) + .25rem); justify-content:center; }
+@container (width >= 25.5rem) {
+  [data-density="standard"] [data-desktop-home] .tile { --picture:3rem; margin-inline-end:.25rem; }
+}
+/* The progress ring runs around the picture. Both together keep the size of a picture without one, so every lane has the same squares on the same lines. */
+[data-desktop-home] .tile > :global(.lr2-ic) { --art:var(--picture); flex-basis:var(--art); width:var(--art); height:var(--art); margin:0; }
+[data-desktop-home] .tile > :global(.lr2-ic:has(> .lr-rsvg)) { --art:calc(var(--picture) - .25rem); margin:.125rem 0; }
+[data-desktop-home] .tile :global(.lr-rsvg .tr) { stroke:var(--board-tint-16); }
+[data-desktop-home] .tile :global(.lr2-ic > .k-tile) { --k-s:var(--art); --k-r:20%; font-size:1rem; }
 [data-desktop-home] .row .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
 [data-desktop-home] .tile .verified { right:auto; left:0; bottom:-.25rem; }
 /* The Boosted mark faces the check from the picture's other corner, and leaves the picture's middle to the coin. */

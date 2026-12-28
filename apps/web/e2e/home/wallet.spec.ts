@@ -170,7 +170,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await root.locator(".ws-av").waitFor({ timeout: 10_000 });
     assert.equal(await root.locator(".ws-av").textContent(), VIEWER.address);
     assert.equal(await root.getByRole("img", { name: "QR code of your Sui address" }).count(), 1);
-    await root.getByRole("button", { name: "Copy your Sui address" }).click();
+    await root.getByRole("button", { name: "Copy address" }).click();
     await root.getByRole("button", { name: "Address copied" }).waitFor();
     assert.equal(await home.readClipboard(), VIEWER.address);
   });
