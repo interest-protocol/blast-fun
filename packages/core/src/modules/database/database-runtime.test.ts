@@ -240,6 +240,26 @@ test("a BEGIN that ran into the pool's query timeout is not resent on a fresh cl
   }
 });
 
+test("a read that ran into its budget is not resent, also when its timer fired a moment early", async () => {
+  const pool = createRuntimePool("postgresql://unused@127.0.0.1:1/unused", { ...poolSettingsFromEnvironment({}), statementTimeoutMs: 50 });
+  let sent = 0;
+  pool.connect = (async () => ({
+    on() {},
+    removeListener() {},
+    release() {},
+    async query() {
+      sent += 1;
+      throw new Error("Query read timeout");
+    },
+  })) as unknown as Pool["connect"];
+  try {
+    await assert.rejects(autocommitRead(pool, "profile", "SELECT 1"), /Query read timeout/);
+    assert.equal(sent, 1);
+  } finally {
+    await pool.end();
+  }
+});
+
 type ReadOutcome = "dead" | "fatal" | "ok" | "sql";
 
 /** A pool whose Nth lent client answers its first query with outcomes[N]. */

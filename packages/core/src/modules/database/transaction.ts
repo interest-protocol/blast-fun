@@ -534,7 +534,8 @@ async function autocommit<Row extends QueryResultRow>(
       if (!(error instanceof DatabaseError) || error.severity === "FATAL" || error.severity === "PANIC") {
         releaseError = error instanceof Error ? error : new Error("Autocommit statement failed.");
       }
-      const timedOut = timeoutMs !== undefined && performance.now() - started >= timeoutMs;
+      // pg's own timer can fire a fraction of a millisecond early, so the elapsed time alone would miss it.
+      const timedOut = errorLabel(error) === "PgQueryReadTimeout" || (timeoutMs !== undefined && performance.now() - started >= timeoutMs);
       if (!onRetry || attempt >= 2 || timedOut || !isConnectionError(error)) throw error;
       onRetry(error);
     } finally {
