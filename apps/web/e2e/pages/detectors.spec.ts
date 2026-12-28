@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium, type Browser } from "playwright-core";
 
-import { choicesThatMove, layoutFaults, motionThatStays } from "../../scripts/layout-faults.ts";
+import { alignmentFaults, choicesThatMove, layoutFaults, motionThatStays } from "../../scripts/layout-faults.ts";
 
 let browser: Browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true }); });
@@ -49,4 +49,33 @@ test("sees motion that Reduce Motion does not end", async () => {
   assert.equal((await motionThatStays(await open('<div style="animation:turn 1s infinite">Hot</div>'))).length, 1);
   const calm = "<style>@media (prefers-reduced-motion:reduce){.hot{animation:none!important}}</style>";
   assert.deepEqual(await motionThatStays(await open(`${calm}<div class="hot" style="animation:turn 1s infinite">Hot</div>`)), []);
+});
+
+const IMG = '<img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="width:48px;height:48px;display:block">';
+/** A page as Home is built: tabs, a board on the page's own color and three lanes in it. */
+const board = (inset: number) => `<main><nav style="display:flex;gap:16px;margin-bottom:16px"><a href="#a">Launches</a><a href="#b">Trending</a></nav>
+  <div style="height:40px;background:#eee;margin-bottom:16px"></div>
+  <div style="background:#fff;padding:0 ${inset}px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${'<section style="height:200px;background:#ddd"></section>'.repeat(3)}</div></main>`;
+const row = (padding: string) => `<main><a href="#coin" style="display:flex;gap:12px;box-sizing:border-box;height:72px;padding:${padding};background:#eee">${IMG}MOON</a></main>`;
+const list = (last: number) => `<main>${[0, 12, last].map((gap) => `<div class="card" style="height:40px;background:#ddd;margin-top:${gap}px"></div>`).join("")}</main>`;
+
+test("sees Home's old 8 px: lanes that start and end inside the line of the tabs", async () => {
+  assert.deepEqual((await alignmentFaults(await open(board(8)))).map((fault) => fault.replace(/: .* on/, ": … on")), ["edges do not line up: … on the left and right"]);
+  assert.deepEqual(await alignmentFaults(await open(board(0))), []);
+});
+
+test("sees a coin's picture with less space before it than above and under it", async () => {
+  assert.deepEqual(await alignmentFaults(await open(row("12px 8px"))), ['gaps are not equal: around the picture of a "MOON"']);
+  assert.deepEqual(await alignmentFaults(await open(row("12px"))), []);
+});
+
+test("sees one card nearer to its neighbor than the others", async () => {
+  assert.equal((await alignmentFaults(await open(list(20)))).length, 1);
+  assert.deepEqual(await alignmentFaults(await open(list(12))), []);
+});
+
+test("a column set far in, a centred line and a row that runs past the edge are no faults", async () => {
+  const page = await open(`<main><h1>Coins</h1><div style="height:40px;background:#ddd"></div><p style="margin-left:48px">A quote</p><p style="text-align:center">No coins yet</p>
+    <div style="display:flex;gap:8px;overflow-x:auto">${'<button style="flex:none;width:160px;height:36px">Filter</button>'.repeat(4)}</div></main>`);
+  assert.deepEqual(await alignmentFaults(page), []);
 });
