@@ -330,11 +330,10 @@
   margin:0;
 }
 [data-density="focus"] .wrap .actions { bottom:0; }
-/* A press on the figures opens the coin: Buy and Sell answer only from under that line down. In the shorter row that is from their face on.
-   The buttons keep 44px where the browser's text is smaller, so more of them is cut there.
-   The sides and the foot leave room for the keyboard's ring. */
-[data-phone-home] .wrap .actions > * { clip-path:inset(max(.25rem, 44px - var(--launch-height, 4rem) + 1.5rem) -.25rem -.25rem); }
-[data-density="focus"] [data-phone-home] .wrap .actions > * { clip-path:inset(max(.5rem, 44px - var(--launch-height, 3.5rem) + 1.25rem) -.25rem -.25rem); }
+/* A press on the figures opens the coin: Buy and Sell answer only from under their digits down. That leaves the buttons
+   their whole 44px, and 40px in Focus, whose row is shorter. The sides and the foot leave room for the keyboard's ring. */
+[data-phone-home] .wrap .actions > * { clip-path:inset(max(0px, 44px - var(--launch-height, max(4rem, 44px + 1.25rem)) + 1.25rem) -.25rem -.25rem); }
+[data-density="focus"] [data-phone-home] .wrap .actions > * { clip-path:inset(max(0px, 44px - var(--launch-height, max(3.5rem, 44px + .75rem)) + 1rem) -.25rem -.25rem); }
 [data-density="focus"] .wrap .row .figures:global(.lr-end) { top:0; }
 @container phone-coin (width < 21rem) {
   [data-phone-home] .wrap .actions { grid-template-columns:44px auto; }
@@ -377,3 +376,12 @@
 [data-phone-home] .wrap .row .tile :global(.k-tile) { flex-shrink:0; }
 
 [data-phone-home] .tile :global(.lr-ring > .lr-rsvg) { width:125%; height:125%; inset:-12.5%; }
+
+/* Large text on a narrow phone: the coin's name keeps its line, the figures get the next, and Buy and Sell stand under
+   them. The rows and their placeholders are taller for it (`--launch-height` in AppHomeScreen.module.css). */
+@media (width < 20rem) {
+  [data-phone-home] .wrap .row.row :global(.k-row-main):not(#_) { margin-inline-end:0; }
+  [data-phone-home] .wrap .row.row .figures:global(.lr-end):not(#_) { top:4rem; }
+  [data-phone-home] .wrap .row.row .tile { align-self:flex-start; }
+  [data-phone-home] .wrap .row.row > [data-signals] { display:none; }
+}

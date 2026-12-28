@@ -31,6 +31,15 @@ test("beside a long amount the words 'Buy preset' leave the dock's button, and t
   assert.deepEqual([styled(amount, "flex-shrink"), styled(amount, "white-space")], ["0", "nowrap"]);
 });
 
+test("a very long preset is marked, so the balances can give it their room", () => {
+  function Dock() {
+    return <HomeDock guest={false} presetTrigger={useKitPopoverTrigger()} ready />;
+  }
+  const marked = (amount: string) => new JSDOM(renderToStaticMarkup(<PresetPrefsProvider initial={{ ...PRESET_DEFAULT_PREFS, amount }}><Dock /></PresetPrefsProvider>))
+    .window.document.querySelector("[data-guide-preset]")!.hasAttribute("data-long");
+  assert.deepEqual(["2", "1234.567", "123456789.123456"].map(marked), [false, false, true]);
+});
+
 test("the dock leads with the SUI price, and a guest, who has nothing to put in it, gets none", () => {
   function Dock({ guest }: Readonly<{ guest: boolean }>) {
     const presetTrigger = useKitPopoverTrigger();

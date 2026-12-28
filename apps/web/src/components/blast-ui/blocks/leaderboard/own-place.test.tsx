@@ -5,7 +5,7 @@ import { installTestDom, testEvent, waitFor } from "../../../../../test/fixtures
 import type { HomeTrader, HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
 import { account, accountResults, board } from "./example-board.ts";
 import type { BoardQuery } from "./feed.ts";
-import { goalText, placeBeside, readOwnPlace, rivalPlace } from "./own-place.ts";
+import { goalText, isDisproved, placeBeside, readOwnPlace, rivalPlace } from "./own-place.ts";
 import type { BoardViewer } from "./OwnPlace.tsx";
 
 installTestDom();
@@ -97,7 +97,7 @@ test("an old figure says when it is from and aims at nothing, and a read nobody 
 
 test("a place read a while ago follows the page beside it without a read", () => {
   const trader = everyone[9]!;
-  const place = { callsign: "reader", trader, goal: "$48.00 to top 3", asOf: null };
+  const place = { callsign: "reader", clockMs: board.clock_ms, trader, goal: "$48.00 to top 3", asOf: null };
   const shown = (third: Partial<HomeTrader>, clock_ms = board.clock_ms) =>
     ({ ...board, clock_ms, page: 1, limit: 4, traders: everyone.slice(0, 4).map((t, i) => i === 2 ? { ...t, ...third } : t) });
   const risen = { portfolio: { ...everyone[2]!.portfolio, pnl_usd: "150.00" } };
@@ -107,6 +107,88 @@ test("a place read a while ago follows the page beside it without a read", () =>
   const aged = { ...place, trader: { ...trader, pnl_as_of_ms: board.clock_ms } };
   const later = placeBeside(aged, shown({}, board.clock_ms + 60 * 60_000));
   assert.deepEqual([later.goal, Boolean(later.asOf)], [null, true], "the reader's own figure grows old too");
+});
+
+test("a page speaks against a rank that belongs on it, and not at its edges, where a tie can go on", () => {
+  const shown = (page: number, total = 12) => ({ ...board, page, limit: LIMIT, total, traders: everyone.slice((page - 1) * LIMIT, page * LIMIT) });
+  // Ranks by page: 1 to 4, then 5 four times, then 5, 5, 11, 12.
+  assert.deepEqual([1, 3, 4, 9].map((rank) => isDisproved(rank, shown(1))), [true, true, false, false]);
+  assert.equal(isDisproved(5, shown(2)), false, "a tie runs on to the next page");
+  assert.equal(isDisproved(7, shown(2)), true, "nobody has a rank a tie on this page skips");
+  assert.deepEqual([5, 7, 12].map((rank) => isDisproved(rank, shown(3))), [false, true, true]);
+  const fifties = { ...board, page: 2, limit: 50, total: 200, traders: [account(51, "a", "9.00"), account(100, "b", "1.00")] };
+  assert.deepEqual([50, 51, 99, 100].map((rank) => isDisproved(rank, fifties)), [false, true, true, false], "rank 51 cannot stand on page one");
+  assert.equal(isDisproved(13, shown(3)), true, "nobody stands under the last page");
+  assert.equal(isDisproved(13, shown(1)), true, "nor below the whole board");
+  assert.equal(isDisproved(1, { ...shown(1), traders: [] }), false);
+});
+
+test("a place found by its handle is read again once a page shows it to be wrong", async (t) => {
+  let rank = 7;
+  let looked = 0;
+  const all = Array.from({ length: 12 }, (_, i) => account(i + 1, "other_" + i, 100 - i + ".00", { holdings_total: 1 }));
+  const read = async (query: BoardQuery) => query.search
+    ? (looked++, { ...board, ...query, total: 1, traders: [account(rank, "faller", "1.00", { holdings_total: 1 })] })
+    : { ...board, ...query, limit: LIMIT, total: 40, traders: all.slice((query.page - 1) * LIMIT, query.page * LIMIT) };
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); });
+  const { useOwnPlace, OwnPlaceBar } = await import("./OwnPlace.tsx");
+  const viewer = { callsign: "faller" };
+  const figure = async () => "98.00";
+  const ask = () => {};
+  function Place({ data }: { data: HomeTradersPage }) {
+    return <OwnPlaceBar {...useOwnPlace({ viewer, data, load: read, figure, ask }).bar} />;
+  }
+  const show = async (page: number) => { const data = await read({ search: "", page }); await act(async () => root.render(<Place data={data} />)); };
+  await show(1);
+  await waitFor(() => bar(host)?.textContent!.startsWith("Rank 7"), "the place by handle");
+  await show(3);
+  assert.equal(looked, 1, "a page without that rank says nothing");
+  rank = 30;
+  await show(2);
+  await waitFor(() => bar(host)?.textContent!.startsWith("Rank 30"), "the new place");
+  assert.equal(looked, 2);
+});
+
+test("a kept lookup older than the page that speaks against it stays away, and is made anew", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let found = { rank: 7, clock_ms: board.clock_ms };
+  let looked = 0;
+  const all = Array.from({ length: 12 }, (_, i) => account(i + 1, "other_" + i, 100 - i + ".00", { holdings_total: 1 }));
+  const answer = () => ({ ...board, clock_ms: found.clock_ms, total: 1, traders: [account(found.rank, "faller", "1.00", { holdings_total: 1 })] });
+  let kept = answer();
+  const read = async (query: BoardQuery) => {
+    looked++;
+    return { ...kept, ...query };
+  };
+  const page = (at: number, clock_ms: number) => ({ ...board, page: at, clock_ms, limit: LIMIT, total: 40, traders: all.slice((at - 1) * LIMIT, at * LIMIT) });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); });
+  const { useOwnPlace, OwnPlaceBar } = await import("./OwnPlace.tsx");
+  const viewer = { callsign: "faller" };
+  const figure = async () => "98.00";
+  const ask = () => {};
+  function Place({ data }: { data: HomeTradersPage }) {
+    return <OwnPlaceBar {...useOwnPlace({ viewer, data, load: read, figure, ask }).bar} />;
+  }
+  const show = (data: HomeTradersPage) => act(async () => root.render(<Place data={data} />));
+  await show(page(1, board.clock_ms));
+  assert.match(bar(host)!.textContent!, /^Rank 7/);
+  await show(page(2, board.clock_ms - 1_000));
+  assert.match(bar(host)!.textContent!, /^Rank 7/, "an older page says nothing against it");
+  await show(page(2, board.clock_ms + 5_000));
+  assert.deepEqual([bar(host), looked], [null, 2]);
+  await show(page(3, board.clock_ms + 6_000));
+  assert.deepEqual([bar(host), looked], [null, 3], "a page that cannot tell does not bring it back");
+  found = { rank: 30, clock_ms: board.clock_ms + 11_000 };
+  kept = answer();
+  await act(async () => { t.mock.timers.tick(11_000); });
+  assert.match(bar(host)!.textContent!, /^Rank 30/);
+  assert.equal(looked, 4);
 });
 
 test("leaving during a press ends the look for the moved row", async () => {

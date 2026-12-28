@@ -63,6 +63,10 @@
 @container home-dock (width < 29rem) {
   .dock .cash.cash { display:none; }
 }
+/* A very long preset needs the room of the balances sooner. */
+@container home-dock (width < 45rem) {
+  .dock:has(.preset[data-long]) .cash.cash { display:none; }
+}
 @media (pointer: coarse) {
   .dock .preset.preset, .dock .cash.cash, .dock .swap.swap, .dock .swapPlaceholder, .dock .presetPlaceholder { min-height:44px; }
   .dock .swap.swap, .dock .swapPlaceholder { min-width:44px; }

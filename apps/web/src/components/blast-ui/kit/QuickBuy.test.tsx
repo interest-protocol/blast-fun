@@ -86,6 +86,24 @@ test("a desktop ⚡ describes its Shift line and never falls back to the browser
   host.remove();
 });
 
+test("a buy on its way keeps the name it was sent with, whatever the preset is changed to", async () => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const name = async (amount: string, busy: boolean) => {
+    await act(async () => root.render(<QuickBuy amount={amount} busy={busy} coin="SUI" form="phone" label={`Quick buy ${amount} SUI of Cat`} signs />));
+    return host.querySelector("button")!.getAttribute("aria-label");
+  };
+  assert.equal(await name("2", false), "Quick buy 2 SUI of Cat");
+  assert.equal(await name("2", true), "Quick buy 2 SUI of Cat");
+  assert.equal(await name("50", true), "Quick buy 2 SUI of Cat");
+  assert.equal(await name("50", false), "Quick buy 50 SUI of Cat");
+  await act(async () => root.unmount());
+  host.remove();
+});
+
 /** What a press does other than its label says is spoken too: the tip is for the eyes only. */
 test("a desktop ⚡ says what stands in a buy's place: one on its way, or a guest's sign-in", () => {
   const said = (guest: boolean, props: Partial<Parameters<typeof QuickBuy>[0]> = {}) => renderToStaticMarkup(<QuickBuyGuest value={guest}>
