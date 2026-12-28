@@ -37,6 +37,8 @@ One order runs from the tap to the coin, the dollars or a clear stop (`modules/s
   (`modules/sponsor/app-contracts/`), so a new rate needs a new list and an app that has it.
 - Once an approval is on record, only the chain ends a step. Never close one by hand because it looks late: "never sent"
   needs proof, and paying twice is worse than waiting.
+- Orders of one person that pay with the same coin take turns. Two transactions over one coin object can't both run, so
+  the second is built once the first has its result, or after ten seconds without one.
 - `social.app_orders_late` in the log means that money is still on its way after three days. Look the step's `reference`
   up on its chain first; the row says what was asked and what was signed.
 - Switching a chain off stops new prices and orders. Orders in motion still finish.

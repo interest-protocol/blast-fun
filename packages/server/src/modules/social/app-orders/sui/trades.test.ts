@@ -123,16 +123,27 @@ test("a built trade holds the least amount, and pays the fee of the app's own co
   assert.deepEqual(await trades.build({ ...ask(POOL_COIN), sender: SENDER, minReceiveAtoms: 50_000_000n }, signal), { refused: "price_changed" });
 });
 
+test("a coin that left its launch since the price is not built with another fee", async () => {
+  const { trades, reserved } = await world();
+  for (const side of ["buy", "sell"] as const) {
+    const { blastFeeBps } = await trades.price(ask(TRADE_MEME_TYPE, { side, payAtoms: 20_000_000_000n }), signal) as Price;
+    assert.deepEqual(await trades.build({ ...ask(POOL_COIN, { side, feeBps: blastFeeBps }), sender: SENDER, minReceiveAtoms: 1n }, signal), { refused: "price_changed" });
+  }
+  assert.deepEqual(reserved, []);
+});
+
 test("a contract the app does not know, and a spent gas allowance, refuse instead of building", async () => {
   const unknown = await world(SUI, normalizeSuiAddress("0xbad"));
   assert.deepEqual(await unknown.trades.price(ask(POOL_COIN), signal), { refused: "no_route" });
   assert.deepEqual(await unknown.trades.build({ ...ask(POOL_COIN), sender: SENDER, minReceiveAtoms: 1n }, signal), { refused: "no_route" });
   // The fixture's launch is no contract of the live site, so the last check stops it before any gas.
   const launch = await world();
-  assert.deepEqual(await launch.trades.build({ ...ask(TRADE_MEME_TYPE, { payAtoms: 20_000_000n }), sender: SENDER, minReceiveAtoms: 1n }, signal), { refused: "no_route" });
+  assert.deepEqual(await launch.trades.build({ ...ask(TRADE_MEME_TYPE, { payAtoms: 20_000_000n, feeBps: 0 }), sender: SENDER, minReceiveAtoms: 1n }, signal), { refused: "no_route" });
   assert.deepEqual([unknown.reserved, launch.reserved], [[], []]);
 
   const spent = await world();
   spent.refuse(new PresaleRouteError("rate_limited"));
   assert.deepEqual(await spent.trades.build({ ...ask(POOL_COIN), sender: SENDER, minReceiveAtoms: 1n }, signal), { refused: "network_fee_unavailable" });
+  spent.refuse(new PresaleRouteError("budget_exceeded", { extra: { reason: "open_reservations" }, retryAfterSeconds: 1 }));
+  await assert.rejects(spent.trades.build({ ...ask(POOL_COIN), sender: SENDER, minReceiveAtoms: 1n }, signal), PresaleRouteError, "the next look asks again");
 });

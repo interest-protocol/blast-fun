@@ -6,6 +6,8 @@ export type StepProgress = Readonly<{ step: number; attempt: number; kind: AppSt
 export type StepEvent =
   /** A transaction is ready to sign. Again, with new bytes, only while nobody signed the old ones. */
   | Readonly<{ type: "built" }>
+  /** Nobody can use its bytes any more. The next look builds new ones. */
+  | Readonly<{ type: "outdated" }>
   /** The server will not build it. */
   | Readonly<{ type: "refused"; reason: AppStopReason }>
   /** Nobody signed in time. */
@@ -23,6 +25,7 @@ export type StepEvent =
 
 const FROM: Readonly<Record<StepEvent["type"], readonly AppStepState[]>> = {
   built: ["waiting", "approve"],
+  outdated: ["approve"],
   refused: ["waiting", "approve"],
   unsigned: ["waiting", "approve"],
   cancelled: ["waiting", "approve"],
@@ -41,6 +44,7 @@ export function nextStep<Step extends StepProgress>(step: Step, event: StepEvent
   const isMove = step.kind === "move";
   switch (event.type) {
     case "built": return { ...step, state: "approve" };
+    case "outdated": return { ...step, state: "waiting" };
     case "refused": return { ...step, state: "failed", reason: event.reason };
     case "unsigned": return { ...step, state: "failed", reason: "not_approved" };
     case "cancelled": return { ...step, state: "cancelled" };

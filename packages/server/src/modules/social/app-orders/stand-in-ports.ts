@@ -8,6 +8,8 @@ import { DOLLAR_ASSETS, type BuildResult, type ChainPort, type MoveProgress, typ
  */
 export function standInPorts() {
   const sent: string[] = [];
+  const released: unknown[] = [];
+  let count = 0;
   const outcomes = new Map<string, Outcome>();
   const arrivals = new Map<string, MoveProgress>();
   const balances = new Map<string, bigint>();
@@ -17,11 +19,12 @@ export function standInPorts() {
   let clock = () => Date.now();
 
   const built = (pay: { assetId: string; atoms: bigint }, receive: { assetId: string; minAtoms: bigint; to: string }): BuildResult =>
-    refusals.shift() ?? { payload: { type: "sui_transaction", bytes: "AA==" }, approveByMs: clock() + lifetimeMs, settledByMs: clock() + 150_000, facts: {}, pay, receive: { ...receive, promised: true } };
+    refusals.shift() ?? { payload: { type: "sui_transaction", bytes: "AA==" }, approveByMs: clock() + lifetimeMs, settledByMs: clock() + 150_000, facts: { build: ++count }, pay, receive: { ...receive, promised: true } };
 
   const chain = (name: AppChain): ChainPort => ({
     chain: name,
     sign: async ({ approval, key }) => (approval.type === "sui_transaction" && approval.authorization_signature === "YmFk" ? null : { reference: key, sendable: new Uint8Array([1]) }),
+    release: async ({ facts }) => { released.push(facts.build); },
     send: async ({ reference }) => { sent.push(reference); },
     outcome: async ({ reference }) => outcomes.get(reference) ?? { status: "unknown" },
     balance: async (address, assetId) => balances.get(`${address} ${assetId}`) ?? 0n,
@@ -58,7 +61,7 @@ export function standInPorts() {
     })),
   };
   return {
-    ports, sent, outcomes, arrivals, balances, refusals, priceRefusals,
+    ports, sent, released, outcomes, arrivals, balances, refusals, priceRefusals,
     setLifetime: (value: number) => { lifetimeMs = value; },
     setClock: (value: () => number) => { clock = value; },
   };
