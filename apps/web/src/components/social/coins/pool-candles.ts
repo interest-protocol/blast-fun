@@ -65,7 +65,7 @@ const LEFT_POOL_MS = 30_000;
 
 /**
  * Kept outside the query cache, which a wallet switch replaces: the CDN can still answer the next chart with candles from
- * before the last price shown. Pools left longer ago go as the next one is left.
+ * before the last price shown. Pools left longer ago go as the next one is left, here and below.
  */
 const leftPools = new Map<string, LeftPool>();
 
@@ -80,8 +80,8 @@ const withoutPrice = ({ missing, seen, unpriced, pricedAt, announced, listed, fi
 
 export function leavePool(poolKey: string, seen: number, prices: LastPrices): void {
   const now = Date.now();
-  if (lastTradeUnpriced(prices, poolKey) || (prices.findAfter?.get(poolKey) ?? 0) > now) unpricedPools.set(poolKey, withoutPrice(prices));
-  else unpricedPools.delete(poolKey);
+  unpricedPools.set(poolKey, withoutPrice(prices));
+  for (const [key, left] of unpricedPools) if (!lastTradeUnpriced(left, key) && (left.findAfter?.get(key) ?? 0) <= now) unpricedPools.delete(key);
   for (const [key, { at }] of leftPools) if (now - at >= LEFT_POOL_MS) leftPools.delete(key);
   leftPools.set(poolKey, { at: now, seen, prices });
 }
