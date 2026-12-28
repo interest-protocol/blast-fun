@@ -1,6 +1,7 @@
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import type { KitExample } from "./catalog/example.ts";
 import { HistoryIcon, InvitesIcon, LogOutIcon, PencilIcon, SlidersIcon, UserIcon } from "../Icons.tsx";
+import { RadioMenuExample } from "./KitPopover.example.client.tsx";
 import styles from "./KitPopover.example.module.css";
 import { KitMenu, KitMenuItem, KitMenuLinkItem, KitMenuPopup, KitMenuSeparator, KitMenuTrigger, KitPopover, KitPopoverNote, KitPopoverPanel, KitPopoverTrigger } from "./KitPopover.tsx";
 
@@ -80,6 +81,7 @@ const examples: KitExample[] = [
       </div>
     ),
   },
+  { id: "menu-choice", title: "Menu with one row chosen", frame: "desktop", height: 240, render: () => <RadioMenuExample /> },
 ];
 
 export default examples;
