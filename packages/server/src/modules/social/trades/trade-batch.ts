@@ -180,7 +180,8 @@ function tradePricer({ dependencies, owner, deployment, tradable, signal }: Read
   /** The way from what a sale leaves in hand to the coin the trader is paid in. */
   async function payoutRoute(from: string, amount: bigint, payout: string, pool?: string | null): Promise<TradeRoute | TradeBatchReason> {
     const answer = await router.findRoute({ from, target: payout, amount, byAmountIn: true, aftermath: pool ? { coinType: from, poolId: pool } : null, signal });
-    if (answer.status !== "route") return answer.status === "no_route" ? "no_market" : "try_again";
+    if (answer.status === "no_route") return "no_market";
+    if (answer.status === "unavailable") return answer.unlisted ? "exchange_updated" : "try_again";
     return answer.route.amountIn === amount ? answer.route : "try_again";
   }
 

@@ -4,6 +4,7 @@ import { isValidSuiAddress, normalizeStructTag, normalizeSuiAddress } from "@mys
 
 import { blastTradeFeeAtoms, type BlastTradeFeeRate } from "@blast/core/lib/blast-trade-fee.ts";
 import { parseDecimal } from "@blast/core/modules/social/trades/amounts.ts";
+import { TRADE_PACKAGES, unlistedPackage, type TradePackages } from "@blast/core/modules/social/trades/trade-packages.ts";
 
 /**
  * The Cetus aggregator's `find_routes` (social feed R3-30, OA-25 Q1/Q11), asked
@@ -58,7 +59,8 @@ export type TradeRoute = Readonly<{
 export type TradeRouteAnswer =
   | Readonly<{ status: "route"; route: TradeRoute }>
   | Readonly<{ status: "no_route" }>
-  | Readonly<{ status: "unavailable"; reason: string }>;
+  /** `unlisted`: the package that `TradePackages` does not hold, when that is why. */
+  | Readonly<{ status: "unavailable"; reason: string; unlisted?: string }>;
 
 export type TradeRouteRequest = Readonly<{
   from: string;
@@ -86,8 +88,6 @@ export { CETUS_ROUTER_ORIGIN };
 export const CETUS_ROUTER_ENDPOINT = `${CETUS_ROUTER_ORIGIN}/router_v3`;
 /** The SDK version the query names (installed SDK 1.7.3); an upgrade must recheck the query. */
 const CETUS_SDK_VERSION = "1010703";
-/** The aggregator v3 package the SDK assumes when an answer names none (SDK 1.7.3 `getRouterResult`). */
-const CETUS_DEFAULT_AGGREGATOR_V3 = "0x3864c7c59a4889fec05d1aae4bc9dba5a0e0940594b424fbed44cb3f6ac4c032";
 /** The largest answer read; more is refused before it is parsed. */
 const MAX_ROUTE_BYTES = 4 * 1024 * 1024;
 /**
@@ -100,7 +100,7 @@ const NARROW_ROUTE = Object.freeze({ depth: "3", split_count: "2" });
 const NO_ROUTE_CODES = new Set([5000, 5001, 5010]);
 
 /** Why an answered route cannot be quoted: the `unusable_route` metric's detail. */
-export type UnusableRoute = "malformed" | "too_many_legs" | "provider" | "endpoints" | "no_package" | "fee";
+export type UnusableRoute = "malformed" | "too_many_legs" | "provider" | "endpoints" | "no_package" | "package" | "fee";
 
 const atomsSchema = z.preprocess(
   (value) => value === null || value === undefined ? "" : String(value),
@@ -135,16 +135,18 @@ const routeSchema = z.object({
  * A `find_routes` answer's route as a checked `TradeRoute` (no Blast fee yet),
  * or why it is not one this service can quote and execute: a malformed leg,
  * more than `TRADE_ROUTE_MAX_PATHS` legs, a provider outside `providers`, legs
- * that do not start at `from` and end at `target`, or no aggregator package.
+ * that do not start at `from` and end at `target`, no aggregator package, or a
+ * package outside `packages` (`unlisted` names it).
  */
 export function routeFromCetus(
   data: unknown,
   request: Readonly<{ from: string; target: string }>,
   providers: readonly string[],
-): Readonly<{ route: TradeRoute }> | Readonly<{ unusable: UnusableRoute }> {
+  packages: TradePackages = TRADE_PACKAGES,
+): Readonly<{ route: TradeRoute }> | Readonly<{ unusable: UnusableRoute; unlisted?: string }> {
   const parsed = routeSchema.safeParse(data);
   if (!parsed.success) return { unusable: "malformed" };
-  const { paths: legs, packages } = parsed.data;
+  const { paths: legs, packages: named } = parsed.data;
   if (legs.length > TRADE_ROUTE_MAX_PATHS) return { unusable: "too_many_legs" };
   const allowed = new Set(providers);
   if (legs.some((path) => !allowed.has(path.provider))) return { unusable: "provider" };
@@ -155,8 +157,10 @@ export function routeFromCetus(
   if (paths[0]!.from !== normalizeStructTag(request.from) || paths.at(-1)!.target !== normalizeStructTag(request.target)) {
     return { unusable: "endpoints" };
   }
-  const aggregator = objectSchema.safeParse(packages?.aggregator_v3 ?? CETUS_DEFAULT_AGGREGATOR_V3);
+  const aggregator = objectSchema.safeParse(named?.aggregator_v3);
   if (!aggregator.success) return { unusable: "no_package" };
+  const unlisted = unlistedPackage({ aggregatorPackage: aggregator.data, paths }, packages);
+  if (unlisted !== null) return { unusable: "package", unlisted };
   return {
     route: {
       requestId: parsed.data.request_id ?? "",
@@ -242,7 +246,7 @@ export function findRoutesUrl(
   return `${endpoint}/find_routes?${query}`;
 }
 
-type Asked = TradeRouteAnswer | Readonly<{ status: "unusable"; unusable: UnusableRoute }>;
+type Asked = TradeRouteAnswer | Readonly<{ status: "unusable"; unusable: UnusableRoute; unlisted?: string }>;
 
 /**
  * The aggregator's best route for the request, with Blast's fee taken; never
@@ -254,6 +258,7 @@ type Asked = TradeRouteAnswer | Readonly<{ status: "unusable"; unusable: Unusabl
 export async function findCetusRoute(input: Readonly<{
   request: TradeRouteRequest;
   providers: readonly string[];
+  packages?: TradePackages;
   fee: BlastTradeFeeRate | null;
   fetch?: typeof globalThis.fetch;
   timeoutMs?: number;
@@ -279,8 +284,8 @@ export async function findCetusRoute(input: Readonly<{
         : { status: "unavailable", reason: `aggregator_${Number.isFinite(code) ? code : "answer"}` };
     }
     if (Array.isArray(body.data.paths) && body.data.paths.length === 0) return { status: "no_route" };
-    const found = routeFromCetus(body.data, request, providers);
-    if ("unusable" in found) return { status: "unusable", unusable: found.unusable };
+    const found = routeFromCetus(body.data, request, providers, input.packages);
+    if ("unusable" in found) return { status: "unusable", ...found };
     const route = withBlastFee(found.route, fee);
     return route ? { status: "route", route } : { status: "unusable", unusable: "fee" };
   };
@@ -289,7 +294,8 @@ export async function findCetusRoute(input: Readonly<{
     if (request.signal) signal = AbortSignal.any([request.signal, timeout]);
     let answer = await ask(false);
     if (answer.status === "unusable" && answer.unusable === "too_many_legs") answer = await ask(true);
-    return answer.status === "unusable" ? { status: "unavailable", reason: `unusable_route:${answer.unusable}` } : answer;
+    if (answer.status !== "unusable") return answer;
+    return { status: "unavailable", reason: `unusable_route:${answer.unusable}`, ...(answer.unlisted ? { unlisted: answer.unlisted } : {}) };
   } catch {
     return { status: "unavailable", reason: timeout.aborted ? "timeout" : "error" };
   }

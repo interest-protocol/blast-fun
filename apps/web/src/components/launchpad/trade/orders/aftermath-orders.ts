@@ -1,6 +1,7 @@
 import type { Transaction } from "@mysten/sui/transactions";
 import { normalizeStructTag, normalizeSuiAddress, fromBase64, toHex } from "@mysten/sui/utils";
 
+import { DCA_ORDER_PACKAGE, LIMIT_ORDER_PACKAGE } from "@blast/core/modules/social/trades/fixed-packages.ts";
 import { AFTERMATH_ORIGIN } from "./aftermath-origin.ts";
 
 /**
@@ -158,9 +159,6 @@ export async function cancelOrder(kind: "limit" | "dca", walletAddress: string, 
 type MoveCall = Readonly<{ package: string; module: string; function: string }>;
 
 const REDEEM_FUNDS: MoveCall = { package: "0x2", module: "coin", function: "redeem_funds" };
-/** Aftermath's own order contracts: mainnet packages, read 2026-12-17. */
-const LIMIT_ORDER_PACKAGE = "0xe57ee3613b7dece546f8a2d8a53145cbab41d32b86037b94f9ebfcbcfa66885a";
-const DCA_ORDER_PACKAGE = "0x409e2ace51cc5821be41a667e4cb9afa64cde49a7f940c68109db24b39ca93b8";
 
 /**
  * The only Move calls an order transaction may make: 0x2 withdrawing the allocation from the

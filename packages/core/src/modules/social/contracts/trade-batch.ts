@@ -61,9 +61,10 @@ export const tradeBatchRequestSchema = z.strictObject({
 /**
  * Why a trade is left out: `no_market` nothing trades the coin, `price_moved` it now brings less than the trader's
  * limit, `insufficient_balance` the wallet holds too little of what it gives, `cannot_trade` it fails on Sui,
- * `try_again` its price is too old or could not be read.
+ * `try_again` its price is too old or could not be read, `exchange_updated` its route needs a package version Blast has
+ * not checked yet.
  */
-export const TRADE_BATCH_REASONS = ["no_market", "price_moved", "insufficient_balance", "cannot_trade", "try_again"] as const;
+export const TRADE_BATCH_REASONS = ["no_market", "price_moved", "insufficient_balance", "cannot_trade", "try_again", "exchange_updated"] as const;
 
 const expiry = z.number().int().positive();
 

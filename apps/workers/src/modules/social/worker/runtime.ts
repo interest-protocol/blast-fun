@@ -12,6 +12,8 @@ import { leases as createLeases, type Leases } from "#workers/modules/worker-run
 import { pollUntilAborted } from "#workers/modules/worker-runtime/poll.ts";
 import type { WorkerLog } from "#workers/modules/worker-runtime/log.ts";
 import type { SocialAlerts } from "./alerts.ts";
+import type { UnlistedTradePackage } from "./trade-packages.ts";
+import type { FixedPackage, PackageUpgrade, PackageUpgrades } from "./package-upgrades.ts";
 import type { SocialWorkerConfig } from "./config.ts";
 import {
   readStepCursor,
@@ -42,6 +44,9 @@ import {
  * - `indexer_lagging`: the slowest pipeline's watermark more than 60 s behind for 5 minutes;
  * - `wallet_conflict:<address>`: an address two accounts' wallet sources claim, once per newly seen address;
  * - `defaults_incomplete`: fewer than `SOCIAL_DEFAULT_ACCOUNT_COUNT` default accounts (hourly while it holds);
+ * - `trade_package_unlisted`: Cetus names a package that trades don't accept yet (`trade-packages.ts`);
+ * - `package_upgraded:<address>`: a package Blast calls at a fixed address has a newer version, once per version (`package-upgrades.ts`);
+ * - `package_unanswered`: the node has said nothing about such a package for an hour, once until it answers again;
  * - `step_late:<step>`: a step with a deadline of its own (`health`, the daily
  *   portfolio snapshot) is behind it, checked with the others once a minute.
  *
@@ -61,6 +66,7 @@ export const LAGGING_GRACE_MS = 5 * 60 * 1_000;
 export const CHECKS_EVERY_MS = 60 * 1_000;
 export const MIN_DEFAULT_ACCOUNTS = SOCIAL_DEFAULT_ACCOUNT_COUNT;
 const WALLET_CONFLICTS_STATE = "checks.wallet_conflicts";
+const PACKAGE_UPGRADES_STATE = "checks.package_upgrades";
 const STEP_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 
 type WatermarkRow = {
@@ -151,6 +157,8 @@ export function createSocialWorker({
   now = Date.now,
   leases = createLeases(pool, holder, config.leaseTtlMs),
   selection = null,
+  unlistedTradePackage,
+  packageUpgrades,
 }: Readonly<{
   pool: Pool;
   steps: readonly SocialWorkerStep[];
@@ -162,6 +170,8 @@ export function createSocialWorker({
   now?: () => number;
   leases?: Leases;
   selection?: ExpectedDeployment | null;
+  unlistedTradePackage?: UnlistedTradePackage;
+  packageUpgrades?: PackageUpgrades;
 }>): SocialWorker {
   const names = steps.map((step) => step.name);
   for (const [index, name] of names.entries()) {
@@ -170,6 +180,7 @@ export function createSocialWorker({
   let holding = false;
   let lastSuccessMs = now();
   let lastChecksMs = Number.NEGATIVE_INFINITY;
+  let toldUnanswered: readonly string[] = [];
 
   const db: ReadableDatabase = { read: (text, values) => autocommitRead(pool, "social", text, values) };
 
@@ -208,6 +219,14 @@ export function createSocialWorker({
     const count = defaults[0]?.count ?? 0;
     if (count < MIN_DEFAULT_ACCOUNTS) await alerts.raise("defaults_incomplete", { count, required: MIN_DEFAULT_ACCOUNTS });
     else alerts.clear("defaults_incomplete");
+    const unlisted = await unlistedTradePackage?.(now());
+    if (unlisted) await alerts.raise("trade_package_unlisted", { package: unlisted });
+    else if (unlisted === null) alerts.clear("trade_package_unlisted");
+    const packages = await packageUpgrades?.(now());
+    if (packages) {
+      await tellPackageUpgrades(packages.newer);
+      await tellUnanswered(packages.unanswered);
+    }
     for (const step of steps) {
       if (!step.health) continue;
       const late = await step.health(db, now());
@@ -215,6 +234,34 @@ export function createSocialWorker({
       else alerts.clear(`step_late:${step.name}`);
     }
     lastChecksMs = now();
+  }
+
+  /** Told once per silence: a package is forgotten when the node answers for it, and remembered only after the alert went out. */
+  async function tellUnanswered(packages: readonly FixedPackage[]): Promise<void> {
+    const silent = packages.map((fixed) => fixed.package);
+    toldUnanswered = toldUnanswered.filter((address) => silent.includes(address));
+    if (silent.every((address) => toldUnanswered.includes(address))) return;
+    const outcome = await alerts.raise("package_unanswered", { contracts: [...new Set(packages.map(({ name }) => name))].join(", ") });
+    alerts.clear("package_unanswered");
+    if (outcome !== "failed") toldUnanswered = silent;
+  }
+
+  /** Each new version is told once, and is remembered only after the alert went out. */
+  async function tellPackageUpgrades(upgrades: readonly PackageUpgrade[]): Promise<void> {
+    if (upgrades.length === 0) return;
+    const told = (await db.read<{ value: { addresses: string[] } }>("SELECT value FROM social_worker_state WHERE name = $1", [PACKAGE_UPGRADES_STATE])).rows[0]?.value.addresses ?? [];
+    const fresh: string[] = [];
+    for (const { newest, ...details } of upgrades.filter((upgrade) => !told.includes(upgrade.newest))) {
+      const key = `package_upgraded:${newest}`;
+      const outcome = await alerts.raise(key, details);
+      alerts.clear(key);
+      if (outcome !== "failed") fresh.push(newest);
+    }
+    if (fresh.length === 0) return;
+    await withTransaction(pool, async (transaction) => {
+      await fence(transaction);
+      await writeStepCursor(transaction.forModule("social"), PACKAGE_UPGRADES_STATE, { addresses: [...told, ...fresh] });
+    }, { label: "social.worker_package_upgrades" });
   }
 
   async function runSteps(

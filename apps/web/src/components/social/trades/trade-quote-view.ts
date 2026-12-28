@@ -51,6 +51,8 @@ export function unavailableText(reason: NonNullable<SocialTradeQuote["unavailabl
       return "No market for this trade yet";
     case "dry_run_failed":
       return "This trade wouldn’t go through right now";
+    case "exchange_updated":
+      return "The exchange was updated. Trades are back once we’ve checked it";
     case "pool_unavailable":
     default:
       return "Couldn’t get a price. Try again";

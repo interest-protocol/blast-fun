@@ -27,8 +27,6 @@
     "apps/web/src/components/agent/owner-action.ts RETARDIO_VAULT_PACKAGE",
     "apps/web/src/components/launchpad/migration/migration-adapter.ts SUI",
     "apps/web/src/components/launchpad/opening/OpeningRoundFacts.tsx SUI_TYPE",
-    "apps/web/src/components/launchpad/trade/orders/aftermath-orders.ts DCA_ORDER_PACKAGE",
-    "apps/web/src/components/launchpad/trade/orders/aftermath-orders.ts LIMIT_ORDER_PACKAGE",
     "apps/web/src/components/social/commit/commit-view.ts COMMIT_COIN_TYPES",
     "apps/web/src/components/social/launch/launch-store.ts DEFAULT_QUOTE",
     "apps/workers/src/modules/fee-claims/value.ts SUI_TYPE",
@@ -48,7 +46,6 @@
     "packages/core/src/modules/social/contracts/mayan-bridge-chains.ts NATIVE_CONTRACT",
     "packages/core/src/modules/social/contracts/mayan-bridge-out.ts SUI_USDC_CURRENCY",
     "packages/core/src/modules/social/portfolio/read.ts PORTFOLIO_COIN_TYPES",
-    "packages/core/src/modules/social/trades/cetus-route.ts CETUS_DEFAULT_AGGREGATOR_V3",
     "packages/core/src/modules/social/trades/route-quote.ts symbols",
     "packages/core/src/modules/sponsor/aftermath-dao.ts AFTERMATH_DAO",
     "packages/core/src/modules/sponsor/framework-calls.ts SPONSOR_FRAMEWORK_CALLS",
@@ -61,8 +58,7 @@
     "packages/server/src/modules/social/create/cetus-chain.ts CETUS_PACKAGE",
     "packages/server/src/modules/social/create/cetus-chain.ts PERMISSION_MANAGER_TYPE",
     "packages/server/src/modules/social/mayan-bridge-out/transaction.ts EVM_FAST_MCTP",
-    "packages/server/src/modules/social/mayan-bridge-out/transaction.ts SOURCE_SWAP_TARGETS",
-    "packages/server/src/modules/social/mayan-bridge-out/transaction.ts SUI_FAST_MCTP_PACKAGE"
+    "packages/server/src/modules/social/mayan-bridge-out/transaction.ts SOURCE_SWAP_TARGETS"
   ],
   "quoteAndProtocol": [
     "AFTERMATH_DAO",

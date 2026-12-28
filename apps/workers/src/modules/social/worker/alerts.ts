@@ -50,9 +50,10 @@ export function createSocialAlerts({
     if (destination && /^(?:(?:canary|ptb)\.)?discord(?:app)?\.com$/.test(destination.hostname)) {
       destination.pathname = destination.pathname.replace(/\/slack\/?$/, "");
       destination.searchParams.set("wait", "true");
-      // Account identifiers and arbitrary step data belong in the role's logs.
+      // Account identifiers and arbitrary step data belong in the role's logs. A contract's name and address are public.
       const kind = key.split(":")[0] ?? key;
-      const body = workerAlertBody(kind, {}, new Date(since), new Date(at), "social-worker", "mainnet", secrets);
+      const open = kind === "package_upgraded" || kind === "package_unanswered";
+      const body = workerAlertBody(open ? key : kind, open ? details : {}, new Date(since), new Date(at), "social-worker", "mainnet", secrets);
       return postAlertWebhook(fetcher, destination.href, body, timeoutMs);
     }
     const body = JSON.stringify({

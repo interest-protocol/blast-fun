@@ -102,6 +102,12 @@ function guidance(key: string, details: AlertDetails, role: string): Guidance {
       return ["Two accounts claim the same wallet", "Blast found conflicting ownership records for a linked wallet.", "Check the social worker logs and reconcile the wallet links before relying on them.", "Warning"];
     case "defaults_incomplete":
       return ["Default accounts are missing", "New users may see fewer suggested accounts than expected.", "Check the default account list and restore the missing entries.", "Warning"];
+    case "trade_package_unlisted":
+      return ["An exchange published a new version", "Trades that need it are paused on the website, in presales and in the bot. Other trades continue.", "Find the package in the social worker logs, read what changed on Sui, then add it to SOCIAL_TRADE_PACKAGES on the server and the social worker, and to trade-packages.ts.", "Critical"];
+    case "package_upgraded":
+      return [`${details.name ?? "Another team"} published a new contract version`, "Blast still calls the version before it. That one may keep working, or its team may close it at any time.", "Read what changed on Sui, try a trade against the new version, then change the address in the code (listed in package-upgrades.ts). This is said once per version.", "Warning"];
+    case "package_unanswered":
+      return ["Nobody watches some contracts for new versions", `For an hour the Sui node has not said which version is the newest of: ${details.contracts ?? "a contract"}. A new version would go unnoticed.`, "Look for social.worker.package_unanswered in the social worker logs, and check that its Sui node (PRESALE_SUI_GRPC_URL) answers. This is said once until it answers again.", "Warning"];
     case "step_late":
       return ["A scheduled social update is late", "A social worker task missed its deadline. Its results may be out of date.", "Check the social worker logs for the overdue step and verify its next successful run.", "Warning"];
     case "social_worker_stalled":

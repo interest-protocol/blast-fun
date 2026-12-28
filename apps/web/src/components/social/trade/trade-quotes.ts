@@ -110,5 +110,5 @@ export function tradeQuoteDueInMs(
     return policy.retryMs === null ? null : (after ?? policy.retryMs);
   }
   if (state.quote === null) return null;
-  return requoteInMs(state.quote, nowMs) ?? (["not_tradable", "pool_unavailable"].includes(state.quote.unavailable_reason ?? "") ? TRADE_QUOTE_RETRY_MS : state.routed === true ? policy.shownRefreshMs : null);
+  return requoteInMs(state.quote, nowMs) ?? (["not_tradable", "pool_unavailable", "exchange_updated"].includes(state.quote.unavailable_reason ?? "") ? TRADE_QUOTE_RETRY_MS : state.routed === true ? policy.shownRefreshMs : null);
 }

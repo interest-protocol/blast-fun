@@ -110,6 +110,16 @@ test("the swap is built over the route's pool in its order, with the minimum in 
   assert.equal(normalizeSuiAddress(`0x${pure(transfer.address as { $kind: string; Input: number }).toString("hex")}`), SENDER);
 });
 
+test("a route priced under an earlier list is not built once its package is no longer listed", async () => {
+  const { router } = replayRouter();
+  const answer = await router.findRoute({ from: SUI, target: SALE_B, amount: 100_000_000n, byAmountIn: true });
+  assert.equal(answer.status, "route");
+  if (answer.status !== "route") return;
+  const chain = offlineTradeChain({ balances: { [balanceKey(SENDER, SUI)]: 10n ** 12n } });
+  const route = { ...answer.route, paths: answer.route.paths.map((path) => ({ ...path, publishedAt: normalizeSuiAddress("0xbad") })) };
+  await assert.rejects(swapKind({ router, route, sender: SENDER, inCoin: SUI, slippageBps: 50, useGasCoin: false }, chain.client), /not listed: CETUS:0x0+bad/);
+});
+
 test("a route round-trips through the SDK's shape", () => {
   const route: TradeRoute = {
     requestId: "r",

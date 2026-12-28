@@ -112,6 +112,7 @@ const WHY = {
   insufficient_balance: "Not enough left in your wallet.",
   cannot_trade: "Sui would refuse this trade.",
   try_again: "Its price came too late. Try again.",
+  exchange_updated: "The exchange was updated. Trades are back once we’ve checked it.",
 } as const satisfies Record<TradeBatchReason, string>;
 const WALLET_OPEN = "Your wallet was still open on the trades before it.";
 const ROUND_SLOW = "The trades before it took too long.";

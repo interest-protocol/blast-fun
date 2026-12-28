@@ -216,7 +216,7 @@ function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, key, 
   const facts = coinQuoteFacts({ inCoin, outCoin, quote, walletFee: effectiveWalletFee, slippageBps: slippageBps ?? SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS });
   const rateState: "failed" | "asking" | "live" = quoteError !== null ? "failed" : quote === null && snapshot.loading ? "asking" : "live";
   const routeReason = quote?.unavailable_reason;
-  const routeError = routeReason === "no_pool" || routeReason === "pool_unavailable"
+  const routeError = routeReason === "no_pool" || routeReason === "pool_unavailable" || routeReason === "exchange_updated"
     ? diagnosticMessage(publicErrorCopy(routeReason), { code: routeReason })
     : null;
   return { panels, quote, quoteError, shownFailure, facts, rateState, routeError };

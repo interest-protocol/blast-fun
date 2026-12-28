@@ -272,6 +272,12 @@ test("no pool path is no_pool; an unreachable aggregator or fullnode is pool_una
   assert.equal(router.quote.unavailable_reason, "pool_unavailable");
   assertNoNumbers(router.quote);
 
+  const updated = await run(buy(100_000_000n), anonymous, {
+    router: { ...unreachableRouter, findRoute: async () => ({ status: "unavailable", reason: "unusable_route:package", unlisted: "CETUS:0x1" }) },
+  });
+  assert.equal(updated.quote.unavailable_reason, "exchange_updated");
+  assertNoNumbers(updated.quote);
+
   const fullnode = await run(buy(100_000_000n), embedded, { chain: { ...funded(10n ** 12n), down: true } });
   assert.equal(fullnode.quote.unavailable_reason, "pool_unavailable");
   assertNoNumbers(fullnode.quote);

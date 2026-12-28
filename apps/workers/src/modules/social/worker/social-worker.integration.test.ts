@@ -10,6 +10,7 @@ import { FIXTURE_NETWORK, FIXTURE_FINGERPRINT, FIXTURE_CHECKPOINT, advanceWaterm
 import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures/modules/database/template.ts";
 import { parseReferralAccountingProfile, referralRevenueStep } from "#workers/modules/social/referrals/collect.ts";
 import { createSocialAlerts } from "./alerts.ts";
+import type { PackageUpgrades } from "./package-upgrades.ts";
 import { runSocialWorker } from "./main.ts";
 import { createSocialWorker, LAGGING_GRACE_MS, STALLED_AFTER_MS, type SocialWorker } from "./runtime.ts";
 import { readStepCursor, writeStepCursor, type SocialWorkerBounds, type SocialWorkerStep } from "#workers/modules/social/worker/steps.ts";
@@ -61,7 +62,7 @@ async function withDatabase(run: (admin: Pool, watcher: Pool) => Promise<void>):
   }
 }
 
-function workerOn(admin: Pool, pool: Pool, holder: string, lines: Line[], steps: SocialWorkerStep[], options: { now?: () => number; ttlMs?: number; webhook?: typeof fetch } = {}): SocialWorker {
+function workerOn(admin: Pool, pool: Pool, holder: string, lines: Line[], steps: SocialWorkerStep[], options: { now?: () => number; ttlMs?: number; webhook?: typeof fetch; packageUpgrades?: PackageUpgrades } = {}): SocialWorker {
   const log = (metric: string, fields: Record<string, unknown> = {}) => void lines.push({ metric, ...fields, holder });
   return withSocialCoverage(createSocialWorker({
         selection: { network: FIXTURE_NETWORK, deployment: FIXTURE_FINGERPRINT },
@@ -72,6 +73,7 @@ function workerOn(admin: Pool, pool: Pool, holder: string, lines: Line[], steps:
     holder: holderId(holder),
     log,
     now: options.now,
+    packageUpgrades: options.packageUpgrades,
     alerts: createSocialAlerts({
       webhookUrl: options.webhook ? "https://alerts.example/hook" : null,
       log,
@@ -165,6 +167,65 @@ test("T-025-AC-3 (AC-168): steps never get bounds past their pipeline's watermar
     assert.equal((await second.runPass()).bounds.probe, null);
     assert.equal(seen.length, before);
     await second.release();
+  }));
+
+test("a new package version is told once, also after a restart, and again when the channel was down", { skip }, () =>
+  withDatabase(async (admin, watcher) => {
+    let clock = Date.now();
+    const now = () => clock;
+    let up = false;
+    const told: unknown[] = [];
+    const webhook: typeof fetch = async (_url, init) => {
+      const { alert } = JSON.parse(String(init?.body)) as { alert: string };
+      if (up && alert.startsWith("package_upgraded:")) told.push(alert);
+      return new Response(null, { status: up ? 200 : 500 });
+    };
+    const version = (n: number) => ({ name: "Exchange", listed: wallet(1), newest: wallet(n), version: String(n) });
+    let newer = [version(2)];
+    const options = { now, webhook, packageUpgrades: async () => ({ newer, unanswered: [] }) };
+    const one = workerOn(admin, watcher, "upgrades-1", [], [], options);
+    await one.runPass();
+    up = true;
+    for (let pass = 0; pass < 2; pass += 1) {
+      clock += 61 * 60_000;
+      await one.runPass();
+    }
+    assert.deepEqual(told, [`package_upgraded:${wallet(2)}`]);
+    await one.release();
+    newer = [version(3)];
+    clock += 61_000;
+    await workerOn(admin, watcher, "upgrades-2", [], [], options).runPass();
+    newer = [version(2)];
+    clock += 61_000;
+    await workerOn(admin, watcher, "upgrades-1", [], [], options).runPass();
+    assert.deepEqual(told, [`package_upgraded:${wallet(2)}`, `package_upgraded:${wallet(3)}`]);
+  }));
+
+test("contracts the node says nothing about are told once, until it answers again", { skip }, () =>
+  withDatabase(async (admin, watcher) => {
+    let clock = Date.now();
+    let up = false;
+    let told = 0;
+    const webhook: typeof fetch = async (_url, init) => {
+      if (up && (JSON.parse(String(init?.body)) as { alert: string }).alert === "package_unanswered") told += 1;
+      return new Response(null, { status: up ? 200 : 500 });
+    };
+    const silent = [{ name: "Exchange", package: wallet(1) }];
+    let unanswered = silent;
+    const one = workerOn(admin, watcher, "unanswered", [], [], { now: () => clock, webhook, packageUpgrades: async () => ({ newer: [], unanswered }) });
+    const pass = async () => {
+      await one.runPass();
+      clock += 61 * 60_000;
+      return told;
+    };
+    assert.equal(await pass(), 0, "the channel was down");
+    up = true;
+    assert.equal(await pass(), 1);
+    assert.equal(await pass(), 1);
+    unanswered = [];
+    await pass();
+    unanswered = silent;
+    assert.equal(await pass(), 2);
   }));
 
 test("T-025-AC-4 (AC-129, AC-017, AC-032): lagging, stalled, wallet conflict and defaults alerts", { skip }, () =>

@@ -28,21 +28,22 @@ function mainnet(): SuiGrpcClient {
  * (`BLAST_TRADE_FEE_BPS`, `BLAST_TRADE_FEE_RECEIVER`) is the swap's overlay
  * fee, paid to the receiver inside the swap; with neither set a trade pays
  * the venues' fees and nothing else. `SOCIAL_TRADE_PROVIDERS` names the
- * venues (default Cetus and Bluefin). A coin whose sale migrated to an
+ * venues (default Cetus and Bluefin), `SOCIAL_TRADE_PACKAGES` adds packages to
+ * the listed ones (`trade-packages.ts`). A coin whose sale migrated to an
  * Aftermath DAO-fee pool is routed through that pool (`aftermath.ts`), with
  * the same fee taken from its output. An invalid value of any of them stops
  * boot (`RuntimeConfig`): a misconfigured fee never trades without it.
  */
 export function socialTradeRouter(): TradeRouter {
   return processSingleton("social.trades-router", () => {
-    const { tradeProviders: providers, tradeFee: fee } = runtimeConfig();
+    const { tradeProviders: providers, tradePackages: packages, tradeFee: fee } = runtimeConfig();
     const aggregator: AggregatorClientParams = { env: Env.Mainnet, client: mainnet() as unknown as AggregatorClientParams["client"] };
     return routeByVenue(
-      createCetusTradeRouter({ aggregator, providers, fee }),
+      createCetusTradeRouter({ aggregator, providers, packages, fee }),
       createAftermathDaoRouter({
         pools: fullnodeAftermathDaoPools(mainnet()),
         // The USDC ↔ SUI leg of an Aftermath route: the same aggregator, charging nothing (the DAO route takes Blast's fee).
-        base: createCetusTradeRouter({ aggregator, providers, fee: null }),
+        base: createCetusTradeRouter({ aggregator, providers, packages, fee: null }),
         fee,
       }),
     );
