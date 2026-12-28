@@ -807,6 +807,8 @@ const WIRED: ReadonlyArray<readonly [RateBucket, string]> = [
   ["social_me_read", "modules/social/notifications/route.ts"],
   ["social_app_wallet", "modules/social/app/route.ts"],
   ["social_app_session", "modules/social/app/route.ts"],
+  ["social_app_perps", "modules/social/app-orders/perps/book-routes.ts"],
+  ["social_app_perps_market", "modules/social/app-orders/perps/market-routes.ts"],
 ];
 
 /** Read the canonical owner of a route or security primitive. */

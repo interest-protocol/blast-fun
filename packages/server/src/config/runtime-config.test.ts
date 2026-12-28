@@ -113,6 +113,7 @@ test("unset optionals leave their features off", () => {
   assert.equal(config.creatorClaimSigner, null);
   assert.equal(config.launchAssetBlobToken, null);
   assert.equal(config.tradeFee, null);
+  assert.equal(config.appPerpsReads, false);
   assert.equal(config.publicReadNamespaces, null, "no replica: public reads go uncached");
   assert.equal(config.cardImages.store.blobToken, null);
   assert.equal(config.social.routeMetricSampleRate, undefined);

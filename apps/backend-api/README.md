@@ -58,6 +58,7 @@ Keep raw errors, request data and credentials out of logs.
   pay at the end, so set it only once the live web client pays first.
 - **Bridge from Sui on dev:** `BLAST_MAYAN_BRIDGE_OUT_DEV=1` here comes before
   `NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV=1` on the dev site.
+- **Perps markets in the iPhone app:** `BLAST_APP_PERPS_READS=1` turns on the calls that show them. No call trades.
 
 ## Local verification
 

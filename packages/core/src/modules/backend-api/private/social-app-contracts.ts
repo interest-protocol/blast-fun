@@ -1,3 +1,7 @@
+import { APP_PERPS_BOOK_PATH, APP_PERPS_MARKET_FUNDING_PATH } from "../../social/contracts/app-perps-orders.ts";
+import {
+  APP_PERPS_MARKET_CANDLES_PATH, APP_PERPS_MARKET_LINES_PATH, APP_PERPS_MARKET_LIVE_PATH, APP_PERPS_MARKET_PATH, APP_PERPS_MARKETS_PATH,
+} from "../../social/contracts/app-perps.ts";
 import { APP_SESSION_PATH, APP_SIGN_BODY_BYTES, APP_WALLET_PATH, APP_WALLET_SEND_PATH, APP_WALLET_SIGN_PATH, APP_WALLET_WITHDRAW_PATH } from "../../social/contracts/app-wallet.ts";
 import {
   ACCOUNT_BLOCK_PATH,
@@ -21,6 +25,14 @@ export const SOCIAL_APP_PRIVATE_ROUTES: readonly PrivateRouteContract[] = Object
   { id: "social.app.wallet.sign", method: "POST", path: APP_WALLET_SIGN_PATH, maxBodyBytes: APP_SIGN_BODY_BYTES },
   { id: "social.app.wallet.withdraw", method: "POST", path: APP_WALLET_WITHDRAW_PATH, maxBodyBytes: 4096, resourceClass: "provider-heavy" },
   { id: "social.app.wallet.send", method: "POST", path: APP_WALLET_SEND_PATH, maxBodyBytes: APP_SIGN_BODY_BYTES, resourceClass: "provider-heavy" },
+  { id: "social.app.perps.market-funding", method: "GET", path: APP_PERPS_MARKET_FUNDING_PATH, maxBodyBytes: 0 },
+  { id: "social.app.perps.book", method: "GET", path: APP_PERPS_BOOK_PATH, maxBodyBytes: 0 },
+  { id: "social.app.perps.markets", method: "GET", path: APP_PERPS_MARKETS_PATH, maxBodyBytes: 0 },
+  // Before the path of one market, which would take it for a market's name.
+  { id: "social.app.perps.market-lines", method: "GET", path: APP_PERPS_MARKET_LINES_PATH, maxBodyBytes: 0 },
+  { id: "social.app.perps.market", method: "GET", path: APP_PERPS_MARKET_PATH, maxBodyBytes: 0 },
+  { id: "social.app.perps.market-candles", method: "GET", path: APP_PERPS_MARKET_CANDLES_PATH, maxBodyBytes: 0 },
+  { id: "social.app.perps.market-live", method: "GET", path: APP_PERPS_MARKET_LIVE_PATH, maxBodyBytes: 0 },
   { id: "social.messages.list", method: "GET", path: COIN_MESSAGES_PATH, maxBodyBytes: 0 },
   { id: "social.messages.unread", method: "GET", path: COIN_MESSAGES_UNREAD_PATH, maxBodyBytes: 0 },
   { id: "social.messages.send", method: "POST", path: COIN_MESSAGES_PATH, maxBodyBytes: 4096 },
