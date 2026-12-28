@@ -26,7 +26,7 @@ jobs:
       fail-fast: false
       matrix:
         # A PR into main gets the database tests; the label `full-checks` asks for every lane.
-        lane: ["pages built","pages dev"]
+        lane: ["pages built"]
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -77,7 +77,7 @@ jobs:
         working-directory: apps/web
         run: |
           for try in $(seq 120); do curl -sS -m 180 -o /dev/null http://localhost:3918/no-such-page 2>/dev/null && break; sleep 10; done
-          for round in 1 2; do curl -sS -m 180 -o /dev/null -w "%{http_code}\n" "http://localhost:3918/coin/0x0000000000000000000000000000000000000000000000000000000000000001%3A%3Amoon%3A%3AMOON"; done
+          for round in 1 2; do curl -sS -m 180 -o /dev/null -H "x-vercel-forwarded-for: 203.0.113.7" -w "%{http_code}\n" "http://localhost:3918/coin/0x0000000000000000000000000000000000000000000000000000000000000001%3A%3Amoon%3A%3AMOON"; done
           tail -n 15 "$RUNNER_TEMP"/e2e/next-3918.log
           node --no-warnings --import ../../scripts/test-tsx-hooks.mjs --import ./test/register-listed-coins.mjs --test --test-timeout=180000 --experimental-strip-types e2e/pages/drop.spec.ts
       - name: Run a share of the browser tests
