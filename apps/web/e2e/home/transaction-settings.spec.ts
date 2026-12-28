@@ -7,7 +7,6 @@ import { openHome } from "../lib/home.ts";
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: transaction delay defaults off and saves on its own`, async (t) => {
     const { page } = await openHome(t, { frame, path: "/settings", signedIn: true, theme: frame === "phone" ? "light" : "dark" });
-    if (frame === "phone") await page.locator("details#settings-transactions > summary").tap();
     const control = page.getByRole("switch", { name: "Transaction delay" });
     await control.waitFor();
     assert.equal(await control.getAttribute("aria-checked"), "false");

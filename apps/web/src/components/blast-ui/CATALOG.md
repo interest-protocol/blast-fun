@@ -2909,7 +2909,7 @@ The phone wallet sheet (Mobile.dc.html `#wl-sheet`), opened from the header's wa
 
 [blocks/home/wallet/WalletDeposit.tsx](blocks/home/wallet/WalletDeposit.tsx) · examples [blocks/home/wallet/WalletDeposit.example.tsx](blocks/home/wallet/WalletDeposit.example.tsx) · `/dev/ui#blocks/home/wallet/WalletDeposit`
 
-The wallet's Deposit tab (Main.dc.html `#ws-panel` when Deposit is picked): the address's QR with the SUI mark in the middle, the address with its copy button, and the way to Bridge.
+The wallet's Deposit tab (Main.dc.html `#ws-panel` when Deposit is picked): the address's QR with the SUI mark in the middle, the whole address, the button that copies it, and the way to Bridge.
 
 | Example | Title | Frame |
 | --- | --- | --- |

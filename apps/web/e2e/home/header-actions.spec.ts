@@ -592,7 +592,6 @@ async function signOutFromPhoneSettings(page: Page) {
   const returnTo = page.url();
   await page.getByRole("button", { name: /^Your profile/ }).tap({ timeout: 30_000 });
   await page.getByRole("menuitem", { name: "Settings", exact: true }).tap();
-  await page.locator("#settings-account > summary").click();
   const logOut = page.getByRole("button", { name: /^Log out @/ });
   await logOut.click();
   await logOut.waitFor({ state: "hidden" });

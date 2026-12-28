@@ -1,11 +1,10 @@
 "use client";
 
-import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import type { HomeWallet } from "../../../portfolio.ts";
-import { CheckIcon } from "../../../Icons.tsx";
+import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { ActionGlyph, type WalletTab } from "./wallet-icons.tsx";
 import { WALLET_TAB_LABEL } from "./wallet-tab.ts";
@@ -26,7 +25,7 @@ export type PhoneWalletFlowSheetProps = Readonly<{
   activeWallet?: HomeWallet | null;
   /** The flow's panel: {@link WalletDeposit}, {@link WalletWithdraw} or the Bridge panel. */
   children: ReactNode;
-  /** Deposit ends with Done, as the board draws it; Withdraw and Bridge carry their own main button. */
+  /** Deposit ends with Done; Withdraw and Bridge carry their own main button. */
   done?: boolean;
 }>;
 
@@ -45,10 +44,8 @@ export function PhoneWalletFlowSheet({ open, onOpenChange, tab, children, active
         </div>
         {done ? (
           <div className="k-actions">
-            <KitSheetClose className={kitSlots.primaryAction}>
-              <CheckIcon strokeWidth={2.2} />
-              Done
-            </KitSheetClose>
+            {/* Quiet: the panel's own Copy is what a deposit is about. */}
+            <KitSheetClose render={<KitButton block size="lg">Done</KitButton>} />
           </div>
         ) : null}
       </KitSheetPopup>

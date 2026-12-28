@@ -187,7 +187,7 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
   }
   await page.keyboard.press("p");
   await sheet(page).getByRole("button", { name: "Deposit", exact: true }).click();
-  await sheet(page).getByRole("button", { name: "Copy your Sui address" }).click();
+  await sheet(page).getByRole("button", { name: "Copy address" }).click();
   await sheet(page).getByRole("button", { name: "Address copied" }).waitFor();
   assert.equal(await home.readClipboard(), home.wallet.address);
 });
@@ -266,7 +266,7 @@ test("desktop: wallet without holdings shows the empty state", async (t) => {
   await balance.click();
   await sheet(home.page).locator(".pf-list").getByText("No coins yet", { exact: true }).waitFor({ timeout: 10_000 });
   await sheet(home.page).getByRole("button", { name: "Deposit", exact: true }).click();
-  await sheet(home.page).getByRole("button", { name: "Copy your Sui address" }).waitFor();
+  await sheet(home.page).getByRole("button", { name: "Copy address" }).waitFor();
 });
 
 test("desktop: Home uses the signing wallet for Quick Buy balances and holdings when the account total differs", async (t) => {
@@ -328,7 +328,7 @@ test("desktop: a missing signing identity keeps Deposit accessible and hides unr
   await page.getByRole("button", { name: "Account", exact: true }).waitFor();
   assert.equal(await page.locator("button[data-header-wallet]:visible").count(), 0);
   await unavailable.click();
-  await page.locator("#wal-sheet").getByRole("button", { name: "Copy your Sui address" }).waitFor();
+  await page.locator("#wal-sheet").getByRole("button", { name: "Copy address" }).waitFor();
   await page.keyboard.press("Escape");
   await page.locator("#wal-sheet").waitFor({ state: "hidden" });
   await openQuickBuySettings(page);
