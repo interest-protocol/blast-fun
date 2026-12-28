@@ -6,9 +6,7 @@ import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { LevelControls } from "#web/components/launchpad/chart/use-trade-levels.ts";
-import { bxAgo } from "@blast/core/lib/format.ts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
@@ -37,7 +35,7 @@ import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignal
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { BLAST_LEVELS, BLAST_PRICE_NOW, drawnNameBoxes, namesFrom, ticksUnderTags, type KeyName } from "./level-study.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
-import { AutomaticChartRange, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartPicture, ChartReset, ChartStyle, CoinPageRanges, EarlierCandlesFrom, FirstFullDay, QuoteCoinType, ShowGraduated } from "./chart-coin.ts";
+import { AutomaticChartRange, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartPicture, ChartReset, ChartStyle, CoinPageRanges, FirstFullDay, QuoteCoinType, ShowGraduated } from "./chart-coin.ts";
 import { CHART_INDICATORS, INDICATOR_PANE, indicatorParamsOf, indicatorRoom, type ChartIndicatorId, type IndicatorSettings } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import { STYLE_TYPES, type ChartStyleId } from "#web/components/blast-ui/blocks/coin/chart-styles.ts";
 import { KEY_LEVEL_LABELS, KeyLevels, NameChartHigh, type KeyLevel } from "./key-levels.ts";
@@ -144,8 +142,7 @@ function useChartReadout() {
   const phone = usePhoneLayout();
   const candleTrade = useContext(ChartTradeContext)?.placement === "candle";
   const showPrint = candleTrade && !phone;
-  const contextFrom = useContext(EarlierCandlesFrom);
-  return { phone, showPrint, contextFrom, readoutFrom: phone ? undefined : contextFrom };
+  return { phone, showPrint };
 }
 
 function chartScale(bars: readonly Bar[], marketCap: boolean, dollar: boolean) {
@@ -197,7 +194,7 @@ function drawBars(changed: readonly Bar[], before: Bar | undefined, push: (bar: 
 
 /** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
 export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
-  const { phone, showPrint, contextFrom, readoutFrom } = useChartReadout();
+  const { phone, showPrint } = useChartReadout();
   const onInspect = useContext(ChartTouchInspection);
   const inspect = useEffectEvent(() => onInspect?.());
   const host = useRef<HTMLDivElement>(null);
@@ -664,7 +661,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
 
   // The highest trade on screen. In the quote coin every bar's high is its trade's own.
   const barsHigh = useMemo(() => provenHigh(bars, opensAtTrade(sources), !dollar || preciseDollars(interval), priceNow), [bars, sources, dollar, interval, priceNow]);
-  const keyNames = useKeyLevelLines(chart, bars, barsHigh, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }, theme, phone, readoutFrom !== undefined, marks.outsideHigh);
+  const keyNames = useKeyLevelLines(chart, bars, barsHigh, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }, theme, phone, marks.outsideHigh);
   const markerTop = tradeMarkerInset(bubbleInset, 0, priceHeight - floor, signalHitSize(mobile));
   const { levels, hidden } = useSizedLevels(minTrade.value, units);
   const [signalStore] = useState(createSignalStore);
@@ -722,7 +719,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     <MarkerUnitsContext value={units}>
     <div className={styles.chart} data-kline-chart="">
       <BubbleStage>
-        <Readout contextFrom={readoutFrom} bars={bars} hovered={view.hovered} interval={interval} precision={precision} capPlaces={view.capPlaces} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
+        <Readout bars={bars} hovered={view.hovered} interval={interval} precision={precision} capPlaces={view.capPlaces} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
         {/* A phone's plot has no room for the flag; screen readers still hear the last trade. */}
         {phone ? <div className="sr-only"><ChartLastTrade placement="candle" showAge /></div> : <Floats hovered={view.hovered} />}
         {showPrint && <CandlePrint interval={interval} anchor={view.print} end={view.printEnd} rem={view.rem} hovered={view.hovered} away={view.away} />}
@@ -737,7 +734,6 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         {drawingNote}
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={() => returnToLatest()} />
       </BubbleStage>
-      {phone && earlierCandles(bars, contextFrom)}
     </div>
     </MarkerUnitsContext>
   );
@@ -801,11 +797,8 @@ function linesOf(levels: readonly KeyLevel[], barsHigh: number, outsideHigh: num
   return lines;
 }
 
-/** The px from the plot's top to the foot of the earlier-candles note (`.readoutRegion` and one line), or none without the note. */
-const earlierNoteFoot = (shown: boolean) => shown ? 2 * rootFontSize() : undefined;
-
 /** ATH, graduation and the other key levels as labelled lines across the plot; returns their names for the trade labels to avoid. */
-function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], barsHigh: number, scale: LevelScale, theme: string, phone: boolean, noted: boolean, outsideHigh: number | null) {
+function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], barsHigh: number, scale: LevelScale, theme: string, phone: boolean, outsideHigh: number | null) {
   const levels = useContext(KeyLevels);
   const named = useContext(NameChartHigh);
   // A phone's plot has room for the name alone: with its note, the graduation chip was half as wide as the candles.
@@ -820,12 +813,11 @@ function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], 
     current.removeOverlay({ groupId: KEY_LEVEL_GROUP });
     if (anchor === undefined) return;
     const values = levelLines.map(line => line.value);
-    const noteFoot = earlierNoteFoot(noted);
     levelLines.forEach(({ value, text }, index) => {
-      current.createOverlay({ name: BLAST_KEY_LEVEL, groupId: KEY_LEVEL_GROUP, lock: true, extendData: { ...text, index, levels: values, noteFoot }, points: [{ timestamp: anchor, value }] });
+      current.createOverlay({ name: BLAST_KEY_LEVEL, groupId: KEY_LEVEL_GROUP, lock: true, extendData: { ...text, index, levels: values }, points: [{ timestamp: anchor, value }] });
     });
-  }, [chart, levelLines, anchor, theme, noted]);
-  return useMemo(() => levelLines.map(({ value, text }) => ({ value, label: text.label, text: text.value, noteFoot: earlierNoteFoot(noted) })), [levelLines, noted]);
+  }, [chart, levelLines, anchor, theme]);
+  return useMemo(() => levelLines.map(({ value, text }) => ({ value, label: text.label, text: text.value })), [levelLines]);
 }
 
 function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
@@ -1021,22 +1013,20 @@ function barAt(chart: Chart, x: number): number | null {
 /**
  * The bar under the pointer or finger, in the row kept over the candles while one is read: its time in the viewer's
  * zone, open, high, low, close, the change from the bar before, and its volume. The region stays so keyboard steps
- * are heard; with nothing inspected it holds only the earlier-candles note, so the price axis carries last, high and low.
+ * are heard; with nothing inspected it is empty, and the price axis carries last, high and low.
  */
-function Readout({ contextFrom, bars, hovered, interval, precision, capPlaces, marketCap, dollar, quoteSymbol, spoken }: Readonly<{
+function Readout({ bars, hovered, interval, precision, capPlaces, marketCap, dollar, quoteSymbol, spoken }: Readonly<{
   bars: readonly Bar[]; hovered: Signal<number | null>; interval: CandleInterval; precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
   capPlaces: Signal<number>;
-  contextFrom?: number;
   /** Read out each change, while the keyboard steps through the bars. */
   spoken: boolean;
 }>) {
   const at = useSignal(hovered);
   const index = at === null ? -1 : bars.findIndex((bar) => bar.timestamp === at);
   const bar = index < 0 ? undefined : bars[index];
-  const context = at === null ? earlierCandles(bars, contextFrom) : null;
   const units = { precision, capPlaces: useSignal(capPlaces), marketCap, dollar, quoteSymbol };
   return <div className={styles.readoutRegion} aria-live={spoken ? "polite" : "off"}>
-    {context ?? (bar && <CandleReadout bar={bar} interval={interval} previous={bars[index - 1]?.close} latest={false} {...units} />)}
+    {bar && <CandleReadout bar={bar} interval={interval} previous={bars[index - 1]?.close} latest={false} {...units} />}
   </div>;
 }
 
@@ -1056,20 +1046,6 @@ function CandleReadout({ bar, interval, previous, latest, precision, capPlaces, 
     <ReadoutPrices bar={bar} previous={previous ?? bar.open} precision={precision} capPlaces={capPlaces} marketCap={marketCap} dollar={dollar} />
     <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {dollar ? "USD" : quoteSymbol}.</span>
   </p>;
-}
-
-/** Historical volume stays available on inspection without reading as current activity. */
-function earlierCandles(bars: readonly Bar[], from?: number) {
-  const last = bars.at(-1);
-  if (from === undefined || !last) return null;
-  return <p className={styles.readout} data-earlier-candles="">
-    {last.timestamp < from ? <LastCandle at={last.timestamp} /> : "Includes earlier candles"}
-  </p>;
-}
-
-function LastCandle({ at }: Readonly<{ at: number }>) {
-  const now = useChartClock(60_000, true);
-  return <time dateTime={new Date(at).toISOString()}>Last candle{now !== null && ` · ${bxAgo(at, now)} ago`}</time>;
 }
 
 const direction = (delta: number) => delta > 0 ? "up" : delta < 0 ? "down" : undefined;

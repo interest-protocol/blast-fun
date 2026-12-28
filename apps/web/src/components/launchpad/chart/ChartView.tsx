@@ -73,7 +73,7 @@ import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { useLastTradeWait } from "./last-trade-wait";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { CandlesOnly, ChartCoin, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartPicture, ChartReset, ChartStyle, CoinPageRanges, CreatorMarks, DrawnOnChart, EarlierCandlesFrom, FirstFullDay, type ChartDrawingChoice, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
+import { CandlesOnly, ChartCoin, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartPicture, ChartReset, ChartStyle, CoinPageRanges, CreatorMarks, DrawnOnChart, FirstFullDay, type ChartDrawingChoice, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_INTERVALS, CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, fitControls, intervalOffReason, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
@@ -624,7 +624,7 @@ function ChartFigure({ contextFrom, drawn, migrationAt, venuePoolKey, geometry, 
       </p>}
       <div className={compact ? styles.compactCanvas : styles.canvas}>
         {compact
-          ? <QuoteCoinType value={source.quoteType ?? null}><EarlierCandlesFrom value={contextFrom}>{waits ? <PlotPending /> : <KLineCoinChart key={`${source.curvePoolKey ?? source.venuePoolKey}:${controls.interval}:${controls.range}`} sources={drawn} interval={controls.interval} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd ?? null} tradeUsd={tradeUsd ?? null} marketCap={marketCap} quoteSymbol={source.quoteSymbol} latestAvailable={latestAvailable} label={label} traders={traders} trade={candleTrade} migrationAt={migrationAt} />}</EarlierCandlesFrom></QuoteCoinType>
+          ? <QuoteCoinType value={source.quoteType ?? null}>{waits ? <PlotPending /> : <KLineCoinChart key={`${source.curvePoolKey ?? source.venuePoolKey}:${controls.interval}:${controls.range}`} sources={drawn} interval={controls.interval} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd ?? null} tradeUsd={tradeUsd ?? null} marketCap={marketCap} quoteSymbol={source.quoteSymbol} latestAvailable={latestAvailable} label={label} traders={traders} trade={candleTrade} migrationAt={migrationAt} />}</QuoteCoinType>
           : <PoolCandleChart latestAvailable={latestAvailable} walletTrades={walletTrades} ripple={walletRipple(walletTrades, liveTrade, controls.interval)} trade={candleTrade} label={label} compact={compact} rollingWindow={controls.range === "live"} memeDecimals={source.memeDecimals} quoteDecimals={source.quoteDecimals} quoteUsd={quoteUsd} marketCap={marketCap} sources={drawn} migrationAt={migrationAt} migrationLabel={venue ? <>Graduated to <DexIdentity venue={venue} /></> : graduation} quoteSymbol={source.quoteSymbol} from={geometry.start} to={geometry.end} />}
       </div>
     </figure>
@@ -1131,7 +1131,8 @@ function CompactChartFrame({ head, notices, timing, footer, children }: Readonly
     <div className={styles.compactHead} data-coin-panel={tools === null ? undefined : tools ? "open" : "closed"} inert={tools === false} ref={controls}>{head}</div>
     <div className={styles.plotFrame}>
       <div className={styles.plotStage} ref={plot} {...timing}>{children}</div>
-      <div className={styles.plotNotices}>{notices}</div>
+      {/* Heard, not drawn: a line here came and went with the range and moved the page (Jose, 2026-12-28). */}
+      <div className="sr-only">{notices}</div>
     </div>
     {footer}
   </div>;
@@ -1329,10 +1330,12 @@ function IntervalSelect({ controls, onControls }: Readonly<{ controls: ChartCont
 function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {
   const behind = view.geometry ? view.sources.filter(({ name, section }) => view.shown(name) && isBehind(section)) : [];
   const hint = view.geometry && !behind.length ? chartHint(view) : null;
+  // Live's says only that nobody is trading, so it is heard and takes no row: every range keeps one height.
+  const spoken = typeof hint === "string";
   const refreshing = behind.length > 0 && behind.every(({ section }) => section?.state === "stale" && section.reason === "refreshing-snapshot");
-  return <ChartPriceStatus className={styles.alertSlot} state={refreshing ? "refreshing" : behind.length ? "delayed" : "ready"}>
-    {hint ? <p className={clsx(styles.note, styles.alertCard)} data-chart-hint="">{hint}</p> : null}
-  </ChartPriceStatus>;
+  return <>{spoken && <p className="sr-only" role="status">{hint}</p>}<ChartPriceStatus className={styles.alertSlot} state={refreshing ? "refreshing" : behind.length ? "delayed" : "ready"}>
+    {hint && !spoken ? <p className={clsx(styles.note, styles.alertCard)} data-chart-hint="">{hint}</p> : null}
+  </ChartPriceStatus></>;
 }
 
 /**

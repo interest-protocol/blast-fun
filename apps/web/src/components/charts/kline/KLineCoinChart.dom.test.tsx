@@ -32,23 +32,20 @@ function history(corrected = false): DrawnSeries[] {
   } }];
 }
 
-test("on phones only the history note follows the plot, and the last trade is read out without being drawn", async (t) => {
+test("on phones nothing follows the plot, and the last trade is read out without being drawn", async (t) => {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
-  const { EarlierCandlesFrom } = await import("./chart-coin.ts");
   const { ChartTradeContext } = await import("../../launchpad/chart/chart-trade-context.ts");
   const container = dom.document.body.appendChild(dom.document.createElement("div"));
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const trade = { cursor: "10:0:1:0", timestampMs: NOW, side: "buy", quoteAmount: 1_000_000_000n } as const;
-  await act(async () => root.render(<EarlierCandlesFrom value={NOW}>
+  await act(async () => root.render(
     <ChartTradeContext value={{ trade, poolKey: null, receivedAt: null, decimals: 9, symbol: "SUI", placement: "candle" }}>
       <KLineCoinChart sources={history()} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
-    </ChartTradeContext>
-  </EarlierCandlesFrom>));
-  const plot = container.querySelector("[data-kline-plot]")!;
-  const note = container.querySelector("[data-earlier-candles]");
-  assert.ok(note && (plot.compareDocumentPosition(note) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING));
+    </ChartTradeContext>,
+  ));
+  assert.equal(container.querySelector("[data-kline-chart]")!.childElementCount, 1, "a line under the plot would change its height");
   const spoken = container.querySelectorAll("[data-chart-last-trade]");
   assert.equal(spoken.length, 1);
   assert.ok(spoken[0]!.closest(".sr-only"), "a phone's plot has no room for the flag");
@@ -449,9 +446,9 @@ test("each open limit has its own line, named by its side, at the price it waits
   assert.deepEqual(lines.map(({ points, extendData }) => [points[0]!.value, (extendData as { label: string }).label]), [[1.5, "Buy"], [2.5, "Sell"]]);
 });
 
-/** The note stands in the plot's top left corner. A dragged price axis can bring a line's name and the newest candles into its rows. */
-test("a line's name moves off the newest candles to the left edge, but never under the earlier-candles note", async t => {
-  const { ChartLevels, EarlierCandlesFrom } = await import("./chart-coin.ts");
+/** A dragged price axis can bring a line's name and the newest candles into the plot's top rows. */
+test("a line's name moves off the newest candles to the left edge, up to the plot's top", async t => {
+  const { ChartLevels } = await import("./chart-coin.ts");
   const { ChartPeopleTrades } = await import("./chart-people-trades.ts");
   const { KeyLevels } = await import("./key-levels.ts");
   const { BLAST_LEVELS, drawnNameBoxes } = await import("./level-study.ts");
@@ -462,19 +459,17 @@ test("a line's name moves off the newest candles to the left edge, but never und
     return { bucketStart: NOW - (60 - index) * 60_000, open: `${price}`, high: `${price + .4}`, low: `${price - .4}`, close: `${price}`, volumeQuote: 1_000_000_000n, trades: 1 };
   });
   const sources = [{ source: "venue", page: { poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1m", migration: null, candles } }] as DrawnSeries[];
-  const NOTE = { top: 8, bottom: 32 };
   const trade = { trade: null, poolKey: null, receivedAt: null, decimals: 9, symbol: "SUI", placement: "candle" } as const;
   for (const layout of ["readout", "trades", "print"] as const) {
     const container = dom.document.body.appendChild(dom.document.createElement("div"));
     const root = createRoot(container);
     t.after(async () => { await act(async () => root.unmount()); container.remove(); });
-    const show = (from: number | undefined) => act(async () => root.render(<EarlierCandlesFrom value={from}><ChartTradeContext value={layout === "print" ? trade : null}>
+    await act(async () => root.render(<ChartTradeContext value={layout === "print" ? trade : null}>
       <ChartPeopleTrades value={layout === "readout" ? null : []}><ChartLevels value={[{ side: "buy", count: 1, value: 1, label: "", group: "Whale", marks: [] }]}>
         <KeyLevels value={[{ id: "entry", price: "2.1", note: "wide as many candles" }]}>
           <KLineCoinChart sources={sources} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
         </KeyLevels>
-      </ChartLevels></ChartPeopleTrades></ChartTradeContext></EarlierCandlesFrom>));
-    await show(NOW);
+      </ChartLevels></ChartPeopleTrades></ChartTradeContext>));
     const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
     await waitFor(() => chart.getDataList().length === 60, "the candles", 2_000);
     const axis = () => chart.getYAxes({ paneId: "candle_pane" })[0]!;
@@ -490,10 +485,6 @@ test("a line's name moves off the newest candles to the left edge, but never und
       assert.equal(box!.left, drawn, `${layout}: the marks keep clear of the name where it is drawn`);
       return box!;
     };
-    const fits = chart.convertToPixel([{ timestamp: NOW - 60_000, value: 2.4 }], { paneId: "candle_pane" }) as { y: number }[];
-    assert.ok(fits[0]!.y > NOTE.bottom, `${layout}: until the axis is dragged no candle reaches the note's rows`);
-    assert.match(container.querySelector("[data-earlier-candles]")!.textContent!, /Last candle/);
-
     const target = chart.getDom("candle_pane", "main")!;
     t.mock.method(target, "getBoundingClientRect", () => ({ top: 0, left: 0, height: chart.getSize("candle_pane", "main")!.height }));
     const drag = async (to: number) => {
@@ -509,14 +500,9 @@ test("a line's name moves off the newest candles to the left edge, but never und
       assert.ok(Math.abs(axis().convertToPixel(2.1) - to) < 1, `${layout}: the line stands at ${to} px`);
     };
     await drag(24);
-    assert.ok(name().left > 300, `${layout}: the note is there, so the name stays at its own end`);
-    await show(undefined);
-    assert.equal(container.querySelector("[data-earlier-candles]"), null);
-    assert.equal(name().left, 2, `${layout}: with no note the name leaves the candles for the left edge`);
-    await show(NOW);
-    assert.ok(name().left > 300, `${layout}: and it comes back with the note`);
+    assert.equal(name().left, 2, `${layout}: the name leaves the candles for the left edge`);
     await drag(60);
-    assert.equal(name().left, 2, `${layout}: under the note's rows the left edge is free`);
+    assert.equal(name().left, 2, `${layout}: and lower down too`);
   }
 });
 
