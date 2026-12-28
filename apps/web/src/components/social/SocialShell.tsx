@@ -1,5 +1,6 @@
 "use client";
 
+import { latePart, nothing, windowFailed } from "#web/components/blast-ui/late-code.ts";
 import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profileCallsignOf, profilePath } from "#web/components/blast-ui/nav.ts";
 import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import dynamic from "next/dynamic";
@@ -91,8 +92,8 @@ const renderAfterBuy = (props: AfterBuyProps) => <AfterBuy {...props} />;
  */
 type SocialShellProps = Readonly<{ banner?: ReactNode; curveTrade?: CurveTradeSetup | null; initialPreset?: PresetPrefs; initialSession?: HeaderSession | null; initialProfile?: HeaderProfileSeed | null; rail?: ReactNode; presaleDeployed?: boolean; trading?: boolean; children: ReactNode }>;
 
-const CreatorCapAlerts = dynamic(() => import("./notifications/creator-cap-notices").then(module => module.CreatorCapAlerts), { ssr: false });
-const VestingAlerts = dynamic(() => import("#web/components/vesting/use-unlocks.ts").then(module => module.VestingAlerts), { ssr: false });
+const CreatorCapAlerts = dynamic(() => latePart(() => import("./notifications/creator-cap-notices").then(module => module.CreatorCapAlerts), nothing), { ssr: false });
+const VestingAlerts = dynamic(() => latePart(() => import("#web/components/vesting/use-unlocks.ts").then(module => module.VestingAlerts), nothing), { ssr: false });
 
 export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_PREFS, ...props }: SocialShellProps) {
   // Above `SocialShellContent`, so every hook it runs -- the header's included -- is inside the provider.
@@ -160,7 +161,7 @@ function CreatorAlerts({ viewer, enabled }: Readonly<{ viewer: ShellViewer | nul
   return <CreatorCapAlerts accountId={viewer.accountId} callsign={viewer.callsign} />;
 }
 
-const BoardSettings = dynamic(() => import("./app-home/BoardSettings.tsx"), { ssr: false });
+const BoardSettings = dynamic(() => latePart(() => import("./app-home/BoardSettings.tsx").then(module => module.default), windowFailed("Settings")), { ssr: false });
 
 function useBoardPanel(home: boolean) {
   const [boardPanel, setBoardPanel] = useState<"hotkeys" | "display" | null>(null);

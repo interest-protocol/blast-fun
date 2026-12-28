@@ -1,7 +1,8 @@
 "use client";
 
+import { lateLazy, partFailed } from "#web/components/blast-ui/late-code.ts";
 import { CardIcon } from "../../Icons.tsx";
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import toolbar from "../../kit/Toolbar.module.css";
@@ -10,7 +11,7 @@ import type { CardSale } from "./feed.ts";
 import styles from "./Leaderboard.module.css";
 import { KitWindow, KitWindowPopup, KitWindowTrigger } from "../../kit/KitWindow.tsx";
 
-const TradeCard = lazy(() => import("./TradeCard.tsx").then(module => ({ default: module.TradeCard })));
+const TradeCard = lateLazy(() => import("./TradeCard.tsx").then(module => module.TradeCard), partFailed("The trade card"));
 
 export function TradeCardButton({ p, t }: Readonly<{ p: CardOwner; t: CardSale }>) {
   const [cardOpen, setCardOpen] = useState(false);

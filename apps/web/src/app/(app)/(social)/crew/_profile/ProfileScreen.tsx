@@ -1,6 +1,7 @@
 "use client";
 
-import { lazy, use } from "react";
+import { lateLazy, windowFailed } from "#web/components/blast-ui/late-code.ts";
+import { use } from "react";
 import clsx from "clsx";
 
 import { personName } from "@blast/core/web/format.ts";
@@ -41,7 +42,7 @@ export type ShareAction = (sheet: boolean) => ShareOutcome | Promise<ShareOutcom
 /** Opens Edit profile. */
 export type EditAction = () => void;
 
-const CardSheet = lazy(() => import("#web/components/social/profile/PnlCardSheet.tsx"));
+const CardSheet = lateLazy(() => import("#web/components/social/profile/PnlCardSheet.tsx").then(module => module.default), windowFailed("The PnL card"));
 
 export type ProfileScreenProfile = Omit<SocialProfile, "as_of">;
 

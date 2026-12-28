@@ -17,6 +17,7 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   pnl_scope_unavailable: "PnL is unavailable for this selection.",
   music_playback_failed: "Playback failed. Turn music off and back on to retry.",
   withdrawal_switch_blocked: "Finish your withdrawal before switching accounts.",
+  wallet_code_unavailable: "The wallet connection could not load. Reload the page and try again.",
   wallet_missing: "Your Blast wallet isn’t ready yet.",
   trade_coin_mismatch: "This coin can’t be bought here. Open its page to trade.",
   invalid_home_hotkey: "Choose an available Home hotkey.",

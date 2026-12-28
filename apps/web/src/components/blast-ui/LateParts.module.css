@@ -1,0 +1,2 @@
+/* The room the ticket's loading state holds (CoinLoading.module.css `.ticket`), so the cards under it stay put. */
+.trade { display: grid; align-content: center; min-block-size: 34rem; }

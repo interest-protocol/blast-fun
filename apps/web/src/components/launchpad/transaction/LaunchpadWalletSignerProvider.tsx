@@ -1,12 +1,24 @@
 "use client";
 
-import { lazy, Suspense, useMemo, type ReactNode } from "react";
+import { lateLazy } from "#web/components/blast-ui/late-code.ts";
+import { Suspense, useEffect, useMemo, type ReactNode } from "react";
 
 import type { SignerKind } from "./action-machine";
+import { PublicError } from "#web/lib/errors.ts";
 import { LaunchpadSignerProvider } from "./LaunchpadSignerProvider";
+import type { RegisterSignerBridge } from "./launchpad-signer-provider-model";
+
+/** Answers the request that waits, and any after it, at once: a reload is what brings the wallet's code. */
+function WalletFailed({ register }: Readonly<{ register: RegisterSignerBridge }>) {
+  useEffect(() => {
+    register({ current: () => null, connect: () => Promise.reject(new PublicError("The wallet connection could not load. Reload the page and try again.", { code: "wallet_code_unavailable" })) });
+    return () => register(null);
+  }, [register]);
+  return null;
+}
 
 // Loaded on the first signer request, never for public readers.
-const LaunchpadWalletBridge = lazy(() => import("./LaunchpadWalletBridge"));
+const LaunchpadWalletBridge = lateLazy(() => import("./LaunchpadWalletBridge").then(module => module.default), WalletFailed);
 
 /**
  * The production signer provider for launchpad actions: Privy embedded
