@@ -18,6 +18,7 @@ import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readOnReturn } from "#web/lib/query/polling.ts";
+import { leadingDay, type DayMove } from "./day-move.ts";
 import { dayOpenServes, OPENS_SERVE_MS, useServingClock } from "./day-open.ts";
 import { readAsOf } from "./read-as-of.ts";
 
@@ -40,9 +41,7 @@ export function coinOpensQuery(coinType: string) {
 }
 
 type PriceOpenWindow = (typeof PRICE_OPEN_WINDOWS)[number];
-type OpensRead = Readonly<{ clockMs: number; asOf: SocialPricesResponse["as_of"]; price: SocialPriceHistory | null }>;
-/** A day's move, and the newest checkpoint it knows of. */
-export type DayMove = Readonly<{ bps: number | null | undefined; checkpoint: number }>;
+export type OpensRead = Readonly<{ clockMs: number; asOf: SocialPricesResponse["as_of"]; price: SocialPriceHistory | null }>;
 type LiveUsd = Readonly<{ usd: string; close: ChartPriceUpdate; asOfMs: number }>;
 
 /** The pool's last close in dollars, or null while its price or its quote's rate is not confirmed. */
@@ -93,7 +92,7 @@ function useOpens(coinType: string | null, enabled: boolean, live: LiveUsd | nul
 /**
  * A coin's move over each period under its chart, the same for a curve, a graduated sale and a listed coin.
  * `day` is the header's 24h move, so the two never disagree. Once the header's time is over, `lastDay` is that move for as
- * long as these tiles serve, unless their own read is newer. A stream frame newer than the read leads it, and `hour` is
+ * long as these tiles serve, and `leadingDay` picks between it and their own read. A stream frame newer than the read leads it, and `hour` is
  * the page's own 1h move, for a read that does not serve. "All" compares with the price the chart opens at.
  * A move is undefined while it is read, and null when it could not be.
  */
@@ -111,9 +110,15 @@ export function useCoinReturns({ coinType, decimals, enabled = true, day, lastDa
   const move = (open: string | null | undefined) => changeBps(now, open ?? null);
   const newer = statsAfterRead(stats, data?.asOf.checkpoint ?? null);
   const sent = (window: "1h" | "6h") => streamedMove(newer, newer?.windows[window].changeBps, live?.close ?? null, currency, clock, TILE_OPENS_MS);
-  const told = lastDay && lastDay.checkpoint >= (data?.asOf.checkpoint ?? -1) ? lastDay.bps : undefined;
+  // An answer can come without its opening prices (their read gave up): the price a day before it came with the price itself.
+  const dayOpen = lastOpens ? lastOpens["24h"] : data?.price?.price_24h_usd;
+  // One that ended says no day, but still stands before the older ones it stood before.
+  const ownDay: DayMove | undefined = data && {
+    bps: serves ? move(dayOpen) : null, answer: data.asOf.checkpoint,
+    price: (live && leads(live, data) && live.close.provenance.checkpoint) || data.asOf.checkpoint,
+  };
   const known: Partial<Record<PriceOpenWindow, number | null>> = {
-    "1h": sent("1h") ?? move(opens?.["1h"]) ?? hour, "6h": sent("6h"), "24h": day ?? told,
+    "1h": sent("1h") ?? move(opens?.["1h"]) ?? hour, "6h": sent("6h"), "24h": day ?? leadingDay(lastDay, ownDay)?.bps,
   };
   const missing = reading ? undefined : null;
   // The last read says which periods began before the coin had a price, even once a refresh fails; before any read, its launch does.
