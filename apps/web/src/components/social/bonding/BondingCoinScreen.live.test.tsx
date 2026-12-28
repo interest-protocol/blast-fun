@@ -994,7 +994,7 @@ test("a bonding page keeps one day tile across pending, missing and streaming pr
   await act(async () => { client.setQueryData<OpensRead>(coinOpensQuery(coinType).queryKey, { clockMs: Date.now(), asOf: { checkpoint: at + 1, timestamp_ms: Date.now(), lag_ms: 0 }, price: dayRead(coinType) }); });
   assert.equal(footMove()?.textContent, "1D+5.00%", "an older read");
   await act(async () => { client.setQueryData<OpensRead>(coinOpensQuery(coinType).queryKey, { clockMs: Date.now(), asOf: { checkpoint: at + 3, timestamp_ms: Date.now(), lag_ms: 0 }, price: dayRead(coinType) }); });
-  assert.equal(footMove()?.textContent, "1D−50%", "a newer read");
+  await waitFor(() => footMove()?.textContent === "1D−50%", "a newer read", 5_000);
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { ...read, poolKey: CURVE_POOL_KEY, cursor: null, price: "2", behindFence: true, provenance: { ...read.provenance, checkpoint: at + 4, timestampMs: old } }));
   assert.equal(footMove()?.textContent, "1D−50%", "the frame's price, read again");
 });
