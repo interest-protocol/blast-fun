@@ -196,9 +196,10 @@
 [data-desktop-home] .tile :global(.lr-rsvg .tr) { stroke:var(--board-tint-16); }
 [data-desktop-home] .tile :global(.lr2-ic > .k-tile) { --k-s:var(--art); --k-r:20%; font-size:1rem; }
 [data-desktop-home] .row .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
-[data-desktop-home] .tile .verified { right:auto; left:0; bottom:-.25rem; }
+/* Both marks lean out of the picture, far enough apart for a finger to hit the one it means. */
+[data-desktop-home] .tile .verified { right:auto; left:-.125rem; bottom:-.25rem; }
 /* The Boosted mark faces the check from the picture's other corner, and leaves the picture's middle to the coin. */
-[data-desktop-home] .tile > .paid { inset:auto -.125rem -.75rem auto; place-items:start end; }
+[data-desktop-home] .tile > .paid { inset:auto -.25rem -.75rem auto; place-items:start end; }
 @media (pointer:coarse) {
   [data-desktop-home] .tile > .paid::after { content:""; position:absolute; inset:0 0 -.5rem -.25rem; }
 }
