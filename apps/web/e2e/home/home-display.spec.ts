@@ -151,7 +151,8 @@ test("desktop: a coin preview stays beside the row over Buy and the tabs hold st
   await signals.getByRole("img", { name: "21 buys and 7 sells in the last 24 hours" }).waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const slot = await signals.boundingBox();
-  const risk = page.locator("div:has(> [data-level])").first();
+  // The level is read on the first hover and brings its own line: the preview has its size once the level is in.
+  const risk = page.locator("div:has(> [data-level]:not([data-level=pending]))").first();
   await item.locator(".lr2-lnk").hover();
   await risk.waitFor();
   assert.equal(await signals.isVisible(), false);

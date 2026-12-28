@@ -53,12 +53,17 @@ async function pages({ search, page }: BoardQuery): Promise<HomeTradersPage> {
         })),
   };
 }
+/** The podium over the bar. The list under a podium is `leaderboard-podium`'s to show. */
+const leaders = async (query: BoardQuery): Promise<HomeTradersPage> => {
+  const page = await pages(query);
+  return { ...page, traders: page.traders.slice(0, 3) };
+};
 /** Far down, so the reader's place waits in the bar. */
 const reader = account(816, "rocket_otter", "-0.61", { name: "Rocket Otter", holdings_total: 2 });
 const loaders = {
   podium: pages,
-  own: async (query: BoardQuery) => query.search === "@rocket_otter" ? { ...board, search: query.search, total: 1, traders: [reader] } : pages(query),
-  guest: pages,
+  own: async (query: BoardQuery) => query.search === "@rocket_otter" ? { ...board, search: query.search, total: 1, traders: [reader] } : leaders(query),
+  guest: leaders,
   pending: () => new Promise<HomeTradersPage>(() => {}),
   empty: async () => ({
     ...board,
