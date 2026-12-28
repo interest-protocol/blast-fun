@@ -277,7 +277,7 @@
 }
 [data-phone-home] .wrap .row .figures:global(.lr-end) {
   position:absolute; right:.25rem; top:.25rem; display:flex; flex-direction:row; gap:.25rem;
-  align-items:baseline; min-height:0; height:1.125rem; pointer-events:none;
+  align-items:baseline; min-height:0; height:1rem; pointer-events:none; /* Ends over Buy at every text size. */
 }
 [data-phone-home] .wrap .actions {
   position:absolute; bottom:0; right:.25rem; padding:0; z-index:2;
@@ -348,7 +348,7 @@
 [data-phone-home] .row .tile :global(.lr-rsvg .tr) { stroke:var(--board-tint-16); }
 [data-phone-home] .row .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
 
-/* A long ticker uses the chart line too, then ends with "…". A third line would run into the next row. */
+/* A long ticker takes both lines, then ends with "…". A third line would run into the next row. */
 [data-phone-home] .wrap .row :global(.lr-l1):has([data-long]) {
   height:auto;
   align-items:flex-start;
@@ -362,7 +362,6 @@
   overflow-wrap:anywhere;
   white-space:normal;
 }
-[data-phone-home] .wrap .row :global(.k-row-main):has([data-long]) > [data-signals] { display:none; }
 
 [data-phone-home] .wrap .row :global(.lr-l1) { height:1.5rem; }
 /* The second line stands level with Buy, as the first does with the market cap. Focus has no room for that. */

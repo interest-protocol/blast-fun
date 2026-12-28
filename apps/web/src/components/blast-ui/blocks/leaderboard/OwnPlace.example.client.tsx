@@ -14,7 +14,7 @@ const places = {
 export function ExamplePlace({ state }: { state: keyof typeof places | "guest" }) {
   return (
     <OwnPlaceBar
-      place={state === "guest" ? null : { callsign: "rocket_otter", ...places[state] }}
+      place={state === "guest" ? null : { callsign: "rocket_otter", asOf: null, ...places[state] }}
       guest={state === "guest" && <KitButtonLink href="/sign-in" variant="primary">Sign in</KitButtonLink>}
       hidden={false}
       go={() => {}}

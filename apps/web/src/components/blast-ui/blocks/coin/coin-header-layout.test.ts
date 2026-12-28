@@ -105,7 +105,7 @@ test("on a phone the header's facts hold one reserved line and full press areas"
   const found: string[] = [];
   css.walkRules((rule) => {
     const params = (rule.parent as postcss.AtRule).params;
-    if (params !== "(max-width: 760px)" && params !== "(max-width: 374px)") return;
+    if (params !== "(max-width: 760px)" && params !== "(width < 23.4375rem)") return;
     if (!/header-facts|headerFacts/.test(rule.selector)) return;
     rule.walkDecls(/^(--phone-facts-height|block-size|inset|display)$/, ({ prop, value }) => { found.push(`${params} ${prop}: ${value}`); });
   });
@@ -118,7 +118,7 @@ test("on a phone the header's facts hold one reserved line and full press areas"
     // The kit's own size for a finger's area is taken back, or that inset would be shifted.
     "(max-width: 760px) block-size: auto",
     // Under the narrowest iPhone the high goes: the chart draws it too.
-    "(max-width: 374px) display: none",
+    "(width < 23.4375rem) display: none",
   ]);
 });
 

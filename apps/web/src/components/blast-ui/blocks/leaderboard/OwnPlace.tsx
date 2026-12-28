@@ -26,16 +26,18 @@ const PLACE_REUSE_MS = 5 * 60_000;
 /** The reader's place, and the way to read it again now. A place that can't be read again when due is taken down. */
 function usePlace(callsign: string | undefined, data: HomeTradersPage | undefined, load: typeof traders, figure: LoadFigure) {
   const [place, set] = useState<OwnPlace | null>(null);
-  const read = useRef<{ callsign: string; at: number }>(undefined);
+  /** `page`: the one its row stood on, which must be read again once the row is gone from there. */
+  const read = useRef<{ callsign: string; at: number; page?: number }>(undefined);
   useEffect(() => {
     // A search shows a part of the board. The bar waits behind it.
     if (!callsign || !data || data.search) return;
     const age = read.current?.callsign === callsign ? Date.now() - read.current.at : Infinity;
-    if (age < PLACE_REUSE_MS && !data.traders.some((t) => isOwn(t, callsign))) return;
+    const here = data.traders.some((t) => isOwn(t, callsign));
+    if (age < PLACE_REUSE_MS && !here && read.current?.page !== data.page) return;
     const ctrl = new AbortController();
     readOwnPlace(callsign, data, load, figure, ctrl.signal).then((next) => {
       if (ctrl.signal.aborted) return;
-      read.current = { callsign, at: Date.now() };
+      read.current = { callsign, at: Date.now(), page: here ? data.page : undefined };
       set(next);
     }, () => {
       if (!ctrl.signal.aborted) set(null);
@@ -50,14 +52,19 @@ function usePlace(callsign: string | undefined, data: HomeTradersPage | undefine
   return { place: place?.callsign === callsign ? place : null, reread, keep };
 }
 
+/** All of a name, but for a rounded pixel. */
+const WHOLE = 0.99;
+
 /** Whether the reader's own name shows between the header and the bar. */
 function useInView(node: HTMLElement | null) {
   const [seen, set] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!node) return;
-    const observer = new IntersectionObserver(([entry]) => set(entry!.isIntersecting ? node : null), {
-      rootMargin: "-64px 0px -96px 0px",
-      threshold: 1,
+    // The header and the bars under the list are set in rem, so they grow with the reader's text.
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const observer = new IntersectionObserver(([entry]) => set(entry!.intersectionRatio >= WHOLE ? node : null), {
+      rootMargin: `${-4 * rem}px 0px ${-6 * rem}px 0px`,
+      threshold: WHOLE,
     });
     observer.observe(node);
     return () => observer.disconnect();
@@ -140,7 +147,7 @@ export function OwnPlaceBar({ place, guest, hidden, go }: {
     );
   }
   if (!place) return null;
-  const { trader, goal } = place;
+  const { trader, goal, asOf } = place;
   const { name, callsign, avatarUrl } = accountOf(trader);
   const idle = isIdle(trader);
   const pnl = trader.portfolio.pnl_usd!;
@@ -164,7 +171,7 @@ export function OwnPlaceBar({ place, guest, hidden, go }: {
       ) : (
         <BoardAction surface="plain" className={styles.open} onClick={go}>
           <span className={styles.rank}><span className="sr-only">Rank </span>{trader.rank}</span>
-          {who(goal)}
+          {who(asOf ? `as of ${asOf.day ? `${asOf.day}, ` : ""}${asOf.time}` : goal)}
           <strong className={clsx(styles.pnl, tone(pnl))} title={money(pnl)}>
             <span className="sr-only">All-time PnL </span>{compactPnl(pnl)}
           </strong>

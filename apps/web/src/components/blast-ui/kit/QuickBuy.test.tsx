@@ -92,7 +92,7 @@ test("a desktop ⚡ says what stands in a buy's place: one on its way, or a gues
     <QuickBuy amount="2" coin="SUI" form="desktop" label="Quick buy 2 SUI of Cat" signs tip={{ say: "Buy 2 SUI in one tap", hint: "Shift-click to set the amount" }} {...props} />
   </QuickBuyGuest>).match(/<span hidden="" id="[^"]+">([^<]+)/)?.[1];
   assert.equal(said(false), "Shift-click to set the amount");
-  assert.equal(said(false, { busy: true }), "Buying 2 SUI…");
+  assert.equal(said(false, { busy: true }), "Buying…");
   assert.equal(said(true), "Sign in to buy");
   assert.equal(said(true, { presale: true, signs: false }), "Sign in to join");
 });

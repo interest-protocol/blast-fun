@@ -74,6 +74,51 @@ test("the reader's place needs an exact handle, and stands without a goal that c
   assert.equal((await readOwnPlace("reader", shown, failed, failed, signal))?.goal, "$48.00 to top 3", "a goal on screen needs no read");
 });
 
+test("an old figure says when it is from and aims at nothing, and a read nobody waits for asks for nothing more", async () => {
+  const { signal } = new AbortController();
+  const old = { pnl_as_of_ms: board.clock_ms - 60 * 60_000 };
+  const own = { ...everyone[9]!, ...old };
+  const figure = async () => { throw Error("No figure to read"); };
+  const place = await readOwnPlace("reader", { ...board, traders: [own] }, load, figure, signal);
+  assert.deepEqual([place?.goal, place?.asOf?.time], [null, new Date(old.pnl_as_of_ms).toISOString().slice(11, 16) + " UTC"]);
+  const rival = everyone.map((t, i) => i === 2 ? { ...t, ...old } : t);
+  assert.equal((await readOwnPlace("reader", { ...board, page: 1, limit: 12, traders: rival }, load, figure, signal))?.goal, null);
+
+  const leaving = new AbortController();
+  let asked = 0;
+  const pages = async ({ page }: BoardQuery) => {
+    asked++;
+    leaving.abort();
+    return { ...board, page, limit: 1, total: 3, traders: [everyone[0]!] };
+  };
+  await assert.rejects(readOwnPlace("reader", null, pages, figure, leaving.signal));
+  assert.equal(asked, 1);
+});
+
+test("a reader who falls off the page that showed them is looked up again at once", async (t) => {
+  let page = [account(1, "faller", "200.00", { holdings_total: 1 }), ...everyone.slice(1, 4)];
+  const read = async (query: BoardQuery) => query.search
+    ? { ...board, ...query, total: 1, traders: [account(9, "faller", "1.00", { holdings_total: 1 })] }
+    : { ...board, ...query, limit: LIMIT, total: 12, traders: page };
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); });
+  const { useOwnPlace, OwnPlaceBar } = await import("./OwnPlace.tsx");
+  const viewer = { callsign: "faller" };
+  const figure = async () => "98.00";
+  const ask = () => {};
+  function Place({ data }: { data: HomeTradersPage }) {
+    return <OwnPlaceBar {...useOwnPlace({ viewer, data, load: read, figure, ask }).bar} />;
+  }
+  const show = async () => { const data = await read({ search: "", page: 1 }); await act(async () => root.render(<Place data={data} />)); };
+  await show();
+  await waitFor(() => bar(host)?.textContent!.startsWith("Rank 1f"), "the leader's bar");
+  page = everyone.slice(0, 4);
+  await show();
+  await waitFor(() => bar(host)?.textContent!.startsWith("Rank 9"), "the new place");
+});
+
 test("a press on the bar passes the ties to the reader's own row", async (t) => {
   reads.length = 0;
   const host = await mount(t, { callsign: "reader" });

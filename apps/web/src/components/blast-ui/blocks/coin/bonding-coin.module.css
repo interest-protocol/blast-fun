@@ -1610,8 +1610,8 @@
   .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel:not([data-cap-label]) ~ strong, .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel:not([data-cap-label]) ~ .priceHold > strong { font-size: 1.375rem; }
   .page[data-coin-page] .headerPrice .headerFacts { column-gap: .5rem; }
 }
-/* Three long figures fit from the narrowest iPhone up. Below it the high goes: the chart draws it too. */
-@media (max-width: 374px) {
+/* Three long figures fit from the narrowest iPhone up. Below it, or at large text, the high goes: the chart draws it too. */
+@media (width < 23.4375rem) {
   .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="USD high"] { display: none; }
 }
 @media (max-width: 360px) {

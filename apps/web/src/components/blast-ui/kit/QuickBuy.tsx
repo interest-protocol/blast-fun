@@ -72,7 +72,7 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
   const wait = useQuickBuyWait(signs);
   const warm = wait || disabled || busy ? undefined : onIntent;
   useEffect(() => signs && warm ? idleCode(warm) : undefined, [signs, warm]);
-  const now = useInsteadOfBuy(wait, { amount, coin, busy, presale });
+  const now = useInsteadOfBuy(wait, { busy, presale });
   const { shown, title, description, hint } = useQuickBuyTip(form, label, tip, wait, now);
   const button = (
     <ActionButton onFocus={warm} onPointerEnter={warm} focusableDisabled aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
@@ -116,18 +116,13 @@ function quickBuyClass(form: QuickBuyProps["form"], amount: string | undefined) 
 const namesAmount = (amount: string | undefined, presale: boolean) => !presale && amount !== undefined && buyAmountText(amount) !== null;
 
 /** What the tip says while a press would not buy: the wallet's wait, the buy on its way, or a guest's sign-in. Null when it buys. */
-function useInsteadOfBuy(wait: ReturnType<typeof useQuickBuyWait>, { amount, coin, busy, presale }: Readonly<{ amount?: string; coin?: PayCoin; busy: boolean; presale: boolean }>): string | null {
+function useInsteadOfBuy(wait: ReturnType<typeof useQuickBuyWait>, { busy, presale }: Readonly<{ busy: boolean; presale: boolean }>): string | null {
   const guest = useContext(QuickBuyGuest);
   if (wait) return wait.text;
-  if (busy) return buyingWords(presale, amount, coin);
+  // The preset can change while a buy is on its way, so its amount is not named.
+  if (busy) return presale ? "Opening presale…" : "Buying…";
   if (!guest) return null;
   return presale ? "Sign in to join" : "Sign in to buy";
-}
-
-/** A buy on its way: what it spends, and no other press to offer. */
-function buyingWords(presale: boolean, amount: string | undefined, coin: PayCoin | undefined) {
-  if (presale) return "Opening presale…";
-  return amount && coin ? `Buying ${amount} ${coin}…` : "Buying…";
 }
 
 /** Desktop uses a styled tip. Phone keeps the title. Both say the wallet wait first, then what the press spends; `now` is what stands in its place. */

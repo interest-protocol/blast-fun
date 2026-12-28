@@ -1,7 +1,7 @@
 import type { HomeTrader, HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
 import Decimal from "decimal.js";
 import type { BoardQuery } from "./feed.ts";
-import { accountOf, compactPnl, noHoldings } from "./scores.ts";
+import { accountOf, compactPnl, noHoldings, pnlAsOf } from "./scores.ts";
 
 /** The places worth reaching. Each aims at the nearest one above. */
 const GOALS = [1000, 500, 100, 50, 10, 3, 1];
@@ -27,25 +27,30 @@ export function goalText(rank: number, pnl: string, rivalPnl: string): string | 
   return place === 1 ? `${amount} to #1` : `${amount} to top ${place.toLocaleString("en-US")}`;
 }
 
-export type OwnPlace = Readonly<{ callsign: string; trader: HomeTrader; goal: string | null }>;
+/** `asOf`: when the figure was computed, for one older than the board. An old figure aims at nothing. */
+export type OwnPlace = Readonly<{ callsign: string; trader: HomeTrader; goal: string | null; asOf: ReturnType<typeof pnlAsOf> }>;
 type LoadBoard = (query: BoardQuery, signal: AbortSignal) => Promise<HomeTradersPage>;
 /** The figure at a place on the unsearched board, null when nobody stands there. */
 export type LoadFigure = (place: number, signal: AbortSignal) => Promise<string | null>;
 
 /** The account's row by its handle. The search matches parts of names too, so a short handle can stand on a later page. */
-async function findOwn(callsign: string, load: LoadBoard, signal: AbortSignal): Promise<HomeTrader | undefined> {
+async function findOwn(callsign: string, load: LoadBoard, signal: AbortSignal): Promise<{ trader: HomeTrader; clockMs: number } | undefined> {
   for (let page = 1; ; page++) {
     const found = await load({ search: `@${callsign}`, page }, signal);
-    const own = found.traders.find((t) => isOwn(t, callsign));
-    if (own || found.traders.length === 0 || found.page * found.limit >= found.total) return own;
+    // A shared read goes on for its other readers. This one asks for nothing more.
+    signal.throwIfAborted();
+    const trader = found.traders.find((t) => isOwn(t, callsign));
+    if (trader) return { trader, clockMs: found.clock_ms };
+    if (found.traders.length === 0 || found.page * found.limit >= found.total) return undefined;
   }
 }
 
 /** The figure at a place, from the page on screen when it stands there. */
 function figureAt(place: number, shown: HomeTradersPage | null, figure: LoadFigure, signal: AbortSignal) {
-  const pnl = shown?.traders[place - 1 - (shown.page - 1) * shown.limit]?.portfolio.pnl_usd;
+  const rival = shown?.traders[place - 1 - (shown.page - 1) * shown.limit];
+  if (shown && rival?.portfolio.pnl_usd != null) return pnlAsOf(rival.pnl_as_of_ms, shown.clock_ms) ? null : rival.portfolio.pnl_usd;
   // The place still stands without its goal.
-  return pnl == null ? figure(place, signal).catch(() => null) : pnl;
+  return figure(place, signal).catch(() => null);
 }
 
 /** The signed-in account's place, from the unsearched page on screen or by its handle. Null when the board does not list it. */
@@ -56,9 +61,12 @@ export async function readOwnPlace(
   figure: LoadFigure,
   signal: AbortSignal,
 ): Promise<OwnPlace | null> {
-  const trader = shown?.traders.find((t) => isOwn(t, callsign)) ?? await findOwn(callsign, load, signal);
-  if (trader?.rank == null || trader.portfolio.pnl_usd === null) return null;
-  if (isIdle(trader)) return { callsign, trader, goal: null };
-  const rival = await figureAt(rivalPlace(trader.rank), shown, figure, signal);
-  return { callsign, trader, goal: rival === null ? null : goalText(trader.rank, trader.portfolio.pnl_usd, rival) };
+  const row = shown?.traders.find((t) => isOwn(t, callsign));
+  const found = shown && row ? { trader: row, clockMs: shown.clock_ms } : await findOwn(callsign, load, signal);
+  if (found?.trader.rank == null || found.trader.portfolio.pnl_usd === null) return null;
+  const { trader } = found;
+  const asOf = pnlAsOf(trader.pnl_as_of_ms, found.clockMs);
+  if (isIdle(trader) || asOf) return { callsign, trader, goal: null, asOf };
+  const rival = await figureAt(rivalPlace(found.trader.rank), shown, figure, signal);
+  return { callsign, trader, asOf, goal: rival === null ? null : goalText(found.trader.rank, found.trader.portfolio.pnl_usd, rival) };
 }
