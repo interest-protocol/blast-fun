@@ -396,6 +396,7 @@ A page's one big figure, whose digits turn when it changes (NumberFlow; Jose, 20
 | --- | --- | --- |
 | `rolling-cap` | Market cap, across a unit | both |
 | `rolling-price` | Tiny price | both |
+| `rolling-total` | Wallet total | both |
 
 ### RouteFeedback
 
@@ -952,6 +953,15 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 | `seg-disabled` | Timeframe with an unavailable choice | phone |
 | `seg-links` | Links: each choice has its own address | desktop |
 | `seg-trending-phone` | Timeframe and scope (phone Trending) | phone |
+
+### SelectMenu
+
+[kit/SelectMenu.tsx](kit/SelectMenu.tsx) · examples [kit/SelectMenu.example.tsx](kit/SelectMenu.example.tsx) · `/dev/ui#kit/SelectMenu`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `select-menu` | List of choices | both |
+| `select-menu-disabled-choice` | With a choice that is off | both |
 
 ### SortButton
 
