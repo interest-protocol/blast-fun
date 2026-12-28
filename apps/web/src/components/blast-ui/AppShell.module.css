@@ -422,9 +422,9 @@
 /* The rail and the account controls stay put while routes stream in. */
 @media not all and (max-width: 760px) {
   .shell {
-    --home-measure: 160rem;
+    --home-measure: var(--shell-measure);
     --shell-dock-clearance: 4.75rem;
-    --home-gutter-left: clamp(1.25rem, 2.08333vw, 3rem);
+    --home-gutter-left: var(--shell-gutter);
     --home-gutter-right: var(--home-gutter-left);
     --page-gutter: var(--home-gutter-left);
   }

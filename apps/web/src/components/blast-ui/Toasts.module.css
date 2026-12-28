@@ -215,7 +215,11 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
    `blast-ui.css` sets `--dock-clear` and `--toast-foot` for what the page has down there. */
 @media (min-width: 761px) {
   /* `--over-button`: over the coin page's Buy or Sell while that stands in this corner (`clearTradeButton`), `--over-foot`: over an open form's foot. */
-  ol.toasts[data-sonner-toaster] { bottom: max(calc(var(--dock-clear, 0rem) + 1rem + env(safe-area-inset-bottom, 0px)), var(--over-button, 0px), var(--over-foot, 0px)); }
+  ol.toasts[data-sonner-toaster] {
+    bottom: max(calc(var(--dock-clear, 0rem) + 1rem + env(safe-area-inset-bottom, 0px)), var(--over-button, 0px), var(--over-foot, 0px));
+    /* On the page's right edge, where the header, the panels and the dock end (HomeDock.module.css). */
+    right: calc(var(--shell-gutter) + max(0px, (100% - var(--rail) - .75rem - var(--shell-measure)) / 2));
+  }
   /* Firefox 111 to 120 has no `:has()`: there the dock's room is always kept. */
   @supports not selector(:has(a)) { ol.toasts[data-sonner-toaster] { --dock-clear: 4rem; } }
 }

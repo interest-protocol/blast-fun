@@ -115,6 +115,8 @@
   --market-detail: color-mix(in srgb, var(--muted) 64%, var(--ink));
   /* Copy and link icons in a coin row: a step behind the words, and still 3:1 on the page. */
   --row-icon: color-mix(in srgb, var(--muted) 76%, var(--bg));
+  /* The desktop header, page and dock end on these, and a toast lines up with them. */
+  --shell-gutter: clamp(1.25rem, 2.08333vw, 3rem); --shell-measure: 160rem;
   --rail: 4rem; --aside: 18.75rem; --gap: 1.5rem; --page-gutter: 2.5rem; --page-max: calc(67.5rem + 2 * var(--page-gutter));
   /* The page title block (PageHeader): space above the title and between it and the first card. */
   --page-title-top: 1.5rem; --page-title-gap: 1rem;
