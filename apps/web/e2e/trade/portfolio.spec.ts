@@ -160,6 +160,7 @@ for (const frame of frames) {
     "forty coins": { coins: worth(9200, 6100, 4850, 3300, 2700, 2250, 1400, 1150, 980, 610, ...Array.from({ length: 30 }, (_, i) => 320 * 0.83 ** i)) },
     "one coin": { coins: worth(4280), cash: false },
     "nearly all in one": { coins: worth(95_000, 2_100, 900), cash: false },
+    "a small coin beside two big ones": { coins: worth(6_200, 3_300, 300), cash: false },
     "only orders": { standing: full, empty: true },
     "an empty wallet": { empty: true },
     "a narrow phone": { standing: full, width: 320 },
