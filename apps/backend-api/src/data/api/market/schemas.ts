@@ -80,9 +80,13 @@ export const PadCoinsQuery = Schema.Struct({
   sort: Schema.optionalKey(Schema.String),
   q: Schema.optionalKey(Schema.String),
   coin_type: Schema.optionalKey(Schema.String),
+  coin_types: Schema.optionalKey(Schema.String),
+  line: Schema.optionalKey(Schema.String),
   limit: Schema.optionalKey(Schema.String),
   offset: Schema.optionalKey(Schema.String),
 });
+
+export const PadHomeQuery = Schema.Struct({ pad: Schema.optionalKey(Schema.String) });
 
 export const PadHoldersQuery = Schema.Struct({
   ...checkpoint,

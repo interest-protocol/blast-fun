@@ -9,15 +9,25 @@ import { candleQuery, type CandleRequest } from "./venue-history.ts";
  * launchpad's coins"). No page of blast.fun reads them. `launch_id` is the pad's own curve object; a new pad is only a
  * new name.
  */
+const PAD_COIN_TYPES_MAX = 50;
+/** A long query doesn't fit into a request. */
+const PAD_COIN_TYPES_BYTES = 10_000;
 const LISTS = {
   pad: z.string().regex(/^[a-z0-9]{1,32}$/),
   status: z.enum(["bonding", "graduated"]),
-  sort: z.enum(["new", "volume", "active"]),
+  sort: z.enum(["new", "volume", "active", "graduation"]),
   /** Text in a name or symbol, or a whole coin type or launch id. */
   q: z.string().min(1).regex(/^\P{Cc}*$/u).refine((text) => new TextEncoder().encode(text).length <= 128),
   coin_type: z.string().regex(COIN_TYPE),
+  /** What a wallet holds, in one read, between commas. A type that no launchpad launched is missing from the answer. No launchpad's coin has type arguments, so those are refused. */
+  coin_types: z.string().refine((text) => {
+    const types = text.split(",");
+    return types.length <= PAD_COIN_TYPES_MAX && types.every((type) => COIN_TYPE.test(type)) && encodeURIComponent(text).length <= PAD_COIN_TYPES_BYTES;
+  }),
   limit: z.string().regex(/^([1-9][0-9]?|100)$/),
   offset: z.string().regex(/^(0|[1-9][0-9]{0,5})$/),
+  /** With each coin's prices of the day, for a small chart in its row. */
+  line: z.literal("1"),
 } as const;
 export const PAD_COINS_QUERY = Object.keys(LISTS) as readonly (keyof typeof LISTS)[];
 export const PAD_PAGE_QUERY = ["limit", "before"] as const;
@@ -37,6 +47,7 @@ function queryPath(path: string, values: ReadonlyMap<string, string>, shapes: Re
 }
 
 export function padCoinsPath(values: ReadonlyMap<string, string>): string {
+  if (values.has("coin_type") && values.has("coin_types")) throw new CursorError("coin_type and coin_types exclude each other");
   return queryPath("/v1/pads/coins", values, LISTS);
 }
 

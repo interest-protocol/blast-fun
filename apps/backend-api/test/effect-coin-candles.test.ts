@@ -284,7 +284,7 @@ const MARKET_READS = [
         PAD_FIRST_PAGE_CACHE_CONTROL,
       ] as const,
   ),
-  ...["limit=20&offset=20", "q=cat"].map(
+  ...["limit=20&offset=20", "q=cat", `coin_types=${encodeURIComponent(COIN)}&line=1`].map(
     (query) =>
       [
         `pads/coins?${query}`,
