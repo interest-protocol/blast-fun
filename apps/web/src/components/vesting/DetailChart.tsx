@@ -2,7 +2,8 @@
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
-import { useState } from "react";
+import { use, useState } from "react";
+import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
 import { MAX_DATE_MS, scheduleBounds, scheduleCadence } from "#web/lib/vesting/schedule-display.ts";
@@ -12,7 +13,7 @@ import {
   releasePage,
 } from "#web/lib/vesting/detail-schedule.ts";
 import { compactAmount, readableDate } from "./detail-format";
-import { ExactDate, TokenAmount } from "./DetailValues";
+import { AmountsMasked, ExactDate, TokenAmount } from "./DetailValues";
 import styles from "./VestingDetail.module.css";
 
 import { duration } from "#web/lib/vesting/directory.ts";
@@ -74,6 +75,7 @@ export function DetailChart({
   now,
 }: Readonly<{ schedule: PublicVesting; now: bigint }>) {
   const [expanded, setExpanded] = useState(false);
+  const masked = use(AmountsMasked);
   const bounds = scheduleBounds(schedule.terms);
   if (!bounds) return null;
   const total = BigInt(schedule.total);
@@ -93,9 +95,9 @@ export function DetailChart({
       </div>
       <div className={styles.chartGrid}>
         <div className={styles.scale} aria-hidden="true">
-          <span>{compactAmount(total, schedule.coin_decimals)}</span>
+          <span>{masked ? HIDDEN_AMOUNT : compactAmount(total, schedule.coin_decimals)}</span>
           <span>
-            {compactAmount(total / BigInt(2), schedule.coin_decimals)}
+            {masked ? HIDDEN_AMOUNT : compactAmount(total / BigInt(2), schedule.coin_decimals)}
           </span>
           <span>0</span>
         </div>

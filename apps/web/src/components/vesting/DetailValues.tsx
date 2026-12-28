@@ -1,5 +1,7 @@
 "use client";
 
+import { createContext, use } from "react";
+import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -12,6 +14,9 @@ import {
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import { MAX_DATE_MS } from "#web/lib/vesting/schedule-display.ts";
 import styles from "./VestingDetail.module.css";
+
+/** The reader hides their amounts and this schedule is theirs: the page shows none. What they sign still does. */
+export const AmountsMasked = createContext(false);
 
 export function TokenAmount({
   value,
@@ -26,6 +31,7 @@ export function TokenAmount({
   label: string;
   compact?: boolean | "gain";
 }>) {
+  if (use(AmountsMasked)) return <span className={styles.token}><span>{HIDDEN_AMOUNT}</span><span className={styles.symbol}>{symbol}</span></span>;
   const exact = exactAmount(value, decimals);
   const short =
     compact === "gain" ? "+" + compactVestingAmount(value, decimals)

@@ -3429,6 +3429,7 @@ The chosen coin's facts in one row of equal boxes, always open: the exact balanc
 | `vesting-single-locked` | One-time release | both |
 | `vesting-single-ready` | Unlocked | both |
 | `vesting-single-claimed` | Fully claimed | both |
+| `vesting-single-hidden` | Your own, with amounts hidden | both |
 
 ### PermanentNotice
 
