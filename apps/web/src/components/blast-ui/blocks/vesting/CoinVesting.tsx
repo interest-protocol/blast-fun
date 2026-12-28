@@ -9,6 +9,7 @@ import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { KitButton, KitButtonLink } from "../../kit/KitButton.tsx";
 import { LockIcon, ScheduleIcon } from "../../Icons.tsx";
 import { VestingList } from "./VestingList.tsx";
+import { useShellPrefs } from "../../use-shell-prefs.ts";
 import styles from "./CoinVesting.module.css";
 
 type Figures = Readonly<{
@@ -83,9 +84,10 @@ export function CoinVestingSummary({ rows, now, partial, aggregate, open }: Figu
 }
 
 export function CoinSchedules({ wallet, ...figures }: Figures & { wallet: string | null }) {
+  const hidden = useShellPrefs().amountsHidden;
   return <>
     <CoinVestingSummary {...figures} />
-    <VestingList rows={figures.rows} now={figures.now} wallet={wallet} onCoin />
+    <VestingList rows={figures.rows} now={figures.now} wallet={wallet} hidden={hidden} onCoin />
   </>;
 }
 

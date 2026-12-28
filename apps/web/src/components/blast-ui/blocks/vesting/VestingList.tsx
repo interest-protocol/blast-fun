@@ -2,7 +2,7 @@ import { HIDDEN_AMOUNT, shortAddress } from "@blast/core/web/format.ts";
 import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { formatVestingAmount, vestingPath } from "@blast/core/modules/vesting/model.ts";
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
-import { directoryAmounts, duration, lockState, payable, timeline, timing, upcoming, type DirectoryRow } from "#web/lib/vesting/directory.ts";
+import { directoryAmounts, duration, lockState, ownSchedule, payable, timeline, timing, upcoming, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { releaseDate } from "#web/lib/vesting/discovery.ts";
 import { vestingDate } from "#web/lib/vesting/schedule-display.ts";
 import { CoinMark } from "../../CoinMark.tsx";
@@ -88,7 +88,9 @@ function ScheduleAction({ claim, href, symbol, explore }: Readonly<{
 }
 
 export function VestingList({ rows, now, wallet, hidden = false, onCoin = false, explore = false, observe, name }: Readonly<{
-  rows: readonly DirectoryRow[] | undefined; now: bigint; wallet: string | null; hidden?: boolean; onCoin?: boolean; explore?: boolean;
+  rows: readonly DirectoryRow[] | undefined; now: bigint; wallet: string | null;
+  /** The reader hides their amounts: the rows of their own wallet show none. */ hidden?: boolean;
+  onCoin?: boolean; explore?: boolean;
   observe?: (node: HTMLElement | null) => void | (() => void);
   name?: (row: DirectoryRow, address: string) => string | undefined;
 }>) {
@@ -112,9 +114,10 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
   return <div className={styles.list} data-explore={explore || undefined} data-on-coin={onCoin || undefined}>{rows.map(row => {
     const amounts = directoryAmounts(row, now);
     const claim = payable(row, wallet, now);
+    const masked = hidden && ownSchedule(row, wallet);
     const symbol = coinDisplayAlias(row.coin_type)?.symbol ?? row.coin_symbol ?? row.coin_type.split("::").at(-1);
     const amount = (atoms: bigint | string | undefined) => {
-      if (hidden) return HIDDEN_AMOUNT;
+      if (masked) return HIDDEN_AMOUNT;
       if (atoms === undefined) return "—";
       const n = BigInt(atoms);
       const scale = row.coin_decimals;
@@ -154,7 +157,7 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
           </div>}
       </dl>
       <ScheduleTime row={row} now={now} />
-      <NextUnlock row={row} now={now} hidden={hidden} explore={explore} href={href} />
+      <NextUnlock row={row} now={now} hidden={masked} explore={explore} href={href} />
       <div className={styles.action}><ScheduleAction claim={claim} href={href} symbol={symbol} explore={explore} /></div>
       {!explore && assets.size > 1 && <div className={styles.coin}><CopyAddress inline value={row.coin_type} copyLabel="Copy coin type" /></div>}
     </article>;
