@@ -110,6 +110,11 @@
   display: block;
   min-block-size: var(--phone-status-height, 1.5rem);
 }
+/* What the plot shows, in words, over the row kept above: it takes no height, so no range moves the page. Where no row
+   is kept (full screen, a sale) or a warning has it, the words are only for a screen reader. */
+.rowNote { position: absolute; inset-block-end: 0; inset-inline: 0; overflow: hidden; clip-path: inset(50%); text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.rowNote > .note { display: inline; color: var(--muted); font-size: .75rem; line-height: var(--phone-status-height, 1.5rem); }
+:global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *, :has(.alertSlot:not(:empty))) .rowNote { clip-path: none; }
 .alertCard {
   display: flex;
   flex-wrap: wrap;

@@ -991,6 +991,26 @@ test("a streamed chart hydrates after the outer terminal has selected the phone 
   }
 });
 
+test("only a desktop plot holds room for the saved RSI pane while it loads: a narrow terminal draws none", async () => {
+  const { CompactChartLoading } = await import("./ChartView.tsx");
+  const { CoinPageRanges, CoinChartToolsOpen } = await import("../../blast-ui/blocks/coin/coin-returns.ts");
+  window.localStorage.setItem("blast.coin-chart.indicators", "RSI");
+  const container = document.body.appendChild(document.createElement("div"));
+  try {
+    for (const [tools, panes] of [[null, "1"], [false, null]] as const) {
+      const root = createRoot(container);
+      await act(async () => root.render(<CoinChartToolsOpen value={tools}><CoinPageRanges value={{}}>
+        <CompactChartLoading controls={{ interval: "5m", range: "all" }} />
+      </CoinPageRanges></CoinChartToolsOpen>));
+      assert.equal(container.querySelector("[data-chart-skeleton]")!.getAttribute("data-indicator-panes"), panes);
+      await act(async () => root.unmount());
+    }
+  } finally {
+    container.remove();
+    window.localStorage.removeItem("blast.coin-chart.indicators");
+  }
+});
+
 test("phone time control separates history from candle size in a sheet", async (t) => {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));

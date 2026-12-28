@@ -234,7 +234,7 @@ function LimitedNote({ page, request, range, pool }: Readonly<{ page: ChartCandl
   const hydrated = useHydrated();
   if (range === "live" || !pageTruncated(page, request)) return null;
   const day = hydrated && candleIntervalMs(page.interval) < candleIntervalMs("1d") ? viewerDay : utcDay;
-  return <p className={styles.note}>{`${pool ? "Pool prices start" : "Chart starts"} ${day.format(page.candles[0]!.bucketStart)}. Pick a longer candle to see older prices.`}</p>;
+  return <p className={styles.note}>{`${pool ? "Pool prices start" : "Chart starts"} ${day.format(page.candles[0]!.bucketStart)}. Longer candles go further back.`}</p>;
 }
 
 /**
@@ -1130,9 +1130,7 @@ function CompactChartFrame({ head, notices, timing, footer, children }: Readonly
   return <div className={styles.chart} data-compact-chart="" ref={chart}>
     <div className={styles.compactHead} data-coin-panel={tools === null ? undefined : tools ? "open" : "closed"} inert={tools === false} ref={controls}>{head}</div>
     <div className={styles.plotFrame}>
-      <div className={styles.plotStage} ref={plot} {...timing}>{children}</div>
-      {/* Heard, not drawn: a line here came and went with the range and moved the page (Jose, 2026-12-28). */}
-      <div className="sr-only">{notices}</div>
+      <div className={styles.plotStage} ref={plot} {...timing}>{children}<div className={styles.rowNote}>{notices}</div></div>
     </div>
     {footer}
   </div>;
@@ -1274,7 +1272,9 @@ function CompactPlotLoading() {
   const phone = usePhoneLayout();
   const saved = useChartPreference("indicators");
   // The room the saved indicator panes will take, held from the first paint (desktop coin page only, as ChartLayers draws them).
-  const panes = coinPage && !phone ? indicatorPanes(parseIndicators(saved)) : 0;
+  // A narrow terminal draws a phone's indicators, which have no panes.
+  const terminal = useContext(CoinChartToolsOpen) !== null;
+  const panes = coinPage && !phone && !terminal ? indicatorPanes(parseIndicators(saved)) : 0;
   return <SkeletonRegion label="Loading price history">
     {coinPage ? (
       <PlotSkeleton className={klineStyles.loading} panes={panes} />
@@ -1330,10 +1330,10 @@ function IntervalSelect({ controls, onControls }: Readonly<{ controls: ChartCont
 function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {
   const behind = view.geometry ? view.sources.filter(({ name, section }) => view.shown(name) && isBehind(section)) : [];
   const hint = view.geometry && !behind.length ? chartHint(view) : null;
-  // Live's says only that nobody is trading, so it is heard and takes no row: every range keeps one height.
+  // Words alone stand in the row kept under the plot, so every range keeps one height (Jose, 2026-12-28).
   const spoken = typeof hint === "string";
   const refreshing = behind.length > 0 && behind.every(({ section }) => section?.state === "stale" && section.reason === "refreshing-snapshot");
-  return <>{spoken && <p className="sr-only" role="status">{hint}</p>}<ChartPriceStatus className={styles.alertSlot} state={refreshing ? "refreshing" : behind.length ? "delayed" : "ready"}>
+  return <>{spoken && <div className={styles.rowNote} role="status"><p className={styles.note}>{hint}</p></div>}<ChartPriceStatus className={styles.alertSlot} state={refreshing ? "refreshing" : behind.length ? "delayed" : "ready"}>
     {hint && !spoken ? <p className={clsx(styles.note, styles.alertCard)} data-chart-hint="">{hint}</p> : null}
   </ChartPriceStatus></>;
 }
