@@ -4,6 +4,10 @@ import { bpsOrNull } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
+import { quoteValueUsd } from "@blast/core/modules/launchpad-contract/market-cap-usd.ts";
+import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
+
+import type { ChartPriceUpdate } from "../chart/chart-live-price.ts";
 import { frameHolders, frameTradedSince, type HolderRead } from "./frame-evidence.ts";
 import { coinKey, tabMarketStream, type FenceDetail, type MarketStreamListener, type MarketStreamState } from "../market-stream-hub.ts";
 
@@ -50,10 +54,19 @@ export type LiveHealth = Readonly<{
   curveBps: number | null;
 }>;
 
+/** Dollars per whole quote coin, and when that was published, where it is known. */
+export type QuoteRate = Readonly<{ rate: string | null; rateAsOf?: number | null }>;
+
 /** A coin's numbers from its latest `coin_stats` frame; each is null when the frame leaves it out. */
 export type LiveCoinStats = Readonly<{
   poolKey: string;
   checkpoint: number;
+  /** The checkpoint's own time: a coin without an event gets no newer frame, and its moves age. */
+  asOfMs: number;
+  /** The pool's price that the moves are of, in the text its trades carry. */
+  price: string | null;
+  /** The quote coin's dollars that the frame counted with, and when they were published: its moves are of the price in dollars. */
+  quoteUsd: QuoteRate | null;
   lifecycle: string | null;
   holders: number | null;
   /** The reader could not count holders for this checkpoint: absent is not the same as zero. */
@@ -105,9 +118,13 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
   const windows = frame.windows ?? null;
   const health = frame.health ?? null;
   const holderRead = frameHolders(frame);
+  const quoteUsd = quoteValueUsd({ n: 1n, scale: 0 }, frame.quote_usd);
   return {
     poolKey: frame.pool_key,
     checkpoint: frame.checkpoint,
+    asOfMs: frame.timestamp_ms,
+    price: frame.price ?? null,
+    quoteUsd: quoteUsd ? { rate: quoteUsd, rateAsOf: Number(frame.quote_usd?.publish_time) * 1_000 } : null,
     lifecycle: frame.lifecycle ?? null,
     holders: holderRead?.holders ?? null,
     holdersUnavailable: frame.holders_unavailable === true,
@@ -145,6 +162,28 @@ export function newerStats(current: LiveCoinStats | null, next: LiveCoinStats): 
 /** Stats newer than a server read answered at `checkpoint`; null keeps the read. */
 export function statsAfterRead(stats: LiveCoinStats | null, checkpoint: number | null): LiveCoinStats | null {
   return stats && (checkpoint === null || stats.checkpoint > checkpoint) ? stats : null;
+}
+
+/** How far the quote coin moved since the frame's rate: 1 unless `now` was published later. */
+function quoteMove(then: QuoteRate | null, now: QuoteRate | null): number {
+  if (!then?.rate || !now?.rate || (now.rateAsOf ?? 0) <= (then.rateAsOf ?? Infinity)) return 1;
+  return Number(now.rate) / Number(then.rate);
+}
+
+/**
+ * The stream's move over a period (`changeBps`, of `stats`) for the pool's price `shown`. A trade can come up to a second
+ * before the stats that count it: until then the move follows the price in dollars by the same open, with the quote coin's
+ * own rate (`quote`) only where that was published after the frame's. Null once the stats are `forMs` old, since the open
+ * has rolled on, or where they are of another pool than a newer price.
+ */
+export function streamedMove(stats: LiveCoinStats | null, changeBps: number | null | undefined, shown: ChartPriceUpdate | null, quote: QuoteRate | null, now: number | null, forMs = PORTFOLIO_PRICE_MAX_AGE_MS): number | null {
+  if (!stats || changeBps == null) return null;
+  const shownAsOf = shown?.provenance.timestampMs ?? 0;
+  if (Math.max(now ?? 0, shownAsOf) - stats.asOfMs >= forMs) return null;
+  // The same price can be a trade of its own, or only read again: candles name no trade.
+  if (!shown || (shown.provenance.checkpoint ?? -1) <= stats.checkpoint || (shown.price === stats.price && (shown.cursor === null || shown.poolKey !== stats.poolKey))) return changeBps;
+  if (stats.price === null || shown.poolKey !== stats.poolKey || !(Number(stats.price) > 0)) return null;
+  return Math.round((10_000 + changeBps) * (Number(shown.price) / Number(stats.price)) * quoteMove(stats.quoteUsd, quote) - 10_000);
 }
 
 export type LiveCoin = Readonly<{

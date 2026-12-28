@@ -160,6 +160,7 @@ for (const frame of frames) {
     "forty coins": { coins: worth(9200, 6100, 4850, 3300, 2700, 2250, 1400, 1150, 980, 610, ...Array.from({ length: 30 }, (_, i) => 320 * 0.83 ** i)) },
     "one coin": { coins: worth(4280), cash: false },
     "nearly all in one": { coins: worth(95_000, 2_100, 900), cash: false },
+    "a small coin beside two big ones": { coins: worth(6_200, 3_300, 300), cash: false },
     "only orders": { standing: full, empty: true },
     "an empty wallet": { empty: true },
     "a narrow phone": { standing: full, width: 320 },
@@ -236,7 +237,8 @@ test("the keyboard opens a tile's coin, and the ring shows where it is", async (
   await eventually(async () => decodeURIComponent(page.url()).includes(coin!.split("::")[0]!.slice(0, 12)) || await table(page).locator('[aria-pressed="true"]').count() === 1, "the coin's own view");
 });
 
-test("a tab that lost its prices keeps the map until the new ones are there", async (t) => {
+/** The Portfolio of a computer whose stream can lose its prices: `lose` takes them away, `back` returns them. */
+async function openWithStream(t: TestContext) {
   const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
   const { page } = home;
   await openOrderService(home);
@@ -255,18 +257,49 @@ test("a tab that lost its prices keeps the map until the new ones are there", as
   await page.goto(`${BASE_URL}/portfolio`, { timeout: 60_000 });
   await eventually(async () => await tiles(page).count() > 1 && told.length > 0, "the tiles and their live prices");
   await page.waitForTimeout(1_000);
+  return {
+    page,
+    lose() { away = true; for (const message of told) send(withoutPrices(message)); },
+    back() { away = false; for (const message of told) send(message); },
+  };
+}
+
+test("a tab that lost its prices keeps the map until the new ones are there", async (t) => {
+  const { page, lose, back } = await openWithStream(t);
   const outdated = page.locator("[data-trade-page]").getByText("Not up to date").filter({ visible: true });
   const coins = () => tiles(page).evaluateAll((all) => all.map((tile) => [tile.getAttribute("data-map-coin"), tile.textContent?.includes("$")]));
   const before = await coins();
-  away = true;
-  for (const message of told) send(withoutPrices(message));
+  lose();
   await page.waitForTimeout(2_000);
   assert.deepEqual(await coins(), before, "the map stands");
   assert.equal(await outdated.count(), 0);
   await eventually(async () => await outdated.count() === 1, "it says that they are old once they stay away");
   assert.deepEqual(await coins(), before);
-  away = false;
-  for (const message of told) send(message);
+  back();
   await eventually(async () => await outdated.count() === 0, "the prices are back");
   assert.deepEqual(await coins(), before);
+});
+
+test("Sell all ticks no coin by a price that is only kept", async (t) => {
+  const { page, lose, back } = await openWithStream(t);
+  const list = page.locator("#pf-sheet").getByRole("list", { name: /^Coins / });
+  const ticks = () => list.getByRole("checkbox").evaluateAll((boxes) => boxes.map((box) => (box as HTMLInputElement).checked || box.getAttribute("aria-checked") === "true"));
+  const open = async () => {
+    await page.locator('[data-header-balance="ready"]').click();
+    await page.locator("#pf-sheet").getByRole("button", { name: /^Sell all/ }).click();
+    await list.first().waitFor();
+  };
+  await open();
+  await eventually(async () => (await ticks()).filter(Boolean).length === 3, "every coin has a price and is ticked");
+  lose();
+  await eventually(async () => (await ticks()).length === 3 && !(await ticks()).some(Boolean), "no coin stays ticked");
+  assert.equal(await list.getByText("Value unknown").count(), 3);
+  assert.match(await page.locator("[data-map-coin]").first().innerText(), /\$/, "the page itself keeps the last ones");
+  await page.screenshot(picture("sell-all-old-prices") || {});
+  back();
+  await page.waitForTimeout(500);
+  await page.keyboard.press("Escape");
+  await page.locator("#pf-sheet").waitFor({ state: "hidden" });
+  await open();
+  await eventually(async () => (await ticks()).filter(Boolean).length === 3, "with their new prices they are ticked again");
 });

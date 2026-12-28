@@ -5,6 +5,8 @@ import test, { type TestContext } from "node:test";
 import type { SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 
 import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import type { MarketStreamListener } from "#web/components/launchpad/market-stream-hub.ts";
+import { sellAllRow } from "./sell-all-model.ts";
 import type { Portfolio } from "./use-portfolio.tsx";
 
 const { document } = installTestDom();
@@ -48,9 +50,11 @@ const { usePortfolio } = await import("./use-portfolio.tsx");
 const { headerWallet } = await import("#web/components/blast-ui/header-figures.ts");
 hooks.deregister();
 
+const { MarketStreamHub, coinKey } = await import("#web/components/launchpad/market-stream-hub.ts");
+
 const token = async () => "token";
 
-async function home(t: TestContext, shortRead: SocialPortfolio | null, state: Readonly<{ shellRead?: unknown; outdatedRead?: boolean }> = {}) {
+async function home(t: TestContext, shortRead: SocialPortfolio | null, { keepPrices, ...state }: Readonly<{ shellRead?: unknown; outdatedRead?: boolean; keepPrices?: boolean }> = {}) {
   Object.assign(globalThis, { shellRead: null, outdatedRead: false, shortReadAt: 0, ...state, shortRead });
   let answer!: (response: Response) => void;
   let reads = 0;
@@ -65,7 +69,7 @@ async function home(t: TestContext, shortRead: SocialPortfolio | null, state: Re
   const quickBuys = createQuickBuys();
   const seen: { portfolio?: Portfolio } = {};
   function Home() {
-    const portfolio = usePortfolio({ quick: { pay: "sui", amount: "1", slippageBps: 100 }, quickBuys, tap: () => {}, board: null, balances: null, trading: true });
+    const portfolio = usePortfolio({ quick: { pay: "sui", amount: "1", slippageBps: 100 }, quickBuys, tap: () => {}, board: null, balances: null, trading: true, keepPrices, open: keepPrices });
     useLayoutEffect(() => { seen.portfolio = portfolio; });
     return null;
   }
@@ -140,4 +144,26 @@ test("a refresh that failed keeps the last total and says it is old, in all thre
   const { seen } = await home(t, small, { outdatedRead: true });
   assert.deepEqual([seen().phone?.total, seen().phone?.outdated, seen().desktop?.total, seen().desktop?.outdated], ["$0.06", true, "$0.06", true]);
   assert.deepEqual(headerWallet(seen().state, false), { value: "<$1", outdated: true, today: null });
+});
+
+test("a price that is only kept for the eye never ticks a coin in Sell all", async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+  t.after(() => { if (original) Object.defineProperty(globalThis, "WebSocket", original); else Reflect.deleteProperty(globalThis, "WebSocket"); });
+  let listener!: MarketStreamListener;
+  t.mock.method(MarketStreamHub.prototype, "subscribe", (request: { listener: MarketStreamListener }) => {
+    listener = request.listener;
+    return { state: () => "live", ready: () => true, stop() {} };
+  });
+  const { seen, answer } = await home(t, short, { keepPrices: true });
+  await answer(Response.json(full));
+  const type = coinKey(COIN)!;
+  const worth = () => [Number(seen().coins?.[0]?.value_usd), seen().sellAll?.coins[0]?.usd];
+  await act(async () => listener.prices?.({ checkpoint: 1, prices: [{ coin_type: type, usd_price: "2", as_of_ms: Date.now(), fresh_until_ms: Date.now() + 120_000 }] }));
+  assert.deepEqual(worth(), [10, 10]);
+  await act(async () => listener.prices?.({ checkpoint: 2, prices: [], lapsed: [type] }));
+  assert.deepEqual(worth(), [10, null], "the page keeps the last price, and Sell all knows none");
+  assert.equal(sellAllRow(seen().sellAll!.coins[0]!, { estimate: undefined }).picked, false);
+  await act(async () => listener.prices?.({ checkpoint: 3, prices: [{ coin_type: type, usd_price: "3", as_of_ms: Date.now(), fresh_until_ms: Date.now() + 120_000 }] }));
+  assert.deepEqual(worth(), [15, 15]);
 });

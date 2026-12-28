@@ -209,7 +209,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const open = input.open ?? ownOpen;
   const buys = useQuickBuyState(quickBuys, open);
   const rowTrades = input.rowTrades === true && (!portfolio || portfolio.wallet_sync?.status === "ready");
-  const { state, coins, suiPrice, holdingsReady, confirmed, holdingsPending, positions, liveMarks, holdingsError, snapshot, holdings, readAt, walletAt } = usePortfolioFigures({
+  const { state, coins, sellable, suiPrice, holdingsReady, confirmed, holdingsPending, positions, liveMarks, holdingsError, snapshot, holdings, readAt, walletAt } = usePortfolioFigures({
     portfolio, shellState, summaryUpdatedAt, outdated, address, open, rowTrades, filterPositions: input.filterPositions === true, keepPrices: input.keepPrices === true, board, token: viewer.getAccessToken, readAgain: retryHoldings,
   });
   useEffect(() => {
@@ -409,7 +409,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const coin = listed(coinType);
     return coin ? planNow(coin) : undefined;
   };
-  const sellAll = sellAllSource({ coins, owner, address, trading, spent, readAt, quick, hidden, plan: planByType, known: knownPlan });
+  const sellAll = sellAllSource({ coins: sellable, owner, address, trading, spent, readAt, quick, hidden, plan: planByType, known: knownPlan });
   const offer = sellAllOffer(sellAll, client);
 
   const figures = signedIn ? balanceFigures(state, hidden) : null;
@@ -533,7 +533,8 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated
   const demand = holdingsDemand(open, walletOpen, rowTrades, filterPositions, unpriced);
   const { holdings, owned, dataUpdatedAt, holdingsReady, confirmed, holdingsPending, positions, holdingsError, walletAt } = useHoldings({ token, demand, address, summary: portfolio, summaryUpdatedAt });
   const showQuote = useSyncExternalStore(wideDock.subscribe, wideDock.snapshot, () => false);
-  const { prices: streamed, old } = useKeptPrices(usePortfolioPrices(owned, showQuote && !!address, address ? { open: open || walletOpen, run: readAgain } : undefined), keepPrices);
+  const live = usePortfolioPrices(owned, showQuote && !!address, address ? { open: open || walletOpen, run: readAgain } : undefined);
+  const { prices: streamed, old } = useKeptPrices(live, keepPrices);
   // A standalone dock quote must never change a wallet valuation or its coverage.
   const prices = useMemo(() => owned ? boardPrices(streamed, owned, board) : noHoldingsPrices, [streamed, owned, board]);
   const state = useMemo(() => {
@@ -542,11 +543,13 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated
     const whole = unpriced ? unpricedFigures(read, portfolio, prices, full) : liveSummary(read, portfolio, prices, coinKey, full);
     return outdated || old || (unpriced && holdingsError) ? outdatedFigures(whole) : whole;
   }, [read, portfolio, prices, holdings, holdingsPending, holdingsError, unpriced, outdated, old, dataUpdatedAt, summaryUpdatedAt]);
-  const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
+  const coins = useMemo(() => coinsAt(holdings, prices), [holdings, prices]);
+  // A kept price is there to look at. Sell all ticks its coins by what they are worth now.
+  const sellable = useMemo(() => streamed === live ? coins : coinsAt(holdings, owned ? boardPrices(live, owned, board) : noHoldingsPrices), [streamed, live, coins, holdings, owned, board]);
   // liveCoin preserves the original reference when this asset has no stream price.
   const liveMarks = useMemo(() => coins?.filter((coin, i) => coin !== holdings?.coins?.[i]) ?? [], [coins, holdings]);
   const suiPrice = (owned ? prices : streamed).get(coinKey(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
-  return { state, coins, suiPrice, liveMarks, walletAt, holdingsReady, confirmed, holdingsPending, holdingsError, holdings, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
+  return { state, coins, sellable, suiPrice, liveMarks, walletAt, holdingsReady, confirmed, holdingsPending, holdingsError, holdings, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
 }
 
 /** The SUI and USDC of one read, the SUI at its price now. */
@@ -601,6 +604,8 @@ function cashCoins(state: PortfolioSummaryState, hidden: boolean): readonly Desk
     .filter(([, coin]) => coin.units > 0)
     .map(([pay, coin]) => cashCoinOf(pay, coin, hidden));
 }
+
+const coinsAt = (read: SocialPortfolio | null, prices: LivePrices) => read?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null;
 
 export function priceOf(prices: LivePrices, coin: PortfolioCoin): number | null | undefined {
   const type = coinKey(coin.coin_type);

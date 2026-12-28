@@ -77,8 +77,8 @@ test("a coin without a price has no tile and stays in the line; no price at all,
 });
 
 for (const [name, usd] of Object.entries({
-  usual: [72000, 18369, 17365, 2400, 1760, 1751], even: Array.from({ length: 9 }, () => 1), steep: [70, 20, 5, 3, 1, 1], two: [50, 50], one: [1], "nearly 80": [79, 12, 9], long: [40, 20, 12, 9, 7, 5, 3, 2, 2],
-})) for (const [width, narrow] of [[288, true], [358, true], [398, true], [700, false], [1100, false], [1800, false]] as const) {
+  usual: [72000, 18369, 17365, 2400, 1760, 1751], even: Array.from({ length: 9 }, () => 1), steep: [70, 20, 5, 3, 1, 1], two: [50, 50], one: [1], "nearly 80": [79, 12, 9], long: [40, 20, 12, 9, 7, 5, 3, 2, 2], "one small beside two big": [62, 33, 3],
+})) for (const [width, narrow] of [[288, true], [358, true], [398, true], [600, false], [700, false], [1100, false], [1142, false], [1800, false]] as const) {
   test(`${name} at ${width}: the tiles fill the map, never overlap and stay big enough to read`, (t) => {
     const tiles = splitCoins(coins(...usd), narrow).tiles.map((coin) => coin.usd!);
     const boxes = placeTiles(tiles, width, narrow), height = mapHeight(tiles.length, narrow);
