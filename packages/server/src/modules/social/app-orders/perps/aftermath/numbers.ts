@@ -30,7 +30,13 @@ export const leverageOf = (ratio: bigint): number => Number(ceilTo(WAD, ratio - 
 export const hourlyFunding = ({ funding, index }: MarketOnChain): bigint => over((funding.premium * 3_600_000n) / BigInt(funding.periodMs), index.price);
 
 /** A position with its funding settled. `margin` is in USDC, `quote` in dollars and below zero for a short. */
-export type Holding = Readonly<{ margin: bigint; base: bigint; quote: bigint; /** Of its leverage, or the market's when that asks for more. */ ratio: bigint }>;
+export type Holding = Readonly<{
+  margin: bigint; base: bigint; quote: bigint;
+  /** Of its leverage, or the market's when that asks for more. */
+  ratio: bigint;
+  /** What waiting orders would still buy and sell. */
+  bids: bigint; asks: bigint;
+}>;
 
 /** The rates as they are when the contract settles them at `atMs`: an hour that ended is counted by the next trade. */
 function rates({ funding }: MarketOnChain, atMs: number) {
@@ -48,7 +54,7 @@ export function openFunding(market: MarketOnChain, position: PositionOnChain, at
 export function holdingOf(market: MarketOnChain, position: PositionOnChain, atMs: number): Holding {
   return {
     margin: position.margin + over(openFunding(market, position, atMs), market.money.price),
-    base: position.base, quote: position.quote, ratio: larger(position.initialRatio, market.initialRatio),
+    base: position.base, quote: position.quote, bids: position.bids, asks: position.asks, ratio: larger(position.initialRatio, market.initialRatio),
   };
 }
 
@@ -66,26 +72,22 @@ export function traded(holding: Holding, trade: Readonly<{ base: bigint; quote: 
 
 /** Profit or loss in dollars at a price, without funding and fees. */
 export const profitAt = ({ base, quote }: Holding, price: bigint): bigint => times(base, price) - quote;
+/** The contract asks margin for the larger of what all buys or all sells would leave, as if they had filled. */
+const counted = ({ base, bids, asks }: Holding) => larger(abs(base + bids), abs(base - asks));
 /** What the holding's leverage asks for, in dollars. */
-export const needAt = ({ base, ratio }: Holding, price: bigint): bigint => times(times(abs(base), price), ratio);
+export const needAt = (holding: Holding, price: bigint): bigint => times(times(counted(holding), price), holding.ratio);
 /** Margin in USDC that can leave. A profit doesn't count: the contract hands out only money that is there. */
 export function freeMargin(holding: Holding, price: bigint, money: bigint): bigint {
-  if (holding.base === 0n) return larger(holding.margin, 0n);
+  if (counted(holding) === 0n) return larger(holding.margin, 0n);
   return larger(0n, over(times(holding.margin, money) + smaller(profitAt(holding, price), 0n) - needAt(holding, price), money));
 }
 
-/**
- * The mark price at which a liquidation starts, or null when none can. Waiting orders count as if they had filled: the
- * contract asks margin for the larger of all buys or all sells.
- */
-export function liquidationPrice({ margin, base, quote }: Holding, market: MarketOnChain, waiting: Readonly<{ bids: bigint; asks: bigint }> = { bids: 0n, asks: 0n }): bigint | null {
-  if (base === 0n) return null;
-  const counted = larger(abs(base + waiting.bids), abs(base - waiting.asks));
-  const slope = base - times(counted, market.maintenanceRatio);
-  const start = quote - times(margin, market.money.price);
-  // A long falls into it, a short rises into it.
-  const price = base > 0n ? (slope > 0n ? over(start, slope) : null) : over(start, slope);
-  return price !== null && price > 0n ? price : null;
+/** The mark price at which a liquidation starts, or null when none can. With large waiting orders it can be on the other side. */
+export function liquidationPrice(holding: Holding, market: MarketOnChain): bigint | null {
+  const slope = holding.base - times(counted(holding), market.maintenanceRatio);
+  if (holding.base === 0n || slope === 0n) return null;
+  const price = over(holding.quote - times(holding.margin, market.money.price), slope);
+  return price > 0n ? price : null;
 }
 
 /** Best price first, in billionths. */
