@@ -20,7 +20,8 @@ export function maxVestingAtoms(
 export function vestingPortionAtoms(
   coinType: string,
   balance: bigint,
-  percent: 25 | 50 | 75,
+  /** A whole number, 1 to 100. */
+  percent: number,
   sponsored = false,
 ): bigint {
   return (

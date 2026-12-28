@@ -60,8 +60,8 @@
 .amountField > span {
   color: var(--muted);
   font-size: 0.8125rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  text-align: end;
   max-width: 6rem;
   flex-shrink: 0;
 }
@@ -230,13 +230,6 @@
   }
 }
 
-.portions {
-  display: flex;
-  gap: 0.25rem;
-  justify-content: flex-end;
-  margin-top: -0.5rem;
-}
-
 .summary dl > div {
   border-bottom: 0;
   padding-bottom: 0;
@@ -244,24 +237,13 @@
 .summary dl {
   gap: 1rem;
 }
-.portions button {
-  min-height: 2.25rem;
-  min-width: max(44px, 2.75rem);
-  font-size: 0.75rem;
-}
-@media (pointer: coarse) { .portions button { min-height: 44px; } }
 .amountFooter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 0.25rem 0.75rem;
 }
-.amountFooter .portions {
-  margin: 0;
-  margin-left: auto;
-}
-
 .summaryHeading h2 {
   font-size: 1.0625rem;
   font-weight: 650;
