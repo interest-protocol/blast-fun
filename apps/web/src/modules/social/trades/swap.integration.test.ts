@@ -530,7 +530,7 @@ test("X and Slush swaps stay sponsored after the old daily limit", { skip }, asy
 });
 
 test("a trade the wallet pays for stays open for as long as Sui can still take it, then expires", { skip }, async () => {
-  await withFixture(async ({ executed, create, settle, setNow }) => {
+  await withFixture(async ({ chain, executed, create, settle, setNow }) => {
     const paid = async (coins: Readonly<{ from?: string; amount?: bigint }>) => {
       const { quoteId, quote } = await offer({ account: ACCOUNT, sender: EMBEDDED, ...coins });
       return { quote, built: await tradeOf(await create({ ...requestFor(quoteId, quote), accept_fee: true }), 201) };
@@ -545,6 +545,11 @@ test("a trade the wallet pays for stays open for as long as Sui can still take i
     executed.set(late.built.digest!, landed(EMBEDDED, late.quote.outCoin, late.quote.amountOut));
     assert.deepEqual(await ended(late), ["confirmed", null], "it landed after all");
     setNow(start + 50 * 60 * 60_000);
+    assert.deepEqual(await ended(lost), ["built", null], "a long epoch keeps it open");
+    const epoch = (read: () => Promise<unknown>) => Object.assign(chain.client.core, { getCurrentSystemState: read });
+    epoch(async () => { throw new Error("no answer"); });
+    assert.deepEqual(await ended(lost), ["built", null], "a silent node ends nothing");
+    epoch(async () => ({ systemState: { referenceGasPrice: "750", epoch: "902" } }));
     assert.deepEqual(await ended(lost), ["failed", "expired"]);
   }, { sponsorUnavailable: true });
 });

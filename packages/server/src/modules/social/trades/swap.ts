@@ -5,6 +5,7 @@ import { socialInput } from "@blast/server/modules/social/route-kit/validation.t
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
+import { bcs } from "@mysten/sui/bcs";
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { type Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
@@ -587,6 +588,18 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
     return { state, failure, filled };
   }
 
+  /** An epoch can last longer than a day, so Sui's own epoch has the last word. No answer counts as yes. */
+  async function mayStillLand(row: TradeRow, signal: AbortSignal): Promise<boolean> {
+    const window = row.tx_bytes === null ? undefined : bcs.TransactionData.parse(new Uint8Array(row.tx_bytes)).V1?.expiration.ValidDuring;
+    if (row.fee_payer !== "wallet" || window?.maxEpoch == null) return false;
+    try {
+      const { systemState } = await dependencies.chain().client.core.getCurrentSystemState({ signal });
+      return BigInt(systemState.epoch) <= BigInt(window.maxEpoch);
+    } catch {
+      return true;
+    }
+  }
+
   async function settle(context: SocialRequestContext): Promise<Response> {
     const tradeId = routeSegments(SOCIAL_TRADE_SETTLE_PATH, new URL(context.request.url).pathname)?.trade_id ?? "";
     if (!z.string().regex(UUID).safeParse(tradeId).success) throw new SocialRouteError("invalid_parameter");
@@ -607,6 +620,7 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
     const at = now();
     const result = settlement(row, executed, at);
     if (result === null) return context.json(tradeBody(row));
+    if (!executed && await mayStillLand(row, context.request.signal)) return context.json(tradeBody(row));
     const { state, failure, filled } = result;
 
     const settled = await context.transaction(async (social) => {
