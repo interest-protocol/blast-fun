@@ -588,16 +588,12 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
     return { state, failure, filled };
   }
 
-  /** An epoch can last longer than a day, so Sui's own epoch has the last word. No answer counts as yes. */
+  /** An epoch can last longer than a day, so Sui's own epoch has the last word. */
   async function mayStillLand(row: TradeRow, signal: AbortSignal): Promise<boolean> {
     const window = row.tx_bytes === null ? undefined : bcs.TransactionData.parse(new Uint8Array(row.tx_bytes)).V1?.expiration.ValidDuring;
     if (row.fee_payer !== "wallet" || window?.maxEpoch == null) return false;
-    try {
-      const { systemState } = await dependencies.chain().client.core.getCurrentSystemState({ signal });
-      return BigInt(systemState.epoch) <= BigInt(window.maxEpoch);
-    } catch {
-      return true;
-    }
+    const { systemState } = await dependencies.chain().client.core.getCurrentSystemState({ signal });
+    return BigInt(systemState.epoch) <= BigInt(window.maxEpoch);
   }
 
   async function settle(context: SocialRequestContext): Promise<Response> {
@@ -609,18 +605,23 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
     if (!row) throw new SocialRouteError("not_found");
     if (row.state !== "built" || row.digest === null) return context.json(tradeBody(row));
 
+    const look = () => dependencies.transactions().executed(row.digest!, context.request.signal);
+    const at = now();
     let executed: ExecutedTrade | null;
     try {
-      executed = await dependencies.transactions().executed(row.digest, context.request.signal);
+      executed = await look();
+      if (!executed && settlement(row, null, at)) {
+        if (await mayStillLand(row, context.request.signal)) return context.json(tradeBody(row));
+        // It may have landed between the first look and the end of its last epoch.
+        executed = await look();
+      }
     } catch {
       // The fullnode could not answer: nothing is known, so nothing is settled (never `expired` on an outage).
       recordMetric("social.trade", { step: "settle", outcome: "lookup_failed" });
       return context.json(tradeBody(row));
     }
-    const at = now();
     const result = settlement(row, executed, at);
     if (result === null) return context.json(tradeBody(row));
-    if (!executed && await mayStillLand(row, context.request.signal)) return context.json(tradeBody(row));
     const { state, failure, filled } = result;
 
     const settled = await context.transaction(async (social) => {

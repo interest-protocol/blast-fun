@@ -535,7 +535,7 @@ test("a trade the wallet pays for stays open for as long as Sui can still take i
       const { quoteId, quote } = await offer({ account: ACCOUNT, sender: EMBEDDED, ...coins });
       return { quote, built: await tradeOf(await create({ ...requestFor(quoteId, quote), accept_fee: true }), 201) };
     };
-    const [late, lost] = [await paid({}), await paid({ from: USDC, amount: 1_000_000n })];
+    const [late, lost, last] = [await paid({}), await paid({ from: USDC, amount: 1_000_000n }), await paid({})];
     const ended = async ({ built }: typeof late) => { const { status, failure_code } = await tradeOf(await settle(built.trade_id), 200); return [status, failure_code]; };
     const start = Date.now();
     for (const hours of [1, 48]) {
@@ -549,7 +549,11 @@ test("a trade the wallet pays for stays open for as long as Sui can still take i
     const epoch = (read: () => Promise<unknown>) => Object.assign(chain.client.core, { getCurrentSystemState: read });
     epoch(async () => { throw new Error("no answer"); });
     assert.deepEqual(await ended(lost), ["built", null], "a silent node ends nothing");
-    epoch(async () => ({ systemState: { referenceGasPrice: "750", epoch: "902" } }));
+    epoch(async () => {
+      executed.set(last.built.digest!, landed(EMBEDDED, last.quote.outCoin, last.quote.amountOut));
+      return { systemState: { referenceGasPrice: "750", epoch: "902" } };
+    });
+    assert.deepEqual(await ended(last), ["confirmed", null], "it landed as its last epoch ended");
     assert.deepEqual(await ended(lost), ["failed", "expired"]);
   }, { sponsorUnavailable: true });
 });
