@@ -8,7 +8,7 @@ export const BLAST_CONTINUITY = "blastContinuity";
 export const BLAST_GRADUATION = "blastGraduation";
 export const BLAST_KEY_LEVEL = "blastKeyLevel";
 /** The plotted levels and the index of the chip this overlay draws. */
-export type KeyLevelText = Readonly<{ label: string; value: string; index: number; levels: readonly number[]; noteFoot?: number }>;
+export type KeyLevelText = Readonly<{ label: string; value: string; index: number; levels: readonly number[] }>;
 export const BLAST_FLOOR_VOLUME = "blastFloorVolume";
 /** The price axis in USD market cap: keep enough precision for the last-price mark to agree with nearby ticks. */
 export const BLAST_MARKET_CAP_AXIS = "blastMarketCap";
@@ -162,7 +162,7 @@ export function registerStudies() {
       const text = overlay.extendData;
       if (y === undefined || !text) return [];
       const at = keyLevelChip(chart, y, bounding.height, text, yAxis);
-      const name = { type: "text", attrs: { x: drawnNameBox(chart, { ...at, noteFoot: text.noteFoot }, value => yAxis?.convertToPixel(value) ?? 0, bounding.width).left, y: at.y, text: at.text, align: "left", baseline: "middle" }, styles: chipText(chart), ignoreEvent: true };
+      const name = { type: "text", attrs: { x: drawnNameBox(chart, at, value => yAxis?.convertToPixel(value) ?? 0, bounding.width).left, y: at.y, text: at.text, align: "left", baseline: "middle" }, styles: chipText(chart), ignoreEvent: true };
       if (at.pinned) return [name];
       const { color } = chart.getStyles().yAxis.tickText;
       return [{ type: "line", attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: { color, style: "dashed", dashedValue: [2, 4] }, ignoreEvent: true }, name];

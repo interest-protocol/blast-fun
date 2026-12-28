@@ -8,7 +8,7 @@ import { useId, useRef, useState, type ComponentProps, type HTMLAttributes, type
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
-import { CloseIcon } from "../Icons.tsx";
+import { CheckIcon, CloseIcon } from "../Icons.tsx";
 import { pressMenuOnce } from "../menu-keys.ts";
 import { PopoverSurface } from "../Popover.tsx";
 import styles from "./KitPopover.module.css";
@@ -221,6 +221,20 @@ export function KitMenuItem({ onClick, disabled, "aria-keyshortcuts": shortcut, 
     <Menu.Item aria-keyshortcuts={shortcut} aria-label={label} aria-haspopup={popup} className={clsx("mm-i", row.className)} disabled={disabled} nativeButton onClick={onClick} render={<button type="button" />}>
       <RowContent {...row} />
     </Menu.Item>
+  );
+}
+
+/** Rows of which one is chosen (`KitMenuRadioItem`), named by the menu around them. */
+export function KitMenuRadioGroup<Value extends string>({ value, onValueChange, children }: Readonly<{ value: Value; onValueChange: (value: Value) => void; children: ReactNode }>) {
+  return <Menu.RadioGroup value={value} onValueChange={onValueChange}>{children}</Menu.RadioGroup>;
+}
+
+/** One of a group's rows: a check at its end while it is the chosen one. Closes the menu on click. */
+export function KitMenuRadioItem({ value, icon, children }: Readonly<{ value: string; icon?: ReactNode; children: ReactNode }>) {
+  return (
+    <Menu.RadioItem className="mm-i" closeOnClick nativeButton render={<button type="button" />} value={value}>
+      <RowContent end={<Menu.RadioItemIndicator><CheckIcon size={14} /></Menu.RadioItemIndicator>} icon={icon}>{children}</RowContent>
+    </Menu.RadioItem>
   );
 }
 

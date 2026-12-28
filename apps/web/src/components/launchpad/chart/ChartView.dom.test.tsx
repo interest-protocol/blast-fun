@@ -527,7 +527,7 @@ async function checkTimeControl(container: HTMLElement, time: HTMLButtonElement 
     assert.ok(indicators, "a desktop coin chart offers Indicators");
     return;
   }
-  assert.equal(indicators, null, "a phone keeps the bare candles");
+  assert.equal(indicators, null, "a phone has them in its settings sheet, not on its row");
   await act(async () => time!.click());
   const menu = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "time menu");
   assert.doesNotMatch(menu.textContent ?? "", /Smart Money|Whale/);
@@ -1026,7 +1026,15 @@ test("phone time control separates history from candle size in a sheet", async (
     const sheet = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "chart settings");
     assert.equal(trigger.getAttribute("aria-expanded"), "true");
     const groups = [...sheet.querySelectorAll("fieldset")];
-    assert.deepEqual(groups.map(group => group.querySelector("legend")?.textContent), ["Time range", "Candle size"]);
+    assert.deepEqual(groups.map(group => group.querySelector("legend")?.textContent), ["Time range", "Candle size", "Chart style", "Indicators"]);
+    window.localStorage.setItem("blast.coin-chart.indicators", "RSI");
+    const switches = [...groups[3]!.querySelectorAll<HTMLElement>('[role="switch"]')];
+    assert.deepEqual(switches.map(item => item.getAttribute("aria-label")?.split(".")[0]), ["Moving average", "EMA", "Bollinger bands", "VWAP"], "only those on the price");
+    assert.ok(switches.every(item => item.getAttribute("aria-checked") === "false"), "all off until picked");
+    await act(async () => switches[2]!.click());
+    assert.equal(window.localStorage.getItem("blast.coin-chart.phone-indicators"), "BOLL");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.indicators"), "RSI", "the desktop's own list stays");
+    for (const name of ["indicators", "phone-indicators"]) window.localStorage.removeItem(`blast.coin-chart.${name}`);
     const choice = (group: number, label: string) => [...groups[group]!.querySelectorAll("button")].find(button => button.textContent === label)!;
     assert.equal(choice(0, "All history").getAttribute("aria-pressed"), "true");
     assert.equal(choice(1, "5m").getAttribute("aria-pressed"), "true");

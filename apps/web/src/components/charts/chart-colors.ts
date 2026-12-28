@@ -49,7 +49,7 @@ export function gridOn(ground: Channels, ink: Channels): string {
 }
 
 /** What is painted behind `element`: the nearest solid background, or the page's. */
-function groundOf(element: HTMLElement): string {
+export function groundOf(element: HTMLElement): string {
   for (let at: HTMLElement | null = element; at; at = at.parentElement) {
     const { backgroundColor } = getComputedStyle(at);
     if (channels(backgroundColor) && !/^rgba\(|\//.test(backgroundColor)) return backgroundColor;

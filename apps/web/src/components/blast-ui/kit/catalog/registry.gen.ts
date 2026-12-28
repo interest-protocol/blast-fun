@@ -101,7 +101,9 @@ import blocksCoinCardActions from "#web/components/blast-ui/blocks/coin/CardActi
 import blocksCoinChartDrawMenu from "#web/components/blast-ui/blocks/coin/ChartDrawMenu.example.tsx";
 import blocksCoinChartIndicatorsMenu from "#web/components/blast-ui/blocks/coin/ChartIndicatorsMenu.example.tsx";
 import blocksCoinChartLegend from "#web/components/blast-ui/blocks/coin/ChartLegend.example.tsx";
+import blocksCoinChartPictureMenu from "#web/components/blast-ui/blocks/coin/ChartPictureMenu.example.tsx";
 import blocksCoinChartPriceStatus from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.example.tsx";
+import blocksCoinChartStyleMenu from "#web/components/blast-ui/blocks/coin/ChartStyleMenu.example.tsx";
 import blocksCoinCheckVerdict from "#web/components/blast-ui/blocks/coin/CheckVerdict.example.tsx";
 import blocksCoinCoinAge from "#web/components/blast-ui/blocks/coin/CoinAge.example.tsx";
 import blocksCoinCoinDetailTabs from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.example.tsx";
@@ -370,7 +372,9 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinChartDrawMenu, { component: "ChartDrawMenu", path: "src/components/blast-ui/blocks/coin/ChartDrawMenu.tsx", layer: 3 }),
   ...withSource(blocksCoinChartIndicatorsMenu, { component: "ChartIndicatorsMenu", path: "src/components/blast-ui/blocks/coin/ChartIndicatorsMenu.tsx", layer: 3 }),
   ...withSource(blocksCoinChartLegend, { component: "ChartLegend", path: "src/components/blast-ui/blocks/coin/ChartLegend.tsx", layer: 3 }),
+  ...withSource(blocksCoinChartPictureMenu, { component: "ChartPictureMenu", path: "src/components/blast-ui/blocks/coin/ChartPictureMenu.tsx", layer: 3 }),
   ...withSource(blocksCoinChartPriceStatus, { component: "ChartPriceStatus", path: "src/components/blast-ui/blocks/coin/ChartPriceStatus.tsx", layer: 3 }),
+  ...withSource(blocksCoinChartStyleMenu, { component: "ChartStyleMenu", path: "src/components/blast-ui/blocks/coin/ChartStyleMenu.tsx", layer: 3 }),
   ...withSource(blocksCoinCheckVerdict, { component: "CheckVerdict", path: "src/components/blast-ui/blocks/coin/CheckVerdict.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinAge, { component: "CoinAge", path: "src/components/blast-ui/blocks/coin/CoinAge.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinDetailTabs, { component: "CoinDetailTabs", path: "src/components/blast-ui/blocks/coin/CoinDetailTabs.tsx", layer: 3 }),
