@@ -6,10 +6,11 @@ import type { Section } from "@blast/core/modules/launchpad-contract/section.ts"
 import { suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { readIndexedPool } from "./indexed-pool-query.ts";
 import { candlesAge, candlesAt, currentPoolCandles, EARLY_CANDLES_MS, earlyCandlesKey, edgeCheckpoint, keepPoolCandles, leavePool, leftPool, POOL_REFRESH_MS, poolCandlesQuery, poolPolling, poolReadRefusal, pricesLeft, readOpeningCandles, readPoolCandles, refreshingRead, warmPoolCandles } from "./pool-candles.ts";
+import { atCheckpoint, browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { ChartHistory } from "#web/components/launchpad/chart/chart-history.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartStream, OPENING_REFRESH_MS, type LastPrices } from "#web/components/launchpad/chart/chart-stream.ts";
-import { canWidenPool, chartReadAtLeast, chartTailRequest, type ChartPoolRead, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
+import { canWidenPool, chartReadAtLeast, chartTailRequest, readNewestTrade, type ChartPoolRead, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, PRICE_HISTORY_UNAVAILABLE, retainChartHistory, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { useChartOverview } from "#web/components/launchpad/chart/use-chart-overview.ts";
 import { useCoinChartControls, useEntryRange } from "#web/components/launchpad/chart/chart-preferences.ts";
@@ -39,6 +40,9 @@ async function reachingShown(read: ChartPoolRead, shown: number, readAgain: () =
   const again = await readAgain().catch((error: unknown) => { onRefused(error); return read; });
   return reaches(again) ? again : read;
 }
+
+/** Live's history is the pool's own trades, so it needs no second read of the newest one. */
+const newestTradeRead = ({ range }: ChartControls) => range === "live" ? {} : { newestTrade: (pool: string, at: number) => readNewestTrade(pool, atCheckpoint(browserMarketDependencies(null), at)) };
 
 const unframed = (chart: ReactNode) => chart;
 
@@ -267,6 +271,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
         // reaches those trades, however many it takes.
         return (answered ?? -1) < edge.any ? refreshingRead(answer) : answer;
       },
+      ...newestTradeRead(controls),
       pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices, shownFrom: () => edgeSeen().any,
       onSection: (_, section, _migration, settled = false) => {
         if (stream.current !== client) return;

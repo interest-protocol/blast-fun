@@ -3,7 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { atCheckpoint, openingCandles } from "#web/components/launchpad/blast-infra-browser.ts";
 import { readChartPool, type ChartPoolRead } from "#web/components/launchpad/chart/chart-client.ts";
-import type { LastPrices } from "#web/components/launchpad/chart/chart-stream.ts";
+import { lastTradeUnpriced, type LastPrices } from "#web/components/launchpad/chart/chart-stream.ts";
 import type { ChartHistory } from "#web/components/launchpad/chart/chart-history.ts";
 import { chartKey, PRICE_HISTORY_UNAVAILABLE, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { PublicError } from "#web/lib/errors.ts";
@@ -71,18 +71,20 @@ type LeftPool = Readonly<{ at: number; seen: number; prices: LastPrices }>;
 const LEFT_POOL_MS = 30_000;
 
 /**
- * The pools whose newest trade had no price when their last chart closed, without the price from before it. Kept outside the
- * query cache, which empties after a while and at a wallet switch: only the stream says that a priced trade followed.
+ * The pools whose newest trade had no price, or was only announced, when their last chart closed, or whose list of trades a
+ * busy server said not to ask for yet, without the price. Kept outside the query cache, which empties after a while and at a
+ * wallet switch: only the stream says that a priced trade followed.
  */
 const unpricedPools = new Map<string, LastPrices>();
 
-const withoutPrice = ({ missing, seen, unpriced, pricedAt }: LastPrices): LastPrices =>
-  Object.assign(new Map(), { missing: new Map(missing), seen: new Map(seen), unpriced: new Map(unpriced), pricedAt: new Map(pricedAt) });
+const withoutPrice = ({ missing, seen, unpriced, pricedAt, announced, listed, findAfter }: LastPrices): LastPrices =>
+  Object.assign(new Map(), { missing: new Map(missing), seen: new Map(seen), unpriced: new Map(unpriced), pricedAt: new Map(pricedAt), announced: new Map(announced), listed: new Map(listed), findAfter });
 
 export function leavePool(client: QueryClient, poolKey: string, seen: number, prices: LastPrices): void {
-  if (prices.missing?.has(poolKey)) unpricedPools.set(poolKey, withoutPrice(prices));
+  const now = Date.now();
+  if (lastTradeUnpriced(prices, poolKey) || (prices.findAfter?.get(poolKey) ?? 0) > now) unpricedPools.set(poolKey, withoutPrice(prices));
   else unpricedPools.delete(poolKey);
-  client.setQueryData<LeftPool>(leftPoolKey(poolKey), { at: Date.now(), seen, prices });
+  client.setQueryData<LeftPool>(leftPoolKey(poolKey), { at: now, seen, prices });
 }
 
 export function leftPool(client: QueryClient, poolKey: string): LeftPool | undefined {

@@ -662,7 +662,7 @@ test("a graduated pool waits for proof of its price and names its move as the la
       prices: [{
         presale_id: null, coin_type: market.coin_type, tier: "5m", from_ms: 0, points: [], price_usd: "0.4", price_as_of_ms: FIXTURE_NOW,
         price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
-        opens: { "1h": "0.4", "6h": "0.32", "24h": "0.399", "7d": "0.1", "30d": null },
+        opens: { "1h": "0.4", "6h": "0.32", "24h": "0.532", "7d": "0.1", "30d": null },
       }],
     });
     return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
@@ -734,9 +734,28 @@ test("a graduated pool waits for proof of its price and names its move as the la
   assert.match(shown(), /24h/);
   await answered(Date.now() - 130_000, { status: "error", error: new Error("The market is down"), errorUpdatedAt: Date.now() });
   await waitFor(() => !/\d/.test(shown()), "no move from an open of over two minutes ago", 5_000);
-  assert.equal(daily(), "1D+100%", "the period tile measures from its own read");
+  assert.equal(daily(), "1D+100%", "the day's tile never goes back to its own read's older price (+50%) while that read serves");
+  assert.equal(container.querySelector('[data-return-window="7d"]')?.textContent, "1W+698%", "and the other periods measure from that read");
+  await publish("0.000798", 7, true);
+  assert.equal(daily(), "1D+100%", "nor while nothing confirms the price");
+  await publish("0.000798", 7);
+  await answered(Date.now() - 250_000);
+  const opens = client.getQueryCache().find({ queryKey: queryKeys.prices.opens(market.coin_type) })!;
+  await act(async () => opens.setState({ dataUpdatedAt: Date.now() - 250_000 }));
+  await waitFor(() => !/\d%/.test(daily() ?? ""), "no period from opening prices of over four minutes ago", 5_000);
+  await act(async () => opens.setState({ dataUpdatedAt: Date.now() }));
   await answered(Date.now(), { status: "success", error: null });
   await waitFor(() => /\+100\.00% 24h/.test(shown()), "the move again once the market is read", 5_000);
+  assert.equal(daily(), "1D+100%");
+  await publish("0.000399", 8, true);
+  assert.match(shown(), /^0\.00% 24h/);
+  assert.equal(daily(), "1D0.00%", "the tile is the headline's own move, whatever confirms its price");
+  await publish("0.000798", 9);
+  // The answer came just now from a server two minutes behind the chain.
+  const lagging = { ...market, as_of: { ...market.as_of, lag_ms: 130_000 } };
+  await act(async () => void client.setQueryData(read.queryKey, lagging));
+  await waitFor(() => !/\d/.test(shown()), "no move from a server that is two minutes behind", 5_000);
+  await act(async () => void client.setQueryData(read.queryKey, market));
   await act(async () => publishChartPrice(poolKey, null));
   assert.equal(daily(), "1D+3.42%", "a price that ended measures no day: the market read's own move stands");
 });

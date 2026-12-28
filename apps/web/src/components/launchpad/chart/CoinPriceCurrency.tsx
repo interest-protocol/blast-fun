@@ -15,15 +15,15 @@ export function CoinPriceCurrencyProvider(quote: Quote) {
 }
 
 /** The same choice over a rate someone else reads. */
-export function RatedCurrencyProvider({ quoteType, quoteSymbol, state: { rate, pending: reading, late }, children }: Quote & Readonly<{ state: QuoteUsdState }>) {
+export function RatedCurrencyProvider({ quoteType, quoteSymbol, state: { rate, rateAsOf, pending: reading, late }, children }: Quote & Readonly<{ state: QuoteUsdState }>) {
   const [selected, setCurrency] = useState<Currency>("usd");
   // USD holds while the first rate read is out; only a read that ends with no rate falls back to the quote coin.
   const currency = rate || reading ? selected : "quote";
   const pending = currency === "usd" && !rate;
   const value = useMemo<CoinPriceCurrency>(() => ({
-    currency, setCurrency, quoteType, quoteSymbol, rate, pending, reading, late,
+    currency, setCurrency, quoteType, quoteSymbol, rate, rateAsOf, pending, reading, late,
     unit: currency === "usd" ? "USD" : quoteSymbol,
     quoteUsd: currency === "usd" ? rate : null,
-  }), [currency, quoteType, quoteSymbol, rate, pending, reading, late]);
+  }), [currency, quoteType, quoteSymbol, rate, rateAsOf, pending, reading, late]);
   return <CurrencyContext value={value}>{children}</CurrencyContext>;
 }
