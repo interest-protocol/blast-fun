@@ -179,7 +179,7 @@ export async function rivalsOf(
     SELECT bool_or(s.state = 'sent' AND s.approved_at >= to_timestamp($5::bigint / 1000.0)) AS sending,
       bool_or(greatest(s.approved_at, s.settled_at) >= to_timestamp($4::bigint / 1000.0)) AS moved
     FROM social_app_order_steps s JOIN social_app_orders o ON o.order_id = s.order_id
-    WHERE o.account_id = $1 AND o.order_id <> $2 AND s.pay_asset_id = $3 AND s.approved_at IS NOT NULL
+    WHERE o.account_id = $1 AND o.order_id <> $2 AND s.pay_asset_id = $3 AND s.pay_atoms > 0 AND s.approved_at IS NOT NULL
       AND (o.open OR o.updated_at >= to_timestamp($4::bigint / 1000.0))`,
     [ask.accountId, ask.orderId, ask.payAssetId, ask.sinceMs, ask.sendingSinceMs]);
   return { sending: row?.sending ?? false, moved: row?.moved ?? false };
