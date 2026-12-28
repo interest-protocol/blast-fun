@@ -102,8 +102,6 @@
 /* Keep a delayed feed's recovery action clear of both volume and the time scale. */
 .plotFrame { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; min-inline-size: 0; }
 .plotStage { position: relative; min-inline-size: 0; }
-.plotNotices { display: grid; gap: inherit; }
-.plotNotices:empty { display: none; }
 .alertSlot:not(:empty) { padding-block-start: .25rem; }
 /* Keep one line for a reconnecting feed as the skeleton gives way to the plot. Longer warnings can still wrap. */
 :global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *) .alertSlot[data-plot-status],

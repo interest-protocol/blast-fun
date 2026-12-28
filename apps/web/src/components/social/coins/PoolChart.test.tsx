@@ -446,8 +446,8 @@ test("a legacy coin keeps the venue tail on an explicitly selected quiet range",
     })),
   };
   const chart = await mount(t, () => Response.json(history), { kind: "legacy", initialControls: { range: "1h", interval: "1m" } });
-  await waitFor(() => chart.container.querySelector("[data-earlier-candles]"), "legacy venue history", 2_000);
-  assert.match(chart.text(), /Last candle · 2h ago/);
+  await waitFor(() => /Includes earlier candles/.test(chart.container.querySelector("[data-kline-plot]")?.getAttribute("aria-label") ?? ""), "legacy venue history", 2_000);
+  assert.doesNotMatch(chart.text(), /Last candle|earlier candles/, "no line under the plot, so every range keeps its height");
 });
 
 for (const [width, preference, expected] of [
