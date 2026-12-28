@@ -100,6 +100,12 @@ test("a USDC withdrawal needs no gas and takes no reservation", async (t) => {
   assert.equal((await withdraw({ ...usdc, amount: "9999" })).body.error.code, "invalid_amount");
 });
 
+test("a USDC withdrawal that would leave too little change names the amounts that work", async () => {
+  const { withdraw } = harness({ balance: "1005000" });
+  const answer = await withdraw({ ...sui, coin_type: USDC_COIN_TYPE, amount: "1000000" });
+  assert.deepEqual([answer.status, answer.body.error.code, answer.body.error.reason, answer.body.error.amounts], [422, "invalid_amount", "small_change", ["1005000", "995000"]]);
+});
+
 test("a withdrawal that may already be sent is never built again", async () => {
   const row = {
     request_id: REQUEST, account_id: APP_ACCOUNT_ID, sender: SENDER, recipient: RECIPIENT, coin_type: SUI_COIN_TYPE, amount: "100000000",

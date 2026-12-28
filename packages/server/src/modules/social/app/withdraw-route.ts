@@ -4,7 +4,7 @@ import { toBase64 } from "@mysten/sui/utils";
 
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
-import { buildGaslessWithdrawal, isShortBalance, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
+import { buildGaslessWithdrawal, isShortBalance, SmallChangeError, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import {
@@ -35,6 +35,10 @@ export type SocialAppWithdrawDependencies = Readonly<{
 /** What stopped a withdrawal from being built, in this route's own codes. Nothing was sent. */
 function buildRefusal(error: unknown): unknown {
   if (isShortBalance(error)) return new SocialRouteError("insufficient_balance");
+  if (error instanceof SmallChangeError) {
+    const amounts = [error.more, ...(error.less === null ? [] : [error.less])].map(String);
+    return new SocialRouteError("invalid_amount", { extra: { reason: "small_change", amounts } });
+  }
   if (!(error instanceof PresaleRouteError)) return error;
   switch (error.code) {
     case "rate_limited":
