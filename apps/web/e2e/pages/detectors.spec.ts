@@ -45,6 +45,11 @@ test("sees a choice that moves when pressed", async () => {
   assert.equal(seen.length, 1);
 });
 
+test("a choice still pressed in has not moved, however slowly it comes back", async () => {
+  const press = "this.animate([{ transform: 'scale(.9)' }, { transform: 'scale(.9)', offset: .8 }, { transform: 'none' }], 400)";
+  assert.deepEqual(await choicesThatMove(await open(`<button aria-expanded="false" style="width:300px" onclick="${press}">Details</button>`)), []);
+});
+
 test("sees motion that Reduce Motion does not end", async () => {
   assert.equal((await motionThatStays(await open('<div style="animation:turn 1s infinite">Hot</div>'))).length, 1);
   const calm = "<style>@media (prefers-reduced-motion:reduce){.hot{animation:none!important}}</style>";
