@@ -81,6 +81,7 @@
 /* The longest amount there is, in the largest text: the bolt and the room between the words go, so the coin stays clear of the arrow. */
 @container home-dock (width < 18rem) {
   .dock .preset.preset[data-long="very"], .dock .preset[data-long="very"] [data-ui-label] { gap:0; }
+  .dock .preset.preset[data-long="very"] { flex-grow:1; }
   .preset[data-long="very"] .bolt { display:none; }
   .preset[data-long="very"] b { margin-inline-start:0; }
 }

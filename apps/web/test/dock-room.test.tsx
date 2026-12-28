@@ -81,3 +81,20 @@ test("a long preset stands whole beside the other parts at every width, up to th
   }
   assert.deepEqual(faults, []);
 });
+
+test("Swap and a very long preset keep their places where the bolt gives way", async (t) => {
+  const browser = await openChrome(t);
+  if (!browser) return;
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  const html = renderToStaticMarkup(<PresetPrefsProvider initial={{ ...PRESET_DEFAULT_PREFS, amount: "9999.123456" }}><Dock ready /></PresetPrefsProvider>);
+  await showMarkup(page, html, cssOrders(styles)[0]!);
+  const starts = [];
+  for (let width = 830; width <= 870; width += 1) {
+    await page.setViewportSize({ width, height: 600 });
+    starts.push(await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+      return document.querySelector("[aria-label=\"Swap\"]")!.getBoundingClientRect().left;
+    }));
+  }
+  assert.ok(starts.every((left, at) => at === 0 || Math.abs(left - starts[at - 1]!) <= 2), starts.join(" "));
+});
