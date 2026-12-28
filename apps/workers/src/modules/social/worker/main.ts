@@ -33,6 +33,7 @@ import { portfolioSnapshotSteps } from "#workers/modules/social/portfolio/snapsh
 import { createSocialAlerts } from "./alerts.ts";
 import { socialWorkerConfigFromEnvironment } from "./config.ts";
 import { createSocialWorker, type SocialWorker } from "./runtime.ts";
+import { watchPackageUpgrades } from "./package-upgrades.ts";
 import { watchTradePackages } from "./trade-packages.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -42,6 +43,11 @@ export type SocialWorkerOverrides = Readonly<{ log?: WorkerLog; now?: () => numb
 /** The app's mainnet client (`mainnetNodeUrl`), used only for bounded current portfolio balances. */
 function mainnetFullnode(baseUrl: string) {
   return processSingleton("social.worker-fullnode", () => mainnetClient(baseUrl).core);
+}
+
+/** The same node, asked which versions of a fixed package exist. */
+function packageClient(baseUrl: string) {
+  return processSingleton("social.worker-packages", () => mainnetClient(baseUrl));
 }
 
 /** The secrets a social worker line must never carry: the database URLs, the alert webhooks and the node URL. */
@@ -141,6 +147,9 @@ export function openSocialWorker(
     log,
     now,
     unlistedTradePackage: watchTradePackages({ packages: config.tradePackages, fetcher: overrides.fetcher }),
+    packageUpgrades: watchPackageUpgrades({
+      versions: async (packageId) => (await packageClient(nodeUrl).movePackageService.listPackageVersions({ packageId }, { timeout: 5_000 })).response.versions,
+    }),
     alerts: createSocialAlerts({ webhookUrl: config.alertWebhookUrl, log, secrets, now, fetcher: overrides.fetcher }),
   });
   const startCoins = () => startListedCoins(createListedCoins({ database: () => autocommitReader(pool, "social", { label: "social.listed_coins" }) }));

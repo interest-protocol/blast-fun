@@ -22,6 +22,7 @@ import {
   type MayanBridgeOutQuoteRequest,
 } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
 import type { TradeRoute } from "@blast/core/modules/social/trades/cetus-route.ts";
+import { SUI_FAST_MCTP_PACKAGE } from "@blast/core/modules/social/trades/fixed-packages.ts";
 import { evaluateTradePolicy, parseSwapTargets } from "@blast/core/modules/sponsor/policy.ts";
 import type { TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import { fullnodeTradeChain, simulationBytes } from "@blast/server/modules/social/trades/chain.ts";
@@ -30,7 +31,6 @@ const EVM_FAST_MCTP = normalizeSuiAddress("0xc1062b7c5dc8e4b1df9f200fe360cdc0ed6
 // PDAs registered in the Fast MCTP Sui state for the Solana program.
 const SOLANA_BRIDGE_CALLER = bcs.Address.parse(fromBase58("8qYH55TzU67FbMFGT13gZd5pmfwS6jn1WXbqM67UjYMs"));
 const SOLANA_BRIDGE_RECIPIENT = bcs.Address.parse(fromBase58("34CDiCbdFvtkbzn2cYsHmWXxYHYrJ8uGfgXxQSbgTnkp"));
-const SUI_FAST_MCTP_PACKAGE = "0x1d2e4a268caf2c9a6cca996f9dfb5590b02628e8da5d5c92de89b386a3770af1";
 // Cetus SDK 1.7.3's mainnet router and the deployed Cetus v5 and Bluefin v2
 // adapters. Reconfirm package lineage and unsigned simulations before updating.
 const SOURCE_SWAP_TARGETS = parseSwapTargets([
