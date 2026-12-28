@@ -22,9 +22,12 @@ if (process.env.APP_SAMPLES_WRITE === "1") {
 }
 
 type ToApprove = Readonly<{ bytes: string; newer_package?: NewerPackage }>;
+/** As the signing route asks of a withdrawal of another coin than USDC. */
+const endsInTime = (bytes: string) => (readWithdrawal(fromBase64(bytes))?.endMs ?? Infinity) <= LATEST_END;
+
 const allowed = (file: string, { bytes, newer_package: newerPackage }: ToApprove, contractsVersion: number) => {
   const { kind, sender } = bcs.TransactionData.parse(fromBase64(bytes)).V1!;
-  return file === "sui-withdraw-coin" ? evaluateWithdrawPolicy({ kind, sender }).allowed : evaluateAppTrade({ kind, sender, contractsVersion, newerPackage, endsBy: LATEST_END }).allowed;
+  return file === "sui-withdraw-coin" ? endsInTime(bytes) && evaluateWithdrawPolicy({ kind, sender }).allowed : evaluateAppTrade({ kind, sender, contractsVersion, newerPackage, endsBy: LATEST_END }).allowed;
 };
 
 for (const [file, sample] of Object.entries(samples)) {
@@ -34,7 +37,7 @@ for (const [file, sample] of Object.entries(samples)) {
     if (file === "sui-withdraw-usdc") return;
     for (const { name, to_approve } of sample.good) assert.equal(allowed(file, to_approve, sample.contracts_version), true, name);
     // Amounts, the coin and the fee payer are the phone's to check: it holds the screen and the person's price limit.
-    const ours = new Set(file === "sui-withdraw-coin" ? ["program"] : ["program", "recipient", "blast_fee", "extra", "end"]);
+    const ours = new Set(file === "sui-withdraw-coin" ? ["program", "end"] : ["program", "recipient", "blast_fee", "extra", "end"]);
     for (const { name, check, to_approve } of sample.refuse) if (ours.has(check) && name !== AFTERMATH_FEE_AMOUNT) assert.equal(allowed(file, to_approve, sample.contracts_version), false, name);
     assert.equal(new Set([...sample.good, ...sample.refuse].map(({ to_approve }: { to_approve: ToApprove & { digest: string } }) => `${to_approve.digest} ${to_approve.newer_package?.used}`)).size, sample.good.length + sample.refuse.length);
   });
@@ -80,8 +83,9 @@ test("a withdrawal's own bytes say which coin, how much and to whom; other bytes
   };
   for (const file of ["sui-withdraw-coin", "sui-withdraw-usdc"]) {
     const { screen, good, refuse } = samples[file]!;
-    const shown = { coinType: screen.receive.asset_id, atoms: BigInt(screen.receive.least_atoms), recipient: screen.receive.to };
-    assert.deepEqual(read(good[0]!.to_approve.bytes), shown, file);
+    const endMs = file === "sui-withdraw-usdc" ? null : LATEST_END - 30_000;
+    const shown = { endMs, coinType: screen.receive.asset_id, atoms: BigInt(screen.receive.least_atoms), recipient: screen.receive.to };
+    for (const { name, to_approve } of good) assert.deepEqual(read(to_approve.bytes), shown, `${file}: ${name}`);
     // Who sends, who pays the network fee and when it ends are not part of what a withdrawal sends.
     const apart = new Set(["sender", "chain", "expiry", "fee_payer"]);
     for (const { name, check, to_approve } of refuse) if (!apart.has(check)) assert.notDeepEqual(read(to_approve.bytes), shown, `${file}: ${name}`);
@@ -98,6 +102,6 @@ test("a withdrawal's own bytes say which coin, how much and to whom; other bytes
   const balance = split.moveCall({ target: "0x2::coin::into_balance", typeArguments: [USDC_COIN_TYPE], arguments: [part!] });
   split.moveCall({ target: "0x2::coin::send_funds", typeArguments: [USDC_COIN_TYPE], arguments: [coin, split.pure.address(samples["sui-withdraw-usdc"]!.screen.wallets.sui)] });
   split.moveCall({ target: "0x2::balance::send_funds", typeArguments: [USDC_COIN_TYPE], arguments: [balance, split.pure.address(to)] });
-  assert.deepEqual(readWithdrawal(await split.build()), { coinType: USDC_COIN_TYPE, atoms: 7n, recipient: to });
+  assert.deepEqual(readWithdrawal(await split.build()), { coinType: USDC_COIN_TYPE, atoms: 7n, recipient: to, endMs: null });
   assert.equal(readWithdrawal(fromBase64(samples["sui-buy-coin"]!.good[0]!.to_approve.bytes)), null);
 });

@@ -89,7 +89,7 @@ export function createSuiChain(dependencies: SuiChainDependencies): Readonly<{ c
     return epochsSince > 0 && epochsSince <= MISSING_PROVES_FOR_EPOCHS && missingAtMs > Number(systemState.epochStartTimestampMs) + WRITTEN_WITHIN_MS;
   }
 
-  /** With the time its last epoch is planned to end: a withdrawal carries no end in minutes. */
+  /** With the time its last epoch is planned to end: a USDC withdrawal carries no end in minutes. */
   async function withEpochEnd(built: BuiltTransaction): Promise<BuiltTransaction> {
     const { systemState } = await client().core.getCurrentSystemState().catch(() => ({ systemState: null }));
     if (!systemState) return built;
@@ -103,8 +103,7 @@ export function createSuiChain(dependencies: SuiChainDependencies): Readonly<{ c
     const amounts = { pay: { assetId: ask.assetId, atoms: ask.atoms }, receive: { assetId: ask.assetId, minAtoms: ask.atoms, to: ask.recipient, promised: true } };
     try {
       if (coinType !== USDC_COIN_TYPE) {
-        const reserved = await gas.reserveWithdrawal({ sender: ask.sender, kindBytes: await transaction.build({ client: client(), onlyTransactionKind: true }), signal, ...amounts });
-        return "refused" in reserved ? reserved : await withEpochEnd(reserved);
+        return await gas.reserveWithdrawal({ sender: ask.sender, kindBytes: await transaction.build({ client: client(), onlyTransactionKind: true }), signal, ...amounts });
       }
       const bytes = await buildGaslessWithdrawal(client(), transaction);
       return await withEpochEnd(suiTransaction(ask.sender, toBase64(bytes), { reservationId: null, endMs: null }, now() + FREE_APPROVE_MS, amounts));
