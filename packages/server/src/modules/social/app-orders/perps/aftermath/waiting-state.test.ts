@@ -23,7 +23,7 @@ const ask = {
 };
 
 test("a market's numbers keep their size: price, fees and the highest leverage", () => {
-  const plan = planMarket(market, { bids: [{ price: 1.999, size: 30.5 }], asks: [] }, 500n, NOW);
+  const plan = planMarket({ market, book: { bids: [{ price: 1_999_000_000n, size: 30_500_000_000n }], asks: [] }, holding: null, blastFee: 500_000_000_000_000n, nowMs: NOW });
   assert.deepEqual([plan.mark, plan.mostLeverage, plan.fees, plan.bids], [2n * G, 15, { taken: 450n, waited: -50n, blast: 500n }, [{ price: 1_999_000_000n, size: 30_500_000_000n }]]);
 });
 
