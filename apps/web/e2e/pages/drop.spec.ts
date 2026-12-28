@@ -26,7 +26,8 @@ for (const round of [1, 2]) for (const speed of ["fast", "slow"]) for (const wai
     await page.context().setOffline(false);
     note("online");
     await page.waitForTimeout(12_000);
-    const lost = await page.getByText("Coin couldn't load").count().catch(() => -1);
-    console.log(`DROP ${speed} ${wait} letters ${before} ${during} ${await words()} lost=${lost} ${JSON.stringify([...new Set(said)]).slice(0, 1500)}`);
+    const lost = await page.getByText(/Coin couldn't load|This page could not load/).count().catch(() => -1);
+    const missing = await page.getByText(/ did not load/).allInnerTexts().catch(() => []);
+    console.log(`DROP ${speed} ${wait} letters ${before} ${during} ${await words()} lost=${lost} parts=${JSON.stringify(missing)} ${JSON.stringify([...new Set(said)]).slice(0, 1500)}`);
   });
 }
