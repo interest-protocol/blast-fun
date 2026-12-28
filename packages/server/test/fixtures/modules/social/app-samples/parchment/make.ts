@@ -3,6 +3,7 @@ import { Inputs, Transaction, TransactionDataBuilder } from "@mysten/sui/transac
 import { toBase64 } from "@mysten/sui/utils";
 
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { endingAt } from "@blast/core/modules/sponsor/end-time.ts";
 import { CLOCK, MARKETS, PACKAGES } from "@blast/server/modules/social/app-orders/perps/parchment/contracts.ts";
 import { cancelTransaction, closeTransaction, openTransaction, withdrawTransaction, type Account, type Open } from "@blast/server/modules/social/app-orders/perps/parchment/transactions.ts";
 
@@ -11,13 +12,16 @@ import { cancelTransaction, closeTransaction, openTransaction, withdrawTransacti
  * changed one differs in one thing and is still well formed. Every address is made up.
  */
 type Data = ReturnType<Transaction["getData"]>;
-type Change = Readonly<{ name: string; check: string; change: (data: Data) => void }>;
+type Change = Readonly<{ name: string; check: string; change: (data: Data) => void; ofEnd?: true }>;
 
 const of = (byte: string) => `0x${byte.repeat(32)}`;
 const [WALLET, SPONSOR, OTHER] = [of("a7"), of("5e"), of("c4")] as const;
 const DIGEST = "11111111111111111111111111111111";
 const MAINNET = "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S";
 const TESTNET = "69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD";
+const NOW = 1_798_410_000_000;
+/** Every transaction for the phone stops by Sui's clock, 2.5 minutes after it was built. */
+const ENDS_AT = NOW + 150_000;
 const ASSET = `sui:${USDC_COIN_TYPE}`;
 const market = (symbol: string) => MARKETS.find((candidate) => candidate.symbol === symbol)!;
 const [BTC, ETH] = [market("BTC"), market("ETH")] as const;
@@ -37,9 +41,9 @@ const wallet = (coins: readonly number[], addressBalance: number) => ({
 const ONE_COIN = wallet([50_000_000], 0);
 const OTHER_WALLETS = { "from the address balance": wallet([], 50_000_000), "from two coins and the address balance": wallet([9_000_000, 8_000_000], 5_000_000), "from a coin of exactly this much": wallet([20_000_000], 0) };
 
-/** The built kind with Blast's gas on it, as the sponsor returns it. */
+/** The built kind with its end and Blast's gas on it, as the sponsor returns it. */
 async function sponsored(tx: Transaction, client = ONE_COIN): Promise<Data> {
-  const kind = Transaction.fromKind(await tx.build({ client, onlyTransactionKind: true }));
+  const kind = Transaction.fromKind(endingAt(await tx.build({ client, onlyTransactionKind: true }), ENDS_AT));
   const data = kind.getData();
   data.sender = WALLET;
   data.gasData = { owner: SPONSOR, price: "750", budget: "20000000", payment: [] };
@@ -91,10 +95,30 @@ function insertCall(data: Data, at: number, like: string, target: string, inputs
   insert(data, at, { $kind: "MoveCall", MoveCall: { package: packageId, module, function: name, typeArguments, arguments: [...keep.map((index) => from[index]!), ...added] } } as Data["commands"][number]);
 }
 
+/** The same transaction with one thing changed. The end stays right and last, unless the change is of the end itself. */
+function changed(good: Data, { change, ofEnd }: Change): Data {
+  const data = structuredClone(good);
+  const end = ofEnd ? [] : data.commands.splice(-3);
+  change(data);
+  if (!ofEnd) {
+    const first = data.commands.length;
+    end[1]!.MoveCall!.arguments[1] = { $kind: "Result", Result: first };
+    end[2]!.MoveCall!.arguments[0] = { $kind: "Result", Result: first + 1 };
+    data.commands.push(...end);
+  }
+  return data;
+}
+
 const everyTime: readonly Change[] = [
   { name: "another sender", check: "sender", change: (data) => { data.sender = of("b9"); } },
   { name: "this wallet pays the network fee", check: "fee_payer", change: (data) => { data.gasData.owner = WALLET; } },
   { name: "another network", check: "chain", change: (data) => { data.expiration!.ValidDuring!.chain = TESTNET; } },
+  { name: "no time at which it stops", check: "end", ofEnd: true, change: (data) => { data.commands.splice(-3); } },
+  { name: "a stop that comes too late", check: "end", ofEnd: true, change: (data) => argument(data, "checked_sub", 0, u64(BigInt(NOW + 600_000))) },
+  { name: "the time is read but never tested", check: "end", ofEnd: true, change: (data) => { data.commands.splice(-1); } },
+  { name: "something after the end", check: "end", ofEnd: true, change: (data) => { data.commands.push(structuredClone(data.commands.at(-4)!)); } },
+  { name: "the end is tested against itself, not the clock", check: "end", ofEnd: true, change: (data) => { const left = call(data, "checked_sub"); left.arguments[1] = left.arguments[0]!; } },
+  { name: "the network fee's coin goes to someone", check: "extra", change: (data) => { data.inputs.push(address(OTHER)); data.commands.push({ $kind: "TransferObjects", TransferObjects: { objects: [{ $kind: "GasCoin", GasCoin: true }], address: { $kind: "Input", Input: data.inputs.length - 1 } } }); } },
 ];
 const program = (name: string, exchangeArgument = 0): readonly Change[] => [
   { name: "an unknown package", check: "program", change: (data) => { call(data, name).package = of("8a"); } },
@@ -178,23 +202,25 @@ async function sample(name: string, perp: Readonly<Record<string, unknown>>, amo
   const approve = (data: Data) => {
     const bytes = TransactionDataBuilder.restore(data).build();
     return {
-      step: 1, attempt: 1, approve_by_ms: 1_798_410_060_000, type: "sui_transaction", wallet_id: "sample-wallet", address: WALLET,
+      step: 1, attempt: 1, approve_by_ms: NOW + 60_000, type: "sui_transaction", wallet_id: "sample-wallet", address: WALLET,
       bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes),
-      amounts: { pay: { asset_id: ASSET, atoms: String(amounts.pay) }, receive: { asset_id: ASSET, min_atoms: String(amounts.receive), to: WALLET, promised: amounts.receive > 0n } },
+      amounts: {
+        pay: amounts.pay === 0n ? null : { asset_id: ASSET, atoms: String(amounts.pay) },
+        receive: amounts.receive === 0n ? null : { asset_id: ASSET, min_atoms: String(amounts.receive), to: WALLET, promised: true },
+      },
     };
   };
   return {
     format: 1, name, source: "invented",
     screen: {
-      wallets: { sui: WALLET }, pay: { asset_id: ASSET, most_atoms: String(amounts.pay) }, receive: { asset_id: ASSET, least_atoms: String(amounts.receive), to: WALLET }, highest_fee_usd: "0.00",
+      wallets: { sui: WALLET },
+      pay: amounts.pay === 0n ? null : { asset_id: ASSET, most_atoms: String(amounts.pay) },
+      receive: amounts.receive === 0n ? null : { asset_id: ASSET, least_atoms: String(amounts.receive), to: WALLET },
+      highest_fee_usd: "0.00", slippage_bps: null, now_ms: NOW,
       perp: { venue: "parchment", ...perp },
     },
     good: [{ name: "as built", to_approve: approve(good) }, ...others.map(({ name: from, data }) => ({ name: from, to_approve: approve(data) }))],
-    refuse: changes.map(({ name: changed, check, change }) => {
-      const data = structuredClone(good);
-      change(data);
-      return { name: changed, check, to_approve: approve(data) };
-    }),
+    refuse: changes.map((one) => ({ name: one.name, check: one.check, to_approve: approve(changed(good, one)) })),
   };
 }
 
