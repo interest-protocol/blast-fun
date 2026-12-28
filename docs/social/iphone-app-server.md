@@ -40,6 +40,17 @@ with `perps_off`. `BLAST_APP_PERPS_READS=1` turns the calls on; without it they 
 - `newest` of a chart or a live answer goes back as `after` as it came. It says how new the app's candles are, so a server that is
   behind never takes them back.
 
+## DCAs and limit orders
+
+- `GET /api/social/me/standing-orders?state=open|past` lists a person's orders at Aftermath on every wallet of the account.
+  It only reads: orders are made and ended on the website.
+- What can't be read is named in `unread`, by wallet and kind, and never left out in silence. Aftermath lists open limit orders
+  only for a signature of the wallet, so these are always named there (`signature_needed`).
+- A wallet's list is read at most every ten seconds by each server, and `as_of_ms` says when. The first call gets the last list at once,
+  and `next_read_ms` says when to ask again. From then on the app asks with
+  `after=<read_at_ms>` of the answer it shows: nothing in the next answer is older than that, whichever server gives it. A coin whose decimals nobody knows has `decimals: null`, and the
+  app shows no amount for it.
+
 ## Deleting the account
 
 The profile disappears at once, and the Telegram bot loses its link and its right to sign. Seven days later the social

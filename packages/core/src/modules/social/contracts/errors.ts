@@ -139,6 +139,8 @@ export const SOCIAL_ERRORS = {
   quote_busy: { status: 503, retryAfter: true },
   rate_limited: { status: 429, retryAfter: true },
   service_unavailable: { status: 503, retryAfter: true },
+  // A person's DCAs and limit orders: Aftermath gave none of the lists.
+  orders_unavailable: { status: 503, retryAfter: true },
 } as const satisfies Record<string, { status: number; retryAfter: boolean }>;
 
 export type SocialErrorCode = keyof typeof SOCIAL_ERRORS;
@@ -266,4 +268,5 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   quote_busy: "Quotes are busy. Try again shortly.",
   rate_limited: "Too many requests. Try again later.",
   service_unavailable: "The service is temporarily unavailable.",
+  orders_unavailable: "Orders can't be read right now.",
 };

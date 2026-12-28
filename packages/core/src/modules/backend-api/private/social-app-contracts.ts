@@ -15,6 +15,7 @@ import {
 } from "../../social/contracts/coin-messages.ts";
 import { ACCOUNT_DELETION_PATH } from "../../social/contracts/account-deletion.ts";
 import { KNOWN_BUYS_PATH } from "../../social/contracts/known-buys.ts";
+import { STANDING_ORDERS_PATH } from "../../social/contracts/standing-orders.ts";
 import type { PrivateRouteContract } from "../private-routes.ts";
 
 export const SOCIAL_APP_PRIVATE_ROUTES: readonly PrivateRouteContract[] = Object.freeze([
@@ -43,6 +44,7 @@ export const SOCIAL_APP_PRIVATE_ROUTES: readonly PrivateRouteContract[] = Object
   { id: "social.blocks.put", method: "PUT", path: ACCOUNT_BLOCK_PATH, maxBodyBytes: 0 },
   { id: "social.blocks.delete", method: "DELETE", path: ACCOUNT_BLOCK_PATH, maxBodyBytes: 0 },
   { id: "social.reports.create", method: "POST", path: ACCOUNT_REPORTS_PATH, maxBodyBytes: 4096 },
+  { id: "social.standing-orders", method: "GET", path: STANDING_ORDERS_PATH, maxBodyBytes: 0 },
   { id: "social.known-buys", method: "GET", path: KNOWN_BUYS_PATH, maxBodyBytes: 0 },
   { id: "social.deletion.read", method: "GET", path: ACCOUNT_DELETION_PATH, maxBodyBytes: 0 },
   { id: "social.deletion.start", method: "POST", path: ACCOUNT_DELETION_PATH, maxBodyBytes: 256 },
