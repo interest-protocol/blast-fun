@@ -66,7 +66,7 @@ function SwapButton() {
 }
 
 /** The longest preset, in characters, that stands beside the balances in a narrow dock. */
-const LONG_AMOUNT = 8;
+const LONG_AMOUNT = 10;
 
 export function HomeDock({ onPortfolio, guest, balances, ready, loading = !ready, presetTrigger, presetKey, portfolioKey, suiPrice }: HomeDockProps) {
   const [quick] = usePresetPrefs();
