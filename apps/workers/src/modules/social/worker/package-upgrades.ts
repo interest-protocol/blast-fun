@@ -1,7 +1,9 @@
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
+import { errorLabel } from "@blast/core/lib/metrics.ts";
 import { DCA_ORDER_PACKAGE, LIMIT_ORDER_PACKAGE, SUI_FAST_MCTP_PACKAGE } from "@blast/core/modules/social/trades/fixed-packages.ts";
 import { AFTERMATH_DAO_PACKAGE } from "@blast/core/modules/sponsor/aftermath-dao.ts";
+import type { WorkerLog } from "#workers/modules/worker-runtime/log.ts";
 
 export type FixedPackage = Readonly<{ name: string; package: string }>;
 
@@ -26,21 +28,44 @@ export type PackageVersions = (packageId: string) => Promise<readonly Readonly<{
 
 export type PackageUpgrade = Readonly<{ name: string; listed: string; newest: string; version: string }>;
 
-/** The fixed packages that have a newer version than the one Blast calls; empty between two looks. A package the node doesn't answer for is asked again next time. */
-export type PackageUpgrades = (nowMs: number) => Promise<readonly PackageUpgrade[]>;
+/** After this long without an answer about a package, the team is told that nobody watches it. */
+export const PACKAGE_UNANSWERED_AFTER_MS = 60 * 60 * 1_000;
+
+/** One look at every fixed package. `unanswered`: those the node has said nothing about for an hour. */
+export type PackageLook = Readonly<{ newer: readonly PackageUpgrade[]; unanswered: readonly FixedPackage[] }>;
+
+/** Null between two looks. A package the node doesn't answer for is logged and asked again next time. */
+export type PackageUpgrades = (nowMs: number) => Promise<PackageLook | null>;
 
 export function watchPackageUpgrades(
-  { versions, packages = FIXED_PACKAGES }: Readonly<{ versions: PackageVersions; packages?: readonly FixedPackage[] }>,
+  { versions, log, packages = FIXED_PACKAGES }: Readonly<{ versions: PackageVersions; log: WorkerLog; packages?: readonly FixedPackage[] }>,
 ): PackageUpgrades {
   let askedMs = Number.NEGATIVE_INFINITY;
+  const silentSinceMs = new Map<string, number>();
+
+  async function newestOf(listed: string) {
+    const last = (await versions(listed)).at(-1);
+    if (!last?.packageId) throw new Error("The node named no version.");
+    return { address: normalizeSuiAddress(last.packageId), version: String(last.version ?? "") };
+  }
+
   return async (nowMs) => {
-    if (nowMs - askedMs < PACKAGE_UPGRADES_EVERY_MS) return [];
+    if (nowMs - askedMs < PACKAGE_UPGRADES_EVERY_MS) return null;
     askedMs = nowMs;
-    const answers = await Promise.allSettled(packages.map(async ({ name, package: listed }): Promise<PackageUpgrade[]> => {
-      const last = (await versions(listed)).at(-1);
-      if (!last?.packageId || normalizeSuiAddress(last.packageId) === listed) return [];
-      return [{ name, listed, newest: normalizeSuiAddress(last.packageId), version: String(last.version ?? "") }];
+    const newer = await Promise.all(packages.map(async ({ name, package: listed }): Promise<PackageUpgrade[]> => {
+      try {
+        const { address, version } = await newestOf(listed);
+        silentSinceMs.delete(listed);
+        return address === listed ? [] : [{ name, listed, newest: address, version }];
+      } catch (error) {
+        if (!silentSinceMs.has(listed)) silentSinceMs.set(listed, nowMs);
+        log("social.worker.package_unanswered", { name, package: listed, error: errorLabel(error) });
+        return [];
+      }
     }));
-    return answers.flatMap((answer) => answer.status === "fulfilled" ? answer.value : []);
+    return {
+      newer: newer.flat(),
+      unanswered: packages.filter((fixed) => nowMs - (silentSinceMs.get(fixed.package) ?? nowMs) >= PACKAGE_UNANSWERED_AFTER_MS),
+    };
   };
 }

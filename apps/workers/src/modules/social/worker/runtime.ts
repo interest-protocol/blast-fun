@@ -13,7 +13,7 @@ import { pollUntilAborted } from "#workers/modules/worker-runtime/poll.ts";
 import type { WorkerLog } from "#workers/modules/worker-runtime/log.ts";
 import type { SocialAlerts } from "./alerts.ts";
 import type { UnlistedTradePackage } from "./trade-packages.ts";
-import type { PackageUpgrade, PackageUpgrades } from "./package-upgrades.ts";
+import type { FixedPackage, PackageUpgrade, PackageUpgrades } from "./package-upgrades.ts";
 import type { SocialWorkerConfig } from "./config.ts";
 import {
   readStepCursor,
@@ -46,6 +46,7 @@ import {
  * - `defaults_incomplete`: fewer than `SOCIAL_DEFAULT_ACCOUNT_COUNT` default accounts (hourly while it holds);
  * - `trade_package_unlisted`: Cetus names a package that trades don't accept yet (`trade-packages.ts`);
  * - `package_upgraded:<address>`: a package Blast calls at a fixed address has a newer version, once per version (`package-upgrades.ts`);
+ * - `package_unanswered`: the node has said nothing about such a package for an hour, once until it answers again;
  * - `step_late:<step>`: a step with a deadline of its own (`health`, the daily
  *   portfolio snapshot) is behind it, checked with the others once a minute.
  *
@@ -179,6 +180,7 @@ export function createSocialWorker({
   let holding = false;
   let lastSuccessMs = now();
   let lastChecksMs = Number.NEGATIVE_INFINITY;
+  let toldUnanswered: readonly string[] = [];
 
   const db: ReadableDatabase = { read: (text, values) => autocommitRead(pool, "social", text, values) };
 
@@ -220,7 +222,11 @@ export function createSocialWorker({
     const unlisted = await unlistedTradePackage?.(now());
     if (unlisted) await alerts.raise("trade_package_unlisted", { package: unlisted });
     else if (unlisted === null) alerts.clear("trade_package_unlisted");
-    await tellPackageUpgrades(await packageUpgrades?.(now()) ?? []);
+    const packages = await packageUpgrades?.(now());
+    if (packages) {
+      await tellPackageUpgrades(packages.newer);
+      await tellUnanswered(packages.unanswered);
+    }
     for (const step of steps) {
       if (!step.health) continue;
       const late = await step.health(db, now());
@@ -228,6 +234,16 @@ export function createSocialWorker({
       else alerts.clear(`step_late:${step.name}`);
     }
     lastChecksMs = now();
+  }
+
+  /** Told once per silence: a package is forgotten when the node answers for it, and remembered only after the alert went out. */
+  async function tellUnanswered(packages: readonly FixedPackage[]): Promise<void> {
+    const silent = packages.map((fixed) => fixed.package);
+    toldUnanswered = toldUnanswered.filter((address) => silent.includes(address));
+    if (silent.every((address) => toldUnanswered.includes(address))) return;
+    const outcome = await alerts.raise("package_unanswered", { contracts: [...new Set(packages.map(({ name }) => name))].join(", ") });
+    alerts.clear("package_unanswered");
+    if (outcome !== "failed") toldUnanswered = silent;
   }
 
   /** Each new version is told once, and is remembered only after the alert went out. */

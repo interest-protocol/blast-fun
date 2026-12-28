@@ -52,7 +52,7 @@ export function createSocialAlerts({
       destination.searchParams.set("wait", "true");
       // Account identifiers and arbitrary step data belong in the role's logs. A contract's name and address are public.
       const kind = key.split(":")[0] ?? key;
-      const open = kind === "package_upgraded";
+      const open = kind === "package_upgraded" || kind === "package_unanswered";
       const body = workerAlertBody(open ? key : kind, open ? details : {}, new Date(since), new Date(at), "social-worker", "mainnet", secrets);
       return postAlertWebhook(fetcher, destination.href, body, timeoutMs);
     }

@@ -182,7 +182,7 @@ test("a new package version is told once, also after a restart, and again when t
     };
     const version = (n: number) => ({ name: "Exchange", listed: wallet(1), newest: wallet(n), version: String(n) });
     let newer = [version(2)];
-    const options = { now, webhook, packageUpgrades: async () => newer };
+    const options = { now, webhook, packageUpgrades: async () => ({ newer, unanswered: [] }) };
     const one = workerOn(admin, watcher, "upgrades-1", [], [], options);
     await one.runPass();
     up = true;
@@ -199,6 +199,33 @@ test("a new package version is told once, also after a restart, and again when t
     clock += 61_000;
     await workerOn(admin, watcher, "upgrades-1", [], [], options).runPass();
     assert.deepEqual(told, [`package_upgraded:${wallet(2)}`, `package_upgraded:${wallet(3)}`]);
+  }));
+
+test("contracts the node says nothing about are told once, until it answers again", { skip }, () =>
+  withDatabase(async (admin, watcher) => {
+    let clock = Date.now();
+    let up = false;
+    let told = 0;
+    const webhook: typeof fetch = async (_url, init) => {
+      if (up && (JSON.parse(String(init?.body)) as { alert: string }).alert === "package_unanswered") told += 1;
+      return new Response(null, { status: up ? 200 : 500 });
+    };
+    const silent = [{ name: "Exchange", package: wallet(1) }];
+    let unanswered = silent;
+    const one = workerOn(admin, watcher, "unanswered", [], [], { now: () => clock, webhook, packageUpgrades: async () => ({ newer: [], unanswered }) });
+    const pass = async () => {
+      await one.runPass();
+      clock += 61 * 60_000;
+      return told;
+    };
+    assert.equal(await pass(), 0, "the channel was down");
+    up = true;
+    assert.equal(await pass(), 1);
+    assert.equal(await pass(), 1);
+    unanswered = [];
+    await pass();
+    unanswered = silent;
+    assert.equal(await pass(), 2);
   }));
 
 test("T-025-AC-4 (AC-129, AC-017, AC-032): lagging, stalled, wallet conflict and defaults alerts", { skip }, () =>

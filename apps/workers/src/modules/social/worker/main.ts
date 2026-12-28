@@ -148,6 +148,7 @@ export function openSocialWorker(
     now,
     unlistedTradePackage: watchTradePackages({ packages: config.tradePackages, fetcher: overrides.fetcher }),
     packageUpgrades: watchPackageUpgrades({
+      log,
       versions: async (packageId) => (await packageClient(nodeUrl).movePackageService.listPackageVersions({ packageId }, { timeout: 5_000 })).response.versions,
     }),
     alerts: createSocialAlerts({ webhookUrl: config.alertWebhookUrl, log, secrets, now, fetcher: overrides.fetcher }),
