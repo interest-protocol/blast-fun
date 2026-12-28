@@ -22,7 +22,7 @@ function world(change: Partial<PerpsVenue> | null = {}) {
   let ms = 1_798_415_066_160;
   const api = {
     markets: say("markets", [entry]), markPrices: say("prices", new Map([[MARKET, 0.5]])), orderEvents: say("history", { rows: [], next: null }),
-    fundingPayments: say("funding", { rows: [], next: null }), marketFunding: say("rates", []), book: say("book", { bids: [{ price: 1, size: 1 }], asks: [] }),
+    fundingPayments: say("funding", { rows: [], next: null }), marketFunding: say("rates", []), candles: say("candles", []), book: say("book", { bids: [{ price: 1, size: 1 }], asks: [] }),
   } as unknown as AftermathApi;
   const venue: PerpsVenue = {
     api, accountOf: async () => 7n,

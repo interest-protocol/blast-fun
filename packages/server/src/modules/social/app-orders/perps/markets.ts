@@ -3,7 +3,7 @@ import {
   APP_PERP_CANDLES, APP_PERP_LINE_POINTS, type AppPerpCandle, type AppPerpCandleInterval, type AppPerpLines, type AppPerpMarket, type AppPerpRefusal, type AppPerpVenue,
 } from "@blast/core/modules/social/contracts/app-perps.ts";
 
-import { createReadCache } from "../../read-cache.ts";
+import { createReadCache, type SharedPublicRead } from "../../read-cache.ts";
 import { decimalText, usdText } from "../amounts.ts";
 import type { AftermathApi, DayStats } from "./aftermath/api.ts";
 import { LISTED_MARKETS, type MarketOnChain } from "./aftermath/chain.ts";
@@ -24,10 +24,8 @@ const LIST_MS = SECOND;
 const LIST_STALE_MS = 10 * SECOND;
 const STATS_MS = 30 * SECOND;
 const PICTURES_MS = 60 * MINUTE;
-/** A market keeps a field for everyone who ever traded there, so counting is a large read. */
+/** A market keeps a field for everyone who ever traded there, so counting is a large read. All servers together do it once. */
 const COUNTS_MS = 5 * MINUTE;
-/** So many markets are counted at once. */
-const COUNTED_TOGETHER = 5;
 const RETRY_MS = 30 * SECOND;
 const LINES_MS = MINUTE;
 const LINES_STALE_MS = 10 * MINUTE;
@@ -55,6 +53,8 @@ export type PerpsMarketsDependencies = Readonly<{
   openPositions: (marketId: string) => Promise<OpenPositions>;
   parchment: Pick<Parchment, "markets" | "candles">;
   settings: () => PerpsMarketSettings;
+  /** Without it each process counts for itself. */
+  shared?: SharedPublicRead;
   now?: () => number;
 }>;
 type List = Readonly<{ markets: readonly AppPerpMarket[]; missing: readonly AppPerpVenue[] }>;
@@ -135,7 +135,7 @@ function parchmentView(facts: MarketFacts, logo: string | null, { parchmentOpen,
   };
 }
 
-export function createPerpsMarkets({ state, api, openPositions, parchment, settings, now = Date.now }: PerpsMarketsDependencies) {
+export function createPerpsMarkets({ state, api, openPositions, parchment, settings, shared = (_key, load) => load(), now = Date.now }: PerpsMarketsDependencies) {
   const lists = createReadCache<List>(LIST_MS, 1, now, { ms: LIST_STALE_MS, label: "app_perps.markets" });
   const lines = createReadCache<Omit<AppPerpLines, "next_read_ms">>(LINES_MS, 1, now, { ms: LINES_STALE_MS, label: "app_perps.lines" });
   const charts = createReadCache<readonly AppPerpCandle[]>(CHART_MS, CHARTS, now);
@@ -145,14 +145,13 @@ export function createPerpsMarkets({ state, api, openPositions, parchment, setti
   const pictures = background<ReadonlyMap<string, string>>("app_perps.pictures", PICTURES_MS, now, () => api.pictures(LISTED_MARKETS));
   const counts = background<ReadonlyMap<string, Counted>>("app_perps.counts", COUNTS_MS, now, async (last) => {
     const counted = new Map(last);
-    for (let start = 0; start < LISTED_MARKETS.length; start += COUNTED_TOGETHER) {
-      await Promise.all(LISTED_MARKETS.slice(start, start + COUNTED_TOGETHER).map(async (id) => {
-        const found = await openPositions(id).catch((error: unknown) => {
-          observeMetric("read_cache.refresh", { cache: "app_perps.counts", outcome: "failed", cause: errorLabel(error) });
-          return null;
-        });
-        if (found) counted.set(id, { ...found, atMs: now() });
-      }));
+    // One after the other: nobody waits for this.
+    for (const id of LISTED_MARKETS) {
+      try {
+        counted.set(id, await shared(`app_perps.counts:${id}`, async () => ({ ...await openPositions(id), atMs: now() }), COUNTS_MS, ({ atMs }) => atMs));
+      } catch (error) {
+        observeMetric("read_cache.refresh", { cache: "app_perps.counts", outcome: "failed", cause: errorLabel(error) });
+      }
     }
     return counted;
   });

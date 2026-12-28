@@ -2,7 +2,7 @@ import type { AppMarketFunding, AppFunding, AppOrderBook, AppOrderEvents, AppWai
 import { exactNumber, exactText, fixedExact, multiplyExact, type Exact } from "@blast/core/lib/exact-amount.ts";
 
 import { decimalText } from "../../amounts.ts";
-import type { Book, FundingPayment, FundingRate, MarketEntry, OrderEvent, Page } from "./api.ts";
+import type { ApiCandle, Book, FundingPayment, FundingRate, MarketEntry, OrderEvent, Page } from "./api.ts";
 
 /** Aftermath's answers as the app's lists. Its numbers become text here, and nothing is counted with them afterwards. */
 
@@ -64,9 +64,19 @@ export function fundingView(page: Page<FundingPayment>, symbolOf: SymbolOf): App
   };
 }
 
-export const marketFundingView = (rates: readonly FundingRate[]): AppMarketFunding => ({
-  rates: rates.map(({ timestamp, longFundingRate }) => ({ at_ms: timestamp, bps_hour: signed(longFundingRate * 10_000, 4) })),
-});
+const HOUR_MS = 3_600_000;
+/** The venue pays in dollars for each coin. `hours` are the candles that say what a coin cost then. */
+export function marketFundingView(rates: readonly FundingRate[], hours: readonly ApiCandle[]): AppMarketFunding {
+  let next = 0;
+  let price: number | null = null;
+  return {
+    rates: rates.flatMap(({ timestamp, longFundingRate }) => {
+      // A payment closes the hour before it. A quiet hour keeps the last price.
+      for (; next < hours.length && hours[next]!.timestamp + HOUR_MS <= timestamp; next += 1) price = hours[next]!.close;
+      return price === null ? [] : [{ at_ms: timestamp, bps_hour: signed((longFundingRate / price) * 10_000, 4) }];
+    }),
+  };
+}
 
 const BOOK_READ_MS = 1_000;
 

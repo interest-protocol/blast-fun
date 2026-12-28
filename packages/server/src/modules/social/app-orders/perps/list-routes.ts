@@ -134,7 +134,8 @@ export function createPerpsListRoutes({ kit, venue, now = Date.now }: PerpsListD
       const id = await marketOf(venue, context, APP_PERPS_MARKET_FUNDING_PATH);
       return rates.read(`${id}:${range}`, async () => {
         const to = now();
-        return marketFundingView(await venue.api.marketFunding(id, to - APP_FUNDING_DAYS[range] * DAY, to));
+        const from = to - APP_FUNDING_DAYS[range] * DAY;
+        return marketFundingView(...await Promise.all([venue.api.marketFunding(id, from, to), venue.api.candles(id, "1h", from - DAY, to)]));
       });
     }),
     book: route(APP_PERPS_BOOK_PATH, async (context, venue) => {

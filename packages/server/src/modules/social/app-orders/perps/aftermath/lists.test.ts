@@ -57,8 +57,10 @@ test("funding: below zero is paid, and a tiny amount is not minus zero", async (
   const row = { eventType: event("SettledFunding"), timestamp: 1_798_412_401_034, txDigest: "aa", marketId: MARKET, collateralChange: 0, pnlUsd: null, fees: null };
   const page = await api({ collateralChanges: [{ ...row, collateralChangeUsd: 0.00925496000378333 }, { ...row, collateralChangeUsd: -0.01320958119513462 }, { ...row, collateralChangeUsd: -1.63e-7 }] }).fundingPayments(7n, null);
   assert.deepEqual(appFundingSchema.parse(fundingView(page, symbolOf)).payments.map(({ usd }) => usd), ["0.01", "-0.01", "0.00"]);
-  const rates = marketFundingView([{ timestamp: 1_798_405_200_353, longFundingRate: -0.000042631925283825 }]);
-  assert.equal(appMarketFundingSchema.parse(rates).rates[0]!.bps_hour, "-0.4263");
+  const rates = marketFundingView([{ timestamp: 1_798_405_200_353, longFundingRate: -0.000042631925283825 }, { timestamp: 1_798_408_800_100, longFundingRate: 0.0001 }], [
+    { timestamp: 1_798_401_600_000, open: 0.6, high: 0.6, low: 0.5, close: 0.5, volume: 1 }, { timestamp: 1_798_408_800_000, open: 9, high: 9, low: 9, close: 9, volume: 1 },
+  ]);
+  assert.deepEqual(appMarketFundingSchema.parse(rates).rates.map(({ bps_hour }) => bps_hour), ["-0.8526", "2.0000"]);
 });
 
 test("30 days of funding rates are asked in parts that don't overlap", async () => {

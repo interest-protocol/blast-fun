@@ -70,6 +70,8 @@ const PAGE = 256;
 /** The service takes 1,000 requests in 10 seconds from us, so people who look at the same moment share one. It allows 3,000 accounts times markets, of its 87. */
 const TOGETHER = 30;
 const TOGETHER_MS = 40;
+/** The service refuses candles over a longer time. */
+const YEAR_MS = 365 * 86_400_000;
 
 /**
  * One transaction makes many rows at one moment. The service's own next page starts after the last row's moment, so a
@@ -135,7 +137,7 @@ export function createAftermathApi(transport: typeof fetch = boundedFetch(TIMEOU
       }, collateralChanges, signal);
       return wholeMoments(rows, PAGE);
     },
-    /** One point an hour, oldest first. The service gives at most 256 at a time. */
+    /** One point an hour, oldest first, in dollars for each coin of a long. The service gives at most 256 at a time. */
     async marketFunding(market: string, fromMs: number, toMs: number, signal?: AbortSignal): Promise<readonly FundingRate[]> {
       const span = 240 * 3_600_000;
       const starts = Array.from({ length: Math.ceil((toMs - fromMs) / span) }, (_, part) => fromMs + part * span);
@@ -167,9 +169,9 @@ export function createAftermathApi(transport: typeof fetch = boundedFetch(TIMEOU
       const { marketDatas } = await read("/markets", { marketIds: ids }, markets, signal);
       return new Map(marketDatas.flatMap(({ market, metadata }) => (metadata ? [[market.objectId, metadata.image] as const] : [])));
     },
-    /** Of the order book's middle price, oldest first. */
+    /** Of the order book's middle price, oldest first, a year at most. */
     async candles(market: string, resolution: string, fromMs: number, toMs: number, signal?: AbortSignal): Promise<readonly ApiCandle[]> {
-      return (await read("/market/candle-history", { marketId: market, resolution, fromTimestamp: fromMs, toTimestamp: toMs }, candles, signal)).candles;
+      return (await read("/market/candle-history", { marketId: market, resolution, fromTimestamp: Math.max(fromMs, toMs - YEAR_MS), toTimestamp: toMs }, candles, signal)).candles;
     },
     async markPrices(markets: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, number>> {
       const { marketsPrices } = await read("/markets/prices", { marketIds: markets }, prices, signal);
