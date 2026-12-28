@@ -88,7 +88,7 @@ test("Swap and a very long preset keep their places where the bolt gives way", a
   const page = await browser.newPage({ reducedMotion: "reduce" });
   const html = renderToStaticMarkup(<PresetPrefsProvider initial={{ ...PRESET_DEFAULT_PREFS, amount: "9999.123456" }}><Dock ready /></PresetPrefsProvider>);
   await showMarkup(page, html, cssOrders(styles)[0]!);
-  const starts = [];
+  const starts: number[] = [];
   for (let width = 830; width <= 870; width += 1) {
     await page.setViewportSize({ width, height: 600 });
     starts.push(await page.evaluate(() => {
