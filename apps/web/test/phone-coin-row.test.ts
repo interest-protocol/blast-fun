@@ -29,9 +29,13 @@ async function assertRowFeedback(page: Page, row: Locator, controls: Locator[]) 
   }
 }
 
-/** Buy keeps 44px while the row shrinks with the browser's text: a press on the figures must never reach it, nor Sell, with the keyboard on them or not. */
+/** The two row heights of Home (AppHomeScreen.module.css). */
+const ROW = "max(4rem, 64px)";
+const FOCUS_ROW = "max(3.5rem, 56px)";
+
+/** A press on the figures must never reach Buy or Sell, whatever the browser's text size, with the keyboard on them or not. */
 async function assertFiguresOpenCoin(page: Page) {
-  const rows = [["16px", "standard", "4rem"], ["14px", "standard", "4rem"], ["16px", "focus", "3.5rem"], ["14px", "focus", "3.5rem"]] as const;
+  const rows = [["16px", "standard", ROW], ["14px", "standard", ROW], ["16px", "focus", FOCUS_ROW], ["14px", "focus", FOCUS_ROW]] as const;
   for (const [size, density, height, focused] of rows.flatMap((row) => [[...row, false], [...row, true]] as const)) {
     const bought = await page.evaluate(([font, kind, row, focus]) => {
       const main = document.querySelector("main")!;
@@ -60,9 +64,10 @@ async function assertFiguresOpenCoin(page: Page) {
 
 /** What a finger gets of Buy and Sell: all 44px, and 40px in the shorter Focus row. */
 async function assertWholeTargets(page: Page) {
-  for (const [density, height, whole] of [["standard", "4rem", 44], ["focus", "3.5rem", 40]] as const) {
-    const heights = await page.evaluate(([kind, row]) => {
+  for (const [size, density, height, whole] of [["16px", "standard", ROW, 44], ["16px", "focus", FOCUS_ROW, 40], ["14px", "standard", ROW, 44], ["14px", "focus", FOCUS_ROW, 40]] as const) {
+    const heights = await page.evaluate(([font, kind, row]) => {
       const main = document.querySelector("main")!;
+      document.documentElement.style.setProperty("font-size", font, "important");
       main.parentElement!.dataset.density = kind;
       main.style.setProperty("--launch-height", row);
       const seen = [...main.querySelectorAll<HTMLElement>(".m-qbw [data-quick-buy], .m-qbw [data-card]")].filter((node) => node.offsetHeight > 0).map((button) => {
@@ -74,10 +79,11 @@ async function assertWholeTargets(page: Page) {
       });
       delete main.parentElement!.dataset.density;
       main.style.removeProperty("--launch-height");
+      document.documentElement.style.removeProperty("font-size");
       return seen;
-    }, [density, height] as const);
+    }, [size, density, height] as const);
     assert.ok(heights.length > 3);
-    assert.ok(heights.every((seen) => seen >= whole), `${density}: ${heights}`);
+    assert.ok(heights.every((seen) => seen >= whole), `${size} ${density}: ${heights}`);
   }
 }
 

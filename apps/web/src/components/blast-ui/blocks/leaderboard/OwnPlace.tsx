@@ -2,6 +2,7 @@
 import clsx from "clsx";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
+import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton";
 import { Face } from "./Face";
@@ -23,23 +24,42 @@ export function YouTag() {
 /** How long a place read by its handle serves while the board refreshes around it. Its own row on screen always wins. */
 const PLACE_REUSE_MS = 5 * 60_000;
 
-/** A place as it was read. `page`: the one its row stood on. `beside`: the page on screen then, which cannot speak against it. */
+/** A place as it was read. `page`: the one its row stood on. `beside`: the page on screen then. */
 type Known = Readonly<{ place: OwnPlace; page?: number; beside?: HomeTradersPage }>;
 
-/** Whether the page on screen shows a place to be wrong: its row is gone from where it stood, or is missing where its rank belongs. */
+/**
+ * Whether the page on screen shows a place to be wrong: its row is gone from where it stood, or is missing where its
+ * rank belongs. A page older than the place says nothing against it, and neither does the one it was read beside, unless
+ * the place came from an older read.
+ */
 const isWrong = ({ place, page, beside }: Known, data: HomeTradersPage) =>
-  beside !== data && !data.traders.some((t) => isOwn(t, place.callsign)) && (page === data.page || isDisproved(place.trader.rank!, data));
+  (beside === data ? place.clockMs < data.clock_ms : place.clockMs <= data.clock_ms) && !data.traders.some((t) => isOwn(t, place.callsign)) && (page === data.page || isDisproved(place.trader.rank!, data));
+
+/** After this a kept read is made anew. */
+const READ_AGAIN_MS = PUBLIC_STALE_MS + 500;
 
 /** The reader's place, and the way to read it again now. A place that can't be read again when due is taken down. */
 function usePlace(callsign: string | undefined, data: HomeTradersPage | undefined, load: typeof traders, figure: LoadFigure) {
   /** A place shown to be wrong is dropped and read again. */
   const [known, set] = useState<Known | null>(null);
+  /** The page beside which a kept read was refused: it is read again once nothing is kept. */
+  const [waiting, wait] = useState<Readonly<{ callsign: string; data: HomeTradersPage }> | null>(null);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => wait(null), READ_AGAIN_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
   const read = useRef<Readonly<{ callsign: string; at: number; known: Known | null }>>(undefined);
+  /** The last read a page spoke against. While it is kept, a page that cannot tell does not bring it back. */
+  const refused = useRef<OwnPlace>(undefined);
   if (known && data && !data.search && isWrong(known, data)) set(null);
   useEffect(() => {
     // A search shows a part of the board. The bar waits behind it.
-    if (!callsign || !data || data.search) return;
-    if (read.current?.known && isWrong(read.current.known, data)) read.current = undefined;
+    if (!callsign || !data || data.search || (waiting?.data === data && waiting.callsign === callsign)) return;
+    if (read.current?.known && isWrong(read.current.known, data)) {
+      refused.current = read.current.known.place;
+      read.current = undefined;
+    }
     const age = read.current?.callsign === callsign ? Date.now() - read.current.at : Infinity;
     const here = data.traders.some((t) => isOwn(t, callsign));
     if (age < PLACE_REUSE_MS && !here) return;
@@ -47,13 +67,20 @@ function usePlace(callsign: string | undefined, data: HomeTradersPage | undefine
     readOwnPlace(callsign, data, load, figure, ctrl.signal).then((place) => {
       if (ctrl.signal.aborted) return;
       const next = place && { place, page: here ? data.page : undefined, beside: data };
+      // A kept read can still give the place this page speaks against.
+      const isRefused = !here && place?.trader === refused.current?.trader && place?.clockMs === refused.current?.clockMs;
+      if (next && (isRefused || isWrong(next, data))) {
+        refused.current = next.place;
+        wait({ callsign, data });
+        return set(null);
+      }
       read.current = { callsign, at: Date.now(), known: next };
       set(next);
     }, () => {
       if (!ctrl.signal.aborted) set(null);
     });
     return () => ctrl.abort();
-  }, [callsign, data, load, figure]);
+  }, [callsign, data, load, figure, waiting]);
   const reread = (own: string, signal: AbortSignal) => readOwnPlace(own, null, load, figure, signal);
   const keep = (own: string, place: OwnPlace | null) => {
     const next = place && { place, beside: data };
