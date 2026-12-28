@@ -132,7 +132,7 @@ export function createSuiTrades({ batch, launchRouter, coins, launchOf, pads, ga
       }
       const usdc = `sui:${USDC_COIN_TYPE}`;
       return gas.reserveTrade({
-        sender: ask.sender, kindBytes: kind.sponsored, signal,
+        sender: ask.sender, kindBytes: kind.sponsored, contractsVersion: ask.contractsVersion, signal,
         pay: { assetId: ask.side === "buy" ? usdc : ask.assetId, atoms: ask.payAtoms },
         receive: { assetId: ask.side === "buy" ? ask.assetId : usdc, minAtoms: ask.minReceiveAtoms, to: ask.sender, promised: true },
       });

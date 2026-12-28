@@ -1,6 +1,9 @@
+import { bcs } from "@mysten/sui/bcs";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 
+import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
+import { tradeEnd } from "@blast/core/modules/sponsor/app-contracts.ts";
 import { endingAt } from "@blast/core/modules/sponsor/end-time.ts";
 import type { SponsorKindRequest } from "@blast/server/modules/sponsor/service.ts";
 
@@ -52,12 +55,10 @@ export type SuiGasDependencies = Readonly<{
 
 /** Blast's gas for a transaction we built, under the limits that the website's trades and withdrawals have. */
 export function createSuiGas({ sponsor, ownerOf, now = Date.now }: SuiGasDependencies) {
-  async function reserve(ask: Ask, intent: "trade" | "withdraw"): Promise<BuildResult> {
+  async function reserve(ask: Ask, intent: "trade" | "withdraw", endMs: number | null): Promise<BuildResult> {
     const did = await ownerOf(ask.sender);
-    const endMs = intent === "trade" ? now() + TRADE_ENDS_AFTER_MS : null;
-    const kindBytes = endMs === null ? ask.kindBytes : endingAt(ask.kindBytes, endMs);
     const request = {
-      caller: { kind: "privy", did }, presaleId: null, sender: ask.sender, kindBytes, signal: ask.signal,
+      caller: { kind: "privy", did }, presaleId: null, sender: ask.sender, kindBytes: ask.kindBytes, signal: ask.signal,
       // A step is built without its request, also after the app closed. The person stands in for the connection.
       ip: `app:${did}`,
     } as const;
@@ -70,8 +71,18 @@ export function createSuiGas({ sponsor, ownerOf, now = Date.now }: SuiGasDepende
     }
   }
   return Object.freeze({
-    reserveTrade: (ask: Ask) => reserve(ask, "trade"),
-    reserveWithdrawal: (ask: Ask) => reserve(ask, "withdraw"),
+    /** Adds the trade's end. Its builder has checked everything before it. */
+    async reserveTrade({ contractsVersion, ...ask }: Ask & Readonly<{ contractsVersion: number }>): Promise<BuildResult> {
+      const endMs = now() + TRADE_ENDS_AFTER_MS;
+      const kindBytes = endingAt(ask.kindBytes, endMs);
+      // As the phone checks it: a trade that ends in another way is one it would not sign.
+      if (tradeEnd(bcs.TransactionKind.parse(kindBytes), contractsVersion)?.endMs !== endMs) {
+        observeMetric("social.app_order", { outcome: "contracts_refused", code: "trade_end" });
+        return { refused: "no_route" };
+      }
+      return reserve({ ...ask, kindBytes }, "trade", endMs);
+    },
+    reserveWithdrawal: (ask: Ask) => reserve(ask, "withdraw", null),
   });
 }
 
