@@ -1608,7 +1608,7 @@ Cumulative trading fees, excluding the separate one-off creation charge.
 
 [blocks/coin/HeaderFacts.tsx](blocks/coin/HeaderFacts.tsx) · examples [blocks/coin/HeaderFacts.example.tsx](blocks/coin/HeaderFacts.example.tsx) · `/dev/ui#blocks/coin/HeaderFacts`
 
-A coin header's market facts, beside the cap and the price: a short muted label over each figure.
+A coin header's market facts, beside the cap and the price: a short muted label over each figure, or before it on a phone's one line.
 
 | Example | Title | Frame |
 | --- | --- | --- |

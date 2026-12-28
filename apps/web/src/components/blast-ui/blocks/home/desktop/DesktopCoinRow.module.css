@@ -170,6 +170,13 @@
   border-radius: var(--rd-toolbar);
 }
 [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 3rem; }
+/* A wide lane has room to show the shape of the day. */
+@container (width >= 25.5rem) {
+  [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 4.5rem; }
+}
+@container (width >= 30rem) {
+  [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 7rem; }
+}
 [data-desktop-home] .row:global(.lr2) > .main:global(.k-row-main) { flex:1 1 0; min-width:0; }
 [data-desktop-home] .tile { inline-size:2.75rem; justify-content:center; }
 [data-desktop-home] .tile > :global(.lr2-ic) { flex-basis:2rem; width:2rem; height:2rem; margin:0; }

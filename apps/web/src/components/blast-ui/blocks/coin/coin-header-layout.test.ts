@@ -100,6 +100,26 @@ test("every coin's desktop figures stand in the same five places, sized without 
   for (const value of columns) assert.doesNotMatch(value, /auto|content|flex/, "a figure that lands late moves nothing");
 });
 
+/** A phone's line of facts is reserved with the header, so the chart stands still, and each figure keeps a full press area. */
+test("on a phone the header's facts hold one reserved line and full press areas", () => {
+  const found: string[] = [];
+  css.walkRules((rule) => {
+    const params = (rule.parent as postcss.AtRule).params;
+    if (params !== "(max-width: 760px)" && params !== "(max-width: 374px)") return;
+    if (!/header-facts|headerFacts/.test(rule.selector)) return;
+    rule.walkDecls(/^(--phone-facts-height|block-size|inset|display)$/, ({ prop, value }) => { found.push(`${params} ${prop}: ${value}`); });
+  });
+  assert.deepEqual(found, [
+    "(max-width: 760px) --phone-facts-height: 1.5rem",
+    "(max-width: 760px) block-size: 1.25rem",
+    "(max-width: 760px) block-size: 1.25rem",
+    // 1.25rem and .75rem on each side: 44px.
+    "(max-width: 760px) inset: -.75rem -.5rem -.75rem -3.5rem",
+    // Under the narrowest iPhone the high goes: the chart draws it too.
+    "(max-width: 374px) display: none",
+  ]);
+});
+
 /** The price once ended 46px short of the edge on a coin with no move: the move now comes before it. */
 test("on a phone the price ends on the edge with or without a move", () => {
   const columns: string[] = [];
@@ -179,11 +199,11 @@ test("a tablet's plot leaves room for what stands around it, and no more", () =>
   assert.match(estimates[0]!, new RegExp(` - ${3.25 + 1.5 + 2 + 3 + 2.75 + .25 + .5}rem - `));
 });
 
-/** Only a stylesheet knows the width on the first frame, so it is what hides the figures the desktop header shows. */
-test("the row under the chart hides the header's figures on a desktop only", () => {
+/** Only a stylesheet knows the width on the first frame, so it is what hides the figures the header shows. */
+test("the row under the chart hides the header's figures everywhere but on a tablet", () => {
   const hidden: string[] = [];
   css.walkRules(/\[data-in-header\]$/, (rule) => rule.walkDecls("display", ({ value }) => { hidden.push(`${mediaOf(rule)} ${value}`); }));
-  assert.deepEqual(hidden, ["(width > 1024px) none"]);
+  assert.deepEqual(hidden, ["(width > 1024px), (max-width: 760px) none"]);
 });
 
 /** On 2026-12-25 the Risk card outgrew its place by 20px while a check was on its way, and pushed Holders and Trades down and back. */
@@ -197,24 +217,24 @@ test("on a phone the Risk card and the place kept for it have one height, with r
   assert.deepEqual(heights, ["(max-width: 760px) 19.5rem", "(width < 23rem) 21rem"]);
 });
 
-/** Without a chart history the DEX moves up beside the price. On a desktop the header's figures stand hidden in the row, and left a 32px empty card. */
+/** Without a chart history the DEX moves up beside the price. The header's figures stand hidden in the row, and left a 32px empty card. */
 test("a coin without a chart history has no figures' card when nothing but its DEX is left to show", () => {
-  const shown = (width: "desktop" | "phone", ...cells: string[]): boolean => {
+  const shown = (width: "header" | "tablet", ...cells: string[]): boolean => {
     const facts = cells.map((cell) => `<div data-market-fact="${cell.replace("*", "")}"${cell.endsWith("*") ? " data-in-header" : ""}></div>`).join("");
     const card = JSDOM.fragment(`<div class="marketChart"><i data-empty-history></i><i class="emptyVenue"></i><section class="marketStats"><dl class="stats">${facts}</dl></section></div>`).querySelector("section")!;
     let hidden = false;
     css.walkDecls("display", ({ value, parent }) => {
       const rule = parent as postcss.Rule;
       const media = rule.parent?.type === "atrule" ? mediaOf(rule) : null;
-      if (value !== "none" || (media !== null && !(media === "(width > 1024px)" && width === "desktop"))) return;
+      if (value !== "none" || (media !== null && !(media === "(width > 1024px), (max-width: 760px)" && width === "header"))) return;
       hidden ||= rule.selectors.some((selector) => selector.includes(".marketStats") && card.matches(selector));
     });
     return !hidden;
   };
-  assert.equal(shown("desktop", "DEX"), false);
-  assert.equal(shown("phone", "DEX"), false);
-  for (const inHeader of [["Holders*"], ["24h volume*"], ["24h volume*", "Holders*"]]) assert.equal(shown("desktop", ...inHeader, "DEX"), false, inHeader.join());
-  assert.equal(shown("desktop", "Holders*", "FDV", "DEX"), true);
-  assert.equal(shown("desktop", "Holders*", "FDV"), true);
-  assert.equal(shown("phone", "Holders", "DEX"), true, "a phone's row shows them");
+  assert.equal(shown("header", "DEX"), false);
+  assert.equal(shown("tablet", "DEX"), false);
+  for (const inHeader of [["Holders*"], ["24h volume*"], ["24h volume*", "Holders*"]]) assert.equal(shown("header", ...inHeader, "DEX"), false, inHeader.join());
+  assert.equal(shown("header", "Holders*", "FDV", "DEX"), true);
+  assert.equal(shown("header", "Holders*", "FDV"), true);
+  assert.equal(shown("tablet", "Holders*", "DEX"), true, "a tablet's row shows them");
 });

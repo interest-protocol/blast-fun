@@ -135,6 +135,7 @@ import { useListVisit, type ListVisit } from "#web/components/blast-ui/list-rest
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement, CoinTerminal, useNarrowCoin } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { coinMarketFacts, rowFacts, windowPressure } from "./coin-market-facts.ts";
+import { useHeaderFactsShown } from "./use-header-facts-shown.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
 import { bundleFact, linkedCheckState, withFewHolders, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { ChecksLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
@@ -947,12 +948,6 @@ function curveGraduation(graduated: boolean, lifecycle: string | null, view: Vie
   return { price, target: target == null ? null : view.bondText(target) };
 }
 
-/** A desktop coin page with a chart carries liquidity, volume, holders and ATH in its header; a phone keeps them in the row. */
-function useHeaderFactsShown(chart: ReactNode) {
-  const narrow = useNarrowCoin();
-  return !!chart && !narrow;
-}
-
 /**
  * The share card's price: the headline's own, which the card waits for (`capPending`) while the headline does, or
  * while live data has not confirmed its price or rate: a card is a picture that stays. With
@@ -1058,7 +1053,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
     <CoinPositionSlot preview={!phone} />
     {chart && <CoinPressure view={view} streamed={streamed} />}
   </>;
-  // A desktop chart's header carries volume and holders (`CoinHeaderFacts`); the row under the chart hides them there.
+  // The header over a chart carries volume and holders (`CoinHeaderFacts`), except on a tablet; the row under the chart hides them there.
   const inHeader = useHeaderFactsShown(chart);
   const overview = graduated
     ? <><GraduatedMarketOverview displayedFdv={displayedFdv} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} inHeader={inHeader} />{pressure}</>
