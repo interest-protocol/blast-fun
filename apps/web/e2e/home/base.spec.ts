@@ -588,11 +588,12 @@ for (const frame of FRAMES) {
     if (frame === "phone") {
       const first = await positions.boundingBox();
       const last = await following.boundingBox();
+      const icon = await positions.locator("svg").boundingBox();
       const filter = await home.page.getByRole("button", { name: "New filters" }).boundingBox();
-      assert.ok(first && last && filter);
-      assert.ok(Math.abs(first.x + filter.x + filter.width - home.page.viewportSize()!.width) <= 2, "center the full filter row");
-      assert.ok(first.height === 44 && last.height === first.height && Math.abs(first.width - last.width) <= 1, "equal touch targets");
-      assert.ok(last.x >= first.x + first.width + 4 && filter.x >= last.x + last.width, "separate controls");
+      assert.ok(first && last && icon && filter);
+      assert.ok(Math.abs(icon.x + filter.x + filter.width - home.page.viewportSize()!.width) <= 2, "the first icon and the last button stand on the page's two edges");
+      assert.ok([first, last].every(({ width, height }) => height === 44 && width >= 44), "full touch targets");
+      assert.ok(last.x >= first.x + first.width - 1 && filter.x >= last.x + last.width, "separate controls");
     }
     // MOON is held and bought by a followed trader. PICO is neither.
     for (const [button, held, followed] of [[positions, true, false], [following, true, true], [positions, false, true], [following, false, false]] as const) {

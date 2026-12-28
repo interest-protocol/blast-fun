@@ -1021,7 +1021,8 @@ test("phone: the wallet sheet shows balances and 24-hour performance without a p
   await pill.click();
   const wallet = home.page.locator("#wl-sheet");
   await wallet.locator(".wl-tot").waitFor();
-  assert.match(await wallet.locator(".wl-v").innerText(), /^\$[\d,]+\.\d\d$/);
+  // The turning digits are a picture in a shadow root; the total is the text a screen reader gets.
+  assert.match(await wallet.locator(".wl-v").evaluate((total) => total.textContent!), /^\$[\d,]+\.\d\d$/);
   assert.deepEqual((await wallet.locator(".wl-sym").allInnerTexts()).slice(0, 2), ["SUI", "USDC"]);
   assert.match(await wallet.locator(".wl-tot").innerText(), /% 24h/);
   assert.equal(await wallet.getByRole("link", { name: "Portfolio", exact: true }).count(), 0);

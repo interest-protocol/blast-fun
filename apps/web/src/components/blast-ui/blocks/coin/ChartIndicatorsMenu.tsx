@@ -45,15 +45,13 @@ export function ChartIndicatorsMenu({ choice, className }: Readonly<{ choice: In
 
 /** One group's switches and numbers. `touch`: in a phone's sheet, where nothing hovers, so each says what it shows under its name. */
 export function IndicatorRows({ kind, choice, touch = false }: Readonly<{ kind: Indicator["kind"]; choice: IndicatorChoice; touch?: boolean }>) {
-  const [editing, setEditing] = useState<ChartIndicatorId | null>(null);
-  return <>
-    {CHART_INDICATORS.filter(item => item.kind === kind)
-      .map(item => <IndicatorRow key={item.id} item={item} choice={choice} touch={touch} open={editing === item.id} edit={open => setEditing(open ? item.id : null)} />)}
-  </>;
+  return <>{CHART_INDICATORS.filter(item => item.kind === kind).map(item => <IndicatorRow key={item.id} item={item} choice={choice} touch={touch} />)}</>;
 }
 
-function IndicatorRow({ item, choice, touch, open, edit }: Readonly<{ item: Indicator; choice: IndicatorChoice; touch: boolean; open: boolean; edit: (open: boolean) => void }>) {
+function IndicatorRow({ item, choice, touch }: Readonly<{ item: Indicator; choice: IndicatorChoice; touch: boolean }>) {
   const id = useId();
+  // Each opens on its own: closing the one above would move this row away under the finger.
+  const [open, setOpen] = useState(false);
   const missing = choice.missing?.[item.id];
   const params = indicatorParamsOf(item.id, choice.settings);
   const numbers = params.join(" · ");
@@ -64,7 +62,7 @@ function IndicatorRow({ item, choice, touch, open, edit }: Readonly<{ item: Indi
           <label htmlFor={id} className={own.name}><strong>{item.label}</strong></label>
         </HoverTip>}
       {missing ? <span className={own.detail}>{missing}</span>
-        : params.length > 0 ? <KitButton size={touch ? "lg" : "xs"} variant="text" className={own.numbers} aria-expanded={open} aria-controls={`${id}-numbers`} aria-label={`${item.label} settings: ${numbers}`} onClick={() => edit(!open)}>{numbers}</KitButton>
+        : params.length > 0 ? <KitButton size={touch ? "lg" : "xs"} variant="text" className={own.numbers} aria-expanded={open} aria-controls={`${id}-numbers`} aria-label={`${item.label} settings: ${numbers}`} onClick={() => setOpen(!open)}>{numbers}</KitButton>
           : <span className={own.detail}>Daily</span>}
       <Switch size={touch ? "md" : "xs"} id={id} aria-label={`${item.label}. ${missing ?? item.say}`} checked={choice.on.includes(item.id)} onCheckedChange={shown => choice.toggle(item.id, shown)} />
     </div>

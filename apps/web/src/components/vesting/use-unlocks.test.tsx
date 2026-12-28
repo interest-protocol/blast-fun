@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -40,6 +40,7 @@ async function over(t: TestContext) {
 }
 const says = () => document.body.textContent ?? "";
 
+// The toast library draws a notice in a timer of its own, after the render that sent it: wait for it.
 // A notice stays up between tests, so the ones that expect none come first.
 test("a page that lists every unlock needs no notice, also after it is left", async (t) => {
   const show = await over(t);
@@ -53,11 +54,12 @@ test("the notice waits for a page that is still loading, then leaves out what it
   await show(null);
   assert.doesNotMatch(says(), /ready to claim/);
   await show([row.schedule_id]);
-  assert.match(says(), /Vesting ready to claim/, "the one a filter or a short list hides is still told");
+  await waitFor(() => /Vesting ready to claim/.test(says()), "the notice of the one a filter or a short list hides");
+  assert.doesNotMatch(says(), /vestings ready to claim/, "nor did a page before it send one, drawn late");
 });
 
 test("a page without the unlocks hears of all of them, once", async (t) => {
   const show = await over(t);
   await show();
-  assert.match(says(), /2 vestings ready to claim/);
+  await waitFor(() => /2 vestings ready to claim/.test(says()), "one notice of both");
 });

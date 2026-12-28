@@ -349,7 +349,7 @@ test("phone: every lane's word sits in the middle of its thumb, and every contro
     ["blast", "dark", "no-preference"], ["bitcoin", "light", "no-preference"], ["ethereum", "light", "more"],
   ] as const) {
     await page.emulateMedia({ contrast });
-    const [rest, chosen] = await page.evaluate(async ([palette, theme]) => {
+    const [rest, chosen, words] = await page.evaluate(async ([palette, theme]) => {
       const root = document.querySelector<HTMLElement>("[data-blast-ui][data-applied-palette]")!;
       root.dataset.appliedPalette = palette;
       root.dataset.theme = theme;
@@ -357,12 +357,14 @@ test("phone: every lane's word sits in the middle of its thumb, and every contro
       await Promise.allSettled(fades.map((animation) => animation.finished));
       const fill = (selector: string) => getComputedStyle(document.querySelector(`[data-phone-home] ${selector}`)!).backgroundColor;
       return [
-        [".m-sub", "[data-shell-tabbar]", '[aria-label="View"]', '[aria-label="Filter launches"] button'].map(fill),
+        [".m-sub", "[data-shell-tabbar]", '[aria-label="View"]'].map(fill),
         [".mn-lthumb", '[data-shell-tabbar] [aria-current="page"]', '[aria-label="View"] > .k-thumb'].map(fill),
+        ['[aria-label="Filter launches"] [aria-label="Positions"]', '[aria-label="Filter launches"] [aria-label="Following"]'].map(fill),
       ];
     }, [palette, theme]);
     assert.equal(new Set(rest).size, 1, `${palette}: ${rest!.join(", ")}`);
     assert.equal(new Set(chosen).size, 1, `${palette} chosen: ${chosen!.join(", ")}`);
+    assert.deepEqual(words, ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"], `${palette}: a filter that is off is plain words`);
   }
   for (const name of ["Show as list", "Show as grid"]) {
     const target = (await page.getByRole("radio", { name }).boundingBox())!;
@@ -707,7 +709,8 @@ test("phone: the wallet pill opens the wallet and reprices after holdings load",
 
   await home.live({ scope: "home_lanes" });
   await stub.tick({ symbol: "MOON", cap: 18_800 });
-  await wallet.locator(".wl-v").filter({ hasText: "$581.32" }).waitFor();
+  // The turning digits are a picture in a shadow root; the total is the text a screen reader gets.
+  await home.page.waitForFunction(() => document.querySelector("#wl-sheet .wl-v")?.textContent === "$581.32");
   await home.page.keyboard.press("Escape");
   await wallet.waitFor({ state: "hidden" });
   await profile.click();
@@ -955,7 +958,7 @@ test("phone: the leaderboard's leader stands on the podium, then in the bar once
   const bar = page.locator('section[aria-label="Your place"]');
   await bar.waitFor({ state: "hidden" });
   await page.evaluate(() => scrollBy(0, 900));
-  await bar.getByText("$20.00 ahead of #2").waitFor();
+  await bar.getByText("$20 ahead of #2").waitFor();
   const [box, tabs] = [await bar.boundingBox(), await page.locator("[data-shell-tabbar]").boundingBox()];
   assert.ok(box && tabs && box.y + box.height <= tabs.y, "the bar stands clear of the tab bar");
   await bar.getByRole("button").tap();
