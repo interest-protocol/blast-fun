@@ -42,7 +42,7 @@ export function OpeningPoolChart({ coin, waiting }: Readonly<{ coin: ListedPoolC
   const supply = useMemo(() => atoms == null ? undefined : { atoms, decimals: coin.decimals }, [atoms, coin.decimals]);
   // As `CoinTerminal` lays the page's chart out: under a desktop's width its tools wait behind a button.
   const narrow = useNarrowCoin();
-  return <RatedCurrencyProvider quoteType={coin.quote.coinType} quoteSymbol={coin.quote.symbol} state={{ rate, pending: rate === null, late: false }}>
+  return <RatedCurrencyProvider quoteType={coin.quote.coinType} quoteSymbol={coin.quote.symbol} state={{ rate, rateAsOf: null, pending: rate === null, late: false }}>
     <ChartMarketCapSupply value={supply}><CoinChartToolsOpen value={narrow ? false : null}>
       <CoinPageRanges value={NO_RETURNS}><CandlesOnly value={true}><OpeningPlot coin={coin} waiting={waiting} /></CandlesOnly></CoinPageRanges>
     </CoinChartToolsOpen></ChartMarketCapSupply>

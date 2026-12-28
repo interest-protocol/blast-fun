@@ -747,10 +747,24 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await publish(Date.now(), homeAt + 6, "0.4");
   await waitFor(() => tile() === "1D−50%", "the tile once the price is confirmed", 5_000);
   // Two minutes after its frame the stream's move is too old, and so is the last thing Home said.
-  await act(async () => query.setState({ dataUpdatedAt: Date.now() - 130_000 }));
+  await act(async () => {
+    query.setState({ dataUpdatedAt: Date.now() - 130_000 });
+    // The tiles' own read is older than that frame, and of a price at half its day's open.
+    client.setQueryData(coinOpensQuery(coinType).queryKey, { clockMs: Date.now(), asOf: { checkpoint: homeAt, timestamp_ms: Date.now(), lag_ms: 0 }, price: {
+      presale_id: null, coin_type: coinType, tier: "5m", from_ms: 0, points: [], price_usd: "0.001", price_as_of_ms: 1,
+      price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+      opens: { "1h": "0.002", "6h": "0.002", "24h": "0.002", "7d": "0.002", "30d": "0.002" },
+    } });
+  });
+  await act(async () => publishChartPrice(CURVE_POOL_KEY, {
+    provenance: { ...read.provenance, checkpoint: homeAt + 7, timestampMs: Date.now() - 130_000 }, poolKey: CURVE_POOL_KEY, cursor: null, price: "0.4", behindFence: true,
+  }));
   await frame(homeAt + 7, { change_24h_bps: "1250" }, { price: "0.4", timestamp_ms: Date.now() - 130_000 });
   await waitFor(() => move() === undefined, "no move from stats of over two minutes ago", 5_000);
-  assert.doesNotMatch(tile(), /\d%/);
+  assert.equal(tile(), "1D+12.5%", "the tile keeps the newer frame's day while its own older read (−50%) serves");
+  await act(async () => client.getQueryCache().find({ queryKey: coinOpensQuery(coinType).queryKey })!.setState({ dataUpdatedAt: Date.now() - 250_000 }));
+  await frame(homeAt + 8, { change_24h_bps: "1250" }, { price: "0.4", timestamp_ms: Date.now() - 250_000 });
+  await waitFor(() => !/\d%/.test(tile()), "no day once both are over four minutes old", 5_000);
   // Home answers, and still has no price for the coin: what it kept from before is no newer for that.
   const day = { ...quiet, change_24h_from_ms: Date.now() - 3_600_000, live_inputs: { ...quiet.live_inputs, open_24h_until_ms: Date.now() + 60_000 } };
   await homeRead(day);
@@ -763,12 +777,32 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
     ...page, as_of: { checkpoint: homeAt + 20, timestamp_ms: Date.now(), lag_ms: 0 },
     coins: [{ ...page.coins[0]!, ...day, retainedMarketAsOf: Date.now() - 60_000, retainedMarketCheckpoint: checkpoint, ...more }],
   }));
-  await frame(homeAt + 8, { change_24h_bps: "2150" }, { price: "0.4" });
-  await publish(Date.now(), homeAt + 8, "0.4");
-  await without(homeAt + 7);
+  await frame(homeAt + 9, { change_24h_bps: "2150" }, { price: "0.4" });
+  await publish(Date.now(), homeAt + 9, "0.4");
+  await without(homeAt + 8);
   await waitFor(() => move() === "+21.50%", "the stream's move, newer than the kept price", 5_000);
-  await without(homeAt + 7, { live_inputs: { ...day.live_inputs, price_checkpoint: homeAt + 9 } });
+  await without(homeAt + 8, { live_inputs: { ...day.live_inputs, price_checkpoint: homeAt + 9 } });
+  assert.equal(move(), "+21.50%", "nor behind a market checkpoint that is not past the frame's");
+  await without(homeAt + 8, { live_inputs: { ...day.live_inputs, price_checkpoint: homeAt + 10 } });
   await waitFor(() => move() !== "+21.50%", "Home's own once its price is the newer", 5_000);
+  // The market's checkpoint can be past the page's. Home's move is measured here at the browser's rate ($2), older than the frame's.
+  await homeRead({ price_usd: "0.00202", price_as_of_ms: homePriceAt, change_24h_bps: 100, live_inputs: { ...day.live_inputs, price_checkpoint: homeAt + 11 } });
+  await frame(homeAt + 11, { change_24h_bps: "100" }, { price: "0.99" });
+  await publish(Date.now(), homeAt + 11, "0.99");
+  await waitFor(() => move() === "+1.00%", "the stream's move, of the same checkpoint as Home's price", 5_000);
+  assert.equal(tile(), "1D+1.00%");
+  // SUI from $1.998 to $2.002 while the coin falls from 0.5005 to 0.4995 SUI: the same price in dollars.
+  const second = Math.floor(Date.now() / 1_000);
+  await frame(homeAt + 12, { change_24h_bps: "10" }, { price: "0.5005", quote_usd: { price: "1998", expo: -3, publish_time: second, age_ms: 0 } });
+  const rate = (usd_price: string, as_of_ms: number) => act(async () => {
+    for (const listener of listeners) listener.prices?.({ checkpoint: homeAt + 12, prices: [{ coin_type: quotePriceType(read.data.launch.quoteType)!, usd_price, as_of_ms }] });
+  });
+  await rate("2.002", (second - 1) * 1_000);
+  await publish(Date.now(), homeAt + 13, "0.4995");
+  await waitFor(() => move() === "−0.10%", "the pool's move alone beside a rate from before the frame", 5_000);
+  await rate("2.002", (second + 1) * 1_000);
+  await waitFor(() => move() === "+0.10%", "the move in dollars once the rate is newer than the frame's", 5_000);
+  assert.equal(tile(), "1D+0.10%");
 });
 
 test("the market cap leads in USD whichever currency the price line shows", async (t) => {
@@ -947,6 +981,64 @@ test("a bonding page keeps one day tile across pending, missing and streaming pr
   await waitFor(() => footMove()?.textContent === "1D—", "keep the shortcut for a known-absent move", 5_000);
   await frame(at + 1, { change_24h_bps: "500" });
   await waitFor(() => /^1D\+5\.00%$/.test(footMove()?.textContent ?? ""), "the streamed move", 5_000);
+});
+
+// This fails if the day's tile goes back to its own older read once the header's two minutes are over, or shows a move since launch as a day's.
+for (const [kind, poolKey] of [["live", CURVE_POOL_KEY], ["migrated", VENUE_POOL_KEY]] as const) test(`Home's day stays on a ${kind} coin's tile for as long as the tiles' own older read serves`, async (t) => {
+  const page = { ...coinScreenFixture(kind), launchId: `home-day-${kind}` };
+  const coinType = page.coin.state === "available" ? page.coin.data.coinType : "";
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
+  const homeKey = coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey;
+  const homeRead = (checkpoint: number, more: object = {}) => client.setQueryData(homeKey, {
+    coins: [{ ...fixtureMarket(), presale_id: null, coin_type: coinType, change_24h_bps: 5_000, live_inputs: undefined, ...more }],
+    missing: [], clock_ms: Date.now(), window: "24h", as_of: { checkpoint, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
+  });
+  // The tiles' own read: $1 now and $2 a day ago.
+  const opensKey = coinOpensQuery(coinType).queryKey;
+  client.setQueryData(opensKey, { clockMs: Date.now(), asOf: { checkpoint: 100, timestamp_ms: Date.now(), lag_ms: 0 }, price: {
+    presale_id: null, coin_type: coinType, tier: "5m", from_ms: 0, points: [], price_usd: "1", price_as_of_ms: 1,
+    price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null, opens: { "1h": "2", "6h": "2", "24h": "2", "7d": "2", "30d": "2" },
+  } });
+  homeRead(101);
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    publishChartPrice(poolKey, null);
+    client.clear();
+  });
+  const slots = { activity: null, chart: <CoinReturnStrip active="all" onRange={() => {}} />, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  await act(async () => root.render(
+    <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}>
+      <QueryProvider client={client}><BondingCoinScreen page={page} details={null} slots={slots} expected={{ network: "mainnet", deployment: "fixture" }} /></QueryProvider>
+    </AppRouterContext>,
+  ));
+  const tile = () => container.querySelector('[data-return-window="24h"]')?.textContent;
+  const header = () => /\d%/.test(container.querySelector('[class*="priceChange"]:not([data-held])')?.textContent ?? "");
+  const aged = (seconds: number) => act(async () => {
+    for (const queryKey of [homeKey, opensKey]) client.getQueryCache().find({ queryKey })!.setState({ dataUpdatedAt: Date.now() - seconds * 1_000 });
+  });
+  await waitFor(() => tile() === "1D+50%", "Home's day", 5_000);
+  for (const seconds of [150, 230]) {
+    await aged(seconds);
+    await waitFor(() => !header(), "no header move after two minutes", 5_000);
+    assert.equal(tile(), "1D+50%", `${seconds} s after both reads`);
+  }
+  await aged(250);
+  await waitFor(() => !/\d%/.test(tile() ?? ""), "no day after four minutes", 5_000);
+  // A read of the tiles' own that is newer than Home's leads, once the header has none.
+  await act(async () => void homeRead(99));
+  await aged(150);
+  await waitFor(() => tile() === "1D−50%", "the newer read's day", 5_000);
+  // Home's move of a coin with a price for five hours is no day's, in time or after.
+  await act(async () => void homeRead(101, { change_24h_from_ms: Date.now() - 5 * 3_600_000 }));
+  await waitFor(() => tile() === "1D−50%" && header(), "a header's move since launch", 5_000);
+  await aged(150);
+  await waitFor(() => !header(), "no header move after two minutes", 5_000);
+  assert.equal(tile(), "1D−50%");
 });
 
 test("a missed curve trade repairs reserves once without replaying a cue or refreshing the route", async t => {

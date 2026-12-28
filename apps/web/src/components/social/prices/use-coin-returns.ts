@@ -4,7 +4,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { PRICE_OPEN_WINDOWS, PRICE_WINDOW_MS, socialPricesPath, socialPricesResponseSchema, type SocialPriceHistory, type SocialPricesResponse } from "@blast/core/web/contracts/prices.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 
-import type { CoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
+import { useCoinPriceCurrency, type CoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import type { CoinReturns } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { priceCoversHeader, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
@@ -41,6 +41,8 @@ export function coinOpensQuery(coinType: string) {
 
 type PriceOpenWindow = (typeof PRICE_OPEN_WINDOWS)[number];
 type OpensRead = Readonly<{ clockMs: number; asOf: SocialPricesResponse["as_of"]; price: SocialPriceHistory | null }>;
+/** A day's move, and the newest checkpoint it knows of. */
+export type DayMove = Readonly<{ bps: number | null | undefined; checkpoint: number }>;
 type LiveUsd = Readonly<{ usd: string; close: ChartPriceUpdate; asOfMs: number }>;
 
 /** The pool's last close in dollars, or null while its price or its quote's rate is not confirmed. */
@@ -76,8 +78,8 @@ function useFirstPrice(coinType: string | null, decimals: number | null | undefi
   return perAtom && decimals != null ? (perAtom * 10 ** decimals).toFixed(FIRST_PRICE_DIGITS) : null;
 }
 
-/** Past the longest time between two of their reads (`moveChipPoll`), so that the tiles never go empty in between: 144 s, and up to 45 s that an answer waits in a cache. A stream frame newer than the read serves as long, or the tiles would go back to the read. */
-const TILE_OPENS_MS = 240_000;
+/** Past the longest time between two of their reads (`moveChipPoll`), so that the tiles never go empty in between: 144 s, and up to 45 s that an answer waits in a cache. The page's own day (`lastDay`) and a stream frame newer than the read serve as long, or the tiles would go back to the read. */
+export const TILE_OPENS_MS = 240_000;
 
 /** The opening prices read, and whether they still serve: they age with the clock, so one whose refresh failed, or that is too old, is not measured against. */
 function useOpens(coinType: string | null, enabled: boolean, live: LiveUsd | null) {
@@ -90,15 +92,17 @@ function useOpens(coinType: string | null, enabled: boolean, live: LiveUsd | nul
 
 /**
  * A coin's move over each period under its chart, the same for a curve, a graduated sale and a listed coin.
- * `day` is the header's 24h move, so the two never disagree; a stream frame newer than the read leads it, and `hour` is
+ * `day` is the header's 24h move, so the two never disagree. Once the header's time is over, `lastDay` is that move for as
+ * long as these tiles serve, unless their own read is newer. A stream frame newer than the read leads it, and `hour` is
  * the page's own 1h move, for a read that does not serve. "All" compares with the price the chart opens at.
  * A move is undefined while it is read, and null when it could not be.
  */
-export function useCoinReturns({ coinType, decimals, enabled = true, day, hour, stats, live, launchedMs }: Readonly<{
-  coinType: string | null; decimals: number | null | undefined; enabled?: boolean; day: number | null | undefined; hour?: number | null;
+export function useCoinReturns({ coinType, decimals, enabled = true, day, lastDay, hour, stats, live, launchedMs }: Readonly<{
+  coinType: string | null; decimals: number | null | undefined; enabled?: boolean; day: number | null | undefined; lastDay?: DayMove; hour?: number | null;
   stats: LiveCoinStats | null; live: LiveUsd | null; launchedMs?: number | null;
 }>): CoinReturns {
   const openedAt = useCoinOpenedAt();
+  const currency = useCoinPriceCurrency();
   const { data, serves, now: clock, reading } = useOpens(coinType, enabled, live);
   const first = useFirstPrice(coinType, decimals);
   const lastOpens = data?.price?.opens;
@@ -106,9 +110,10 @@ export function useCoinReturns({ coinType, decimals, enabled = true, day, hour, 
   const now = priceNow(data, !serves, live);
   const move = (open: string | null | undefined) => changeBps(now, open ?? null);
   const newer = statsAfterRead(stats, data?.asOf.checkpoint ?? null);
-  const sent = (window: "1h" | "6h") => streamedMove(newer, newer?.windows[window].changeBps, live?.close ?? null, clock, TILE_OPENS_MS);
+  const sent = (window: "1h" | "6h") => streamedMove(newer, newer?.windows[window].changeBps, live?.close ?? null, currency, clock, TILE_OPENS_MS);
+  const told = lastDay && lastDay.checkpoint >= (data?.asOf.checkpoint ?? -1) ? lastDay.bps : undefined;
   const known: Partial<Record<PriceOpenWindow, number | null>> = {
-    "1h": sent("1h") ?? move(opens?.["1h"]) ?? hour, "6h": sent("6h"), "24h": day,
+    "1h": sent("1h") ?? move(opens?.["1h"]) ?? hour, "6h": sent("6h"), "24h": day ?? told,
   };
   const missing = reading ? undefined : null;
   // The last read says which periods began before the coin had a price, even once a refresh fails; before any read, its launch does.

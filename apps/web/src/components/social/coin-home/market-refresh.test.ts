@@ -4,7 +4,7 @@ import { QueryClient, replaceEqualDeep } from "@tanstack/react-query";
 import { PublicError } from "#web/lib/errors.ts";
 import { QueryRefusal, QueryTransientError } from "#web/lib/query/client.ts";
 import { homeCoinKey } from "./home-model.ts";
-import { keepSaleProgress, keepTraderStats, marketRetryAfterAt, marketRetryDelay, marketValuesAt, marketValuesCheckpoint, readMarketWithCooldown, retainMarketValues, retryMarketRead, TRADER_STATS_HOLD_MS, type HeldTraderStats } from "./market-refresh";
+import { frameLeadsMove, keepSaleProgress, keepTraderStats, marketRetryAfterAt, marketRetryDelay, marketValuesAt, marketValuesCheckpoint, valuesPageCheckpoint, readMarketWithCooldown, retainMarketValues, retryMarketRead, TRADER_STATS_HOLD_MS, type HeldTraderStats } from "./market-refresh";
 import { coinsByIdsQuery, discoverQuery } from "./home-client";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
@@ -49,6 +49,25 @@ test("market values are as old as the server's lag, their time in a cache and th
   assert.equal(marketValuesCheckpoint(page, row("0x9::late::LATE")), 5);
   assert.equal(marketValuesCheckpoint(page, { ...row("0x9::now::NOW"), retainedMarketCheckpoint: 4 } as HomeCoin), 4);
   assert.equal(marketValuesCheckpoint(page, { ...row("0x9::now::NOW"), retainedMarketCheckpoint: null } as HomeCoin), null);
+});
+
+// This fails if the market's own checkpoint puts a frame's move behind a page the frame is newer than, or a page without a price puts one before a newer price.
+test("a frame leads the page a coin's values came with, and kept values only up to their market's checkpoint", () => {
+  const coin = (price_checkpoint: number, price_usd: string | null) => ({
+    presale_id: null, coin_type: "0x9::a::A", lifecycle: "migrated", price_usd, price_as_of_ms: price_usd && 1_000, fdv_usd: price_usd, change_24h_bps: null,
+    live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "1", baselines_until_ms: 2_000, ...(price_usd && { price_checkpoint }) },
+  }) as unknown as HomeCoin;
+  const at = (checkpoint: number) => ({ as_of: { checkpoint, timestamp_ms: 1_000, lag_ms: 0 } });
+  for (const [market, kept101] of [[101, true], [102, false]] as const) {
+    const first = { ...at(100), coins: [coin(market, "0.9")] };
+    assert.deepEqual([100, 101].map((frame) => frameLeadsMove(first, first.coins[0]!, frame)), [false, true], `page 100, market ${market}`);
+    let held = retainMarketValues(first, { ...at(120), coins: [coin(market, null)] });
+    // A page after that keeps the same values, still those of page 100.
+    held = retainMarketValues(held, { ...at(140), coins: [coin(market, null)] });
+    assert.equal(valuesPageCheckpoint(held, held.coins[0]!), 100);
+    assert.equal(marketValuesCheckpoint(held, held.coins[0]!), market, "the market cap goes by the market's checkpoint");
+    assert.equal(frameLeadsMove(held, held.coins[0]!, 101), kept101, `kept from page 100, market ${market}`);
+  }
 });
 
 // This fails if a retry whose timer fires a little early asks a busy server before the time it named.
