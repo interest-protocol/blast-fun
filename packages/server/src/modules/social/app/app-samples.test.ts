@@ -4,9 +4,9 @@ import test from "node:test";
 import { bcs } from "@mysten/sui/bcs";
 import { fromBase64 } from "@mysten/sui/utils";
 
-import { evaluateAppTrade } from "@blast/core/modules/sponsor/app-contracts.ts";
+import { evaluateAppTrade, tradeEnd } from "@blast/core/modules/sponsor/app-contracts.ts";
 import { evaluateWithdrawPolicy } from "@blast/core/modules/sponsor/policy.ts";
-import { AFTERMATH_FEE_AMOUNT, buildSuiSamples } from "../../../../test/fixtures/modules/social/app-samples/build.ts";
+import { AFTERMATH_FEE_AMOUNT, buildSuiSamples, LATEST_END } from "../../../../test/fixtures/modules/social/app-samples/build.ts";
 
 type Kind = NonNullable<NonNullable<ReturnType<typeof bcs.TransactionData.parse>["V1"]>["kind"]["ProgrammableTransaction"]>;
 
@@ -20,7 +20,7 @@ if (process.env.APP_SAMPLES_WRITE === "1") {
 
 const allowed = (file: string, bytes: string) => {
   const { kind, sender } = bcs.TransactionData.parse(fromBase64(bytes)).V1!;
-  return file === "sui-withdraw-coin" ? evaluateWithdrawPolicy({ kind, sender }).allowed : evaluateAppTrade({ kind, sender, contractsVersion: 1 }).allowed;
+  return file === "sui-withdraw-coin" ? evaluateWithdrawPolicy({ kind, sender }).allowed : evaluateAppTrade({ kind, sender, contractsVersion: 1, endsBy: LATEST_END }).allowed;
 };
 
 for (const [file, sample] of Object.entries(samples)) {
@@ -30,7 +30,7 @@ for (const [file, sample] of Object.entries(samples)) {
     if (file === "sui-withdraw-usdc") return;
     for (const { name, to_approve } of sample.good) assert.equal(allowed(file, to_approve.bytes), true, name);
     // Amounts, the coin and the fee payer are the phone's to check: it holds the screen and the person's price limit.
-    const ours = new Set(file === "sui-withdraw-coin" ? ["program"] : ["program", "recipient", "blast_fee", "extra"]);
+    const ours = new Set(file === "sui-withdraw-coin" ? ["program"] : ["program", "recipient", "blast_fee", "extra", "end"]);
     for (const { name, check, to_approve } of sample.refuse) if (ours.has(check) && name !== AFTERMATH_FEE_AMOUNT) assert.equal(allowed(file, to_approve.bytes), false, name);
     assert.equal(new Set([...sample.good, ...sample.refuse].map(({ to_approve }) => to_approve.digest)).size, sample.good.length + sample.refuse.length);
   });
@@ -53,8 +53,9 @@ test("the fee split after an Aftermath step fits the largest one the phone accep
 test("an app trade pays Blast's fee exactly once, and a launch pays none", () => {
   const verdict = (file: string, change?: (kind: Kind) => void) => {
     const { kind, sender } = bcs.TransactionData.parse(fromBase64(samples[file]!.good[0]!.to_approve.bytes)).V1!;
-    change?.(kind.ProgrammableTransaction!);
-    return evaluateAppTrade({ kind, sender, contractsVersion: 1 });
+    const { rest } = tradeEnd(kind, 1)!;
+    change?.(rest);
+    return evaluateAppTrade({ kind: { $kind: "ProgrammableTransaction", ProgrammableTransaction: rest }, sender, contractsVersion: 1 });
   };
   const feeAt = ({ commands }: Kind) => commands.findIndex(({ TransferObjects: sent }) => sent);
   const context = ({ commands }: Kind) => commands.find(({ MoveCall: call }) => call?.function === "new_swap_context_v3")!;
