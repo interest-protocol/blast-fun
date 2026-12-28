@@ -189,7 +189,7 @@ export function boardPnl(value: string | null, signed = true) {
   const amount = value === null ? null : new Decimal(value).toDecimalPlaces(0);
   if (amount === null || amount.abs().lt(1) || new Decimal(value!).abs().lt(1)) return compactPnl(value, signed);
   const sign = amount.isNegative() ? "−" : signed ? "+" : "";
-  return sign + (amount.abs().lt(1000) ? "$" + amount.abs().toFixed() : readableUsd(amount.abs().toFixed()));
+  return sign + readableUsd(amount.abs().toString());
 }
 /** A sale's return to two places: "+342.26%", "−15.15%". */
 export function saleReturn(pct: string | null): string | null {
