@@ -1,7 +1,8 @@
-import type { Book, MarketEntry } from "./api.ts";
+import type { MarketEntry } from "./api.ts";
 import type { MarketOnChain, PositionOnChain } from "./chain.ts";
 import { readOrderNumber, waitingOrderId, type OrderOnChain } from "./lists.ts";
-import { BILLIONTH, holdingOf, leverageOf, levelsOf, markPrice, MILLIONTH, openFunding, profitAt } from "./numbers.ts";
+import { BILLIONTH, holdingOf, leverageOf, markPrice, MILLIONTH, openFunding, profitAt } from "./numbers.ts";
+import type { Now } from "./plans.ts";
 import type { PlanHolding, PlanMarket } from "./waiting-plans.ts";
 
 /** What Sui and Aftermath's lists say, as the whole numbers of `waiting-plans.ts`. */
@@ -9,11 +10,10 @@ import type { PlanHolding, PlanMarket } from "./waiting-plans.ts";
 /** Down also below zero, where a plain division goes up. */
 const floorDiv = (value: bigint, by: bigint) => (value >= 0n ? value / by : -((-value + by - 1n) / by));
 
-/** `blastFee` in millionths of the size. */
-export function planMarket(market: MarketOnChain, book: Book, blastFee: bigint, nowMs: number): PlanMarket {
+export function planMarket({ market, book, blastFee, nowMs }: Now): PlanMarket {
   return {
-    tick: market.tick, lot: market.lot, mostLeverage: leverageOf(market.initialRatio), mark: markPrice(market, nowMs) / BILLIONTH, bids: levelsOf(book.bids), asks: levelsOf(book.asks),
-    fees: { taken: market.takerFee / MILLIONTH, waited: market.makerFee / MILLIONTH, blast: blastFee },
+    tick: market.tick, lot: market.lot, mostLeverage: leverageOf(market.initialRatio), mark: markPrice(market, nowMs) / BILLIONTH, bids: book?.bids ?? [], asks: book?.asks ?? [],
+    fees: { taken: market.takerFee / MILLIONTH, waited: market.makerFee / MILLIONTH, blast: blastFee / MILLIONTH },
   };
 }
 

@@ -1,0 +1,30 @@
+import type { PerpActions } from "../actions.ts";
+import { nowOf } from "./state.ts";
+import { createAftermathTradeActions, type AftermathTradeDependencies } from "./trade-actions.ts";
+import { createWaitingActions, type WaitingActionDependencies } from "./waiting-actions.ts";
+import { clientNumber } from "./waiting-orders.ts";
+import { planHolding } from "./waiting-state.ts";
+
+export type AftermathActionDependencies = AftermathTradeDependencies & Readonly<{
+  settings: WaitingActionDependencies["settings"];
+  /** A person's limit orders with the margin that each one put in, in USDC atoms. */
+  limitOrdersOf: (accountId: string) => Promise<readonly Readonly<{ orderId: string; spend: bigint }>[]>;
+}>;
+
+/** Everything a person can do at Aftermath, over one reading of Sui. */
+export function createAftermathActions({ settings, limitOrdersOf, ...trades }: AftermathActionDependencies): PerpActions {
+  const waiting = createWaitingActions({
+    settings,
+    async read({ accountId, wallet, signal }, marketId, number) {
+      const [here, orders] = await Promise.all([trades.state.read(wallet.address, marketId, number, signal), limitOrdersOf(accountId)]);
+      if (here === "changing") return { code: "account_changing" };
+      if (here === null) return { code: "market_closed" };
+      const { market, account, position, stops, nowMs, waiting: { pending, onChain } } = here;
+      const margins = new Map(orders.map(({ orderId, spend }) => [String(clientNumber(orderId)), spend]));
+      const held = position && planHolding(market, position, { pending, onChain, marginOf: (clientId) => margins.get(clientId) ?? null, tickets: stops.map(({ ticket }) => ticket.id), nowMs });
+      if (position && !held) return { code: "account_changing" };
+      return { now: nowOf(here), held, account: account?.refs ?? null, fee: null };
+    },
+  });
+  return Object.freeze({ ...createAftermathTradeActions(trades), ...waiting });
+}

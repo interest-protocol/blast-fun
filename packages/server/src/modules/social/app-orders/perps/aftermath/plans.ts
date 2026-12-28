@@ -68,7 +68,8 @@ export function unusable({ market }: Now, nowMs: number): Refusal | null {
   return old ? { refused: "price_stale" } : null;
 }
 
-const noBook = ({ book }: Now): Refusal | null => (book ? null : { refused: "price_stale" });
+/** Without the order book nobody can say what an order would fill at. */
+export const noBook = ({ book }: Now): Refusal | null => (book ? null : { refused: "price_stale" });
 
 /** The worst price a trade may fill at, on the market's step and from the best offer on chain. */
 function worstPriceOf(market: MarketOnChain, buys: boolean, slippageBps: number): bigint | null {

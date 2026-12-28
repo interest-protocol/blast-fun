@@ -1,16 +1,17 @@
 import { z } from "zod";
 
-import type { AppPerpHolding, AppPerpRefusal, AppPerpShown } from "@blast/core/modules/social/contracts/app-perps.ts";
+import type { AppPerpRefusal, AppPerpShown } from "@blast/core/modules/social/contracts/app-perps.ts";
 
 import { usdAtoms, usdText } from "../../amounts.ts";
 import { perpAction, plainPlan, type PerpActions, type PerpBuild, type PerpCaller, type PerpPlan, type PerpPriced } from "../actions.ts";
-import { costText, distanceBps, dollarsText, priceFrom, priceText, signedText, sizeText } from "../texts.ts";
 import { marginRatio, type Ticket } from "./calls.ts";
-import type { MarketOnChain } from "./chain.ts";
-import { BILLIONTH, holdingOf, levelsOf, liquidationPrice, markPrice, over, times, abs, type Holding } from "./numbers.ts";
-import { directionOf, planClose, planFlip, planMargin, planOpen, planSettled, removable, toAtoms, type Direction, type Now, type Refusal } from "./plans.ts";
-import type { AftermathState, MarketOfPerson } from "./state.ts";
+import { marketKey } from "./lists.ts";
+import { BILLIONTH, liquidationPrice, markPrice, times, type Holding } from "./numbers.ts";
+import { directionOf, planClose, planFlip, planMargin, planOpen, planSettled, removable, toAtoms, type Direction, type Now } from "./plans.ts";
+import { atomsUp, costText, feesView, holdingView, liquidationView, priceText, dollarsText, signedText, sizeText } from "./shown.ts";
+import { nowOf, type AftermathState, type MarketOfPerson } from "./state.ts";
 import { newSalt, stopProof, WHOLE_POSITION, type StopTicket } from "./stops.ts";
+import { priceFrom, refusalView } from "./waiting-answers.ts";
 import {
   addMarginTransaction, closeTransaction, flipTransaction, openTransaction, removeMarginTransaction, settleTransaction, stopTransaction, withdrawTransaction,
 } from "./transactions.ts";
@@ -57,29 +58,16 @@ type Here = MarketOfPerson & Readonly<{ now: Now; mark: bigint }>;
 /** A market where the person has a position. */
 type Held = Here & Readonly<{ account: NonNullable<Here["account"]>; now: Now & Readonly<{ holding: Holding }> }>;
 
-export const marketKey = (marketId: string) => `aftermath:${marketId}`;
+const wadPrice = (text: string) => { const price = priceFrom(text); return price === null ? null : price * BILLIONTH; };
 const chainId = (key: string) => key.slice(key.lastIndexOf(":") + 1);
 const positionKey = (number: bigint, marketId: string) => `aftermath:${number}:${marketId}`;
 
-function refusalView({ refused, least, most }: Refusal): AppPerpRefusal {
-  return { code: refused, ...(least !== undefined && { least_usd: usdText(least) }), ...(most !== undefined && { most_usd: usdText(most) }) };
-}
 const refuses = (code: AppPerpRefusal["code"], shown: Priced["shown"], more: Record<string, unknown> = {}): Priced => ({ shown, plan: null, refusal: { code, ...more }, ...NOTHING });
 
-export function holdingView(holding: Holding, market: MarketOnChain, mark: bigint): AppPerpHolding {
-  const ends = liquidationPrice(holding, market);
-  return {
-    margin_usd: usdText(toAtoms(holding.margin)), size_usd: dollarsText(times(abs(holding.base), mark)), size: sizeText(holding.base),
-    entry_price_usd: priceText(over(abs(holding.quote), abs(holding.base))), liquidation_price_usd: ends === null ? null : priceText(ends),
-  };
-}
-export const liquidationView = (price: bigint | null, mark: bigint): AppPerpShown["liquidation"] =>
-  price === null ? null : { price_usd: priceText(price), distance_bps: distanceBps(mark, price), compared_with: "mark", fixed: false, takes: "part" };
+/** Blast takes nothing at Aftermath until a fee is chosen and people can allow it. */
 
-/** Blast takes nothing at Aftermath until jose chooses a fee and people can allow it. */
-const feesView = (venue: bigint): AppPerpShown["fees"] => ({
-  blast: { on: false, usd: "0.00", bps: 0, of: "size" }, venue: { usd: costText(venue) }, moving: null, network: { usd: "0.00", payer: "blast" },
-});
+const venueFee = (wad: bigint) => costText(atomsUp(wad));
+const noBlastFee = (now: Now, venue: bigint) => feesView(now, { blast: 0n, venue: atomsUp(venue) });
 
 const closing = (view: Partial<NonNullable<AppPerpShown["closing"]>> & Readonly<{ share_bps: number }>): AppPerpShown["closing"] =>
   ({ returns_usd: null, least_returns_usd: null, profit_usd: null, fees_usd: null, stays_usd: null, may_close_all: false, ...view });
@@ -95,9 +83,7 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
   async function look(caller: PerpCaller, marketId: string, number: bigint | null): Promise<Here | "changing" | null> {
     const read = await state.read(caller.wallet.address, marketId, number, caller.signal);
     if (read === null || read === "changing") return read;
-    const { market, book, position, nowMs } = read;
-    const holding = position ? holdingOf(market, position, nowMs) : null;
-    return { ...read, mark: markPrice(market, nowMs), now: { market, holding, blastFee: 0n, nowMs, book: book ? { bids: levelsOf(book.bids), asks: levelsOf(book.asks) } : null } };
+    return { ...read, mark: markPrice(read.market, read.nowMs), now: nowOf(read) };
   }
 
   /** The position that an id names, or the reason why there is nothing to do with it. */
@@ -113,7 +99,7 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
 
   const seenOf = ({ market, now, mark, account, position }: Here): Priced["shown"] => ({
     market_id: marketKey(market.marketId), price_usd: priceText(mark), setup_needed: account === null,
-    ...(account && position && position.base !== 0n && { position_id: positionKey(account.number, market.marketId), before: holdingView(now.holding!, market, mark) }),
+    ...(account && position && position.base !== 0n && { position_id: positionKey(account.number, market.marketId), before: holdingView(now.holding!, market, now.nowMs) }),
   });
   const cancelled = ({ stops, waiting }: Here) => ({ cancelTickets: stops.map(({ ticket }) => ticket.id), cancelOrders: waiting.pending.map(({ orderId }) => orderId) });
   const exactRemoval = ({ cancelTickets, cancelOrders }: ReturnType<typeof cancelled>) => ({ cancel_tickets: cancelTickets, cancel_orders: cancelOrders.map(String) });
@@ -126,7 +112,7 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
     if (typed.every((text) => text === null)) return null;
     const runs = executor();
     if (runs === null) return { code: "stop_off" };
-    const [stopLoss, takeProfit] = typed.map((text) => (text === null ? null : priceFrom(text)));
+    const [stopLoss, takeProfit] = typed.map((text) => (text === null ? null : wadPrice(text)));
     const below = (price: bigint, other: bigint) => (held === "long" ? price < other : price > other);
     if (typed[0] !== null && (stopLoss == null || !below(stopLoss, here.mark) || (liquidation !== null && !below(liquidation, stopLoss)))) return { code: "stop_wrong", which: "stop_loss" };
     if (typed[1] !== null && (takeProfit == null || !below(here.mark, takeProfit))) return { code: "stop_wrong", which: "take_profit" };
@@ -136,11 +122,11 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
   const stopView = (stop: StopTicket | null) => (stop && {
     stop_loss_usd: stop.stopLoss === null ? null : priceText(stop.stopLoss), take_profit_usd: stop.takeProfit === null ? null : priceText(stop.takeProfit), stop_expires_at_ms: Number(stop.expiresAtMs),
   });
-  const proofOf = (stop: StopTicket | null) => (stop ? { proof: stopProof(stop) } : {});
+  const proofOf = (stop: StopTicket | null) => (stop ? { toApprove: { proof: stopProof(stop) } } : {});
 
   /** Opens a position or adds to the one that `held` says. */
   function priceOpen(here: Here, action: "open" | "increase", ask: StopAsk & Readonly<{ direction: Direction; spend_usd: string; leverage: number | null; slippage_bps?: number | undefined }>): Priced {
-    const { market, account, position, now, mark } = here;
+    const { market, account, position, now } = here;
     const spend = usdAtoms(ask.spend_usd) ?? 0n;
     const shown: Priced["shown"] = { ...seenOf(here), direction: ask.direction, spend_usd: usdText(spend), leverage: ask.leverage };
     const grows = position !== null && position.base !== 0n;
@@ -154,9 +140,9 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
     const holds = position && position.base / BILLIONTH;
     const priced = {
       ...shown, leverage: plan.leverage, size: sizeText(plan.size * BILLIONTH), size_usd: dollarsText(plan.cost), margin_usd: usdText(toAtoms(plan.after.margin)),
-      price_usd: priceText(plan.price), worst_price_usd: priceText(plan.worstPrice * BILLIONTH), price_limit: "enforced", fees: feesView(plan.fees.venue),
-      liquidation: liquidationView(plan.liquidation, mark), most_you_can_lose_usd: usdText((now.holding ? toAtoms(now.holding.margin) : 0n) + spend),
-      after: holdingView(plan.after, market, mark), removes: removesView(gone), ...(!isRefused(stop) && stopView(stop)),
+      price_usd: priceText(plan.price), worst_price_usd: priceText(plan.worstPrice * BILLIONTH), price_limit: "enforced", fees: noBlastFee(now, plan.fees.venue),
+      liquidation: liquidationView(plan.after, market, now.nowMs), most_you_can_lose_usd: usdText((now.holding ? toAtoms(now.holding.margin) : 0n) + spend),
+      after: holdingView(plan.after, market, now.nowMs), removes: removesView(gone), ...(!isRefused(stop) && stopView(stop)),
       exact: {
         size: String(plan.size), worst_price: String(plan.worstPrice), margin: String(spend), returns: null, leverage_ratio: String(marginRatio(plan.leverage)), order_type: 1,
         holds: holds === null ? null : String(holds), ...exactRemoval(gone),
@@ -194,10 +180,11 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
     const shown: Priced["shown"] = { ...seenOf(here), direction: directionOf(here.now.holding), spend_usd: adds ? usdText(atoms) : "0.00", max_take_out_usd: usdText(removable(here.now)) };
     const plan = planMargin(here.now, adds ? atoms : -atoms);
     if ("refused" in plan) return { ...refuses("already_gone", shown), refusal: refusalView(plan) };
-    const after = holdingView(plan.after, here.market, here.mark);
+    const after = holdingView(plan.after, here.market, here.nowMs);
+    const margin = usdText(toAtoms(plan.after.margin));
     return {
       shown: {
-        ...shown, margin_usd: after.margin_usd, after, liquidation: liquidationView(plan.liquidation, here.mark), most_you_can_lose_usd: after.margin_usd,
+        ...shown, margin_usd: margin, after, liquidation: liquidationView(plan.after, here.market, here.nowMs), most_you_can_lose_usd: margin,
         ...(!adds && { returns_usd: usdText(atoms), least_returns_usd: usdText(atoms) }), exact: { margin: String(adds ? atoms : 0n), returns: adds ? null : String(atoms) },
       },
       refusal: null, spend: adds ? atoms : 0n, least: adds ? 0n : atoms, plan: plainPlan({ market: here.market.refs, account: here.account.refs, atoms }),
@@ -226,7 +213,7 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
       async price(caller, ask) {
         const here = await heldBy(caller, ask.position_id);
         if (isPriced(here)) return here;
-        const { market, account, now, mark } = here;
+        const { market, account, now } = here;
         const held = directionOf(now.holding);
         const shown: Priced["shown"] = { ...seenOf(here), direction: held };
         const all = ask.share_bps === EVERYTHING;
@@ -237,9 +224,9 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
         return {
           shown: {
             ...shown, size: sizeText(plan.size * BILLIONTH), size_usd: dollarsText(plan.cost), price_usd: priceText(plan.price), worst_price_usd: priceText(plan.worstPrice * BILLIONTH),
-            price_limit: "enforced", fees: feesView(plan.fees.venue), after: plan.after && holdingView(plan.after, market, mark), liquidation: liquidationView(plan.liquidation, mark), removes: removesView(gone),
+            price_limit: "enforced", fees: noBlastFee(now, plan.fees.venue), after: holdingView(plan.after, market, now.nowMs), liquidation: liquidationView(plan.after, market, now.nowMs), removes: removesView(gone),
             closing: closing({
-              share_bps: ask.share_bps, returns_usd: usdText(plan.returns), least_returns_usd: usdText(plan.least), profit_usd: signedText(times(plan.profit, market.money.price)), fees_usd: costText(plan.fees.venue),
+              share_bps: ask.share_bps, returns_usd: usdText(plan.returns), least_returns_usd: usdText(plan.least), profit_usd: signedText(times(plan.profit, market.money.price)), fees_usd: venueFee(plan.fees.venue),
             }),
             exact: { size: String(all ? WHOLE_POSITION : plan.size), worst_price: String(plan.worstPrice), margin: null, returns: String(plan.least), order_type: 1, ...exactRemoval(gone) },
           },
@@ -259,7 +246,7 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
       async price(caller, ask) {
         const here = await heldBy(caller, ask.position_id);
         if (isPriced(here)) return here;
-        const { market, account, now, mark } = here;
+        const { market, account, now } = here;
         const old = directionOf(now.holding);
         const next: Direction = old === "long" ? "short" : "long";
         const shown: Priced["shown"] = { ...seenOf(here), direction: next };
@@ -268,13 +255,14 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
         const stop = stopOf(here, next, ask, plan.liquidation);
         const gone = cancelled(here);
         const size = sizeText(plan.size * BILLIONTH);
-        const after = holdingView(plan.after, market, mark);
+        const after = holdingView(plan.after, market, now.nowMs);
+        const margin = usdText(toAtoms(plan.after.margin));
         const priced = {
-          ...shown, leverage: plan.leverage, spend_usd: usdText(plan.add), size, size_usd: dollarsText(plan.cost), margin_usd: after.margin_usd, price_usd: priceText(plan.price),
-          worst_price_usd: priceText(plan.worstPrice * BILLIONTH), price_limit: "enforced", fees: feesView(plan.opening.venue + plan.closing.venue), liquidation: liquidationView(plan.liquidation, mark),
-          most_you_can_lose_usd: after.margin_usd, after, removes: removesView(gone), ...(!isRefused(stop) && stopView(stop)),
-          closing: closing({ share_bps: EVERYTHING, profit_usd: signedText(times(plan.profit, market.money.price)), fees_usd: costText(plan.closing.venue), stays_usd: usdText(toAtoms(plan.stays)) }),
-          opening: { size, size_usd: dollarsText(plan.cost), fees_usd: costText(plan.opening.venue) },
+          ...shown, leverage: plan.leverage, spend_usd: usdText(plan.add), size, size_usd: dollarsText(plan.cost), margin_usd: margin, price_usd: priceText(plan.price),
+          worst_price_usd: priceText(plan.worstPrice * BILLIONTH), price_limit: "enforced", fees: noBlastFee(now, plan.opening.venue + plan.closing.venue), liquidation: liquidationView(plan.after, market, now.nowMs),
+          most_you_can_lose_usd: margin, after, removes: removesView(gone), ...(!isRefused(stop) && stopView(stop)),
+          closing: closing({ share_bps: EVERYTHING, profit_usd: signedText(times(plan.profit, market.money.price)), fees_usd: venueFee(plan.closing.venue), stays_usd: usdText(toAtoms(plan.stays)) }),
+          opening: { size, size_usd: dollarsText(plan.cost), fees_usd: venueFee(plan.opening.venue) },
           exact: {
             size: String(WHOLE_POSITION), new_size: String(plan.size), worst_price: String(plan.worstPrice), margin: String(plan.add), returns: null, leverage_ratio: String(marginRatio(plan.leverage)), order_type: 1,
             ...exactRemoval(gone),

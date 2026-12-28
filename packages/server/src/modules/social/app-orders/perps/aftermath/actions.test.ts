@@ -5,9 +5,10 @@ import type { PerpCaller, PerpPriced, PerpPlan } from "../actions.ts";
 import type { Book } from "./api.ts";
 import { WAD, type AccountOnChain, type AftermathChain, type MarketOnChain, type PositionOnChain, type TicketOnChain } from "./chain.ts";
 import { waitingOrderId } from "./lists.ts";
+import { createAftermathActions } from "./actions.ts";
 import { createAftermathState } from "./state.ts";
 import { stopHash, WHOLE_POSITION, type StopTicket } from "./stops.ts";
-import { createAftermathTradeActions } from "./trade-actions.ts";
+import { clientNumber } from "./waiting-orders.ts";
 
 const G = 10n ** 9n;
 const NOW = 1_798_420_000_000;
@@ -52,10 +53,13 @@ function actions(world: World = {}) {
       book: async () => { if (!book) throw new Error("Aftermath is away."); return book; },
       markets: async () => [{ marketId: MARKET, collateralUsd: 0, baseAssetAmount: 0, bidsQuantity: 0, asksQuantity: 0, leverage: 5, pendingOrders: world.pending ?? [] }],
     },
-    orderDetails: async () => new Map([[waitingOrderId(MARKET, BUY), { reduceOnly: false, expiresAtMs: null, clientId: null }]]),
+    orderDetails: async () => new Map([[waitingOrderId(MARKET, BUY), { reduceOnly: false, expiresAtMs: null, clientId: String(clientNumber("mine")) }]]),
     stopsOf: async () => new Map([[hashOf(ownStop), ownStop]]),
   });
-  return createAftermathTradeActions({ state, executor: () => (world.executor === undefined ? EXECUTOR : world.executor), salt: () => SALT });
+  return createAftermathActions({
+    state, executor: () => (world.executor === undefined ? EXECUTOR : world.executor), salt: () => SALT,
+    settings: () => ({ limit: true, cancelAllMarkets: 5 }), limitOrdersOf: async () => [{ orderId: "mine", spend: 4_000_000n }],
+  });
 }
 const caller: PerpCaller = { accountId: "person", wallet: { chain: "sui", walletId: "w", address: OWNER }, contractsVersion: 1, signal: new AbortController().signal };
 type Name = keyof ReturnType<typeof actions>;
@@ -65,7 +69,7 @@ const price = (world: World, action: Name, ask: Record<string, unknown>) => acti
 async function calls(action: Name, { plan }: PerpPriced<PerpPlan>) {
   const built = await actions()[action]!.build({ sender: OWNER, orderId: "o", signal: caller.signal }, JSON.parse(JSON.stringify(plan)));
   assert.ok("transaction" in built);
-  return { proof: built.proof, names: built.transaction.getData().commands.flatMap(({ MoveCall: call }) => (call ? [call.function] : [])) };
+  return { proof: built.toApprove?.proof, names: built.transaction.getData().commands.flatMap(({ MoveCall: call }) => (call ? [call.function] : [])) };
 }
 const OPEN = { market_id: `aftermath:${MARKET}`, direction: "long", spend_usd: "20", leverage: 5 };
 
@@ -144,4 +148,12 @@ test("a market that Aftermath closed for good is left at its last price", async 
   const priced = await price({ ...world, settlement: { price: (19n * WAD) / 10n, money: WAD } }, "close", ask);
   assert.deepEqual([priced.shown.closing?.returns_usd, priced.shown.closing?.profit_usd, priced.least], ["16.50", "-5.00", 16_330_000n]);
   assert.equal((await calls("close", priced)).names[0], "close_position_at_settlement_prices");
+});
+
+test("cancelling a limit order brings back the margin that it put in", async () => {
+  const cancel = { waiting_order_ids: [waitingOrderId(MARKET, BUY)] };
+  const priced = await price({ position: { ...waitingBuy, margin: 30n * WAD }, pending }, "cancel_waiting", cancel);
+  assert.deepEqual([priced.refusal, priced.least], [null, 4_000_000n]);
+  // Sui counts an order that Aftermath's list doesn't show yet.
+  assert.deepEqual((await price({ position: { ...waitingBuy, orders: 2 }, pending }, "cancel_waiting", cancel)).refusal, { code: "account_changing" });
 });

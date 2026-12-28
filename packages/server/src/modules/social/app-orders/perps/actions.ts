@@ -41,8 +41,8 @@ export type PerpPriced<Plan extends PerpPlan> = Readonly<{
 
 export type PerpBuild = Readonly<{
   transaction: Transaction;
-  /** Goes to the phone inside `to_approve`: what its own check needs and the bytes don't say, such as a stop's values and salt. */
-  proof?: Readonly<Record<string, unknown>>;
+  /** Fields of `to_approve`: what the phone's own check needs and the bytes don't say, such as a stop's values and salt. */
+  toApprove?: Readonly<Record<string, unknown>>;
 }> | Readonly<{ refused: AppStopReason }>;
 
 type Ask = Readonly<{ sender: string; /** The app's own, for a number on the order. */ orderId: string; signal: AbortSignal }>;

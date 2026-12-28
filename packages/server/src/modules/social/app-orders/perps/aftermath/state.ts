@@ -2,7 +2,9 @@ import { createReadCache } from "../../../read-cache.ts";
 import type { AftermathApi, Book, MarketEntry } from "./api.ts";
 import { accountInUse, LISTED_MARKETS, type AccountOnChain, type AftermathChain, type MarketOnChain, type PositionOnChain, type TicketOnChain } from "./chain.ts";
 import { waitingOrderId, type OrderOnChain } from "./lists.ts";
+import { holdingOf, levelsOf } from "./numbers.ts";
 import type { OrdersOfMarket } from "./order-details.ts";
+import type { Now } from "./plans.ts";
 import type { StopTicket } from "./stops.ts";
 
 /** Everybody shares one read of the markets and one of each book. Aftermath's price is good for 15 seconds. */
@@ -79,3 +81,8 @@ export function createAftermathState({ chain, api, orderDetails, stopsOf, now = 
   });
 }
 export type AftermathState = ReturnType<typeof createAftermathState>;
+
+/** The same moment as the plans take it. Blast takes no fee at Aftermath until one is chosen and people can allow it. */
+export const nowOf = ({ market, book, position, nowMs }: MarketOfPerson): Now => ({
+  market, holding: position ? holdingOf(market, position, nowMs) : null, blastFee: 0n, nowMs, book: book && { bids: levelsOf(book.bids), asks: levelsOf(book.asks) },
+});

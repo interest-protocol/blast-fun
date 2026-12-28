@@ -14,7 +14,7 @@ import type { Opening } from "./transactions.ts";
 
 /** `standard` fills what it can at once and the rest waits. `post_only` only waits: when it would fill at once, nothing happens. */
 export type WaitingMode = "standard" | "post_only";
-const TYPES: Readonly<Record<WaitingMode, bigint>> = { standard: ORDER_TYPE.STANDARD, post_only: ORDER_TYPE.ONLY_WAITS };
+export const WAITING_TYPES: Readonly<Record<WaitingMode, bigint>> = { standard: ORDER_TYPE.STANDARD, post_only: ORDER_TYPE.ONLY_WAITS };
 
 /** Every waiting order ends some day, so none stays in the book that the person forgot. */
 type Terms = Readonly<{ orderId: string; mode: WaitingMode; expiresAtMs: number }>;
@@ -36,7 +36,7 @@ export function clientNumber(orderId: string): bigint {
   return createHash("sha256").update(orderId, "utf8").digest().readBigUInt64BE(0);
 }
 
-const termsOf = ({ orderId, mode, expiresAtMs }: Terms) => ({ type: TYPES[mode], clientId: clientNumber(orderId), expiresAtMs: BigInt(expiresAtMs) });
+const termsOf = ({ orderId, mode, expiresAtMs }: Terms) => ({ type: WAITING_TYPES[mode], clientId: clientNumber(orderId), expiresAtMs: BigInt(expiresAtMs) });
 
 /** Places an order that opens a position or adds to one. A first one makes the account too, all of it or none. */
 export function limitOpenTransaction(ask: LimitOpening): Transaction {
