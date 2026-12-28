@@ -112,6 +112,26 @@ test("two readers share one stream subscription, the last one out stops it, and 
   assert.equal(stops(), 1, "the last reader leaving stops it");
 });
 
+// This fails if a rate is dated by another one's time, or an unchanged price published again keeps its old date.
+test("a rate carries the time it was published, from the stream and from the read", async (t) => {
+  const { listeners, client, container, root } = harness(t);
+  const query = seedRead(client, CREATE_SUI_QUOTE_TYPE, "2");
+  const readAt = (query().state.data as SocialPriceHistory).price_as_of_ms;
+  const Dated = () => { const { rate, rateAsOf } = useQuoteUsdState(CREATE_SUI_QUOTE_TYPE, { live: true }); return <output>{rate} {rateAsOf}</output>; };
+  const shown = () => container.querySelector("output")?.textContent;
+  await act(async () => root.render(<QueryProvider client={client}><Dated /></QueryProvider>));
+  assert.equal(shown(), `2 ${readAt}`);
+  const at = Date.now();
+  await act(async () => listeners[0]!.state("live"));
+  const publish = (as_of_ms: number) => act(async () => {
+    listeners[0]!.prices?.({ checkpoint: 1, prices: [{ coin_type: CREATE_SUI_QUOTE_TYPE, usd_price: "2.002", as_of_ms }] });
+  });
+  await publish(at - 2_000);
+  await waitFor(() => shown() === `2.002 ${at - 2_000}`, "the streamed rate", 5_000);
+  await publish(at - 1_000);
+  await waitFor(() => shown() === `2.002 ${at - 1_000}`, "the same price, published again", 5_000);
+});
+
 // This fails if an expired streamed USDC rate drops to par while the read has a price, or the read stays off.
 test("USDC on a live page reads before the stream, follows the stream, and returns to the read when the rate ages out", async (t) => {
   const { listeners, client, container, root } = harness(t);
