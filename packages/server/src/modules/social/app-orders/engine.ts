@@ -102,8 +102,8 @@ export function createOrderEngine(dependencies: EngineDependencies) {
     }, signal) ?? off;
   }
 
-  /** What the person's other orders do with the coins of this step, since its bytes were built. */
-  const rivals = (social: Social, order: OrderRow, step: StepRow) => rivalsOf(social, {
+  /** What the person's other orders do with the coins of this step, since its bytes were built. A step that takes none has no rivals. */
+  const rivals = async (social: Social, order: OrderRow, step: StepRow) => step.payAtoms === 0n ? { sending: false, moved: false } : rivalsOf(social, {
     accountId: order.accountId, orderId: order.orderId, payAssetId: step.payAssetId, sinceMs: step.built?.builtAtMs ?? now(), sendingSinceMs: now() - CHECKING_AFTER_MS,
   });
 
@@ -385,7 +385,7 @@ export function createOrderEngine(dependencies: EngineDependencies) {
     /** Buys again with the dollars that arrived. Moves no money. */
     async retry(input: Readonly<{ orderId: string; accountId: string; attempt: number; requestDigest: Buffer; accepted: Accepted; ask: StepAsk & { kind: "buy" }; balanceAtoms: bigint }>): Promise<OrderRow> {
       await transaction(async (social) => {
-        await social.read("SELECT 1 FROM social_accounts WHERE account_id = $1 FOR UPDATE", [input.accountId]);
+        if (!(await lockAccount(social, input.accountId))) throw new SocialRouteError("account_deleting");
         const order = await lockOrder(social, input.orderId);
         if (!order || order.accountId !== input.accountId) throw new SocialRouteError("not_found");
         const last = currentSteps(order.steps).at(-1)!;
