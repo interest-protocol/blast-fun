@@ -6,6 +6,7 @@ import { socialInput, socialParameter } from "@blast/server/modules/social/route
 
 import { readDigestJson, verifyDigestProvenance } from "@blast/server/modules/social/transactions/digest-provenance.ts";
 
+import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
@@ -197,7 +198,7 @@ export function createSocialCoinsRoutes(dependencies: SocialCoinsRoutesDependenc
         const account = context.account!;
         const sender = await blastWallet(caller);
         if (sender === null) throw new SocialRouteError("blast_wallet_missing");
-        if (input.recipient === sender) throw new SocialRouteError("invalid_recipient");
+        if (input.recipient === sender || payeeProblem(input.recipient) !== null) throw new SocialRouteError("invalid_recipient");
         const intent: TransferIntent = { sender, recipient: input.recipient, coinType: input.coinType, amount: input.amount, fee: TRANSFER_FEE };
         const labels = { coin: coinLabel(intent.coinType), fee: intent.fee };
 

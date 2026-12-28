@@ -22,7 +22,7 @@ was sent. `modules/social/app/` holds only what a native app cannot do for itsel
 - After an unknown result, only settle by id. Building a second transaction before the first one failed or expired can
   send twice.
 - `PUT /api/social/me/transfers/{request_id}` records a withdrawal before it is signed. The server then refuses to build
-  that id again, and refuses to sign without the record.
+  that id again, and signs only bytes that send what the record says: the same coin, amount and recipient.
 - The phone reads what leaves from the bytes, never from our words. Every withdrawal names its coin's type, because an
   owned coin is only an object id. **Release order:** the server, whose gas rules must allow that call, then the website.
 - A USDC withdrawal pays no gas and stays valid for up to two days. Without a result it is still on its way, not expired.
