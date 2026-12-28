@@ -1,4 +1,5 @@
 
+import { PublicError } from "#web/lib/errors.ts";
 import type { SignerKind } from "./action-machine";
 import type { SignerSource } from "./controller";
 import type { LaunchpadSigner } from "./signer";
@@ -38,7 +39,7 @@ export function createLazySignerSource({
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         waiting.delete(ready);
-        reject(new Error("The wallet connection could not start. Refresh the page and try again."));
+        reject(new PublicError("The wallet connection could not start. Refresh the page and try again.", { code: "wallet_code_unavailable" }));
       }, timeoutMs);
       function ready(next: SignerBridge) {
         clearTimeout(timer);

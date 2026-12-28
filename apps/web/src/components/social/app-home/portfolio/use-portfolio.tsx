@@ -1,7 +1,9 @@
 "use client";
 
+import { lateLazy } from "#web/components/blast-ui/late-code.ts";
+import { reloadPage } from "#web/lib/lost-code.ts";
 import { useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
@@ -166,7 +168,10 @@ export async function readPlan(client: ReturnType<typeof useAppQueryClient>, boa
   return { route: "curve", launchId };
 }
 
-const PortfolioOrders = lazy(() => import("#web/components/launchpad/trade/orders/OrderBook.tsx"));
+/** The same line, so the coins under it stay put. */
+const OrdersFailed = () => <OrdersLine note="Did not load. Reload" onClick={reloadPage} />;
+
+const PortfolioOrders = lateLazy(() => import("#web/components/launchpad/trade/orders/OrderBook.tsx").then(module => module.default), OrdersFailed);
 
 /** The way to the wallet's orders, there before their code is. */
 export function portfolioOrders(owner: boolean, address: string | null | undefined, hidden: boolean) {

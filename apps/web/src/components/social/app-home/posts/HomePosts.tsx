@@ -1,5 +1,6 @@
 "use client";
 
+import { latePart, partFailed } from "#web/components/blast-ui/late-code.ts";
 import dynamic from "next/dynamic";
 import { Suspense } from "react";
 
@@ -11,7 +12,7 @@ import type { HomePostsProps } from "./PostsFeed.tsx";
 import { ThesisOrderSwitch } from "./ThesisOrderSwitch.tsx";
 
 // A saved Theses tab still renders on the server. Other tabs skip the feed's code until Theses is opened.
-const PostsFeed = dynamic(() => import("./PostsFeed.tsx").then((module) => module.PostsFeed));
+const PostsFeed = dynamic(() => latePart(() => import("./PostsFeed.tsx").then((module) => module.PostsFeed), partFailed("Theses")));
 
 /**
  * Home's Theses tab. It renders the tab's whole panel (its own `role="tabpanel"`; on the phone also the list's hidden
