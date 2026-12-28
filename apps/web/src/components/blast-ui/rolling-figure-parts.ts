@@ -10,6 +10,9 @@ export const FIGURE_LOCALE = "en-US";
 
 /** `$84.2K`, `$1,204`, `$0.0₅265` (its small zeros stay in the prefix), `.38`. */
 const FIGURE = /^(.*?)(\d[\d,]*(?:\.\d+)?)(\D*)$/su;
+const GROUPED = /^\d{1,3}(?:,\d{3})+$/;
+/** A double gives back every decimal of up to this many digits exactly. */
+const EXACT_DIGITS = 15;
 
 /**
  * Splits a figure the page already formatted, so the site's own formatters keep deciding what it says. Null for a text
@@ -22,8 +25,8 @@ export function figureParts(text: string): FigureParts | null {
   const [whole = "", fraction = ""] = digits.split(".");
   const useGrouping = whole.includes(",");
   const plain = whole.replaceAll(",", "");
-  if (plain.length > 21 || fraction.length > 20) return null;
+  if ((useGrouping && !GROUPED.test(whole)) || plain.length + fraction.length > EXACT_DIGITS) return null;
   const format = { useGrouping, minimumIntegerDigits: plain.length, minimumFractionDigits: fraction.length, maximumFractionDigits: fraction.length };
   const value = Number(fraction ? `${plain}.${fraction}` : plain);
-  return new Intl.NumberFormat(FIGURE_LOCALE, format).format(value) === digits ? { prefix, value, suffix, format } : null;
+  return { prefix, value, suffix, format };
 }

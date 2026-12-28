@@ -63,7 +63,7 @@ function MouseSelect({ ref, onMouseDown, onKeyDown, ...props }: NativeSelectProp
   };
 
   return <>
-    <select {...props} aria-expanded={open} aria-haspopup="listbox" onKeyDown={key} onMouseDown={press}
+    <select {...props} aria-expanded={open} onKeyDown={key} onMouseDown={press}
       ref={(element) => {
         select.current = element;
         if (typeof ref === "function") return ref(element);
