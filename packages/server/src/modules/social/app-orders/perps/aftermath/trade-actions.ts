@@ -6,7 +6,7 @@ import { usdAtoms, usdText } from "../../amounts.ts";
 import { perpAction, plainPlan, type PerpActions, type PerpBuild, type PerpCaller, type PerpPlan, type PerpPriced } from "../actions.ts";
 import { marginRatio, type Ticket } from "@blast/core/modules/perps/aftermath/calls.ts";
 import { marketKey } from "./lists.ts";
-import { abs, BILLIONTH, liquidationPrice, markPrice, times, type Holding } from "@blast/core/modules/perps/aftermath/numbers.ts";
+import { abs, BILLIONTH, larger, liquidationPrice, markPrice, times, type Holding } from "@blast/core/modules/perps/aftermath/numbers.ts";
 import { directionOf, largestOpen, planClose, planFlip, planMargin, planOpen, planSettled, removable, toAtoms, type Direction, type Now } from "./plans.ts";
 import { atomsUp, costText, feeBps, feeExact, feesView, holdingView, liquidationView, priceText, dollarsText, signedText, sizeText } from "./shown.ts";
 import { chargedFee, feeInList, nowOf, type AftermathState, type MarketOfPerson } from "./state.ts";
@@ -76,9 +76,9 @@ type Paid = Readonly<{ blast: bigint; venue: bigint }>;
 const bothFees = ({ blast, venue }: Paid) => costText(atomsUp(blast) + atomsUp(venue));
 const eachFee = (now: Now, { blast, venue }: Paid) => feesView(now, { blast: atomsUp(blast), venue: atomsUp(venue) });
 
-/** At the stop's own price: the loss when it has one. */
+/** At the higher of the stop's prices, because a fee is a part of the size there: nobody pays more than this for reaching a price. */
 function feesOfStop(now: Now & Readonly<{ holding: Holding }>, { stopLoss, takeProfit }: StopTicket) {
-  const size = times(abs(now.holding.base), (stopLoss ?? takeProfit)!);
+  const size = times(abs(now.holding.base), larger(stopLoss ?? 0n, takeProfit ?? 0n));
   return eachFee(now, { blast: times(size, now.blastFee), venue: times(size, now.market.takerFee) });
 }
 

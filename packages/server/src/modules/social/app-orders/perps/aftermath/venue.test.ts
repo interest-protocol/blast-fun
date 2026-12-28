@@ -310,6 +310,11 @@ test("a stop carries the fee in its hash, and shows it before it is set", async 
   assert.notEqual(hashOf({ ...paid.stop }), hashOf({ ...paid.stop, fee: null }));
   // 50 coins at $1.80 are $90.
   assert.deepEqual([paid.priced.shown.fees?.blast.usd, none.priced.shown.fees?.blast.on], ["0.05", false]);
+  // With both prices it is the dearer one: 50 coins at $4 are $200, a gain for a long. A short loses at its dearer one, $2.20.
+  for (const [position, stop_loss_usd, take_profit_usd, blast] of [[long, "1.8", "4", "0.10"], [{ ...long, base: -long.base, quote: -long.quote }, "2.2", "1.8", "0.06"]] as const) {
+    const both = await price({ position, fee: FEE, allowed: FEE }, "set_stop", { ...ask, stop_loss_usd, take_profit_usd });
+    assert.deepEqual([both.refusal, both.shown.fees?.blast.usd], [null, blast]);
+  }
 });
 
 test("a stop whose fee the account no longer allows is known before it is needed", async () => {
