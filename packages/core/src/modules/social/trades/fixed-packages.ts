@@ -1,10 +1,11 @@
 import { AFTERMATH_DAO_PACKAGE } from "../../sponsor/aftermath-dao.ts";
+import addresses from "./fixed-packages.json" with { type: "json" };
 
 /** Aftermath's own order contracts: mainnet packages, read 2026-12-17. */
-export const LIMIT_ORDER_PACKAGE = "0xe57ee3613b7dece546f8a2d8a53145cbab41d32b86037b94f9ebfcbcfa66885a";
-export const DCA_ORDER_PACKAGE = "0x409e2ace51cc5821be41a667e4cb9afa64cde49a7f940c68109db24b39ca93b8";
+export const LIMIT_ORDER_PACKAGE = addresses.aftermath_limit_orders;
+export const DCA_ORDER_PACKAGE = addresses.aftermath_dca_orders;
 /** Mayan's bridge out of Sui. */
-export const SUI_FAST_MCTP_PACKAGE = "0x1d2e4a268caf2c9a6cca996f9dfb5590b02628e8da5d5c92de89b386a3770af1";
+export const SUI_FAST_MCTP_PACKAGE = addresses.mayan_fast_mctp;
 
 export type FixedPackage = Readonly<{ name: string; package: string }>;
 

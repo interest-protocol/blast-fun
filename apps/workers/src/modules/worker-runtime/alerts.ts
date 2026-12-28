@@ -105,7 +105,7 @@ function guidance(key: string, details: AlertDetails, role: string): Guidance {
     case "trade_package_unlisted":
       return ["An exchange published a new version", "Trades that need it are paused on the website, in presales and in the bot. Other trades continue.", "Find the package in the social worker logs, read what changed on Sui, then add it to SOCIAL_TRADE_PACKAGES on the server and the social worker, and to trade-packages.ts.", "Critical"];
     case "package_upgraded":
-      return [`${details.name ?? "Another team"} published a new contract version`, "Blast still calls the version before it. That one may keep working, or its team may close it at any time.", "Read what changed on Sui, try a trade against the new version, then change the address in the code (fixed-packages.ts). This is said once per version.", "Warning"];
+      return [`${details.name ?? "Another team"} published a new contract version`, "Blast still calls the version before it. That one may keep working, or its team may close it at any time.", "Read what changed on Sui, try a trade against the new version, then change the address in the code (listed in fixed-packages.ts). This is said once per version.", "Warning"];
     case "step_late":
       return ["A scheduled social update is late", "A social worker task missed its deadline. Its results may be out of date.", "Check the social worker logs for the overdue step and verify its next successful run.", "Warning"];
     case "social_worker_stalled":
