@@ -1,5 +1,6 @@
 "use client";
 
+import { latePart, partFailed } from "#web/components/blast-ui/late-code.tsx";
 import { SwapLoading } from "#web/components/social/coins/SwapLoading.tsx";
 import dynamic from "next/dynamic";
 import { CoinTradeVisibility } from "#web/components/social/coins/coin-trade-visibility.ts";
@@ -13,7 +14,7 @@ import { tradesInApp } from "@blast/core/web/contracts/trades.ts";
 
 import { cx } from "./cx";
 
-const InlineCoinsHost = dynamic(() => import("#web/components/social/coins/CoinsHost.tsx").then((module) => module.CoinsHost), {
+const InlineCoinsHost = dynamic(() => latePart(() => import("#web/components/social/coins/CoinsHost.tsx").then((module) => module.CoinsHost), partFailed("The trade form")), {
   loading: () => <SwapLoading />,
 });
 

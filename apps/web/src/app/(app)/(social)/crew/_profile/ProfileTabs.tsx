@@ -1,6 +1,7 @@
 "use client";
 
-import { lazy, Suspense, useSyncExternalStore } from "react";
+import { lateLazy, partFailed } from "#web/components/blast-ui/late-code.tsx";
+import { Suspense, useSyncExternalStore } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { OrdersFrame } from "#web/components/launchpad/trade/orders/OrdersFrame.tsx";
@@ -13,7 +14,7 @@ import { AMOUNTS_HIDDEN, ProfileTrades } from "./ProfileTrades.tsx";
 import type { OwnPortfolio, ProfileRead } from "./use-profile-read.ts";
 import type { ProfileWallets } from "./use-profile-wallets.ts";
 
-const ProfileOrders = lazy(() => import("#web/components/launchpad/trade/orders/OrderBook.tsx"));
+const ProfileOrders = lateLazy(() => import("#web/components/launchpad/trade/orders/OrderBook.tsx").then(module => module.default), partFailed("Your orders"));
 
 /** The tab each profile was left on, for this visit (the route never carries it). */
 const remembered = new Map<string, Section>();

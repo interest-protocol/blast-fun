@@ -1,12 +1,13 @@
 "use client";
 
-import { lazy, Suspense, useMemo, type ReactNode } from "react";
+import { lateLazy, windowFailed } from "#web/components/blast-ui/late-code.tsx";
+import { Suspense, useMemo, type ReactNode } from "react";
 
 import type { SignerKind } from "./action-machine";
 import { LaunchpadSignerProvider } from "./LaunchpadSignerProvider";
 
 // Loaded on the first signer request, never for public readers.
-const LaunchpadWalletBridge = lazy(() => import("./LaunchpadWalletBridge"));
+const LaunchpadWalletBridge = lateLazy(() => import("./LaunchpadWalletBridge").then(module => module.default), windowFailed("Your wallet"));
 
 /**
  * The production signer provider for launchpad actions: Privy embedded

@@ -1,3 +1,4 @@
+import { latePart, partFailed } from "#web/components/blast-ui/late-code.tsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { HoverTip } from "#web/components/blast-ui/kit/HoverTip.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -82,7 +83,7 @@ import { NO_VALUE, venueName } from "@blast/core/lib/format.ts";
 
 
 /** The coin page's chart library loads only when a chart is on screen. */
-const LazyPlot = dynamic(loadCoinRenderer, {
+const LazyPlot = dynamic(() => latePart(() => loadCoinRenderer().then(module => module.default), partFailed("The chart")), {
   ssr: false,
   loading: () => <PlotPending />,
 });

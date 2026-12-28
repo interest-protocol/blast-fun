@@ -1,5 +1,6 @@
 "use client";
 
+import { lateLazy, partFailed } from "#web/components/blast-ui/late-code.tsx";
 import clsx from "clsx";
 import { SkeletonBox, SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
@@ -37,7 +38,7 @@ import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-va
 import { atomsGrouped, NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/launchpad";
 import { useQuery } from "@tanstack/react-query";
-import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/coins/use-indexed-pool-solid.ts";
@@ -517,7 +518,7 @@ function BondBar({ percent, projected }: Readonly<{ percent: number; projected: 
   </span>;
 }
 
-const PoolFeeSplit = lazy(() => import("./CoinPoolFeeSplit.tsx").then(({ CoinPoolFeeSplit }) => ({ default: CoinPoolFeeSplit })));
+const PoolFeeSplit = lateLazy(() => import("./CoinPoolFeeSplit.tsx").then(module => module.CoinPoolFeeSplit), partFailed("The fees"));
 
 const DETAIL_TABS = [["supply", "Supply"], ["curve", "Curve"], ["fees", "Fees"]] as const;
 

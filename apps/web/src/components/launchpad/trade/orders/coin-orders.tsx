@@ -1,6 +1,7 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lateLazy, partFailed } from "#web/components/blast-ui/late-code.tsx";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { CoinOrdersPlacement, useHasOrdersPlace } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
@@ -18,7 +19,7 @@ import { capAt, capText, everySpan, moveText, shortSpan, type OrderMarket, type 
 import { pauseMarket, publishMarket, useMarketFigures, useOrderSigner } from "./order-store.ts";
 import { cancelOpenOrder, ensureCredential, useCoinOrders, useRefreshOrders, type OpenOrders } from "./use-orders.ts";
 
-const OrderHistory = lazy(() => import("./OrderBook.tsx"));
+const OrderHistory = lateLazy(() => import("./OrderBook.tsx").then(module => module.default), partFailed("Your orders"));
 
 type Units = Readonly<{ symbol: string; memeDecimals: number; quoteDecimals: number; quoteSymbol: string }>;
 

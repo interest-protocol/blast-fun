@@ -1,10 +1,11 @@
 "use client";
 
+import { lateLazy, nothing, partFailed } from "#web/components/blast-ui/late-code.tsx";
 import clsx from "clsx";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import type { CreatorLinks } from "@blast/core/web/contracts/creator-claims.ts";
 
 import { formatAmountShort } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
@@ -38,8 +39,8 @@ import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css
 
 import { LINK_FIELDS, LINK_REFUSALS, creatorCapsEligibilityQuery, curveFeeCapOwnerQuery, linkErrors, linkInputValue, linkValuesOf, saveCreatorLinks, useCreatorLinks, useOwnFeesHidden, type CreatorLinksGate, type LinkKey } from "./creator-links.ts";
 
-const EditCoin = lazy(() => import("./EditCoin.tsx").then(({ EditCoin }) => ({ default: EditCoin })));
-const CoinBanner = lazy(() => import("./CoinBanner.tsx").then(({ CoinBanner }) => ({ default: CoinBanner })));
+const EditCoin = lateLazy(() => import("./EditCoin.tsx").then(module => module.EditCoin), nothing);
+const CoinBanner = lateLazy(() => import("./CoinBanner.tsx").then(module => module.CoinBanner), partFailed("The banner"));
 
 type Launch = Readonly<{ launchId: string; name: string }>;
 type Fees = Readonly<{ launch: Launch; expected: ExpectedDeployment | null; units: FeeUnits }>;

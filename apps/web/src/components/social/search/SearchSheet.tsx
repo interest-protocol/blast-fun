@@ -1,5 +1,6 @@
 "use client";
 
+import { lateLazy, windowFailed } from "#web/components/blast-ui/late-code.tsx";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
@@ -18,7 +19,7 @@ import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useRouter } from "next/navigation";
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
+import { Suspense, useEffect, useId, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 
 import { px, signPct, personName, shortAddress } from "@blast/core/web/format.ts";
@@ -252,7 +253,7 @@ function searchLabels(topic: string | undefined) {
 }
 
 const loadRailSearch = () => import("../app-home/search/RailSearch.tsx");
-const LateRailSearch = lazy(loadRailSearch);
+const LateRailSearch = lateLazy(() => loadRailSearch().then(module => module.default), windowFailed("Search"));
 let loadedRailSearch: Awaited<ReturnType<typeof loadRailSearch>>["default"] | undefined;
 /** Its code only, ahead of the first press. A failed load is asked for again by the press. */
 const warmRailSearch = () => void loadRailSearch().then((code) => { loadedRailSearch = code.default; }, () => undefined);
