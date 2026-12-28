@@ -2,7 +2,10 @@
 
 import type { HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
 import { SaleStoryContext, TradeOwnerContext } from "./card-session.ts";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton";
+import type { BoardViewer } from "./OwnPlace.tsx";
 import {
+  account,
   mira,
   sale,
   winner,
@@ -50,8 +53,12 @@ async function pages({ search, page }: BoardQuery): Promise<HomeTradersPage> {
         })),
   };
 }
+/** Far down, so the reader's place waits in the bar. */
+const reader = account(816, "rocket_otter", "-0.61", { name: "Rocket Otter", holdings_total: 2 });
 const loaders = {
   podium: pages,
+  own: async (query: BoardQuery) => query.search === "@rocket_otter" ? { ...board, search: query.search, total: 1, traders: [reader] } : pages(query),
+  guest: pages,
   pending: () => new Promise<HomeTradersPage>(() => {}),
   empty: async () => ({
     ...board,
@@ -64,8 +71,20 @@ const loaders = {
   },
 };
 
+const readers: { [state in keyof typeof loaders]?: BoardViewer } = {
+  own: { callsign: "rocket_otter" },
+  guest: { signIn: <KitButtonLink href="/sign-in" variant="primary">Sign in</KitButtonLink> },
+};
+
 export function ExampleBoard({ state }: { state: keyof typeof loaders }) {
-  return <Leaderboard load={loaders[state]} loadAccount={async (callsign) => accountResults(callsign)} />;
+  return (
+    <Leaderboard
+      load={loaders[state]}
+      loadAccount={async (callsign) => accountResults(callsign)}
+      viewer={readers[state]}
+      figure={async () => "0.00"}
+    />
+  );
 }
 
 const viewers = {
