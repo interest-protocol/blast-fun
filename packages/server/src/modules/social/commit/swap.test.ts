@@ -12,7 +12,7 @@ import { claimTestIdentity } from "../../../../test/fixtures/modules/social/clai
 import { AGGREGATOR_PACKAGE, balanceKey, offlineTradeChain, replayRouter, SALE_B, SENDER, SUI, TEST_BLAST_FEE, USDC, simulationAbort } from "../../../../test/fixtures/modules/social/trades/fixtures.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 import type { TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
-import { recordedAftermathRouter, YUM, YUM_POOL } from "../../../../test/fixtures/modules/social/trades/aftermath-fixtures.ts";
+import { pricedOverEarlierPackage, recordedAftermathRouter, YUM, YUM_POOL } from "../../../../test/fixtures/modules/social/trades/aftermath-fixtures.ts";
 import { sealTradeQuote, tradeQuoteKey } from "@blast/server/modules/social/trades/quote-token.ts";
 import { swapCommitTransaction } from "@blast/server/modules/social/commit/swap.ts";
 import { createSocialCommitRoutes } from "@blast/server/modules/social/commit/route.ts";
@@ -90,7 +90,7 @@ test("an Aftermath DAO-fee coin can also fund a sponsored commitment; only a fee
 
 test("a payment quote is bound to its wallet, account, USDC amount, fee and lifetime", async () => {
   const { dependencies, input, quote } = await fixture();
-  for (const changed of [{ expiresAtMs: NOW }, { accountId: "another-account" }, { sender: "0x123" }, { outCoin: SUI }, { minOut: quote.minOut + 1n }, { blastFeeBps: 0 }]) {
+  for (const changed of [{ expiresAtMs: NOW }, { accountId: "another-account" }, { sender: "0x123" }, { outCoin: SUI }, { minOut: quote.minOut + 1n }, { blastFeeBps: 0 }, { route: await pricedOverEarlierPackage(quote.route) }]) {
     await assert.rejects(swapCommitTransaction(dependencies, { ...input, quoteId: sealTradeQuote(KEY, { ...quote, ...changed }) }), { code: "commit_unavailable" });
   }
   await assert.rejects(swapCommitTransaction(dependencies, { ...input, quoteId: "tampered" }), { code: "commit_unavailable" });

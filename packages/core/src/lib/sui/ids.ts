@@ -45,6 +45,14 @@ function unreadableProblem(text: string): string {
   return NOT_AN_ADDRESS;
 }
 
+/**
+ * One of Sui's own addresses, short or written out: at most four digits after its zeros, as 0x2, 0x403 and 0xdee9.
+ * Nobody holds a key to one, so what is sent there is gone.
+ */
+export function isSystemAddress(value: string): boolean {
+  return /^0x(?=[0-9a-f]{1,64}$)0*[0-9a-f]{0,4}$/i.test(value);
+}
+
 /** The same for a field that pays a wallet: nobody has 0x0, so what is sent there is gone. */
 export function payeeProblem(value: string): string | null {
   return /^0x0{64}$/i.test(value.trim()) ? "Not a wallet" : wholeSuiAddressProblem(value);

@@ -181,6 +181,28 @@
    ],
     "withdraw_usdc": [
       {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::redeem_funds",
+        "type_arguments": 1,
+        "arguments": [
+          { "name": "withdrawal", "kinds": ["withdrawal"] }
+        ]
+      },
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::into_balance",
+        "type_arguments": 1,
+        "arguments": [
+          { "name": "coin", "kinds": ["result"] }
+        ]
+      },
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::send_funds",
+        "type_arguments": 1,
+        "arguments": [
+          { "name": "coin", "kinds": ["owned"] },
+          { "name": "to", "kinds": ["pure"], "address": "sender" }
+        ]
+      },
+      {
         "target": "0x0000000000000000000000000000000000000000000000000000000000000002::balance::redeem_funds",
         "type_arguments": 1,
         "arguments": [

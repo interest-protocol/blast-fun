@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { EyeIcon, EyeOffIcon, InfoIcon, PeopleIcon } from "../../Icons.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
@@ -18,6 +18,7 @@ import { TraderTag } from "./wallet-concepts.tsx";
 import { MIN_TRADE_SIZES, minTradeLabel, type MinTradeChoice } from "./overlay-choices.ts";
 import { SIGNAL_CONCEPTS, signalDetail, type SignalName, type TradePlace } from "./wallet-tags.ts";
 import styles from "./TradeLevelSettings.module.css";
+import { overlaysAnchor, PANEL_OFFSET } from "./overlays-anchor.ts";
 
 type Average = Readonly<{ side: "buy" | "sell"; count: number; label: string; group?: string }>;
 /**
@@ -245,6 +246,8 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
   const { reset, visibility } = overlays;
   const [info, setInfo] = useState(false);
   const turn = useRef<HTMLButtonElement>(null);
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
+  const anchor = useMemo(() => overlaysAnchor(opener), [opener]);
   /** The guide's button and its way back stand in one place, so the keyboard stays on whichever is there. */
   function show(next: boolean) {
     flushSync(() => setInfo(next));
@@ -277,8 +280,8 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
     </KitSheetPopup>
   </KitSheet>;
   return <KitPopover onOpenChange={onOpenChange}>
-    <KitPopoverTrigger render={trigger} />
-    <KitPopoverPanel beside sideOffset={64} className={styles.panel} title={title} end={action}>{controls}{footer}</KitPopoverPanel>
+    <KitPopoverTrigger ref={setOpener} render={trigger} />
+    <KitPopoverPanel beside anchor={anchor} sideOffset={PANEL_OFFSET} className={styles.panel} title={title} end={action}>{controls}{footer}</KitPopoverPanel>
   </KitPopover>;
 }
 
@@ -286,7 +289,7 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
 function TradeSize({ info, phone, size }: Readonly<{ info: boolean; phone: boolean; size: MinTradeChoice }>) {
   return <>
     <h3>Trade size</h3>
-    {info ? <div className={styles.definition}><span>Markers show trades at least this size. Dev sells and your own trades always show.</span></div>
+    {info ? <div className={styles.definition}><span>The chart marks trades of at least this size. Dev sells, your own trades and trades of unknown size always show.</span></div>
       : <Seg aria-label="Smallest trade shown" size={phone ? "md" : "sm"} fit items={MIN_TRADE_SIZES.map(value => ({ value: String(value), label: minTradeLabel(value) }))}
         value={String(size.value)} onValueChange={value => size.set(Number(value) as MinTradeChoice["value"])} />}
   </>;
@@ -300,7 +303,7 @@ function TraderChoices({ info, phone, visibility, dev, following, levels, wallet
     {following && <Choice info={info} title="Following" hint="Buys and sells by people you follow" setting={following} />}
     {dev && <Choice info={info} title="Dev" hint="Dev buys and sells, vesting and transfers" setting={dev} />}
     {levels && <TradeLevelSettings {...levels} info={info} />}
-    <Choice info={info} title="All traders" hint={allVenues ? "Wallets across all venues" : "Everyone who traded on a candle. Open a face to see their trades."} setting={wallets} />
+    <Choice info={info} title="All traders" hint={allVenues ? "Wallets across all venues" : "Every wallet's trades. A number counts the trades in one mark: open it to see them all."} setting={wallets} />
     {!!lines?.length && <>
       <h3>Lines</h3>
       {lines.map(line => <LineChoice key={line.id} line={line} info={info} />)}

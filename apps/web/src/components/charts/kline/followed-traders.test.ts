@@ -6,7 +6,7 @@ import { barPeople, bubbleProfile, type PersonTrade, type SeenProfile } from "./
 import type { Bar } from "./kline-model.ts";
 
 const wallet = (digit: string) => `0x${digit.repeat(64)}`;
-const [FRIEND, STRANGER, DEV] = [wallet("a"), wallet("b"), wallet("d")];
+const [FRIEND, STRANGER] = [wallet("a"), wallet("b")];
 const maya = { callsign: "maya", avatarUrl: null };
 const followed = new Set([FRIEND, "maya"]);
 const seenFrom = (sinceMs: number): ReadonlyMap<string, SeenProfile> => new Map([[FRIEND, { profile: maya, sinceMs }], [STRANGER, { profile: { callsign: "rho", avatarUrl: null }, sinceMs: 0 }]]);
@@ -30,15 +30,15 @@ test("each followed wallet is asked about at its oldest and newest trade, and no
   assert.deepEqual(followedAsks([trade(FRIEND, 100)], followed, new Map()).length, 1);
   const many = Array.from({ length: 16 }, (_, i) => `0x${i.toString(16).padStart(64, "0")}`);
   const asks = followedAsks(many.map((address, i) => trade(address, i)), new Set(many), new Map());
-  assert.deepEqual(asks.map(ask => ask.timestampMs), [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4], "the latest to trade, twelve at most");
+  assert.deepEqual(asks.map(ask => ask.timestampMs), [15, 14, 13, 12, 11, 10, 9, 8, 7, 6], "the latest to trade, ten at most: two trades each fill one read");
   const named = new Map(many.slice(8).map(address => [address, { profile: maya, sinceMs: 0 }]));
-  assert.deepEqual(followedAsks(many.map((address, i) => trade(address, i)), new Set(many), named).map(ask => ask.timestampMs), [7, 6, 5, 4], "answers start no further reads");
+  assert.deepEqual(followedAsks(many.map((address, i) => trade(address, i)), new Set(many), named).map(ask => ask.timestampMs), [7, 6], "answers start no further reads");
 });
 
-test("a followed trader's face comes after the viewer's and the dev's, and before everyone else's", () => {
+test("a mark is a followed trader's only by a trade the naming rule covers, and its face is still the biggest trader's", () => {
   const bar = { timestamp: 0, open: 1, high: 2, low: 1, close: 2, volume: 1 } as Bar;
-  const trades = [trade(STRANGER, 50), trade(FRIEND, 10), trade(DEV, 5, { labels: ["deployer"] }), trade(wallet("e"), 1)];
-  const people = barPeople(trades, [bar], new Set([wallet("e")]), undefined, undefined, row => followedTrader(row, followed, seenFrom(0)));
-  assert.deepEqual(people.map(person => person.address), [wallet("e"), DEV, FRIEND, STRANGER]);
-  assert.deepEqual(bubbleProfile(people[2]!, seenFrom(0), null), maya);
+  const people = (sinceMs: number) => barPeople([trade(STRANGER, 50), trade(FRIEND, 10)], [bar], new Set(), undefined, undefined, row => followedTrader(row, followed, seenFrom(sinceMs)) !== null);
+  assert.deepEqual(people(0).map(({ address, followed: one }) => [address, one]), [[STRANGER, false], [FRIEND, true]]);
+  assert.deepEqual(people(11).map(({ followed: one }) => one), [false, false], "traded before the wallet was linked");
+  assert.deepEqual(bubbleProfile(people(0)[1]!, seenFrom(0), null), maya);
 });

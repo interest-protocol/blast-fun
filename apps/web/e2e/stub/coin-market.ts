@@ -12,12 +12,14 @@
  * rewritten to this coin's, so a row on Home opens a page whose plot and trades are its own.
  */
 import { HOME_HOLDERS_DEFAULT, type HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { parseTraderProfilesRequest, traderProfileKey, TRADER_PROFILES_PATH, type TraderProfilesWithReturns } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { activityCursor } from "../../../../packages/core/src/modules/launchpad-contract/activity.ts";
 import { decodeCursor, encodeCursor } from "../../../../packages/core/src/modules/launchpad-contract/cursor.ts";
 import { classifiedActivityBody, venueTradesBody } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
 import { launchRewardsBody } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/rewards-fixtures.ts";
 import { candleFixtureBody } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/chart-fixtures.ts";
 import { COIN_FIXTURE, curvePoolBody, venuePoolBody, wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
+import { FACES } from "./busy-faces.ts";
 import { launchIdOf, POOL_COIN, type BoardCoin } from "./board.ts";
 import { coinRewrites, rewrite, venuePoolOf } from "./coin-fixtures.ts";
 import { json, type Route, type RouteRequest } from "./route.ts";
@@ -55,6 +57,70 @@ function pool(request: RouteRequest): Response {
   return json(forCoin(body, coin));
 }
 
+const HOUR = 3_600_000, BUSY_HOURS = 48;
+/** The coin whose chart is busy (`stub.busyChart`): two days of hourly candles, and 120 trades by 25 wallets over them. */
+let busyChart: string | null = null;
+export const setBusyChart = (symbol: string | null) => { busyChart = symbol; };
+const busyFrom = () => Math.floor(Date.now() / HOUR) * HOUR - (BUSY_HOURS - 1) * HOUR;
+/** A decimal as the backend writes one: no exponent, no zeros at the end. */
+const decimal = (value: number) => value.toFixed(24).replace(/\.?0+$/, "");
+
+/** The fixture's last candle, repeated each hour in a slow wave that ends in this hour. */
+function busyCandles(body: Record<string, unknown>, from = 0, to = Infinity) {
+  const last = (body.candles as Record<string, unknown>[]).at(-1);
+  if (!last) return body;
+  const close = (index: number) => Number(last.close) * (1 + .3 * Math.sin(index / 6));
+  const candles = Array.from({ length: BUSY_HOURS }, (_, index) => {
+    // A candle opens where the one before it closed.
+    const ends = [close(index - 1), close(index)] as const;
+    return { ...last, bucket_start: busyFrom() + index * HOUR, open: decimal(ends[0]), high: decimal(Math.max(...ends) * 1.04), low: decimal(Math.min(...ends) * .96), close: decimal(ends[1]) };
+  });
+  return { ...body, candles: candles.filter((candle) => candle.bucket_start >= from && candle.bucket_start <= to) };
+}
+
+/** What one SUI costs here, as in the stub's price reads. */
+const SUI_USD = 3.2;
+/** A trade's amounts for these dollars, at `row`'s own price. */
+function amountsFor(row: Record<string, unknown>, dollars: number) {
+  const quote = BigInt(Math.round(dollars / SUI_USD * 1e9));
+  return { quote_amount: String(quote), meme_amount: String(BigInt(String(row.meme_amount)) * quote / BigInt(String(row.quote_amount))) };
+}
+
+/**
+ * The coin's newest pool trade, past what every read here has answered, for `volume_usd` dollars by `trader`: what the
+ * live line sends the coin's own page. Its amounts are worth those dollars at the same price, as the chart closes a candle
+ * at what its last trade paid.
+ */
+export function nextPoolTrade(coin: BoardCoin, now: number, trade: { side: string; trader: string; volume_usd: string }) {
+  const [row] = (forCoin(venueTradesBody({ before: null, limit: 1 }, now), coin) as unknown as { trades: (Record<string, unknown> & { checkpoint: number; pool_key: string })[] }).trades;
+  const checkpoint = row!.checkpoint + 100;
+  return { ...row!, ...amountsFor(row!, Number(trade.volume_usd)), ...trade, checkpoint, cursor: `${checkpoint}:0:0:0`, timestamp_ms: now };
+}
+
+const busyWallet = (index: number) => `0x${index.toString(16).padStart(64, "0")}`;
+/** The busy chart's traders with a profile, by wallet: the first ten have a picture, the others the drawn default. The other 11 wallets have no name. */
+const BUSY_PEOPLE = new Map(([[2, "mika"], [3, "tidepool"], [5, "juno_k"], [6, "the_longest_name_yet"], [9, "sol_and_sea"], [11, "pepper"], [14, "nightowl"], [17, "rui"], [20, "goldie"], [23, "kato"], [12, "blobfish"], [15, "zed"], [18, "marble"], [21, "ferro"]] as const)
+  .map(([index, callsign], at) => [busyWallet(index), { callsign, avatarUrl: FACES[at] ?? null }]));
+
+/** The busy coin's 120 trades by 25 wallets, newest first, from $20 to $2,400. Their amounts are worth those dollars. */
+function busyTrades(coin: BoardCoin) {
+  const [row] = (forCoin(venueTradesBody({ before: null, limit: 1 }, Date.now(), 1_000), coin) as unknown as { trades: Record<string, unknown>[] }).trades;
+  return Array.from({ length: 120 }, (_, index) => ({ index, timestamp_ms: busyFrom() + (index % BUSY_HOURS) * HOUR + 60_000 + index }))
+    .sort((a, b) => a.timestamp_ms - b.timestamp_ms)
+    .map(({ index, timestamp_ms }, at) => {
+      const dollars = 20 + (index * 37) % 2_400;
+      return { ...row!, ...amountsFor(row!, dollars), cursor: `${1_000 + at}:0:0:0`, checkpoint: 1_000 + at, side: index % 2 ? "sell" : "buy", trader: busyWallet(index % 25 + 1), timestamp_ms, volume_usd: String(dollars) };
+    }).reverse();
+}
+
+/** Who made the trades a page asks about: the busy chart's people, and nobody elsewhere. */
+function traderProfiles(request: RouteRequest): Response {
+  const traders = parseTraderProfilesRequest(request.url, Date.now());
+  if (!traders) return json({ error: { code: "bad_request" } }, 400);
+  const profiles = Object.fromEntries(traders.map((trader) => [traderProfileKey(trader), busyChart && BUSY_PEOPLE.get(trader.address) || null]));
+  return json({ profiles, sellReturns: {} } satisfies TraderProfilesWithReturns);
+}
+
 /**
  * One pool's candle page, from the same trades the chart's unit tests read.
  *
@@ -76,6 +142,10 @@ function poolCandles(request: RouteRequest): Response {
     Date.now(),
     { lagMs: 1_000 },
   );
+  if (coin.symbol === busyChart && interval === "1h" && request.params.venue !== "blast_curve") {
+    const whole = candleFixtureBody("venue", "migrated", { interval }, Date.now(), { lagMs: 1_000 });
+    return json(forCoin(busyCandles(whole, bound("from"), bound("to")), coin));
+  }
   return json(forCoin(body, coin));
 }
 
@@ -116,6 +186,13 @@ function poolTrades(request: RouteRequest): Response {
   const coin = pool ? coinByLaunch(request, pool) : [...request.live.board.coins.values()].find((c) => c.coinType === coinType);
   if (!coin) return json({ error: { code: "not_found", message: "Unknown pool" } }, 404);
   const limit = Number(request.url.searchParams.get("limit") ?? "50");
+  if (coin.symbol === busyChart) {
+    const { provenance } = forCoin(venueTradesBody({ before: null, limit: 1 }, Date.now(), 1_000), coin);
+    const before = Number(request.url.searchParams.get("before")?.split(":")[0] ?? Infinity);
+    const least = Number(request.url.searchParams.get("min_usd") ?? 0);
+    const trades = busyTrades(coin).filter((trade) => trade.checkpoint < before && Number(trade.volume_usd) >= least);
+    return pool ? json({ provenance, trades: trades.slice(0, limit) }) : json({ provenance, trades, searched_to: null });
+  }
   return json(forCoin(venueTradesBody({ before: null, limit: Number.isFinite(limit) ? limit : 50 }, Date.now(), 1_000), coin));
 }
 
@@ -152,6 +229,7 @@ function holders(request: RouteRequest): Response {
 export function coinMarketRoutes(): Route[] {
   return [
     { method: "GET", path: "/api/social/home/holders", handle: holders },
+    { method: "GET", path: TRADER_PROFILES_PATH, handle: traderProfiles },
     { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool", handle: pool },
     { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool/candles", handle: poolCandles },
     { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool/trades", handle: poolTrades },

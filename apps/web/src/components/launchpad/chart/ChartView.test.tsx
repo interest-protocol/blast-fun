@@ -165,6 +165,12 @@ test("before migration the curve is the only source, and a migration without a t
   assert.match(after, /Venue pool candles couldn’t load/);
 });
 
+test("a first view waits for a pool that can be charted, and for no other", () => {
+  const first = (venuePoolKey: string) => text(render({ ...MIGRATED, venue: null, migration: { ...MIGRATION, venuePoolKey } }, [], { ...SOURCE, venuePoolKey: null }));
+  assert.doesNotMatch(first(MIGRATION.venuePoolKey!), /TradingView/, "no plot yet");
+  assert.match(first(`unknown_dex:0x${"1".repeat(64)}`), /TradingView/, "the curve is drawn");
+});
+
 test("an empty range is Empty, and a loading source names what it reads", () => {
   const words = text(render({ ...MIGRATED, curve: { state: "empty", provenance: PROVENANCE }, venue: { state: "loading" } }));
   assert.match(words, /No bonding-curve trades in this range/);

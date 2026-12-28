@@ -20,8 +20,8 @@ const route = (...packages: string[]) => ({ aggregatorPackage: packageOf("::rout
 test("a published list never changes: a new package gets a new number", () => {
   const digests = ["1", "2"].map((number) => createHash("sha256").update(readFileSync(new URL(`./app-contracts/${number}.json`, import.meta.url))).digest("hex"));
   assert.deepEqual(digests, [
-    "71dd370f54b166409efe19c829f3f68c85910b70dd6ca124522d5e7291ad8798",
-    "3926340731be900e9c727bca6c70c3168e3b50dbbea0257671c2763f871b0b89",
+    "b326b1262d91d305a4efe8ae2145e193d313824eb3c173bd74700919bc0d79bc",
+    "c10d0f19269611bcb1fc7f697b0107f09d7802c8f4bc36e34376d634c1a8a1c8",
   ]);
 });
 

@@ -1,3 +1,4 @@
+import { isSystemAddress } from "@blast/core/lib/sui/ids.ts";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -53,6 +54,11 @@ export function transferBody(row: TransferRow): SocialTransfer {
     created_at_ms: Number(row.created_ms),
     settled_at_ms: row.settled_ms === null ? null : Number(row.settled_ms),
   };
+}
+
+/** Whether a new withdrawal may pay this address: never the sender's own wallet, and never one of Sui's own addresses. */
+export function canReceive(recipient: string, sender: string): boolean {
+  return recipient !== sender && !isSystemAddress(recipient);
 }
 
 /** Whether a stored row is the withdrawal `intent` describes (the client may resend it any number of times). */
