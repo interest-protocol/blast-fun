@@ -64,7 +64,7 @@ function RatedOpening({ coin, atoms, waiting }: OpeningProps & Readonly<{ atoms:
   const narrow = useNarrowCoin();
   // On the page that button is here already, and opens them.
   const tools = useContext(CoinChartToolsOpen);
-  return <RatedCurrencyProvider quoteType={coin.quote.coinType} quoteSymbol={coin.quote.symbol} state={{ rate, pending: rate === null, late: false }}>
+  return <RatedCurrencyProvider quoteType={coin.quote.coinType} quoteSymbol={coin.quote.symbol} state={{ rate, rateAsOf: null, pending: rate === null, late: false }}>
     <ChartMarketCapSupply value={supply}><CoinChartToolsOpen value={tools ?? (narrow ? false : null)}>
       <CoinPageRanges value={NO_RETURNS}><CandlesOnly value={true}><OpeningPlot coin={coin} waiting={waiting} /></CandlesOnly></CoinPageRanges>
     </CoinChartToolsOpen></ChartMarketCapSupply>

@@ -19,8 +19,9 @@ import { priceQuery } from "./price-client.ts";
  * A quote coin's rate on the tab's stream: its latest dollar price, whether that price is still inside the
  * freshness limit, and whether the stream is live. `held`: the hub ends the price, so it outlives a short drop.
  * `late`: the hub ended it for lack of live data, and it only stands in. `away`: it is from before the tab was away.
+ * `asOfMs`: when that price was published.
  */
-type StreamedRate = Readonly<{ usd: string | null; fresh: boolean; live: boolean; held?: boolean; removed?: boolean; late?: boolean; away?: boolean }>;
+type StreamedRate = Readonly<{ usd: string | null; asOfMs?: number; fresh: boolean; live: boolean; held?: boolean; removed?: boolean; late?: boolean; away?: boolean }>;
 
 type Entry = {
   readers: number;
@@ -38,7 +39,7 @@ const NONE: StreamedRate = { usd: null, fresh: false, live: false };
 const entries = new Map<string, Entry>();
 
 function publish(entry: Entry, rate: StreamedRate): void {
-  if (rate.removed === entry.rate.removed && rate.late === entry.rate.late && rate.away === entry.rate.away && rate.held === entry.rate.held && rate.usd === entry.rate.usd && rate.fresh === entry.rate.fresh && rate.live === entry.rate.live) return;
+  if (rate.removed === entry.rate.removed && rate.late === entry.rate.late && rate.away === entry.rate.away && rate.held === entry.rate.held && rate.usd === entry.rate.usd && rate.asOfMs === entry.rate.asOfMs && rate.fresh === entry.rate.fresh && rate.live === entry.rate.live) return;
   entry.rate = rate;
   for (const notify of entry.notify) notify();
 }
@@ -70,7 +71,7 @@ function lapse(entry: Entry, left: number): void {
   entry.until = Date.now() + left;
   // Nobody reads a hidden tab, and its return wants the last rate (`shown`).
   entry.expiry = setTimeout(() => { if (document.visibilityState !== "hidden") clear(entry); }, left);
-  publish(entry, { live: entry.rate.live, usd: entry.rate.usd, fresh: false, late: true });
+  publish(entry, { live: entry.rate.live, usd: entry.rate.usd, asOfMs: entry.rate.asOfMs, fresh: false, late: true });
 }
 
 /** The hub owns checkpoint deadlines. Only a legacy quote, with no deadline, uses the local timer, and its last rate stands in as long as a lapsed one's. */
@@ -90,7 +91,7 @@ function takePrice(entry: Entry, coin: string, { prices, removed, lapsed, carrie
   if (left !== null && left <= 0) return;
   if (entry.expiry) clearTimeout(entry.expiry);
   entry.expiry = left === null ? null : setTimeout(() => lapse(entry, MAX_PRICE_LAG_MS), left);
-  publish(entry, { live: entry.rate.live, usd: price.usd_price, fresh: true, ...(left === null && { held: true }), ...(carried && { away: true }) });
+  publish(entry, { live: entry.rate.live, usd: price.usd_price, asOfMs: price.as_of_ms, fresh: true, ...(left === null && { held: true }), ...(carried && { away: true }) });
 }
 
 function open(coin: string): Entry {
@@ -148,12 +149,16 @@ function freshRead(price: string | null | undefined, isStale: boolean): string |
 
 /**
  * One rule for a live page: the stream's fresh rate, else the read, else the last streamed rate, else par for
- * USDC. A page off the stream uses par for USDC and the read for SUI.
+ * USDC. A page off the stream uses par for USDC and the read for SUI. Each with its own time, and whether it is a last
+ * streamed rate that only stands in for one the tab lost (`late`).
  */
-function chooseRate(atPar: boolean, liveUsdc: boolean, streamed: StreamedRate, read: string | null): string | null {
-  if (atPar) return "1";
-  if (streamed.removed) return null;
-  return currentRate(streamed) ?? read ?? streamed.usd ?? (liveUsdc ? "1" : null);
+function chooseRate(atPar: boolean, liveUsdc: boolean, streamed: StreamedRate, read: Readonly<{ price: string | null; asOfMs: number | null }>): Pick<QuoteUsdState, "rate" | "rateAsOf" | "late"> {
+  if (atPar) return { rate: "1", rateAsOf: null, late: false };
+  if (streamed.usd !== null && (currentRate(streamed) !== null || read.price === null)) {
+    return { rate: streamed.usd, rateAsOf: streamed.asOfMs ?? null, late: streamed.late === true || streamed.away === true };
+  }
+  if (streamed.removed) return { rate: null, rateAsOf: null, late: false };
+  return read.price === null ? { rate: liveUsdc ? "1" : null, rateAsOf: null, late: false } : { rate: read.price, rateAsOf: read.asOfMs, late: false };
 }
 
 function rateFreshness(asOf: number | null | undefined, updatedAt: number): number {
@@ -178,12 +183,12 @@ export function useHeldQuoteUsd(quoteType: string): string | null {
     const { data, dataUpdatedAt = 0 } = state ?? {};
     const isStale = dataUpdatedAt + rateFreshness(data?.price_as_of_ms, dataUpdatedAt) <= Date.now();
     const streamed = entries.get((createQuoteOf(type) && coinKey(type)) ?? "")?.rate;
-    return chooseRate(false, type === CREATE_QUOTE_TYPE, streamed ?? NONE, freshRead(data?.price_usd, isStale));
+    return chooseRate(false, type === CREATE_QUOTE_TYPE, streamed ?? NONE, { price: freshRead(data?.price_usd, isStale), asOfMs: null }).rate;
   });
 }
 
 /** The read's fresh price, and whether this mount's own read is on the way: the first, or a refetch of a stale cached one. */
-function useFallbackRead(type: string | null, enabled: boolean): Readonly<{ price: string | null; pending: boolean }> {
+function useFallbackRead(type: string | null, enabled: boolean): Readonly<{ price: string | null; asOfMs: number | null; pending: boolean }> {
   const hydrated = useHydrated();
   const { data, dataUpdatedAt, isStale, isFetching, isFetchedAfterMount } = useQuery({
     ...rateQuery(type ?? ""),
@@ -196,14 +201,15 @@ function useFallbackRead(type: string | null, enabled: boolean): Readonly<{ pric
   // A paused (offline) read is not fetching, so it is not pending either.
   // The server and hydration use the seed's read time. The browser owns freshness after hydration.
   const stale = hydrated ? isStale : rateFreshness(data?.price_as_of_ms, dataUpdatedAt) === 0;
-  return { price: freshRead(data?.price_usd, stale), pending: !!type && enabled && isFetching && !isFetchedAfterMount };
+  return { price: freshRead(data?.price_usd, stale), asOfMs: data?.price_as_of_ms ?? null, pending: !!type && enabled && isFetching && !isFetchedAfterMount };
 }
 
 /**
  * A quote coin's dollar rate, and whether it is still being read: a page can hold its dollar view instead of showing
  * the quote coin first. `late`: the rate only stands in for one the tab lost, so mark it and price no order with it.
+ * `rateAsOf`: when the rate was published, null where nothing says so.
  */
-export type QuoteUsdState = Readonly<{ rate: string | null; pending: boolean; late: boolean }>;
+export type QuoteUsdState = Readonly<{ rate: string | null; rateAsOf: number | null; pending: boolean; late: boolean }>;
 
 /**
  * Current FX. Display values use USDC at par by default. `live` (a coin page, whose numbers move with
@@ -228,15 +234,9 @@ export function useQuoteUsdState(quoteType: string | null, { live = false }: Rea
   const atPar = par && !live;
   const streamed = useStreamedRate(live && type && createQuoteOf(type) ? coinKey(type) : null);
   const read = useFallbackRead(type, !atPar && !streamed.removed && !currentRate(streamed));
-  const rate = chooseRate(atPar, live && par, streamed, read.price);
-  const rated = useRatedBefore(type, rate);
-  return { rate, pending: rate === null && read.pending && !rated, late: standsInLate(streamed, read.price) };
-}
-
-/** The stream's price is the one shown, not the read's or par, and it only stands in for one the tab lost. */
-function standsInLate(streamed: StreamedRate, read: string | null): boolean {
-  const shown = streamed.usd !== null && (currentRate(streamed) !== null || read === null);
-  return shown && (streamed.late === true || streamed.away === true);
+  const chosen = chooseRate(atPar, live && par, streamed, read);
+  const rated = useRatedBefore(type, chosen.rate);
+  return { ...chosen, pending: chosen.rate === null && read.pending && !rated };
 }
 
 /**

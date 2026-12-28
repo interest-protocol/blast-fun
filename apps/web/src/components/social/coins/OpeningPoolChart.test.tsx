@@ -146,7 +146,7 @@ for (const behind of [true, false]) test(`a coin pressed again three seconds lat
   const { client, host, read, give, fetch, render } = await frame(t);
   const last = await read(3_000);
   await give(poolCandlesKey, last);
-  if (behind) leavePool(client, coin.poolKey, CANDLES.provenance.checkpoint + 5, new Map());
+  if (behind) leavePool(coin.poolKey, CANDLES.provenance.checkpoint + 5, new Map());
   fetch.mock.mockImplementation(() => new Promise<Response>(() => {}));
   warmPoolCandles(client, coin.poolKey, DEFAULT_CHART_CONTROLS, true);
   const waits = t.mock.method(globalThis, "setTimeout");

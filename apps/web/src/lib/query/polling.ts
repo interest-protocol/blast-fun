@@ -1,3 +1,5 @@
+import { PublicError } from "#web/lib/errors.ts";
+
 /**
  * Spreads a repeating read over a 20% window, so tabs that loaded together
  * (after a deploy, every open tab reloads at once) drift apart instead of
@@ -11,7 +13,7 @@ export function spreadMs(baseMs: number, at: number, from = 1, width = 0.2): num
   return Math.round(baseMs * (from + width * ((((at % 1_000) + 1_000) % 1_000) / 1_000)));
 }
 
-export type AnsweredQuery = Readonly<{ state: Readonly<{ dataUpdatedAt: number; errorUpdatedAt: number; dataUpdateCount: number; errorUpdateCount: number }> }>;
+export type AnsweredQuery = Readonly<{ state: Readonly<{ dataUpdatedAt: number; errorUpdatedAt: number; dataUpdateCount: number; errorUpdateCount: number; error?: unknown }> }>;
 
 /**
  * A `refetchInterval` of `baseMs`, spread by when the query last answered.
@@ -19,11 +21,12 @@ export type AnsweredQuery = Readonly<{ state: Readonly<{ dataUpdatedAt: number; 
  * this twice), the next read lands anywhere in 20–120% of the period, so tabs
  * that all loaded at one deploy spread over a whole period instead of a fifth
  * of one. Later reads, and any read after a failure, wait 100–120%, so a busy
- * backend is never asked again sooner.
+ * backend is never asked again sooner. A wait the server named is kept even when it is longer.
  */
 export function pollInterval(baseMs: number, query: AnsweredQuery): number {
-  const { dataUpdatedAt, errorUpdatedAt, dataUpdateCount, errorUpdateCount } = query.state;
+  const { dataUpdatedAt, errorUpdatedAt, dataUpdateCount, errorUpdateCount, error } = query.state;
   const at = Math.max(dataUpdatedAt, errorUpdatedAt);
+  if (error instanceof PublicError && error.retryAfterSeconds) return Math.max(spreadMs(baseMs, at), error.retryAfterSeconds * 1_000);
   return dataUpdateCount + errorUpdateCount <= 1 && dataUpdatedAt >= errorUpdatedAt ? spreadMs(baseMs, at, 0.2, 1) : spreadMs(baseMs, at);
 }
 

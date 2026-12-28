@@ -6,10 +6,11 @@ import type { Section } from "@blast/core/modules/launchpad-contract/section.ts"
 import { suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { readIndexedPool } from "./indexed-pool-query.ts";
 import { candlesAge, candlesAt, currentPoolCandles, EARLY_CANDLES_MS, earlyCandlesKey, edgeCheckpoint, keepPoolCandles, leavePool, leftPool, POOL_REFRESH_MS, poolCandlesQuery, poolPolling, poolReadRefusal, pricesLeft, readOpeningCandles, readPoolCandles, refreshingRead, warmPoolCandles } from "./pool-candles.ts";
+import { atCheckpoint, browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { ChartHistory } from "#web/components/launchpad/chart/chart-history.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartStream, OPENING_REFRESH_MS, type LastPrices } from "#web/components/launchpad/chart/chart-stream.ts";
-import { canWidenPool, chartReadAtLeast, chartTailRequest, type ChartPoolRead, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
+import { canWidenPool, chartReadAtLeast, chartTailRequest, readNewestTrade, type ChartPoolRead, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, PRICE_HISTORY_UNAVAILABLE, retainChartHistory, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { useChartOverview } from "#web/components/launchpad/chart/use-chart-overview.ts";
 import { useCoinChartControls, useEntryRange } from "#web/components/launchpad/chart/chart-preferences.ts";
@@ -41,6 +42,9 @@ async function reachingShown(read: ChartPoolRead, shown: number, readAgain: () =
 }
 
 const unframed = (chart: ReactNode) => chart;
+
+/** Live's history is the pool's own trades, so it needs no second read of the newest one. */
+const newestTradeRead = ({ range }: ChartControls) => range === "live" ? {} : { newestTrade: (pool: string, at: number) => readNewestTrade(pool, atCheckpoint(browserMarketDependencies(null), at)) };
 
 /**
  * One venue pool's candles: HTTP history from the pool-keyed market read, then the tab's market stream.
@@ -89,7 +93,8 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   }, client);
   const handoff = useRef<Handoff | undefined>(undefined);
   // A coin reopened at once starts from the price its last chart ended on, as a new candle size does.
-  const [lastPrices] = useState((): LastPrices => pricesLeft(client, poolKey));
+  // Read as this chart starts, not as it is first drawn: at a wallet switch the chart it replaces is still open then.
+  const lastPrices = useRef<LastPrices>(null);
   // `value` is what the drawn candles reach; `seen` is the newest any size has reached, so older candles never lower it.
   const checkpoint = useRef<{ key: string; poolKey: string; value: number; seen: number } | undefined>(undefined);
   // A sale's live pool chart draws the coin's ATH line, as a bonding coin's chart does. On a listed coin's page the same
@@ -132,7 +137,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     // and read again. The stream just stopped left the price it showed. Without one the newest trade has no price, and
     // candles from before it would name an older one.
     const readAt = client.getQueryState(poolCandlesQuery(poolKey, next).queryKey)?.dataUpdatedAt ?? 0;
-    const current = Date.now() - readAt < POOL_REFRESH_MS && lastPrices.has(poolKey) && (held.section.provenance?.checkpoint ?? -1) >= Math.max(checkpoint.current?.seen ?? -1, edgeCheckpoint(client, poolKey));
+    const current = Date.now() - readAt < POOL_REFRESH_MS && lastPrices.current?.has(poolKey) && (held.section.provenance?.checkpoint ?? -1) >= Math.max(checkpoint.current?.seen ?? -1, edgeCheckpoint(client, poolKey));
     const read = current ? held : refreshingRead(held);
     handoff.current = { key: nextKey, read };
     setState(afterChartSourceRead(initialChart(nextKey, true), nextKey, "venue", read.section, null));
@@ -212,11 +217,16 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     retrying.current = false;
     return asked ? undefined : poolReadRefusal(client, poolKey, controls);
   });
-  const lastSeen = useEffectEvent(() => leftPool(client, poolKey)?.seen ?? -1);
+  const startPrices = useEffectEvent(() => {
+    const prices = lastPrices.current ?? pricesLeft(poolKey);
+    lastPrices.current = prices;
+    return prices;
+  });
+  const lastSeen = useEffectEvent(() => leftPool(poolKey)?.seen ?? -1);
   const leave = useEffectEvent((left: string, prices: LastPrices) => {
     // Its stream may have told of trades while only the candles held from before were drawn.
     const seen = checkpoint.current?.poolKey === left ? checkpoint.current.seen : prices.seen?.get(left)?.checkpoint ?? -1;
-    if (seen >= 0) leavePool(client, left, seen, prices);
+    if (seen >= 0) leavePool(left, seen, prices);
   });
   const unknown = uncovered !== undefined && query.error instanceof PublicError && query.error.httpStatus === 404;
   useEffect(() => {
@@ -267,7 +277,8 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
         // reaches those trades, however many it takes.
         return (answered ?? -1) < edge.any ? refreshingRead(answer) : answer;
       },
-      pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices, shownFrom: () => edgeSeen().any,
+      ...newestTradeRead(controls),
+      pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices: startPrices(), shownFrom: () => edgeSeen().any,
       onSection: (_, section, _migration, settled = false) => {
         if (stream.current !== client) return;
         history.keep(poolKey, controls, section, Date.now(), settled);
@@ -321,7 +332,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
       client.stop();
       leave(poolKey, client.leftPrices());
     };
-  }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen, contextRetry, lastPrices, history]);
+  }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen, contextRetry, history]);
 
   useEffect(() => {
     if (early) drawEarly.current?.(early);

@@ -1,12 +1,6 @@
-import { z } from "zod";
-
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
-
-const socialDataProfile = z.object({
-  id_str: z.string().regex(/^[1-9][0-9]{0,19}$/),
-  screen_name: z.string().regex(/^[A-Za-z0-9_]{1,15}$/),
-});
+import type { SocialDataClient } from "@blast/server/modules/social/social-data/client.ts";
 
 function waitForLookup(result: Promise<string | null>, signal: AbortSignal): Promise<string | null> {
   return new Promise((resolve, reject) => {
@@ -16,28 +10,25 @@ function waitForLookup(result: Promise<string | null>, signal: AbortSignal): Pro
   });
 }
 
-/** Share pending lookups without tying the provider request to any publisher. */
-export function creatorXLookup(apiKey: string | null, concurrency: number, fetchProfile = globalThis.fetch) {
+/**
+ * The stable X id behind a handle, for a new fee assignment. Every answer comes
+ * from SocialData now: a handle can change hands, so nothing here is kept and
+ * Home's profile cache (`home/x-followers.ts`) is never read. Publishers of the
+ * same handle share a lookup that is still running, without tying it to any of them.
+ */
+export function creatorXLookup(client: Pick<SocialDataClient, "userByHandle"> | null, concurrency: number) {
   const slots = createSemaphore(concurrency);
   const pending = new Map<string, Promise<string | null>>();
 
   async function lookup(handle: string): Promise<string | null> {
-    if (!apiKey) throw new SocialRouteError("creator_x_unavailable");
+    if (!client) throw new SocialRouteError("creator_x_unavailable");
     const release = await slots.acquire(0);
     try {
-      const response = await fetchProfile(`https://api.socialdata.tools/twitter/user/${encodeURIComponent(handle)}`, {
-        headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
-        redirect: "error",
-        signal: AbortSignal.timeout(4_000),
-      });
-      if (response.status === 404) return null;
-      if (!response.ok) throw new SocialRouteError("creator_x_unavailable");
-      const user = socialDataProfile.safeParse(await response.json());
-      // SocialData also accepts numeric IDs at this path. Check the returned handle.
-      if (!user.success || user.data.screen_name.toLowerCase() !== handle) {
-        throw new SocialRouteError("creator_x_unavailable");
-      }
-      return user.data.id_str;
+      const answer = await client.userByHandle(handle);
+      if (answer.kind === "not_found") return null;
+      if (answer.kind === "ok") return answer.id;
+      const waitMs = "retryAfterMs" in answer ? answer.retryAfterMs : 0;
+      throw new SocialRouteError("creator_x_unavailable", waitMs > 0 ? { retryAfterSeconds: Math.ceil(waitMs / 1_000) } : {});
     } finally {
       release();
     }
@@ -49,7 +40,7 @@ export function creatorXLookup(apiKey: string | null, concurrency: number, fetch
     let result = pending.get(key);
     if (!result) {
       result = lookup(key)
-        .catch(() => { throw new SocialRouteError("creator_x_unavailable"); })
+        .catch((error: unknown) => { throw error instanceof SocialRouteError ? error : new SocialRouteError("creator_x_unavailable"); })
         .finally(() => pending.delete(key));
       pending.set(key, result);
     }
