@@ -218,15 +218,15 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     return asked ? undefined : poolReadRefusal(client, poolKey, controls);
   });
   const startPrices = useEffectEvent(() => {
-    const prices = lastPrices.current ?? pricesLeft(client, poolKey);
+    const prices = lastPrices.current ?? pricesLeft(poolKey);
     lastPrices.current = prices;
     return prices;
   });
-  const lastSeen = useEffectEvent(() => leftPool(client, poolKey)?.seen ?? -1);
+  const lastSeen = useEffectEvent(() => leftPool(poolKey)?.seen ?? -1);
   const leave = useEffectEvent((left: string, prices: LastPrices) => {
     // Its stream may have told of trades while only the candles held from before were drawn.
     const seen = checkpoint.current?.poolKey === left ? checkpoint.current.seen : prices.seen?.get(left)?.checkpoint ?? -1;
-    if (seen >= 0) leavePool(client, left, seen, prices);
+    if (seen >= 0) leavePool(left, seen, prices);
   });
   const unknown = uncovered !== undefined && query.error instanceof PublicError && query.error.httpStatus === 404;
   useEffect(() => {
