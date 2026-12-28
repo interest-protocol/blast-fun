@@ -28,7 +28,7 @@ import { standInPerps } from "./perps/stand-in-venues.ts";
 import { APP_QUOTE_KEY_PURPOSE, createAppQuotes, QUOTE_LIFETIME_MS, type AssetFacts } from "./quotes.ts";
 import { createAppOrderRoutes, type AppOrderRoutes } from "./route.ts";
 import { standInPorts } from "./stand-in-ports.ts";
-import { perpAccountsOf, perpVenuesOf } from "./store.ts";
+import { partlyStoppedOf, perpAccountsOf, perpVenuesOf } from "./store.ts";
 import { createAppWallets } from "./wallets.ts";
 
 /** The app's own calls, with Sui switched on alone, over the real tables and stand-in chains. */
@@ -256,6 +256,12 @@ test("the first trade at Aftermath keeps the proof of its account and the values
   chains.outcomes.set(`${order.order_id}:1:1`, { status: "landed", transactionId: "transaction-1", receivedAtoms: null });
   const opened = appOrderSchema.parse((await signs(world, order.order_id)).body);
   assert.deepEqual([opened.state, opened.final], ["opened", true]);
+  // The stop ran later and left a part, until the person does something in that market.
+  await admin.query("INSERT INTO social_app_perp_stop_runs (hash, ticket_id, ended, ended_at, left_part) SELECT hash, $1, 'ran', now(), true FROM social_app_perp_stops", [`0x${"71".repeat(32)}`]);
+  const left = async () => (await partlyStoppedOf(autocommitReader(admin, "social", { label: "test" }), [`0x${"a7".repeat(32)}`])).map(({ marketId, direction }) => [marketId, direction]);
+  assert.deepEqual(await left(), [[`0x${"a1".repeat(32)}`, "long"]]);
+  await admin.query("UPDATE social_app_orders SET created_at = now() + interval '1 second', terms = jsonb_set(terms, '{perp,market_id}', to_jsonb($1::text))", [`aftermath:0x${"a1".repeat(32)}`]);
+  assert.deepEqual(await left(), []);
   perps.free.set("aftermath", 3_000_000n);
   const read = appPerpPositionsSchema.parse((await call("perpPositions", "GET", "/perps/positions")).body);
   assert.deepEqual(read.accounts.map(({ venue, status, created }) => [venue, status, created]), [
@@ -291,6 +297,23 @@ test("an order that opens later never waits beside a close, and a way out stays 
   later(1_000);
   assert.equal(code(await orders({ ...limit, market_id: `aftermath:${hex("a2")}` })), "account_deleting");
   assert.equal((await orders(close)).status, 201);
+}));
+
+test("a close takes nothing from the wallet, so it neither waits for an order that does nor is built again", { skip }, () => withApp(async (world) => {
+  const { admin, call, chains, settings, later } = world;
+  settings(perpsOn());
+  chains.balances.set(`${WALLETS.ada} ${USDC}`, 30_000_000n);
+  await call("perpTerms", "PUT", "/perps-terms", TERMS);
+  const close = { action: "close", position_id: "parchment:7", share_bps: 10_000, contracts_version: 2 };
+  const before = await perpOrder(world, close);
+  const open = await perpOrder(world, openAt("aftermath"));
+  assert.equal(appOrderSchema.parse((await signs(world, open.order_id)).body).state, "filling", "nobody knows yet what became of it");
+  assert.equal((await perpOrder(world, close)).state, "approve");
+  later(2_000);
+  await admin.query("UPDATE social_app_orders SET next_look_at = now() - interval '1 minute'");
+  const after = appOrderSchema.parse((await call("read", "GET", `/orders/${before.order_id}`)).body);
+  assert.deepEqual([after.state, after.to_approve?.approve_by_ms], ["approve", before.to_approve!.approve_by_ms]);
+  assert.deepEqual(chains.released, []);
 }));
 
 test("the balance counts money in a request that nobody filled yet, and never calls an account empty that it can't see", { skip }, () => withApp(async (world) => {

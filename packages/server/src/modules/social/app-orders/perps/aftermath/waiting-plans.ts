@@ -115,6 +115,10 @@ function wrongTerms(market: PlanMarket, buys: boolean, limit: bigint, { mode, ex
 const closesAll = ({ base, orders }: PlanHolding, more: bigint, lot: bigint) =>
   sum(orders.filter(({ reduceOnly }) => reduceOnly), base < 0n ? "buy" : "sell") + more >= floorTo(abs(base), lot);
 
+/** What would end the position while a new order still waits. */
+const endsBy = (holding: PlanHolding, lot: bigint): PlanRefusal | null =>
+  holding.tickets.length > 0 ? { refused: "stop_is_set" } : closesAll(holding, 0n, lot) ? { refused: "order_is_waiting" } : null;
+
 export type LimitOpenPlan = LimitPlan & Readonly<{
   leverage: number; spend: bigint;
   /** All the margin in the market afterwards: the most that can be lost. */
@@ -133,8 +137,8 @@ export function planLimitOpen(market: PlanMarket, holding: PlanHolding | null, a
   const stay = orders.filter((order) => !left.includes(order));
   const opening = stay.filter(({ reduceOnly }) => !reduceOnly);
   if (base !== 0n && base > 0n !== buys || opening.some(({ side }) => (side === "buy") !== buys)) return { refused: "other_direction_open" };
-  if (base !== 0n && holding!.tickets.length > 0) return { refused: "stop_is_set" };
-  if (base !== 0n && closesAll(holding!, 0n, market.lot)) return { refused: "order_is_waiting" };
+  const guarded = base === 0n ? null : endsBy(holding!, market.lot);
+  if (guarded) return guarded;
   if (stay.length >= MOST_WAITING) return { refused: "too_many_waiting", most: MOST_WAITING };
 
   // The leverage is the market's, so a new order can't have its own.

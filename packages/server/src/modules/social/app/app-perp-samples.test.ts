@@ -19,7 +19,7 @@ const PHONES = new Set([
   "account", "cancel_orders", "cancel_tickets", "chain", "client_number", "end_session", "exec_fee", "expiry", "fee_payer", "leverage", "margin", "order", "order_type", "position", "price",
   "receive_amount", "reduce_only", "sender", "share", "side", "size", "stop_hash", "ticket",
 ]);
-const PHONES_TOO = new Set(["another market", "more leaves the wallet", "a stop that comes too late", "the request goes in twice"]);
+const PHONES_TOO = new Set(["another market", "a stop that comes too late", "the request goes in twice"]);
 
 let seen = 0;
 for (const file of files) {

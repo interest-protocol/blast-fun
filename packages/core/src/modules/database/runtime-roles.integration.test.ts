@@ -489,7 +489,8 @@ test("the web migration shares blast-infra's roles and leaves CREATE on public t
         ...["open", "next_look_at", "updated_at"].map((column) => `blast_web:social_app_orders:${column}:UPDATE`),
         ...["state", "reason", "pay_atoms", "built", "builds", "approve_by", "sign_until", "reference", "sendable", "approved_at",
             "transaction_id", "received_atoms", "settled_at", "result"].map((column) => `blast_web:social_app_order_steps:${column}:UPDATE`),
-        // 0245: the worker finds a stop's account by the order that made it, never the proof beside it.
+        // 0245: the worker sees whether a stop's order was signed, and finds its account by the order that made it, never the bytes or the proof.
+        ...["order_id", "step", "attempt", "state", "approved_at"].map((column) => `blast_watcher:social_app_order_steps:${column}:SELECT`),
         ...["venue", "venue_account", "order_id"].map((column) => `blast_watcher:social_app_perp_accounts:${column}:SELECT`),
         "blast_web:social_coin_messages:read_at:UPDATE",
         "blast_web:social_coin_messages:accepted_at:UPDATE",
