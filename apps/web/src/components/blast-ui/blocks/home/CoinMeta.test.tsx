@@ -13,7 +13,7 @@ const { BUSY_ACTIVITY } = await import("./phone/example-phone-coins.ts");
 
 const untraded = { ...BUSY_ACTIVITY, volume: { ...BUSY_ACTIVITY.volume, text: "$0" }, tradeSides: undefined, trades: undefined };
 
-async function lane(t: TestContext, age: string | null) {
+async function lane(t: TestContext, age: string | null, tight = false) {
   t.mock.timers.enable({ apis: ["setInterval"] });
   resetFigureTurn();
   const container = document.createElement("div");
@@ -21,9 +21,9 @@ async function lane(t: TestContext, age: string | null) {
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   await act(async () => root.render(<FeedLive live>
-    <CoinMeta activity={BUSY_ACTIVITY} age={age} compact holders={12} oneLine />
-    <CoinMeta activity={BUSY_ACTIVITY} age={age} compact holders={4_000} oneLine standout={{ holders: true, liquidity: true }} />
-    <CoinMeta activity={untraded} age={age} compact holders={31} oneLine />
+    <CoinMeta activity={BUSY_ACTIVITY} age={age} compact tight={tight} holders={12} oneLine />
+    <CoinMeta activity={BUSY_ACTIVITY} age={age} compact tight={tight} holders={4_000} oneLine standout={{ holders: true, liquidity: true }} />
+    <CoinMeta activity={untraded} age={age} compact tight={tight} holders={31} oneLine />
   </FeedLive>));
   const rows = [...container.children];
   return {
@@ -49,4 +49,14 @@ test("where the lane shows no age, volume and holders both stay and nothing turn
     assert.equal(row.querySelector("[data-on]"), null);
     assert.deepEqual([...row.querySelectorAll("[data-part]")].map((part) => part.getAttribute("data-part")), ["volume", "holders"]);
   }
+});
+
+test("a held coin in a lane with no age keeps its volume, as the rows around it lead with", async (t) => {
+  const { rows, shown, tick } = await lane(t, null, true);
+  const parts = () => rows.map((row) => [...row.querySelectorAll("[data-part]")].map((part) => part.getAttribute("data-part")));
+  assert.deepEqual(parts(), [["volume"], ["volume"], ["holders"]], "a coin nobody traded has only its holders to show");
+  assert.match(rows[0]!.textContent!, /12 holders/, "a reader still hears both");
+  await tick();
+  assert.deepEqual(parts(), [["volume"], ["volume"], ["holders"]]);
+  assert.deepEqual(shown(), ["empty", "empty", "empty"], "and nothing turns");
 });

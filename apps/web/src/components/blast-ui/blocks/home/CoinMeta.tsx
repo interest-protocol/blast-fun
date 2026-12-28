@@ -50,8 +50,8 @@ export type CoinMetaProps = Readonly<{
    */
   compact?: boolean;
   /**
-   * Share one rotating figure slot beside Sell. PhoneCoinRow keeps the age in
-   * the markup and hides it only when the line cannot fit a complete figure beside it.
+   * Room for one figure beside Sell. Beside an age it is the turning slot, and PhoneCoinRow keeps the age in
+   * the markup and hides it only when the line cannot fit a complete figure beside it. Without one it is the volume.
    */
   tight?: boolean;
 }>;
@@ -132,7 +132,7 @@ function activityParts(activity: CoinActivityView | undefined, standout: Standou
 }
 
 type FigurePlan = Readonly<{
-  figures: readonly Part[];
+  figures: readonly Drawn[];
   /** The figures share one slot and take turns in it, on the clock every row shares. */
   rotating: boolean;
   /**
@@ -151,8 +151,9 @@ function still(parts: readonly (Part | null | undefined)[]): FigurePlan {
 /**
  * Which figures the line shows. A wide line shows every one. A narrow one shows the two a list is
  * compared by, volume and holders: side by side where the lane shows no age, and in turns where the
- * age or a Sell button leaves room for one. Which of the two is up is the clock's answer and never the
- * coin's, so the whole list can be read down.
+ * age leaves room for one. Which of the two is up is the clock's answer and never the coin's, so the
+ * whole list can be read down. A Sell button in a lane with no age keeps the volume, which every row
+ * around it leads with.
  */
 function planFigures({ age, backers, compact, holderCount, tight, traded }: Readonly<{
   age?: string | null;
@@ -170,7 +171,8 @@ function planFigures({ age, backers, compact, holderCount, tight, traded }: Read
   const figures = still([traded.find((part) => part.key === "volume"), holderCount]);
   // A presale has backers and no volume, so it has nothing to take turns with.
   if (backers !== undefined || !(tight || age) || figures.figures.length === 0) return figures;
-  return { ...figures, rotating: true, spoken: figures.figures.map((part) => part.speak).filter(Boolean).join(", ") };
+  const spoken = figures.figures.map((part) => part.speak).filter(Boolean).join(", ");
+  return age ? { ...figures, rotating: true, spoken } : { figures: figures.figures.slice(0, 1).map((part) => ({ ...part, hidden: true })), rotating: false, spoken };
 }
 
 /**
