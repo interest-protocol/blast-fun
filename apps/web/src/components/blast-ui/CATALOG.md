@@ -386,6 +386,17 @@ A four-module quiet zone keeps the public URL or wallet scannable over artwork.
 | --- | --- | --- |
 | `qr-public-url` | Public URL | both |
 
+### RollingFigure
+
+[RollingFigure.tsx](RollingFigure.tsx) · examples [RollingFigure.example.tsx](RollingFigure.example.tsx) · `/dev/ui#RollingFigure`
+
+A page's one big figure, whose digits turn when it changes (NumberFlow; Jose, 2026-12-28, for the coin page's market cap and price and the wallet's total).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `rolling-cap` | Market cap, across a unit | both |
+| `rolling-price` | Tiny price | both |
+
 ### RouteFeedback
 
 [RouteFeedback.tsx](RouteFeedback.tsx) · examples [RouteFeedback.example.tsx](RouteFeedback.example.tsx) · `/dev/ui#RouteFeedback`

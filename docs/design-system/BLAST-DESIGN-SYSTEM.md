@@ -625,6 +625,10 @@ interval. Keep flat prices flat and gaps honest. Avoid artificial one-second
 ticks, extra polling and per-row subscriptions. Check a fresh trade, a quiet
 period and a reconnect. Distinguish observed live behavior from fixture replay.
 
+One figure a page is about turns its digits when it changes, through `RollingFigure`:
+the coin page's market cap and price, and the wallet's total (Jose, 2026-12-28). It
+turns in `--t3`, only for a new trade or total. Lists and every other figure change at once.
+
 Keep action targets still during updates. A fresh trade takes priority over a
 digit roll, with amber reserved for the largest trade cue. Do not replay old
 trades on reconnect. Keep the last observations visible during recovery, mark
