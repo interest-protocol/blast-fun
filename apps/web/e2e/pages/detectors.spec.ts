@@ -74,6 +74,13 @@ test("sees one card nearer to its neighbor than the others", async () => {
   assert.deepEqual(await alignmentFaults(await open(list(12))), []);
 });
 
+test("a shadow nobody sees draws no box, and an icon before a word starts its line", async () => {
+  const page = await open(`<main><p>Coins</p><div style="height:40px;background:#ddd"></div>
+    <div style="margin:0 -8px;padding:0 8px;box-shadow:rgba(0,0,0,0) 0 0 0 1px">MOON</div>
+    <a href="#back" style="display:flex;gap:4px"><svg aria-hidden="true" width="8" height="16"></svg><span>Vesting</span></a></main>`);
+  assert.deepEqual(await alignmentFaults(page), []);
+});
+
 test("a column set far in, a centred line and a row that runs past the edge are no faults", async () => {
   const page = await open(`<main><h1>Coins</h1><div style="height:40px;background:#ddd"></div><p style="margin-left:48px">A quote</p><p style="text-align:center">No coins yet</p>
     <nav style="display:grid;grid-template-columns:1fr 1fr"><a href="#a" style="display:flex;justify-content:center;width:100px">Followers</a><a href="#b" style="display:flex;justify-content:center">Following</a></nav>

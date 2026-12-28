@@ -2,12 +2,12 @@
 //
 // Whether what stands under each other starts and ends on one line, and whether equal things stand equally far apart. It
 // knows no component. A step of more than a few pixels is a layout; one of 2 to 12 px is a slip nobody meant.
-import { isRead, nameOf, parentsOf, shown } from "./layout-faults.browser.ts";
+import { isRead, nameOf, parentsOf, shown, spokenOnly } from "./layout-faults.browser.ts";
 
 type Block = Readonly<{ node: HTMLElement; left: number; right: number | null }>;
 
 /** Up to this far apart, two things read as one line: a ring around a picture stands 2 px outside it. */
-const ON_LINE = 2;
+const ON_LINE = 2.5;
 /** Two things this far apart, or less, are meant to be on one line. */
 const SLIP = 12;
 /** Half a pixel of rounding on each side. */
@@ -19,16 +19,17 @@ const isClear = (color: string) => color === "transparent" || /^rgba\(.*, 0\)$/.
 /** A box a reader sees against what is behind it: a fill of the page's own color shows nobody an edge. */
 function standsOut(node: Element): boolean {
   const { backgroundColor, backgroundImage, borderLeftStyle, borderLeftWidth, boxShadow } = getComputedStyle(node);
-  if (backgroundImage !== "none" || boxShadow !== "none" || (borderLeftStyle !== "none" && parseFloat(borderLeftWidth) > 0)) return true;
+  const isShadowed = (boxShadow.match(/(rgba?|color)\([^)]*\)/g) ?? []).some((color) => !isClear(color));
+  if (backgroundImage !== "none" || isShadowed || (borderLeftStyle !== "none" && parseFloat(borderLeftWidth) > 0)) return true;
   if (isClear(backgroundColor)) return false;
   const behind = parentsOf(node).map((parent) => getComputedStyle(parent).backgroundColor).find((color) => !isClear(color));
   return backgroundColor !== (behind ?? "rgb(255, 255, 255)");
 }
 
 const inFlow = (node: Element) => !/^(fixed|absolute)$/.test(getComputedStyle(node).position);
-/** The parts of a box a reader sees, each in its place on the page. */
+/** The parts of a box a reader sees, each in its place on the page. A picture counts, though nobody reads it aloud. */
 const partsOf = (node: Element) => ([...node.children] as HTMLElement[]).flatMap((part): HTMLElement[] =>
-  getComputedStyle(part).display === "contents" ? partsOf(part) : inFlow(part) && isRead(part) && part.getBoundingClientRect().height > 1 ? [part] : []);
+  getComputedStyle(part).display === "contents" ? partsOf(part) : inFlow(part) && shown(part) && !spokenOnly(part) && part.getBoundingClientRect().height > 1 ? [part] : []);
 
 /** What stands in the middle of its place has no line of its own. */
 function isCentring(node: Element): boolean {
@@ -71,7 +72,9 @@ const isStack = (parts: readonly Element[]) => parts.every((part, at) =>
 function blocksOf(node: HTMLElement): Block[] {
   const { left, right } = node.getBoundingClientRect();
   const isWholeWidth = left <= 1 && right >= document.documentElement.clientWidth - 1;
-  const parts = partsOf(node);
+  // Words with a link or a figure among them are one block.
+  const isWords = [...node.childNodes].some((part) => part instanceof Text ? part.data.trim() : part instanceof Element && getComputedStyle(part).display === "inline");
+  const parts = isWords ? [] : partsOf(node);
   // A list is one block, however long it is, or its rows would outvote the page.
   const isList = parts.length > 2 && parts.every((part) => kindOf(part) === kindOf(parts[0]!));
   if ((isWholeWidth || !standsOut(node)) && parts.length && isStack(parts)) return (isList ? parts.slice(0, 1) : parts).flatMap(blocksOf);

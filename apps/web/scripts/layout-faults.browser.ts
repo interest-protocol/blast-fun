@@ -29,7 +29,7 @@ const clips = (value: string) => value === "hidden" || value === "clip";
 const scrolls = (value: string) => value === "auto" || value === "scroll";
 export const shown = (node: Element) => node.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
 /** Words kept for a screen reader: a clipped box of a pixel, or one clipped away whole. */
-const spokenOnly = (node: Element) => [node, ...parentsOf(node)].some((each) => {
+export const spokenOnly = (node: Element) => [node, ...parentsOf(node)].some((each) => {
   const { clip, clipPath, overflowX } = getComputedStyle(each);
   if (clip !== "auto" || /^inset\((50|100)%/.test(clipPath)) return true;
   const { width, height } = each.getBoundingClientRect();

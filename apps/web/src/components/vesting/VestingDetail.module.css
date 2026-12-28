@@ -111,6 +111,10 @@
   border-radius: var(--rd-m);
   background: var(--raised);
 }
+@media (max-width: 760px) {
+  /* The first action has no box: its words stand on the page's line, its press area runs past it. */
+  .headerActions > :global(.k-btn.txt):first-child { margin-inline-start: -.75rem; }
+}
 .claim .timeline > span:first-child { font-size: 1rem; }
 .claim .timeline strong { font-size: 1.25rem; margin-inline-start: auto; }
 .nextPayout {
