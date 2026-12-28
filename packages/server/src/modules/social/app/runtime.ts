@@ -4,7 +4,7 @@ import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { privyGateway } from "@blast/server/config/privy-gateway.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { presaleEmbeddedWallets } from "@blast/server/modules/presale/embedded-wallets/runtime.ts";
-import { hasTransferDigest } from "@blast/server/modules/social/coins/transfers.ts";
+import { readTransferByDigest } from "@blast/server/modules/social/coins/transfers.ts";
 import { sharedSocialRouteKit, socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 
@@ -36,7 +36,7 @@ export function socialAppRoutes(): SocialAppRoutes {
       findWallet: (did) => presaleEmbeddedWallets().find(did),
       createWallet: (input) => privyGateway().createEmbeddedSuiWallet(input),
       privy: appPrivy,
-      recordedTransfer: (accountId, digest) => hasTransferDigest(transfersDatabase(), accountId, digest),
+      recordedTransfer: (accountId, digest) => readTransferByDigest(transfersDatabase(), accountId, digest),
     }));
 }
 

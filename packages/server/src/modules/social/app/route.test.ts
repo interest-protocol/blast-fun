@@ -5,6 +5,7 @@ import { messageWithIntent, parseSerializedSignature } from "@mysten/sui/cryptog
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
 import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { requestGateIssuedAt, rotatingGateKeys } from "@blast/core/lib/web-security/gate-cookie.ts";
 
 import { SUI_MAINNET_CHAIN_IDENTIFIER } from "../../../../../core/test/fixtures/modules/presale/deployment/fixtures.ts";
@@ -17,6 +18,9 @@ import { createSocialAppRoutes } from "./route.ts";
 const NOW = 1_790_000_000_000;
 const key = Ed25519Keypair.generate();
 const address = key.toSuiAddress();
+const FRIEND = `0x${"c4".repeat(32)}`;
+/** What `transaction` sends, as its withdrawal is recorded. */
+const RECORDED = { recipient: FRIEND, coin_type: SUI_COIN_TYPE, amount: "1" };
 const API = "https://api.privy.io/v1";
 const linked = {
   id: "wallet-1", address, type: "wallet", chain_type: "sui", connector_type: "embedded",
@@ -51,7 +55,7 @@ function fakePrivy(patch: Partial<typeof record> = {}) {
   return { api, posts };
 }
 
-function harness(options: { account?: boolean; wallet?: string | null; patch?: Partial<typeof record>; appears?: boolean; recorded?: boolean; createFails?: boolean } = {}) {
+function harness(options: { account?: boolean; wallet?: string | null; patch?: Partial<typeof record>; appears?: boolean; recorded?: typeof RECORDED | null; createFails?: boolean } = {}) {
   const privy = fakePrivy(options.patch);
   const created: string[] = [];
   let wallet = options.wallet === undefined ? address : options.wallet;
@@ -59,7 +63,7 @@ function harness(options: { account?: boolean; wallet?: string | null; patch?: P
   const keys = rotatingGateKeys("app-route-secret-of-at-least-32-characters", null);
   const routes = createSocialAppRoutes({
     kit, gateKeys: () => keys, findWallet: async () => wallet, privy: () => privy.api, now: () => NOW,
-    recordedTransfer: async () => options.recorded ?? true,
+    recordedTransfer: async () => (options.recorded === undefined ? RECORDED : options.recorded),
     createWallet: async ({ externalId }) => {
       created.push(externalId!);
       if (options.appears !== false) wallet = address;
@@ -82,7 +86,9 @@ async function transaction(sender = address, expiration: Parameters<Transaction[
   tx.setGasBudget(50_000_000);
   tx.setGasPayment([{ objectId: "0x1", version: "1", digest: "11111111111111111111111111111111" }]);
   tx.setExpiration(expiration);
-  tx.transferObjects([tx.splitCoins(tx.gas, [1])[0]], sender);
+  const [coin] = tx.splitCoins(tx.gas, [1]);
+  tx.moveCall({ target: "0x2::coin::value", typeArguments: [SUI_COIN_TYPE], arguments: [coin!] });
+  tx.transferObjects([coin!], FRIEND);
   return tx.build();
 }
 
@@ -159,15 +165,9 @@ test("the person's proof for exactly these bytes gives a valid Sui signature", a
 test("a proof for other bytes, another time or another wallet is refused", async () => {
   const { routes } = harness();
   const good = approve(await transaction());
-  const changed = new Transaction();
-  changed.setSender(address);
-  changed.setGasPrice(1_000);
-  changed.setGasBudget(50_000_000);
-  changed.setGasPayment([{ objectId: "0x1", version: "1", digest: "11111111111111111111111111111111" }]);
-  changed.setExpiration(window("7", "8"));
-  changed.transferObjects([changed.gas], "0x2");
+  const changed = await transaction(address, window("7", "7"));
   for (const patch of [
-    { transaction_bytes: Buffer.from(await changed.build()).toString("base64") },
+    { transaction_bytes: Buffer.from(changed).toString("base64") },
     { expires_at_ms: good.expires_at_ms + 1 },
     { authorization_signature: approve(await transaction(), NOW + 60_000, "wallet-2").authorization_signature },
   ]) {
@@ -177,12 +177,17 @@ test("a proof for other bytes, another time or another wallet is refused", async
 });
 
 test("a withdrawal is signed only once its digest is on record; a trade needs no such record", async () => {
-  const withdrawal = harness({ recorded: false });
+  const withdrawal = harness({ recorded: null });
   assert.deepEqual(await code(await withdrawal.routes.sign(request("POST", "app-wallet/sign", approve(await transaction())), testClient())), [409, "transfer_unrecorded"]);
   const padded = Transaction.from(await transaction());
   padded.moveCall({ target: "0x1::string::utf8", arguments: [padded.pure.vector("u8", [])] });
   assert.deepEqual(await code(await withdrawal.routes.sign(request("POST", "app-wallet/sign", approve(await padded.build())), testClient())), [409, "transfer_unrecorded"]);
   assert.equal(withdrawal.posts.length, 0);
+  for (const other of [{ recipient: address }, { coin_type: USDC_COIN_TYPE }, { amount: "2" }]) {
+    const { routes, posts } = harness({ recorded: { ...RECORDED, ...other } });
+    assert.deepEqual(await code(await routes.sign(request("POST", "app-wallet/sign", approve(await transaction())), testClient())), [409, "transfer_unrecorded"], "the record names another withdrawal");
+    assert.equal(posts.length, 0);
+  }
 
   const trade = new Transaction();
   trade.setSender(address);

@@ -4,6 +4,7 @@ import { toBase64 } from "@mysten/sui/utils";
 
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
+import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { buildGaslessWithdrawal, isShortBalance, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
@@ -68,7 +69,7 @@ export function createSocialAppWithdrawRoutes(dependencies: SocialAppWithdrawDep
       async (context) => {
         const input = await readSocialJsonWithSchema(context.request, appWithdrawRequestSchema);
         const address = await sender(context);
-        if (input.recipient === address) throw new SocialRouteError("invalid_recipient");
+        if (input.recipient === address || payeeProblem(input.recipient) !== null) throw new SocialRouteError("invalid_recipient");
         const atoms = BigInt(input.amount);
         const gasless = input.coin_type === USDC_COIN_TYPE;
         if (gasless && atoms < USDC_MIN_WITHDRAW_ATOMS) throw new SocialRouteError("invalid_amount");
