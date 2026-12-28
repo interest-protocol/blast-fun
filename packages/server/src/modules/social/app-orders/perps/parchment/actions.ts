@@ -51,7 +51,7 @@ export const marketKey = (objectId: string) => `${PARCHMENT}${objectId}`;
 export const positionKey = (positionId: bigint) => `${PARCHMENT}${positionId}`;
 const own = (key: string) => (key.startsWith(PARCHMENT) ? key.slice(PARCHMENT.length) : null);
 /** The coins behind a size in dollars. */
-const coins = (size: bigint, priceWad: bigint) => billionthsText(size * 10n ** 21n / priceWad);
+export const coins = (size: bigint, priceWad: bigint) => billionthsText(size * 10n ** 21n / priceWad);
 export const signedUsd = (atoms: bigint) => (atoms < 0n ? `-${costText(-atoms)}` : usdText(atoms));
 
 type Held = Readonly<{ margin: bigint; size: bigint; entryWad: bigint; liquidationWad: bigint }>;

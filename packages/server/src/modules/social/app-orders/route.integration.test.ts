@@ -10,7 +10,7 @@ import { autocommitReader, withTransaction } from "@blast/core/modules/database/
 import {
   appBalanceSchema, appConfigSchema, appOrderSchema, appOrdersPageSchema, appQuoteSchema, appWalletsSchema, appWithdrawalTermsSchema,
 } from "@blast/core/modules/social/contracts/app-orders.ts";
-import { appPerpPositionsSchema, appPerpQuoteSchema } from "@blast/core/modules/social/contracts/app-perps.ts";
+import { appPerpHistorySchema, appPerpPositionsSchema, appPerpQuoteSchema } from "@blast/core/modules/social/contracts/app-perps.ts";
 import { sealingKey } from "@blast/server/lib/sealed-token.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
@@ -22,13 +22,17 @@ import { hex, uuid } from "../../../../../core/test/kit.ts";
 import { DOLLAR_ASSETS } from "./chains.ts";
 import { parseAppOrderSettings } from "./config.ts";
 import { createOrderEngine } from "./engine.ts";
+import type { OrderEvent } from "./perps/aftermath/api.ts";
+import { createPerpHistory } from "./perps/history.ts";
+import type { ApiHistoryRow } from "./perps/parchment/api.ts";
+import { MARKETS } from "./perps/parchment/contracts.ts";
 import { createPerpPositions } from "./perps/positions.ts";
 import { APP_PERP_QUOTE_KEY_PURPOSE, createPerpQuotes } from "./perps/quotes.ts";
 import { standInPerps } from "./perps/stand-in-venues.ts";
 import { APP_QUOTE_KEY_PURPOSE, createAppQuotes, QUOTE_LIFETIME_MS, type AssetFacts } from "./quotes.ts";
 import { createAppOrderRoutes, type AppOrderRoutes } from "./route.ts";
 import { standInPorts } from "./stand-in-ports.ts";
-import { partlyStoppedOf, perpAccountsOf, perpVenuesOf } from "./store.ts";
+import { ownClosesOf, partlyStoppedOf, ranStopsOf, perpAccountsOf, perpVenuesOf } from "./store.ts";
 import { createAppWallets } from "./wallets.ts";
 
 /** The app's own calls, with Sui switched on alone, over the real tables and stand-in chains. */
@@ -49,6 +53,9 @@ type World = Readonly<{
   admin: Pool;
   chains: ReturnType<typeof standInPorts>;
   perps: ReturnType<typeof standInPerps>;
+  /** What the venues list as filled. */
+  fills: OrderEvent[];
+  wallet: ApiHistoryRow[];
   call(route: keyof AppOrderRoutes, method: string, path: string, body?: unknown, as?: string): Promise<Answer>;
   later(ms: number): void;
   /** Where every later call comes from. Unknown at first. */
@@ -84,6 +91,11 @@ async function withApp(run: (world: World) => Promise<void>): Promise<void> {
       dollars: async (address) => chains.balances.get(`${address} ${USDC}`) ?? 0n,
     });
     const positions = createPerpPositions({ venues: perps.holdings, madeBy: (accountId) => perpAccountsOf(primary(), accountId), usedBy: (accountId) => perpVenuesOf(primary(), accountId), now });
+    const [fills, wallet]: [OrderEvent[], ApiHistoryRow[]] = [[], []];
+    const history = createPerpHistory({
+      api: { orderEvents: async () => ({ rows: fills, next: null }), forcedCloses: async () => ({ rows: [], next: null }) }, parchment: { history: async () => wallet }, accountOf: async () => 7n, symbols: async () => () => "SUI",
+      ownCloses: (person, transactionIds, positionIds) => ownClosesOf(primary(), person, transactionIds, positionIds), ranStops: (person, transactionIds) => ranStopsOf(primary(), person, transactionIds), now,
+    });
     const suiWallet = async (did: string) => ({ id: `w_${did.slice(10)}`, address: WALLETS[did.slice(10)]!, other_signers: false });
     const noProvider = async () => { throw new Error("no provider in tests"); };
     const wallets = createAppWallets({
@@ -94,9 +106,9 @@ async function withApp(run: (world: World) => Promise<void>): Promise<void> {
       verifyAccessToken: async (token) => ({ appId: "test", expiration: 0, issuedAt: 0, issuer: "privy.io", sessionId: "s-1", userId: `did:privy:${token}` }),
       limiter: new PostgresRateLimitEnforcer({ pool: web, subjectPepper: "app-route-fixture-pepper-0123456789" }), accounts: new PostgresSocialAccounts(() => web), primary: () => web,
     });
-    const routes = createAppOrderRoutes({ kit, database: primary, settings: () => settings, ports: () => chains.ports, engine: () => engine, quotes: () => quotes, perps: () => ({ quotes: perpQuotes, positions }), wallets: () => wallets, asset, now });
+    const routes = createAppOrderRoutes({ kit, database: primary, settings: () => settings, ports: () => chains.ports, engine: () => engine, quotes: () => quotes, perps: () => ({ quotes: perpQuotes, positions, history }), wallets: () => wallets, asset, now });
     await run({
-      admin, chains, perps,
+      admin, chains, perps, fills, wallet,
       later: (ms) => { ahead += ms; },
       from: (code) => { country = code; },
       settings: (json) => { settings = parseAppOrderSettings(json); },
@@ -244,7 +256,7 @@ test("a position opens under the switches, the terms and the limits, and a way o
 }));
 
 test("the first trade at Aftermath keeps the proof of its account and the values of its stop", { skip }, () => withApp(async (world) => {
-  const { call, chains, settings, admin, perps } = world;
+  const { call, chains, settings, admin, perps, fills } = world;
   settings(perpsOn());
   chains.balances.set(`${WALLETS.ada} ${USDC}`, 30_000_000n);
   await call("perpTerms", "PUT", "/perps-terms", TERMS);
@@ -256,8 +268,13 @@ test("the first trade at Aftermath keeps the proof of its account and the values
   chains.outcomes.set(`${order.order_id}:1:1`, { status: "landed", transactionId: "transaction-1", receivedAtoms: null });
   const opened = appOrderSchema.parse((await signs(world, order.order_id)).body);
   assert.deepEqual([opened.state, opened.final], ["opened", true]);
+  const fill = (txDigest: string, side: "buy" | "sell"): OrderEvent => ({ timestamp: Date.now(), txDigest, marketId: hex("a1"), side, size: 10, price: 0.5, eventType: "filled", orderId: null, pnl: -1, fees: 0 });
   // The stop ran later and left a part, until the person does something in that market.
   await admin.query("INSERT INTO social_app_perp_stop_runs (hash, ticket_id, ended, ended_at, left_part) SELECT hash, $1, 'ran', now(), true FROM social_app_perp_stops", [`0x${"71".repeat(32)}`]);
+  await admin.query("UPDATE social_app_perp_stop_runs SET transaction_ids = '{tried,ran}', reached = 'stop_loss', reached_at = now()");
+  fills.push(fill("ran", "sell"));
+  const { trades: [stopped] } = appPerpHistorySchema.parse((await call("perpHistory", "GET", "/perps/history")).body);
+  assert.deepEqual([stopped!.ended_by, stopped!.stop?.asked_usd, stopped!.order_id], ["stop_loss", "0.5", null]);
   const left = async () => (await partlyStoppedOf(autocommitReader(admin, "social", { label: "test" }), [`0x${"a7".repeat(32)}`])).map(({ marketId, direction }) => [marketId, direction]);
   assert.deepEqual(await left(), [[`0x${"a1".repeat(32)}`, "long"]]);
   await admin.query("UPDATE social_app_orders SET created_at = now() + interval '1 second', terms = jsonb_set(terms, '{perp,market_id}', to_jsonb($1::text))", [`aftermath:0x${"a1".repeat(32)}`]);
@@ -272,6 +289,29 @@ test("the first trade at Aftermath keeps the proof of its account and the values
   perps.free.set("aftermath", null);
   const without = appPerpPositionsSchema.parse((await call("perpPositions", "GET", "/perps/positions")).body);
   assert.deepEqual([without.complete, without.unavailable, (await call("balance", "GET", "/balance")).body.in_perps_usd], [false, ["aftermath"], null], "a venue that doesn't answer is not an empty one");
+}));
+
+test("a finished trade names the person's own order, and nobody else's", { skip }, () => withApp(async (world) => {
+  const { call, chains, settings, perps, fills, wallet } = world;
+  settings(perpsOn());
+  const close = (position_id: string) => perpOrder(world, { action: "close", position_id, share_bps: 10_000, contracts_version: 2 });
+  const [aftermath, parchment] = [await close(`aftermath:7:${hex("a1")}`), await close("parchment:7")];
+  chains.outcomes.set(`${aftermath.order_id}:1:1`, { status: "landed", transactionId: "closing-1", receivedAtoms: 19_500_000n });
+  chains.outcomes.set(`${parchment.order_id}:1:1`, { status: "landed", transactionId: "request-1", receivedAtoms: null });
+  perps.ends.set("request-1", () => ({ end: "filled", positionId: "parchment:7", closing: { profit_usd: "-1.51", returns_usd: "18.49", waiting_payout_usd: "0.00" }, returnedUsd: null }));
+  await signs(world, aftermath.order_id);
+  await signs(world, parchment.order_id);
+  const at = Date.now();
+  fills.push({ timestamp: at + 1, txDigest: "closing-1", marketId: hex("a1"), side: "sell", size: 10, price: 2, eventType: "filled", orderId: null, pnl: 0, fees: 0.01 });
+  const payload = { positionId: 7n, marketId: MARKETS[0]!.objectId, isLong: true, entryWad: 10n ** 20n, margin: 20_000_000n, notional: 1_000_000_000n, winFeeBps: 300n, closeFeePpm: 40n };
+  wallet.push(
+    { id: 2n, kind: "close", txDigest: "filled-1", timestampMs: at, payload: { positionId: 7n, fee: 0n, net: 0n, queued: false, builderAmount: 0n, exitWad: 10n ** 20n - 15n * 10n ** 16n, exitKind: "close" } },
+    { id: 1n, kind: "open", txDigest: "opened-1", timestampMs: at - 60_000, payload },
+  );
+  const read = async (as?: string) => appPerpHistorySchema.parse((await call("perpHistory", "GET", "/perps/history", undefined, as)).body).trades.map(({ transaction_id, order_id, profit_usd }) => [transaction_id, order_id, profit_usd]);
+  assert.deepEqual(await read(), [["closing-1", aftermath.order_id, "-0.01"], ["filled-1", parchment.order_id, "-1.51"]]);
+  assert.deepEqual(await read("bob"), [["filled-1", null, "-1.54"]], "the same rows, read by somebody whose orders they are not");
+  assert.equal(code(await call("perpHistory", "GET", "/perps/history?cursor=1")), "invalid_parameter");
 }));
 
 test("an order that opens later never waits beside a close, and a way out stays open while an account is deleted", { skip }, () => withApp(async (world) => {

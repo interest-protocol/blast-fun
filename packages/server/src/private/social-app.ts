@@ -29,6 +29,7 @@ export const SOCIAL_APP_HANDLERS = {
   "social.app.orders.take-back": (request, { client }) => appOrderRoutes().takeBack(request, client),
   "social.app.perps.quotes": (request, { client }) => appOrderRoutes().perpQuote(request, client),
   "social.app.perps.positions": (request, { client }) => appOrderRoutes().perpPositions(request, client),
+  "social.app.perps.trades": (request, { client }) => appOrderRoutes().perpHistory(request, client),
   "social.app.perps-terms.accept": (request, { client }) => appOrderRoutes().perpTerms(request, client),
   "social.app.perps.waiting": (request, { client }) => appPerpsListRoutes().waiting(request, client),
   "social.app.perps.history": (request, { client }) => appPerpsListRoutes().history(request, client),

@@ -8,7 +8,8 @@ import {
   appChainSchema, appOrderRequestSchema, appOrderRetryRequestSchema, appQuoteRequestSchema, appStockTermsRequestSchema, appWithdrawalRequestSchema,
   chainOfAsset, type AppBalance, type AppChain, type AppConfig, type AppWallets,
 } from "@blast/core/modules/social/contracts/app-orders.ts";
-import { APP_PERPS_POSITIONS_PATH, APP_PERPS_QUOTES_PATH, APP_PERPS_TERMS_PATH, appPerpQuoteRequestSchema, appPerpTermsRequestSchema } from "@blast/core/modules/social/contracts/app-perps.ts";
+import { appPerpsCursorSchema } from "@blast/core/modules/social/contracts/app-perps-orders.ts";
+import { APP_PERPS_HISTORY_PATH, APP_PERPS_POSITIONS_PATH, APP_PERPS_QUOTES_PATH, APP_PERPS_TERMS_PATH, appPerpQuoteRequestSchema, appPerpTermsRequestSchema } from "@blast/core/modules/social/contracts/app-perps.ts";
 import { socialRequestIdSchema } from "@blast/core/modules/social/contracts/primitives.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
@@ -20,6 +21,7 @@ import { configView, type AppOrderSettings } from "./config.ts";
 import type { OrderEngine } from "./engine.ts";
 import { currentSteps } from "./machine.ts";
 import { newStopOf } from "./perps/aftermath/trade-actions.ts";
+import type { PerpHistory } from "./perps/history.ts";
 import type { PerpPositions } from "./perps/positions.ts";
 import { isPerpQuote, type PerpQuotes } from "./perps/quotes.ts";
 import type { AppQuotes, AssetFacts, QuoteCaller, SealedAppQuote } from "./quotes.ts";
@@ -45,7 +47,7 @@ export type AppOrderRoutesDependencies = Readonly<{
   ports: () => Ports;
   engine: () => OrderEngine;
   quotes: () => AppQuotes;
-  perps: () => Readonly<{ quotes: PerpQuotes; positions: PerpPositions }>;
+  perps: () => Readonly<{ quotes: PerpQuotes; positions: PerpPositions; history: PerpHistory }>;
   wallets: () => AppWalletsService;
   asset: (assetId: string, signal: AbortSignal) => Promise<AssetFacts | null>;
   now?: () => number;
@@ -267,6 +269,14 @@ export function createAppOrderRoutes(dependencies: AppOrderRoutesDependencies) {
       const wallet = (await wallets().ready(person)).get("sui");
       if (!wallet) throw new SocialRouteError("wallet_missing", { extra: { chain: "sui" } });
       return context.json(await perps().positions.read(person.accountId, wallet.address));
+    }),
+    perpHistory: kit.route(spec(`GET ${APP_PERPS_HISTORY_PATH}`, "social_app_perps"), async (context) => {
+      const cursor = socialSingle(new URL(context.request.url).searchParams, "cursor");
+      const before = cursor === null ? null : Number(socialParameter(appPerpsCursorSchema, cursor, "cursor"));
+      const person = personOf(context);
+      const wallet = (await wallets().ready(person)).get("sui");
+      if (!wallet) throw new SocialRouteError("wallet_missing", { extra: { chain: "sui" } });
+      return context.json(await perps().history(person.accountId, wallet.address, before, context.request.signal));
     }),
     /** The person confirms the text, their age and their country. */
     perpTerms: kit.route(spec(`PUT ${APP_PERPS_TERMS_PATH}`, "social_app_order"), async (context) => {

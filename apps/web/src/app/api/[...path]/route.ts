@@ -24,6 +24,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/app/perps/funding", ["GET"]],
   ["/api/social/app/perps/order-history", ["GET"]],
   ["/api/social/app/perps/waiting-orders", ["GET"]],
+  ["/api/social/app/perps/history", ["GET"]],
   ["/api/social/app/perps/positions", ["GET"]],
   ["/api/social/app/perps/quotes", ["POST"]],
   ["/api/social/app/withdrawals/terms", ["GET"]],

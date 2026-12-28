@@ -2,7 +2,7 @@ import {
   APP_BALANCE_PATH, APP_CONFIG_PATH, APP_ORDER_APPROVE_PATH, APP_ORDER_CANCEL_PATH, APP_ORDER_PATH, APP_ORDER_RETRY_PATH, APP_ORDER_TAKE_BACK_PATH, APP_ORDERS_PATH, APP_QUOTES_PATH,
   APP_STOCK_TERMS_PATH, APP_WALLETS_PATH, APP_WITHDRAWAL_TERMS_PATH, APP_WITHDRAWALS_PATH,
 } from "../../social/contracts/app-orders.ts";
-import { APP_PERPS_POSITIONS_PATH, APP_PERPS_QUOTES_PATH, APP_PERPS_TERMS_PATH } from "../../social/contracts/app-perps.ts";
+import { APP_PERPS_HISTORY_PATH, APP_PERPS_POSITIONS_PATH, APP_PERPS_QUOTES_PATH, APP_PERPS_TERMS_PATH } from "../../social/contracts/app-perps.ts";
 import {
   APP_PERPS_BOOK_PATH, APP_PERPS_FUNDING_PATH, APP_PERPS_MARKET_FUNDING_PATH, APP_PERPS_ORDER_HISTORY_PATH, APP_PERPS_WAITING_PATH,
 } from "../../social/contracts/app-perps-orders.ts";
@@ -49,6 +49,7 @@ export const SOCIAL_APP_PRIVATE_ROUTES: readonly PrivateRouteContract[] = Object
   { id: "social.app.orders.take-back", method: "POST", path: APP_ORDER_TAKE_BACK_PATH, maxBodyBytes: 0, resourceClass: "provider-heavy" },
   { id: "social.app.perps.quotes", method: "POST", path: APP_PERPS_QUOTES_PATH, maxBodyBytes: 8192, resourceClass: "provider-heavy", country: true },
   { id: "social.app.perps.positions", method: "GET", path: APP_PERPS_POSITIONS_PATH, maxBodyBytes: 0, resourceClass: "provider-heavy" },
+  { id: "social.app.perps.trades", method: "GET", path: APP_PERPS_HISTORY_PATH, maxBodyBytes: 0, resourceClass: "provider-heavy" },
   { id: "social.app.perps-terms.accept", method: "PUT", path: APP_PERPS_TERMS_PATH, maxBodyBytes: 4096 },
   { id: "social.app.perps.waiting", method: "GET", path: APP_PERPS_WAITING_PATH, maxBodyBytes: 0, resourceClass: "provider-heavy" },
   { id: "social.app.perps.history", method: "GET", path: APP_PERPS_ORDER_HISTORY_PATH, maxBodyBytes: 0, resourceClass: "provider-heavy" },

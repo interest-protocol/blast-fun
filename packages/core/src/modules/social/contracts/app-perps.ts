@@ -10,6 +10,7 @@ export const APP_PERPS_MARKET_CANDLES_PATH = "/api/social/app/perps/markets/:mar
 export const APP_PERPS_MARKET_LIVE_PATH = "/api/social/app/perps/markets/:market_id/live";
 export const APP_PERPS_QUOTES_PATH = "/api/social/app/perps/quotes";
 export const APP_PERPS_POSITIONS_PATH = "/api/social/app/perps/positions";
+export const APP_PERPS_HISTORY_PATH = "/api/social/app/perps/history";
 export const APP_PERPS_TERMS_PATH = "/api/social/app/perps-terms";
 
 export const APP_PERP_VENUES = ["aftermath", "parchment"] as const;
@@ -169,6 +170,33 @@ export const appPerpPositionsSchema = z.object({
 });
 export type AppPerpPositions = Readonly<z.infer<typeof appPerpPositionsSchema>>;
 export type AppPerpPosition = AppPerpPositions["positions"][number];
+
+export const APP_PERP_ENDS = ["person", "limit_order", "stop_loss", "take_profit", "liquidated", "reduced_by_venue", "max_payout", "session_end"] as const;
+/** Every close of a position or of a part, newest first. An amount is null where the venue doesn't tell it. */
+export const appPerpHistorySchema = z.object({
+  /** False when a venue could not be read. Its trades are missing here and on the pages after it, so ask again from the start. */
+  complete: z.boolean(), unavailable: z.array(z.enum(APP_PERP_VENUES)),
+  trades: z.array(z.object({
+    trade_id: z.string(), venue: z.enum(APP_PERP_VENUES), market_id: appPerpMarketIdSchema, symbol: z.string(), direction: appPerpDirectionSchema.nullable(),
+    closed_at_ms: atMs, opened_at_ms: atMs.nullable(), transaction_id: z.string(),
+    /** The app's own order that closed it. */
+    order_id: z.string().nullable(),
+    /** `limit_order`: one that waited. Null for a close outside the app. */
+    ended_by: z.enum(APP_PERP_ENDS).nullable(),
+    /** At the closing price at Aftermath, at the opening price at Parchment, as each counts a position. */
+    size: amount.nullable(), size_usd: usd.nullable(), average_price_usd: amount.nullable(),
+    /** After the fees of the close. The fee of the opening is not in it. */
+    profit_usd: signedUsd.nullable(), fees_usd: signedUsd.nullable(),
+    /** The part of the profit that the venue still had to pay when it closed. */
+    waiting_payout_usd: usd.nullable(),
+    stop: z.object({ asked_usd: amount, reached_at_ms: atMs, closed_at_ms: atMs, average_price_usd: amount }).nullable(),
+  })),
+  /** A page may be empty and still have a next one. */
+  next_cursor: z.string().regex(/^[1-9]\d{12}$/).nullable(),
+  next_read_ms: z.number().int().positive(),
+});
+export type AppPerpHistory = Readonly<z.infer<typeof appPerpHistorySchema>>;
+export type AppPerpTrade = AppPerpHistory["trades"][number];
 export const appPerpTermsRequestSchema = z.strictObject({ version: z.string().min(1).max(32), adult: z.literal(true), country_allowed: z.literal(true) });
 export const APP_PERP_CANDLE_INTERVALS = ["1m", "5m", "15m", "1h", "4h", "1d"] as const;
 export type AppPerpCandleInterval = (typeof APP_PERP_CANDLE_INTERVALS)[number];

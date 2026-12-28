@@ -364,3 +364,24 @@ export async function partlyStoppedOf(db: ReadableDatabase, accountIds: readonly
     ORDER BY r.ended_at DESC`, [accountIds]);
   return rows.map(({ account, market, direction, ended_at }) => ({ accountId: account, marketId: market, direction, atMs: ended_at.getTime() }));
 }
+
+export type OwnClose = Readonly<{ orderId: string; /** It also opened the other way. */ flips: boolean; transactionId: string | null; /** At Parchment, where the venue closes in a transaction of its own. */ positionId: string | null; approvedAtMs: number; settledAtMs: number | null; profitUsd: string | null }>;
+/** The person's own closes behind these transactions and Parchment positions. */
+export async function ownClosesOf(db: ReadableDatabase, person: string, transactionIds: readonly string[], positionIds: readonly string[]): Promise<readonly OwnClose[]> {
+  const { rows } = await db.read<{ order_id: string; side: string; transaction_id: string | null; position_id: string | null; approved_ms: string; settled_ms: string | null; profit: string | null }>(`
+    SELECT o.order_id, o.side, s.transaction_id, s.result ->> 'position_id' AS position_id, ${ms("s.approved_at")} AS approved_ms, ${ms("s.settled_at")} AS settled_ms, s.result -> 'closing' ->> 'profit_usd' AS profit
+    FROM social_app_orders o JOIN social_app_order_steps s ON s.order_id = o.order_id AND s.kind = 'perp_trade' AND s.approved_at IS NOT NULL AND s.state <> 'failed'
+    WHERE o.account_id = $1 AND o.side IN ('perp_close', 'perp_flip') AND (s.transaction_id = ANY($2) OR s.result ->> 'position_id' = ANY($3))`, [person, transactionIds, positionIds]);
+  return rows.map((row) => ({
+    orderId: row.order_id, flips: row.side === "perp_flip", transactionId: row.transaction_id, positionId: row.position_id, approvedAtMs: Number(row.approved_ms), settledAtMs: row.settled_ms === null ? null : Number(row.settled_ms), profitUsd: row.profit,
+  }));
+}
+
+export type RanStop = Readonly<{ transactionIds: readonly string[]; reached: "stop_loss" | "take_profit"; reachedAtMs: number; ticket: PerpStop["ticket"] }>;
+/** The person's stops that ran in one of these transactions. */
+export async function ranStopsOf(db: ReadableDatabase, person: string, transactionIds: readonly string[]): Promise<readonly RanStop[]> {
+  const { rows } = await db.read<{ transaction_ids: string[]; reached: RanStop["reached"]; reached_at: Date; ticket: PerpStop["ticket"] }>(`
+    SELECT r.transaction_ids, r.reached, r.reached_at, p.ticket FROM social_app_perp_stops p JOIN social_app_perp_stop_runs r ON r.hash = p.hash
+    WHERE p.account_id = $1 AND r.ended = 'ran' AND r.reached IS NOT NULL AND r.transaction_ids && $2::text[]`, [person, transactionIds]);
+  return rows.map((row) => ({ transactionIds: row.transaction_ids, reached: row.reached, reachedAtMs: row.reached_at.getTime(), ticket: row.ticket }));
+}

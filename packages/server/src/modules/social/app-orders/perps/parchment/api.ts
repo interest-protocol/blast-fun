@@ -47,12 +47,29 @@ const orderSchema = z.object({
   orderId: z.string(), accountId: z.string(), marketId: z.string(), kind: z.enum(["open", "close"]), positionId: whole.nullable(), status: z.string(), requestedMs: count, finalDigest: z.string().nullable(),
 });
 const ordersSchema = z.object({ orders: z.array(orderSchema), nextCursor: z.string().nullable() });
+const opened = { positionId: whole, marketId: z.string(), isLong: z.boolean(), entryWad: whole, margin: whole, notional: whole, winFeeBps: whole, closeFeePpm: whole };
+const closed = { positionId: whole, fee: whole, net: whole, queued: z.boolean(), builderAmount: whole, exitWad: whole.nullish(), exitKind: z.string().nullish() };
+const historyRow = {
+  id: whole, txDigest: z.string(), timestampMs: count, longHoldFee: whole.nullish(), triggerKind: z.string().nullish(), triggerPriceWad: whole.nullish(), triggerFiredAtMs: count.nullish(),
+  payoutCap: z.object({ keeper: z.boolean() }).nullish(),
+};
+const historySchema = z.object({
+  items: z.array(z.discriminatedUnion("kind", [
+    z.object({ ...historyRow, kind: z.literal("deposit") }),
+    z.object({ ...historyRow, kind: z.literal("withdraw") }),
+    z.object({ ...historyRow, kind: z.literal("open"), payload: z.object(opened) }),
+    z.object({ ...historyRow, kind: z.literal("close"), payload: z.object(closed) }),
+    z.object({ ...historyRow, kind: z.literal("partial_close"), payload: z.object({ ...closed, notionalClosed: whole, marginClosed: whole, returned: whole, fees: whole.nullish() }) }),
+    z.object({ ...historyRow, kind: z.literal("liquidate"), payload: z.object({ positionId: whole, exitWad: whole.nullish() }) }),
+  ])), nextCursor: z.string().nullable(),
+});
 const queueSchema = z.object({ net: whole });
 const candlesSchema = z.object({ candles: z.array(z.object({ timeMs: count, openWad: whole, highWad: whole, lowWad: whole, closeWad: whole })) });
 
 export type ApiMarket = z.infer<typeof marketSchema>;
 export type ApiPosition = z.infer<typeof positionSchema>;
 export type ApiOrder = z.infer<typeof orderSchema>;
+export type ApiHistoryRow = z.infer<typeof historySchema>["items"][number];
 export type ApiConfig = z.infer<typeof configSchema>;
 export type ApiPayoutLimits = z.infer<typeof payoutLimitsSchema>;
 export type Resolution = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
@@ -102,6 +119,11 @@ export function createParchmentApi({ fetch = globalThis.fetch, now = Date.now }:
     positions: (owner: string) => all(async (cursor) => {
       const { positions, nextCursor } = await get(`/accounts/${owner}/positions?limit=50${cursor}`, positionsSchema);
       return { items: positions, next: nextCursor };
+    }),
+    /** Everything the wallet ever did there, newest first. A position's opening is needed to understand its close, so it is read whole. */
+    history: (owner: string) => all(async (cursor) => {
+      const { items, nextCursor } = await get(`/accounts/${owner}/history?limit=1000${cursor}`, historySchema);
+      return { items, next: nextCursor };
     }),
     /** The margin that a position had last, before it closed. While Parchment still lists it as open, a part that closed earlier may be missing here too. */
     async lastMargin(positionId: bigint): Promise<bigint> {

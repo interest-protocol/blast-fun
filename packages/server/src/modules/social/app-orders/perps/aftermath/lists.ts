@@ -16,7 +16,7 @@ const exact = (value: number): Exact => {
 };
 export const plain = (value: number) => exactText(exact(value));
 const dollars = (value: Exact) => fixedExact(value, 2);
-function signed(value: number, places = 2): string {
+export function signed(value: number, places = 2): string {
   const text = fixedExact(exact(Math.abs(value)), places);
   return value < 0 && /[1-9]/.test(text) ? `-${text}` : text;
 }

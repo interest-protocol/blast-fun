@@ -43,6 +43,18 @@ const orderEvents = z.object({ orders: z.array(z.object({
 const collateralChanges = z.object({ collateralChanges: z.array(z.object({
   timestamp: atMs, txDigest: z.string(), eventType: z.literal(eventType("SettledFunding")), marketId, collateralChangeUsd: number,
 })) });
+/** What the venue itself closed. The history tells only the money of it. */
+const FORCED = { LiquidatedPosition: "liquidated", PerformedADL: "reduced_by_venue" } as const;
+const forcedOf = new Map(Object.entries(FORCED).map(([name, end]) => [eventType(name), end]));
+const forcedCloses = z.object({ collateralChanges: z.array(z.object({
+  timestamp: atMs, txDigest: z.string(), marketId, collateralChangeUsd: number,
+  eventType: z.string().transform((name, context) => {
+    const end = forcedOf.get(name);
+    if (!end) context.addIssue({ code: "custom", message: "an unknown event" });
+    return end ?? z.NEVER;
+  }),
+  fees: z.object({ netFeesUsd: number, /** Whoever liquidated somebody else gets this. */ liqor_fees_usd: number.optional() }).nullish(),
+})) });
 const marketFunding = z.object({ history: z.array(z.object({ timestamp: atMs, longFundingRate: number })) });
 const level = z.object({ size: number.nonnegative(), price: number.positive() });
 const orderBooks = z.object({ orderbooks: z.array(z.object({ orderbook: z.object({ bids: z.array(level), asks: z.array(level) }) })).length(1) });
@@ -57,6 +69,7 @@ const prices = z.object({ marketsPrices: z.array(z.object({ marketId, markPrice:
 
 export type OrderEvent = z.output<typeof orderEvents>["orders"][number];
 export type FundingPayment = z.output<typeof collateralChanges>["collateralChanges"][number];
+export type ForcedClose = z.output<typeof forcedCloses>["collateralChanges"][number];
 export type FundingRate = z.output<typeof marketFunding>["history"][number];
 export type Book = z.output<typeof orderBooks>["orderbooks"][number]["orderbook"];
 export type DayStats = z.output<typeof dayStats>["marketsStats"][number];
@@ -125,9 +138,9 @@ export function createAftermathApi(transport: typeof fetch = boundedFetch(TIMEOU
   }
 
   return Object.freeze({
-    async orderEvents(accountId: bigint, before: number | null, signal?: AbortSignal): Promise<Page<OrderEvent>> {
+    async orderEvents(accountId: bigint, before: number | null, signal?: AbortSignal, eventTypes: readonly (keyof typeof EVENTS)[] = Object.keys(EVENTS) as (keyof typeof EVENTS)[]): Promise<Page<OrderEvent>> {
       const { orders } = await read("/account/order-history", {
-        accountId: String(accountId), limit: PAGE, eventTypes: Object.keys(EVENTS), ...(before && { beforeTimestampCursor: before }),
+        accountId: String(accountId), limit: PAGE, eventTypes, ...(before && { beforeTimestampCursor: before }),
       }, orderEvents, signal);
       return wholeMoments(orders, PAGE);
     },
@@ -135,6 +148,12 @@ export function createAftermathApi(transport: typeof fetch = boundedFetch(TIMEOU
       const { collateralChanges: rows } = await read("/account/collateral-history", {
         accountId: String(accountId), limit: PAGE, eventTypes: ["SettledFunding"], ...(before && { beforeTimestampCursor: before }),
       }, collateralChanges, signal);
+      return wholeMoments(rows, PAGE);
+    },
+    async forcedCloses(accountId: bigint, before: number | null, signal?: AbortSignal): Promise<Page<ForcedClose>> {
+      const { collateralChanges: rows } = await read("/account/collateral-history", {
+        accountId: String(accountId), limit: PAGE, eventTypes: Object.keys(FORCED), ...(before && { beforeTimestampCursor: before }),
+      }, forcedCloses, signal);
       return wholeMoments(rows, PAGE);
     },
     /** One point an hour, oldest first, in dollars for each coin of a long. The service gives at most 256 at a time. */
