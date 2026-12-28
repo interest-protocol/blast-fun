@@ -591,6 +591,8 @@ for (const frame of FRAMES) {
       const icon = await positions.locator("svg").boundingBox();
       const filter = await home.page.getByRole("button", { name: "New filters" }).boundingBox();
       assert.ok(first && last && icon && filter);
+      const line = (await home.row("PICO").locator("img, svg").first().boundingBox())!;
+      assert.ok(Math.abs(icon.x - line.x) <= 2, `the first icon stands over the coins' pictures: ${icon.x}, ${line.x}`);
       assert.ok(Math.abs(icon.x + filter.x + filter.width - home.page.viewportSize()!.width) <= 2, "the first icon and the last button stand on the page's two edges");
       assert.ok([first, last].every(({ width, height }) => height === 44 && width >= 44), "full touch targets");
       assert.ok(last.x >= first.x + first.width - 1 && filter.x >= last.x + last.width, "separate controls");
