@@ -5,7 +5,7 @@ import { messageWithIntent, parseSerializedSignature } from "@mysten/sui/cryptog
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
 import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
-import { requestGateIssuedAt, rotatingGateKeys } from "@blast/core/lib/web-security/gate-cookie.ts";
+import { appGatePerson, requestGateIssuedAt, rotatingGateKeys } from "@blast/core/lib/web-security/gate-cookie.ts";
 
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import { APP_DID as DID, APP_ORIGIN as ORIGIN, appKit, appRequest as request } from "../../../../test/fixtures/modules/social/app-kit.ts";
@@ -103,6 +103,10 @@ test("a verified Privy token gets the gate cookie; a bad token or a website wall
   assert.deepEqual(await answer.json(), { expires_in_seconds: 7200 });
   const cookie = answer.headers.get("set-cookie")!.split(";", 1)[0];
   assert.equal(requestGateIssuedAt(new Request(ORIGIN + "/api/social/feed", { headers: { cookie } }), keys, NOW), NOW / 1000);
+  const token = cookie!.slice(cookie!.indexOf("=") + 1);
+  const again = (await routes.session(request("POST", "app-session"), testClient())).headers.get("set-cookie")!;
+  assert.ok(appGatePerson(token, keys, NOW));
+  assert.ok(again.includes(appGatePerson(token, keys, NOW)!), "one person counts as one, however often they sign in");
 
   for (const headers of [{ authorization: "Bearer bad" }, {}, { cookie: "__Host-blast_wallet=" + "a".repeat(43), origin: ORIGIN }]) {
     const refused = await routes.session(request("POST", "app-session", undefined, headers as Record<string, string>), testClient());

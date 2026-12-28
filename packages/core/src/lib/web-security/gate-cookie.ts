@@ -43,10 +43,28 @@ function signature(secret: string, issuedAt: number, id: string): Buffer {
   return createHmac("sha256", secret).update(`blast-gate:v1:${issuedAt}.${id}`).digest();
 }
 
+const APP_ID_HALF = 8;
+const appIdHalf = (secret: string, label: "person" | "check", text: string) =>
+  createHmac("sha256", secret).update(`blast-gate-app-${label}:v1:${text}`).digest().subarray(0, APP_ID_HALF);
+
+/** The iPhone app's token id: the same for one person every time, and nobody can tell from it who that is. */
+function appTokenId(secret: string, person: string): string {
+  const half = appIdHalf(secret, "person", person);
+  return Buffer.concat([half, appIdHalf(secret, "check", half.toString("hex"))]).toString("base64url");
+}
+
+/** The id of the person behind a genuine token of the iPhone app, or null for a browser's token, whose id is random. */
+export function appGatePerson(value: string, keys: GateKeys, now: number = Date.now()): string | null {
+  if (gateTokenIssuedAt(value, keys, now) === null) return null;
+  const id = TOKEN.exec(value)![2]!;
+  const bytes = Buffer.from(id, "base64url");
+  const [half, check] = [bytes.subarray(0, APP_ID_HALF).toString("hex"), bytes.subarray(APP_ID_HALF)];
+  return keys.verifying.some((secret) => timingSafeEqual(check, appIdHalf(secret, "check", half))) ? id : null;
+}
+
 /** A new gate token issued at `now` (epoch ms). */
-export function mintGateToken(keys: GateKeys, now: number = Date.now()): string {
+export function mintGateToken(keys: GateKeys, now: number = Date.now(), id: string = randomBytes(16).toString("base64url")): string {
   const issuedAt = Math.floor(now / 1_000);
-  const id = randomBytes(16).toString("base64url");
   return `v1.${issuedAt}.${id}.${signature(keys.signing, issuedAt, id).toString("base64url")}`;
 }
 
@@ -106,6 +124,11 @@ export function gateSetCookie(token: string, secure: boolean): string {
 /** A fresh gate cookie for `request`'s scheme. */
 export function issueGateCookie(request: Request, keys: GateKeys, now: number = Date.now()): string {
   return gateSetCookie(mintGateToken(keys, now), isSecureRequest(request));
+}
+
+/** The gate cookie of the iPhone app, for a person whose sign-in was verified. */
+export function issueAppGateCookie(request: Request, keys: GateKeys, person: string, now: number = Date.now()): string {
+  return gateSetCookie(mintGateToken(keys, now, appTokenId(keys.signing, person)), isSecureRequest(request));
 }
 
 /**

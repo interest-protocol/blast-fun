@@ -5,7 +5,10 @@ import {
   MARKET_STREAM_BUDGET,
   marketCoinTapeFrameSchema,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import { mintLiveTicket } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
+import {
+  LIVE_APP_ORIGIN,
+  mintLiveTicket,
+} from "@blast/core/modules/launchpad-contract/live-ticket.ts";
 import {
   installCoinCatalog,
   suiPoolQuote,
@@ -54,6 +57,10 @@ const store = () => ({
   burned: new Set<string>(),
   ipSets: new Map<string, Set<string>>(),
   failedRemovals: 0,
+  /** While true, Redis removes what it is told and the answer is lost. */
+  loseAnswers: false,
+  /** While true, Redis answers nothing. */
+  down: false,
   /** While set, the admit script waits for it: the socket is still in admission. */
   admitting: undefined as Promise<void> | undefined,
   /** While set, each admit script answers only when the test calls its resolver, in any order. */
@@ -108,7 +115,7 @@ function harness(
     now,
     redis: {
       async execute(args: string[]) {
-        if (redisDown) {
+        if (redisDown || shared.down) {
           throw new Error("down");
         }
         if (args[0] === "ZREM") {
@@ -119,27 +126,35 @@ function harness(
           for (const id of args.slice(2)) {
             ipSet(args[1]!).delete(id);
           }
+          if (shared.loseAnswers) {
+            throw new Error("deadline");
+          }
           return 1;
         }
-        // EVALSHA admitScript: KEYS ticket, IP sockets, IP opens; ARGV ttl, id, socket cap, opens cap, life.
+        // EVALSHA admitScript: KEYS ticket, then pairs of sockets and opens; ARGV ttl, id, life, then a cap for each.
         assert.equal(args[0], "EVALSHA");
         await shared.admitting;
-        const [ticketKey, socketsKey, opensKey, , id, socketCap, opensCap] = args.slice(3);
+        const keys = args.slice(3, 3 + Number(args[2]));
+        const [, id, , ...caps] = args.slice(3 + keys.length);
+        const [ticketKey, socketsKey, opensKey, ...network] = keys;
         const site = ticketKey!.split(":")[0]!;
         assert.match(ticketKey!, /^(test|dev|staging):live-ticket:/);
         assert.equal(socketsKey!, `${site}:live-ip:sockets:${socketsKey!.split(":").at(-1)}`);
         assert.equal(opensKey!, `${site}:live-ip:opens:${opensKey!.split(":").at(-1)}`);
-        const open = ipSet(socketsKey!);
-        const opens = ipSet(opensKey!);
+        for (const key of network) {
+          assert.match(key, /^test:live-app-network:(sockets|opens):/);
+        }
+        const counted = keys.slice(1).map(ipSet);
         let result = 1;
-        if (open.size >= Number(socketCap) || opens.size >= Number(opensCap)) {
+        if (counted.some((ids, place) => ids.size >= Number(caps[place]))) {
           result = 2;
         } else if (burned.has(ticketKey!)) {
           result = 0;
         } else {
           burned.add(ticketKey!);
-          open.add(id!);
-          opens.add(id!);
+          for (const ids of counted) {
+            ids.add(id!);
+          }
         }
         const claims = shared.claims;
         if (claims) {
@@ -161,9 +176,13 @@ function harness(
     },
   });
   const url = (query: string) => `ws://127.0.0.1:${server.port}/v1/socket?${query}`;
-  const open = (query: string, ticket = mintLiveTicket(SECRET, ORIGIN).ticket, origin = ORIGIN) => {
+  const open = (
+    query: string,
+    ticket = mintLiveTicket(SECRET, ORIGIN).ticket,
+    origin: string | null = ORIGIN,
+  ) => {
     const ws = new WebSocket(url(query), {
-      headers: { Origin: origin },
+      headers: origin === null ? {} : { Origin: origin },
       protocols: ["blast-live.v1", `blast-ticket.${ticket}`],
     } as unknown as string[]);
     const messages: string[] = [];
@@ -2236,6 +2255,164 @@ test("a binary frame or an unknown op closes 1008", async () => {
       client.ws.send(frame);
       assert.equal((await client.closed).code, LIVE_CLOSE.message, String(frame));
     }
+  } finally {
+    server.stop(true);
+  }
+});
+
+const person = (letter: string) => letter.repeat(22);
+const appTicket = (who: string) =>
+  mintLiveTicket(SECRET, LIVE_APP_ORIGIN, Date.now(), person(who)).ticket;
+
+test("the iPhone app comes in without an Origin, with its own ticket only", async () => {
+  const { server, open, subs } = harness();
+  try {
+    const app = open(`pool=${pool(1)}`, appTicket("a"), null);
+    await admitted(app);
+    assert.equal(subs.length, 1);
+    app.ws.close();
+    for (const [ticket, origin] of [
+      [mintLiveTicket(SECRET, ORIGIN, Date.now(), person("a")).ticket, null],
+      [mintLiveTicket(SECRET, LIVE_APP_ORIGIN).ticket, null],
+      [appTicket("a"), ORIGIN],
+    ] as const) {
+      assert.equal((await open(`pool=${pool(1)}`, ticket, origin).closed).code, LIVE_CLOSE.ticket);
+    }
+    assert.equal(await open(`pool=${pool(1)}`, appTicket("a"), "null").opened, false);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("phones behind one address each have their own limits, under one for the address", async () => {
+  const shared = store();
+  const { server, open } = harness(undefined, false, shared);
+  try {
+    const mine = Array.from({ length: LIVE_SOCKET.perIp.sockets }, () =>
+      open("activity=true", appTicket("a"), null),
+    );
+    await Promise.all(mine.map(admitted));
+    assert.equal((await open("activity=true", appTicket("a"), null).closed).code, LIVE_CLOSE.perIp);
+    const other = open("activity=true", appTicket("b"), null);
+    await admitted(other);
+    const tab = open("activity=true");
+    await admitted(tab);
+    const network = [...shared.ipSets].find(([key]) =>
+      key.includes("live-app-network:sockets"),
+    )![1];
+    assert.equal(network.size, LIVE_SOCKET.perIp.sockets + 1);
+    other.ws.close();
+    await until(() => network.size === LIVE_SOCKET.perIp.sockets);
+    for (let id = network.size; id < LIVE_SOCKET.appNetwork.sockets; id += 1) {
+      network.add(String(id));
+    }
+    assert.equal((await open("activity=true", appTicket("c"), null).closed).code, LIVE_CLOSE.perIp);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("apps that can't come in while Redis is away don't cost a closed one its slot back", async () => {
+  const shared = store();
+  const { server, open } = harness(undefined, false, shared);
+  try {
+    const mine = open("activity=true", appTicket("a"), null);
+    await admitted(mine);
+    shared.down = true;
+    mine.ws.close();
+    await mine.closed;
+    for (let index = 0; index < 600; index += 50) {
+      const tries = Array.from({ length: 50 }, (_, place) => {
+        const who = String(index + place).padStart(22, "0");
+        return open(
+          "activity=true",
+          mintLiveTicket(SECRET, LIVE_APP_ORIGIN, Date.now(), who).ticket,
+          null,
+        ).closed;
+      });
+      assert.ok((await Promise.all(tries)).every(({ code }) => code === LIVE_CLOSE.busy));
+    }
+    shared.down = false;
+    const slots = () =>
+      [...shared.ipSets].filter(([key]) => key.includes(":sockets:")).map(([, ids]) => ids.size);
+    await until(() => slots().every((size) => size === 0), 6_000);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("apps that leave before Redis answers don't cost a closed one its slot back", async () => {
+  const shared = store();
+  const { server, open } = harness(undefined, false, shared);
+  try {
+    const mine = open("activity=true", appTicket("a"), null);
+    await admitted(mine);
+    const answer = Promise.withResolvers<void>();
+    shared.admitting = answer.promise;
+    shared.failedRemovals = 1_000;
+    mine.ws.close();
+    await mine.closed;
+    for (let index = 0; index < 600; index += 50) {
+      const tries = Array.from({ length: 50 }, (_, place) => {
+        const who = String(index + place).padStart(22, "0");
+        return open(
+          "activity=true",
+          mintLiveTicket(SECRET, LIVE_APP_ORIGIN, Date.now(), who).ticket,
+          null,
+        );
+      });
+      await Promise.all(tries.map(({ opened }) => opened));
+      for (const { ws } of tries) {
+        ws.close();
+      }
+      await Promise.all(tries.map(({ closed }) => closed));
+    }
+    shared.failedRemovals = 0;
+    answer.resolve();
+    const slots = () =>
+      [...shared.ipSets].filter(([key]) => key.includes(":sockets:")).map(([, ids]) => ids.size);
+    await until(() => slots().every((size) => size === 0), 6_000);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("removals whose answers are lost don't push out the ones that follow", async () => {
+  const shared = store();
+  const { server, open } = harness(undefined, false, shared);
+  const crowd = async (round: number) => {
+    const held: ReturnType<typeof open>[] = [];
+    for (let index = 0; index < 250; index += 50) {
+      const some = Array.from({ length: 50 }, (_, place) => {
+        const who = String(round * 1_000 + index + place).padStart(22, "0");
+        const { ticket } = mintLiveTicket(SECRET, LIVE_APP_ORIGIN, Date.now(), who);
+        return open("activity=true", ticket, null);
+      });
+      await Promise.all(some.map(admitted));
+      held.push(...some);
+    }
+    return held;
+  };
+  const leave = (held: Awaited<ReturnType<typeof crowd>>) =>
+    Promise.all(
+      held.map(({ ws, closed }) => {
+        ws.close();
+        return closed;
+      }),
+    );
+  const slots = (table = ":sockets:") =>
+    [...shared.ipSets].filter(([key]) => key.includes(table)).map(([, ids]) => ids.size);
+  try {
+    shared.loseAnswers = true;
+    await leave(await crowd(1));
+    await until(() => slots("app-network:sockets:").every((size) => size === 0));
+    const next = await crowd(2);
+    shared.loseAnswers = false;
+    shared.failedRemovals = 1_000;
+    await leave(next);
+    await Bun.sleep(50);
+    shared.failedRemovals = 0;
+    await until(() => slots().every((size) => size === 0), 6_000);
   } finally {
     server.stop(true);
   }

@@ -1,11 +1,13 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 /**
- * Short-lived ticket that admits one browser to the direct live socket.
+ * Short-lived ticket that admits one browser, or one iPhone app, to the direct live socket.
  * It is a cost and a throttle, not authentication: the socket's own limits
  * bound the damage. Single use is enforced by the caller burning `nonce`.
  */
 export const LIVE_TICKET_TTL_MS = 60_000;
+/** The origin in a ticket of the iPhone app, whose sockets carry no `Origin`. No site has this name. */
+export const LIVE_APP_ORIGIN = "app";
 const LABEL = "blast-live-ticket-v1";
 const FUTURE_SKEW_MS = 5_000;
 const TICKET = /^[A-Za-z0-9_-]{1,256}\.[A-Za-z0-9_-]{43}$/;

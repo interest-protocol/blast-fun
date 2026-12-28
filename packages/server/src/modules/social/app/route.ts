@@ -8,7 +8,7 @@ import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { MAIN_WALLET_PREFIX } from "@blast/core/lib/privy-adapter/wallet-role.ts";
 import type { PrivyProviderGateway } from "@blast/core/lib/privy-adapter/types.ts";
 import { GATE_LIFETIME_SECONDS } from "@blast/core/lib/web-security/api-gate-protocol.ts";
-import { issueGateCookie, type GateKeys } from "@blast/core/lib/web-security/gate-cookie.ts";
+import { issueAppGateCookie, type GateKeys } from "@blast/core/lib/web-security/gate-cookie.ts";
 import {
   APP_PROOF_LIFETIME_MS,
   APP_SESSION_PATH,
@@ -59,7 +59,8 @@ function onlyMovesCoins(bytes: Uint8Array): boolean {
  * else it calls is a route the website already uses.
  *
  * - `session`: a verified Privy token gets the API gate's cookie, which a
- *   browser gets from a page load. It opens the gate and names nobody.
+ *   browser gets from a page load. It opens the gate and names nobody, but it
+ *   is the same for one person, so the live socket can count per person.
  * - `wallet`, `createWallet`: the person's Sui wallet. Making one needs a
  *   Blast Account, so a person who has not confirmed being new gets none.
  * - `sign`: passes the person's own proof for one exact transaction to Privy.
@@ -83,10 +84,10 @@ export function createSocialAppRoutes(dependencies: SocialAppRoutesDependencies)
     session: kit.route(
       { name: `POST ${APP_SESSION_PATH}`, auth: "account", bucket: "social_app_session", cache: "private" },
       async (context) => {
-        privyDid(context);
+        const did = privyDid(context);
         const body: AppSession = { expires_in_seconds: GATE_LIFETIME_SECONDS };
         const answer = context.json(body);
-        answer.headers.append("Set-Cookie", issueGateCookie(context.request, gateKeys(), now()));
+        answer.headers.append("Set-Cookie", issueAppGateCookie(context.request, gateKeys(), did, now()));
         return answer;
       },
     ),
