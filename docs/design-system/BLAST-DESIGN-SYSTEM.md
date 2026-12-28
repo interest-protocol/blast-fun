@@ -551,7 +551,9 @@ hand-rolls them.
   free of chevrons and show price movement with signed values.
 - **Dropdown triggers.** Menus, selects, coin pickers and disclosures use
   `DisclosureButton` or `SelectField`. The 16px chevron is built in and turns
-  when open; features never draw their own arrow. A native `<details>` takes
+  when open; features never draw their own arrow. `SelectField` is the browser's
+  `<select>`: with a mouse its list is a Base UI menu, and a touch screen keeps the
+  phone's own picker (Jose, 2026-12-28). A native `<details>` takes
   `DisclosureSummary`: a full row for a section, `inline` for a quiet line among text.
   The lint rejects a bare `<summary>`, which brings the browser's own triangle.
 - **`kit/Checkbox.tsx` and `kit/Switch.tsx`.** Checked is pink with a white
@@ -624,6 +626,10 @@ and preserve event order. Update the open candle with real trades in its
 interval. Keep flat prices flat and gaps honest. Avoid artificial one-second
 ticks, extra polling and per-row subscriptions. Check a fresh trade, a quiet
 period and a reconnect. Distinguish observed live behavior from fixture replay.
+
+One figure a page is about turns its digits when it changes, through `RollingFigure`:
+the coin page's market cap and price, and the wallet's total (Jose, 2026-12-28). It
+turns in `--t3`, only for a new trade or total. Lists and every other figure change at once.
 
 Keep action targets still during updates. A fresh trade takes priority over a
 digit roll, with amber reserved for the largest trade cue. Do not replay old
