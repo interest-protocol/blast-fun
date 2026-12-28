@@ -201,6 +201,9 @@ test("the largest size is the last one that isn't refused", async () => {
   assert.deepEqual(await largest((given) => { given["/markets"].markets[0]!.maxLongExposure = "2000000000n"; }), [2_000_000_000n, "market_full"]);
   // 20 times the margin has to fit in what is left for the wins of this side: 400,000,019 / 20.
   assert.deepEqual(await largest((given) => { given["/payout-cap"].sideBudget = "400000019n"; }), [2_000_000_000n, "market_full"]);
+  // Far too much money names the least of all limits, not only the person's own.
+  const tooMuch = await venue({ open: true }, (given) => { given["/payout-cap"].sideBudget = "400000019n"; }).quoteOpen({ ...LONG, leverage: 100, spend: 5_000_000_000n }, signal);
+  assert.deepEqual(tooMuch, { refused: "too_large", most: 20_005_000n, maxSize: 2_000_000_000n });
   // Less than the smallest position is nothing.
   const full = await venue({ open: true }, (given) => { given["/markets"].markets[0]!.maxLongOi = "89000000n"; }).quoteOpen(LONG, signal);
   assert.deepEqual(full, { refused: "market_full", maxSize: 0n });

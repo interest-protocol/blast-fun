@@ -203,7 +203,9 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
     const size = margin * times;
     const wrongSize = refusedSize(market, times, { marginAtoms, margin, used: using.used });
     const maxSize = largestSize(market, limits, { isLong, leverage: times, used: using.used });
-    if (wrongSize) return wrongSize.refused === "too_large" ? { ...wrongSize, maxSize } : wrongSize;
+    // Whoever pays the most that this names must not be refused again by another limit.
+    if (wrongSize?.refused === "too_large") return { ...wrongSize, most: lower(wrongSize.most!, maxSize / times + execFee), maxSize };
+    if (wrongSize) return wrongSize;
 
     const [same, other] = isLong ? [market.longOi, market.shortOi] : [market.shortOi, market.longOi];
     const limit = limits.enabled ? winLimit(limits.params, limits.poolCash, margin, times) : null;
