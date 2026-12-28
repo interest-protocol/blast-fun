@@ -296,6 +296,14 @@ function giveBack(client: PoolClient, error?: Error): void {
   if (!owner?.released) client.release(error);
 }
 
+/** A client that comes after `startBefore` goes back unused. */
+async function checkoutBefore(pool: Pool, startBefore: AbortSignal | undefined): Promise<PoolClient> {
+  const client = await checkout(pool);
+  if (startBefore?.aborted) giveBack(client);
+  startBefore?.throwIfAborted();
+  return client;
+}
+
 /** An error without a SQLSTATE came from the socket, not from PostgreSQL. */
 function isConnectionError(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
@@ -514,6 +522,7 @@ async function autocommit<Row extends QueryResultRow>(
   onRetry?: (error: unknown) => void,
   rowMode?: "array",
   preparedName?: string,
+  startBefore?: AbortSignal,
 ): Promise<QueryResult<Row>> {
   const timeoutMs = transactionTimeoutsFor(pool)?.statementTimeoutMs;
   const config: QueryConfig<unknown[]> & { query_timeout?: number; rowMode?: "array" } = {
@@ -524,7 +533,7 @@ async function autocommit<Row extends QueryResultRow>(
     ...(timeoutMs ? { query_timeout: timeoutMs } : {}),
   };
   for (let attempt = 1; ; attempt += 1) {
-    const client = await checkout(pool);
+    const client = await checkoutBefore(pool, startBefore);
     const started = performance.now();
     let releaseError: Error | undefined;
     try {
@@ -571,6 +580,8 @@ export type AutocommitReadOptions = Readonly<{
   prepare?: boolean;
   /** Names the read in `db.read` metrics. Unlabelled ones are not reported. */
   label?: string;
+  /** A read that gets its connection after this gives it back and never starts. The wait for the connection itself goes on, so the caller knows when it is over. */
+  startBefore?: AbortSignal;
 }>;
 
 /**
@@ -617,7 +628,7 @@ export async function autocommitRead<Row extends QueryResultRow = QueryResultRow
     const result = await autocommit<Row>(pool, text, values, (error) => {
       attempts += 1;
       recordMetric("db.read_retry", { error: errorLabel(error), module: moduleName });
-    }, options.rowMode, options.prepare ? `blast_${createHash("sha256").update(text).digest("base64url")}` : undefined);
+    }, options.rowMode, options.prepare ? `blast_${createHash("sha256").update(text).digest("base64url")}` : undefined, options.startBefore);
     report({ outcome: "ok" });
     return result;
   } catch (error) {

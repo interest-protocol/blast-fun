@@ -8,7 +8,7 @@ import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import { valueCommitments, type ValuedPosition } from "@blast/server/modules/social/portfolio/position-value.ts";
 import { dayOpenAt, PORTFOLIO_PRICE_FIGURES_SQL } from "@blast/server/modules/social/prices/history.ts";
 
-type PriceRow = Readonly<{ ord: number; price_usd: string | null; at_24h: string | null; at_day_open: string | null }>;
+export type PriceRow = Readonly<{ ord: number; price_usd: string | null; at_24h: string | null; at_day_open: string | null }>;
 type Move = ReturnType<typeof todayMove>;
 const NO_MOVE = { today: null, rolling: null };
 
@@ -124,6 +124,11 @@ function rollingMove(
     current = addExact(current, value);
     opening = addExact(opening, previous ?? value);
   }
+  return moveBetween(opening, current);
+}
+
+/** What a total did from `opening` to `current`, or null when it can't be told. */
+export function moveBetween(opening: Exact, current: Exact): Move {
   if (opening.n === 0n) return null;
   const scale = Math.max(current.scale, opening.scale);
   const delta = unitsAt(current, scale, "floor") - unitsAt(opening, scale, "floor");
@@ -213,7 +218,7 @@ function valuedDollars(cents: string | null, subcent: number | undefined) {
   return subcent === undefined ? exactDecimal(cents) : exactNumber(subcent);
 }
 
-function valueAtCutoff(atoms: string, decimals: number | null | undefined, row: PriceRow | undefined) {
+export function valueAtCutoff(atoms: string, decimals: number | null | undefined, row: PriceRow | undefined) {
   return valueAtPrice(atoms, decimals, row?.at_24h?.split(" ")[1]);
 }
 

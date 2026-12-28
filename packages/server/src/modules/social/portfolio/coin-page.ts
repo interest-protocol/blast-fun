@@ -7,10 +7,26 @@ import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-pres
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { liveCoinSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { BLAST_LAUNCH_COINS } from "../read-model/blast-launch-coins.ts";
+import { walletSync, type WalletSync } from "./wallet-holdings.ts";
+
+type SyncRows = Parameters<typeof walletSync>[0];
+/** A coin the wallets hold, with its value now or null. */
+export type HeldCoin = Readonly<{ coin_type: string; balance: string; decimals: number | null; value_usd_exact: string | null }>;
+/** What the same statement can read beside the page, so that it shows the very balances of the page. */
+type Beside = Readonly<{ sync?: boolean; held?: boolean }>;
+type Page = Readonly<{ page: PortfolioCoinPage; sync: WalletSync | null; held: readonly HeldCoin[] | null }>;
+
+const SYNC_SQL = `, (SELECT jsonb_agg(jsonb_build_object('status',s.status,'checkpoint',s.checkpoint::text,'timestamp_ms',s.timestamp_ms::text))
+      FROM (SELECT DISTINCT unnest((SELECT $1::text[])) AS owner) w LEFT JOIN chain_read_v1.wallet_sync s USING (owner)) AS sync`;
+const HELD_SQL = `, (SELECT jsonb_agg(jsonb_build_object('coin_type',coin_type,'balance',balance,'decimals',decimals,'value_usd_exact',trim_scale(value_usd_exact)::text)) FROM valued) AS held`;
+
+export async function readPortfolioCoinPage(db: ReadableDatabase, addresses: readonly string[], page: number, search: string, nowMs: number, hideSmall = false): Promise<PortfolioCoinPage> {
+  return (await readCoinPageWith(db, addresses, page, search, nowMs, hideSmall)).page;
+}
 
 /** Aggregate linked wallets before filtering, ranking and limiting; prices never exclude a holding. */
-export async function readPortfolioCoinPage(db: ReadableDatabase, addresses: readonly string[], page: number, search: string, nowMs: number, hideSmall = false): Promise<PortfolioCoinPage> {
-  const { rows } = await db.read<{ total: number; page: number; wallet_has_coins: boolean; coins: PortfolioCoinPage["coins"] }>(`
+export async function readCoinPageWith(db: ReadableDatabase, addresses: readonly string[], page: number, search: string, nowMs: number, hideSmall = false, beside: Beside = {}): Promise<Page> {
+  const { rows } = await db.read<Omit<PortfolioCoinPage, "page_size"> & { sync?: SyncRows | null; held?: readonly HeldCoin[] | null }>(`
     SELECT * FROM (WITH held AS MATERIALIZED (
       SELECT b.coin_type, sum(b.balance)::numeric AS balance
       FROM (SELECT DISTINCT unnest((SELECT $1::text[])) AS owner) w
@@ -57,9 +73,10 @@ export async function readPortfolioCoinPage(db: ReadableDatabase, addresses: rea
       'icon_url',icon_url,'presale_id',presale_id,'launch_id',launch_id,'value_usd',value_usd::text,
       'value_usd_exact',trim_scale(value_usd_exact)::text
     ) || CASE WHEN verified_team THEN '{"verified_team":true}'::jsonb ELSE '{}'::jsonb END || CASE WHEN post_quantum IS NOT NULL THEN jsonb_build_object('post_quantum', post_quantum) ELSE '{}'::jsonb END
-    ORDER BY value_usd DESC NULLS LAST,preferred_order ASC NULLS LAST,is_core DESC,coin_type ASC) FROM linked),'[]'::jsonb) AS coins FROM bounds) AS coin_page`,
+    ORDER BY value_usd DESC NULLS LAST,preferred_order ASC NULLS LAST,is_core DESC,coin_type ASC) FROM linked),'[]'::jsonb) AS coins${beside.sync ? SYNC_SQL : ""}${beside.held ? HELD_SQL : ""} FROM bounds) AS coin_page`,
   [[...addresses], page, search, nowMs, PORTFOLIO_COIN_TYPES.sui, PORTFOLIO_COIN_TYPES.usdc, hideSmall, listedCoins().map(coin => coin.coinType), Object.fromEntries(listedCoins().map(coin => [coin.coinType, { symbol: coin.symbol, name: coin.name }])), preferredCoins().map(coin => coin.coinType), Object.fromEntries(preferredCoins().map(coin => [coin.coinType, coin]))]);
   const row = rows[0];
   if (!row) throw new TypeError("The coin page query always returns its count.");
-  return { ...row, page_size: PORTFOLIO_COINS_PAGE_SIZE };
+  const { sync, held, ...found } = row;
+  return { page: { ...found, page_size: PORTFOLIO_COINS_PAGE_SIZE }, sync: beside.sync ? walletSync(sync ?? []) : null, held: beside.held ? held ?? [] : null };
 }

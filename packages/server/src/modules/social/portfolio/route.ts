@@ -2,6 +2,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { z } from "zod";
 
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
+import { coinExtras, createAppCoinPage } from "@blast/server/modules/social/portfolio/app-coin-page.ts";
 import { readPortfolioCoinPage } from "@blast/server/modules/social/portfolio/coin-page.ts";
 import { summarizePortfolio } from "@blast/server/modules/social/portfolio/summary.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
@@ -11,6 +12,7 @@ import {
   ACTIVE_PORTFOLIO_WALLET,
   NO_COST_BASIS,
   PORTFOLIO_PARTS,
+  PORTFOLIO_PARTS_PARAM,
   PORTFOLIO_BASIS_EXACT_PARAM,
   PORTFOLIO_RECEIVED_PARAM,
   PORTFOLIO_BASIS_REASON_PARAM,
@@ -42,6 +44,8 @@ export type SocialPortfolioRouteDependencies = Readonly<{
   activeWallet: (caller: SocialCaller) => Promise<string | null>;
   /** The primary in production (`socialPortfolioDatabase`). Resolved per request. */
   database: () => ReadableDatabase;
+  /** The replica in production, for the prices of a day ago. Without it `database` reads them. */
+  prices?: (startBefore: AbortSignal) => ReadableDatabase;
   now?: () => number;
   /** The same active-wallet read as /me/vesting; omitted for legacy fixture adapters. */
   includeUtilityVestings?: boolean;
@@ -79,6 +83,8 @@ export async function assemblePortfolio(
     includeExactBasis?: boolean;
     includeReceived?: boolean;
     includeRollingMove?: boolean;
+    /** The summary's money and its move alone. Cost basis, vesting and the 30-day line are not read. */
+    moveOnly?: boolean;
     /** Owner-only utility schedule visibility; the public read has no active caller. */
     ownerWallet?: () => Promise<string | null>;
   }>,
@@ -90,7 +96,7 @@ export async function assemblePortfolio(
   const step = readSteps(read, { public: input.trendPublicSinceMs !== undefined });
   const snapshot = step("snapshot", () => readPortfolioSnapshot(db, accountId, addresses, nowMs));
   const walletRead = step("coins", () => optionalPart("coins", () => readWalletHoldings(db, addresses, input.view)));
-  const ledgerRead = walletRead.then(wallet => step("cost_basis", async () => {
+  const ledgerRead = input.moveOnly ? null : walletRead.then(wallet => step("cost_basis", async () => {
     const positions = input.view === "summary" ? (await snapshot).positions : undefined;
     if (positions?.length === 0) return { rows: [], truncated: false };
     return wallet ? readSettledBasis(db, addresses, wallet, positions?.map(position => position.presale_id)) : null;
@@ -98,9 +104,9 @@ export async function assemblePortfolio(
   const [wallet, { prices, positions, totals }, vesting, ledger, trend] = await step("parts", () => Promise.all([
     walletRead,
     snapshot,
-    step("vesting", () => optionalPart("vesting", async () => readPortfolioVesting(db, addresses, await input.ownerWallet?.()))),
+    input.moveOnly ? null : step("vesting", () => optionalPart("vesting", async () => readPortfolioVesting(db, addresses, await input.ownerWallet?.()))),
     ledgerRead,
-    input.includeAccountHistory === false ? null : step("trend", () => optionalPart("trend", () => readPortfolioTrend(db, accountId, nowMs, input.trendPublicSinceMs ?? null))),
+    input.includeAccountHistory === false || input.moveOnly ? null : step("trend", () => optionalPart("trend", () => readPortfolioTrend(db, accountId, nowMs, input.trendPublicSinceMs ?? null))),
   ]));
   const atoms = wallet ? walletCash(wallet) : null;
   const holdings = wallet?.holdings.filter((coin) => coin.coin_type !== PORTFOLIO_COIN_TYPES.sui && coin.coin_type !== PORTFOLIO_COIN_TYPES.usdc) ?? null;
@@ -162,6 +168,7 @@ export async function assemblePortfolio(
 export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDependencies) {
   const { kit, wallets, database, includeUtilityVestings } = dependencies;
   const now = dependencies.now ?? Date.now;
+  const readAppCoinPage = createAppCoinPage(dependencies.prices ?? database);
   const addressesOf = async (accountId: string, caller: SocialCaller, params: URLSearchParams) => {
     const selected = params.get("wallet");
     if (selected !== null && (params.getAll("wallet").length !== 1 || (selected !== ACTIVE_PORTFOLIO_WALLET && !/^0x[0-9a-f]{64}$/.test(selected)))) {
@@ -191,7 +198,9 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
           page: params.get("page") ?? "1", search: params.get("q") ?? "", hideSmall: params.get("hide_small") ?? "false",
         }, "invalid_parameter");
         const { addresses } = await addressesOf(context.account.account_id, context.caller!, params);
-        return context.json(await readPortfolioCoinPage(database(), addresses, page, search, now(), hideSmall));
+        const extras = coinExtras(params);
+        if (extras === null) return context.json(await readPortfolioCoinPage(database(), addresses, page, search, now(), hideSmall));
+        return context.json(await readAppCoinPage({ db: database(), addresses, page, search, nowMs: now(), hideSmall, extras }));
       },
     ),
     POSITION: kit.route(
@@ -231,6 +240,7 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
         if (!account) throw new TypeError("The kit loads the account of a required-account route.");
         const params = new URL(context.request.url).searchParams;
         const view = params.get("view") === "summary" ? "summary" : "full";
+        const moveOnly = view === "summary" && params.get(PORTFOLIO_PARTS_PARAM) === "move";
         const { addresses, includeAccountHistory } = await readStep(view === "summary" ? "portfolio_summary" : "portfolio", "wallets", () => addressesOf(account.account_id, context.caller!, params), { public: false });
         const db = database();
         async function ownerWallet() {
@@ -244,10 +254,11 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
           ownerWallet: includeUtilityVestings ? ownerWallet : undefined,
           includeAccountHistory,
           view,
+          moveOnly,
           includeBasisReason: params.get(PORTFOLIO_BASIS_REASON_PARAM) === "1",
           includeExactBasis: params.get(PORTFOLIO_BASIS_EXACT_PARAM) === "1",
           includeReceived: params.get(PORTFOLIO_RECEIVED_PARAM) === "1",
-          includeRollingMove: params.get(PORTFOLIO_ROLLING_MOVE_PARAM) === "1",
+          includeRollingMove: moveOnly || params.get(PORTFOLIO_ROLLING_MOVE_PARAM) === "1",
         });
         return context.json(body);
       },

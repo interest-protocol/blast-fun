@@ -365,6 +365,27 @@ test("autocommit reads do not resend answers from PostgreSQL, a second dead conn
   assert.equal(exhausted.connections(), 1, "a pool wait that timed out is load, not a dead socket");
 });
 
+test("an autocommit read that gets its connection too late gives it back unused", async () => {
+  const over = new AbortController();
+  const events: string[] = [];
+  const connection = Promise.withResolvers<void>();
+  const pool = {
+    connect: async () => {
+      await connection.promise;
+      return { on() {}, removeListener() {}, query: async () => { events.push("query"); return { rows: [] }; }, release: (error?: Error) => events.push(error ? "destroyed" : "released") };
+    },
+  } as unknown as Pool;
+  const read = autocommitRead(pool, "social", "SELECT 1", [], { startBefore: over.signal });
+  over.abort();
+  let settled = false;
+  read.catch(() => { settled = true; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(settled, false, "whoever counts connections sees this one until it is over");
+  connection.resolve();
+  await assert.rejects(read, { name: "AbortError" });
+  assert.deepEqual(events, ["released"]);
+});
+
 test("a transaction can take shorter server-side budgets than its pool, never longer", async () => {
   // Clients whose statements are recorded; BEGIN carries the SET LOCAL budgets.
   function recordingPool(pool: Pool): string[] {

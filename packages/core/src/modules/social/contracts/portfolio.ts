@@ -62,6 +62,8 @@ export const PORTFOLIO_BASIS_EXACT_PARAM = "basis_exact";
 export const PORTFOLIO_RECEIVED_PARAM = "received";
 /** Summary clients opt into the rolling move to preserve older clients’ strict response shape. */
 export const PORTFOLIO_ROLLING_MOVE_PARAM = "move_24h";
+/** With `view=summary`, `parts=move` leaves cost basis, vesting and the 30-day line unread. They are null, and vesting and the line are listed in `unavailable`. */
+export const PORTFOLIO_PARTS_PARAM = "parts";
 
 /** The owner's read as this build asks for it, from the browser and from the page's own server render alike. */
 export function socialPortfolioReadPath({ summary, wallet }: Readonly<{ summary?: boolean; wallet?: string }>): string {
