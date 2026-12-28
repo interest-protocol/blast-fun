@@ -287,7 +287,7 @@ test("a kept airdrop shows its own wallets, and leaves the draft behind it alone
 /** Another browser of the same wallet: it keeps nothing of the airdrop, so only the server knows. */
 test("a second browser cannot start an airdrop while the first one hangs, and is asked once it stopped part-way", async (t) => {
   const page = await open(t);
-  const other = { run_id: crypto.randomUUID(), sent: 1, batches: 2 };
+  const other = { run_id: crypto.randomUUID(), sent: 1, unsure: 0, batches: 2 };
   await page.draft(wallet(1));
   air.server = () => ({ status: "waiting", ...other });
   await page.press("Send airdrop");
@@ -296,7 +296,7 @@ test("a second browser cannot start an airdrop while the first one hangs, and is
   assert.ok(page.button("Send airdrop"), "the list is still a draft");
   assert.equal(readSavedRun(SENDER), null);
 
-  air.server = (ask) => (ask.replaces === other.run_id ? { status: "go" } : { status: "paid_before", ...other });
+  air.server = (ask) => (ask.replaces?.run_id === other.run_id ? { status: "go" } : { status: "paid_before", ...other });
   await page.press("Send airdrop");
   await waitFor(() => page.button("Send anyway"), "the question");
   assert.match(page.container.textContent!, /has paid at least 1 of 2 batches/);
@@ -304,7 +304,7 @@ test("a second browser cannot start an airdrop while the first one hangs, and is
   await page.press("Send anyway");
   await waitFor(() => page.button("Send another"), "the airdrop paid");
   assert.equal(air.paid.length, 1);
-  assert.deepEqual(air.asks.slice(-2).map(({ replaces, send }) => [replaces, send?.batch]), [[other.run_id, undefined], [other.run_id, 0]]);
+  assert.deepEqual(air.asks.slice(-2).map(({ replaces, send }) => [replaces, send?.batch]), [[{ run_id: other.run_id, sent: 1 }, undefined], [{ run_id: other.run_id, sent: 1 }, 0]]);
 });
 
 test("an airdrop sends nothing while the server cannot be asked", async (t) => {
@@ -320,7 +320,7 @@ test("an airdrop a newer one took over can be cleared, also with a batch that ha
   keep(1, { batches: [{ bytes: "AA==", signature: "s", digest: "d", lastEpoch: "901" }, {}] });
   const page = await open(t);
   assert.equal(page.button("Start over"), undefined, "its batch may still land");
-  air.server = ({ run_id }) => ({ status: "replaced", run_id, sent: 1, batches: 2 });
+  air.server = ({ run_id }) => ({ status: "replaced", run_id, sent: 1, unsure: 0, batches: 2 });
   await page.press("Resume");
   await waitFor(() => page.button("Start over"), "the way on");
   assert.match(page.container.textContent!, /At least 1 of its 2 batches paid\. Check your wallet's activity/);
@@ -338,7 +338,7 @@ test("an answer about one wallet's airdrop never shows beside another wallet", a
   await waitFor(() => air.asks.length === 1, "the server asked");
   air.sender = wallet(7);
   await act(async () => air.switched!());
-  await act(async () => { answer.resolve({ status: "replaced", run_id: air.asks[0]!.run_id, sent: 1, batches: 2 }); await answer.promise; });
+  await act(async () => { answer.resolve({ status: "replaced", run_id: air.asks[0]!.run_id, sent: 1, unsure: 0, batches: 2 }); await answer.promise; });
   await waitFor(() => page.button("Select a coin"), "the other wallet's own, empty form");
   assert.doesNotMatch(page.container.textContent!, /newer airdrop/);
   assert.ok(readSavedRun(SENDER), "the first wallet's airdrop is kept");
@@ -369,7 +369,7 @@ test("a browser that saw its last airdrop paid is not asked about it", async (t)
   await page.draft(wallet(1));
   await page.press("Send airdrop");
   await waitFor(() => air.paid.length === 1, "the next airdrop paid");
-  assert.deepEqual(air.asks.map(({ replaces }) => replaces), [paid.id, paid.id]);
+  assert.deepEqual(air.asks.map(({ replaces }) => replaces), [{ run_id: paid.id, sent: 2 }, { run_id: paid.id, sent: 2 }]);
 });
 
 /** The count of a coin's holders, once its coin is chosen. */

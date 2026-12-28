@@ -18,7 +18,7 @@ const { ShellSwap } = await import("../social/app-home/swap/ShellSwap.tsx");
 type Viewer = Readonly<{ signedIn: boolean; sessionPending?: boolean }>;
 
 /** The shell on Home, whose own window is in only once `loaded`. */
-async function openHome(t: TestContext, first: Viewer) {
+async function openHome(t: TestContext, first: Viewer, path = "/") {
   t.mock.method(globalThis, "fetch", async () => Response.json({}, { status: 503 }));
   const signIn = t.mock.fn();
   const homeSwap = t.mock.fn();
@@ -39,13 +39,18 @@ async function openHome(t: TestContext, first: Viewer) {
     useShellAction("openSignIn", signIn);
     return null;
   }
+  const search = t.mock.fn();
+  function Search() {
+    useShellAction("openSearch", search);
+    return null;
+  }
   function LoadedHome() {
     useShellAction("openHomeSwap", homeSwap);
     return null;
   }
   const show = (viewer: Viewer, loaded = false) => act(async () => root.render(withQueryClient(client, (
-    <AppRouterContext value={router}><PathnameContext value="/"><SocialViewerProvider {...viewer}>
-      <AppShell notificationsHref="/notifications" overlays={<><SignIn /><ShellSwap home /></>} phoneChrome={null} signedIn={viewer.signedIn} viewer={null}>
+    <AppRouterContext value={router}><PathnameContext value={path}><SocialViewerProvider {...viewer}>
+      <AppShell notificationsHref="/notifications" overlays={<><SignIn /><Search /><ShellSwap home /></>} phoneChrome={null} signedIn={viewer.signedIn} viewer={null}>
         {loaded ? <LoadedHome /> : <p>Home page</p>}
       </AppShell>
     </SocialViewerProvider></PathnameContext></AppRouterContext>
@@ -54,7 +59,7 @@ async function openHome(t: TestContext, first: Viewer) {
   const trigger = container.querySelector<HTMLButtonElement>('nav[aria-label="Primary"] button[aria-label="Swap"]')!;
   const press = () => act(async () => { trigger.focus(); trigger.click(); });
   const windows = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')];
-  return { container, trigger, press, windows, show, signIn, homeSwap, navigate };
+  return { container, trigger, press, windows, show, signIn, homeSwap, search, navigate };
 }
 
 test("Swap pressed before Home has loaded opens Home's Swap window, without navigating, and gives focus back on close", async (t) => {
@@ -96,4 +101,15 @@ test("a guest's early press asks to sign in, as Home's own does", async (t) => {
   await press();
   assert.equal(signIn.mock.callCount(), 1);
   assert.equal(windows().length, 0);
+});
+
+test("the Search key pressed before the page runs opens Search on every page but Home, whose own Search takes it", async (t) => {
+  for (const [path, opened] of [["/claims", 1], ["/", 0]] as const) {
+    const key = new window.KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true });
+    document.body.dispatchEvent(key);
+    Object.assign(window, { blastEarlyKey: key, blastEarlyAt: performance.now(), blastEarlyPath: window.location.pathname });
+    const { search } = await openHome(t, { signedIn: true }, path);
+    assert.equal(search.mock.callCount(), opened, path);
+    assert.equal((window as unknown as { blastEarlyKey?: unknown }).blastEarlyKey === key, path === "/");
+  }
 });

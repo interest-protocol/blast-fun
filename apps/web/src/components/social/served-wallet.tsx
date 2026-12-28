@@ -51,7 +51,8 @@ export function ServedWalletProvider({ read, signedOut, children }: Readonly<{ r
   // The first person the sign-in service names. From then on the answer is theirs, and only while they stay.
   const reader = named ?? sessionIdentity;
   if (reader && !named) setNamed(reader);
-  const someoneElse = reader ? sessionIdentity !== reader || (served !== null && served.did !== reader) : status !== "loading";
+  // A sign-in the server has ended keeps its name for a moment.
+  const someoneElse = status === "signed_out" || (reader ? sessionIdentity !== reader || (served !== null && served.did !== reader) : status !== "loading");
   const over = ended || signedOut || someoneElse;
   // For good: an answer still on its way when the reader signs out or changes stays out as well.
   if (over && !ended) setEnded(true);

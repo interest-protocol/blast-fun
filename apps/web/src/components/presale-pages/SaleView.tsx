@@ -797,8 +797,9 @@ function RaisingSale({ detail, entry, now, commit, ended, position, timingPendin
       <div className={cx("sale-main")}>
         <SaleHead detail={detail} details={details} />
         <div className={cx("sale-body")} data-sale-content="" data-timing-as-of={detail.as_of?.timestamp_ms ?? undefined} data-timing-state={timingPending ? "pending" : "settled"}>
-          {position}
           <SaleFirstScreen coin={sale.presale_id} cue={open ? <CommitmentCue sale={sale} /> : null} now={now} screen={read.screen} />
+          {/* Under the chart, so a read that fails late moves neither it nor the price. */}
+          {position}
           {over && ended ? <div className={cx("trading-mobile-claims sale-position")}>{ended(now)}</div> : null}
           <SaleRows buyers={<SaleBuyers detail={detail} entry={entry} linked={linked} now={now} />} buyersOpen={linked} detail={detail} details={details} entry={entry} now={now} />
           {commit ? <SaleButton holds={open && !timingPending} now={now} onOpen={() => commit.open(sale.presale_id)} read={read} sale={sale} /> : null}

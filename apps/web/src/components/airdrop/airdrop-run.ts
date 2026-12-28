@@ -1,4 +1,5 @@
 import { atomsText } from "@blast/core/web/format.ts";
+import type { AirdropSendRequest } from "@blast/core/modules/social/contracts/airdrops.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { fromBase64, normalizeStructTag, toBase64 } from "@mysten/sui/utils";
 import { Transaction } from "@mysten/sui/transactions";
@@ -80,13 +81,16 @@ export type AirdropDeps = Readonly<{
 /** The wallet declined: the run stops where it is, with nothing half-sent. */
 export class AirdropStopped extends Error {}
 
+/** An earlier airdrop its sender leaves behind, and how much of it had paid when they were told. */
+export type AirdropLeft = NonNullable<AirdropSendRequest["replaces"]>;
+
 /** The server did not let a batch go out. */
 export class AirdropHeld extends AirdropStopped {
   /** False when it gave no answer: it may have written the batch down, so only the same bytes may go out for it. */
   readonly refused: boolean;
   /** The earlier airdrop that paid wallets, for the sender to leave behind. */
-  readonly earlier: string | null;
-  constructor(message: string, refused: boolean, earlier: string | null = null) {
+  readonly earlier: AirdropLeft | null;
+  constructor(message: string, refused: boolean, earlier: AirdropLeft | null = null) {
     super(message);
     this.refused = refused;
     this.earlier = earlier;

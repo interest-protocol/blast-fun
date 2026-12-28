@@ -21,7 +21,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { airdropChain, estimateAirdropGas } from "./airdrop-chain.ts";
 import { AIRDROP_BATCH_SIZE, batchesOf, draftIssue, parseRows, sameAmountAtoms, totalAtoms, type RecipientList } from "#web/lib/airdrop/airdrop-model.ts";
 import { airdropClaim } from "./airdrop-claim.ts";
-import { AirdropHeld, AirdropReplaced, AirdropStopped, NOT_SAVED, isSameProgress, newRun, recordPhase, runAirdrop, runDone, runList, runRecipients, runUnit, type AirdropRun, type BatchPhase, type BatchView } from "./airdrop-run.ts";
+import { AirdropHeld, AirdropReplaced, AirdropStopped, NOT_SAVED, isSameProgress, newRun, recordPhase, runAirdrop, runDone, runList, runRecipients, runUnit, type AirdropLeft, type AirdropRun, type BatchPhase, type BatchView } from "./airdrop-run.ts";
 import { forgetRun, readSavedRun, saveRun } from "./airdrop-storage.ts";
 import { useAirdropRows, type AirdropRows } from "#web/lib/airdrop/use-airdrop-rows.ts";
 
@@ -123,8 +123,8 @@ export function useAirdrop(concurrency: number) {
   const { run, setRun, phases, setPhases, running, setRunning, error, setError, finished, unfinished, listed, show } = useShownRun(sender, draft.rows.rows);
   const [started, setStarted] = useState<Started | null>(null);
   /** The earlier airdrop this wallet was just told about: while that shows, the next press leaves it behind. */
-  const [leaves, setLeaves] = useState<Readonly<{ sender: string; id: string }> | null>(null);
-  const replaces = error !== null && leaves?.sender === sender ? leaves.id : null;
+  const [leaves, setLeaves] = useState<Readonly<{ sender: string; left: AirdropLeft }> | null>(null);
+  const replaces = error !== null && leaves?.sender === sender ? leaves.left : null;
   /** An airdrop a later one took over. Its sender was told how much of it paid, so it may be cleared. */
   const [replaced, setReplaced] = useState<string | null>(null);
 
@@ -196,7 +196,7 @@ export function useAirdrop(concurrency: number) {
       setPhases(new Map());
       return runAirdrop(current, {
         // This browser showed its own last airdrop as paid, so nobody has to be asked about that one.
-        claim: airdropClaim(viewer.getAccessToken ?? noToken, current, replaces ?? (fresh ? kept?.id ?? null : null)),
+        claim: airdropClaim(viewer.getAccessToken ?? noToken, current, replaces ?? (fresh && kept ? { run_id: kept.id, sent: kept.batches.length } : null)),
         ...airdropChain(node(), owner, current.coinType),
         sign: (bytes) => signing.sign(bytes, owner),
         save(next) {
@@ -213,7 +213,7 @@ export function useAirdrop(concurrency: number) {
       }).catch((failure: unknown) => {
         if (failure instanceof AirdropHeld) {
           const shown = shownSender.current === owner;
-          if (shown && failure.earlier) setLeaves({ sender: owner, id: failure.earlier });
+          if (shown && failure.earlier) setLeaves({ sender: owner, left: failure.earlier });
           if (shown && failure instanceof AirdropReplaced) setReplaced(current.id);
           // A new airdrop held before its first batch stays a draft: there is nothing to resume.
           const kept = fresh ? readSavedRun(owner) : null;
@@ -277,7 +277,7 @@ export function useAirdrop(concurrency: number) {
     running,
     error,
     /** The earlier airdrop the next press leaves behind, or null. */
-    replaces,
+    replaces: replaces?.run_id ?? null,
     start,
     clear,
     /** Puts a finished airdrop's result away. */

@@ -1,12 +1,11 @@
--- An airdrop goes from the sender's browser straight to Sui, so only that browser knew of one that hangs: from another
--- one the same airdrop could be started beside it and pay every wallet twice. Each batch is written here right before
--- it is sent, and a wallet has one open airdrop at a time.
+-- An airdrop goes from the sender's browser straight to Sui. Each of its batches is written here right before it is sent,
+-- so every browser of the sender knows how far it is, and a wallet has one open airdrop at a time.
 --
 -- Runs before the API that writes to it. Only new tables, so nothing waits for a lock.
 CREATE TABLE social_airdrop_runs (
   run_id UUID PRIMARY KEY,
   sender TEXT NOT NULL CHECK (sender ~ '^0x[0-9a-f]{64}$'),
-  batches INTEGER NOT NULL CHECK (batches BETWEEN 1 AND 100),
+  batches INTEGER NOT NULL CHECK (batches BETWEEN 1 AND 20),
   started_at_ms BIGINT NOT NULL,
   -- Set once a later airdrop took over: this one may send nothing more.
   closed_at_ms BIGINT

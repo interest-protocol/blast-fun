@@ -10,20 +10,23 @@ import { socialAddressSchema, socialDigestSchema, socialRequestIdSchema } from "
  */
 export const AIRDROP_SEND_PATH = "/api/social/me/airdrops" satisfies RoutePath;
 
+/** A full list, 10,000 wallets, at 500 a batch. */
+export const AIRDROP_BATCHES_MAX = 20;
+
 export const airdropSendRequest = z.strictObject({
   sender: socialAddressSchema,
   /** The airdrop, named by the browser that started it. */
   run_id: socialRequestIdSchema,
-  batches: z.number().int().min(1).max(100),
+  batches: z.number().int().min(1).max(AIRDROP_BATCHES_MAX),
   /** The signed batch about to go out. Without it the answer only says whether one could, before the wallet is asked. */
   send: z.strictObject({ batch: z.number().int().min(0), digest: socialDigestSchema }).optional(),
-  /** The earlier airdrop the sender knows of and leaves behind. */
-  replaces: socialRequestIdSchema.optional(),
-});
+  /** The earlier airdrop the sender knows of and leaves behind, as the answer told it: once more of it has paid, the sender is asked again. */
+  replaces: z.strictObject({ run_id: socialRequestIdSchema, sent: z.number().int().min(0) }).optional(),
+}).refine(({ batches, send }) => !send || send.batch < batches);
 export type AirdropSendRequest = z.infer<typeof airdropSendRequest>;
 
 /** The airdrop in the way: how many of its batches are known to have paid their wallets. */
-const earlier = { run_id: socialRequestIdSchema, sent: z.number().int(), batches: z.number().int() };
+const earlier = { run_id: socialRequestIdSchema, sent: z.number().int(), batches: z.number().int(), /** Of them, how many never got an answer: these may have paid too. */ unsure: z.number().int() };
 
 export const airdropSendResponse = z.discriminatedUnion("status", [
   z.object({ status: z.literal("go") }),
