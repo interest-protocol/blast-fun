@@ -194,7 +194,7 @@
 }
 .helpPopup {
   transform-origin: var(--transform-origin);
-  transition: opacity 160ms var(--ease-std), transform 160ms var(--ease-std);
+  transition: opacity var(--t2) var(--ease-std), transform var(--t2) var(--ease-std);
   max-width: min(18rem, calc(100vw - 1.5rem));
   padding: 0.75rem 1rem;
   border-radius: var(--rd-l);
@@ -285,7 +285,7 @@
   }
 }
 
-.tooltip { transform-origin: var(--transform-origin); transition: opacity 160ms var(--ease-std), transform 160ms var(--ease-std); }
+.tooltip { transform-origin: var(--transform-origin); transition: opacity var(--t2) var(--ease-std), transform var(--t2) var(--ease-std); }
 .tooltip[data-starting-style], .tooltip[data-ending-style] { opacity: 0; transform: scale(.97); }
 .tooltip[data-instant], :global(html[data-blast-input="keyboard"]) .tooltip { transition: none; }
 @media (prefers-reduced-motion: reduce) {

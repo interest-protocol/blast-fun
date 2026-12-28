@@ -101,7 +101,7 @@ test("a place read a while ago follows the page beside it without a read", () =>
   const shown = (third: Partial<HomeTrader>, clock_ms = board.clock_ms) =>
     ({ ...board, clock_ms, page: 1, limit: 4, traders: everyone.slice(0, 4).map((t, i) => i === 2 ? { ...t, ...third } : t) });
   const risen = { portfolio: { ...everyone[2]!.portfolio, pnl_usd: "150.00" } };
-  assert.equal(placeBeside(place, shown(risen)).goal, "$100.00 to top 3");
+  assert.equal(placeBeside(place, shown(risen)).goal, "$100 to top 3");
   assert.equal(placeBeside(place, shown({ pnl_as_of_ms: board.clock_ms - 60 * 60_000 })).goal, null, "an old rival is no goal");
   assert.equal(placeBeside(place, { ...board, page: 2, limit: 4, traders: [] }).goal, "$48.00 to top 3", "a rival on another page keeps the goal");
   const aged = { ...place, trader: { ...trader, pnl_as_of_ms: board.clock_ms } };

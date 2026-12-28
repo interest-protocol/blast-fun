@@ -78,7 +78,7 @@
 /* The favourites row bleeds to the sheet's edges and scrolls sideways; it never shows a scrollbar. */
 .coinFavs { display: flex; gap: 0.5rem; margin: 0 -1rem 0.25rem; padding: 0.125rem 1rem 0.5rem; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; touch-action: pan-x; }
 .coinFavs::-webkit-scrollbar { display: none; }
-.coinFav { flex: none; display: flex; align-items: center; gap: 0.5rem; height: max(48px, 3rem); padding: 0 0.75rem 0 0.5rem; border-radius: var(--rd-l); background: var(--raised); box-shadow: inset 0 0 0 1px var(--hair); scroll-snap-align: start; transition: background var(--t2) var(--ease-std), transform 90ms var(--ease-std); }
+.coinFav { flex: none; display: flex; align-items: center; gap: 0.5rem; height: max(48px, 3rem); padding: 0 0.75rem 0 0.5rem; border-radius: var(--rd-l); background: var(--raised); box-shadow: inset 0 0 0 1px var(--hair); scroll-snap-align: start; transition: background var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
 .coinFav :global([data-coin-mark]) { width: 2rem; height: 2rem; }
 .coinFav > span { display: flex; flex-direction: column; align-items: flex-start; line-height: 1rem; }
 .coinFav b { font-size: 0.8125rem; font-weight: 600; }
