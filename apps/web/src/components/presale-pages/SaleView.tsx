@@ -1062,7 +1062,7 @@ function CommitBar({ detail, now, commit, timingPending }: Readonly<{ detail: So
   const held = useHeldBlast(funding.open && !timingPending && gate.signedIn && !gate.sessionPending ? heldTargetOfSale(sale) : null);
   if (!funding.open) return null;
   return (
-    <div className={cx("m-commitbar onSale")}>
+    <div className={cx("m-commitbar onSale")} data-toast-clear="">
       <span className={cx("t")}>
         <b className={cx("num")}>{funding.label}</b>
         <span>Closes in <TimeLeft now={now} to={sale.end_ms} /></span>

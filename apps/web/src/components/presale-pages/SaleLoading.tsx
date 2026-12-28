@@ -104,7 +104,7 @@ export function SaleSkeleton({ listed, coin, note }: Readonly<{ listed?: boolean
               </section>
             ))}
           </div>
-          <div className={cx("m-commitbar onSale")}>
+          <div className={cx("m-commitbar onSale")} data-toast-clear="">
             <span className={cx("t")}><b><Text>Presale action</Text></b><span><Text>Presale status</Text></span></span>
             <KitButton aria-label="Loading presale action" disabled size="xl"><Text>Commit USDC</Text></KitButton>
           </div>
