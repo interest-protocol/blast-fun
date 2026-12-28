@@ -50,7 +50,7 @@ import { useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternal
 import { mediaStore, stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
-import { saveChartPreference, useChartPreference, type ShownPreference } from "./chart-preferences";
+import { savedPreference, saveChartPreference, useChartPreference, type ShownPreference } from "./chart-preferences";
 import { AllTimeHigh, useRaiseDollarHigh, useRaiseHighByTrade } from "./use-all-time-high.ts";
 import { DEFAULT_MIN_TRADE, MinTrade, parseMinTrade, type MinTradeChoice, type MinTradeSize } from "#web/components/charts/kline/marker-filter.ts";
 import { entryPrice, GraduationLevel, graduationNote, KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, KeyLevels, NameChartHigh, OrderLevels, type KeyLevelId } from "#web/components/charts/kline/key-levels.ts";
@@ -749,7 +749,9 @@ function useIndicatorChoice(): IndicatorChoice {
   return {
     on, settings, toggle: (id, shown) => save(toggleIndicator(on, id, shown)), clear: () => save([]),
     adjust(id, params) {
-      const next = withIndicatorParams(settings, id, params);
+      // Another tab may have changed another indicator since this one opened.
+      const stored = savedPreference("indicator-settings");
+      const next = withIndicatorParams(stored ? parseSettings(stored) : settings, id, params);
       setNumbers(next);
       saveChartPreference("indicator-settings", savedSettings(next));
     },
@@ -984,11 +986,12 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const desktopPage = pageRanges && !phone;
   const indicators = useIndicatorChoice();
   const chartStyle = useChartStyleChoice();
-  const picture = useChartPicture(view);
   const drawing = useDrawings(pageRanges);
   const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
   const { retained, plotted, choose, reset } = useIntervalTransition(view);
+  // Of the chart on screen: while the next interval loads, that is still the last one.
+  const picture = useChartPicture(plotted);
   const empty = emptyHistory(view, { pageRanges, retained });
   return <DrawnOnChart value={drawing}><CoinChartToolsOpen value={tools}><PortalHost value={expanded}><ChartStudies view={view} visible={visible}>
     <CompactChartFrame head={<>

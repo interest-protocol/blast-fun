@@ -32,9 +32,9 @@ export const indicatorParamsOf = (id: ChartIndicatorId, settings: IndicatorSetti
 
 /** The settings with one indicator's numbers replaced; the usual ones are left out, so they follow a later change of ours. */
 export function withIndicatorParams(settings: IndicatorSettings, id: ChartIndicatorId, params: readonly number[]): IndicatorSettings {
-  const { [id]: _, ...rest } = settings;
-  const usual = CHART_INDICATORS.find(item => item.id === id)!.params;
-  return params.join() === usual.join() ? rest : { ...rest, [id]: params };
+  const next = { ...settings, [id]: params };
+  if (params.join() === CHART_INDICATORS.find(item => item.id === id)!.params.join()) delete next[id];
+  return next;
 }
 
 /** "BOLL:20:2.5,RSI:10". */

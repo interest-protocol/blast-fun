@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { COPY_TOAST, useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { copiesImages } from "#web/components/blast-ui/blocks/coin/card-sharing.ts";
 import { canvasFile } from "#web/components/blast-ui/save-card.ts";
 
 import type { ChartControls } from "./chart-model.ts";
@@ -48,6 +49,7 @@ export function useChartPicture(pictured: Pictured) {
     return canvasFile(await drawPicture(url, pictured), `${pictured.source.symbol.replace(/[^\p{L}\p{N}_-]/gu, "") || "coin"}-${pictured.controls.interval}.png`);
   };
   const failed = () => toast("Could not save the picture", { tone: "error" });
+  const uncopied = () => toast("Could not copy the picture. Download it instead", { id: COPY_TOAST, tone: "error" });
   const save = async () => {
     const made = await file();
     const href = URL.createObjectURL(made);
@@ -61,8 +63,8 @@ export function useChartPicture(pictured: Pictured) {
     download: () => void save().catch(failed),
     copy() {
       // Safari only takes a picture still being made, handed over in the press itself.
-      if (typeof ClipboardItem === "undefined") return failed();
-      navigator.clipboard.write([new ClipboardItem({ "image/png": file() })]).then(() => toast("Picture copied", { id: COPY_TOAST }), () => toast("Could not copy the picture", { id: COPY_TOAST, tone: "error" }));
+      if (!copiesImages()) return uncopied();
+      navigator.clipboard.write([new ClipboardItem({ "image/png": file() })]).then(() => toast("Picture copied", { id: COPY_TOAST }), uncopied);
     },
     /** A phone's own share sheet, which also saves to Photos; a download where there is none. */
     share: () => void (async () => {

@@ -289,6 +289,29 @@ test("today's candle closes at the dollars of the last trade in the coin's list,
   assert.equal(linked.close, 3 * .9, "a list opened at an older trade names no last trade: the day's average");
 });
 
+test("a line replaces the candles and what joins them, a lone candle stays itself, and an indicator takes the viewer's numbers", async t => {
+  const { ChartIndicators, ChartIndicatorSettings, ChartStyle } = await import("./chart-coin.ts");
+  const { BLAST_CONTINUITY } = await import("./kline-studies.ts");
+  t.mock.method(Date, "now", () => NOW);
+  for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 900);
+  for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const show = async (style: "candles" | "line", sources: ReturnType<typeof history>) => {
+    await act(async () => root.render(<ChartStyle value={style}><ChartIndicatorSettings value={{ BOLL: [10, 2.5] }}><ChartIndicators value={["BOLL"]}>
+      <KLineCoinChart sources={sources} marketCap={false} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable={false} label="test" traders={false} />
+    </ChartIndicators></ChartIndicatorSettings></ChartStyle>));
+    const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+    return { type: chart.getStyles().candle.type, joined: chart.getIndicators().some(({ name }) => name === BLAST_CONTINUITY), bands: chart.getIndicators().find(({ name }) => name === "BOLL")?.calcParams };
+  };
+  const all = history();
+  assert.deepEqual(await show("candles", all), { type: "candle_solid", joined: true, bands: [10, 2.5] });
+  assert.deepEqual(await show("line", all), { type: "area", joined: false, bands: [10, 2.5] });
+  const one = all.slice(0, 1).map(source => ({ ...source, page: { ...source.page, candles: source.page.candles.slice(0, 1) } }));
+  assert.equal((await show("line", one)).type, "candle_solid");
+});
+
 test("returning from a suspended coin load restores volume, trader levels and graduation together", async t => {
   const { ChartLevels } = await import("./chart-coin.ts");
   const { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME } = await import("./kline-studies.ts");
