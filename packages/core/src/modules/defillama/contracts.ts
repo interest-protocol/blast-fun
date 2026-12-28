@@ -1,7 +1,7 @@
 import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-sdk/deployments";
 import { z } from "zod";
 import type { ExpectedDeployment } from "../launchpad-contract/provenance.ts";
-import { AFTERMATH_DAO_PACKAGES } from "../sponsor/aftermath-dao.ts";
+import { AFTERMATH_DAO } from "../sponsor/aftermath-dao.ts";
 import type { NativeReplayState } from "./accounting.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 
@@ -51,7 +51,7 @@ export type FrontendFeePolicy = {
   end_checkpoint_exclusive: number;
   receivers: string[];
   cetus_packages: string[];
-  aftermath_package: (typeof AFTERMATH_DAO_PACKAGES)[number] | null;
+  aftermath_package: typeof AFTERMATH_DAO.earlierPackage | typeof AFTERMATH_DAO.package | null;
 };
 export type FrontendFeeCoverage = {
   status: "complete" | "unavailable";
@@ -141,7 +141,7 @@ const frontendFeeHistorySchema = z.array(z.object({
   end_checkpoint_exclusive: z.number().int().positive(),
   receivers: z.array(packageIdSchema.refine((id) => !/^0x0+$/.test(id))).max(16),
   cetus_packages: z.array(packageIdSchema).max(16),
-  aftermath_package: z.enum(AFTERMATH_DAO_PACKAGES).nullable(),
+  aftermath_package: z.enum([AFTERMATH_DAO.earlierPackage, AFTERMATH_DAO.package]).nullable(),
 }).strict()).max(500).refine((windows) => windows.every((window, index) =>
   window.first_checkpoint < window.end_checkpoint_exclusive &&
   (window.receivers.length === 0 || window.cetus_packages.length > 0) &&

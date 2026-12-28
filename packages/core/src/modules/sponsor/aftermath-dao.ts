@@ -19,6 +19,8 @@ import type { SponsorDerivedCall } from "./policy.ts";
 export const AFTERMATH_DAO = Object.freeze({
   /** The DAO-fee package `swap::swap_exact_in` is called at (its current published version). */
   package: "0x0fb6a41e8bfc63d729b059e05ebc3f5720646a4af381a8a104d2de25064ed8c6",
+  /** The version trades were built with before it; fee windows recorded under it stay readable. */
+  earlierPackage: "0x5ad6890968efcf3d20899e0cec735214f1067b96e77e77d86408989998468bb2",
   /** Where `pool::DaoFeePool` and `version::Version` were defined. */
   typeOrigin: "0x6f60a091637054e23915b8745c0c0d47b1d49618ee3435b5f68eccf6a44fb53d",
   /** Where the AMM's `pool::Pool` was defined. */
@@ -37,12 +39,6 @@ export const AFTERMATH_DAO = Object.freeze({
 
 /** Aftermath's DAO-fee package, at its current published version. */
 export const AFTERMATH_DAO_PACKAGE = AFTERMATH_DAO.package;
-
-/** Every version trades have been built with, oldest first: fee windows recorded under an earlier one stay readable. */
-export const AFTERMATH_DAO_PACKAGES = [
-  "0x5ad6890968efcf3d20899e0cec735214f1067b96e77e77d86408989998468bb2",
-  AFTERMATH_DAO_PACKAGE,
-] as const;
 
 /** The swap function, as `<module>::<function>`. */
 export const AFTERMATH_DAO_SWAP = "swap::swap_exact_in";
