@@ -98,9 +98,8 @@ export type Box = Readonly<{ x: number; y: number; w: number; h: number }>;
 const sum = (values: readonly number[]) => values.reduce((all, value) => all + value, 0);
 
 /** The areas: true to the shares, but a small tile is drawn big enough to read, at the big ones' cost. */
-function areasOf(values: readonly number[], narrow: boolean): readonly number[] {
-  const all = sum(values);
-  const [least, largest] = narrow ? [0.11 * all, 0.72 * all] : [0.03 * all, 0.84 * all];
+function areasOf(values: readonly number[], part: number, most: number): readonly number[] {
+  const all = sum(values), least = part * all, largest = most * all;
   const sizes = values.map((value) => Math.max(value, least));
   if (sizes.length < 2 || sizes[0]! <= largest) return sizes;
   const others = (all - largest) / sum(sizes.slice(1));
@@ -152,6 +151,10 @@ function layOut(areas: readonly number[], width: number, height: number, { wide,
 
 /** Between two tiles. */
 export const GAP = 6;
+/** The lowest tile that shows its two lines whole, which is also the smallest easy press. */
+const LOWEST = 44;
+/** The slimmest tile that shows a short name beside nothing else. */
+const SLIMMEST = 80;
 
 export function mapHeight(count: number, narrow: boolean): number {
   if (count === 1) return narrow ? 200 : 260;
@@ -161,11 +164,18 @@ export function mapHeight(count: number, narrow: boolean): number {
 /** The tiles' places, in the order of `values` (the biggest first): of a few ways to lay them out, the one whose worst tile reads best. */
 export function placeTiles(values: readonly number[], width: number, narrow: boolean): readonly Box[] {
   if (!values.length || width <= 0) return [];
-  const areas = areasOf(values, narrow), height = mapHeight(values.length, narrow);
+  const height = mapHeight(values.length, narrow);
   const [enoughWidth, enoughHeight] = [narrow ? 120 : 150, 92];
   const worst = (boxes: readonly Box[]) => Math.max(...boxes.map(({ w, h }) => Math.max(w / h / 3, 1.35 * h / w, enoughWidth / w * 1.3, enoughHeight / h * 1.3)));
-  const ways = [1.1, 1.4, 1.8, 2.2, 2.8].flatMap((wide) => [0.7, 1, 1.4, 1.9].map((turn) => layOut(areas, width + GAP, height + GAP, { wide, turn, first: narrow && values.length > 1 })));
-  const best = ways.reduce((a, b) => worst(b) < worst(a) ? b : a);
+  const laid = (least: number) => {
+    const areas = areasOf(values, least, narrow ? 0.72 : 0.84);
+    const ways = [1.1, 1.4, 1.8, 2.2, 2.8].flatMap((wide) => [0.7, 1, 1.4, 1.9].map((turn) => layOut(areas, width + GAP, height + GAP, { wide, turn, first: narrow && values.length > 1 })));
+    return ways.reduce((a, b) => worst(b) < worst(a) ? b : a);
+  };
+  // Two lines of words must stand whole in every tile: when they do not, the smallest tiles get more room.
+  const least = narrow ? 0.11 : 0.03;
+  const tries = [1, 1.5, 2, 2.5, 3].map((more) => laid(least * more));
+  const best = tries.find((boxes) => boxes.every(({ w, h }) => w >= SLIMMEST + GAP && h >= LOWEST + GAP)) ?? tries.at(-1)!;
   return best.map(({ x, y, w, h }) => ({ x, y, w: w - GAP, h: h - GAP }));
 }
 
