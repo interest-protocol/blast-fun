@@ -68,6 +68,9 @@ export function toggleIndicator(on: readonly ChartIndicatorId[], id: ChartIndica
   return parseIndicators([...next].join(","));
 }
 
+/** The ones that draw on the price itself and so take no height. */
+export const onThePrice = (on: readonly ChartIndicatorId[]): readonly ChartIndicatorId[] => on.filter(id => CHART_INDICATORS.some(item => item.id === id && item.kind === "price"));
+
 /** An indicator pane's height in px (MACD, RSI), under the price and any volume pane. */
 export const INDICATOR_PANE = 88;
 
