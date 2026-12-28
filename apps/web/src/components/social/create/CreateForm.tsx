@@ -914,7 +914,11 @@ export function CreateForm({
       inert={state.phase === "loading" || state.publishLocked}
       hidden={state.step === "review"}
       id="cr"
-      onClickCapture={(event) => { if (!blockUpload(event)) event.currentTarget.toggleAttribute("data-pointer-reveal", event.detail > 0); }}
+      onClickCapture={(event) => {
+        // A switch clicks its own hidden checkbox after the press; that click says nothing about the pointer.
+        const echo = event.target instanceof Element && event.target.matches('input[aria-hidden="true"]');
+        if (!blockUpload(event) && !echo) event.currentTarget.toggleAttribute("data-pointer-reveal", event.detail > 0);
+      }}
       onKeyDownCapture={(event) => { event.currentTarget.removeAttribute("data-pointer-reveal"); if (event.key === "Enter" || event.key === " ") blockUpload(event); }}
     >
       {state.step === "token" ? <TokenStep form={form} onLogo={onLogo} /> : null}

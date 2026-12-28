@@ -116,7 +116,7 @@ test("the board grid's CSS: two stretched columns 16px apart, rows set apart by 
     return css.slice(at, css.indexOf("}", at));
   };
   assert.match(rule(":global([data-blast-ui]) .sale-grid"), /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); align-items: stretch; gap: 16px;/);
-  assert.match(rule(":global([data-blast-ui]) .sale-card"), /display: flex; flex-direction: column; gap: 14px;.* padding: 20px 22px;/);
+  assert.match(rule(":global([data-blast-ui]) .sale-card"), /display: flex; flex-direction: column; gap: 12px;.* padding: 16px;/);
   assert.match(rule(":global([data-blast-ui]) .sale-card .kv"), /gap: 12px;/);
   assert.doesNotMatch(rule(":global([data-blast-ui]) .sale-card .kv > div"), /box-shadow|border-bottom/);
   assert.match(css, /:global\(\[data-blast-ui\]\) \.sale-grid \{ grid-template-columns: minmax\(0, 1fr\); \}/);

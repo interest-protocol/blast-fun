@@ -41,10 +41,19 @@ function isCentring(node: Element): boolean {
   return textAlign === "center" || textAlign === "-webkit-center";
 }
 
+/** Half the width a shape's line is drawn at: a box around the shape stops at the middle of that line. */
+function halfLine(shape: Element): number {
+  const { stroke, strokeWidth } = getComputedStyle(shape);
+  const scale = shape instanceof SVGGraphicsElement ? shape.getScreenCTM()?.a ?? 1 : 1;
+  return stroke === "none" ? 0 : (parseFloat(strokeWidth) || 0) * Math.abs(scale) / 2;
+}
+
 /** An icon starts where its drawing does: its box has empty room around it. */
 function drawingOf(icon: Element): Omit<Block, "node"> {
-  const shapes = [...icon.querySelectorAll("path, circle, rect, line, polyline, polygon, ellipse")]
-    .map((shape) => shape.getBoundingClientRect()).filter(({ width, height }) => width || height);
+  const shapes = [...icon.querySelectorAll("path, circle, rect, line, polyline, polygon, ellipse")].flatMap((shape) => {
+    const { height, left, right, width } = shape.getBoundingClientRect();
+    return width || height ? [{ left: left - halfLine(shape), right: right + halfLine(shape) }] : [];
+  });
   const boxes = shapes.length ? shapes : [icon.getBoundingClientRect()];
   return { left: Math.min(...boxes.map(({ left }) => left)), right: Math.max(...boxes.map(({ right }) => right)) };
 }
@@ -94,10 +103,10 @@ function blocksOf(node: HTMLElement): Block[] {
   return edges ? [{ node, ...edges }] : [];
 }
 
-/** The line most blocks stand on; of two equally common ones, the upper block's. */
+/** The line most blocks stand on; of two equally common ones, the upper block's. One block alone makes no line. */
 function lineOf(places: readonly number[]): number | undefined {
   const near = (place: number) => places.filter((other) => Math.abs(other - place) <= ON_LINE).length;
-  return places.toSorted((a, b) => near(b) - near(a))[0];
+  return places.filter((place) => near(place) > 1).toSorted((a, b) => near(b) - near(a))[0];
 }
 
 /** Blocks of a page that start or end a little beside the others. */
