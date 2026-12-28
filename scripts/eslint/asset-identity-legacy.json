@@ -50,7 +50,6 @@
     "packages/core/src/modules/social/trades/fixed-packages.ts LIMIT_ORDER_PACKAGE",
     "packages/core/src/modules/social/trades/fixed-packages.ts SUI_FAST_MCTP_PACKAGE",
     "packages/core/src/modules/social/trades/route-quote.ts symbols",
-    "packages/core/src/modules/social/trades/trade-packages.ts TRADE_PACKAGES",
     "packages/core/src/modules/sponsor/aftermath-dao.ts AFTERMATH_DAO",
     "packages/core/src/modules/sponsor/framework-calls.ts SPONSOR_FRAMEWORK_CALLS",
     "packages/core/src/modules/sponsor/swap-calls.ts SPONSOR_SWAP_CALLS",
@@ -84,7 +83,6 @@
     "SUI_COIN_TYPE",
     "SUI_TYPE",
     "TEST_SUI_COIN_TYPES",
-    "TRADE_PACKAGES",
     "USDC_COIN_TYPE",
     "publicCoins",
     "symbols"
@@ -150,9 +148,6 @@
     ],
     "TEST_SUI_COIN_TYPES": [
       "packages/core/src/modules/social/contracts/create.ts"
-    ],
-    "TRADE_PACKAGES": [
-      "packages/core/src/modules/social/trades/trade-packages.ts"
     ],
     "USDC_COIN_TYPE": [
       "packages/core/src/lib/sui/coin-types.ts"
