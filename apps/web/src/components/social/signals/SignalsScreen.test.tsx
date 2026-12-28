@@ -140,6 +140,11 @@ test("the page shows one line a coin, a person's own share, and marks what it sh
   assert.deepEqual(writes, [{ method: "POST", path: "/api/social/me/notifications/read?curves=1&signals=1", body: { through: "90" } }]);
 });
 
+test("the change since a buy keeps its line while the coin's price is on its way, so the amount stays put", async (t) => {
+  const page = await open(t, { "": FIRST }, { also: { "/api/social/prices": () => new Promise(() => undefined) } });
+  for (const row of await page.shows("Buys", 2)) assert.match(row!, /\$[\d,.]+\u2007{4}/);
+});
+
 test("a new signal waits behind a button: no row moves, and it stays unread, until the reader asks", async (t) => {
   let live = FIRST;
   const page = await open(t, { "": () => Response.json(live) });
