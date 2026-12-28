@@ -103,6 +103,8 @@ export function createParchmentApi({ fetch = globalThis.fetch, now = Date.now }:
       const { positions, nextCursor } = await get(`/accounts/${owner}/positions?limit=50${cursor}`, positionsSchema);
       return { items: positions, next: nextCursor };
     }),
+    /** One position, also after it closed. Its margin is then what it had last. */
+    position: async (positionId: bigint) => (await get(`/positions/${positionId}`, z.object({ position: positionSchema.pick({ positionId: true, margin: true }) }))).position,
     pendingOrders: (owner: string) => all(async (cursor) => {
       const { orders, nextCursor } = await get(`/accounts/${owner}/orders?status=pending&limit=50${cursor}`, ordersSchema);
       return { items: orders, next: nextCursor };

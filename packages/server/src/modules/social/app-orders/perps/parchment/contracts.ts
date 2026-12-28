@@ -9,6 +9,8 @@ export const PACKAGES = contracts.packages;
 export type Packages = Readonly<typeof PACKAGES>;
 export const EXCHANGE: SharedObject = contracts.exchange;
 export const CONFIG: SharedObject = contracts.config;
+/** The exchange's table of what is free in each account. */
+export const FREE_BALANCES = contracts.freeBalances;
 export const CLOCK: SharedObject = { objectId: "0x6", initialSharedVersion: 1 };
 
 /** The packages that first defined the types. They never change. */
