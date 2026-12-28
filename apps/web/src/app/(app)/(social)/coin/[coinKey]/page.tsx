@@ -16,7 +16,7 @@ import { BondingCoinScreen, LegacyCoinScreen } from "#web/components/social/bond
 import { CompactChartLoading } from "#web/components/launchpad/chart/CoinChart.tsx";
 import { PoolChart } from "#web/components/social/coins/PoolChartEntry.tsx";
 import { UntrackedCoinScreen } from "#web/components/social/coins/UntrackedCoinScreen.tsx";
-import { type ChartControls, allChartInterval, CHART_CONTROLS_COOKIE, linkedInterval, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
+import { type ChartControls, allChartInterval, CHART_CONTROLS_COOKIE, choseAllInterval, DEFAULT_CHART_CONTROLS, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
 import { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";
 import { LiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { coinIdentity, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
@@ -97,10 +97,19 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   return missingMetadata;
 }
 
-function chartWithAllInterval(chart: ReturnType<typeof coinChartOptions>, query: URLSearchParams, page: LaunchCoinPage) {
+/** The chart's own fields of the page's query. */
+function chartSearchOf(search: Awaited<SearchParams> = {}): URLSearchParams {
+  const query = new URLSearchParams();
+  for (const name of ["interval", "range"]) {
+    const value = search[name];
+    for (const field of typeof value === "string" ? [value] : value ?? []) query.append(name, field);
+  }
+  return query;
+}
+
+function chartWithAllInterval(chart: ReturnType<typeof coinChartOptions>, chosen: boolean, page: LaunchCoinPage) {
   if (typeof chart === "string" || chart.initialControls.range !== "all") return chart;
-  // An interval in a link is intentional. A global All preference can belong to a different coin.
-  if (linkedInterval(query.toString())) return chart;
+  if (chosen) return chart;
   const trades = page.source.kind === "curve" && page.curve.state === "available" && !chart.source.migration && !chart.source.venuePoolKey
     ? page.curve.data.stats.all.trades : undefined;
   const now = Date.now();
@@ -114,6 +123,7 @@ function chartWithAllInterval(chart: ReturnType<typeof coinChartOptions>, query:
 const DETAIL_BUDGET_MS = 150;
 
 function entryAlternative(
+  chosen: boolean,
   controls: ChartControls,
   snapshot: ChartSnapshot,
   query: URLSearchParams,
@@ -121,7 +131,7 @@ function entryAlternative(
 ): ChartControls | null {
   const search = query.toString();
   if (controls.range === "all") {
-    if (linkedInterval(search) || !currentChartSnapshot(snapshot, Date.now())) return null;
+    if (chosen || !currentChartSnapshot(snapshot, Date.now())) return null;
     const interval = burstInterval(snapshotTrades(snapshot), controls.interval);
     return interval ? { ...controls, interval } : null;
   }
@@ -155,6 +165,7 @@ function coversEntryPools(snapshot: ChartSnapshot, candidate: ChartSnapshot) {
 /** Decide the opening interval before streaming the plot. A saved quiet range
  * may widen, or a sparse launch overview may gain detail, never both here. */
 async function readEntryChart(
+  chosen: boolean,
   chart: Exclude<ReturnType<typeof chartWithAllInterval>, string>,
   chartFor: (query: URLSearchParams) => ReturnType<typeof chartWithAllInterval>,
   query: URLSearchParams,
@@ -165,7 +176,7 @@ async function readEntryChart(
   const snapshot = await readChartSnapshot(source, controls, market, now);
   const first = { controls, snapshot };
   const fallback = overviewFallback(chart, snapshot);
-  const next = fallback ?? entryAlternative(controls, snapshot, query, chartFor);
+  const next = fallback ?? entryAlternative(chosen, controls, snapshot, query, chartFor);
   if (!next) return first;
   const overview = controls.range === "all";
   // Include a venue discovered by the first curve read even if the page predates migration.
@@ -246,8 +257,8 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   if (!poolCoin) return <UntrackedCoinScreen coinType={coin.coinType} name={coin.name} symbol={coin.symbol} iconUrl={coin.iconUrl} postQuantum={coin.postQuantum} trading={trading} />;
 
   const { coinType, name, symbol, decimals, logoUrl, poolKey, poolKeys, quote, major } = poolCoin;
-  const [search, requestHeaders, postQuantum] = await Promise.all([searchParams, headers(), major ? undefined : readPostQuantumMark(coinType)]);
-  const controls = parseChartControls(search ?? {}, DEFAULT_CHART_CONTROLS);
+  const [search, requestHeaders, requestCookies, postQuantum] = await Promise.all([searchParams, headers(), cookies(), major ? undefined : readPostQuantumMark(coinType)]);
+  const controls = preferredChartControls(requestCookies.get(CHART_CONTROLS_COOKIE)?.value ?? "", chartSearchOf(search).toString(), DEFAULT_CHART_CONTROLS, poolKey, false);
   const config = webConfig();
   const signing = config.signingChain ? { network: config.signingChain.network, privyAppId: config.privyAppId, nonce: requestHeaders.get("x-nonce") ?? "" } : undefined;
   const chartLoading = <CompactChartLoading external controls={controls} />;
@@ -314,23 +325,20 @@ async function renderLaunchCoin(
   const identity = coinIdentity(page);
   const urlControls = parseLiveChartControls(search, DEFAULT_CHART_CONTROLS);
   const savedControls = requestCookies.get(CHART_CONTROLS_COOKIE)?.value ?? "";
-  const chartQuery = new URLSearchParams();
-  for (const name of ["interval", "range"]) {
-    const value = search[name];
-    for (const field of typeof value === "string" ? [value] : value ?? []) chartQuery.append(name, field);
-  }
-  const requestedControls = preferredChartControls(savedControls, chartQuery.toString(), urlControls);
+  const chartQuery = chartSearchOf(search);
+  const requestedControls = preferredChartControls(savedControls, chartQuery.toString(), urlControls, launchId);
   const anchor = activityLink(launchId, search.activity);
   const market = browserMarket && page.confirmed && wantsInitialMarket(new Headers(requestHeaders), `/coin/${coinKey}`)
     ? initialMarketDependencies(browserMarket.expected, new Headers(requestHeaders))
     : null;
+  const choseAll = (query: URLSearchParams) => choseAllInterval(savedControls, query.toString(), launchId);
   const chartFor = (query: URLSearchParams) =>
-    chartWithAllInterval(coinChartOptions(page, browserMarket, preferredChartControls(savedControls, query.toString(), urlControls)), query, page);
+    chartWithAllInterval(coinChartOptions(page, browserMarket, preferredChartControls(savedControls, query.toString(), urlControls, launchId)), choseAll(query), page);
   const chart = chartFor(chartQuery);
   // A quiet chart may check one wider range while the rest of the screen streams.
   const chartStarted = performance.now();
   const chartRead = market && typeof chart !== "string"
-    ? readEntryChart(chart, chartFor, chartQuery, market).catch(() => undefined)
+    ? readEntryChart(choseAll(chartQuery), chart, chartFor, chartQuery, market).catch(() => undefined)
         .then((entry) => ({ entry, chartMs: Math.round(performance.now() - chartStarted) }))
     : undefined;
   const initialChart = chartRead?.then(({ entry }) => entry);

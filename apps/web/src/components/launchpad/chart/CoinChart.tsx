@@ -22,10 +22,10 @@ import { useChartUnits } from "./chart-market-cap";
 import { sameChartMigration } from "./chart-live-model";
 import { ChartStream } from "./chart-stream";
 import { useChartPrice } from "./chart-live-price";
-import { useCoinChartControls, useEntryRange } from "./chart-preferences";
+import { useCoinChartControls, useEntryRange, useOutdatedChart } from "./chart-preferences";
 import { ChartView, type ChartSourceName } from "./ChartView";
 import { useLiveScreen } from "../coin/LiveScreen";
-import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
+import { AutomaticChartRange, ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
 export { CompactChartLoading } from "./ChartView";
 
@@ -42,20 +42,33 @@ function plotForControls(state: ReturnType<typeof initialChart>, source: ChartSo
   return { shown, plotCurve: plotCurve || curveContext };
 }
 
+/** The page's graduation, the same object while its facts are the same. */
+function useCommittedMigration(migration: ChartSource["migration"]) {
+  const cursor = migration?.cursor ?? null;
+  const timestampMs = migration?.timestampMs ?? null;
+  const curvePoolKey = migration?.curvePoolKey ?? null;
+  const venuePoolKey = migration?.venuePoolKey ?? null;
+  return useMemo(() => cursor !== null && timestampMs !== null && curvePoolKey !== null
+    ? { cursor, timestampMs, curvePoolKey, venuePoolKey }
+    : null, [cursor, timestampMs, curvePoolKey, venuePoolKey]);
+}
+
 /** HTTP history plus the tab's bounded same-origin market stream. */
 export function CoinChart({
   source,
   compact,
   coinType,
   initialControls,
+  requestedControls = initialControls,
   initialSnapshot,
   livePreset,
-}: Readonly<{ source: ChartSource; compact?: boolean; coinType: string; initialControls: ChartControls; initialSnapshot?: ChartSnapshot; livePreset: boolean }>) {
+}: Readonly<{ source: ChartSource; compact?: boolean; coinType: string; initialControls: ChartControls; requestedControls?: ChartControls; initialSnapshot?: ChartSnapshot; livePreset: boolean }>) {
   const { quoteUsd: rate, holding } = useChartRate(source.quoteType ?? null);
   const { quoteUsd, tradeUsd, marketCap, holding: unitHolding, unitChoice } = useChartUnits({ compact, standaloneRate: rate });
-  const [entry] = useState(initialSnapshot);
-  const { controls, ready, commit, resolveAuto, applyAuto, chosen } = useCoinChartControls(compact, initialControls, true, livePreset, entry !== undefined, () => allChartInterval(source.launchAt, Date.now()));
-  const [state, setState] = useState(() => chartFromSnapshot(source, initialControls, initialSnapshot));
+  const outdated = useOutdatedChart(requestedControls, source.curvePoolKey, livePreset);
+  const [entry] = useState(outdated ? undefined : initialSnapshot);
+  const { controls, ready, commit, resolveAuto, applyAuto, chosen, automatic } = useCoinChartControls(compact, source.curvePoolKey, initialControls, true, livePreset, entry !== undefined, () => allChartInterval(source.launchAt, Date.now()));
+  const [state, setState] = useState(() => chartFromSnapshot(source, initialControls, entry));
   const [hidden, setHidden] = useState<readonly ChartSourceName[]>([]);
   const [pending, setPending] = useState(false);
   const { network, deployment } = source.expected ?? { network: null, deployment: null };
@@ -72,13 +85,7 @@ export function CoinChart({
   const venuePoolKey = source.venuePoolKey ?? state.migration?.venuePoolKey ?? null;
   const curvePoolKey = source.curvePoolKey;
   const currentPrice = useShownPrice(venuePoolKey ?? curvePoolKey, compact);
-  const migrationCursor = source.migration?.cursor ?? null;
-  const migrationTimestamp = source.migration?.timestampMs ?? null;
-  const migrationCurve = source.migration?.curvePoolKey ?? null;
-  const migrationVenue = source.migration?.venuePoolKey ?? null;
-  const committed = useMemo(() => migrationCursor !== null && migrationTimestamp !== null && migrationCurve !== null
-    ? { cursor: migrationCursor, timestampMs: migrationTimestamp, curvePoolKey: migrationCurve, venuePoolKey: migrationVenue }
-    : null, [migrationCursor, migrationTimestamp, migrationCurve, migrationVenue]);
+  const committed = useCommittedMigration(source.migration);
 
   // A saved range this coin barely traded in opens on all history instead, once, as the server does.
   const entryRange = useEntryRange();
@@ -256,7 +263,7 @@ export function CoinChart({
 
   return (
     <ChartCoin.Provider value={coinType}>
-    <ChartTouchInspection value={inspectTouch}>
+    <AutomaticChartRange value={automatic}><ChartTouchInspection value={inspectTouch}>
     <div ref={host} className={styles.chartHost}
       {...gestures} {...reach}
     >
@@ -283,7 +290,7 @@ export function CoinChart({
     />
     </AllTimeHigh>
     </div>
-    </ChartTouchInspection>
+    </ChartTouchInspection></AutomaticChartRange>
     </ChartCoin.Provider>
   );
 }

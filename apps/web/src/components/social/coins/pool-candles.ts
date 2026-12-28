@@ -40,6 +40,9 @@ export const earlyCandlesKey = (poolKey: string, controls: ChartControls) => ["p
  * those go to `earlyCandlesKey`, and the answer is a read as fresh as any other.
  */
 export async function readOpeningCandles(client: QueryClient, poolKey: string, controls: ChartControls, signal: AbortSignal): Promise<PoolCandles> {
+  // Early candles still young enough may be drawn already, by a try of this read that failed or by the last visit. They
+  // stay, and with them how far a read must reach before it takes their place or names a price.
+  if (edgeCheckpoint(client, poolKey, controls) >= 0) return readPoolCandles(poolKey, controls, signal, null);
   const earlyKey = earlyCandlesKey(poolKey, controls);
   // Those of an earlier opening may be too old by now. Reset, not removed: a chart may be watching.
   client.getQueryCache().find({ queryKey: earlyKey })?.reset();
@@ -48,7 +51,9 @@ export async function readOpeningCandles(client: QueryClient, poolKey: string, c
   // The edge says when it answers with old candles. Their own time is checked too, in case it does not.
   const age = candlesAge(read);
   if (!old && age < POOL_REFRESH_MS) return read;
-  if (age < EARLY_CANDLES_MS && read.section.state === "available") client.setQueryData(earlyKey, read);
+  // A chart opened meanwhile may have drawn newer ones, made from another size this tab holds: those stay.
+  const reached = read.section.provenance?.checkpoint ?? -1;
+  if (age < EARLY_CANDLES_MS && read.section.state === "available" && reached >= edgeCheckpoint(client, poolKey, controls)) client.setQueryData(earlyKey, read);
   return readPoolCandles(poolKey, controls, signal, null);
 }
 
@@ -130,6 +135,12 @@ export function poolReadRefusal(client: QueryClient, poolKey: string, controls: 
   return wait !== false && state.errorUpdatedAt + wait > Date.now() ? state.error : undefined;
 }
 
+/** A pool a list named seconds ago may not be indexed yet, so "not found" is no lasting verdict on it. */
+function forgetUnknownPool(client: QueryClient, queryKey: ReturnType<typeof poolCandlesKey>): void {
+  const answered = client.getQueryCache().find({ queryKey });
+  if (answered?.state.error instanceof PublicError && answered.state.error.httpStatus === 404) answered.reset();
+}
+
 /**
  * Starts a read the chart is about to ask for: the chart joins it on its way, or draws it once it is here. It retries as
  * the chart's own does. One that was refused is not asked for again until the chart itself asks. `opening`: for a chart
@@ -143,7 +154,11 @@ export function warmPoolCandles(client: QueryClient, poolKey: string, controls: 
   const query = opening && !client.getQueryData(fresh.queryKey)
     ? { ...fresh, queryFn: ({ signal }: { signal: AbortSignal }) => readOpeningCandles(client, poolKey, controls, signal) }
     : { ...fresh, staleTime: opening && !currentPoolCandles(client, poolKey, controls) ? 0 : fresh.staleTime };
-  if (client.getQueryState(query.queryKey)?.status !== "error") void client.prefetchQuery({ ...query, retry: shouldRetry, retryDelay: poolPolling.retryDelay });
+  if (opening) forgetUnknownPool(client, query.queryKey);
+  if (client.getQueryState(query.queryKey)?.status === "error") return;
+  const read = client.prefetchQuery({ ...query, retry: shouldRetry, retryDelay: poolPolling.retryDelay });
+  // A chart that joined this read asks once for itself.
+  if (opening) void read.then(() => forgetUnknownPool(client, query.queryKey));
 }
 
 /** Adds what this tab has read of the pool to `history`, which keeps the newer page of each size. */

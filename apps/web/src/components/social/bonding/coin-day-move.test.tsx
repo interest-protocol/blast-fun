@@ -102,7 +102,7 @@ test("a pressed coin's 1D tile keeps the tiles' newer day until a newer price is
     return [...said];
   };
 
-  await act(async () => root.render(withQueryClient(client, <OpeningPoolChart coin={coin as never} waiting={<p>waiting</p>} />)));
+  await act(async () => root.render(withQueryClient(client, <OpeningPoolChart coinType={coin.coinType} waiting={<p>waiting</p>} />)));
   await waitFor(plot, "the frame's candles", 3_000);
   assert.equal(chartPriceRead(coin.poolKey), null, "the frame names no price");
   assert.doesNotMatch(container.textContent, /\d%/, "nor a move");

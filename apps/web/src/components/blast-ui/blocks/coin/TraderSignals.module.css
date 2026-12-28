@@ -16,15 +16,8 @@
 }
 .marker[data-dim] { opacity: .25; }
 .marker:focus-visible, .marker[data-popup-open] { outline: .125rem solid var(--focus-color); }
-.marker > b {
-  position: absolute;
-  inset: auto auto calc(50% - 1rem) calc(50% - 1rem);
-  inline-size: .75rem;
-  color: var(--ink);
-  background: var(--card);
-  border-radius: 50%;
-  font: 700 .8125rem/.75rem var(--font);
-}
+/* The group's tag has the top corner, so the count takes the one across; more figures grow over the face, never onto the next mark. */
+.marker .count { inset: auto auto calc(50% - 1rem) calc(50% - 1rem); }
 .inspector {
   /* Its scroll box reaches over the note's padding: the head's icon wears its ring and badge outside its own box. */
   margin: -.5rem;
@@ -36,7 +29,7 @@
   font-variant-numeric: tabular-nums;
 }
 .inspector:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
-.inspector section + section { margin-block-start: .75rem; }
+.inspector section:not(:first-child) { margin-block-start: .75rem; }
 .inspector .head { display: flex; align-items: center; gap: .5rem; }
 /* The kit gives the button its touch area; the row stays as tall as its words. */
 .inspector .info { margin: -.5rem auto -.5rem -.5rem; color: var(--muted); }

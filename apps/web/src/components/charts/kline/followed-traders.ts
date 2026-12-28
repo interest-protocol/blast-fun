@@ -1,9 +1,8 @@
 "use client";
 
-import { useQueries } from "@tanstack/react-query";
 import { useContext, useEffect, useMemo, useSyncExternalStore } from "react";
-import type { TraderProfile, TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { followedProfileQuery } from "#web/components/launchpad/activity/trader-profiles.ts";
+import { TRADER_PROFILES_LIMIT, type TraderProfile, type TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { askTraderNames } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { useFollowingWallets } from "#web/components/social/buy-alerts/use-following-wallets.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useViewerStateStore } from "#web/components/social/ViewerState.tsx";
@@ -16,17 +15,17 @@ import { profileAt, type PersonTrade, type SeenProfile } from "./people-bubbles.
 export type Followed = ReadonlySet<string>;
 export const NOBODY: Followed = new Set();
 
-/** Only the followed wallets that traded last are asked about, two trades each and four to a read: six reads when a chart opens, however many the viewer follows. */
-const ASKED_WALLETS = 12;
+/** Only the followed wallets that traded last are asked about, two trades each: one read when a chart opens, however many the viewer follows. */
+const ASKED_WALLETS = TRADER_PROFILES_LIMIT / 2;
 
 const NOTHING = () => () => {};
 
-/** The followed wallets, from the read the tape's names already make: each one's face and name come from its trade's own lookup (`followedTrader`). Empty for a visitor, and in a pressed coin's frame, which reads nothing. */
-export function useFollowedTraders(): Followed {
+/** The followed wallets, from the read the tape's names already make: each one's face and name come from its trade's own lookup (`followedTrader`). Empty for a visitor, and while `enabled` is false: a chart with no Following switch asks for nobody. Empty too in a pressed coin's frame, which reads nothing. */
+export function useFollowedTraders(enabled = true): Followed {
   const { signedIn, getAccessToken } = useSocialViewer();
   const accountId = useContext(SocialAccountContext)?.account?.account_id;
   const candlesOnly = useContext(CandlesOnly);
-  const { wallets } = useFollowingWallets(!candlesOnly && signedIn && accountId && getAccessToken ? { accountId, getAccessToken } : null);
+  const { wallets } = useFollowingWallets(enabled && !candlesOnly && signedIn && accountId && getAccessToken ? { accountId, getAccessToken } : null);
   return useMemo(() => wallets?.length ? new Set(wallets.map(wallet => wallet.toLowerCase())) : NOBODY, [wallets]);
 }
 
@@ -73,7 +72,9 @@ export function followedAsks(trades: readonly PersonTrade[], followed: Followed,
       .map(timestampMs => ({ address, timestampMs })));
 }
 
-/** Asks who made them. The answers land beside the trade list's, so `seen` picks them up. */
+/** Asks who made them. The answers land beside the trade list's and the faces', so `seen` picks them up. */
 export function useAskFollowed(asks: readonly TraderProfileRequest[]) {
-  useQueries({ queries: asks.map(followedProfileQuery) }, useAppQueryClient());
+  const client = useAppQueryClient();
+  // A followed wallet has a name now, so one it lacked at an older trade is no reason to leave out its newer one.
+  useEffect(() => { if (asks.length) askTraderNames(client, asks, true); }, [client, asks]);
 }

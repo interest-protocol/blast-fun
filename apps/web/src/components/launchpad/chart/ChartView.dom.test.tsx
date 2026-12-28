@@ -101,10 +101,10 @@ test("changing the interval leaves an untouched range at its coin default", asyn
   const { saveChartControls } = await import("./chart-preferences.ts");
   const key = "blast.coin-chart.controls";
   try {
-    saveChartControls({ interval: "5m", range: "all" }, { interval: "15m", range: "all" });
+    saveChartControls({ interval: "5m", range: "all" }, { interval: "15m", range: "all" }, "blast_curve:0xpicked");
     const saved = dom.window.localStorage.getItem(key) ?? "";
-    assert.equal(saved, "interval.all=15m");
-    assert.deepEqual(preferredChartControls(saved, "", { interval: "5m", range: "24h" }), {
+    assert.equal(saved, "interval.all=15m&coin.e%3A0xpicked=all%7E15m");
+    assert.deepEqual(preferredChartControls(saved, "", { interval: "5m", range: "24h" }, "blast_curve:0xother"), {
       interval: "5m",
       range: "24h",
     });
@@ -127,7 +127,7 @@ test("a link's range and interval open the chart when nothing is saved", async (
     window.history.replaceState(null, "", original);
   });
   function Probe() {
-    const { controls, ready } = useCoinChartControls(true, { range: "24h", interval: "5m" }, false);
+    const { controls, ready } = useCoinChartControls(true, "cetus:0xpool", { range: "24h", interval: "5m" }, false);
     return <p>{ready ? `${controls.range} / ${controls.interval}` : "waiting"}</p>;
   }
   for (const [search, shown] of [
@@ -257,6 +257,8 @@ test("one click on an interval button changes the candles; Live has none", async
     await act(async () => root.render(chart({ interval: "5m", range: "all" })));
     const group = container.querySelector('[aria-label="Candle interval"]');
     assert.ok(group, "the intervals are one row of buttons");
+    // The kit's `tight` look squeezes them and marks the picked one with a grey fill of its own.
+    assert.ok(!group.classList.contains("tight") && group.querySelector(".k-thumb"), "in even steps, over the mark that slides");
     const hour = [...group.querySelectorAll("button")].find((button) => button.textContent === "1h")!;
     await act(async () => hour.click());
     assert.deepEqual(picked, [{ interval: "1h", range: "all" }], "one click, no picker to open or close");
@@ -807,13 +809,109 @@ test("overlays hidden on another coin stay hidden where the menu can bring them 
   }
 });
 
+test("Following is a switch for someone who follows a wallet, and turning every trader off leaves it as it was", async () => {
+  const { ChartCoin, CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
+  const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
+  const { queryKeys } = await import("#web/lib/query/keys.ts");
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const account = { account_id: "viewer", callsign: "maralin", avatar_url: null, wallets: [] } as never;
+  const controls = { interval: "5m", range: "all" } as const;
+  const saved = (name: string) => window.localStorage.getItem("blast.coin-chart." + name);
+  async function openMenu(wallets: readonly string[], check: (toggle: (name: string) => HTMLElement | null) => Promise<void>) {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.setAttribute("data-blast-ui", "");
+    const root = createRoot(container);
+    const client = createTestQueryClient();
+    client.setQueryData(queryKeys.me.followingWallets("viewer"), { wallets, people: [] });
+    try {
+      await act(async () => root.render(withQueryClient(client, <AppRouterContext value={{ push() {} } as never}><SocialViewerProvider signedIn getAccessToken={async () => "token"}><SocialAccountContext value={{ status: "ready", account, refresh() {} }}>
+        <WalletTradesProvider deployer="0x1"><ChartCoin value="demo"><CoinPageRanges value={{}}>
+          <ChartView compact keepContext
+            source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+            state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
+            controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
+            onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+        </CoinPageRanges></ChartCoin></WalletTradesProvider>
+      </SocialAccountContext></SocialViewerProvider></AppRouterContext>)));
+      await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!.click());
+      const panel = await waitFor(() => document.querySelector('[role="switch"][aria-label="Dev"]')?.closest('[role="dialog"]'), "Overlays panel");
+      await check((name) => panel.querySelector<HTMLElement>(`[role="switch"][aria-label="${name}"]`));
+    } finally {
+      await act(async () => root.unmount());
+      client.clear();
+      container.remove();
+    }
+  }
+  const on = (element: HTMLElement | null) => element?.getAttribute("aria-checked");
+  try {
+    const friend = `0x${"a".repeat(64)}`;
+    await openMenu([], async (toggle) => assert.equal(toggle("Following"), null, "nobody to follow, nothing to switch"));
+    await openMenu([friend], async (toggle) => {
+      assert.deepEqual([on(toggle("All traders")), on(toggle("Following"))], ["true", "true"]);
+      await act(async () => toggle("All traders")!.click());
+      assert.deepEqual([on(toggle("All traders")), on(toggle("Following"))], ["false", "true"]);
+      await act(async () => toggle("Following")!.click());
+    });
+    assert.deepEqual([saved("wallet-tags"), saved("followed-trades")], ["hidden", "hidden"]);
+    await openMenu([friend], async (toggle) => assert.equal(on(toggle("Following")), "false", "and so it stays on the next visit"));
+  } finally {
+    for (const key of ["wallet-tags", "followed-trades"]) window.localStorage.removeItem("blast.coin-chart." + key);
+  }
+});
+
+test("a chart without the Overlays menu, which holds the Following switch, looks for nobody the viewer follows", async (t) => {
+  const { ChartCoin } = await import("../../charts/kline/chart-coin.ts");
+  const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
+  const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
+  const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const { SOCIAL_FOLLOWING_WALLETS_PATH } = await import("@blast/core/modules/social/contracts/buy-alerts.ts");
+  const at = 1_790_337_600_000;
+  const candle = { bucketStart: at, open: "2", high: "2", low: "2", close: "2", volumeQuote: 20n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1 };
+  const controls = { interval: "5m", range: "all" } as const;
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    asked.push(String(input));
+    return Response.json({ wallets: [], people: [] });
+  });
+  const reads = async (keepContext: boolean) => {
+    asked.length = 0;
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    const client = createTestQueryClient();
+    await act(async () => root.render(withQueryClient(client, <AppRouterContext value={{ push() {} } as never}>
+      <SocialViewerProvider signedIn getAccessToken={async () => "token"}><SocialAccountContext value={{ status: "ready", account: { account_id: "viewer", callsign: "maralin", avatar_url: null, wallets: [] }, refresh() {} } as never}>
+        <WalletTradesProvider deployer={null}><ChartCoin value="demo">
+          <ChartView compact keepContext={keepContext}
+            source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+            state={{ key: "5m|all", curve: {
+              state: "available", data: { poolKey: "blast_curve:0x1", source: "curve", venue: "blast_curve", interval: "5m", migration: null, candles: [candle], truncated: false },
+              provenance: { source: "blast-infra", network: "localnet", deployment: "fixture", checkpoint: 1, timestampMs: at, observedAt: at, lagMs: 0 },
+            }, venue: null, migration: null }}
+            controls={controls} request={chartRequest(controls, at + 60_000)} hidden={[]} pending={false}
+            onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+        </ChartCoin></WalletTradesProvider>
+      </SocialAccountContext></SocialViewerProvider>
+    </AppRouterContext>)));
+    await waitFor(() => container.querySelector("[data-kline-plot]"), "the plot");
+    await act(async () => settleQueries(client));
+    const menu = container.querySelector('[aria-label="Overlays"]') !== null;
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+    return { menu, following: asked.some((path) => path.startsWith(SOCIAL_FOLLOWING_WALLETS_PATH)) };
+  };
+  assert.deepEqual(await reads(true), { menu: true, following: true });
+  assert.deepEqual(await reads(false), { menu: false, following: false });
+});
+
 test("phone overlays ignore desktop graduation, allow individual lines and reset to bare candles", async (t) => {
   window.localStorage.setItem("blast.coin-chart.key-graduation", "shown");
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
   const { ChartCoin, CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
   const { AllTimeHigh } = await import("./use-all-time-high.ts");
-  const { GraduationLevel } = await import("../../charts/kline/key-levels.ts");
+  const { GraduationLevel, OrderLevels } = await import("../../charts/kline/key-levels.ts");
   const controls = { interval: "5m", range: "all" } as const;
   const container = document.body.appendChild(document.createElement("div"));
   container.setAttribute("data-blast-ui", "");
@@ -821,20 +919,20 @@ test("phone overlays ignore desktop graduation, allow individual lines and reset
   try {
     await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
       <WalletTradesProvider deployer="0x1"><ChartCoin value="demo"><CoinPageRanges value={{}}>
-        <AllTimeHigh value={{ price: "2", usd: null }}><GraduationLevel value={{ price: "3", target: null }}>
+        <AllTimeHigh value={{ price: "2", usd: null }}><GraduationLevel value={{ price: "3", target: null }}><OrderLevels value={[{ id: "orders", price: "1", label: "Buy" }]}>
         <ChartView compact keepContext
           source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
           state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
           controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
           onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
-        </GraduationLevel></AllTimeHigh>
+        </OrderLevels></GraduationLevel></AllTimeHigh>
       </CoinPageRanges></ChartCoin></WalletTradesProvider>
     </AppRouterContext>));
     const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!;
     assert.equal(trigger.textContent, "Overlays", "the phone trigger names the menu in words");
     await act(async () => trigger.click());
     const panel = await waitFor(() => document.querySelector('[role="switch"][aria-label="Dev"]')?.closest('[role="dialog"]'), "Overlays panel");
-    for (const name of ["Dev", "All traders", "Smart Money", "Whale", "Your trades", "Chart high", "Graduation"]) {
+    for (const name of ["Dev", "All traders", "Smart Money", "Whale", "Your trades", "Chart high", "Graduation", "Your limits"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), "false", name);
     }
     const graduation = panel.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Graduation"]')!;
@@ -848,12 +946,12 @@ test("phone overlays ignore desktop graduation, allow individual lines and reset
     const sections = [...panel.querySelectorAll("h3")].map(heading => heading.firstChild?.textContent);
     assert.deepEqual(sections, ["Trade size", "Who", "Lines"]);
     const shown = [...panel.querySelectorAll('[role="switch"]')].map(control => control.getAttribute("aria-label"));
-    assert.deepEqual(shown, ["Your trades", "Dev", "Smart Money", "Whale", "All traders", "Chart high", "Graduation"],
+    assert.deepEqual(shown, ["Your trades", "Dev", "Smart Money", "Whale", "All traders", "Chart high", "Graduation", "Your limits"],
       "whose trades, then the lines this coin has: nothing to say how, and no one to follow for a visitor");
   } finally {
     await act(async () => root.unmount());
     container.remove();
-    for (const key of ["own-trades", "key-ath", "key-graduation", "phone-key-graduation", "key-entry", "dev-trades", "wallet-tags", "large-trades", "smart-money", "min-trade"]) {
+    for (const key of ["own-trades", "key-ath", "key-graduation", "phone-key-graduation", "key-entry", "key-orders", "dev-trades", "wallet-tags", "followed-trades", "large-trades", "smart-money", "min-trade"]) {
       window.localStorage.removeItem("blast.coin-chart." + key);
     }
   }

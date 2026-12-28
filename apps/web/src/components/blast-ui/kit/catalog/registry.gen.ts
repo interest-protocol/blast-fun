@@ -97,6 +97,7 @@ import blocksCoinBondSummary from "#web/components/blast-ui/blocks/coin/BondSumm
 import blocksCoinBoostForm from "#web/components/blast-ui/blocks/coin/BoostForm.example.tsx";
 import blocksCoinBubbleMap from "#web/components/blast-ui/blocks/coin/BubbleMap.example.tsx";
 import blocksCoinCardActions from "#web/components/blast-ui/blocks/coin/CardActions.example.tsx";
+import blocksCoinChartDrawMenu from "#web/components/blast-ui/blocks/coin/ChartDrawMenu.example.tsx";
 import blocksCoinChartIndicatorsMenu from "#web/components/blast-ui/blocks/coin/ChartIndicatorsMenu.example.tsx";
 import blocksCoinChartLegend from "#web/components/blast-ui/blocks/coin/ChartLegend.example.tsx";
 import blocksCoinChartPriceStatus from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.example.tsx";
@@ -363,6 +364,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinBoostForm, { component: "BoostForm", path: "src/components/blast-ui/blocks/coin/BoostForm.tsx", layer: 3 }),
   ...withSource(blocksCoinBubbleMap, { component: "BubbleMap", path: "src/components/blast-ui/blocks/coin/BubbleMap.tsx", layer: 3 }),
   ...withSource(blocksCoinCardActions, { component: "CardActions", path: "src/components/blast-ui/blocks/coin/CardActions.tsx", layer: 3 }),
+  ...withSource(blocksCoinChartDrawMenu, { component: "ChartDrawMenu", path: "src/components/blast-ui/blocks/coin/ChartDrawMenu.tsx", layer: 3 }),
   ...withSource(blocksCoinChartIndicatorsMenu, { component: "ChartIndicatorsMenu", path: "src/components/blast-ui/blocks/coin/ChartIndicatorsMenu.tsx", layer: 3 }),
   ...withSource(blocksCoinChartLegend, { component: "ChartLegend", path: "src/components/blast-ui/blocks/coin/ChartLegend.tsx", layer: 3 }),
   ...withSource(blocksCoinChartPriceStatus, { component: "ChartPriceStatus", path: "src/components/blast-ui/blocks/coin/ChartPriceStatus.tsx", layer: 3 }),

@@ -33,6 +33,8 @@ export function warmCoinPage() {
       show?.();
     };
     if (!loaded) draw();
+    // The press's own reads of a pool coin's candles start in here, so its code must not wait for the press.
+    void import("./pressed-coin-candles.ts").catch(noFrame);
     // The chart's code is larger, so the frame never waits for it. One that fails to load is asked for at the next press.
     void import("#web/components/social/coins/OpeningPoolChart.tsx").then(({ OpeningPoolChart }) => {
       if (withChart) return;
