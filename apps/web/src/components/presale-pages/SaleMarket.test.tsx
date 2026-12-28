@@ -660,7 +660,7 @@ test("a graduated pool waits for proof of its price and names its move as the la
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     if (String(input).startsWith("/api/social/home/market?")) return Response.json(market);
     if (String(input).startsWith("/api/social/prices?") && String(input).includes("opens=1")) return Response.json({
-      window: "24h", clock_ms: FIXTURE_NOW, as_of: { checkpoint: 4, timestamp_ms: FIXTURE_NOW, lag_ms: 0 },
+      window: "24h", clock_ms: FIXTURE_NOW, as_of: { checkpoint: market.as_of.checkpoint, timestamp_ms: FIXTURE_NOW, lag_ms: 0 },
       prices: [{
         presale_id: null, coin_type: market.coin_type, tier: "5m", from_ms: 0, points: [], price_usd: "0.4", price_as_of_ms: FIXTURE_NOW,
         price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
@@ -736,7 +736,7 @@ test("a graduated pool waits for proof of its price and names its move as the la
   assert.match(shown(), /24h/);
   await answered(Date.now() - 130_000, { status: "error", error: new Error("The market is down"), errorUpdatedAt: Date.now() });
   await waitFor(() => !/\d/.test(shown()), "no move from an open of over two minutes ago", 5_000);
-  assert.equal(daily(), "1D+100%", "the day's tile never goes back to its own read's older price (+50%) while that read serves");
+  assert.equal(daily(), "1D+100%", "the day's tile keeps the headline's opening price before one of the same age (+50%)");
   assert.equal(container.querySelector('[data-return-window="7d"]')?.textContent, "1W+698%", "and the other periods measure from that read");
   await publish("0.000798", 7, true);
   assert.equal(daily(), "1D+100%", "nor while nothing confirms the price");
@@ -762,8 +762,8 @@ test("a graduated pool waits for proof of its price and names its move as the la
   assert.equal(daily(), "1D+3.42%", "a price that ended measures no day: the market read's own move stands");
 });
 
-// This fails if a price that cannot be told in dollars makes the market's old move newer than the tiles' own read.
-test("a graduated sale's tile takes its own newer read over the market's old move while the quote's rate is missing", async (t) => {
+// This fails if a price that cannot be told in dollars makes the market's old move newer than the tiles' own read, or that read shows a dash because its opening prices did not come with it.
+for (const opens of [{ "1h": "1", "6h": "1", "24h": "1", "7d": "1", "30d": "1" }, undefined]) test(`a graduated sale's tile takes its own newer read${opens ? "" : " without opening prices"} over the market's old move while the quote's rate is missing`, async (t) => {
   const { publishChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
   const client = createTestQueryClient();
   const detail = fixtureDetail("kstl");
@@ -775,7 +775,7 @@ test("a graduated sale's tile takes its own newer read over the market's old mov
   client.setQueryData(marketKey, market);
   client.setQueryData(coinOpensQuery(market.coin_type).queryKey, { clockMs: Date.now(), asOf: { checkpoint: 110, timestamp_ms: Date.now(), lag_ms: 0 }, price: {
     presale_id: null, coin_type: market.coin_type, tier: "5m", from_ms: 0, points: [], price_usd: "0.95", price_as_of_ms: 1,
-    price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null, opens: { "1h": "1", "6h": "1", "24h": "1", "7d": "1", "30d": "1" },
+    price_24h_usd: "1", change_24h_bps: -500, day_open_usd: null, day_open_ms: null, opens,
   } });
   t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
   const container = document.createElement("div");
