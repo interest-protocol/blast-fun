@@ -100,7 +100,9 @@ export async function ensureCredential(signer: LaunchpadSigner): Promise<Credent
   if (!signer.signPersonalMessage) throw new OrderSignError("This wallet cannot sign messages, which orders need.");
   const message = new TextEncoder().encode(TERMS_MESSAGE);
   const credential = { bytes: toBase64(message), signature: await signer.signPersonalMessage(message) };
-  if (!(await isRegistered(signer.address))) await register(signer.address, credential);
+  await inTime(async () => {
+    if (!(await isRegistered(signer.address))) await register(signer.address, credential);
+  }, STEP_MS, () => new OrderSignError("Aftermath took too long to answer, so no order was sent. Try again."));
   saveCredential(signer.address, credential);
   return credential;
 }
@@ -141,8 +143,9 @@ export async function placeOrder(signer: LaunchpadSigner, order: OrderToPlace, t
   await checkPrice();
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new OrderSignError("The wallet signed a different transaction. Nothing was sent.");
-  const sending = client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature] }).catch(() => {
-    throw new OrderUncertainError("The order may have been placed. Check Your orders before trying again.");
+  const lost = () => new OrderUncertainError("The order may have been placed. Check Your orders before trying again.");
+  const sending = inTime(() => client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature] }), STEP_MS, lost).catch(() => {
+    throw lost();
   });
   // The order is on its way: nothing here can hold it up.
   recordOrder(bytes, order, ticket);

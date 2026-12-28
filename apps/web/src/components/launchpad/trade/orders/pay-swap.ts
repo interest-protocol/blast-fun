@@ -3,6 +3,7 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
+import { inTime, STEP_MS } from "#web/components/social/trade/trade-turns.ts";
 import { aftermathPost, sameCoin, SUI_TYPE, SWAP_SLIPPAGE_BPS, type OrderFee } from "./aftermath-orders.ts";
 
 /**
@@ -75,8 +76,9 @@ export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Pro
   await swap.checkPrice();
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new PaySwapError("The wallet signed a different transaction. Nothing was sent.");
-  const answer = await client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature], include: { balanceChanges: true } })
-    .catch(() => { throw new PaySwapUnsureError("The swap was sent but not confirmed. Check your wallet before trying again."); });
+  const lost = () => new PaySwapUnsureError("The swap was sent but not confirmed. Check your wallet before trying again.");
+  const answer = await inTime(() => client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature], include: { balanceChanges: true } }), STEP_MS, lost)
+    .catch(() => { throw lost(); });
   if (answer.$kind !== "Transaction") throw new PaySwapError("The swap failed on chain. Only the network fee was spent.");
   const received = gained(answer.Transaction.balanceChanges, signer.address, swap.quoteType);
   if (received <= 0n) throw new PaySwapUnsureError("The swap landed but no coin arrived. Check your wallet before trying again.");

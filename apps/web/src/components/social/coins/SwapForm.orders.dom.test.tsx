@@ -1100,6 +1100,20 @@ test("an order Sui never tries is given up after 30 seconds, and the ticket is f
   assert.deepEqual([signed.length, ticket.text("[data-trade]"), ticket.field("amount").value], [0, "Place limit sell", "5000"]);
 });
 
+test("an order Sui never answers for frees the ticket, and is said to be maybe placed", async (t) => {
+  const { signed, signers } = orderDesk(t, aftermathAnswer);
+  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  t.mock.method(GrpcCoreClient.prototype, "executeTransaction", () => new Promise(() => {}));
+  const ticket = await openTicket(t, { tab: "Limit", side: "sell", signers });
+  await ticket.type("amount", "5000");
+  const wait = globalThis.setTimeout;
+  t.mock.method(globalThis, "setTimeout", (run: () => void, after?: number) => wait(run, after === 30_000 ? 50 : after));
+  await ticket.press("[data-trade]");
+  await waitFor(() => ticket.text('[role="alert"]') !== null, "the ticket says so");
+  assert.match(ticket.text('[role="alert"]')!, /may have been placed. Check Your orders/);
+  assert.deepEqual([signed.length, ticket.field("amount").value], [1, ""]);
+});
+
 // Astra, 26 Dec 2026: a page that stays at its old price would refuse every try.
 test("after a stop the ticket works from Sui's price, so the next press goes through while the page still says the old one", async (t) => {
   const { asked, signed, signers, chainAt } = orderDesk(t, aftermathAnswer);
