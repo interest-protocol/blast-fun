@@ -272,7 +272,7 @@
 :global([data-blast-ui]) .sale-page[aria-busy="true"] .sale-raise-foot { min-height: 2.75rem; }
 
 /* The board cards: the card surface, 22px corners, 20px 22px inside. */
-:global([data-blast-ui]) .sale-card { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; margin: 0; padding: 1rem 1rem; }
+:global([data-blast-ui]) .sale-card { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; margin: 0; padding: 1rem; }
 :global([data-blast-ui]) .sale-card .sec-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 0.75rem; }
 :global([data-blast-ui]) .sale-card .sec-title :is(h2, h3) { margin: 0; font-size: 1.0625rem; font-weight: 650; letter-spacing: -.02em; white-space: normal; }
 :global([data-blast-ui]) .sale-card .sec-title > span { color: var(--muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
