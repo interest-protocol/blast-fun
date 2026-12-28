@@ -100,7 +100,7 @@ function lacking(holding: Holding, mark: bigint, money: bigint): bigint {
   return larger(0n, needAt(holding, larger(mark, against)) - times(holding.margin, money) - profitAt(holding, against));
 }
 
-function roomInMarket({ openInterest, mostOpenInterest, openInterestThreshold, mostShareOfOpenInterest }: MarketOnChain, before: bigint, after: bigint): boolean {
+export function roomInMarket({ openInterest, mostOpenInterest, openInterestThreshold, mostShareOfOpenInterest }: MarketOnChain, before: bigint, after: bigint): boolean {
   const total = openInterest + larger(0n, abs(after) - abs(before));
   return total <= mostOpenInterest && (total <= openInterestThreshold || abs(after) <= times(total, mostShareOfOpenInterest));
 }

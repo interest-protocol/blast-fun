@@ -53,7 +53,7 @@ function actions(world: World = {}) {
       book: async () => { if (!book) throw new Error("Aftermath is away."); return book; },
       markets: async () => [{ marketId: MARKET, collateralUsd: 0, baseAssetAmount: 0, bidsQuantity: 0, asksQuantity: 0, leverage: 5, pendingOrders: world.pending ?? [] }],
     },
-    orderDetails: async () => new Map([[waitingOrderId(MARKET, BUY), { reduceOnly: false, expiresAtMs: null, clientId: String(clientNumber("mine")) }]]),
+    orderDetails: async () => new Map([[waitingOrderId(MARKET, BUY), { account: account.number, left: pending[0]!.currentSize, reduceOnly: false, expiresAtMs: null, clientId: String(clientNumber("mine")) }]]),
     stopsOf: async () => new Map([[hashOf(ownStop), ownStop]]),
   });
   return createAftermathVenue({

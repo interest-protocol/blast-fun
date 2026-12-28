@@ -100,7 +100,7 @@ test("held margin is what orders add to the position's need, and all of it witho
 
 test("waiting orders show what is left, and one that was filled since is gone", () => {
   const at = `aftermath:${MARKET}`;
-  const more = { reduceOnly: false, expiresAtMs: 2_000, clientId: "9" };
+  const more = { account: 7n, left: 1n, reduceOnly: false, expiresAtMs: 2_000, clientId: "9" };
   const show = (nowMs: number, onChain: [string, typeof more][]) => appWaitingOrdersSchema.parse(waitingOrdersView({
     entries: [entry], markPrices: new Map([[MARKET, 0.5]]), onChain: new Map(onChain), ownOrderOf: (id) => (id === "9" ? "0f1c" : null), symbolOf, nowMs,
   }));
@@ -113,13 +113,27 @@ test("waiting orders show what is left, and one that was filled since is gone", 
   assert.deepEqual(show(2_000, [[`${at}:${BUY}`, more]]).orders.map(({ status }) => status), ["expired"]);
 });
 
-test("an order's end and kind come from the chain, in the order they were asked", async () => {
+test("an order's end, kind, owner and rest come from the chain, in the order they were asked", async () => {
   // Bytes of a real order, with another account's number.
   const bytes = fromBase64("AQEAAAAAAAAAAL+I/W4AAAAAAflj7rmiAQAAAAA=");
   const client = { core: { simulateTransaction: async () => ({
     $kind: "Transaction", commandResults: [[], [bytes], [new Uint8Array([0])]].map((values) => ({ returnValues: values.map((value) => ({ bcs: value })), mutatedReferences: [] })),
   }) } } as unknown as ClientWithCoreApi;
   const found = await readOrderDetails(client, [{ marketId: MARKET, clearingHouse: { objectId: MARKET, initialSharedVersion: "7" }, numbers: [BUY, SELL] }]);
-  assert.deepEqual([...found], [[`aftermath:${MARKET}:${BUY}`, { reduceOnly: false, clientId: null, expiresAtMs: 1_798_415_737_849 }]]);
+  assert.deepEqual([...found], [[`aftermath:${MARKET}:${BUY}`, { account: 1n, left: 476_700_000_000n, reduceOnly: false, clientId: null, expiresAtMs: 1_798_415_737_849 }]]);
   assert.equal((await readOrderDetails(client, [])).size, 0);
+});
+
+test("people who look at the same moment share one request, and an account that isn't known yet fails alone", async () => {
+  const asked: string[][] = [];
+  const transport = (async (_url: string, init: RequestInit) => {
+    const { accountIds } = JSON.parse(init.body as string) as { accountIds: string[] };
+    asked.push(accountIds);
+    return accountIds.includes("9") ? new Response("Missing Account", { status: 404 }) : Response.json({ accounts: accountIds.toReversed().map((id) => ({ accountId: `${id}n`, positions: [{ ...entry, collateralUsd: Number(id), pendingOrders: [] }] })) });
+  }) as unknown as typeof fetch;
+  const { markets } = createAftermathApi(transport);
+  const both = await Promise.all([markets(7n), markets(8n), markets(7n)]);
+  assert.deepEqual([both.map(([one]) => one!.collateralUsd), asked], [[7, 8, 7], [["7", "8"]]]);
+  const [known, fresh] = await Promise.allSettled([markets(7n), markets(9n)]);
+  assert.deepEqual([known.status, fresh.status, asked.slice(1)], ["fulfilled", "rejected", [["7", "9"], ["7"], ["9"]]]);
 });

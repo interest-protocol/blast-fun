@@ -90,7 +90,7 @@ export function bookView(marketId: string, book: Book, atMs: number, levels: num
 }
 
 /** What only the chain says about a waiting order. */
-export type OrderOnChain = Readonly<{ reduceOnly: boolean; expiresAtMs: number | null; clientId: string | null }>;
+export type OrderOnChain = Readonly<{ account: bigint; /** Billionths that didn't fill yet. */ left: bigint; reduceOnly: boolean; expiresAtMs: number | null; clientId: string | null }>;
 /** The app's own order for a number that it put on a waiting order. */
 export type OwnOrderOf = (clientId: string) => string | null;
 

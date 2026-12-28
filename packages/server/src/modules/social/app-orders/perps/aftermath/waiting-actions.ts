@@ -7,9 +7,9 @@ import { perpAction, type PerpActions, type PerpCaller, type PerpPriced } from "
 import { marginRatio, type PartnerFee, type PerpsAccount } from "./calls.ts";
 import { leverageTransaction } from "./leverage.ts";
 import { marketKey } from "./lists.ts";
-import { abs, BILLIONTH, MILLIONTH, traded, type Holding } from "./numbers.ts";
-import { noBook, unusable, type Now, type Refusal } from "./plans.ts";
-import { billionthsText, feesView, holdingView, liquidationView } from "./shown.ts";
+import { abs, BILLIONTH, larger, MILLIONTH, traded, type Holding } from "./numbers.ts";
+import { noBook, roomInMarket, unusable, type Now, type Refusal } from "./plans.ts";
+import { billionthsText, costText, feesView, holdingView, liquidationView, signedText } from "./shown.ts";
 import { priceFrom, refusalView, takeOutFrom, waitingTerms } from "./waiting-answers.ts";
 import { clientNumber, limitCloseTransaction, limitOpenTransaction, removeOrdersTransaction, WAITING_TYPES, type WaitingMode } from "./waiting-orders.ts";
 import {
@@ -76,10 +76,10 @@ const limitExact = (plan: LimitNumbers, opens: boolean, margin: string, cancels:
   order_type: Number(WAITING_TYPES[plan.mode]), side: (plan.direction === "long") !== opens, size: plan.size, price: plan.limit, margin, expires_at_ms: plan.expiresAtMs, order_numbers: cancels,
 });
 
-/** The holding after a trade of `size` at its limit, with the highest fee it can cost. */
+/** The holding after a trade of `size` at its limit, with the highest fee it can cost, and without money that the venue may pay. */
 function filledAt({ market: { money } }: Now, before: Holding, buys: boolean, { size, limit, feeIfTaken }: Readonly<{ size: bigint; limit: bigint; feeIfTaken: bigint }>) {
   const sign = buys ? 1n : -1n;
-  return traded(before, { base: sign * size * BILLIONTH, quote: sign * size * limit, fee: feeIfTaken * MILLIONTH }, money.price);
+  return traded(before, { base: sign * size * BILLIONTH, quote: sign * size * limit, fee: larger(0n, feeIfTaken) * MILLIONTH }, money.price);
 }
 
 export function createWaitingActions({ read, settings }: WaitingActionDependencies): PerpActions {
@@ -114,17 +114,17 @@ export function createWaitingActions({ read, settings }: WaitingActionDependenci
       const gone = (side: "buy" | "sell") => held?.orders.reduce((sum, { number, side: of, left }) => (of === side && plan.cancelOrders.includes(number) ? sum + left : sum), 0n) ?? 0n;
       const start = now.holding ?? none;
       const after = filledAt(now, { ...start, ratio, margin: start.margin + plan.spend * MILLIONTH, bids: start.bids - gone("buy") * BILLIONTH, asks: start.asks - gone("sell") * BILLIONTH }, buys, plan);
+      if (!roomInMarket(now.market, start.base, after.base)) return refusedWith(base, { code: "market_full" });
       const expiresAtMs = expiryOf(now, terms);
       const stored = {
         market: now.market.refs, account: state.account, direction: request.direction, size: String(plan.size), limit: String(plan.limit), mode: request.mode, expiresAtMs,
         fee: fee?.partner ?? null, approveFee: fee !== null && !fee.approved, leverage: plan.leverage, holds: held ? String(held.base) : null, spend: String(plan.spend),
         cancelTickets: [...plan.cancelTickets], cancelOrders: texts(plan.cancelOrders),
       };
-      const blast = (plan.value * priced.fees.blast) / 1_000_000n;
       return {
         shown: {
           ...base, leverage: plan.leverage, margin_usd: usdText(plan.spend), size: billionthsText(plan.size), size_usd: usdText(plan.value), worst_price_usd: billionthsText(plan.limit), price_limit: "enforced",
-          fees: feesView(now, { blast, venue: plan.feeIfTaken - blast }), most_you_can_lose_usd: usdText(plan.margin),
+          fees: feesView(now, { blast: plan.blast, venue: plan.feeIfTaken - plan.blast }), most_you_can_lose_usd: usdText(plan.margin),
           after: holdingView(after, now.market, now.nowMs), liquidation: liquidationView(after, now.market, now.nowMs),
           removes: { stop: plan.cancelTickets.length > 0, waiting_orders: plan.cancelOrders.length }, waiting: waitingTerms(priced, plan, terms, plan.spend, expiresAtMs),
           exact: limitExact(stored, true, stored.spend, stored.cancelOrders),
@@ -142,6 +142,7 @@ export function createWaitingActions({ read, settings }: WaitingActionDependenci
     },
   });
 
+  /** It waits like every limit order, so the switch and the daily limit count. The way out that always works is a close at the market. */
   const limitClose = perpAction("limit_close", {
     side: "perp_limit", exit: false, plan: limitClosePlan,
     async price(caller, request) {
@@ -169,15 +170,13 @@ export function createWaitingActions({ read, settings }: WaitingActionDependenci
       const after = filledAt(now, state.now.holding, held.base < 0n, plan);
       const expiresAtMs = expiryOf(now, terms);
       const stored = { market: now.market.refs, account: own, direction, size: String(plan.size), limit: String(plan.limit), mode: request.mode, expiresAtMs, fee: partnerFee };
-      const blast = (plan.value * priced.fees.blast) / 1_000_000n;
-      const cents = after.profit < 0n ? `-${usdText(-after.profit / MILLIONTH)}` : usdText(after.profit / MILLIONTH);
       return {
         shown: {
           ...base, size: billionthsText(plan.size), size_usd: usdText(plan.value), worst_price_usd: billionthsText(plan.limit), price_limit: "enforced",
-          fees: feesView(now, { blast, venue: plan.feeIfTaken - blast }), after: holdingView(after, now.market, now.nowMs), liquidation: liquidationView(after, now.market, now.nowMs),
+          fees: feesView(now, { blast: plan.blast, venue: plan.feeIfTaken - plan.blast }), after: holdingView(after, now.market, now.nowMs), liquidation: liquidationView(after, now.market, now.nowMs),
           // The money stays in the market when it fills: nobody is there to sign for it.
           closing: {
-            share_bps: request.share_bps, returns_usd: null, least_returns_usd: null, profit_usd: cents === "-0.00" ? "0.00" : cents, fees_usd: usdText(plan.feeIfTaken),
+            share_bps: request.share_bps, returns_usd: null, least_returns_usd: null, profit_usd: signedText(after.profit), fees_usd: costText(larger(0n, plan.feeIfTaken)),
             stays_usd: usdText((after.margin < 0n ? 0n : after.margin) / MILLIONTH), may_close_all: false,
           },
           waiting: waitingTerms(priced, plan, terms, 0n, expiresAtMs), exact: limitExact(stored, false, "0", []),
@@ -206,6 +205,8 @@ export function createWaitingActions({ read, settings }: WaitingActionDependenci
     for (const [index, state] of states.entries()) {
       if (isUnread(state)) return refusedWith(shown, state);
       if (!state.held || !state.account) return refusedWith(shown, { code: "already_gone" });
+      // The markets are read one by one, and the account that the app uses can change between two of them.
+      if (index > 0 && state.account.account.objectId !== removals[0]!.state.account!.account.objectId) return refusedWith(shown, { code: "account_changing" });
       const removal = plan(state, state.held, marketIds[index]!);
       if (isRefusal(removal)) return refusedWith(shown, refusalView(removal));
       removals.push({ state, removal });
@@ -248,7 +249,7 @@ export function createWaitingActions({ read, settings }: WaitingActionDependenci
       }
       return priceRemovals(caller, [...chosen.keys()], ({ now }, held, marketId) => {
         const wanted = chosen.get(marketId)!;
-        const removal = planRemoval(planMarket(now).mark, held, wanted);
+        const removal = planRemoval(planMarket(now), held, wanted);
         const stopped = unusable(now, now.nowMs);
         if (isRefusal(removal) || !stopped || removal.returns === 0n) return removal;
         // Taking money out needs a fresh price, a cancel doesn't. A price that is late comes back in seconds; without one the orders still go.

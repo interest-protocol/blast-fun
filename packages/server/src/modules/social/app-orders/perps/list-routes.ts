@@ -97,7 +97,7 @@ export function createPerpsListRoutes({ kit, venue, now = Date.now }: PerpsListD
       const { api, accountOf, market, limitOrderIds } = venue;
       const { signal } = context.request;
       const account = await accountOf(context);
-      const entries = account === null ? [] : await api.markets(account, signal);
+      const entries = account === null ? [] : await api.markets(account);
       const open = entries.filter(({ pendingOrders }) => pendingOrders.length > 0);
       const priced = open.filter(({ baseAssetAmount }) => baseAssetAmount !== 0);
       const [onChain, marks, own, symbolOf] = await Promise.all([

@@ -7,7 +7,7 @@ const G = 10n ** 9n;
 const usd = (cents: number) => BigInt(cents) * 10_000n;
 const WEEK = 604_800;
 const market: PlanMarket = {
-  tick: 100_000n, lot: G / 10n, mostLeverage: 20, mark: 1_820_000_000n,
+  tick: 100_000n, lot: G / 10n, mostLeverage: 20, mark: 1_820_000_000n, money: G, leastOrder: usd(100),
   bids: [{ price: 1_819_000_000n, size: 30n * G }, { price: 1_810_000_000n, size: 500n * G }],
   asks: [{ price: 1_821_000_000n, size: 30n * G }, { price: 1_830_000_000n, size: 500n * G }],
   fees: { taken: 450n, waited: -50n, blast: 500n },
@@ -22,7 +22,7 @@ test("the margin of a new limit order covers it at the market's price, with the 
     const plan = planLimitOpen(market, null, { ...open, direction, limit });
     assert.ok(!("refused" in plan));
     const side = direction === "long" ? "buy" as const : "sell" as const;
-    const need = marginNeed(0n, [order({ side, left: plan.size })], limit > market.mark ? limit : market.mark, 5) + plan.feeIfTaken;
+    const need = marginNeed(0n, [order({ side, left: plan.size })], { ...market, mark: limit > market.mark ? limit : market.mark }, 5) + plan.feeIfTaken + (limit === 1_850_000_000n ? (plan.size * (limit - market.mark)) / 10n ** 12n : 0n);
     assert.ok(need <= usd(2_000) && need > usd(1_950), `${direction} needs ${need}`);
     assert.equal(plan.size % market.lot, 0n);
   }
@@ -85,30 +85,30 @@ test("a limit that closes is on the other side and no larger than its share", ()
 
 test("the last order brings all margin back, and one of several only its own", () => {
   const both = holding({ margin: usd(4_000), orders: [order(), order({ number: 2n, left: 25n * G })] });
-  assert.deepEqual(planRemoval(market.mark, both, [1n, 2n]), { orders: [1n, 2n], returns: usd(4_000) });
+  assert.deepEqual(planRemoval(market, both, [1n, 2n]), { orders: [1n, 2n], returns: usd(4_000) });
   // Half of the second one filled, so it holds half of its margin.
-  assert.deepEqual(planRemoval(market.mark, { ...both, base: 25n * G }, [2n]), { orders: [2n], returns: usd(1_000) });
-  assert.equal(refusal(planRemoval(market.mark, both, [1n, 3n])), "already_gone");
-  assert.equal(refusal(planRemoval(market.mark, both, [1n, 1n])), "already_gone");
+  assert.deepEqual(planRemoval(market, { ...both, base: 25n * G }, [2n]), { orders: [2n], returns: usd(1_000) });
+  assert.equal(refusal(planRemoval(market, both, [1n, 3n])), "already_gone");
+  assert.equal(refusal(planRemoval(market, both, [1n, 1n])), "already_gone");
 });
 
 test("a cancel leaves the position what it needs, and a loss first takes from what comes back", () => {
   const position = holding({ base: 50n * G, margin: usd(4_000), profit: -usd(500), orders: [order()] });
-  const plan = planRemoval(market.mark, position, [1n]);
+  const plan = planRemoval(market, position, [1n]);
   assert.ok(!("refused" in plan));
-  const need = marginNeed(50n * G, [], market.mark, 5);
+  const need = marginNeed(50n * G, [], market, 5);
   assert.ok(position.margin - plan.returns + position.profit >= need);
   assert.equal(plan.returns, usd(3_500) - (need * 101n) / 100n);
   // A profit is not paid out with an order.
-  assert.deepEqual(planRemoval(market.mark, { ...position, profit: usd(5_000) }, [1n]), { orders: [1n], returns: usd(2_000) });
-  assert.deepEqual(planRemoval(market.mark, { ...position, profit: -usd(3_000) }, [1n]), { orders: [1n], returns: 0n });
+  assert.deepEqual(planRemoval(market, { ...position, profit: usd(5_000) }, [1n]), { orders: [1n], returns: usd(2_000) });
+  assert.deepEqual(planRemoval(market, { ...position, profit: -usd(3_000) }, [1n]), { orders: [1n], returns: 0n });
 });
 
 test("an order that only reduces gives no money back, and one from somewhere else what it adds to the need", () => {
   const closing = order({ side: "sell", reduceOnly: true, margin: null });
-  assert.deepEqual(planRemoval(market.mark, holding({ base: 50n * G, margin: usd(4_000), orders: [closing] }), [1n]), { orders: [1n], returns: 0n });
-  const foreign = planRemoval(market.mark, holding({ base: 50n * G, margin: usd(9_000), orders: [order({ margin: null })] }), [1n]);
-  assert.deepEqual(foreign, { orders: [1n], returns: marginNeed(50n * G, [], market.mark, 5) });
+  assert.deepEqual(planRemoval(market, holding({ base: 50n * G, margin: usd(4_000), orders: [closing] }), [1n]), { orders: [1n], returns: 0n });
+  const foreign = planRemoval(market, holding({ base: 50n * G, margin: usd(9_000), orders: [order({ margin: null })] }), [1n]);
+  assert.deepEqual(foreign, { orders: [1n], returns: marginNeed(50n * G, [], market, 5) });
 });
 
 test("take back empties a market without a position, also when no order is left", () => {
@@ -122,7 +122,7 @@ test("a lower leverage brings the margin it needs, a higher one frees some", () 
   const position = holding({ base: 50n * G });
   const lower = planLeverage(market, position, { leverage: 2, takeOut: 0n });
   assert.ok(!("refused" in lower));
-  assert.ok(lower.margin >= marginNeed(position.base, [], market.mark, 2));
+  assert.ok(lower.margin >= marginNeed(position.base, [], market, 2));
   assert.deepEqual([lower.spend % usd(1), lower.returns, lower.mostReturns], [0n, 0n, 0n]);
   const higher = planLeverage(market, position, { leverage: 10, takeOut: usd(1_000) });
   assert.ok(!("refused" in higher));
@@ -130,4 +130,32 @@ test("a lower leverage brings the margin it needs, a higher one frees some", () 
   assert.equal(refusal(planLeverage(market, position, { leverage: 10, takeOut: higher.mostReturns + 1n })), "margin_too_low");
   assert.equal(refusal(planLeverage(market, position, { leverage: 4, takeOut: usd(1) })), "margin_too_low");
   assert.equal(refusal(planLeverage(market, position, { leverage: 21, takeOut: 0n })), "perps_leverage");
+});
+
+test("a fill far past the market still has the margin that the contract counts with its loss", () => {
+  const at = { ...market, mark: 100n * G, tick: 10_000_000n, lot: G / 1_000n, bids: [], asks: [{ price: 101n * G, size: 100n * G }] };
+  for (const [direction, limit] of [["long", 101n * G], ["short", 99n * G]] as const) {
+    const plan = planLimitOpen(at, null, { ...open, direction, limit, spend: usd(10_000), leverage: 10 });
+    assert.ok(!("refused" in plan));
+    const loss = (plan.size * G) / 10n ** 12n;
+    const need = marginNeed(plan.size, [], at, 10);
+    assert.ok(plan.spend - plan.feeIfTaken - loss >= need, `${direction} has ${plan.spend - plan.feeIfTaken - loss} of ${need}`);
+  }
+});
+
+test("a sale's fee is on the better price it can get, and an order that only waits never pays for taking", () => {
+  const terms = { limit: 1_800_000_000n, expiresInSeconds: WEEK, shareBps: 10_000 } as const;
+  const sale = planLimitClose(market, holding({ base: 100n * G }), { ...terms, mode: "standard" });
+  const waits = planLimitClose(market, holding({ base: 100n * G }), { ...terms, limit: 2_100_000_000n, mode: "post_only" });
+  assert.ok(!("refused" in sale) && !("refused" in waits));
+  assert.deepEqual([sale.feeIfTaken, sale.blast], [172_805n, 90_950n]);
+  assert.deepEqual([waits.feeIfTaken, waits.blast], [94_500n, 105_000n]);
+});
+
+test("money is counted at what a USDC is worth", () => {
+  const cheap = { ...market, money: (G * 98n) / 100n };
+  assert.equal(marginNeed(50n * G, [], cheap, 5), 18_571_429n);
+  const [whole, less] = [market, cheap].map((each) => planLimitOpen(each, null, open));
+  assert.ok(!("refused" in whole!) && !("refused" in less!));
+  assert.ok(less.size < whole.size);
 });

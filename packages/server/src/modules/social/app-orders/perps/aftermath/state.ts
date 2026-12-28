@@ -44,7 +44,7 @@ export function createAftermathState({ chain, api, orderDetails, stopsOf, now = 
 
   async function waitingOf(market: MarketOnChain, account: AccountOnChain, position: PositionOnChain | null, signal: AbortSignal): Promise<MarketOfPerson["waiting"] | Changing> {
     if (!position || position.orders === 0) return { pending: [], onChain: new Map() };
-    const pending = (await api.markets(account.number, signal)).find(({ marketId }) => marketId === market.marketId)?.pendingOrders ?? [];
+    const pending = (await api.markets(account.number)).find(({ marketId }) => marketId === market.marketId)?.pendingOrders ?? [];
     if (new Set(pending.map(({ orderId }) => orderId)).size !== position.orders) return "changing";
     const onChain = await orderDetails([{ marketId: market.marketId, clearingHouse: market.refs.clearingHouse, numbers: pending.map(({ orderId }) => orderId) }], signal);
     return pending.every(({ orderId }) => onChain.has(waitingOrderId(market.marketId, orderId))) ? { pending, onChain } : "changing";
