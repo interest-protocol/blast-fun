@@ -17,7 +17,7 @@ import {
   type AppWithdrawResponse,
 } from "@blast/core/modules/social/contracts/app-wallet.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
-import { readTransfer, sameTransfer, transferBody } from "@blast/server/modules/social/coins/transfers.ts";
+import { canReceive, readTransfer, sameTransfer, transferBody } from "@blast/server/modules/social/coins/transfers.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import type { PresaleSponsorService } from "@blast/server/modules/sponsor/service.ts";
 
@@ -68,7 +68,6 @@ export function createSocialAppWithdrawRoutes(dependencies: SocialAppWithdrawDep
       async (context) => {
         const input = await readSocialJsonWithSchema(context.request, appWithdrawRequestSchema);
         const address = await sender(context);
-        if (input.recipient === address) throw new SocialRouteError("invalid_recipient");
         const atoms = BigInt(input.amount);
         const gasless = input.coin_type === USDC_COIN_TYPE;
         if (gasless && atoms < USDC_MIN_WITHDRAW_ATOMS) throw new SocialRouteError("invalid_amount");
@@ -79,6 +78,7 @@ export function createSocialAppWithdrawRoutes(dependencies: SocialAppWithdrawDep
         const intent = { sender: address, recipient: input.recipient, coinType: input.coin_type, amount: input.amount, fee: "sponsored" } as const;
         if (recorded && (recorded.digest !== null || !sameTransfer(recorded, intent))) throw new SocialRouteError("transfer_conflict", { extra: { transfer: transferBody(recorded) } });
 
+        if (!canReceive(input.recipient, address)) throw new SocialRouteError("invalid_recipient");
         const transaction = withdrawTransaction({ coinType: input.coin_type, atoms, recipient: input.recipient }, address);
         try {
           if (gasless) {

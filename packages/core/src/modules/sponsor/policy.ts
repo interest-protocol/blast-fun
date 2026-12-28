@@ -3,6 +3,7 @@ import type { bcs } from "@mysten/sui/bcs";
 import { fromBase64, normalizeSuiAddress, normalizeTypeTag, toHex } from "@mysten/sui/utils";
 
 import type { BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
+import { isSystemAddress } from "@blast/core/lib/sui/ids.ts";
 import {
   namesPresale,
   presalePolicy,
@@ -474,8 +475,9 @@ function checkWithdraw(kind: SponsorTransactionKind, sender: string): void {
         refuse(`${at}: TransferObjects moves something that is not a split coin`);
     }
     if (transfer.objects.length !== 1) refuse(`${at}: a withdraw sends exactly one coin, not ${transfer.objects.length}`);
-    if (addressOf(transfer.address) === undefined)
-      refuse(`${at}: TransferObjects to something that is not a pure address`);
+    const recipient = addressOf(transfer.address);
+    if (recipient === undefined) refuse(`${at}: TransferObjects to something that is not a pure address`);
+    if (isSystemAddress(recipient)) refuse(`${at}: TransferObjects to an address of Sui itself`);
   }
   const splits = new Set<number>();
   let transfers = 0;
