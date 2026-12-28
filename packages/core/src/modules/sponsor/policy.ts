@@ -3,6 +3,7 @@ import type { bcs } from "@mysten/sui/bcs";
 import { fromBase64, normalizeSuiAddress, normalizeTypeTag, toHex } from "@mysten/sui/utils";
 
 import type { BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
+import { readEnd } from "@blast/core/lib/sui/read-end.ts";
 import {
   namesPresale,
   presalePolicy,
@@ -442,7 +443,9 @@ function check(request: SponsorPolicyRequest): void {
  * - `MergeCoins` and `SplitCoins` over the sender's owned coins or earlier
  *   results, split by pure amounts;
  * - exactly one `TransferObjects`, of `SplitCoins` results only (coins, never
- *   another owned object), to a 32-byte address.
+ *   another owned object), to a 32-byte address;
+ * - after all of that, or not at all, the three calls that end it by Sui's
+ *   clock (`end-time.ts`), which the iPhone app's withdrawals carry.
  *
  * Refused: any other Move call, `MakeMoveVec`, the gas coin, a publish or an
  * upgrade, a shared or Receiving object, and a withdrawal from anyone but the
@@ -452,7 +455,9 @@ export function evaluateWithdrawPolicy(
   request: Readonly<{ kind: SponsorTransactionKind; sender: string }>,
 ): SponsorPolicyDecision {
   try {
-    checkWithdraw(request.kind, request.sender);
+    const { kind, sender } = request;
+    const end = kind.ProgrammableTransaction && readEnd(kind.ProgrammableTransaction);
+    checkWithdraw(end ? { $kind: "ProgrammableTransaction", ProgrammableTransaction: end.rest } : kind, sender);
     return { allowed: true };
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;

@@ -6,6 +6,7 @@ import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { tradeEnd } from "@blast/core/modules/sponsor/app-contracts.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { evaluateWithdrawPolicy } from "@blast/core/modules/sponsor/policy.ts";
 import type { SponsorKindRequest } from "@blast/server/modules/sponsor/service.ts";
@@ -48,6 +49,7 @@ function harness(options: { balance?: string; row?: Record<string, unknown>; wal
   } } as unknown as ClientWithCoreApi;
   const routes = createSocialAppWithdrawRoutes({
     kit: appKit({ walletAddress: SENDER }), client: () => client,
+    now: () => NOW,
     findWallet: async () => (options.wallet === undefined ? SENDER : options.wallet),
     database: () => ({ read: async () => ({ rows: options.row ? [options.row] : [] }) }) as unknown as ReadableDatabase,
     sponsor: () => ({ sponsor: async (request) => {
@@ -80,7 +82,8 @@ test("a coin withdrawal is built on Blast's gas and passes the sponsor's own wit
   const { commands } = bcs.TransactionData.parse(bytes).V1!.kind.ProgrammableTransaction!;
   const named = commands.find(({ MoveCall: call }) => call?.function === "value")?.MoveCall;
   assert.deepEqual(named?.typeArguments, [sui.coin_type], "the phone reads which coin leaves");
-  assert.deepEqual(named?.arguments, commands.at(-1)!.TransferObjects!.objects);
+  assert.deepEqual(named?.arguments, commands.at(-4)!.TransferObjects!.objects);
+  assert.equal(tradeEnd(kind, 1)?.endMs, NOW + 150_000, "it runs within 2.5 minutes or never");
   assert.equal(answer.body.digest, TransactionDataBuilder.getDigestFromBytes(bytes));
   assert.equal(answer.body.expires_at_ms, NOW + 110_000);
 });

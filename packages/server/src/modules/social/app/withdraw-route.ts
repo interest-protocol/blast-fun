@@ -7,6 +7,7 @@ import { USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coi
 import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { buildGaslessWithdrawal, isShortBalance, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { APP_ENDS_AFTER_MS, endingAt } from "@blast/core/modules/sponsor/end-time.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import {
   APP_SIGN_BODY_BYTES,
@@ -31,6 +32,7 @@ export type SocialAppWithdrawDependencies = Readonly<{
   client: () => ClientWithCoreApi;
   sponsor: () => Pick<PresaleSponsorService, "sponsor">;
   findWallet: (did: string) => Promise<string | null>;
+  now?: () => number;
 }>;
 
 /** What stopped a withdrawal from being built, in this route's own codes. Nothing was sent. */
@@ -55,6 +57,7 @@ function buildRefusal(error: unknown): unknown {
  */
 export function createSocialAppWithdrawRoutes(dependencies: SocialAppWithdrawDependencies) {
   const { kit, database, client, sponsor, findWallet } = dependencies;
+  const now = dependencies.now ?? Date.now;
 
   async function sender(context: SocialRequestContext): Promise<string> {
     if (context.caller?.kind !== "privy") throw new SocialRouteError("unauthorized");
@@ -93,12 +96,13 @@ export function createSocialAppWithdrawRoutes(dependencies: SocialAppWithdrawDep
             };
             return context.json(body);
           }
+          const kindBytes = await transaction.build({ client: client(), onlyTransactionKind: true });
           const reserved = await sponsor().sponsor({
             caller: context.caller!,
             intent: "withdraw",
             presaleId: null,
             sender: address,
-            kindBytes: await transaction.build({ client: client(), onlyTransactionKind: true }),
+            kindBytes: endingAt(kindBytes, now() + APP_ENDS_AFTER_MS),
             ip: context.client.rateKey,
             signal: context.request.signal,
           });

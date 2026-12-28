@@ -4,15 +4,13 @@ import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { tradeEnd } from "@blast/core/modules/sponsor/app-contracts.ts";
-import { endingAt } from "@blast/core/modules/sponsor/end-time.ts";
+import { APP_ENDS_AFTER_MS, endingAt } from "@blast/core/modules/sponsor/end-time.ts";
 import type { SponsorKindRequest } from "@blast/server/modules/sponsor/service.ts";
 
 import type { BuildResult, BuiltTransaction } from "../chains.ts";
 
 /** The phone needs this long to sign and we need it to send, before the gas reservation ends. */
 const SEND_MARGIN_MS = 10_000;
-/** A trade runs within this time or never: longer than the gas reservation, and less than the 3 minutes a phone accepts. */
-const TRADE_ENDS_AFTER_MS = 150_000;
 /** Sui's nodes write down a transaction moments after it ran. */
 export const WRITTEN_WITHIN_MS = 10_000;
 
@@ -21,7 +19,7 @@ export const coinTypeOf = (assetId: string) => assetId.slice("sui:".length);
 type Reserved = Readonly<{ reservation_id: string; transaction_bytes: string; expires_at_ms: number }>;
 type Ask = Readonly<{ sender: string; kindBytes: Uint8Array; signal: AbortSignal }> & Pick<BuiltTransaction, "pay" | "receive">;
 
-/** What a built transaction on Sui remembers. `lastEpoch`: Sui runs it in this epoch at the latest. `endMs`: the time its own calls stop it at, for a trade. */
+/** What a built transaction on Sui remembers. `lastEpoch`: Sui runs it in this epoch at the latest. `endMs`: the time its own calls stop it at. A USDC withdrawal has none: Sui takes no other call in a transfer without gas. */
 export type SuiFacts = Readonly<{ reservationId: string | null; lastEpoch: number; endMs: number | null }>;
 
 /**
@@ -55,7 +53,7 @@ export type SuiGasDependencies = Readonly<{
 
 /** Blast's gas for a transaction we built, under the limits that the website's trades and withdrawals have. */
 export function createSuiGas({ sponsor, ownerOf, now = Date.now }: SuiGasDependencies) {
-  async function reserve(ask: Ask, intent: "trade" | "withdraw", endMs: number | null): Promise<BuildResult> {
+  async function reserve(ask: Ask, intent: "trade" | "withdraw", endMs: number): Promise<BuildResult> {
     const did = await ownerOf(ask.sender);
     const request = {
       caller: { kind: "privy", did }, presaleId: null, sender: ask.sender, kindBytes: ask.kindBytes, signal: ask.signal,
@@ -75,7 +73,7 @@ export function createSuiGas({ sponsor, ownerOf, now = Date.now }: SuiGasDepende
   return Object.freeze({
     /** Adds the trade's end. Its builder has checked everything before it. */
     async reserveTrade({ contractsVersion, ...ask }: Ask & Readonly<{ contractsVersion: number }>): Promise<BuildResult> {
-      const endMs = now() + TRADE_ENDS_AFTER_MS;
+      const endMs = now() + APP_ENDS_AFTER_MS;
       const kindBytes = endingAt(ask.kindBytes, endMs);
       // As the phone checks it: a trade that ends in another way is one it would not sign.
       if (tradeEnd(bcs.TransactionKind.parse(kindBytes), contractsVersion)?.endMs !== endMs) {
@@ -84,7 +82,11 @@ export function createSuiGas({ sponsor, ownerOf, now = Date.now }: SuiGasDepende
       }
       return reserve({ ...ask, kindBytes }, "trade", endMs);
     },
-    reserveWithdrawal: (ask: Ask) => reserve(ask, "withdraw", null),
+    /** Adds the withdrawal's end, the same as a trade's. */
+    async reserveWithdrawal(ask: Ask): Promise<BuildResult> {
+      const endMs = now() + APP_ENDS_AFTER_MS;
+      return reserve({ ...ask, kindBytes: endingAt(ask.kindBytes, endMs) }, "withdraw", endMs);
+    },
   });
 }
 

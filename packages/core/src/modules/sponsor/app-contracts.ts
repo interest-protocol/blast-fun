@@ -1,6 +1,8 @@
 import { bcs } from "@mysten/sui/bcs";
 import { fromBase64, normalizeSuiAddress, toHex } from "@mysten/sui/utils";
 
+import { readEnd } from "@blast/core/lib/sui/read-end.ts";
+
 import type { SponsorArgumentKind } from "./argument-kinds.ts";
 import first from "./app-contracts/1.json" with { type: "json" };
 import second from "./app-contracts/2.json" with { type: "json" };
@@ -56,7 +58,7 @@ export type AppContracts = Readonly<{
     /** Jose, 2026-12-27: in the app, a trade on a Blast curve carries no Blast fee, its USDC and SUI swap included. */
     blast_fee: Readonly<{ parts_per_million: number; launch_parts_per_million: number; receiver: string }>;
     trade: readonly AppCall[];
-    /** The last three calls of every trade: past the time they name, Sui aborts all of it (`end-time.ts`). */
+    /** The last three calls of every trade and of every `withdraw`, not of `withdraw_usdc`: past the time they name, Sui aborts all of it (`end-time.ts`). */
     trade_end: readonly AppCall[];
     withdraw: readonly AppCall[];
     withdraw_usdc: readonly AppCall[];
@@ -187,29 +189,10 @@ const targetOf = (command: Kind["commands"][number] | undefined) => {
   return call ? `${normalizeSuiAddress(call.package)}::${call.module}::${call.function}` : null;
 };
 
-/**
- * Until when Sui lets a transaction run, and the program without the three calls that say so. Null unless exactly the
- * listed three stand last, once, each fed by the one before.
- */
+/** Until when Sui lets a trade run, and the trade without the listed calls that say so (`readEnd`). */
 export function tradeEnd(kind: SponsorTransactionKind, contractsVersion: number, lists = APP_CONTRACTS): Readonly<{ endMs: number; rest: Kind }> | null {
-  const program = kind.ProgrammableTransaction;
   const listed = lists.get(contractsVersion)?.sui.trade_end.map(({ target }) => target);
-  if (!program || !listed || program.commands.length <= listed.length) return null;
-  const first = program.commands.length - listed.length;
-  const [commands, last] = [program.commands.slice(0, first), program.commands.slice(first)];
-  const [now, left, some] = last.map((command) => command.MoveCall);
-  const once = last.every((command, at) => targetOf(command) === listed[at]) && !commands.some((command) => listed.includes(targetOf(command) ?? ""));
-  if (!once || !now || !left || !some) return null;
-
-  const [clock, end] = [now.arguments[0], left.arguments[0]].map((argument) => (argument?.$kind === "Input" ? program.inputs[argument.Input] : undefined));
-  const time = clock?.Object?.SharedObject;
-  const endBytes = end?.Pure ? fromBase64(end.Pure.bytes) : null;
-  const fits = now.arguments.length === 1 && left.arguments.length === 2 && some.arguments.length === 1
-    && now.typeArguments.length === 0 && left.typeArguments.length === 0 && some.typeArguments.length === 1 && some.typeArguments[0] === "u64"
-    && time !== undefined && normalizeSuiAddress(time.objectId) === normalizeSuiAddress("0x6") && !time.mutable
-    && left.arguments[1]?.Result === first && some.arguments[0]?.Result === first + 1;
-  if (!fits || endBytes?.length !== 8) return null;
-  return { endMs: Number(bcs.u64().parse(endBytes)), rest: { ...program, commands } };
+  return kind.ProgrammableTransaction && listed ? readEnd(kind.ProgrammableTransaction, listed) : null;
 }
 
 type AppTrade = Readonly<{ kind: SponsorTransactionKind; sender: string; contractsVersion: number; newerPackage?: NewerPackage | null }>;

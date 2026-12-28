@@ -244,6 +244,8 @@ const always = (pay: string): readonly Refused[] => [
   { name: "another coin leaves", check: "asset", change: (_, kind) => replaceType(kind, pay, OTHER_COIN) },
 ];
 
+const endCalls = (own: Kind) => own.commands.slice(-3).map(({ MoveCall: call }) => call!);
+
 function tradeRefusals(kind: Kind, { pay, receive }: Order): readonly Refused[] {
   const has = (name: string) => callAt(kind, name) !== undefined;
   const first = kind.commands.find(({ MoveCall: call }) => call)!.MoveCall!;
@@ -289,7 +291,6 @@ function tradeRefusals(kind: Kind, { pay, receive }: Order): readonly Refused[] 
     // Only where the swap itself holds the person to the least amount and takes the coin on the screen.
     if (!pad && !has("launch::buy") && !has("launch::sell") && !has("swap::swap_exact_in")) refused.push({ name: "the price was made for a larger amount, which lowers the least amount", check: "receive_amount", change: (_, own) => setU64(own, context(own)[2]!, (now) => now * 2n) });
   }
-  const endCalls = (own: Kind) => own.commands.slice(-3).map(({ MoveCall: call }) => call!);
   return [...refused,
     { name: "no time at which it stops", check: "end", finished: true, change: (_, own) => { own.commands.splice(-3); } },
     { name: "a stop that comes too late", check: "end", finished: true, change: (_, own) => setU64(own, endCalls(own)[1]!.arguments[0]!, () => BigInt(NOW + 600_000)) },
@@ -311,7 +312,23 @@ const withdrawRefusals = (pay: string): readonly Refused[] => [
     callOf(kind, "coin::value").arguments = [other];
   } },
   { name: "an unknown package", check: "program", change: (_, kind) => { callOf(kind, "coin::value").package = UNKNOWN_PACKAGE; } },
+  { name: "no time at which it stops", check: "end", finished: true, change: (_, kind) => { kind.commands.splice(-3); } },
+  { name: "a stop that comes too late", check: "end", finished: true, change: (_, kind) => setU64(kind, endCalls(kind)[1]!.arguments[0]!, () => BigInt(NOW + 600_000)) },
+  { name: "the transfer comes after the end", check: "end", finished: true, change: (_, kind) => {
+    const [transfer] = kind.commands.splice(-4, 1);
+    movedBy(kind, -1);
+    kind.commands.push(transfer!);
+  } },
+  { name: "it ends twice", check: "end", finished: true, change: (_, kind) => {
+    kind.commands.push(...structuredClone(kind.commands.slice(-3)));
+    movedBy(kind, 3);
+  } },
+  { name: "the end is tested against itself, not the clock", check: "end", finished: true, change: (_, kind) => { const [, left] = endCalls(kind); left!.arguments[1] = left!.arguments[0]!; } },
 ];
+/** The last three calls feed each other by their number, so it changes with their place. */
+function movedBy(kind: Kind, places: number): void {
+  for (const { arguments: given } of endCalls(kind)) given.forEach((argument, at) => { if (argument.$kind === "Result") given[at] = { $kind: "Result", Result: argument.Result + places }; });
+}
 
 const usdcRefusals: readonly Refused[] = [
   ...always(USDC).filter(({ check }) => check === "sender" || check === "chain" || check === "expiry"),
@@ -323,13 +340,17 @@ const usdcRefusals: readonly Refused[] = [
     const input = kind.inputs.find(({ FundsWithdrawal: withdrawal }) => withdrawal)!.FundsWithdrawal!;
     input.reservation = { $kind: "MaxAmountU64", MaxAmountU64: "40000000" };
   } },
+  { name: "a time at which it stops, which USDC can't have", check: "end", change: (_, kind) => {
+    const ended = endingAt(bcs.TransactionKind.serialize({ ProgrammableTransaction: kind }).toBytes(), ENDS_AT);
+    Object.assign(kind, bcs.TransactionKind.parse(ended).ProgrammableTransaction!);
+  } },
   { name: "an unknown package", check: "program", change: (_, kind) => { callOf(kind, "balance::send_funds").package = UNKNOWN_PACKAGE; } },
 ];
 
-function sample(name: string, bytes: Uint8Array, amounts: Amounts, refusals: (kind: Kind) => readonly Refused[], slippageBps: number | null = null, contractsVersion = 1) {
-  // Only a trade has a price limit, and only a trade ends in minutes.
+function sample(name: string, bytes: Uint8Array, amounts: Amounts, refusals: (kind: Kind) => readonly Refused[], slippageBps: number | null = null, contractsVersion = 1, ends = slippageBps !== null) {
+  // A trade has a price limit. A trade, and a withdrawal of another coin than USDC, ends in minutes.
   const finish = (unfinished: Uint8Array) => {
-    if (slippageBps === null) return unfinished;
+    if (!ends) return unfinished;
     const data = bcs.TransactionData.parse(unfinished).V1!;
     return bcs.TransactionData.serialize({ V1: { ...data, kind: bcs.TransactionKind.parse(endingAt(bcs.TransactionKind.serialize(data.kind).toBytes(), ENDS_AT)) } }).toBytes();
   };
@@ -441,8 +462,20 @@ export async function buildSuiSamples() {
   Object.assign(files, await padSamples());
   const chain = await chainWith(SUI);
   const sent = (type: string, atoms: bigint): Amounts => ({ pay: { asset_id: assetId(type), atoms: atoms.toString() }, receive: { asset_id: assetId(type), min_atoms: atoms.toString(), to: FRIEND, promised: true } });
-  const coin = await withdrawTransaction({ coinType: COIN, atoms: 5_000_000n, recipient: FRIEND }, WALLET).build({ client: chain.client, onlyTransactionKind: true });
-  files["sui-withdraw-coin"] = sample("Withdraw a coin", sponsored(coin), sent(COIN, 5_000_000n), () => withdrawRefusals(COIN));
+  /** One withdrawal of the same 5 coins, from a wallet that holds these coin objects and this address balance. */
+  const withdrawal = async (coins: readonly bigint[], addressBalance: bigint) => {
+    const coinBalance = coins.reduce((sum, coin) => sum + coin, 0n);
+    const client = { ...chain.client, core: {
+      ...chain.client.core,
+      getBalance: async () => ({ balance: { coinType: COIN, balance: `${coinBalance + addressBalance}`, coinBalance: `${coinBalance}`, addressBalance: `${addressBalance}` } }),
+      listCoins: async () => ({ objects: coins.map((balance, at) => ({ objectId: madeUp(`8${at + 1}`), version: "11", digest: MAINNET, balance: `${balance}`, type: `0x2::coin::Coin<${COIN}>` })), hasNextPage: false, cursor: null }),
+    } } as unknown as typeof chain.client;
+    const kind = await withdrawTransaction({ coinType: COIN, atoms: 5_000_000n, recipient: FRIEND }, WALLET).build({ client, onlyTransactionKind: true });
+    return sample("Withdraw a coin", sponsored(kind), sent(COIN, 5_000_000n), () => withdrawRefusals(COIN), null, 1, true);
+  };
+  const coin = await withdrawal([9_000_000n], 0n);
+  const others = { "from several coins": await withdrawal([2_000_000n, 2_000_000n, 2_000_000n], 0n), "from the address balance": await withdrawal([], 9_000_000n), "from two coins and the address balance": await withdrawal([2_000_000n, 2_000_000n], 2_000_000n), "all of it": await withdrawal([5_000_000n], 0n) };
+  files["sui-withdraw-coin"] = { ...coin, good: [...coin.good, ...Object.entries(others).map(([name, { good }]) => ({ ...good[0]!, name }))] };
   // Offline, the builder's own gasless steps: the coin leaves the address balance, and nobody pays a network fee.
   const usdc = withdrawTransaction({ coinType: USDC, atoms: USDC_20, recipient: FRIEND }, WALLET);
   usdc.setExpiration({ ValidDuring: { minEpoch: "900", maxEpoch: "901", minTimestamp: null, maxTimestamp: null, chain: MAINNET, nonce: 7 } });

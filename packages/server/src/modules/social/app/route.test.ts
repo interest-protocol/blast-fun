@@ -5,6 +5,8 @@ import { messageWithIntent, parseSerializedSignature } from "@mysten/sui/cryptog
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
 import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
+import { bcs } from "@mysten/sui/bcs";
+import { endingAt } from "@blast/core/modules/sponsor/end-time.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { requestGateIssuedAt, rotatingGateKeys } from "@blast/core/lib/web-security/gate-cookie.ts";
 
@@ -79,7 +81,7 @@ async function code(response: Response) {
 
 const window = (minEpoch: string | null, maxEpoch: string | null) => ({ ValidDuring: { minEpoch, maxEpoch, minTimestamp: null, maxTimestamp: null, chain: SUI_MAINNET_CHAIN_IDENTIFIER, nonce: 1 } });
 
-async function transaction(sender = address, expiration: Parameters<Transaction["setExpiration"]>[0] = window("7", "8")) {
+async function transaction(sender = address, expiration: Parameters<Transaction["setExpiration"]>[0] = window("7", "8"), endMs: number | null = NOW + 150_000) {
   const tx = new Transaction();
   tx.setSender(sender);
   tx.setGasPrice(1_000);
@@ -89,7 +91,11 @@ async function transaction(sender = address, expiration: Parameters<Transaction[
   const [coin] = tx.splitCoins(tx.gas, [1]);
   tx.moveCall({ target: "0x2::coin::value", typeArguments: [SUI_COIN_TYPE], arguments: [coin!] });
   tx.transferObjects([coin!], FRIEND);
-  return tx.build();
+  const bytes = await tx.build();
+  if (endMs === null) return bytes;
+  const data = bcs.TransactionData.parse(bytes).V1!;
+  const kind = endingAt(bcs.TransactionKind.serialize(data.kind).toBytes(), endMs);
+  return bcs.TransactionData.serialize({ V1: { ...data, kind: bcs.TransactionKind.parse(kind) } }).toBytes();
 }
 
 /** What the phone does: build the payload from the bytes it checked, and sign that. */
@@ -197,6 +203,17 @@ test("a withdrawal is signed only once its digest is on record; a trade needs no
   trade.setExpiration(window("7", "7"));
   trade.moveCall({ target: "0xabc::router::swap" });
   assert.equal((await withdrawal.routes.sign(request("POST", "app-wallet/sign", approve(await trade.build())), testClient())).status, 200);
+});
+
+test("a withdrawal of another coin than USDC is signed only while its own end is near and ahead", async () => {
+  for (const [endMs, expected] of [
+    [null, [400, "invalid_request"]], [NOW + 180_001, [400, "invalid_request"]], [NOW, [400, "approval_refused"]],
+  ] as const) {
+    const { routes, posts } = harness();
+    const bytes = await transaction(address, undefined, endMs);
+    assert.deepEqual(await code(await routes.sign(request("POST", "app-wallet/sign", approve(bytes)), testClient())), expected);
+    assert.equal(posts.length, 0);
+  }
 });
 
 test("only Privy's own words about the proof count as a refused proof", () => {
