@@ -29,21 +29,25 @@ async function assertRowFeedback(page: Page, row: Locator, controls: Locator[]) 
   }
 }
 
-/** Buy keeps 44px while the row shrinks with the browser's text: a press on the figures must never reach it. */
+/** Buy keeps 44px while the row shrinks with the browser's text: a press on the figures must never reach it, nor Sell, with the keyboard on them or not. */
 async function assertFiguresOpenCoin(page: Page) {
-  for (const [size, density, height] of [["16px", "standard", "4rem"], ["14px", "standard", "4rem"], ["16px", "focus", "3.5rem"], ["14px", "focus", "3.5rem"]] as const) {
-    const bought = await page.evaluate(([font, kind, row]) => {
+  const rows = [["16px", "standard", "4rem"], ["14px", "standard", "4rem"], ["16px", "focus", "3.5rem"], ["14px", "focus", "3.5rem"]] as const;
+  for (const [size, density, height, focused] of rows.flatMap((row) => [[...row, false], [...row, true]] as const)) {
+    const bought = await page.evaluate(([font, kind, row, focus]) => {
       const main = document.querySelector("main")!;
       document.documentElement.style.setProperty("font-size", font, "important");
       main.parentElement!.dataset.density = kind;
       main.style.setProperty("--launch-height", row);
-      return [...main.querySelectorAll(".m-qbw .lr-mc")].filter((figure) => {
+      return [...main.querySelectorAll<HTMLElement>(".m-qbw .lr-mc")].filter((figure) => {
+        const trades = [...figure.closest(".m-qbw")!.querySelectorAll<HTMLElement>("[data-quick-buy], [data-card]")];
+        // A focus from a script shows the ring once a key was pressed.
+        if (focus) trades.at(-1)?.focus({ focusVisible: true } as FocusOptions);
         figure.scrollIntoView({ block: "center" });
         const { left, right, top, bottom } = figure.getBoundingClientRect();
-        return [top + 1, (top + bottom) / 2, bottom - 1.5].some((y) => document.elementFromPoint((left + right) / 2, y)?.closest("[data-quick-buy]"));
+        return [top + 1, (top + bottom) / 2, bottom - .5].some((y) => document.elementFromPoint((left + right) / 2, y)?.closest("[data-quick-buy], [data-card]"));
       }).map((figure) => figure.closest(".m-qbw")!.textContent);
-    }, [size, density, height] as const);
-    assert.deepEqual(bought, [], `${size} ${density}`);
+    }, [size, density, height, focused] as const);
+    assert.deepEqual(bought, [], `${size} ${density}${focused ? " focused" : ""}`);
   }
   await page.evaluate(() => {
     const main = document.querySelector("main")!;

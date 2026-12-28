@@ -23,17 +23,23 @@ export function YouTag() {
 /** How long a place read by its handle serves while the board refreshes around it. Its own row on screen always wins. */
 const PLACE_REUSE_MS = 5 * 60_000;
 
+/** Whether a row is gone from the page it stood on. */
+const hasLeft = (page: number | undefined, data: HomeTradersPage, callsign: string) =>
+  page === data.page && !data.traders.some((t) => isOwn(t, callsign));
+
 /** The reader's place, and the way to read it again now. A place that can't be read again when due is taken down. */
 function usePlace(callsign: string | undefined, data: HomeTradersPage | undefined, load: typeof traders, figure: LoadFigure) {
-  /** `page`: the one its row stood on. Once the row is gone from there, the place is wrong and is read again. */
+  /** `page`: the one its row stood on. Once the row is gone from there, the place is wrong: it is dropped and read again. */
   const [known, set] = useState<Readonly<{ place: OwnPlace; page?: number }> | null>(null);
   const read = useRef<{ callsign: string; at: number; page?: number }>(undefined);
+  if (known && data && !data.search && hasLeft(known.page, data, known.place.callsign)) set(null);
   useEffect(() => {
     // A search shows a part of the board. The bar waits behind it.
     if (!callsign || !data || data.search) return;
+    if (hasLeft(read.current?.page, data, callsign)) read.current = undefined;
     const age = read.current?.callsign === callsign ? Date.now() - read.current.at : Infinity;
     const here = data.traders.some((t) => isOwn(t, callsign));
-    if (age < PLACE_REUSE_MS && !here && read.current?.page !== data.page) return;
+    if (age < PLACE_REUSE_MS && !here) return;
     const ctrl = new AbortController();
     readOwnPlace(callsign, data, load, figure, ctrl.signal).then((next) => {
       if (ctrl.signal.aborted) return;
@@ -50,14 +56,8 @@ function usePlace(callsign: string | undefined, data: HomeTradersPage | undefine
     read.current = { callsign: own, at: Date.now() };
     set(next && { place: next });
   };
-  return { place: known && known.place.callsign === callsign ? placeNow(known, data) : null, reread, keep };
-}
-
-/** The place as the page on screen leaves it: none once its row is gone from the page it stood on. */
-function placeNow({ place, page }: Readonly<{ place: OwnPlace; page?: number }>, data: HomeTradersPage | undefined) {
-  if (!data || data.search) return place;
-  if (page === data.page && !data.traders.some((t) => isOwn(t, place.callsign))) return null;
-  return placeBeside(place, data);
+  const place = known?.place.callsign === callsign ? known?.place : undefined;
+  return { place: place ? data && !data.search ? placeBeside(place, data) : place : null, reread, keep };
 }
 
 /** How long a press on the bar waits for a moved row to be found. */

@@ -134,10 +134,14 @@ test("leaving during a press ends the look for the moved row", async () => {
 });
 
 test("a reader who falls off the page that showed them is looked up again at once", async (t) => {
+  let release = () => {};
+  let held = Promise.resolve();
   let page = [account(1, "faller", "200.00", { holdings_total: 1 }), ...everyone.slice(1, 4)];
-  const read = async (query: BoardQuery) => query.search
-    ? { ...board, ...query, total: 1, traders: [account(9, "faller", "1.00", { holdings_total: 1 })] }
-    : { ...board, ...query, limit: LIMIT, total: 12, traders: page };
+  const read = async (query: BoardQuery) => {
+    if (!query.search) return { ...board, ...query, limit: LIMIT, total: 12, traders: page };
+    await held;
+    return { ...board, ...query, total: 1, traders: [account(9, "faller", "1.00", { holdings_total: 1 })] };
+  };
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -149,12 +153,25 @@ test("a reader who falls off the page that showed them is looked up again at onc
   function Place({ data }: { data: HomeTradersPage }) {
     return <OwnPlaceBar {...useOwnPlace({ viewer, data, load: read, figure, ask }).bar} />;
   }
-  const show = async () => { const data = await read({ search: "", page: 1 }); await act(async () => root.render(<Place data={data} />)); };
+  const show = async (at = 1) => { const data = await read({ search: "", page: at }); await act(async () => root.render(<Place data={data} />)); };
   await show();
   await waitFor(() => bar(host)?.textContent!.startsWith("Rank 1f"), "the leader's bar");
   page = everyone.slice(0, 4);
   await show();
   await waitFor(() => bar(host)?.textContent!.startsWith("Rank 9"), "the new place");
+
+  // Turning the page before that read ends neither brings the old place back nor skips the read.
+  page = [account(1, "faller", "200.00", { holdings_total: 1 }), ...everyone.slice(1, 4)];
+  await show();
+  await waitFor(() => bar(host)?.textContent!.startsWith("Rank 1f"), "the leader's bar again");
+  held = new Promise((done) => { release = done; });
+  page = everyone.slice(0, 4);
+  await show();
+  assert.equal(bar(host), null);
+  await show(2);
+  assert.equal(bar(host), null, "a place known to be wrong stays away");
+  release();
+  await waitFor(() => bar(host)?.textContent!.startsWith("Rank 9"), "the new place on the next page");
 });
 
 test("a press on the bar passes the ties to the reader's own row", async (t) => {

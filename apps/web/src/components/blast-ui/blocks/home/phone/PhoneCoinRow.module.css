@@ -331,10 +331,11 @@
 }
 [data-density="focus"] .wrap .actions { bottom:0; }
 /* A press on the figures opens the coin: Buy and Sell answer only from under that line down. In the shorter row that is from their face on.
-   The buttons keep 44px where the browser's text is smaller, so more of them is cut there. */
-[data-phone-home] .wrap .actions > :not(:focus-visible, :has(:focus-visible)) { clip-path:inset(max(.25rem, 44px - var(--launch-height, 4rem) + 1.5rem) 0 0); }
-[data-density="focus"] [data-phone-home] .wrap .actions > :not(:focus-visible, :has(:focus-visible)) { clip-path:inset(max(.5rem, 44px - var(--launch-height, 3.5rem) + 1.25rem) 0 0); }
-[data-density="focus"] .wrap .row .figures:global(.lr-end) { top:.0625rem; }
+   The buttons keep 44px where the browser's text is smaller, so more of them is cut there.
+   The sides and the foot leave room for the keyboard's ring. */
+[data-phone-home] .wrap .actions > * { clip-path:inset(max(.25rem, 44px - var(--launch-height, 4rem) + 1.5rem) -.25rem -.25rem); }
+[data-density="focus"] [data-phone-home] .wrap .actions > * { clip-path:inset(max(.5rem, 44px - var(--launch-height, 3.5rem) + 1.25rem) -.25rem -.25rem); }
+[data-density="focus"] .wrap .row .figures:global(.lr-end) { top:0; }
 @container phone-coin (width < 21rem) {
   [data-phone-home] .wrap .actions { grid-template-columns:44px auto; }
   [data-phone-home] .wrap .row :global(.k-row-main) { margin-inline-end:6rem; }

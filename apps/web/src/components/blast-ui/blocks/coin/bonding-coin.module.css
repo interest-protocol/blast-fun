@@ -1619,7 +1619,7 @@
   .marketChart:has(.headerPrice [data-header-facts]) { --phone-facts-height: 2.75rem; }
   .page[data-coin-page] .headerPrice .headerFacts { block-size: 2.5rem; }
   .page[data-coin-page] .headerPrice .headerFacts > div { flex-direction: column; gap: 0; }
-  .page[data-coin-page] .headerPrice .headerFacts button::after { inset: -1.25rem -.5rem -.25rem; }
+  .page[data-coin-page] .headerPrice .headerFacts button::after { inset: -1.25rem auto -.25rem -.5rem; inline-size: 4rem; }
 }
 @media (max-width: 360px) {
   .page[data-coin-page] .headerMetadata { column-gap: 0; }
