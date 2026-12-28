@@ -9,7 +9,7 @@ import type { SponsorExecutionState } from "@blast/server/modules/sponsor/execut
 
 import { SUI_MAINNET_CHAIN_IDENTIFIER } from "../../../../../../core/test/fixtures/modules/presale/deployment/fixtures.ts";
 import { createSuiChain, type SuiChainDependencies } from "./chain.ts";
-import { suiTransaction } from "./gas.ts";
+import { createSuiGas, suiTransaction } from "./gas.ts";
 
 const SENDER = normalizeSuiAddress("0x51");
 const EPOCH_STARTED_MS = 1_000_000;
@@ -30,6 +30,20 @@ test("a transaction for the phone always ends with this epoch or the next", () =
   for (const expiration of [
     { None: true as const }, { Epoch: "8" }, { ValidDuring: { ...during, maxEpoch: null } }, { ValidDuring: { ...during, minEpoch: null } }, { ValidDuring: { ...during, maxEpoch: "9" } },
   ]) assert.throws(() => suiTransaction(SENDER, bytesWith(expiration), { reservationId: null, endMs: null }, 1, amounts), /must end/);
+});
+
+test("a trade that already names an end is refused, and never reaches the gas", async () => {
+  const kind = bcs.TransactionKind.serialize({ ProgrammableTransaction: { inputs: [], commands: [{ MoveCall: { package: "0x2", module: "coin", function: "zero", typeArguments: ["0x2::sui::SUI"], arguments: [] } }] } }).toBytes();
+  const reserved: Uint8Array[] = [];
+  const sponsorBatch = async ({ kindBytes }: { kindBytes: Uint8Array }) => {
+    reserved.push(kindBytes);
+    return { reservation_id: "r1", transaction_bytes: bytesWith({ ValidDuring: during }), expires_at_ms: 100_000 };
+  };
+  const gas = createSuiGas({ sponsor: () => ({ sponsor: sponsorBatch, sponsorBatch }), ownerOf: async () => "did:privy:me", now: () => 10_000 });
+  const ask = { sender: SENDER, contractsVersion: 1, signal, ...amounts };
+  assert.ok(!("refused" in await gas.reserveTrade({ ...ask, kindBytes: kind })));
+  assert.deepEqual(await gas.reserveTrade({ ...ask, kindBytes: reserved[0]! }), { refused: "no_route" });
+  assert.equal(reserved.length, 1);
 });
 
 /** What the server says of a transaction that Sui's node does not have. */
