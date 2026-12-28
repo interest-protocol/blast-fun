@@ -412,17 +412,17 @@
   :global([data-coin-page]) .compactTools[data-range-tools]:has(.intervalPicker[data-every]) { flex-wrap: nowrap; }
   .compactTools[data-range-tools] .intervalSelect { display: none; }
   /*
-   * Every control stays in sight, never scrolled off the row's end. Under about 810 px of chart, Overlays shows its icon
-   * only (its name stays for screen readers); under about 740 px, the seven intervals fold into one menu.
+   * Every control stays in sight, never scrolled off the row's end. Under about 920 px of chart, Overlays shows its icon
+   * only (its name stays for screen readers); under about 860 px, the seven intervals fold into one menu.
    */
-  @container (width < 51rem) {
+  @container (width < 57.5rem) {
     .compactTools[data-range-tools]:not([data-phone-tools]) .phoneTraders[data-ui-disclosure] [data-ui-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
   /* "Overlays off" is a word longer. */
-  @container (width < 53rem) {
+  @container (width < 59.5rem) {
     .compactTools[data-range-tools]:not([data-phone-tools]) .phoneTraders[data-overlays-off] [data-ui-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
-  @container (width < 46.5rem) {
+  @container (width < 54rem) {
     .compactTools[data-range-tools] .intervalPicker[data-every] { display: none; }
     /* A fixed width: the open list names why an interval is off, and the closed menu must not grow with it. */
     .compactTools[data-range-tools] .intervalSelect { display: inline-flex; inline-size: 5.5rem; }

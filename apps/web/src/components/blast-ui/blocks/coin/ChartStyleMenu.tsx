@@ -2,14 +2,14 @@
 
 import { Menu } from "@base-ui/react/menu";
 import type { ReactNode } from "react";
-import { ChartAreaIcon, ChartBarsIcon, ChartCandlesIcon, ChartLineIcon, CheckIcon, HollowCandlesIcon } from "../../Icons.tsx";
+import { ChartAreaIcon, ChartBarsIcon, ChartCandlesIcon, CheckIcon, HollowCandlesIcon, PriceTraceIcon } from "../../Icons.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
 import { KitMenu, KitMenuPopup, KitMenuTrigger } from "../../kit/KitPopover.tsx";
 import { CHART_STYLES, type ChartStyleChoice, type ChartStyleId } from "./chart-styles.ts";
 import menu from "./ChartMenu.module.css";
 
 const STYLE_ICONS: Record<ChartStyleId, ReactNode> = {
-  candles: <ChartCandlesIcon />, hollow: <HollowCandlesIcon />, bars: <ChartBarsIcon />, line: <ChartLineIcon />, area: <ChartAreaIcon />,
+  candles: <ChartCandlesIcon />, hollow: <HollowCandlesIcon />, bars: <ChartBarsIcon />, line: <PriceTraceIcon />, area: <ChartAreaIcon />,
 };
 
 /** The chart's candle style, beside the candle sizes as on Pump.fun, Fomo and Hyperliquid. The button shows the style in use. */
