@@ -9,10 +9,15 @@ function subscribe(onChange: () => void) {
   return () => query?.removeEventListener("change", onChange);
 }
 
-function snapshot() {
+function mobileChartLayout() {
   return window.matchMedia?.(mobileChartQuery).matches ?? false;
 }
 
+/** A narrow window can still have a mouse. */
+export function desktopChartInput() {
+  return !mobileChartLayout() || window.matchMedia("(pointer: fine)").matches;
+}
+
 export function useMobileChartLayout(): boolean {
-  return useSyncExternalStore(subscribe, snapshot, () => false);
+  return useSyncExternalStore(subscribe, mobileChartLayout, () => false);
 }

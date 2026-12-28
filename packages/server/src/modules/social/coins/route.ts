@@ -6,7 +6,6 @@ import { socialInput, socialParameter } from "@blast/server/modules/social/route
 
 import { readDigestJson, verifyDigestProvenance } from "@blast/server/modules/social/transactions/digest-provenance.ts";
 
-import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
@@ -23,6 +22,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { SOCIAL_ROUTE_METRIC_SAMPLE_RATE, type SocialCaller, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import {
   attachDigest,
+  canReceive,
   insertTransfer,
   lockTransfer,
   logTransfer,
@@ -198,7 +198,8 @@ export function createSocialCoinsRoutes(dependencies: SocialCoinsRoutesDependenc
         const account = context.account!;
         const sender = await blastWallet(caller);
         if (sender === null) throw new SocialRouteError("blast_wallet_missing");
-        if (input.recipient === sender || payeeProblem(input.recipient) !== null) throw new SocialRouteError("invalid_recipient");
+        if (input.recipient === sender) throw new SocialRouteError("invalid_recipient");
+        const sendable = input.digest !== null || canReceive(input.recipient, sender);
         const intent: TransferIntent = { sender, recipient: input.recipient, coinType: input.coinType, amount: input.amount, fee: TRANSFER_FEE };
         const labels = { coin: coinLabel(intent.coinType), fee: intent.fee };
 
@@ -219,6 +220,8 @@ export function createSocialCoinsRoutes(dependencies: SocialCoinsRoutesDependenc
             const record = async (): Promise<TransferRow> => {
               const inserted = await insertTransfer(social, { requestId, accountId: account.account_id, intent, digest: input.digest });
               if (inserted) {
+                // Undone with this transaction. One recorded earlier, or already sent, still answers and settles.
+                if (!sendable) throw new SocialRouteError("invalid_recipient");
                 created = true;
                 return inserted;
               }

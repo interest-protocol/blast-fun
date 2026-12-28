@@ -17,6 +17,8 @@ import { createSocialAppWithdrawRoutes } from "./withdraw-route.ts";
 
 const SENDER = `0x${"1a".repeat(32)}`;
 const RECIPIENT = `0x${"a3".repeat(32)}`;
+/** 0x2 written out: an address of Sui itself, and nobody's wallet. */
+const SYSTEM = `0x${"2".padStart(64, "0")}`;
 const REQUEST = "0d2c4ab1-6c6f-4c1e-9d2a-7a1b2c3d4e5f";
 const DIGEST = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
 const NOW = 1_790_000_000_000;
@@ -114,6 +116,8 @@ test("a withdrawal that may already be sent is never built again", async () => {
   const sent = harness({ row });
   const conflict = await sent.withdraw(sui);
   assert.deepEqual([conflict.status, conflict.body.error.code, conflict.body.error.transfer.digest], [409, "transfer_conflict", DIGEST]);
+  const system = await harness({ row: { ...row, recipient: SYSTEM } }).withdraw({ ...sui, recipient: SYSTEM });
+  assert.deepEqual([system.status, system.body.error.transfer?.digest], [409, DIGEST], "its digest is told before its recipient is judged");
   const other = await harness({ row: { ...row, account_id: "00000000-0000-4000-8000-000000000002" } }).withdraw(sui);
   assert.deepEqual([other.status, other.body.error.code, other.body.error.transfer], [404, "not_found", undefined]);
   assert.equal(sent.reserved.length, 0);
@@ -128,14 +132,18 @@ test("each refusal says why, before anything is signed", async () => {
     [{ wallet: null }, sui, [409, "blast_wallet_missing"]],
     [{}, { ...sui, recipient: SENDER }, [422, "invalid_recipient"]],
     [{}, { ...sui, recipient: `0x${"0".repeat(64)}` }, [422, "invalid_recipient"]],
+    [{}, { ...sui, recipient: SYSTEM }, [422, "invalid_recipient"]],
+    [{}, { ...sui, coin_type: USDC_COIN_TYPE, recipient: SYSTEM }, [422, "invalid_recipient"]],
     [{}, { ...sui, amount: "0" }, [400, "invalid_request"]],
     [{}, { ...sui, recipient: "0x1" }, [400, "invalid_request"]],
     [{ sponsorError: new PresaleRouteError("budget_exceeded", { extra: { reason: "open_reservations" }, retryAfterSeconds: 60 }) }, sui, [429, "rate_limited"]],
     [{ sponsorError: new PresaleRouteError("dry_run_failed", { extra: { move_abort: null, reason: "external_abort" } }) }, sui, [422, "dry_run_failed"]],
     [{ sponsorError: new Error("private detail") }, sui, [503, "service_unavailable"]],
   ] as const) {
-    const answer = await harness(options).withdraw(body);
+    const { withdraw, reserved } = harness(options);
+    const answer = await withdraw(body);
     assert.deepEqual([answer.status, answer.body.error.code], expected);
+    if (expected[1] === "invalid_recipient") assert.equal(reserved.length, 0);
     assert.doesNotMatch(JSON.stringify(answer.body), /private detail/);
   }
 });

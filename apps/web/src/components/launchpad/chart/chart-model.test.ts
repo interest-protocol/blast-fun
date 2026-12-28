@@ -4,7 +4,7 @@ import test from "node:test";
 import { candleBucketStart, type Candle, type MigratedChart, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 
-import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, fitControls, initialChart, intervalOffReason, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals, sparseVenue } from "./chart-model.ts";
+import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, choseAllInterval, coinChoice, coinChoices, fitControls, initialChart, intervalOffReason, keepCoinChoice, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals, sparseVenue } from "./chart-model.ts";
 
 import { ContextRetry, openingHistory } from "./chart-context-read.ts";
 import { canWidenPool, chartPoolKeys, type ChartSnapshot } from "./chart-client.ts";
@@ -28,10 +28,10 @@ test("a direct link's interval and range survive a refresh; anything else is the
 test("a saved chart range and interval fill in only missing or invalid link values", () => {
   const initial = parseChartControls({});
   const saved = chartSearch({ interval: "15m", range: "24h" });
-  assert.deepEqual(preferredChartControls(saved, "", initial), { interval: "15m", range: "24h" });
-  assert.deepEqual(preferredChartControls(saved, "?range=7d", initial), { interval: "1h", range: "7d" });
-  assert.deepEqual(preferredChartControls(saved, "?interval=1h&range=all", initial), { interval: "1h", range: "all" });
-  assert.deepEqual(preferredChartControls(saved, "?interval=2m&range=7d&range=all", initial), { interval: "15m", range: "24h" });
+  assert.deepEqual(preferredChartControls(saved, "", initial, "0xcoin"), { interval: "15m", range: "24h" });
+  assert.deepEqual(preferredChartControls(saved, "?range=7d", initial, "0xcoin"), { interval: "1h", range: "7d" });
+  assert.deepEqual(preferredChartControls(saved, "?interval=1h&range=all", initial, "0xcoin"), { interval: "1h", range: "all" });
+  assert.deepEqual(preferredChartControls(saved, "?interval=2m&range=7d&range=all", initial, "0xcoin"), { interval: "15m", range: "24h" });
 });
 
 test("each range is one bounded page per source: whole candles from the range's first bucket", () => {
@@ -296,9 +296,33 @@ test("the first venue swaps retain the curve through a disconnect and release it
   assert.equal(sparseVenue(recovered.venue), false);
 });
 
-test("a full-history pool opens on All even after another chart used 1D, but honors direct links", () => {
+test("a coin opens on its own range, another coin on the latest choice, and a link wins over both", () => {
   const initial = { interval: "4h", range: "all" } as const;
-  const saved = "interval=15m&range=24h";
-  assert.deepEqual(preferredChartControls(saved, "", initial, false), initial);
-  assert.deepEqual(preferredChartControls(saved, "?interval=15m&range=24h", initial, false), { interval: "15m", range: "24h" });
+  const fields = new URLSearchParams("range=24h&interval.24h=5m&interval.all=1m");
+  keepCoinChoice(fields, "blast_curve:0xaaaaaaaaaaaa", { range: "all", interval: "1h" });
+  keepCoinChoice(fields, "blast_curve:0xbbbbbbbbbbbb", { range: "1h" });
+  const saved = fields.toString();
+  for (const live of [true, false]) {
+    const open = (coin: string, search = "") => preferredChartControls(saved, search, initial, coin, live);
+    assert.deepEqual(open("blast_curve:0xaaaaaaaaaaaa"), { interval: "1h", range: "all" });
+    assert.deepEqual(open("0xaaaaaaaaaaaa"), { interval: "1h", range: "all" }, "the server names the coin by its launch id");
+    assert.deepEqual(open("0xbbbbbbbbbbbb"), { interval: "1m", range: "1h" });
+    assert.deepEqual(open("0xcccccccccccc"), { interval: "5m", range: "24h" });
+    assert.deepEqual(open("0xcccccccccccc", "?range=all"), initial, "another coin's candle size stays out of all history");
+    assert.deepEqual(open("0xaaaaaaaaaaaa", "?interval=15m&range=7d"), { interval: "15m", range: "7d" });
+  }
+  assert.equal(choseAllInterval(saved, "", "0xaaaaaaaaaaaa"), true);
+  assert.equal(choseAllInterval(saved, "", "0xbbbbbbbbbbbb"), false);
+});
+
+test("the oldest of more than 20 coins is forgotten, and a broken saved coin is ignored", () => {
+  const fields = new URLSearchParams("coin.broken=9h");
+  const coin = (index: number) => `0x${String(index).padStart(64, "0")}`;
+  for (let index = 0; index < 20; index++) keepCoinChoice(fields, coin(index), { range: "7d" });
+  keepCoinChoice(fields, coin(0), { range: "30d" });
+  keepCoinChoice(fields, coin(20), { range: "6h", interval: "15m" });
+  assert.equal(coinChoices(fields).length, 20);
+  assert.equal(coinChoice(fields.toString(), coin(1)), undefined);
+  assert.equal(coinChoice(fields.toString(), coin(0))?.range, "30d", "a new press on a coin makes it the newest");
+  assert.equal(coinChoice(fields.toString(), "broken"), undefined);
 });

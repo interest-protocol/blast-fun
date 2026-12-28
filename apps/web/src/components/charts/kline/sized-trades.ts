@@ -3,10 +3,11 @@
 import { createContext, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { servedUsd } from "@blast/core/lib/format.ts";
+import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { SIZED_TRADES } from "@blast/core/modules/launchpad-contract/trade-sizes.ts";
 import { readSizedTrades, type SizedTradesPage, type TradeSource } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { useLaunchWallet } from "#web/components/launchpad/activity/wallet-trades.tsx";
+import { useLaunchWallet, useTradesListed } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import type { WalletLabel } from "#web/components/launchpad/activity/wallet-labels.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { readIndexedPool } from "#web/components/social/coins/indexed-pool-query.ts";
@@ -21,6 +22,11 @@ import { dollarsNow, type PersonTrade } from "./people-bubbles.ts";
 /** Where the chart's coin keeps its trades. `pools` are the chart's own: a trade there was paid in the chart's quote coin. */
 export type TradesFrom = Readonly<{ source: TradeSource; expected: ExpectedDeployment | null; pools: readonly string[] }>;
 export const ChartTradesFrom = createContext<TradesFrom | null>(null);
+
+type CoinTrade = SizedTradesPage["trades"][number];
+const NONE_HEARD: readonly CoinTrade[] = [];
+/** The trades heard since the chart opened, newest first, where the page has no trade list to bring them (`useHeardTrades`). */
+export const ChartHeardTrades = createContext(NONE_HEARD);
 
 /** Live trades kept past the tape at most: far more than the chart has room to draw. */
 const KEPT_TRADES = 500;
@@ -69,6 +75,65 @@ function useRereadOnNewPool(pools: string | null, refetch: (options: { cancelRef
   }, [pools, refetch]);
 }
 
+const sizeOf = ({ volumeUsd }: CoinTrade) => volumeUsd === null ? Infinity : Number(volumeUsd);
+const newestFirst = (a: CoinTrade, b: CoinTrade) => compareEventCursors(b.cursor, a.cursor);
+
+/**
+ * `held` with the trades it lacks, newest first: after a lost connection the stream may bring one again. Past twice the
+ * cap the smallest go, never a big one: the chart draws the biggest first, and nobody can read a dropped one again.
+ */
+export function addHeardTrades(held: readonly CoinTrade[], heard: readonly CoinTrade[]): readonly CoinTrade[] {
+  const known = new Set(held.map(trade => trade.cursor));
+  const fresh = [...new Map(heard.map(trade => [trade.cursor, trade])).values()].filter(trade => !known.has(trade.cursor));
+  if (!fresh.length) return held;
+  const trades = [...fresh, ...held].sort(newestFirst);
+  return trades.length <= 2 * KEPT_TRADES ? trades : trades.sort((a, b) => sizeOf(b) - sizeOf(a) || newestFirst(a, b)).slice(0, KEPT_TRADES).sort(newestFirst);
+}
+
+/**
+ * The trades of the chart's coin as the tab's market stream brings them, for a page without a trade list (Trade). The
+ * chart already streams its pools and `observe` never adds one, so this asks for nothing. It belongs above the plot,
+ * which starts again for another candle size.
+ */
+export function useHeardTrades(from: TradesFrom | null): readonly CoinTrade[] {
+  const coinType = useContext(ChartCoin);
+  const coin = useTradesListed() ? null : coinType;
+  const [heard, setHeard] = useState({ coin, trades: NONE_HEARD });
+  useEffect(() => {
+    const hub = coin ? tabMarketStream() : null;
+    if (!hub || !coin) return;
+    let waiting: CoinTrade[] = [];
+    let frame = 0;
+    // A burst is drawn once per frame.
+    const add = () => {
+      const trades = waiting;
+      waiting = [];
+      frame = 0;
+      setHeard(held => {
+        const before = held.coin === coin ? held.trades : NONE_HEARD;
+        const after = addHeardTrades(before, trades);
+        return after === before && held.coin === coin ? held : { coin, trades: after };
+      });
+    };
+    const stop = hub.observe(coin, {
+      live: () => {},
+      trade: ({ poolKey, trade }) => {
+        waiting.push({ ...trade, poolKey });
+        if (frame === 0) frame = requestAnimationFrame(add);
+      },
+    });
+    return () => {
+      stop();
+      cancelAnimationFrame(frame);
+    };
+  }, [coin]);
+  const pool = from && "poolKey" in from.source ? from.source.poolKey : null;
+  return useMemo(() => {
+    if (heard.coin !== coin) return NONE_HEARD;
+    return pool === null ? heard.trades : heard.trades.filter(trade => trade.poolKey === pool);
+  }, [heard, coin, pool]);
+}
+
 /**
  * The coin's newest trades of `min` dollars or more, read when the chart opens, the size changes or the coin graduates:
  * the live stream brings the ones after it. One public answer per coin and size, the same for every viewer.
@@ -95,6 +160,8 @@ export function useSizedTrades(from: TradesFrom | null, min: MinTradeSize, enabl
     /** How far back `trades` is complete: null at the coin's first trade, undefined until this size has answered. */
     reachMs: reading && !isPlaceholderData ? data?.reachMs : undefined,
     pending: reading && isPending,
+    /** This size has not answered yet, though another's trades may stand in for it. */
+    waiting: reading && (isPending || isPlaceholderData),
     failed: reading && isError && !data,
   };
 }
@@ -151,12 +218,13 @@ function heldSince(tape: readonly PersonTrade[], kept: readonly PersonTrade[], f
  * The tape with every earlier trade of `min` or more that the coin's list reaches, so a big trade keeps its mark for as
  * long as the chart shows its candle. A trade the tape holds keeps the tape's row, which knows its trader's name.
  * `sinceMs` is where those marks begin; null when they go back to the first trade, or nothing has answered yet.
+ * `waiting`: earlier trades of this size may still come.
  */
 export function useWiderTrades(tape: readonly PersonTrade[], min: MinTradeSize, enabled: boolean, { decimals, usd }: QuoteRate) {
   const from = useContext(ChartTradesFrom);
   const coin = useContext(ChartCoin);
   const deployer = useLaunchWallet();
-  const { trades: read, reachMs, failed } = useSizedTrades(from, min, enabled);
+  const { trades: read, reachMs, failed, waiting } = useSizedTrades(from, min, enabled);
   const kept = useKeptTrades(tape, min, coin ?? sourceKey(from));
   // Only a list with an unpriced trade follows the live rate: any other would be drawn again on every tick for nothing.
   const rate = read?.some(trade => trade.volumeUsd === null) ? usd : null;
@@ -166,5 +234,5 @@ export function useWiderTrades(tape: readonly PersonTrade[], min: MinTradeSize, 
     return [...new Map([...older, ...kept, ...tape].map(trade => [trade.id, trade])).values()];
   }, [enabled, from, tape, kept, read, deployer, decimals, rate]);
   const sinceMs = Math.max(reachMs ?? 0, heldSince(tape, kept, failed));
-  return { trades, sinceMs: enabled && sinceMs > 0 ? sinceMs : null };
+  return { trades, waiting, sinceMs: enabled && sinceMs > 0 ? sinceMs : null };
 }

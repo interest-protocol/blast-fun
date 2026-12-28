@@ -38,6 +38,8 @@ export function candleGlide(draw: (bar: Bar) => void, settled: () => void, cover
   }
   return {
     settle,
+    /** Where a candle on its way will stand; null when none is. The price range and the marks take it from the start. */
+    arriving: () => frame ? target : null,
     /** Draws `bar`, the newest one, over the next frames. `before` is the newest bar the chart held until now. */
     to(bar: Bar, before: Bar | undefined) {
       const same = before?.timestamp === bar.timestamp;
