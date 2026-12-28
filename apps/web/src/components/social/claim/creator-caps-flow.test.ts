@@ -65,7 +65,7 @@ function server(requests: readonly Answer[], execute: Answer = { status: 200, bo
     const path = String(input);
     calls.push({ path, body: typeof init?.body === "string" ? JSON.parse(init.body) : null });
     let answer: Answer;
-    if (path === "/api/social/me/creator-caps") {
+    if (path === "/api/social/me/creator-caps?fees=1") {
       answer = requests[Math.min(asked++, requests.length - 1)]!;
       onAsked?.(asked);
     }
@@ -91,7 +91,7 @@ async function run(
     press: options.press,
   };
   const outcome = await runCreatorCapsClaim(deps, TARGET, new AbortController().signal);
-  const steps = fake.calls.map((call) => (call.path.endsWith("/execute") ? "execute" : call.path.endsWith("/creator-caps") ? "request" : call.path));
+  const steps = fake.calls.map((call) => (call.path.endsWith("/execute") ? "execute" : call.path.endsWith("/creator-caps?fees=1") ? "request" : call.path));
   return { ...fake, steps, outcome };
 }
 

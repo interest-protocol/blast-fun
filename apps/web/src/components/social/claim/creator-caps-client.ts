@@ -45,8 +45,9 @@ export function fetchCreatorCapsEligibility(options: SocialApiOptions, launchId:
   return callSocialApi(options, `${CREATOR_CAPS_PATH}?${search}`, { method: "GET" }, creatorCapsEligibilitySchema);
 }
 
+/** The rights, and in the same transaction the fees that wait: the receipt says both. */
 export function requestCreatorCaps(options: SocialApiOptions, launchId: string): Promise<ApiResult<CreatorCapsClaim>> {
-  return callSocialApi(options, CREATOR_CAPS_PATH, { method: "POST", body: { launch_id: launchId } }, creatorCapsClaimSchema);
+  return callSocialApi(options, `${CREATOR_CAPS_PATH}?fees=1`, { method: "POST", body: { launch_id: launchId } }, creatorCapsClaimSchema);
 }
 
 export function fetchCreatorInbox(options: SocialApiOptions, before: string | null): Promise<ApiResult<CreatorInbox>> {

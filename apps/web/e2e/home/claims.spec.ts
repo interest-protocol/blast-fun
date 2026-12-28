@@ -16,7 +16,7 @@ for (const frame of ["desktop", "phone"] as const) {
       route.fulfill({ json: { ...rewards, launches: rewards.launches.map((launch) => ({ ...launch, entitled_by: "creator" })) } }));
     await page.route(`**/creator-claims?recipient=${VIEWER.address}**`, (route) =>
       route.fulfill({ json: creatorClaimsBody({ kind: "address", address: VIEWER.address }, Date.now(), [pendingCreatorClaimRow(withFees), pendingCreatorClaimRow(fresh, "325874008:1:2:0")]) }));
-    await page.route("**/api/social/me/creator-caps", (route) => {
+    await page.route("**/api/social/me/creator-caps?fees=1", (route) => {
       asked.push(route.request().postDataJSON().launch_id);
       return route.fulfill({ status: 409, json: { error: "nothing_to_claim" } });
     });

@@ -234,9 +234,11 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
         return { ...built, simulation: await reads.simulate(built.kindBytes, claimant, { signal }) };
       };
       // Fees that cannot be claimed or read now (a paused vault, a node's bad answer) never keep the creator from the caps.
-      const withFees = await dryRun(true).catch(() => null);
-      const feesRefused = withFees === null || (withFees.simulation.status === "failure" && withFees.fees);
-      const claim = feesRefused ? await dryRun(false) : withFees;
+      // Only a page that says the fees come along asks for them: the reader is told all a claim pays out.
+      const asked = new URL(context.request.url).searchParams.get("fees") === "1";
+      const withFees = asked ? await dryRun(true).catch(() => null) : null;
+      const feesRefused = asked && (withFees === null || (withFees.simulation.status === "failure" && withFees.fees));
+      const claim = !withFees || feesRefused ? await dryRun(false) : withFees;
       if (feesRefused && claim.simulation.status === "success") {
         const reason = withFees?.simulation.status === "failure" ? withFees.simulation.reason : "unreadable";
         recordMetric("social.creator_caps", { outcome: "fees_left_out", reason, ...labels });

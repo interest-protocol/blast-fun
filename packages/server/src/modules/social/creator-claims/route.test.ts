@@ -260,8 +260,8 @@ function harness(options: Options = {}) {
     eligibility: () => routes.eligibility(new Request(`${ORIGIN}${CREATOR_CAPS_PATH}?launch_id=${LAUNCH_ID}`, {
       headers: { origin: ORIGIN, ...auth("embedded") },
     }), testClient()),
-    caps: (body: unknown, as: "embedded" | "session" | "none" = "embedded") =>
-      routes.caps(new Request(`${ORIGIN}${CREATOR_CAPS_PATH}`, {
+    caps: (body: unknown, as: "embedded" | "session" | "none" = "embedded", query = "") =>
+      routes.caps(new Request(`${ORIGIN}${CREATOR_CAPS_PATH}${query}`, {
         method: "POST",
         headers: { origin: ORIGIN, "content-type": "application/json", ...auth(as) },
         body: JSON.stringify(body),
@@ -463,18 +463,23 @@ test("a dry run that aborts is nothing to claim and is never sponsored; a full s
   await assertError(await limited.caps({ launch_id: LAUNCH_ID }), "rate_limited");
 });
 
-test("the fees a launch already holds come with its caps, and fees that abort never keep the caps back", async () => {
+test("the fees a launch already holds come with its caps where the page asks for them, and fees that abort never keep the caps back", async () => {
   const together = harness({ fees: true });
-  assert.equal((await together.caps({ launch_id: LAUNCH_ID })).status, 200);
+  assert.equal((await together.caps({ launch_id: LAUNCH_ID }, "embedded", "?fees=1")).status, 200);
   assert.deepEqual(together.sponsored.map(({ kindBytes }) => [...kindBytes]), [[1, 2, 3, 4]]);
 
+  // A page that does not say so gets the caps alone.
+  const unasked = harness({ fees: true });
+  assert.equal((await unasked.caps({ launch_id: LAUNCH_ID })).status, 200);
+  assert.deepEqual([unasked.built.map(({ fees }) => fees), unasked.sponsored.map(({ kindBytes }) => [...kindBytes])], [[false], [[1, 2, 3]]]);
+
   const paused = harness({ fees: true, feesAbort: true });
-  assert.equal((await paused.caps({ launch_id: LAUNCH_ID })).status, 200);
+  assert.equal((await paused.caps({ launch_id: LAUNCH_ID }, "embedded", "?fees=1")).status, 200);
   assert.deepEqual(paused.built.map(({ fees }) => fees), [true, false]);
   assert.deepEqual(paused.sponsored.map(({ kindBytes }) => [...kindBytes]), [[1, 2, 3]]);
 
   const unreadable = harness({ feesUnreadable: true });
-  const answer = await unreadable.caps({ launch_id: LAUNCH_ID });
+  const answer = await unreadable.caps({ launch_id: LAUNCH_ID }, "embedded", "?fees=1");
   assert.deepEqual([answer.status, (await answer.json()).fees_claimed], [200, false]);
   assert.deepEqual(unreadable.sponsored.map(({ kindBytes }) => [...kindBytes]), [[1, 2, 3]]);
 });
