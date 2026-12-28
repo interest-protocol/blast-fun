@@ -59,6 +59,7 @@ const routes: readonly PrivateRouteContract[] = [
     method: "POST",
     path: AIRDROP_SEND_PATH,
     maxBodyBytes: 1024,
+    resourceClass: "provider-heavy",
   },
   {
     id: "social.promotions.mine",

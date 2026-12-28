@@ -6,15 +6,17 @@ import type { findPresaleTransaction } from "@blast/server/modules/sponsor/runti
 
 /**
  * How long a batch without any answer holds the wallet's next airdrop back. Its bytes are good for the epoch they were
- * built in and the next, an epoch is about a day, and the third day is for one that runs long.
+ * built in and the next, an epoch is about a day, and the third day is for one that runs long. After it the batch can't
+ * land any more, but it may have paid, so the sender is asked first.
  */
 export const AIRDROP_ANSWER_WAIT_MS = 3 * 86_400_000;
-/** The longest one question to Sui may take. */
+/** The longest one question to Sui may take, and how many go out at once. */
 const ASK_TIMEOUT_MS = 2_500;
+const ASK_AT_ONCE = 5;
 
 type Context = Pick<SocialRequestContext, "transaction">;
 type OpenSend = Readonly<{ digest: string; sent_at_ms: string }>;
-type Run = Readonly<{ run_id: string; batches: number; closed: boolean; landed: number; waiting: boolean; paid: string | null }>;
+type Run = Readonly<{ run_id: string; batches: number; closed: boolean; landed: number; unsure: number; waiting: boolean; paid: string | null }>;
 
 /**
  * Asks Sui about the batches that stand in this send's way, and keeps every final answer. A batch is `never_sent` only
@@ -27,13 +29,17 @@ export async function settleEarlierSends(context: Context, ask: AirdropSendReque
         AND (r.run_id <> $2::uuid OR (s.batch = $3 AND s.digest <> $4))`,
     [ask.sender, ask.run_id, ask.send?.batch ?? null, ask.send?.digest ?? null],
   ), { label: "social.airdrop_open_sends" });
-  const answers = await Promise.all(open.rows.map(async ({ digest, sent_at_ms }) => {
+  const settled: { digest: string; sent_at_ms: string; state: string }[] = [];
+  const left = [...open.rows];
+  const settle = async ({ digest, sent_at_ms }: OpenSend) => {
     const found = await find(digest, { signal: AbortSignal.timeout(ASK_TIMEOUT_MS) }).catch(() => null);
-    if (found === null) return [];
-    if ("missingAtMs" in found) return wasNeverSent(found, Number(sent_at_ms)) ? [{ digest, sent_at_ms, state: "never_sent" }] : [];
-    return [{ digest, sent_at_ms, state: found.status === "success" ? "executed" : "failed" }];
+    if (found === null) return;
+    if (!("missingAtMs" in found)) settled.push({ digest, sent_at_ms, state: found.status === "success" ? "executed" : "failed" });
+    else if (wasNeverSent(found, Number(sent_at_ms))) settled.push({ digest, sent_at_ms, state: "never_sent" });
+  };
+  await Promise.all(Array.from({ length: ASK_AT_ONCE }, async () => {
+    for (let next = left.shift(); next; next = left.shift()) await settle(next);
   }));
-  const settled = answers.flat();
   if (settled.length === 0) return;
   await context.transaction((social) => social.write(
     "social_airdrop_sends",
@@ -51,13 +57,14 @@ export async function settleEarlierSends(context: Context, ask: AirdropSendReque
  */
 export async function claimAirdropSend(context: Context, ask: AirdropSendRequest, nowMs: number): Promise<AirdropSendResponse> {
   const { sender, run_id: runId, batches, send, replaces } = ask;
-  if (send && send.batch >= batches) throw new SocialRouteError("invalid_request");
   return context.transaction(async (social) => {
     await social.read("SELECT pg_advisory_xact_lock(hashtextextended('airdrop:' || $1::text, 0))", [sender]);
     const { rows: runs } = await social.read<Run>(
       `SELECT r.run_id::text, r.batches, r.closed_at_ms IS NOT NULL AS closed,
           (count(DISTINCT s.batch) FILTER (WHERE s.state = 'executed'))::int AS landed,
-          COALESCE(bool_or(s.state = 'sent' AND s.sent_at_ms > $3::bigint AND (r.run_id <> $2::uuid OR (s.batch = $4 AND s.digest <> $5))), false) AS waiting,
+          (count(DISTINCT s.batch) FILTER (WHERE s.state = 'sent' AND s.sent_at_ms <= $3::bigint))::int AS unsure,
+          -- Its own batch never goes out as a second transaction while nobody knows of the first.
+          COALESCE(bool_or(s.state = 'sent' AND CASE WHEN r.run_id = $2::uuid THEN s.batch = $4 AND s.digest <> $5 ELSE s.sent_at_ms > $3::bigint END), false) AS waiting,
           max(s.digest) FILTER (WHERE s.state = 'executed' AND r.run_id = $2::uuid AND s.batch = $4) AS paid
          FROM social_airdrop_runs r LEFT JOIN social_airdrop_sends s ON s.run_id = r.run_id
         WHERE r.sender = $1 AND (r.closed_at_ms IS NULL OR r.run_id = $2::uuid)
@@ -65,7 +72,7 @@ export async function claimAirdropSend(context: Context, ask: AirdropSendRequest
       [sender, runId, nowMs - AIRDROP_ANSWER_WAIT_MS, send?.batch ?? null, send?.digest ?? null],
     );
     const own = runs.find((run) => run.run_id === runId);
-    const told = (status: "waiting" | "paid_before" | "replaced", run: Run) => ({ status, run_id: run.run_id, sent: run.landed, batches: run.batches });
+    const told = (status: "waiting" | "paid_before" | "replaced", run: Run) => ({ status, run_id: run.run_id, sent: run.landed, unsure: run.unsure, batches: run.batches });
     if (own?.closed) return told("replaced", own);
     if (own && own.batches !== batches) throw new SocialRouteError("invalid_request");
     // The browser lost sight of it and signed another: that one would pay the same wallets again.
@@ -74,7 +81,7 @@ export async function claimAirdropSend(context: Context, ask: AirdropSendRequest
     if (waiting) return told("waiting", waiting);
     const others = runs.filter((run) => run !== own);
     // One that paid everybody is asked about too: its sender may only have seen it hang.
-    const paidBefore = others.find((run) => run.landed > 0 && run.run_id !== replaces);
+    const paidBefore = others.find((run) => run.landed + run.unsure > 0 && (run.run_id !== replaces?.run_id || run.landed > replaces.sent));
     if (paidBefore) return told("paid_before", paidBefore);
     if (!send) return { status: "go" };
 

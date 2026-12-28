@@ -110,6 +110,6 @@ test("the Search key pressed before the page runs opens Search on every page but
     Object.assign(window, { blastEarlyKey: key, blastEarlyAt: performance.now(), blastEarlyPath: window.location.pathname });
     const { search } = await openHome(t, { signedIn: true }, path);
     assert.equal(search.mock.callCount(), opened, path);
-    assert.equal((window as Window & { blastEarlyKey?: unknown }).blastEarlyKey === key, path === "/");
+    assert.equal((window as unknown as { blastEarlyKey?: unknown }).blastEarlyKey === key, path === "/");
   }
 });
