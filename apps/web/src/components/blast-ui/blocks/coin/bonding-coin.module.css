@@ -1402,7 +1402,7 @@
   }
   .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel[data-cap-label] ~ strong, .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel[data-cap-label] ~ .priceHold > strong { min-inline-size: 5.25rem; }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice:not(:empty) {
-    /* One fixed line: the move and "Delayed" are set in other sizes on its baseline, which would push the chart down. */
+    /* One fixed line: the move is set in another size on its baseline, which would push the chart down. */
     display: flex; align-items: baseline; justify-content: flex-end; gap: .5rem; align-self: start; block-size: 1.25rem; white-space: nowrap;
   }
   .page[data-coin-page] .headerPrice .capPrice .priceChange { order: -1; }

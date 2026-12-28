@@ -602,7 +602,6 @@ The board's small inline copy control (`button.lr2-cp`, 22 px, a 34 px hit area)
 | --- | --- | --- |
 | `copy-adjacent` | Avatar and coin tile sizes | both |
 | `copy-control-row` | Idle, desktop rich row | desktop |
-| `copy-control-button` | Button, wallet deposit address | desktop |
 
 ### CopyName
 

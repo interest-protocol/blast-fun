@@ -15,6 +15,7 @@ const picture = `import { createElement } from ${JSON.stringify(import.meta.reso
 registerHooks({ resolve: (specifier, context, next) => specifier === "next/image"
   ? { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(picture)}` } : next(specifier, context) });
 
+const { default: Link } = await import("next/link");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
 /** One load for the file: a module gives its sheet up once. */
@@ -54,7 +55,7 @@ type Place = keyof typeof PLACES;
 function draw(place: Place, money: ReactNode, failed = false, guest = false) {
   const home = place === "Home";
   const header = <DesktopHeader account={guest ? null : { menu: [] }} accountFailure={failed ? { retry: none } : undefined} buy={null} money={money}
-    lead={<><a aria-label="Blast home" href="/"><HelmetMark /></a>{home ? null : <BackLink header href="/" label="Trending" />}</>} />;
+    lead={<><Link aria-label="Blast home" href="/"><HelmetMark /></Link>{home ? null : <BackLink header href="/" label="Trending" />}</>} />;
   return renderToStaticMarkup(
     <AppRouterContext.Provider value={router}><PathnameContext.Provider value={home ? "/" : "/coin/moon"}>
       <AppShell aside={null} desktopHeader={header} home={home} notificationsHref="#signals" phoneChrome={null} signedIn={!guest} unreadCount={guest ? 0 : 12} viewer={null}>Rows</AppShell>

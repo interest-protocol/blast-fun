@@ -4,7 +4,7 @@ import { BoltIcon, SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitPopoverTrigger, type KitPopoverTriggerProps } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { DockBalanceSkeleton, DockPriceSkeleton, DockSkeleton } from "#web/components/blast-ui/DockSkeleton.tsx";
 import type { usePayBalances } from "./app-home/use-home-rows.ts";
-import { useHotkey } from "./app-home/desktop/desktop-prefs.ts";
+import { useSwapHotkey } from "./app-home/desktop/desktop-prefs.ts";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { keyShortcuts, tipWithKey } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -58,7 +58,7 @@ function AvailableBalances({ balances, loading, onPortfolio, portfolioKey }: Pic
 /** The swap window's button, in words, beside the money it spends. */
 function SwapButton() {
   const run = useShellActions();
-  const hotkey = useHotkey("swap");
+  const hotkey = useSwapHotkey();
   return <KitButton aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(hotkey)} aria-label="Swap" className={styles.swap} icon={<SwapIcon />}
     onClick={() => run("openHomeSwap")} title={tipWithKey("Swap", hotkey)}>
     <span className={styles.swapWord}>Swap</span>
