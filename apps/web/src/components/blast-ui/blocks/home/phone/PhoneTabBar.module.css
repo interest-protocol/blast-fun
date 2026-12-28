@@ -19,6 +19,8 @@
   align-items: center;
 }
 
+/* The Launch link is as tall as its neighbors: 4px taller, it pushed the whole row down. */
+[data-blast-ui] .bar.bar :global(.tab-ln) { height: 2.75rem; }
 [data-blast-ui] .bar.bar :global(.tab-ln-c) { inline-size: 2.75rem; block-size: 2.75rem; border-radius: var(--rd-toolbar); }
 
 /* Keep the icon centered inside the touch target. */

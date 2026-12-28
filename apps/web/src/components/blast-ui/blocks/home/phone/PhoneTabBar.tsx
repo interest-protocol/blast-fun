@@ -26,7 +26,7 @@ export type PhoneTabBarProps = Readonly<{
   profile: ReactNode;
 }>;
 
-/** The floating five-icon navigation bar, on the same fill as the phone's other controls. Each icon has a touch target at least 48 px tall. */
+/** The floating five-icon navigation bar, on the same fill as the phone's other controls. Each icon has a touch target 44 px tall. */
 export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHref, tradeHref, onSwap, swapOpen = false, profile }: PhoneTabBarProps) {
   const prefetchLaunch = useIdlePreparation();
   return (

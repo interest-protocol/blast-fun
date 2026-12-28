@@ -132,7 +132,7 @@ export function OwnPlaceBar({ place, guest, hidden, go }: {
 }) {
   if (guest) {
     return (
-      <section className={clsx(styles.bar, styles.ask)} aria-label="Your place">
+      <section className={clsx(styles.bar, styles.ask)} aria-label="Your place" data-toast-clear="">
         <span className={styles.rank} aria-hidden="true">#?</span>
         <b className={styles.name}>Your place</b>
         {guest}
@@ -154,7 +154,7 @@ export function OwnPlaceBar({ place, guest, hidden, go }: {
     </span>
   );
   return (
-    <section className={clsx(styles.bar, idle && styles.ask)} aria-label="Your place" data-hidden={hidden || undefined} inert={hidden}>
+    <section className={clsx(styles.bar, idle && styles.ask)} aria-label="Your place" data-hidden={hidden || undefined} data-toast-clear={hidden ? undefined : ""} inert={hidden}>
       {idle ? (
         <>
           <span className={styles.rank} aria-hidden="true">–</span>

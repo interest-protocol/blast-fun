@@ -208,6 +208,7 @@ function CoinDetails({ coin, holderId, holderRisk, sale }: { coin: DesktopCoin; 
     {coin.presale && <div id={holderId} className={styles.sale}>
       {sale ?? <PresaleDetails presale={coin.presale} progress={coin.progress} />}
     </div>}
+    {activity?.liquidity && <div>Liquidity<b>{activity.liquidity.text}</b></div>}
     <TradingDetails coin={coin} />
     {holders && <section id={coin.presale ? undefined : holderId} className={styles.details}>
       <h3><PeopleIcon />Holder snapshot</h3>

@@ -918,6 +918,20 @@ test("phone: Profile opens the public leaderboard and columns stay aligned as th
   }
 });
 
+test("phone: every button of the tab bar stands in the middle of it", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
+  const bar = page.locator("[data-shell-tabbar]").filter({ visible: true });
+  await bar.waitFor();
+  const off = await bar.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    return [...node.querySelectorAll<HTMLElement>(":scope > a, :scope > button, [aria-label='Profile menu']")].map(one => {
+      const { top, height } = one.getBoundingClientRect();
+      return [Math.round(height), Math.round(top + height / 2 - box.top - box.height / 2)];
+    });
+  });
+  assert.deepEqual(off, Array.from({ length: 5 }, () => [44, 0]));
+});
+
 test("phone: the leaderboard's leader stands on the podium, then in the bar once it scrolls away", async (t) => {
   const { page } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
   const { account, board } = await import("../../src/components/blast-ui/blocks/leaderboard/example-board.ts");
