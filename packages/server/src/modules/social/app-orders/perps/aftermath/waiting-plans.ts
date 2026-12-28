@@ -1,3 +1,4 @@
+import { abs, ceilTo, floorTo, larger, smaller, type Level } from "./numbers.ts";
 import type { WaitingMode } from "./waiting-orders.ts";
 
 /**
@@ -24,11 +25,7 @@ const PAST_MARKET = 5n;
 /** How many times above or below the market a limit may wait. */
 const FAR = 10n;
 
-const floor = (value: bigint, step: bigint) => value - (value % step);
 const ceiling = (value: bigint, by: bigint) => (value + by - 1n) / by;
-const size = (value: bigint) => (value < 0n ? -value : value);
-const larger = (a: bigint, b: bigint) => (a > b ? a : b);
-const smaller = (a: bigint, b: bigint) => (a < b ? a : b);
 const withRoom = (atoms: bigint) => ceiling(atoms * (HUNDRED + ROOM), HUNDRED);
 
 export type Direction = "long" | "short";
@@ -41,7 +38,6 @@ export type PlanMarket = Readonly<{
   /** Millionths of the size. `waited` is below zero when the venue pays; `blast` comes on top of both. */
   fees: Readonly<{ taken: bigint; waited: bigint; blast: bigint }>;
 }>;
-type Level = Readonly<{ price: bigint; size: bigint }>;
 export type PlanOrder = Readonly<{
   number: bigint; side: "buy" | "sell"; reduceOnly: boolean; left: bigint; full: bigint;
   /** Atoms in the bytes that placed it. Null when the app didn't place it. */
@@ -77,7 +73,7 @@ const sum = (orders: readonly PlanOrder[], side: PlanOrder["side"]) => orders.re
 
 /** The margin that the contract asks for: the larger of what all buys or all sells would leave, at the market's price. */
 export function marginNeed(base: bigint, orders: readonly PlanOrder[], mark: bigint, leverage: number): bigint {
-  const most = larger(size(base + sum(orders, "buy")), size(base - sum(orders, "sell")));
+  const most = larger(abs(base + sum(orders, "buy")), abs(base - sum(orders, "sell")));
   return ceiling(most * mark, ATOM * BigInt(leverage));
 }
 
@@ -85,7 +81,7 @@ export function marginNeed(base: bigint, orders: readonly PlanOrder[], mark: big
 const counted = ({ margin, profit }: PlanHolding) => margin + smaller(profit, 0n);
 
 /** On the market's step, in the person's favour. */
-const onTick = (limit: bigint, tick: bigint, buys: boolean) => (buys ? floor(limit, tick) : ceiling(limit, tick) * tick);
+const onTick = (limit: bigint, tick: bigint, buys: boolean) => (buys ? floorTo(limit, tick) : ceilTo(limit, tick));
 
 function limitPlan(market: PlanMarket, buys: boolean, limit: bigint, mode: WaitingMode, amount: bigint): LimitPlan {
   const value = (amount * limit) / ATOM;
@@ -139,8 +135,8 @@ export function planLimitOpen(market: PlanMarket, holding: PlanHolding | null, a
   const cost = price * (MILLION + BigInt(leverage) * (market.fees.taken + market.fees.blast));
   const scale = BigInt(leverage) * MILLION * ATOM;
   const least = ceiling(LEAST_ORDER * ATOM, limit * market.lot) * market.lot;
-  const amount = floor((larger(0n, ask.spend - lacks) * scale * (HUNDRED - ROOM)) / (cost * HUNDRED), market.lot);
-  if (amount < least) return { refused: "too_small", least: ceiling(lacks + ceiling(least * cost * HUNDRED, scale * (HUNDRED - ROOM)), CENT) * CENT };
+  const amount = floorTo((larger(0n, ask.spend - lacks) * scale * (HUNDRED - ROOM)) / (cost * HUNDRED), market.lot);
+  if (amount < least) return { refused: "too_small", least: ceilTo(lacks + ceiling(least * cost * HUNDRED, scale * (HUNDRED - ROOM)), CENT) };
   return {
     ...limitPlan(market, buys, limit, ask.mode, amount), leverage, spend: ask.spend, margin: (holding?.margin ?? 0n) + ask.spend,
     cancelTickets: base === 0n ? holding?.tickets ?? [] : [], cancelOrders: left.map(({ number }) => number),
@@ -155,7 +151,7 @@ export function planLimitClose(market: PlanMarket, holding: PlanHolding, ask: Li
   const limit = onTick(ask.limit, market.tick, buys);
   const wrong = wrongTerms(market, buys, limit, ask);
   if (wrong) return wrong;
-  const amount = floor((size(holding.base) * BigInt(ask.shareBps)) / 10_000n, market.lot);
+  const amount = floorTo((abs(holding.base) * BigInt(ask.shareBps)) / 10_000n, market.lot);
   const least = ceiling(LEAST_ORDER * ATOM, limit * market.lot) * market.lot;
   if (amount < least) return { refused: "too_small", least: ceiling(least * limit, ATOM) };
   return limitPlan(market, buys, limit, ask.mode, amount);
@@ -193,8 +189,8 @@ export function planLeverage(market: Pick<PlanMarket, "mark" | "mostLeverage">, 
   const { leverage, takeOut } = ask;
   if (!Number.isInteger(leverage) || leverage < 1 || leverage > market.mostLeverage) return { refused: "perps_leverage" };
   const spare = counted(holding) - withRoom(marginNeed(holding.base, holding.orders, market.mark, leverage));
-  const mostReturns = leverage > holding.leverage ? floor(larger(0n, smaller(spare, holding.margin)), CENT) : 0n;
+  const mostReturns = leverage > holding.leverage ? floorTo(larger(0n, smaller(spare, holding.margin)), CENT) : 0n;
   if (takeOut > mostReturns) return { refused: "margin_too_low" };
-  const spend = spare < 0n ? ceiling(-spare, CENT) * CENT : 0n;
+  const spend = spare < 0n ? ceilTo(-spare, CENT) : 0n;
   return { leverage, spend, returns: takeOut, mostReturns, margin: holding.margin + spend - takeOut };
 }
