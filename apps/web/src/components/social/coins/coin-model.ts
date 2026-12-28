@@ -5,7 +5,7 @@ import { coinMarks, coinNameMatches, coinPriority, coreCoin, curatedIdentity, fr
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { atomsValue, dollarsText, multiple, px, qty, servedUsd, signPct, usd } from "@blast/core/web/format.ts";
 import type { SocialTransferFee, SocialWallet, SocialWalletCoin } from "@blast/core/web/contracts/coins.ts";
-import { SUI_COIN_TYPE, USDC_COIN_TYPE, walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS, walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
 import type { WalletActionDraft } from "./wallet-action-draft";
 
 /**
@@ -310,9 +310,6 @@ export function numIn(text: string): number {
 
 /** What a wallet that pays its own fee keeps back when it sends all its SUI (0.02 SUI; a transfer costs about a tenth of it). */
 export const SUI_FEE_RESERVE_ATOMS = 20_000_000n;
-
-/** Sui's minimum gasless transfer is 0.01 native USDC (six decimals). */
-export const USDC_MIN_WITHDRAW_ATOMS = 10_000n;
 
 /** The most the sheet withdraws of `coin`: everything, unless the wallet pays its fee from the SUI it sends. */
 export function maxWithdrawAtoms(coin: WalletCoinView, fee: SocialTransferFee): bigint {

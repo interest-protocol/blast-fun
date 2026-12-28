@@ -17,7 +17,9 @@ export function createSignalStore() {
           mark.hit === prev.hit && mark.dim === prev.dim && mark.fills.length === prev.fills.length && mark.fills.every((fill, j) => {
             const old = prev.fills[j];
             return fill.side === old.side && fill.group === old.group && fill.timestampMs === old.timestampMs && fill.trader === old.trader
-              && fill.detail?.usd === old.detail?.usd && fill.detail?.cap === old.detail?.cap;
+              && fill.detail?.usd === old.detail?.usd && fill.detail?.cap === old.detail?.cap
+              && fill.detail?.quote?.amount === old.detail?.quote?.amount && fill.detail?.quote?.symbol === old.detail?.quote?.symbol
+              && fill.detail?.quote?.coinType === old.detail?.quote?.coinType;
           });
       })) return;
       snapshot = next;

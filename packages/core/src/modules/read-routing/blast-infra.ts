@@ -122,7 +122,11 @@ const COMMITTED_READ_PATHS = [
   ),
   new RegExp(`^/v1/vaults/${ID_SEGMENT}(?:/rewards)?$`),
   new RegExp(`^/v1/partners/${ID_SEGMENT}$`),
+  new RegExp(`^/v1/pads/coins(?:/${ID_SEGMENT}(?:/(?:trades|candles|holders))?)?$`),
 ];
+
+/** A read whose list of wallets is too long for a query. */
+const COMMITTED_READ_POST = "/v1/pads/trades";
 
 function independentReadInput(
   input: RequestInfo | URL,
@@ -134,9 +138,10 @@ function independentReadInput(
   const method = (
     init?.method ?? (input instanceof Request ? input.method : "GET")
   ).toUpperCase();
-  if (url.origin !== origin || (method !== "GET" && method !== "HEAD"))
-    return input;
-  const selected = COMMITTED_READ_PATHS.some((path) => path.test(url.pathname));
+  if (url.origin !== origin) return input;
+  const selected = method === "GET" || method === "HEAD"
+    ? COMMITTED_READ_PATHS.some((path) => path.test(url.pathname))
+    : method === "POST" && url.pathname === COMMITTED_READ_POST;
   if (!selected) return input;
   const target = new URL(
     `${url.pathname}${url.search}${url.hash}`,

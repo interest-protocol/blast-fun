@@ -1,8 +1,9 @@
-import { candleBucketStart, readMigratedChart, readPoolCandles, readPoolTrades, TRADE_PAGE, type ChartRoute, type MigratedChart, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { candleBucketStart, readMigratedChart, readPoolCandles, readPoolTrades, TRADE_PAGE, type ChartRoute, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { sectionFromRead, type Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
+import { responseError } from "#web/lib/errors.ts";
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { candlesFromTrades, sameChartMigration } from "./chart-live-model";
@@ -141,6 +142,25 @@ async function readLiveTrades(poolKey: string, dependencies: MarketDataDependenc
     truncated: tape.length === TRADE_PAGE.max,
   };
   return { section: sectionFromRead({ ...read, data: page }, (page) => page.liveTrades?.length === 0), page };
+}
+
+/** A pool's newest trade among all up to `checkpoint`; null when it has none. */
+export type NewestTrade = Readonly<{ trade: Pick<PoolTrade, "cursor" | "price"> | null; checkpoint: number }>;
+
+/** Opening rounds' fills are no word on the price, so a few of them can come first. */
+const NEWEST_TRADES = 20;
+
+export async function readNewestTrade(poolKey: string, dependencies: MarketDataDependencies): Promise<NewestTrade> {
+  // The read keeps none of a refusal's headers, and a busy server's wait is one of them.
+  let refusal: Response | undefined;
+  const fetch: typeof dependencies.fetch = async (input, init) => {
+    const response = await dependencies.fetch(input, init);
+    if (!response.ok) refusal ??= response;
+    return response;
+  };
+  const read = await readPoolTrades(poolKey, { limit: NEWEST_TRADES }, { ...dependencies, fetch });
+  if (read.status === "unavailable" || read.data.kind === "refused" || read.provenance.checkpoint === null) throw refusal ? responseError(null, refusal) : new Error("The pool's newest trade is unavailable");
+  return { trade: read.data.value.trades.find(({ kind }) => kind !== "opening_round_fill") ?? null, checkpoint: read.provenance.checkpoint };
 }
 
 /**

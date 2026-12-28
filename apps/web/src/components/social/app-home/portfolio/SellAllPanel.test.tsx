@@ -42,7 +42,7 @@ function routed({ from, target, amount }: TradeRouteRequest, out: bigint): Trade
 }
 
 /** A wallet's coins, on the button and in the list, with the browser's routes and our server's quotes counted. */
-function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: TradeRouteRequest) => TradeRouteAnswer, payout: SellAllSource["payout"] = "usdc") {
+function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: TradeRouteRequest) => TradeRouteAnswer, payout: SellAllSource["payout"] = "usdc", decimals = 6, answer?: (signal: AbortSignal) => Promise<unknown> | null) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.now() });
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
   const routes: string[] = [];
@@ -52,7 +52,7 @@ function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: T
   const kit = {
     batch: async () => world.deps,
     route: async (request: TradeRouteRequest) => { routes.push(request.from); return route(request); },
-    quote: async ({ in_coin }: SocialTradeQuoteRequest) => { served.push(in_coin); return { status: "ok", quote: { amount_out: served.length > 1 && coins.length === 1 ? "41000000" : "39000000", price_impact_bps: 20, unavailable_reason: null } }; },
+    quote: async ({ in_coin }: SocialTradeQuoteRequest, signal: AbortSignal) => { served.push(in_coin); const other = await answer?.(signal); if (other) return other; return { status: "ok", quote: { amount_out: served.length > 1 && coins.length === 1 ? `41${"0".repeat(decimals)}` : `39${"0".repeat(decimals)}`, price_impact_bps: 20, unavailable_reason: null } }; },
   } as unknown as TradeKit;
   const source: SellAllSource = {
     address: WALLET, owner: `account:${WALLET}`, readAt: 1, hidden: false, payout, slippageBps: 100, coins,
@@ -243,6 +243,9 @@ test("our server is not asked again for a coin that loses its value, and the coi
   assert.equal(served.length, 1);
   assert.equal(container.querySelector('[role="checkbox"]')?.getAttribute("aria-checked"), "false");
   assert.match(container.textContent ?? "", /39 USDC.*Value unknown/);
+  coins[0] = coin(1);
+  await show("list");
+  assert.equal(container.querySelector('[role="checkbox"]')?.getAttribute("aria-checked"), "false", "only the trader ticks it again");
 });
 
 // Fails if a price a sale refused comes back when the coin's value goes away again, or a loss measured by a value that is gone stays on the row.
@@ -265,6 +268,260 @@ test("a price carried past a lost value brings back no refused price and no old 
   await value(null);
   assert.equal(served.length, refused);
   assert.match(container.textContent ?? "", /41 USDC/, "the newer price, not the refused one");
+});
+
+// Fails if a coin our server priced stays ticked at the loss it had before SUI alone fell.
+test("a price is asked for again when SUI falls under it, and the sale waits meanwhile", async (t) => {
+  // 39 SUI at $1 is $39 of the coin's $40; at $0.60 it is $23.40.
+  const { client, container, served, pass, show } = shelf(t, [coin(1), { ...coin(2), usd: 39.5 }], () => ({ status: "no_route" }), "sui", 9);
+  const key = priceQuery({ kind: "coin", id: SOCIAL_TRADE_BASE_COINS.sui, window: "1h" }).queryKey;
+  const rate = (price_usd: string) => act(async () => { await client.cancelQueries({ queryKey: key }); client.setQueryData(key, { price_usd, price_as_of_ms: Date.now(), points: [] } as unknown as SocialPriceHistory); });
+  const ticks = () => [...container.querySelectorAll('[role="checkbox"]')].map((box) => box.getAttribute("aria-checked"));
+  await rate("1");
+  await show("list");
+  await rate("1");
+  await pass(0);
+  assert.deepEqual([served.length, ticks()], [2, ["true", "true"]]);
+  await rate("0.99");
+  await pass(2_000);
+  assert.equal(served.length, 2, "a small move asks for nothing");
+  await rate("0.6");
+  await pass(100);
+  assert.deepEqual([served.length, ticks()], [2, ["true", "true"]]);
+  assert.equal(container.querySelector("[data-trade]")?.getAttribute("aria-busy"), "true", "nothing sells at the old price");
+  await pass(1_100);
+  assert.equal(served.length, 4);
+  assert.deepEqual(ticks(), ["false", "false"]);
+  assert.match(container.textContent ?? "", /−41\.5% of its value/);
+});
+
+// Fails if a small fall of SUI leaves a coin ticked past the loss a coin may have and stay ticked.
+test("a small fall of SUI that takes a coin past the loss limit asks again", async (t) => {
+  // 39 SUI at $1 is 9.3% under the coin's $43; at $0.98 it is 11.1% under it.
+  const { client, container, served, pass, show } = shelf(t, [{ ...coin(1), usd: 43 }, coin(2)], () => ({ status: "no_route" }), "sui", 9);
+  const key = priceQuery({ kind: "coin", id: SOCIAL_TRADE_BASE_COINS.sui, window: "1h" }).queryKey;
+  const rate = (price_usd: string) => act(async () => { await client.cancelQueries({ queryKey: key }); client.setQueryData(key, { price_usd, price_as_of_ms: Date.now(), points: [] } as unknown as SocialPriceHistory); });
+  const ticks = () => [...container.querySelectorAll('[role="checkbox"]')].map((box) => box.getAttribute("aria-checked"));
+  await rate("1");
+  await show("list");
+  await rate("1");
+  await pass(0);
+  assert.deepEqual([served.length, ticks()], [2, ["true", "true"]]);
+  await rate("0.98");
+  await pass(100);
+  await pass(1_100);
+  assert.deepEqual([served.length, ticks()], [3, ["false", "true"]]);
+});
+
+// Fails if a price our server never answers keeps its request open after the list gave up on it.
+test("a price that takes too long is dropped", async (t) => {
+  // The oldest browsers we support have none.
+  t.mock.method(AbortSignal, "any", () => assert.fail("prices must work without AbortSignal.any"));
+  const signals: AbortSignal[] = [];
+  const { show, pass } = shelf(t, [coin(1)], () => ({ status: "no_route" }), "usdc", 6, (signal) => { signals.push(signal); return new Promise(() => undefined); });
+  await show("list");
+  assert.deepEqual(signals.map(({ aborted }) => aborted), [false]);
+  await pass(12_000);
+  assert.deepEqual(signals.map(({ aborted }) => aborted), [true]);
+});
+
+// Fails if a coin whose first judged price is still on its way is ticked meanwhile, or ticks itself after the trader chose.
+test("a coin waits unticked for its first judged price, and stays so once the trader chooses", async (t) => {
+  const coins: SellAllCoin[] = [coin(1), { ...coin(2), usd: null }];
+  let answers = true;
+  const { container, pass, show } = shelf(t, coins, () => ({ status: "no_route" }), "usdc", 6, () => answers ? null : new Promise((resolve) => { late = resolve; }));
+  let late: ((answer: null) => void) | undefined;
+  const boxes = () => [...container.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+  const ticks = () => boxes().map((box) => box.getAttribute("aria-checked"));
+  await show("list");
+  assert.deepEqual(ticks(), ["true", "false"]);
+  answers = false;
+  coins[1] = coin(2);
+  await show("list");
+  assert.ok(late, "its price is asked for again");
+  assert.deepEqual(ticks(), ["true", "false"]);
+  await act(async () => boxes()[0]!.click());
+  late(null);
+  await pass(1_000);
+  assert.deepEqual(ticks(), ["false", "false"]);
+});
+
+// Fails if a coin nobody valued is ticked while its price is slow, or one a running sale left out ticks itself after it.
+test("a coin without a value opens unticked, and one a sale left out stays so", async (t) => {
+  const coins: SellAllCoin[] = [coin(1), { ...coin(2), usd: null }];
+  const { container, pass, show } = shelf(t, coins, () => ({ status: "no_route" }), "usdc", 6, () => slow ? new Promise(() => undefined) : null);
+  let slow = true;
+  const ticks = () => [...container.querySelectorAll('[role="checkbox"]')].map((box) => box.getAttribute("aria-checked"));
+  await show("list");
+  assert.deepEqual(ticks(), ["true", "false"], "its price is not in yet");
+  await show("none");
+  slow = false;
+  await show("list", { id: "s", coins: [coin(1).coinType], step: null } as unknown as ManySale);
+  await show("list");
+  coins[1] = coin(2);
+  await show("list");
+  await pass(1_000);
+  assert.equal(ticks().at(-1), "false");
+});
+
+// Fails if a coin of a sale that was called off ticks itself again after it lost its value.
+test("a coin of a sale opened again and called off does not tick itself once it lost its value", async (t) => {
+  const coins: SellAllCoin[] = [coin(1), coin(2)];
+  const { container, show } = shelf(t, coins, () => ({ status: "no_route" }));
+  const ticks = () => [...container.querySelectorAll('[role="checkbox"]')].map((box) => box.getAttribute("aria-checked"));
+  await show("list", { id: "s", coins: coins.map(({ coinType }) => coinType), step: null } as unknown as ManySale);
+  coins[1] = { ...coin(2), usd: null };
+  await show("list");
+  assert.deepEqual(ticks(), ["true", "false"]);
+  coins[1] = coin(2);
+  await show("list");
+  assert.deepEqual(ticks(), ["true", "false"]);
+});
+
+// Fails if a coin a sale kept takes with it that the trader had chosen, so that a later coin ticks itself.
+test("a coin that comes after a sale kept the trader's only pick is not ticked by itself", async (t) => {
+  const coins: SellAllCoin[] = [{ ...coin(1), usd: null }];
+  const { container, world, pass, show } = shelf(t, coins, () => ({ status: "no_route" }));
+  world.answer = (build) => ({ ...build, trades: [], transaction: null, left_out: build.trades.map(({ coin_type }) => ({ coin_type, reason: "try_again" })) });
+  const boxes = () => [...container.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+  await show("list");
+  await act(async () => boxes()[0]!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>("[data-trade]")!.click());
+  await pass(1_000);
+  assert.deepEqual(boxes().map((box) => box.getAttribute("aria-checked")), ["false"], "the sale kept it");
+  coins.push({ ...coin(2), usd: null });
+  await show("list");
+  coins[1] = coin(2);
+  await show("list");
+  assert.deepEqual(boxes().map((box) => box.getAttribute("aria-checked")), ["false", "false"]);
+});
+
+// Fails if a coin that comes after a sale was called off joins the next one by itself.
+test("a coin that comes after a sale is not ticked once its value is in", async (t) => {
+  const coins: SellAllCoin[] = [coin(1)];
+  const { container, show } = shelf(t, coins, () => ({ status: "no_route" }));
+  const ticks = () => [...container.querySelectorAll('[role="checkbox"]')].map((box) => box.getAttribute("aria-checked"));
+  await show("list");
+  await show("list", { id: "s", coins: [coin(1).coinType], step: null } as unknown as ManySale);
+  await show("list");
+  coins.push({ ...coin(2), usd: null });
+  await show("list");
+  coins[1] = coin(2);
+  await show("list");
+  assert.deepEqual(ticks(), ["true", "false"]);
+});
+
+// Fails if a press on Sell goes through although another ticked coin came and went, its price still being read.
+test("a press on Sell does nothing once a coin with no price yet was ticked under it", async (t) => {
+  let slow = false;
+  const coins: SellAllCoin[] = [coin(1), coin(2)];
+  const { container, world, pass, show } = shelf(t, coins, () => ({ status: "no_route" }), "usdc", 6, () => slow ? new Promise(() => undefined) : null);
+  let builds = 0;
+  world.answer = (build) => { builds += 1; return { ...build, trades: [], transaction: null, left_out: [] }; };
+  await show("list");
+  const [, second] = coins;
+  coins.pop();
+  await show("list");
+  const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
+  const key = (type: string) => act(async () => { button.dispatchEvent(new window.KeyboardEvent(type, { key: " ", bubbles: true })); });
+  await key("keydown");
+  slow = true;
+  coins.push({ ...second!, atoms: "2000", balance: "2000" });
+  await show("list");
+  assert.match(button.textContent ?? "", /Sell 2 coins/);
+  coins.pop();
+  await show("list");
+  await key("keyup");
+  await act(async () => button.click());
+  await pass(1_000);
+  assert.equal(builds, 0);
+});
+
+// Fails if one refusal by a busy server leaves a coin it had priced without a price until the list is opened again.
+test("a coin whose new price our server refuses once is asked for again", async (t) => {
+  let busy = false;
+  const { client, container, served, pass, show } = shelf(t, [{ ...coin(1), usd: 43 }, coin(2)], () => ({ status: "no_route" }), "sui", 9, () => busy ? Promise.resolve({ status: "error" }) : null);
+  const key = priceQuery({ kind: "coin", id: SOCIAL_TRADE_BASE_COINS.sui, window: "1h" }).queryKey;
+  const rate = (price_usd: string) => act(async () => { await client.cancelQueries({ queryKey: key }); client.setQueryData(key, { price_usd, price_as_of_ms: Date.now(), points: [] } as unknown as SocialPriceHistory); });
+  await rate("1");
+  await show("list");
+  await rate("1");
+  await pass(0);
+  busy = true;
+  await rate("0.98");
+  await pass(100);
+  await pass(2_000);
+  assert.match(container.textContent ?? "", /No price/);
+  // The mocked clock repeats a request that real timers do not, so the query itself says whether it is asked again.
+  assert.ok(client.getQueryCache().getAll().some(({ state }) => state.status === "error" && (state.data as { status?: string } | undefined)?.status === "priced"));
+  busy = false;
+  const before = served.length;
+  // The rate stays fresh meanwhile.
+  for (let second = 0; second < 30; second += 1) { await rate("0.98"); await pass(1_000); }
+  assert.ok(served.length > before);
+  assert.doesNotMatch(container.textContent ?? "", /No price/);
+});
+
+// Fails if a press on Sell goes through although another coin was ticked and lost its tick again before it lifted.
+test("a press on Sell does nothing once the ticks changed under it, even if they changed back", async (t) => {
+  const coins: SellAllCoin[] = [coin(1), { ...coin(2), usd: null }];
+  const { container, world, pass, show } = shelf(t, coins, () => ({ status: "no_route" }));
+  let builds = 0;
+  world.answer = (build) => { builds += 1; return { ...build, trades: [], transaction: null, left_out: build.trades.map(({ coin_type }) => ({ coin_type, reason: "price_moved" })) }; };
+  await show("list");
+  const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
+  const key = (type: string) => act(async () => { button.dispatchEvent(new window.KeyboardEvent(type, { key: " ", bubbles: true })); });
+  const ticks = () => [...container.querySelectorAll('[role="checkbox"]')].map((box) => box.getAttribute("aria-checked"));
+  await key("keydown");
+  coins[1] = coin(2);
+  await show("list");
+  assert.deepEqual(ticks(), ["true", "true"]);
+  coins[1] = { ...coin(2), usd: null };
+  await show("list");
+  assert.deepEqual(ticks(), ["true", "false"]);
+  await key("keyup");
+  await act(async () => button.click());
+  await pass(1_000);
+  assert.equal(builds, 0);
+  await act(async () => button.click());
+  await pass(1_000);
+  assert.equal(builds, 1, "the next press sells");
+});
+
+// Fails if a coin whose new price never comes keeps the others from being sold.
+test("a price that cannot be read again leaves the sale to the other coins", async (t) => {
+  const { client, container, pass, show } = shelf(t, [{ ...coin(1), usd: 43 }, coin(2)], () => ({ status: "no_route" }), "sui", 9, () => stuck ? new Promise(() => undefined) : null);
+  let stuck = false;
+  const key = priceQuery({ kind: "coin", id: SOCIAL_TRADE_BASE_COINS.sui, window: "1h" }).queryKey;
+  const rate = (price_usd: string) => act(async () => { await client.cancelQueries({ queryKey: key }); client.setQueryData(key, { price_usd, price_as_of_ms: Date.now(), points: [] } as unknown as SocialPriceHistory); });
+  await rate("1");
+  await show("list");
+  await rate("1");
+  await pass(0);
+  stuck = true;
+  await rate("0.98");
+  await pass(100);
+  for (let second = 0; second < 15; second += 1) { await rate("0.98"); await pass(1_000); }
+  assert.match(container.textContent ?? "", /No price/);
+  assert.match(container.textContent ?? "", /Sell 1 coin/);
+  assert.notEqual(container.querySelector("[data-trade]")?.getAttribute("aria-busy"), "true");
+});
+
+// Fails if a list opened before SUI's rate leaves every coin to be ticked by hand, or ticks more once the trader chose some.
+for (const chose of [false, true]) test(`coins of a list opened before the rate ${chose ? "stay as the trader set them" : "are ticked"} once it is known`, async (t) => {
+  // At $1 each pays $39: of $40 it is ticked, and of $80 it loses too much.
+  const { client, container, pass, show } = shelf(t, [coin(1), coin(2), { ...coin(3), usd: 80 }], () => ({ status: "no_route" }), "sui", 9);
+  const boxes = () => [...container.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+  const ticks = () => boxes().map((box) => box.getAttribute("aria-checked"));
+  await show("list");
+  assert.deepEqual(ticks(), ["false", "false", "false"]);
+  assert.match(container.textContent ?? "", /Select 3 with unknown value/);
+  if (chose) await act(async () => boxes()[1]!.click());
+  await act(async () => { client.setQueryData(priceQuery({ kind: "coin", id: SOCIAL_TRADE_BASE_COINS.sui, window: "1h" }).queryKey, { price_usd: "1", price_as_of_ms: Date.now(), points: [] } as unknown as SocialPriceHistory); });
+  await pass(100);
+  await pass(2_000);
+  assert.deepEqual(ticks(), chose ? ["false", "true", "false"] : ["true", "true", "false"]);
+  assert.doesNotMatch(container.textContent ?? "", /unknown value/);
 });
 
 // Fails if dust our server priced without a rate keeps "Value unknown" after it is worth more and the rate is known.

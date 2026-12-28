@@ -4,11 +4,14 @@ import { compactFigure, numberDecimal, readableUsd } from "#web/lib/market-forma
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { clearsMinimum, type MinTradeSize } from "./marker-filter.ts";
 import { dollarsNow } from "./people-bubbles.ts";
+import type { QuoteSize } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
 import type { TradeLevel } from "./trade-levels.ts";
 
 /** What a marker's card needs to print a fill: the quote coin, both coins' decimals, and USD rates. */
 export type MarkerUnits = Readonly<{
   quoteSymbol: string;
+  /** The quote coin's type, for its logo. */
+  quoteType?: string | null;
   quoteDecimals: number | null;
   memeDecimals: number | null;
   /** USD per quote coin, for a trade's dollar size. */
@@ -21,7 +24,7 @@ export const NO_UNITS: MarkerUnits = { quoteSymbol: "", quoteDecimals: null, mem
 export const MarkerUnitsContext = createContext<MarkerUnits>(NO_UNITS);
 
 /** One fill as a card prints it: its dollar size, its size in the quote coin, and the market cap it traded at. */
-export type TradeFigures = Readonly<{ usd: number | null; quote: string | null; cap: string | null }>;
+export type TradeFigures = Readonly<{ usd: number | null; quote: QuoteSize | null; cap: string | null }>;
 
 /**
  * A fill's figures from its atoms. `usd` is its dollar size as it traded; without one the quote coin's price now stands
@@ -29,12 +32,12 @@ export type TradeFigures = Readonly<{ usd: number | null; quote: string | null; 
  * so the card and the marker's height agree. Any figure the inputs cannot give is null and the card says so.
  */
 export function tradeFigures(quote: bigint | null | undefined, meme: bigint | null | undefined, usd: number | null | undefined, units: MarkerUnits): TradeFigures {
-  const { quoteDecimals, memeDecimals, tradeUsd, circulating, quoteSymbol } = units;
+  const { quoteDecimals, memeDecimals, tradeUsd, circulating, quoteSymbol, quoteType } = units;
   const amount = quote != null && quote > 0n && quoteDecimals !== null ? compactFigure(quote.toString(), quoteDecimals) : null;
   const dollars = usd ?? dollarsNow(quote, quoteDecimals, tradeUsd);
   const cap = dollars && meme && memeDecimals !== null && circulating
     ? readableUsd(numberDecimal(dollars / Number(shiftDecimal(meme.toString(), -memeDecimals)) * circulating)) : null;
-  return { usd: dollars, quote: amount ? `${amount} ${quoteSymbol}`.trim() : null, cap };
+  return { usd: dollars, quote: amount ? { amount, symbol: quoteSymbol, coinType: quoteType } : null, cap };
 }
 
 type Mark = NonNullable<TradeLevel["marks"]>[number];

@@ -3,6 +3,7 @@ import { infiniteQueryOptions, keepPreviousData, QueryObserver, queryOptions, re
 
 import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
+import { readOnReturn } from "#web/lib/query/polling.ts";
 import {
   HOME_DEFAULT_WINDOW,
   HOME_LAUNCHER_PARAM,
@@ -143,9 +144,8 @@ export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Win
   const list = detail === "market" && holderLimit === 1 && window === "24h";
   return queryOptions({
     queryKey: detail ? [...key, detail === "row" ? "row_details" : "rolling_market_details"] : key,
-    queryFn: ({ client, signal, queryKey }): Promise<MarketPage> => list
-      ? readMarketList(client, queryKey, presaleIds, window, detail, signal)
-      : fetchHomeCoins(presaleIds, window, signal, holderLimit, detail),
+    queryFn: ({ client, signal, queryKey }) => readMarketWithCooldown(client.getQueryCache().find({ queryKey, exact: true }),
+      (): Promise<MarketPage> => list ? readMarketList(client, queryKey, presaleIds, window, detail, signal) : fetchHomeCoins(presaleIds, window, signal, holderLimit, detail)),
     staleTime: list ? marketStaleTime : PUBLIC_STALE_MS,
     ...marketReadPolicy,
     // A coin page's Checks (Top 10, the dev's share) keep their last figures through one refresh that missed the
@@ -160,8 +160,11 @@ export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Win
  * asks through here, because another id or holder limit is another key, and the same coin is read twice.
  */
 export function coinPageQuery({ coinType, presaleId }: Readonly<{ coinType: string | null; presaleId?: string | null }>) {
-  if (presaleId) return coinsByIdsQuery([presaleId], "24h", HOME_MAX_HOLDERS, "row");
-  return coinsByIdsQuery(coinType ? [coinType] : [], "24h", undefined, "row");
+  const read = presaleId
+    ? coinsByIdsQuery([presaleId], "24h", HOME_MAX_HOLDERS, "row")
+    : coinsByIdsQuery(coinType ? [coinType] : [], "24h", undefined, "row");
+  // The day open it carries is good for a minute: after a longer absence the header has no 24h move until this read.
+  return { ...read, refetchOnWindowFocus: readOnReturn };
 }
 
 /**
@@ -182,7 +185,8 @@ export async function coinPageAnswer(client: QueryClient, coin: Parameters<typeo
 export function recentCoinsQuery(ids: readonly string[]) {
   return queryOptions({
     ...coinsByIdsQuery(ids, "24h", 1, "market"),
-    queryFn: ({ client, queryKey }) => readMarketList(client, queryKey, ids, "24h", "market"),
+    queryFn: ({ client, queryKey }) => readMarketWithCooldown(client.getQueryCache().find({ queryKey, exact: true }),
+      () => readMarketList(client, queryKey, ids, "24h", "market")),
   });
 }
 

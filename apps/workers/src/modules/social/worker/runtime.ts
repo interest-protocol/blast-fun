@@ -244,7 +244,7 @@ export function createSocialWorker({
           await fence(transaction);
           await requireCut(transaction);
           return prepared ? prepared(transaction.forModule("social")) : step.run(transaction.forModule("social"), stepBounds, { now });
-        }, { label: `social.worker.${step.name}`, isolationLevel: "REPEATABLE READ", retry: true });
+        }, { label: `social.worker.${step.name}`, isolationLevel: step.isolationLevel ?? "REPEATABLE READ", retry: true });
         for (const key of SOCIAL_WORKER_COUNTS) counts[key] += report[key] ?? 0;
       } catch (error) {
         failed = true;

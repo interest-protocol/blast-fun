@@ -108,8 +108,12 @@ export async function ensureCredential(signer: LaunchpadSigner): Promise<Credent
 
 export type Placed = Readonly<{ digest: string; ok: boolean }>;
 
-/** Builds the order's transaction, has the wallet sign exactly it, and sends it. The wallet pays gas. */
-export async function placeOrder(signer: LaunchpadSigner, order: Readonly<{ kind: "limit"; request: LimitOrderRequest } | { kind: "dca"; request: DcaOrderRequest }>): Promise<Placed> {
+/**
+ * Builds the order's transaction, has the wallet sign exactly it, and sends it. The wallet pays gas.
+ * `checkPrice` throws when the order's price is no longer the coin's. It is the last thing before the wallet is asked,
+ * as the market moves while Aftermath builds the order.
+ */
+export async function placeOrder(signer: LaunchpadSigner, order: Readonly<{ kind: "limit"; request: LimitOrderRequest } | { kind: "dca"; request: DcaOrderRequest }>, checkPrice: () => Promise<void>): Promise<Placed> {
   await ensureCredential(signer);
   const txKind = order.kind === "limit" ? await limitOrderKind(order.request) : await dcaOrderKind(order.request);
   const client = createMainnetClient();
@@ -121,6 +125,7 @@ export async function placeOrder(signer: LaunchpadSigner, order: Readonly<{ kind
   }
   transaction.setSender(signer.address);
   const bytes = await transaction.build({ client });
+  await checkPrice();
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new OrderSignError("The wallet signed a different transaction. Nothing was sent.");
   const answer = await client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature] }).catch(() => {

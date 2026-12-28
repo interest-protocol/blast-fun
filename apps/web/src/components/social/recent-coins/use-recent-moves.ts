@@ -10,6 +10,7 @@ import { CoinPageRanges } from "#web/components/blast-ui/blocks/coin/coin-return
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { cachedMarkets, marketClock, marketPoll, unlistedKeys, type MarketPage } from "../coin-home/market-batch.ts";
+import { readOnReturn } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinsByIdsQuery, recentCoinsQuery } from "../coin-home/home-client.ts";
 import { coinAtPrice } from "../coin-home/live-market.ts";
@@ -96,6 +97,8 @@ export function useRecentMoves(coins: readonly RecentCoin[], current: string) {
   const client = useAppQueryClient();
   const reads = useQueries({ queries: batches.map(ids => ({
     ...recentCoinsQuery(ids), refetchInterval: marketPoll,
+    // The minute read stops while the tab is hidden, and moves over two minutes old are not shown: read again on return.
+    refetchOnWindowFocus: readOnReturn,
   })) }, client);
   const excluded = new Set(reads.flatMap(read => read.data?.excluded ?? []));
   const answers = reads.flatMap(read => read.isSuccess && !read.failureCount ? [read.data] : []);

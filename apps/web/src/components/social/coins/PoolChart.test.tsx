@@ -137,6 +137,78 @@ test("a pool chart reads again when live data returns, whatever its first read i
   assert.match(chart.text(), /USDC/);
 });
 
+// Fails if a candle size loaded before the last trade shows the price from before it, as nothing marks it old.
+test("a pool chart keeps the newest price it heard when the candle size changes with no live data", async (t) => {
+  let request: MarketStreamRequest | undefined;
+  const saved = window.location.href;
+  const socket = installLiveSocket();
+  t.after(() => { socket.restore(); window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
+  t.mock.method(MarketStreamHub.prototype, "subscribe", (next: MarketStreamRequest) => {
+    if (next.listener.fence) request = next;
+    return { state: () => "connecting", ready: () => false, stop: () => {} };
+  });
+  const { checkpoint } = CANDLES.provenance;
+  const chart = await mount(t, (path, url) => path === CANDLE_PATH
+    ? Response.json({ ...CANDLES, interval: url.searchParams.get("interval"), provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 }, migration: null, candles: CANDLES.candles.map((candle) => ({ ...candle, interval: url.searchParams.get("interval"), bucket_start: candleBucketStart(url.searchParams.get("interval") as CandleInterval, AT) })).slice(-1) })
+    : Response.json({}, { status: 404 }));
+  const { listener } = request!;
+  await act(async () => {
+    listener.pool!(POOL_KEY, "live");
+    listener.fence!(POOL_KEY, checkpoint, { lastEvent: checkpoint });
+  });
+  assert.equal(chartPriceRead(POOL_KEY)?.price, CANDLES.candles.at(-1)!.close);
+  const cursor = `${checkpoint + 5}:1:0:0`;
+  const provenance = { source: "blast-infra", network: "mainnet", deployment: null, checkpoint: checkpoint + 5, timestampMs: AT, observedAt: AT, lagMs: 0 } as const;
+  await act(async () => {
+    listener.frame!({ type: "trade", cursor, checkpoint: checkpoint + 5, timestampMs: AT, poolKey: POOL_KEY, provenance, trade: { cursor, timestampMs: AT, digest: "1".repeat(32), poolKey: POOL_KEY, venue, trader: null, side: "buy", kind: "buy", quoteAmount: 5n, memeAmount: 3n, price: "3", volumeUsd: null, venueSwap: null } } as unknown as Parameters<NonNullable<typeof listener.frame>>[0], 1);
+    listener.pool!(POOL_KEY, "reconnecting");
+  });
+  const other = await waitFor(() => [...chart.container.querySelectorAll("button")].find(({ textContent }) => textContent === "15m"), "the candle sizes", 3_000);
+  await act(async () => other!.click());
+  await act(async () => settleQueries(chart.client));
+  assert.deepEqual([chartPriceRead(POOL_KEY)?.price, chartPriceRead(POOL_KEY)?.behindFence], ["3", true]);
+});
+
+// This fails if a chart does not ask its pool's own trades about one that was announced and never came, so its price stays held.
+for (const kind of ["pool", "coin"] as const) test(`a ${kind} chart asks its pool's trades whether an announced trade has a price`, async (t) => {
+  const requests: MarketStreamRequest[] = [];
+  const socket = installLiveSocket();
+  t.after(() => socket.restore());
+  t.mock.method(MarketStreamHub.prototype, "subscribe", (next: MarketStreamRequest) => {
+    if (next.listener.frame) requests.push(next);
+    return { state: () => "live", ready: () => true, stop: () => {} };
+  });
+  const at = CANDLES.provenance.checkpoint + 2;
+  const provenance = { ...CANDLES.provenance, checkpoint: at, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 };
+  const key = kind === "pool" ? POOL_KEY : CANDLES.migration.curve_pool_key;
+  const trades = Promise.withResolvers<Response>();
+  let asks = 0;
+  await mount(t, (path, url) => {
+    if (path.endsWith("/trades")) {
+      // The coin chart's own trade list reads without a checkpoint.
+      if (url.searchParams.get("at") !== String(at)) return Response.json({}, { status: 404 });
+      asks++;
+      return trades.promise;
+    }
+    if (!path.endsWith("/candles") || url.searchParams.get("interval") === "1d") return Response.json({}, { status: 404 });
+    return Response.json({ ...CANDLES, interval: url.searchParams.get("interval"), provenance, migration: null });
+  }, { kind, wait: false });
+  await waitFor(() => requests.length > 0, "the stream");
+  const { listener } = requests.at(-1)!;
+  const announced = `${at}:1:0:0`;
+  await act(async () => {
+    listener.pool!(key, "live");
+    listener.fence!(key, at, { lastEvent: at, last: announced, announced });
+  });
+  await waitFor(() => chartPriceRead(key)?.behindFence === true, "the close, held", 3_000);
+  assert.equal(asks, 1);
+  const { trades: [row] } = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-trades-cetus.json", import.meta.url), "utf8"));
+  // A curve's trades are never pool swaps.
+  const shape = kind === "pool" ? {} : { kind: "sell", venue_swap: null };
+  await act(async () => trades.resolve(Response.json({ provenance, trades: [{ ...row, ...shape, pool_key: key, venue: key.split(":")[0], cursor: announced, checkpoint: at }] })));
+  await waitFor(() => chartPriceRead(key)?.price === CANDLES.candles.at(-1)!.close && !chartPriceRead(key)?.behindFence, "the close, confirmed", 3_000);
+});
+
 test("a page that holds its price to its own rule decides the chart's current price", async (t) => {
   const fresh = { ...CANDLES, provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 }, migration: null };
   const confirmed: NonNullable<Price> = {
@@ -404,10 +476,16 @@ for (const landed of [true, false]) test(`a pool's candle size is read when the 
   assert.equal(loading(), !landed, "candles that landed are drawn with the press");
   await act(async () => { slow.resolve(); await settleQueries(chart.client); });
   await waitFor(plot, "the picked size", 3_000);
+  const period = () => init(chart.container.querySelector<HTMLElement>("[data-kline-plot]")!)!.getPeriod();
+  await waitFor(() => period()?.type === "hour", "the hour's candles", 2_000);
   assert.equal(hours(), 1, "the press starts no second read");
   const quarter = [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "15m");
-  await act(async () => quarter?.click());
+  assert.ok(quarter);
+  const quarters = intervals.filter(interval => interval === "15m").length;
+  await act(async () => quarter.click());
   assert.equal(loading(), false, "a size already seen is back at once");
+  await waitFor(() => period()?.type === "minute" && period()?.span === 15, "the quarter hour's candles", 2_000);
+  assert.equal(intervals.filter(interval => interval === "15m").length, quarters, "and is not read again");
 });
 
 for (const aged of [false, true]) test(aged ? "a candle size read a while ago is read again with the press" : "returning to a candle size never brings back a price from before the newest trade", async t => {
@@ -508,4 +586,65 @@ for (const outcome of ["same price", "no price", "refused"] as const) test(`a sa
   await settle();
   const volume = () => init(chart.container.querySelector<HTMLElement>("[data-kline-plot]")!)!.getDataList().at(-1)!.volume! * 10 ** usdcPoolQuote().decimals;
   await waitFor(() => Math.round(volume()) === known, "that trade's volume", 2_000);
+  if (outcome === "no price") assert.equal(chartPriceRead(POOL_KEY)?.price ?? null, null, "nor does the read that landed bring it back");
+});
+
+for (const next of ["another size", "the same size"] as const) test(`a new candle size the server is behind on draws what it has, and ${next === "another size" ? "the next size still asks for the trade it misses" : "catches up once a refusal's wait is over"}`, async t => {
+  const saved = window.location.href;
+  t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
+  t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => 1414);
+  let request: MarketStreamRequest | undefined;
+  const socket = installLiveSocket();
+  t.after(() => socket.restore());
+  t.mock.method(MarketStreamHub.prototype, "subscribe", (next: MarketStreamRequest) => {
+    if (next.listener.fence) request = next;
+    return { state: () => "connecting", ready: () => false, stop: () => {} };
+  });
+  const { checkpoint } = CANDLES.provenance;
+  const known = checkpoint + 5;
+  const asked: string[] = [];
+  let refusedAt = 0;
+  const readAfter: number[] = [];
+  const chart = await mount(t, async (path, url) => {
+    if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+    const interval = url.searchParams.get("interval") as CandleInterval;
+    const at = url.searchParams.get("at");
+    asked.push(`${interval} ${at ?? "any"}`);
+    if (interval === "15m" && refusedAt) readAfter.push(performance.now() - refusedAt);
+    else if (interval === "15m" && at) {
+      refusedAt = performance.now();
+      return Response.json({ error: { code: "rate_limited" } }, { status: 429, headers: { "retry-after": "4" } });
+    }
+    return Response.json({ ...CANDLES, migration: null, interval,
+      provenance: { ...CANDLES.provenance, checkpoint: interval === "1h" || at ? known : checkpoint, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
+      candles: [{ ...CANDLES.candles[0], open: "1", low: "1", high: "1", close: "1", volume_quote: String(interval === "1h" || at ? known : checkpoint), bucket_start: candleBucketStart(interval, AT), interval }],
+    });
+  }, { initialControls: { range: "all", interval: "1h" }, wait: false, gcTime: 60_000 });
+  const drawn = () => {
+    const plot = chart.container.querySelector<HTMLElement>("[data-kline-plot]");
+    if (!plot) return null;
+    const { type, span } = init(plot)!.getPeriod()!;
+    return `${span} ${type}, volume ${Math.round(init(plot)!.getDataList().at(-1)!.volume! * 10 ** usdcPoolQuote().decimals)}`;
+  };
+  const press = (interval: string) => act(async () => [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === interval)!.click());
+  await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "pool plot", 3_000);
+  await act(async () => { await settleQueries(chart.client); });
+  await press("15m");
+  await act(async () => request!.listener.fence!(POOL_KEY, known, { lastEvent: known }));
+  const older = `15 minute, volume ${checkpoint}`;
+  await waitFor(() => drawn() === older, "the older candles rather than an error", 2_000);
+  if (next === "the same size") {
+    // The stream's own retry is due within three seconds, and the hub gives the pool up meanwhile: what is drawn stays.
+    await act(async () => request!.listener.pool!(POOL_KEY, "unavailable", 0));
+    let lost = false;
+    await waitFor(() => {
+      lost ||= drawn() === older && /Reconnecting/.test(chart.container.textContent!);
+      return drawn() === `15 minute, volume ${known}`;
+    }, "the trade it missed", 8_000);
+    assert.equal(lost, false, "the wait never reads as a lost connection");
+    assert.ok(readAfter[0]! >= 3_990, `read again after ${Math.round(readAfter[0]!)} ms`);
+    return;
+  }
+  await press("4h");
+  await waitFor(() => asked.includes(`4h ${known}`), "the next size still reaches the newest trade seen", 2_000);
 });

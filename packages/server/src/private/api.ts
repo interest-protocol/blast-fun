@@ -19,6 +19,7 @@ import { NON_SOCIAL_HANDLERS } from "./non-social.ts";
 import { PRESALE_RECEIPT_HANDLERS } from "./presale-receipt.ts";
 import { PRESALE_HANDLERS } from "./presale.ts";
 import { SHARE_IMAGE_HANDLERS } from "./share-images.ts";
+import { SOCIAL_APP_HANDLERS } from "./social-app.ts";
 import { SOCIAL_CLAIMS_HANDLERS } from "./social-claims.ts";
 import { SOCIAL_COINS_HANDLERS } from "./social-coins.ts";
 import { SOCIAL_CREATE_HANDLERS } from "./social-create.ts";
@@ -56,6 +57,7 @@ export const PRIVATE_HANDLER_FAMILIES: readonly PrivateHandlers[] = [
   PRESALE_RECEIPT_HANDLERS,
   PRESALE_HANDLERS,
   SHARE_IMAGE_HANDLERS,
+  SOCIAL_APP_HANDLERS,
   SOCIAL_CLAIMS_HANDLERS,
   SOCIAL_COINS_HANDLERS,
   SOCIAL_CREATE_HANDLERS,
