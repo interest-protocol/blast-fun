@@ -198,11 +198,11 @@ test("receipt renderer inputs are pinned to the receipt renderer version", async
   for (const file of (await readdir(fonts)).filter((name) => name.endsWith(".ttf")).sort()) {
     hash.update(file).update(await readFile(join(fonts, file)));
   }
-  // The shared Sui ID pattern changes the validation source bytes. Receipt
+  // A new check in the shared Sui ID file changes the source bytes. Receipt
   // acceptance and rendered SVG stay identical.
   assert.deepEqual(
     { fingerprint: hash.digest("hex"), version: PRESALE_RECEIPT_RENDERER_VERSION },
-    { fingerprint: "749c1e8fb9d0f0c3156b22023e746ead8e5a90efe9db9d3c328b7e5a18cc43cc", version: "presale-receipt-renderer/1" },
+    { fingerprint: "d458f7928ae922b5ab10360791f5c159d4b661c1c619e4a966b07d205347dd44", version: "presale-receipt-renderer/1" },
     "Receipt layout or renderer inputs changed. If rendered pixels can differ, bump " +
       "PRESALE_RECEIPT_RENDERER_VERSION (card-renderer/version.ts), then record the new fingerprint here.",
   );
