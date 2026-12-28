@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { WAD, type MarketOnChain, type PositionOnChain } from "./chain.ts";
+import { WAD, type MarketOnChain, type PositionOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
 import { waitingOrderId } from "./lists.ts";
 import { planHolding, planMarket } from "./waiting-state.ts";
 

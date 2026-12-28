@@ -7,8 +7,8 @@ import { tradeEnd } from "@blast/core/modules/sponsor/app-contracts.ts";
 
 import { aftermathSamples, decoded } from "../../../../../../test/fixtures/modules/social/app-samples/aftermath.ts";
 import { waitingSamples } from "../../../../../../test/fixtures/modules/social/app-samples/aftermath-waiting.ts";
-import { ACCOUNT_CAP_TYPE, AFTERMATH_TYPES, REGISTRY } from "./contract.ts";
-import { marginRatio } from "./calls.ts";
+import { ACCOUNT_CAP_TYPE, AFTERMATH_TYPES, REGISTRY } from "@blast/core/modules/perps/aftermath/contract.ts";
+import { marginRatio } from "@blast/core/modules/perps/aftermath/calls.ts";
 
 const FOLDER = new URL("../../../../../../test/fixtures/modules/social/app-samples/", import.meta.url);
 const samples = new Map([...await aftermathSamples(), ...await waitingSamples()]);

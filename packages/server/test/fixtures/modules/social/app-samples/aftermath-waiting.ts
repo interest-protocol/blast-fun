@@ -1,7 +1,7 @@
 import { bcs } from "@mysten/sui/bcs";
 import { deriveDynamicFieldID } from "@mysten/sui/utils";
 
-import { AFTERMATH_PACKAGE, AFTERMATH_TYPES } from "@blast/server/modules/social/app-orders/perps/aftermath/contract.ts";
+import { AFTERMATH_PACKAGE, AFTERMATH_TYPES } from "@blast/core/modules/perps/aftermath/contract.ts";
 import { leverageTransaction } from "@blast/server/modules/social/app-orders/perps/aftermath/leverage.ts";
 import { readOrderNumber } from "@blast/server/modules/social/app-orders/perps/aftermath/lists.ts";
 import {

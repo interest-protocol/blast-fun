@@ -1,6 +1,6 @@
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 
-import { Position, POSITION_KEY } from "./chain.ts";
+import { Position, POSITION_KEY } from "@blast/core/modules/perps/aftermath/chain.ts";
 
 /** Sui gives at most this many fields at once. */
 const PAGE = 1_000;

@@ -7,7 +7,7 @@ import {
   appFundingSchema, appMarketFundingSchema, appOrderBookSchema, appOrderEventsSchema, appWaitingOrdersSchema,
 } from "@blast/core/modules/social/contracts/app-perps-orders.ts";
 import { createAftermathApi, wholeMoments, type MarketEntry } from "./api.ts";
-import { AFTERMATH_TYPES } from "./contract.ts";
+import { AFTERMATH_TYPES } from "@blast/core/modules/perps/aftermath/contract.ts";
 import { bookView, fundingView, heldForOrders, marketFundingView, orderEventsView, readOrderNumber, waitingOrdersView } from "./lists.ts";
 import { readOrderDetails } from "./order-details.ts";
 

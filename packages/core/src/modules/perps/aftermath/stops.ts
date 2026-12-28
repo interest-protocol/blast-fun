@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { bcs } from "@mysten/sui/bcs";
 import { blake2b } from "@noble/hashes/blake2.js";
+import { z } from "zod";
 
 /**
  * A stop loss, a take profit, or both, as one ticket in the account. The chain holds only a hash of it, and one address
@@ -45,6 +46,25 @@ const Details = bcs.struct("StopOrderDetails", {
   order_type: bcs.u64(),
   fee: bcs.option(bcs.struct("IntegratorInfo", { integrator_id: bcs.u32(), fee: bcs.u32() })),
 });
+
+const whole = z.string().regex(/^-?\d{1,78}$/).transform(BigInt);
+const objectId = z.string().regex(/^0x[0-9a-f]{64}$/);
+/** A ticket as it is stored, with its numbers as text. */
+export const stopTicketSchema = z.object({
+  executor: objectId, market: objectId, direction: z.enum(["long", "short"]), stopLoss: whole.nullable(), takeProfit: whole.nullable(), expiresAtMs: whole,
+  salt: z.string().regex(/^[0-9a-f]{32}$/).transform((hex) => new Uint8Array(Buffer.from(hex, "hex"))),
+});
+/** The values as they were before they were stored. */
+export const storedStop = (ticket: unknown): StopTicket => stopTicketSchema.parse(ticket);
+
+export type StopSide = "stop_loss" | "take_profit";
+/** Which of the ticket's prices the mark price has reached. The contract has the last word. */
+export function reachedAt({ direction, stopLoss, takeProfit }: StopTicket, mark: bigint): StopSide | null {
+  const [below, above] = direction === "long" ? [stopLoss, takeProfit] : [takeProfit, stopLoss];
+  if (below !== null && mark <= below) return direction === "long" ? "stop_loss" : "take_profit";
+  if (above !== null && mark >= above) return direction === "long" ? "take_profit" : "stop_loss";
+  return null;
+}
 
 export const newSalt = (): Uint8Array => new Uint8Array(randomBytes(16));
 

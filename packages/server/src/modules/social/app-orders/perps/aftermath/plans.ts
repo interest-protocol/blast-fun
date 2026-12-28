@@ -1,8 +1,8 @@
-import { WAD, type MarketOnChain } from "./chain.ts";
-import { marginRatio } from "./calls.ts";
+import { WAD, type MarketOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
+import { marginRatio } from "@blast/core/modules/perps/aftermath/calls.ts";
 import {
-  abs, BILLIONTH, ceilTo, costOf, floorTo, freeMargin, larger, leverageOf, liquidationPrice, markPrice, MILLIONTH, needAt, over, profitAt, smaller, times, traded, type Holding, type Level,
-} from "./numbers.ts";
+  abs, BILLIONTH, ceilTo, costOf, floorTo, freeMargin, larger, leverageOf, liquidationPrice, markPrice, MILLIONTH, needAt, over, pricesFresh, profitAt, smaller, times, traded, type Holding, type Level,
+} from "@blast/core/modules/perps/aftermath/numbers.ts";
 
 /**
  * What an open, a close, a flip and a change of margin do, worked out before anything is built. Money in and out counts
@@ -64,8 +64,7 @@ export const directionOf = ({ base }: Holding): Direction => (base < 0n ? "short
 /** A price that the contract would refuse gives no numbers. */
 export function unusable({ market }: Now, nowMs: number): Refusal | null {
   if (market.paused !== 0) return { refused: "market_closed" };
-  const old = [market.index, market.money].some(({ atMs, goodForMs }) => nowMs - atMs > goodForMs);
-  return old ? { refused: "price_stale" } : null;
+  return pricesFresh(market, nowMs) ? null : { refused: "price_stale" };
 }
 
 /** Without the order book nobody can say what an order would fill at. */

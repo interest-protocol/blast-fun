@@ -3,7 +3,7 @@ import { LRUCache } from "lru-cache";
 import type { SocialRequestContext } from "../../route-kit/route.ts";
 import { createReadCache } from "../../read-cache.ts";
 import type { AftermathApi } from "./aftermath/api.ts";
-import { accountInUse } from "./aftermath/chain.ts";
+import { accountInUse } from "@blast/core/modules/perps/aftermath/chain.ts";
 import type { AftermathState } from "./aftermath/state.ts";
 import type { PerpsVenue } from "./list-routes.ts";
 

@@ -5,7 +5,7 @@ import { deriveDynamicFieldID } from "@mysten/sui/utils";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import type { PerpsAccount, PerpsMarket } from "./calls.ts";
-import { ACCOUNT_CAP_TYPE, AFTERMATH_TYPES, MONEY_PRICE } from "./contract.ts";
+import { ACCOUNT_CAP_TYPE, AFTERMATH_TYPES, MONEY_PRICE, type SharedRef } from "./contract.ts";
 import markets from "./markets.json" with { type: "json" };
 
 /** What Sui itself says about Aftermath's markets and an account. Numbers count 10^18ths, below zero in two's complement. */
@@ -195,6 +195,23 @@ export function createAftermathChain(client: () => ClientWithCoreApi) {
         const { ticket_id: ticket, value } = TicketField.parse(there(object).content);
         return [{ id: ticket, executors: value.executors, hash: Buffer.from(value.encrypted_details).toString("hex") }];
       });
+    },
+    /** Which of these tickets still stand, with their hash now: an owner can change it. One that ran or was cancelled is missing. */
+    async standing(tickets: readonly Readonly<{ accountId: string; ticketId: string }>[], signal?: AbortSignal): Promise<ReadonlyMap<string, string>> {
+      const read = await objects(tickets.map(({ accountId, ticketId }) => deriveDynamicFieldID(accountId, TICKET_KEY, id.serialize(ticketId).toBytes())), signal);
+      return new Map(read.flatMap((object) => {
+        if (object instanceof ObjectError && object.reason === "notFound") return [];
+        const { ticket_id: ticket, value } = TicketField.parse(there(object).content);
+        return [[ticket, Buffer.from(value.encrypted_details).toString("hex")] as const];
+      }));
+    },
+    /** What a transaction of another address needs of these accounts, and the number that the markets know each by. */
+    async accountRefs(accountIds: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, Readonly<{ number: bigint; ref: SharedRef }>>> {
+      const read = await objects(accountIds, signal);
+      return new Map(accountIds.map((accountId, index) => {
+        const object = there(read[index]);
+        return [accountId, { number: BigInt(Account.parse(object.content).account_id), ref: { objectId: accountId, initialSharedVersion: sharedVersion(object) } }] as const;
+      }));
     },
     /** The last prices of a market that Aftermath closed for good, or null while it isn't, or can't be left yet. */
     async settlement(marketId: string, signal?: AbortSignal): Promise<Readonly<{ price: bigint; money: bigint }> | null> {

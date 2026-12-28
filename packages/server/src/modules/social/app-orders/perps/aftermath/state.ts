@@ -1,11 +1,11 @@
 import { createReadCache } from "../../../read-cache.ts";
 import type { AftermathApi, Book, MarketEntry } from "./api.ts";
-import { accountInUse, LISTED_MARKETS, type AccountOnChain, type AftermathChain, type MarketOnChain, type PositionOnChain, type TicketOnChain } from "./chain.ts";
+import { accountInUse, LISTED_MARKETS, type AccountOnChain, type AftermathChain, type MarketOnChain, type PositionOnChain, type TicketOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
 import { waitingOrderId, type OrderOnChain } from "./lists.ts";
-import { holdingOf, levelsOf } from "./numbers.ts";
+import { holdingOf, levelsOf } from "@blast/core/modules/perps/aftermath/numbers.ts";
 import type { OrdersOfMarket } from "./order-details.ts";
 import type { Now } from "./plans.ts";
-import type { StopTicket } from "./stops.ts";
+import type { StopTicket } from "@blast/core/modules/perps/aftermath/stops.ts";
 
 /** Everybody shares one read of the markets and one of each book. Aftermath's price is good for 15 seconds. */
 const MARKETS_MS = 1_000;
@@ -29,7 +29,7 @@ export type MarketOfPerson = Readonly<{
 export type Changing = "changing";
 
 export type AftermathStateDependencies = Readonly<{
-  chain: AftermathChain;
+  chain: Omit<AftermathChain, "standing" | "accountRefs">;
   api: Pick<AftermathApi, "book" | "markets">;
   orderDetails: (markets: readonly OrdersOfMarket[], signal: AbortSignal) => Promise<ReadonlyMap<string, OrderOnChain>>;
   /** The values behind these hashes, for the ones that the app made. */

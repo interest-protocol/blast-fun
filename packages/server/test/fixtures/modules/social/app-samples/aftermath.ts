@@ -5,8 +5,8 @@ import { deriveObjectID, fromBase64, toBase64 } from "@mysten/sui/utils";
 
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { endingAt } from "@blast/core/modules/sponsor/end-time.ts";
-import { AFTERMATH_PACKAGE, AFTERMATH_TYPES, ACCOUNT_CAP_TYPE, REGISTRY } from "@blast/server/modules/social/app-orders/perps/aftermath/contract.ts";
-import { stopDetails, stopHash, stopProof, WHOLE_POSITION, type StopTicket } from "@blast/server/modules/social/app-orders/perps/aftermath/stops.ts";
+import { AFTERMATH_PACKAGE, AFTERMATH_TYPES, ACCOUNT_CAP_TYPE, REGISTRY } from "@blast/core/modules/perps/aftermath/contract.ts";
+import { stopDetails, stopHash, stopProof, WHOLE_POSITION, type StopTicket } from "@blast/core/modules/perps/aftermath/stops.ts";
 import {
   addMarginTransaction, closeTransaction, flipTransaction, openTransaction, removeMarginTransaction, settleTransaction, stopTransaction, withdrawTransaction, type Opening,
 } from "@blast/server/modules/social/app-orders/perps/aftermath/transactions.ts";

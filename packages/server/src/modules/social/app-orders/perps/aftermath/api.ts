@@ -3,7 +3,7 @@ import { z } from "zod";
 import { boundedFetch } from "@blast/server/lib/bounded-fetch.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 
-import { AFTERMATH_TYPES } from "./contract.ts";
+import { AFTERMATH_TYPES } from "@blast/core/modules/perps/aftermath/contract.ts";
 
 /** Aftermath's own read service. It holds what the chain can't list: histories, and a book in order. Nothing we sign comes from it. */
 const BASE = "https://aftermath.finance/api/perpetuals";

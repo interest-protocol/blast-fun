@@ -48,6 +48,14 @@ export const WORKER_PROCESSES = {
       run: (await import("#workers/modules/vault-buyback/main.ts")).runBuybackWorker,
     }),
   },
+  // No Render service yet: it starts with the owner's yes to its key.
+  "app-stops": {
+    metricPrefix: "worker",
+    load: async () => ({
+      secrets: await chainWorkerSecrets(),
+      run: (await import("#workers/modules/app-stops/main.ts")).runAppStops,
+    }),
+  },
   // Off unless BLAST_SOCIAL_ENABLED is "true" or "team". When off, it logs `social.worker.disabled`
   // and exits 0 without connecting.
   social: {

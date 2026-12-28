@@ -34,6 +34,8 @@ const RELEASE_GATE_CHECKS = Object.freeze({
   // docs/deploy/workers.md#release-gates: a dedicated, gas-only key; an AdminCap holding
   // BuybackAdmin alone; BLAST_BUYBACK_ALERT_WEBHOOK_URL reaches the operators.
   "vault-buyback": ["buyback-key", "buyback-admin-grant", "buyback-alerts"],
+  // A gas-only key that nothing else uses, a rehearsal without real money, and the owner's yes to going live.
+  "app-stops": ["stop-key", "stop-rehearsal", "stop-alerts", "owner-approval"],
 } as const satisfies Record<string, readonly string[]>);
 
 type WorkerRole = keyof typeof RELEASE_GATE_CHECKS;
@@ -43,7 +45,7 @@ type IdentityFields = Readonly<{ network: string; fingerprint: string; signerAdd
 
 /** What a gate record binds to. Only the cap holders carry an AdminCap. */
 export type ReleaseGateIdentity =
-  | (IdentityFields & Readonly<{ role: "blast-keeper" }>)
+  | (IdentityFields & Readonly<{ role: "blast-keeper" | "app-stops" }>)
   | (IdentityFields & Readonly<{ role: "vault-rewards" | "vault-buyback"; adminCapId: string }>);
 
 /** sha256 (hex) of the identity's canonical JSON, in the shape its role's records were made with. */
@@ -52,7 +54,7 @@ export function releaseGateDigest(identity: ReleaseGateIdentity): string {
   const adminCapId = (identity as Readonly<{ adminCapId?: string | null }>).adminCapId ?? null;
   if (!Object.hasOwn(RELEASE_GATE_CHECKS, identity.role) || !/^[0-9a-f]{64}$/.test(identity.fingerprint))
     throw new Error("Invalid release gate identity.");
-  if ((identity.role === "blast-keeper") !== (adminCapId === null)) throw new Error("Only the cap holders carry an AdminCap.");
+  if ((identity.role === "blast-keeper" || identity.role === "app-stops") !== (adminCapId === null)) throw new Error("Only the cap holders carry an AdminCap.");
   const signerAddress = normalizeSuiAddress(identity.signerAddress);
   const canonical =
     identity.role === "vault-buyback"
@@ -124,7 +126,7 @@ export function withWorkerReleaseGate(
 }
 
 const RELEASE_GATE_USAGE =
-  "usage: npm run worker:release-gate -- <blast-keeper|vault-rewards|vault-buyback> status | record <check> <evidence> | revoke <check> <evidence>";
+  "usage: npm run worker:release-gate -- <blast-keeper|vault-rewards|vault-buyback|app-stops> status | record <check> <evidence> | revoke <check> <evidence>";
 
 export type ReleaseGateCommand = Readonly<{ role: WorkerRole }> &
   (Readonly<{ action: "status" }> | Readonly<{ action: "record" | "revoke"; check: string; evidence: string }>);
@@ -151,6 +153,7 @@ const IDENTITY_VARIABLES = Object.freeze({
   "blast-keeper": { address: "BLAST_WORKER_SIGNER_ADDRESS", cap: null },
   "vault-rewards": { address: "VAULT_REWARDS_SIGNER_ADDRESS", cap: "VAULT_REWARDS_ADMIN_CAP_ID" },
   "vault-buyback": { address: "BLAST_BUYBACK_SIGNER_ADDRESS", cap: "BLAST_BUYBACK_ADMIN_CAP_ID" },
+  "app-stops": { address: "APP_STOPS_SIGNER_ADDRESS", cap: null },
 } as const satisfies Record<WorkerRole, Readonly<{ address: string; cap: string | null }>>);
 
 /**
@@ -167,7 +170,7 @@ export function releaseGateIdentityFromEnvironment(role: WorkerRole, environment
   if (network !== "mainnet") throw new Error("BLAST_NETWORK must be mainnet.");
   if (!/^[0-9a-f]{64}$/.test(fingerprint)) throw new Error("BLAST_DEPLOYMENT_FINGERPRINT must be 64 lowercase hex.");
   if (!SUI_OBJECT_ID_PATTERN.test(signerAddress)) throw new Error(`${variables.address} must be the ${role} key's 0x-prefixed address.`);
-  if (variables.cap === null) return { role: "blast-keeper", network, fingerprint, signerAddress };
+  if (variables.cap === null) return { role: role as "blast-keeper" | "app-stops", network, fingerprint, signerAddress };
   const adminCapId = environment[variables.cap]?.trim() ?? "";
   if (!SUI_OBJECT_ID_PATTERN.test(adminCapId)) throw new Error(`${variables.cap} must be a 0x-prefixed 64-hex object ID.`);
   return { role: role as "vault-rewards" | "vault-buyback", network, fingerprint, signerAddress, adminCapId };

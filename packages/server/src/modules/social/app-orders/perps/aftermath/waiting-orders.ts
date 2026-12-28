@@ -4,7 +4,7 @@ import type { Transaction } from "@mysten/sui/transactions";
 import {
   allocate, assertPosition, beginAccount, cancelOrders, cancelTickets, deallocate, held, keepAccount, ORDER_TYPE, setLeverage, shared, shareMarket, trade, transactionOf, useMarket, withdrawn,
   type PerpsAccount, type PerpsMarket,
-} from "./calls.ts";
+} from "@blast/core/modules/perps/aftermath/calls.ts";
 import type { Opening } from "./transactions.ts";
 
 /**

@@ -4,10 +4,10 @@ import type { AppPerpRefusal, AppPerpShown } from "@blast/core/modules/social/co
 
 import { usdAtoms, usdText } from "../../amounts.ts";
 import { perpAction, type PerpActions, type PerpCaller, type PerpPriced } from "../actions.ts";
-import { marginRatio, type PartnerFee, type PerpsAccount } from "./calls.ts";
+import { marginRatio, type PartnerFee, type PerpsAccount } from "@blast/core/modules/perps/aftermath/calls.ts";
 import { leverageTransaction } from "./leverage.ts";
 import { marketKey } from "./lists.ts";
-import { abs, BILLIONTH, larger, MILLIONTH, traded, type Holding } from "./numbers.ts";
+import { abs, BILLIONTH, larger, MILLIONTH, traded, type Holding } from "@blast/core/modules/perps/aftermath/numbers.ts";
 import { largestNew, noBook, roomInMarket, unusable, type Now, type Refusal } from "./plans.ts";
 import { billionthsText, costText, feesView, holdingView, liquidationView, signedText } from "./shown.ts";
 import { priceFrom, refusalView, takeOutFrom, waitingTerms } from "./waiting-answers.ts";

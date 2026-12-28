@@ -6,9 +6,9 @@ import {
 import { createReadCache, sharedLoad, type SharedPublicRead } from "../../read-cache.ts";
 import { decimalText, usdText } from "../amounts.ts";
 import type { AftermathApi, DayStats } from "./aftermath/api.ts";
-import { LISTED_MARKETS, type MarketOnChain } from "./aftermath/chain.ts";
+import { LISTED_MARKETS, type MarketOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
 import { marketKey, plain } from "./aftermath/lists.ts";
-import { abs, BILLIONTH, hourlyFunding, leverageOf, markPrice, times } from "./aftermath/numbers.ts";
+import { abs, BILLIONTH, hourlyFunding, leverageOf, markPrice, times } from "@blast/core/modules/perps/aftermath/numbers.ts";
 import type { OpenPositions } from "./aftermath/open-positions.ts";
 import { largestNew } from "./aftermath/plans.ts";
 import { atomsUp, costText, dollarsText, priceText } from "./aftermath/shown.ts";

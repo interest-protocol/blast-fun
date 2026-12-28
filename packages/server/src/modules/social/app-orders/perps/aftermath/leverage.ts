@@ -1,6 +1,6 @@
 import type { Transaction } from "@mysten/sui/transactions";
 
-import { allocate, assertPosition, deallocate, deposit, held, setLeverage, shared, transactionOf, withdrawn, type PerpsAccount, type PerpsMarket } from "./calls.ts";
+import { allocate, assertPosition, deallocate, deposit, held, setLeverage, shared, transactionOf, withdrawn, type PerpsAccount, type PerpsMarket } from "@blast/core/modules/perps/aftermath/calls.ts";
 
 export type LeverageChange = Readonly<{
   sender: string; market: PerpsMarket; account: PerpsAccount; leverage: number;

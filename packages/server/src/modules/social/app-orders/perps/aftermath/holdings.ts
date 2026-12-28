@@ -1,9 +1,10 @@
 import type { AppPerpPosition } from "@blast/core/modules/social/contracts/app-perps.ts";
 
+import type { StopRecord } from "../../store.ts";
 import type { ReadHoldings, VenueHoldings } from "../positions.ts";
-import type { AccountOnChain } from "./chain.ts";
+import type { AccountOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
 import { marketKey } from "./lists.ts";
-import { leverageOf, markPrice, openFunding, type Holding } from "./numbers.ts";
+import { leverageOf, markPrice, openFunding, type Holding } from "@blast/core/modules/perps/aftermath/numbers.ts";
 import { directionOf, MOST_SLIPPAGE_BPS, planClose, removable, toAtoms, unusable, type Now } from "./plans.ts";
 import { atomsUp, costText, dollarsText, holdingView, liquidationView, priceText, signedText } from "./shown.ts";
 import { nowOf, type AftermathState, type OwnStop } from "./state.ts";
@@ -14,16 +15,16 @@ const MOST_PART_BPS = 9_999;
 
 export type AftermathHoldingsDependencies = Readonly<{
   state: Pick<AftermathState, "overview">;
-  /** The transactions that made these stops, by the hash on Sui. */
-  stopTransactions: (hashes: readonly string[]) => Promise<ReadonlyMap<string, string>>;
+  /** What we know about these stops, by the hash on Sui. */
+  stopRecords: (hashes: readonly string[]) => Promise<ReadonlyMap<string, StopRecord>>;
 }>;
 
 /** What a person has at Aftermath, as Sui has it now. Closed-now numbers come from the order book, so they include what a close would move. */
-export function readAftermathHoldings({ state, stopTransactions }: AftermathHoldingsDependencies): ReadHoldings {
+export function readAftermathHoldings({ state, stopRecords }: AftermathHoldingsDependencies): ReadHoldings {
   return async (owner, signal): Promise<VenueHoldings> => {
     const overview = await state.overview(owner, signal);
     const hashes = overview.flatMap(({ held }) => held.flatMap(({ stops }) => stops.map(({ ticket }) => ticket.hash)));
-    const madeIn = hashes.length > 0 ? await stopTransactions(hashes) : new Map<string, string>();
+    const records = hashes.length > 0 ? await stopRecords(hashes) : new Map<string, StopRecord>();
     const read = overview.map(({ account, held, nowMs }) => {
       const each = held.map((one) => {
         const now = nowOf({ ...one, nowMs });
@@ -33,7 +34,7 @@ export function readAftermathHoldings({ state, stopTransactions }: AftermathHold
         return {
           margin: toAtoms(holding.margin), worth: returns ? returns.returns : toAtoms(holding.margin),
           view: holding.base === 0n ? null : positionView(account, now, holding, {
-            funding: openFunding(one.market, one.position, nowMs), stop: one.stops[0] ?? null, madeIn,
+            funding: openFunding(one.market, one.position, nowMs), stop: one.stops.find(({ stop }) => stop.direction === directionOf(holding)) ?? null, records,
             ifClosed: returns && { profit_usd: signedText(returns.profit), returns_usd: dollarsText(returns.returns * 10n ** 12n), fees_usd: costText(atomsUp(returns.fees.blast + returns.fees.venue)) },
           }),
         };
@@ -48,8 +49,25 @@ export function readAftermathHoldings({ state, stopTransactions }: AftermathHold
   };
 }
 
-function positionView(account: AccountOnChain, now: Now, holding: Holding, { funding, stop, madeIn, ifClosed }: Readonly<{
-  funding: bigint; stop: OwnStop | null; madeIn: ReadonlyMap<string, string>; ifClosed: AppPerpPosition["if_closed_now"];
+/** The worker looks every second. Without news for this long, or without a fresh price, nobody would run the stop. */
+const UNWATCHED_AFTER_MS = 10_000;
+/** A stop that is still there this long after its price was reached is late. */
+const LATE_AFTER_MS = 10_000;
+
+export function stopView({ ticket, stop }: OwnStop, record: StopRecord | undefined, priced: boolean, nowMs: number): NonNullable<AppPerpPosition["stop"]> {
+  const [expiresAtMs, reachedAtMs, problem] = [Number(stop.expiresAtMs), record?.reachedAtMs ?? null, record?.problem ?? null];
+  const status = () => {
+    if (expiresAtMs <= nowMs) return "ended";
+    if (!priced || nowMs - (record?.watchedAtMs ?? 0) > UNWATCHED_AFTER_MS) return "not_watching";
+    if (reachedAtMs === null) return "watching";
+    if (problem !== null) return "failed";
+    return nowMs - reachedAtMs > LATE_AFTER_MS ? "late" : "running";
+  };
+  return { ticket_id: ticket.id, made_in: record?.madeIn ?? null, status: status(), expires_at_ms: expiresAtMs, reached_at_ms: reachedAtMs, problem };
+}
+
+function positionView(account: AccountOnChain, now: Now, holding: Holding, { funding, stop, records, ifClosed }: Readonly<{
+  funding: bigint; stop: OwnStop | null; records: ReadonlyMap<string, StopRecord>; ifClosed: AppPerpPosition["if_closed_now"];
 }>): AppPerpPosition {
   const { market, nowMs } = now;
   const usable = unusable(now, nowMs) === null;
@@ -64,10 +82,7 @@ function positionView(account: AccountOnChain, now: Now, holding: Holding, { fun
     can_increase: market.paused === 0, can_add_margin: market.paused === 0, max_remove_margin_usd: usable ? dollarsText(removable(now) * 10n ** 12n) : "0.00", max_close_part_bps: MOST_PART_BPS,
     reductions: [],
     stop_loss_usd: wadText(stop?.stop.stopLoss ?? null), take_profit_usd: wadText(stop?.stop.takeProfit ?? null),
-    stop: stop && {
-      ticket_id: stop.ticket.id, made_in: madeIn.get(stop.ticket.hash) ?? null, status: Number(stop.stop.expiresAtMs) <= nowMs ? "ended" : "not_watching",
-      expires_at_ms: Number(stop.stop.expiresAtMs), reached_at_ms: null, problem: null,
-    },
+    stop: stop && stopView(stop, records.get(stop.ticket.hash), usable, nowMs),
     force_close_at_ms: null, pending: null, as_of_ms: nowMs,
   };
 }

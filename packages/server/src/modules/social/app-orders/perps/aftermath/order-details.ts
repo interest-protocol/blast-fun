@@ -2,8 +2,8 @@ import { bcs } from "@mysten/sui/bcs";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction } from "@mysten/sui/transactions";
 
-import { call, money, shared } from "./calls.ts";
-import type { SharedRef } from "./contract.ts";
+import { call, money, shared } from "@blast/core/modules/perps/aftermath/calls.ts";
+import type { SharedRef } from "@blast/core/modules/perps/aftermath/contract.ts";
 import { waitingOrderId, type OrderOnChain } from "./lists.ts";
 
 const order = bcs.option(bcs.struct("Order", {

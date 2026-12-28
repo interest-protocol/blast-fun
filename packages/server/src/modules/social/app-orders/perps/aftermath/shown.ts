@@ -1,8 +1,8 @@
 import type { AppPerpHolding, AppPerpShown } from "@blast/core/modules/social/contracts/app-perps.ts";
 
 import { decimalText, usdText } from "../../amounts.ts";
-import type { MarketOnChain } from "./chain.ts";
-import { abs, BILLIONTH, ceilTo, larger, liquidationPrice, markPrice, MILLIONTH, over, times, type Holding } from "./numbers.ts";
+import type { MarketOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
+import { abs, BILLIONTH, ceilTo, larger, liquidationPrice, markPrice, MILLIONTH, over, times, type Holding } from "@blast/core/modules/perps/aftermath/numbers.ts";
 import type { Now } from "./plans.ts";
 
 /** An Aftermath position and its fees as the app shows them. */

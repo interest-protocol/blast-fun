@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { SocialRequestContext } from "../../route-kit/route.ts";
 import type { AftermathApi } from "./aftermath/api.ts";
-import type { AccountOnChain, MarketOnChain } from "./aftermath/chain.ts";
+import type { AccountOnChain, MarketOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
 import { createListVenue } from "./list-venue.ts";
 
 const context = { request: new Request("https://blast.fun/"), account: { account_id: "me" } } as unknown as SocialRequestContext;

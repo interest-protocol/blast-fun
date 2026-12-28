@@ -23,6 +23,9 @@ export function markPrice({ funding, index, spread, bestBid, bestAsk }: MarketOn
   return larger(smaller(bySpread, byFunding), smaller(larger(bySpread, byFunding), book));
 }
 
+/** Whether the contract still takes the market's prices. */
+export const pricesFresh = ({ index, money }: MarketOnChain, nowMs: number): boolean => [index, money].every(({ atMs, goodForMs }) => nowMs - atMs <= goodForMs);
+
 /** The highest whole leverage that a margin ratio allows. The ratio of 15x is rounded up on chain, so plain division gives 14. */
 export const leverageOf = (ratio: bigint): number => Number(ceilTo(WAD, ratio - 1n) / (ratio - 1n)) - 1;
 

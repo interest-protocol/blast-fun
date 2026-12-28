@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { WAD, type MarketOnChain } from "./chain.ts";
-import { holdingOf, leverageOf, liquidationPrice, markPrice, type Holding } from "./numbers.ts";
+import { WAD, type MarketOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
+import { holdingOf, leverageOf, liquidationPrice, markPrice, type Holding } from "@blast/core/modules/perps/aftermath/numbers.ts";
 import { planClose, planFlip, planMargin, planOpen, largestNew, largestOpen, removable, roomInMarket, type Now } from "./plans.ts";
 
 const G = 10n ** 9n;

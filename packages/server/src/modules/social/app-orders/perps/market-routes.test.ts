@@ -6,7 +6,7 @@ import { appPerpCandlesSchema, appPerpLinesSchema, appPerpLiveSchema, appPerpMar
 
 import type { SocialRequestContext, SocialRouteKit } from "../../route-kit/route.ts";
 import { AftermathReadError, type ApiCandle } from "./aftermath/api.ts";
-import { LISTED_MARKETS, Position, POSITION_KEY, WAD, type MarketOnChain } from "./aftermath/chain.ts";
+import { LISTED_MARKETS, Position, POSITION_KEY, WAD, type MarketOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
 import { countOpenPositions } from "./aftermath/open-positions.ts";
 import { createPerpsMarketRoutes, type PerpsMarketRoutes } from "./market-routes.ts";
 import { createPerpsMarkets, type PerpsMarketsDependencies, type PerpsMarketSettings } from "./markets.ts";

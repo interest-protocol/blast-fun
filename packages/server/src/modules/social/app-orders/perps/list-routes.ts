@@ -11,7 +11,7 @@ import { createReadCache } from "../../read-cache.ts";
 import type { SocialRequestContext, SocialRouteKit } from "../../route-kit/route.ts";
 import { socialParameter, socialSingle } from "../../route-kit/validation.ts";
 import type { AftermathApi, Book } from "./aftermath/api.ts";
-import type { SharedRef } from "./aftermath/contract.ts";
+import type { SharedRef } from "@blast/core/modules/perps/aftermath/contract.ts";
 import { bookView, fundingView, marketFundingView, orderEventsView, waitingOrderId, waitingOrdersView, type OrderOnChain } from "./aftermath/lists.ts";
 import type { OrdersOfMarket } from "./aftermath/order-details.ts";
 import { clientNumber } from "./aftermath/waiting-orders.ts";

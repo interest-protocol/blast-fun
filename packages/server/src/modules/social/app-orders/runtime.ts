@@ -26,12 +26,12 @@ import { DOLLAR_ASSETS, type Ports } from "./chains.ts";
 import { chainInUse, type AppOrderSettings } from "./config.ts";
 import { createOrderEngine, type OrderEngine } from "./engine.ts";
 import { createAftermathApi } from "./perps/aftermath/api.ts";
-import { createAftermathChain } from "./perps/aftermath/chain.ts";
+import { createAftermathChain } from "@blast/core/modules/perps/aftermath/chain.ts";
+import { storedStop } from "@blast/core/modules/perps/aftermath/stops.ts";
 import { readAftermathHoldings } from "./perps/aftermath/holdings.ts";
 import { countOpenPositions } from "./perps/aftermath/open-positions.ts";
 import { readOrderDetails, type OrdersOfMarket } from "./perps/aftermath/order-details.ts";
 import { createAftermathState } from "./perps/aftermath/state.ts";
-import { storedStop } from "./perps/aftermath/trade-actions.ts";
 import { createAftermathVenue } from "./perps/aftermath/venue.ts";
 import { createPerpsListRoutes, type PerpsListRoutes } from "./perps/list-routes.ts";
 import { createListVenue } from "./perps/list-venue.ts";
@@ -47,7 +47,7 @@ import { createPerpsMarketRoutes, type PerpsMarketRoutes } from "./perps/market-
 import { createPerpsMarkets } from "./perps/markets.ts";
 import { APP_QUOTE_KEY_PURPOSE, createAppQuotes, type AppQuotes } from "./quotes.ts";
 import { createAppOrderRoutes, type AppOrderRoutes } from "./route.ts";
-import { limitOrdersOf, perpAccountsOf, perpStopsOf, stopTransactionsOf } from "./store.ts";
+import { limitOrdersOf, perpAccountsOf, perpStopsOf, stopRecordsOf } from "./store.ts";
 import { blastLaunchOf, suiAsset, walletOwner } from "./sui/assets.ts";
 import { createSuiChain } from "./sui/chain.ts";
 import { createSuiGas } from "./sui/gas.ts";
@@ -107,7 +107,7 @@ function perps() {
         dollars: async (address, signal) => await ports().chains.sui?.balance(address, DOLLAR_ASSETS.sui, signal) ?? null,
       }),
       positions: createPerpPositions({
-        venues: { aftermath: readAftermathHoldings({ state, stopTransactions: (hashes) => stopTransactionsOf(primary(), hashes) }), parchment: readParchmentHoldings(parchment) },
+        venues: { aftermath: readAftermathHoldings({ state, stopRecords: (hashes) => stopRecordsOf(primary(), hashes) }), parchment: readParchmentHoldings(parchment) },
         madeBy: (accountId) => perpAccountsOf(primary(), accountId),
       }),
       markets: createPerpsMarkets({

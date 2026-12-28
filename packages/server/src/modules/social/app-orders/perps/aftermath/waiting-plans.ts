@@ -1,4 +1,4 @@
-import { abs, BILLIONTH, ceilTo, floorTo, larger, smaller, type Level } from "./numbers.ts";
+import { abs, BILLIONTH, ceilTo, floorTo, larger, smaller, type Level } from "@blast/core/modules/perps/aftermath/numbers.ts";
 import type { WaitingMode } from "./waiting-orders.ts";
 
 /**

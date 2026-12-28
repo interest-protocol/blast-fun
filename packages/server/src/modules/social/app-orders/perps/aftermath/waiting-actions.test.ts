@@ -4,8 +4,8 @@ import { test } from "node:test";
 import { appPerpShownSchema, type AppPerpAction, type AppPerpShown } from "@blast/core/modules/social/contracts/app-perps.ts";
 
 import type { PerpPriced } from "../actions.ts";
-import { WAD, type MarketOnChain } from "./chain.ts";
-import type { Holding } from "./numbers.ts";
+import { WAD, type MarketOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
+import type { Holding } from "@blast/core/modules/perps/aftermath/numbers.ts";
 import { clientNumber, limitOpenTransaction, removeOrdersTransaction } from "./waiting-orders.ts";
 import { createWaitingActions, type WaitingState } from "./waiting-actions.ts";
 import type { PlanHolding, PlanOrder } from "./waiting-plans.ts";

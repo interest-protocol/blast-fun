@@ -3,10 +3,11 @@ import { test } from "node:test";
 
 import type { PerpCaller, PerpPriced, PerpPlan } from "../actions.ts";
 import type { Book } from "./api.ts";
-import { WAD, type AccountOnChain, type AftermathChain, type MarketOnChain, type PositionOnChain, type TicketOnChain } from "./chain.ts";
+import { WAD, type AccountOnChain, type AftermathChain, type MarketOnChain, type PositionOnChain, type TicketOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
 import { waitingOrderId } from "./lists.ts";
 import { createAftermathState } from "./state.ts";
-import { stopHash, WHOLE_POSITION, type StopTicket } from "./stops.ts";
+import { newStopOf } from "./trade-actions.ts";
+import { stopHash, storedStop, WHOLE_POSITION, type StopTicket } from "@blast/core/modules/perps/aftermath/stops.ts";
 import { createAftermathVenue } from "./venue.ts";
 import { clientNumber } from "./waiting-orders.ts";
 
@@ -42,7 +43,7 @@ type World = Readonly<{
 }>;
 function actions(world: World = {}) {
   const { position = null } = world;
-  const chain: AftermathChain = {
+  const chain: Omit<AftermathChain, "standing" | "accountRefs"> = {
     markets: async () => [world.market ?? market], accounts: async () => world.accounts ?? [account], positions: async () => new Map(position ? [[MARKET, position]] : []),
     tickets: async () => world.tickets ?? [], settlement: async () => world.settlement ?? null,
   };
@@ -80,6 +81,15 @@ test("a first trade says that it makes the account, and the stored plan makes it
   const { names, proof } = await calls("open", priced);
   assert.deepEqual([names[0], names.includes("create_stop_order_ticket"), names.at(-1)], ["create_account", true, "public_party_transfer"]);
   assert.equal((proof as { salt: string }).salt, "05".repeat(16));
+  assert.equal(newStopOf(priced.plan!)?.perpsAccount, null, "nobody knows the account yet");
+});
+
+test("a stop is kept with its account, so that it can be found and run", async () => {
+  const set = await price({ position: long }, "set_stop", { position_id: ID, stop_loss_usd: "1.9", take_profit_usd: null });
+  const kept = newStopOf(JSON.parse(JSON.stringify(set.plan)))!;
+  assert.deepEqual([kept.perpsAccount, storedStop(kept.ticket).stopLoss, kept.hash], [account.accountId, (19n * WAD) / 10n, hashOf(storedStop(kept.ticket))]);
+  const removed = await price({ position: long, tickets: [ticket(ownStop)] }, "set_stop", { position_id: ID, stop_loss_usd: null, take_profit_usd: null });
+  assert.equal(newStopOf(removed.plan!), null);
 });
 
 test("an open is refused where a position is, and an increase leaves the position's stop alone", async () => {

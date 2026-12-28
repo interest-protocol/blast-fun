@@ -55,7 +55,9 @@ Aftermath and Parchment share the orders above and one price call (`modules/soci
 - A switch, a country or a limit only stops what adds risk. Closing, cancelling, taking back and withdrawing always work.
 - Blast's gas pays only for the calls of the app's contract list (`modules/sponsor/app-perps.ts`). One thing leaves Blast's own
   coin: 0.001 SUI for each stop, which comes back when our transaction cancels it. Two rate limits cap that.
-- There are no stops while `stop_executor` is null. That address may only close the position of a stop at its price.
+- There are no stops while `stop_executor` is null. That address may only close the position of a stop at its price. The worker
+  `app-stops` holds its key ([workers](../deploy/workers.md#stops-of-the-iphone-app)): start it and see it watch before the
+  address goes into the setting, and keep it running for 30 days after the address leaves it.
 - An open at Parchment is a request: `filling` until Parchment answers. After a short wait the person can take it back, and an
   order never ends because time passed.
 - The transaction that made a perps account, and the person's signature on it, are kept with the account: the phone proves with

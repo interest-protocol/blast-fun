@@ -1,11 +1,10 @@
 import type { Transaction } from "@mysten/sui/transactions";
 
 import {
-  allocate, assertPosition, beginAccount, call, cancelOrders, cancelTickets, deallocate, deposit, held, keepAccount, money, ORDER_TYPE, setLeverage, setStop, settle, shared, shareMarket,
+  allocate, assertPosition, beginAccount, cancelOrders, cancelTickets, deallocate, deposit, held, keepAccount, ORDER_TYPE, setLeverage, setStop, settle, shared, shareMarket,
   trade, transactionOf, useMarket, withdrawAll, withdrawn, type PartnerFee, type PerpsAccount, type PerpsMarket, type Ticket,
-} from "./calls.ts";
-import { CLOCK, INTEGRATOR_INFO_TYPE, MONEY_PRICE, type SharedRef } from "./contract.ts";
-import { stopValues, WHOLE_POSITION, type StopTicket } from "./stops.ts";
+} from "@blast/core/modules/perps/aftermath/calls.ts";
+import { WHOLE_POSITION, type StopTicket } from "@blast/core/modules/perps/aftermath/stops.ts";
 
 /**
  * The transactions of an Aftermath account, built by us and not by its API: every amount that leaves is a number in the
@@ -139,27 +138,6 @@ export function stopTransaction(ask: StopChange): Transaction {
   const own = held(tx, ask.account);
   cancelTickets(tx, own, ask.cancelTickets);
   if (ask.set) setStop(tx, own, ask.set.stop, ask.set.ticket);
-  return tx;
-}
-
-/**
- * Runs a ticket when its price is reached, sent and paid by our own address in it. The contract works out the hash from
- * these values and refuses others. The money stays in the person's account.
- */
-export function runStopTransaction(ask: Readonly<{ market: PerpsMarket; account: SharedRef; ticketId: string; stop: StopTicket }>): Transaction {
-  const tx = transactionOf(ask.stop.executor);
-  const values = stopValues(ask.stop);
-  const executor = call(tx, "clearing_house::no_domain_executor", [], []);
-  const [, locked, market] = call(tx, "stop_orders::place_stop_order_sltp", money(), [
-    shared(tx, ask.market.clearingHouse, true), shared(tx, ask.market.price, false), shared(tx, MONEY_PRICE, false), shared(tx, CLOCK, false),
-    tx.pure.id(ask.ticketId), shared(tx, ask.account, true),
-    tx.pure.option("u64", values.expires_at_ms), tx.pure.bool(values.is_limit_order), tx.pure.u8(values.trigger_price),
-    tx.pure.option("u256", values.stop_loss), tx.pure.option("u256", values.take_profit), tx.pure.bool(values.position_is_short),
-    tx.pure.u64(values.size), tx.pure.u64(values.limit_price), tx.pure.u64(values.order_type), tx.pure.vector("u8", ask.stop.salt),
-    tx.moveCall({ target: "0x1::option::none", typeArguments: [INTEGRATOR_INFO_TYPE] }), executor,
-  ]);
-  tx.mergeCoins(tx.gas, [locked!]);
-  shareMarket(tx, market!);
   return tx;
 }
 

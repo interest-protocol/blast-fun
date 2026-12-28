@@ -3,7 +3,7 @@ import test from "node:test";
 import { bcs } from "@mysten/sui/bcs";
 import type { Transaction } from "@mysten/sui/transactions";
 
-import type { SharedRef } from "./contract.ts";
+import type { SharedRef } from "@blast/core/modules/perps/aftermath/contract.ts";
 import { leverageTransaction } from "./leverage.ts";
 import { closeTransaction } from "./transactions.ts";
 import { clientNumber, limitCloseTransaction, limitOpenTransaction, removeOrdersTransaction } from "./waiting-orders.ts";

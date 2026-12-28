@@ -4,13 +4,13 @@ import type { AppPerpRefusal, AppPerpShown } from "@blast/core/modules/social/co
 
 import { usdAtoms, usdText } from "../../amounts.ts";
 import { perpAction, plainPlan, type PerpActions, type PerpBuild, type PerpCaller, type PerpPlan, type PerpPriced } from "../actions.ts";
-import { marginRatio, type Ticket } from "./calls.ts";
+import { marginRatio, type Ticket } from "@blast/core/modules/perps/aftermath/calls.ts";
 import { marketKey } from "./lists.ts";
-import { BILLIONTH, liquidationPrice, markPrice, times, type Holding } from "./numbers.ts";
+import { BILLIONTH, liquidationPrice, markPrice, times, type Holding } from "@blast/core/modules/perps/aftermath/numbers.ts";
 import { directionOf, largestOpen, planClose, planFlip, planMargin, planOpen, planSettled, removable, toAtoms, type Direction, type Now } from "./plans.ts";
 import { atomsUp, costText, feesView, holdingView, liquidationView, priceText, dollarsText, signedText, sizeText } from "./shown.ts";
 import { nowOf, type AftermathState, type MarketOfPerson } from "./state.ts";
-import { newSalt, stopHash, stopProof, WHOLE_POSITION, type StopTicket } from "./stops.ts";
+import { newSalt, stopHash, stopProof, stopTicketSchema, WHOLE_POSITION, type StopTicket } from "@blast/core/modules/perps/aftermath/stops.ts";
 import { priceFrom, refusalView } from "./waiting-answers.ts";
 import {
   addMarginTransaction, closeTransaction, flipTransaction, openTransaction, removeMarginTransaction, settleTransaction, stopTransaction, withdrawTransaction,
@@ -29,12 +29,9 @@ const ref = z.object({ objectId: id, initialSharedVersion: z.string() });
 const marketRefs = z.object({ clearingHouse: ref, price: ref });
 const accountRefs = z.object({ account: ref, cap: ref });
 const direction = z.enum(["long", "short"]);
-const stopTicket = z.object({
-  executor: id, market: id, direction, stopLoss: whole.nullable(), takeProfit: whole.nullable(), expiresAtMs: whole, salt: z.string().regex(/^[0-9a-f]{32}$/).transform((hex) => new Uint8Array(Buffer.from(hex, "hex"))),
-});
 const removes = { cancelTickets: z.array(id), cancelOrders: z.array(whole) };
 const order = { market: marketRefs, direction, size: whole, worstPrice: whole };
-const openPlan = z.object({ ...order, ...removes, account: accountRefs.nullable(), spend: whole, leverage: z.number(), holds: whole.nullable(), stop: stopTicket.nullable() });
+const openPlan = z.object({ ...order, ...removes, account: accountRefs.nullable(), spend: whole, leverage: z.number(), holds: whole.nullable(), stop: stopTicketSchema.nullable() });
 const closePlan = z.union([
   z.object({
     ...order, ...removes, account: accountRefs,
@@ -42,20 +39,19 @@ const closePlan = z.union([
   }),
   z.object({ settled: z.literal(true), market: marketRefs, account: accountRefs, least: whole, ...removes }),
 ]);
-const flipPlan = z.object({ ...order, ...removes, account: accountRefs, leverage: z.number(), add: whole, stop: stopTicket.nullable() });
+const flipPlan = z.object({ ...order, ...removes, account: accountRefs, leverage: z.number(), add: whole, stop: stopTicketSchema.nullable() });
 const marginPlan = z.object({ market: marketRefs, account: accountRefs, atoms: whole });
 const stopPlan = z.object({
-  account: accountRefs, cancelTickets: z.array(id), set: z.object({ ticket: z.object({ id, executor: id }).nullable(), stop: stopTicket }).nullable(),
+  account: accountRefs, cancelTickets: z.array(id), set: z.object({ ticket: z.object({ id, executor: id }).nullable(), stop: stopTicketSchema }).nullable(),
 });
 const withdrawPlan = z.object({ account: accountRefs, atoms: whole });
-const stopInPlan = z.union([z.object({ stop: stopTicket }).transform(({ stop }) => stop), z.object({ set: z.object({ stop: stopTicket }) }).transform(({ set }) => set.stop)]);
-/** The stop that a plan puts on Sui, for the record of its values. */
-export function newStopOf(plan: PerpPlan): Readonly<{ hash: string; ticket: PerpPlan }> | null {
+const accountInPlan = z.object({ account: z.object({ account: ref }) });
+const stopInPlan = z.union([z.object({ stop: stopTicketSchema }).transform(({ stop }) => stop), z.object({ set: z.object({ stop: stopTicketSchema }) }).transform(({ set }) => set.stop)]);
+/** The stop that a plan puts on Sui, for the record of its values. Its account is null when the same transaction makes it. */
+export function newStopOf(plan: PerpPlan): Readonly<{ hash: string; ticket: PerpPlan; perpsAccount: string | null }> | null {
   const stop = stopInPlan.safeParse(plan).data;
-  return stop ? { hash: Buffer.from(stopHash(stop)).toString("hex"), ticket: plainPlan(stop) } : null;
+  return stop ? { hash: Buffer.from(stopHash(stop)).toString("hex"), ticket: plainPlan(stop), perpsAccount: accountInPlan.safeParse(plan).data?.account.account.objectId ?? null } : null;
 }
-/** The values as they were before they were stored. */
-export const storedStop = (ticket: PerpPlan): StopTicket => stopTicket.parse(ticket);
 
 const NO_FEE = { fee: null, approveFee: null } as const;
 

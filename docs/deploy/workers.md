@@ -9,6 +9,7 @@ a second one waits.
 | `blast-keeper` | gas only, no role or cap |
 | `vault-rewards` | its own key with one core `RewardsAdmin` cap |
 | `vault-buyback` | its own key with one core `BuybackAdmin` cap |
+| `app-stops` (no service yet) | its own key, gas only, no role or cap |
 | `rewards-planner`, `social` | none |
 
 Give each process only its own key. Delayed `apply_*` calls stay in the admin console.
@@ -21,13 +22,26 @@ A signing worker runs in production only when its checks are recorded for the ex
 deployment and signer:
 
 ```sh
-npm run worker:release-gate -w @blast/workers -- <blast-keeper|vault-rewards|vault-buyback> status
+npm run worker:release-gate -w @blast/workers -- <blast-keeper|vault-rewards|vault-buyback|app-stops> status
 npm run worker:release-gate -w @blast/workers -- <worker> record <check> <evidence>
 npm run worker:release-gate -w @blast/workers -- <worker> revoke <check> <evidence>
 ```
 
 Anyone on duty may revoke a check to pause a worker. Recording one, or unpausing a contract,
 needs the owner's approval.
+
+## Stops of the iPhone app
+
+`app-stops` closes a position at Aftermath when the price of its stop loss or take profit is reached.
+
+- The person's signature names the worker's address. That address can only close that position at its price, or drop the stop.
+  It never holds a person's money.
+- A stop runs once, whoever sends it and however often. So the worker tries again when it is unsure, and it goes on without
+  the database. Never add a rule that makes a stop wait for our own records.
+- A new key means a new address. Stops of the old address need the old key until they end, at most 30 days later.
+- The app says "watching" only while `social_app_perp_stop_service.watched_at` is less than ten seconds old.
+- When the worker is down, stops don't run and it can't raise its own alert. Render has to tell the team that it stopped.
+- Revoking a release check stops every stop within a minute. The app then says that nobody watches them.
 
 ## Holder rewards
 

@@ -1,7 +1,7 @@
 import type { MarketEntry } from "./api.ts";
-import { WAD, type MarketOnChain, type PositionOnChain } from "./chain.ts";
+import { WAD, type MarketOnChain, type PositionOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
 import { readOrderNumber, waitingOrderId, type OrderOnChain } from "./lists.ts";
-import { BILLIONTH, ceilTo, holdingOf, leverageOf, markPrice, MILLIONTH, profitAt } from "./numbers.ts";
+import { BILLIONTH, ceilTo, holdingOf, leverageOf, markPrice, MILLIONTH, profitAt } from "@blast/core/modules/perps/aftermath/numbers.ts";
 import type { Now } from "./plans.ts";
 import type { PlanHolding, PlanMarket } from "./waiting-plans.ts";
 

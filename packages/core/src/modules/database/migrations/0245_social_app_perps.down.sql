@@ -7,7 +7,7 @@ BEGIN
   END IF;
 END
 $$;
-DROP TABLE social_app_perp_terms, social_app_perp_stops, social_app_perp_accounts;
+DROP TABLE social_app_perp_terms, social_app_perp_stop_service, social_app_perp_stop_runs, social_app_perp_stops, social_app_perp_accounts;
 ALTER TABLE social_app_order_steps DROP COLUMN result;
 ALTER TABLE social_app_order_steps DROP CONSTRAINT social_app_order_steps_pays;
 ALTER TABLE social_app_order_steps ADD CONSTRAINT social_app_order_steps_pays CHECK (built IS NULL OR pay_atoms > 0);

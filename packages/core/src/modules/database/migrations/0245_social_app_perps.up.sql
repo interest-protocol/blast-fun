@@ -42,9 +42,35 @@ CREATE TABLE social_app_perp_stops (
   order_id uuid NOT NULL REFERENCES social_app_orders (order_id),
   account_id uuid NOT NULL REFERENCES social_accounts (account_id),
   ticket jsonb NOT NULL CHECK (jsonb_typeof(ticket) = 'object'),
+  -- Null when the order's own transaction makes the account: social_app_perp_accounts has it once that ran.
+  venue_account text CHECK (venue_account ~ '^0x[0-9a-f]{64}$'),
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX social_app_perp_stops_person_idx ON social_app_perp_stops (account_id);
+CREATE INDEX social_app_perp_stops_new_idx ON social_app_perp_stops (created_at);
+
+-- What the worker that runs the stops knows about each one that it has seen on Sui. Sui decides; this is for the screen.
+CREATE TABLE social_app_perp_stop_runs (
+  hash bytea PRIMARY KEY REFERENCES social_app_perp_stops (hash),
+  ticket_id text NOT NULL CHECK (ticket_id ~ '^0x[0-9a-f]{64}$'),
+  -- Which of its prices was reached and when. Both go back to null when the price turned before the stop could run.
+  reached text CHECK (reached IN ('stop_loss', 'take_profit')),
+  reached_at timestamptz,
+  problem text CHECK (problem IN ('no_liquidity', 'venue_paused', 'refused', 'unknown')),
+  -- Every transaction that was signed for it. A ticket can run only once, so at most one of them did.
+  transaction_ids text[] NOT NULL DEFAULT '{}',
+  ended text CHECK (ended IN ('ran', 'gone')),
+  ended_at timestamptz,
+  seen_at timestamptz NOT NULL DEFAULT now(),
+  CHECK ((reached IS NULL) = (reached_at IS NULL)),
+  CHECK ((ended IS NULL) = (ended_at IS NULL))
+);
+
+-- The last moment at which the worker had fresh prices and could pay, by the address that runs the stops.
+CREATE TABLE social_app_perp_stop_service (
+  executor text PRIMARY KEY CHECK (executor ~ '^0x[0-9a-f]{64}$'),
+  watched_at timestamptz NOT NULL
+);
 
 -- The version of the perps terms a person accepted, and when.
 CREATE TABLE social_app_perp_terms (
@@ -54,8 +80,12 @@ CREATE TABLE social_app_perp_terms (
   PRIMARY KEY (account_id, version)
 );
 
-REVOKE ALL ON social_app_perp_accounts, social_app_perp_stops, social_app_perp_terms FROM PUBLIC;
+REVOKE ALL ON social_app_perp_accounts, social_app_perp_stops, social_app_perp_stop_runs, social_app_perp_stop_service, social_app_perp_terms FROM PUBLIC;
 GRANT SELECT, INSERT ON social_app_perp_accounts, social_app_perp_stops, social_app_perp_terms TO blast_web;
+GRANT SELECT ON social_app_perp_stop_runs, social_app_perp_stop_service TO blast_web;
+GRANT SELECT ON social_app_perp_stops TO blast_watcher;
+GRANT SELECT (venue, venue_account, order_id) ON social_app_perp_accounts TO blast_watcher;
+GRANT SELECT, INSERT, UPDATE ON social_app_perp_stop_runs, social_app_perp_stop_service TO blast_watcher;
 
 -- Blast pays the network fee of a perps transaction under rules of its own.
 ALTER TABLE presale_sponsor_reservations DROP CONSTRAINT presale_sponsor_reservations_intent_check;

@@ -280,22 +280,33 @@ export async function perpAccountsOf(db: ReadableDatabase, person: string): Prom
 }
 
 /** A stop's values, by the hash that stands on Sui. */
-export type PerpStop = Readonly<{ hash: string; ticket: Readonly<Record<string, unknown>> }>;
+export type PerpStop = Readonly<{ hash: string; ticket: Readonly<Record<string, unknown>>; /** Null when the same transaction makes it. */ perpsAccount: string | null }>;
 
-export async function insertPerpStop(social: Social, orderId: string, person: string, { hash, ticket }: PerpStop): Promise<void> {
-  await social.write("social_app_perp_stops", "INSERT INTO social_app_perp_stops (hash, order_id, account_id, ticket) VALUES ($1, $2, $3, $4)", [Buffer.from(hash, "hex"), orderId, person, JSON.stringify(ticket)]);
+export async function insertPerpStop(social: Social, orderId: string, person: string, { hash, ticket, perpsAccount }: PerpStop): Promise<void> {
+  await social.write("social_app_perp_stops", "INSERT INTO social_app_perp_stops (hash, order_id, account_id, ticket, venue_account) VALUES ($1, $2, $3, $4, $5)", [Buffer.from(hash, "hex"), orderId, person, JSON.stringify(ticket), perpsAccount]);
 }
 
 /** The values behind these hashes, for the stops that the app made. */
-export async function perpStopsOf(db: ReadableDatabase, hashes: readonly string[]): Promise<readonly PerpStop[]> {
+export async function perpStopsOf(db: ReadableDatabase, hashes: readonly string[]): Promise<readonly Omit<PerpStop, "perpsAccount">[]> {
   const { rows } = await db.read<{ hash: Buffer; ticket: PerpStop["ticket"] }>("SELECT hash, ticket FROM social_app_perp_stops WHERE hash = ANY($1)", [hashes.map((hash) => Buffer.from(hash, "hex"))]);
   return rows.map(({ hash, ticket }) => ({ hash: hash.toString("hex"), ticket }));
 }
 
-/** The transactions that put these stops on Sui, by their hash. */
-export async function stopTransactionsOf(db: ReadableDatabase, hashes: readonly string[]): Promise<ReadonlyMap<string, string>> {
-  const { rows } = await db.read<{ hash: Buffer; transaction_id: string }>(`
-    SELECT p.hash, s.transaction_id FROM social_app_perp_stops p JOIN social_app_order_steps s ON s.order_id = p.order_id AND s.step = 1 AND s.transaction_id IS NOT NULL
+/** What the app says about a stop besides its values. The worker that runs the stops writes all of it but `madeIn`. */
+export type StopRecord = Readonly<{
+  /** The transaction that put it on Sui. */
+  madeIn: string | null;
+  /** When the worker last had fresh prices and could pay, or null while it hasn't seen this stop on Sui. */
+  watchedAtMs: number | null; reachedAtMs: number | null; problem: "no_liquidity" | "venue_paused" | "refused" | "unknown" | null;
+}>;
+export async function stopRecordsOf(db: ReadableDatabase, hashes: readonly string[]): Promise<ReadonlyMap<string, StopRecord>> {
+  const { rows } = await db.read<{ hash: Buffer; transaction_id: string | null; watched_at: Date | null; reached_at: Date | null; problem: StopRecord["problem"] }>(`
+    SELECT p.hash, s.transaction_id, CASE WHEN r.hash IS NOT NULL THEN w.watched_at END AS watched_at, r.reached_at, r.problem FROM social_app_perp_stops p
+    LEFT JOIN social_app_order_steps s ON s.order_id = p.order_id AND s.step = 1
+    LEFT JOIN social_app_perp_stop_runs r ON r.hash = p.hash AND r.ended IS NULL
+    LEFT JOIN social_app_perp_stop_service w ON w.executor = p.ticket ->> 'executor'
     WHERE p.hash = ANY($1)`, [hashes.map((hash) => Buffer.from(hash, "hex"))]);
-  return new Map(rows.map(({ hash, transaction_id: id }) => [hash.toString("hex"), id]));
+  return new Map(rows.map((row) => [row.hash.toString("hex"), {
+    madeIn: row.transaction_id, watchedAtMs: row.watched_at?.getTime() ?? null, reachedAtMs: row.reached_at?.getTime() ?? null, problem: row.problem,
+  }]));
 }
