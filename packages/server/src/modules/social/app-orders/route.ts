@@ -83,7 +83,7 @@ export function createAppOrderRoutes(dependencies: AppOrderRoutesDependencies) {
 
   async function callerOf(context: SocialRequestContext): Promise<QuoteCaller> {
     const person = personOf(context);
-    return { accountId: person.accountId, wallets: await wallets().ready(person), country: null, signal: context.request.signal };
+    return { accountId: person.accountId, wallets: await wallets().ready(person), country: context.client.country, signal: context.request.signal };
   }
 
   /** What the wallets hold now of every coin an order takes. A chain that doesn't answer stops the order. */

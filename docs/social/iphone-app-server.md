@@ -53,6 +53,8 @@ Aftermath and Parchment share the orders above and one price call (`modules/soci
 `BLAST_APP_ORDERS_JSON` switches on each venue, limit orders and stops apart. Without it nothing opens.
 
 - A switch, a country or a limit only stops what adds risk. Closing, cancelling, taking back and withdrawing always work.
+- The country is the one Vercel finds for the visitor's address, signed by the relay on the calls that ask for it (`country` in
+  the route's contract). While `countries_off` holds a name, a visitor whose country nobody knows is refused too.
 - Blast's gas pays only for the calls of the app's contract list (`modules/sponsor/app-perps.ts`). One thing leaves Blast's own
   coin: 0.001 SUI for each stop, which comes back when our transaction cancels it. Two rate limits cap that.
 - There are no stops while `stop_executor` is null. That address may only close the position of a stop at its price. The worker

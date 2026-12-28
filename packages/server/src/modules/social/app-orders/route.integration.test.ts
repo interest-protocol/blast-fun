@@ -51,6 +51,8 @@ type World = Readonly<{
   perps: ReturnType<typeof standInPerps>;
   call(route: keyof AppOrderRoutes, method: string, path: string, body?: unknown, as?: string): Promise<Answer>;
   later(ms: number): void;
+  /** Where every later call comes from. Unknown at first. */
+  from(country: string | null): void;
   settings(json: string): void;
 }>;
 
@@ -65,6 +67,7 @@ async function withApp(run: (world: World) => Promise<void>): Promise<void> {
     }
     const chains = standInPorts();
     let ahead = 0;
+    let country: string | null = null;
     let settings = parseAppOrderSettings(SETTINGS);
     const now = () => Date.now() + ahead;
     chains.setClock(now);
@@ -95,11 +98,12 @@ async function withApp(run: (world: World) => Promise<void>): Promise<void> {
     await run({
       admin, chains, perps,
       later: (ms) => { ahead += ms; },
+      from: (code) => { country = code; },
       settings: (json) => { settings = parseAppOrderSettings(json); },
       async call(route, method, path, body, as = "ada") {
         const response = await routes[route](new Request(`${ORIGIN}${BASE}${path}`, {
           method, headers: { authorization: `Bearer ${as}`, origin: ORIGIN, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
-        }), testClient());
+        }), testClient(undefined, country));
         return { status: response.status, body: await response.json() as Answer["body"] };
       },
     });
@@ -203,7 +207,7 @@ async function perpOrder({ call }: World, ask: Record<string, unknown>) {
 }
 
 test("a position opens under the switches, the terms and the limits, and a way out needs none of them", { skip }, () => withApp(async (world) => {
-  const { call, chains, settings } = world;
+  const { call, chains, settings, from } = world;
   const refusal = async (ask: Record<string, unknown>) => appPerpQuoteSchema.parse((await call("perpQuote", "POST", "/perps/quotes", ask)).body).refusal?.code ?? null;
   const open = openAt("aftermath");
   const close = { action: "close", position_id: `aftermath:7:${hex("a1")}`, share_bps: 10_000, contracts_version: 2 };
@@ -231,6 +235,10 @@ test("a position opens under the switches, the terms and the limits, and a way o
   assert.equal(await refusal(open), "perps_off");
   settings(perpsOn({ countries_off: ["US"] }));
   assert.deepEqual([await refusal(open), await refusal(close)], ["perps_region", null], "a country that isn't known is not allowed");
+  from("PT");
+  assert.equal(await refusal(open), null);
+  from("US");
+  assert.deepEqual([await refusal(open), await refusal(close)], ["perps_region", null]);
   settings("{}");
   assert.equal((await call("create", "POST", "/orders", { order_id: randomUUID(), quote_id: closing })).status, 201);
 }));

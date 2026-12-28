@@ -5,7 +5,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { canonicalAddress } from "@blast/core/lib/web-security/ingress.ts";
-import { CLIENT_ADDRESS_HEADERS } from "./frontend-ingress.ts";
+import { CLIENT_ADDRESS_HEADERS, isCountry } from "./frontend-ingress.ts";
 import {
   privateRoute,
   type PrivatePurpose,
@@ -25,6 +25,8 @@ export type PrivateProof = Readonly<{
   purpose: PrivatePurpose;
   siteOrigin: string;
   ip: string;
+  /** Two letters, only on a route that asks for it. Absent when the platform doesn't know it. */
+  country?: string;
   issued: string;
   nonce: string;
   bodySha256: string;
@@ -36,6 +38,7 @@ export type PrivateSigningContext = Readonly<{
   purpose: PrivatePurpose;
   siteOrigin: string;
   ip: string;
+  country?: string;
 }>;
 
 /** Private transport is purpose-bound and never substitutes for user/session authorization. */
@@ -85,6 +88,7 @@ export function verifyPrivateEnvelope(
     purpose,
     siteOrigin: field("siteorigin"),
     ip: field("ip"),
+    ...(request.headers.has(`${PREFIX}country`) ? { country: field("country") } : {}),
     issued: field("issued"),
     nonce: field("nonce"),
     bodySha256: field("bodysha256"),
@@ -170,7 +174,7 @@ function validate(
   )
     return null;
   const route = privateRoute(request.method, url.pathname, proof.purpose);
-  if (!route) return null;
+  if (!route || (proof.country !== undefined && !(route.country && isCountry(proof.country)))) return null;
   if (
     request.headers.has("x-blast-partner-key") ||
     request.headers.get("authorization")?.includes(",")
@@ -252,6 +256,8 @@ function signature(
     proof.ip,
     proof.issued,
     proof.nonce,
+    // Only where there is one, so every other route's signature stays as it was.
+    ...(proof.country === undefined ? [] : [proof.country]),
   ]);
   const key = createHmac("sha256", secret).update(DOMAIN).digest();
   return createHmac("sha256", key).update(content).digest();

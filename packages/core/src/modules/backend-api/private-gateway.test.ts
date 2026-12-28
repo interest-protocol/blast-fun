@@ -232,3 +232,20 @@ test("signer, verifier and route registry use the same normalized Request target
     verified?.route,
   );
 });
+
+test("a country is signed on a route that asks for it, and refused on any other", () => {
+  const input = request("/api/social/app/perps/quotes", "POST");
+  const context = { namespace, purpose: "browser", siteOrigin, ip: "192.0.2.1" } as const;
+  const headers = signPrivateRequest(input, body, secret, { ...context, country: "PT" }, now);
+  const proofOf = (change?: (headers: Headers) => void) => {
+    const changed = new Headers(headers);
+    change?.(changed);
+    return verify(new Request(input.url, { method: "POST", headers: changed, body }));
+  };
+  assert.equal(proofOf()?.country, "PT");
+  assert.equal(proofOf((each) => each.set("x-blast-private-country", "US")), null);
+  assert.equal(proofOf((each) => each.delete("x-blast-private-country")), null);
+  assert.equal(verify(signed(input))?.country, undefined);
+  assert.throws(() => signPrivateRequest(request(), body, secret, { ...context, country: "PT" }, now));
+  assert.throws(() => signPrivateRequest(input, body, secret, { ...context, country: "PRT" }, now));
+});

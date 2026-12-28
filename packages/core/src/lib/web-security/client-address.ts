@@ -14,14 +14,16 @@ export type ClientAddress = Readonly<{
   address: string;
   /** The rate-limit subject's `ip`: IPv4 as is, IPv6 as its /64. */
   rateKey: string;
+  /** Two letters from the relay's signed proof, on routes that ask for it. Null when nobody knows. */
+  country: string | null;
   [attested]: true;
 }>;
 
 /** The attested client for one address, or null when it is not a single IP address. */
-export function attestClientAddress(value: string | null): ClientAddress | null {
+export function attestClientAddress(value: string | null, country: string | null = null): ClientAddress | null {
   const address = canonicalAddress(value);
   const rateKey = address && rateLimitAddress(address);
-  return address && rateKey ? (Object.freeze({ address, rateKey }) as ClientAddress) : null;
+  return address && rateKey ? (Object.freeze({ address, rateKey, country }) as ClientAddress) : null;
 }
 
 /** The rate-limit subject for one textual address, or null when it is not an IP address. */

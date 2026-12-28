@@ -44,7 +44,7 @@ export async function privateRequest(
     proof ??= verifyPrivateEnvelope(request, options.gatewaySecret, site);
   }
   // The envelope admits only a canonical proof.ip, so a null client here is a broken proof.
-  const client = attestClientAddress(proof?.ip ?? null);
+  const client = attestClientAddress(proof?.ip ?? null, proof?.country);
   // An extra site's browser request may carry only its own Origin. Any other one, the primary's
   // included, would match the handlers' same-origin check after the rewrite below.
   const origin = request.headers.get("origin");

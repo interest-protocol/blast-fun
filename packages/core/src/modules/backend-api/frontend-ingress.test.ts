@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { frontendClientAddress, frontendIngress, ingressHeaders } from "./frontend-ingress.ts";
+import { frontendClientAddress, frontendClientCountry, frontendIngress, ingressHeaders } from "./frontend-ingress.ts";
 
 test("frontend proof address comes from a single asserted platform header, never caller fallbacks", () => {
   const request = (
@@ -53,4 +53,12 @@ test("a relay read rebuilt from a page request carries only the headers that pic
     [...ingressHeaders(source).keys()].sort(),
     ["x-vercel-forwarded-for"],
   );
+});
+
+test("a visitor's country is Vercel's two letters, and nothing else counts", () => {
+  const from = (country: string | null, environment: Record<string, string> = { VERCEL: "1" }) =>
+    frontendClientCountry(new Request("https://frontend.test", { headers: country === null ? {} : { "x-vercel-ip-country": country } }), frontendIngress(environment));
+  assert.equal(from("PT"), "PT");
+  for (const unknown of [null, "", "pt", "PRT", "PT, US"]) assert.equal(from(unknown), null);
+  assert.equal(from("PT", { NODE_ENV: "test" }), null);
 });
