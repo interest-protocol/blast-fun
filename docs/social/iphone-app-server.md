@@ -23,6 +23,19 @@ was sent. `modules/social/app/` holds only what a native app cannot do for itsel
   that id again, and refuses to sign without the record.
 - A USDC withdrawal pays no gas and stays valid for up to two days. Without a result it is still on its way, not expired.
 
+## An open coin
+
+The app reads `/api/launchpad/market/pads/coins/{launch_id}/live` once a second. Everyone who looks at a coin shares its three
+reads of blast-infra. `BLAST_APP_COIN_READ_MS` (1,000 to 10,000) slows every phone down at once, without a new version of the
+app: raise it when blast-infra is too busy. `BLAST_APP_LIST_READ_MS` does the same for the lists of coins.
+
+- `checkpoint` says how far the answer was read. The app drops an answer with an earlier one than it shows.
+- The candles of the last five to ten minutes come again, because their dollars can still change. On the 1s chart it is the
+  last minute, and a trade is sent once: the app loads both anew every five minutes.
+- An open coin takes few of blast-infra's places from each server (`OPEN_COIN_READS`). Past them the answer is 503, and the
+  app keeps what it shows.
+- **Release order:** the server, then the website, whose relay carries the path.
+
 ## Deleting the account
 
 The profile disappears at once, and the Telegram bot loses its link and its right to sign. Seven days later the social

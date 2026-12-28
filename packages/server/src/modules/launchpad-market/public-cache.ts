@@ -1,3 +1,4 @@
+import { readPlaces, type ReadPlaces } from "./read-places.ts";
 import { gunzip, gzip } from "node:zlib";
 import { promisify } from "node:util";
 
@@ -45,6 +46,11 @@ export const BEHIND_SHARED_MS = 500;
 /** The shared public read cache's ceiling: a longer TTL throws there and the relay answers 502. */
 export const LINKS_SHARED_MS = 10_000;
 
+/** The app's reads of open coins may take this many of the reader's places from each process, so the website keeps the rest. */
+export const OPEN_COIN_READS = Object.freeze({ most: 6, waiting: 60, waitMs: 500 });
+const OPEN_COIN = /^\/v1\/pads\/coins\/0x/;
+const BUSY: MarketTextResponse = Object.freeze({ status: 503, text: "{}" });
+
 /** Whether a body names a checkpoint before `at`; one that is not JSON is relayed as it is. */
 function behind(text: string, at: number): boolean {
   try {
@@ -82,7 +88,7 @@ class UncachedResponseDefinition extends Error {
 const UncachedResponse = processSingleton("market.uncached-response", () => UncachedResponseDefinition);
 
 /** Share successful public market data, never credentials, readiness or errors. */
-export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: PublicRead): MarketUpstream {
+export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: PublicRead, openCoins: ReadPlaces = readPlaces(OPEN_COIN_READS)): MarketUpstream {
   const origin = new URL(upstream.origin).origin;
   function cacheKey(input: RequestInfo | URL, init?: RequestInit): string | null {
     const url = new URL(input instanceof Request ? input.url : String(input));
@@ -106,19 +112,20 @@ export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: Publi
    */
   const sharedMs = (key: string) => (readsHolderHistory(key) ? LINKS_SHARED_MS : 5_000);
 
-  async function shared(key: string, input: RequestInfo | URL, init?: RequestInit, answers: (body: unknown) => boolean = () => true, at?: number): Promise<MarketTextResponse> {
-    const sharedFor = sharedMs(key);
+  async function shared(key: string, input: RequestInfo | URL, init?: RequestInit, answers: (body: unknown) => boolean = () => true, at?: number, sharedFor?: number): Promise<MarketTextResponse> {
+    const keptFor = sharedFor ?? sharedMs(key);
+    const isOpenCoin = sharedFor !== undefined && OPEN_COIN.test(new URL(key).pathname);
     let missed = false;
     try {
       // The suffix keeps packed bodies from servers of the release before, which would relay them as they are.
       const kept = await publicRead(`${key}#packed`, async () => {
-        const reply = await source(input, init);
+        const reply = isOpenCoin ? (await openCoins(() => source(input, init))) ?? BUSY : await source(input, init);
         if (reply.status !== 200 || !usable(reply.text, answers)) throw new UncachedResponse(reply);
         missed = at !== undefined && behind(reply.text, at);
         const packed = await pack(reply.text);
         if (packed === null) throw new UncachedResponse(reply);
         return packed;
-      }, sharedFor, () => missed ? Date.now() + BEHIND_SHARED_MS - sharedFor : Infinity);
+      }, keptFor, () => missed ? Date.now() + BEHIND_SHARED_MS - keptFor : Infinity);
       return { status: 200, text: await unpack(key, kept) };
     } catch (error) {
       if (error instanceof UncachedResponse) return error.reply();
@@ -133,12 +140,13 @@ export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: Publi
    * ask again. `answers`: a body that is not what was asked is not
    * shared, so the next reader asks again. It goes by the URL alone, as every reader of one does.
    */
-  async function readText(input: RequestInfo | URL, init?: RequestInit, at?: number, answers?: (body: unknown) => boolean): Promise<MarketTextResponse> {
+  async function readText(input: RequestInfo | URL, init?: RequestInit, at?: number, answers?: (body: unknown) => boolean, sharedFor?: number): Promise<MarketTextResponse> {
     const key = cacheKey(input, init);
     if (!key) return source(input, init);
-    const reply = await shared(key, input, init, answers);
+    // Its own key: a page kept for the usual time is too old for this reader.
+    const reply = await shared(sharedFor === undefined ? key : `${key}#for=${sharedFor}`, input, init, answers, undefined, sharedFor);
     if (at === undefined || reply.status !== 200 || !behind(reply.text, at)) return reply;
-    return shared(`${key}#at=${at}`, input, init, answers, at);
+    return shared(`${key}#at=${at}`, input, init, answers, at, sharedFor);
   }
 
   return {

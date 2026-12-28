@@ -104,7 +104,6 @@ const ROUTES: readonly [MarketRouteName, string, string][] = [
   ["partner", `/partners/${PARTNER}`, `/v1/partners/${PARTNER}`],
   ["partner_launches", `/partners/${PARTNER}/launches?limit=100`, `/v1/partners/${PARTNER}/launches?limit=100`],
   ["policy", "/launchpad/policy", "/v1/launchpad/policy"],
-  ["coin", `/pads/coins?sort=volume&pad=blast&q=caf%C3%A9%20%26&limit=100`, `/v1/pads/coins?pad=blast&sort=volume&q=caf%C3%A9+%26&limit=100`],
   ["coin", `/pads/coins/${LAUNCH}`, `/v1/pads/coins/${LAUNCH}`],
   ["candles", `/pads/coins/${LAUNCH}/candles?interval=1m`, `/v1/pads/coins/${LAUNCH}/candles?interval=1m&limit=500`],
   ["trades", `/pads/coins/${LAUNCH}/trades?before=9-1-2-3`, `/v1/pads/coins/${LAUNCH}/trades?before=9-1-2-3`],
@@ -470,4 +469,78 @@ test("market failures never expose upstream secrets and provide a support refere
   const text = await response.text();
   assert.match(text, /"code":"unavailable"/);
   assert.doesNotMatch(text, /private-key|private_table|database_failed/);
+});
+
+test("an open coin's changes are its three shared reads, cut to what came after the reader's newest", async () => {
+  const trade = (cursor: string) => ({ cursor, launch_id: LAUNCH, side: "buy" });
+  const candle = (minute: number) => ({ bucket_start: minute * 60_000, close: "1" });
+  const bodies = {
+    coin: { pads_checkpoint: 102, coin: { launch_id: LAUNCH, holders: 7 } },
+    candles: { pads_checkpoint: 101 as number | null, interval: "1m", candles: [candle(4), candle(9), candle(10)] },
+    trades: { pads_checkpoint: 103, trades: [trade("100-2-0"), trade("100-1-3"), trade("99-30-0")] },
+  };
+  const blast = infra((path) => ({ status: 200, body: JSON.stringify(path.includes("/candles") ? bodies.candles : path.includes("/trades") ? bodies.trades : bodies.coin) }));
+  const counts = limiter();
+  const routes = testMarketRoutes(INFRA, { fetch: blast.fetcher, limiter: counts.port });
+  const live = async (query: string) => routes.handle(get(`/pads/coins/${LAUNCH}/live?${query}`), testClient());
+
+  const first = await live("interval=1m");
+  assert.equal(first.headers.get("Cache-Control"), "public, max-age=0, s-maxage=1");
+  assert.deepEqual(await first.json(), {
+    coin: bodies.coin.coin, interval: "1m", candles: bodies.candles.candles, trades: bodies.trades.trades,
+    checkpoint: 101, newest: "100-2-0_600000", gap: false, next_read_ms: 1_000,
+  });
+  assert.deepEqual(counts.counted.map(({ bucket }) => bucket), ["launchpad_market_live"], "one count for the three reads");
+  const paths = [`/v1/pads/coins/${LAUNCH}`, `/v1/pads/coins/${LAUNCH}/candles?interval=1m&limit=60`, `/v1/pads/coins/${LAUNCH}/trades?limit=51`];
+  assert.deepEqual(blast.seen.map(({ path }) => path), paths);
+
+  const next = await (await live("interval=1m&after=100-1-3_540000")).json();
+  assert.deepEqual([next.trades, next.candles, next.gap], [[trade("100-2-0")], [candle(4), candle(9), candle(10)], false], "candles whose dollars can still change come again");
+  assert.deepEqual(blast.seen.slice(3).map(({ path }) => path), paths, "the reader's place is not part of the shared reads");
+  const none = await (await live("interval=1m&after=100-2-0_600000")).json();
+  assert.deepEqual([none.trades, none.candles, none.newest], [[], [candle(9), candle(10)], "100-2-0_600000"]);
+  const ahead = await (await live("interval=1m&after=101-0-0_660000")).json();
+  assert.deepEqual([ahead.trades, ahead.candles, ahead.newest], [[], [candle(9), candle(10)], "101-0-0_660000"], "a server that is behind takes nobody back");
+  assert.equal((await (await live("interval=1m&after=98-0-0_540000")).json()).gap, false, "nothing is missing");
+  bodies.trades.trades = Array.from({ length: 51 }, (_, index) => trade(`${200 - index}-0-0`));
+  const full = await (await live("interval=1m&after=150-0-0_540000")).json();
+  assert.deepEqual([full.trades.length, full.gap], [50, false], "exactly the new ones");
+  const short = await (await live("interval=1m&after=149-0-0_540000")).json();
+  assert.deepEqual([short.trades.length, short.gap], [50, true], "one is missing");
+  bodies.candles.pads_checkpoint = null;
+  assert.equal((await (await live("interval=1m")).json()).checkpoint, null);
+  assert.equal((await live("interval=5m")).status, 503, "candles of another interval");
+  bodies.candles = { ...bodies.candles, interval: "1w", candles: [] };
+  const week = await (await live("interval=1w&after=0-0-0_0")).json();
+  assert.equal((await live(`interval=1w&after=${week.newest}`)).status, 200);
+
+  const read = blast.seen.length;
+  for (const query of ["", "interval=2m", "interval=1m&after=100", "interval=1m&after=1-2_3", "interval=1m&after=1-2-3_x", "interval=1m&at=1", "interval=1m&interval=5m"]) {
+    assert.equal((await live(query)).status, 400, query);
+  }
+  assert.equal((await routes.handle(get("/pads/coins/0x1/live?interval=1m"), testClient())).status, 400);
+  assert.equal(blast.seen.length, read);
+});
+
+test("an open coin's answer fails whole when one of its reads fails, and is never public then", async () => {
+  for (const [status, answered] of [[404, 404], [500, 500], [200, 503]] as const) {
+    const blast = infra((path) => ({ status: path.includes("/trades") ? status : 200, body: JSON.stringify({ pads_checkpoint: 1, ...(path.includes("/candles") ? { interval: "1m", candles: [] } : { coin: { launch_id: LAUNCH } }) }) }));
+    const response = await testMarketRoutes(INFRA, { fetch: blast.fetcher }).handle(get(`/pads/coins/${LAUNCH}/live?interval=1m`), testClient());
+    assert.equal(response.headers.get("Cache-Control"), PRIVATE);
+    assert.equal(response.status, answered);
+  }
+});
+
+test("the app's list of coins names its pace and is never public for longer", async () => {
+  for (const [query, upstream] of [
+    ["?sort=volume&pad=blast&q=caf%C3%A9%20%26&limit=100", "?pad=blast&sort=volume&q=caf%C3%A9+%26&limit=100"],
+  ]) {
+    const blast = infra(() => ({ status: 200, body: JSON.stringify({ coins: [], provenance: { checkpoint: 5 } }) }));
+    const routes = testMarketRoutes(INFRA, { fetch: blast.fetcher });
+    const response = await routes.handle(get(`/pads/coins${query}`), testClient());
+    assert.equal(response.headers.get("Cache-Control"), "public, max-age=0, s-maxage=1");
+    assert.deepEqual(await response.json(), { coins: [], provenance: { checkpoint: 5 }, next_read_ms: 5_000 });
+    assert.deepEqual(blast.seen.map(({ path }) => path), [`/v1/pads/coins${upstream}`]);
+    assert.equal((await routes.handle(get(`/pads/coins${query}&at=6`), testClient())).headers.get("Cache-Control"), PRIVATE, "short of the checkpoint asked for");
+  }
 });

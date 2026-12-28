@@ -72,6 +72,7 @@ const FIRST_PARTY_ROUTES = [
   { name: "market", path: "/api/v1/market/pads/coins", prefix: "/api/launchpad", bucket: "launchpad_market_coin" },
   { name: "market", path: "/api/v1/market/pads/coins/:launchId", params: { launchId: SUI_OBJECT_ID_SOURCE }, prefix: "/api/launchpad", bucket: "launchpad_market_coin" },
   { name: "market", path: "/api/v1/market/pads/coins/:launchId/candles", params: { launchId: SUI_OBJECT_ID_SOURCE }, prefix: "/api/launchpad", bucket: "launchpad_market_candles" },
+  { name: "market", path: "/api/v1/market/pads/coins/:launchId/live", params: { launchId: SUI_OBJECT_ID_SOURCE }, prefix: "/api/launchpad", bucket: "launchpad_market_live" },
   { name: "market", path: "/api/v1/market/pads/coins/:launchId/trades", params: { launchId: SUI_OBJECT_ID_SOURCE }, prefix: "/api/launchpad", bucket: "launchpad_market_trades" },
   { name: "market", path: "/api/v1/market/pads/coins/:launchId/holders", params: { launchId: SUI_OBJECT_ID_SOURCE }, prefix: "/api/launchpad", bucket: "launchpad_market_holders" },
 ] as const satisfies readonly ReadRoute[];
