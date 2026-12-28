@@ -450,7 +450,7 @@ export function createAftermathDaoRouter(input: Readonly<{
         const [cut] = tx.splitCoins(coin, [tx.pure.u64(route.blastFee)]);
         tx.transferObjects([cut!], fee.receiver);
       }
-      // Every route ends with this check of its own, whatever the venue checked.
+      // Every route ends with the same check of its payout.
       const [payout] = tx.splitCoins(coin, [tx.pure.u64(minimum)]);
       tx.mergeCoins(coin, [payout!]);
       return coin;
