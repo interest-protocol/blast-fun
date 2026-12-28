@@ -2,7 +2,7 @@ import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { responseDiagnostic, responseError } from "#web/lib/errors.ts";
 import { QueryTransientError } from "#web/lib/query/client.ts";
 
-import { parseSocialResponse, type SocialResponseBody } from "./social-api.ts";
+import { parseSocialResponse, shownAnswer, type SocialResponseBody } from "./social-api.ts";
 
 type PublicJsonOptions = Readonly<{
   signal?: AbortSignal;
@@ -47,7 +47,7 @@ async function publicJsonResponse<Body>(
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) throw responseError(body, response, `${what} could not load. Try again.`);
 
-  const parsed = parseSocialResponse(contract, body);
+  const parsed = parseSocialResponse(shownAnswer(contract), body);
   if (parsed) return { data: parsed.data, headers: response.headers };
   throw options.invalidResponse?.() ?? new QueryTransientError(
     "Something went wrong on our side.",

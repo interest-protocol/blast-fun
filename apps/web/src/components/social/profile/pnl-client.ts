@@ -1,7 +1,12 @@
+import { z } from "@blast/core/lib/zod.ts";
 import { periodPnlEstimateSchema, periodPnlSchema, pnlReplaySchema, SOCIAL_PNL_PATH, socialPublicPnlPath, socialPnlSchema, portfolioPnlSchema, walletPnlSchema, type SocialPnl } from "@blast/core/web/contracts/pnl.ts";
-import { callSocialApi, parseSocialResponse, type ApiResult, type SocialApiOptions, type SocialResponseBody } from "#web/components/social/social-api.ts";
+import { callSocialApi, parseSocialResponse, shownAnswer, type ApiResult, type SocialApiOptions, type SocialResponseBody } from "#web/components/social/social-api.ts";
 import { socialWalletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import type { ReplayScope } from "#web/components/blast-ui/blocks/profile/card-replay.ts";
+
+/** An answer for one wallet or one card says so by name, and is never taken for a read that did not ask for it. */
+export const OTHER_SCOPES = { wallet: z.never().optional(), card: z.never().optional() };
+export const unscopedPnlSchema = socialPnlSchema.extend(OTHER_SCOPES);
 
 const livePnlPath = SOCIAL_PNL_PATH + "?markets=live";
 
@@ -16,7 +21,7 @@ export const PNL_SCOPE_UNAVAILABLE = "pnl_scope_unavailable";
 async function scopedPnl<T>(options: SocialApiOptions, path: string, schema: SocialResponseBody<T>): Promise<ApiResult<T>> {
   const result = await callSocialApi<T | null>(options, path, { method: "GET" }, {
     safeParse(value) {
-      const match = parseSocialResponse(schema, value);
+      const match = parseSocialResponse(shownAnswer(schema), value);
       if (match) return { success: true, data: match.data };
       return isSocialPnl(value) ? { success: true, data: null } : { success: false };
     },
@@ -32,7 +37,9 @@ export function fetchPortfolioPnl(options: SocialApiOptions) {
 
 // An API without the estimate answers without the field; the card then reads the exact total only.
 // A malformed estimate drops to the exact figures instead of failing the whole read.
-const periodWithEstimateSchema = periodPnlSchema.extend({ estimate: periodPnlEstimateSchema.optional().catch(undefined) });
+const periodWithEstimateSchema = periodPnlSchema.extend({
+  estimate: z.unknown().transform((value) => parseSocialResponse(shownAnswer(periodPnlEstimateSchema), value)?.data).optional(),
+});
 
 export function fetchPeriodPnl(options: SocialApiOptions, period: "1w" | "1m") {
   return scopedPnl(options, livePnlPath + "&period=" + period + "&estimate=1", periodWithEstimateSchema.refine(p => p.period === period));
@@ -61,9 +68,9 @@ export function fetchWalletPnl(options: SocialApiOptions, address: string) {
 }
 
 export function fetchPnl(options: SocialApiOptions) {
-  return callSocialApi(options, livePnlPath, { method: "GET" }, socialPnlSchema);
+  return callSocialApi(options, livePnlPath, { method: "GET" }, shownAnswer(unscopedPnlSchema));
 }
 
 export function fetchPublicPnl(callsign: string, signal?: AbortSignal) {
-  return callSocialApi({ getAccessToken: async () => null, signal }, socialPublicPnlPath(callsign) + "?markets=live", { method: "GET" }, socialPnlSchema);
+  return callSocialApi({ getAccessToken: async () => null, signal }, socialPublicPnlPath(callsign) + "?markets=live", { method: "GET" }, shownAnswer(unscopedPnlSchema));
 }

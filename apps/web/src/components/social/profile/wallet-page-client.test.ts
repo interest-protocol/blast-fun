@@ -4,7 +4,8 @@ import test from "node:test";
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
-import { walletPageQuery, type WalletPageAnswer } from "./wallet-page-client.ts";
+import { fetchPublicPnl } from "./pnl-client.ts";
+import { fetchWalletInterval, fetchWalletPage, walletPageQuery, type WalletPageAnswer } from "./wallet-page-client.ts";
 
 const address = "0x" + "1".repeat(64);
 const page: WalletPageAnswer = { address, callsign: "kai", coins: [], pnl: { ...PROFILE_PNL, assets: [...PROFILE_PNL.assets] } };
@@ -33,4 +34,21 @@ test("expired, missing and wrong-address streams fall back to a public page read
     client.clear();
   }
   assert.equal(request.mock.callCount(), 3);
+});
+
+test("PnL that names another scope is never shown as this wallet's or this account's", async t => {
+  let answer: unknown;
+  t.mock.method(globalThis, "fetch", async () => Response.json(answer));
+  const wallet = async (pnl: object) => (answer = { ...page, pnl }, (await fetchWalletPage(address)).status);
+  const account = async (pnl: object) => (answer = pnl, (await fetchPublicPnl("kai")).status);
+  const week = async (pnl: object) => {
+    answer = { address, period: "1w", start_ms: 0, pnl: { ...pnl, period: "1w" }, daily_usd: [] };
+    return fetchWalletInterval(address, "1w", new AbortController().signal).then(() => "ok", () => "error");
+  };
+  for (const read of [wallet, account, week]) {
+    assert.equal(await read(page.pnl), "ok");
+    assert.equal(await read({ ...page.pnl, assets: page.pnl.assets.map(asset => ({ ...asset, added_later: 1 })), added_later: 1 }), "ok");
+    assert.equal(await read({ ...page.pnl, wallet: "0x" + "2".repeat(64) }), "error");
+    assert.equal(await read({ ...page.pnl, card: "portfolio" }), "error");
+  }
 });

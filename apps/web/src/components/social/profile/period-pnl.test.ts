@@ -32,4 +32,10 @@ test("account results stay with the requested linked wallets and interval", asyn
   assert.equal(odd.status, "ok");
   assert.equal(odd.status === "ok" ? odd.body.estimate : null, undefined);
   assert.equal((await read("1m")).status, "error");
+  const estimate = { total_usd: "1.00", realized_usd: "1.00", unrealized_change_usd: "0.00", excluded: ["A"] };
+  const newer = await fetchPeriodPnl({ getAccessToken: async () => null, fetch: async () => Response.json({
+    period: "1w", start_ms: 0, end_ms: 1, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null,
+    daily_usd: [], estimate: { ...estimate, added_later: 1 }, added_later: 1,
+  }) }, "1w");
+  assert.deepEqual(newer.status === "ok" && newer.body.estimate, estimate, "an added field does not drop the estimate");
 });

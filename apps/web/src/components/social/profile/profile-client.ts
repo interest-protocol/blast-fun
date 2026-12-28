@@ -18,7 +18,7 @@ import {
 import { PORTFOLIO_BASIS_EXACT_PARAM, PORTFOLIO_RECEIVED_PARAM, socialPortfolioSchema, socialPublicPortfolioPath, type SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import { socialProfilePath, socialProfileSchema, type SocialProfile, withProfileDetails } from "@blast/core/web/contracts/profiles.ts";
 
-import { callSocialApi, type ApiResult, type SocialApiOptions, type SocialResponseBody } from "#web/components/social/social-api.ts";
+import { callSocialApi, shownAnswer, type ApiResult, type SocialApiOptions, type SocialResponseBody } from "#web/components/social/social-api.ts";
 
 /**
  * The profile page's reads and the edit sheet's writes. Public reads (calls,
@@ -35,7 +35,7 @@ export function isProfileCalls(value: unknown): value is SocialProfileCalls {
 export type PublicReadResult<Body> = Readonly<{ status: "ok"; body: Body }> | Readonly<{ status: "refused"; code: string; httpStatus?: number; retryAfterSeconds?: number | null; requestId?: string }> | Readonly<{ status: "error"; code?: string; httpStatus?: number; requestId?: string }>;
 
 async function publicRead<Body>(path: string, accept: SocialResponseBody<Body>, signal?: AbortSignal): Promise<PublicReadResult<Body>> {
-  return callSocialApi({ getAccessToken: async () => null, signal }, path, { method: "GET" }, accept);
+  return callSocialApi({ getAccessToken: async () => null, signal }, path, { method: "GET" }, shownAnswer(accept));
 }
 
 /** Refresh public visibility on entry, including after a privacy settings change. */

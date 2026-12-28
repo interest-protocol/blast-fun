@@ -2,6 +2,7 @@ import { diagnosticMessage, responseError, type ErrorDiagnostic } from "#web/lib
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { SOCIAL_ME_PATH, SOCIAL_ME_SIGN_IN_FIELD_HEADER, socialXHandleRefreshSchema, socialMeResponseSchema, type SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 
+import { parseSocialResponse, shownAnswer } from "./social-api.ts";
 import { socialRequestAuth, type SocialRequestAuth } from "./social-fetch";
 import { postCreateAccount } from "./create-account-client";
 
@@ -93,8 +94,8 @@ export async function readSocialAccount(input: AccountRequest): Promise<SocialAc
   }
   if (response.status === 401) return SOCIAL_ACCOUNT_SIGNED_OUT;
   const body: unknown = await response.json().catch(() => null);
-  const parsed = socialMeResponseSchema.safeParse(body);
-  if (response.status !== 200 || !parsed.success) {
+  const parsed = parseSocialResponse(shownAnswer(socialMeResponseSchema), body);
+  if (response.status !== 200 || !parsed) {
     const error = responseError(body, response);
     return { ...SOCIAL_ACCOUNT_ERROR, code: error.code, httpStatus: error.httpStatus, ...(error.requestId ? { requestId: error.requestId } : {}), message: error.message };
   }

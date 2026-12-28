@@ -7,6 +7,7 @@ import {
 } from "@blast/core/web/contracts/feed.ts";
 import { withoutTestPosts } from "#web/lib/test-launches.ts";
 
+import { parseSocialResponse, shownAnswer } from "./social-api.ts";
 import type { FeedPages } from "./feed-query";
 
 /** The For You endpoint the home page pages through. */
@@ -42,8 +43,8 @@ export async function fetchFeedPage(
   });
   if (!response.ok) throw responseError(await response.json().catch(() => null), response);
   const body: unknown = await response.json().catch(() => null);
-  const parsed = socialFeedPageSchema.safeParse(body);
-  if (!parsed.success)
+  const parsed = parseSocialResponse<SocialFeedPage>(shownAnswer(socialFeedPageSchema), body);
+  if (!parsed)
     throw new PublicError("The feed returned an unreadable response. Try again.", {
       ...responseDiagnostic(response),
       code: "invalid_response",

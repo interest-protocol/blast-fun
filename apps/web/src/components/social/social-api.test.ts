@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { z } from "@blast/core/lib/zod.ts";
 
-import { exactSocialResponse, parseSocialResponse } from "./social-api.ts";
+import { exactSocialResponse, parseSocialResponse, shownAnswer, type SocialResponseBody } from "./social-api.ts";
 
 /**
  * Every backend answer the web app reads passes through
@@ -70,4 +70,60 @@ test("a contract that is not an object is left exactly as it is", () => {
   const rows = z.array(z.strictObject({ kept: z.string() }));
   assert.deepEqual(parseSocialResponse(rows, [{ kept: "yes" }])?.data, [{ kept: "yes" }]);
   assert.equal(parseSocialResponse(rows, [{ kept: "yes", added_later: 1 }]), null);
+});
+
+const readShown = <Body>(contract: SocialResponseBody<Body>, value: unknown) => parseSocialResponse(shownAnswer(contract), value);
+const row = z.strictObject({ name: z.string(), count: z.number().min(1) });
+
+test("an answer that is only shown leaves an unknown field out at any depth", () => {
+  const contract = z.strictObject({ as_of: z.strictObject({ at: z.number() }), rows: z.array(row), by_name: z.record(z.string(), row) });
+  const known = { as_of: { at: 1 }, rows: [{ name: "a", count: 1 }], by_name: { a: { name: "a", count: 1 } } };
+  const answer = {
+    as_of: { at: 1, later: "x" }, rows: [{ name: "a", count: 1, later: { deep: true } }],
+    by_name: { a: { name: "a", count: 1, later: null } }, later: 1,
+  };
+  const before = structuredClone(answer);
+  assert.deepEqual(readShown(contract, answer)?.data, known);
+  assert.deepEqual(answer, before, "the answer itself is left as it came");
+});
+
+test("what is wrong in a shown answer is still refused, unknown fields or not", () => {
+  const contract = z.strictObject({ rows: z.array(row) }).refine(({ rows }) => rows.length < 2, "one row at most");
+  assert.equal(readShown(contract, { rows: [{ name: "a", later: 1 }] }), null);
+  assert.equal(readShown(contract, { rows: [{ name: "a", count: "1", later: 1 }] }), null);
+  assert.equal(readShown(contract, { rows: [{ name: "a", count: 0, later: 1 }] }), null);
+  assert.equal(readShown(contract, { rows: [{ name: "a", count: 1, later: 1 }, { name: "b", count: 1 }] }), null);
+  assert.equal(readShown(contract, null), null);
+});
+
+test("an unknown field in one of several shapes is left out only when the shape is certain", () => {
+  const actor = z.xor([z.strictObject({ type: z.literal("account"), who: z.strictObject({ name: z.string() }) }), z.strictObject({ type: z.literal("address"), address: z.string() })]);
+  const contract = z.strictObject({ actor: z.xor([z.null(), actor]) });
+  assert.deepEqual(readShown(contract, { actor: { type: "account", who: { name: "a", later: 1 }, later: 1 } })?.data, { actor: { type: "account", who: { name: "a" } } });
+  assert.equal(readShown(contract, { actor: { type: "a_new_kind", address: "0x1" } }), null);
+  const unclear = z.strictObject({ one: z.xor([z.strictObject({ a: z.number() }), z.strictObject({ b: z.number() })]) });
+  assert.equal(readShown(unclear, { one: { a: 1, b: 2 } }), null);
+});
+
+test("a declared field with a wrong value is not taken for an unknown one by an older shape", () => {
+  const unread = z.xor([z.strictObject({ count: z.number() }), z.strictObject({ count: z.number(), newest: z.string() })]);
+  assert.equal(readShown(unread, { count: 2, newest: 42 }), null);
+  assert.equal(readShown(z.strictObject({ unread }), { unread: { count: 2, newest: 42 } }), null);
+});
+
+test("an unknown field is left out however deep it is itself", () => {
+  let deep: unknown = 1;
+  for (let i = 0; i < 100_000; i++) deep = [deep];
+  assert.deepEqual(readShown(z.strictObject({ row }), { row: { name: "a", count: 1, later: deep } })?.data, { row: { name: "a", count: 1 } });
+});
+
+test("only a read that says so is loosened deeper in, and never one that names what is signed", () => {
+  const contract = z.strictObject({ row });
+  const answer = { row: { name: "a", count: 1, later: 1 } };
+  assert.equal(parseSocialResponse(contract, answer), null);
+  assert.deepEqual(readShown(contract, answer)?.data, { row: { name: "a", count: 1 } });
+  const signed = z.strictObject({ transaction_bytes: z.string(), row });
+  assert.equal(readShown(signed, { transaction_bytes: "AA", ...answer }), null);
+  assert.equal(readShown(signed, { transaction_bytes: "AA", row: { name: "a", count: 1 }, later: 1 }), null);
+  assert.equal(readShown(exactSocialResponse(contract), answer), null);
 });

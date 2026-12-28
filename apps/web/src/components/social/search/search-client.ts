@@ -8,6 +8,7 @@ import { normalizeTradeCoinQuery, SOCIAL_TRADE_COINS_MAX_QUERY, socialTradeCoins
 
 import { isValidStructTag } from "@mysten/sui/utils";
 
+import { parseSocialResponse, shownAnswer } from "../social-api.ts";
 import { isTradeCoinPage } from "../coins/swap-client";
 import { SEARCH_COINS_ASKED, SEARCH_COINS_LIMIT } from "./search-model";
 import { readSaleCoins } from "../coin-home/home-client.ts";
@@ -38,8 +39,8 @@ const inTime = <Answer>(read: () => Promise<Answer>) => answerInTime(read, ANSWE
 
 export type SearchFetch = typeof globalThis.fetch;
 
-export function isSearchResponse(value: unknown): value is SocialSearchResponse {
-  return socialSearchResponseSchema.safeParse(value).success;
+export function searchAnswer(value: unknown): SocialSearchResponse | null {
+  return parseSocialResponse<SocialSearchResponse>(shownAnswer(socialSearchResponseSchema), value)?.data ?? null;
 }
 
 export function createSearchClient(
@@ -160,8 +161,9 @@ export function createSearchClient(
     const response = await fetcher(socialSearchPath(term), { credentials: "same-origin", signal, headers: { accept: "application/json" } });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) throw responseError(body, response);
-    if (!isSearchResponse(body)) throw new PublicError("Search returned an unreadable response. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
-    return withoutTestSearchPresales(body, saleCoins);
+    const answer = searchAnswer(body);
+    if (!answer) throw new PublicError("Search returned an unreadable response. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
+    return withoutTestSearchPresales(answer, saleCoins);
   }
 }
 
