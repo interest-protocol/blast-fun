@@ -1033,6 +1033,12 @@ for (const [kind, poolKey] of [["live", CURVE_POOL_KEY], ["migrated", VENUE_POOL
   await act(async () => void homeRead(99));
   await aged(150);
   await waitFor(() => tile() === "1D−50%", "the newer read's day", 5_000);
+  // Nor does a price that cannot be told in dollars, as its quote's rate is missing, make Home's move newer than that read.
+  await act(async () => publishChartPrice(poolKey, {
+    provenance: { source: "blast-infra", network: "mainnet", deployment: null, checkpoint: 120, timestampMs: Date.now(), observedAt: Date.now(), lagMs: 0 }, poolKey, cursor: null, price: "2",
+  }));
+  assert.equal(tile(), "1D−50%");
+  await act(async () => publishChartPrice(poolKey, null));
   // Home's move of a coin with a price for five hours is no day's, in time or after.
   await act(async () => void homeRead(101, { change_24h_from_ms: Date.now() - 5 * 3_600_000 }));
   await waitFor(() => tile() === "1D−50%" && header(), "a header's move since launch", 5_000);
