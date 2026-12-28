@@ -58,30 +58,36 @@ export const poolCandlesQuery = (poolKey: string, controls: ChartControls) => ({
   staleTime: POOL_REFRESH_MS,
 });
 
-const leftPoolKey = (poolKey: string) => ["pool-left", poolKey] as const;
-
 /** What the pool's last chart in this tab knew as it closed: trades up to `seen`, some only from its stream, and its last price. */
 type LeftPool = Readonly<{ at: number; seen: number; prices: LastPrices }>;
 /** A read begun this long after the chart closed is newer than all it heard: the CDN keeps an ordinary read ten seconds. */
 const LEFT_POOL_MS = 30_000;
 
 /**
- * The pools whose newest trade had no price, or was only announced, when their last chart closed, without the price from before it. Kept outside the
- * query cache, which empties after a while and at a wallet switch: only the stream says that a priced trade followed.
+ * Kept outside the query cache, which a wallet switch replaces: the CDN can still answer the next chart with candles from
+ * before the last price shown. Pools left longer ago go as the next one is left.
+ */
+const leftPools = new Map<string, LeftPool>();
+
+/**
+ * The pools whose newest trade had no price, or was only announced, when their last chart closed, or whose list of trades a
+ * busy server said not to ask for yet, without the price. Kept for longer: only the stream says that a priced trade followed.
  */
 const unpricedPools = new Map<string, LastPrices>();
 
 const withoutPrice = ({ missing, seen, unpriced, pricedAt, announced, listed, findAfter }: LastPrices): LastPrices =>
   Object.assign(new Map(), { missing: new Map(missing), seen: new Map(seen), unpriced: new Map(unpriced), pricedAt: new Map(pricedAt), announced: new Map(announced), listed: new Map(listed), findAfter });
 
-export function leavePool(client: QueryClient, poolKey: string, seen: number, prices: LastPrices): void {
-  if (lastTradeUnpriced(prices, poolKey)) unpricedPools.set(poolKey, withoutPrice(prices));
+export function leavePool(poolKey: string, seen: number, prices: LastPrices): void {
+  const now = Date.now();
+  if (lastTradeUnpriced(prices, poolKey) || (prices.findAfter?.get(poolKey) ?? 0) > now) unpricedPools.set(poolKey, withoutPrice(prices));
   else unpricedPools.delete(poolKey);
-  client.setQueryData<LeftPool>(leftPoolKey(poolKey), { at: Date.now(), seen, prices });
+  for (const [key, { at }] of leftPools) if (now - at >= LEFT_POOL_MS) leftPools.delete(key);
+  leftPools.set(poolKey, { at: now, seen, prices });
 }
 
-export function leftPool(client: QueryClient, poolKey: string): LeftPool | undefined {
-  const left = client.getQueryData<LeftPool>(leftPoolKey(poolKey));
+export function leftPool(poolKey: string): LeftPool | undefined {
+  const left = leftPools.get(poolKey);
   return left && Date.now() - left.at < LEFT_POOL_MS ? left : undefined;
 }
 
@@ -89,10 +95,10 @@ export function leftPool(client: QueryClient, poolKey: string): LeftPool | undef
  * What the pool's next chart starts from. After a while only a newest trade without a price goes on, not a price: newer
  * candles leave that trade out too, so they never tell of it.
  */
-export function pricesLeft(client: QueryClient, poolKey: string): LastPrices {
+export function pricesLeft(poolKey: string): LastPrices {
   const unpriced = unpricedPools.get(poolKey);
   // A copy: the chart's stream writes what it hears into it.
-  return leftPool(client, poolKey)?.prices ?? (unpriced ? withoutPrice(unpriced) : new Map());
+  return leftPool(poolKey)?.prices ?? (unpriced ? withoutPrice(unpriced) : new Map());
 }
 
 /**
@@ -108,7 +114,7 @@ export function edgeCheckpoint(client: QueryClient, poolKey: string, controls?: 
 export function currentPoolCandles(client: QueryClient, poolKey: string, controls: ChartControls): PoolCandles | undefined {
   const key = poolCandlesKey(poolKey, controls);
   const read = client.getQueryData<PoolCandles>(key);
-  const left = leftPool(client, poolKey);
+  const left = leftPool(poolKey);
   if ((read?.section.provenance?.checkpoint ?? -1) < edgeCheckpoint(client, poolKey)) return undefined;
   if (!read || candlesAge(read) >= POOL_REFRESH_MS) return undefined;
   if (left && ((client.getQueryState(key)?.dataUpdatedAt ?? 0) <= left.at || (read.section.provenance?.checkpoint ?? -1) < left.seen)) return undefined;
