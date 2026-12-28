@@ -432,7 +432,7 @@ test("an empty wallet still offers all three preferred coins with exact zero bal
   });
 });
 
-test("a new withdrawal to one of Sui's own addresses leaves no row, and one recorded earlier can still be read and settled", { skip }, async () => {
+test("a new withdrawal to one of Sui's own addresses leaves no row, and one recorded earlier can only be settled", { skip }, async () => {
   await withFixture(async ({ transfer, admin, fullnode }) => {
     const system = `0x${"2".padStart(64, "0")}`;
     const id = randomUUID();
@@ -444,8 +444,7 @@ test("a new withdrawal to one of Sui's own addresses leaves no row, and one reco
 
     await answer<SocialTransfer>(await put(withdrawal()), 201, "transfer-response");
     await admin.query("UPDATE social_coin_transfers SET recipient = $1 WHERE request_id = $2::uuid", [system, id]);
-    const pending = await answer<SocialTransfer>(await put(withdrawal({ recipient: system })), 200, "transfer-response");
-    assert.deepEqual([pending.status, pending.digest], ["pending", null]);
+    await refused(await put(withdrawal({ recipient: system })), 422, "invalid_recipient");
     fullnode.executedBy.set(DIGEST, {
       success: true,
       sender: W.kai,
