@@ -146,7 +146,7 @@ export function openSocialWorker(
     holder: randomUUID(),
     log,
     now,
-    unlistedTradePackage: watchTradePackages({ packages: config.tradePackages, fetcher: overrides.fetcher }),
+    unlistedTradePackages: watchTradePackages({ packages: config.tradePackages, fetcher: overrides.fetcher }),
     packageUpgrades: watchPackageUpgrades({
       log,
       versions: async (packageId) => (await packageClient(nodeUrl).movePackageService.listPackageVersions({ packageId }, { timeout: 5_000 })).response.versions,

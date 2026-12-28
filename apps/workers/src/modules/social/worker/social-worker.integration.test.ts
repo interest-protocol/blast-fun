@@ -11,6 +11,7 @@ import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures
 import { parseReferralAccountingProfile, referralRevenueStep } from "#workers/modules/social/referrals/collect.ts";
 import { createSocialAlerts } from "./alerts.ts";
 import type { PackageUpgrades } from "./package-upgrades.ts";
+import type { UnlistedTradePackages } from "./trade-packages.ts";
 import { runSocialWorker } from "./main.ts";
 import { createSocialWorker, LAGGING_GRACE_MS, STALLED_AFTER_MS, type SocialWorker } from "./runtime.ts";
 import { readStepCursor, writeStepCursor, type SocialWorkerBounds, type SocialWorkerStep } from "#workers/modules/social/worker/steps.ts";
@@ -62,7 +63,7 @@ async function withDatabase(run: (admin: Pool, watcher: Pool) => Promise<void>):
   }
 }
 
-function workerOn(admin: Pool, pool: Pool, holder: string, lines: Line[], steps: SocialWorkerStep[], options: { now?: () => number; ttlMs?: number; webhook?: typeof fetch; packageUpgrades?: PackageUpgrades } = {}): SocialWorker {
+function workerOn(admin: Pool, pool: Pool, holder: string, lines: Line[], steps: SocialWorkerStep[], options: { now?: () => number; ttlMs?: number; webhook?: typeof fetch; packageUpgrades?: PackageUpgrades; unlistedTradePackages?: UnlistedTradePackages } = {}): SocialWorker {
   const log = (metric: string, fields: Record<string, unknown> = {}) => void lines.push({ metric, ...fields, holder });
   return withSocialCoverage(createSocialWorker({
         selection: { network: FIXTURE_NETWORK, deployment: FIXTURE_FINGERPRINT },
@@ -74,6 +75,7 @@ function workerOn(admin: Pool, pool: Pool, holder: string, lines: Line[], steps:
     log,
     now: options.now,
     packageUpgrades: options.packageUpgrades,
+    unlistedTradePackages: options.unlistedTradePackages,
     alerts: createSocialAlerts({
       webhookUrl: options.webhook ? "https://alerts.example/hook" : null,
       log,
@@ -199,6 +201,31 @@ test("a new package version is told once, also after a restart, and again when t
     clock += 61_000;
     await workerOn(admin, watcher, "upgrades-1", [], [], options).runPass();
     assert.deepEqual(told, [`package_upgraded:${wallet(2)}`, `package_upgraded:${wallet(3)}`]);
+  }));
+
+test("each unlisted package is told by itself, and again after all were accepted", { skip }, () =>
+  withDatabase(async (admin, watcher) => {
+    let clock = Date.now();
+    const told: string[] = [];
+    const webhook: typeof fetch = async (_url, init) => {
+      const { alert } = JSON.parse(String(init?.body)) as { alert: string };
+      if (alert.startsWith("trade_package_unlisted:")) told.push(alert);
+      return new Response(null, { status: 200 });
+    };
+    let unlisted = [`CETUS:${wallet(1)}`];
+    const one = workerOn(admin, watcher, "unlisted", [], [], { now: () => clock, webhook, unlistedTradePackages: async () => unlisted });
+    const pass = async (next: string[]) => {
+      unlisted = next;
+      await one.runPass();
+      clock += 5 * 60_000;
+    };
+    await pass(unlisted);
+    await pass([`CETUS:${wallet(1)}`, `BLUEFIN:${wallet(2)}`]);
+    assert.deepEqual(told, [`trade_package_unlisted:${wallet(1)}`, `trade_package_unlisted:${wallet(2)}`]);
+    await pass([]);
+    await pass([`CETUS:${wallet(1)}`]);
+    assert.equal(told.length, 3);
+    await one.release();
   }));
 
 test("contracts the node says nothing about are told once, until it answers again", { skip }, () =>

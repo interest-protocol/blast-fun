@@ -22,13 +22,13 @@ test("an upgrade is named within five minutes, a silent Cetus changes nothing, a
   }) as typeof fetch;
   const watch = watchTradePackages({ packages: TRADE_PACKAGES, fetcher });
 
-  assert.equal(await watch(0), null);
+  assert.deepEqual(await watch(0), []);
   adapter = upgraded;
   assert.equal(await watch(TRADE_PACKAGES_EVERY_MS - 1), undefined);
   assert.equal(asked, 2, "one request for each venue");
-  assert.equal(await watch(TRADE_PACKAGES_EVERY_MS), `BLUEFIN:${upgraded}`);
+  assert.deepEqual(await watch(TRADE_PACKAGES_EVERY_MS), [`BLUEFIN:${upgraded}`]);
   up = false;
   assert.equal(await watch(2 * TRADE_PACKAGES_EVERY_MS), undefined);
   up = true;
-  assert.equal(await watchTradePackages({ packages: parseTradePackages(`BLUEFIN:${upgraded}`), fetcher })(0), null);
+  assert.deepEqual(await watchTradePackages({ packages: parseTradePackages(`BLUEFIN:${upgraded}`), fetcher })(0), []);
 });
