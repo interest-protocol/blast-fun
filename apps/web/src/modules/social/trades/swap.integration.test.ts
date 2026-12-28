@@ -538,13 +538,13 @@ test("a trade the wallet pays for stays open for as long as Sui can still take i
     const [late, lost] = [await paid({}), await paid({ from: USDC, amount: 1_000_000n })];
     const ended = async ({ built }: typeof late) => { const { status, failure_code } = await tradeOf(await settle(built.trade_id), 200); return [status, failure_code]; };
     const start = Date.now();
-    for (const hours of [1, 47]) {
+    for (const hours of [1, 48]) {
       setNow(start + hours * 60 * 60_000);
       assert.deepEqual([await ended(late), await ended(lost)], [["built", null], ["built", null]], `after ${hours} hours`);
     }
     executed.set(late.built.digest!, landed(EMBEDDED, late.quote.outCoin, late.quote.amountOut));
     assert.deepEqual(await ended(late), ["confirmed", null], "it landed after all");
-    setNow(start + 49 * 60 * 60_000);
+    setNow(start + 50 * 60 * 60_000);
     assert.deepEqual(await ended(lost), ["failed", "expired"]);
   }, { sponsorUnavailable: true });
 });
@@ -564,6 +564,8 @@ test("the wallet can explicitly cover a fee when the sponsor is unavailable", { 
     assert.deepEqual([paid.status, paid.network_fee?.payer, paid.reservation_id], ["built", "wallet", null]);
     const data = bcs.TransactionData.parse(fromBase64(paid.transaction_bytes!)).V1!;
     assert.equal(normalizeSuiAddress(data.gasData.owner!), EMBEDDED);
+    const { minEpoch, maxEpoch } = data.expiration.ValidDuring!;
+    assert.deepEqual([String(minEpoch), String(maxEpoch)], ["900", "901"], "it lands in this epoch or the next, or never");
   }, { sponsorUnavailable: true });
 });
 

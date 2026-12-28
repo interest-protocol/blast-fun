@@ -22,6 +22,7 @@ import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import type { BlastTradeFee } from "../../../../../../core/src/lib/blast-trade-fee.ts";
+import { SUI_MAINNET_CHAIN_IDENTIFIER } from "../../../../../../core/test/fixtures/modules/presale/deployment/fixtures.ts";
 import { createCetusTradeRouter, DEFAULT_TRADE_PROVIDERS, type TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import type { TradeChain, TradeSimulationResult } from "@blast/server/modules/social/trades/chain.ts";
 import routeRecordings from "./fixtures/cetus-routes.json" with { type: "json" };
@@ -216,7 +217,7 @@ export function offlineTradeChain(options: OfflineChainOptions = {}): TradeChain
     },
     getChainIdentifier: async () => {
       fail();
-      return { chainIdentifier: "35834a8a" };
+      return { chainIdentifier: SUI_MAINNET_CHAIN_IDENTIFIER };
     },
     listCoins: async ({ owner, coinType }: { owner: string; coinType: string }) => {
       fail();

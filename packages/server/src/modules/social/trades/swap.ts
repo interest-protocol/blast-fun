@@ -3,7 +3,7 @@ import { SOCIAL_TRADE_SETTLE_PATH } from "@blast/core/modules/backend-api/privat
 import { z } from "zod";
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { type Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
@@ -150,10 +150,11 @@ export type SocialSwapRoutesDependencies = Readonly<{
 export const WALLET_TRADE_TTL_MS = 110_000;
 /**
  * Past `expires_at_ms`, how long the settle route still looks for the digest before calling it expired. Nobody sends a
- * sponsored trade after its reservation. One the wallet pays for can land until the epoch after its own ends, whenever
- * it was signed, and a trade called expired is never looked at again.
+ * sponsored trade after its reservation. One the wallet pays for can land until the epoch after its own ends
+ * (`thisEpochOrNext`), whenever it was signed, and a trade called expired is never looked at again. An epoch is about a
+ * day and can start late, so an hour is added.
  */
-const TRADE_SETTLE_GRACE_MS = { blast: 60_000, wallet: 48 * 60 * 60_000 } as const;
+const TRADE_SETTLE_GRACE_MS = { blast: 60_000, wallet: 49 * 60 * 60_000 } as const;
 /** A wallet-paid trade's gas budget: the dry run's gas × 1.2, within these bounds (the sponsor's). */
 export const TRADE_MAX_GAS_BUDGET_MIST = 50_000_000n;
 
@@ -286,6 +287,23 @@ class FeeRequired extends Error {
 }
 
 /**
+ * Lets a wallet-paid trade land in this epoch or the next, and never after. Without it, bytes that pay with a gas coin
+ * stay good for as long as nothing else spends that coin.
+ */
+async function thisEpochOrNext(client: ClientWithCoreApi, signal: AbortSignal) {
+  const [{ chainIdentifier }, { systemState }] = await Promise.all([
+    client.core.getChainIdentifier({ signal }),
+    client.core.getCurrentSystemState({ signal }),
+  ]);
+  const epoch = BigInt(systemState.epoch);
+  return { ValidDuring: {
+    minEpoch: String(epoch), maxEpoch: String(epoch + 1n),
+    minTimestamp: null, maxTimestamp: null,
+    chain: chainIdentifier, nonce: randomBytes(4).readUInt32LE(),
+  } };
+}
+
+/**
  * The trade routes of R3-31 (contract in `contracts/trades.ts`):
  *
  * - `create.POST` (`POST /api/social/trades`): account required, bucket
@@ -342,6 +360,7 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
       tx.setGasOwner(sender);
       tx.setGasPrice(price);
       tx.setGasBudget(budget);
+      tx.setExpiration(await thisEpochOrNext(chain.client, signal));
       bytes = await tx.build({ client: chain.client });
       const verdict = dryRunVerdict(await chain.simulate(bytes, signal), {
         aggregatorPackage: quote.route.aggregatorPackage,
