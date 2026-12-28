@@ -17,7 +17,7 @@
 .lists { padding-top: 8px; }
 .body { margin-top: 1rem; min-width: 0; }
 
-.lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: 0 .5rem .5rem; border-radius: var(--rd-board); background:var(--home-board-base, var(--card)); }
+.lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: 0 0 .5rem; border-radius: var(--rd-board); background:var(--home-board-base, var(--card)); }
 .lane { display: flex; flex-direction: column; min-width: 0; }
 .lane > :global(.lane-col) { flex: 1; }
 .lanePanel { --pin-top: calc(var(--shell-header-height, 4rem) + var(--home-tabs-height, 0px)); scroll-margin-top: var(--pin-top); }
