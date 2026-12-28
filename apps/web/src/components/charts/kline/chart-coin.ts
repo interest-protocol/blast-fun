@@ -1,5 +1,6 @@
 import type { TradeLevel } from "./trade-levels.ts";
-import type { ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
+import type { ChartIndicatorId, IndicatorSettings } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
+import type { ChartStyleId } from "#web/components/blast-ui/blocks/coin/chart-styles.ts";
 import type { ChartDrawing, DrawTool } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
 import type { ChangeDrawings } from "#web/components/launchpad/chart/coin-drawings.ts";
 import { createContext, type RefObject } from "react";
@@ -40,6 +41,14 @@ export const ChartLevels = createContext<readonly TradeLevel[] | null>(null);
 
 /** The technical indicators the viewer turned on (Indicators menu); none by default. */
 export const ChartIndicators = createContext<readonly ChartIndicatorId[]>([]);
+/** The lengths the viewer set for them, where they are not the usual ones. */
+export const ChartIndicatorSettings = createContext<IndicatorSettings>({});
+
+/** How the prices are drawn: candles, bars, a line. */
+export const ChartStyle = createContext<ChartStyleId>("candles");
+
+/** Draws the plot as it stands to a PNG data URL; null until the canvas mounts. */
+export const ChartPicture = createContext<RefObject<(() => string | null) | null> | null>(null);
 
 /** The first UTC day (days since 1970) whose candles are all on the plot, so a day's average is of the whole day. */
 export const FirstFullDay = createContext(0);

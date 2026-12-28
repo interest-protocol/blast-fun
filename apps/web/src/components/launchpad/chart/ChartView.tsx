@@ -20,8 +20,12 @@ import type { DrawTool } from "#web/components/blast-ui/blocks/coin/chart-drawin
 import { useCoinDrawings } from "./coin-drawings.ts";
 import { firstFullDay, vwapMissing } from "./vwap-days.ts";
 import { useMobileChartLayout } from "#web/components/charts/use-mobile-chart-layout.ts";
+import { ChartStyleMenu } from "#web/components/blast-ui/blocks/coin/ChartStyleMenu.tsx";
+import { ChartPictureMenu } from "#web/components/blast-ui/blocks/coin/ChartPictureMenu.tsx";
+import { CHART_STYLES, parseChartStyle, type ChartStyleChoice, type ChartStyleId } from "#web/components/blast-ui/blocks/coin/chart-styles.ts";
+import { useChartPicture } from "./chart-picture.ts";
 import { ChartIndicatorsMenu, type IndicatorChoice } from "#web/components/blast-ui/blocks/coin/ChartIndicatorsMenu.tsx";
-import { indicatorPanes, parseIndicators, toggleIndicator, type ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
+import { indicatorPanes, parseIndicators, parseSettings, savedSettings, toggleIndicator, withIndicatorParams, type ChartIndicatorId, type IndicatorSettings } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
@@ -69,7 +73,7 @@ import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { useLastTradeWait } from "./last-trade-wait";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { CandlesOnly, ChartCoin, ChartIndicators, ChartLevels, ChartReset, CoinPageRanges, CreatorMarks, DrawnOnChart, EarlierCandlesFrom, FirstFullDay, type ChartDrawingChoice, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
+import { CandlesOnly, ChartCoin, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartPicture, ChartReset, ChartStyle, CoinPageRanges, CreatorMarks, DrawnOnChart, EarlierCandlesFrom, FirstFullDay, type ChartDrawingChoice, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_INTERVALS, CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, fitControls, intervalOffReason, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
@@ -464,7 +468,7 @@ function ChartControlsPanel({ view }: Readonly<{ view: ReturnType<typeof useChar
   );
 }
 
-function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
+function PhoneChartFilters({ view, chartStyle, picture }: Readonly<{ view: ChartViewControls; chartStyle?: ChartStyleChoice; picture?: ReturnType<typeof useChartPicture> }>) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const { controls, unitChoice } = view;
@@ -501,6 +505,13 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
           <Seg aria-label="Chart unit" className={toolbar.control} size="lg" items={[{ value: "market-cap", label: "Market cap" }, { value: "price", label: "Price" }]}
             value={unitChoice.value} onValueChange={unitChoice.onChange} />
         </fieldset>}
+        {chartStyle && <fieldset>
+          <legend>Chart style</legend>
+          <div className={styles.choices}>
+            {CHART_STYLES.map(({ id, label }) => <KitButton key={id} size="lg" className={toolbar.filter} aria-pressed={chartStyle.value === id} onClick={() => chartStyle.set(id)}>{id === "hollow" ? "Hollow" : label}</KitButton>)}
+          </div>
+        </fieldset>}
+        {picture && <KitButton block size="lg" disabled={!view.geometry} onClick={picture.share}>Save picture</KitButton>}
         <ChartLegend view={view} inFilters />
       </div>
       <KitButton block size="lg" variant="primary" onClick={close}>Done</KitButton>
@@ -732,7 +743,30 @@ function useIndicatorChoice(): IndicatorChoice {
     setChosen(next);
     saveChartPreference("indicators", next.join(","));
   };
-  return { on, toggle: (id, shown) => save(toggleIndicator(on, id, shown)), clear: () => save([]) };
+  const savedNumbers = useChartPreference("indicator-settings");
+  const [numbers, setNumbers] = useState<IndicatorSettings>();
+  const settings = useMemo(() => numbers ?? parseSettings(savedNumbers), [numbers, savedNumbers]);
+  return {
+    on, settings, toggle: (id, shown) => save(toggleIndicator(on, id, shown)), clear: () => save([]),
+    adjust(id, params) {
+      const next = withIndicatorParams(settings, id, params);
+      setNumbers(next);
+      saveChartPreference("indicator-settings", savedSettings(next));
+    },
+  };
+}
+
+/** Candles until the viewer picks another style, which every coin then opens with. */
+function useChartStyleChoice(): ChartStyleChoice {
+  const saved = useChartPreference("style");
+  const [chosen, setChosen] = useState<ChartStyleId>();
+  return {
+    value: chosen ?? parseChartStyle(saved),
+    set(value) {
+      setChosen(value);
+      saveChartPreference("style", value);
+    },
+  };
 }
 
 /** The smallest trade drawn as a marker: $100 until the viewer picks another size, which is remembered. */
@@ -949,6 +983,8 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   // Indicators are a desktop coin page's (and its full screen's); a phone keeps the bare candles.
   const desktopPage = pageRanges && !phone;
   const indicators = useIndicatorChoice();
+  const chartStyle = useChartStyleChoice();
+  const picture = useChartPicture(view);
   const drawing = useDrawings(pageRanges);
   const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
@@ -958,9 +994,10 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
     <CompactChartFrame head={<>
       <CompactChartTitle view={view} />
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
-        <CompactFilters view={{ ...view, onControls: choose }} ranges={ranges} phone={phone} />
+        <CompactFilters view={{ ...view, onControls: choose }} ranges={ranges} phone={phone} chartStyle={pageRanges ? chartStyle : undefined} picture={pageRanges ? picture : undefined} />
         <PageChartTools page={pageRanges} phone={phone} indicators={{ ...indicators, missing: { BLAST_VWAP: vwapMissing(view) } }}
           draw={<DrawMenu drawing={drawing} />}
+          picture={<ChartPictureMenu download={picture.download} copy={picture.copy} disabled={!plotted.geometry} className={styles.phoneTraders} />}
           expand={<ExpandChartButton phone={phone} expanded={!!expanded} trigger={trigger} toggle={toggle} />}>
           {/* Held while the bars load, so the row never shifts when they arrive. */}
           <ChartTradersToggle visible={visible} setVisible={setVisible} view={view} phone={phone} iconOnly={ranges} traders={traders} dev={creator} allVenues={allVenues}
@@ -968,8 +1005,8 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
         </PageChartTools>
       </div>
     </>} footer={!empty && <CoinReturnStrip external={source.curvePoolKey === null} active={view.controls.range} onRepick={() => reset.current?.()} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={plotted.geometry && <CompactSourceNotices view={plotted} />} timing={view.timing}>
-    <ChartLayers visible={drawn} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={desktopPage ? indicators.on : NO_INDICATORS}>
-      <ChartReset value={reset}><FirstFullDay value={plotted.firstFullDay}><CompactChartBody view={plotted} traders={drawn && traders.on} empty={empty} /></FirstFullDay></ChartReset>
+    <ChartLayers visible={drawn} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={desktopPage ? indicators.on : NO_INDICATORS} settings={indicators.settings} chartStyle={pageRanges ? chartStyle.value : "candles"}>
+      <ChartReset value={reset}><ChartPicture value={picture.plot}><FirstFullDay value={plotted.firstFullDay}><CompactChartBody view={plotted} traders={drawn && traders.on} empty={empty} /></FirstFullDay></ChartPicture></ChartReset>
     </ChartLayers>
     {retained ? <ChartPriceStatus className={clsx(styles.note, styles.alertCard, styles.intervalStatus)}
       state="refreshing" switching={{ from: retained.controls.interval, to: view.controls.interval }} /> : <CompactStatus view={view} />}
@@ -981,32 +1018,34 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
 
 /**
  * The coin page's end of the chart row. Phone: unit, full screen, then Overlays (`children`). Desktop: unit, then what
- * draws on the chart side by side (Draw, Indicators, Overlays), full screen at the row's end. Elsewhere only Overlays.
+ * draws on the chart side by side (Draw, Indicators, Overlays), then a picture of it and full screen at the row's end. Elsewhere only Overlays.
  */
-function PageChartTools({ page, phone, indicators, draw, expand, children }: Readonly<{ draw: ReactNode; page: boolean; phone: boolean; indicators: IndicatorChoice; expand: ReactNode; children: ReactNode }>) {
+function PageChartTools({ page, phone, indicators, draw, picture, expand, children }: Readonly<{ draw: ReactNode; picture: ReactNode; page: boolean; phone: boolean; indicators: IndicatorChoice; expand: ReactNode; children: ReactNode }>) {
   const compact = useContext(CoinChartToolsOpen) !== null;
   if (!page) return children;
   if (compact) return <><PriceCurrencySelect />{expand}{children}</>;
   if (phone) return <><PriceCurrencySelect size="sm" mark />{expand}{children}</>;
-  return <><PriceCurrencySelect size="sm" mark="plain" />{draw}<ChartIndicatorsMenu choice={indicators} className={styles.phoneTraders} />{children}{expand}</>;
+  return <><PriceCurrencySelect size="sm" mark="plain" />{draw}<ChartIndicatorsMenu choice={indicators} className={styles.phoneTraders} />{children}{picture}{expand}</>;
 }
 
 /** What the chart draws besides the candles, as the toolbar's menus set it. */
-function ChartLayers({ visible, dev, own, following, minTrade, keyLevels, indicators, children }: Readonly<{
-  visible: boolean;
+function ChartLayers({ visible, dev, own, following, minTrade, keyLevels, indicators, settings, chartStyle, children }: Readonly<{
+  settings: IndicatorSettings; chartStyle: ChartStyleId; visible: boolean;
   dev?: ReturnType<typeof useShownPreference>; own: ReturnType<typeof useShownPreference>; following?: ReturnType<typeof useShownPreference>; minTrade: MinTradeChoice;
   keyLevels: ReturnType<typeof useKeyLevels>; indicators: readonly ChartIndicatorId[]; children: ReactNode;
 }>) {
   return <ShowDevTrades value={visible && (dev?.on ?? true)}><ShowOwnTrades value={visible && own.on}><ShowFollowedTrades value={visible && !!following?.on}><ShowGraduated value={visible}><MinTrade value={minTrade}><KeyLevels value={visible ? keyLevels.shown : NO_KEY_LEVELS}><NameChartHigh value={visible && keyLevels.switches.ath.on}>
-    <ChartIndicators value={indicators}><LaunchMarks>{children}</LaunchMarks></ChartIndicators>
+    <ChartStyle value={chartStyle}><ChartIndicatorSettings value={settings}><ChartIndicators value={indicators}><LaunchMarks>{children}</LaunchMarks></ChartIndicators></ChartIndicatorSettings></ChartStyle>
   </NameChartHigh></KeyLevels></MinTrade></ShowGraduated></ShowFollowedTrades></ShowOwnTrades></ShowDevTrades>;
 }
 
-function CompactFilters({ view, ranges, phone }: Readonly<{
+function CompactFilters({ view, ranges, phone, chartStyle, picture }: Readonly<{
   view: ChartViewControls; ranges: boolean; phone: boolean;
+  /** The coin page's own: other charts draw plain candles. */
+  chartStyle?: ChartStyleChoice; picture?: ReturnType<typeof useChartPicture>;
 }>) {
   const { unitChoice } = view;
-  if (ranges && phone) return <PhoneChartFilters view={view} />;
+  if (ranges && phone) return <PhoneChartFilters view={view} chartStyle={chartStyle} picture={picture} />;
   // A coin page on desktop: one thin row, every choice one click. The range lives in the return tiles under the plot.
   if (ranges) return <>
     {view.livePreset && <HoverTip say="Last 5 minutes" hint="1-second candles">
@@ -1015,6 +1054,7 @@ function CompactFilters({ view, ranges, phone }: Readonly<{
     </HoverTip>}
     <IntervalButtons controls={view.controls} onControls={view.onControls} every />
     <IntervalSelect controls={view.controls} onControls={view.onControls} />
+    {chartStyle && <ChartStyleMenu choice={chartStyle} className={styles.phoneTraders} />}
     {unitChoice && <Seg aria-label="Chart unit" className={styles.unitChoice} size="sm"
       items={[{ value: "market-cap", label: "MCap" }, { value: "price", label: "Price" }]} value={unitChoice.value} onValueChange={unitChoice.onChange} />}
   </>;

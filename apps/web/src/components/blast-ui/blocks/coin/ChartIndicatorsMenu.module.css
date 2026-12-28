@@ -1,2 +1,9 @@
-/* The indicator's settings after its name, quieter: "Moving averages  MA 7 · 25". */
-.detail { margin-inline-start: auto; padding-inline-end: .5rem; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The name gives way before the switch does: a long note once pushed VWAP's switch past the panel's edge. */
+.name.name { min-inline-size: 0; }
+.detail { flex: none; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.numbers.numbers { flex: none; padding-inline: .25rem; margin-inline-end: -.25rem; color: var(--muted); font-size: .75rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.numbers:is(:hover, [aria-expanded="true"]) { color: var(--ink); }
+/* An indicator's numbers, under its row. */
+.fields { display: flex; align-items: end; gap: .5rem; padding-block: .125rem .5rem; }
+.fields label { display: grid; gap: .25rem; flex: 0 1 4.5rem; min-inline-size: 0; color: var(--muted); font-size: .75rem; }
+.fields input { inline-size: 100%; }
