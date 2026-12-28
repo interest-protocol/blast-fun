@@ -662,11 +662,12 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
 
   useLayoutEffect(() => {
     const current = chart.current;
-    if (!current || interval === "1s") return;
+    // It joins one candle to the next, which a line already does.
+    if (!current || interval === "1s" || chartStyle === "line" || chartStyle === "area") return;
     const boundary = migrationAt === undefined ? undefined : candleBucketStart(interval, migrationAt);
     current.createIndicator({ name: BLAST_CONTINUITY, id: BLAST_CONTINUITY, paneId: "candle_pane", extendData: boundary }, true);
     return () => { current.removeIndicator({ id: BLAST_CONTINUITY }); };
-  }, [interval, migrationAt]);
+  }, [interval, migrationAt, chartStyle]);
 
   // The highest trade on screen. In the quote coin every bar's high is its trade's own.
   const barsHigh = useMemo(() => provenHigh(bars, opensAtTrade(sources), !dollar || preciseDollars(interval), priceNow), [bars, sources, dollar, interval, priceNow]);
@@ -855,6 +856,19 @@ const paneHeights = (chart: Chart, ids: readonly string[]) => Object.fromEntries
   return height ? [[id, height]] : [];
 }));
 
+const indicatorLine = (color: string, size = 1) => ({ color, size, smooth: false, style: "solid" as const, dashedValue: [4, 3] });
+
+const indicatorLines = (colors: Palette): Record<ChartIndicatorId, ReturnType<typeof indicatorLine>[]> => ({
+  MA: [indicatorLine(colors.ink2), indicatorLine(colors.muted)],
+  EMA: [indicatorLine(colors.violet), indicatorLine(faded(colors.violet, .6))],
+  BOLL: [indicatorLine(colors.info), indicatorLine(colors.warn), indicatorLine(colors.info)],
+  MACD: [indicatorLine(colors.ink2), indicatorLine(colors.info)],
+  RSI: [indicatorLine(colors.info)],
+  BLAST_VWAP: [indicatorLine(colors.info, 2)],
+});
+
+const calcParams = (id: ChartIndicatorId, settings: IndicatorSettings, vwapFrom: number): number[] => id === "BLAST_VWAP" ? [vwapFrom] : [...indicatorParamsOf(id, settings)];
+
 type IndicatorScale = Readonly<{ theme: string; precision: number; stepped: RefObject<() => number | null>; vwapFrom: number; settings: IndicatorSettings }>;
 
 function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, on: readonly ChartIndicatorId[], { theme, precision, stepped, vwapFrom, settings }: IndicatorScale) {
@@ -864,15 +878,7 @@ function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTML
     const element = host.current;
     if (!current || !element || on.length === 0) return;
     const colors = palette(element);
-    const line = (color: string) => ({ color, size: 1, smooth: false, style: "solid" as const, dashedValue: [4, 3] });
-    const lines: Record<ChartIndicatorId, ReturnType<typeof line>[]> = {
-      MA: [line(colors.ink2), line(colors.muted)],
-      EMA: [line(colors.violet), line(faded(colors.violet, .6))],
-      BOLL: [line(colors.info), line(colors.warn), line(colors.info)],
-      MACD: [line(colors.ink2), line(colors.info)],
-      RSI: [line(colors.info)],
-      BLAST_VWAP: [{ ...line(colors.info), size: 2 }],
-    };
+    const lines = indicatorLines(colors);
     const ids: string[] = [];
     const paneIds: string[] = [];
     const kept = drawn.current?.of === on ? drawn.current.heights : {};
@@ -884,7 +890,7 @@ function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTML
       // MACD is in the price's unit, so it takes the price's digits (a coin under a cent would otherwise read 0); RSI is 0–100.
       const digits = item.id === "MACD" ? precision : 2;
       current.createIndicator({
-        name: item.id, id, paneId: pane ? `pane_${item.id}` : "candle_pane", calcParams: item.id === "BLAST_VWAP" ? [vwapFrom] : [...indicatorParamsOf(item.id, settings)], ...(pane ? { precision: digits } : {}),
+        name: item.id, id, paneId: pane ? `pane_${item.id}` : "candle_pane", calcParams: calcParams(item.id, settings, vwapFrom), ...(pane ? { precision: digits } : {}),
         styles: { lines: lines[item.id], bars: [{ upColor: faded(colors.up, .5), downColor: faded(colors.down, .5), noChangeColor: faded(colors.muted, .5) }] },
         createTooltipDataSource: pane ? paneLegend(item, { params: indicatorParamsOf(item.id, settings), colors: lines[item.id].map(({ color }) => color), muted: colors.muted, digits, stepped }) : emptyLegend,
       }, !pane);

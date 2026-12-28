@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { ChartLineIcon } from "../../Icons.tsx";
 import { TextField } from "../../kit/FormFields.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
@@ -66,23 +67,24 @@ function IndicatorRow({ item, choice, open, edit }: Readonly<{ item: Indicator; 
 
 /** Each number is taken on Enter or on leaving its field; one the chart cannot draw goes back to what it was. */
 function IndicatorNumbers({ id, item, params, adjust }: Readonly<{ id: string; item: Indicator; params: readonly number[]; adjust: (params: readonly number[]) => void }>) {
-  const take = (index: number, field: HTMLInputElement) => {
-    const value = indicatorNumber(item.id, index, field.value);
-    if (value === null) field.value = String(params[index]);
-    else if (value !== params[index]) adjust(params.map((old, at) => at === index ? value : old));
+  const [texts, setTexts] = useState(() => params.map(String));
+  const write = (index: number, text: string) => setTexts(old => old.map((was, at) => at === index ? text : was));
+  const take = (index: number) => {
+    const value = indicatorNumber(item.id, index, texts[index]!);
+    write(index, String(value ?? params[index]));
+    if (value !== null && value !== params[index]) adjust(params.map((old, at) => at === index ? value : old));
   };
-  // The fields hold what is typed, so a reset writes them and keeps the keyboard in the row it leaves.
   const reset = (row: HTMLElement) => {
-    const fields = row.querySelectorAll("input");
-    fields.forEach((field, index) => { field.value = String(item.params[index]); });
-    fields[0]?.focus();
+    setTexts(item.params.map(String));
     adjust(item.params);
+    // The pressed button turns off, so the keyboard goes back to the first field.
+    row.querySelector("input")?.focus();
   };
   return <div id={id} className={own.fields}>
     {item.fields.map((name, index) => <label key={name}><span>{name}</span>
-      <TextField size="sm" inputMode="decimal" defaultValue={params[index]} aria-label={`${item.label}: ${name}`}
-        onBlur={event => take(index, event.currentTarget)} onKeyDown={event => { if (event.key === "Enter") take(index, event.currentTarget); }} />
+      <TextField size="sm" inputMode="decimal" value={texts[index]} aria-label={`${item.label}: ${name}`} {...decimalFieldProps(text => write(index, text))}
+        onBlur={() => take(index)} onKeyDown={event => { if (event.key === "Enter") take(index); }} />
     </label>)}
-    {params.join() !== item.params.join() && <KitButton size="xs" variant="text" onClick={event => reset(event.currentTarget.parentElement!)}>Reset</KitButton>}
+    <KitButton size="xs" variant="text" disabled={params.join() === item.params.join()} onClick={event => reset(event.currentTarget.parentElement!)}>Reset</KitButton>
   </div>;
 }

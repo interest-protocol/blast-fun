@@ -10,7 +10,8 @@ type Preference = "controls" | "unit" | "wallet-tags" | "dev-trades" | "followed
   | "min-trade" | "own-trades" | "key-ath" | "key-graduation" | "phone-key-graduation" | "key-entry" | "key-orders" | "overlays" | "indicators" | "indicator-settings" | "style";
 export type ShownPreference = Extract<Preference, "overlays" | "own-trades" | "key-ath" | "key-graduation" | "phone-key-graduation" | "key-entry" | "key-orders">;
 
-function snapshot(name: Preference): string {
+/** What is stored now, another tab's choice included. */
+export function savedPreference(name: Preference): string {
   try {
     return window.localStorage.getItem(`blast.coin-chart.${name}`) ?? "";
   } catch {
@@ -26,7 +27,7 @@ export function useChartPreference(name: Preference) {
     let saved: string | undefined;
     // A choice in another tab applies when a new chart opens.
     return () => {
-      if (saved === undefined) saved = snapshot(name);
+      if (saved === undefined) saved = savedPreference(name);
       return saved;
     };
   });
@@ -59,7 +60,7 @@ function saveChartControlsCookie(value: string): void {
 /** Saves what the viewer pressed, as their latest choice and as this coin's own. `exact`: they pressed a candle size. */
 export function saveChartControls(current: ChartControls, next: ChartControls, coin: string, exact = false): void {
   if (next.range === "live") return;
-  const fields = new URLSearchParams(snapshot("controls"));
+  const fields = new URLSearchParams(savedPreference("controls"));
   const savedRange = fields.get("range");
   if (next.range !== current.range) fields.set("range", next.range);
   const legacy = fields.get("interval");
@@ -91,7 +92,7 @@ const choseNoRange = (saved: string, search: string, coin: string) => !linkedRan
 
 /** What a listed coin's or a sale's pool chart will open on: this coin's saved choice, as `useCoinChartControls` reads it, else `initial`. `chosen`: the viewer set its candle size, so all history is not fitted. `automatic`: nor its range. */
 export function savedPoolControls(poolKey: string, initial: ChartControls): Readonly<{ controls: ChartControls; chosen: boolean; automatic: boolean }> {
-  const saved = snapshot("controls");
+  const saved = savedPreference("controls");
   const chosen = choseAllInterval(saved, "", poolKey);
   return { controls: preferredChartControls(saved, "", initial, poolKey, false), chosen, automatic: !chosen && choseNoRange(saved, "", poolKey) };
 }
@@ -140,7 +141,7 @@ export function useCoinChartControls(compact: boolean | undefined, coin: string,
       return { ...choice, interval: overrides.current.get("all") ?? choice.interval };
     }
     if (live && choice.range !== controls.range) {
-      const fields = new URLSearchParams(snapshot("controls"));
+      const fields = new URLSearchParams(savedPreference("controls"));
       const own = coinChoice(fields.toString(), coin);
       const savedInterval = (own?.range === choice.range ? own.interval : undefined) ?? fields.get(`interval.${choice.range}`) ?? (fields.get("range") === choice.range ? fields.get("interval") : null);
       const fallback = choice.range === "all" ? autoAll?.() ?? rangeInterval(choice.range) : rangeInterval(choice.range);

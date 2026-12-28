@@ -1,10 +1,9 @@
 "use client";
 
-import { Menu } from "@base-ui/react/menu";
 import type { ReactNode } from "react";
-import { ChartAreaIcon, ChartBarsIcon, ChartCandlesIcon, CheckIcon, HollowCandlesIcon, PriceTraceIcon } from "../../Icons.tsx";
+import { ChartAreaIcon, ChartBarsIcon, ChartCandlesIcon, HollowCandlesIcon, PriceTraceIcon } from "../../Icons.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
-import { KitMenu, KitMenuPopup, KitMenuTrigger } from "../../kit/KitPopover.tsx";
+import { KitMenu, KitMenuPopup, KitMenuRadioGroup, KitMenuRadioItem, KitMenuTrigger } from "../../kit/KitPopover.tsx";
 import { CHART_STYLES, type ChartStyleChoice, type ChartStyleId } from "./chart-styles.ts";
 import menu from "./ChartMenu.module.css";
 
@@ -18,11 +17,9 @@ export function ChartStyleMenu({ choice, className }: Readonly<{ choice: ChartSt
   return <KitMenu>
     <KitMenuTrigger render={<IconButton tone="muted" size="sm" className={className} title="Chart style" aria-label={`Chart style: ${label}`}>{STYLE_ICONS[choice.value]}</IconButton>} />
     <KitMenuPopup className={menu.menu} aria-label="Chart style">
-      <Menu.RadioGroup value={choice.value} onValueChange={choice.set}>
-        {CHART_STYLES.map(style => <Menu.RadioItem key={style.id} value={style.id} closeOnClick nativeButton className="mm-i" render={<button type="button" />}>
-          {STYLE_ICONS[style.id]}{style.label}{style.id === choice.value && <span className="mm-end"><CheckIcon size={14} /></span>}
-        </Menu.RadioItem>)}
-      </Menu.RadioGroup>
+      <KitMenuRadioGroup value={choice.value} onValueChange={choice.set}>
+        {CHART_STYLES.map(style => <KitMenuRadioItem key={style.id} value={style.id} icon={STYLE_ICONS[style.id]}>{style.label}</KitMenuRadioItem>)}
+      </KitMenuRadioGroup>
     </KitMenuPopup>
   </KitMenu>;
 }
