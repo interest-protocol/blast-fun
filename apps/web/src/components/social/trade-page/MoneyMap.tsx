@@ -131,14 +131,18 @@ function TileMoney({ box, room: { size, wide, spare }, told: { worth, part, line
   </span>;
 }
 
+/** What the line of the coins without a tile says. */
+function restOf(rest: readonly CoinSum[], share: number | null, alone: CoinSum | null, { board, hidden }: Pick<MapProps, "board" | "hidden">) {
+  const usd = rest.reduce<number | null>((all, sum) => sum.usd === null ? all : (all ?? 0) + sum.usd, null);
+  const more = rest.some((sum) => sum.more);
+  const part = usd === null || share === null || (alone && more) ? null : shareText(share);
+  return { name: alone ? nameOf(alone, board) : `${rest.length} more`, worth: sumText({ usd, more }, hidden), part };
+}
+
 /** The coins without a tile, in one line. One coin goes by its own name, and opens. */
 function Rest({ rest, share, board, hidden, phone, onPick, onRest }: Pick<MapProps, "board" | "hidden" | "phone" | "onPick" | "onRest"> & Readonly<{ rest: readonly CoinSum[]; share: number | null }>) {
-  const usd = rest.reduce<number | null>((all, sum) => sum.usd === null ? all : (all ?? 0) + sum.usd, null);
   const alone = rest.length === 1 && rest[0]!.lead.kind !== "presale" ? rest[0]! : null;
-  const more = rest.some((sum) => sum.more);
-  const name = alone ? nameOf(alone, board) : `${rest.length} more`;
-  const worth = sumText({ usd, more }, hidden);
-  const part = usd === null || share === null || (alone && more) ? null : shareText(share);
+  const { name, worth, part } = restOf(rest, share, alone, { board, hidden });
   const press = usePressed(alone ? () => onPick(alone.lead) : onRest);
   return <BoardAction aria-label={`${name}, ${worth}${part ? `, ${part} of your money` : ""}${alone ? "" : ". Go to the list of every coin"}`} className={styles.rest} {...press} surface="plain">
     <span className={styles.stack}>{rest.slice(0, phone ? 3 : 5).map((sum) => <Mark board={board} key={sum.key} size={22} sum={sum} />)}</span>
