@@ -18,7 +18,7 @@ export function watchTradePackages({ packages, fetcher }: Readonly<{ packages: T
     const answers = await Promise.all(DEFAULT_TRADE_PROVIDERS.map((provider) => findCetusRoute({
       request: { from: SUI_COIN_TYPE, target: USDC_COIN_TYPE, amount: ONE_SUI, byAmountIn: true }, providers: [provider], packages, fee: null, fetch: fetcher,
     })));
-    const unlisted = answers.flatMap((answer) => answer.status === "unavailable" && answer.unlisted ? [answer.unlisted] : []);
+    const unlisted = answers.flatMap((answer) => answer.status === "unavailable" && answer.unlisted ? answer.unlisted.split(",") : []);
     if (unlisted.length > 0) return [...new Set(unlisted)];
     return answers.every(({ status }) => status === "route") ? [] : undefined;
   };

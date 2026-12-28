@@ -16,14 +16,14 @@ const ROUTER = "ROUTER";
 /** As Cetus's answers named them on 2026-12-27; an adapter's earlier version stays while it works. */
 export const TRADE_PACKAGES: TradePackages = Object.freeze(listed);
 
-/** The first package of a route that is not listed, as `<ROUTER or provider>:<package>`; null when all are. */
+/** The packages of a route that are not listed, each as `<ROUTER or provider>:<package>`, comma separated; null when all are. */
 export function unlistedPackage(
   route: Readonly<{ aggregatorPackage: string; paths: readonly Readonly<{ provider: string; publishedAt: string }>[] }>,
   packages: TradePackages,
 ): string | null {
   const named = [[ROUTER, route.aggregatorPackage] as const, ...route.paths.map((path) => [path.provider, path.publishedAt] as const)];
-  const unlisted = named.find(([owner, address]) => !packages[owner]?.includes(address));
-  return unlisted ? unlisted.join(":") : null;
+  const unlisted = named.filter(([owner, address]) => !packages[owner]?.includes(address)).map((entry) => entry.join(":"));
+  return unlisted.length > 0 ? [...new Set(unlisted)].join(",") : null;
 }
 
 /**

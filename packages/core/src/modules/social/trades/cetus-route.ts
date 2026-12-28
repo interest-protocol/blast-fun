@@ -59,7 +59,7 @@ export type TradeRoute = Readonly<{
 export type TradeRouteAnswer =
   | Readonly<{ status: "route"; route: TradeRoute }>
   | Readonly<{ status: "no_route" }>
-  /** `unlisted`: the package that `TradePackages` does not hold, when that is why. */
+  /** `unlisted`: the packages that `TradePackages` does not hold (`unlistedPackage`), when that is why. */
   | Readonly<{ status: "unavailable"; reason: string; unlisted?: string }>;
 
 export type TradeRouteRequest = Readonly<{
