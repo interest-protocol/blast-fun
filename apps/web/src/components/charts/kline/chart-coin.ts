@@ -23,9 +23,6 @@ export const AutomaticChartRange = createContext(false);
 /** Return the mounted plot to its opening scales without replacing the selected history. */
 export const ChartReset = createContext<RefObject<(() => void) | null> | null>(null);
 
-/** Selected window start when the plot also shows earlier activity. */
-export const EarlierCandlesFrom = createContext<number | undefined>(undefined);
-
 export const ShowDevTrades = createContext(true);
 /** The viewer's own buys and sells, drawn whatever the size filter and the wallet-bubbles switch say. */
 export const ShowOwnTrades = createContext(true);
