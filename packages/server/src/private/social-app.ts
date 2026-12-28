@@ -1,5 +1,5 @@
 import { socialAppRoutes, socialAppWithdrawRoutes } from "../modules/social/app/runtime.ts";
-import { appOrderRoutes } from "../modules/social/app-orders/runtime.ts";
+import { appOrderRoutes, appPerpsListRoutes } from "../modules/social/app-orders/runtime.ts";
 import { accountDeletionRoutes } from "../modules/social/account-deletion/runtime.ts";
 import { coinMessageRoutes } from "../modules/social/coin-messages/runtime.ts";
 import { knownBuysRoute } from "../modules/social/known-buys/runtime.ts";
@@ -26,6 +26,11 @@ export const SOCIAL_APP_HANDLERS = {
   "social.app.withdrawals.create": (request, { client }) => appOrderRoutes().withdraw(request, client),
   "social.app.withdrawals.terms": (request, { client }) => appOrderRoutes().withdrawalTerms(request, client),
   "social.app.stock-terms.accept": (request, { client }) => appOrderRoutes().stockTerms(request, client),
+  "social.app.perps.waiting": (request, { client }) => appPerpsListRoutes().waiting(request, client),
+  "social.app.perps.history": (request, { client }) => appPerpsListRoutes().history(request, client),
+  "social.app.perps.funding": (request, { client }) => appPerpsListRoutes().funding(request, client),
+  "social.app.perps.market-funding": (request, { client }) => appPerpsListRoutes().marketFunding(request, client),
+  "social.app.perps.book": (request, { client }) => appPerpsListRoutes().book(request, client),
   "social.messages.list": (request, { client }) => coinMessageRoutes().list(request, client),
   "social.messages.unread": (request, { client }) => coinMessageRoutes().unread(request, client),
   "social.messages.send": (request, { client }) => coinMessageRoutes().send(request, client),

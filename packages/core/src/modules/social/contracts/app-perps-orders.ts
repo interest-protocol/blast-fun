@@ -82,3 +82,27 @@ export const appOrderBookSchema = z.object({
   next_read_ms: z.number().int().positive(),
 });
 export type AppOrderBook = Readonly<z.infer<typeof appOrderBookSchema>>;
+
+/** What a person asks a price for, besides a trade that fills now. The other actions are in the perps contract. */
+const typedUsd = z.string().regex(/^\d{1,9}(?:\.\d{1,2})?$/);
+const typedPrice = z.string().regex(/^\d{1,9}(?:\.\d{1,9})?$/);
+export const appPerpsPositionIdSchema = z.string().regex(/^aftermath:\d{1,20}:0x[0-9a-f]{64}$/);
+const leverage = z.number().int().min(1).max(100);
+const limit = { limit_price_usd: typedPrice, mode: z.enum(["standard", "post_only"]), expires_in_s: z.number().int().positive() };
+export const appWaitingQuoteRequestSchema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("limit_open"), market_id: appPerpsMarketIdSchema, direction: z.enum(["long", "short"]), spend_usd: typedUsd, /** Left out when the market already has one. */ leverage: leverage.optional(), ...limit }),
+  z.strictObject({ action: z.literal("limit_close"), position_id: appPerpsPositionIdSchema, share_bps: z.number().int().min(1).max(10_000), ...limit }),
+  z.strictObject({ action: z.literal("cancel_waiting"), waiting_order_ids: z.array(waitingOrderId).min(1).max(100) }),
+  z.strictObject({ action: z.literal("take_back"), market_ids: z.array(appPerpsMarketIdSchema).min(1).max(100) }),
+  z.strictObject({ action: z.literal("set_leverage"), position_id: appPerpsPositionIdSchema, leverage, take_out_usd: typedUsd }),
+]);
+export type AppWaitingQuoteRequest = Readonly<z.infer<typeof appWaitingQuoteRequestSchema>>;
+
+/** The `waiting` part of a limit order's price. */
+export const appWaitingTermsSchema = z.object({
+  mode: limit.mode, /** After rounding to the market's step: the price in the bytes. */ limit_price_usd: amount,
+  /** From the market's price now. Below zero for a lower limit. */
+  distance_bps: z.number().int(), expires_at_ms: atMs, held_usd: usd, fills_now_size: amount, waits_size: amount,
+  fee_if_filled_now_usd: signedUsd, fee_if_waited_usd: signedUsd,
+});
+export type AppWaitingTerms = Readonly<z.infer<typeof appWaitingTermsSchema>>;
