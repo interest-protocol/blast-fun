@@ -184,6 +184,8 @@ export function createPadTrades({ batch, swap, launchOf, buying, followUpgrades,
       const curve = await tradable(ask, signal);
       if (!curve) return null;
       if ("refused" in curve) return { refused: curve.refused === "launchpad_off" ? "launchpad_off" : "no_route" };
+      // Nobody signs another fee than the one they saw. For a coin that graduated since, the ordinary trade checks it.
+      if ((batch().router.fee?.bps ?? 0) !== ask.feeBps) return { refused: "price_changed" };
       const offer = await offerOf(curve, ask, signal);
       if ("refused" in offer) return { refused: "no_route" };
       if (offer.receive < ask.minReceiveAtoms) return { refused: "price_changed" };

@@ -5,6 +5,7 @@ import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { recordMetric } from "@blast/core/lib/metrics.ts";
+import { readWithdrawal } from "@blast/core/lib/sui/read-withdrawal.ts";
 import { MAIN_WALLET_PREFIX } from "@blast/core/lib/privy-adapter/wallet-role.ts";
 import type { PrivyProviderGateway } from "@blast/core/lib/privy-adapter/types.ts";
 import { GATE_LIFETIME_SECONDS } from "@blast/core/lib/web-security/api-gate-protocol.ts";
@@ -23,6 +24,7 @@ import {
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 
+import type { TransferRow } from "../coins/transfers.ts";
 import type { createManualPrivy } from "../telegram/privy-manual.ts";
 import { SigningRequestError, transactionBytes } from "../telegram/privy-sui.ts";
 
@@ -35,8 +37,8 @@ export type SocialAppRoutesDependencies = Readonly<{
   findWallet: (did: string) => Promise<string | null>;
   createWallet: PrivyProviderGateway["createEmbeddedWallet"];
   privy: () => Privy;
-  /** Whether this account recorded a withdrawal under this digest, on the primary. */
-  recordedTransfer: (accountId: string, digest: string) => Promise<boolean>;
+  /** The withdrawal this account recorded under this digest, on the primary. */
+  recordedTransfer: (accountId: string, digest: string) => Promise<Pick<TransferRow, "recipient" | "coin_type" | "amount"> | null>;
   now?: () => number;
 }>;
 
@@ -72,8 +74,9 @@ function endsSoon(bytes: Uint8Array): boolean {
  *   Blast Account, so a person who has not confirmed being new gets none.
  * - `sign`: passes the person's own proof for one exact transaction to Privy.
  *   It uses no key of ours, and changing a byte breaks the proof. A withdrawal
- *   is signed only once its digest is on record, so one request id can never
- *   have two signed transactions. Nothing is sent to Sui here.
+ *   is signed only once it is on record, under its digest and with the coin,
+ *   amount and recipient its bytes name, so one request id can never have two
+ *   signed transactions. Nothing is sent to Sui here.
  */
 export function createSocialAppRoutes(dependencies: SocialAppRoutesDependencies) {
   const { kit, gateKeys, findWallet, createWallet, privy, recordedTransfer } = dependencies;
@@ -137,8 +140,12 @@ export function createSocialAppRoutes(dependencies: SocialAppRoutesDependencies)
           throw new SocialRouteError("invalid_request");
         }
         if (!endsSoon(bytes)) throw new SocialRouteError("invalid_request");
-        if (onlyMovesCoins(bytes) && !(await recordedTransfer(context.account!.account_id, TransactionDataBuilder.getDigestFromBytes(bytes)))) {
-          throw new SocialRouteError("transfer_unrecorded");
+        if (onlyMovesCoins(bytes)) {
+          const recorded = await recordedTransfer(context.account!.account_id, TransactionDataBuilder.getDigestFromBytes(bytes));
+          const made = recorded && readWithdrawal(bytes);
+          if (!made || made.recipient !== recorded.recipient || made.coinType !== recorded.coin_type || made.atoms !== BigInt(recorded.amount)) {
+            throw new SocialRouteError("transfer_unrecorded");
+          }
         }
         try {
           const { signature } = await privy().approve({ walletId: input.wallet_id, address }, bytes, {

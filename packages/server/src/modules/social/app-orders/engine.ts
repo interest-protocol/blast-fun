@@ -3,10 +3,10 @@ import type { AppApproval, AppSide } from "@blast/core/modules/social/contracts/
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
 import type { SocialRequestContext } from "../route-kit/route.ts";
-import { DOLLAR_ASSETS, type BuildResult, type MovePort, type Ports } from "./chains.ts";
+import { DOLLAR_ASSETS, type BuildResult, type BuiltTransaction, type MovePort, type Ports } from "./chains.ts";
 import { currentSteps, nextStep, orderStatus, type StepEvent } from "./machine.ts";
 import {
-  claimOrder, heldAtoms, insertOrder, insertStep, lockOrder, payAssetOf, readOrder, saveOpen, saveStep,
+  claimOrder, heldAtoms, insertOrder, insertStep, lockAccount, lockOrder, payAssetOf, readOrder, rivalsOf, saveOpen, saveStep,
   type Accepted, type OrderRow, type OrderTerms, type StepAsk, type StepRow,
 } from "./store.ts";
 
@@ -55,9 +55,10 @@ export function createOrderEngine(dependencies: EngineDependencies) {
   const { transaction, ports } = dependencies;
   const now = dependencies.now ?? Date.now;
 
-  /** Applies one event, and gives a later step the money that arrived. Null when it no longer applies. */
-  async function apply(orderId: string, seen: StepRow, event: StepEvent, change: Partial<StepRow> = {}, lookAgainMs = LOOK_MS): Promise<OrderRow | null> {
+  /** Applies one event, and gives a later step the money that arrived. Null when it no longer applies, or `allowed` says no. */
+  async function apply(orderId: string, seen: StepRow, event: StepEvent, change: Partial<StepRow> = {}, lookAgainMs = LOOK_MS, allowed?: (social: Social) => Promise<boolean>): Promise<OrderRow | null> {
     return transaction(async (social) => {
+      if (allowed && !(await allowed(social))) return null;
       const order = await lockOrder(social, orderId);
       const step = order && currentStep(order);
       if (!order || !step || step.step !== seen.step || step.attempt !== seen.attempt || step.builds !== seen.builds) return null;
@@ -89,19 +90,51 @@ export function createOrderEngine(dependencies: EngineDependencies) {
     }, signal) ?? off;
   }
 
+  /** What the person's other orders do with the coins of this step, since its bytes were built. */
+  const rivals = (social: Social, order: OrderRow, step: StepRow) => rivalsOf(social, {
+    accountId: order.accountId, orderId: order.orderId, payAssetId: step.payAssetId, sinceMs: step.built?.builtAtMs ?? now(), sendingSinceMs: now() - CHECKING_AFTER_MS,
+  });
+
+  /** Gives back what unsigned bytes reserved. It ends by itself too, only later. */
+  async function release(step: StepRow, built: BuiltTransaction | null = step.built): Promise<void> {
+    if (!built) return;
+    await ports().chains[step.chain]?.release?.(built).catch(() => observeMetric("social.app_order", { outcome: "release_failed", chain: step.chain }));
+  }
+
+  /** Ends a step that nobody signed. */
+  async function endUnsigned(order: OrderRow, step: StepRow, event: Extract<StepEvent, { type: "unsigned" | "cancelled" }>, lookAgainMs?: number): Promise<OrderRow | null> {
+    const ended = await apply(order.orderId, step, event, {}, lookAgainMs);
+    if (ended) await release(step);
+    return ended;
+  }
+
   /** Builds the transaction for a step that waits for one, or ends a step nobody signed in time. */
   async function prepare(order: OrderRow, step: StepRow, signal: AbortSignal): Promise<OrderRow | null> {
     // Counted from the moment this step could start, also when no transaction could be built.
     const until = step.signUntilMs ?? order.updatedAtMs + SIGN_WINDOW_MS;
-    if (now() >= until) return apply(order.orderId, step, { type: "unsigned" });
-    if (step.state === "approve" && now() < step.approveByMs!) return null;
+    const builtAtMs = now();
+    if (builtAtMs >= until) return endUnsigned(order, step, { type: "unsigned" });
+    const { sending, moved } = await transaction((social) => rivals(social, order, step), { label: "social.app_order_rivals" });
+    if (step.state === "approve") {
+      if (!moved && builtAtMs < step.approveByMs!) return null;
+      // First the step lets go of its bytes, so no approval can still use what is given back.
+      const waiting = await apply(order.orderId, step, { type: "outdated" });
+      if (waiting) await release(step);
+      return waiting;
+    }
+    if (sending) return null;
     const built = await build(step, signal);
     if ("refused" in built) return apply(order.orderId, step, { type: "refused", reason: built.refused });
     if (!fits(step, built)) {
+      await release(step, built);
       observeMetric("social.app_order", { outcome: "build_mismatch", chain: step.chain });
       return apply(order.orderId, step, { type: "refused", reason: "no_route" });
     }
-    return apply(order.orderId, step, { type: "built" }, { built, builds: step.builds + 1, approveByMs: built.approveByMs, signUntilMs: until });
+    const ready = await apply(order.orderId, step, { type: "built" }, {
+      built: { ...built, builtAtMs }, builds: step.builds + 1, approveByMs: Math.min(built.approveByMs, until), signUntilMs: until,
+    });
+    if (!ready) await release(step, built);
+    return ready;
   }
 
   /** Asks the chain what became of an approved transaction. */
@@ -177,7 +210,7 @@ export function createOrderEngine(dependencies: EngineDependencies) {
     async create(input: NewOrder): Promise<Readonly<{ order: OrderRow; created: boolean }>> {
       const created = await transaction(async (social) => {
         // One at a time for each person: two orders at once would both see the same free dollars.
-        await social.read("SELECT 1 FROM social_accounts WHERE account_id = $1 AND deleted_at IS NULL FOR UPDATE", [input.accountId]);
+        if (!(await lockAccount(social, input.accountId))) throw new SocialRouteError("account_deleting");
         const existing = await lockOrder(social, input.orderId);
         if (existing) return sameOrder(existing, input);
         const { rows: [waiting] } = await social.read("SELECT 1 FROM social_account_deletion_waits WHERE account_id = $1", [input.accountId]);
@@ -213,7 +246,12 @@ export function createOrderEngine(dependencies: EngineDependencies) {
         wallet: { walletId: step.ask.walletId, address: step.ask.sender },
       });
       if (!signed) throw new SocialRouteError("approval_refused");
-      const recorded = await apply(input.orderId, step, { type: "approved" }, { signed, approvedAtMs: now() }, 0);
+      const recorded = await apply(input.orderId, step, { type: "approved" }, { signed, approvedAtMs: now() }, 0, async (social) => {
+        // Another order may have spent these coins since the bytes were built, or be about to.
+        await lockAccount(social, input.accountId);
+        const { sending, moved } = await rivals(social, order, step);
+        return !sending && !moved;
+      });
       if (recorded) await chain.send(signed).catch(() => observeMetric("social.app_order", { outcome: "send_unanswered", chain: step.chain }));
       else {
         // The same approval twice at once is fine. A step that ended or was built again meanwhile is not.
@@ -229,7 +267,7 @@ export function createOrderEngine(dependencies: EngineDependencies) {
       const step = order.open ? currentStep(order) : null;
       // Cancelled already, or over: the answer says which.
       if (!step) return order;
-      const cancelled = await apply(orderId, step, { type: "cancelled" }, {}, 0);
+      const cancelled = await endUnsigned(order, step, { type: "cancelled" }, 0);
       if (cancelled) return cancelled;
       const current = (await transaction((social) => readOrder(social, orderId, accountId), { label: "social.app_order_read" }))!;
       if (!current.open) return current;

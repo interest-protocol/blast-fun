@@ -118,6 +118,9 @@ export function createSuiTrades({ batch, launchRouter, coins, launchOf, pads, ga
       const coinType = coinTypeOf(ask.assetId);
       const live = await liveLaunch(coinType);
       const router = routerFor(live !== null);
+      // A coin can leave its launch between the price and now. Nobody signs another fee than the one they saw.
+      const takenBps = live?.launch.quoteType === USDC_COIN_TYPE ? 0 : router.fee?.bps ?? 0;
+      if (takenBps !== ask.feeBps) return { refused: "price_changed" };
       const trade = ask.side === "buy" ? await buyTrade(ask, live, router, signal) : {
         kind: "sale" as const, coin_type: coinType, amount: ask.payAtoms.toString(), min_out: ask.minReceiveAtoms.toString(), payout: "usdc" as const,
         slippage_bps: ask.slippageBps, ...(live && { launch_id: live.launchId }),
