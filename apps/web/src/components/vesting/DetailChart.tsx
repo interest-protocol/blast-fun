@@ -13,7 +13,8 @@ import {
   releasePage,
 } from "#web/lib/vesting/detail-schedule.ts";
 import { compactAmount, readableDate } from "./detail-format";
-import { AmountsMasked, ExactDate, TokenAmount } from "./DetailValues";
+import { AmountsMasked } from "./amounts-masked";
+import { ExactDate, TokenAmount } from "./DetailValues";
 import styles from "./VestingDetail.module.css";
 
 import { duration } from "#web/lib/vesting/directory.ts";

@@ -50,7 +50,8 @@ import { duration, ownSchedule, timeline } from "#web/lib/vesting/directory.ts";
 import { oneTimeRelease, scheduleBounds, scheduleCadence } from "#web/lib/vesting/schedule-display.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { OneTimeRelease } from "#web/components/blast-ui/blocks/vesting/OneTimeRelease.tsx";
-import { AmountsMasked, Identifier, TokenAmount, ExactDate } from "./DetailValues";
+import { AmountsMasked } from "./amounts-masked";
+import { Identifier, TokenAmount, ExactDate } from "./DetailValues";
 import {
   releaseAfter,
   isContinuousSchedule,

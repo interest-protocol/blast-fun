@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { NO_VALUE, px, shortAddress, shortDollars } from "@blast/core/web/format.ts";
 import type { HistoryLike, HistoryRecord } from "@blast/core/web/contracts/history.ts";
@@ -287,13 +287,13 @@ export function HistoryScreen({ exportAction, transactions, initialTab = "transa
 }>) {
   const [list, setList] = useState<HistoryList>(initialTab);
   // Visited opens on the list last seen there.
-  const [visited, setVisited] = useState<"coins" | "wallets">("coins");
+  const visited = useRef<"coins" | "wallets">("coins");
   useListContent("profile:history", list, setList, { restoreOnMount: true });
   const tab = historyTabOf(list);
-  const onVisited: OnVisited = (next) => { setVisited(next); setList(next); };
+  const onVisited: OnVisited = (next) => { visited.current = next; setList(next); };
   return <section className={styles.page}>
     <PageHeader title="History" actions={tab === "transactions" ? exportAction : undefined} />
-    <PageTabs group="history" label="History" names={HISTORY_TAB_NAMES} onTab={next => setList(next === "visited" ? visited : next)} tab={tab} tabs={HISTORY_TABS}>
+    <PageTabs group="history" label="History" names={HISTORY_TAB_NAMES} onTab={next => setList(next === "visited" ? visited.current : next)} tab={tab} tabs={HISTORY_TABS}>
       {list === "transactions" ? transactions : <BrowsingHistory onVisited={onVisited} tab={list} />}
     </PageTabs>
   </section>;

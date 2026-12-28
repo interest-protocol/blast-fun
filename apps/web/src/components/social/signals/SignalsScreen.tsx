@@ -314,6 +314,13 @@ function useRowActions({ claims, market, now }: Readonly<{ claims: ReturnType<ty
   return { act, bolt };
 }
 
+/** The unlocks this page names by itself: Do now stands on All and over You. Null while nobody knows yet. */
+function unlocksListed(mode: SignalsViewProps["mode"], kind: SignalKind, todo: readonly ToDo[]): string[] | null {
+  if (mode === "loading") return null;
+  if (mode !== "ready" || (kind !== "all" && kind !== "you")) return [];
+  return todo.flatMap(({ key }) => key.startsWith(UNLOCK_KEY) ? [key.slice(UNLOCK_KEY.length)] : []);
+}
+
 /** The page the bell opens, with its data. A sign-out or a switch of account starts it again. */
 export function SignalsScreen() {
   const viewer = useSocialViewer();
@@ -351,9 +358,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
 
   const { act, bolt } = useRowActions({ claims, market, now });
   const mode = pageMode(viewer, { status, account }, pages.status, opened !== null);
-  // Do now stands on All and over You.
-  const listed = mode === "ready" && (kind === "all" || kind === "you") ? todo : [];
-  useUnlocksShown(mode === "loading" ? null : listed.flatMap(({ key }) => key.startsWith(UNLOCK_KEY) ? [key.slice(UNLOCK_KEY.length)] : []));
+  useUnlocksShown(unlocksListed(mode, kind, todo));
 
   return <>
     <SignalsView

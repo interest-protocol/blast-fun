@@ -52,6 +52,27 @@ export function useWatchedChanges(rows: readonly WatchlistRow[]): ReadonlyMap<st
 
 type CardStatus = "loading" | "ready" | "error" | "visitor";
 
+/** What stands in the card while it has no coin to list. */
+function NothingFollowed({ status, onRetry, errorMessage }: Readonly<{ status: CardStatus; onRetry?: () => void; errorMessage?: string }>) {
+  if (status === "loading") return <WatchlistRowsSkeleton />;
+  if (status === "error") {
+    return (
+      <EmptyState action={<KitButton onClick={onRetry} size="sm">Try again</KitButton>} className={styles.compactEmpty} role="alert" row title="Followed coins couldn’t load">
+        {errorMessage ?? diagnosticMessage("Try again.")}
+      </EmptyState>
+    );
+  }
+  if (status === "visitor") return <EmptyState className={styles.compactEmpty} row title="Coins you follow show here" />;
+  return (
+    <EmptyState
+      action={<KitButtonLink href="/" size="xs" variant="text">Browse launches</KitButtonLink>}
+      className={styles.compactEmpty}
+      row
+      title="No followed presales"
+    />
+  );
+}
+
 /**
  * The card itself, from rows (fixtures and tests render it directly); `changes` are the coin rows' 24-hour changes as
  * `useWatchedChanges` gives them. Without it the rows draw no change line, never a skeleton that never settles.
@@ -71,19 +92,7 @@ export function WatchlistCardView({
         <span>Following</span>
         {total > 0 ? <span className={styles.num}>{total.toLocaleString("en-US")}</span> : null}
       </h3>
-      {status === "error" && items.length === 0 ? (
-        <EmptyState action={<KitButton onClick={onRetry} size="sm">Try again</KitButton>} className={styles.compactEmpty} role="alert" row title="Followed coins couldn’t load">
-          {errorMessage ?? diagnosticMessage("Try again.")}
-        </EmptyState>
-      ) : (status === "ready" || status === "visitor") && items.length === 0 ? (
-        <EmptyState
-          action={status === "ready" ? <KitButtonLink href="/" size="xs" variant="text">Browse launches</KitButtonLink> : undefined}
-          className={styles.compactEmpty}
-          row
-          title={status === "visitor" ? "Coins you follow show here" : "No followed presales"}
-        />
-      ) : null}
-      {status === "loading" && items.length === 0 ? <WatchlistRowsSkeleton /> : null}
+      {items.length === 0 ? <NothingFollowed errorMessage={errorMessage} onRetry={onRetry} status={status} /> : null}
       {watchlistOrder(items).map((presale) => <WatchlistItem changeBps={changes ? changes.get(presale.presale_id) : null} key={presale.presale_id} nowMs={nowMs} presale={presale} />)}
     </div>
   );
