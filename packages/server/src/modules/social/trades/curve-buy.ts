@@ -239,6 +239,7 @@ async function sponsorCurveTrade(sponsor: (request: SponsorKindRequest) => Promi
   } catch (error) {
     if (error instanceof PresaleRouteError && (error.code === "budget_exceeded" || error.code === "rate_limited"))
       throw new SocialRouteError("sponsorship_unavailable");
+    if (error instanceof PresaleRouteError && error.code === "dry_run_failed") throw new SocialRouteError("dry_run_failed");
     throw error;
   }
 }
