@@ -2,7 +2,7 @@
 
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { CREATE_QUOTE_TYPE, createQuoteOf, quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
@@ -165,13 +165,22 @@ function rateFreshness(asOf: number | null | undefined, updatedAt: number): numb
   return Math.max(0, asOf + PORTFOLIO_PRICE_MAX_AGE_MS - updatedAt);
 }
 
+const rateQuery = (type: string) => queryOptions({
+  ...priceQuery({ kind: "coin", id: type, window: "1h" }),
+  staleTime: ({ state }) => rateFreshness(state.data?.price_as_of_ms, state.dataUpdatedAt),
+});
+
+/** Starts the read of a rate that a coin page asks for as it opens: its chart waits for the rate as much as for its candles. */
+export function warmQuoteUsd(client: QueryClient, quoteType: string): void {
+  void client.prefetchQuery(rateQuery(quotePriceType(quoteType)));
+}
+
 /** The read's fresh price, and whether this mount's own read is on the way: the first, or a refetch of a stale cached one. */
 function useFallbackRead(type: string | null, enabled: boolean): Readonly<{ price: string | null; asOfMs: number | null; pending: boolean }> {
   const hydrated = useHydrated();
   const { data, dataUpdatedAt, isStale, isFetching, isFetchedAfterMount } = useQuery({
-    ...priceQuery({ kind: "coin", id: type ?? "", window: "1h" }),
+    ...rateQuery(type ?? ""),
     enabled: !!type && enabled,
-    staleTime: ({ state }) => rateFreshness(state.data?.price_as_of_ms, state.dataUpdatedAt),
     notifyOnChangeProps: ["data", "dataUpdatedAt", "isStale", "isFetching", "isFetchedAfterMount"],
     refetchInterval: (query) => pollInterval(PORTFOLIO_PRICE_MAX_AGE_MS / 2, query),
   }, useAppQueryClient());

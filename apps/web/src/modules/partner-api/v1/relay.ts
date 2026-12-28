@@ -22,6 +22,31 @@ type ReadHandler = (request: Request) => Promise<Response>;
 
 const TIMEOUT_MS = 5_000;
 
+/**
+ * A chart's first candle read (`opening=1`) may be answered with candles the edge near the trader kept up to five minutes
+ * (Jose, 2026-12-27). The chart draws them marked as updating, takes no price from them and reads again. It is a CDN key of
+ * its own, so no other read is ever given old candles. The backend never sees it.
+ */
+export const OPENING_CANDLES = {
+  path: /^\/api\/launchpad\/market\/pools\/[^/]+\/[^/]+\/candles$/,
+  cacheControl: "public, max-age=0, s-maxage=5, stale-while-revalidate=295",
+} as const;
+
+/** Takes `opening` off a chart's first candle read; whether it was one. */
+function takeOpening(path: string, params: URLSearchParams): boolean {
+  if (!OPENING_CANDLES.path.test(path) || params.getAll("opening").join() !== "1") return false;
+  params.delete("opening");
+  return true;
+}
+
+/** Only an answer the backend lets the CDN keep is kept longer. */
+function keptLonger(response: Response): Response {
+  if (response.status !== 200 || !response.headers.get("cache-control")?.startsWith("public")) return response;
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", OPENING_CANDLES.cacheControl);
+  return new Response(response.body, { status: 200, headers });
+}
+
 function unavailable(code: string, route?: string): Response {
   return publicErrorResponse(
     code,
@@ -79,12 +104,7 @@ export function createBackendRelay(
           partnerResponseHeaders(request.headers.get("origin")),
         );
       }
-      const target = new URL(
-        (options.firstParty ? INTERNAL_READ_PREFIX : "") +
-          canonicalPath +
-          source.search,
-        origin,
-      );
+      const { target, opening } = backendRead(source, canonicalPath, origin, options.firstParty === true);
       unavailableRoute = "partner.relay_upstream";
       const relayed = await callBackend({
         url: target,
@@ -100,13 +120,20 @@ export function createBackendRelay(
       // keep every field (blast-v2#566).
       unavailableRoute = "partner.relay_projection";
       const projection = options.firstParty || request.method !== "GET" ? null : v1Projection(partnerV1Route(canonicalPath)!.name, canonicalPath);
-      return projection ? await projectedResponse(relayed, projection) : relayed;
+      if (projection) return await projectedResponse(relayed, projection);
+      return opening ? keptLonger(relayed) : relayed;
     } catch {
       if (!options.firstParty) return partnerUnavailable(request, unavailableRoute);
       const path = firstPartyCanonicalPath(new URL(request.url).pathname);
       return unavailable(firstPartyReadCodes(path ?? "").unavailable);
     }
   };
+}
+
+/** Where the backend answers the read, and whether it is a chart's first candle read. */
+function backendRead(source: URL, canonicalPath: string, origin: string, firstParty: boolean) {
+  const target = new URL((firstParty ? INTERNAL_READ_PREFIX : "") + canonicalPath + source.search, origin);
+  return { target, opening: firstParty && takeOpening(source.pathname, target.searchParams) };
 }
 
 /** Anonymous upstream headers; only the partner (not first-party) relay forwards its key. */

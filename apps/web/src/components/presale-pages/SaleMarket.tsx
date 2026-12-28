@@ -47,7 +47,7 @@ import type { PriceWindow } from "@blast/core/web/contracts/prices.ts";
 import { SalePriceChart, type MarketExtras } from "./SalePriceChart";
 import { formatChange, formatMove, liveDayMove, presaleHolderShare, priceDirection, type PriceMove } from "./sale-market-format";
 import { CompactChartLoading } from "#web/components/launchpad/chart/ChartView.tsx";
-import { allChartInterval, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
+import { saleOpeningControls, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { ServiceTag } from "#web/components/blast-ui/blocks/coin/ServiceTag.tsx";
@@ -561,9 +561,7 @@ export function SaleMarket({
 }>) {
   const listening = useLiveListening();
   // Size the first read to this launch once. Live clock ticks must not reset a chosen window.
-  const [opening] = useState<ChartControls>(() => ({
-    range: "all", interval: allChartInterval(sale.launched_ms ?? sale.end_ms, nowMs),
-  }));
+  const [opening] = useState(() => saleOpeningControls(sale.launched_ms ?? sale.end_ms, nowMs));
   const { query, marketQuery, marketReading, market, live, coin, stats } = useSaleMarketReads(sale);
   useReportListening(live.live);
   return (

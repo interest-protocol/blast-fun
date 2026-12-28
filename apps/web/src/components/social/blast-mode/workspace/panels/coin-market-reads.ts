@@ -38,7 +38,7 @@ export function fetchCoinMarket(coinType: string, signal: AbortSignal): Promise<
   return readMarketJson<HomeCoinMarket>(socialHomeMarketPath(coinType, false, true), "The coin's market", homeMarketReadSchema, signal);
 }
 
-/** A graduated sale's market as its page keeps it. A busy server's own wait is kept, as the coin's row keeps it. */
+/** A graduated sale's market as its page keeps it. The press on its row starts this read. A busy server's own wait is kept, as the coin's row keeps it. */
 export const coinMarketQuery = (coinType: string) => queryOptions({
   queryKey: [...queryKeys.home.all, "market", coinType],
   queryFn: ({ client, queryKey, signal }) =>

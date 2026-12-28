@@ -59,12 +59,12 @@ import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DataTable, type DataTableColumn } from "../primitives/DataTable";
 import type { SectionState } from "../primitives/data-state";
 import primitives from "../primitives/primitives.module.css";
-import type { ChartSource } from "./chart-client";
+import { chartsVenue, type ChartSource } from "./chart-client";
 import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
 import { ChartCoin, ChartIndicators, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
-import { CHART_INTERVALS, CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, intervalOffReason, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
+import { CHART_INTERVALS, CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, fitControls, intervalOffReason, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
 import { useFollowedTraders } from "#web/components/charts/kline/followed-traders.ts";
@@ -73,7 +73,6 @@ import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-tra
 import klineStyles from "#web/components/charts/kline/KLineCoinChart.module.css";
 import { NO_VALUE, venueName } from "@blast/core/lib/format.ts";
 
-export const PRICE_HISTORY_UNAVAILABLE = "Price history couldn’t load.";
 
 /** The coin page's chart library loads only when a chart is on screen. */
 const LazyPlot = dynamic(loadCoinRenderer, {
@@ -279,13 +278,20 @@ function useChartViewControls({
   const now = useChartClock(1_000, live);
   const drawing = chartDrawing({ keepContext, state, source, omitCurve, historyRequest, hidden, live, now, currentPrice });
   const visible = drawing.sources.filter(({ name }) => drawing.shown(name));
+  // A graduated coin's first view waits for its pool: the curve alone would end the chart at graduation, as if that were now.
+  // The curve's own answer may be the first to name that pool, whose read then starts. A graduation with no pool to read waits
+  // for none. The pool alone is drawn at once, since the curve only adds older candles. A chart already drawn never goes back
+  // to waiting.
+  const [begun, setBegun] = useState(false);
+  const waiting = !begun && visible.some(({ name, section }) => name === "venue" && (section ? section.state === "loading" : chartsVenue(state.migration?.venuePoolKey ?? null)));
+  if (!begun && !waiting && drawing.geometry) setBegun(true);
   const timestamps = visible.flatMap(({ section }) => section && "provenance" in section ? section.provenance?.timestampMs ?? [] : []);
   const timing = {
     "data-timing-state": visible.length > 0 && visible.every(({ section }) => section?.state === "available" || section?.state === "empty") && !drawing.missingPriceUnits
       ? "settled" : "pending",
     "data-timing-as-of": timestamps.length > 0 ? Math.min(...timestamps) : undefined,
   };
-  return { source, keepContext, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing };
+  return { source, keepContext, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing, waiting, geometry: waiting ? null : drawing.geometry };
 }
 
 function chartDrawing({ keepContext, state, source, omitCurve, historyRequest, hidden, live, now, currentPrice }: Readonly<{
@@ -1305,7 +1311,7 @@ function openingTitle(view: ChartViewControls, opening: string): string {
 /** Whether a source is a pool whose curve is on the same chart, before it. */
 const drawnAfterCurve = (view: ChartViewControls, name: ChartSourceName) => name === "venue" && view.drawn.some(({ source }) => source === "curve");
 
-const loadingBars = (view: ChartViewControls) => view.sources.some(({ name, section }) => view.shown(name) && section?.state === "loading");
+const loadingBars = (view: ChartViewControls) => view.waiting || view.sources.some(({ name, section }) => view.shown(name) && section?.state === "loading");
 
 function compactOpeningPrice({ migration, hasPriceUnits, source, shown, sources, olderTrades }: ReturnType<typeof useChartViewControls>) {
   if (migration || !hasPriceUnits || olderTrades || !shown("curve") || sources[0]?.section?.state !== "empty") return null;
