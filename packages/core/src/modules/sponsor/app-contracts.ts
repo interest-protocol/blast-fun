@@ -39,6 +39,8 @@ type AppPerps = Readonly<{
   /**
    * The only fee of Blast's that a trade may carry. `partner` is Blast's number at the venue: while it is null no trade
    * carries a fee or allows one. `most` out of `per` is the highest fee, and the highest that a person is asked to allow.
+   * If the number ever changes, the next list must also name every earlier one, for proving accounts only: the phone
+   * proves an account by the transaction that made it, and that one can allow the fee to the number of its day.
    */
   blast_fee: Readonly<{ partner: number | null; most: number; per: number; of: "size" | "profit" }>;
   /** The commands beside the calls. */
