@@ -10,6 +10,8 @@ These change only by an explicit owner decision about freshness and cost:
 - at least 5 seconds between two freshness reads;
 - a 30-second poll for visible tabs;
 - public discovery stays fresh for 10 seconds at the edge and may be served stale for 20 more;
+- a listed coin's or graduated sale's first chart view may draw edge copies up to 5 minutes old, marked as
+  updating and never used as a price (Jose, 2026-12-27);
 - private answers are always `no-store`.
 
 Live hints tell a tab to read again. They never supply a balance, a quote or any number used

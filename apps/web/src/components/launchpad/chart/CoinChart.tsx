@@ -8,7 +8,7 @@ import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser"
 import { useIntervalPrefetch } from "./interval-prefetch";
 import { ChartHistory } from "./chart-history.ts";
 import type { KnownChartPrice } from "./chart-live-price.ts";
-import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, readChartSnapshot, type ChartSnapshot, type ChartSource } from "./chart-client";
+import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartsVenue, chartTailRequest, readChartPool, readChartSnapshot, readNewestTrade, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, sparseVenue, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { useChartOverview } from "./use-chart-overview.ts";
 import { AllTimeHigh, useAllTimeHigh } from "./use-all-time-high.ts";
@@ -22,10 +22,10 @@ import { useChartUnits } from "./chart-market-cap";
 import { sameChartMigration } from "./chart-live-model";
 import { ChartStream } from "./chart-stream";
 import { useChartPrice } from "./chart-live-price";
-import { useCoinChartControls, useEntryRange } from "./chart-preferences";
+import { useCoinChartControls, useEntryRange, useOutdatedChart } from "./chart-preferences";
 import { ChartView, type ChartSourceName } from "./ChartView";
 import { useLiveScreen } from "../coin/LiveScreen";
-import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
+import { AutomaticChartRange, ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
 export { CompactChartLoading } from "./ChartView";
 
@@ -36,10 +36,21 @@ function coversRoute(candidate: ChartSnapshot, pools: readonly string[], marker:
 
 function plotForControls(state: ReturnType<typeof initialChart>, source: ChartSource, controls: ChartControls, committed: ChartSource["migration"], venuePoolKey: string | null, requestAt: number, compact?: boolean) {
   const key = chartKey(controls);
-  const shown = state.key === key ? state : initialChart(key, venuePoolKey !== null, committed ?? state.migration);
+  const shown = state.key === key ? state : initialChart(key, chartsVenue(venuePoolKey), committed ?? state.migration);
   const plotCurve = chartPoolKeys({ ...source, venuePoolKey, migration: shown.migration }, controls, requestAt).includes(source.curvePoolKey);
   const curveContext = compact && sparseVenue(shown.venue) && shown.curve.state !== "unavailable";
   return { shown, plotCurve: plotCurve || curveContext };
+}
+
+/** The page's graduation, the same object while its facts are the same. */
+function useCommittedMigration(migration: ChartSource["migration"]) {
+  const cursor = migration?.cursor ?? null;
+  const timestampMs = migration?.timestampMs ?? null;
+  const curvePoolKey = migration?.curvePoolKey ?? null;
+  const venuePoolKey = migration?.venuePoolKey ?? null;
+  return useMemo(() => cursor !== null && timestampMs !== null && curvePoolKey !== null
+    ? { cursor, timestampMs, curvePoolKey, venuePoolKey }
+    : null, [cursor, timestampMs, curvePoolKey, venuePoolKey]);
 }
 
 /** HTTP history plus the tab's bounded same-origin market stream. */
@@ -48,14 +59,16 @@ export function CoinChart({
   compact,
   coinType,
   initialControls,
+  requestedControls = initialControls,
   initialSnapshot,
   livePreset,
-}: Readonly<{ source: ChartSource; compact?: boolean; coinType: string; initialControls: ChartControls; initialSnapshot?: ChartSnapshot; livePreset: boolean }>) {
+}: Readonly<{ source: ChartSource; compact?: boolean; coinType: string; initialControls: ChartControls; requestedControls?: ChartControls; initialSnapshot?: ChartSnapshot; livePreset: boolean }>) {
   const { quoteUsd: rate, holding } = useChartRate(source.quoteType ?? null);
   const { quoteUsd, tradeUsd, marketCap, holding: unitHolding, unitChoice } = useChartUnits({ compact, standaloneRate: rate });
-  const [entry] = useState(initialSnapshot);
-  const { controls, ready, commit, resolveAuto, applyAuto, chosen } = useCoinChartControls(compact, initialControls, true, livePreset, entry !== undefined, () => allChartInterval(source.launchAt, Date.now()));
-  const [state, setState] = useState(() => chartFromSnapshot(source, initialControls, initialSnapshot));
+  const outdated = useOutdatedChart(requestedControls, source.curvePoolKey, livePreset);
+  const [entry] = useState(outdated ? undefined : initialSnapshot);
+  const { controls, ready, commit, resolveAuto, applyAuto, chosen, automatic } = useCoinChartControls(compact, source.curvePoolKey, initialControls, true, livePreset, entry !== undefined, () => allChartInterval(source.launchAt, Date.now()));
+  const [state, setState] = useState(() => chartFromSnapshot(source, initialControls, entry));
   const [hidden, setHidden] = useState<readonly ChartSourceName[]>([]);
   const [pending, setPending] = useState(false);
   const { network, deployment } = source.expected ?? { network: null, deployment: null };
@@ -72,13 +85,7 @@ export function CoinChart({
   const venuePoolKey = source.venuePoolKey ?? state.migration?.venuePoolKey ?? null;
   const curvePoolKey = source.curvePoolKey;
   const currentPrice = useShownPrice(venuePoolKey ?? curvePoolKey, compact);
-  const migrationCursor = source.migration?.cursor ?? null;
-  const migrationTimestamp = source.migration?.timestampMs ?? null;
-  const migrationCurve = source.migration?.curvePoolKey ?? null;
-  const migrationVenue = source.migration?.venuePoolKey ?? null;
-  const committed = useMemo(() => migrationCursor !== null && migrationTimestamp !== null && migrationCurve !== null
-    ? { cursor: migrationCursor, timestampMs: migrationTimestamp, curvePoolKey: migrationCurve, venuePoolKey: migrationVenue }
-    : null, [migrationCursor, migrationTimestamp, migrationCurve, migrationVenue]);
+  const committed = useCommittedMigration(source.migration);
 
   // A saved range this coin barely traded in opens on all history instead, once, as the server does.
   const entryRange = useEntryRange();
@@ -213,6 +220,7 @@ export function CoinChart({
         await prefetch.first(controls, pool, checkpoint, () => readChartPool(pool, controls, atCheckpoint(dependencies, checkpoint), Date.now(), committed ?? known.current), history, supersedes),
         plotted.get(pool),
       ),
+      ...(controls.range !== "live" && { newestTrade: (pool, checkpoint) => readNewestTrade(pool, atCheckpoint(dependencies, checkpoint)) }),
       onSection: (pool, section, migration, settled = false) => {
         if (stream.current !== client) return;
         const marker = committed ?? migration ?? known.current;
@@ -227,7 +235,7 @@ export function CoinChart({
         if (seed?.pools.some(([key, read]) => key === pool && read.section === section)) return;
         const name = pool === curvePoolKey ? "curve" : "venue";
         setState((shown) => {
-          const current = shown.key === key ? shown : initialChart(key, venuePoolKey !== null, marker);
+          const current = shown.key === key ? shown : initialChart(key, chartsVenue(venuePoolKey), marker);
           return afterChartSourceRead(current, key, name, section, marker);
         });
         setRequestAt(Date.now());
@@ -255,7 +263,7 @@ export function CoinChart({
 
   return (
     <ChartCoin.Provider value={coinType}>
-    <ChartTouchInspection value={inspectTouch}>
+    <AutomaticChartRange value={automatic}><ChartTouchInspection value={inspectTouch}>
     <div ref={host} className={styles.chartHost}
       {...gestures} {...reach}
     >
@@ -282,7 +290,7 @@ export function CoinChart({
     />
     </AllTimeHigh>
     </div>
-    </ChartTouchInspection>
+    </ChartTouchInspection></AutomaticChartRange>
     </ChartCoin.Provider>
   );
 }
@@ -297,7 +305,10 @@ function useChartRate(quoteType: string | null): Readonly<{ quoteUsd: string | n
   return currency ? { quoteUsd: currency.quoteUsd, holding: currency.pending } : { quoteUsd: standalone.rate, holding: standalone.pending };
 }
 
-/** The compact chart labels only a proven close. The legacy view falls back to history until its first price. */
+/**
+ * The price beside the chart, so its line and the header show and drop the same one. A price kept while live data catches
+ * up stays on both: the header marks the wait. The legacy view falls back to history until its first price.
+ */
 function useShownPrice(poolKey: string | null, compact = false): string | null | undefined {
   const price = useChartPrice(poolKey);
   const [pricedPool, setPricedPool] = useState<string | null>(null);

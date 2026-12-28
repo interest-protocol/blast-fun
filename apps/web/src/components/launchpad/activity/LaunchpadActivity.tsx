@@ -129,7 +129,7 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   const shownTrade = (row: ActivityRow) => isActivityTrade(row) && !isUnder(row, tradeFloor(false));
   const chartRows = useMemo(() => chartActivityRows(state), [state]);
   const lastTrade = start === null ? chartRows.find(shownTrade) : null;
-  usePublishWalletTrades(chartRows, lastTrade ?? null, start === null);
+  usePublishWalletTrades(chartRows, lastTrade ?? null, start === null, state.activity.view !== null || state.activity.latest.kind === "failed");
   const scrolled = useRef(false);
   const showTape = Boolean(compact && !anchor);
   const recent = useSyncExternalStore(showTape ? subscribeTape : skipSubscription, tape.snapshot, tape.serverSnapshot);

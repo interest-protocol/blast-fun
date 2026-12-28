@@ -250,6 +250,26 @@ async function pressedCoin() {
   };
 }
 
+test("a pressed sale's frame knows the sale its link opens", async () => {
+  const sale = `0x${"a".repeat(64)}`;
+  function Frame() {
+    return <output>{useOpeningCoin()?.presaleId ?? "none"}</output>;
+  }
+  const host = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<RouterContext value={linkRouter}><PathnameContext value={dom.window.location.pathname}><RouteFeedback>
+      <RouteLink href={`/presale/${sale}`} destinationCoin={{ symbol: "MOON", name: "Moon", kind: "graduated", logo: null }} prefetch={false}>Sale</RouteLink>
+      <Frame />
+    </RouteFeedback></PathnameContext></RouterContext>));
+    await act(async () => host.querySelector("a")!.click());
+    assert.equal(host.querySelector("output")!.textContent, sale);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
 test("Back while a coin's page is being drawn takes its frame away", async () => {
   const { back, close, coins } = await pressedCoin();
   try {

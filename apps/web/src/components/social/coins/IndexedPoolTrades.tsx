@@ -297,7 +297,7 @@ export function IndexedPoolTrades({ trades, units, cue }: Readonly<{
 }>) {
   const { explorer } = useDevicePrefs();
   const entering = cue !== null && cue.receivedAt !== null ? cue.trade.cursor : null;
-  usePublishWalletTrades(trades.chartRows);
+  usePublishWalletTrades(trades.chartRows, null, true, !trades.pending);
   const [held, setHeld] = useState<TradeView | null>(null);
   const { history, onReading, scanned, view: live } = useTradeHistory(trades);
   const view = held ?? live;

@@ -17,14 +17,17 @@ import { claimCue, detailCoins, playCoinCue } from "#web/components/blast-ui/coi
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { coinMarks, countsHolders, suiPoolQuote, type CoinMarks, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { checkStatsOf, holderReadOf, newestHolders, type CheckDev, type CheckSource } from "./coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "./use-coin-checks.ts";
 import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import { changeBps as changeSince } from "@blast/core/modules/social/prices/change.ts";
 import { fdvInQuote } from "@blast/core/modules/social/prices/valuation.ts";
 import { atLeastPow10, exactAtoms, exactDecimal, exactText, multiplyExact, shortFloorExact } from "@blast/core/web/exact-amount.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
+import { dayOpenServes, useServingClock } from "#web/components/social/prices/day-open.ts";
 import { CurveSplitVisit } from "./CurveSplit.tsx";
 import { RecipientAddress } from "./RecipientAddress.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
@@ -93,7 +96,7 @@ import { useCreatorWithdrawal } from "./creator-rewards.ts";
 import { useDevProfile } from "./use-dev-profile.ts";
 import { CoinFeeTotals, CreatorFees } from "./CreatorFees.tsx";
 import { useTradedSince } from "#web/components/launchpad/trade-figures.ts";
-import { ChartPriceLaunch, openingCurvePrice, priceInView, useChartPriceRead, useOwnTradeCheckpoint, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { ChartPriceLaunch, openingCurvePrice, priceCoversHeader, priceInView, useChartPriceRead, useOwnTradeCheckpoint, type ChartPriceRead, type ChartPriceUpdate, type KnownChartPrice } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { CoinSounds } from "#web/components/launchpad/chart/CoinSounds.tsx";
@@ -112,15 +115,17 @@ import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { useLiveListening, useLiveScreen, useReportListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import type { HolderRead } from "#web/components/launchpad/coin/frame-evidence.ts";
 import { usePriceDelay } from "#web/components/launchpad/coin/price-delay.ts";
-import { statsAfterRead, useLiveCoin, type LiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import { statsAfterRead, streamedMove, useLiveCoin, type LiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { dayVolume } from "#web/components/social/coin-home/home-model.ts";
 import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
+import { frameLeadsMove, marketValuesAt, marketValuesCheckpoint, valuesPageCheckpoint } from "#web/components/social/coin-home/market-refresh.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { answeredAt, statsRetrying, traderStatsPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { CoinOpenedAtProvider, useCoinOpenedAt } from "#web/components/presale-pages/coin-opened-at.tsx";
-import { liveUsdPrice, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
+import { frameMeasuredWith } from "#web/components/social/prices/day-move.ts";
+import { liveUsdPrice, TILE_OPENS_MS, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
@@ -352,7 +357,7 @@ function pricePending(read: ChartPriceRead | null, units: PriceUnits | null, rat
   return read.price !== null && (read.behindFence === true || !units || ratePending);
 }
 
-function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, dayPeriod = "24h", coinType = null, quoteType, facts, priced = true }: Readonly<{
+export function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, dayPeriod = "24h", coinType = null, quoteType, facts, priced = true }: Readonly<{
   /** False when the page knows no pool to read a price from, so none is on its way. */
   priced?: boolean;
   units: PriceUnits | null; read: ChartPriceRead | null; tradeId?: string | null; activity?: ReactNode; showCurrency?: boolean;
@@ -384,9 +389,11 @@ function PoolTerminal({ price, venue, streamed, streamJoining, launchedMs, hour,
   streamed: LiveCoinStats | null; streamJoining: boolean;
 }> & Omit<Parameters<typeof CoinTerminal>[0], "price" | "returns">) {
   const read = price.read?.price != null ? price.read : null;
-  const { changeBps, dayPeriod, day } = useHeaderMove(price.coinType, streamed, price.units, read, streamJoining);
+  const { changeBps, dayPeriod, day, lastDay } = useHeaderMove(price.coinType, streamed, price.units, read, streamJoining);
   const live = liveUsdPrice(price.units, useCoinPriceCurrency(), price.read);
-  const returns = useCoinReturns({ coinType: price.units?.coinType ?? price.coinType, decimals: price.units?.memeDecimals, day, hour, stats: streamed, live, launchedMs });
+  const home = useHomeCoin(price.coinType, streamed);
+  const current = homeServes(home.coin, home.readAt, useServingClock(home.coin !== null))();
+  const returns = useCoinReturns({ coinType: price.units?.coinType ?? price.coinType, decimals: price.units?.memeDecimals, day, lastDay, hour: current ? hour : null, stats: streamed, live, launchedMs });
   return <CoinTerminal {...panel} price={<>
       {venue && !read && <span className={styles.emptyVenue}><DexIdentity venue={venue} size={18} /></span>}
       <MarketPrice {...price} changeBps={changeBps} dayPeriod={dayPeriod} />
@@ -892,11 +899,11 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const price = priceRead?.price != null ? priceRead : null;
   const units = priceUnits(view);
   const displayedFdv = useDisplayedFdv(view, price);
-  const { changeBps, dayPeriod, day } = useHeaderMove(snapshot.identity.coinType, live.stats, units, price, live.joining);
+  const { changeBps, dayPeriod, day, lastDay } = useHeaderMove(snapshot.identity.coinType, live.stats, units, price, live.joining);
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt, !!chart);
   const recent = context && !chart && <ChartLastTrade placement="headline" />;
   const currency = useCoinPriceCurrency();
-  const returns = useCoinReturns({ coinType: view.identity.coinType, decimals: units?.memeDecimals, enabled: !!chart, day, stats,
+  const returns = useCoinReturns({ coinType: view.identity.coinType, decimals: units?.memeDecimals, enabled: !!chart, day, lastDay, stats,
     live: liveUsdPrice(units, currency, priceRead), launchedMs: view.curve?.launch.createdAtMs });
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const sharePrice = useSharePrice(page.launchId, view, checkpoint, priceRead, poolKey !== null);
@@ -1099,14 +1106,28 @@ function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
   const stats = coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed;
   const pending = Boolean(coinType && (!data || isError || isPlaceholderData || isStale));
   const statsRetry = statsRetrying(data, answeredAt({ dataUpdatedAt, errorUpdatedAt }), openedAt);
-  return { coin, stats, isLoading, firstLoading: isLoading && !isFetched, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
+  return { coin, stats, ...leadingStats(data, coin, streamed), isLoading, firstLoading: isLoading && !isFetched, failed: isError, readAt: coin ? marketValuesAt(data, coin, dataUpdatedAt) : dataUpdatedAt, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
+}
+
+/** Which figures the stream says for a coin beside Home's, whose answer is `page`. */
+function leadingStats(page: unknown, coin: HomeCoin | null, streamed: LiveCoinStats | null) {
+  return {
+    /** Newer than Home's price, which can be one kept from an earlier page. */
+    priceStats: coin ? statsAfterRead(streamed, marketValuesCheckpoint(page, coin)) : streamed,
+    /** Says the move, rather than Home (`frameLeadsMove`). */
+    moveStats: !streamed || !coin || frameLeadsMove(page, coin, streamed.checkpoint) ? streamed : null,
+    /** The page that Home's values came with. */
+    checkpoint: coin && valuesPageCheckpoint(page, coin),
+    /** Of the price in them, which can be read after that page. */
+    priceCheckpoint: coin && marketValuesCheckpoint(page, coin),
+  };
 }
 
 function homeFdvTiming(
-  { coin, stats }: Pick<ReturnType<typeof useHomeCoin>, "coin" | "stats">,
+  { coin, priceStats }: Pick<ReturnType<typeof useHomeCoin>, "coin" | "priceStats">,
   discovery: ReturnType<typeof useLegacyMarket> | undefined,
 ) {
-  if (stats?.fdvUsd != null) return undefined;
+  if (priceStats?.fdvUsd != null) return undefined;
   if (coin?.fdv_usd == null) return discovery?.fdvUsd != null ? discovery.fdvTiming : undefined;
   if ("retainedMarketAsOf" in coin) {
     return { pending: true, asOf: typeof coin.retainedMarketAsOf === "number" ? coin.retainedMarketAsOf : undefined };
@@ -1132,10 +1153,10 @@ function legacyChartSupply(
  */
 function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | null, legacy?: LegacyMarketInput) {
   const source = useHomeCoin(coinType, streamed);
-  const { coin, stats, firstLoading, pending: sourcePending, asOf } = source;
+  const { coin, stats, priceStats, firstLoading, pending: sourcePending, asOf } = source;
   const discovery = legacy?.discovery;
   const pending = <WaitingFigure sample="00.0K" />;
-  const fdvUsd = stats?.fdvUsd ?? coin?.fdv_usd ?? discovery?.fdvUsd;
+  const fdvUsd = priceStats?.fdvUsd ?? coin?.fdv_usd ?? discovery?.fdvUsd;
   const fdvPending = coinType !== null && fdvUsd == null && (firstLoading || discovery?.firstLoading) ? pending : undefined;
   const volume = dayVolume(coin, stats);
   return {
@@ -1170,37 +1191,82 @@ function useKeptLaunch(coinType: string | null, launchedMs: number | null | unde
   return launchedMs ?? (kept?.coinType === coinType ? kept.at : null);
 }
 
+type HomeMove = Readonly<{ bps: number | null | undefined; atPrice: boolean }>;
+
 /**
- * The 24h move Home shows for this coin. The stream's move wins when it is newer than Home's read. A young or quiet
- * coin's stream has no trade a day back to measure from, so Home's move stands, revalued at the live price against
- * Home's day open as Home revalues its own row (`coinAtPrice`) while that open is current. Undefined while it is
- * still being read (the slot is held); null when there is none.
+ * The move from Home's day open to a price of `asOf`: undefined once that open no longer serves (`dayOpenServes`), or
+ * for a price from after a young coin's first day. Home's own move belongs to Home's price: `atPrice` says that this is not that one.
  */
-function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | null, units: PriceUnits | null, price: ChartPriceUpdate | null, streamJoining: boolean): number | null | undefined {
-  const { coin, stats, isLoading } = useHomeCoin(coinType, streamed);
-  const rate = useCoinPriceCurrency()?.rate;
-  if (stats?.changeBps != null) return stats.changeBps;
-  // Held while Home's read or the stream's first stats may still come; a quiet or failed stream shows no move.
-  if (!coin) return isLoading || (streamJoining && !stats) ? undefined : null;
-  const asOf = price?.provenance.timestampMs;
-  if (!price || !units || !rate || asOf == null) return coin.change_24h_bps;
-  const prices = poolPrices(units.memeDecimals, units.quoteDecimals, rate);
-  if (!prices.usd) return coin.change_24h_bps;
-  const repriced = coinAtPrice(coin, { coin_type: coin.coin_type, usd_price: prices.price(price.price), as_of_ms: asOf });
-  return repriced.change_24h_bps ?? coin.change_24h_bps;
+function changeSinceDayOpen(coin: HomeCoin, usdPrice: string, asOf: number, serves: (priceAsOf: number) => boolean): HomeMove {
+  const open = coin.live_inputs?.open_24h_usd;
+  const repriced = coinAtPrice(coin, { coin_type: coin.coin_type, usd_price: usdPrice, as_of_ms: asOf });
+  // The same row back: the price is older than Home's, or the coin is not priced yet.
+  if (repriced === coin || open == null) return { bps: coin.change_24h_bps, atPrice: false };
+  const from = coin.change_24h_from_ms;
+  const measured = serves(asOf) && (from == null || asOf < from + HOME_WINDOW_MS["24h"]);
+  return { bps: measured ? changeSince(repriced.price_usd, open) : undefined, atPrice: measured };
 }
 
-/** The header's move and what it covers. `day` is the same move for the 1D tile, which a coin recorded since today has none of. */
-function useHeaderMove(coinType: string | null, streamed: LiveCoinStats | null, units: PriceUnits | null, price: ChartPriceUpdate | null, streamJoining: boolean) {
-  const changeBps = useHomeDayChange(coinType, streamed, units, price, streamJoining);
-  const dayPeriod = useDayPeriod(coinType, streamed);
-  return { changeBps, dayPeriod, day: dayPeriod === "24h" ? changeBps : undefined };
+/** Whether Home's last answer still measures a move for this page, and for a price of `priceAsOf` (`dayOpenServes`). */
+function homeServes(coin: HomeCoin | null, readAt: number, now: number | null, forMs?: number) {
+  const until = coin?.live_inputs?.open_24h_until_ms ?? coin?.live_inputs?.baselines_until_ms ?? Infinity;
+  return (priceAsOf?: number) => dayOpenServes({ until, priceAsOf, readAt, now, forMs });
 }
 
-/** What that move covers, "24h" or less. The stream only sends full days. */
-function useDayPeriod(coinType: string | null, streamed: LiveCoinStats | null): string {
-  const { coin, stats, asOf } = useHomeCoin(coinType, streamed);
-  return shortPeriod(coin && asOf !== undefined && stats?.changeBps == null ? movePeriod(coin, "24h", asOf) : undefined);
+/** The price in dollars, or null while its units or its rate are missing. */
+function dollarPrice(units: PriceUnits | null, rate: string | null | undefined, price: string): string | null {
+  const prices = units && rate ? poolPrices(units.memeDecimals, units.quoteDecimals, rate) : null;
+  return prices?.usd ? prices.price(price) : null;
+}
+
+/**
+ * The 24h move Home shows for this coin at a price, and whether the stream says it. The stream's move wins while it is
+ * newer than Home's read and still serves (`streamedMove`). A young or quiet coin's stream has no trade a day back to
+ * measure from, so Home's move stands, revalued at the live price against Home's day open. That open is good for a
+ * minute and read once a minute, so waiting for the next one would leave the old move beside a new price: it serves a
+ * little longer (`dayOpenServes`). Undefined while it is still being read (the slot is held); null when there is none,
+ * or Home cannot be read, or no longer prices the coin, and what it last said no longer holds. `tile`: for the 1D tile, where
+ * either serves as long as the tiles' own read and is compared with it (`leadingDay`). There a price from before Home's
+ * leaves Home's own move, and only one the tiles measure at too makes a move newer than its answer.
+ */
+function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | null, units: PriceUnits | null, streamJoining: boolean, tile = false) {
+  const forMs = tile ? TILE_OPENS_MS : undefined;
+  const { coin, stats, moveStats, checkpoint, priceCheckpoint, isLoading, failed, readAt, asOf: homeAsOf } = useHomeCoin(coinType, streamed);
+  const currency = useCoinPriceCurrency();
+  const now = useServingClock(coin !== null || streamed !== null);
+  const serves = homeServes(coin, readAt, now, forMs);
+  const fromStream = (price: ChartPriceUpdate | null) => streamedMove(moveStats, moveStats?.changeBps, price, currency, now, forMs);
+  const fromHome = (price: ChartPriceUpdate | null): HomeMove => {
+    // Held while Home's read or the stream's first stats may still come; a quiet or failed stream shows no move.
+    if (!coin) return { bps: isLoading || (streamJoining && !stats) ? undefined : null, atPrice: false };
+    const none = { bps: failed || "retainedMarketAsOf" in coin ? null : undefined, atPrice: false };
+    if (!serves()) return none;
+    const asOf = price?.provenance.timestampMs;
+    const usd = price && asOf != null ? dollarPrice(units, currency?.rate, price.price) : null;
+    if (usd === null || asOf == null) return { bps: coin.change_24h_bps, atPrice: false };
+    const change = changeSinceDayOpen(coin, usd, asOf, serves);
+    return change.bps === undefined ? none : change;
+  };
+  return (price: KnownChartPrice | null) => {
+    const ofStream = fromStream(price);
+    const { bps, atPrice } = ofStream === null ? fromHome(tile && price && !priceCoversHeader(price, priceCheckpoint) ? null : price) : { bps: ofStream, atPrice: false };
+    const answer = checkpoint ?? -1;
+    const confirmed = liveUsdPrice(units, currency, price)?.close ?? null;
+    return {
+      bps,
+      /** What that move covers, "24h" or less. The stream only sends full days. */
+      period: shortPeriod(coin && homeAsOf !== undefined && ofStream === null ? movePeriod(coin, "24h", homeAsOf) : undefined),
+      ...(ofStream !== null && moveStats ? frameMeasuredWith(moveStats, confirmed) : { answer, price: (atPrice ? confirmed?.provenance.checkpoint : null) ?? priceCheckpoint ?? answer }),
+    };
+  };
+}
+
+/** The header's move and what it covers. `day` is the same move for the 1D tile, which a coin recorded since today has none of, and `lastDay` serves it as long as the tiles' own read, which can be older. */
+function useHeaderMove(coinType: string | null, streamed: LiveCoinStats | null, units: PriceUnits | null, price: KnownChartPrice | null, streamJoining: boolean) {
+  const header = useHomeDayChange(coinType, streamed, units, streamJoining)(price);
+  const last = useHomeDayChange(coinType, streamed, units, streamJoining, true)(price);
+  const fullDay = (move: typeof header) => move.period === "24h" ? move : undefined;
+  return { changeBps: header.bps, dayPeriod: header.period, day: fullDay(header)?.bps, lastDay: fullDay(last) };
 }
 
 /**

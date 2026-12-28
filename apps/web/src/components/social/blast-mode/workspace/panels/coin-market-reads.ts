@@ -11,7 +11,10 @@ import {
   type HomeCoinMarket,
   type HomeHoldersPage,
 } from "@blast/core/web/contracts/coin-market.ts";
-import { unwrapApiResult } from "#web/lib/query/client.ts";
+import { queryOptions } from "@tanstack/react-query";
+import { PUBLIC_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { marketRetryDelay, readMarketWithCooldown } from "#web/components/social/coin-home/market-refresh.ts";
 import { publicJson, publicReadSignal } from "#web/components/social/public-json.ts";
 import { callSocialApi, type SocialResponseBody } from "#web/components/social/social-api.ts";
 import type { AccessTokenSource } from "#web/components/social/social-fetch.ts";
@@ -34,6 +37,15 @@ function readMarketJson<Body>(path: string, what: string, contract: SocialRespon
 export function fetchCoinMarket(coinType: string, signal: AbortSignal): Promise<HomeCoinMarket> {
   return readMarketJson<HomeCoinMarket>(socialHomeMarketPath(coinType, false, true), "The coin's market", homeMarketReadSchema, signal);
 }
+
+/** A graduated sale's market as its page keeps it. The press on its row starts this read. A busy server's own wait is kept, as the coin's row keeps it. */
+export const coinMarketQuery = (coinType: string) => queryOptions({
+  queryKey: [...queryKeys.home.all, "market", coinType],
+  queryFn: ({ client, queryKey, signal }) =>
+    readMarketWithCooldown(client.getQueryCache().find({ queryKey, exact: true }), () => fetchCoinMarket(coinType, signal)),
+  staleTime: PUBLIC_STALE_MS,
+  retryDelay: marketRetryDelay,
+});
 
 /**
  * One coin's largest holders with their cost basis.

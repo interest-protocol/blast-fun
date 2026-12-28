@@ -233,7 +233,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   blast_wallet_missing: "Your Blast wallet is not set up yet.",
   transfer_unrecorded: "This withdrawal is not recorded yet. Nothing was sent.",
   approval_refused: "This approval can no longer be used. Nothing was sent. Approve again.",
-  invalid_recipient: "Send to a Sui address other than your Blast wallet.",
+  invalid_recipient: "Send to a wallet other than your Blast wallet.",
   transfer_conflict: "This withdrawal was already recorded differently. The recorded one is attached.",
   message_note_invalid: "Keep your note to one line of 280 characters, without links.",
   cannot_message_self: "You cannot message yourself.",

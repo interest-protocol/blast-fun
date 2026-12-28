@@ -11,6 +11,7 @@ import { HeaderFacts } from "#web/components/blast-ui/blocks/coin/HeaderFacts.ts
 import { useServiceNotice } from "#web/components/blast-ui/service-notices.ts";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import type { OpeningPoolChart } from "#web/components/social/coins/OpeningPoolChart.tsx";
 import { CoinIdentityHeader, CoinPriceFigure, MarketPriceRow, type PriceMoveLabel } from "./CoinHeaderParts.tsx";
 import styles from "./CoinOpening.module.css";
 
@@ -20,19 +21,24 @@ import styles from "./CoinOpening.module.css";
  * picture of the page, so nothing in it can be pressed or read out; the route status says which coin is opening. Only
  * the picture is inert: an inert cover would let a second tap through to the Buy button of the row under it.
  */
-export function CoinOpening({ coin, late = false }: Readonly<{ coin: OpeningCoin; late?: boolean }>) {
+export function CoinOpening({ coin, late = false, chart }: Readonly<{ coin: OpeningCoin; late?: boolean; chart?: OpeningChart }>) {
   const cover = useRef<HTMLDivElement>(null);
   // A phone turned to desktop width, or back, brings other lists under the frame.
   const phone = usePhoneLayout();
   useLayoutEffect(() => holdPage(cover.current?.parentElement), [phone]);
   return <div className={styles.cover} data-opening-coin="" ref={cover}>
-    <div className={styles.column} inert><CoinPicture coin={coin} cover late={late} /></div>
+    <div className={styles.column} inert><CoinPicture coin={coin} cover late={late} chart={chart} /></div>
   </div>;
 }
 
-/** The frame itself, with what the pressed row knew. */
-export function CoinPicture({ coin, late, cover = false }: Readonly<{ coin: OpeningCoin; late: boolean; cover?: boolean }>) {
-  return <CoinLoading cover={cover} identity={<Identity coin={coin} />} price={<Price coin={coin} late={late} />} />;
+/** Draws a listed coin's or a graduated sale's candles once its code is here. */
+export type OpeningChart = typeof OpeningPoolChart;
+
+/** The frame itself, with what the pressed row knew, and a pool coin's candles once the press's reads are here. */
+export function CoinPicture({ coin, late, cover = false, chart: Chart }: Readonly<{ coin: OpeningCoin; late: boolean; cover?: boolean; chart?: OpeningChart }>) {
+  const { address, presaleId } = coin;
+  return <CoinLoading cover={cover} identity={<Identity coin={coin} />} price={<Price coin={coin} late={late} />}
+    chart={Chart && address ? (waiting) => <Chart coinType={address} presaleId={presaleId} waiting={waiting} /> : undefined} />;
 }
 
 /**

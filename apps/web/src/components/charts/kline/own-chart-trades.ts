@@ -77,7 +77,7 @@ function useOwnTrades(coinType: string | null) {
   const client = useAppQueryClient();
   const recorded = useContext(OwnTradeHistory);
   const { coin, scope, walletKey } = useOwnTradesScope(coinType);
-  const { data: history } = useQuery({
+  const { data: history, isLoading } = useQuery({
     queryKey: queryKeys.me.ownChartTrades(scope, walletKey, coin ?? ""),
     enabled: recorded && coin !== null && getAccessToken !== undefined,
     queryFn: ({ signal }) => loadOwnTrades(getAccessToken!, coin!, signal),
@@ -87,7 +87,7 @@ function useOwnTrades(coinType: string | null) {
     retryDelay,
   }, client);
   const { data: kept } = useQuery<readonly PersonTrade[]>({ queryKey: queryKeys.me.keptChartTrades(scope, walletKey, coin ?? ""), queryFn: skipToken }, client);
-  return { history: coin && history?.coin_type === coin ? history.trades : NO_HISTORY, kept: coin && kept ? kept : NO_TRADES };
+  return { history: coin && history?.coin_type === coin ? history.trades : NO_HISTORY, kept: coin && kept ? kept : NO_TRADES, reading: isLoading };
 }
 
 /**
@@ -122,18 +122,20 @@ export function nameOwnTrades(trades: readonly PersonTrade[], wallets: ReadonlyS
 
 /**
  * `tape` with the account's own trades of the chart's coin when `mine` (its own-trades layer is on). `named`: the page
- * handed the chart its trades, some under their traders' names; that list is as short as any other tape.
+ * handed the chart its trades, some under their traders' names; that list is as short as any other tape. `reading`: the
+ * earlier ones are still on their way.
  */
-export function useWithOwnTrades(tape: readonly PersonTrade[], named: boolean, mine: boolean): readonly PersonTrade[] {
+export function useWithOwnTrades(tape: readonly PersonTrade[], named: boolean, mine: boolean): Readonly<{ trades: readonly PersonTrade[]; reading: boolean }> {
   const coin = useContext(ChartCoin);
   const wallet = useContext(SocialAccountContext)?.account?.wallets[0]?.address ?? null;
   const { wallets, profile } = useOwnTrader();
-  const { history, kept } = useOwnTrades(mine ? coin : null);
+  const { history, kept, reading } = useOwnTrades(mine ? coin : null);
   const keep = useKeepOwnTrades(coin);
   useEffect(() => keep(tape), [keep, tape]);
-  return useMemo(() => {
+  const trades = useMemo(() => {
     if (!mine) return tape;
-    const trades = includeOwnTrades(tape, history, kept, wallet);
-    return named && profile ? nameOwnTrades(trades, wallets, profile) : trades;
+    const own = includeOwnTrades(tape, history, kept, wallet);
+    return named && profile ? nameOwnTrades(own, wallets, profile) : own;
   }, [mine, tape, history, kept, wallet, named, wallets, profile]);
+  return { trades, reading };
 }

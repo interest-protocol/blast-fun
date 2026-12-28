@@ -3,7 +3,7 @@
 import { shortUtcDate } from "#web/components/blast-ui/date-label.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
-import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { useContext, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import clsx from "clsx";
 import type {
   IChartApi,
@@ -18,7 +18,7 @@ import type {
   TickMarkType,
   Time,
 } from "lightweight-charts";
-import { readChartColor } from "./chart-colors.ts";
+import { gridColor, readChartColor } from "./chart-colors.ts";
 import { usePageTheme } from "./use-page-theme.ts";
 import { chartNumber } from "./chart-price";
 import {
@@ -35,15 +35,14 @@ import {
   rebaseCoinChartRange,
   resizedLiveChartRange,
   restoredChartRange,
-  trackpadGestures,
   visibleMove,
-  wheelAction,
-  wheelPixels,
   withAlpha,
-  zoomChartRange,
   zoomChartRangeAtPixel,
   type SavedChartView,
 } from "./tradingview-model";
+import { ChartReset } from "./kline/chart-coin.ts";
+import { bindChartMouse, bindChartWheel } from "./chart-input.ts";
+import { desktopChartInput } from "./use-mobile-chart-layout.ts";
 import { chartProjectionQueue } from "./chart-projection.ts";
 import { seriesChange } from "./series-change.ts";
 import styles from "./TradingViewChart.module.css";
@@ -64,7 +63,7 @@ function coinTimeScale({ TickMarkType: ticks }: Awaited<ReturnType<typeof loadTr
   };
 }
 type Kind = "Line" | "Area" | "Candlestick" | "Histogram";
-type CoinChartView = Readonly<{ logical: IRange<number>; times: readonly number[]; width: number }>;
+type CoinChartView = Readonly<{ manualInterval?: number; logical: IRange<number>; times: readonly number[]; width: number }>;
 /** A volume pane's overlay scale: bars keep their height, the axis column stays the price's alone. */
 export const VOLUME_SCALE = "volume";
 /** The "Migration" label's width plus its inset: with less room to the plot's right edge it sits left of the line. */
@@ -176,6 +175,8 @@ function useTradingViewPlot({
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const active = useRef<ChartHandle | null>(null);
+  const reset = useRef<(() => void) | null>(null);
+  useImperativeHandle(useContext(ChartReset), () => () => reset.current?.(), []);
   const returnLive = useRef<(() => void) | null>(null);
   const savedView = useRef<Readonly<{ rollingWindow: boolean; view: SavedChartView | CoinChartView }> | null>(null);
   /** The price range a reader set by hand. New colours draw the chart again, and must not put it back. */
@@ -207,14 +208,19 @@ function useTradingViewPlot({
     let handle: ChartHandle | undefined;
     let disposed = false;
     let mounting = false;
+    let unbindWheel: (() => void) | undefined;
+    let unbindMouse: (() => void) | undefined;
     let readyFrame = 0;
     let viewReady = !rollingWindow && !coinViewport;
     const previousView = !compact && savedView.current?.rollingWindow === rollingWindow ? savedView.current.view : null;
     let cleanupReady: void | (() => void);
+    // A volume toggle recreates the panes. Keep the inspected scales within the same interval.
+    let manual = Boolean(previousView && "logical" in previousView && previousView.manualInterval === intervalMs);
+    if (!manual && savedPrices.current?.theme === theme) savedPrices.current = null;
     let times: number[] = [];
     const crosshairTone = coinAxes ? "--muted" : "--faint";
     // A pinned left edge is the library's only switch that slides the first time label inside the plot instead of clipping it.
-    const liveOptions = coinViewport ? { rightOffsetPixels: LIVE_GUTTER_PX, fixLeftEdge: true } : {};
+    const liveOptions = coinViewport ? { rightOffsetPixels: LIVE_GUTTER_PX, fixLeftEdge: !manual } : {};
     let previousBrowsing: boolean | undefined;
     let previousWidth = 0;
     const { schedule, afterChartWrite, cancel } = chartProjectionQueue(() => {
@@ -224,11 +230,12 @@ function useTradingViewPlot({
         const width = handle.chart.timeScale().width();
         const logical = viewport.read();
         const initialFit = rollingWindow && !previousView && previousWidth === 0;
-        const resized = logical && resizedLiveChartRange(logical, times.length, previousWidth, width, initialFit);
+        const resized = !manual && logical ? resizedLiveChartRange(logical, times.length, previousWidth, width, initialFit) : null;
         previousWidth = width;
         if (resized) viewport.write(resized);
         const visible = resized ?? logical;
-        const next = Boolean(visible && width && !atLiveEdge(visible, times.length, width));
+        const manualPrices = desktop && !handle.chart.priceScale("right").options().autoScale;
+        const next = manualPrices || Boolean(visible && width && !atLiveEdge(visible, times.length, width));
         if (next !== previousBrowsing) {
           previousBrowsing = next;
           setBrowsing(next);
@@ -243,13 +250,83 @@ function useTradingViewPlot({
         afterChartWrite();
       },
     );
+    const desktop = interactive && desktopChartInput();
+    function restoreAxes() {
+      manual = false;
+      if (!desktop || !chart) return;
+      if (coinViewport) chart.timeScale().applyOptions({ fixLeftEdge: true });
+      chart.priceScale("right").setAutoScale(true);
+    }
     returnLive.current = () => {
       const range = viewport.read();
       const width = chart?.timeScale().width();
       if (!range || !width) return;
+      restoreAxes();
       viewport.write(liveChartRange(range, times.length, width));
       node.focus({ preventScroll: true });
     };
+    // Mirror fitContent: a fixed pixel gutter on a coin viewport, two bars on a full chart.
+    function fitSpacing(width: number) {
+      if (!times.length || !width) return 0;
+      const space = coinViewport ? (width - LIVE_GUTTER_PX) / times.length : width / (times.length + (compact ? 0 : 2));
+      return Math.min(width / 2, Math.max(.001, space));
+    }
+    const fitCount = (width: number) => desktop && width ? width / fitSpacing(width) : Infinity;
+    function bindInputs(mounted: IChartApi, drawn: ChartHandle["series"]) {
+      if (!interactive) return;
+      const scale = mounted.timeScale();
+      // Keep the first label inside the initial view, then allow space before it on a desktop pan.
+      function startManual() {
+        if (!desktop || manual) return;
+        manual = true;
+        if (coinViewport) scale.applyOptions({ fixLeftEdge: false });
+      }
+      unbindWheel = bindChartWheel(node!, {
+        page: () => showHint(),
+        pan(delta) {
+          const range = viewport.read();
+          if (!range) return;
+          startManual();
+          if (coinViewport) viewport.write(panChartRange(range, delta, scale.width()));
+          else scale.scrollToPosition(pannedPosition(scale.scrollPosition(), delta, scale.width() / Math.max(range.to - range.from, 1)), false);
+        },
+        zoom(delta, clientX) {
+          hideHint();
+          const range = viewport.read();
+          if (!range) return;
+          const x = pointerX(clientX, node!.getBoundingClientRect().left);
+          const next = zoomChartRangeAtPixel(range, x, scale.width(), delta, fitCount(scale.width()));
+          if (next === range) return;
+          startManual();
+          viewport.write(next);
+        },
+      });
+      if (!desktop) return;
+      reset.current = () => {
+        restoreAxes();
+        viewport.settle();
+        scale.fitContent();
+        afterChartWrite();
+      };
+      unbindMouse = bindPlotMouse(node!, mounted, drawn, viewport, {
+        startManual, fitSpacing,
+        visibleLatestPrice() {
+          // A pool can follow a curve, and the clock can run beyond the last priced candle.
+          const { series, latestPrice } = readModel();
+          let last: { time: Time; price: number } | undefined;
+          for (const [index, source] of series.entries()) {
+            if (source.pane || (latestPrice && index !== latestPrice.seriesIndex)) continue;
+            const point = lastPricePoint(source);
+            if (point && (!last || Number(point.time) >= Number(last.time))) last = point;
+          }
+          if (!last) return null;
+          const x = scale.timeToCoordinate(last.time);
+          return x !== null && x >= 0 && x < scale.width() ? latestPrice?.price ?? last.price : null;
+        },
+        reset: reset.current,
+        pricesChanged: afterChartWrite,
+      });
+    }
     async function mount() {
       const library = await loadTradingView();
       if (disposed || !node!.clientWidth || !node!.clientHeight) return;
@@ -258,7 +335,7 @@ function useTradingViewPlot({
       times = chartTimes(current);
       const css = getComputedStyle(node!);
       const axisInk = readChartColor(css, coinAxes ? "--ink-2" : "--muted");
-      const hair = readChartColor(css, "--hair");
+      const grid = gridColor(node!);
       const neutral = readChartColor(css, crosshairTone);
       const tones = {
         up: readChartColor(css, "--up"),
@@ -284,13 +361,13 @@ function useTradingViewPlot({
           fontSize: coinAxes ? 12 : 11,
           fontFamily: css.fontFamily,
           attributionLogo: false,
-          panes: { separatorColor: hair },
+          panes: { separatorColor: grid },
         },
         grid: {
           vertLines: { visible: false },
           horzLines: {
             visible: !compact,
-            color: hair,
+            color: grid,
             style: library.LineStyle.Solid,
           },
         },
@@ -327,7 +404,7 @@ function useTradingViewPlot({
           },
         },
         // A vertical wheel scrolls the page; the listeners below pan on a sideways swipe and zoom on Ctrl/⌘ + wheel or a pinch (audit F41).
-        handleScroll: interactive ? { vertTouchDrag: false, mouseWheel: false } : false,
+        handleScroll: interactive ? { vertTouchDrag: false, mouseWheel: false, pressedMouseMove: !desktop } : false,
         handleScale: interactive ? { mouseWheel: false } : false,
         kineticScroll: { mouse: false, touch: false },
       });
@@ -375,6 +452,7 @@ function useTradingViewPlot({
           drawn[index]!.applyOptions(moveColors(series[index]!, tones[move]));
       };
       const scale = chart.timeScale();
+      bindInputs(chart, drawn);
       writeModel.current = (next) => {
         if (next === current) return;
         const range = scale.getVisibleRange();
@@ -396,7 +474,7 @@ function useTradingViewPlot({
         syncLatestPrice?.(drawn, current.latestPrice);
         // Let the native first fit run before interpreting the viewport as a reader's zoom.
         if (viewReady && timelineChanged && previousTimes.length && times.length) {
-          if (coinViewport && logical) viewport.write(rebaseCoinChartRange(logical, previousTimes, times, scale.width()));
+          if ((coinViewport || manual) && logical) viewport.write(rebaseCoinChartRange(logical, previousTimes, times, scale.width(), !manual));
           else if (range) preserveLiveView(chart!, range, logical, previousTimes, times);
         }
         retone(scale.getVisibleRange());
@@ -428,9 +506,8 @@ function useTradingViewPlot({
       chart.subscribeClick((event) => {
         if (event.time !== undefined) select(Number(event.time) * 1000);
       });
-      restoreView(chart, previousView, times);
-      restorePrices(chart, savedPrices.current, theme);
-      savedPrices.current = null;
+      restoreView(chart, previousView, times, manual);
+      if (savedPrices.current) chart.priceScale("right").setVisibleRange(savedPrices.current.range);
       retone(chart.timeScale().getVisibleRange());
       node!.dataset.ready = "true";
       setFailed(false);
@@ -469,75 +546,35 @@ function useTradingViewPlot({
       const range = viewport.read();
       const width = chart?.timeScale().width();
       if (!range || !width) return;
-      const next = keyboardChartRange(event.key, range, times.length, width);
+      const next = keyboardChartRange(event.key, range, times.length, width, fitCount(width));
       if (!next) return;
       event.preventDefault();
       viewport.write(next);
     };
     if (coinViewport) node.addEventListener("keydown", keydown);
-    const wheel = (event: WheelEvent) => {
-      if (!interactive || !chart) return;
-      const action = wheelAction(event);
-      if (action === "page") return showHint();
-      event.preventDefault();
-      if (action === "pan") {
-        // The live bar spacing: zooming changes it without updating the options.
-        const scale = chart.timeScale();
-        const delta = wheelPixels(event.deltaX, event.deltaMode);
-        const range = viewport.read();
-        if (!range) return;
-        if (coinViewport) viewport.write(panChartRange(range, delta, scale.width()));
-        else scale.scrollToPosition(pannedPosition(scale.scrollPosition(), delta, scale.width() / Math.max(range.to - range.from, 1)), false);
-        return;
-      }
-      hideHint();
-      zoomAt(chart, wheelPixels(event.deltaY, event.deltaMode), event.clientX, node, coinViewport ? viewport : undefined);
-    };
-    node.addEventListener("wheel", wheel, { passive: false });
-    // Safari on a Mac sends a trackpad pinch as gesture events, not Ctrl + wheel. On a
-    // touch screen the library already zooms on a pinch, so these stay off there.
-    let pinch = 1;
-    const gestureStart = (event: Event) => {
-      if (!interactive || !chart) return;
-      event.preventDefault();
-      pinch = (event as GestureLike).scale;
-    };
-    const gestureChange = (event: Event) => {
-      if (!interactive || !chart) return;
-      event.preventDefault();
-      const { scale, clientX } = event as GestureLike;
-      if (scale > 0) zoomAt(chart, Math.log(pinch / scale) / 0.002, clientX, node, coinViewport ? viewport : undefined);
-      pinch = scale;
-    };
-    const gestures = trackpadGestures(window, navigator);
-    if (gestures) {
-      node.addEventListener("gesturestart", gestureStart, { passive: false });
-      node.addEventListener("gesturechange", gestureChange, { passive: false });
-    }
     return () => {
       disposed = true;
       active.current = null;
+      reset.current = null;
       returnLive.current = null;
       writeModel.current = null;
       resize.disconnect();
       node.removeEventListener("pointermove", schedule);
       node.removeEventListener("pointerup", schedule);
       node.removeEventListener("wheel", schedule);
-      node.removeEventListener("wheel", wheel);
+      unbindWheel?.();
+      unbindMouse?.();
       node.removeEventListener("keydown", keydown);
-      if (gestures) {
-        node.removeEventListener("gesturestart", gestureStart);
-        node.removeEventListener("gesturechange", gestureChange);
-      }
       cancel();
       cancelAnimationFrame(readyFrame);
       cleanupReady?.();
       const scale = viewReady ? chart?.timeScale() : undefined;
-      const logical = coinViewport && scale ? viewport.read() : null;
+      const logical = (coinViewport || manual) && scale ? viewport.read() : null;
       const range = scale?.getVisibleRange();
-      savedPrices.current = viewReady && chart ? pricesByHand(chart, theme) : null;
+      // A theme left before its chart was drawn passes the range on.
+      savedPrices.current = viewReady && chart ? pricesByHand(chart, theme) : savedPrices.current && { ...savedPrices.current, theme };
       if (scale && logical && times.length) {
-        savedView.current = { rollingWindow, view: { logical, times, width: scale.width() } };
+        savedView.current = { rollingWindow, view: { logical, times, width: scale.width(), manualInterval: manual ? intervalMs : undefined } };
       } else if (range && times.length) {
         savedView.current = { rollingWindow, view: {
           range: { from: Number(range.from), to: Number(range.to) },
@@ -662,6 +699,14 @@ function coinPriceMarker(css: CSSStyleDeclaration, lineStyle: LineStyle, enabled
   };
 }
 
+function lastPricePoint({ data }: ChartSeries) {
+  for (let index = data.length - 1; index >= 0; index--) {
+    const point = data[index]!;
+    if ("close" in point) return { time: point.time, price: point.close };
+    if ("value" in point) return { time: point.time, price: point.value };
+  }
+}
+
 function chartTimes({ series, timeline }: Pick<Props, "series" | "timeline">) {
   return [...new Set([...(timeline ?? []), ...series.flatMap((item) => item.data.map((point) => Number(point.time) * 1000))])].sort((a, b) => a - b);
 }
@@ -670,11 +715,12 @@ function sameTimes(left: readonly number[], right: readonly number[]) {
   return left.length === right.length && left.every((time, index) => time === right[index]);
 }
 
-function restoreView(chart: IChartApi, previous: SavedChartView | CoinChartView | null, times: number[]) {
+function restoreView(chart: IChartApi, previous: SavedChartView | CoinChartView | null, times: number[], manual = false) {
   const scale = chart.timeScale();
   if (!previous || !times.length) return scale.fitContent();
   if ("logical" in previous) {
-    const range = rebaseCoinChartRange(previous.logical, previous.times, times, previous.width);
+    const range = rebaseCoinChartRange(previous.logical, previous.times, times, previous.width, !manual);
+    if (manual) return scale.setVisibleLogicalRange(range);
     return scale.setVisibleLogicalRange(resizedLiveChartRange(range, times.length, previous.width, scale.width()) ?? range);
   }
   const range = restoredChartRange(previous, times.at(-1)! / 1000);
@@ -688,10 +734,6 @@ function pricesByHand(chart: IChartApi, theme: string): PricesByHand | null {
   const scale = chart.priceScale("right");
   const range = scale.options().autoScale ? null : scale.getVisibleRange();
   return range && { theme, range };
-}
-
-function restorePrices(chart: IChartApi, saved: PricesByHand | null, theme: string) {
-  if (saved && saved.theme !== theme) chart.priceScale("right").setVisibleRange(saved.range);
 }
 
 /** Keep fractional bar positions so an incoming bucket cannot round away the reader's zoom. */
@@ -840,18 +882,78 @@ function configureSeries(
   return target;
 }
 
-/** Safari's GestureEvent, which TypeScript's DOM library does not declare. */
-type GestureLike = Event & { scale: number; clientX: number };
-
-/** Zooms the time scale around the pointer; `delta` is wheel pixels, positive to zoom out. */
-function zoomAt(chart: IChartApi, delta: number, clientX: number, node: HTMLElement, viewport?: ReturnType<typeof queuedChartRange>) {
+/** Native mouse scrolling drops the start of the drag and ignores vertical travel on an automatic scale. */
+function bindPlotMouse(node: HTMLElement, chart: IChartApi, drawn: ChartHandle["series"], viewport: ReturnType<typeof queuedChartRange>, {
+  startManual, fitSpacing, visibleLatestPrice, reset, pricesChanged,
+}: {
+  startManual: () => void;
+  fitSpacing: (width: number) => number;
+  visibleLatestPrice: () => number | null;
+  reset: () => void;
+  pricesChanged: () => void;
+}) {
   const scale = chart.timeScale();
-  const range = viewport?.read() ?? scale.getVisibleLogicalRange();
-  if (!range) return;
-  const x = pointerX(clientX, node.getBoundingClientRect().left);
-  if (viewport) return viewport.write(zoomChartRangeAtPixel(range, x, scale.width(), delta));
-  const anchor = (x === null ? null : scale.coordinateToLogical(x)) ?? (range.from + range.to) / 2;
-  scale.setVisibleLogicalRange(zoomChartRange(range, anchor, delta));
+  function paneAt(event: MouseEvent) {
+    return chart.panes().findIndex(pane => pane.getHTMLElement()?.contains(event.target as Node));
+  }
+  return bindChartMouse(node, event => {
+    const pane = paneAt(event);
+    const width = scale.width();
+    if (!width || !viewport.read()) return;
+    if (pane < 0) {
+      // The time axis is the row beneath the panes. Keep its native drag and lift the limit before a touch pinch.
+      const { minBarSpacing } = scale.options();
+      scale.applyOptions({ minBarSpacing: fitSpacing(width) });
+      return { end: () => scale.applyOptions({ minBarSpacing }) };
+    }
+    const prices = chart.priceScale("right");
+    const line = drawn.find(series => series.getPane().paneIndex() === 0 && series.coordinateToPrice(0) !== null);
+    if (event.clientX - node.getBoundingClientRect().left >= width) {
+      if (pane !== 0 || !line) return;
+      const bounds = chart.panes()[0]!.getHTMLElement()!.getBoundingClientRect();
+      const height = chart.paneSize().height;
+      const last = visibleLatestPrice();
+      const y = last === null ? null : line.priceToCoordinate(last);
+      const anchorY = y !== null && y >= 0 && y <= height ? y : event.clientY - bounds.top;
+      if (!height) return;
+      event.stopPropagation();
+      let previous = 0;
+      return (_, dy) => {
+        // A trade can rebase the prices while the button is down. The anchor keeps its pixel.
+        const range = prices.getVisibleRange();
+        const anchor = line.coordinateToPrice(anchorY);
+        if (!range || anchor === null) return;
+        const factor = Math.exp((dy - previous) / height);
+        previous = dy;
+        prices.setVisibleRange({ from: anchor + (range.from - anchor) * factor, to: anchor + (range.to - anchor) * factor });
+        pricesChanged();
+      };
+    }
+    // A data update can rebase both time and price while the button is down.
+    let lastX = 0, lastTravel = 0;
+    return (dx, _, priceTravel) => {
+      const logical = viewport.read();
+      const width = scale.width();
+      if (!logical || !width) return;
+      startManual();
+      const step = (priceTravel ?? 0) - lastTravel;
+      if (step && pane === 0 && line) {
+        const range = prices.getVisibleRange();
+        // The series conversion includes the scale's top and bottom margins.
+        const unit = Number(line.coordinateToPrice(0)) - Number(line.coordinateToPrice(1));
+        const shift = step * unit;
+        if (range && shift) prices.setVisibleRange({ from: range.from + shift, to: range.to + shift });
+      }
+      viewport.write(panChartRange(logical, lastX - dx, width));
+      lastX = dx;
+      lastTravel += step;
+    };
+  }, event => {
+    if (paneAt(event) !== 0) return;
+    if (event.clientX - node.getBoundingClientRect().left < scale.width()) return reset();
+    chart.priceScale("right").setAutoScale(true);
+    pricesChanged();
+  });
 }
 
 const noSubscribe = () => () => {};

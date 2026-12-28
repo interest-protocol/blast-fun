@@ -29,6 +29,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { readSocialJson, type SocialCaller, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { logTransaction, TransactionLogConflict, type TransactionEntry, type TransactionProgress } from "@blast/core/modules/social/transactions/log.ts";
 import type { TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
+import { isStaleDaoRoute } from "@blast/server/modules/social/trades/aftermath.ts";
 import { routeLabel, venueOf } from "@blast/core/modules/social/trades/amounts.ts";
 import { dryRunVerdict, minimumOutFailed, simulationBytes, swapKind, swapTransaction, type TradeChain } from "@blast/server/modules/social/trades/chain.ts";
 import { readTradeCoins } from "@blast/server/modules/social/trades/coins.ts";
@@ -441,8 +442,8 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
 
   async function buildCurrentQuote(quote: SealedTradeQuote, blastFeeBps: number, createdAtMs: number, caller: SocialCaller, acceptFee: boolean, context: SocialRequestContext): Promise<Built | Refusal> {
     let outcome: Built | Refusal;
-    // A quote priced at another Blast fee rate than the one charged now is stale: the trade asks for a new quote.
-    if (createdAtMs >= quote.expiresAtMs || quote.blastFeeBps !== blastFeeBps) outcome = "quote_expired";
+    // A quote priced at another Blast fee rate, or over another Aftermath package, than now is stale: the trade asks for a new quote.
+    if (createdAtMs >= quote.expiresAtMs || quote.blastFeeBps !== blastFeeBps || isStaleDaoRoute(quote.route)) outcome = "quote_expired";
     else {
       try {
         outcome = await build(quote, caller, acceptFee, context.client.rateKey, context.request.signal);

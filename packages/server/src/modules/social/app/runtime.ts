@@ -37,6 +37,7 @@ export function socialAppRoutes(): SocialAppRoutes {
       createWallet: (input) => privyGateway().createEmbeddedWallet(input),
       privy: appPrivy,
       recordedTransfer: (accountId, digest) => readTransferByDigest(transfersDatabase(), accountId, digest),
+      currentEpoch: async (signal) => BigInt((await socialMainnetClient("social.app-fullnode").core.getCurrentSystemState({ signal })).systemState.epoch),
     }));
 }
 
