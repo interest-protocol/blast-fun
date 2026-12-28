@@ -15,5 +15,7 @@
 }
 @media (max-width: 760px) {
   .linkControls, .linkActions { display: grid; }
+  /* As tall as the field and its two buttons, so the tabs below stay when a second try brings them. */
+  .top > :global([data-empty-state]) { min-block-size: 5.5rem; }
   .linkActions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

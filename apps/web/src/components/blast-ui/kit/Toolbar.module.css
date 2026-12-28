@@ -47,6 +47,8 @@
   box-shadow: inset 0 0 0 1px var(--seg-edge);
   color: var(--muted);
 }
+/* Trending's timeframe is as tall as the chips beside it. */
+@media (pointer: fine) { [data-blast-ui] :global(.tr-ctl) > .control.control { --h: 2rem; } }
 /* Chips (Following, Positions) take the toolbar height; button filters keep their own size. */
 [data-blast-ui] .filter:global(.k-chip) {
   height: var(--toolbar-control-height, 2.5rem);

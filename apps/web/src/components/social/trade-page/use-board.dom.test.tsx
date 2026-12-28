@@ -7,10 +7,11 @@ import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-d
 import type { LimitOrder } from "../../launchpad/trade/orders/aftermath-orders.ts";
 import type { useBoard } from "./use-board.ts";
 
-const { document } = installTestDom("http://127.0.0.1/trade");
+const { document } = installTestDom("http://127.0.0.1/portfolio");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const board = await import("./use-board.ts");
 
 type Input = Parameters<typeof useBoard>[0];
@@ -49,6 +50,7 @@ test("an order that was cancelled leaves the total at once, which says it is not
   await act(async () => now().onEnding(order));
   assert.deepEqual([now().inOrders?.usd, now().ending], [10, true], "its money is not counted twice");
   assert.equal(now().items.length, 2, "its row stands while the list has it");
+  assert.deepEqual(now().items.map((item) => [item.id, now().addsOf(item)]), [["a", null], ["b", 10]], "and adds nothing to its coin");
   await render([["b", 5n]], start + 5_000);
   assert.deepEqual([now().inOrders?.usd, now().ending], [10, true], "the wallet was not read since");
   await render([["b", 5n]], start + 5_000, { summaryUpdatedAt: start + 10_000 });
@@ -103,4 +105,36 @@ test("the wallet's own fresh price stands in for a market that could not be read
   assert.deepEqual([units().price, units().old, now().inOrders], [2, false, { usd: 4, more: false, old: false }]);
   await render([], Date.now(), { ...held, holdingsMessage: "Positions couldn’t load." }, [sale]);
   assert.deepEqual([units().price, units().old, now().inOrders?.old], [2, true, true], "an earlier wallet read is an old price, in the total too");
+});
+
+test("cash and coins are of one read: just after a sale its money is not in both", async (t) => {
+  const { render, board: now } = await mount(t);
+  const cash = (sui: number) => ({ sui: { units: sui, usd: sui * 2 }, usdc: { units: 0, usd: 0 } });
+  const newer = { state: { status: "ready", summary: { total_usd: 100, today: null, wallet: cash(50) } } };
+  const held = { coins: [{ coin_type: COIN, symbol: "MOON", balance: "2000000000", decimals: 9, value_usd: "100.00" }] };
+  const all = () => now().items.map((item) => [item.kind, now().addsOf(item)]);
+  await render([], Date.now(), { ...newer, ...held, coinsCash: cash(0), coinsUpdatedAt: 1 });
+  assert.deepEqual(all(), [["coin", 100]], "as it was before the sale");
+  await render([], Date.now(), { ...newer, coins: [], coinsCash: cash(50), coinsUpdatedAt: 2 });
+  assert.deepEqual(all(), [["cash", 100]]);
+});
+
+test("a wallet whose one order just ended is waited for, and is not empty", async (t) => {
+  const { render, board: now } = await mount(t);
+  const listedAt = Date.now();
+  await render([["a", 10n]], listedAt - 1_000);
+  await render([], listedAt);
+  assert.deepEqual([now().items.length, now().ending, now().coinsPending], [0, true, true]);
+  await render([], listedAt, { summaryUpdatedAt: listedAt + 6_000 });
+  assert.deepEqual([now().ending, now().coinsPending], [false, false]);
+});
+
+test("a small balance that the list hides is still a part of everything", async (t) => {
+  const { render, board: now } = await mount(t);
+  const coin = (coin_type: string, balance: string, value_usd: string) => ({ coin_type, symbol: coin_type.split("::")[2], decimals: 6, balance, value_usd });
+  setShellPref("hideSmallBalances", true);
+  t.after(() => setShellPref("hideSmallBalances", false));
+  await render([], Date.now(), { coins: [coin(COIN, "60000000", "60.00"), coin(`0x${"8".repeat(64)}::half::HALF`, "500000", "40.00")] });
+  assert.deepEqual([now().items.length, now().all.length], [1, 2]);
+  assert.equal(now().all.reduce((sum, item) => sum + now().addsOf(item)!, 0), 100, "a share is one of $100, not of $60");
 });

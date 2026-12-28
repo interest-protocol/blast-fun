@@ -106,3 +106,21 @@ test("an answer that holds transaction bytes gets no leave for an unknown field 
   const wrapped = exactSocialResponse(z.strictObject({ message: z.string() }));
   assert.equal(readSocialAnswer(wrapped, { message: "sign", later: 1 }), null);
 });
+
+test("an answer that says whose a part is where nothing is expected is refused: it may be somebody else's", () => {
+  const page = z.strictObject({ address: z.string(), pnl: z.strictObject({ usd: z.string() }) });
+  assert.equal(readSocialAnswer(page, { address: "0xa", pnl: { usd: "5", address: "0xb" } }), null);
+  assert.deepEqual(readSocialAnswer(page, { address: "0xa", pnl: { usd: "5", later: 1 } })?.data, { address: "0xa", pnl: { usd: "5" } });
+});
+
+test("a row keeps its kind however many new fields it has, and a damaged one never passes as the plainer kind", () => {
+  const receipt = z.union([z.strictObject({ paid: z.string() }), z.strictObject({ paid: z.string(), credit: z.strictObject({ usd: z.string().min(1) }) })]);
+  const credit = { usd: "3", a: 1, b: 1, c: 1, d: 1, e: 1 };
+  assert.deepEqual(readSocialAnswer(receipt, { paid: "1", credit })?.data, { paid: "1", credit: { usd: "3" } });
+  assert.equal(readSocialAnswer(receipt, { paid: "1", credit: { ...credit, usd: "" } }), null);
+});
+
+test("a post that only names a signed field is read like any other", () => {
+  const feed = z.strictObject({ rows: z.array(z.strictObject({ text: z.string() })) });
+  assert.deepEqual(readSocialAnswer(feed, { rows: [{ text: "transaction_bytes", later: 1 }] })?.data, { rows: [{ text: "transaction_bytes" }] });
+});

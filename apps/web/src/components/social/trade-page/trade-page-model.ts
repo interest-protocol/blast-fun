@@ -2,12 +2,13 @@
  * What the Portfolio page is on: a coin, and the side its next form opens on. The address holds the coin, so a reload and
  * a shared link open the same one. Everything here is plain data; `use-trade-page.ts` keeps it in step with the browser.
  */
+import { SOCIAL_PAGE_PATHS } from "@blast/core/lib/social-page-routes.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 
 import { createKeptAmounts, type KeptAmounts } from "../trade/kept-amounts.ts";
 
-export const TRADE_PATH = "/trade";
+export const TRADE_PATH = SOCIAL_PAGE_PATHS.portfolio;
 export type OrderType = "limit" | "dca";
 export const ORDER_NAMES: Readonly<Record<OrderType, string>> = { limit: "Limit", dca: "DCA" };
 export const ORDER_TITLES: Readonly<Record<OrderType, string>> = { limit: "Limit order", dca: "DCA" };

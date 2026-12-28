@@ -32,6 +32,9 @@
 .parts dt { color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
 .parts dd { margin: 0; font-size: 0.9375rem; font-weight: 600; line-height: 1.25rem; }
 
+/* A coin's own view: the way back beside the money. */
+.led { grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem; }
+
 /* Four rows at least, and the more the taller the window is. */
 .page { --table: clamp(14.5rem, 50svh - 12rem, 40rem); }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
@@ -39,6 +42,10 @@
 .view { display: flex; flex-direction: column; }
 .layout > :nth-child(3) { block-size: var(--table); }
 .view > * { flex: 1; }
+/* The overview: the map takes the whole width until a form opens beside it, and the table is as long as it is. */
+.layout[data-overview] { gap: 1.5rem 0.75rem; }
+.layout[data-overview] > :nth-child(3) { block-size: auto; }
+.layout[data-overview]:not([data-form]) > :nth-child(2) { display: none; }
 
 /* The coin's header lays itself out by this card's width, as it does by the market column's on the coin's page. */
 .chart { container-type: inline-size; }
@@ -68,6 +75,8 @@
     .layout > :nth-child(2) { grid-area: 1 / 2 / 3; }
     .layout > :nth-child(3) { grid-column: 1; }
   }
+  .layout[data-overview]:not([data-form]) { grid-template-columns: minmax(0, 1fr); }
+  .layout[data-overview][data-form] > :nth-child(1) { min-block-size: 30rem; }
   /* A chart that is on its way, or cannot come, keeps the room the card beside it needs. */
   .view { min-block-size: 27rem; }
 }

@@ -73,6 +73,9 @@ const REDESIGN_FIGURES = [
   'components/blast-ui/blocks/coin/LinkedHolders.module.css .figures dd',
   // The boost and coin name forms: what is being bought is the form's first read (2026-12-22).
   'components/blast-ui/blocks/coin/purchase-form.module.css .value',
+  // The Portfolio's first read: what everything is worth, and the money of the biggest coin's tile (2026-12-27).
+  'components/social/trade-page/portfolio-top.module.css .total',
+  'components/social/trade-page/money-map.module.css .tile[data-size="big"] .worth b',
   // The Trade page's top line: what the wallet is worth is the page's first read (2026-12-26).
   'components/social/trade-page/trade-page.module.css .total',
 ];

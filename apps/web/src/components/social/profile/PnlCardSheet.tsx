@@ -98,9 +98,13 @@ function CardPreview({ card, failed, image, notice, replay }: Readonly<{
 
 type CardProps = Readonly<{ card: PnlCard; onClose: () => void }>;
 
-/** One PnL card, playing. Yours can be shared; anyone else's can be saved. */
-export default function PnlCardSheet({ card: snapshot, avatar, publicOnly = false, onClose }: CardProps & { avatar?: string | null; publicOnly?: boolean }) {
-  const card = useMemo(() => avatar ? { ...snapshot, avatar } : snapshot, [avatar, snapshot]);
+/** One PnL card, playing. Yours can be shared; anyone else's can be saved. `quiet`: it opens without its dollar amounts, which a press shows. */
+export default function PnlCardSheet({ card: snapshot, avatar, publicOnly = false, quiet = false, onClose }: CardProps & { avatar?: string | null; publicOnly?: boolean; quiet?: boolean }) {
+  // Without a return there would be nothing left to tell.
+  const canHide = quiet && !!snapshot.returnText;
+  const [noAmounts, setNoAmounts] = useState(canHide);
+  const read = useMemo(() => avatar ? { ...snapshot, avatar } : snapshot, [avatar, snapshot]);
+  const card = useMemo(() => noAmounts ? { ...read, noAmounts: true as const } : read, [noAmounts, read]);
   const viewer = useSocialViewer();
   const heading = useId();
   const shareRequest = useRef<AbortController | null>(null);
@@ -117,9 +121,10 @@ export default function PnlCardSheet({ card: snapshot, avatar, publicOnly = fals
     setOpen(false);
   }
 
-  const { replay, failed: unread, retry: readAgain } = usePnlReplay(card, publicOnly);
+  const { replay: played, failed: unread, retry: readAgain } = usePnlReplay(read, publicOnly);
+  const replay = useMemo(() => played && noAmounts ? { ...played, noAmounts: true as const } : played, [played, noAmounts]);
   // The still card's picture is not the playing card's, so each has its own key.
-  const { image, failed, stage, video, recording } = usePnlCardImage(card, replay, [filename, attempt, unread].join("#"), filename);
+  const { image, failed, stage, video, recording } = usePnlCardImage(card, replay, [filename, attempt, unread, noAmounts].join("#"), filename);
   const status = failed ? FAILED : image ? note : CREATING;
   const preview = useRef<HTMLDivElement>(null);
   const wasUnread = useRef(false);
@@ -168,6 +173,7 @@ export default function PnlCardSheet({ card: snapshot, avatar, publicOnly = fals
       <CardPreview card={card} failed={failed} image={image} notice={unread && <Unread retry={readAgain} />} replay={replay} />
     </div>
     {stage}
+    {canHide ? <KitButton aria-pressed={!noAmounts} className={styles.pnlAmounts} disabled={sharing} onClick={() => setNoAmounts(!noAmounts)} size="sm">{noAmounts ? "Show amounts" : "Hide amounts"}</KitButton> : null}
     {/* Below the card, so the whole replay and its controls fit one short phone screen. */}
     {publicOnly ? null : <p className={styles.pnlNote}>Share on X creates a public card link.</p>}
     <p aria-live="polite" className={styles.pnlNote} role="status">{status === CREATING || sharing ? <span className="sr">{status}</span> : status}</p>

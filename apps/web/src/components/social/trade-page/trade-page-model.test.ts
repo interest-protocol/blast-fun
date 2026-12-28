@@ -14,7 +14,7 @@ const COMET = coinKey("0xb2::comet::COMET")!;
 const read = (query: string) => readTradeAddress(new URLSearchParams(query));
 
 test("an address opens the coin it was written for, and junk opens none", () => {
-  assert.equal(writeTradeAddress({ coin: null }), "/trade");
+  assert.equal(writeTradeAddress({ coin: null }), "/portfolio");
   assert.deepEqual(read(writeTradeAddress({ coin: MOON }).split("?")[1]!), { coin: MOON });
   assert.deepEqual(read("coin=0x2::sui::SUI"), { coin: coinKey(SUI_COIN_TYPE) }, "a short coin type is the same coin");
   assert.deepEqual(read("type=bridge&coin=moon"), { coin: null });

@@ -39,7 +39,7 @@ import { BLAST_LEVELS, BLAST_PRICE_NOW, drawnNameBoxes, namesFrom, ticksUnderTag
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { AutomaticChartRange, ChartIndicators, ChartLevels, ChartReset, CoinPageRanges, EarlierCandlesFrom, FirstFullDay, QuoteCoinType, ShowGraduated } from "./chart-coin.ts";
 import { CHART_INDICATORS, INDICATOR_PANE, indicatorRoom, type ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
-import { KEY_LEVEL_LABELS, KeyLevels, type KeyLevel } from "./key-levels.ts";
+import { KEY_LEVEL_LABELS, KeyLevels, NameChartHigh, type KeyLevel } from "./key-levels.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
 import { TradeCount } from "./TradeCount.tsx";
 import { signalHitSize } from "./trader-marks.ts";
@@ -312,6 +312,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const moved = useRef(false);
   const fitted = useRef(false);
   const manual = useRef(false);
+  /** The sources in the bars drawn: a coin's curve can answer before its pool, or after it. */
+  const drawnFrom = useRef("");
+  const from = sources.map(({ source }) => source).join(" ");
   // The axis as last built: its ticks, which of them the tags cover, and how to build it again.
   const axis = useRef<{ axisName: string; interval: CandleInterval; ticks: readonly Readonly<{ coord: number; value: number | string }>[]; height: number; covered: string; range: Pick<AxisRange, "from" | "to"> | null; build: () => void } | null>(null);
   // A manual price range changes the width of the tick labels. Reset and zoom out use the original gutter.
@@ -473,6 +476,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const symbolChanged = current.getSymbol()?.pricePrecision !== precision;
     const periodChanged = current.getPeriod()?.type !== period.type || current.getPeriod()?.span !== period.span;
     const changes = symbolChanged || periodChanged ? null : barChanges(shown.current, bars);
+    const joined = from.length > drawnFrom.current.length;
+    drawnFrom.current = from;
     if (changes?.kind === "update" && push.current) {
       const resumed = !moved.current && !view.priceRange.get() && view.away.get() !== null
         && changes.bars.some((bar) => bar.volume > 0);
@@ -485,7 +490,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       keepAnchor(current, anchor, anchorX);
       // A quote or history update can arrive before the first layout microtask.
       // Keep that first fit even when the new publication only replaces the head.
-      if (!fitted.current && bars.length > 0 && !moved.current) {
+      // A source that joins, as a pool's candles after its curve's, brings a range the first fit never saw.
+      if ((!fitted.current || (joined && !view.priceRange.get())) && bars.length > 0 && !moved.current) {
         fit(current);
         fitted.current = true;
       } else if (resumed) {
@@ -531,7 +537,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       moved.current = preserve;
     });
     return () => { active = false; };
-  }, [bars, precision, interval, view, fit]);
+  }, [bars, from, precision, interval, view, fit]);
 
   useEffect(() => { readMarksAfterLayout(); }, [tagAt, bars, priceHeight]);
   // Suspense can dispose and recreate the canvas without restarting passive effects.
@@ -797,11 +803,12 @@ const earlierNoteFoot = (shown: boolean) => shown ? 2 * rootFontSize() : undefin
 /** ATH, graduation and the other key levels as labelled lines across the plot; returns their names for the trade labels to avoid. */
 function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], barsHigh: number, scale: LevelScale, theme: string, phone: boolean, noted: boolean, outsideHigh: number | null) {
   const levels = useContext(KeyLevels);
+  const named = useContext(NameChartHigh);
   // A phone's plot has room for the name alone: with its note, the graduation chip was half as wide as the candles.
   const keyLevels = phone ? levels.map(level => ({ ...level, note: undefined })) : levels;
   const anchor = bars[0]?.timestamp;
   // As text: a trade or a tick of the quote coin that moves no line leaves it the same, so nothing is drawn again.
-  const said = JSON.stringify(anchor === undefined ? [] : linesOf(keyLevels, barsHigh, outsideHigh, scale));
+  const said = JSON.stringify(anchor === undefined ? [] : linesOf(keyLevels, barsHigh, named ? outsideHigh : null, scale));
   const levelLines = useMemo(() => JSON.parse(said) as readonly LevelLine[], [said]);
   useLayoutEffect(() => {
     const current = chart.current;

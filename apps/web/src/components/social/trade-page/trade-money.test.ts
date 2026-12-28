@@ -8,7 +8,7 @@ import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import type { DcaOrder, LimitOrder } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
 import { orderList } from "#web/components/launchpad/trade/orders/order-history.ts";
 import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
-import { coinRates, dearestFirst, limitLines, orderUsd, walletParts } from "./trade-money.ts";
+import { coinRates, dearestFirst, limitLines, orderUsd, walletParts, sizeText } from "./trade-money.ts";
 
 const MOON = coinKey("0xa1::moon::MOON")!;
 const STRAY = coinKey("0xb2::stray::STRAY")!;
@@ -64,4 +64,11 @@ test("money inside an order counts for its coin: the page opens on what the wall
   const rates = coinRates([held(MOON, "2000000", "10")], 4);
   const orders = orderList([dca(SUI_COIN_TYPE, 10_000_000_000n, 0n, NOW)], [], true);
   assert.deepEqual(dearestFirst([held(STRAY, "1", "20"), held(SUI_COIN_TYPE, "1", "9000")], orders, rates), [MOON, STRAY]);
+});
+
+test("a kind's size says that something in it could not be counted, and how many there are when nothing can be told", () => {
+  assert.equal(sizeText({ usd: 4_000, more: false }, 2, false), "$4K");
+  assert.equal(sizeText({ usd: 4_000, more: true }, 2, false), "$4K+");
+  assert.equal(sizeText({ usd: null, more: true }, 2, false), "2");
+  assert.equal(sizeText({ usd: 4_000, more: true }, 2, true), "2");
 });

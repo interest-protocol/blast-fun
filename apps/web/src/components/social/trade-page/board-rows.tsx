@@ -19,6 +19,7 @@ import {
   amountText, awayText, type BoardItem, canOpen, dcaDone, dcaFailed, dcaResult, dcaWaits, endOf, KIND_NAMES, limitAway, nextText, type OrderUnits, orderWords,
 } from "./board-model.ts";
 import styles from "./board.module.css";
+import { type CoinSum, ordersText, worthText } from "./money-map.ts";
 import { moneyText } from "./trade-money.ts";
 import type { Board } from "./use-board.ts";
 
@@ -135,17 +136,15 @@ export function BoardRow({ item, chosen, phone, onPick, ...telling }: RowProps) 
   const { what, gain, state, short } = told(item, telling);
   const name = item.kind === "presale" ? "Presales" : board.coinOf(item.coinType).symbol;
   const value = moneyText(board.valueOf(item), hidden);
-  const tag = <Tag>{KIND_NAMES[item.kind]}</Tag>;
   const cells = phone ? <>
     <Mark board={board} item={item} size={34} />
     <span className={styles.said}>
-      <span className={styles.name}><span>{name}</span>{tag}</span>
+      <span className={styles.name}><span>{name}</span><Tag>{KIND_NAMES[item.kind]}</Tag></span>
       <span className={clsx("num", styles.sub)}>{what}</span>
     </span>
     <span className={clsx("num", styles.figure)}><span className={styles.value}>{value}</span><span className={styles.sub}>{short}</span></span>
   </> : <>
     <span className={styles.name}><Mark board={board} item={item} size={28} /><span>{name}</span></span>
-    <span>{tag}</span>
     <span className={clsx("num", styles.sub)}>{what}</span>
     <span className={clsx("num", styles.value)}>{value}</span>
     <span className={clsx("num", styles.gain)}>{gain}</span>
@@ -154,4 +153,44 @@ export function BoardRow({ item, chosen, phone, onPick, ...telling }: RowProps) 
   if (!canOpen(item)) return <div className={styles.row} data-board-row="">{cells}</div>;
   return <BoardAction aria-haspopup={phone ? "dialog" : undefined} aria-pressed={phone ? undefined : chosen} className={styles.row} data-board-item={item.id} data-board-row=""
     onClick={() => onPick(item)} surface="plain">{cells}</BoardAction>;
+}
+
+type CoinRowProps = Telling & Readonly<{ sum: CoinSum; chosen: boolean; phone: boolean; onPick: (item: BoardItem) => void }>;
+
+type CoinTold = Readonly<{ name: string; value: string; amount: string | null | undefined; day: ReactNode; gain: ReactNode; orders: string }>;
+
+/** What a coin's row says: what is held, its day, what all of it is worth and made, and what waits in its orders. */
+function coinTold(sum: CoinSum, { board, positions, hidden }: Telling, phone: boolean): CoinTold {
+  const { lead: { kind, order, coinType } } = sum;
+  const about = { value: worthText(sum, board, hidden), orders: ordersText(sum) };
+  if (kind === "presale") return { ...about, name: "Presales", amount: null, day: null, gain: null };
+  const { symbol: name } = board.coinOf(coinType);
+  if (order) return { ...about, name, amount: null, day: NO_VALUE, gain: NO_VALUE };
+  if (kind === "cash") return { ...about, name, amount: hidden ? null : board.cashOf(coinType)?.split(" ")[0], day: null, gain: null };
+  const position = positions.get(coinType);
+  return { ...about, name, amount: hidden ? null : position?.amount?.split(" ")[0], day: <Day board={board} coinType={coinType} />, gain: <Gain amount={!phone} position={position} /> };
+}
+
+/** One coin with everything in it. */
+export function CoinRow({ sum, chosen, phone, onPick, ...telling }: CoinRowProps) {
+  const { board } = telling, { lead } = sum;
+  const { name, value, amount, day, gain, orders } = coinTold(sum, telling, phone);
+  const cells = phone ? <>
+    <Mark board={board} item={lead} size={34} />
+    <span className={styles.said}>
+      <span className={styles.name}><span>{name}</span></span>
+      <span className={clsx("num", styles.sub)}>{[amount, orders].filter(Boolean).join(" · ")}</span>
+    </span>
+    <span className={clsx("num", styles.figure)}><span className={styles.value}>{value}</span><span className={styles.sub}>{gain}</span></span>
+  </> : <>
+    <span className={styles.name}><Mark board={board} item={lead} size={28} /><span>{name}</span></span>
+    <span className={clsx("num", styles.sub)}>{amount}</span>
+    <span className={clsx("num", styles.state)}>{day}</span>
+    <span className={clsx("num", styles.value)}>{value}</span>
+    <span className={clsx("num", styles.gain)}>{gain}</span>
+    <span className={clsx("num", styles.orders)}>{orders}</span>
+  </>;
+  if (!canOpen(lead)) return <div className={styles.row} data-board-row="">{cells}</div>;
+  return <BoardAction aria-haspopup={phone ? "dialog" : undefined} aria-pressed={chosen || undefined} className={styles.row} data-board-item={lead.id} data-board-row=""
+    onClick={() => onPick(lead)} surface="plain">{cells}</BoardAction>;
 }

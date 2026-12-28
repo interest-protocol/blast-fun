@@ -21,14 +21,13 @@ import { useTradeKit } from "../../feed-ui/shell-bridge.tsx";
 import { walletIdentityQuery, walletIdentityScope } from "../../queries.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { findBrowserRoute } from "../../trade/trade-estimate.ts";
-import { keepLateSwap } from "../../trade/late-swaps.ts";
 import { LOST_ANSWER_MS } from "../../trade/trade-settlement.ts";
 import { requestTradeQuote } from "../../trades/trades-client.ts";
 
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 
 /** A trade the dialog sent: its coins, and the swap's ask when it went through the swap (a curve trade has none). */
-export type SwapTradeEnd = Readonly<{ status: "traded" | "pending"; inCoin: WalletCoinView; outCoin: WalletCoinView; ask?: TradeAsk; /** See `SwapPair`. */ onCurve?: string }>;
+export type SwapTradeEnd = Readonly<{ status: "traded" | "pending"; /** The transaction it went through in. */ digest: string | null; inCoin: WalletCoinView; outCoin: WalletCoinView; ask?: TradeAsk; /** See `SwapPair`. */ onCurve?: string }>;
 
 export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => void): Readonly<{ trading: CoinSheetTrading; walletFee: SwapWalletFee }> {
   const viewer = useSocialViewer();
@@ -62,19 +61,17 @@ export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => vo
     const result = await tradeKit.send({ quote: ask.quote, coins: { in: ask.inCoin, out: ask.outCoin }, walletAddress: address, acceptFee: ask.acceptFee, idempotencyKey: ask.idempotencyKey, trackPending: true });
     if (result.status === "fee_required") return result;
     if (result.status === "refused") return { status: "failed", message: result.message, code: result.code };
-    const end = { inCoin: ask.inCoin, outCoin: ask.outCoin, ask };
+    const end = { digest: result.digest, inCoin: ask.inCoin, outCoin: ask.outCoin, ask };
     onEnd({ ...end, status: result.status });
     if (result.status === "traded") return { status: "traded" };
     const free = Date.now() + LOST_ANSWER_MS;
-    // Blast can pay a fee the trader accepted: the server's answer counts, not the press.
-    const payer = result.payer ?? (ask.acceptFee ? "wallet" : "blast");
-    const look = keepLateSwap(address, payer === "blast", result.recheck);
+    const { recheck: look } = result;
     // Sui confirms it late: the form asks after it, and a fill then is a fill like any other. Once the form is free it may hold another amount.
-    return { status: "pending", freeAfterMs: LOST_ANSWER_MS, recheck: async () => {
+    return { status: "pending", freeAfterMs: LOST_ANSWER_MS, recheck: look && (async () => {
       const now = await look();
       if (now === "confirmed" && Date.now() < free) onEnd({ ...end, status: "traded" });
-      return now === "gone" ? "pending" : now;
-    } };
+      return now;
+    }) };
   };
 
   const ready = identity.data !== undefined || identity.isError;

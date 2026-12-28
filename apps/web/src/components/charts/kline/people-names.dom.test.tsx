@@ -225,11 +225,10 @@ test("the card of a single trader does not say Following beside a bare wallet", 
   await waitFor(() => !/mika|Following/.test(dom.document.querySelector('[role="dialog"]')?.textContent ?? ""), "the name to go", 2_000);
 });
 
-test("a server that refuses leaves the icons, and is not asked again this visit", async (t) => {
+test("a server that refuses every read leaves the icons, and rests", async (t) => {
   const { asked, show, pass, marks, says } = openChart(t, () => Response.json({ error: { code: "invalid_parameter" } }, { status: 400 }));
-  // An older server names four at a time, so only a longer ask tells one.
   await show([...ROWS, row(8, 8, 45)]);
-  await waitFor(() => asked.length === 1, "the first ask", 3_000);
+  await waitFor(() => asked.length === 3, "the ask, then the same in fours", 3_000);
   await pass(50);
   assert.equal(marks().length, 6);
   assert.ok(says().every((name) => name!.includes("0x")));
@@ -237,7 +236,7 @@ test("a server that refuses leaves the icons, and is not asked again this visit"
   await pass(700);
   await show([row(10, 10, 10)], { coin: "b" });
   await pass(900);
-  assert.equal(asked.length, 1);
+  assert.deepEqual(asked.map((one) => one.length), [5, 4, 1]);
 });
 
 test("names that come after the reader went to another coin change nothing there", async (t) => {
@@ -311,4 +310,22 @@ for (const input of ["wheel", "drag"]) test(`a trader mark passes a ${input} to 
   assert.equal(wheel(card!, { ctrlKey: true, deltaY: -120 }), true);
   await act(async () => { mark.click(); mouse("dblclick", 0); });
   assert.equal(x(), placed);
+});
+
+// Last: from the refusal on, this module asks in fours, as the tab does.
+test("a server that names four at a time names everyone, and is asked for more only once", async (t) => {
+  let broken = false;
+  const { asked, show, marks, says } = openChart(t, (traders) => traders.length > 4 ? Response.json({ error: { code: "invalid_parameter" } }, { status: 400 })
+    : broken && traders.length === 1 ? new Response(null, { status: 503 }) : names(traders));
+  await show([...ROWS, row(8, 8, 45)]);
+  await waitFor(() => says().includes("@mika"), "the names", 3_000);
+  await waitFor(() => asked.length === 3, "the last group", 3_000);
+  assert.deepEqual(asked.map((one) => one.length), [5, 4, 1]);
+  broken = true;
+  NAMED.set(wallet(10), "vera");
+  t.after(() => NAMED.delete(wallet(10)));
+  await show([10, 11, 12, 13, 14].map((trader, index) => row(20 + trader, trader, 5 + index * 9)), { coin: "b" });
+  await waitFor(() => asked.length === 5 && marks().length === 5, "the next coin's asks", 3_000);
+  assert.deepEqual(asked.slice(3).map((one) => one.length), [4, 1]);
+  await waitFor(() => says().includes("@vera"), "the names of the read that answered", 3_000);
 });

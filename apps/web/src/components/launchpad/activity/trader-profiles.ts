@@ -54,14 +54,29 @@ const loadTrader = batched(RECENT_TRADES_LIMIT, async (traders: readonly TraderP
 /** The server names fewer traders in one read than the chart asks for: an older one, from before `TRADER_PROFILES_LIMIT`. */
 class TooManyTraders extends Error {}
 
-const loadFace = batched(TRADER_PROFILES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
+/** Once a server refused a full read, this tab asks in the size every server takes. */
+let refusesMany = false;
+
+const loadFaceInFours = batched(RECENT_TRADES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
   const answers = await loadTraderProfiles(traders, AbortSignal.timeout(15_000));
+  refusesMany = true;
   return (trader) => oneAnswer(trader, answers);
+});
+
+const loadFace = batched(TRADER_PROFILES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
+  if (refusesMany) return loadFaceInFours;
+  try {
+    const answers = await loadTraderProfiles(traders, AbortSignal.timeout(15_000));
+    return (trader) => oneAnswer(trader, answers);
+  } catch (error) {
+    if (error instanceof TooManyTraders) return loadFaceInFours;
+    throw error;
+  }
 });
 
 /** After a failed read a moving chart must not send it again and again. */
 const FAILED_REST_MS = 60_000;
-/** Until when each tab's cache asks no chart names: for good where the server refused, a while after any other failure. */
+/** Until when each tab's cache asks no chart names, after a failure. */
 const resting = new WeakMap<QueryClient, number>();
 
 /**
@@ -75,7 +90,7 @@ export function askTraderNames(client: QueryClient, traders: readonly TraderProf
   for (const trader of traders) {
     if (nameless.has(trader.address.toLowerCase())) continue;
     client.fetchQuery({ queryKey: traderQueryKey(trader), queryFn: () => loadFace(trader), staleTime: Infinity, gcTime: Infinity, retry: false })
-      .catch((error: unknown) => { resting.set(client, error instanceof TooManyTraders ? Infinity : Date.now() + FAILED_REST_MS); });
+      .catch(() => { resting.set(client, Date.now() + FAILED_REST_MS); });
   }
 }
 

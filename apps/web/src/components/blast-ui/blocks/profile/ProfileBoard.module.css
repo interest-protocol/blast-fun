@@ -124,6 +124,14 @@
   .links { flex-wrap: nowrap; max-inline-size: calc(100% + .5rem); margin: -.5rem -.25rem; padding: .5rem .25rem; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
   .links::-webkit-scrollbar { display: none; }
   .links a { flex: none; white-space: nowrap; }
+  /* The end fades while more links wait past it. */
+  @supports (animation-timeline: scroll(self inline)) {
+    .links { mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent); mask-size: calc(100% + 2rem) 100%; animation: linksEdge linear both; animation-timeline: scroll(self inline); }
+  }
+}
+@keyframes linksEdge {
+  0%, 90% { mask-position: right; }
+  100% { mask-position: left; }
 }
 
 /* ---------- the record ---------- */

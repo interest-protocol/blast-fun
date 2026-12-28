@@ -26,6 +26,14 @@ test("personal position exposes pending, error, retry, successful empty and fail
   assert.ok(host.querySelector('[aria-label="Loading your position"]'));
   await act(async () => response.resolve(Response.json({ error: { code: "service_unavailable" } }, { status: 503 })));
   await waitFor(() => /Your position couldn’t load/.test(host.textContent!), "the load error");
+  // A new try, by the button or by the clock, leaves the message where it is until an answer comes.
+  const next = Promise.withResolvers<Response>();
+  globalThis.fetch = () => next.promise;
+  await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
+  await waitFor(() => client.isFetching() > 0 && (!host.querySelector("button") || Boolean(host.querySelector('button[aria-busy="true"]'))), "the new try");
+  assert.match(host.textContent!, /Your position couldn’t load/);
+  await act(async () => next.resolve(Response.json({ error: { code: "service_unavailable" } }, { status: 503 })));
+  await waitFor(() => !host.querySelector('button[aria-busy="true"]'), "the second failed try");
   globalThis.fetch = async () => Response.json({ presales: { [id]: { following: [], following_total_usd: "0.00", following_total_atoms: "0", mine: null } }, rows: null });
   await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
   await waitFor(() => host.textContent === "" && !host.querySelector('[aria-label="Loading your position"]'), "the successful empty position after Retry");

@@ -5,7 +5,7 @@ import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
-const { document } = installTestDom("http://127.0.0.1/trade");
+const { document } = installTestDom("http://127.0.0.1/portfolio");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");

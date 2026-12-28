@@ -30,10 +30,19 @@ function useSlotHost() {
   return [host, place] as const;
 }
 
+/** A read that failed brings no orders line, so its place is not kept for longer than this. */
+const PLACE_KEPT_MS = 8_000;
+
 /** `ordersExpected`: the viewer will get the orders line, so its place is kept until it is here. */
 export function CoinPositionProvider({ ordersExpected = false, children }: Readonly<{ ordersExpected?: boolean; children: ReactNode }>) {
   const [host, place] = useSlotHost();
   const [ordersHost, placeOrders] = useSlotHost();
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!ordersExpected) return;
+    const timer = window.setTimeout(() => setWaited(true), PLACE_KEPT_MS);
+    return () => window.clearTimeout(timer);
+  }, [ordersExpected]);
   // Measure only on departure. Neither account data nor the coin goes into storage.
   useEffect(() => {
     if (!host || !ordersHost) return;
@@ -68,7 +77,7 @@ export function CoinPositionProvider({ ordersExpected = false, children }: Reado
         root.style.removeProperty("--coin-" + card + "-height");
       }
     };
-    const timer = window.setTimeout(release, 8000);
+    const timer = window.setTimeout(release, PLACE_KEPT_MS);
     const resized = () => { if (width !== window.innerWidth) release(); };
     window.addEventListener("resize", resized);
     return () => {
@@ -78,7 +87,7 @@ export function CoinPositionProvider({ ordersExpected = false, children }: Reado
       if (!slot?.isConnected) release();
     };
   }, []);
-  return <PlacePosition value={place}><PlaceOrders value={placeOrders}><PositionHost value={host}><OrdersHost value={ordersHost}><OrdersExpected value={ordersExpected}>
+  return <PlacePosition value={place}><PlaceOrders value={placeOrders}><PositionHost value={host}><OrdersHost value={ordersHost}><OrdersExpected value={ordersExpected && !waited}>
     {children}
   </OrdersExpected></OrdersHost></PositionHost></PlaceOrders></PlacePosition>;
 }

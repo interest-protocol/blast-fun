@@ -227,6 +227,13 @@ export function acceptedAtoms({ hardCapped, remainingAtoms }: Pick<CommitSale, "
   return offered < left ? offered : left;
 }
 
+/** What an amount buys. Of a few dear tokens the part of one counts; of many, the price is not exact enough to tell it. */
+export function tokensFor({ presalePrice }: Pick<CommitSale, "presalePrice">, paid: number): number | null {
+  if (!presalePrice || presalePrice <= 0) return null;
+  const bought = paid / presalePrice;
+  return bought >= 100 ? Math.round(bought) : bought;
+}
+
 /** The allocation maths of FEATURE-MAP §4, in the sale's own coin. */
 export function commitTerms(sale: CommitSale, quote: number): CommitTerms {
   const decimals = sale.quoteDecimals ?? 9;
@@ -239,7 +246,7 @@ export function commitTerms(sale: CommitSale, quote: number): CommitTerms {
   const fill = multiple > 1 ? 1 / multiple : 1;
   const met = sale.target > 0 && (partly || toAtoms(sale.raised, decimals) + accepted >= toAtoms(sale.target, decimals));
   const share = Math.max(sale.target, after) > 0 ? (taken / Math.max(sale.target, after)) * 100 : 0;
-  const tokens = sale.presalePrice && sale.presalePrice > 0 ? Math.round((taken * fill) / sale.presalePrice) : null;
+  const tokens = tokensFor(sale, taken * fill);
   return { accepted, partly, met, tokens, multiple, fill, share };
 }
 

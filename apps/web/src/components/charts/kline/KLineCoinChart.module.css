@@ -131,10 +131,13 @@
 .drawing { pointer-events: none; }
 .drawing > button { pointer-events: auto; }
 /* A handle up there keeps its own place: the bar stands beside it, or halfway down (barPlace). */
-.drawing[data-place="left"] { margin-inline: .5rem auto; }
-.drawing[data-place="right"] { margin-inline: auto .5rem; }
-.drawing[data-place="middle"] { inset-block-start: 50%; }
+.drawing[data-place~="left"] { margin-inline: .5rem auto; }
+.drawing[data-place~="right"] { margin-inline: auto .5rem; }
+.drawing[data-place~="middle"] { inset-block-start: 50%; }
+.drawing[data-place="upper"] { inset-block-start: 6.75rem; }
 .plot [data-drawing], .plot [data-drawing] * { cursor: crosshair !important; }
+/* With a tool in hand a click on a mark places the point under it, and opens no card. */
+.plot:has([data-drawing]) ~ * :is([data-traders], [data-chart-signal]) { pointer-events: none; }
 
 
 /* The upper edge stays clear of the graduation label and the price axis. */

@@ -53,6 +53,8 @@ type StrippableContract<Body> = SocialResponseBody<Body> & {
  * depend on anyone remembering to wrap a new read.
  */
 const SIGNED_FIELDS = ["transaction_bytes", "transaction_kind_bytes"] as const;
+/** Whose the rest is. An answer that says so where this bundle expects nothing may be somebody else's. */
+const OWNER_FIELDS: ReadonlySet<string> = new Set(["address", "wallet", "wallet_address", "owner", "owner_address", "callsign", "account_id", "user_id"]);
 
 function isClosedObject<Body>(contract: SocialResponseBody<Body>): contract is StrippableContract<Body> {
   const candidate = contract as Partial<StrippableContract<Body>>;
@@ -152,9 +154,9 @@ function unknownKeys(issues: readonly Issue[], at: readonly PropertyKey[] = []):
 /** Of a union's members, the one that knows the most of the answer is the one it was written for. A key that another member knows is no new one, so its value is what is wrong. */
 function unknownToMembers(errors: readonly (readonly Issue[])[], at: readonly PropertyKey[]): ReturnType<typeof unknownKeys> {
   const members = errors.filter((issues) => !issues.some(({ code, path }) => code === "invalid_type" && path.length === 0)).map((issues) => unknownKeys(issues, at));
-  const best = members.filter(({ all }) => all).sort((a, b) => a.keys.length - b.keys.length)[0];
   const isNew = (steps: readonly PropertyKey[]) => members.every(({ keys }) => keys.some(({ path, key }) => [...path, key].every((step, index) => step === steps[index])));
-  return best?.keys.every(({ path, key }) => isNew([...path, key])) ? best : { keys: [], all: false };
+  const fits = members.filter(({ keys, all }) => all && keys.every(({ path, key }) => isNew([...path, key])));
+  return fits.sort((a, b) => a.keys.length - b.keys.length)[0] ?? { keys: [], all: false };
 }
 
 /** A copy of `value` without those keys. */
@@ -177,9 +179,9 @@ export function readSocialAnswer<Body>(contract: SocialResponseBody<Body>, value
   const parsed: { success: true; data: Body } | { success: false; error?: { issues: readonly Issue[] } } = reader.safeParse(value);
   if (parsed.success) return parsed;
   const unknown = unknownKeys(parsed.error?.issues ?? []);
-  if (!unknown.all || !unknown.keys.length) return null;
+  if (!unknown.all || !unknown.keys.length || unknown.keys.some(({ key }) => OWNER_FIELDS.has(key))) return null;
   const text = JSON.stringify(value);
-  if (SIGNED_FIELDS.some((field) => text.includes(`"${field}"`))) return null;
+  if (SIGNED_FIELDS.some((field) => text.includes(`"${field}":`))) return null;
   const again = reader.safeParse(withoutKeys(value, unknown.keys));
   return again.success ? again : null;
 }

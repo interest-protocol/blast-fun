@@ -1,6 +1,7 @@
 "use client";
 
 import { findBrowserRoute } from "../trade/trade-estimate.ts";
+import { LOST_ANSWER_MS } from "../trade/trade-settlement.ts";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -249,13 +250,13 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       walletAddress: read.wallet.address,
       acceptFee: ask.acceptFee,
       idempotencyKey: ask.idempotencyKey,
-      trackPending: inline,
+      trackPending: true,
     });
     if (result.status === "fee_required") return result;
     if (result.status === "refused") return { status: "failed", message: result.message, code: result.code };
     if (result.status === "pending" && !signal?.aborted) setOpen(false);
     void load(signal);
-    return result.status === "pending" ? { status: result.status, recheck: result.recheck } : { status: result.status };
+    return result.status === "pending" ? { status: result.status, recheck: result.recheck, freeAfterMs: LOST_ANSWER_MS } : { status: result.status };
   };
 
   const requestQuote = useCallback<CoinSheetTrading["requestQuote"]>((body, signal) => requestTradeQuote({ ...api, signal }, body), [api]);

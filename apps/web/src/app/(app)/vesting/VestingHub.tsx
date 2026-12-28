@@ -11,6 +11,7 @@ import { VestingFilters, type LockFilter, type VestingTab } from "#web/component
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { VestingList } from "#web/components/blast-ui/blocks/vesting/VestingList.tsx";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useServedWallet } from "#web/components/social/served-wallet.tsx";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { MyVestings } from "#web/components/vesting/MyVestings.tsx";
 import { VestingHeader } from "#web/components/vesting/VestingHeader.tsx";
@@ -52,7 +53,11 @@ function useFilters() {
 }
 
 function Explore({ query }: Readonly<{ query: string }>) {
-  const wallet = useActiveWallet().wallet?.address ?? null;
+  const active = useActiveWallet();
+  const served = useServedWallet();
+  // Only to say "You" and show Claim, which opens the vesting's own page. The wallet that came with the page says so from
+  // the first rows, so neither comes in late.
+  const wallet = active.wallet?.address ?? (active.isPending ? served?.address : null) ?? null;
   const router = useRouter();
   const params = useSearchParams();
   const { tab, lock, dev, filterBy } = useFilters();

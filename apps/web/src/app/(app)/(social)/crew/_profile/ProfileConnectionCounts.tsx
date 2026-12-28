@@ -21,7 +21,7 @@ export function ProfileConnectionCounts({ profile, inline, loading = false, clas
     {(["followers", "following"] as const).map((tab, index) => <Fragment key={tab}>
       {index > 0 ? <span aria-hidden="true">·</span> : null}
       <IntentLink href={connectionsPagePath(profile.callsign, tab)} onMouseEnter={() => prefetch(tab)} onFocus={() => prefetch(tab)}>
-        <b>{counts.data ? counts.data[tab].toLocaleString("en-US") : counts.isPending ? <SkeletonText>000</SkeletonText> : "—"}</b> {tab === "followers" && counts.data?.followers === 1 ? "follower" : tab}
+        <b>{counts.data ? counts.data[tab].toLocaleString("en-US") : counts.isPending ? <SkeletonText>00</SkeletonText> : "—"}</b> {tab === "followers" && counts.data?.followers === 1 ? "follower" : tab}
       </IntentLink>
     </Fragment>)}
     {counts.isError ? <KitButton size="sm" aria-label="Try again: followers and following" className={styles.retryCounts} onClick={() => void counts.refetch()}>Try again</KitButton> : null}
@@ -33,7 +33,7 @@ function ProfileConnectionCountsSkeleton({ className }: Readonly<{ className?: s
   return <div aria-hidden="true" className={clsx(styles.counts, className)}>
     {["followers", "following"].map((label, index) => <Fragment key={label}>
       {index > 0 ? <span>·</span> : null}
-      <span className={styles.countPlaceholder}><b><SkeletonText>000</SkeletonText></b> {label}</span>
+      <span className={styles.countPlaceholder}><b><SkeletonText>00</SkeletonText></b> {label}</span>
     </Fragment>)}
   </div>;
 }

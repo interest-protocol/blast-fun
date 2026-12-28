@@ -75,7 +75,7 @@ test("session restoration goes from the shared skeleton directly to owner contro
   assert.equal(container.querySelector('[data-gated="sign-in"]'), null);
 
   // The counts are a read of their own, so the skeleton holds their width until they land.
-  assert.match(container.textContent ?? "", /000 followers/);
+  assert.match(container.textContent ?? "", /00 followers/);
   await render(false);
   assert.equal(container.querySelector('[aria-busy="true"][aria-label="Loading profile"]'), null);
   assert.ok(container.querySelector('[aria-busy="true"][aria-label="Loading positions"]'));

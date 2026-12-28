@@ -426,14 +426,14 @@
 }
 /* The route skeleton and the first chart frame share one estimate until the plot is measured. */
 @media (width > 1024px) {
-  .page[data-coin-page] .terminalHeader { min-block-size: 9rem; }
+  .page[data-coin-page] .terminalHeader { min-block-size: 9.5rem; }
   .marketChart {
-    /* History, identity and figures (144px) plus the chart toolbar (40px). */
-    --coin-plot-top: calc(var(--shell-header-height, 4rem) + 11.5rem);
+    /* History, identity and figures (152px) plus the chart toolbar (40px). */
+    --coin-plot-top: calc(var(--shell-header-height, 4rem) + 12rem);
     --coin-plot-estimate: max(16.25rem, 100svh - var(--coin-plot-top) - var(--shell-dock-clearance, 0px) - .5rem);
   }
   .marketChart:has(.headerPrice [data-chart-last-trade="headline"]) {
-    --coin-plot-top: calc(var(--shell-header-height, 4rem) + 13rem);
+    --coin-plot-top: calc(var(--shell-header-height, 4rem) + 13.5rem);
   }
 }
 /* A wide stacked ticket leaves the price status and return strip above the trade buttons. */
@@ -1287,10 +1287,13 @@
     display: grid; grid-template-columns: min(21.5%, 11rem) min(27.5%, 14.5rem) repeat(3, min(17%, 9rem)) minmax(0, 1fr);
     align-items: start; gap: .5rem 0;
     font-variant-numeric: tabular-nums; padding-block-start: .5rem;
+    --figure-drop: .5rem; /* The other figures stand on the larger cap's baseline. */
   }
   .page[data-coin-page] .headerPrice .marketPrice > * { grid-column: 1 / -1; }
   .page[data-coin-page] .headerPrice .marketPrice > .quote { grid-area: 1 / 1; }
   .page[data-coin-page] .headerPrice .marketPrice > .capPrice { grid-area: 1 / 2; }
+  /* With no price the move stands beside the cap, which then needs both places. */
+  .page[data-coin-page] .headerPrice .marketPrice:not(:has(> .capPrice:not(:empty))) > .quote { grid-column: 1 / 3; }
   /* With no market cap the price leads, and takes both places. */
   .page[data-coin-page] .headerPrice .marketPrice > .quote:has(.quoteLabel:not([data-cap-label])) { grid-column: 1 / 3; }
   .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="24h volume"] { grid-area: 1 / 3; }
@@ -1313,7 +1316,7 @@
   .page[data-coin-page] .headerPrice .priceChange { order: 2; font-size: .75rem; line-height: 1.5rem; }
   .page[data-coin-page] .headerPrice .capPrice:not(:empty) {
     /* Two fixed lines: a move beside the price is set smaller on its baseline, which would make the second 1px taller. */
-    display: grid; grid-template: 1rem 1.5rem / auto 1fr; align-items: baseline; gap: 0 .5rem; min-block-size: 0;
+    display: grid; grid-template: 1rem 1.5rem / auto 1fr; align-items: baseline; gap: var(--figure-drop) .5rem; min-block-size: 0;
   }
   .page[data-coin-page] .headerPrice .capPrice > span:first-child { grid-column: 1 / -1; }
   .page[data-coin-page] .headerPrice .quoteLabel { position: relative; block-size: 1rem; font-weight: 400; line-height: 1rem; color: var(--muted); }
@@ -1323,12 +1326,12 @@
     position: absolute; inset: 0; margin: 0; padding: 0; min-block-size: 0; block-size: auto;
   }
   .page[data-coin-page] .headerPrice :is(.quoteLabel:not([data-cap-label]), .capPrice > span:first-child) { font-size: .8125rem; font-weight: 400; line-height: 1rem; color: var(--muted); }
-  .page[data-coin-page] .headerPrice .quote strong { font-size: 1.375rem; line-height: 1.5rem; letter-spacing: -.02em; }
+  .page[data-coin-page] .headerPrice .quote strong { font-size: 1.75rem; line-height: 2rem; letter-spacing: -.03em; white-space: nowrap; }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice strong { font-size: .9375rem; line-height: 1.5rem; font-weight: 600; }
   .page[data-coin-page] .headerPrice .headerFacts { display: contents; }
   .page[data-coin-page] .headerPrice .headerFacts > div { flex-direction: column; align-items: flex-start; gap: 0; }
   .page[data-coin-page] .headerPrice .headerFacts dt { font-size: .8125rem; line-height: 1rem; }
-  .page[data-coin-page] .headerPrice .headerFacts dd { font-size: 1rem; line-height: 1.5rem; }
+  .page[data-coin-page] .headerPrice .headerFacts dd { margin-block-start: var(--figure-drop); font-size: 1rem; line-height: 1.5rem; }
   .page[data-coin-page] .headerPrice .headerFacts dd .holderShortcut {
     block-size: 1.5rem; min-inline-size: 0; margin: 0; padding: 0; min-block-size: 0; font: inherit; color: inherit;
   }
@@ -1343,6 +1346,9 @@
   }
   .page[data-coin-page] .headerPrice [data-chart-last-trade="headline"] > [data-solid-activity] { white-space: nowrap; }
   @container (width < 44rem) {
+    /* The figures share the name's line here, so the cap keeps to its narrow place. */
+    .page[data-coin-page] .headerPrice .marketPrice { --figure-drop: 0rem; }
+    .page[data-coin-page] .headerPrice .quote strong { font-size: 1.375rem; line-height: 1.5rem; }
     .page[data-coin-page] .terminalHeader {
       grid-template-columns: 2.5rem minmax(0, 1fr);
       grid-template-areas: "history history" "mark name" "metadata metadata" "price price";
@@ -1435,11 +1441,15 @@
   .page[data-coin-page] .headerPrice .headerFacts > div { flex: none; gap: .25rem; }
   .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="USD high"] { margin-inline-start: auto; }
   .page[data-coin-page] .headerPrice .headerFacts dd { font-size: .8125rem; }
+  /* Room for a usual figure from the start, so the next one stays put when it lands. */
+  .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="24h volume"] dd { min-inline-size: 3.25rem; }
+  .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="Holders"] dd { min-inline-size: 2.5rem; }
   .page[data-coin-page] .headerPrice .headerFacts dd :is(.holderShortcut, button) {
     margin: 0; padding: 0; min-block-size: 0; min-inline-size: 0; block-size: 1.25rem; font: inherit; color: inherit;
   }
   .page[data-coin-page] .headerPrice .headerFacts button { position: relative; }
-  .page[data-coin-page] .headerPrice .headerFacts button::after { content: ""; position: absolute; inset: -.75rem -.5rem -.75rem -3.5rem; }
+  /* Over the word too. The kit centres its own on the figure: its size and shift go. */
+  .page[data-coin-page] .headerPrice .headerFacts button::after { content: ""; position: absolute; inset: -.75rem -.5rem -.75rem -3.5rem; inline-size: auto; block-size: auto; transform: none; }
   .page[data-coin-page] .terminalHeader .heroMark > span { width: 3rem; height: 3rem; }
   .page[data-coin-page] .terminalHeader .identity h1 { font-size: 1.0625rem; line-height: 1.5rem; }
   .page[data-coin-page] .terminalHeader .coinName[data-has-symbol] .coinNameText { display: block; }
@@ -1543,7 +1553,7 @@
   .holderModes { padding-block: .5rem .25rem; }
   .holderModes > span { display: none; }
 }
-@media (max-width: 389px) {
+@media (max-width: 374px) {
   .page[data-coin-page] .activityTabs.activityTabs [role="tab"] { font-size: .875rem; }
 }
 @media (max-width: 359px) {
@@ -1938,6 +1948,8 @@
 .madeBy { display: flex; align-items: center; gap: .5rem; block-size: 1.25rem; min-inline-size: 0; color: var(--muted); font-size: .875rem; line-height: 1.25rem; white-space: nowrap; }
 .madeBy > span:first-child { display: flex; align-items: center; gap: .25rem; min-inline-size: 0; }
 .madeBy > span:first-child > a { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The name clips itself, so its room for a finger is padding. It reaches down, clear of the ticker above. */
+@media (pointer: coarse) { .madeBy > span:first-child > a { padding-block: .25rem 1rem; margin-block: -.25rem -1rem; } }
 /* A maker without a profile: the address keeps its full target, past the line's height. */
 .presaleHead .makerAddress { --address-inset: 0; --address-outset: 0; }
 .madeBy > [data-warns] { flex: none; display: inline-flex; align-items: center; gap: .25rem; color: var(--warn); }
@@ -2231,7 +2243,9 @@
   }
   .page[data-coin-page] .headerPrice { margin: 0; }
   /* The last trade and your position each keep their own line, as on desktop. Beside the figures they crush them. */
-  .page[data-coin-page] .headerPrice .marketPrice { grid-template-columns: 7rem 14.5rem; gap: 0; padding: 0; }
+  .page[data-coin-page] .headerPrice .marketPrice { grid-template-columns: 7rem 14.5rem; gap: 0; padding: 0; --figure-drop: 0rem; }
+  /* The figures share the name's line at every tablet width, so the cap has one size here. */
+  .page[data-coin-page] .headerPrice .quote strong { font-size: 1.375rem; line-height: 1.5rem; }
   .page[data-coin-page] .headerPrice .headerFacts { display: none; }
   .chartActions { padding-inline: 0; }
 }
@@ -2274,7 +2288,7 @@
 .explained:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
 /* A finger opens the note from the figure below the name as well: 44px high, and clear of the row under it. */
 @media (max-width: 760px), (pointer: coarse) {
-  :is(.marketStats [data-market-fact], .page[data-coin-page] .checkRows, .curveComparison) .explained { position: relative; }
+  :is(.marketStats [data-market-fact], .page[data-coin-page] .checkRows, .curveComparison) .explained { position: relative; z-index: 1; }
   .page[data-coin-page] .checkRows .explained::before { content: ""; position: absolute; inset: -.5rem -.5rem -1.25rem; min-inline-size: 2.75rem; }
   .curveComparison .explained::before { content: ""; position: absolute; inset: -.875rem -.5rem; }
   .marketStats [data-market-fact] .explained::before { content: ""; position: absolute; inset: -.25rem -.25rem -1.5rem; min-inline-size: 2.75rem; }

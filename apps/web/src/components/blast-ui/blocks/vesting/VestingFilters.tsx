@@ -22,7 +22,8 @@ export function VestingFilters({ tab, lock, dev, query, counts, more, onTab, onL
   onDev: (dev: boolean) => void; onSearch: (query: string) => void;
 }>) {
   const [draft, setDraft] = useState(query);
-  const count = (value: VestingTab) => !counts ? "—" : counts[value] > 999 ? "999+" : counts[value] + (more ? "+" : "");
+  // As wide as one digit, so the tabs stand still when the counts come.
+  const count = (value: VestingTab) => !counts ? "‒" : counts[value] > 999 ? "999+" : counts[value] + (more ? "+" : "");
   return <div className={styles.filters}>
     <UnderlineTabs label="Schedule filter" tabs={tabs} tab={tab} onTab={onTab}
       names={{ All: "All · " + count("All"), "Next 7d": "Next 7d · " + count("Next 7d"), Canceled: "Canceled · " + count("Canceled") }} />

@@ -7,6 +7,8 @@ import {
   PORTFOLIO_BASIS_EXACT_PARAM,
   PORTFOLIO_RECEIVED_PARAM,
   SOCIAL_PORTFOLIO_COINS_PATH,
+  socialPortfolioHistoryPath,
+  socialPortfolioHistorySchema,
   type PortfolioCoinPage,
   type SocialPortfolio,
 } from "@blast/core/web/contracts/portfolio.ts";
@@ -50,6 +52,11 @@ export async function fetchPortfolioCoins(input: Readonly<{ getAccessToken: Acce
   const params = new URLSearchParams({ page: String(input.page), q: input.search, hide_small: String(input.hideSmall ?? false) });
   if (input.wallet) params.set("wallet", input.wallet);
   return callSocialApi(input, `${SOCIAL_PORTFOLIO_COINS_PATH}?${params}`, { method: "GET" }, portfolioCoinPageSchema);
+}
+
+/** `GET /api/social/me/portfolio/history?range=all`: every saved day of the account's money, one value a day. */
+export function fetchPortfolioHistory(input: Readonly<{ getAccessToken: AccessTokenSource; signal?: AbortSignal }>) {
+  return callSocialApi(input, socialPortfolioHistoryPath("all"), { method: "GET" }, socialPortfolioHistorySchema);
 }
 
 /** `GET /api/social/me/portfolio/position?coin=`: the account's position in one coin, or one linked wallet's, on the profile's cost basis. */

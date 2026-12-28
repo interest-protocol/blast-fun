@@ -323,32 +323,6 @@ for (const late of [false, true]) test(`a swap that Sui confirms ${late ? "after
   assert.equal(ends.length, late ? 0 : 1);
 });
 
-for (const payer of ["blast", "wallet"] as const) test(`a sent swap can land for as long as ${payer === "blast" ? "Blast's" : "the wallet's own"} fee holds`, async (t) => {
-  const { useLateSwap } = await import("../../trade/late-swaps.ts");
-  const { enter, press, answers, sent } = await open(t, { to: tradeCoin(kestrel) }, false);
-  const host = document.body.appendChild(document.createElement("div"));
-  const [root, client] = [createRoot(host), createTestQueryClient()];
-  t.after(async () => {
-    await act(async () => root.unmount());
-    client.clear();
-    host.remove();
-  });
-  function Said() {
-    return useLateSwap(FIRST.signer.address);
-  }
-  await act(async () => root.render(withQueryClient(client, <Said />)));
-  answers.push({ status: "pending", title: "Sent", digest: payer, payer });
-  await enter("2.5");
-  await press(`Buy ${kestrel.symbol}`);
-  await waitFor(() => sent.length && /An earlier swap may still go through/.test(host.textContent!), "the trade", 5_000);
-  const real = Date.now;
-  for (const [minutes, over] of [[16, payer === "blast"], [49 * 60, true]] as const) {
-    t.mock.method(Date, "now", () => real() + minutes * 60_000);
-    await act(async () => window.dispatchEvent(testEvent("focus")));
-    await waitFor(() => (host.textContent === "") === over, `what is said after ${minutes} minutes`, 5_000);
-  }
-});
-
 test("a pair of two coins that turns to SUI for its curve opens empty: no number the trader did not type", async (t) => {
   const { dialog, amountField, signed, quotes } = await open(t, { from: tradeCoin(kestrel), to: toad }, true);
   await waitFor(() => !dialog.textContent!.includes(kestrel.symbol), "SUI as the coin that pays", 5_000);

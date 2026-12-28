@@ -29,3 +29,17 @@ for (const [name, width, height] of [["desktop", 1440, 900], ["tablet", 820, 102
     assert.ok(Math.abs(await top() - before) < 1);
   });
 }
+
+test("On a phone the coin's name and its holders each answer their own press", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", path: `/coin/${encodeURIComponent(COINS.MOON!.coinType)}` });
+  const holders = page.getByRole("button", { name: /^Show [\d,.K]+ holders$/ }).first();
+  const name = page.locator("[data-coin-identity] [data-copy-value]");
+  await holders.waitFor();
+  /** Whether a press this far from the control's middle, in its own heights, lands on it. */
+  const answers = (control: typeof name, down: number) => control.evaluate((node, part) => {
+    const { left, top, width, height } = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(left + width / 2, top + height * (.5 + part)));
+  }, down);
+  for (const down of [-.45, 0, .45]) assert.ok(await answers(name, down), `the name at ${down}`);
+  for (const down of [-.9, 0, .8]) assert.ok(await answers(holders, down), `the holders at ${down}`);
+});
