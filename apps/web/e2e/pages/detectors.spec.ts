@@ -76,6 +76,7 @@ test("sees one card nearer to its neighbor than the others", async () => {
 
 test("a column set far in, a centred line and a row that runs past the edge are no faults", async () => {
   const page = await open(`<main><h1>Coins</h1><div style="height:40px;background:#ddd"></div><p style="margin-left:48px">A quote</p><p style="text-align:center">No coins yet</p>
+    <nav style="display:grid;grid-template-columns:1fr 1fr"><a href="#a" style="display:flex;justify-content:center;width:100px">Followers</a><a href="#b" style="display:flex;justify-content:center">Following</a></nav>
     <div style="display:flex;gap:8px;overflow-x:auto">${'<button style="flex:none;width:160px;height:36px">Filter</button>'.repeat(4)}</div></main>`);
   assert.deepEqual(await alignmentFaults(page), []);
 });

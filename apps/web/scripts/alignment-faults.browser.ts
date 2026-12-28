@@ -6,11 +6,13 @@ import { isRead, nameOf, parentsOf, shown } from "./layout-faults.browser.ts";
 
 type Block = Readonly<{ node: HTMLElement; left: number; right: number | null }>;
 
+/** Up to this far apart, two things read as one line: a ring around a picture stands 2 px outside it. */
+const ON_LINE = 2;
 /** Two things this far apart, or less, are meant to be on one line. */
 const SLIP = 12;
 /** Half a pixel of rounding on each side. */
 const EVEN = 1;
-const isSlip = (step: number) => Math.abs(step) > EVEN && Math.abs(step) <= SLIP;
+const isSlip = (step: number, even = EVEN) => Math.abs(step) > even && Math.abs(step) <= SLIP;
 
 const isClear = (color: string) => color === "transparent" || /^rgba\(.*, 0\)$/.test(color) || / \/ 0\)$/.test(color);
 
@@ -28,10 +30,20 @@ const inFlow = (node: Element) => !/^(fixed|absolute)$/.test(getComputedStyle(no
 const partsOf = (node: Element) => ([...node.children] as HTMLElement[]).flatMap((part): HTMLElement[] =>
   getComputedStyle(part).display === "contents" ? partsOf(part) : inFlow(part) && isRead(part) && part.getBoundingClientRect().height > 1 ? [part] : []);
 
+/** What stands in the middle of its place has no line of its own. */
+function isCentring(node: Element): boolean {
+  const { alignItems, display, flexDirection, justifyContent, justifyItems, textAlign } = getComputedStyle(node);
+  const isMiddle = (value: string) => /center|space-(around|evenly)/.test(value);
+  if (display.endsWith("flex")) return isMiddle(flexDirection.startsWith("column") ? alignItems : justifyContent);
+  if (display.endsWith("grid")) return isMiddle(justifyItems) || isMiddle(justifyContent);
+  return textAlign === "center" || textAlign === "-webkit-center";
+}
+
 /** Where a reader sees a block start and end. Words end where they end, so only a box or a picture has a right line. */
 function edgesOf(node: HTMLElement): Omit<Block, "node"> | null {
   const box = node.getBoundingClientRect();
   if (node.matches("img, svg, canvas, video, input, textarea, select") || standsOut(node)) return { left: box.left, right: box.right };
+  if (isCentring(node)) return null;
   const lefts: number[] = [];
   const rights: number[] = [];
   for (const part of node.childNodes) {
@@ -39,7 +51,7 @@ function edgesOf(node: HTMLElement): Omit<Block, "node"> | null {
       const range = document.createRange();
       range.selectNodeContents(part);
       const lines = [...range.getClientRects()].filter(({ width }) => width > 0);
-      if (lines.length && getComputedStyle(node).textAlign !== "center") lefts.push(Math.min(...lines.map(({ left }) => left)));
+      if (lines.length) lefts.push(Math.min(...lines.map(({ left }) => left)));
     } else if (part instanceof Element && shown(part) && inFlow(part)) {
       const edges = edgesOf(part as HTMLElement);
       if (edges) lefts.push(edges.left);
@@ -51,6 +63,7 @@ function edgesOf(node: HTMLElement): Omit<Block, "node"> | null {
   return lefts.length ? { left: Math.min(...lefts), right: slides || !rights.length ? null : Math.max(...rights) } : null;
 }
 
+const kindOf = (node: Element) => `${node.localName}.${node.classList[0] ?? ""}`;
 const isStack = (parts: readonly Element[]) => parts.every((part, at) =>
   !at || part.getBoundingClientRect().top >= parts[at - 1]!.getBoundingClientRect().bottom - 1);
 
@@ -59,14 +72,16 @@ function blocksOf(node: HTMLElement): Block[] {
   const { left, right } = node.getBoundingClientRect();
   const isWholeWidth = left <= 1 && right >= document.documentElement.clientWidth - 1;
   const parts = partsOf(node);
-  if ((isWholeWidth || !standsOut(node)) && parts.length && isStack(parts)) return parts.flatMap(blocksOf);
+  // A list is one block, however long it is, or its rows would outvote the page.
+  const isList = parts.length > 2 && parts.every((part) => kindOf(part) === kindOf(parts[0]!));
+  if ((isWholeWidth || !standsOut(node)) && parts.length && isStack(parts)) return (isList ? parts.slice(0, 1) : parts).flatMap(blocksOf);
   const edges = edgesOf(node);
   return edges ? [{ node, ...edges }] : [];
 }
 
 /** The line most blocks stand on; of two equally common ones, the upper block's. */
 function lineOf(places: readonly number[]): number | undefined {
-  const near = (place: number) => places.filter((other) => Math.abs(other - place) <= EVEN).length;
+  const near = (place: number) => places.filter((other) => Math.abs(other - place) <= ON_LINE).length;
   return places.toSorted((a, b) => near(b) - near(a))[0];
 }
 
@@ -77,12 +92,10 @@ function unevenLines(): string[] {
   const start = lineOf(blocks.map(({ left }) => left));
   const end = lineOf(blocks.flatMap(({ right }) => right ?? []));
   return blocks.flatMap(({ node, left, right }) => {
-    const sides = [...(start !== undefined && isSlip(left - start) ? ["left"] : []), ...(end !== undefined && right !== null && isSlip(right - end) ? ["right"] : [])];
+    const sides = [...(start !== undefined && isSlip(left - start, ON_LINE) ? ["left"] : []), ...(end !== undefined && right !== null && isSlip(right - end, ON_LINE) ? ["right"] : [])];
     return sides.length ? [`edges do not line up: ${nameOf(node)} on the ${sides.join(" and ")}`] : [];
   });
 }
-
-const kindOf = (node: Element) => `${node.localName}.${node.classList[0] ?? ""}`;
 
 /** Equal things in a row or a stack, one of them nearer to its neighbor than the rest. */
 function unevenGaps(): string[] {
