@@ -47,10 +47,12 @@ test("a pressed coin's 1D tile keeps the tiles' newer day until a newer price is
     return { state: () => "connecting", ready: () => false, stop: () => {} };
   });
   const stream = () => requests.at(-1)!.listener;
+  const sizes: string[] = [];
   let history: readonly [checkpoint: number, usd: number] | null = [120, 1.2];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), window.location.origin);
     const interval = url.searchParams.get("interval") as CandleInterval;
+    if (url.pathname.endsWith("/candles")) sizes.push(interval);
     // Every other read is still on its way.
     if (!url.pathname.endsWith("/candles") || interval === "1d" || !history) return new Promise<Response>(() => {});
     return Response.json(candles(...history, interval));
@@ -113,9 +115,11 @@ test("a pressed coin's 1D tile keeps the tiles' newer day until a newer price is
   history = [105, 1.1];
   const announced = "121:0:0:0";
   await act(async () => { stream().pool!(coin.poolKey, "reconnecting"); stream().fence!(coin.poolKey, 120, { lastEvent: 120, last: announced, announced }); });
-  const other = [...container.querySelectorAll("button")].find(({ textContent }) => textContent === "15m")!;
+  const other = [...container.querySelectorAll("button")].find(({ textContent }) => textContent === "1h")!;
+  sizes.length = 0;
   await act(async () => other.click());
   assert.deepEqual(await says(plot, "another candle size"), ["1D−5.00%"]);
+  assert.ok(sizes.includes("1h"), "it read the new size");
 
   await act(async () => root.render(null));
   await open();
@@ -125,7 +129,8 @@ test("a pressed coin's 1D tile keeps the tiles' newer day until a newer price is
   client = reads();
   await open();
   assert.deepEqual(await says(plot, "another wallet"), ["1D−5.00%"]);
-  assert.notEqual(chartPriceRead(coin.poolKey)?.behindFence, false, "no price is confirmed");
+  const shown = chartPriceRead(coin.poolKey);
+  assert.ok(!shown?.price || shown.behindFence === true, "no price is confirmed");
 
   history = [121, 1.05];
   await act(async () => { stream().pool!(coin.poolKey, "live"); stream().fence!(coin.poolKey, 121, { lastEvent: 121, last: announced, priced: announced }); });
