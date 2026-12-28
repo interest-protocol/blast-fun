@@ -298,6 +298,15 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
           { limit: 300, windowSeconds: 3_600 },
         ],
       },
+      // What a trader asked for with a signed order, per client IP.
+      order_record: {
+        scope: "ip",
+        version: 1,
+        windows: [
+          { limit: 30, windowSeconds: 60 },
+          { limit: 300, windowSeconds: 3_600 },
+        ],
+      },
       // Launch image uploads: a provisional copy of the `wallet` values, per client IP.
       launchpad_launch_asset: {
         scope: "ip",

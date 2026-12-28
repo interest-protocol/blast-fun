@@ -29,6 +29,7 @@ export type RateBucket =
   | "product_feedback"
   | "launchpad_outcome"
   | "launchpad_outcome_commitment"
+  | "order_record"
   | "launchpad_launch_asset"
   | "launchpad_social_post"
   | "launchpad_wallet_proof"
@@ -367,6 +368,17 @@ export function createRatePolicyRegistry(
     // owner sets its own.
     launchpad_outcome_commitment: Object.freeze({
       bucket: "launchpad_outcome_commitment",
+      version: 1,
+      subjectScope: "ip",
+      windows: Object.freeze([
+        Object.freeze({ limit: 30, windowSeconds: 60 }),
+        Object.freeze({ limit: 300, windowSeconds: 3_600 }),
+      ]),
+    }),
+    // What a trader asked for with a signed order (POST /api/launchpad/order-records), per client IP: more
+    // than one hand can sign, and room for several people behind one address.
+    order_record: Object.freeze({
+      bucket: "order_record",
       version: 1,
       subjectScope: "ip",
       windows: Object.freeze([

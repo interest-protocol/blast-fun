@@ -17,8 +17,8 @@ import { aftermathPost, sameCoin, SUI_TYPE, SWAP_SLIPPAGE_BPS, type OrderFee } f
  * for gas) and only gains the quote coin.
  */
 const SLIPPAGE = SWAP_SLIPPAGE_BPS / 10_000;
-/** The most SUI the swap may take beyond what it spends, for the network fee. */
-const GAS_ALLOWANCE = 100_000_000n;
+/** The most SUI a swap, or an order, may take for the network fee. */
+export const GAS_ALLOWANCE = 100_000_000n;
 
 export class PaySwapError extends Error {}
 
