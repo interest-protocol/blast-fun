@@ -23,6 +23,10 @@ was sent. `modules/social/app/` holds only what a native app cannot do for itsel
   that id again, and refuses to sign without the record.
 - A USDC withdrawal pays no gas and stays valid for up to two days. Without a result it is still on its way, not expired.
 
+## The balance
+
+`GET /api/social/me/portfolio/coins?with=sync,move,days` answers the coins with the wallets' sync, the 24-hour move of everything they hold, and each coin's day, in one call (`contracts/app-portfolio.ts`). The coins wait at most 0.7 s for the last two. `GET /api/social/me/portfolio?view=summary&parts=move` leaves out the cost basis, the vestings and the 30-day line. The website asks for neither.
+
 ## Deleting the account
 
 The profile disappears at once, and the Telegram bot loses its link and its right to sign. Seven days later the social

@@ -53,6 +53,17 @@ test("a selected empty wallet needs just the snapshot, holdings and vesting read
   assert.equal(statements.length, 3);
 });
 
+test("a summary asked for its move alone reads neither cost, vesting nor the 30-day line", async () => {
+  const { origin, routes, statements } = summaryRoute();
+  const request = new Request(`${origin}/api/social/me/portfolio?view=summary&parts=move`, { headers: { Authorization: "Bearer test" } });
+  const response = await routes.GET(request, testClient());
+  assert.equal(response.status, 200);
+  const body = await response.json() as { unavailable: string[]; coin_summary: Record<string, unknown> };
+  assert.deepEqual(["vesting", "trend"].map((part) => body.unavailable.includes(part)), [true, true]);
+  assert.equal("move_24h" in body.coin_summary, true);
+  assert.ok(statements.every((sql) => !/vesting|portfolio_snapshots/i.test(sql)));
+});
+
 test("the rolling move reaches the response only when the query asks for it", async () => {
   // Nothing else pins route.ts's reading of the parameter: deleting that line failed no test.
   for (const [query, present] of [["view=summary", false], ["view=summary&move_24h=1", true], ["view=summary&move_24h=true", false]] as const) {

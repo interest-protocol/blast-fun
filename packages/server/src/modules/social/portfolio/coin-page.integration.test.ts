@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Pool } from "pg";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
+import { appPortfolioCoinPageSchema } from "@blast/core/modules/social/contracts/app-portfolio.ts";
+import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
+import { createAppCoinPage } from "./app-coin-page.ts";
 import { readPortfolioCoinPage } from "./coin-page.ts";
 import { readWalletHoldings, walletHoldingExactValue, walletHoldingValue } from "./wallet-holdings.ts";
 import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
@@ -84,6 +87,40 @@ test("paged and full holdings distinguish missing, stale, zero and sub-cent pric
     assert.equal(rows.find(row => row.coin_type === launched)?.launch_id, launchId);
     assert.deepEqual(rows.filter(row => row.coin_type === sold).map(row => [row.presale_id, row.launch_id]), [["sold-sale", null]]);
     assert.ok(rows.filter(row => row.coin_type !== launched).every(row => row.launch_id === null));
+  } finally {
+    await pool.end();
+  }
+});
+
+test("the app gets the page, the wallets' sync and the 24-hour move of everything they hold in one answer", { skip: !databaseUrl }, async () => {
+  const { url } = await freshTestDatabase();
+  const pool = new Pool({ connectionString: url, max: 2 });
+  const db = autocommitReader(pool, "social", { prepare: true });
+  const now = Math.floor(Date.now() / 1_000) * 1_000;
+  const [owner, other] = [`0x${"ab".repeat(32)}`, `0x${"ac".repeat(32)}`];
+  const { sui, usdc } = PORTFOLIO_COIN_TYPES;
+  const readAppCoinPage = createAppCoinPage(() => db);
+  const ask = (addresses: string[], search = "", extras: readonly ("sync" | "move" | "days")[] = ["sync", "move", "days"]) =>
+    readAppCoinPage({ db, addresses, page: 1, search, nowMs: now, hideSmall: false, extras: new Set(extras) }).then((body) => appPortfolioCoinPageSchema.parse(body));
+  try {
+    await pool.query("INSERT INTO blast_infra_fixture.wallet_sync(owner,checkpoint,timestamp_ms) VALUES ($1,70,$3),($2,60,$3)", [owner, other, now]);
+    await pool.query("INSERT INTO blast_infra_fixture.coin_balances VALUES ($1,$3,2000000000,80001),($1,$4,1000000000,80001),($2,$3,5000000,80001)", [sui, usdc, owner, other]);
+    await pool.query("INSERT INTO blast_infra_fixture.prices VALUES ($1,2,$2,'pyth') ON CONFLICT (coin_type) DO UPDATE SET usd_price=2, as_of_ms=$2", [sui, now]);
+    const bucket = Math.floor((now - 86_400_000) / 300_000) * 300_000 - 300_000;
+    await pool.query("INSERT INTO blast_infra_fixture.price_history(coin_type,resolution,bucket_ms,usd_price,as_of_ms,source) VALUES ($1,'5m',$2,1,$2,'pyth')", [sui, bucket]);
+    const both = await ask([owner, other]);
+    assert.deepEqual(both.wallet_sync, { status: "ready", checkpoint: "60", as_of_ms: now });
+    // Three SUI from 1 to 2 dollars, and five dollars that stand still: from 8 to 11.
+    assert.deepEqual([both.move_24h?.usd, Math.round(both.move_24h!.pct * 100) / 100], [3, 37.5]);
+    assert.deepEqual([both.unavailable, both.coins[0]!.coin_type, both.coins[0]!.balance, both.coins[0]!.change_24h_bps], [[], sui, "3000000000", 10_000]);
+    assert.ok(both.coins[0]!.points!.length >= 2);
+    assert.equal((await ask([owner, other], "no such coin")).move_24h?.usd, 3, "a search changes the page, not the move");
+    const plain = await readPortfolioCoinPage(db, [owner, other], 1, "", now);
+    assert.deepEqual((await ask([owner, other], "", ["sync"])).coins, plain.coins);
+    assert.deepEqual(Object.keys(plain).sort(), ["coins", "page", "page_size", "total", "wallet_has_coins"], "the website's answer has no new field");
+    const unknown = await ask([`0x${"ad".repeat(32)}`]);
+    assert.deepEqual([unknown.wallet_sync?.status, unknown.coins, unknown.move_24h], ["syncing", [], null]);
+    assert.equal((await ask([])).wallet_sync?.status, "ready");
   } finally {
     await pool.end();
   }

@@ -44,7 +44,7 @@ function withEnvironment(t: TestContext, values: Record<string, string | undefin
   t.after(endProcessPools);
 }
 
-test("T-019-AC-2 (AC-165): every portfolio read takes the primary pool, never the replica", async (t) => {
+test("T-019-AC-2 (AC-165): what a person holds is read from the primary pool, and only prices of a day ago from the replica", async (t) => {
   withEnvironment(t, { DATABASE_URL: PRIMARY, DATABASE_REPLICA_URL: REPLICA });
   const primary = primaryPool();
   assert.equal(primary.options.connectionString, PRIMARY);
@@ -55,7 +55,11 @@ test("T-019-AC-2 (AC-165): every portfolio read takes the primary pool, never th
   assert.match(source, /autocommitReader\(primaryPool\(\), "social"/);
   assert.match(source, /database: socialPortfolioDatabase/);
   assert.match(source, /wallets: socialAccounts\(\)/);
-  assert.doesNotMatch(source, /replicaPool|"replica"|socialProfile|databaseFor\(/);
+  assert.doesNotMatch(source, /"replica"|socialProfile|databaseFor\(/);
+  // The replica only gives the prices that are the same for everybody.
+  assert.match(source, /prices: socialPortfolioPrices/);
+  assert.equal(source.match(/replicaPool\(\)/g)?.length, 1);
+  assert.match(source, /autocommitReader\(replicaPool\(\), "social", \{ label: "social\.portfolio-prices"/);
   const accounts = await readFile(new URL(import.meta.resolve("@blast/server/modules/social/route-kit/shared-runtime.ts")), "utf8");
   assert.match(accounts, /new PostgresSocialAccounts\(primaryPool\)/);
   // The route reads only what it is given: no pool of its own.

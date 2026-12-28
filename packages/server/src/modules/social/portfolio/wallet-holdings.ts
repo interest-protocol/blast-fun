@@ -219,7 +219,7 @@ export async function readWalletHoldingsBatch(db: ReadableDatabase, accounts: Re
   return result;
 }
 
-function walletSync(rows: readonly Row[]): WalletSync {
+export function walletSync(rows: readonly Pick<Row, "status" | "checkpoint" | "timestamp_ms">[]): WalletSync {
   let status: WalletSync["status"] = "ready";
   let checkpoint: bigint | null = null;
   let asOf: number | null = null;
