@@ -1,7 +1,5 @@
-import { bcs } from "@mysten/sui/bcs";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { coinWithBalance, Transaction } from "@mysten/sui/transactions";
-import { fromBase64 } from "@mysten/sui/utils";
 
 import { USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS } from "./coin-types.ts";
 
@@ -41,48 +39,57 @@ export class SmallChangeError extends Error {
   }
 }
 
-/** Whether Sui runs a gasless transfer that leaves the sender this much of the coins it used. */
-const allowedChange = (change: bigint) => change === 0n || change >= USDC_MIN_WITHDRAW_ATOMS;
+/** What the Sui kit read of the sender's USDC while it built: the coins of each page it needed, and the address balance. */
+type HeldUsdc = { pages: bigint[]; addressBalance: bigint };
+
+/** The client itself, which also notes the USDC it reads. A second read could see other coins than the bytes hold. */
+function notingUsdc(client: ClientWithCoreApi, held: HeldUsdc): ClientWithCoreApi {
+  const { core } = client;
+  const noting: Partial<typeof core> = {
+    listCoins: async (input) => {
+      const page = await core.listCoins(input);
+      if (input.coinType === USDC_COIN_TYPE) held.pages.push(page.objects.reduce((sum, coin) => sum + BigInt(coin.balance), 0n));
+      return page;
+    },
+    getBalance: async (input) => {
+      const answer = await core.getBalance(input);
+      if (input.coinType === USDC_COIN_TYPE) held.addressBalance = BigInt(answer.balance.addressBalance);
+      return answer;
+    },
+  };
+  return over(client, { core: over(core, noting) });
+}
+
+/** `target` with some members replaced. The others still run on `target`, which may keep private fields. */
+function over<Target extends object>(target: Target, members: Partial<Target>): Target {
+  return new Proxy(target, {
+    get(_, name) {
+      if (Object.hasOwn(members, name)) return Reflect.get(members, name);
+      const value: unknown = Reflect.get(target, name, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
 
 /**
- * What the coins used leave over goes to the sender's address balance, and Sui holds that to the smallest gasless
- * transfer too. It would fail the transaction, so this refuses it before anyone signs.
+ * The kit takes an amount from the address balance alone when that is enough. Otherwise it merges every coin of the
+ * pages it needs, and what they leave over goes to the sender's address balance. Sui holds that change to the smallest
+ * gasless transfer too, and would fail the transaction, so this refuses it before anyone signs.
  */
-async function refuseSmallChange(client: ClientWithCoreApi, bytes: Uint8Array): Promise<void> {
-  const { sender, kind } = bcs.TransactionData.parse(bytes).V1!;
-  const { inputs, commands } = kind.ProgrammableTransaction!;
-  const used = inputs.flatMap(({ Object: object }) => object?.ImmOrOwnedObject?.objectId ?? []);
-  // An address balance gives exactly what is asked, on its own or on top of every coin used.
-  if (used.length === 0 || inputs.some((input) => input.FundsWithdrawal)) return;
-  const amount = commands.find((command) => command.SplitCoins)?.SplitCoins?.amounts[0]?.Input;
-  const pure = amount === undefined ? undefined : inputs[amount]?.Pure?.bytes;
-  if (pure === undefined) return;
-  const atoms = BigInt(bcs.u64().parse(fromBase64(pure)));
-
-  const balances = new Map<string, bigint>();
-  let cursor: string | null = null;
-  do {
-    const page = await client.core.listCoins({ owner: sender, coinType: USDC_COIN_TYPE, cursor });
-    for (const coin of page.objects) balances.set(coin.objectId, BigInt(coin.balance));
-    cursor = page.hasNextPage ? page.cursor : null;
-  } while (cursor !== null && used.some((id) => !balances.has(id)));
-  // A coin that moved since the build: Sui refuses the bytes itself.
-  if (used.some((id) => !balances.has(id))) return;
-
-  /** What `asked` would leave of the coins, taken in the same order until they are enough. */
-  const changeOf = (asked: bigint) => {
-    let held = 0n;
-    for (const id of used) {
-      if (held >= asked) break;
-      held += balances.get(id)!;
-    }
-    return held - asked;
-  };
-  const change = changeOf(atoms);
-  if (allowedChange(change)) return;
-  const less = atoms + change - USDC_MIN_WITHDRAW_ATOMS;
-  throw new SmallChangeError(atoms + change, less >= USDC_MIN_WITHDRAW_ATOMS && allowedChange(changeOf(less)) ? less : null);
+function refuseSmallChange(atoms: bigint, { pages, addressBalance }: HeldUsdc): void {
+  const merged = pages.reduce((sum, page) => sum + page, 0n);
+  const change = merged - atoms;
+  if (addressBalance >= atoms || change <= 0n || change >= USDC_MIN_WITHDRAW_ATOMS) return;
+  // Up to here the last page isn't needed, and nothing is left over.
+  const withoutLastPage = merged - (pages.at(-1) ?? 0n) + addressBalance;
+  const leavesEnough = merged - USDC_MIN_WITHDRAW_ATOMS;
+  const less = leavesEnough > withoutLastPage ? leavesEnough : withoutLastPage;
+  throw new SmallChangeError(merged, less >= USDC_MIN_WITHDRAW_ATOMS ? less : null);
 }
+
+/** What a transaction of `withdrawTransaction` takes, before the kit puts coins in its place. */
+const askedAtoms = (transaction: Transaction) =>
+  transaction.getData().commands.reduce((sum, command) => sum + BigInt((command.$Intent?.data.balance as bigint | undefined) ?? 0n), 0n);
 
 /** The full bytes of a gasless USDC withdrawal, valid this epoch and the next. */
 export async function buildGaslessWithdrawal(client: ClientWithCoreApi, transaction: Transaction): Promise<Uint8Array> {
@@ -102,8 +109,10 @@ export async function buildGaslessWithdrawal(client: ClientWithCoreApi, transact
       nonce: crypto.getRandomValues(new Uint32Array(1))[0]!,
     },
   });
-  const bytes = await transaction.build({ client });
-  await refuseSmallChange(client, bytes);
+  const atoms = askedAtoms(transaction);
+  const held: HeldUsdc = { pages: [], addressBalance: 0n };
+  const bytes = await transaction.build({ client: notingUsdc(client, held) });
+  refuseSmallChange(atoms, held);
   return bytes;
 }
 
