@@ -100,11 +100,13 @@ export function ClaimsSummary() {
   const pending = !sections.length || sections.some(({ key }) => counts.get(key) === undefined);
   const unknown = sections.some(({ key }) => counts.get(key) === "unknown");
   const ready = sections.map((section) => ({ ...section, ready: known(counts.get(section.key)) })).filter((section) => section.ready > 0);
+  // A count with a section still unread is a floor, and says so.
+  const soFar = pending || unknown;
   const total = ready.reduce((sum, section) => sum + section.ready, 0);
   return (
     <div aria-live="polite" className={styles.summary} data-ready={total > 0 ? "" : undefined}>
       <p className={styles.summaryLine}>
-        {total > 0 ? <><b className="num">{total}</b> <span>ready<span className={styles.summarySuffix}> to claim</span></span></> : <EmptyTally pending={pending} unknown={unknown} />}
+        {total > 0 ? <><b className="num">{total}</b> <span>ready{soFar ? " so far" : <span className={styles.summarySuffix}> to claim</span>}</span></> : <EmptyTally pending={pending} unknown={unknown} />}
       </p>
       {/* One section ready: the line already says how many, and its own header says where. */}
       {ready.length > 1 ? (

@@ -17,7 +17,7 @@ function WalletRow({ address, selected, hidden, onSelect }: Readonly<{ address: 
   const { text, tone } = pnlFigure(page.data ? walletTotal(page.data.pnl) : null, hidden, true);
   return <DataRow
     copy={{ value: address, label: `Copy the full address ${shortAddress(address)}` }}
-    mark={<AvatarBall decorative name={address.slice(2)} toneKey={address} />}
+    mark={<AvatarBall decorative name={address} toneKey={address} />}
     name={shortAddress(address)}
     onSelect={onSelect}
     selected={selected}

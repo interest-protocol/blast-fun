@@ -214,7 +214,7 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
         </CrField>
       </div>
     </Card>
-    <div className={cx("cr-actions cr-sticky-action")}>
+    <div className={cx("cr-actions cr-sticky-action")} data-toast-clear="">
       <KitButton loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("raise")} variant="primary">Continue to raise</KitButton>
     </div>
     </>
@@ -294,7 +294,7 @@ function DetailsStep({ form, onCover, onCoverRemove }: Readonly<{ form: Form; on
     </section>
     <LinksField form={form} />
     <Readiness issues={form.issues} state={form.state} />
-    <div className={cx("cr-actions cr-sticky-action")}>
+    <div className={cx("cr-actions cr-sticky-action")} data-toast-clear="">
       <KitButton onClick={() => goToStep("raise")}>Back</KitButton>
       <KitButton loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => review(form.issues)} variant="primary">Continue to review</KitButton>
     </div>
@@ -927,7 +927,7 @@ export function CreateForm({
           <FeesCard form={form} />
         </FoldList>
         {showRaise ? (
-          <div className={cx("cr-actions cr-sticky-action")}>
+          <div className={cx("cr-actions cr-sticky-action")} data-toast-clear="">
             <KitButton onClick={() => goToStep("token")}>Back</KitButton>
             <KitButton loading={state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("details")} variant="primary">Continue to details</KitButton>
           </div>

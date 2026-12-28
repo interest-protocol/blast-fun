@@ -3419,6 +3419,8 @@ Every trade, newest first.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `history-frame` | History before its rows arrive | both |
+| `history-visited-frame` | History's Visited tab: coins or wallets, one switch | both |
+| `history-visited-switch` | Coins or wallets | both |
 | `presales-frame` | Presales before their rows arrive | both |
 | `vesting-frame` | Vesting before its rows arrive | both |
 | `vesting-frame-signed-out` | Vesting with no wallet to read | both |
