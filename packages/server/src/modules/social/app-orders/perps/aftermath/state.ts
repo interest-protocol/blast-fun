@@ -1,0 +1,81 @@
+import { createReadCache } from "../../../read-cache.ts";
+import type { AftermathApi, Book, MarketEntry } from "./api.ts";
+import { accountInUse, LISTED_MARKETS, type AccountOnChain, type AftermathChain, type MarketOnChain, type PositionOnChain, type TicketOnChain } from "./chain.ts";
+import { waitingOrderId, type OrderOnChain } from "./lists.ts";
+import type { OrdersOfMarket } from "./order-details.ts";
+import type { StopTicket } from "./stops.ts";
+
+/** Everybody shares one read of the markets and one of each book. Aftermath's price is good for 15 seconds. */
+const MARKETS_MS = 1_000;
+const BOOK_MS = 1_000;
+
+/** A stop of this market that the app made. Only we know its values: the chain keeps their hash. */
+export type OwnStop = Readonly<{ ticket: TicketOnChain; stop: StopTicket }>;
+export type MarketOfPerson = Readonly<{
+  market: MarketOnChain;
+  /** Null when Aftermath's service doesn't answer: no order opens then, but every position can still be closed. */
+  book: Book | null;
+  account: AccountOnChain | null;
+  /** Null when the account never used this market. */
+  position: PositionOnChain | null;
+  /** Every order that waits, as many as Sui counts, with what the book on Sui says about each. */
+  waiting: Readonly<{ pending: MarketEntry["pendingOrders"]; onChain: ReadonlyMap<string, OrderOnChain> }>;
+  stops: readonly OwnStop[];
+  nowMs: number;
+}>;
+/** Aftermath's list of waiting orders and Sui don't agree yet: an order was just placed, filled or cancelled. */
+export type Changing = "changing";
+
+export type AftermathStateDependencies = Readonly<{
+  chain: AftermathChain;
+  api: Pick<AftermathApi, "book" | "markets">;
+  orderDetails: (markets: readonly OrdersOfMarket[], signal: AbortSignal) => Promise<ReadonlyMap<string, OrderOnChain>>;
+  /** The values behind these hashes, for the ones that the app made. */
+  stopsOf: (hashes: readonly string[]) => Promise<ReadonlyMap<string, StopTicket>>;
+  now?: () => number;
+}>;
+
+export function createAftermathState({ chain, api, orderDetails, stopsOf, now = Date.now }: AftermathStateDependencies) {
+  const markets = createReadCache<readonly MarketOnChain[]>(MARKETS_MS, 1, now);
+  const books = createReadCache<Book>(BOOK_MS, LISTED_MARKETS.length, now);
+  const readMarkets = () => markets.read("all", () => chain.markets());
+
+  async function waitingOf(market: MarketOnChain, account: AccountOnChain, position: PositionOnChain | null, signal: AbortSignal): Promise<MarketOfPerson["waiting"] | Changing> {
+    if (!position || position.orders === 0) return { pending: [], onChain: new Map() };
+    const pending = (await api.markets(account.number, signal)).find(({ marketId }) => marketId === market.marketId)?.pendingOrders ?? [];
+    if (new Set(pending.map(({ orderId }) => orderId)).size !== position.orders) return "changing";
+    const onChain = await orderDetails([{ marketId: market.marketId, clearingHouse: market.refs.clearingHouse, numbers: pending.map(({ orderId }) => orderId) }], signal);
+    return pending.every(({ orderId }) => onChain.has(waitingOrderId(market.marketId, orderId))) ? { pending, onChain } : "changing";
+  }
+
+  /** The account's stops that the app made, in every market. One from somewhere else hides its market, so it is left out. */
+  async function stops(accountId: string, signal: AbortSignal): Promise<readonly OwnStop[]> {
+    const tickets = await chain.tickets(accountId, signal);
+    const known = tickets.length > 0 ? await stopsOf(tickets.map(({ hash }) => hash)) : new Map<string, StopTicket>();
+    return tickets.flatMap((ticket) => {
+      const stop = known.get(ticket.hash);
+      return stop ? [{ ticket, stop }] : [];
+    });
+  }
+
+  return Object.freeze({
+    markets: readMarkets, stops,
+    accounts: chain.accounts, positions: chain.positions, settlement: chain.settlement,
+    /**
+     * One market for one person: with the account that `number` names, or the one that new positions go to. Null for a
+     * market or an account that isn't theirs or ours.
+     */
+    async read(owner: string, marketId: string, number: bigint | null, signal: AbortSignal): Promise<MarketOfPerson | Changing | null> {
+      const [all, book, accounts] = await Promise.all([readMarkets(), books.read(marketId, () => api.book(marketId)).catch(() => null), chain.accounts(owner, signal)]);
+      const market = all.find((each) => each.marketId === marketId);
+      const account = number === null ? accountInUse(accounts) : accounts.find((each) => each.number === number) ?? null;
+      if (!market || (number !== null && !account)) return null;
+      if (!account) return { market, book, account, position: null, waiting: { pending: [], onChain: new Map() }, stops: [], nowMs: now() };
+      const [positions, own] = await Promise.all([chain.positions(account.number, [marketId], signal), stops(account.accountId, signal)]);
+      const position = positions.get(marketId) ?? null;
+      const waiting = await waitingOf(market, account, position, signal);
+      return waiting === "changing" ? waiting : { market, book, account, position, waiting, stops: own.filter(({ stop }) => stop.market === marketId), nowMs: now() };
+    },
+  });
+}
+export type AftermathState = ReturnType<typeof createAftermathState>;

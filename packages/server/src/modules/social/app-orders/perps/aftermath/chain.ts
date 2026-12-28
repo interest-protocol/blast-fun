@@ -46,9 +46,15 @@ const PositionField = bcs.struct("Field", {
     asks_quantity: wad, bids_quantity: wad, pending_orders: u64, initial_margin_ratio: wad,
   }),
 });
+const TicketField = bcs.struct("Field", {
+  id, ticket_id: id,
+  value: bcs.struct("StopOrderTicket", { id, executors: bcs.vector(id), execution_domain: bcs.option(id), gas: u64, account_id: u64, stop_order_type: u64, encrypted_details: bcs.byteVector() }),
+});
+const SettlementField = bcs.struct("Field", { id, key: bcs.bool(), value: bcs.struct("SettlementPrices", { base_price: bcs.option(wad), collateral_price: bcs.option(wad), enabled: bcs.bool() }) });
 
 const CLEARING_HOUSE_TYPE = `${AFTERMATH_TYPES}::clearing_house::ClearingHouse<${USDC_COIN_TYPE}>`;
 const POSITION_KEY = `${AFTERMATH_TYPES}::keys::PositionKey`;
+const SETTLEMENT_KEY = `${AFTERMATH_TYPES}::keys::SettlementPricesKey`;
 const TICKET_KEY = `${AFTERMATH_TYPES}::keys::OrderTicketKey`;
 /** Sui gives at most this many objects in one answer. */
 const OBJECTS = 50;
@@ -85,6 +91,8 @@ export type AccountOnChain = Readonly<{
   /** Other people's keys may trade with it. The app never adds one. */
   assisted: boolean;
 }>;
+/** A stop's ticket. The chain knows neither its market nor its prices, only the hash of both in hex. */
+export type TicketOnChain = Readonly<{ id: string; executors: readonly string[]; hash: string }>;
 
 /** The account that the app opens positions with: the oldest that only its owner can use. Null makes a new one. */
 export const accountInUse = (accounts: readonly AccountOnChain[]): AccountOnChain | null => accounts.find(({ assisted }) => !assisted) ?? null;
@@ -175,14 +183,27 @@ export function createAftermathChain(client: () => ClientWithCoreApi) {
       }));
     },
     /** Every stop ticket in the account, of any market and also those made elsewhere. */
-    async tickets(accountId: string, signal?: AbortSignal): Promise<readonly string[]> {
-      const found: string[] = [];
+    async tickets(accountId: string, signal?: AbortSignal): Promise<readonly TicketOnChain[]> {
+      const fields: string[] = [];
       for (let cursor: string | null = null; ;) {
         const page: Awaited<ReturnType<ClientWithCoreApi["core"]["listDynamicFields"]>> = await client().core.listDynamicFields({ parentId: accountId, cursor, signal });
-        for (const { name } of page.dynamicFields) if (name.type.includes(TICKET_KEY)) found.push(id.parse(name.bcs));
-        if (!page.hasNextPage) return found;
+        for (const { name, fieldId } of page.dynamicFields) if (name.type === TICKET_KEY) fields.push(fieldId);
+        if (!page.hasNextPage) break;
         cursor = page.cursor;
       }
+      return (await objects(fields, signal)).flatMap((object) => {
+        // It ran or was cancelled since the list.
+        if (object instanceof ObjectError && object.reason === "notFound") return [];
+        const { ticket_id: ticket, value } = TicketField.parse(there(object).content);
+        return [{ id: ticket, executors: value.executors, hash: Buffer.from(value.encrypted_details).toString("hex") }];
+      });
+    },
+    /** The last prices of a market that Aftermath closed for good, or null while it isn't, or can't be left yet. */
+    async settlement(marketId: string, signal?: AbortSignal): Promise<Readonly<{ price: bigint; money: bigint }> | null> {
+      const [object] = await objects([deriveDynamicFieldID(marketId, SETTLEMENT_KEY, bcs.bool().serialize(false).toBytes())], signal);
+      if (object instanceof ObjectError && object.reason === "notFound") return null;
+      const { base_price: price, collateral_price: money, enabled } = SettlementField.parse(there(object).content).value;
+      return enabled && price !== null && money !== null ? { price, money } : null;
     },
   });
 }

@@ -19,8 +19,11 @@ const DRIFT_BPS = 50n;
 export type Direction = "long" | "short";
 export type Now = Readonly<{
   market: MarketOnChain;
-  /** Best price first, from Aftermath's service. Only the expected price comes from it, never a number in the bytes. */
-  book: Readonly<{ bids: readonly Level[]; asks: readonly Level[] }>;
+  /**
+   * Best price first, from Aftermath's service. Only the expected price comes from it, never a number in the bytes. Null
+   * when it doesn't answer: a close then shows the best price on chain, and everything else waits.
+   */
+  book: Readonly<{ bids: readonly Level[]; asks: readonly Level[] }> | null;
   /** What the account has here, or null when it never used this market. */
   holding: Holding | null;
   /** Blast's part of the size, in 10^18ths. */
@@ -65,6 +68,8 @@ export function unusable({ market }: Now, nowMs: number): Refusal | null {
   return old ? { refused: "price_stale" } : null;
 }
 
+const noBook = ({ book }: Now): Refusal | null => (book ? null : { refused: "price_stale" });
+
 /** The worst price a trade may fill at, on the market's step and from the best offer on chain. */
 function worstPriceOf(market: MarketOnChain, buys: boolean, slippageBps: number): bigint | null {
   const best = buys ? market.bestAsk : market.bestBid;
@@ -74,7 +79,8 @@ function worstPriceOf(market: MarketOnChain, buys: boolean, slippageBps: number)
 }
 
 function fill({ market, book, blastFee }: Now, buys: boolean, size: bigint, worstPrice: bigint): Fill | Refusal {
-  const cost = costOf(buys ? book.asks : book.bids, size, worstPrice, buys);
+  const levels = book ? (buys ? book.asks : book.bids) : [{ price: buys ? market.bestAsk! : market.bestBid!, size }];
+  const cost = costOf(levels, size, worstPrice, buys);
   if (cost === null) return { refused: "no_liquidity" };
   return { size, worstPrice, cost, price: (cost * BILLIONTH) / size, fees: { blast: times(cost, blastFee), venue: times(cost, market.takerFee) } };
 }
@@ -133,7 +139,7 @@ function leverageFor(market: MarketOnChain, held: Holding | null, asked: number 
 /** Opens a position, or adds to one with the same direction. `leverage` null keeps the position's. */
 export function planOpen(now: Now, ask: Readonly<{ direction: Direction; spend: bigint; leverage: number | null; slippageBps: number }>): OpenPlan | Refusal {
   const { market, holding } = now;
-  const stopped = unusable(now, now.nowMs);
+  const stopped = unusable(now, now.nowMs) ?? noBook(now);
   if (stopped) return stopped;
   const held = holding && holding.base !== 0n ? holding : null;
   if (held && directionOf(held) !== ask.direction) return { refused: "other_direction_open" };
@@ -196,7 +202,7 @@ const moved = ({ base }: Holding, mark: bigint) => (mark * (base < 0n ? BPS + DR
 export function planFlip(now: Now, ask: Readonly<{ leverage: number | null; slippageBps: number }>): FlipPlan | Refusal {
   const { market, holding } = now;
   if (!holding || holding.base === 0n) return { refused: "already_gone" };
-  const stopped = unusable(now, now.nowMs);
+  const stopped = unusable(now, now.nowMs) ?? noBook(now);
   if (stopped) return stopped;
   const leverage = ask.leverage ?? leverageOf(holding.ratio);
   if (!Number.isInteger(leverage) || leverage < 1 || leverage > leverageOf(market.initialRatio)) return { refused: "perps_leverage" };
@@ -240,4 +246,11 @@ export function planMargin(now: Now, atoms: bigint): MarginPlan | Refusal {
   if (atoms < 0n && -atoms > removable(now)) return { refused: "margin_too_low", most: removable(now) };
   const after = { ...holding, margin: holding.margin + toWad(atoms) };
   return { atoms: abs(atoms), after, liquidation: liquidationPrice(after, market) };
+}
+
+/** Leaves a market that Aftermath closed for good, at its last prices. The contract takes no fee; one part in a hundred is kept as room, because nobody could try it yet. */
+export function planSettled(holding: Holding, free: bigint, last: Readonly<{ price: bigint; money: bigint }>): Readonly<{ returns: bigint; least: bigint; profit: bigint }> {
+  const profit = profitAt(holding, last.price);
+  const returns = free + toAtoms(holding.margin + over(profit, last.money));
+  return { returns, least: floorTo((returns * 99n) / 100n, CENT), profit };
 }

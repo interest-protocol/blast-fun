@@ -92,6 +92,8 @@ export function liquidationPrice(holding: Holding, market: MarketOnChain): bigin
 
 /** Best price first, in billionths. */
 export type Level = Readonly<{ price: bigint; size: bigint }>;
+const billionths = (value: number) => BigInt(Math.round(value * 1e9));
+export const levelsOf = (rows: readonly Readonly<{ price: number; size: number }>[]): readonly Level[] => rows.map(({ price, size }) => ({ price: billionths(price), size: billionths(size) }));
 /** What `size` billionths cost against these offers, in dollars, or null when they are too few. */
 export function costOf(levels: readonly Level[], size: bigint, worst: bigint, buys: boolean): bigint | null {
   let left = size;

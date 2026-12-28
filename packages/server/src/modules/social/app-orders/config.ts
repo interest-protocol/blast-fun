@@ -32,7 +32,10 @@ const settingsSchema = z.strictObject({
   max_order_usd: dollars.default(25_000_000n),
   /** The most Blast pays in network fees and deposits for one person in 24 hours. */
   daily_network_cost_usd: dollars.default(1_000_000n),
-  /** Each switch stops only what makes something new. Closing, cancelling and taking money back always work. */
+  /**
+   * Each switch stops only what makes something new. Closing, cancelling and taking money back always work.
+   * Aftermath has no fee of ours yet: a person must allow one before an order carries it, a close too.
+   */
   perps: z.strictObject({
     terms_version: z.string().min(1).max(32), countries_off: z.array(country),
     max_margin_usd: dollars, max_leverage: z.number().int().min(1).max(1_000).nullable().default(null),
@@ -41,9 +44,7 @@ const settingsSchema = z.strictObject({
       /** The address that may run a stop. Without one there are no stops. */
       stop_executor: z.string().regex(/^0x[0-9a-f]{64}$/).nullable().default(null),
       cancel_all_markets: z.number().int().min(1).max(10).default(10),
-      /** Blast's number at Aftermath and its share of the size. Null takes nothing. */
-      fee: z.strictObject({ integrator_id: z.number().int().min(0), bps: z.number().int().min(1).max(100) }).nullable().default(null),
-    }).default({ open: false, limit: false, stop_executor: null, cancel_all_markets: 10, fee: null }),
+    }).default({ open: false, limit: false, stop_executor: null, cancel_all_markets: 10 }),
     parchment: parchmentSettingsSchema.default({ open: false, builder: null }),
   }).nullable().default(null),
   min_app_version: z.string().default("1.0.0"),
@@ -109,7 +110,7 @@ function perpsView(perps: AppOrderSettings["perps"]): AppConfig["perps"] {
     terms_version: perps.terms_version,
     venues: {
       aftermath: {
-        ...always, open: aftermath.open, limit: aftermath.open && aftermath.limit, stop: aftermath.stop_executor !== null, fee_bps: aftermath.fee?.bps ?? 0, fee_on: "size",
+        ...always, open: aftermath.open, limit: aftermath.open && aftermath.limit, stop: aftermath.stop_executor !== null, fee_bps: 0, fee_on: "size",
         cancel_all_markets: aftermath.cancel_all_markets,
       },
       parchment: { ...always, open: parchment.open, limit: false, stop: false, fee_bps: parchment.builder?.newTrades ? parchment.builder.feeBps : 0, fee_on: "profit" },

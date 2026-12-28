@@ -6,7 +6,7 @@ import { deriveObjectID, fromBase64, toBase64 } from "@mysten/sui/utils";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { endingAt } from "@blast/core/modules/sponsor/end-time.ts";
 import { AFTERMATH_PACKAGE, AFTERMATH_TYPES, ACCOUNT_CAP_TYPE, REGISTRY } from "@blast/server/modules/social/app-orders/perps/aftermath/contract.ts";
-import { stopDetails, stopHash, stopValues, WHOLE_POSITION, type StopTicket } from "@blast/server/modules/social/app-orders/perps/aftermath/stops.ts";
+import { stopDetails, stopHash, stopProof, WHOLE_POSITION, type StopTicket } from "@blast/server/modules/social/app-orders/perps/aftermath/stops.ts";
 import {
   addMarginTransaction, closeTransaction, flipTransaction, openTransaction, removeMarginTransaction, settleTransaction, stopTransaction, withdrawTransaction, type Opening,
 } from "@blast/server/modules/social/app-orders/perps/aftermath/transactions.ts";
@@ -90,18 +90,6 @@ function toApprove(bytes: Uint8Array, money: Money, proof: Proof | null) {
     ...(proof && { proof }),
   };
 }
-
-/** What the phone needs to work out the hash in the bytes. The order of the fields is the order in the hash. */
-function stopProof(stop: StopTicket) {
-  const { fee, ...values } = stopValues(stop);
-  return {
-    type: "aftermath_stop", executor: stop.executor,
-    details: { ...values, expires_at_ms: String(values.expires_at_ms), stop_loss: text(values.stop_loss), take_profit: text(values.take_profit),
-      size: String(values.size), limit_price: "0", order_type: "0", fee },
-    salt: Buffer.from(stop.salt).toString("hex"),
-  };
-}
-const text = (value: bigint | null) => (value === null ? null : String(value));
 
 /** The same bytes with one thing changed. The end stays right and last, unless the change is of the end itself. */
 function changed(bytes: Uint8Array, { change, ofEnd }: Refusal): Uint8Array {

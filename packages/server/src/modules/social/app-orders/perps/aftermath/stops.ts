@@ -69,3 +69,10 @@ export function stopValues(stop: StopTicket) {
 
 export const stopDetails = (stop: StopTicket): Uint8Array => new Uint8Array([...Details.serialize(stopValues(stop)).toBytes(), ...stop.salt]);
 export const stopHash = (stop: StopTicket): Uint8Array => blake2b(stopDetails(stop), { dkLen: 32 });
+
+/** What the phone needs to work out the hash itself: every value under the contract's name, in the order of the hash. */
+export const stopProof = (stop: StopTicket) => ({
+  type: "aftermath_stop", executor: stop.executor,
+  details: Object.fromEntries(Object.entries(stopValues(stop)).map(([name, value]) => [name, typeof value === "bigint" ? String(value) : value])),
+  salt: Buffer.from(stop.salt).toString("hex"),
+});
