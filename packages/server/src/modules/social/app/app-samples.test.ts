@@ -119,17 +119,18 @@ const trades: readonly Trade[] = Object.entries(samples).filter(([file]) => /^su
 }));
 const callsOf = ({ commands }: Trade) => commands.flatMap(({ MoveCall: call }, at) => (call ? [{ ...call, at, types: call.typeArguments.map((type) => (type.includes("::") ? normalizeStructTag(type) : type)) }] : []));
 
-test("every hop says that only the coin the person pays with may come back from an exchange", () => {
+test("on its last use only the coin the person pays with may come back from an exchange", () => {
+  const ALL = (1n << 64n) - 1n;
   let hops = 0;
   for (const trade of trades) {
+    const last = new Map<string, bigint>();
     for (const hop of callsOf(trade).filter(({ module, function: name }) => name === "swap" && /^(cetus|bluefin)$/.test(module))) {
       const given = hop.arguments.map(trade.pure);
       const forward = given.find((value) => value?.length === 1)![0] === 1;
-      const all = BigInt(bcs.u64().parse(given.find((value) => value?.length === 8)!)) === (1n << 64n) - 1n;
-      if (hop.types[forward ? 0 : 1] === trade.paid) continue;
-      assert.equal(all, false, trade.label);
-      hops += 1;
+      last.set(hop.types[forward ? 0 : 1]!, BigInt(bcs.u64().parse(given.find((value) => value?.length === 8)!)));
     }
+    for (const [coin, amount] of last) assert.equal(amount, coin === trade.paid ? ALL : ALL - 1n, `${trade.label}: ${coin}`);
+    hops += [...last.keys()].filter((coin) => coin !== trade.paid).length;
   }
   assert.ok(hops > 0);
 });
@@ -145,8 +146,8 @@ test("a buy on a curve that takes SUI proves that nothing came back, and gives t
     const proofs = calls.filter(({ function: name, types }) => name === "destroy_zero" && types[0] === normalizeStructTag("0x2::sui::SUI"));
     assert.equal(proofs.length, 1, trade.label);
     const [rest] = proofs[0]!.arguments;
-    // What the curve returned beside the bought coin, or the payment it took its amount from.
-    const change = rest!.NestedResult ? isDeepStrictEqual(rest!.NestedResult, [buy.at, 1]) : buy.arguments.some((argument) => isDeepStrictEqual(argument, rest));
+    // What the curve returned beside the bought coin. Popular takes its amount from the payment, and leaves the rest there.
+    const change = trade.label.startsWith("sui-buy-popular") ? isDeepStrictEqual(rest, buy.arguments[4]) : isDeepStrictEqual(rest!.NestedResult, [buy.at, 1]);
     assert.ok(proofs[0]!.at > buy.at && change, trade.label);
     const toWallet = trade.commands.flatMap(({ TransferObjects: sent }) => (sent && toHex(trade.pure(sent.address)!) === trade.wallet.slice(2) ? sent.objects : []));
     assert.deepEqual(toWallet.map(({ NestedResult: from }) => from), [[buy.at, 0]], trade.label);
