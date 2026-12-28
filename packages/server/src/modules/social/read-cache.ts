@@ -26,16 +26,16 @@ export const SHARED_READ_TTL_MS = 10_000;
  * `load` through the fleet-wide tier, so the API's processes share one read
  * of a public answer instead of each running it against the replica. The
  * answer carries the time its read began, and the local entry ages from that
- * time: a reused answer is never sent as fresher than it is.
+ * time: a reused answer is never sent as fresher than it is. `ttlMs` is ten seconds at most.
  */
-export function sharedLoad<T>(shared: SharedPublicRead | undefined, key: string, load: ReadLoad<T>, now = Date.now): ReadLoad<T> {
+export function sharedLoad<T>(shared: SharedPublicRead | undefined, key: string, load: ReadLoad<T>, now = Date.now, ttlMs = SHARED_READ_TTL_MS): ReadLoad<T> {
   if (!shared) return load;
   return async (readAt, background) => {
     const stored = await shared(key, async () => {
       let readAtMs = now();
       const value = await load((ms) => { readAtMs = Math.min(readAtMs, ms); }, background);
       return { readAtMs, value };
-    }, SHARED_READ_TTL_MS, (value) => value.readAtMs);
+    }, ttlMs, (value) => value.readAtMs);
     readAt(stored.readAtMs);
     return stored.value;
   };

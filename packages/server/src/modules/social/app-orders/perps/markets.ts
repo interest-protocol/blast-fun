@@ -3,7 +3,7 @@ import {
   APP_PERP_CANDLES, APP_PERP_LINE_POINTS, type AppPerpCandle, type AppPerpCandleInterval, type AppPerpLines, type AppPerpMarket, type AppPerpRefusal, type AppPerpVenue,
 } from "@blast/core/modules/social/contracts/app-perps.ts";
 
-import { createReadCache, type SharedPublicRead } from "../../read-cache.ts";
+import { createReadCache, sharedLoad, type SharedPublicRead } from "../../read-cache.ts";
 import { decimalText, usdText } from "../amounts.ts";
 import type { AftermathApi, DayStats } from "./aftermath/api.ts";
 import { LISTED_MARKETS, type MarketOnChain } from "./aftermath/chain.ts";
@@ -24,13 +24,14 @@ const LIST_MS = SECOND;
 const LIST_STALE_MS = 10 * SECOND;
 const STATS_MS = 30 * SECOND;
 const PICTURES_MS = 60 * MINUTE;
-/** A market keeps a field for everyone who ever traded there, so counting is a large read. All servers together do it once. */
+/** A market keeps a field for everyone who ever traded there, so counting is a large read. */
 const COUNTS_MS = 5 * MINUTE;
 const RETRY_MS = 30 * SECOND;
 const LINES_MS = MINUTE;
 const LINES_STALE_MS = 10 * MINUTE;
-const CHART_MS = 5 * SECOND;
-const TAIL_MS = 2 * SECOND;
+/** Aftermath takes 1,000 requests in 10 seconds from all servers together. Every chart there in every interval, open at once, asks for 910. */
+const CHART_MS = 10 * SECOND;
+const TAIL_MS = 3 * SECOND;
 export const TAIL_CANDLES = 60;
 const CHARTS = 200;
 
@@ -53,7 +54,7 @@ export type PerpsMarketsDependencies = Readonly<{
   openPositions: (marketId: string) => Promise<OpenPositions>;
   parchment: Pick<Parchment, "markets" | "candles">;
   settings: () => PerpsMarketSettings;
-  /** Without it each process counts for itself. */
+  /** The tier that all servers share, for candles. Without it each process reads its own. */
   shared?: SharedPublicRead;
   now?: () => number;
 }>;
@@ -113,7 +114,7 @@ function aftermathView(market: MarketOnChain, { stats, pictures, counts }: Extra
     price_usd: priceText(bestBid === null || bestAsk === null ? index.price : ((bestBid + bestAsk) / 2n) * BILLIONTH), mark_price_usd: priceText(mark), price_at_ms: index.atMs, stale,
     change_24h_bps: day ? Math.round(day.priceChangePercentage * 10_000) : null, volume_24h_usd: day ? day.volumeUsd.toFixed(2) : null,
     open_interest_usd: dollarsText(times(market.openInterest, mark)), ...countsView(counts?.get(marketId) ?? null),
-    ...leverage.view, min_size_usd: costText(atomsUp(market.leastOrderUsd)), funding_bps_hour: fundingText(hourlyFunding(market)), venue_fee_bps: decimalText(market.takerFee, 14),
+    ...leverage.view, min_size_usd: costText(atomsUp(market.leastOrderUsd)), max_size_usd: null, funding_bps_hour: fundingText(hourlyFunding(market)), venue_fee_bps: decimalText(market.takerFee, 14),
     status: trades ? "open" : "paused", closes_at_ms: null, force_close: false,
     can_open: refusal === null, can_close: trades, can_increase: refusal === null, can_add_margin: trades, can_close_part: trades, refusal,
   };
@@ -129,13 +130,13 @@ function parchmentView(facts: MarketFacts, logo: string | null, { parchmentOpen,
     price_usd: facts.priceWad === null ? null : priceText(facts.priceWad), mark_price_usd: null, price_at_ms: facts.priceAtMs, stale,
     change_24h_bps: facts.change24hBps, volume_24h_usd: facts.volume24h === null ? null : usdText(facts.volume24h), open_interest_usd: usdText(facts.openInterest),
     ...countsView(longs === null || shorts === null ? null : { longs, shorts, atMs: nowMs }),
-    ...leverage.view, min_size_usd: costText(facts.minSize), funding_bps_hour: null, venue_fee_bps: String(facts.winFeeBps),
+    ...leverage.view, min_size_usd: costText(facts.minSize), max_size_usd: null, funding_bps_hour: null, venue_fee_bps: String(facts.winFeeBps),
     status, closes_at_ms: facts.closesAtMs, force_close: facts.closesAtMs !== null,
     can_open: refusal === null, can_close: closes, can_increase: false, can_add_margin: false, can_close_part: closes, refusal,
   };
 }
 
-export function createPerpsMarkets({ state, api, openPositions, parchment, settings, shared = (_key, load) => load(), now = Date.now }: PerpsMarketsDependencies) {
+export function createPerpsMarkets({ state, api, openPositions, parchment, settings, shared, now = Date.now }: PerpsMarketsDependencies) {
   const lists = createReadCache<List>(LIST_MS, 1, now, { ms: LIST_STALE_MS, label: "app_perps.markets" });
   const lines = createReadCache<Omit<AppPerpLines, "next_read_ms">>(LINES_MS, 1, now, { ms: LINES_STALE_MS, label: "app_perps.lines" });
   const charts = createReadCache<readonly AppPerpCandle[]>(CHART_MS, CHARTS, now);
@@ -148,7 +149,7 @@ export function createPerpsMarkets({ state, api, openPositions, parchment, setti
     // One after the other: nobody waits for this.
     for (const id of LISTED_MARKETS) {
       try {
-        counted.set(id, await shared(`app_perps.counts:${id}`, async () => ({ ...await openPositions(id), atMs: now() }), COUNTS_MS, ({ atMs }) => atMs));
+        counted.set(id, { ...await openPositions(id), atMs: now() });
       } catch (error) {
         observeMetric("read_cache.refresh", { cache: "app_perps.counts", outcome: "failed", cause: errorLabel(error) });
       }
@@ -210,8 +211,8 @@ export function createPerpsMarkets({ state, api, openPositions, parchment, setti
     }),
     /** Everybody shares the longest chart, whatever part they ask for. */
     candles: async (key: string, interval: AppPerpCandleInterval, limit: number) =>
-      (await charts.read(`${key}:${interval}`, () => readCandles(key, interval, APP_PERP_CANDLES))).slice(-limit),
-    tail: (key: string, interval: AppPerpCandleInterval) => tails.read(`${key}:${interval}`, () => readCandles(key, interval, TAIL_CANDLES)),
+      (await charts.read(`${key}:${interval}`, sharedLoad(shared, `app_perps.chart:${key}:${interval}`, () => readCandles(key, interval, APP_PERP_CANDLES), now, CHART_MS))).slice(-limit),
+    tail: (key: string, interval: AppPerpCandleInterval) => tails.read(`${key}:${interval}`, sharedLoad(shared, `app_perps.tail:${key}:${interval}`, () => readCandles(key, interval, TAIL_CANDLES), now, TAIL_MS)),
   });
 }
 export type PerpsMarkets = ReturnType<typeof createPerpsMarkets>;
