@@ -551,7 +551,9 @@ hand-rolls them.
   free of chevrons and show price movement with signed values.
 - **Dropdown triggers.** Menus, selects, coin pickers and disclosures use
   `DisclosureButton` or `SelectField`. The 16px chevron is built in and turns
-  when open; features never draw their own arrow. A native `<details>` takes
+  when open; features never draw their own arrow. `SelectField` is the browser's
+  `<select>`: with a mouse its list is a Base UI menu, and a touch screen keeps the
+  phone's own picker (Jose, 2026-12-28). A native `<details>` takes
   `DisclosureSummary`: a full row for a section, `inline` for a quiet line among text.
   The lint rejects a bare `<summary>`, which brings the browser's own triangle.
 - **`kit/Checkbox.tsx` and `kit/Switch.tsx`.** Checked is pink with a white

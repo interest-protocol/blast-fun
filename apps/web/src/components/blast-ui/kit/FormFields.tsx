@@ -3,6 +3,7 @@ import { FieldBoxInput } from "./Field.tsx";
 import clsx from "clsx";
 import type { ComponentPropsWithRef } from "react";
 import { ControlChevron } from "../ControlChevron";
+import { SelectControl } from "./SelectMenu.tsx";
 import variants from "./FormFields.module.css";
 import styles from "../Controls.module.css";
 
@@ -29,7 +30,7 @@ export function TextArea({ className, resize = "vertical", ...props }: Omit<Comp
 
 export function SelectField({ className, size = "md", variant, ...props }: Omit<ComponentPropsWithRef<"select">, "size" | "style"> & { size?: FieldSize; variant?: "inline" | "toolbar" }) {
   return <span data-ui-select="" className={clsx(styles.selectField, variant === "inline" && variants.inline, className)}>
-    <select {...props} data-ui-input="" data-ui-size={size} className={clsx(styles.input, styles.selectInput, variant === "toolbar" && toolbar.action)} />
+    <SelectControl {...props} data-ui-input="" data-ui-size={size} className={clsx(styles.input, styles.selectInput, variant === "toolbar" && toolbar.action)} />
     <ControlChevron />
   </span>;
 }

@@ -90,12 +90,12 @@ test("OA-28 M1: useToast() is the provider's showToast in a shell, and does noth
   assert.equal(sonner.getHistory().length, before);
 });
 
-test("OA-28 M1: a plain toast lives 3.6 s, a subtitle makes it rich, a link makes it rich for 7 s; none can be swiped away", () => {
+test("OA-28 M1: a plain toast lives 3.6 s, a subtitle makes it rich, a link makes it rich for 7 s; each can be swiped away", () => {
   showToast("Celebrations are on");
   const plain = latest();
   assert.equal(plain.duration, 3600);
   assert.equal(plain.className, undefined);
-  assert.equal(plain.dismissible, false);
+  assert.equal(plain.dismissible, true);
   assert.equal(plain.type, undefined);
   assert.ok(isValidElement(plain.jsx));
 
@@ -106,7 +106,10 @@ test("OA-28 M1: a plain toast lives 3.6 s, a subtitle makes it rich, a link make
   showToast("Committed $250 to Meridian", LINK);
   assert.equal(latest().duration, 7000);
   assert.equal(latest().className, "rich");
-  assert.equal(latest().dismissible, false);
+  assert.equal(latest().dismissible, true);
+
+  showToast("Sending", { tone: "pending" });
+  assert.equal(latest().dismissible, false, "work in progress stays until it settles");
 });
 
 test("OA-28 M1: a toast has a tick, bold title, subtitle, explorer link and dismiss button, without a countdown", () => {
