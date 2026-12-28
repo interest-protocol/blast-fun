@@ -242,7 +242,7 @@
   .activityPanel { --activity-block: min(50svh, 30rem); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .activityPanel:not([hidden], [data-activity-panel="posts"]) { animation: revealPanel 140ms ease-out; }
+  .activityPanel:not([hidden], [data-activity-panel="posts"]) { animation: revealPanel var(--t1) ease-out; }
   @keyframes revealPanel { from { opacity: .7; } }
 }
 .progressCard .stats { margin-top: .75rem; }
@@ -304,7 +304,7 @@
 @media (prefers-reduced-motion: no-preference) {
   /* The fill animates its width, not its transform: a scaled rect would drag the rounded end with
      it. `width` on an SVG geometry attribute is animatable in CSS in every browser we ship to. */
-  .bondFill { transition: width .4s cubic-bezier(.22, 1, .36, 1); }
+  .bondFill { transition: width var(--t4) cubic-bezier(.22, 1, .36, 1); }
 }
 
 .card progress::-webkit-progress-bar { background: var(--track); }
@@ -2116,7 +2116,7 @@
 .page[data-coin-page] .marketChart .stats [data-market-fact="FDV"] dd { color: var(--ink-2); }
 .stats dd .holderShortcut { margin-block: -.75rem; margin-inline: -.5rem; padding-inline: .5rem; min-block-size: 2.75rem; font: inherit; color: inherit; }
 @media (prefers-reduced-motion: no-preference) {
-  .pressureTrack rect { transition: width 240ms var(--ease-std), x 240ms var(--ease-std); }
+  .pressureTrack rect { transition: width var(--t2) var(--ease-std), x var(--t2) var(--ease-std); }
 }
 
 /* The narrow terminal leads with identity and valuation. Keep controls within thumb reach. */
@@ -2175,7 +2175,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .marketChart [data-coin-panel]:where(:not(dialog *)) {
-      transition: opacity 140ms ease-out, transform 180ms cubic-bezier(.2,.8,.2,1), visibility 180ms;
+      transition: opacity var(--t1) ease-out, transform var(--t2) cubic-bezier(.2,.8,.2,1), visibility var(--t2);
     }
   }
   .actionPair { display: grid; min-block-size: 2.75rem; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .5rem; }

@@ -18,4 +18,8 @@
   [data-desktop-home] .filters .chip span { display:inline; }
 }
 [data-phone-home] .filters { display:contents; }
-[data-phone-home] .filters .chip { flex:1; min-width:0; padding:0; }
+/* Plain words from the page's left line, so the coins below come first. A chosen one gets its fill back.
+   The pull to the left puts the first icon on that line and takes up the row's gap between the two. */
+[data-phone-home] .filters .chip { min-width:44px; margin-inline-start:-.5rem; padding-inline:.5rem; }
+[data-phone-home] .filters .chip:last-child { margin-inline-end:auto; }
+[data-phone-home] .filters .chip:not([aria-pressed="true"]) { background:none; box-shadow:none; color:var(--muted); }

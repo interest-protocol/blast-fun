@@ -52,7 +52,7 @@
    not as wide as an address, so the text fades rather than snapping under the reader's eye.
    Reduce Motion gets the swap with no fade. */
 [data-blast-ui] .who {
-  animation: tickerWhoIn 160ms ease-out both;
+  animation: tickerWhoIn var(--t1) ease-out both;
 }
 
 @keyframes tickerWhoIn {

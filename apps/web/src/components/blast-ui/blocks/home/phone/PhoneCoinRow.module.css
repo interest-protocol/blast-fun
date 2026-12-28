@@ -295,8 +295,9 @@
 [data-phone-home] .row .paid { inset:auto auto 0 1rem; place-items:start end; inline-size:2.75rem; block-size:2.75rem; padding:1rem .25rem 0 0; clip-path:polygon(1rem 0, 100% 0, 100% 100%, 0 100%, 0 1.25rem, 1rem 1.25rem); }
 [data-phone-home] .row .copy {
   position:relative; z-index:2; flex:0 0 44px;
-  width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--muted);
+  width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--row-icon);
 }
+[data-phone-home] .row :global(.lr-soc) { color:var(--row-icon); }
 /* Bound both sides of the gap so a long ticker and the actions never share a tap. */
 [data-phone-home] .wrap .actions,
 [data-phone-home] .wrap .row { --trade-width:min(54cqi, 9.75rem); }

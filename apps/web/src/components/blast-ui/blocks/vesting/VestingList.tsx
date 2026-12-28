@@ -80,7 +80,7 @@ function NextUnlock({ row, now, hidden, explore, href }: RowProps) {
 function ScheduleAction({ claim, href, symbol, explore }: Readonly<{
   claim: boolean; href: string; symbol: string | undefined; explore: boolean;
 }>) {
-  if (claim) return <KitButtonLink variant="primary" href={href}>Claim</KitButtonLink>;
+  if (claim) return <KitButtonLink href={href}>Claim</KitButtonLink>;
   if (explore) return <ScheduleIcon name="open" />;
   return <IconButtonLink square tone="matte" prefetch={false} aria-label={`View ${symbol} schedule`} href={href}>
     <ScheduleIcon name="open" />

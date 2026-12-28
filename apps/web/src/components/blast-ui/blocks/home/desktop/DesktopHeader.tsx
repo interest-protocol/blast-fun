@@ -114,6 +114,8 @@ export type DesktopHeaderProps = Readonly<{
   accountFailure?: Readonly<{ message?: string; retry: () => void }>;
   switchingWallet?: boolean;
   signIn?: HeaderSignIn;
+  /** Home has no action of its own, so Sign in is its filled button. Elsewhere the page's own action is. */
+  signInLeads?: boolean;
 }>;
 
 /**
@@ -130,6 +132,7 @@ export function DesktopHeader({
   accountState = account ? "signed-in" : "guest",
   switchingWallet = false,
   signIn,
+  signInLeads = false,
   names,
 }: DesktopHeaderProps) {
   const profile = useRef<HTMLButtonElement>(null);
@@ -169,7 +172,7 @@ export function DesktopHeader({
                   <>
                     <GuestSettings />
                     <HeaderLaunch />
-                    <KitButtonLink {...headerSignInProps(signIn, accountState === "guest-pending")} size="sm" variant="primary">
+                    <KitButtonLink {...headerSignInProps(signIn, accountState === "guest-pending")} size="sm" variant={signInLeads ? "primary" : "default"}>
                       Sign in
                     </KitButtonLink>
                   </>

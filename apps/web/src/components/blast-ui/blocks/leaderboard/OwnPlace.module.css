@@ -96,7 +96,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .bar {
-    transition: opacity 0.16s ease-out, translate 0.16s ease-out, visibility 0.16s;
+    transition: opacity var(--t1) ease-out, translate var(--t1) ease-out, visibility var(--t1);
   }
   .bar[data-hidden] {
     translate: 0 0.5rem;

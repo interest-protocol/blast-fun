@@ -85,11 +85,11 @@
 .page:not([data-open]) { transform: translateX(100%); opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .drawer.drawer { transition: opacity 150ms linear; }
+  .drawer.drawer { transition: opacity var(--t1) linear; }
   .drawer.drawer[data-starting-style],
   .drawer.drawer[data-ending-style] { transform: none; opacity: 0; }
   .coins,
-  .page { transition: opacity 150ms linear; }
+  .page { transition: opacity var(--t1) linear; }
   .coins[data-behind],
   .page:not([data-open]) { transform: none; }
 }

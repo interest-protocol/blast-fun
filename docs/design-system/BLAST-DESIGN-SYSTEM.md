@@ -208,7 +208,8 @@ where it stands now.
   price, and the 404 and launch artwork. Old values left in the presale and
   trade styles move with the next change to those screens.
 - **Colour.**
-  - One primary action, in one flat fill: `--action-fill` with `--on-action`
+  - One primary action in view, in one flat fill (Jose, 2026-12-28). A button that repeats on every row of a list is never
+    it, Launch in the tab bar is quiet, and the header's Sign in is filled on Home only. The fill is `--action-fill` with `--on-action`
     text (Jose, 2026-11-14: no gradient). It is the palette's accent: Blast
     pink `#c11665` in Blast Original and
     blue `#0053db` in Sui Coins. "Pink" in these rules means that accent.
@@ -220,8 +221,8 @@ where it stands now.
   - Never write a palette's accent as a number, see-through ones included: mix
     it from the token. On a coin's picture or dark glass use the `--on-art-*`
     colours, because a light theme's own are too deep there.
-  - The desktop rail uses the accent for its active icon. The helmet, Launch plus
-    and Home’s active tab underline carry the brand accent. Account verification
+  - The desktop rail uses the accent for its active icon. The helmet, the desktop header's
+    Launch and Home’s active tab underline carry the brand accent. Account verification
     uses the ink check. A verified coin has a pink check beside its name
     or ticker, with “Verified” on hover. Write "PnL".
   - Green and red (`--up`, `--down`) mark price moves, PnL, and labeled swap directions in Launch activity. A to-do
@@ -236,8 +237,8 @@ where it stands now.
 - **Motion.** Use `--t1` (120 ms), `--t2` (200 ms), `--t3` (280 ms), `--t4`
   (300 ms) and `--ease-std` (the strong ease-out; `--ease-io` for on-screen movement,
   `--ease-drawer` for sheets and sidebars; script reads the same values from
-  `blast-ui/motion-tokens.ts`): roughly 120–180 ms for feedback and 180–240 ms for
-  secondary disclosures, and 300 ms at most for UI motion. Keep
+  `blast-ui/motion-tokens.ts`): `--t1` for feedback and for closing, `--t2` for what opens, `--t3` and `--t4` for
+  what travels far. No other time for UI motion. A loop, a finger's own speed and the answer to a trade or a milestone keep their own. Keep
   frequent keyboard actions immediate, transitions interruptible and input usable;
   no decorative bounce/counting through financial values. 
 ### Surface, type and control roles

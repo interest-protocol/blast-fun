@@ -66,6 +66,10 @@
 }
 
 [data-blast-ui] .line .more { display: none; }
+/* The icons rest a step behind the ticker. The kit still brings one to full ink under the pointer. */
+[data-blast-ui] .line > button,
+[data-blast-ui] .links > a,
+[data-blast-ui] .options > button { color: var(--row-icon); }
 
 /* The First buy shortcut must never reach up into Copy or the links. Keep
    its extra hit area below the label, within the row even on touchscreens. */

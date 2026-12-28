@@ -466,11 +466,11 @@
     opacity: .7;
   }
   .champ {
-    transition: translate 0.2s ease-out;
+    transition: translate var(--t2) ease-out;
   }
   .list .score strong,
   .overtake {
-    animation: land 0.26s cubic-bezier(0.23, 1, 0.32, 1) both;
+    animation: land var(--t3) cubic-bezier(0.23, 1, 0.32, 1) both;
   }
   @media (hover: hover) {
     .stand:has(button:hover) .champ {

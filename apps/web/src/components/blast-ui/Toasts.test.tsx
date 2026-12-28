@@ -241,7 +241,7 @@ const rule = (selector: string, within = css) => {
 test("toast motion retargets transform and opacity without animating layout", () => {
   const toast = rule("ol.toasts > li.toast[data-sonner-toast]");
   assert.match(toast, /transition: opacity/);
-  assert.match(toast, /transform 240ms/);
+  assert.match(toast, /transform var\(--t2\)/);
   assert.doesNotMatch(toast, /animation:|transition: all|transition: height/);
   assert.match(rule('ol.toasts > li.toast[data-sonner-toast][data-removed="true"][data-removed="true"]'), /opacity: 0/);
 });

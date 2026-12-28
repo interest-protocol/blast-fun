@@ -22,7 +22,7 @@
   text-decoration: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color .15s ease;
+  transition: background-color var(--t1) ease;
 }
 @media (hover: hover) and (pointer: fine) {
   .link:hover { background-color: var(--board-tint-7-5); }
@@ -36,7 +36,7 @@
   block-size: 1rem;
   margin-inline-start: auto;
   color: var(--muted);
-  transition: color .15s ease;
+  transition: color var(--t1) ease;
 }
 @media (prefers-reduced-motion: reduce) {
   .link, .chevron { transition: none; }

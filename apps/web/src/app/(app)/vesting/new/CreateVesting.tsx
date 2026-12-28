@@ -12,7 +12,7 @@ import { FieldGroup, SelectField, TextField } from "#web/components/blast-ui/kit
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { AnimatePresence, domAnimation, LazyMotion, m, useIsPresent } from "motion/react";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { T1 } from "#web/components/blast-ui/motion-tokens.ts";
+import { T1, T2 } from "#web/components/blast-ui/motion-tokens.ts";
 import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
@@ -951,7 +951,7 @@ function ReleaseRow({ row, index, form, patch, remove }: Readonly<{
     initial={{ opacity: immediate ? 1 : 0, transform: immediate ? "translateY(0)" : "translateY(4px)" }}
     animate={{ opacity: 1, transform: "translateY(0)" }}
     exit={{ opacity: 0, transform: "translateY(0)", transition: { duration: immediate ? 0 : T1 / 1000 } }}
-    transition={{ duration: immediate ? 0 : .18, ease: [.23, 1, .32, 1] }}
+    transition={{ duration: immediate ? 0 : T2 / 1000, ease: [.23, 1, .32, 1] }}
   >
     <span className={createStyles.releaseNumber}>
       Release {index + 1}

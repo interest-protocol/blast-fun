@@ -10,7 +10,7 @@
   border-radius: var(--rd-board);
   box-shadow: 0 0 .875rem var(--pink-soft-2), inset 0 0 2.75rem var(--pink-soft);
   pointer-events: none;
-  animation: arrive .18s var(--ease-std);
+  animation: arrive var(--t2) var(--ease-std);
 }
 .frame::before {
   content: "";
@@ -41,7 +41,7 @@
   line-height: 1.25rem;
   white-space: nowrap;
   user-select: none;
-  animation: arrive .18s var(--ease-std);
+  animation: arrive var(--t2) var(--ease-std);
 }
 .bar b { font-weight: 600; }
 .bar > :is(.who, .act, .hold, .room, .exit) { position: relative; grid-row: 1; }
@@ -58,7 +58,7 @@
 .who { display: flex; align-items: center; gap: .75rem; }
 .bolt { display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border-radius: var(--rd-m); background: var(--pink-accent); color: var(--on-pink); }
 .bolt svg { inline-size: 1.25rem; block-size: 1.25rem; }
-.act, .hold { display: flex; align-items: center; gap: .5rem; grid-column: 3; transition: opacity .16s; }
+.act, .hold { display: flex; align-items: center; gap: .5rem; grid-column: 3; transition: opacity var(--t1); }
 .act[data-sell] { grid-column: 4; margin-inline-start: clamp(1rem, 2.6cqw, 2rem); }
 .hold { grid-column: 5; margin-inline-start: clamp(1rem, 2.6cqw, 2rem); }
 
@@ -70,7 +70,7 @@
 
 /* Both words keep their room, so nothing moves between a coin you hold and one you do not. */
 .two { display: grid; min-inline-size: 5.25rem; }
-.two > * { grid-area: 1 / 1; transition: opacity .16s; }
+.two > * { grid-area: 1 / 1; transition: opacity var(--t1); }
 .two > :last-child { color: var(--ink-2); font-size: .8125rem; opacity: 0; }
 .act[data-none] .two > :first-child { opacity: 0; }
 .act[data-none] .two > :last-child { opacity: 1; }
@@ -78,7 +78,7 @@
 .act[data-none] .mouse path[data-on] { fill: var(--ink-tint-24); }
 
 .steps { display: flex; align-items: flex-end; gap: .125rem; }
-.steps i { inline-size: .25rem; block-size: .5rem; border-radius: var(--rd-xs); background: var(--muted); transition: background-color .12s; }
+.steps i { inline-size: .25rem; block-size: .5rem; border-radius: var(--rd-xs); background: var(--muted); transition: background-color var(--t1); }
 .steps i:nth-child(2) { block-size: .625rem; }
 .steps i:nth-child(3) { block-size: .8125rem; }
 .steps i:nth-child(4) { block-size: 1rem; }
@@ -88,7 +88,7 @@
 
 /* The amount. The line round it is where the typing goes. */
 .field { position: relative; display: flex; align-items: center; block-size: 2.25rem; padding-inline: .25rem; border-radius: var(--rd-m); background: var(--ink-tint-6); }
-.amount::after { content: ""; position: absolute; inset: 0; border-radius: var(--rd-m); box-shadow: inset 0 0 0 .125rem var(--pink-text); opacity: 0; transition: opacity .12s; pointer-events: none; }
+.amount::after { content: ""; position: absolute; inset: 0; border-radius: var(--rd-m); box-shadow: inset 0 0 0 .125rem var(--pink-text); opacity: 0; transition: opacity var(--t1); pointer-events: none; }
 .amount:focus-within::after { opacity: 1; }
 .amount[data-blank]::after { box-shadow: inset 0 0 0 .125rem var(--warn); }
 .amount { display: flex; align-items: center; gap: .25rem; block-size: 100%; padding-inline: .25rem; cursor: text; }

@@ -193,7 +193,7 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
           {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
         </span>
-        {/* Held here too: this lane never had an age to give up, so before this it pinned its leader
+        {/* Held here too: this lane never had an age to give up, so before this it showed one figure
             and left the rest on the clipped line — `Vol` alone, at every width from 320 to 440px. */}
         <CoinMeta board pop={pop} activity={coin.activity} compact holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} tight={held} />
       </span>

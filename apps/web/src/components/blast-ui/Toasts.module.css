@@ -42,14 +42,14 @@ ol.toasts > li.toast[data-sonner-toast] {
   box-shadow: var(--toast-shadow);
   opacity: 0;
   transform: translateY(calc(var(--stack-direction) * var(--offset, 0px) + 0.625rem));
-  transition: opacity var(--t2) var(--ease-std), transform 240ms var(--ease-std);
+  transition: opacity var(--t2) var(--ease-std), transform var(--t2) var(--ease-std);
   touch-action: auto;
   pointer-events: auto;
 }
 
 ol.toasts > li.toast[data-sonner-toast][data-mounted="true"] { opacity: 1; transform: translateY(calc(var(--stack-direction) * var(--offset, 0px))); }
 ol.toasts > li.toast[data-sonner-toast][data-removed="true"][data-removed="true"] {
-  opacity: 0; transform: translateY(calc(var(--stack-direction) * var(--offset, 0px) + 0.375rem)); transition-duration: 160ms;
+  opacity: 0; transform: translateY(calc(var(--stack-direction) * var(--offset, 0px) + 0.375rem)); transition-duration: var(--t1);
 }
 
 /* Three at a time: an older one waits behind the newer ones and shows again when they close. */

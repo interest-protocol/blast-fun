@@ -54,7 +54,7 @@ export function ReceivingRow({ row, now, wallet, hidden }: RowProps<PublicVestin
   const coin = scheduleCoin(row);
   const due = directoryAmounts(row, now)?.releasable;
   return <CoinRow
-    action={payable(row, wallet, now) ? <KitButtonLink aria-label={`Claim ${coin.symbol} from schedule ${shortAddress(row.schedule_id)}`} href={vestingPath(row.schedule_id)} size="xs" variant="primary">Claim</KitButtonLink> : null}
+    action={payable(row, wallet, now) ? <KitButtonLink aria-label={`Claim ${coin.symbol} from schedule ${shortAddress(row.schedule_id)}`} href={vestingPath(row.schedule_id)} size="xs">Claim</KitButtonLink> : null}
     coin={coin}
     href={vestingPath(row.schedule_id)}
     note={<Coins atoms={row.total} coin={coin} hidden={hidden} />}
