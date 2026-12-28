@@ -82,7 +82,12 @@ export type AccountOnChain = Readonly<{
   number: bigint; accountId: string; capId: string; refs: PerpsAccount;
   /** USDC atoms outside of every market. */
   free: bigint;
+  /** Other people's keys may trade with it. The app never adds one. */
+  assisted: boolean;
 }>;
+
+/** The account that the app opens positions with: the oldest that only its owner can use. Null makes a new one. */
+export const accountInUse = (accounts: readonly AccountOnChain[]): AccountOnChain | null => accounts.find(({ assisted }) => !assisted) ?? null;
 
 export const LISTED_MARKETS: readonly string[] = markets.map(({ market }) => market);
 
@@ -149,8 +154,8 @@ export function createAftermathChain(client: () => ClientWithCoreApi) {
       const read = await objects(keys.map(({ accountId }) => accountId), signal);
       return keys.map(({ cap, accountId }, index): AccountOnChain => {
         const object = there(read[index]);
-        const { account_id: number, collateral } = Account.parse(object.content);
-        return { number: BigInt(number), accountId, capId: cap.objectId, free: BigInt(collateral), refs: { cap, account: { objectId: accountId, initialSharedVersion: sharedVersion(object) } } };
+        const { account_id: number, collateral, active_assistants: assistants } = Account.parse(object.content);
+        return { number: BigInt(number), accountId, capId: cap.objectId, free: BigInt(collateral), assisted: assistants.length > 0, refs: { cap, account: { objectId: accountId, initialSharedVersion: sharedVersion(object) } } };
       }).sort((a, b) => (a.number < b.number ? -1 : 1));
     },
     /** What the account has in each of these markets. A market that it never used is missing. */
