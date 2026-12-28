@@ -659,7 +659,8 @@ test(
       [USDC_COIN_TYPE],
     );
     const batchDigest = "B".repeat(44);
-    const batchExecutedAt = Date.now();
+    // The wallet above is linked at a microsecond of this same millisecond, so the payment comes after it.
+    const batchExecutedAt = Date.now() + 1;
     const batchCommand = referralPaymentBatch({
       executed: async () => ({
         success: true,
