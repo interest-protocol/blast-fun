@@ -93,6 +93,10 @@ test("a curve that can't be bought now says why, and still sells", async () => {
 test("nothing is reserved when the price moved, the coins are gone or the dry run fails", async () => {
   const moved = padWorld("popular_sui");
   assert.deepEqual(await moved.trades.build({ ...moved.ask("buy"), sender: WALLET, minReceiveAtoms: 10n ** 15n }, signal), { refused: "price_changed" });
+  for (const side of ["buy", "sell"] as const) {
+    const otherFee = await moved.trades.build({ ...moved.ask(side, { feeBps: 0 }), sender: WALLET, minReceiveAtoms: 1n }, signal);
+    assert.deepEqual(otherFee, { refused: "price_changed" }, "another fee than the price showed");
+  }
   const poor = padWorld("popular_sui", { held: 1n });
   assert.deepEqual(await poor.trades.build({ ...poor.ask("sell"), sender: WALLET, minReceiveAtoms: 1n }, signal), { refused: "balance_changed" });
   const refused = padWorld("popular_sui", { dryRun: simulationAbort(AGGREGATOR_PACKAGE, "errors", 1) });
