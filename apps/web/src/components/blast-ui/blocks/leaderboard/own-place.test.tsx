@@ -5,7 +5,7 @@ import { installTestDom, testEvent, waitFor } from "../../../../../test/fixtures
 import type { HomeTrader, HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
 import { account, accountResults, board } from "./example-board.ts";
 import type { BoardQuery } from "./feed.ts";
-import { goalText, readOwnPlace, rivalPlace } from "./own-place.ts";
+import { goalText, placeBeside, readOwnPlace, rivalPlace } from "./own-place.ts";
 import type { BoardViewer } from "./OwnPlace.tsx";
 
 installTestDom();
@@ -93,6 +93,44 @@ test("an old figure says when it is from and aims at nothing, and a read nobody 
   };
   await assert.rejects(readOwnPlace("reader", null, pages, figure, leaving.signal));
   assert.equal(asked, 1);
+});
+
+test("a place read a while ago follows the page beside it without a read", () => {
+  const trader = everyone[9]!;
+  const place = { callsign: "reader", trader, goal: "$48.00 to top 3", asOf: null };
+  const shown = (third: Partial<HomeTrader>, clock_ms = board.clock_ms) =>
+    ({ ...board, clock_ms, page: 1, limit: 4, traders: everyone.slice(0, 4).map((t, i) => i === 2 ? { ...t, ...third } : t) });
+  const risen = { portfolio: { ...everyone[2]!.portfolio, pnl_usd: "150.00" } };
+  assert.equal(placeBeside(place, shown(risen)).goal, "$100.00 to top 3");
+  assert.equal(placeBeside(place, shown({ pnl_as_of_ms: board.clock_ms - 60 * 60_000 })).goal, null, "an old rival is no goal");
+  assert.equal(placeBeside(place, { ...board, page: 2, limit: 4, traders: [] }).goal, "$48.00 to top 3", "a rival on another page keeps the goal");
+  const aged = { ...place, trader: { ...trader, pnl_as_of_ms: board.clock_ms } };
+  const later = placeBeside(aged, shown({}, board.clock_ms + 60 * 60_000));
+  assert.deepEqual([later.goal, Boolean(later.asOf)], [null, true], "the reader's own figure grows old too");
+});
+
+test("leaving during a press ends the look for the moved row", async () => {
+  let looked = 0;
+  let given: AbortSignal | undefined;
+  const gone = async (query: BoardQuery, signal?: AbortSignal): Promise<HomeTradersPage> => {
+    if (query.search !== "@reader") { const page = await load(query); return { ...page, traders: page.traders.filter((e) => e.key !== "c:reader") }; }
+    if (looked++ === 0) return load(query);
+    given = signal;
+    return new Promise(() => {});
+  };
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(
+    <Leaderboard load={gone} loadAccount={async (own) => accountResults(own)} viewer={{ callsign: "reader" }} figure={async () => "98.00"} />,
+  ));
+  await waitFor(() => bar(host), "bar");
+  await act(async () => { bar(host)!.querySelector("button")!.dispatchEvent(testEvent("click")); });
+  await waitFor(() => given, "second look");
+  assert.equal(given!.aborted, false);
+  await act(async () => root.unmount());
+  host.remove();
+  assert.equal(given!.aborted, true);
 });
 
 test("a reader who falls off the page that showed them is looked up again at once", async (t) => {

@@ -93,6 +93,8 @@ test("a desktop ⚡ says what stands in a buy's place: one on its way, or a gues
   </QuickBuyGuest>).match(/<span hidden="" id="[^"]+">([^<]+)/)?.[1];
   assert.equal(said(false), "Shift-click to set the amount");
   assert.equal(said(false, { busy: true }), "Buying…");
+  const phone = renderToStaticMarkup(<QuickBuy amount="5" busy coin="SUI" form="phone" label="Quick buy 5 SUI of Cat" signs />);
+  assert.match(phone, /title="Buying…"/, "the preset can change while a buy is on its way");
   assert.equal(said(true), "Sign in to buy");
   assert.equal(said(true, { presale: true, signs: false }), "Sign in to join");
 });

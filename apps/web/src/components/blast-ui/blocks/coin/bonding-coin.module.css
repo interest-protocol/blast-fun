@@ -1614,6 +1614,13 @@
 @media (width < 23.4375rem) {
   .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="USD high"] { display: none; }
 }
+/* At the largest text the two that stay need two lines each: the word, then its figure. */
+@media (width < 15rem) {
+  .marketChart:has(.headerPrice [data-header-facts]) { --phone-facts-height: 2.75rem; }
+  .page[data-coin-page] .headerPrice .headerFacts { block-size: 2.5rem; }
+  .page[data-coin-page] .headerPrice .headerFacts > div { flex-direction: column; gap: 0; }
+  .page[data-coin-page] .headerPrice .headerFacts button::after { inset: -1.25rem -.5rem -.25rem; }
+}
 @media (max-width: 360px) {
   .page[data-coin-page] .headerMetadata { column-gap: 0; }
   .page[data-coin-page] .stage { font-size: .75rem; padding-inline: .5rem; }

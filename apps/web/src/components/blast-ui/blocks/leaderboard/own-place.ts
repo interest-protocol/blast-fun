@@ -53,6 +53,17 @@ function figureAt(place: number, shown: HomeTradersPage | null, figure: LoadFigu
   return figure(place, signal).catch(() => null);
 }
 
+/** A place read a while ago, beside the page on screen now: its age and a goal on that page follow the page. No read. */
+export function placeBeside(place: OwnPlace, shown: HomeTradersPage): OwnPlace {
+  const { trader } = place;
+  const asOf = pnlAsOf(trader.pnl_as_of_ms, shown.clock_ms);
+  if (isIdle(trader) || asOf) return { ...place, goal: null, asOf };
+  const rival = shown.traders[rivalPlace(trader.rank!) - 1 - (shown.page - 1) * shown.limit];
+  if (rival?.portfolio.pnl_usd == null) return { ...place, asOf };
+  const old = pnlAsOf(rival.pnl_as_of_ms, shown.clock_ms);
+  return { ...place, asOf, goal: old ? null : goalText(trader.rank!, trader.portfolio.pnl_usd!, rival.portfolio.pnl_usd) };
+}
+
 /** The signed-in account's place, from the unsearched page on screen or by its handle. Null when the board does not list it. */
 export async function readOwnPlace(
   callsign: string,

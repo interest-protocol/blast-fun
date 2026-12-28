@@ -7,7 +7,7 @@ import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton";
 import { Face } from "./Face";
 import type { BoardQuery, traders } from "./feed";
 import styles from "./OwnPlace.module.css";
-import { isIdle, isOwn, readOwnPlace, type LoadFigure, type OwnPlace } from "./own-place";
+import { isIdle, isOwn, placeBeside, readOwnPlace, type LoadFigure, type OwnPlace } from "./own-place";
 import { accountOf, compactPnl, money } from "./scores";
 import { tone } from "./tone.ts";
 
@@ -25,8 +25,8 @@ const PLACE_REUSE_MS = 5 * 60_000;
 
 /** The reader's place, and the way to read it again now. A place that can't be read again when due is taken down. */
 function usePlace(callsign: string | undefined, data: HomeTradersPage | undefined, load: typeof traders, figure: LoadFigure) {
-  const [place, set] = useState<OwnPlace | null>(null);
-  /** `page`: the one its row stood on, which must be read again once the row is gone from there. */
+  /** `page`: the one its row stood on. Once the row is gone from there, the place is wrong and is read again. */
+  const [known, set] = useState<Readonly<{ place: OwnPlace; page?: number }> | null>(null);
   const read = useRef<{ callsign: string; at: number; page?: number }>(undefined);
   useEffect(() => {
     // A search shows a part of the board. The bar waits behind it.
@@ -37,20 +37,31 @@ function usePlace(callsign: string | undefined, data: HomeTradersPage | undefine
     const ctrl = new AbortController();
     readOwnPlace(callsign, data, load, figure, ctrl.signal).then((next) => {
       if (ctrl.signal.aborted) return;
-      read.current = { callsign, at: Date.now(), page: here ? data.page : undefined };
-      set(next);
+      const page = here ? data.page : undefined;
+      read.current = { callsign, at: Date.now(), page };
+      set(next && { place: next, page });
     }, () => {
       if (!ctrl.signal.aborted) set(null);
     });
     return () => ctrl.abort();
   }, [callsign, data, load, figure]);
-  const reread = (own: string) => readOwnPlace(own, null, load, figure, AbortSignal.timeout(10_000));
+  const reread = (own: string, signal: AbortSignal) => readOwnPlace(own, null, load, figure, signal);
   const keep = (own: string, next: OwnPlace | null) => {
     read.current = { callsign: own, at: Date.now() };
-    set(next);
+    set(next && { place: next });
   };
-  return { place: place?.callsign === callsign ? place : null, reread, keep };
+  return { place: known && known.place.callsign === callsign ? placeNow(known, data) : null, reread, keep };
 }
+
+/** The place as the page on screen leaves it: none once its row is gone from the page it stood on. */
+function placeNow({ place, page }: Readonly<{ place: OwnPlace; page?: number }>, data: HomeTradersPage | undefined) {
+  if (!data || data.search) return place;
+  if (page === data.page && !data.traders.some((t) => isOwn(t, place.callsign))) return null;
+  return placeBeside(place, data);
+}
+
+/** How long a press on the bar waits for a moved row to be found. */
+const SEEK_MS = 10_000;
 
 /** All of a name, but for a rounded pixel. */
 const WHOLE = 0.99;
@@ -87,24 +98,29 @@ export function useOwnPlace({ viewer, data, load, figure, ask }: {
   const { place, reread, keep } = usePlace(callsign, data, load, figure);
   const [name, setName] = useState<HTMLElement | null>(null);
   const seen = useInView(name);
-  const seeking = useRef<{ callsign: string; again: boolean }>(undefined);
-  // Another account never lands where the last one was going.
-  useEffect(() => { seeking.current = undefined; }, [callsign]);
-  const arrive = useCallback((node: HTMLElement) => {
+  const seeking = useRef<{ callsign: string; again?: AbortController }>(undefined);
+  /** Ends the way there, and the look for a moved row with it. */
+  const stop = useCallback(() => {
+    seeking.current?.again?.abort();
     seeking.current = undefined;
+  }, []);
+  // Another account never lands where the last one was going, and nobody who left goes anywhere.
+  useEffect(() => stop, [callsign, stop]);
+  const arrive = useCallback((node: HTMLElement) => {
+    stop();
     node.scrollIntoView({ block: "center" });
     node.closest("li")?.querySelector("button")?.focus({ preventScroll: true });
-  }, []);
+  }, [stop]);
   const nameRef = useCallback((node: HTMLElement | null) => {
     setName(node);
     if (node && callsign && seeking.current?.callsign === callsign) arrive(node);
   }, [arrive, callsign]);
   const turnTo = (rank: number, limit: number) => ask({ search: "", page: Math.ceil(rank / limit) });
-  const stop = () => { seeking.current = undefined; };
   const go = () => {
     if (name) return arrive(name);
     if (!place || !data) return;
-    seeking.current = { callsign: place.callsign, again: false };
+    stop();
+    seeking.current = { callsign: place.callsign };
     turnTo(place.trader.rank!, data.limit);
   };
   /** Called with each page as it comes. */
@@ -116,8 +132,9 @@ export function useOwnPlace({ viewer, data, load, figure, ask }: {
     const last = page.traders.at(-1)?.rank;
     if (last != null && last <= place.trader.rank! && page.page * page.limit < page.total) return ask({ search: "", page: page.page + 1 });
     if (seek.again) return stop();
-    seek.again = true;
-    reread(seek.callsign).then((next) => {
+    const look = seek.again = new AbortController();
+    const late = setTimeout(() => look.abort(), SEEK_MS);
+    reread(seek.callsign, look.signal).finally(() => clearTimeout(late)).then((next) => {
       if (seeking.current !== seek) return;
       keep(seek.callsign, next);
       if (next) turnTo(next.trader.rank!, page.limit);

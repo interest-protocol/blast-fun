@@ -29,6 +29,30 @@ async function assertRowFeedback(page: Page, row: Locator, controls: Locator[]) 
   }
 }
 
+/** Buy keeps 44px while the row shrinks with the browser's text: a press on the figures must never reach it. */
+async function assertFiguresOpenCoin(page: Page) {
+  for (const [size, density, height] of [["16px", "standard", "4rem"], ["14px", "standard", "4rem"], ["16px", "focus", "3.5rem"], ["14px", "focus", "3.5rem"]] as const) {
+    const bought = await page.evaluate(([font, kind, row]) => {
+      const main = document.querySelector("main")!;
+      document.documentElement.style.setProperty("font-size", font, "important");
+      main.parentElement!.dataset.density = kind;
+      main.style.setProperty("--launch-height", row);
+      return [...main.querySelectorAll(".m-qbw .lr-mc")].filter((figure) => {
+        figure.scrollIntoView({ block: "center" });
+        const { left, right, top, bottom } = figure.getBoundingClientRect();
+        return [top + 1, (top + bottom) / 2, bottom - 1.5].some((y) => document.elementFromPoint((left + right) / 2, y)?.closest("[data-quick-buy]"));
+      }).map((figure) => figure.closest(".m-qbw")!.textContent);
+    }, [size, density, height] as const);
+    assert.deepEqual(bought, [], `${size} ${density}`);
+  }
+  await page.evaluate(() => {
+    const main = document.querySelector("main")!;
+    document.documentElement.style.removeProperty("font-size");
+    delete main.parentElement!.dataset.density;
+    main.style.removeProperty("--launch-height");
+  });
+}
+
 test("Launches keeps one row height, one Buy size and stable trade targets in either CSS order", async (t) => {
   const browser = await openChrome(t);
   if (!browser) return;
@@ -46,5 +70,6 @@ test("Launches keeps one row height, one Buy size and stable trade targets in ei
     await page.locator("main").evaluate(main => { main.dataset.phoneHome = ""; });
     await assertHomeRowButtons(page);
     await assertLongTickerLines(page);
+    await assertFiguresOpenCoin(page);
   }
 });

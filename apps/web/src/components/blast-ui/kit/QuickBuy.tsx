@@ -73,7 +73,7 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
   const warm = wait || disabled || busy ? undefined : onIntent;
   useEffect(() => signs && warm ? idleCode(warm) : undefined, [signs, warm]);
   const now = useInsteadOfBuy(wait, { busy, presale });
-  const { shown, title, description, hint } = useQuickBuyTip(form, label, tip, wait, now);
+  const { shown, title, description, hint } = useQuickBuyTip(form, label, tip, wait, now, busy);
   const button = (
     <ActionButton onFocus={warm} onPointerEnter={warm} focusableDisabled aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
       aria-describedby={description}
@@ -125,12 +125,18 @@ function useInsteadOfBuy(wait: ReturnType<typeof useQuickBuyWait>, { busy, presa
   return presale ? "Sign in to join" : "Sign in to buy";
 }
 
+/** A buy on its way names no amount here either. A guest's title still says what the press is for. */
+function phoneTitle(label: string, wait: ReturnType<typeof useQuickBuyWait>, busy: boolean, now: string | null) {
+  if (busy) return now ?? undefined;
+  return wait ? `${wait.text}. ${label}` : label;
+}
+
 /** Desktop uses a styled tip. Phone keeps the title. Both say the wallet wait first, then what the press spends; `now` is what stands in its place. */
-function useQuickBuyTip(form: QuickBuyProps["form"], label: string, tip: QuickBuyTip | undefined, wait: ReturnType<typeof useQuickBuyWait>, now: string | null) {
+function useQuickBuyTip(form: QuickBuyProps["form"], label: string, tip: QuickBuyTip | undefined, wait: ReturnType<typeof useQuickBuyWait>, now: string | null, busy: boolean) {
   const hintId = useId();
-  if (form !== "desktop") return { title: wait ? `${wait.text}. ${label}` : label, description: wait?.id };
+  if (form !== "desktop") return { title: phoneTitle(label, wait, busy, now), description: wait?.id };
   const spends: QuickBuyTip = tip ?? { say: label };
-  const shown: QuickBuyTip = wait ? { say: wait.text, hint: spends.say } : now === null ? spends : { say: now };
+  const shown: QuickBuyTip = wait ? { say: wait.text, hint: busy ? undefined : spends.say } : now === null ? spends : { say: now };
   // The tip is for the eyes only: what a press does other than its label says is spoken too.
   const described = wait ? undefined : now ?? shown.hint;
   const hint = described ? <span hidden id={hintId}>{described}</span> : null;
