@@ -65,8 +65,10 @@ function SwapButton() {
   </KitButton>;
 }
 
-/** The longest preset, in characters, that stands beside the balances in a narrow dock. */
-const LONG_AMOUNT = 10;
+/** In a narrow dock a preset of more characters takes the room of the parts beside it: `long` a little sooner, `very` the balances first. */
+const LONG_AMOUNT = 8;
+const VERY_LONG_AMOUNT = 10;
+const longPreset = ({ length }: string) => length > VERY_LONG_AMOUNT ? "very" : length > LONG_AMOUNT ? "long" : undefined;
 
 export function HomeDock({ onPortfolio, guest, balances, ready, loading = !ready, presetTrigger, presetKey, portfolioKey, suiPrice }: HomeDockProps) {
   const [quick] = usePresetPrefs();
@@ -82,7 +84,7 @@ export function HomeDock({ onPortfolio, guest, balances, ready, loading = !ready
       </div>
       <AvailableBalances balances={balances} loading={loading} onPortfolio={onPortfolio} portfolioKey={portfolioKey} />
       <SwapButton />
-      <KitPopoverTrigger {...presetTrigger} data-guide-preset="" data-long={quick.amount.length > LONG_AMOUNT || undefined} aria-keyshortcuts={presetKey && keyShortcuts(presetKey)}
+      <KitPopoverTrigger {...presetTrigger} data-guide-preset="" data-long={longPreset(quick.amount)} aria-keyshortcuts={presetKey && keyShortcuts(presetKey)}
         render={<DisclosureButton size="chip" className={styles.preset} leadingIcon={<BoltIcon className={styles.bolt} />}>
           {/* What one press spends, not a balance: it stays readable while balances are hidden. */}
           <span className={styles.quickLabel}>Buy preset</span> <b>{quick.amount} {pay}</b>
