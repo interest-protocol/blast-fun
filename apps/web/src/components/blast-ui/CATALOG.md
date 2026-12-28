@@ -257,6 +257,8 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `list-icons` | Lists and filters | both |
 | `post-icons` | A post, a trade and a file | both |
 | `chart-window-icons` | The chart's size, and reading again | both |
+| `chart-style-icons` | Chart styles | both |
+| `chart-tool-icons` | Drawing on the chart, and saving it | both |
 | `follow-icons` | Follow, and following | both |
 | `money-icons` | Money | both |
 | `profile-site-icons` | Profile links | both |
@@ -806,6 +808,7 @@ A popover (Wallet, Sound, Filters): non-modal, closes on outside press and Escap
 | `popover-beside` | Controls beside the trigger | desktop |
 | `popover-note` | Value explanation | both |
 | `menu-account` | Account menu | desktop |
+| `menu-choice` | Menu with one row chosen | desktop |
 
 ### KitSheet
 
