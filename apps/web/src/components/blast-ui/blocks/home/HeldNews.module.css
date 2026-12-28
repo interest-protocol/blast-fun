@@ -23,7 +23,7 @@
 @media (max-width: 760px) {
   [data-blast-ui] .dock .pill {
     position: fixed;
-    bottom: calc(var(--held-news-foot, 5rem) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--held-news-foot, 4.5rem) + env(safe-area-inset-bottom, 0px));
     block-size: 2rem;
     margin: 0;
     padding-inline: 0.5rem;

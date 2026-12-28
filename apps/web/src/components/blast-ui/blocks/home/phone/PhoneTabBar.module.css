@@ -9,7 +9,7 @@
   /* Together `--shell-phone-nav-height`: what rests on the bar stands there. In rem like that value, or a wide
      phone, where a rem is 18px, shows the page through between the two. */
   bottom: 0.75rem;
-  height: 3.75rem;
+  height: 3.25rem;
   padding: 0.25rem;
   border-radius: var(--rd-toolbar);
   background: var(--home-control);
@@ -19,11 +19,13 @@
   align-items: center;
 }
 
-[data-blast-ui] .bar.bar :global(.tab-ln-c) { inline-size: 3rem; block-size: 3rem; border-radius: var(--rd-toolbar); }
+/* The Launch link is as tall as the tabs beside it, so all five stand on one line. */
+[data-blast-ui] .bar.bar :global(.tab-ln) { height: 2.75rem; }
+[data-blast-ui] .bar.bar :global(.tab-ln-c) { inline-size: 2.75rem; block-size: 2.75rem; border-radius: var(--rd-toolbar); }
 
 /* Keep the icon centered inside the touch target. */
 [data-blast-ui] .tab.tab {
-  height: 3.25rem;
+  height: 2.75rem;
   border-radius: var(--rd-s);
   display: flex;
   align-items: center;

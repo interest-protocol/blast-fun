@@ -141,7 +141,7 @@
   }
   /* A second bar over the tab bar (Home's lanes, a profile's sections): solid up to its foot. */
   .shell:has(:global([data-second-bar]))::after {
-    height: calc(var(--shell-phone-nav-height) + 4.5rem);
+    height: calc(var(--shell-phone-nav-height) + 4rem);
     background: var(--home-phone-lanes-fade);
   }
   :global(html[data-tabbar="hidden"]) .shell:not(:has(:global([data-shell-tabbar] :focus-visible)))::after { transform: translateY(var(--shell-phone-nav-height)); }
@@ -365,7 +365,7 @@
   /* The coin trade dock and the Launch action sit above the same floating navigation. */
   .shell {
     --shell-header-height: 3rem;
-    --shell-phone-nav-height: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    --shell-phone-nav-height: calc(4rem + env(safe-area-inset-bottom, 0px));
   }
   .shell > .phoneChrome { display: contents; }
   .phoneChrome > :global(:is([data-shell-topbar], [data-shell-strip])) {
