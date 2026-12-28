@@ -68,8 +68,8 @@ export type TradeSendDependencies = Readonly<{
   own?: (receiptId: string, coinType: string, side: "buy" | "sell") => void;
   /** The balances moved (or may have): every balance reads again. */
   moved: () => void;
-  /** Keeps checking a trade that was sent and has not settled yet, and has every form of its wallet warn of it meanwhile. */
-  follow?: (check: () => Promise<TradeSettlement>, wallet: string, sponsored: boolean) => void;
+  /** Keeps checking a trade that was sent and has not settled yet, and has every form of its wallet warn of it meanwhile. `over`: Sui does not know it any more. */
+  follow?: (check: () => Promise<TradeSettlement>, wallet: string, sponsored: boolean, over: () => void) => void;
 }>;
 
 function signerForTrade(wallet: TradeWallet | null, deps: TradeSendDependencies, expectedAddress?: string) {
@@ -171,7 +171,7 @@ function followSent(deps: TradeSendDependencies, wallet: string, client: ClientW
   });
   // Blast can pay a fee the trader accepted: the server's answer counts, not the press.
   const payer = result.trade?.network_fee?.payer ?? (input.acceptFee ? "wallet" : "blast");
-  deps.follow?.(check, wallet, payer === "blast");
+  deps.follow?.(check, wallet, payer === "blast", moved);
   return check;
 }
 

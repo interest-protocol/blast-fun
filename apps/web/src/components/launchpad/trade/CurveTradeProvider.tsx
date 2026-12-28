@@ -351,7 +351,11 @@ export function CurveTradeProvider({
     look: (address) => lookOn(address, captureViewer()),
     onOver: refresh,
   });
-  useEffect(() => () => leaveTrades(controllers), [controllers]);
+  const back = useRef(() => {});
+  useEffect(() => {
+    back.current();
+    return () => { back.current = leaveTrades(controllers); };
+  }, [controllers]);
 
   // The wallet's balances, read on their own: a change made elsewhere never risks the curve on screen.
   const curveAnswered = curve.status !== "reading";

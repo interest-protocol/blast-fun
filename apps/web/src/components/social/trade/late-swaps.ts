@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 
-import { hasLeftTrade, lastMoment, lookAtTrade, onOpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
+import { hasOpenCurveTrade, lastMoment, lookAtTrade, onOpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
 import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
 
 import { hasSentSwap, onSentTrades } from "./sent-trades.ts";
@@ -19,10 +19,14 @@ const set = (next: readonly Late[]) => {
   for (const listener of listeners) listener();
 };
 
-/** Remembers a sent swap until Sui says how it ended, or its time is over, and returns the look at it. Without a `recheck` only its time tells. */
-export function keepLateSwap(owner: string, sponsored: boolean, recheck?: () => Promise<TradeSettlement>, recorded = false): () => Promise<TradeLook> {
+/** Remembers a sent swap until Sui says how it ended, or its time is over, and returns the look at it. Without a `recheck` only its time tells. `forget`: drops the wallet's own record of it, which nobody else does once Sui does not know the swap. */
+export function keepLateSwap(owner: string, sponsored: boolean, recheck?: () => Promise<TradeSettlement>, forget?: () => void): () => Promise<TradeLook> {
   const untilMs = lastMoment(Date.now(), sponsored);
-  return followLateSwap(owner, async () => recheck ? lookAtTrade(recheck, untilMs) : Date.now() > untilMs ? "gone" : "pending", recorded);
+  return followLateSwap(owner, async () => {
+    const now = recheck ? await lookAtTrade(recheck, untilMs) : Date.now() > untilMs ? "gone" : "pending";
+    if (now === "gone") forget?.();
+    return now;
+  }, forget !== undefined);
 }
 
 /** Has the wallet's forms warn of a sent swap until `ask` says how it ended, and returns the look at it. */
@@ -48,13 +52,13 @@ const subscribe = (listener: () => void) => {
 };
 
 /** Said from the moment it is sent, also before anything is loaded to look for it: the record says it by itself. */
-const mayLand = (owner: string) => hasSentSwap(owner) || hasLeftTrade(owner) || late.some((swap) => swap.owner === owner && !swap.recorded);
+const mayLand = (owner: string, launchId?: string) => hasSentSwap(owner) || hasOpenCurveTrade(owner, launchId) || late.some((swap) => swap.owner === owner && !swap.recorded);
 
-/** What a form says beside anything else while a swap of this wallet may still land. The shell looks for it too, and the balances move when it finds it settled. */
-export function useLateSwap(owner: string | null | undefined): string | null {
+/** What a form says beside anything else while a swap of this wallet may still land. The shell looks for it too, and the balances move when it finds it settled. `launchId`: the curve the form trades on, whose trade it follows by itself. */
+export function useLateSwap(owner: string | null | undefined, launchId?: string): string | null {
   const revision = useWalletBalanceRevision();
   useEffect(() => {
     for (const swap of late) if (swap.owner === owner) swap.look().catch(() => "pending");
   }, [owner, revision]);
-  return useSyncExternalStore(subscribe, () => owner && mayLand(owner) ? LATE_SWAP : null, () => null);
+  return useSyncExternalStore(subscribe, () => owner && mayLand(owner, launchId) ? LATE_SWAP : null, () => null);
 }

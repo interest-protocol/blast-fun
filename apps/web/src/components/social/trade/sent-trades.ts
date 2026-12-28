@@ -66,18 +66,20 @@ export function onSentTrades(listener: () => void): () => void {
   return () => { listeners.delete(listener); };
 }
 
-/** Whether any wallet has one, before anything is loaded to follow it. */
-export function anySentTrade(): boolean {
+/** Whether any wallet has one that nobody on this page follows, before anything is loaded to follow it. `swaps`: only a form's swap counts. */
+export function anySentTrade(swaps = false): boolean {
   try {
-    return Object.keys(window.localStorage).some((key) => key.startsWith(prefix) && sentTrades(key.slice(prefix.length)).length > 0);
+    return Object.keys(window.localStorage).some((key) => key.startsWith(prefix) && unfollowed(key.slice(prefix.length), swaps).length > 0);
   } catch {
     return false;
   }
 }
 
+const unfollowed = (wallet: string, swaps: boolean) => sentTrades(wallet).filter(({ digest, swap }) => !followed.has(digest) && (!swaps || swap === true));
+
 /** The wallet's trades nobody on this page follows. Each is handed out once. */
-export function adoptSentTrades(wallet: string): readonly SentTrade[] {
-  const adopted = sentTrades(wallet).filter(({ digest }) => !followed.has(digest));
+export function adoptSentTrades(wallet: string, swaps = false): readonly SentTrade[] {
+  const adopted = unfollowed(wallet, swaps);
   for (const { digest } of adopted) followed.add(digest);
   return adopted;
 }
