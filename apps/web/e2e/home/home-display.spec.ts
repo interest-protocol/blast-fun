@@ -196,7 +196,7 @@ for (const frame of ["desktop", "phone"] as const) for (const density of ["Stand
       const tile = link.querySelector(".k-tile")!.getBoundingClientRect();
       const ring = link.querySelector<SVGPathElement>(".lr-rsvg .tr");
       const stroke = ring ? parseFloat(getComputedStyle(ring).strokeWidth) * ring.getScreenCTM()!.a : 0;
-      return { symbol, ringed: Boolean(ring), size: tile.width + stroke * 2, start: tile.left - stroke - box.left, over: tile.top - box.top, under: box.bottom - tile.bottom };
+      return { symbol, ringed: Boolean(ring), size: tile.width + stroke * 2, start: tile.left - stroke - box.left, over: tile.top - box.top, under: box.bottom - tile.bottom, after: link.querySelector(".k-row-main")!.getBoundingClientRect().left - tile.right - stroke };
     }));
     assert.deepEqual(squares.map(({ ringed }) => ringed), [false, true, true]);
     // The phone's pictures start where its tabs and buttons do.
@@ -204,6 +204,10 @@ for (const frame of ["desktop", "phone"] as const) for (const density of ["Stand
       const tabs = (await page.getByRole("tablist").first().boundingBox())!.x;
       const picture = (await row("AUG").first().locator(".k-tile").first().boundingBox())!.x;
       assert.ok(Math.abs(picture - tabs) <= .5, `the picture starts at ${picture}px, the tabs at ${tabs}px`);
+    }
+    // A wide lane keeps one gap on all four sides of the picture (Jose, 2026-12-28).
+    else for (const { symbol, start, over, after, ringed } of squares) {
+      assert.ok(Math.abs(start - 12) <= 1 && Math.abs(after - 12) <= 1 && Math.abs(over - (ringed ? 14 : 12)) <= 1, `${symbol}: ${start}px before the picture, ${after}px after it, ${over}px over it`);
     }
     for (const { symbol, size, start, over, under } of squares) {
       assert.ok(Math.abs(size - squares[0]!.size) <= 1.5, `${symbol}: ${size}px, not ${squares[0]!.size}`);
