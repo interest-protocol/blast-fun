@@ -90,6 +90,15 @@ function statusOf(market: ApiMarket): MarketStatus {
   return market.status === 1 && market.enabled && !market.delisted && !market.opensPaused && !market.paramsStale ? "open" : "close_only";
 }
 
+/** `used` is what the account's other positions hold already. */
+function refusedSize({ risk, openTakerFeeBps, execFee }: ApiMarket, leverage: bigint, { marginAtoms, margin, used }: Readonly<{ marginAtoms: bigint; margin: bigint; used: bigint }>): Refused | null {
+  const needed = risk.minMargin * leverage > risk.minNotional ? risk.minMargin : up(risk.minNotional, leverage);
+  const keeps = BPS - leverage * openTakerFeeBps;
+  if (margin < needed) return { refused: "too_small", ...(keeps > 0n && { least: up(needed * BPS, keeps) + execFee }) };
+  const room = above0(lower(risk.maxPositionNotional, risk.maxAccountNotional - used));
+  return marginAtoms * leverage > room ? { refused: "too_large", most: room / leverage + execFee } : null;
+}
+
 const held = (position: ApiPosition, limit: bigint | null): Position & Readonly<{ liquidationWad: bigint }> => ({
   isLong: position.isLong, margin: position.margin, size: position.notional, winningSize: position.winningExposure, entryWad: position.entryWad, liquidationWad: position.bustWad,
   deadbandPpm: position.deadbandPpm, sizeCostPpm: position.sizeCostPpm, winCurvePpm: position.winCurveCPpm, closeFeePpm: position.closeFeePpm, winFeeBps: position.winFeeBps,
@@ -165,12 +174,8 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
     const marginAtoms = spend - execFee;
     const margin = marginAtoms - marginAtoms * times * market.openTakerFeeBps / BPS;
     const size = margin * times;
-    if (margin < risk.minMargin || size < risk.minNotional) {
-      const [needed, keeps] = [risk.minMargin * times > risk.minNotional ? risk.minMargin : up(risk.minNotional, times), BPS - times * market.openTakerFeeBps];
-      return { refused: "too_small", ...(keeps > 0n && { least: up(needed * BPS, keeps) + execFee }) };
-    }
-    const room = above0(lower(risk.maxPositionNotional, risk.maxAccountNotional - using.used));
-    if (marginAtoms * times > room) return { refused: "too_large", most: room / times + execFee };
+    const wrongSize = refusedSize(market, times, { marginAtoms, margin, used: using.used });
+    if (wrongSize) return wrongSize;
 
     const [same, other] = isLong ? [market.longOi, market.shortOi] : [market.shortOi, market.longOi];
     const [mostSize, winning, mostWinning] = isLong ? [market.maxLongOi, market.longLockedExposure, market.maxLongExposure] : [market.maxShortOi, market.shortLockedExposure, market.maxShortExposure];
