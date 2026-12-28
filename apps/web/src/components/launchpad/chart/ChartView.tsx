@@ -63,7 +63,7 @@ import { chartsVenue, type ChartSource } from "./chart-client";
 import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { ChartCoin, ChartIndicators, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
+import { CandlesOnly, ChartCoin, ChartIndicators, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_INTERVALS, CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, fitControls, intervalOffReason, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
@@ -805,7 +805,9 @@ function groupedPool(view: ChartViewControls): string | null {
 /** "Hide overlays" holds for the next coin too, on every chart with the Overlays `menu`: its button is the way back. */
 function useOverlaysShown(menu: boolean) {
   const { on, toggle } = useShownPreference("overlays", true);
-  return [on || !menu, toggle] as const;
+  const visible = on || !menu;
+  const candlesOnly = useContext(CandlesOnly);
+  return [visible, toggle, visible && !candlesOnly] as const;
 }
 
 /**
@@ -897,7 +899,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const { tools, phone, pageRanges, ranges } = useCompactLayout();
   const { traders, creator, allVenues } = useChartTraders(view.keepContext);
   const menu = groupedPool(view) !== null || creator !== undefined;
-  const [visible, setVisible] = useOverlaysShown(menu);
+  const [visible, setVisible, drawn] = useOverlaysShown(menu);
   const minTrade = useMinTradeChoice();
   const own = useShownPreference("own-trades");
   const followedTrades = useShownPreference("followed-trades");
@@ -924,8 +926,8 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
         </PageChartTools>
       </div>
     </>} footer={!empty && <CoinReturnStrip external={source.curvePoolKey === null} active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={plotted.geometry && <CompactSourceNotices view={plotted} />} timing={view.timing}>
-    <ChartLayers visible={visible} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={desktopPage ? indicators.on : NO_INDICATORS}>
-      <CompactChartBody view={plotted} traders={visible && traders.on} empty={empty} />
+    <ChartLayers visible={drawn} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={desktopPage ? indicators.on : NO_INDICATORS}>
+      <CompactChartBody view={plotted} traders={drawn && traders.on} empty={empty} />
     </ChartLayers>
     {retained ? <ChartPriceStatus className={clsx(styles.note, styles.alertCard, styles.intervalStatus)}
       state="refreshing" switching={{ from: retained.controls.interval, to: view.controls.interval }} /> : <CompactStatus view={view} />}
@@ -1054,8 +1056,9 @@ function useDesktopPlotFit(chart: RefObject<HTMLDivElement | null>, plot: RefObj
     if (phone || stacked || !frame || !stage || !page) return;
     const measure = () => {
       if (frame.closest("dialog[open]")) return;
-      // The document position holds steady as the page scrolls.
-      frame.style.setProperty("--coin-plot-top", `${Math.ceil(stage.getBoundingClientRect().top + window.scrollY)}px`);
+      // The document position holds steady as the page scrolls. A pressed coin's cover is fixed, over a page that may be scrolled.
+      const scrolled = frame.closest("[data-opening-coin]") ? 0 : window.scrollY;
+      frame.style.setProperty("--coin-plot-top", `${Math.ceil(stage.getBoundingClientRect().top + scrolled)}px`);
     };
     const resize = new ResizeObserver(measure);
     // Rows before the plot (the coin header, the toolbar) can wrap without resizing the chart itself.

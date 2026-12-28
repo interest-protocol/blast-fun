@@ -1,0 +1,109 @@
+"use client";
+
+import type { QueryState } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
+import type { ListedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+
+import styles from "#web/components/launchpad/chart/Chart.module.css";
+import type { ChartPoolRead } from "#web/components/launchpad/chart/chart-client.ts";
+import { ChartMarketCapSupply, useChartUnits } from "#web/components/launchpad/chart/chart-market-cap.ts";
+import { afterChartSourceRead, chartKey, chartRequest, DEFAULT_CHART_CONTROLS, initialChart } from "#web/components/launchpad/chart/chart-model.ts";
+import { ChartView } from "#web/components/launchpad/chart/ChartView.tsx";
+import { OPENING_REFRESH_MS } from "#web/components/launchpad/chart/chart-stream.ts";
+import { RatedCurrencyProvider } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
+import { openingHistory } from "#web/components/launchpad/chart/chart-context-read.ts";
+import { useChartOverview } from "#web/components/launchpad/chart/use-chart-overview.ts";
+import { CandlesOnly } from "#web/components/charts/kline/chart-coin.ts";
+import { useNarrowCoin } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
+import { CoinChartToolsOpen, CoinPageRanges } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
+import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
+import { useHeldQuoteUsd } from "#web/components/social/prices/use-quote-usd.ts";
+import type { MarketPage } from "#web/components/social/coin-home/market-batch.ts";
+import { useSharedRead } from "#web/lib/query/use-shared-read.ts";
+import { candlesAge, candlesAt, EARLY_CANDLES_MS, earlyCandlesKey, POOL_REFRESH_MS, poolCandlesKey, refreshingRead } from "./pool-candles.ts";
+
+const CONTROLS = DEFAULT_CHART_CONTROLS;
+const KEY = chartKey(CONTROLS);
+const NO_RETURNS = {};
+const ignore = () => {};
+const answer = (state: QueryState<ChartPoolRead> | undefined) => state?.data;
+const reach = (read: ChartPoolRead) => read.section.provenance?.checkpoint ?? -1;
+
+/**
+ * A listed coin's candles in the frame a press draws, before its page answers. It reads nothing itself: the press asked
+ * for the candles, the dollar rate and the coin's figures, and the page's own chart joins the same reads. Until all three
+ * are here, `waiting` holds the plot's place. The candles are a picture, so they name no price. It only looks at the cache:
+ * an observer here would end the press's reads as the frame goes, before the page has joined them.
+ */
+export function OpeningPoolChart({ coin, waiting }: Readonly<{ coin: ListedPoolCoin; waiting: ReactNode }>) {
+  const atoms = useSharedRead<MarketPage, string | null | undefined>(coinPageQuery({ coinType: coin.coinType }).queryKey, (state) => state?.data?.coins[0]?.live_inputs?.circulating_supply);
+  const rate = useHeldQuoteUsd(coin.quote.coinType);
+  const supply = useMemo(() => atoms == null ? undefined : { atoms, decimals: coin.decimals }, [atoms, coin.decimals]);
+  // As `CoinTerminal` lays the page's chart out: under a desktop's width its tools wait behind a button.
+  const narrow = useNarrowCoin();
+  return <RatedCurrencyProvider quoteType={coin.quote.coinType} quoteSymbol={coin.quote.symbol} state={{ rate, rateAsOf: null, pending: rate === null, late: false }}>
+    <ChartMarketCapSupply value={supply}><CoinChartToolsOpen value={narrow ? false : null}>
+      <CoinPageRanges value={NO_RETURNS}><CandlesOnly value={true}><OpeningPlot coin={coin} waiting={waiting} /></CandlesOnly></CoinPageRanges>
+    </CoinChartToolsOpen></ChartMarketCapSupply>
+  </RatedCurrencyProvider>;
+}
+
+function OpeningPlot({ coin, waiting }: Parameters<typeof OpeningPoolChart>[0]) {
+  const { poolKey, symbol, decimals, quote } = coin;
+  const own = useSharedRead(poolCandlesKey(poolKey, CONTROLS), answer);
+  const early = useSharedRead(earlyCandlesKey(poolKey, CONTROLS), answer);
+  const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });
+  // The press's own read may have come from a server behind the edge's: the newer candles stay.
+  const newest = own && early && reach(own) < reach(early) ? early : own ?? early;
+  const { read, late } = useYoung(newest, newest === early);
+  const state = useMemo(() => {
+    if (!read) return;
+    const { section } = refreshingRead(read);
+    return afterChartSourceRead(initialChart(KEY, true), KEY, "venue", late && section.state === "stale" ? { ...section, reason: "stream-reconnecting" } : section, null);
+  }, [read, late]);
+  // The size the page's chart opens on for this history (`fitOpening` there).
+  const { host, overview, fit } = useChartOverview(useRef(false));
+  const drawn = state !== undefined && !holding;
+  useLayoutEffect(() => {
+    const times = drawn && read ? openingHistory([refreshingRead(read).section])?.times : undefined;
+    if (times?.length) fit(times, CONTROLS);
+  }, [drawn, read, fit]);
+  if (!drawn) return waiting;
+  return <div ref={host} className={styles.chartHost}><ChartView
+    compact
+    source={{ curvePoolKey: null, venuePoolKey: poolKey, migration: null, expected: null, symbol, memeDecimals: decimals, quoteDecimals: quote.decimals, quoteType: quote.coinType, quoteSymbol: quote.symbol }}
+    state={state}
+    currentPrice={null}
+    keepContext
+    controls={overview ?? CONTROLS}
+    request={chartRequest(CONTROLS, candlesAt(read))}
+    quoteUsd={quoteUsd}
+    tradeUsd={tradeUsd}
+    marketCap={marketCap}
+    unitChoice={unitChoice}
+    hidden={[]}
+    pending
+    onControls={ignore}
+    onToggle={ignore}
+    onRefresh={ignore}
+  /></div>;
+}
+
+/**
+ * The candles while they are young enough to draw. `late` once they have waited for others too long, and the chart says so in
+ * view: soon for `replaced` ones, whose read is on its way, and for the press's own once they are old.
+ */
+function useYoung(read: ChartPoolRead | undefined, replaced: boolean): Readonly<{ read?: ChartPoolRead; late?: boolean }> {
+  const [passed, setPassed] = useState<{ read: ChartPoolRead; ended: boolean }>();
+  useEffect(() => {
+    if (!read) return;
+    const age = candlesAge(read);
+    const late = setTimeout(() => setPassed({ read, ended: false }), replaced ? OPENING_REFRESH_MS : Math.max(OPENING_REFRESH_MS, POOL_REFRESH_MS - age));
+    const end = setTimeout(() => { clearTimeout(late); setPassed({ read, ended: true }); }, EARLY_CANDLES_MS - age);
+    return () => { clearTimeout(late); clearTimeout(end); };
+  }, [read, replaced]);
+  const past = passed?.read === read ? passed : undefined;
+  if (read?.section.state !== "available" || past?.ended || candlesAge(read) >= EARLY_CANDLES_MS) return {};
+  return { read, late: past !== undefined };
+}
