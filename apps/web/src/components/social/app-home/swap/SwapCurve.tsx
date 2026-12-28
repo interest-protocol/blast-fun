@@ -147,7 +147,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
   const outDecimals = pair.get?.decimals ?? 0;
 
   // A swap of this wallet may spend the same coins.
-  const late = useLateSwap(wallet?.address);
+  const late = useLateSwap(wallet?.address, state.input.launchId);
 
   const controls: SwapControls = {
     ...base,

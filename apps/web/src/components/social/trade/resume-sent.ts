@@ -3,27 +3,37 @@ import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 
 import { claimOwnTrade, dropOwnTrade, tradeToastId } from "../app-home/own-trades.ts";
 import { FAILED_ON_SUI, notTraded, showFailedTrade, showLostTrade, showManyEnded, showManySold, showTradeReceipt, showTradeStarted } from "../app-home/trade-receipt-toast.tsx";
+import { lookForWalletTrades } from "#web/components/launchpad/trade/open-trade.ts";
+
 import { sentTradeCheck } from "./batch-send.ts";
 import { adoptSentTrades, type SentTrade } from "./sent-trades.ts";
 import { followLateSwap } from "./late-swaps.ts";
 import type { TradeKit, TradeLook } from "./trade-kit.ts";
-import { followTrade, NOBODY_KNOWS } from "./trade-settlement.ts";
+import { followTrade, NOBODY_KNOWS, readTradeSettlement } from "./trade-settlement.ts";
+
+/** Says how a trade on a curve ended that nobody's page is there for. */
+export type TellCurveTrade = (trade: Readonly<{ digest: string; side: "buy" | "sell" }>, end: "confirmed" | "failed") => void;
+type Resume = Readonly<{ kit: Pick<TradeKit, "batch">; wanted: () => boolean; /** Another window sent them, and shows its own one-tap trades: only what a form has to warn of. */ swaps: boolean; tell?: TellCurveTrade }>;
 
 /**
  * Trades sent before the page was loaded again: their coins show them, and say how they ended. The forms warn of a swap.
  * A wallet that cannot be read yet is asked again while `wanted`.
  */
-export async function resumeSentTrades(kit: Pick<TradeKit, "batch">, wanted: () => boolean = () => true): Promise<void> {
-  const resume = () => resumeOnce(kit, wanted);
+export async function resumeSentTrades(kit: Pick<TradeKit, "batch">, wanted: () => boolean = () => true, swaps = false, tell?: TellCurveTrade): Promise<void> {
+  const resume = () => resumeOnce({ kit, wanted, swaps, tell });
   if (await resume().catch(() => "pending") === "pending") await followTrade(resume, wanted);
 }
 
-async function resumeOnce(kit: Pick<TradeKit, "batch">, wanted: () => boolean): Promise<"resumed" | "pending"> {
+async function resumeOnce({ kit, wanted, swaps, tell: tellCurve }: Resume): Promise<"resumed" | "pending"> {
   const deps = await kit.batch();
   if ("refused" in deps) return "pending";
   const address = (await deps.wallet())?.address;
   if (!address || !wanted()) return "pending";
-  for (const sent of adoptSentTrades(address)) {
+  lookForWalletTrades(address, (digest) => readTradeSettlement(deps.client(), digest), deps.canSubmit, (trade, end) => {
+    deps.moved();
+    tellCurve?.(trade, end);
+  });
+  for (const sent of adoptSentTrades(address, swaps)) {
     const check = sentTradeCheck(deps.client(), address, sent, deps.moved);
     if (sent.swap) {
       void followLateSwap(address, check, true)();

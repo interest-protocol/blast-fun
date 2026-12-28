@@ -37,12 +37,17 @@ export function unresolvedTrade<Input = CurveTradeInput>(
   return null;
 }
 
-/** The forms of these controllers have gone. A trade of theirs with no known end is left for the next form of the coin. */
-export function leaveTrades(controllers: Controllers): void {
-  for (const { getState } of [controllers.buy, controllers.sell]) {
-    const state = getState();
-    if (state.phase === "ambiguous") leaveOpenTrade(state.digest);
-  }
+/** The forms of these controllers have gone. A trade of theirs with no known end is left for others to look for, also when its answer gets lost only later. Returns what to call when the forms are back. */
+export function leaveTrades(controllers: Controllers): () => void {
+  const stops = [controllers.buy, controllers.sell].map(({ getState, subscribe }) => {
+    const leave = () => {
+      const state = getState();
+      if (state.phase === "ambiguous") leaveOpenTrade(state.digest);
+    };
+    leave();
+    return subscribe(leave);
+  });
+  return () => stops.forEach((stop) => stop());
 }
 
 export type Controllers = Readonly<Record<TradeDirection, ActionController<CurveTradeInput>>>;

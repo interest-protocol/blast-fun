@@ -30,17 +30,50 @@ export const lastMoment = (sentMs: number, sponsored: boolean): number => sentMs
 /** How long the form that sent it has to say the end itself. */
 const OWN_FORM_MS = 4_000;
 
-const walletKey = (address: string) => `blast:open-trade:v1:${normalizeSuiAddress(address)}:`;
+const PREFIX = "blast:open-trade:v1:";
+const walletKey = (address: string) => `${PREFIX}${normalizeSuiAddress(address)}:`;
 const keyOf = ({ launchId, address }: Place) => walletKey(address) + launchId;
 /** The trades nobody has to look for in this tab: their own form is still on them, or their end is known. */
 const attended = new Set<string>();
 const listeners = new Set<() => void>();
 const changed = () => { for (const listener of listeners) listener(); };
 
-function openTrades(place: Place): readonly OpenTrade[] {
+/** What storage could not take, because the browser blocks it or it is full: this page still knows. */
+const unwritten = new Map<string, readonly OpenTrade[]>();
+/** The digests whose end is known while storage cannot drop them. */
+const over = new Set<string>();
+
+function storedTrades(key: string): readonly OpenTrade[] {
   try {
-    const kept: unknown = JSON.parse(readBrowserStorage("local", keyOf(place)) ?? "[]");
+    const kept: unknown = JSON.parse(readBrowserStorage("local", key) ?? "[]");
     return Array.isArray(kept) ? kept.filter(isOpenTrade) : [];
+  } catch {
+    return [];
+  }
+}
+
+function openTrades(place: Place): readonly OpenTrade[] {
+  const key = keyOf(place), here = unwritten.get(key) ?? [];
+  return [...storedTrades(key).filter(({ digest }) => !here.some((trade) => trade.digest === digest)), ...here].filter(({ digest }) => !over.has(digest));
+}
+
+function keepTrades(key: string, trades: readonly OpenTrade[]): boolean {
+  if (trades.length === 0) removeBrowserStorage("local", key);
+  const kept = trades.length === 0 ? storedTrades(key).length === 0 : writeBrowserStorage("local", key, JSON.stringify(trades));
+  if (kept) unwritten.delete(key);
+  else unwritten.set(key, trades);
+  return kept;
+}
+
+/** The launches on whose curves this wallet has a trade that nobody has said the end of. */
+function launchesOf(address: string): readonly string[] {
+  const start = walletKey(address);
+  return [...new Set([...storedKeys(), ...unwritten.keys()])].filter((key) => key.startsWith(start)).map((key) => key.slice(start.length));
+}
+
+function storedKeys(): readonly string[] {
+  try {
+    return Object.keys(window.localStorage);
   } catch {
     return [];
   }
@@ -55,7 +88,8 @@ function isOpenTrade(kept: unknown): kept is OpenTrade {
 export function keepOpenTrade(place: Place, { sponsored, ...sent }: Pick<OpenTrade, "digest" | "side" | "tapped"> & Readonly<{ sponsored: boolean }>, atMs = Date.now()): void {
   attended.add(sent.digest);
   const trade: OpenTrade = { ...sent, atMs, untilMs: lastMoment(atMs, sponsored) };
-  writeBrowserStorage("local", keyOf(place), JSON.stringify([...openTrades(place), trade]));
+  over.delete(sent.digest);
+  keepTrades(keyOf(place), [...openTrades(place), trade]);
   changed();
 }
 
@@ -69,8 +103,7 @@ export function dropOpenTrade(place: Place, digest: string): boolean {
   attended.add(digest);
   const trades = openTrades(place);
   const others = trades.filter((trade) => trade.digest !== digest);
-  if (others.length === 0) removeBrowserStorage("local", keyOf(place));
-  else writeBrowserStorage("local", keyOf(place), JSON.stringify(others));
+  if (!keepTrades(keyOf(place), others)) over.add(digest);
   changed();
   return others.length < trades.length;
 }
@@ -81,30 +114,35 @@ export function leftOpen(place: Place): readonly OpenTrade[] {
 }
 
 /**
- * Whether a curve's form of this wallet left a trade that may still go through, whichever coin it is on. Only the coin's
- * own page asks for its end, so without a look in this tab it counts until its last moment.
+ * Whether a curve's form of this wallet sent a trade that may still go through, whichever coin it is on. No clock ends
+ * it: the shell asks for its end from any page (`resume-sent.ts`). `own`: the form of this launch speaks for its own trade.
  */
-export function hasLeftTrade(address: string): boolean {
-  const start = walletKey(address);
-  try {
-    return Object.keys(window.localStorage).some((key) => key.startsWith(start)
-      && leftOpen({ launchId: key.slice(start.length), address }).some(({ digest, tapped, untilMs }) => !tapped && (looks.has(digest) || Date.now() <= untilMs)));
-  } catch {
-    return false;
-  }
+export function hasOpenCurveTrade(address: string, own?: string): boolean {
+  return launchesOf(address).some((launchId) => (launchId === own ? leftOpen : openTrades)({ launchId, address }).some(({ tapped }) => !tapped));
+}
+
+const unsought = (place: Place) => leftOpen(place).filter(({ digest, tapped }) => !tapped && !looks.get(digest)?.wanted());
+
+/** Whether any wallet has a trade on a curve that no form is on and nobody looks for. */
+export function anyUnsoughtTrade(): boolean {
+  return [...storedKeys(), ...unwritten.keys()].filter((key) => key.startsWith(PREFIX)).some((key) => {
+    const [address = "", launchId = ""] = key.slice(PREFIX.length).split(/:(.*)/s);
+    return unsought({ address, launchId }).length > 0;
+  });
 }
 
 /** Hears a change made here, and one made in another tab. */
 export function onOpenTrade(listener: () => void): () => void {
+  const elsewhere = ({ key }: StorageEvent) => { if (key == null || key.startsWith("blast:")) listener(); };
   listeners.add(listener);
-  window.addEventListener("storage", listener);
+  window.addEventListener("storage", elsewhere);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener("storage", listener);
+    window.removeEventListener("storage", elsewhere);
   };
 }
 
-type Look = { readonly wanted: () => boolean; unsure: boolean };
+type Look = { readonly wanted: () => boolean; unsure: boolean; tell: Tell };
 /** The looks of this tab, one for each trade whoever asks. A look goes on when its form closes or the trader leaves the page. */
 const looks = new Map<string, Look>();
 
@@ -113,24 +151,34 @@ export const lookIsUnsure = (digest: string): boolean => looks.get(digest)?.unsu
 
 type Tell = (trade: OpenTrade, end: "confirmed" | "failed") => void;
 
-/** Looks for each open trade no form is on, while the viewer is the same, and tells its end once. */
+/** Looks for each open trade of a coin that no form is on, while the viewer is the same, and tells its end once. Its own page knows the coin, so its words come before the shell's. */
 export function lookForOpenTrades(place: Place, settlement: (digest: string) => Promise<TradeSettlement>, sameViewer: () => boolean, tell: Tell): void {
   for (const trade of leftOpen(place)) {
-    if (!looks.get(trade.digest)?.wanted()) void lookFor(place, trade, () => settlement(trade.digest), sameViewer, tell);
+    const look = looks.get(trade.digest);
+    if (look?.wanted()) look.tell = tell;
+    else void lookFor(place, trade, () => settlement(trade.digest), sameViewer, tell);
+  }
+}
+
+/** Looks for the wallet's trades on every curve that nobody looks for yet, whatever page is open. */
+export function lookForWalletTrades(address: string, settlement: (digest: string) => Promise<TradeSettlement>, sameViewer: () => boolean, tell: Tell): void {
+  for (const launchId of launchesOf(address)) {
+    const place = { launchId, address };
+    for (const trade of unsought(place)) void lookFor(place, trade, () => settlement(trade.digest), sameViewer, tell);
   }
 }
 
 async function lookFor(place: Place, trade: OpenTrade, ask: () => Promise<TradeSettlement>, sameViewer: () => boolean, tell: Tell): Promise<void> {
   // Another tab, or its own form, may close it first.
   const wanted = () => sameViewer() && openTrades(place).some(({ digest }) => digest === trade.digest);
-  const look: Look = { wanted, unsure: false };
+  const look: Look = { wanted, unsure: false, tell };
   const unsure = () => { look.unsure = true; changed(); };
   looks.set(trade.digest, look);
   const end = await settleOpenTrade(ask, trade, wanted, unsure);
   // The viewer left: the trade stays open for the day they are back.
   if (end === "pending" || !wanted()) return unsure();
   looks.delete(trade.digest);
-  if (dropOpenTrade(place, trade.digest) && end !== "gone" && !trade.tapped) tell(trade, end);
+  if (dropOpenTrade(place, trade.digest) && end !== "gone" && !trade.tapped) look.tell(trade, end);
 }
 
 /**

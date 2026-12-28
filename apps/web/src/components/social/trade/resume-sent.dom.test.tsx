@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
+import { TransactionError } from "@mysten/sui/client";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { wordsOf } from "../../../../test/fixtures/generated-picture.ts";
@@ -15,11 +16,11 @@ const { toast } = await import("sonner");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { resumeSentTrades } = await import("./resume-sent.ts");
 const { keepLateSwap, useLateSwap } = await import("./late-swaps.ts");
-const { clearSentTrade, saveSentTrade } = await import("./sent-trades.ts");
+const { anySentTrade, clearSentTrade, saveSentTrade } = await import("./sent-trades.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { adoptSentTrades } = await import("./sent-trades.ts");
 const { takeOwnTrade } = await import("../app-home/own-trades.ts");
-const { dropOpenTrade, keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } = await import("#web/components/launchpad/trade/open-trade.ts");
+const { anyUnsoughtTrade, dropOpenTrade, keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } = await import("#web/components/launchpad/trade/open-trade.ts");
 
 const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => wordsOf(toast).replace(/\s+/g, " ")).join(" / ");
 
@@ -215,12 +216,75 @@ test("a swap warns from the moment it is sent, before anything looks for it, and
   await act(async () => void window.dispatchEvent(testEvent("storage")));
   assert.deepEqual(said(), [true, false]);
   await act(async () => clearSentTrade(wallet, sent));
-  // A swap on a coin's curve that its form left warns the forms of every coin.
-  const place = { launchId: "launch-1", address: wallet };
-  await act(async () => keepOpenTrade(place, { digest: "N".repeat(43), side: "buy", sponsored: false }));
-  assert.deepEqual(said(), [false, false], "its own form is still on it");
-  await act(async () => leaveOpenTrade("N".repeat(43)));
-  assert.deepEqual(said(), [true, false]);
-  await act(async () => void dropOpenTrade(place, "N".repeat(43)));
+});
+
+/** What the forms of `wallet` say, one of them the form of the curve `own`. */
+async function forms(t: TestContext, wallet: string, own?: string) {
+  const host = document.body.appendChild(document.createElement("div"));
+  const [root, client] = [createRoot(host), createTestQueryClient()];
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); window.localStorage.clear(); });
+  function Said({ launchId }: Readonly<{ launchId?: string }>) {
+    return <p>{useLateSwap(wallet, launchId)}</p>;
+  }
+  await act(async () => root.render(withQueryClient(client, <><Said /><Said launchId={own} /></>)));
+  return () => [...host.children].map((line) => /An earlier swap may still go through/.test(line.textContent!));
+}
+
+test("a swap on a curve warns every other form until its end is known, whatever the clock says", async (t) => {
+  const place = { launchId: "launch-1", address: normalizeSuiAddress("0xfc") }, digest = "N".repeat(43);
+  const said = await forms(t, place.address, place.launchId);
+  await act(async () => keepOpenTrade(place, { digest, side: "buy", sponsored: true }, Date.now() - 20 * 60_000));
+  assert.deepEqual(said(), [true, false], "its own form is still on it, and speaks for it");
+  await act(async () => leaveOpenTrade(digest));
+  assert.deepEqual(said(), [true, true]);
+  await act(async () => void dropOpenTrade(place, digest));
+  assert.deepEqual(said(), [false, false]);
+});
+
+test("a browser that keeps nothing still warns of a swap on a curve, until it ends", async (t) => {
+  const place = { launchId: "launch-2", address: normalizeSuiAddress("0xfd") }, digest = "P".repeat(43);
+  const said = await forms(t, place.address);
+  t.mock.method(Object.getPrototypeOf(window.localStorage), "setItem", () => { throw new Error("full"); });
+  await act(async () => keepOpenTrade(place, { digest, side: "sell", sponsored: true }));
+  assert.deepEqual(said(), [true, true]);
+  await act(async () => void dropOpenTrade(place, digest));
+  assert.deepEqual(said(), [false, false]);
+});
+
+test("the shell finds out from any page how a swap on a curve ended, also one another window sent", async (t) => {
+  const place = { launchId: "launch-3", address: normalizeSuiAddress("0xfe") }, digest = "Q".repeat(43);
+  const said = await forms(t, place.address);
+  const world = batchWorld(place.address);
+  world.outcome = () => null;
+  const told: string[] = [];
+  const resume = () => resumeSentTrades({ batch: async () => world.deps }, () => true, true, ({ side }, end) => void told.push(`${side} ${end}`));
+  await act(async () => keepOpenTrade(place, { digest, side: "buy", sponsored: true }, Date.now() - 60_000));
+  assert.equal(anyUnsoughtTrade(), false, "its form is on it");
+  await act(async () => leaveOpenTrade(digest));
+  assert.equal(anyUnsoughtTrade(), true);
+  await act(resume);
+  assert.equal(anyUnsoughtTrade(), false, "one look is enough");
+  const swap = { digest: "R".repeat(43), sentAt: Date.now(), sponsored: true, swap: true, coins: [], objects: [] };
+  window.localStorage.setItem(`blast:sent-trades:${place.address}`, JSON.stringify([swap, { ...swap, digest: "S".repeat(43), swap: undefined }]));
+  assert.equal(anySentTrade(true), true);
+  await act(resume);
+  assert.deepEqual([anySentTrade(true), anySentTrade()], [false, true], "that window shows its own one-tap trades");
+  assert.deepEqual(said(), [true, true]);
+  world.outcome = () => RAN_WELL;
+  await waitFor(() => said().every((warns) => !warns), "both ends", 8_000);
+  assert.deepEqual(told, ["buy confirmed"]);
+});
+
+test("a swap that Sui does not know after its last moment leaves no record, so nothing warns of it", async (t) => {
+  const wallet = normalizeSuiAddress("0xff");
+  const said = await forms(t, wallet);
+  const sent = { digest: "T".repeat(43), sentAt: Date.now(), sponsored: true, swap: true as const, coins: [], objects: [] };
+  await act(async () => saveSentTrade(wallet, sent));
+  const look = keepLateSwap(wallet, true, async () => { throw new TransactionError("notFound", sent.digest); }, () => clearSentTrade(wallet, sent));
+  await assert.rejects(look());
+  assert.deepEqual(said(), [true, true]);
+  const real = Date.now;
+  t.mock.method(Date, "now", () => real() + 16 * 60_000);
+  await act(async () => { assert.equal(await look(), "gone"); });
   assert.deepEqual(said(), [false, false]);
 });

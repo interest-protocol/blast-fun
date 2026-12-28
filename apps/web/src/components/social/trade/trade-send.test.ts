@@ -487,7 +487,7 @@ test("a swap reported as expired after it was sent is refused, and still followe
   )) as unknown as typeof client.core.getTransaction;
   const followed: Parameters<NonNullable<TradeSendDependencies["follow"]>>[0][] = [];
   const warned: unknown[] = [];
-  const send = () => sendTrade({ ...h.deps, client: () => client, follow: (check, ...of) => { followed.push(check); warned.push(of); } }, { quote, coins: COINS_SELL });
+  const send = () => sendTrade({ ...h.deps, client: () => client, follow: (check, wallet, sponsored) => { followed.push(check); warned.push([wallet, sponsored]); } }, { quote, coins: COINS_SELL });
   const result = await send();
   assert.ok(result.status === "refused");
   assert.match(result.message, /not confirmed this trade yet/, "a second try could buy twice");
