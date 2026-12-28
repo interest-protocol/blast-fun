@@ -89,7 +89,7 @@
   font: 650 1.125rem/1.5rem var(--font);
   letter-spacing: -.02em;
 }
-.claim h3 svg, .timeline > span:first-child svg { width: 1.25rem; height: 1.25rem; color: var(--pink-text); }
+.claim h3 svg, .timeline > span:first-child svg { width: 1.25rem; height: 1.25rem; color: var(--ink-2); }
 .claimAmount {
   font: 700 clamp(2rem, 3vw, 2.5rem)/3rem var(--display);
   letter-spacing: -.045em;
@@ -138,7 +138,7 @@
   color: var(--ink-2);
   font-size: 1rem;
 }
-.elapsed b { color: var(--pink-text); }
+.elapsed b { color: var(--ink); }
 .elapsed progress {
   appearance: none;
   width: 100%;
@@ -146,12 +146,12 @@
   border: 0;
   border-radius: var(--rd-s);
   overflow: hidden;
-  color: var(--pink-accent);
+  color: var(--ink-2);
   background: var(--track);
 }
 .elapsed progress::-webkit-progress-bar { background: transparent; }
-.elapsed progress::-webkit-progress-value { background: var(--pink-accent); border-radius: var(--rd-s); }
-.elapsed progress::-moz-progress-bar { background: var(--pink-accent); }
+.elapsed progress::-webkit-progress-value { background: var(--ink-2); border-radius: var(--rd-s); }
+.elapsed progress::-moz-progress-bar { background: var(--ink-2); }
 .beneficiary {
   display: flex;
   align-items: center;
@@ -164,7 +164,8 @@
 .beneficiary > div { flex: 1; min-width: 0; }
 .beneficiary > div:last-child { text-align: end; }
 .beneficiary > div > span:first-child { display: block; color: var(--ink-2); font: 600 .9375rem/1.25rem var(--font); }
-.beneficiary b, .beneficiary > svg, .reviewId > span:first-child svg { color: var(--pink-text); }
+.beneficiary b { color: var(--ink); }
+.beneficiary > svg, .reviewId > span:first-child svg { color: var(--muted); }
 .beneficiary > svg { width: 1.75rem; height: 1.75rem; flex: none; }
 .beneficiary .shortIdentifier { font: 650 1.125rem/1.5rem var(--font); letter-spacing: -.02em; }
 .beneficiary .identifier { gap: 0; }
