@@ -104,6 +104,7 @@ function builtToJson(built: BuiltTransaction) {
     payload: built.payload,
     approveByMs: built.approveByMs,
     settledByMs: built.settledByMs,
+    builtAtMs: built.builtAtMs,
     facts: built.facts,
     pay: { assetId: built.pay.assetId, atoms: built.pay.atoms.toString() },
     receive: { ...built.receive, minAtoms: built.receive.minAtoms.toString() },
@@ -183,6 +184,30 @@ export async function heldAtoms(db: ReadableDatabase, accountId: string, payAsse
     FROM social_app_order_steps s JOIN social_app_orders o ON o.order_id = s.order_id AND o.open
     WHERE o.account_id = $1 AND s.pay_asset_id = $2 AND s.pay_atoms > 0 AND s.state IN ('waiting', 'approve', 'sent', 'checking')`, [accountId, payAssetId]);
   return { atoms: BigInt(row!.atoms), orderId: row!.order_id };
+}
+
+/**
+ * What this person's other orders do with the same coins. Transactions over one coin object cannot both run, so a second
+ * one is built after the first. `sending`: one was approved after `sendingSinceMs` and has no result yet. `moved`: one
+ * was approved or ended after `sinceMs`, so bytes built then may name coins that changed.
+ */
+export async function rivalsOf(
+  db: ReadableDatabase, ask: Readonly<{ accountId: string; orderId: string; payAssetId: string; sinceMs: number; sendingSinceMs: number }>,
+): Promise<Readonly<{ sending: boolean; moved: boolean }>> {
+  const { rows: [row] } = await db.read<{ sending: boolean | null; moved: boolean | null }>(`
+    SELECT bool_or(s.state = 'sent' AND s.approved_at >= to_timestamp($5::bigint / 1000.0)) AS sending,
+      bool_or(greatest(s.approved_at, s.settled_at) >= to_timestamp($4::bigint / 1000.0)) AS moved
+    FROM social_app_order_steps s JOIN social_app_orders o ON o.order_id = s.order_id
+    WHERE o.account_id = $1 AND o.order_id <> $2 AND s.pay_asset_id = $3 AND s.approved_at IS NOT NULL
+      AND (o.open OR o.updated_at >= to_timestamp($4::bigint / 1000.0))`,
+    [ask.accountId, ask.orderId, ask.payAssetId, ask.sinceMs, ask.sendingSinceMs]);
+  return { sending: row?.sending ?? false, moved: row?.moved ?? false };
+}
+
+/** Holds the person's account until the transaction ends, so their orders take turns. False when it is deleted. */
+export async function lockAccount(social: Social, accountId: string): Promise<boolean> {
+  const { rows } = await social.read("SELECT 1 FROM social_accounts WHERE account_id = $1 AND deleted_at IS NULL FOR UPDATE", [accountId]);
+  return rows.length > 0;
 }
 
 /** What this person's orders cost Blast since a time, in millionths of a dollar. An unsigned one that ended cost nothing. */

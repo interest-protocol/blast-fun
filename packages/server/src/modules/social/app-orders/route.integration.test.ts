@@ -268,6 +268,73 @@ test("the first trade at Aftermath keeps the proof of its account and the values
   assert.deepEqual([without.complete, without.unavailable, (await call("balance", "GET", "/balance")).body.in_perps_usd], [false, ["aftermath"], null], "a venue that doesn't answer is not an empty one");
 }));
 
+test("an order that opens later never waits beside a close, and a way out stays open while an account is deleted", { skip }, () => withApp(async (world) => {
+  const { admin, call, chains, settings, later } = world;
+  settings(perpsOn({ aftermath: { open: true, limit: true, stop_executor: hex("e7") } }));
+  chains.balances.set(`${WALLETS.ada} ${USDC}`, 30_000_000n);
+  await call("perpTerms", "PUT", "/perps-terms", TERMS);
+  const close = { action: "close", position_id: `aftermath:7:${hex("a1")}`, share_bps: 10_000, contracts_version: 2 };
+  const limit = { action: "limit_open", market_id: `aftermath:${hex("a1")}`, direction: "long", spend_usd: "5.00", leverage: 5, limit_price_usd: "0.5", mode: "standard", expires_in_s: 86_400, contracts_version: 2 };
+  const orders = async (ask: Record<string, unknown>) => call("create", "POST", "/orders", { order_id: randomUUID(), quote_id: (await call("perpQuote", "POST", "/perps/quotes", ask)).body.quote_id });
+  const stateOf = async (id: string) => (await call("read", "GET", `/orders/${id}`)).body.state;
+
+  const waits = await perpOrder(world, limit);
+  const closing = await perpOrder(world, close);
+  assert.deepEqual([await stateOf(waits.order_id), closing.state], ["cancelled", "approve"], "nobody signed the first one yet");
+  assert.equal(chains.released.length, 1);
+  await signs(world, closing.order_id);
+  const refused = await orders(limit);
+  assert.deepEqual([code(refused), (refused.body.error as { order_id?: string }).order_id], ["order_open", closing.order_id], "the close is on its way");
+  assert.equal((await orders({ ...limit, market_id: `aftermath:${hex("a2")}` })).status, 201, "another market has nothing to do with it");
+
+  await admin.query("INSERT INTO social_account_deletion_waits (account_id) SELECT account_id FROM social_accounts WHERE callsign = 'ada'");
+  later(1_000);
+  assert.equal(code(await orders({ ...limit, market_id: `aftermath:${hex("a2")}` })), "account_deleting");
+  assert.equal((await orders(close)).status, 201);
+}));
+
+test("the balance counts money in a request that nobody filled yet, and never calls an account empty that it can't see", { skip }, () => withApp(async (world) => {
+  const { admin, call, chains, settings, perps } = world;
+  settings(perpsOn());
+  chains.balances.set(`${WALLETS.ada} ${USDC}`, 30_000_000n);
+  await call("perpTerms", "PUT", "/perps-terms", TERMS);
+  const inPerps = async () => appBalanceSchema.parse((await call("balance", "GET", "/balance")).body).in_perps_usd;
+  const { order_id: id } = await perpOrder(world, openAt("parchment"));
+  assert.equal(await inPerps(), "0.00");
+  chains.outcomes.set(`${id}:1:1`, { status: "landed", transactionId: "request-1", receivedAtoms: null });
+  await signs(world, id);
+  perps.free.set("parchment", 1_000_000n);
+  world.later(2_000);
+  assert.equal(await inPerps(), "21.00");
+  await admin.query("DELETE FROM social_app_perp_accounts");
+  world.later(2_000);
+  assert.equal(await inPerps(), "21.00", "its proof is lost, the money isn't");
+  perps.free.set("parchment", null);
+  world.later(2_000);
+  assert.equal(await inPerps(), null);
+}));
+
+test("a person takes a request back while Parchment's service is away", { skip }, () => withApp(async (world) => {
+  const { admin, call, chains, settings, later, perps } = world;
+  settings(perpsOn());
+  chains.balances.set(`${WALLETS.ada} ${USDC}`, 30_000_000n);
+  await call("perpTerms", "PUT", "/perps-terms", TERMS);
+  const { order_id: id } = await perpOrder(world, openAt("parchment"));
+  chains.outcomes.set(`${id}:1:1`, { status: "landed", transactionId: "request-1", receivedAtoms: null });
+  await signs(world, id);
+  later(60_000);
+  perps.ends.set("request-1", (takeBack) => {
+    if (takeBack === null) throw new Error("The service is away.");
+    return { end: "taken_back", positionId: null, closing: null, returnedUsd: "20.00" };
+  });
+  await admin.query("UPDATE social_app_orders SET next_look_at = now() - interval '1 minute'");
+  const taking = appOrderSchema.parse((await call("takeBack", "POST", `/orders/${id}/take-back`)).body);
+  assert.equal(taking.to_approve?.step, 2);
+  chains.outcomes.set(`${id}:2:1`, { status: "landed", transactionId: "take-back-1", receivedAtoms: null });
+  const ended = appOrderSchema.parse((await signs(world, id, 2)).body);
+  assert.deepEqual([ended.state, ended.reason], ["not_opened", "taken_back"]);
+}));
+
 test("a request at Parchment ends only when Parchment says so, or when the person takes it back", { skip }, () => withApp(async (world) => {
   const { admin, call, chains, settings, later, perps } = world;
   settings(perpsOn());

@@ -246,7 +246,7 @@ export function createAppQuotes(dependencies: QuoteDependencies) {
     }));
     asks.push({
       kind: "buy", chain: asset.chain, walletId: wallet.walletId, sender: wallet.address, assetId: asset.asset_id, payAssetId: DOLLAR_ASSETS[asset.chain], ownAtoms: funding.ownAtoms.toString(),
-      minReceiveAtoms: minAtoms.toString(), slippageBps, feeBps: rate, blastCostUsd: price.blastCostUsd.toString(), contractsVersion: caller.contractsVersion,
+      minReceiveAtoms: minAtoms.toString(), slippageBps, feeBps: price.blastFeeBps, blastCostUsd: price.blastCostUsd.toString(), contractsVersion: caller.contractsVersion,
     });
     return { ...shown, ...seal({ accountId: caller.accountId, retry, side: "buy", terms: { asset, multiplier, spendUsd: usdText(spend), accepted }, asks: [...asks] as SealedAppQuote["asks"] }) };
   }
@@ -285,7 +285,7 @@ export function createAppQuotes(dependencies: QuoteDependencies) {
         terms: { asset, multiplier, spendUsd: null, accepted: { min_atoms: null, min_usd: minUsd, slippage_bps: slippageBps, fees } },
         asks: [{
           kind: "sell", chain: asset.chain, walletId: wallet.walletId, sender: wallet.address, assetId: asset.asset_id, payAssetId: asset.asset_id, ownAtoms: atoms.toString(),
-          minReceiveAtoms: price.minReceiveAtoms.toString(), slippageBps, feeBps: rate, blastCostUsd: price.blastCostUsd.toString(), contractsVersion: caller.contractsVersion,
+          minReceiveAtoms: price.minReceiveAtoms.toString(), slippageBps, feeBps: price.blastFeeBps, blastCostUsd: price.blastCostUsd.toString(), contractsVersion: caller.contractsVersion,
         }],
       }),
     };

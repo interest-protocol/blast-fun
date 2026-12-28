@@ -69,6 +69,7 @@ const sent: Readonly<Record<string, readonly object[]>> = {
   liquidated: [event("OrderFinalizedEventV1", changed(FINAL, 129, 1))], gone: [event("OrderFinalizedEventV1", changed(FINAL, 129, 10))], unfilled: [event("OrderFinalizedEventV1", changed(FINAL, 129, 2))],
   // An opening request whose 9,995,000 of margin came back.
   unfilledOpen: [event("OrderFinalizedEventV1", changed(changed(FINAL, 128, 0, 2), 162, 0x78, 0x83, 0x98, 0))], other: [],
+  declined: [event("OrderFinalizedEventV1", changed(FINAL, 129, 16))], unheardOf: [event("OrderFinalizedEventV1", changed(FINAL, 129, 17))],
 };
 const balances = new Map([[ACCOUNT, 21_580_000n]]);
 const ended = new Map<string, "notFound" | "unknown">();
@@ -246,6 +247,8 @@ test("only Parchment's own event on Sui ends an order", async () => {
   assert.equal(await chain.end(ACCOUNT, "final", signal), null);
   const ends = await Promise.all(["part", "session", "sessionOpen"].map(async (digest) => { const end = await chain.end(ORDER, digest, signal); return [end?.end, end?.closed, end?.money?.queued]; }));
   assert.deepEqual(ends, [["filled", "part", true], ["session_closed", null, undefined], ["not_filled", null, undefined]]);
+  assert.equal((await chain.end(ORDER, "declined", signal))?.end, "not_filled");
+  await assert.rejects(chain.end(ORDER, "unheardOf", signal), /nobody here knows/, "an end from a newer contract is not a guess");
 });
 
 const caller: PerpCaller = { accountId: "person", wallet: { chain: "sui", walletId: "w", address: OWNER }, contractsVersion: 1, signal };

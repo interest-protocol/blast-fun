@@ -70,7 +70,9 @@ export function createSuiGas({ sponsor, ownerOf, stops, now = Date.now }: SuiGas
       const reserved = await (intent === "trade" ? sponsor().sponsorBatch({ ...request, intent }) : sponsor().sponsor({ ...request, intent }));
       return suiTransaction(ask.sender, reserved.transaction_bytes, { reservationId: reserved.reservation_id, endMs }, reserved.expires_at_ms - SEND_MARGIN_MS, ask);
     } catch (error) {
-      if (error instanceof PresaleRouteError && (error.code === "budget_exceeded" || error.code === "rate_limited")) return { refused: "network_fee_unavailable" };
+      // Two open reservations are no answer: one of them ends within two minutes, and the next look asks again.
+      const spent = error instanceof PresaleRouteError && (error.code === "rate_limited" || (error.code === "budget_exceeded" && error.extra.reason !== "open_reservations"));
+      if (spent) return { refused: "network_fee_unavailable" };
       throw error;
     }
   }

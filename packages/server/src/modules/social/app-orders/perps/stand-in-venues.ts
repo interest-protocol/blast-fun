@@ -31,13 +31,14 @@ export function standInPerps(now: () => number) {
   }));
   const close = (closing: boolean) => action("perp_close", true, ({ position_id }) => ({
     shown: {
-      market_id: null, position_id: position_id as string,
+      market_id: (position_id as string).startsWith("aftermath") ? `aftermath:${(position_id as string).split(":")[2]}` : null, position_id: position_id as string,
       closing: { share_bps: 10_000, returns_usd: "20.00", least_returns_usd: null, profit_usd: "4.00", fees_usd: "0.01", stays_usd: null, may_close_all: false },
     },
     refusal: null, plan: {}, spend: 0n, least: closing ? 19_000_000n : 0n,
   }));
+  const limit = action("perp_limit", false, ({ market_id }) => ({ shown: { market_id: market_id as string }, refusal: null, plan: { spend: "5000000" }, spend: 5_000_000n, least: 0n }));
   const accounts = async () => [];
-  const venues: PerpVenues = { aftermath: { actions: { open, close: close(true) }, accounts }, parchment: { actions: { open, close: close(false) }, accounts } };
+  const venues: PerpVenues = { aftermath: { actions: { open, limit_open: limit, close: close(true) }, accounts }, parchment: { actions: { open, close: close(false) }, accounts } };
 
   const port: PerpsPort = {
     build: async (ask): Promise<BuildResult> => ({

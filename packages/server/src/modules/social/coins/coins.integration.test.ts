@@ -23,7 +23,7 @@ import { FEED_STORY_PRESALES, FEED_STORY_WALLETS, seedFeedStory } from "../../..
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createSocialCoinsRoutes, type TransferLookup } from "@blast/server/modules/social/coins/route.ts";
-import type { ExecutedTransfer } from "@blast/server/modules/social/coins/transfers.ts";
+import { readTransferByDigest, type ExecutedTransfer } from "@blast/server/modules/social/coins/transfers.ts";
 import type { CoinsFullnode } from "@blast/server/modules/social/coins/wallet.ts";
 
 /**
@@ -281,11 +281,16 @@ test("UI-14: a withdrawal is recorded once per request id; a repeat is the same;
 });
 
 test("UI-14: a digest settles the withdrawal against the fullnode: 202 until visible, then confirmed once; mismatches and aborts fail", { skip }, async () => {
-  await withFixture(async ({ transfer, fullnode }) => {
+  await withFixture(async ({ admin, transfer, fullnode }) => {
     const id = randomUUID();
     await answer(await transfer(id, withdrawal(), { authorization: KAI }), 201, "transfer-response");
     const waiting = await answer<SocialTransfer>(await transfer(id, withdrawal({ digest: DIGEST }), { authorization: KAI }), 202, "transfer-response");
     assert.deepEqual([waiting.status, waiting.digest], ["submitted", DIGEST]);
+    // The app's signing route finds it by its digest, for its own account only.
+    const { rows: [owner] } = await admin.query("SELECT account_id FROM social_coin_transfers WHERE request_id = $1", [id]);
+    const recorded = await readTransferByDigest(autocommitReader(admin, "social"), owner.account_id, DIGEST);
+    assert.deepEqual([recorded?.recipient, recorded?.coin_type, recorded?.amount], [RECIPIENT, USDC, "100000000"]);
+    assert.equal(await readTransferByDigest(autocommitReader(admin, "social"), randomUUID(), DIGEST), null);
 
     fullnode.executedBy.set(DIGEST, {
       success: true,
@@ -334,7 +339,9 @@ test("UI-14: refusals: a malformed id or body, the Blast wallet as recipient, no
     ]) {
       await refused(await transfer(randomUUID(), body, { authorization: KAI }), 400, "invalid_request");
     }
-    await refused(await transfer(randomUUID(), withdrawal({ recipient: W.kai }), { authorization: KAI }), 422, "invalid_recipient");
+    for (const recipient of [W.kai, `0x${"0".repeat(64)}`]) {
+      await refused(await transfer(randomUUID(), withdrawal({ recipient }), { authorization: KAI }), 422, "invalid_recipient");
+    }
     await refused(await transfer(randomUUID(), withdrawal(), { authorization: NOVA }), 409, "blast_wallet_missing");
     await refused(await transfer(randomUUID(), withdrawal()), 401, "unauthorized");
     // A wallet session's withdrawal is sponsored too.

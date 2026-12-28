@@ -76,6 +76,13 @@ test("the least money that a small order names works, and a cent less doesn't", 
   assert.equal(refusal(planOpen(nowWith(), { ...buy, spend: plan.least - usd(1) })), "too_small");
 });
 
+test("the worst price of a sale is never a step below what was allowed", () => {
+  // 0.5% below 1.99900001 is 1.98900500995, which is above a step of a billionth.
+  const plan = planClose({ market: { ...market, bestBid: 1_999_000_010n, tick: 1n }, holding: opened().after, book, blastFee: 0n, nowMs: NOW }, { shareBps: 10_000, slippageBps: 50, free: 0n });
+  assert.ok(!("refused" in plan));
+  assert.equal(plan.worstPrice, 1_989_005_010n);
+});
+
 test("a full close brings the margin and the free money, and at the worst price still the least", () => {
   const plan = planClose(nowWith({}, opened().after), { shareBps: 10_000, slippageBps: 50, free: usd(300) });
   assert.ok(!("refused" in plan));

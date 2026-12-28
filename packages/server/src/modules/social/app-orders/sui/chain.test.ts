@@ -32,6 +32,17 @@ test("a transaction for the phone always ends with this epoch or the next", () =
   ]) assert.throws(() => suiTransaction(SENDER, bytesWith(expiration), { reservationId: null, endMs: null }, 1, amounts), /must end/);
 });
 
+test("bytes nobody signed give their gas reservation back, and 0x0 is nobody's wallet", async () => {
+  const revoked: string[] = [];
+  const { chain, send } = createSuiChain({
+    executions: () => ({ revoke: async (id: string, did: string) => { revoked.push(`${id} ${did}`); return true; } }), ownerOf: async () => "did:privy:me",
+  } as unknown as SuiChainDependencies);
+  await chain.release!(builtFor("r1"));
+  await chain.release!(builtFor(null));
+  assert.deepEqual(revoked, ["r1 did:privy:me"]);
+  assert.deepEqual([SENDER, normalizeSuiAddress("0x0"), "0x51"].map((address) => send.validRecipient(address)), [true, false, false]);
+});
+
 test("a trade that already names an end is refused, and never reaches the gas", async () => {
   const kind = bcs.TransactionKind.serialize({ ProgrammableTransaction: { inputs: [], commands: [{ MoveCall: { package: "0x2", module: "coin", function: "zero", typeArguments: ["0x2::sui::SUI"], arguments: [] } }] } }).toBytes();
   const reserved: Uint8Array[] = [];
@@ -47,7 +58,7 @@ test("a trade that already names an end is refused, and never reaches the gas", 
 });
 
 /** What the server says of a transaction that Sui's node does not have. */
-async function missing({ state, endMs = null, epoch = 8, nodeAtMs = EPOCH_STARTED_MS }: Readonly<{ state: SponsorExecutionState | null; endMs?: number | null; epoch?: number; nodeAtMs?: number | null }>) {
+async function missing({ state, endMs = null, epoch = 8, nodeAtMs = EPOCH_STARTED_MS + 10_001 }: Readonly<{ state: SponsorExecutionState | null; endMs?: number | null; epoch?: number; nodeAtMs?: number | null }>) {
   const built = builtFor(state && "r1", endMs);
   const { digest } = built.payload as unknown as { digest: string };
   const { chain } = createSuiChain({
@@ -69,9 +80,12 @@ test("an order is only over when its transaction can never run any more", async 
   for (const state of ["reserved", "submitted", "unconfirmed", null] as const) {
     assert.equal(await missing({ state }), "unknown", `${state}: it can still run in its last epoch`);
     assert.equal(await missing({ state, epoch: 9 }), "never", `${state}: its last epoch is over`);
-    assert.equal(await missing({ state, epoch: 9, nodeAtMs: EPOCH_STARTED_MS - 1 }), "unknown", `${state}: the node was still in the last epoch`);
+    assert.equal(await missing({ state, epoch: 9, nodeAtMs: EPOCH_STARTED_MS + 10_000 }), "unknown", `${state}: the node may still be writing down the last epoch`);
     assert.equal(await missing({ state, epoch: 9, nodeAtMs: null }), "unknown", `${state}: the node did not say its time`);
     assert.equal(await missing({ state, epoch: 16 }), "unknown", `${state}: nodes may have dropped it`);
+  }
+  for (const state of ["executed", "failed_execution"] as const) {
+    assert.equal(await missing({ state, epoch: 9, endMs: EPOCH_STARTED_MS - 60_000 }), "unknown", `${state}: it ran, whatever the node says`);
   }
   // A trade stops itself. Only the node's own time says that this time is over, not ours.
   const endMs = EPOCH_STARTED_MS + 60_000;

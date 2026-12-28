@@ -31,10 +31,16 @@ test("the worker reads the stops of its key and says what became of each", { ski
   const open = async (sinceMs: number | null = null) => new Map((await store.open(sinceMs)).map((stop) => [stop.hash, stop]));
 
   const [known, making, watched, unsigned, old] = [await write(), await write({ account: null }), await write({ age: "20 days" }), await write({ age: "2 days" }), await write({ executor: OLD_EXECUTOR })];
+  // Its order was signed, but the worker was away: it can stand on Sui.
+  const [signed, failed] = [await write({ age: "5 days" }), await write({ age: "5 days" })];
+  for (const [{ orderId }, state] of [[signed, "done"], [failed, "failed"]] as const) {
+    await admin.query(`INSERT INTO social_app_order_steps (order_id, step, attempt, kind, chain, ask, pay_asset_id, pay_atoms, state, built, reference, sendable, approved_at, settled_at, transaction_id, reason, sign_until, approve_by, builds, blast_cost)
+      VALUES ($1, 1, 1, 'perp_trade', 'sui', '{}', 'sui:usdc', 0, $2, '{}', $3, '\\x01', now(), now(), $3, $4, now(), now(), 1, 0)`, [orderId, state, `t-${orderId}`, state === "failed" ? "failed_on_chain" : null]);
+  }
   await store.seen(watched.hash, id("71"));
   await store.seen(watched.hash, id("72"));
   let stops = await open();
-  assert.deepEqual([...stops.keys()].sort(), [known.hash, making.hash, watched.hash].sort());
+  assert.deepEqual([...stops.keys()].sort(), [known.hash, making.hash, watched.hash, signed.hash].sort());
   assert.ok(!stops.has(unsigned.hash) && !stops.has(old.hash));
   assert.equal(stops.get(watched.hash)!.ticketId, id("71"));
   assert.equal(stops.get(known.hash)!.stop.stopLoss, 900n);
@@ -62,4 +68,5 @@ test("the worker reads the stops of its key and says what became of each", { ski
   // The proof of whose account it is stays with the web server.
   await assert.rejects(pool.query("SELECT bytes FROM social_app_perp_accounts"), { code: "42501" });
   await assert.rejects(pool.query("DELETE FROM social_app_perp_stops"), { code: "42501" });
+  await assert.rejects(pool.query("SELECT sendable FROM social_app_order_steps"), { code: "42501" });
 });

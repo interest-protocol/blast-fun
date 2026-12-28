@@ -1,8 +1,9 @@
 import type { ClientWithCoreApi } from "@mysten/sui/client";
-import { isValidSuiAddress, normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
+import { normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import { z } from "zod";
 
 import { USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
+import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { missingTransaction, MISSING_PROVES_UNSENT_FOR_MS } from "@blast/core/lib/sui/sent-transaction.ts";
 import { buildGaslessWithdrawal, isShortBalance, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
 import type { createSponsorExecution } from "@blast/server/modules/sponsor/execute.ts";
@@ -29,12 +30,14 @@ export type SuiChainDependencies = Readonly<{
   chain: () => Pick<TradeChain, "balance">;
   /** Privy with the app's credentials only: it is given no signing key of ours. */
   privy: () => Pick<NonNullable<ReturnType<typeof createManualPrivy>>, "approve">;
-  executions: () => Pick<SponsorExecutionStore, "find">;
+  executions: () => Pick<SponsorExecutionStore, "find" | "revoke">;
   execute: () => ReturnType<typeof createSponsorExecution>;
   ownerOf(address: string): Promise<string>;
   gas: Pick<SuiGas, "reserveWithdrawal">;
   now?: () => number;
 }>;
+
+const senderOf = (built: BuiltTransaction) => z.object({ address: z.string() }).parse(built.payload).address;
 
 const refusesBudgets = async (): Promise<never> => {
   throw new Error("The app's trades and withdrawals count no daily budget.");
@@ -67,20 +70,23 @@ export function createSuiChain(dependencies: SuiChainDependencies): Readonly<{ c
    * Whether a transaction that a node does not have can never run any more. Three proofs:
    * - its gas reservation ended before we sent it, so Blast's signature was never made, and without it Sui refuses;
    * - its own calls stop it by now, and the node that does not have it is past that time;
-   * - its last epoch is over, and the node that does not have it had already seen the next one.
+   * - its last epoch is over, and the node that does not have it is well into the next one.
+   * A result that our own sender wrote down comes before all of them.
    */
   async function canNeverRun(built: BuiltTransaction, missingAtMs: number | null, signal: AbortSignal): Promise<boolean> {
     const { reservationId, lastEpoch, endMs } = factsSchema.parse(built.facts);
     if (reservationId !== null) {
-      const { address } = z.object({ address: z.string() }).parse(built.payload);
-      if ((await executions().find(reservationId, await ownerOf(address)))?.state === "expired") return true;
+      const state = (await executions().find(reservationId, await ownerOf(senderOf(built))))?.state;
+      if (state === "expired") return true;
+      // We have its result ourselves, so it ran. The node will have it in a moment.
+      if (state === "executed" || state === "failed_execution") return false;
     }
     if (missingAtMs === null) return false;
     const pastEndMs = endMs === null ? 0 : missingAtMs - endMs - WRITTEN_WITHIN_MS;
     if (pastEndMs > 0 && pastEndMs <= MISSING_PROVES_UNSENT_FOR_MS) return true;
     const { systemState } = await client().core.getCurrentSystemState({ signal });
     const epochsSince = Number(systemState.epoch) - lastEpoch;
-    return epochsSince > 0 && epochsSince <= MISSING_PROVES_FOR_EPOCHS && missingAtMs >= Number(systemState.epochStartTimestampMs);
+    return epochsSince > 0 && epochsSince <= MISSING_PROVES_FOR_EPOCHS && missingAtMs > Number(systemState.epochStartTimestampMs) + WRITTEN_WITHIN_MS;
   }
 
   /** With the time its last epoch is planned to end: a withdrawal carries no end in minutes. */
@@ -125,6 +131,10 @@ export function createSuiChain(dependencies: SuiChainDependencies): Readonly<{ c
           throw error;
         }
       },
+      async release(built) {
+        const { reservationId } = factsSchema.parse(built.facts);
+        if (reservationId !== null) await executions().revoke(reservationId, await ownerOf(senderOf(built)));
+      },
       async send(signed) {
         const sending = sendNow(sendableSchema.parse(JSON.parse(Buffer.from(signed.sendable).toString())));
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -147,7 +157,7 @@ export function createSuiChain(dependencies: SuiChainDependencies): Readonly<{ c
     },
     send: {
       chain: "sui",
-      validRecipient: (address) => isValidSuiAddress(address) && normalizeSuiAddress(address) === address,
+      validRecipient: (address) => payeeProblem(address) === null && normalizeSuiAddress(address) === address,
       async most({ sender, assetId }, signal) {
         return { atoms: await balance(sender, assetId, signal) };
       },

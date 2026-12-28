@@ -20,6 +20,8 @@ export type BuiltTransaction = Readonly<{
   approveByMs: number;
   /** Once approved, its chain says by then what became of it. Not set where nobody can say. */
   settledByMs?: number;
+  /** When its building began. The order sets it: what the wallet spent since then can make the bytes useless. */
+  builtAtMs?: number;
   /** What the port itself needs to check and settle it. Plain JSON: it is stored with the step. */
   facts: Readonly<Record<string, unknown>>;
   /** What leaves and the least that comes back, as built. */
@@ -53,6 +55,8 @@ export type ChainPort = Readonly<{
     wallet: Readonly<{ walletId: string; address: string }>;
     key: string;
   }>): Promise<SignedTransaction | null>;
+  /** Gives back what a transaction reserved that nobody will sign. Safe to repeat. A chain that reserves nothing has none. */
+  release?(built: BuiltTransaction): Promise<void>;
   /** Safe to repeat with the same `signed`. An error says nothing about whether it ran. */
   send(signed: SignedTransaction): Promise<void>;
   outcome(signed: SignedTransaction, built: BuiltTransaction, signal: AbortSignal): Promise<Outcome>;
@@ -69,6 +73,7 @@ export type TradeAsk = Readonly<{
   /** Dollars for a buy, the coin's atoms for a sale. Blast's fee is inside. */
   payAtoms: bigint;
   slippageBps: number;
+  /** For a price: the rate in our settings. For a build: what the price showed, and a trade that takes another is `price_changed`. */
   feeBps: number;
   /** The number of the contract list in the app (`app-contracts.ts`): the phone signs nothing else. */
   contractsVersion: number;

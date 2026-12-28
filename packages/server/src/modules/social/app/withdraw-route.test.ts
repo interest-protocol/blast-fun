@@ -124,6 +124,7 @@ test("each refusal says why, before anything is signed", async () => {
     [{ balance: "1" }, sui, [409, "insufficient_balance"]],
     [{ wallet: null }, sui, [409, "blast_wallet_missing"]],
     [{}, { ...sui, recipient: SENDER }, [422, "invalid_recipient"]],
+    [{}, { ...sui, recipient: `0x${"0".repeat(64)}` }, [422, "invalid_recipient"]],
     [{}, { ...sui, amount: "0" }, [400, "invalid_request"]],
     [{}, { ...sui, recipient: "0x1" }, [400, "invalid_request"]],
     [{ sponsorError: new PresaleRouteError("budget_exceeded", { extra: { reason: "open_reservations" }, retryAfterSeconds: 60 }) }, sui, [429, "rate_limited"]],

@@ -178,6 +178,55 @@ test("two orders never hold the same dollars, and an unsigned one lets go", { sk
   assert.equal((await engine.create(other)).created, true);
 }));
 
+test("orders over the same coins take turns, and one that is left behind gets new bytes", { skip }, () => withOrders(async ({ engine, chains, read, approve, later }) => {
+  const balances = new Map([[DOLLAR_ASSETS.sui, 60_000_000n]]);
+  const [first, second] = [movedBuy(randomUUID(), { balances }), movedBuy(randomUUID(), { balances })];
+  await engine.create(first);
+  await engine.create(second);
+  await approve(first.orderId, 1);
+  // Its bytes name coins that the first order is spending.
+  await assert.rejects(approve(second.orderId, 1), code("order_changed"));
+  assert.deepEqual(chains.sent.filter((reference) => reference.startsWith(second.orderId)), []);
+  assert.deepEqual([(await read(second.orderId)).to_approve, chains.released], [null, [2]]);
+  chains.outcomes.set(`${first.orderId}:1:1`, landed());
+  await read(first.orderId);
+  assert.equal((await read(second.orderId)).to_approve?.step, 1);
+  assert.equal((await approve(second.orderId, 1)).state, "bridging");
+
+  // One without a result holds the others up for a moment only.
+  const third = movedBuy(randomUUID(), { balances });
+  await engine.create(third);
+  assert.equal((await read(third.orderId)).to_approve, null);
+  await later(11_000);
+  assert.equal((await read(third.orderId)).to_approve?.step, 1);
+}));
+
+test("two approvals at once over the same coins send one", { skip }, () => withOrders(async ({ engine, chains }) => {
+  const balances = new Map([[DOLLAR_ASSETS.sui, 60_000_000n]]);
+  const orders = [movedBuy(randomUUID(), { balances }), movedBuy(randomUUID(), { balances })];
+  for (const order of orders) await engine.create(order);
+  const results = await Promise.allSettled(orders.map(({ orderId }) => engine.approve({ orderId, accountId: ACCOUNT, step: 1, attempt: 1, approval: APPROVAL })));
+  assert.deepEqual(results.map(({ status }) => status).sort(), ["fulfilled", "rejected"]);
+  assert.equal(new Set(chains.sent).size, 1);
+}));
+
+test("an order that ends unsigned gives its reservation back, and a deleted account starts none", { skip }, () => withOrders(async ({ engine, chains, read, later, admin }) => {
+  const cancelled = movedBuy();
+  await engine.create(cancelled);
+  await engine.cancel(cancelled.orderId, ACCOUNT);
+  assert.deepEqual(chains.released, [1]);
+  const unsigned = movedBuy();
+  await engine.create(unsigned);
+  const { to_approve: asked } = await read(unsigned.orderId);
+  assert.ok(asked!.approve_by_ms <= Date.now() + SIGN_WINDOW_MS);
+  await later(SIGN_WINDOW_MS + 1);
+  assert.equal((await read(unsigned.orderId)).reason, "not_approved");
+  assert.equal(new Set(chains.released).size, 2);
+
+  await admin.query("UPDATE social_accounts SET deleted_at = now(), privacy = 'private', portfolio_public = false, sharing_since = NULL WHERE account_id = $1", [OTHER]);
+  await assert.rejects(engine.create(movedBuy(randomUUID(), { accountId: OTHER })), code("account_deleting"));
+}));
+
 test("bytes that ran out are built again while nobody signed, and an old approval doesn't fit the new ones", { skip }, () => withOrders(async ({ engine, chains, read, approve, later, admin }) => {
   chains.setLifetime(30_000);
   const { orderId: id } = (await engine.create(movedBuy())).order;
@@ -185,6 +234,7 @@ test("bytes that ran out are built again while nobody signed, and an old approva
   await assert.rejects(approve(id, 1), code("order_changed"));
   assert.ok((await read(id)).to_approve!.approve_by_ms > Date.now() + 31_000);
   assert.deepEqual((await admin.query("SELECT builds, state FROM social_app_order_steps WHERE step = 1")).rows, [{ builds: 2, state: "approve" }]);
+  assert.deepEqual(chains.released, [1]);
   assert.equal((await approve(id, 1)).state, "bridging");
   // What was approved stays as it is, whoever writes.
   await assert.rejects(admin.query("UPDATE social_app_order_steps SET sendable = '\\x02' WHERE step = 1"), /never changes/);
