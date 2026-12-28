@@ -78,11 +78,26 @@ export function marketValuesAt(page: unknown, coin: HomeCoin, answeredAt: number
   return typeof coin.retainedMarketAsOf === "number" && asOf?.timestamp_ms !== undefined ? readAt - Math.max(0, asOf.timestamp_ms - coin.retainedMarketAsOf) : 0;
 }
 
-/** The checkpoint `coin`'s market values are of: the market's own, which can be past the page's, else for values kept from an earlier page, that page's. A streamed price since then is newer. */
-export function marketValuesCheckpoint(page: unknown, coin: HomeCoin): number | null {
-  if (coin.live_inputs?.price_checkpoint !== undefined) return coin.live_inputs.price_checkpoint;
+/** The checkpoint of the page that `coin`'s market values came with, which for values kept from an earlier page is that one's. */
+export function valuesPageCheckpoint(page: unknown, coin: HomeCoin): number | null {
   if ("retainedMarketCheckpoint" in coin) return typeof coin.retainedMarketCheckpoint === "number" ? coin.retainedMarketCheckpoint : null;
   return sourceTime(page, coin)?.as_of?.checkpoint ?? null;
+}
+
+/** The checkpoint `coin`'s market values are of: the market's own, which can be past the page's, else the page's (`valuesPageCheckpoint`). A streamed price since then is newer. */
+export function marketValuesCheckpoint(page: unknown, coin: HomeCoin): number | null {
+  return coin.live_inputs?.price_checkpoint ?? valuesPageCheckpoint(page, coin);
+}
+
+/**
+ * Whether a stream frame of `checkpoint` says `coin`'s move, rather than its values here: it is newer than the page they
+ * came with. The market's own checkpoint can be past that page's without a trade since the frame, and the move here is
+ * then measured with the browser's rate, which can be older than the frame's. Values kept from an earlier page stay
+ * behind a frame only where the market's checkpoint is not past it, so a page without this coin's price changes nothing.
+ */
+export function frameLeadsMove(page: unknown, coin: HomeCoin, checkpoint: number): boolean {
+  const kept = "retainedMarketAsOf" in coin ? coin.live_inputs?.price_checkpoint ?? -1 : -1;
+  return checkpoint > (valuesPageCheckpoint(page, coin) ?? -1) && checkpoint >= kept;
 }
 
 /** Keep the last observed market value, with its original timestamp, through partial failures. */
@@ -95,7 +110,7 @@ export function retainMarketValues<T extends Readonly<{ coins: readonly HomeCoin
     const retainedUntil = before.live_inputs?.open_24h_until_ms;
     const retainedCheckpoint = before.live_inputs?.price_checkpoint;
     const retainedAsOf = "retainedMarketAsOf" in before ? before.retainedMarketAsOf : sourceTime(old, coin)?.as_of?.timestamp_ms;
-    const retained = { ...coin, retainedMarketAsOf: typeof retainedAsOf === "number" ? retainedAsOf : null, retainedMarketCheckpoint: marketValuesCheckpoint(old, before), price_usd: before.price_usd, price_as_of_ms: before.price_as_of_ms, fdv_usd: before.fdv_usd, change_24h_bps: before.change_24h_bps,
+    const retained = { ...coin, retainedMarketAsOf: typeof retainedAsOf === "number" ? retainedAsOf : null, retainedMarketCheckpoint: valuesPageCheckpoint(old, before), price_usd: before.price_usd, price_as_of_ms: before.price_as_of_ms, fdv_usd: before.fdv_usd, change_24h_bps: before.change_24h_bps,
       ...(coin.live_inputs && {
         live_inputs: {
           total_supply: coin.live_inputs.total_supply,

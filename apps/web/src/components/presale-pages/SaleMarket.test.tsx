@@ -734,7 +734,12 @@ test("a graduated pool waits for proof of its price and names its move as the la
   assert.match(shown(), /24h/);
   await answered(Date.now() - 130_000, { status: "error", error: new Error("The market is down"), errorUpdatedAt: Date.now() });
   await waitFor(() => !/\d/.test(shown()), "no move from an open of over two minutes ago", 5_000);
-  assert.equal(daily(), "1D+50%", "the period tile measures from its own read while that is fresh");
+  assert.equal(daily(), "1D+100%", "the day's tile never goes back to its own read's older price (+50%) while that read serves");
+  assert.equal(container.querySelector('[data-return-window="7d"]')?.textContent, "1W+698%", "and the other periods measure from that read");
+  await publish("0.000798", 7, true);
+  assert.equal(daily(), "1D+100%", "nor while nothing confirms the price");
+  await publish("0.000798", 7);
+  await answered(Date.now() - 250_000);
   const opens = client.getQueryCache().find({ queryKey: queryKeys.prices.opens(market.coin_type) })!;
   await act(async () => opens.setState({ dataUpdatedAt: Date.now() - 250_000 }));
   await waitFor(() => !/\d%/.test(daily() ?? ""), "no period from opening prices of over four minutes ago", 5_000);

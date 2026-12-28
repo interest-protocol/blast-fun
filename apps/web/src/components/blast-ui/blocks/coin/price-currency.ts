@@ -10,6 +10,8 @@ export type CoinPriceCurrency = Readonly<{
   quoteType: string | null;
   quoteSymbol: string;
   rate: string | null;
+  /** When the rate was published, where that is known. */
+  rateAsOf?: number | null;
   quoteUsd: string | null;
   /** The dollar view is chosen and its rate is still being read: show no quote-coin figure meanwhile. */
   pending: boolean;
