@@ -23,7 +23,6 @@
 
 .heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 2rem; margin-block-end: .5rem; }
 .heading h2 { margin: 0; display: flex; align-items: baseline; gap: .5rem; font-size: 1.125rem; line-height: 1.75rem; font-weight: 650; letter-spacing: -.01em; }
-.fresh { font-size: .8125rem; line-height: 1.25rem; font-weight: 600; letter-spacing: 0; color: var(--pink-text); }
 .sum { font-size: .875rem; line-height: 1.25rem; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .sum > b, .all > b { color: var(--ink); font-weight: 700; }
 [data-blast-ui] .all.all { margin-inline-end: -.5rem; padding-inline: .5rem; gap: .25rem; font-size: .875rem; color: var(--ink-2); }
@@ -34,7 +33,7 @@
 .older > p { margin: 0; font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
 
 [data-blast-ui] .do.do { inline-size: 4.5rem; padding-inline: 0; gap: .25rem; }
-[data-blast-ui] .bolt.bolt { color: var(--pink-ink); }
+[data-blast-ui] .bolt.bolt { color: var(--ink-2); }
 .bolt[data-short] { opacity: .6; }
 .invites { display: grid; place-items: center; border-radius: var(--rd-m); background: var(--board-tint-8); color: var(--ink-2); }
 .invites > svg { inline-size: 1.25rem; block-size: 1.25rem; }

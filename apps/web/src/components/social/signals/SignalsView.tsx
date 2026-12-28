@@ -132,9 +132,10 @@ function DoRow({ todo, act }: Readonly<{ todo: ToDo; act: SignalsViewProps["act"
 
 const keyOf = (row: Readonly<{ key: string }>) => row.key;
 
+/** The new rows carry their own dots, so the count of them is only said aloud. */
 function Heading({ title, fresh = 0, children }: Readonly<{ title: string; fresh?: number; children?: ReactNode }>) {
   return <div className={styles.heading}>
-    <h2>{title}{fresh ? <span className={styles.fresh}>{fresh} new</span> : null}</h2>
+    <h2>{title}{fresh ? <span className="sr-only">{" "}{fresh} new</span> : null}</h2>
     {children}
   </div>;
 }
@@ -164,10 +165,12 @@ function Group({ section, buy, onOpen, older = false, pending = false, kept, mis
 }>) {
   const { group, rows, more, fresh } = section;
   const title = SIGNAL_GROUPS[group];
+  // New rows the page has no room for have no dot here, so the way to them counts them.
+  const unseen = pending ? 0 : fresh - rows.filter(({ isNew }) => isNew).length;
   return <div data-group={group}>
     <Heading title={title} fresh={pending ? 0 : fresh}>
       {/* Moves has no place in the switch: this is the only way to its older weeks. */}
-      {more || (group === "moves" && older) ? <KitButton aria-label={`See all ${title.toLowerCase()}`} className={styles.all} onClick={() => onOpen(group)} size="xs" variant="text">See all ›</KitButton> : null}
+      {more || (group === "moves" && older) ? <KitButton aria-label={`${unseen > 0 ? `${unseen} more new, ` : ""}See all ${title.toLowerCase()}`} className={styles.all} onClick={() => onOpen(group)} size="xs" variant="text">{unseen > 0 ? <><b>{unseen} more new</b> · </> : null}See all ›</KitButton> : null}
     </Heading>
     <DataList action={BUYABLE.has(group)} columns={COLUMNS[group]} empty={kept} end={rows.length ? missing : undefined} itemKey={keyOf} items={rows} kept={kept !== undefined} label={title} pending={pending}
       row={row => <Row buy={buy} group={group} row={row} />} short={PLACE_ROWS} />

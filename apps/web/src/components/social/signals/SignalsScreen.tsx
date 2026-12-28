@@ -32,6 +32,8 @@ import {
   claimTotal, crowdBuy, crowdToDo, devSales, doNow, itemsOf, newRows, personWeek, roleOf, saleToDo, signalGroups, signalPeople, signalRow, signalWords, steady, uniqueItems,
   type SignalFace, type SignalFacts, type SignalItem, type SignalKind, type SignalRow, type ToDo, type YouPlace,
 } from "./signals-model.ts";
+import { useUnlocksShown } from "#web/components/vesting/unlocks-shown.ts";
+import { UNLOCK_KEY } from "./claims-to-do.ts";
 import { BuyBolt, DoButton, SignalsView, type SignalsViewProps } from "./SignalsView.tsx";
 import { claimView, claimWord, useClaimsToDo } from "./use-claims-to-do.ts";
 import { NO_WALLET, useOwnSignals } from "./use-own-signals.ts";
@@ -348,6 +350,10 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
   const { shown: todo, later } = toDoFor(who, first, doing.all, claimRows, search, hidden);
 
   const { act, bolt } = useRowActions({ claims, market, now });
+  const mode = pageMode(viewer, { status, account }, pages.status, opened !== null);
+  // Do now stands on All and over You.
+  const listed = mode === "ready" && (kind === "all" || kind === "you") ? todo : [];
+  useUnlocksShown(mode === "loading" ? null : listed.flatMap(({ key }) => key.startsWith(UNLOCK_KEY) ? [key.slice(UNLOCK_KEY.length)] : []));
 
   return <>
     <SignalsView
@@ -357,7 +363,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
       hasOlder={pages.cursor !== null}
       kind={kind}
       message={pages.message}
-      mode={pageMode(viewer, { status, account }, pages.status, opened !== null)}
+      mode={mode}
       now={now}
       older={next}
       onKind={next => choose({ kind: next })}
