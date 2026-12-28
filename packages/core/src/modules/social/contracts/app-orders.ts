@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { appPerpsConfigSchema } from "./app-perps.ts";
 import { socialRequestIdSchema } from "./primitives.ts";
 
 /**
@@ -161,6 +162,8 @@ export const appConfigSchema = z.object({
   fees_bps: z.object({ meme: bps, coin: bps, stock: bps, sui_meme: bps }),
   stocks: z.object({ on: z.boolean(), terms_version: z.string().min(1).max(32) }),
   max_order_usd: usd,
+  /** Null while this app has no perps. */
+  perps: appPerpsConfigSchema.nullable(),
   min_app_version: z.string(),
 });
 export type AppConfig = Readonly<z.infer<typeof appConfigSchema>>;

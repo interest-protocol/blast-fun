@@ -4,6 +4,7 @@ import { APP_CHAINS, appChainSchema, type AppChain, type AppConfig } from "@blas
 
 import { usdAtoms, usdText } from "./amounts.ts";
 import type { MovePort, Ports } from "./chains.ts";
+import { parchmentSettingsSchema } from "./perps/parchment/settings.ts";
 
 const switches = z.strictObject({ buy: z.boolean().default(false), sell: z.boolean().default(false), withdraw: z.boolean().default(false) });
 const off = { buy: false, sell: false, withdraw: false };
@@ -12,6 +13,7 @@ const dollars = z.string().transform((text, context) => {
   if (value === null) context.addIssue({ code: "custom", message: "not an amount in dollars" });
   return value ?? 0n;
 });
+const country = z.string().regex(/^[A-Z]{2}$/);
 const bps = z.number().int().min(0).max(1_000);
 
 /**
@@ -25,11 +27,25 @@ const settingsSchema = z.strictObject({
   /** Directions that are on, as `sui>solana`. Each is one direct move. */
   moves: z.array(z.templateLiteral([appChainSchema, ">", appChainSchema])).default([]),
   fees_bps: z.strictObject({ meme: bps, coin: bps, stock: bps, sui_meme: bps }).default({ meme: 100, coin: 30, stock: 30, sui_meme: 30 }),
-  stocks: z.strictObject({ on: z.boolean(), terms_version: z.string().min(1).max(32), countries_off: z.array(z.string().regex(/^[A-Z]{2}$/)).min(1) })
+  stocks: z.strictObject({ on: z.boolean(), terms_version: z.string().min(1).max(32), countries_off: z.array(country).min(1) })
     .default({ on: false, terms_version: "1", countries_off: ["US"] }),
   max_order_usd: dollars.default(25_000_000n),
   /** The most Blast pays in network fees and deposits for one person in 24 hours. */
   daily_network_cost_usd: dollars.default(1_000_000n),
+  /** Each switch stops only what makes something new. Closing, cancelling and taking money back always work. */
+  perps: z.strictObject({
+    terms_version: z.string().min(1).max(32), countries_off: z.array(country),
+    max_margin_usd: dollars, max_leverage: z.number().int().min(1).max(1_000).nullable().default(null),
+    aftermath: z.strictObject({
+      open: z.boolean().default(false), limit: z.boolean().default(false),
+      /** The address that may run a stop. Without one there are no stops. */
+      stop_executor: z.string().regex(/^0x[0-9a-f]{64}$/).nullable().default(null),
+      cancel_all_markets: z.number().int().min(1).max(10).default(10),
+      /** Blast's number at Aftermath and its share of the size. Null takes nothing. */
+      fee: z.strictObject({ integrator_id: z.number().int().min(0), bps: z.number().int().min(1).max(100) }).nullable().default(null),
+    }).default({ open: false, limit: false, stop_executor: null, cancel_all_markets: 10, fee: null }),
+    parchment: parchmentSettingsSchema.default({ open: false, builder: null }),
+  }).nullable().default(null),
   min_app_version: z.string().default("1.0.0"),
 });
 export type AppOrderSettings = Readonly<z.infer<typeof settingsSchema>>;
@@ -79,6 +95,25 @@ export function configView(settings: AppOrderSettings, ports: Ports, homeChain: 
     fees_bps: settings.fees_bps,
     stocks: { on: settings.stocks.on, terms_version: settings.stocks.terms_version },
     max_order_usd: usdText(settings.max_order_usd),
+    perps: perpsView(settings.perps),
     min_app_version: settings.min_app_version,
+  };
+}
+
+/** Null takes perps out of the app. A person with an open position still reads and closes it. */
+function perpsView(perps: AppOrderSettings["perps"]): AppConfig["perps"] {
+  if (!perps) return null;
+  const { aftermath, parchment } = perps;
+  const always = { close: true, withdraw: true };
+  return {
+    terms_version: perps.terms_version,
+    venues: {
+      aftermath: {
+        ...always, open: aftermath.open, limit: aftermath.open && aftermath.limit, stop: aftermath.stop_executor !== null, fee_bps: aftermath.fee?.bps ?? 0, fee_on: "size",
+        cancel_all_markets: aftermath.cancel_all_markets,
+      },
+      parchment: { ...always, open: parchment.open, limit: false, stop: false, fee_bps: parchment.builder?.newTrades ? parchment.builder.feeBps : 0, fee_on: "profit" },
+    },
+    max_margin_usd: usdText(perps.max_margin_usd), max_leverage: perps.max_leverage,
   };
 }
