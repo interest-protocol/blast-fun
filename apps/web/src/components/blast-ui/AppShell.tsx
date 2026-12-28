@@ -4,6 +4,7 @@ import { BoardAction } from "./kit/BoardAction.tsx";
 import { DesktopNotifications } from "#web/components/blast-ui/controls.ts";
 import { DockSkeleton } from "./DockSkeleton.tsx";
 import dockStyles from "./HomeDock.module.css";
+import { QuickBuyGuest } from "./kit/quick-buy-wallet.ts";
 import { HomeAppearance } from "./Appearance.tsx";
 import { AudioMenu, SoundGlyph, useSoundState } from "./AudioMenu.tsx";
 import { IconButtonLink } from "./kit/IconButton.tsx";
@@ -346,6 +347,7 @@ function ShellFrame({
 
   return (
     <HomeAppearance>
+    <QuickBuyGuest value={guest}>
     <DesktopNotifications value={
       <NotificationsIconLink
         hotkey={homeKeys?.notifications}
@@ -377,6 +379,7 @@ function ShellFrame({
     </DesktopNotifications>
       <FeedbackSheet finalFocus={moreRef} open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       {overlays}
+    </QuickBuyGuest>
     </HomeAppearance>
   );
 }

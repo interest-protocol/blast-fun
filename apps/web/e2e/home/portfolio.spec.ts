@@ -161,7 +161,8 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
   const slot = await loadingCash.evaluate(el => el.getBoundingClientRect().toJSON());
   assert.equal(await dock.getByRole("button", { name: /Open portfolio/ }).count(), 0);
   assert.equal(pending.length, 2);
-  assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
+  // Launch needs no wallet, so it already works there.
+  assert.equal(await money.locator("button, a, [tabindex]").and(page.locator(":not([data-header-launch])")).count(), 0);
   assert.equal(await page.getByRole("button", { name: "Deposit", exact: true }).count(), 0);
   await page.keyboard.press("p");
   assert.equal(await balance.count(), 1);

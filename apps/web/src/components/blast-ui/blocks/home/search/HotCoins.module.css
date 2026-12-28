@@ -94,7 +94,7 @@
   line-height: 1.25rem;
 }
 
-/* A phone shows two cards of eight. The same coins as rows, like the results they stand above, show five above the other groups. */
+/* A phone shows two cards of eight. The same coins as rows read like the results they stand above. */
 @media (max-width: 760px) {
   [data-blast-ui] .strip .rail { display: grid; gap: 0; padding: 0; overflow: visible; }
   [data-blast-ui] .strip .rail > * {
@@ -106,8 +106,6 @@
     padding: .25rem .5rem;
     border: 0;
   }
-  /* Standing alone, as under Trending, the list shows all of them. One the arrow keys reach shows itself. */
-  [data-blast-ui] .strip:not(:last-child) .rail > :nth-child(n + 6):not([aria-selected="true"]) { display: none; }
   [data-blast-ui] .strip .rail > [aria-selected="true"] { background: var(--board-tint-8); }
   [data-blast-ui] .strip .identity { column-gap: .75rem; }
   [data-blast-ui] .strip .name { font-size: .9375rem; line-height: 1.25rem; }

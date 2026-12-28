@@ -179,6 +179,39 @@ test("desktop: a coin preview stays beside the row over Buy and the tabs hold st
   }
 });
 
+/** On 2026-12-27 a ring stood outside its picture: those coins came out 4px larger than the others and off the page's line, and a phone's picture had 6px over it and 14px under it. */
+for (const frame of ["desktop", "phone"] as const) for (const density of ["Standard", "Focus"] as const) {
+  test(`${frame} ${density}: a coin's picture is one size with and without its ring, with even room over and under it`, async t => {
+    const { page, row } = await openHome(t, { frame, signedIn: true, reducedMotion: true });
+    // The phone's Trending has both kinds in one list, the desktop has them in neighboring lanes.
+    if (frame === "phone") await page.getByRole("tab", { name: "Trending", exact: true }).click();
+    await row("AUG").first().waitFor();
+    await row("SNOW").first().waitFor();
+    if (density === "Focus") await page.evaluate(() => document.querySelector("[data-density]:has([data-desktop-home], [data-phone-home])")!.setAttribute("data-density", "focus"));
+    const squares = await page.evaluate(() => ["AUG", "SNOW", "MOON"].map(symbol => {
+      const link = [...document.querySelectorAll<HTMLElement>("[data-desktop-home] .lr2, [data-phone-home] .k-row")]
+        .find(one => one.checkVisibility() && one.querySelector(".ticker, .lr-tk, .k-row-title")?.textContent?.startsWith(symbol))!;
+      const box = link.getBoundingClientRect();
+      const tile = link.querySelector(".k-tile")!.getBoundingClientRect();
+      const ring = link.querySelector<SVGPathElement>(".lr-rsvg .tr");
+      const stroke = ring ? parseFloat(getComputedStyle(ring).strokeWidth) * ring.getScreenCTM()!.a : 0;
+      return { symbol, ringed: Boolean(ring), size: tile.width + stroke * 2, start: tile.left - stroke - box.left, over: tile.top - box.top, under: box.bottom - tile.bottom };
+    }));
+    assert.deepEqual(squares.map(({ ringed }) => ringed), [false, true, true]);
+    // The phone's pictures start where its tabs and buttons do.
+    if (frame === "phone") {
+      const tabs = (await page.getByRole("tablist").first().boundingBox())!.x;
+      const picture = (await row("AUG").first().locator(".k-tile").first().boundingBox())!.x;
+      assert.ok(Math.abs(picture - tabs) <= .5, `the picture starts at ${picture}px, the tabs at ${tabs}px`);
+    }
+    for (const { symbol, size, start, over, under } of squares) {
+      assert.ok(Math.abs(size - squares[0]!.size) <= 1.5, `${symbol}: ${size}px, not ${squares[0]!.size}`);
+      assert.ok(Math.abs(start - squares[0]!.start) <= 1, `${symbol} starts at ${start}px, not ${squares[0]!.start}`);
+      assert.ok(Math.abs(over - under) <= 1, `${symbol}: ${over}px over the picture, ${under}px under it`);
+    }
+  });
+}
+
 test("phone: Trending follows Launches density, exposes held Sell and offers only supported windows", async t => {
   const { page, row, wallet } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
   await row("MOON").first().waitFor();

@@ -61,9 +61,9 @@
   [data-blast-ui] .money .launch.launch { --px: 0px; inline-size: var(--header-action-height); }
   .launchWord { display: none; }
 }
-/* At twice the text size a page's way back needs the room. Home, which has none, keeps Launch. */
+/* At twice the text size a page's way back and the balance need the room. Home has no way back and a guest no balance: they keep Launch. */
 @container home-header (width < 24rem) {
-  .lead:has(> :nth-child(2)) ~ .actions .launch.launch { display: none; }
+  .lead:has(> :nth-child(2)) ~ .actions .money:has([data-header-balance]) .launch { display: none; }
 }
 /* Blast mode kept on, on a page without its coins. */
 [data-blast-ui] .actions .kept { color: var(--pink-text); }
