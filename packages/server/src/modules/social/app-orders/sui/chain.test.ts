@@ -57,6 +57,20 @@ test("a trade that already names an end is refused, and never reaches the gas", 
   assert.equal(reserved.length, 1);
 });
 
+test("a withdrawal that Blast pays the gas for ends like a trade", async () => {
+  const kind = bcs.TransactionKind.serialize({ ProgrammableTransaction: { inputs: [], commands: [] } }).toBytes();
+  const reserved: Uint8Array[] = [];
+  const sponsor = async ({ kindBytes }: { kindBytes: Uint8Array }) => {
+    reserved.push(kindBytes);
+    return { reservation_id: "r1", transaction_bytes: bytesWith({ ValidDuring: during }), expires_at_ms: 100_000 };
+  };
+  const gas = createSuiGas({ sponsor: () => ({ sponsor, sponsorBatch: sponsor }), ownerOf: async () => "did:privy:me", now: () => 10_000 });
+  const built = await gas.reserveWithdrawal({ sender: SENDER, kindBytes: kind, signal, ...amounts });
+  assert.ok(!("refused" in built));
+  assert.deepEqual([built.facts.endMs, built.settledByMs], [160_000, 170_000]);
+  assert.deepEqual(bcs.TransactionKind.parse(reserved[0]!).ProgrammableTransaction!.commands.map((command) => command.MoveCall?.function), ["timestamp_ms", "checked_sub", "destroy_some"]);
+});
+
 /** What the server says of a transaction that Sui's node does not have. */
 async function missing({ state, endMs = null, epoch = 8, nodeAtMs = EPOCH_STARTED_MS + 10_001 }: Readonly<{ state: SponsorExecutionState | null; endMs?: number | null; epoch?: number; nodeAtMs?: number | null }>) {
   const built = builtFor(state && "r1", endMs);
