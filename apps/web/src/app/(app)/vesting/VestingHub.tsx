@@ -14,8 +14,9 @@ import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { MyVestings } from "#web/components/vesting/MyVestings.tsx";
 import { VestingHeader } from "#web/components/vesting/VestingHeader.tsx";
-import { matchesScope, type DirectoryRow } from "#web/lib/vesting/directory.ts";
+import { matchesScope, payable, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { useVestingNames } from "#web/components/vesting/use-vesting-names.ts";
+import { useUnlocksShown } from "#web/components/vesting/unlocks-shown.ts";
 import { useDirectory, useReleaseClock } from "#web/components/vesting/use-directory.ts";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import styles from "#web/components/vesting/VestingHub.module.css";
@@ -75,6 +76,7 @@ function Explore({ query }: Readonly<{ query: string }>) {
     router.push(next.size ? "/vesting?" + next : "/vesting", { scroll: false });
   }
   const failed = read.isError && !read.isFetchNextPageError;
+  useUnlocksShown(read.isPending ? null : failed ? [] : visible.filter(row => payable(row, wallet, now)).map(row => row.schedule_id));
   return <>
     {!query && read.isPending && <VestingCarouselPending />}
     {!query && !failed && <VestingCarousel rows={rows} now={now} />}

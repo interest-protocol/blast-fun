@@ -26,6 +26,7 @@ import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { compactVestingAmount, exactAmount } from "#web/lib/vesting/amount-display.ts";
 import { directoryAmounts, lockState, payable, timing, upcoming } from "#web/lib/vesting/directory.ts";
 import { historyDecimals, historyEntry, historySymbol } from "#web/lib/vesting/history-copy.ts";
+import { useUnlocksShown } from "./unlocks-shown.ts";
 import { useReleaseClock } from "./use-directory.ts";
 import { useVestingHistory } from "./use-vesting-history.ts";
 import { useHistoryNames, useVestingNames } from "./use-vesting-names.ts";
@@ -152,6 +153,7 @@ function Schedules({ wallet, hidden, tab }: Readonly<{ wallet: string; hidden: b
   if (read.isError) empty = <ActivityError title="Vestings could not load" retry={() => readAgain(read)} />;
   else if (searching && all.length) empty = <NoMatches what="vestings" onClear={clear} />;
   const shown = read.isError ? [] : all.filter(row => matches(scheduleSymbol(row), row.coin_type));
+  useUnlocksShown(pending ? null : receiving ? shown.filter(row => payable(row, wallet, now)).map(row => row.schedule_id) : []);
   return <DataList action={receiving} columns={VESTING_COLUMNS[tab]} empty={empty} label={VESTING_LABELS[tab]} pending={pending} search={field(!pending)}
     items={receiving ? dueFirst(shown, wallet, now) : shown} itemKey={row => row.schedule_id}
     row={row => receiving ? <ReceivingRow hidden={hidden} now={now} row={row} wallet={wallet} />
