@@ -55,7 +55,10 @@ test("a held coin in a lane with no age keeps its volume, as the rows around it 
   const { rows, shown, tick } = await lane(t, null, true);
   const parts = () => rows.map((row) => [...row.querySelectorAll("[data-part]")].map((part) => part.getAttribute("data-part")));
   assert.deepEqual(parts(), [["volume"], ["volume"], ["holders"]], "a coin nobody traded has only its holders to show");
-  assert.match(rows[0]!.textContent!, /12 holders/, "a reader still hears both");
+  const heard = (row: Element) => [...row.children].filter((part) => !part.hasAttribute("aria-hidden")).map((part) => part.textContent).join();
+  assert.ok(heard(rows[0]!).includes(BUSY_ACTIVITY.volume!.label), "a reader still hears the volume");
+  assert.match(heard(rows[0]!), /12 holders/, "and the holders");
+  assert.match(heard(rows[2]!), /^31 holders$/);
   await tick();
   assert.deepEqual(parts(), [["volume"], ["volume"], ["holders"]]);
   assert.deepEqual(shown(), ["empty", "empty", "empty"], "and nothing turns");
