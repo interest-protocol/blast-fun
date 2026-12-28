@@ -1026,7 +1026,7 @@ test("phone time control separates history from candle size in a sheet", async (
     const sheet = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "chart settings");
     assert.equal(trigger.getAttribute("aria-expanded"), "true");
     const groups = [...sheet.querySelectorAll("fieldset")];
-    assert.deepEqual(groups.map(group => group.querySelector("legend")?.textContent), ["Time range", "Candle size"]);
+    assert.deepEqual(groups.map(group => group.querySelector("legend")?.textContent), ["Time range", "Candle size", "Chart style"]);
     const choice = (group: number, label: string) => [...groups[group]!.querySelectorAll("button")].find(button => button.textContent === label)!;
     assert.equal(choice(0, "All history").getAttribute("aria-pressed"), "true");
     assert.equal(choice(1, "5m").getAttribute("aria-pressed"), "true");

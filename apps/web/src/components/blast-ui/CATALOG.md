@@ -1286,6 +1286,7 @@ The chart's Indicators menu, beside Overlays on the desktop toolbar: one switch 
 | --- | --- | --- |
 | `coin-indicators-off` | Indicators: all off (the default) | desktop |
 | `coin-indicators-on` | Indicators: moving averages and RSI on | desktop |
+| `coin-indicators-changed` | Indicators: the viewer's own RSI length, and no VWAP on daily candles | desktop |
 
 ### ChartLegend
 
@@ -1301,6 +1302,16 @@ The chart's legend: the dev's vesting and transfers, and which trades the marks 
 | `coin-chart-legend-since` | Chart legend: dev, and big trades from a day on | both |
 | `coin-chart-legend-all` | Chart legend: every size, from a time on | both |
 
+### ChartPictureMenu
+
+[blocks/coin/ChartPictureMenu.tsx](blocks/coin/ChartPictureMenu.tsx) · examples [blocks/coin/ChartPictureMenu.example.tsx](blocks/coin/ChartPictureMenu.example.tsx) · `/dev/ui#blocks/coin/ChartPictureMenu`
+
+Saves the chart as a picture, as it stands on screen.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-chart-picture` | Save picture: download or copy the chart | desktop |
+
 ### ChartPriceStatus
 
 [blocks/coin/ChartPriceStatus.tsx](blocks/coin/ChartPriceStatus.tsx) · examples [blocks/coin/ChartPriceStatus.example.tsx](blocks/coin/ChartPriceStatus.example.tsx) · `/dev/ui#blocks/coin/ChartPriceStatus`
@@ -1313,6 +1324,17 @@ Keep an opening refresh out of the plot layout.
 | `coin-price-switch` | Switching candle intervals | both |
 | `coin-price-delayed` | Delayed chart price | both |
 | `coin-price-ready` | Current chart price | both |
+
+### ChartStyleMenu
+
+[blocks/coin/ChartStyleMenu.tsx](blocks/coin/ChartStyleMenu.tsx) · examples [blocks/coin/ChartStyleMenu.example.tsx](blocks/coin/ChartStyleMenu.example.tsx) · `/dev/ui#blocks/coin/ChartStyleMenu`
+
+The chart's candle style, beside the candle sizes as on Pump.fun, Fomo and Hyperliquid.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-chart-style-candles` | Chart style: candles (the default) | desktop |
+| `coin-chart-style-area` | Chart style: area | desktop |
 
 ### CheckVerdict
 
