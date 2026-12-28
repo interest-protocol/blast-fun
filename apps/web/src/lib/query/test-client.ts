@@ -40,13 +40,14 @@ const clock = performance.now.bind(performance);
  * The budget is real time, so it measures the machine as much as the code. At two seconds a busy box
  * failed chart tests that had nothing wrong with them. It bounds a query that never finishes, which is
  * worth seconds, not speed: a settle that works returns as soon as the queries are idle and never waits
- * for this, so a longer budget costs a passing test nothing.
+ * for this, so a longer budget costs a passing test nothing. One slow render can use all of it, so only a
+ * query that is still fetching fails.
  */
 export async function settleQueries(client: QueryClient, timeoutMs = 10_000): Promise<void> {
   const deadline = clock() + timeoutMs;
   for (let idle = 0; idle < 3; ) {
     await tick();
     idle = client.isFetching() === 0 && client.isMutating() === 0 ? idle + 1 : 0;
-    if (clock() > deadline) throw new Error("Queries did not settle.");
+    if (idle === 0 && clock() > deadline) throw new Error("Queries did not settle.");
   }
 }
