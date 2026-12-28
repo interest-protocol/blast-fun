@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { previewBuy } from "@interest-protocol/blast-sdk/launchpad";
 import { bcs } from "@mysten/sui/bcs";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
@@ -11,7 +12,7 @@ import type { BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
 import type { TradeCoin } from "@blast/server/modules/social/trades/coins.ts";
 import { tradeQuoteKey } from "@blast/server/modules/social/trades/quote-token.ts";
 import type { TradeRoute, TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
-import { createTradeFixtureChain, TRADE_LAUNCH_ID, TRADE_MEME_TYPE } from "../../../../../../core/test/fixtures/launchpad/trade/trade-fixtures.ts";
+import { createTradeFixtureChain, tradeFixtureCurve, TRADE_LAUNCH_ID, TRADE_MEME_TYPE } from "../../../../../../core/test/fixtures/launchpad/trade/trade-fixtures.ts";
 import { NON_PRODUCTION_MANIFEST } from "../../../../../../core/test/fixtures/modules/launchpad-coin/manifest-fixtures.ts";
 import { SUI_MAINNET_CHAIN_IDENTIFIER } from "../../../../../../core/test/fixtures/modules/presale/deployment/fixtures.ts";
 import { AGGREGATOR_PACKAGE, balanceKey, offlineTradeChain, replayRouter, SENDER, SUI, USDC } from "../../../../../test/fixtures/modules/social/trades/fixtures.ts";
@@ -98,12 +99,24 @@ test("a coin in its pool carries Blast's fee, a coin on its Blast launch carries
   }
   assert.deepEqual(asked.splice(0), ["free", "free"]);
 
-  const tooMuch = { payAtoms: 1n << 60n };
-  assert.deepEqual(await trades.price(ask(TRADE_MEME_TYPE, tooMuch), signal), { refused: "no_route", details: { reason: "nearly_full" } });
-
   const usdcLaunch = await world(USDC);
   assert.equal((await usdcLaunch.trades.price(ask(TRADE_MEME_TYPE), signal) as Price).blastFeeBps, 0);
   assert.deepEqual(usdcLaunch.asked, [], "a launch that takes USDC needs no swap");
+});
+
+test("a buy through a swap that would fill the curve is refused at the price", async () => {
+  const { trades } = await world();
+  const price = (payAtoms: bigint) => trades.price(ask(TRADE_MEME_TYPE, { payAtoms }), signal);
+  let [fits, fills] = [1_000_000n, 1n << 60n];
+  while (fills - fits > 1n) {
+    const middle = (fits + fills) / 2n;
+    if ("refused" in await price(middle)) fills = middle;
+    else fits = middle;
+  }
+  assert.deepEqual(await price(fills), { refused: "no_route", details: { reason: "nearly_full" } });
+  // The router gives twice the payment, and the curve takes its fee of that.
+  const crosses = (payAtoms: bigint) => previewBuy(tradeFixtureCurve(), payAtoms * 2n).crossedThreshold;
+  assert.deepEqual([crosses(fits), crosses(fills)], [false, true]);
 });
 
 test("a built trade holds the least amount, and pays the fee of the app's own contract list", async () => {

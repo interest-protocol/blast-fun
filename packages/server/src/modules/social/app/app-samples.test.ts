@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import test from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import { bcs } from "@mysten/sui/bcs";
 import { Transaction } from "@mysten/sui/transactions";
-import { fromBase64 } from "@mysten/sui/utils";
+import { fromBase64, normalizeStructTag, toHex } from "@mysten/sui/utils";
 
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { readWithdrawal } from "@blast/core/lib/sui/read-withdrawal.ts";
@@ -106,23 +107,49 @@ test("a withdrawal's own bytes say which coin, how much and to whom; other bytes
   assert.equal(readWithdrawal(fromBase64(samples["sui-buy-coin"]!.good[0]!.to_approve.bytes)), null);
 });
 
-test("a trade leaves no other coin in the wallet than the two it names", () => {
-  let middle = 0;
-  let proven = 0;
-  for (const [file, { good }] of Object.entries(samples)) {
-    if (!/^sui-(buy|sell)-/.test(file)) continue;
-    for (const { to_approve: { bytes } } of good) {
-      const { inputs, commands } = bcs.TransactionData.parse(fromBase64(bytes)).V1!.kind.ProgrammableTransaction!;
-      const calls = commands.flatMap(({ MoveCall: call }) => call ?? []);
-      const amounts = calls.filter(({ function: name }) => name === "swap").flatMap(({ arguments: given }) => given.flatMap(({ Input: at }) => {
-        const pure = at === undefined ? undefined : inputs[at]?.Pure;
-        return pure && fromBase64(pure.bytes).length === 8 ? [BigInt(bcs.u64().fromBase64(pure.bytes))] : [];
-      }));
-      middle += amounts.filter((amount) => amount === (1n << 64n) - 2n).length;
-      const sent = calls.filter(({ function: name }) => name === "send_funds").flatMap(({ typeArguments }) => typeArguments);
-      assert.equal(sent.some((type) => type.endsWith("::sui::SUI")), false, file);
-      proven += calls.filter(({ function: name, typeArguments }) => name === "destroy_zero" && typeArguments[0]?.endsWith("::sui::SUI")).length;
+type Trade = Readonly<{ label: string; wallet: string; paid: string; received: string; commands: Kind["commands"]; pure(argument: Readonly<{ Input?: number }>): Uint8Array | null }>;
+const typeOf = (assetId: string) => normalizeStructTag(assetId.replace(/^sui:/, ""));
+const trades: readonly Trade[] = Object.entries(samples).filter(([file]) => /^sui-(buy|sell)-/.test(file)).flatMap(([file, { good, screen }]) => good.map(({ name, to_approve: { bytes } }) => {
+  const { inputs, commands } = bcs.TransactionData.parse(fromBase64(bytes)).V1!.kind.ProgrammableTransaction!;
+  const pure = ({ Input: at }: Readonly<{ Input?: number }>) => {
+    const value = at === undefined ? undefined : inputs[at]?.Pure;
+    return value ? fromBase64(value.bytes) : null;
+  };
+  return { label: `${file}: ${name}`, wallet: screen.wallets.sui, paid: typeOf(screen.pay.asset_id), received: typeOf(screen.receive.asset_id), commands, pure };
+}));
+const callsOf = ({ commands }: Trade) => commands.flatMap(({ MoveCall: call }, at) => (call ? [{ ...call, at, types: call.typeArguments.map((type) => (type.includes("::") ? normalizeStructTag(type) : type)) }] : []));
+
+test("every hop says that only the coin the person pays with may come back from an exchange", () => {
+  let hops = 0;
+  for (const trade of trades) {
+    for (const hop of callsOf(trade).filter(({ module, function: name }) => name === "swap" && /^(cetus|bluefin)$/.test(module))) {
+      const given = hop.arguments.map(trade.pure);
+      const forward = given.find((value) => value?.length === 1)![0] === 1;
+      const all = BigInt(bcs.u64().parse(given.find((value) => value?.length === 8)!)) === (1n << 64n) - 1n;
+      if (hop.types[forward ? 0 : 1] === trade.paid) continue;
+      assert.equal(all, false, trade.label);
+      hops += 1;
     }
   }
-  assert.ok(middle > 0 && proven > 0);
+  assert.ok(hops > 0);
+});
+
+test("a buy on a curve that takes SUI proves that nothing came back, and gives the wallet only the bought coin", () => {
+  const buys = trades.flatMap((trade) => {
+    const calls = callsOf(trade);
+    const buy = calls.find(({ function: name }) => name === "buy");
+    return buy && calls.some(({ function: name }) => name === "new_swap_context_v3") ? [{ trade, calls, buy }] : [];
+  });
+  assert.ok(buys.length >= 6, `${buys.length} buys`);
+  for (const { trade, calls, buy } of buys) {
+    const proofs = calls.filter(({ function: name, types }) => name === "destroy_zero" && types[0] === normalizeStructTag("0x2::sui::SUI"));
+    assert.equal(proofs.length, 1, trade.label);
+    const [rest] = proofs[0]!.arguments;
+    // What the curve returned beside the bought coin, or the payment it took its amount from.
+    const change = rest!.NestedResult ? isDeepStrictEqual(rest!.NestedResult, [buy.at, 1]) : buy.arguments.some((argument) => isDeepStrictEqual(argument, rest));
+    assert.ok(proofs[0]!.at > buy.at && change, trade.label);
+    const toWallet = trade.commands.flatMap(({ TransferObjects: sent }) => (sent && toHex(trade.pure(sent.address)!) === trade.wallet.slice(2) ? sent.objects : []));
+    assert.deepEqual(toWallet.map(({ NestedResult: from }) => from), [[buy.at, 0]], trade.label);
+    assert.equal(calls.some(({ function: name, types }) => name === "send_funds" && ![trade.paid, trade.received].includes(types[0]!)), false, trade.label);
+  }
 });

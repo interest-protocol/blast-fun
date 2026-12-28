@@ -10,6 +10,7 @@ import { endingAt } from "@blast/core/modules/sponsor/end-time.ts";
 import type { BatchTrade } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 import { blastTradeFeeAtoms } from "@blast/core/lib/blast-trade-fee.ts";
+import { SWAP_SLIPPAGE_BPS } from "@blast/server/modules/social/app-orders/sui/swap.ts";
 import { wholeSwaps } from "@blast/server/modules/social/app-orders/sui/whole-swaps.ts";
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { createAftermathDaoRouter } from "@blast/server/modules/social/trades/aftermath.ts";
@@ -133,8 +134,9 @@ async function trade({ pay, receive, amount, curveQuote, aftermath }: Order) {
     const answer = await own.findRoute({ from, target, amount, byAmountIn: true, aftermath: aftermath ? { coinType: YUM, poolId: YUM_POOL } : null });
     if (answer.status !== "route") throw new Error(answer.status);
     const route: TradeRoute = answer.route;
+    const slippageBps = curveQuote ? SWAP_SLIPPAGE_BPS : SLIPPAGE;
     return sealTradeQuote(KEY, {
-      ...OWNER, side, inCoin: from, outCoin: target, amountIn: amount, amountOut: route.amountOut, minOut: minOut(route.amountOut, SLIPPAGE), slippageBps: SLIPPAGE,
+      ...OWNER, side, inCoin: from, outCoin: target, amountIn: amount, amountOut: route.amountOut, minOut: minOut(route.amountOut, slippageBps), slippageBps,
       priceImpactBps: 0, blastFeeBps: fee?.bps ?? 0, issuedAtMs: NOW, expiresAtMs: NOW + 20_000, route,
     });
   };
@@ -143,11 +145,14 @@ async function trade({ pay, receive, amount, curveQuote, aftermath }: Order) {
   if (curveQuote && pay === TRADE_MEME_TYPE) asked = { ...sale, launch_id: TRADE_LAUNCH_ID };
   else if (curveQuote) asked = { kind: "curve_buy", coin_type: receive, launch_id: TRADE_LAUNCH_ID, min_out: "1000", ...(curveQuote === pay ? { amount: amount.toString() } : { quote_id: await quote(pay, curveQuote, "sell") }) };
   else asked = receive === USDC ? sale : { kind: "quote", coin_type: receive, quote_id: await quote(pay, receive, "buy") };
-  const batch = await buildTradeBatch({
+  const build = (order: BatchTrade) => buildTradeBatch({
     chain, router: wholeSwaps(own, pay), spendsWholeSwap: true, quoteKey: KEY, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production", now: () => NOW,
     tradeCoins: async (types) => new Map(types.map((type) => [type, { aftermathPool: aftermath ? YUM_POOL : null }])),
     slots: createSemaphore(4), gasCapMist: 300_000_000n,
-  }, { trades: [asked] }, OWNER);
+  }, { trades: [order] }, OWNER);
+  // A curve buy holds the person's least amount of the coin, which is of what the curve gives now.
+  const now = asked.kind === "curve_buy" ? (await build(asked)).trades[0] : null;
+  const batch = await build(now ? { ...asked, min_out: minOut(BigInt(now.expected_out), SLIPPAGE).toString() } as BatchTrade : asked);
   if (!batch.kind) throw new Error(JSON.stringify(batch.left_out));
   return { kind: liveIds(batch.kind.sponsored), least: batch.trades[0]!.min_out };
 }

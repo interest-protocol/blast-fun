@@ -67,8 +67,8 @@ export function createSuiTrades({ batch, launchRouter, coins, launchOf, pads, ga
     const fee = swapped ? { blastFeeBps: feeBps, blastFeeUsd: ask.payAtoms * BigInt(feeBps) / 10_000n } : NO_FEE;
     const paid = swapped?.route.amountOut ?? ask.payAtoms;
     const bought = live ? previewBuy(live.launch, paid) : null;
-    // The curve would give the rest back in its own coin, which stops the trade (`spendsWholeSwap`).
-    if (swapped && bought && bought.quoteRefund > 0n) return { refused: "no_route", details: { reason: "nearly_full" } };
+    // From the target on the curve gives the rest back in its own coin, which stops the trade (`spendsWholeSwap`).
+    if (swapped && bought?.crossedThreshold) return { refused: "no_route", details: { reason: "nearly_full" } };
     const receiveAtoms = bought?.memeOutNet ?? paid;
     if (receiveAtoms <= 0n) return { refused: "no_route" };
     const curve = live ? curveImpact(paid, receiveAtoms, (amount) => previewBuy(live.launch, amount).memeOutNet) : null;
