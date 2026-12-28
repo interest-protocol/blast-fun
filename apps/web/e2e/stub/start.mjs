@@ -93,7 +93,7 @@ launch(`stub-${args.port}`, "bun", [join(here, "server.ts")], {
 
 if (args.next) {
   const gateway = secret(process.env.E2E_GATEWAY_SECRET_FILE ?? join(state, "gateway-secret"));
-  launch(`next-${args["next-port"]}`, "bash", ["-c", process.env.DIAG_BUILT ? `npx --no-install next build && npx --no-install next start -H 127.0.0.1 -p ${args["next-port"]}` : `npx --no-install next dev -H 127.0.0.1 -p ${args["next-port"]}`], {
+  launch(`next-${args["next-port"]}`, "bash", ["-c", process.env.DIAG_BUILT ? `npx --no-install next build && VERCEL=1 npx --no-install next start -H 127.0.0.1 -p ${args["next-port"]}` : `npx --no-install next dev -H 127.0.0.1 -p ${args["next-port"]}`], {
     BLAST_GATE_SECRET: secret(join(state, "gate-secret")), CI: "true",
     BLAST_BACKEND_API_ORIGIN: stubOrigin,
     BLAST_BACKEND_HINTS_ORIGIN: stubOrigin,
