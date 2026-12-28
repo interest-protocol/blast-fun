@@ -64,6 +64,19 @@ export function placeBeside(place: OwnPlace, shown: HomeTradersPage): OwnPlace {
   return { ...place, asOf, goal: old ? null : goalText(trader.rank!, trader.portfolio.pnl_usd!, rival.portfolio.pnl_usd) };
 }
 
+/**
+ * Whether a page that does not list the account shows its rank to be wrong: the rank lies among those on it. At the
+ * page's first and last rank a tie can put the row on the page beside it.
+ */
+export function isDisproved(rank: number, shown: HomeTradersPage): boolean {
+  const first = shown.traders[0]?.rank;
+  const last = shown.traders.at(-1)?.rank;
+  if (first == null || last == null) return false;
+  const after = shown.page === 1 ? rank >= first : rank > first;
+  const before = shown.page * shown.limit >= shown.total ? rank <= last : rank < last;
+  return after && before;
+}
+
 /** The signed-in account's place, from the unsearched page on screen or by its handle. Null when the board does not list it. */
 export async function readOwnPlace(
   callsign: string,

@@ -44,7 +44,8 @@ async function assertFiguresOpenCoin(page: Page) {
         if (focus) trades.at(-1)?.focus({ focusVisible: true } as FocusOptions);
         figure.scrollIntoView({ block: "center" });
         const { left, right, top, bottom } = figure.getBoundingClientRect();
-        return [top + 1, (top + bottom) / 2, bottom - .5].some((y) => document.elementFromPoint((left + right) / 2, y)?.closest("[data-quick-buy], [data-card]"));
+        // From the figure's top to the foot of its digits. The empty rest of its line belongs to Buy.
+        return [top + 1, (top + bottom) / 2, top + (bottom - top) * .7].some((y) => document.elementFromPoint((left + right) / 2, y)?.closest("[data-quick-buy], [data-card]"));
       }).map((figure) => figure.closest(".m-qbw")!.textContent);
     }, [size, density, height, focused] as const);
     assert.deepEqual(bought, [], `${size} ${density}${focused ? " focused" : ""}`);
@@ -55,6 +56,51 @@ async function assertFiguresOpenCoin(page: Page) {
     delete main.parentElement!.dataset.density;
     main.style.removeProperty("--launch-height");
   });
+}
+
+/** What a finger gets of Buy and Sell: all 44px, and 40px in the shorter Focus row. */
+async function assertWholeTargets(page: Page) {
+  for (const [density, height, whole] of [["standard", "4rem", 44], ["focus", "3.5rem", 40]] as const) {
+    const heights = await page.evaluate(([kind, row]) => {
+      const main = document.querySelector("main")!;
+      main.parentElement!.dataset.density = kind;
+      main.style.setProperty("--launch-height", row);
+      const seen = [...main.querySelectorAll<HTMLElement>(".m-qbw [data-quick-buy], .m-qbw [data-card]")].filter((node) => node.offsetHeight > 0).map((button) => {
+        button.scrollIntoView({ block: "center" });
+        const { left, width, top, bottom } = button.getBoundingClientRect();
+        let answered = 0;
+        for (let y = top + .5; y < bottom; y++) if (button.contains(document.elementFromPoint(left + width / 2, y))) answered++;
+        return answered;
+      });
+      delete main.parentElement!.dataset.density;
+      main.style.removeProperty("--launch-height");
+      return seen;
+    }, [density, height] as const);
+    assert.ok(heights.length > 3);
+    assert.ok(heights.every((seen) => seen >= whole), `${density}: ${heights}`);
+  }
+}
+
+/** The browser's own text size, half as large again on the narrowest phone: every row still names its coin beside Buy. */
+async function assertNamesAtLargeText(page: Page) {
+  const browser = await page.context().newCDPSession(page);
+  await page.setViewportSize({ width: 320, height: 844 });
+  await browser.send("Page.setFontSizes", { fontSizes: { standard: 24, fixed: 20 } });
+  const rows = await page.evaluate(() => {
+    const main = document.querySelector("main")!;
+    main.style.setProperty("--launch-height", "8rem");
+    const seen = [...main.querySelectorAll<HTMLElement>(".m-qbw")].filter((row) => row.querySelector(".m-qb")).map((row) => {
+      const box = (selector: string) => row.querySelector(selector)?.getBoundingClientRect();
+      const [name, cap, buy, all] = [box(".ticker")!, box(".lr-mc"), box(".m-qb")!, row.getBoundingClientRect()];
+      return { coin: row.querySelector(".ticker")!.textContent, whole: row.querySelector(".ticker")!.textContent!.length > 8 || row.querySelector(".ticker")!.scrollWidth <= row.querySelector(".ticker")!.clientWidth + 1, width: Math.round(name.width), font: getComputedStyle(document.documentElement).fontSize,
+        apart: name.bottom <= buy.top && (!cap || (cap.top >= name.bottom && cap.bottom <= buy.top + 1)), inside: buy.bottom <= all.bottom + 1 && buy.right <= all.right + 1 };
+    });
+    main.style.removeProperty("--launch-height");
+    return seen;
+  });
+  await browser.send("Page.setFontSizes", { fontSizes: { standard: 16, fixed: 13 } });
+  await browser.detach();
+  assert.ok(rows.length > 3 && rows.every((row) => row.font === "24px" && row.whole && row.width >= 24 && row.apart && row.inside), JSON.stringify(rows));
 }
 
 test("Launches keeps one row height, one Buy size and stable trade targets in either CSS order", async (t) => {
@@ -75,5 +121,7 @@ test("Launches keeps one row height, one Buy size and stable trade targets in ei
     await assertHomeRowButtons(page);
     await assertLongTickerLines(page);
     await assertFiguresOpenCoin(page);
+    await assertWholeTargets(page);
+    await assertNamesAtLargeText(page);
   }
 });

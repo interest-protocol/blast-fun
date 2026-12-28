@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { idleCode } from "../idle-code.ts";
-import { useContext, useEffect, useId, type MouseEventHandler, type ReactNode } from "react";
+import { useContext, useEffect, useId, useState, type MouseEventHandler, type ReactNode } from "react";
 
 import { LoadingIndicator } from "../LoadingIndicator.tsx";
 import { kitSlots } from "./board-slots.ts";
@@ -73,6 +73,7 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
   const warm = wait || disabled || busy ? undefined : onIntent;
   useEffect(() => signs && warm ? idleCode(warm) : undefined, [signs, warm]);
   const now = useInsteadOfBuy(wait, { busy, presale });
+  const name = useSentName(label, busy);
   const { shown, title, description, hint } = useQuickBuyTip(form, label, tip, wait, now, busy);
   const button = (
     <ActionButton onFocus={warm} onPointerEnter={warm} focusableDisabled aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
@@ -82,7 +83,7 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
       onOffClick={hearBuy}
       {...pressLook({ signs, busy, disabled, waiting: wait !== null })}
       aria-haspopup={presale ? "dialog" : undefined}
-      aria-label={label}
+      aria-label={name}
       className={quickBuyClass(form, amount)}
       onClick={onClick}
       title={title}
@@ -94,8 +95,16 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
       </>}
     </ActionButton>
   );
-  const saysItAll = now === null && !disabled && namesAmount(amount, presale);
+  // Another coin may pay for it, which only the tip says, so that one never waits.
+  const saysItAll = now === null && !disabled && !routed && namesAmount(amount, presale);
   return shown ? <><TooltipGroup delay={saysItAll ? PATIENT_TOOLTIP_DELAY_MS : TOOLTIP_DELAY_MS}><HoverTip {...shown} belowQuote={belowQuote}>{button}</HoverTip></TooltipGroup>{hint}</> : button;
+}
+
+/** The button's spoken name. A buy on its way keeps the one it was sent with: the preset can change meanwhile. */
+function useSentName(label: string, busy: boolean): string {
+  const [name, setName] = useState(label);
+  if (!busy && name !== label) setName(label);
+  return busy ? name : label;
 }
 
 /** What the button and the mouse over it show of a press now: a buy, or none. */

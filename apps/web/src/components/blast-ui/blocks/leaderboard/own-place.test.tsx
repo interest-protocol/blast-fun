@@ -5,7 +5,7 @@ import { installTestDom, testEvent, waitFor } from "../../../../../test/fixtures
 import type { HomeTrader, HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
 import { account, accountResults, board } from "./example-board.ts";
 import type { BoardQuery } from "./feed.ts";
-import { goalText, placeBeside, readOwnPlace, rivalPlace } from "./own-place.ts";
+import { goalText, isDisproved, placeBeside, readOwnPlace, rivalPlace } from "./own-place.ts";
 import type { BoardViewer } from "./OwnPlace.tsx";
 
 installTestDom();
@@ -107,6 +107,44 @@ test("a place read a while ago follows the page beside it without a read", () =>
   const aged = { ...place, trader: { ...trader, pnl_as_of_ms: board.clock_ms } };
   const later = placeBeside(aged, shown({}, board.clock_ms + 60 * 60_000));
   assert.deepEqual([later.goal, Boolean(later.asOf)], [null, true], "the reader's own figure grows old too");
+});
+
+test("a page speaks against a rank that belongs on it, and not at its edges, where a tie can go on", () => {
+  const shown = (page: number, total = 12) => ({ ...board, page, limit: LIMIT, total, traders: everyone.slice((page - 1) * LIMIT, page * LIMIT) });
+  // Ranks by page: 1 to 4, then 5 four times, then 5, 5, 11, 12.
+  assert.deepEqual([1, 3, 4, 9].map((rank) => isDisproved(rank, shown(1))), [true, true, false, false]);
+  assert.equal(isDisproved(5, shown(2)), false, "a tie runs on to the next page");
+  assert.deepEqual([5, 7, 12].map((rank) => isDisproved(rank, shown(3))), [false, true, true]);
+  assert.equal(isDisproved(1, { ...shown(1), traders: [] }), false);
+});
+
+test("a place found by its handle is read again once a page shows it to be wrong", async (t) => {
+  let rank = 7;
+  let looked = 0;
+  const all = Array.from({ length: 12 }, (_, i) => account(i + 1, "other_" + i, 100 - i + ".00", { holdings_total: 1 }));
+  const read = async (query: BoardQuery) => query.search
+    ? (looked++, { ...board, ...query, total: 1, traders: [account(rank, "faller", "1.00", { holdings_total: 1 })] })
+    : { ...board, ...query, limit: LIMIT, total: 40, traders: all.slice((query.page - 1) * LIMIT, query.page * LIMIT) };
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); });
+  const { useOwnPlace, OwnPlaceBar } = await import("./OwnPlace.tsx");
+  const viewer = { callsign: "faller" };
+  const figure = async () => "98.00";
+  const ask = () => {};
+  function Place({ data }: { data: HomeTradersPage }) {
+    return <OwnPlaceBar {...useOwnPlace({ viewer, data, load: read, figure, ask }).bar} />;
+  }
+  const show = async (page: number) => { const data = await read({ search: "", page }); await act(async () => root.render(<Place data={data} />)); };
+  await show(1);
+  await waitFor(() => bar(host)?.textContent!.startsWith("Rank 7"), "the place by handle");
+  await show(3);
+  assert.equal(looked, 1, "a page without that rank says nothing");
+  rank = 30;
+  await show(2);
+  await waitFor(() => bar(host)?.textContent!.startsWith("Rank 30"), "the new place");
+  assert.equal(looked, 2);
 });
 
 test("leaving during a press ends the look for the moved row", async () => {

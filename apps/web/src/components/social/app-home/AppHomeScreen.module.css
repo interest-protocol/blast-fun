@@ -8,6 +8,8 @@
 /* A phone's row is two lines: the price line stands beside the market cap, not under the ticker. */
 .phoneTree { --launch-height: 4rem; }
 .history[data-density="focus"] .phoneTree { --launch-height: 3.5rem; }
+/* Large text on a narrow phone: the trade buttons stand under the coin's name (PhoneCoinRow.module.css). */
+@media (width < 20rem) { .history .phoneTree.phoneTree { --launch-height: 8rem; } }
 .rankings { container-type:inline-size; min-width:0; font-size:.8125rem; color:var(--muted); padding-top:.75rem; }
 /* Fit whole cards, leaving at least 13rem apiece. */
 @container (width < 67rem) { .rankStrip { --cards:4; } }
