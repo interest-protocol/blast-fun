@@ -26,7 +26,7 @@ const market = {
   execFee: "5000n", openTakerFeeBps: "0n", winFeeBps: "300n", longOi: "0n", shortOi: "49750000n", maxLongOi: "25000000000n", maxShortOi: "25000000000n",
   longLockedExposure: "0n", shortLockedExposure: "49750000n", maxLongExposure: "10000000000000n", maxShortExposure: "10000000000000n",
   impact: { closeFeePpm: "40n", deadbandPpm: "20n", sizeCostFreeSkew: "2500000000n", sizeCostSkewScale: "75000000000000n", sizeCostMaxPpm: "500n", winCurveCPpm: "273n" },
-  risk: { bustBufferWad: "750000000000000n", minLeverage: "50n", maxLeverage: "600n", minMargin: "900000n", minNotional: "45000000n", maxPositionNotional: "10000000000n", maxAccountNotional: "1250000000000n" },
+  risk: { bustBufferWad: "750000000000000n", minLeverage: "50n", maxLeverage: "600n", minMargin: "900000n", minNotional: "45000000n", maxPositionNotional: "10000000000n", maxTxNotional: "10000000000n", maxAccountNotional: "1250000000000n" },
   timing: { minHoldMs: "10000n" }, price: { priceWad: "3403430000000000n", timestampMs: `${NOW}n`, maxAgeMs: "10000n", status: "live" },
 };
 const position = {
@@ -197,6 +197,7 @@ test("the largest size is the last one that isn't refused", async () => {
   };
   assert.deepEqual(await largest(() => undefined), [10_000_000_000n, "too_large"]);
   assert.deepEqual(await largest((given) => { (given[`/accounts/${OWNER}`] as Accounts).accounts[0]!.openNotional = "1248000000000n"; }), [2_000_000_000n, "too_large"]);
+  assert.deepEqual(await largest((given) => { given["/markets"].markets[0]!.risk!.maxTxNotional = "5000000000n"; }), [5_000_000_000n, "too_large"]);
   assert.deepEqual(await largest((given) => { given["/markets"].markets[0]!.maxLongOi = "3000000050n"; }), [3_000_000_000n, "market_full"]);
   assert.deepEqual(await largest((given) => { given["/markets"].markets[0]!.maxLongExposure = "2000000000n"; }), [2_000_000_000n, "market_full"]);
   // 20 times the margin has to fit in what is left for the wins of this side: 400,000,019 / 20.

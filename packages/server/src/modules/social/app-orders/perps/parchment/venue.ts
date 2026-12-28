@@ -96,6 +96,8 @@ function statusOf(market: ApiMarket): MarketStatus {
   return market.status === 1 && market.enabled && !market.delisted && !market.opensPaused && !market.paramsStale ? "open" : "close_only";
 }
 
+/** One position, and one transaction, can't be larger. */
+const mostAtOnce = ({ maxPositionNotional, maxTxNotional }: ApiMarket["risk"]) => lower(maxPositionNotional, maxTxNotional);
 /** What one side of a market can still take. */
 function roomOf(market: ApiMarket, isLong: boolean): bigint {
   const [size, winning] = isLong ? [market.maxLongOi - market.longOi, market.maxLongExposure - market.longLockedExposure] : [market.maxShortOi - market.shortOi, market.maxShortExposure - market.shortLockedExposure];
@@ -107,7 +109,7 @@ const marginAfterFee = (marginAtoms: bigint, leverage: bigint, { openTakerFeeBps
 function largestSize(market: ApiMarket, limits: ApiPayoutLimits, { isLong, leverage, used }: Readonly<{ isLong: boolean; leverage: bigint; used: bigint }>): bigint {
   const { risk } = market;
   // Parchment holds these two against the size before the opening fee.
-  const byPerson = marginAfterFee(above0(lower(risk.maxPositionNotional, risk.maxAccountNotional - used)) / leverage, leverage, market);
+  const byPerson = marginAfterFee(above0(lower(mostAtOnce(risk), risk.maxAccountNotional - used)) / leverage, leverage, market);
   const byMarket = roomOf(market, isLong) / leverage;
   const byWins = limits.enabled ? mostMarginFor(limits.params, limits.poolCash, limits.sideBudget - committedOn(limits, market.marketId, isLong), leverage) : null;
   const margin = [byPerson, byMarket, ...(byWins === null ? [] : [byWins])].reduce(lower);
@@ -121,7 +123,7 @@ function refusedSize({ risk, openTakerFeeBps, execFee }: ApiMarket, leverage: bi
   const needed = risk.minMargin * leverage > risk.minNotional ? risk.minMargin : up(risk.minNotional, leverage);
   const keeps = BPS - leverage * openTakerFeeBps;
   if (margin < needed) return { refused: "too_small", ...(keeps > 0n && { least: up(needed * BPS, keeps) + execFee }) };
-  const room = above0(lower(risk.maxPositionNotional, risk.maxAccountNotional - used));
+  const room = above0(lower(mostAtOnce(risk), risk.maxAccountNotional - used));
   return marginAtoms * leverage > room ? { refused: "too_large", most: room / leverage + execFee } : null;
 }
 
@@ -168,7 +170,7 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
         openInterest: market.longOi + market.shortOi, longOpenInterest: market.longOi, longsCount: holders(true), shortsCount: holders(false),
         minLeverage: Number(market.risk.minLeverage), maxLeverage: Number(market.risk.maxLeverage), minMargin: market.risk.minMargin, minSize: market.risk.minNotional,
         closeFeePpm: market.impact.closeFeePpm, winFeeBps: market.winFeeBps, status: statusOf(market), closesAtMs: market.sessionEndsAtMs,
-        mostNew: { long: lower(market.risk.maxPositionNotional, roomOf(market, true)), short: lower(market.risk.maxPositionNotional, roomOf(market, false)) },
+        mostNew: { long: lower(mostAtOnce(market.risk), roomOf(market, true)), short: lower(mostAtOnce(market.risk), roomOf(market, false)) },
       }];
     });
   }

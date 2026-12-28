@@ -16,7 +16,7 @@ const marketSchema = z.object({
   execFee: whole, openTakerFeeBps: whole, winFeeBps: whole, longOi: whole, shortOi: whole, maxLongOi: whole, maxShortOi: whole,
   longLockedExposure: whole, shortLockedExposure: whole, maxLongExposure: whole, maxShortExposure: whole,
   impact: z.object({ closeFeePpm: whole, deadbandPpm: whole, sizeCostFreeSkew: whole, sizeCostSkewScale: whole, sizeCostMaxPpm: whole, winCurveCPpm: whole }),
-  risk: z.object({ bustBufferWad: whole, minLeverage: whole, maxLeverage: whole, minMargin: whole, minNotional: whole, maxPositionNotional: whole, maxAccountNotional: whole }),
+  risk: z.object({ bustBufferWad: whole, minLeverage: whole, maxLeverage: whole, minMargin: whole, minNotional: whole, maxPositionNotional: whole, maxTxNotional: whole, maxAccountNotional: whole }),
   timing: z.object({ minHoldMs: count }),
   price: z.object({ priceWad: whole.nullable(), timestampMs: count.nullable(), maxAgeMs: count, status: z.string() }),
 });
