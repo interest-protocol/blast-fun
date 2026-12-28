@@ -22,6 +22,7 @@ import { tradeBatchDependencies } from "../trades/trade-batch.ts";
 import type { Ports } from "./chains.ts";
 import { chainInUse, type AppOrderSettings } from "./config.ts";
 import { createOrderEngine, type OrderEngine } from "./engine.ts";
+import { createPerpsListRoutes, type PerpsListRoutes } from "./perps/list-routes.ts";
 import { APP_QUOTE_KEY_PURPOSE, createAppQuotes, type AppQuotes } from "./quotes.ts";
 import { createAppOrderRoutes, type AppOrderRoutes } from "./route.ts";
 import { blastLaunchOf, suiAsset, walletOwner } from "./sui/assets.ts";
@@ -120,6 +121,11 @@ function appWallets(): AppWalletsService {
 export function appOrderRoutes(): AppOrderRoutes {
   return processSingleton("social.app-order-routes", () =>
     createAppOrderRoutes({ kit: sharedSocialRouteKit(), database: primary, settings, ports, engine: orderEngine, quotes: appQuotes, wallets: appWallets, asset }));
+}
+
+/** The app's own list of markets and accounts at Aftermath is not built yet, so perps are off. */
+export function appPerpsListRoutes(): PerpsListRoutes {
+  return processSingleton("social.app-perps-lists", () => createPerpsListRoutes({ kit: sharedSocialRouteKit(), venue: () => null }));
 }
 
 /** Finishes the orders of closed apps, then starts the deletions that waited for them. */

@@ -5,7 +5,7 @@ import type { SocialRequestContext, SocialRouteKit } from "../../route-kit/route
 import type { AftermathApi, MarketEntry } from "./aftermath/api.ts";
 import { waitingOrderId } from "./aftermath/lists.ts";
 import { clientNumber } from "./aftermath/waiting-orders.ts";
-import { createPerpsListRoutes, type PerpsListDependencies, type PerpsListRoutes } from "./list-routes.ts";
+import { createPerpsListRoutes, type PerpsListRoutes, type PerpsVenue } from "./list-routes.ts";
 
 const MARKET = `0x${"a9".repeat(32)}`;
 const NUMBER = 5n;
@@ -16,7 +16,7 @@ const entry: MarketEntry = {
 };
 const kit = { route: (_spec: unknown, handler: (context: SocialRequestContext) => Promise<Response>) => (request: Request) => handler({ request, json: (body: unknown) => Response.json(body) } as SocialRequestContext) } as unknown as SocialRouteKit;
 
-function world(change: Partial<PerpsListDependencies> = {}) {
+function world(change: Partial<PerpsVenue> | null = {}) {
   const asked: string[] = [];
   const say = <Value>(name: string, value: Value) => async () => { asked.push(name); return value; };
   let ms = 1_798_415_066_160;
@@ -24,12 +24,13 @@ function world(change: Partial<PerpsListDependencies> = {}) {
     markets: say("markets", [entry]), markPrices: say("prices", new Map([[MARKET, 0.5]])), orderEvents: say("history", { rows: [], next: null }),
     fundingPayments: say("funding", { rows: [], next: null }), marketFunding: say("rates", []), book: say("book", { bids: [{ price: 1, size: 1 }], asks: [] }),
   } as unknown as AftermathApi;
-  const routes = createPerpsListRoutes({
-    kit, api: () => api, on: () => true, accountOf: async () => 7n, now: () => ms,
+  const venue: PerpsVenue = {
+    api, accountOf: async () => 7n,
     market: async (id) => (id === MARKET ? { symbol: "SUI", clearingHouse: { objectId: MARKET, initialSharedVersion: "7" } } : null),
     orderDetails: async () => { asked.push("details"); return new Map([[waitingOrderId(MARKET, NUMBER), { reduceOnly: true, expiresAtMs: null, clientId: String(clientNumber("0f1c")) }]]); },
     limitOrderIds: async () => ["0f1c"], ...change,
-  });
+  };
+  const routes = createPerpsListRoutes({ kit, venue: () => change && venue, now: () => ms });
   const get = async (route: keyof PerpsListRoutes, path: string) => (await (routes[route] as unknown as (request: Request) => Promise<Response>)(new Request(BASE + path))).json();
   return { asked, get, later: (by: number) => { ms += by; } };
 }
@@ -58,7 +59,7 @@ test("a market that the app doesn't list, a wrong page and a switched off venue 
   await assert.rejects(get("book", `/markets/aftermath:0x${"bb".repeat(32)}/book`), { code: "not_found" });
   await assert.rejects(get("book", `/markets/aftermath:${MARKET}/book?levels=51`), { code: "invalid_parameter" });
   await assert.rejects(get("history", "/order-history?cursor=1"), { code: "invalid_parameter" });
-  await assert.rejects(world({ on: () => false }).get("waiting", "/waiting-orders"), { code: "service_unavailable" });
+  await assert.rejects(world(null).get("waiting", "/waiting-orders"), { code: "service_unavailable" });
   assert.deepEqual(asked, []);
 });
 
