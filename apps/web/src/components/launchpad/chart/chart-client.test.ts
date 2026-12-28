@@ -5,7 +5,7 @@ import test from "node:test";
 import { sameOriginFetch, testMarketRoutes } from "../../../../test/fixtures/modules/launchpad-market/testing.ts";
 import { browserMarketDependencies } from "../blast-infra-browser.ts";
 import { PublicError } from "#web/lib/errors.ts";
-import { canWidenPool, readChart, readNewestTrade, type ChartSource } from "./chart-client.ts";
+import { chartFromSnapshot, canWidenPool, readChart, readNewestTrade, type ChartSource } from "./chart-client.ts";
 
 const ORIGIN = "https://infra.test";
 const captured = (name: string) =>
@@ -82,6 +82,8 @@ test("a recorded venue pool blast-infra cannot chart leaves the venue out, not t
   );
   assert.equal(chart.curve.state, "available");
   assert.equal(chart.venue, null);
+  const opening = chartFromSnapshot({ ...SOURCE, venuePoolKey: "uniswap:0x01" }, { interval: "1m", range: "all" });
+  assert.equal(opening.venue, null, "a pool that is never read is not one to wait for");
 });
 
 // This fails if a busy server's wait is lost on its way to the chart, or if a trade the server gives no price counts as priced.
