@@ -94,10 +94,9 @@ test("a pressed coin's 1D tile keeps the tiles' newer day until a newer price is
     const said = new Set<string>();
     const look = () => { if (/\d%/.test(tile() ?? "")) said.add(tile()!); };
     await waitFor(() => { look(); return settled(); }, what, 5_000);
-    for (let steps = 0; steps < 20; steps++) {
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
-      look();
-    }
+    // It stays so for a while.
+    let looks = 0;
+    await waitFor(() => { look(); looks += 1; return looks > 40; }, `${what}, and after it`, 5_000);
     return [...said];
   };
 
