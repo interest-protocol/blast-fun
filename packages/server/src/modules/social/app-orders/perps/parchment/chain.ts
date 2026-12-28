@@ -110,7 +110,8 @@ export function createParchmentChain(client: () => ClientWithCoreApi) {
       // Only an object that is gone has ended. A read that failed says nothing.
       if (object instanceof ObjectError && (object.reason === "notFound" || object.reason === "deleted")) return null;
       if (object instanceof Error) throw object;
-      return object?.owner.$kind === "Shared" ? { objectId: orderId, initialSharedVersion: Number(object.owner.Shared.initialSharedVersion) } : null;
+      if (object?.owner.$kind !== "Shared") throw new Error("A Parchment request could not be read.");
+      return { objectId: orderId, initialSharedVersion: Number(object.owner.Shared.initialSharedVersion) };
     },
     /** How an order ended in the transaction `digest`, or null when that transaction doesn't end it. */
     async end(orderId: string, digest: string, signal: AbortSignal): Promise<OrderEnd | null> {

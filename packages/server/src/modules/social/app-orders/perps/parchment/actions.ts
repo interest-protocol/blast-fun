@@ -11,7 +11,6 @@ import type { HeldPosition, OpenPlan, OpenQuote, Parchment, Refusal, Refused } f
 
 /** What a person can do at Parchment, for the shared orders. A sent trade is a request that Parchment fills in a transaction of its own. */
 
-const EVERYTHING = 10_000;
 const NOTHING = { spend: 0n, least: 0n } as const;
 const PARCHMENT = "parchment:";
 
@@ -45,8 +44,8 @@ type Priced = PerpPriced<PerpPlan>;
 type Shown = Priced["shown"];
 const isRefused = <Value extends object>(answer: Value | Refused): answer is Refused => "refused" in answer;
 const stopped = ({ refused }: Refused): PerpBuildRefused => ({ refused: STOPS[refused] ?? "price_changed" });
-const refuses = ({ refused, least, most, limits }: Refused, shown: Shown): Priced =>
-  ({ shown, plan: null, refusal: { code: REFUSALS[refused], ...limits, ...(least !== undefined && { least_usd: costText(least) }), ...(most !== undefined && { most_usd: usdText(most) }) }, ...NOTHING });
+const refuses = ({ refused, least, most, maxSize, limits }: Refused, shown: Shown): Priced =>
+  ({ shown, plan: null, refusal: { code: REFUSALS[refused], ...limits, ...(least !== undefined && { least_usd: costText(least) }), ...(most !== undefined && { most_usd: usdText(most) }), ...(maxSize !== undefined && { max_size_usd: usdText(maxSize) }) }, ...NOTHING });
 
 const marketKey = (objectId: string) => `${PARCHMENT}${objectId}`;
 const positionKey = (positionId: bigint) => `${PARCHMENT}${positionId}`;
@@ -69,10 +68,10 @@ export function createParchmentVenue(parchment: Parchment): PerpVenue {
     return wanted === null ? null : (await parchment.positions(wallet.address)).find(({ positionId }) => String(positionId) === wanted) ?? null;
   }
 
-  function openShown({ open, accountId, priceWad, margin, size, spend, liquidation, mostReturned }: OpenQuote): Shown {
+  function openShown({ open, accountId, priceWad, margin, size, spend, maxSize, liquidation, mostReturned }: OpenQuote): Shown {
     return {
       market_id: marketKey(open.market.objectId), direction: open.isLong ? "long" : "short", leverage: Number(open.leverage), spend_usd: usdText(spend), margin_usd: usdText(margin),
-      size_usd: usdText(size), size: coins(size, priceWad), price_usd: priceText(priceWad), price_limit: "none", fees: feesView(spend - margin, 0n, open.builder?.feeBps ?? 0),
+      size_usd: usdText(size), max_size_usd: usdText(maxSize), size: coins(size, priceWad), price_usd: priceText(priceWad), price_limit: "none", fees: feesView(spend - margin, 0n, open.builder?.feeBps ?? 0),
       liquidation: liquidationView(liquidation.priceWad, liquidation.distanceBps), most_you_can_lose_usd: usdText(spend), max_payout_usd: usdText(mostReturned),
       after: holdingView({ margin, size, entryWad: priceWad, liquidationWad: liquidation.priceWad }), setup_needed: accountId === null,
       exact: { account_id: accountId, deposit: String(open.depositAtoms), margin: String(open.marginAtoms), returns: null, leverage: String(open.leverage), request_fee: String(open.execFeeAtoms) },
@@ -120,14 +119,14 @@ export function createParchmentVenue(parchment: Parchment): PerpVenue {
           const quote = wanted === null ? { refused: "no_position" } as const : await parchment.quoteClose(caller.wallet.address, BigInt(wanted), ask.share_bps);
           if (isRefused(quote)) return refuses(quote, { market_id: null, position_id: ask.position_id });
           const { close, accountId, isLong, before, margin, size, priceWad, result } = quote;
-          const rest = ask.share_bps === EVERYTHING ? null : { ...before, margin: before.margin - margin, size: before.size - size };
+          const rest = margin === before.margin ? null : { ...before, margin: before.margin - margin, size: before.size - size };
           return {
             shown: {
               market_id: marketKey(before.market.objectId), position_id: ask.position_id, direction: isLong ? "long" : "short", leverage: before.leverage, size_usd: usdText(size), size: coins(size, before.entryWad),
               price_usd: priceText(priceWad), price_limit: "none", fees: result && feesView(result.venueFees, result.blastFee, Number(quote.blastFeeBps)),
               before: holdingView(before), after: rest && holdingView(rest), liquidation: rest && liquidationView(before.liquidationWad, before.liquidationDistanceBps ?? 0),
               closing: {
-                share_bps: ask.share_bps, returns_usd: result && usdText(result.returns), least_returns_usd: null, profit_usd: result && signedUsd(result.returns - margin),
+                share_bps: ask.share_bps, returns_usd: result && usdText(result.returns), least_returns_usd: null, profit_usd: result && signedUsd(result.returns - margin - (result.liquidated ? close.execFeeAtoms : 0n)),
                 fees_usd: result && costText(result.venueFees + result.blastFee), stays_usd: null, may_close_all: quote.mayCloseAll,
               },
               exact: { account_id: accountId, position: String(close.positionId), share_bps: String(close.shareBps), margin: null, returns: null, request_fee: String(close.execFeeAtoms) },

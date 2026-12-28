@@ -103,8 +103,12 @@ export function createParchmentApi({ fetch = globalThis.fetch, now = Date.now }:
       const { positions, nextCursor } = await get(`/accounts/${owner}/positions?limit=50${cursor}`, positionsSchema);
       return { items: positions, next: nextCursor };
     }),
-    /** One position, also after it closed. Its margin is then what it had last. */
-    position: async (positionId: bigint) => (await get(`/positions/${positionId}`, z.object({ position: positionSchema.pick({ positionId: true, margin: true }) }))).position,
+    /** The margin that a position had last, before it closed. While Parchment still lists it as open, a part that closed earlier may be missing here too. */
+    async lastMargin(positionId: bigint): Promise<bigint> {
+      const { position } = await get(`/positions/${positionId}`, z.object({ position: positionSchema.pick({ positionId: true, margin: true, status: true }) }));
+      if (position.positionId !== positionId || position.status === "open") throw new Error("Parchment doesn't list this position as closed yet.");
+      return position.margin;
+    },
     pendingOrders: (owner: string) => all(async (cursor) => {
       const { orders, nextCursor } = await get(`/accounts/${owner}/orders?status=pending&limit=50${cursor}`, ordersSchema);
       return { items: orders, next: nextCursor };

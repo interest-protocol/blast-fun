@@ -93,6 +93,8 @@ export const appPerpShownSchema = z.object({
   }).nullable(),
   liquidation: appPerpLiquidationSchema.nullable(),
   most_you_can_lose_usd: usd.nullable(), max_payout_usd: usd.nullable(),
+  /** The largest size that would be accepted now, for this person, side and leverage. */
+  max_size_usd: usd.nullable().default(null),
   before: holding.nullable(), after: holding.nullable(),
   closing: z.object({
     share_bps: z.number().int(), returns_usd: usd.nullable(), least_returns_usd: usd.nullable(), profit_usd: signedUsd.nullable(), fees_usd: usd.nullable(),

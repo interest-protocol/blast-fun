@@ -9,6 +9,7 @@ import { createParchmentApi } from "./api.ts";
 import { createParchmentChain } from "./chain.ts";
 import { EVENTS, FREE_BALANCES, MARKETS, PACKAGES, PARTIAL_CLOSE_EVENT } from "./contracts.ts";
 import { parchmentSettingsSchema } from "./settings.ts";
+import { closeTransaction, openTransaction, withdrawTransaction } from "./transactions.ts";
 import { createParchment } from "./venue.ts";
 
 const NOW = 1_798_412_941_000;
@@ -48,7 +49,7 @@ const answers = {
   [`/accounts/${OWNER}/payout-cap`]: { positions: [{ positionId: "18416n", maxPayoutLeft: "19900000n" }] },
   [`/accounts/${OWNER}/orders`]: { orders: [] as object[], nextCursor: null },
   [`/accounts/${OWNER}/queue`]: { net: "0n" },
-  "/positions/18415": { position: { positionId: "18415n", margin: "9995000n" } },
+  "/positions/18415": { position: { positionId: "18415n", margin: "9995000n", status: "closed" } },
   [`/orders/${ORDER}`]: { order: { orderId: ORDER, accountId: ACCOUNT, marketId: PUMP, kind: "close", positionId: "18415n", status: "filled", requestedMs: `${NOW}n`, finalDigest: "final" as string | null } },
 };
 
@@ -71,10 +72,11 @@ const sent: Readonly<Record<string, readonly object[]>> = {
 };
 const balances = new Map([[ACCOUNT, 21_580_000n]]);
 const ended = new Map<string, "notFound" | "unknown">();
+const unread = new Set<string>();
 const client = {
   core: {
     listOwnedObjects: async ({ owner }: { owner: string }) => ({ objects: [{ objectId: CAP, content: bcs.struct("Cap", { id: bcs.Address, account: bcs.Address }).serialize({ id: CAP, account: owner === TRADER ? TRADERS : ACCOUNT }).toBytes() }], hasNextPage: false }),
-    getObjects: async ({ objectIds }: { objectIds: string[] }) => ({ objects: objectIds.map((objectId) => (ended.has(objectId) ? new ObjectError(ended.get(objectId)!, "", { reason: ended.get(objectId)! }) : { objectId, owner: { $kind: "Shared", Shared: { initialSharedVersion: "1200000000" } } })) }),
+    getObjects: async ({ objectIds }: { objectIds: string[] }) => ({ objects: objectIds.filter((objectId) => !unread.has(objectId)).map((objectId) => (ended.has(objectId) ? new ObjectError(ended.get(objectId)!, "", { reason: ended.get(objectId)! }) : { objectId, owner: { $kind: "Shared", Shared: { initialSharedVersion: "1200000000" } } })) }),
     getDynamicField: async ({ parentId, name }: { parentId: string; name: { bcs: Uint8Array } }) => {
       const free = parentId === FREE_BALANCES ? balances.get(bcs.Address.parse(name.bcs)) : undefined;
       if (free === undefined) throw new ObjectError("notFound", "", { reason: "notFound" });
@@ -173,6 +175,38 @@ test("a part closes only while both parts are large enough, and one close runs a
   assert.deepEqual(await running.quoteClose(OWNER, 18_416n, 10_000), { refused: "position_pending" });
 });
 
+test("a part closes everything once the price is at the liquidation price", async () => {
+  const at = app({}, (given) => {
+    given["/markets"].markets[0]!.price!.priceWad = "3453107025900000n";
+    Object.assign((given[`/accounts/${OWNER}/positions`] as { positions: object[] }).positions[0]!, { margin: "1990000n", notional: "99500000n", winningExposure: "99500000n" });
+  });
+  const { shown, plan } = await price(at, "close", { ...HELD, share_bps: 5_000 });
+  assert.deepEqual([shown.after, shown.liquidation, shown.size_usd, shown.closing?.returns_usd, shown.closing?.profit_usd], [null, null, "99.50", "0.00", "-2.00"]);
+  assert.equal((plan?.close as { shareBps: number }).shareBps, 5_000);
+});
+
+test("the largest size is the last one that isn't refused", async () => {
+  const largest = async (change: (given: typeof answers) => void, leverage = 100) => {
+    const at = venue({ open: true }, change);
+    const quote = await at.quoteOpen({ ...LONG, leverage }, signal);
+    const most = "open" in quote ? quote.maxSize : quote.maxSize!;
+    const spend = most / BigInt(leverage) + 5_000n;
+    const [last, more] = [await at.quoteOpen({ ...LONG, leverage, spend }, signal), await at.quoteOpen({ ...LONG, leverage, spend: spend + 1n }, signal)];
+    assert.ok("open" in last && last.size === most && "refused" in more && more.maxSize === most);
+    return [most, more.refused];
+  };
+  assert.deepEqual(await largest(() => undefined), [10_000_000_000n, "too_large"]);
+  assert.deepEqual(await largest((given) => { (given[`/accounts/${OWNER}`] as Accounts).accounts[0]!.openNotional = "1248000000000n"; }), [2_000_000_000n, "too_large"]);
+  assert.deepEqual(await largest((given) => { given["/markets"].markets[0]!.maxLongOi = "3000000050n"; }), [3_000_000_000n, "market_full"]);
+  assert.deepEqual(await largest((given) => { given["/markets"].markets[0]!.maxLongExposure = "2000000000n"; }), [2_000_000_000n, "market_full"]);
+  // 20 times the margin has to fit in what is left for the wins of this side: 400,000,019 / 20.
+  assert.deepEqual(await largest((given) => { given["/payout-cap"].sideBudget = "400000019n"; }), [2_000_000_000n, "market_full"]);
+  // Less than the smallest position is nothing.
+  const full = await venue({ open: true }, (given) => { given["/markets"].markets[0]!.maxLongOi = "89000000n"; }).quoteOpen(LONG, signal);
+  assert.deepEqual(full, { refused: "market_full", maxSize: 0n });
+  assert.deepEqual((await venue({}).markets())[0]?.mostNew, { long: 10_000_000_000n, short: 10_000_000_000n });
+});
+
 test("a win whose limit isn't known yet is never shown, and the position still closes", async () => {
   const early = venue({}, (given) => { given[`/accounts/${OWNER}/payout-cap`]!.positions = []; });
   const held = (await early.positions(OWNER))[0]!;
@@ -192,6 +226,9 @@ test("a person takes back their own waiting request, without Parchment's service
   assert.equal((await down(NOW).orderEnd("request", signal, "unfilled"))?.takenBack, true);
   ended.set(ORDER, "unknown");
   await assert.rejects(down(NOW).buildCancel(TRADER, "request", signal), ObjectError);
+  unread.add(ORDER);
+  await assert.rejects(down(NOW).buildCancel(TRADER, "request", signal), /could not be read/);
+  unread.clear();
   ended.set(ORDER, "notFound");
   assert.deepEqual(await down(NOW).buildCancel(TRADER, "request", signal), { refused: "order_ended" });
 });
@@ -211,13 +248,15 @@ const caller: PerpCaller = { accountId: "person", wallet: { chain: "sui", wallet
 const app = (settings: object = { open: true }, change?: (given: typeof answers) => void) => createParchmentVenue(venue(settings, change));
 type Name = "open" | "increase" | "close" | "withdraw";
 const price = (at: ReturnType<typeof app>, action: Name, ask: object) => at.actions[action]!.price(caller, { action, ...ask });
-/** The calls of a plan that went through JSON, as in the database. */
-async function calls(at: ReturnType<typeof app>, action: Name, plan: PerpPlan | null) {
+/** What a plan builds after it went through JSON, as in the database. */
+async function made(at: ReturnType<typeof app>, action: Name, plan: PerpPlan | null) {
   const built = await at.actions[action]!.build({ sender: OWNER, orderId: "o", signal }, JSON.parse(JSON.stringify(plan)));
-  return "transaction" in built ? names(built.transaction) : built;
+  return "transaction" in built ? built.transaction.getData() : built;
 }
 const ASK = { market_id: `parchment:${PUMP}`, direction: "long", spend_usd: "10", leverage: 100 };
 const HELD = { position_id: "parchment:18416" };
+const MINE = { account: { objectId: ACCOUNT, initialSharedVersion: 1_200_000_000 }, cap: CAP };
+const TRADE = { market: MARKETS.find(({ symbol }) => symbol === "PUMP")!, marginAtoms: 9_995_000n, depositAtoms: 10_000_000n, execFeeAtoms: 5_000n, builder: null };
 
 test("the app offers only what Parchment can do, and each stored plan builds its own trade", async () => {
   const at = app();
@@ -226,20 +265,21 @@ test("the app offers only what Parchment can do, and each stored plan builds its
   const opened = await price(at, "open", ASK);
   assert.deepEqual([opened.refusal, opened.spend, opened.least, opened.shown.price_limit, opened.shown.setup_needed], [null, 10_000_000n, 0n, "none", false]);
   assert.deepEqual([opened.shown.most_you_can_lose_usd, opened.shown.max_payout_usd, opened.shown.fees?.venue.usd, opened.shown.liquidation?.distance_bps], ["10.00", "203.85", "0.01", 92]);
-  assert.deepEqual(await calls(at, "open", opened.plan), ["deposit", "assert_exec_fee_at_most", "zero", "request_open"]);
+  assert.deepEqual(await made(at, "open", opened.plan), openTransaction(OWNER, PACKAGES, MINE, { ...TRADE, isLong: true, leverage: 100n }, false).getData());
   // The account that the price named is not the wallet's any more, so nothing is built in another one.
-  assert.deepEqual(await calls(at, "open", { ...opened.plan, accountId: null }), { refused: "price_changed" });
+  assert.deepEqual(await made(at, "open", { ...opened.plan, accountId: null }), { refused: "price_changed" });
 
   const second = await price(at, "increase", { ...HELD, spend_usd: "10" });
-  assert.deepEqual([second.shown.direction, second.shown.leverage, second.shown.after?.margin_usd, second.plan?.accountId], ["short", 50, "9.99", ACCOUNT]);
+  assert.deepEqual([second.shown.direction, second.shown.leverage, second.shown.after?.margin_usd, second.shown.most_you_can_lose_usd], ["short", 50, "9.99", "10.00"]);
+  assert.deepEqual(await made(at, "increase", second.plan), openTransaction(OWNER, PACKAGES, MINE, { ...TRADE, isLong: false, leverage: 50n }, false).getData());
 
   const closed = await price(at, "close", { ...HELD, share_bps: 10_000 });
   assert.deepEqual([closed.shown.closing?.returns_usd, closed.shown.closing?.profit_usd, closed.shown.closing?.least_returns_usd, closed.shown.after, closed.least], ["0.76", "-0.24", null, null, 0n]);
-  assert.deepEqual(await calls(at, "close", closed.plan), ["assert_exec_fee_at_most", "zero", "request_close"]);
+  assert.deepEqual(await made(at, "close", closed.plan), closeTransaction(OWNER, PACKAGES, MINE, { market: TRADE.market, positionId: 18_416n, shareBps: 10_000, execFeeAtoms: 5_000n }, false).getData());
 
   const back = await price(at, "withdraw", { account_id: ACCOUNT });
   assert.deepEqual([back.least, back.shown.returns_usd], [21_580_000n, "21.58"]);
-  assert.deepEqual(await calls(at, "withdraw", back.plan), ["withdraw"]);
+  assert.deepEqual(await made(at, "withdraw", back.plan), withdrawTransaction(OWNER, PACKAGES, MINE, 21_580_000n).getData());
   assert.deepEqual(await at.accounts(OWNER, signal), [{ accountId: ACCOUNT, keyId: CAP, number: null, initialSharedVersion: "1200000000" }]);
 });
 
@@ -250,7 +290,7 @@ test("a refusal has the app's own word, and the limit where there is one", async
   assert.deepEqual(await refusal({ leverage: 601 }), { code: "perps_leverage", least_leverage: 50, most_leverage: 600 });
   assert.deepEqual(await refusal({ spend_usd: "0.5" }), { code: "too_small", least_usd: "0.91" });
   assert.equal(await refusal({ spend_usd: "0.91" }), null);
-  assert.deepEqual(await refusal({ spend_usd: "200" }), { code: "too_large", most_usd: "100.00" });
+  assert.deepEqual(await refusal({ spend_usd: "200" }), { code: "too_large", most_usd: "100.00", max_size_usd: "10000.00" });
   assert.equal(await refusal({ spend_usd: "100" }), null);
   assert.deepEqual(await refusal({ market_id: `parchment:0x${"99".repeat(32)}` }), { code: "market_closed" });
   assert.deepEqual(await refusal({ position_id: "parchment:1", share_bps: 10_000 }, "close"), { code: "already_gone" });
@@ -267,10 +307,14 @@ test("every end says what happened to the money", async () => {
   // 24,997,500 of margin and a win of 3,264,880, which waits here.
   assert.deepEqual((await end("part"))?.closing, { profit_usd: "3.25", returns_usd: "24.99", waiting_payout_usd: "3.26" });
   assert.deepEqual((await end("liquidated"))?.closing, { profit_usd: "-10.00", returns_usd: "0.00", waiting_payout_usd: "0.00" });
+  assert.equal((await venue({}).orderEnd("request", signal, "liquidated"))?.paid?.profit, -9_995_000n - 5_000n);
   assert.deepEqual(await end("gone"), { end: "filled", positionId: POSITION, closing: null, returnedUsd: null });
   assert.deepEqual(await end("session"), { end: "not_filled", positionId: POSITION, closing: null, returnedUsd: "0.00" });
   assert.deepEqual(await end("unfilledOpen"), { end: "not_filled", positionId: null, closing: null, returnedUsd: "9.99" });
   assert.deepEqual(await end(null, "unfilled"), { end: "taken_back", positionId: POSITION, closing: null, returnedUsd: "0.00" });
+  // Parchment names an end that Sui doesn't show, or still lists the position as open: neither is an answer.
+  await assert.rejects(end("copy"));
+  await assert.rejects(app({}, (given) => { given["/positions/18415"].position.status = "open"; }).requests!.end("request", null, signal));
   // Parchment was first: the way out changed nothing.
   assert.equal((await end("final", "other"))?.end, "filled");
   await assert.rejects(app({}, (given) => { delete (given as Record<string, unknown>)["/positions/18415"]; }).requests!.end("request", null, signal));
