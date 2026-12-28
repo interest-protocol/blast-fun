@@ -14,7 +14,7 @@ const css = readFileSync(new URL("./create.module.css", import.meta.url), "utf8"
 test("a quote mark's size is a data attribute with one rule per size, not a style attribute", () => {
   // The sizes the component accepts, read from its type: a new one with no CSS rule would fall back to 24 without a sound.
   const accepted = readSource(new URL("./QuoteMark.tsx", import.meta.url), "utf8").match(/size\?: ([\d |]+)\}/)![1]!.split("|").map((size) => Number(size.trim()));
-  const SIZES = [18, 24, 28, 36] as const;
+  const SIZES = [18, 24, 28, 34] as const;
   assert.deepEqual(accepted, [...SIZES]);
   for (const size of SIZES) {
     if (size !== 24) assert.match(css, new RegExp(`\\.cr-qmark\\[data-size="${size}"\\] \\{ --qmark: ${size}px; \\}`));

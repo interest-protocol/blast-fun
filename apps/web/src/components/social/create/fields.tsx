@@ -5,6 +5,7 @@ import { useReducedMotion } from "#web/components/ui-libraries/browser-prefs.ts"
 import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
 import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
+import { pressMenuOnce } from "#web/components/blast-ui/menu-keys.ts";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useId, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 
@@ -242,9 +243,9 @@ export function CrSeg<Value extends string | number | boolean>({
   />;
 }
 
-/** An on/off setting of the form: the kit's switch. */
+/** An on/off setting of the form: the kit's switch, in ink and never pink. Enter held down turns it once. */
 export function CrSwitch({ label, checked, onChange, disabled, controls, path, describedBy }: Readonly<{ label: string; checked: boolean; disabled?: boolean; controls?: string; path?: string; describedBy?: string; onChange: (value: boolean) => void }>) {
-  return <Switch aria-controls={controls} aria-describedby={describedBy} aria-label={label} checked={checked} data-f={path} disabled={disabled} onCheckedChange={onChange} />;
+  return <Switch aria-controls={controls} aria-describedby={describedBy} aria-label={label} checked={checked} data-f={path} disabled={disabled} onCheckedChange={onChange} onKeyDownCapture={pressMenuOnce} variant="settings" />;
 }
 
 export type CoinMarkSize = "s112" | "s72" | "s56" | "s44" | "s18" | "";

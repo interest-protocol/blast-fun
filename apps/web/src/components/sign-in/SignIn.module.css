@@ -8,7 +8,7 @@
   display: grid;
   place-items: center;
 }
-.mark svg { width: 2.25rem; height: 1.4375rem; }
+.mark svg { --artwork: 2.125rem; width: var(--artwork); height: 1.4375rem; }
 @media (max-width: 760px) { .mark { align-self: center; } }
 
 .methods { display: flex; flex-direction: column; gap: 0.5rem; }

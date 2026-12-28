@@ -29,6 +29,7 @@ import { presaleReviewGroups } from "./create-review-rows.tsx";
 
 import { readStepHash, stepOf } from "./create-steps";
 import { CreateView } from "./CreateView";
+import { CrSwitch } from "./fields";
 import { CreateLoading } from "./CreateLoading";
 
 import { COVER_GUIDE, coverHint, walletLabel, fieldText, parseField, parseStartField, saleDayOptions, startFieldText } from "./create-field-model";
@@ -516,13 +517,18 @@ test("a recipient's wallet label gains \" wallet\" only when it doesn't already 
   assert.equal(walletLabel("Wallets"), "Wallets wallet");
 });
 
-test("disabled words and the current step stay readable", () => {
+test("disabled words, the current step and the switch's off edge stay readable", () => {
   const controls = readFileSync(new URL("../../blast-ui/Controls.module.css", import.meta.url), "utf8");
   const create = readFileSync(new URL("./create.module.css", import.meta.url), "utf8");
   // Muted on the track: 4.77:1 light, 5.85:1 dark; faint was 2.18:1 and 2.81:1.
   assert.match(controls, /\.button:disabled \{ background:var\(--track\); color:var\(--muted\);/);
   // The current step is ink with the page colour inside and no edge, never pink.
   assert.match(create, /\[data-active="true"\] \.cr-launch-step-icon \{ background: var\(--ink\); color: var\(--bg\); border-color: transparent; \}/);
+  // The off switch carries a muted edge against the card (5.62:1 light, 6.52:1 dark); on, the ink fill is enough.
+  const kit = readFileSync(new URL("../../blast-ui/blast-ui.css", import.meta.url), "utf8");
+  assert.match(kit, /\.k-sw\.settings\[aria-checked="false"\]::before \{\s*box-shadow: inset 0 0 0 1px var\(--muted\);/);
+  assert.match(kit, /\.k-sw\.settings\[aria-checked="true"\]::before \{ background: var\(--ink\); \}/);
+  assert.match(renderToStaticMarkup(<CrSwitch checked={false} label="Limits" onChange={() => {}} />), /class="k-sw settings"/);
 });
 
 test("Review's last group lists the three signatures, with the ticker as Launch writes it", () => {
@@ -695,7 +701,7 @@ test("R3-86-AC-2: the grouped list's geometry is oa41's (8306–8322)", () => {
   };
   assert.equal(rule(".qp-group"), "display: flex; flex-direction: column; border-radius: var(--rd-l); background: var(--raised); overflow: hidden;");
   assert.match(rule(".qp-row"), /gap: 12px; min-height: 64px; padding: 12px 16px;/);
-  assert.match(rule(".qp-row + .qp-row::before"), /left: calc\(16px \+ 36px \+ 12px\); right: 0; height: 1px; background: var\(--hair-2\);/);
+  assert.match(rule(".qp-row + .qp-row::before"), /left: calc\(16px \+ 34px \+ 12px\); right: 0; height: 1px; background: var\(--hair-2\);/);
   assert.equal(rule(".qp-row .t b"), "font-size: 16px; font-weight: 600; letter-spacing: -.01em;");
   assert.equal(rule(".qp-row .t span"), "font-size: 13px; color: var(--muted);");
   assert.match(rule(".qp-check"), /width: 22px; height: 22px; .*color: var\(--ink\); opacity: 0; transform: scale\(\.6\);/);

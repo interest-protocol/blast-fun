@@ -16,9 +16,9 @@ import { checkCss, type Violation } from "./spacing-scale.ts";
 const WEB = new URL("../../../", import.meta.url);
 const OUTSIDE = /(\.example\.module\.css|\/kit\/example-rows\.module\.css)$|^src\/app\/(dev|\(mission-control\)\/card)\//;
 
-const FILES = readdirSync(new URL("src/", WEB), { recursive: true })
+const FILES = ["analytics/public/dashboard.css", ...readdirSync(new URL("src/", WEB), { recursive: true })
   .map((path) => `src/${String(path).replaceAll("\\", "/")}`)
-  .filter((path) => path.endsWith(".css") && !OUTSIDE.test(path));
+  .filter((path) => path.endsWith(".css") && !OUTSIDE.test(path))];
 
 /** Old values per file, on screens that have not moved to the scale yet. A count may only shrink. */
 const LEGACY: Readonly<Record<string, number>> = legacy;

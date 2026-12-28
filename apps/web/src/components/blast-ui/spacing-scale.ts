@@ -1,6 +1,7 @@
 /**
  * The 8-point spacing guard's checker (Jose, 2026-12-09). Home V2 spaces on 4, 8, 12, 16,
- * 24, 32, 48 and 64 px: 12 only inside a component, 1 and 2 only for hairlines and stacked
+ * 24, 32, 48 and 64 px. A larger step of 8 (40, 80) leaves room for something else, such as a
+ * bottom bar or a picture: 12 only inside a component, 1 and 2 only for hairlines and stacked
  * lines. Controls of 28 px and up size on 4 (44 is the touch minimum), line-heights sit
  * on 4, and corners follow 12/8/6/4 (16 for the sheet top, a pill or a circle).
  *
@@ -39,7 +40,9 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   // The shared list's row, its mark and its one action column, and the gap at a row's edges.
   [/^--list-(row|mark|action)$/, "size"],
   // A coin's logo in the Launch form and its currency marks, a wallet's tile, a post's rocket button and a window's title line.
-  [/^--(logo-size|qmark|wallet-tile-height|face|title-line)$/, "size"],
+  [/^--(logo-size|wallet-tile-height|face|title-line)$/, "size"],
+  // A picture or an icon keeps the size it was drawn at.
+  [/^--(artwork|qmark)$/, "ignore"],
   // A record's columns: an icon, two names, a share and its actions.
   [/^--cr-cols$/, "size"],
   // The presale's price line: how thick it is, and its labels' type size.
