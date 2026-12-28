@@ -7,7 +7,7 @@ const dom = installTestDom();
 const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { SuiGrpcClient } = await import("@mysten/sui/grpc");
-const { CrIn, FoldSection, useFold } = await import("./fields");
+const { CrIn, CrSwitch, FoldSection, useFold } = await import("./fields");
 
 function Figure({ start }: Readonly<{ start: number }>) {
   const [value, setValue] = useState<string | number>(start);
@@ -72,4 +72,23 @@ test("a part an error opened stays open once the error is fixed, and a creator c
   assert.equal(open(), "false");
   await show("wallet_cap");
   assert.equal(open(), "true", "a new error opens it again");
+});
+
+test("a switch turns once for one press, however long Enter is held", async (t) => {
+  const container = dom.document.createElement("div"); dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const turns: boolean[] = [];
+  await act(async () => root.render(<CrSwitch checked={false} label="Limits" onChange={(value) => turns.push(value)} />));
+  const button = container.querySelector<HTMLButtonElement>("[role=switch]")!;
+  // A browser clicks a button for each Enter that nobody stops; this DOM does not, so the test does.
+  const press = (key: string, repeat = false) => act(async () => {
+    if (button.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true }))) button.click();
+  });
+  await press("Enter");
+  await press("Enter", true);
+  await press("Enter", true);
+  assert.deepEqual(turns, [true]);
+  await press(" ");
+  assert.deepEqual(turns, [true, true], "a new press turns it again");
 });

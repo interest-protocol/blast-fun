@@ -168,12 +168,12 @@ where it stands now.
   (a control's or row's sides), 16 component (card and sheet padding, the phone
   gutter), 24 group, 32 section, 48 layout, 64 page. 1 and 2 stay for hairlines
   and stacked text lines. Controls of 28px and up size on 4 (44 stays the touch
-  minimum); icons, marks and dots keep their glyph sizes. Line-heights sit on 4:
+  minimum); icons, marks and dots keep their glyph sizes (`--artwork`). Line-heights sit on 4:
   16 for 12px text, 20 for 13–15px. Modules write the steps as rem, or up to
   32px as `--blast-space-1`, `-2`, `-3`, `-4`, `-6` and `-8` (the number counts 4px steps). `spacing-scale.test.ts`
   checks every stylesheet, the generated kit included (2026-12-28); the few derived
   values sit in `spacing-ledger.ts` with their reason. `spacing-legacy.json` counts what is
-  left on the charts, Portfolio and the publish scene, and may only shrink.
+  left on the charts, Portfolio, the publish scene and the analytics dashboard, and may only shrink.
   - A page, its title, its section names and its first card start on one line. A section
     name has no indent of its own.
   - A card holds its content 16 from its edge; a form that is the page (Launch, a presale) and

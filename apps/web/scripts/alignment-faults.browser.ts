@@ -5,7 +5,9 @@
 // the line of a card's words does. A step of more than a few pixels is a layout; one of 2 to 12 px is a slip nobody meant.
 import { isRead, nameOf, parentsOf, shown, spokenOnly } from "./layout-faults.browser.ts";
 
-type Block = Readonly<{ node: HTMLElement; left: number; right: number | null }>;
+type Edges = Readonly<{ left: number; right: number | null }>;
+/** `isBox`: the block draws a box or a picture itself, so its own edges show. */
+type Block = Edges & Readonly<{ node: HTMLElement; isBox: boolean }>;
 
 /** Up to this far apart, two things read as one line: a ring around a picture stands 2 px outside it. */
 const ON_LINE = 2.5;
@@ -44,12 +46,14 @@ function isCentring(node: Element): boolean {
 /** Half the width a shape's line is drawn at: a box around the shape stops at the middle of that line. */
 function halfLine(shape: Element): number {
   const { stroke, strokeWidth } = getComputedStyle(shape);
-  const scale = shape instanceof SVGGraphicsElement ? shape.getScreenCTM()?.a ?? 1 : 1;
-  return stroke === "none" ? 0 : (parseFloat(strokeWidth) || 0) * Math.abs(scale) / 2;
+  const drawn = shape instanceof SVGGraphicsElement ? shape.getScreenCTM() : null;
+  // Of a turned icon too: its scale is then in both numbers.
+  const scale = drawn ? Math.hypot(drawn.a, drawn.b) : 1;
+  return stroke === "none" ? 0 : (parseFloat(strokeWidth) || 0) * scale / 2;
 }
 
 /** An icon starts where its drawing does: its box has empty room around it. */
-function drawingOf(icon: Element): Omit<Block, "node"> {
+function drawingOf(icon: Element): Edges {
   const shapes = [...icon.querySelectorAll("path, circle, rect, line, polyline, polygon, ellipse")].flatMap((shape) => {
     const { height, left, right, width } = shape.getBoundingClientRect();
     return width || height ? [{ left: left - halfLine(shape), right: right + halfLine(shape) }] : [];
@@ -66,11 +70,13 @@ function startOf(words: Text): number[] {
   return lines.length ? [Math.min(...lines.map(({ left }) => left))] : [];
 }
 
+const drawsBox = (node: Element) => node.matches("img, canvas, video, input, textarea, select") || standsOut(node);
+
 /** Where a reader sees a block start and end. Words end where they end, so only a box or a picture has a right line. */
-function edgesOf(node: HTMLElement): Omit<Block, "node"> | null {
+function edgesOf(node: HTMLElement): Edges | null {
   const box = node.getBoundingClientRect();
   if (node.matches("svg")) return drawingOf(node);
-  if (node.matches("img, canvas, video, input, textarea, select") || standsOut(node)) return { left: box.left, right: box.right };
+  if (drawsBox(node)) return { left: box.left, right: box.right };
   if (isCentring(node)) return null;
   const parts = [...node.childNodes];
   const words = parts.filter((part) => part instanceof Text).filter((part) => part.data.trim()).flatMap(startOf);
@@ -80,7 +86,8 @@ function edgesOf(node: HTMLElement): Omit<Block, "node"> | null {
   const rights = inner.flatMap(({ right }) => right ?? []);
   // What a list slides past its edge ends nowhere.
   const slides = node.scrollWidth > node.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(node).overflowX);
-  return lefts.length ? { left: Math.min(...lefts), right: slides || !rights.length ? null : Math.max(...rights) } : null;
+  // A strip pushed along still starts where it did.
+  return lefts.length ? { left: Math.min(...lefts) + (slides ? node.scrollLeft : 0), right: slides || !rights.length ? null : Math.max(...rights) } : null;
 }
 
 /** The parts of a line of words, such as an age and a volume, stand as the words do. */
@@ -100,28 +107,33 @@ function blocksOf(node: HTMLElement): Block[] {
   const isList = parts.length > 2 && parts.every((part) => kindOf(part) === kindOf(parts[0]!));
   if ((isWholeWidth || !standsOut(node)) && parts.length && isStack(parts)) return (isList ? parts.slice(0, 1) : parts).flatMap(blocksOf);
   const edges = node.closest("[data-layout-inset]") ? null : edgesOf(node);
-  return edges ? [{ node, ...edges }] : [];
+  return edges ? [{ node, ...edges, isBox: drawsBox(node) }] : [];
 }
 
-/** The line most blocks stand on; of two equally common ones, the upper block's. One block alone makes no line. */
-function lineOf(places: readonly number[]): number | undefined {
-  const near = (place: number) => places.filter((other) => Math.abs(other - place) <= ON_LINE).length;
-  return places.filter((place) => near(place) > 1).toSorted((a, b) => near(b) - near(a))[0];
+/**
+ * The line most blocks stand on; of two equally common ones, the upper block's. Where no two agree, the upper box's:
+ * words and icons that stand alone draw no line.
+ */
+function lineOf(blocks: readonly Block[], side: "left" | "right"): number | undefined {
+  const places = blocks.flatMap(({ isBox, [side]: at }) => at === null ? [] : [{ at, isBox }]);
+  const shared = places.map(({ at, isBox }) => ({ at, isBox, near: places.filter((other) => Math.abs(other.at - at) <= ON_LINE).length }));
+  const [first] = shared.toSorted((a, b) => b.near - a.near);
+  return first && first.near > 1 ? first.at : shared.find(({ isBox }) => isBox)?.at;
 }
 
 /** Blocks of a page that start or end a little beside the others. */
 function unevenLines(): string[] {
   const main = document.querySelector<HTMLElement>("main") ?? document.body;
   const blocks = blocksOf(main);
-  const start = lineOf(blocks.map(({ left }) => left));
-  const end = lineOf(blocks.flatMap(({ right }) => right ?? []));
+  const start = lineOf(blocks, "left");
+  const end = lineOf(blocks, "right");
   return blocks.flatMap(({ node, left, right }) => {
     const sides = [...(start !== undefined && isSlip(left - start, ON_LINE) ? ["left"] : []), ...(end !== undefined && right !== null && isSlip(right - end, ON_LINE) ? ["right"] : [])];
     return sides.length ? [`edges do not line up: ${nameOf(node)} on the ${sides.join(" and ")}`] : [];
   });
 }
 
-/** Equal things in a row or a stack, one of them nearer to its neighbor than the rest. */
+/** Equal things in a row or a stack, one of them nearer to its neighbor than the rest, or beside the line of the others. */
 function unevenGaps(): string[] {
   return [...document.body.querySelectorAll<HTMLElement>("*")].flatMap((node) => {
     if (node.children.length < 3 || node.closest("svg") || !isRead(node)) return [];
@@ -129,10 +141,19 @@ function unevenGaps(): string[] {
     if (parts.length < 3 || parts.some((part) => kindOf(part) !== kindOf(parts[0]!) || getComputedStyle(part).display === "inline")) return [];
     const boxes = parts.map((part) => part.getBoundingClientRect());
     if (boxes.some(({ height }) => height < LEAST_PART)) return [];
-    const gaps = (from: "bottom" | "right", to: "top" | "left") => boxes.slice(1).map((box, at) => box[to] - boxes[at]![from]);
+    // In the order a reader meets them: a reversed row has its first part last.
+    const gaps = (from: "bottom" | "right", to: "top" | "left") => boxes.toSorted((a, b) => a[to] - b[to])
+      .map((box, at, sorted) => at ? box[to] - sorted[at - 1]![from] : null).filter((gap) => gap !== null);
     const [down, across] = [gaps("bottom", "top"), gaps("right", "left")];
     const steps = [down, across].find((each) => each.every((gap) => gap >= -1));
-    return steps && isSlip(Math.max(...steps) - Math.min(...steps)) ? [`gaps are not equal: between the parts of ${nameOf(node)}`] : [];
+    const lefts = boxes.map(({ left }) => left);
+    // Words in the middle, or a list that grows from the end, start where they start.
+    const isAside = steps === down && !isCentring(node) && drawsBox(parts[0]!) && new Set(boxes.map(({ width }) => Math.round(width))).size === 1
+      && isSlip(Math.max(...lefts) - Math.min(...lefts), ON_LINE);
+    return [
+      ...(steps && isSlip(Math.max(...steps) - Math.min(...steps)) ? [`gaps are not equal: between the parts of ${nameOf(node)}`] : []),
+      ...(isAside ? [`edges do not line up: the parts of ${nameOf(node)}`] : []),
+    ];
   });
 }
 
@@ -147,7 +168,8 @@ function unevenPictures(): string[] {
     const frame = row.getBoundingClientRect();
     // A ring around the picture is part of it: only a bare one is measured.
     const isRinged = [...picture.parentElement!.parentElement!.querySelectorAll("svg")].some((ring) => ring.getBoundingClientRect().width > box.width);
-    const [before, over, under] = [box.left - frame.left, box.top - frame.top, frame.bottom - box.bottom];
+    const isReversed = getComputedStyle(row).direction === "rtl";
+    const [before, over, under] = [isReversed ? frame.right - box.right : box.left - frame.left, box.top - frame.top, frame.bottom - box.bottom];
     // A row on the page itself starts on the page's line, and a card's picture may have words under it.
     if (isRinged || before <= EVEN || over < 0 || under < 0 || over + under > box.height) return [];
     return isSlip(before - over) || isSlip(under - over) ? [`gaps are not equal: around the picture of ${nameOf(row)}`] : [];

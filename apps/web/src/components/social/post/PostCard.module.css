@@ -13,7 +13,7 @@ a.lead:active { opacity: .6; }
 .av > [data-card-edition] { width: 100% !important; height: 100% !important; }
 .av :is(img, svg) { width: 100%; height: 100%; display: block; object-fit: cover; }
 .av svg { fill: var(--ink-2); }
-.s30 { width: 2rem; height: 2rem; }
+.s30 { --artwork: 1.875rem; width: var(--artwork); height: var(--artwork); }
 .s26 { width: 1.625rem; height: 1.625rem; }
 .mk { width: max(44px, 2.75rem); height: max(44px, 2.75rem); border-radius: var(--rd-l); flex: none; position: relative; display: block; }
 .mk > :is(img, svg) { width: 100%; height: 100%; display: block; border-radius: inherit; object-fit: cover; }
@@ -21,7 +21,7 @@ a.lead:active { opacity: .6; }
 .mk > svg:not([data-coin-brand]) { background: var(--chip); }
 .mk.s18 { width: 1.125rem; height: 1.125rem; border-radius: var(--rd-s); }
 .mk.s20 { width: 1.25rem; height: 1.25rem; border-radius: var(--rd-s); }
-.mk.s34 { width: 2.25rem; height: 2.25rem; border-radius: var(--rd-m); }
+.mk.s34 { --artwork: 2.125rem; width: var(--artwork); height: var(--artwork); border-radius: var(--rd-m); }
 .mk.s72 { width: 4.5rem; height: 4.5rem; border-radius: var(--rd-f); }
 /* Center the helmet in the "Posted by Blast" badge. */
 .badge {

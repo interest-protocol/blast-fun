@@ -74,6 +74,25 @@ test("sees one card nearer to its neighbor than the others", async () => {
   assert.deepEqual(await alignmentFaults(await open(list(12))), []);
 });
 
+test("sees a card beside the line of its list, a reversed row's gaps, and a turned row's picture", async () => {
+  const cards = (style: string) => `<main>${["", style, ""].map((own) => `<div class="card" style="height:40px;margin-top:12px;background:#ddd;${own}"></div>`).join("")}</main>`;
+  assert.deepEqual(await alignmentFaults(await open(cards("position:relative;left:8px"))), ["edges do not line up: the parts of main"]);
+  assert.deepEqual(await alignmentFaults(await open(cards(""))), []);
+  const chips = (last: number) => `<main><div style="display:flex;flex-direction:row-reverse">${[0, 12, last].map((gap) => `<i class="chip" style="width:60px;height:40px;background:#ddd;margin-right:${gap}px"></i>`).join("")}</div></main>`;
+  assert.equal((await alignmentFaults(await open(chips(20)))).length, 1);
+  assert.deepEqual(await alignmentFaults(await open(chips(12))), []);
+  assert.equal((await alignmentFaults(await open(`<div dir="rtl">${row("12px 8px")}</div>`))).length, 1);
+  assert.deepEqual(await alignmentFaults(await open(`<div dir="rtl">${row("12px")}</div>`)), []);
+});
+
+test("a strip pushed along and the far end of an icon draw no line", async () => {
+  const strip = await open(`<main><p>Coins</p><div style="height:40px;background:#ddd"></div><div id="strip" style="display:flex;gap:8px;overflow-x:auto">${'<b style="flex:none;width:160px;height:36px;background:#ddd"></b>'.repeat(4)}</div></main>`);
+  await strip.evaluate(() => { document.getElementById("strip")!.scrollLeft = 8; });
+  assert.deepEqual(await alignmentFaults(strip), []);
+  const end = '<svg width="16" height="16" style="margin-left:auto"><path d="M2 2h10" stroke="#000"/></svg>';
+  assert.deepEqual(await alignmentFaults(await open(`<main><div style="display:flex">Balance${end}</div><p>Coins</p><div style="display:flex">Lists<b style="margin-left:auto;width:40px;height:20px;background:#ddd"></b></div></main>`)), []);
+});
+
 test("a shadow nobody sees draws no box, and an icon before a word starts its line", async () => {
   const page = await open(`<main><p>Coins</p><div style="height:40px;background:#ddd"></div>
     <div style="margin:0 -8px;padding:0 8px;box-shadow:rgba(0,0,0,0) 0 0 0 1px">MOON</div>
