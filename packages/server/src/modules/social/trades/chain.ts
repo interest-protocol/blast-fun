@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
-
 import { z } from "zod";
 import { bcs } from "@mysten/sui/bcs";
 import type { ClientWithCoreApi, SuiClientTypes } from "@mysten/sui/client";
@@ -8,6 +6,7 @@ import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import type { TradeRoute, TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import { AFTERMATH_SLIPPAGE_ABORT } from "@blast/server/modules/social/trades/aftermath.ts";
+import { payoutCheckFailed, type BuiltCommand } from "@blast/core/modules/social/trades/payout-check.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 /**
@@ -118,24 +117,12 @@ export function simulationBytes(input: Readonly<{ kind: Uint8Array; sender: stri
 /** The aggregator v3 contract's abort for a fill below the swap context's minimum (`errors`, code 1). */
 const SLIPPAGE_ABORT = Object.freeze({ module: "errors", code: 1 });
 
-type BuiltCommand = Readonly<{
-  $kind: string;
-  SplitCoins?: Readonly<{ coin: unknown }>;
-  MergeCoins?: Readonly<{ destination: unknown; sources: readonly Readonly<{ $kind: string; NestedResult?: readonly number[] }>[] }>;
-}>;
-
-/** A payout check splits the minimum off a coin and puts it straight back. Failing there, the coin held less. */
+/** Whether the trade paid less than its minimum, by the check at the end of its route or of its place in a batch. */
 export function minimumOutFailed(
   error: SuiClientTypes.ExecutionError | null | undefined,
   commands: () => readonly BuiltCommand[] | undefined,
 ): boolean {
-  if (error?.command === undefined || !/insufficient\s*coin\s*balance/i.test(error.message)) return false;
-  const at = error.command;
-  const built = commands();
-  const [split, merge] = [built?.[at]?.SplitCoins, built?.[at + 1]?.MergeCoins];
-  if (!split || merge?.sources.length !== 1) return false;
-  const [source] = merge.sources;
-  return isDeepStrictEqual(source!.NestedResult, [at, 0]) && isDeepStrictEqual(merge.destination, split.coin);
+  return error?.command !== undefined && payoutCheckFailed(error, error.command, commands());
 }
 
 export type TradeDryRun =
