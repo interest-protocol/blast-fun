@@ -21,8 +21,11 @@ function world(stops: readonly Partial<WrittenStop & { ticket: Partial<StopTicke
     nowMs: START, price: 100n, paused: 0, priceAtMs: null as number | null, database: true, pays: true,
     /** What Sui holds: the hash of each ticket. */
     tickets: new Map<string, string>(), left: 0n, answers: [] as (Sent | Error)[], outcomes: new Map<string, "executed" | "failed">(),
-    sent: [] as string[], ended: new Map<string, string>(), shown: [] as string[], alerts: new Set<string>(), watched: 0, lookups: 0,
+    sent: [] as string[], ended: new Map<string, string>(), left_part: new Map<string, boolean>(), shown: [] as string[], alerts: new Set<string>(), watched: 0, lookups: 0,
+    /** What never answers, and what a node that is behind doesn't know yet. */
+    hangs: new Set<string>(), behind: false, unreadPositions: 0, unreadMarkets: [] as string[],
   };
+  const answers = async (what: string) => { if (state.hangs.has(what)) await new Promise<never>(() => undefined); };
   const written = stops.map(({ ticket, ...stop }, index): WrittenStop => ({
     hash: `h${index}`, accountId: ACCOUNT, ticketId: null, createdAtMs: START, reached: null, reachedAtMs: null, problem: null, transactionIds: [],
     stop: { executor: EXECUTOR, market: MARKET, direction: "long", stopLoss: 90n * WAD, takeProfit: 120n * WAD, expiresAtMs: BigInt(START + 86_400_000), salt: new Uint8Array(16), ...ticket }, ...stop,
@@ -38,22 +41,27 @@ function world(stops: readonly Partial<WrittenStop & { ticket: Partial<StopTicke
   };
   const store: StopStore = {
     async open() {
+      await answers("database");
       if (!state.database) throw new Error("no database");
       return written.filter(({ hash }) => !state.ended.has(hash));
     },
-    async seen() {}, async signed() { if (!state.database) throw new Error("no database"); },
-    async progress(hash, reached, atMs, problem) { state.shown.push([hash, reached, atMs === null ? null : atMs - START, problem].join(" ")); },
-    async ended(hash, how, leftPart) { state.ended.set(hash, leftPart ? `${how}, a part left` : how); },
+    async seen() {}, async signed() { await answers("database"); if (!state.database) throw new Error("no database"); },
+    async progress(hash, reached, atMs, problem) {
+      if (!state.database) throw new Error("no database");
+      state.shown.push([hash, reached, atMs === null ? null : atMs - START, problem].join(" "));
+    },
+    async ended(hash, how) { state.ended.set(hash, how); },
+    async left(hash, leftPart) { state.left_part.set(hash, leftPart); },
     async watched() { state.watched += 1; },
   };
   const runner = createStopRunner({
-    executor: EXECUTOR, store, atOnce: 2, now: () => state.nowMs, sleep: async () => undefined, log: () => undefined, canPay: async () => state.pays,
+    executor: EXECUTOR, store, atOnce: 2, now: () => state.nowMs, sleep: async () => undefined, log: () => undefined, canPay: async () => { await answers("key"); return state.pays; },
     chain: {
-      markets: async () => [market()],
-      tickets: async () => { state.lookups += 1; return [...state.tickets].map(([ticket, hash]) => ({ id: ticket, hash, executors: [EXECUTOR] })); },
-      standing: async (asked) => new Map(asked.flatMap(({ ticketId }) => (state.tickets.has(ticketId) ? [[ticketId, state.tickets.get(ticketId)!] as const] : []))),
+      markets: async (_, leaveOut) => { for (const symbol of state.unreadMarkets) leaveOut!(symbol, new Error("unread")); return [market()]; },
+      tickets: async () => { await answers("tickets"); state.lookups += 1; return [...state.tickets].map(([ticket, hash]) => ({ id: ticket, hash, executors: [EXECUTOR] })); },
+      standing: async (asked) => new Map(state.behind ? [] : asked.flatMap(({ ticketId }) => (state.tickets.has(ticketId) ? [[ticketId, state.tickets.get(ticketId)!] as const] : []))),
       accountRefs: async (ids) => new Map(ids.map((each) => [each, { number: 5n, ref: ref(each) }])),
-      positions: async () => new Map([[MARKET, { margin: 0n, base: state.left, quote: 0n, fundingLong: 0n, fundingShort: 0n, asks: 0n, bids: 0n, orders: 0, initialRatio: 0n }]]),
+      positions: async () => { if (state.unreadPositions > 0) { state.unreadPositions -= 1; throw new Error("unread"); } return new Map([[MARKET, { margin: 0n, base: state.left, quote: 0n, fundingLong: 0n, fundingShort: 0n, asks: 0n, bids: 0n, orders: 0, initialRatio: 0n }]]); },
     },
     async send(run, signed) {
       state.sent.push(run.ticketId);
@@ -155,7 +163,9 @@ test("a stop that the person cancelled or changed is let go", async () => {
     const { state, pass } = world();
     await pass();
     change(state.tickets);
-    await pass(31);
+    await pass(60);
+    assert.equal(state.ended.size, 0, "a node may be behind");
+    await pass(40);
     assert.equal(state.ended.get("h0"), "gone");
   }
 });
@@ -202,7 +212,7 @@ test("a position that is only partly closed raises an alert", async () => {
   await pass();
   Object.assign(state, { price: 90n, left: 5n });
   await pass();
-  assert.equal(state.ended.get("h0"), "ran, a part left");
+  assert.deepEqual([state.ended.get("h0"), state.left_part.get("h0")], ["ran", true]);
   assert.ok(state.alerts.has("stop_left_open:t-h0"));
 });
 
@@ -218,4 +228,98 @@ test("in a crash the ones that wait longest go first, a few at a time", async ()
   assert.deepEqual(state.sent, ["t-h2", "t-h0"]);
   await pass();
   assert.equal(state.ended.size, 3);
+});
+
+test("a node that is a second behind ends no stop, and the stop runs once it is found again", async () => {
+  const { state, pass } = world();
+  state.behind = true;
+  await pass(5);
+  assert.equal(state.ended.size, 0);
+  state.price = 90n;
+  await pass(2);
+  assert.deepEqual(state.sent, [], "it may be cancelled");
+  state.behind = false;
+  await pass(2);
+  assert.deepEqual([state.sent, state.ended.get("h0")], [["t-h0"], "ran"]);
+});
+
+test("an answer that never comes about anything else holds up no stop", async () => {
+  for (const what of ["database", "key", "tickets"]) {
+    const { state, pass, runner } = world([{ ticketId: "t-h0" }]);
+    await pass();
+    state.hangs.add(what);
+    state.price = 90n;
+    // The rest of a pass still hangs, so only the passes themselves are awaited.
+    for (let passes = 0; passes < 3; passes += 1) await runner.pass();
+    await new Promise((resolve) => { setTimeout(resolve, 5); });
+    assert.deepEqual(state.sent, ["t-h0"], what);
+  }
+});
+
+test("a market that can't be read raises an alert and leaves the others running", async () => {
+  const { state, pass } = world();
+  await pass();
+  Object.assign(state, { unreadMarkets: ["ETH"], price: 90n });
+  await pass();
+  assert.deepEqual([state.sent, [...state.alerts]], [["t-h0"], ["stop_market_unread:ETH"]]);
+  state.unreadMarkets = [];
+  await pass();
+  assert.deepEqual([...state.alerts], []);
+});
+
+test("a stop that waits its turn shows that its price is reached, and counts as late", async () => {
+  const { state, pass } = world([{}, {}, {}]);
+  await pass();
+  state.price = 90n;
+  state.answers = Array.from({ length: 60 }, () => aborted("11"));
+  await pass();
+  assert.ok(state.shown.includes("h2 stop_loss 1000 "));
+  await pass(11);
+  assert.ok(state.alerts.has("stops_late"));
+});
+
+test("what the database didn't take is written when it is back", async () => {
+  const { state, pass } = world();
+  await pass();
+  Object.assign(state, { price: 90n, paused: 1, database: false });
+  await pass(2);
+  assert.deepEqual(state.shown, []);
+  state.database = true;
+  await pass();
+  assert.deepEqual(state.shown, ["h0 stop_loss 1000 venue_paused"]);
+});
+
+test("what is left after a stop is read until there is an answer, and never guessed", async () => {
+  for (const [unread, left] of [[2, true], [99, undefined]] as const) {
+    const { state, pass } = world();
+    await pass();
+    Object.assign(state, { price: 90n, left: 5n, unreadPositions: unread });
+    await pass();
+    assert.deepEqual([state.ended.get("h0"), state.left_part.get("h0")], ["ran", left]);
+    assert.ok(state.alerts.has("stop_left_open:t-h0"), "somebody has to look");
+  }
+});
+
+test("after a price that turned, the next one is tried at once", async () => {
+  const { state, pass } = world();
+  await pass();
+  state.price = 90n;
+  state.answers = Array.from({ length: 6 }, () => aborted("11"));
+  await pass(17);
+  const before = state.sent.length;
+  state.price = 100n;
+  await pass();
+  state.price = 120n;
+  await pass();
+  assert.equal(state.sent.length, before + 1);
+});
+
+test("runs that Sui takes and that fail there slow down, and somebody hears of it", async () => {
+  const { state, pass } = world();
+  await pass();
+  state.price = 90n;
+  state.answers = Array.from({ length: 99 }, (_, index): Sent => ({ outcome: "failed", digest: `d${index}`, executionError: { $kind: "MoveAbort", MoveAbort: { abortCode: "11" }, message: "" } }));
+  await pass(600);
+  assert.ok(state.sent.length < 10, String(state.sent.length));
+  assert.ok(state.alerts.has("stop_fails_on_sui:t-h0"));
 });

@@ -44,8 +44,11 @@ export function createPerpHistory({ api, parchment, accountOf, symbols, ownClose
     const orders = new Map(own.map((close) => [close.transactionId, close]));
     const stopped = new Map(stops.flatMap((stop) => stop.transactionIds.map((id) => [id, stop] as const)));
     // A flip also opens, so its rows without a profit are not a close.
+    const cut = forcedTrades(forced.rows, symbolOf);
     const closes = new Set([...own.filter(({ flips }) => !flips).map(({ transactionId }) => transactionId!), ...stopped.keys()]);
-    const trades = aftermathTrades(fills.rows, closes, symbolOf).map((trade): AppPerpTrade => {
+    // A close that Aftermath did itself is one trade, also when its service lists it as a filled order too.
+    const theirs = new Set(cut.map(({ transaction_id, market_id }) => `${transaction_id} ${market_id}`));
+    const trades = aftermathTrades(fills.rows, closes, symbolOf).filter(({ transaction_id, market_id }) => !theirs.has(`${transaction_id} ${market_id}`)).map((trade): AppPerpTrade => {
       const stop = stopped.get(trade.transaction_id);
       if (stop) {
         const { stopLoss, takeProfit } = storedStop(stop.ticket);
@@ -59,7 +62,7 @@ export function createPerpHistory({ api, parchment, accountOf, symbols, ownClose
       return order ? { ...trade, order_id: order.orderId, ended_by: "person" } : trade;
     });
     const ends = [fills, forced].flatMap(({ next }: Page<unknown>) => (next === null ? [] : [next]));
-    return { trades: [...trades, ...forcedTrades(forced.rows, symbolOf)], next: ends.length === 0 ? null : Math.max(...ends) };
+    return { trades: [...trades, ...cut], next: ends.length === 0 ? null : Math.max(...ends) };
   }
 
   const readParchment = (address: string) => wallets.read(address, async () => parchmentTrades(await parchment.history(address)));

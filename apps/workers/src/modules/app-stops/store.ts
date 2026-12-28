@@ -57,8 +57,12 @@ export function createStopStore(pool: Pool, executor: string) {
     async signed(hash: string, transactionId: string): Promise<void> {
       await runs("UPDATE social_app_perp_stop_runs SET transaction_ids = array_append(transaction_ids, $2) WHERE hash = $1", [bytes(hash), transactionId]);
     },
-    async ended(hash: string, how: "ran" | "gone", leftPart: boolean): Promise<void> {
-      await runs("UPDATE social_app_perp_stop_runs SET ended = $2, ended_at = now(), problem = NULL, left_part = $3 WHERE hash = $1 AND ended IS NULL", [bytes(hash), how, leftPart]);
+    async ended(hash: string, how: "ran" | "gone"): Promise<void> {
+      await runs("UPDATE social_app_perp_stop_runs SET ended = $2, ended_at = now(), problem = NULL WHERE hash = $1 AND ended IS NULL", [bytes(hash), how]);
+    },
+    /** Whether a stop that ran left a part of the position open. */
+    async left(hash: string, leftPart: boolean): Promise<void> {
+      await runs("UPDATE social_app_perp_stop_runs SET left_part = $2 WHERE hash = $1 AND ended = 'ran'", [bytes(hash), leftPart]);
     },
     /** The app says "watching" only while this is fresh. */
     async watched(atMs: number): Promise<void> {

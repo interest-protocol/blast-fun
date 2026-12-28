@@ -33,6 +33,7 @@ import { APP_QUOTE_KEY_PURPOSE, createAppQuotes, QUOTE_LIFETIME_MS, type AssetFa
 import { createAppOrderRoutes, type AppOrderRoutes } from "./route.ts";
 import { standInPorts } from "./stand-in-ports.ts";
 import { ownClosesOf, partlyStoppedOf, ranStopsOf, perpAccountsOf, perpVenuesOf } from "./store.ts";
+import { finishIdleOrders } from "./sweep.ts";
 import { createAppWallets } from "./wallets.ts";
 
 /** The app's own calls, with Sui switched on alone, over the real tables and stand-in chains. */
@@ -61,6 +62,8 @@ type World = Readonly<{
   /** Where every later call comes from. Unknown at first. */
   from(country: string | null): void;
   settings(json: string): void;
+  /** What the server does by itself for the orders that no app asks about. */
+  sweep(): Promise<void>;
 }>;
 
 async function withApp(run: (world: World) => Promise<void>): Promise<void> {
@@ -110,6 +113,7 @@ async function withApp(run: (world: World) => Promise<void>): Promise<void> {
     await run({
       admin, chains, perps, fills, wallet,
       later: (ms) => { ahead += ms; },
+      sweep: () => finishIdleOrders(engine, primary()),
       from: (code) => { country = code; },
       settings: (json) => { settings = parseAppOrderSettings(json); },
       async call(route, method, path, body, as = "ada") {
@@ -289,6 +293,42 @@ test("the first trade at Aftermath keeps the proof of its account and the values
   perps.free.set("aftermath", null);
   const without = appPerpPositionsSchema.parse((await call("perpPositions", "GET", "/perps/positions")).body);
   assert.deepEqual([without.complete, without.unavailable, (await call("balance", "GET", "/balance")).body.in_perps_usd], [false, ["aftermath"], null], "a venue that doesn't answer is not an empty one");
+}));
+
+test("a stop's account that couldn't be read when its order ended is found later", { skip }, () => withApp(async (world) => {
+  const { admin, chains, perps, settings, call, later, sweep } = world;
+  settings(perpsOn());
+  chains.balances.set(`${WALLETS.ada} ${USDC}`, 30_000_000n);
+  await call("perpTerms", "PUT", "/perps-terms", TERMS);
+  const accounts = async () => (await admin.query("SELECT order_id, venue FROM social_app_perp_accounts")).rows;
+  perps.unread.add("aftermath");
+  const order = await perpOrder(world, openAt("aftermath", { stop_loss_usd: "0.5" }));
+  chains.outcomes.set(`${order.order_id}:1:1`, { status: "landed", transactionId: "transaction-1", receivedAtoms: null });
+  await signs(world, order.order_id);
+  later(61_000);
+  await admin.query("UPDATE social_app_orders SET next_look_at = now() - interval '1 minute'");
+  assert.equal((await call("read", "GET", `/orders/${order.order_id}`)).body.state, "opened");
+  await sweep();
+  assert.deepEqual(await accounts(), []);
+  perps.unread.clear();
+  await sweep();
+  await sweep();
+  assert.deepEqual(await accounts(), [{ order_id: order.order_id, venue: "aftermath" }]);
+}));
+
+test("two orders never bring two stops to one market", { skip }, () => withApp(async (world) => {
+  const { chains, perps, settings, call } = world;
+  settings(perpsOn());
+  chains.balances.set(`${WALLETS.ada} ${USDC}`, 90_000_000n);
+  perps.free.set("aftermath", 0n);
+  await call("perpTerms", "PUT", "/perps-terms", TERMS);
+  const withStop = openAt("aftermath", { stop_loss_usd: "0.5" });
+  const [first, second] = [await perpOrder(world, withStop), await perpOrder(world, withStop)];
+  assert.deepEqual([(await call("read", "GET", `/orders/${first.order_id}`)).body.state, second.state], ["cancelled", "approve"], "nobody signed the first one yet");
+  await signs(world, second.order_id);
+  const orders = async (ask: Record<string, unknown>) => call("create", "POST", "/orders", { order_id: randomUUID(), quote_id: (await call("perpQuote", "POST", "/perps/quotes", ask)).body.quote_id });
+  assert.equal(code(await orders(withStop)), "order_open");
+  assert.equal((await orders(openAt("aftermath"))).status, 201, "one without a stop may go");
 }));
 
 test("a finished trade names the person's own order, and nobody else's", { skip }, () => withApp(async (world) => {

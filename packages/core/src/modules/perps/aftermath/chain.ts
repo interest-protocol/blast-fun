@@ -120,10 +120,14 @@ export function createAftermathChain(client: () => ClientWithCoreApi) {
   }
 
   return Object.freeze({
-    /** The app's markets with their prices, all from one moment or two that follow each other. */
-    async markets(signal?: AbortSignal): Promise<readonly MarketOnChain[]> {
+    /**
+     * The app's markets with their prices, all from one moment or two that follow each other. One that can't be read
+     * fails them all, unless `leaveOut` takes it: then the others still come.
+     */
+    async markets(signal?: AbortSignal, leaveOut?: (symbol: string, error: unknown) => void): Promise<readonly MarketOnChain[]> {
       const [moneyPrice, ...read] = await objects([MONEY_PRICE.objectId, ...markets.flatMap(({ market, price }) => [market, price])], signal);
-      return markets.map(({ symbol, name, market }, index): MarketOnChain => {
+      const money = there(moneyPrice);
+      const marketAt = ({ symbol, name, market }: (typeof markets)[number], index: number): MarketOnChain => {
         const [house, price] = [there(read[index * 2]), there(read[index * 2 + 1])];
         if (house.type !== CLEARING_HOUSE_TYPE) throw new Error(`${market} is not a market of Aftermath.`);
         const { paused, core, fees, twap, limits, state, book } = ClearingHouse.parse(house.content);
@@ -143,8 +147,17 @@ export function createAftermathChain(client: () => ClientWithCoreApi) {
           },
           spread: state.spread_twap,
           index: feedOf(price.content, core.base_storage_id, core.base_source_id, core.base_pfs_tolerance),
-          money: feedOf(there(moneyPrice).content, core.collateral_storage_id, core.collateral_source_id, core.collateral_pfs_tolerance),
+          money: feedOf(money.content, core.collateral_storage_id, core.collateral_source_id, core.collateral_pfs_tolerance),
         };
+      };
+      return markets.flatMap((listed, index) => {
+        try {
+          return [marketAt(listed, index)];
+        } catch (error) {
+          if (!leaveOut) throw error;
+          leaveOut(listed.symbol, error);
+          return [];
+        }
       });
     },
     /** The accounts whose owner's key is in the wallet, oldest first. The app makes one; more come from Aftermath's own site. */

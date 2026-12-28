@@ -37,7 +37,7 @@ function world({ fills = page<OrderEvent>([]), ends = page<ForcedClose>([]), wal
 
 test("only what closed is a trade, with the rows of one transaction together", async () => {
   const { trades, next_cursor, complete } = await world({
-    fills: page([fill("mine", 10), fill("mine", 10, { size: 5, price: 2.3, pnl: 0.5, fees: 0.005 }), fill("opens", 20, { pnl: 0 }), fill("limit", 30, { side: "buy", pnl: -1, fees: -0.02, orderId: "9" }), fill("empty", 40, { size: 0 })]),
+    fills: page([fill("mine", 10), fill("mine", 10, { size: 5, price: 2.3, pnl: 0.5, fees: 0.005 }), fill("opens", 20, { pnl: 0 }), fill("limit", 30, { side: "buy", pnl: -1, fees: -0.02, orderId: "9" }), fill("empty", 40, { size: 0 }), fill("cut", 25, { pnl: -3 })]),
     ends: page([forced("cut", 25), forced("other", 26, { fees: { netFeesUsd: -1, liqor_fees_usd: 1 } }), forced("adl", 27, { eventType: "reduced_by_venue", collateralChangeUsd: 4, fees: null })]),
     closes: [own({ transactionId: "mine" })],
   })();

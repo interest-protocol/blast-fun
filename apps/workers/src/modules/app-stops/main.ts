@@ -2,6 +2,7 @@
 // and in production every release check: without one of them it signs nothing. Of two, one works and the other waits.
 
 import type { Pool } from "pg";
+import type { ClientWithCoreApi } from "@mysten/sui/client";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
 
 import { errorLabel } from "@blast/core/lib/metrics.ts";
@@ -72,6 +73,30 @@ export function stopSender({ client, signer, config, now = Date.now }: Readonly<
   });
 }
 
+/** Aftermath on Sui, where every read ends within its time: one that hangs would hold up every stop. */
+export function boundedChain(client: ClientWithCoreApi, timeoutMs: number): StopRunnerDependencies["chain"] {
+  const chain = createAftermathChain(() => client);
+  const provider = boundedProvider(timeoutMs);
+  return Object.freeze({
+    markets: (_, leaveOut) => provider((signal) => chain.markets(signal, leaveOut)),
+    tickets: (accountId) => provider((signal) => chain.tickets(accountId, signal)),
+    standing: (tickets) => provider((signal) => chain.standing(tickets, signal)),
+    accountRefs: (accountIds) => provider((signal) => chain.accountRefs(accountIds, signal)),
+    positions: (number, marketIds) => provider((signal) => chain.positions(number, marketIds, signal)),
+  });
+}
+
+/** Asks the database until the answer is yes. After that it asks beside the work, so a slow answer holds up no stop. */
+function onceYes(ask: () => Promise<boolean>): () => Promise<boolean> {
+  let yes = false;
+  let asking: Promise<void> | null = null;
+  return async () => {
+    asking ??= ask().then((answer) => { yes = answer; }).finally(() => { asking = null; });
+    if (!yes) await asking;
+    return yes;
+  };
+}
+
 /** Whether every release check is recorded for this key. A database that doesn't answer keeps the last answer. */
 function releaseGate({ config, pool, signer, log }: Readonly<{ config: WorkerConfig; pool: Pool; signer: StopSigner; log: WorkerLog }>) {
   let open = false;
@@ -100,10 +125,10 @@ export async function runAppStops(environment: Environment, signal: AbortSignal)
   await runWorker({ name: APP_STOPS, environment, config, secrets: workerSecrets(environment), webhookUrl }, signal, ({ log, client, pool, alerts, holder }) => {
     const { send, freshGas, outcomeOf } = stopSender({ client, signer, config });
     const lease = leases(pool, holder, LEASE_MS);
-    const released = releaseGate({ config, pool, signer, log });
+    const released = onceYes(releaseGate({ config, pool, signer, log }));
     const key = `mainnet:${signer.address}`;
     const runner = createStopRunner({
-      executor: signer.address, chain: createAftermathChain(() => client), store: createStopStore(pool, signer.address), alerts, log, atOnce: config.batchSize, send, outcomeOf,
+      executor: signer.address, chain: boundedChain(client, config.timings.providerTimeoutMs), store: createStopStore(pool, signer.address), alerts, log, atOnce: config.batchSize, send, outcomeOf,
       async canPay() {
         const { balanceMist } = await freshGas();
         if (balanceMist < config.fundingAlertMist) {
@@ -124,13 +149,14 @@ export async function runAppStops(environment: Environment, signal: AbortSignal)
       }
       return leads;
     }
+    const inCharge = onceYes(leading);
     return {
       jobs: [APP_STOPS],
       async run(stop) {
         await pollUntilAborted(stop, async () => {
           const startedAtMs = Date.now();
           try {
-            if (await released() && await leading()) await runner.pass();
+            if (await released() && await inCharge()) await runner.pass();
           } catch (error) {
             log(WORKER_METRICS.jobError, { job: APP_STOPS, error: errorLabel(error) });
           }

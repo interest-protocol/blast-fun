@@ -58,7 +58,11 @@ test("the worker reads the stops of its key and says what became of each", { ski
   const { reached, reachedAtMs, problem, transactionIds } = (await open()).get(watched.hash)!;
   assert.deepEqual([reached, reachedAtMs, problem, transactionIds], ["stop_loss", 1_798_420_000_000, "no_liquidity", ["first", "second"]]);
   await store.progress(watched.hash, null, null, null);
-  await store.ended(watched.hash, "ran", true);
+  await store.ended(watched.hash, "ran");
+  const leftPart = async () => (await admin.query("SELECT left_part FROM social_app_perp_stop_runs WHERE hash = $1", [Buffer.from(watched.hash, "hex")])).rows[0].left_part;
+  assert.equal(await leftPart(), null, "nobody has read it yet");
+  await store.left(watched.hash, true);
+  assert.equal(await leftPart(), true);
   stops = await open();
   assert.ok(!stops.has(watched.hash));
 

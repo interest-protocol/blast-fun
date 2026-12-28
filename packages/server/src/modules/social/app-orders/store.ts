@@ -319,6 +319,18 @@ export async function perpAccountsOf(db: ReadableDatabase, person: string): Prom
   }));
 }
 
+/** The orders that ended with a stop on an account that nobody could read then. The worker can't find such a stop without it. */
+export async function stopsWithoutAccount(db: ReadableDatabase, limit: number): Promise<readonly string[]> {
+  const { rows } = await db.read<{ order_id: string }>(`
+    SELECT p.order_id FROM social_app_perp_stops p
+    JOIN social_app_orders o ON o.order_id = p.order_id AND NOT o.open
+    JOIN social_app_order_steps s ON s.order_id = p.order_id AND s.kind = 'perp_trade' AND s.state = 'done' AND s.transaction_id IS NOT NULL
+    WHERE p.venue_account IS NULL AND p.created_at > now() - interval '31 days'
+      AND NOT EXISTS (SELECT 1 FROM social_app_perp_accounts a WHERE a.order_id = p.order_id AND a.venue = 'aftermath')
+    ORDER BY random() LIMIT $1`, [limit]);
+  return rows.map(({ order_id }) => order_id);
+}
+
 /** A stop's values, by the hash that stands on Sui. */
 export type PerpStop = Readonly<{ hash: string; ticket: Readonly<Record<string, unknown>>; /** Null when the same transaction makes it. */ perpsAccount: string | null }>;
 

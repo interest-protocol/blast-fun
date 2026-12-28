@@ -47,7 +47,7 @@ export type NewOrder = Readonly<{
 }>;
 
 const currentStep = (order: OrderRow): StepRow | null => stepNow(order.steps);
-/** After this long without an account in a transaction that should have made one, the order goes on without its proof. */
+/** After this long without an account in a transaction that should have made one, the order goes on without its proof. A stop's account is still looked for (`findAccount`). */
 const ACCOUNT_WAIT_MS = 60_000;
 /** A take-back waits no longer than this for its venue's word. */
 const VENUE_WAIT_MS = 4_000;
@@ -172,19 +172,24 @@ export function createOrderEngine(dependencies: EngineDependencies) {
     }
   }
 
+  /** The account that this trade's transaction made. */
+  async function accountMade(orderId: string, { ask, signed }: StepRow, transactionId: string, signal: AbortSignal): Promise<PerpAccountRow | null> {
+    if (ask.kind !== "perp_trade") return null;
+    const made = await ports().perps?.made(ask.venue, ask.sender, transactionId, signal);
+    return made ? { ...made, venue: ask.venue, orderId, transactionId, ...accountProof(signed!) } : null;
+  }
+
   /** What only the chain knows about a perps trade that landed: the account it made, and from when a request may be taken back. */
-  async function landedPerp(order: OrderRow, { ask, signed, built, approvedAtMs }: StepRow, transactionId: string, signal: AbortSignal) {
+  async function landedPerp(order: OrderRow, step: StepRow, transactionId: string, signal: AbortSignal) {
     const perps = ports().perps;
+    const { ask, built, approvedAtMs } = step;
     if (!perps || ask.kind !== "perp_trade") throw new Error("A perps trade without a venue.");
-    const { venue, action, sender } = ask;
-    let account: PerpAccountRow | null = null;
-    if (order.terms.perp?.setup_needed) {
-      const made = await perps.made(venue, sender, transactionId, signal);
-      if (made) {
-        const proof = accountProof(signed!);
-        account = { ...made, venue, orderId: order.orderId, transactionId, ...proof };
-      } else if (now() - approvedAtMs! < ACCOUNT_WAIT_MS) throw new Error("The new account can't be read yet.");
-      else observeMetric("social.app_order", { outcome: "perp_account_missing", chain: built!.pay.assetId.split(":")[0]! });
+    const { venue, action } = ask;
+    const needed = order.terms.perp?.setup_needed === true;
+    const account = needed ? await accountMade(order.orderId, step, transactionId, signal) : null;
+    if (needed && !account) {
+      if (now() - approvedAtMs! < ACCOUNT_WAIT_MS) throw new Error("The new account can't be read yet.");
+      observeMetric("social.app_order", { outcome: "perp_account_missing", chain: built!.pay.assetId.split(":")[0]! });
     }
     if (!perps.isRequest(venue, action)) return { account, result: null };
     const fromMs = await perps.takeBackFromMs(venue, transactionId, signal);
@@ -290,6 +295,15 @@ export function createOrderEngine(dependencies: EngineDependencies) {
 
   return Object.freeze({
     advance,
+
+    /** Looks again for the account of an order that ended before it could be read. */
+    async findAccount(orderId: string): Promise<void> {
+      const order = await transaction((social) => readOrder(social, orderId), { label: "social.app_order_read" });
+      const [step] = currentSteps(order?.steps ?? []);
+      if (!order || !step?.transactionId || !step.signed) return;
+      const account = await accountMade(orderId, step, step.transactionId, AbortSignal.timeout(LOOK_TIMEOUT_MS));
+      if (account) await transaction((social) => insertPerpAccount(social, order.accountId, account), { label: "social.app_order_account" });
+    },
 
     /** Makes the order, or finds the one this id already made. */
     async create(input: NewOrder): Promise<Readonly<{ order: OrderRow; created: boolean }>> {
@@ -454,13 +468,16 @@ async function claimFree(social: Social, accountId: string, ask: StepAsk, balanc
   throw held.orderId ? new SocialRouteError("order_open", { extra: { order_id: held.orderId } }) : new SocialRouteError("invalid_amount");
 }
 
+type PerpTerms = NonNullable<OrderTerms["perp"]>;
+const bringsStop = ({ stop_expires_at_ms: until }: PerpTerms) => until !== null;
 /** What ends a whole position, or guards it with a stop, also a trade that brings its own. An order that opens one later must not slip in beside it. */
-const isEnding = ({ closing, stop_expires_at_ms: stopUntil }: NonNullable<OrderTerms["perp"]>) => stopUntil !== null || closing?.share_bps === 10_000;
+const isEnding = (perp: PerpTerms) => bringsStop(perp) || perp.closing?.share_bps === 10_000;
 
 /**
  * Two orders that each looked right alone: a limit order that opens, placed while a close is on its way, would open the
- * position again later. And two first trades would make two accounts. An order that nobody signed yet gives way to the
- * new one, and one that is on its way has to end first. Answers the steps that gave way.
+ * position again later. Two stops, priced before either stood on Sui, would both stay there. And two first trades would
+ * make two accounts. An order that nobody signed yet gives way to the new one, and one that is on its way has to end
+ * first. Answers the steps that gave way.
  */
 async function clearPerpMarket(social: Social, { accountId, terms: { perp }, asks: [ask] }: NewOrder): Promise<readonly StepRow[]> {
   const gave: StepRow[] = [];
@@ -470,7 +487,8 @@ async function clearPerpMarket(social: Social, { accountId, terms: { perp }, ask
     const before = other.terms.perp;
     if (!before || trade?.ask.kind !== "perp_trade" || hasEnded(trade)) continue;
     const opensLater = (ask.action === "limit_open" && isEnding(before)) || (trade.ask.action === "limit_open" && isEnding(perp));
-    if (!(opensLater && before.market_id === perp.market_id) && !(perp.setup_needed && before.setup_needed)) continue;
+    const clash = opensLater || (bringsStop(before) && bringsStop(perp));
+    if (!(clash && before.market_id === perp.market_id) && !(perp.setup_needed && before.setup_needed)) continue;
     if (trade.signed) throw new SocialRouteError("order_open", { extra: { order_id: other.orderId } });
     await saveStep(social, other, nextStep(trade, { type: "cancelled" })!, 0);
     gave.push(trade);

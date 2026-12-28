@@ -61,12 +61,12 @@ CREATE TABLE social_app_perp_stop_runs (
   transaction_ids text[] NOT NULL DEFAULT '{}',
   ended text CHECK (ended IN ('ran', 'gone')),
   ended_at timestamptz,
-  -- It ran, and an order book that was nearly empty left a part of the position open.
-  left_part boolean NOT NULL DEFAULT false,
+  -- It ran, and whether an order book that was nearly empty left a part of the position open. Null until that was read.
+  left_part boolean,
   seen_at timestamptz NOT NULL DEFAULT now(),
   CHECK ((reached IS NULL) = (reached_at IS NULL)),
   CHECK ((ended IS NULL) = (ended_at IS NULL)),
-  CHECK (NOT left_part OR ended = 'ran')
+  CHECK (left_part IS NULL OR ended = 'ran')
 );
 CREATE INDEX social_app_perp_stop_runs_left_idx ON social_app_perp_stop_runs (hash) WHERE left_part;
 

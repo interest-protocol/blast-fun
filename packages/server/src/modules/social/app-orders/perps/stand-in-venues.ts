@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { APP_PERP_VENUES, type AppPerpVenue } from "@blast/core/modules/social/contracts/app-perps.ts";
 
 import { usdAtoms } from "../amounts.ts";
@@ -18,15 +20,17 @@ export function standInPerps(now: () => number) {
   const ends = new Map<string, (takeBack: string | null) => PerpEnd | null>();
   /** What lies in an account. Missing means no account, and null that the venue doesn't answer. */
   const free = new Map<AppPerpVenue, bigint | null>();
+  /** Venues whose new accounts can't be read yet. */
+  const unread = new Set<AppPerpVenue>();
 
   const action = (side: PerpAction["side"], exit: boolean, price: (ask: Record<string, unknown>) => PerpPriced<PerpPlan>): PerpAction => ({
     side, exit, price: async (_caller, request) => price(request as Record<string, unknown>), build: async () => { throw new Error("The port of this file builds."); },
   });
   const open = action("perp_open", false, ({ market_id, spend_usd, leverage, stop_loss_usd }) => ({
-    shown: { market_id: market_id as string, spend_usd: spend_usd as string, margin_usd: spend_usd as string, leverage: leverage as number, setup_needed: true, stop_expires_at_ms: stop_loss_usd ? now() + 1_000_000 : null },
+    shown: { market_id: market_id as string, spend_usd: spend_usd as string, margin_usd: spend_usd as string, leverage: leverage as number, setup_needed: !free.has((market_id as string).split(":")[0] as AppPerpVenue), stop_expires_at_ms: stop_loss_usd ? now() + 1_000_000 : null },
     refusal: null, spend: usdAtoms(spend_usd as string)!, least: 0n,
     plan: {
-      stop: stop_loss_usd ? { executor: id("e7"), market: id("a1"), direction: "long", stopLoss: "500000000000000000", takeProfit: null, expiresAtMs: "1801002000000", salt: "11".repeat(16) } : null,
+      stop: stop_loss_usd ? { executor: id("e7"), market: id("a1"), direction: "long", stopLoss: "500000000000000000", takeProfit: null, expiresAtMs: "1801002000000", salt: randomBytes(16).toString("hex") } : null,
     },
   }));
   const close = (closing: boolean) => action("perp_close", true, ({ position_id }) => ({
@@ -48,12 +52,12 @@ export function standInPerps(now: () => number) {
     isRequest: (venue) => venue === "parchment",
     takeBackFromMs: async () => now() + TAKE_BACK_AFTER_MS,
     end: async (_venue, digest, takeBack) => ends.get(digest)?.(takeBack) ?? null,
-    made: async (venue) => ACCOUNTS[venue],
+    made: async (venue) => (unread.has(venue) ? null : ACCOUNTS[venue]),
   };
   const holdings = Object.fromEntries(APP_PERP_VENUES.map((venue): [AppPerpVenue, ReadHoldings] => [venue, async () => {
     const atoms = free.get(venue);
     if (atoms === null) throw new Error("The venue doesn't answer.");
     return { accounts: atoms === undefined ? [] : [{ account: ACCOUNTS[venue], free: atoms, held: 0n, waiting: 0n, worth: atoms }], positions: [] };
   }])) as Record<AppPerpVenue, ReadHoldings>;
-  return { venues, port, holdings, ends, free };
+  return { venues, port, holdings, ends, free, unread };
 }
