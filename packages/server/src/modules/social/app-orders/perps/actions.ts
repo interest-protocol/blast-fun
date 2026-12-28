@@ -67,3 +67,35 @@ export type PerpActions = Readonly<Partial<Record<AppPerpAction, PerpAction>>>;
 export function perpAction<Name extends AppPerpAction, Plan extends PerpPlan, Stored>(_name: Name, { plan, price, build, ...action }: PerpActionOf<RequestFor<Name>, Plan, Stored>): PerpAction {
   return { ...action, price: (caller, request) => price(caller, request as RequestFor<Name>), build: (ask, stored) => build(ask, plan.parse(stored)) };
 }
+
+/** How a request ended that the venue fills in a transaction of its own. */
+export type PerpEnd = Readonly<{
+  /** `not_filled` changed nothing. `taken_back` is that too, by the person's own hand. */
+  end: "filled" | "not_filled" | "taken_back";
+  /** As the app names it, when the venue says which. */
+  positionId: string | null;
+  /** Of a close. What was paid at once, and what the venue still owes from then on. Dollars as text. */
+  closing: Readonly<{ profit_usd: string; returns_usd: string; waiting_payout_usd: string }> | null;
+  /** The request's own money that is back in the perps account. */
+  returnedUsd: string | null;
+}>;
+export type PerpBuildRefused = Extract<PerpBuild, { refused: unknown }>;
+
+/** An account in the person's wallet. Its key is an object there, and whoever holds it can trade and empty the account. */
+export type PerpAccount = Readonly<{ accountId: string; keyId: string; /** Aftermath's own number. */ number: string | null; initialSharedVersion: string }>;
+
+export type PerpVenue = Readonly<{
+  actions: PerpActions;
+  /** From Sui. An error is never "no account". */
+  accounts(owner: string, signal: AbortSignal): Promise<readonly PerpAccount[]>;
+  /** Only where a sent trade is a request that somebody else fills later. `digest` is the transaction that made it. */
+  requests?: Readonly<{
+    /** Null while it runs. `takeBack` is the transaction of the person's own way out, once that one landed. */
+    end(digest: string, takeBack: string | null, signal: AbortSignal): Promise<PerpEnd | null>;
+    /** From when the person may take it back, or null when it can't be read now. */
+    takeBackFromMs(digest: string, signal: AbortSignal): Promise<number | null>;
+    buildTakeBack(ask: Readonly<{ sender: string; digest: string; signal: AbortSignal }>): Promise<PerpBuild>;
+    /** Brings what a close left in its account to the wallet. `atoms` is what the transaction moves, exactly. */
+    buildReturn(ask: Readonly<{ sender: string; digest: string; signal: AbortSignal }>): Promise<Readonly<{ transaction: Transaction; atoms: bigint }> | PerpBuildRefused>;
+  }>;
+}>;
