@@ -141,7 +141,7 @@ test("unfollowing a presale followed with the older button removes it from the F
   assert.equal(star.getAttribute("aria-pressed"), "false");
   assert.equal(reads, 2);
   assert.equal(Boolean(row()), false, "the unsaved presale should leave the card");
-  assert.match(container.textContent ?? "", /Coins you follow show here/);
+  assert.match(container.textContent ?? "", /No followed presales/);
 });
 
 test("while the session is still being read the card waits: it never says a trader follows nothing", async (t) => {
@@ -168,7 +168,7 @@ test("while the session is still being read the card waits: it never says a trad
   assert.doesNotMatch(failed.textContent ?? "", /No followed presales/);
   await act(async () => failed.querySelector("button")!.click());
   assert.equal(refresh.mock.callCount(), 1, "the account is what could not be read");
-  assert.match((await card({ signedIn: false }, "signed_out")).textContent ?? "", /No followed presales/);
+  assert.match((await card({ signedIn: false }, "signed_out")).textContent ?? "", /Coins you follow show here/);
 });
 
 test("Follow coin retries a failed read, updates immediately, rolls back and clears across accounts", async (t) => {
