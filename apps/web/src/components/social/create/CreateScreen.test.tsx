@@ -1817,8 +1817,13 @@ for (const disposition of ["separate", "adopted", "keep_current"] as const) {
     globalThis.fetch = async (input, init) => {
       const draftId = owner === "A" ? "00000000-0000-4000-8000-000000000151" : "00000000-0000-4000-8000-000000000152";
       if (init?.method === "PUT") {
+        // On a slow run A saves its own draft before it leaves. That save fails here, so the browser copies stay for B to review.
+        if (owner === "A") {
+          assert.equal(createStore.get().ownerId, account.account_id);
+          throw new Error("A is offline");
+        }
+        assert.equal(draftIdFrom(input), draftId, "B saves only into its own draft");
         writes++;
-        assert.equal(owner, "B");
         return Response.json(savedRecoveryDraft(draftId, JSON.parse(String(init.body)).draft, 2));
       }
       return String(input).endsWith("resume=true") ? Response.json({ next_cursor: null, items: [{ ...draftSummaryFields, draft_id: draftId }] }) : Response.json(savedRecoveryDraft(draftId, { ...filledSample(), name: `Account ${owner} draft` }));

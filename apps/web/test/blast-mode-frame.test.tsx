@@ -93,14 +93,13 @@ test("the bar takes the dock's own place, so nothing moves when the mode begins 
           const { left, top, right, bottom } = document.querySelector(selector)!.getBoundingClientRect();
           return { left, top, right, bottom };
         };
-        // The room kept for the scrollbar is no part of the page.
-        return { bar: box("[data-shell-dock]"), message: box("[data-sonner-toast]"), corner: document.body.getBoundingClientRect().right };
+        return { bar: box("[data-shell-dock]"), message: box("[data-sonner-toast]") };
       });
     };
     const mode = await read(on);
     assert.deepEqual(mode, await read(off), `${width}px`);
     assert.ok(mode.bar.top - mode.message.bottom >= 8, `${width}px: the message is above the bar`);
-    assert.equal(mode.corner - mode.message.right, 16, `${width}px`);
+    assert.equal(mode.message.right, mode.bar.right, `${width}px: the message ends where the bar does`);
     assert.equal(mode.bar.bottom - mode.bar.top, 52, `${width}px`);
   }
 });
