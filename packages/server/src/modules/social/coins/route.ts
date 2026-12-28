@@ -220,7 +220,7 @@ export function createSocialCoinsRoutes(dependencies: SocialCoinsRoutesDependenc
             const record = async (): Promise<TransferRow> => {
               const inserted = await insertTransfer(social, { requestId, accountId: account.account_id, intent, digest: input.digest });
               if (inserted) {
-                // Undone with this transaction. One recorded earlier, or already sent, still answers and settles.
+                // Undone with this transaction.
                 if (!sendable) throw new SocialRouteError("invalid_recipient");
                 created = true;
                 return inserted;
@@ -229,6 +229,8 @@ export function createSocialCoinsRoutes(dependencies: SocialCoinsRoutesDependenc
               // Another account's request id is not this caller's to read.
               if (!stored || stored.account_id !== account.account_id) throw new SocialRouteError("not_found");
               if (!sameTransfer(stored, intent)) throw new SocialRouteError("transfer_conflict", { extra: { transfer: transferBody(stored) } });
+              // Without a digest the answer lets the page build and send it. One already sent still answers and settles.
+              if (!sendable && stored.digest === null) throw new SocialRouteError("invalid_recipient");
               if (input.digest === null || stored.digest === input.digest) return stored;
               if (stored.digest !== null) throw new SocialRouteError("transfer_conflict", { extra: { transfer: transferBody(stored) } });
               return attachDigest(social, requestId, input.digest);
