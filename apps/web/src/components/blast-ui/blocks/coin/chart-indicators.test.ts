@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { indicatorNumber, indicatorPanes, indicatorParamsOf, parseIndicators, parseSettings, savedSettings, toggleIndicator, withIndicatorParams } from "./chart-indicators.ts";
+import { indicatorNumber, indicatorPanes, indicatorParamsOf, onThePrice, parseIndicators, parseSettings, savedSettings, toggleIndicator, withIndicatorParams } from "./chart-indicators.ts";
 import { parseChartStyle } from "./chart-styles.ts";
 
 test("a saved indicator list keeps known ids in the menu's order and drops the rest", () => {
@@ -41,4 +41,8 @@ test("an unknown chart style is candles", () => {
   assert.equal(parseChartStyle("line"), "line");
   assert.equal(parseChartStyle("renko"), "candles");
   assert.equal(parseChartStyle(null), "candles");
+});
+
+test("a phone draws only the indicators that stand on the price", () => {
+  assert.deepEqual(onThePrice(["MA", "BLAST_VWAP", "MACD", "RSI"]), ["MA", "BLAST_VWAP"]);
 });

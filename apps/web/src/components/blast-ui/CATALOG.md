@@ -1297,6 +1297,7 @@ The chart's Indicators menu, beside Overlays on the desktop toolbar: one switch 
 | `coin-indicators-off` | Indicators: all off (the default) | desktop |
 | `coin-indicators-on` | Indicators: moving averages and RSI on | desktop |
 | `coin-indicators-changed` | Indicators: the viewer's own RSI length, and no VWAP on daily candles | desktop |
+| `coin-indicators-phone` | Indicators in a phone's chart settings: Bollinger bands on | phone |
 
 ### ChartLegend
 
