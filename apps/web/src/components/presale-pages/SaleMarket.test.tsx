@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { HomeCoinMarket } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { HomeAmount } from "@blast/core/modules/social/contracts/home.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
 import { installLiveSocket, LIVE_TICKET_PATH, liveTicket } from "../../../test/fixtures/lib/live-socket.testing.ts";
@@ -25,6 +26,7 @@ const { createTestQueryClient, withQueryClient } = await import(
 const { fixtureCoinMarket, fixtureMarket } = await import(
   "../../../test/fixtures/presale-pages/market-fixtures.ts"
 );
+const { coinOpensQuery } = await import("../social/prices/use-coin-returns.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { FIXTURE_NOW, fixtureDetail, fixtureViewerEntry } = await import(
   "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts"
@@ -758,6 +760,42 @@ test("a graduated pool waits for proof of its price and names its move as the la
   await act(async () => void client.setQueryData(read.queryKey, market));
   await act(async () => publishChartPrice(poolKey, null));
   assert.equal(daily(), "1D+3.42%", "a price that ended measures no day: the market read's own move stands");
+});
+
+// This fails if a price that cannot be told in dollars makes the market's old move newer than the tiles' own read.
+test("a graduated sale's tile takes its own newer read over the market's old move while the quote's rate is missing", async (t) => {
+  const { publishChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
+  const client = createTestQueryClient();
+  const detail = fixtureDetail("kstl");
+  const pool = { id: `0x${"9".repeat(64)}`, venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
+  const poolKey = `${pool.venue}:${pool.id}`;
+  const base = fixtureCoinMarket({ pool });
+  const market = { ...base, quote: { ...base.quote, type: SUI_COIN_TYPE, symbol: "SUI", decimals: 9 }, as_of: { ...base.as_of, checkpoint: 100, timestamp_ms: Date.now(), lag_ms: 0 } };
+  const marketKey = [...queryKeys.home.all, "market", detail.presale.sale_token];
+  client.setQueryData(marketKey, market);
+  client.setQueryData(coinOpensQuery(market.coin_type).queryKey, { clockMs: Date.now(), asOf: { checkpoint: 110, timestamp_ms: Date.now(), lag_ms: 0 }, price: {
+    presale_id: null, coin_type: market.coin_type, tier: "5m", from_ms: 0, points: [], price_usd: "0.95", price_as_of_ms: 1,
+    price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null, opens: { "1h": "1", "6h": "1", "24h": "1", "7d": "1", "30d": "1" },
+  } });
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    publishChartPrice(poolKey, null);
+    client.clear();
+    container.remove();
+  });
+  await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />)));
+  const daily = () => container.querySelector('[data-return-window="24h"]')?.textContent;
+  await waitFor(() => daily() === "1D+3.42%", "the market's day", 5_000);
+  await act(async () => publishChartPrice(poolKey, {
+    poolKey, cursor: null, price: "0.5",
+    provenance: { source: "blast-infra", network: "mainnet", deployment: null, checkpoint: 120, timestampMs: FIXTURE_NOW + 1, observedAt: FIXTURE_NOW + 1, lagMs: 0 } as never,
+  }));
+  await act(async () => client.getQueryCache().find({ queryKey: marketKey })!.setState({ dataUpdatedAt: Date.now() - 150_000 }));
+  await waitFor(() => daily() === "1D−5.00%", "the tiles' own newer day", 5_000);
 });
 
 // This fails if a read on return, or any other of the two, asks a busy server again before the time it named.
