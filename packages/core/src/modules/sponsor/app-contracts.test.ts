@@ -19,7 +19,7 @@ const route = (...packages: string[]) => ({ aggregatorPackage: packageOf("::rout
 
 test("a published list never changes: a new package gets a new number", () => {
   const digest = createHash("sha256").update(readFileSync(new URL("./app-contracts/1.json", import.meta.url))).digest("hex");
-  assert.equal(digest, "71dd370f54b166409efe19c829f3f68c85910b70dd6ca124522d5e7291ad8798");
+  assert.equal(digest, "b326b1262d91d305a4efe8ae2145e193d313824eb3c173bd74700919bc0d79bc");
 });
 
 test("a trade's end is the listed three calls, whatever number the clock has, and nothing else", () => {

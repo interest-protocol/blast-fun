@@ -57,7 +57,7 @@ function fakePrivy(patch: Partial<typeof record> = {}) {
   return { api, posts };
 }
 
-function harness(options: { account?: boolean; wallet?: string | null; patch?: Partial<typeof record>; appears?: boolean; recorded?: typeof RECORDED | null; createFails?: boolean } = {}) {
+function harness(options: { account?: boolean; wallet?: string | null; patch?: Partial<typeof record>; appears?: boolean; recorded?: typeof RECORDED | null; createFails?: boolean; epoch?: bigint | null } = {}) {
   const privy = fakePrivy(options.patch);
   const created: string[] = [];
   let wallet = options.wallet === undefined ? address : options.wallet;
@@ -65,6 +65,7 @@ function harness(options: { account?: boolean; wallet?: string | null; patch?: P
   const keys = rotatingGateKeys("app-route-secret-of-at-least-32-characters", null);
   const routes = createSocialAppRoutes({
     kit, gateKeys: () => keys, findWallet: async () => wallet, privy: () => privy.api, now: () => NOW,
+    currentEpoch: async () => { if (options.epoch === null) throw new Error("private detail"); return options.epoch ?? 7n; },
     recordedTransfer: async () => (options.recorded === undefined ? RECORDED : options.recorded),
     createWallet: async ({ externalId }) => {
       created.push(externalId!);
@@ -81,7 +82,7 @@ async function code(response: Response) {
 
 const window = (minEpoch: string | null, maxEpoch: string | null) => ({ ValidDuring: { minEpoch, maxEpoch, minTimestamp: null, maxTimestamp: null, chain: SUI_MAINNET_CHAIN_IDENTIFIER, nonce: 1 } });
 
-async function transaction(sender = address, expiration: Parameters<Transaction["setExpiration"]>[0] = window("7", "8"), endMs: number | null = NOW + 150_000) {
+async function transaction(sender = address, expiration: Parameters<Transaction["setExpiration"]>[0] = window("7", "8"), endMs: number | null = NOW + 150_000, to = FRIEND) {
   const tx = new Transaction();
   tx.setSender(sender);
   tx.setGasPrice(1_000);
@@ -90,7 +91,7 @@ async function transaction(sender = address, expiration: Parameters<Transaction[
   tx.setExpiration(expiration);
   const [coin] = tx.splitCoins(tx.gas, [1]);
   tx.moveCall({ target: "0x2::coin::value", typeArguments: [SUI_COIN_TYPE], arguments: [coin!] });
-  tx.transferObjects([coin!], FRIEND);
+  tx.transferObjects([coin!], to);
   const bytes = await tx.build();
   if (endMs === null) return bytes;
   const data = bcs.TransactionData.parse(bytes).V1!;
@@ -252,5 +253,23 @@ test("a bad request never reaches Privy's signer", async () => {
     assert.deepEqual(await code(await none.routes.sign(request("POST", "app-wallet/sign", approve(bytes)), testClient())), [409, expected]);
     assert.equal(none.posts.length, 0);
   }
+  assert.equal(posts.length, 0);
+});
+
+test("a transaction is signed only in the epochs it names, and never while Sui's epoch is unknown", async () => {
+  const bytes = await transaction();
+  for (const [epoch, expected] of [[6n, [400, "invalid_request"]], [9n, [400, "invalid_request"]], [null, [503, "service_unavailable"]]] as const) {
+    const { routes, posts } = harness({ epoch });
+    assert.deepEqual(await code(await routes.sign(request("POST", "app-wallet/sign", approve(bytes)), testClient())), expected, String(epoch));
+    assert.equal(posts.length, 0);
+  }
+  for (const epoch of [7n, 8n]) assert.equal((await harness({ epoch }).routes.sign(request("POST", "app-wallet/sign", approve(bytes)), testClient())).status, 200);
+});
+
+test("a recorded withdrawal to one of Sui's own addresses is not signed", async () => {
+  const system = `0x${"2".padStart(64, "0")}`;
+  const { routes, posts } = harness({ recorded: { ...RECORDED, recipient: system } });
+  const bytes = await transaction(address, undefined, undefined, system);
+  assert.deepEqual(await code(await routes.sign(request("POST", "app-wallet/sign", approve(bytes)), testClient())), [422, "invalid_recipient"]);
   assert.equal(posts.length, 0);
 });

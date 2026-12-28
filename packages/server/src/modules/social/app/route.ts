@@ -26,7 +26,7 @@ import { APP_LATEST_END_MS } from "@blast/core/modules/sponsor/end-time.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 
-import type { TransferRow } from "../coins/transfers.ts";
+import { canReceive, type TransferRow } from "../coins/transfers.ts";
 import type { createManualPrivy } from "../telegram/privy-manual.ts";
 import { SigningRequestError, transactionBytes } from "../telegram/privy-sui.ts";
 
@@ -41,6 +41,8 @@ export type SocialAppRoutesDependencies = Readonly<{
   privy: () => Privy;
   /** The withdrawal this account recorded under this digest, on the primary. */
   recordedTransfer: (accountId: string, digest: string) => Promise<Pick<TransferRow, "recipient" | "coin_type" | "amount"> | null>;
+  /** Sui's epoch now. */
+  currentEpoch: (signal: AbortSignal) => Promise<bigint>;
   now?: () => number;
 }>;
 
@@ -58,12 +60,12 @@ function onlyMovesCoins(bytes: Uint8Array): boolean {
   return commands.every((command) => !command.MoveCall || SUI_PACKAGES.has(normalizeSuiAddress(command.MoveCall.package)));
 }
 
-/** Whether the bytes themselves end by the next epoch, as every transaction we build for the app does. A signed one without that could run at any time. */
-function endsSoon(bytes: Uint8Array): boolean {
+/** Whether the bytes can run now and end by the next epoch, as every transaction we build for the app does. A signed one without that could run at any time. */
+function endsSoon(bytes: Uint8Array, epoch: bigint): boolean {
   const window = bcs.TransactionData.parse(bytes).V1!.expiration.ValidDuring;
   if (!window?.minEpoch || !window.maxEpoch) return false;
-  const epochs = BigInt(window.maxEpoch) - BigInt(window.minEpoch);
-  return epochs === 0n || epochs === 1n;
+  const [from, until] = [BigInt(window.minEpoch), BigInt(window.maxEpoch)];
+  return from <= epoch && epoch <= until && until - from <= 1n;
 }
 
 /**
@@ -82,7 +84,7 @@ function endsSoon(bytes: Uint8Array): boolean {
  *   three minutes by Sui's clock. Nothing is sent to Sui here.
  */
 export function createSocialAppRoutes(dependencies: SocialAppRoutesDependencies) {
-  const { kit, gateKeys, findWallet, createWallet, privy, recordedTransfer } = dependencies;
+  const { kit, gateKeys, findWallet, createWallet, privy, recordedTransfer, currentEpoch } = dependencies;
   const now = dependencies.now ?? Date.now;
 
   async function describe(did: string, address: string | null): Promise<AppWallet> {
@@ -93,12 +95,13 @@ export function createSocialAppRoutes(dependencies: SocialAppRoutesDependencies)
     return { wallet: { id: wallet.walletId, address, other_signers: wallet.delegated || wallet.otherSigners } };
   }
 
-  async function checkWithdrawal(accountId: string, bytes: Uint8Array): Promise<void> {
+  async function checkWithdrawal(accountId: string, address: string, bytes: Uint8Array): Promise<void> {
     const recorded = await recordedTransfer(accountId, TransactionDataBuilder.getDigestFromBytes(bytes));
     const made = recorded && readWithdrawal(bytes);
     if (!made || made.recipient !== recorded.recipient || made.coinType !== recorded.coin_type || made.atoms !== BigInt(recorded.amount)) {
       throw new SocialRouteError("transfer_unrecorded");
     }
+    if (!canReceive(made.recipient, address)) throw new SocialRouteError("invalid_recipient");
     // USDC without a network fee can't carry an end in minutes. Every other coin does.
     if (made.coinType === USDC_COIN_TYPE) {
       if (made.endMs !== null) throw new SocialRouteError("invalid_request");
@@ -158,8 +161,9 @@ export function createSocialAppRoutes(dependencies: SocialAppRoutesDependencies)
         } catch {
           throw new SocialRouteError("invalid_request");
         }
-        if (!endsSoon(bytes)) throw new SocialRouteError("invalid_request");
-        if (onlyMovesCoins(bytes)) await checkWithdrawal(context.account!.account_id, bytes);
+        const epoch = await currentEpoch(context.request.signal).catch(() => { throw new SocialRouteError("service_unavailable"); });
+        if (!endsSoon(bytes, epoch)) throw new SocialRouteError("invalid_request");
+        if (onlyMovesCoins(bytes)) await checkWithdrawal(context.account!.account_id, address, bytes);
         try {
           const { signature } = await privy().approve({ walletId: input.wallet_id, address }, bytes, {
             expiresAtMs: input.expires_at_ms,

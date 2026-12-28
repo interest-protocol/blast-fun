@@ -688,7 +688,7 @@ test("withdraw: it may end by Sui's clock, with the three calls last and once", 
 
 test("withdraw: an address of Sui itself is nobody's wallet and is refused", async () => {
   for (const digits of ["0", "2", "dee9"]) {
-    const kind = await kindOf(withdrawal(QUOTE, `0x${digits.padStart(64, "0")}`));
+    const kind = await kindOf(withdrawal(SALE_TOKEN, `0x${digits.padStart(64, "0")}`));
     assertRefused(evaluateWithdrawPolicy({ kind, sender: SENDER }), /an address of Sui itself/);
   }
 });

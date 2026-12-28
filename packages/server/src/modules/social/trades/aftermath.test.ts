@@ -14,6 +14,7 @@ import {
   aftermathDaoSwapOut,
   createAftermathDaoRouter,
   isAftermathDaoRoute,
+  isStaleDaoRoute,
   parseAftermathDaoPool,
   routeByVenue,
 } from "@blast/server/modules/social/trades/aftermath.ts";
@@ -128,6 +129,9 @@ test("route selection: a request with an Aftermath binding goes to the DAO-fee r
   assert.deepEqual(asked, ["cetus"]);
   const built = await route(router, SUI, YUM, 1_000_000_000n);
   assert.ok(isAftermathDaoRoute(built));
+  assert.equal(isStaleDaoRoute(built), false);
+  const earlier = { ...built, paths: built.paths.map((path) => ({ ...path, publishedAt: AFTERMATH_DAO.earlierPackage })) };
+  assert.equal(isStaleDaoRoute(earlier), true, "priced over the package before the upgrade: a new quote, not a closed pool");
   assert.deepEqual(asked, ["cetus"], "the aggregator is not asked for a DAO-fee coin");
   assert.throws(() => routeByVenue(cetus, recordedAftermathRouter(null)), /same Blast fee/);
   assert.throws(() => createAftermathDaoRouter({ pools: recordedPools(), base: cetus, fee: TEST_BLAST_FEE }), /charge no fee/);
