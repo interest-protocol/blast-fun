@@ -63,9 +63,20 @@
 @container home-dock (width < 29rem) {
   .dock .cash.cash { display:none; }
 }
-/* A very long preset needs the room of the balances sooner. */
-@container home-dock (width < 45rem) {
+/* Beside a long preset the word "Swap", the price's spare room and the balances give way a little sooner, and beside a very long one the balances go first. */
+@container home-dock (width < 42rem) {
+  .dock:has(.preset[data-long]) .swap.swap { width:2.25rem; padding:0; }
+  .dock:has(.preset[data-long]) .swapWord { display:none; }
+}
+@container home-dock (width < 38rem) {
+  .dock:has(.preset[data-long]) .quote { min-width:5rem; }
+}
+@container home-dock (width < 31rem) {
   .dock:has(.preset[data-long]) .cash.cash { display:none; }
+  .dock .preset.preset[data-long] { gap:.25rem; }
+}
+@container home-dock (width < 45rem) {
+  .dock:has(.preset[data-long="very"]) .cash.cash { display:none; }
 }
 @media (pointer: coarse) {
   .dock .preset.preset, .dock .cash.cash, .dock .swap.swap, .dock .swapPlaceholder, .dock .presetPlaceholder { min-height:44px; }

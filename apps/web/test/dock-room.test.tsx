@@ -60,3 +60,20 @@ test("large text keeps Swap and Buy preset inside the bottom bar: the price give
     }
   }
 });
+
+test("a preset of ten characters stands whole beside the other parts at every width", async (t) => {
+  const browser = await openChrome(t);
+  if (!browser) return;
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  const html = renderToStaticMarkup(<PresetPrefsProvider initial={{ ...PRESET_DEFAULT_PREFS, amount: "1000000000", pay: "usdc" }}><Dock ready /></PresetPrefsProvider>);
+  await showMarkup(page, html, cssOrders(styles)[0]!);
+  const faults = [];
+  for (const textSize of [100, 125, 150, 200]) {
+    for (let width = 761; width <= 1_481; width += 8) {
+      await page.setViewportSize({ width, height: 600 });
+      const { outside, covered, cut } = await page.evaluate(readDock, textSize);
+      if (outside || covered || cut) faults.push(`${width} px, text ${textSize}%`);
+    }
+  }
+  assert.deepEqual(faults, []);
+});
