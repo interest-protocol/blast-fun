@@ -114,7 +114,10 @@
    is kept (full screen, a sale) or a warning has it, the words are only for a screen reader. */
 .rowNote { position: absolute; inset-block-end: 0; inset-inline: 0; overflow: hidden; clip-path: inset(50%); text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 .rowNote > .note { display: inline; color: var(--muted); font-size: .75rem; line-height: var(--phone-status-height, 1.5rem); }
-:global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *, :has(.alertSlot:not(:empty))) .rowNote { clip-path: none; }
+:global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *) .rowNote { clip-path: none; }
+:global([data-coin-page]) .plotStage .alertSlot:not(:empty) ~ .rowNote { clip-path: inset(50%); }
+/* Two capped pools would not fit a phone's line: in sight is the newer one's start, both are read out. */
+.rowNote > .note:not(:last-child) { position: absolute; clip-path: inset(50%); }
 .alertCard {
   display: flex;
   flex-wrap: wrap;
