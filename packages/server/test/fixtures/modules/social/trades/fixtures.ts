@@ -1,7 +1,6 @@
 /**
  * Test fixtures for the trade path (social feed R3-30, R3-31). Test-only:
- * runtime code must not import { APP_CONTRACTS } from "@blast/core/modules/sponsor/app-contracts.ts";
-import this file.
+ * runtime code must not import this file.
  *
  * - `replayRouter`: the production router (`createCetusTradeRouter`) over a
  *   real `AggregatorClient`, with `fetch` answered from the Cetus aggregator's

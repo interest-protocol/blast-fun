@@ -76,7 +76,7 @@
         ]
       },
       {
-        "target": "0x5ad6890968efcf3d20899e0cec735214f1067b96e77e77d86408989998468bb2::swap::swap_exact_in",
+        "target": "0x0fb6a41e8bfc63d729b059e05ebc3f5720646a4af381a8a104d2de25064ed8c6::swap::swap_exact_in",
         "type_arguments": 3,
         "arguments": [
           { "name": "pool", "kinds": ["shared"] },

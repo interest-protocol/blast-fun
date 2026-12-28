@@ -4,10 +4,11 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 
 import type { SocialRequestContext } from "../route-kit/route.ts";
 import { DOLLAR_ASSETS, type BuildResult, type MovePort, type Ports } from "./chains.ts";
-import { currentSteps, nextStep, orderStatus, type StepEvent } from "./machine.ts";
+import type { PerpEnd } from "./perps/actions.ts";
+import { currentSteps, hasEnded, nextStep, orderStatus, stepNow, type StepEvent } from "./machine.ts";
 import {
-  claimOrder, heldAtoms, insertOrder, insertStep, lockOrder, payAssetOf, readOrder, saveOpen, saveStep,
-  type Accepted, type OrderRow, type OrderTerms, type StepAsk, type StepRow,
+  claimOrder, heldAtoms, insertOrder, insertPerpAccount, insertPerpStop, insertStep, lockOrder, payAssetOf, readOrder, saveOpen, saveStep,
+  type Accepted, type OrderRow, type OrderTerms, type PerpAccountRow, type PerpStop, type StepAsk, type StepRow,
 } from "./store.ts";
 
 /** How long the phone has to sign, from the first transaction it was given for a step. */
@@ -39,12 +40,13 @@ export type NewOrder = Readonly<{
   asks: readonly StepAsk[];
   /** What the wallets hold of every coin the order takes, read just now: two orders never spend the same coins. */
   balances: ReadonlyMap<string, bigint>;
+  /** The values of a stop that this order puts on Sui as a hash. */
+  stop?: PerpStop | null;
 }>;
 
-/** The first step that is not done, in its newest attempt. */
-function currentStep(order: OrderRow): StepRow | null {
-  return currentSteps(order.steps).find((step) => step.state !== "done") ?? null;
-}
+const currentStep = (order: OrderRow): StepRow | null => stepNow(order.steps);
+/** After this long without an account in a transaction that should have made one, the order goes on without its proof. */
+const ACCOUNT_WAIT_MS = 60_000;
 
 /**
  * Orders in motion. The database decides: every change holds the order's row and goes through `nextStep`, so a late,
@@ -56,7 +58,7 @@ export function createOrderEngine(dependencies: EngineDependencies) {
   const now = dependencies.now ?? Date.now;
 
   /** Applies one event, and gives a later step the money that arrived. Null when it no longer applies. */
-  async function apply(orderId: string, seen: StepRow, event: StepEvent, change: Partial<StepRow> = {}, lookAgainMs = LOOK_MS): Promise<OrderRow | null> {
+  async function apply(orderId: string, seen: StepRow, event: StepEvent, change: Partial<StepRow> = {}, lookAgainMs = LOOK_MS, account: PerpAccountRow | null = null): Promise<OrderRow | null> {
     return transaction(async (social) => {
       const order = await lockOrder(social, orderId);
       const step = order && currentStep(order);
@@ -64,7 +66,8 @@ export function createOrderEngine(dependencies: EngineDependencies) {
       const next = nextStep(step, event);
       if (!next) return null;
       let saved = await saveStep(social, order, { ...next, ...change }, lookAgainMs);
-      const following = next.state === "done" ? currentStep(saved) : null;
+      if (account) await insertPerpAccount(social, order.accountId, account);
+      const following = next.state === "done" && next.kind === "move" ? currentStep(saved) : null;
       if (following && change.receivedAtoms != null) {
         saved = await saveStep(social, saved, { ...following, payAtoms: BigInt(following.ask.ownAtoms) + least(change.receivedAtoms, next.payAtoms) }, lookAgainMs);
       }
@@ -73,7 +76,7 @@ export function createOrderEngine(dependencies: EngineDependencies) {
     }, { label: "social.app_order_step" });
   }
 
-  async function build(step: StepRow, signal: AbortSignal): Promise<BuildResult> {
+  async function build(order: OrderRow, step: StepRow, signal: AbortSignal): Promise<BuildResult> {
     const { ask } = step;
     const off = { refused: "chain_off" } as const;
     if (ask.kind === "move") {
@@ -83,9 +86,13 @@ export function createOrderEngine(dependencies: EngineDependencies) {
     if (ask.kind === "send") {
       return ports().sends[ask.chain]?.build({ sender: ask.sender, recipient: ask.recipient, assetId: ask.payAssetId, atoms: step.payAtoms }, signal) ?? off;
     }
+    if (ask.kind === "perp_trade" || ask.kind === "perp_return" || ask.kind === "perp_take_back") {
+      return ports().perps?.build(ask, { orderId: order.orderId, tradeDigest: step.kind === "perp_trade" ? null : order.steps[0]!.transactionId }, signal) ?? off;
+    }
+    const trade = ask as Extract<StepAsk, { kind: "buy" | "sell" }>;
     return ports().trades[ask.chain]?.build({
-      side: ask.kind, assetId: ask.assetId, payAtoms: step.payAtoms, slippageBps: ask.slippageBps, feeBps: ask.feeBps, contractsVersion: ask.contractsVersion,
-      sender: ask.sender, minReceiveAtoms: BigInt(ask.minReceiveAtoms),
+      side: trade.kind, assetId: trade.assetId, payAtoms: step.payAtoms, slippageBps: trade.slippageBps, feeBps: trade.feeBps, contractsVersion: trade.contractsVersion,
+      sender: trade.sender, minReceiveAtoms: BigInt(trade.minReceiveAtoms),
     }, signal) ?? off;
   }
 
@@ -95,7 +102,7 @@ export function createOrderEngine(dependencies: EngineDependencies) {
     const until = step.signUntilMs ?? order.updatedAtMs + SIGN_WINDOW_MS;
     if (now() >= until) return apply(order.orderId, step, { type: "unsigned" });
     if (step.state === "approve" && now() < step.approveByMs!) return null;
-    const built = await build(step, signal);
+    const built = await build(order, step, signal);
     if ("refused" in built) return apply(order.orderId, step, { type: "refused", reason: built.refused });
     if (!fits(step, built)) {
       observeMetric("social.app_order", { outcome: "build_mismatch", chain: step.chain });
@@ -110,7 +117,12 @@ export function createOrderEngine(dependencies: EngineDependencies) {
     if (!chain) return null;
     const outcome = await chain.outcome(step.signed!, step.built!, signal);
     switch (outcome.status) {
-      case "landed": return apply(order.orderId, step, { type: "landed" }, { transactionId: outcome.transactionId, receivedAtoms: step.kind === "move" ? null : outcome.receivedAtoms });
+      case "landed": {
+        const { transactionId } = outcome;
+        const perp = step.ask.kind === "perp_trade" ? await landedPerp(order, step, transactionId, signal) : null;
+        const later = step.kind === "move" || perp?.result != null;
+        return apply(order.orderId, step, { type: "landed", later }, { transactionId, receivedAtoms: later ? null : outcome.receivedAtoms, result: perp?.result ?? null }, LOOK_MS, perp?.account ?? null);
+      }
       case "failed": return apply(order.orderId, step, { type: "rejected", reason: "failed_on_chain" }, { transactionId: outcome.transactionId });
       case "never": return apply(order.orderId, step, { type: "rejected", reason: "expired" });
       case "unknown": {
@@ -122,8 +134,65 @@ export function createOrderEngine(dependencies: EngineDependencies) {
     }
   }
 
+  /** What only the chain knows about a perps trade that landed: the account it made, and from when a request may be taken back. */
+  async function landedPerp(order: OrderRow, { ask, signed, built, approvedAtMs }: StepRow, transactionId: string, signal: AbortSignal) {
+    const perps = ports().perps;
+    if (!perps || ask.kind !== "perp_trade") throw new Error("A perps trade without a venue.");
+    const { venue, action, sender } = ask;
+    let account: PerpAccountRow | null = null;
+    if (order.terms.perp?.setup_needed) {
+      const made = await perps.made(venue, sender, transactionId, signal);
+      if (made) {
+        const proof = accountProof(signed!);
+        account = { ...made, venue, orderId: order.orderId, transactionId, ...proof };
+      } else if (now() - approvedAtMs! < ACCOUNT_WAIT_MS) throw new Error("The new account can't be read yet.");
+      else observeMetric("social.app_order", { outcome: "perp_account_missing", chain: built!.pay.assetId.split(":")[0]! });
+    }
+    if (!perps.isRequest(venue, action)) return { account, result: null };
+    const fromMs = await perps.takeBackFromMs(venue, transactionId, signal);
+    if (fromMs === null) throw new Error("The request can't be read yet.");
+    return { account, result: { take_back_from_ms: fromMs } };
+  }
+
+  /** Looks if the venue ended a request, and ends what the person was doing beside it. */
+  async function followRequest(order: OrderRow, signal: AbortSignal): Promise<OrderRow | null> {
+    const [trade, ...others] = currentSteps(order.steps);
+    if (trade?.ask.kind !== "perp_trade" || trade.state !== "moving") return null;
+    const { venue } = trade.ask;
+    const takenBack = others.find(({ kind, state }) => kind === "perp_take_back" && state === "done")?.transactionId ?? null;
+    const end = await ports().perps?.end(venue, trade.transactionId!, takenBack, signal);
+    return end ? endRequest(order.orderId, end) : null;
+  }
+
+  const endRequest = (orderId: string, end: PerpEnd) => transaction(async (social) => {
+    const order = await lockOrder(social, orderId);
+    const [trade, ...others] = currentSteps(order?.steps ?? []);
+    if (!order || trade?.ask.kind !== "perp_trade") return null;
+    const next = nextStep(trade, end.end === "filled" ? { type: "filled" } : { type: "unfilled", reason: end.end === "taken_back" ? "taken_back" : "venue_expired" });
+    if (!next) return null;
+    const result = {
+      ...trade.result, ...(end.positionId !== null && { position_id: end.positionId }), returned_usd: end.returnedUsd,
+      ...(end.closing && order.terms.perp?.closing && { closing: { ...order.terms.perp.closing, ...end.closing } }),
+    };
+    let saved = await saveStep(social, order, { ...next, result }, 0);
+    const beside = others.find((step) => step.kind === "perp_take_back" && !hasEnded(step));
+    // The request has ended, so this one can't change anything any more, whatever its transaction does.
+    if (beside) saved = await saveStep(social, saved, beside.signed ? { ...beside, state: "failed", reason: "already_filled" } : { ...beside, state: "cancelled" }, 0);
+    if (order.side === "perp_close" && end.end === "filled" && end.closing && end.closing.returns_usd !== "0.00") {
+      await insertStep(social, orderId, Math.max(...saved.steps.map(({ step }) => step)) + 1, 1, besideOf(trade, "perp_return"));
+      saved = await saveOpen(social, (await lockOrder(social, orderId))!, 0);
+    }
+    if (!saved.open) observeMetric("social.app_order", { outcome: orderStatus(saved.side, saved.steps).state, chain: trade.chain });
+    return saved;
+  }, { label: "social.app_order_request_end" });
+
   /** One look at a step on its chain. The order after it, or null when nothing changed. */
-  function look(order: OrderRow, step: StepRow, signal: AbortSignal): Promise<OrderRow | null> {
+  async function look(order: OrderRow, step: StepRow, signal: AbortSignal): Promise<OrderRow | null> {
+    if (step.kind === "perp_trade" && step.state === "moving") return followRequest(order, signal);
+    if (step.kind === "perp_take_back") {
+      const ended = await followRequest(order, signal);
+      if (ended) return ended;
+    }
     if (step.state === "waiting" || step.state === "approve") return prepare(order, step, signal);
     return step.state === "moving" ? follow(order, step, signal) : settle(order, step, signal);
   }
@@ -186,6 +255,7 @@ export function createOrderEngine(dependencies: EngineDependencies) {
         // False when this price already made another order, or another account made this id a moment ago.
         if (!(await insertOrder(social, input))) throw new SocialRouteError("order_conflict");
         for (const [index, ask] of input.asks.entries()) await insertStep(social, input.orderId, index + 1, 1, ask);
+        if (input.stop) await insertPerpStop(social, input.orderId, input.accountId, input.stop);
         return true;
       }, { label: "social.app_order_create" });
       return { order: (await advance(input.orderId, input.accountId))!, created };
@@ -236,6 +306,26 @@ export function createOrderEngine(dependencies: EngineDependencies) {
       throw new SocialRouteError(currentStep(current)?.signed ? "order_sent" : "order_changed");
     },
 
+    /** Starts the person's own way out of a request that nobody filled. Asked again, it is the same one. */
+    async takeBack(orderId: string, accountId: string): Promise<OrderRow> {
+      const seen = await advance(orderId, accountId);
+      if (!seen) throw new SocialRouteError("not_found");
+      await transaction(async (social) => {
+        const order = (await lockOrder(social, orderId))!;
+        const steps = currentSteps(order.steps);
+        const trade = steps[0]!;
+        const fromMs = trade.result?.take_back_from_ms;
+        if (hasEnded(trade) || !order.open || trade.ask.kind !== "perp_trade") throw new SocialRouteError("order_ended");
+        if (trade.state !== "moving" || fromMs === undefined || now() < fromMs) throw new SocialRouteError("take_back_too_early", { extra: { from_ms: fromMs ?? null } });
+        const before = steps.find(({ kind }) => kind === "perp_take_back");
+        // One that landed has ended the request, and the next look will see it.
+        if (before && (!hasEnded(before) || before.state === "done")) return;
+        await insertStep(social, orderId, before?.step ?? 2, (before?.attempt ?? 0) + 1, besideOf(trade, "perp_take_back"));
+        await saveOpen(social, (await lockOrder(social, orderId))!, 0);
+      }, { label: "social.app_order_take_back" });
+      return (await advance(orderId, accountId))!;
+    },
+
     /** Buys again with the dollars that arrived. Moves no money. */
     async retry(input: Readonly<{ orderId: string; accountId: string; attempt: number; requestDigest: Buffer; accepted: Accepted; ask: StepAsk & { kind: "buy" }; balanceAtoms: bigint }>): Promise<OrderRow> {
       await transaction(async (social) => {
@@ -265,6 +355,18 @@ async function saveNextLook(social: Social, order: OrderRow, waitMs: number): Pr
 /** Quick while a person waits for it, slow for what can take hours. */
 function againMs(step: StepRow, at: number): number {
   return step.approvedAtMs !== null && at - step.approvedAtMs > QUICK_FOR_MS ? AGAIN_LATER_MS : AGAIN_MS;
+}
+
+/** A step that the person takes beside a request or after it: nothing leaves the wallet, and what comes is what the venue has. */
+function besideOf({ ask }: StepRow, kind: "perp_return" | "perp_take_back"): StepAsk {
+  if (ask.kind !== "perp_trade") throw new Error("Only a perps trade has a step beside it.");
+  return { ...ask, kind, plan: {}, ownAtoms: "0", minReceiveAtoms: "0" };
+}
+
+/** The bytes and the signature as they were sent. */
+function accountProof({ sendable }: NonNullable<StepRow["signed"]>): Pick<PerpAccountRow, "bytes" | "signature"> {
+  const { bytes, signature } = JSON.parse(Buffer.from(sendable).toString("utf8")) as { bytes: string; signature: string };
+  return { bytes: Buffer.from(bytes, "base64"), signature: Buffer.from(signature, "base64") };
 }
 
 function moveOf(moves: readonly MovePort[], step: StepRow): MovePort | undefined {

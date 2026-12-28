@@ -40,11 +40,12 @@ export type AftermathStateDependencies = Readonly<{
 export function createAftermathState({ chain, api, orderDetails, stopsOf, now = Date.now }: AftermathStateDependencies) {
   const markets = createReadCache<readonly MarketOnChain[]>(MARKETS_MS, 1, now);
   const books = createReadCache<Book>(BOOK_MS, LISTED_MARKETS.length, now);
+  const readBook = (marketId: string) => books.read(marketId, () => api.book(marketId)).catch(() => null);
   const readMarkets = () => markets.read("all", () => chain.markets());
 
   async function waitingOf(market: MarketOnChain, account: AccountOnChain, position: PositionOnChain | null, signal: AbortSignal): Promise<MarketOfPerson["waiting"] | Changing> {
     if (!position || position.orders === 0) return { pending: [], onChain: new Map() };
-    const pending = (await api.markets(account.number, signal)).find(({ marketId }) => marketId === market.marketId)?.pendingOrders ?? [];
+    const pending = (await api.markets(account.number)).find(({ marketId }) => marketId === market.marketId)?.pendingOrders ?? [];
     if (new Set(pending.map(({ orderId }) => orderId)).size !== position.orders) return "changing";
     const onChain = await orderDetails([{ marketId: market.marketId, clearingHouse: market.refs.clearingHouse, numbers: pending.map(({ orderId }) => orderId) }], signal);
     return pending.every(({ orderId }) => onChain.has(waitingOrderId(market.marketId, orderId))) ? { pending, onChain } : "changing";
@@ -62,13 +63,25 @@ export function createAftermathState({ chain, api, orderDetails, stopsOf, now = 
 
   return Object.freeze({
     markets: readMarkets, stops,
+    /** Every account of one person with what it holds in the app's markets. */
+    async overview(owner: string, signal: AbortSignal) {
+      const [all, accounts] = await Promise.all([readMarkets(), chain.accounts(owner, signal)]);
+      return Promise.all(accounts.map(async (account) => {
+        const [found, own] = await Promise.all([chain.positions(account.number, LISTED_MARKETS, signal), stops(account.accountId, signal)]);
+        const held = all.flatMap((market) => {
+          const position = found.get(market.marketId);
+          return position && (position.base !== 0n || position.margin > 0n) ? [{ market, position, stops: own.filter(({ stop }) => stop.market === market.marketId) }] : [];
+        });
+        return { account, held: await Promise.all(held.map(async (each) => ({ ...each, book: each.position.base === 0n ? null : await readBook(each.market.marketId) }))), nowMs: now() };
+      }));
+    },
     accounts: chain.accounts, positions: chain.positions, settlement: chain.settlement,
     /**
      * One market for one person: with the account that `number` names, or the one that new positions go to. Null for a
      * market or an account that isn't theirs or ours.
      */
     async read(owner: string, marketId: string, number: bigint | null, signal: AbortSignal): Promise<MarketOfPerson | Changing | null> {
-      const [all, book, accounts] = await Promise.all([readMarkets(), books.read(marketId, () => api.book(marketId)).catch(() => null), chain.accounts(owner, signal)]);
+      const [all, book, accounts] = await Promise.all([readMarkets(), readBook(marketId), chain.accounts(owner, signal)]);
       const market = all.find((each) => each.marketId === marketId);
       const account = number === null ? accountInUse(accounts) : accounts.find((each) => each.number === number) ?? null;
       if (!market || (number !== null && !account)) return null;
@@ -83,6 +96,6 @@ export function createAftermathState({ chain, api, orderDetails, stopsOf, now = 
 export type AftermathState = ReturnType<typeof createAftermathState>;
 
 /** The same moment as the plans take it. Blast takes no fee at Aftermath until one is chosen and people can allow it. */
-export const nowOf = ({ market, book, position, nowMs }: MarketOfPerson): Now => ({
+export const nowOf = ({ market, book, position, nowMs }: Pick<MarketOfPerson, "market" | "book" | "position" | "nowMs">): Now => ({
   market, holding: position ? holdingOf(market, position, nowMs) : null, blastFee: 0n, nowMs, book: book && { bids: levelsOf(book.bids), asks: levelsOf(book.asks) },
 });

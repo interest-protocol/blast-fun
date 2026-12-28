@@ -29,7 +29,7 @@ const book = { bids: [{ price: 1_999_000_000n, size: 60n * G }], asks: [{ price:
 const account = { account: ref("ac"), cap: ref("ca") };
 const order = (more: Partial<PlanOrder> = {}): PlanOrder => ({ number: 7n, side: "buy", reduceOnly: false, left: 40n * G, full: 40n * G, margin: usd(16), ...more });
 
-type World = Partial<{ base: bigint; margin: bigint; orders: PlanOrder[]; tickets: string[]; account: null; lateMs: number; approved: boolean; limit: boolean }>;
+type World = Partial<{ base: bigint; margin: bigint; orders: PlanOrder[]; tickets: string[]; account: null; lateMs: number; approved: boolean; limit: boolean; accountOf: (marketId: string) => typeof account; mostOpenInterest: bigint }>;
 /** A long bought at $2 at 5x, unless something else is asked. */
 function actions(world: World = {}) {
   const { base = 50n * G, margin = usd(40), orders = [], tickets = [], lateMs = 0 } = world;
@@ -39,7 +39,7 @@ function actions(world: World = {}) {
   const holding: Holding | null = fresh ? null : { margin: margin * 10n ** 12n, base: base * G, quote: base * 2n * G, ratio: WAD / 5n, bids: waiting("buy"), asks: waiting("sell") };
   const all = createWaitingActions({
     read: async (_caller, marketId): Promise<WaitingState> => ({
-      now: { market: marketOf(marketId.slice(2, 4)), book, holding, blastFee: world.approved === undefined ? 0n : WAD / 2_000n, nowMs: NOW + lateMs }, held, account: fresh ? null : account,
+      now: { market: { ...marketOf(marketId.slice(2, 4)), ...(world.mostOpenInterest !== undefined && { mostOpenInterest: world.mostOpenInterest }) }, book, holding, blastFee: world.approved === undefined ? 0n : WAD / 2_000n, nowMs: NOW + lateMs }, held, account: fresh ? null : world.accountOf?.(marketId) ?? account,
       fee: world.approved === undefined ? null : { partner: { integratorId: 9, fee: 500_000 }, approved: world.approved },
     }),
     settings: () => ({ limit: world.limit ?? true, cancelAllMarkets: 10 }),
@@ -54,7 +54,7 @@ function actions(world: World = {}) {
   return { price, build };
 }
 const NOTHING = {
-  action: "", position_id: null, direction: null, leverage: null, spend_usd: "0.00", margin_usd: null, size_usd: null, size: null, price_usd: null, worst_price_usd: null, price_limit: null, fees: null, liquidation: null,
+  action: "", position_id: null, direction: null, leverage: null, spend_usd: "0.00", margin_usd: null, max_size_usd: null, size_usd: null, size: null, price_usd: null, worst_price_usd: null, price_limit: null, fees: null, liquidation: null,
   most_you_can_lose_usd: null, max_payout_usd: null, before: null, after: null, closing: null, opening: null, removes: null, stop_loss_usd: null, take_profit_usd: null, stop_expires_at_ms: null, waiting: null,
   returns_usd: null, least_returns_usd: null, max_take_out_usd: null, exact: null, setup_needed: false,
 };
@@ -168,4 +168,20 @@ test("a new leverage shows what it needs or frees, and names the position that i
   assert.deepEqual((await build("set_leverage", higher)).exact, { leverage_ratio: String(WAD / 10n), holds: String(50n * G), margin: "0", returns: "19900000" });
   const over = await price("set_leverage", { position_id: POSITION, leverage: 10, take_out_usd: "19.91" });
   assert.deepEqual([over.refusal?.code, over.shown.max_take_out_usd], ["margin_too_low", "19.90"]);
+});
+
+test("an account that changes between two markets, and a market that is full, stop before anything is built", async () => {
+  const other = { account: ref("bb"), cap: ref("cb") };
+  const { price } = actions({ base: 0n, orders: [order()], accountOf: (marketId) => (marketId === id("e7") ? other : account) });
+  assert.equal((await price("cancel_waiting", { waiting_order_ids: [`${MARKET}:7`, `aftermath:${id("e7")}:7`] })).refusal?.code, "account_changing");
+  assert.equal((await actions({ account: null, mostOpenInterest: 40n * WAD }).price("limit_open", open)).refusal?.code, "market_full");
+});
+
+test("a close shows a small loss as a loss, and what the venue pays for waiting as money back", async () => {
+  const { price } = actions();
+  const close = { position_id: POSITION, share_bps: 5_000, expires_in_s: WEEK };
+  const loss = shownOf(await price("limit_close", { ...close, limit_price_usd: "1.9999", mode: "standard" }));
+  assert.deepEqual([loss.closing?.profit_usd, loss.fees?.venue.usd], ["-0.01", "0.03"]);
+  const waits = shownOf(await price("limit_close", { ...close, limit_price_usd: "19", mode: "post_only" }));
+  assert.deepEqual([waits.fees?.venue.usd, waits.closing?.fees_usd], ["-0.02", "0.00"]);
 });

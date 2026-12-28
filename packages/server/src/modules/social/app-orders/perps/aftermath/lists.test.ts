@@ -57,8 +57,10 @@ test("funding: below zero is paid, and a tiny amount is not minus zero", async (
   const row = { eventType: event("SettledFunding"), timestamp: 1_798_412_401_034, txDigest: "aa", marketId: MARKET, collateralChange: 0, pnlUsd: null, fees: null };
   const page = await api({ collateralChanges: [{ ...row, collateralChangeUsd: 0.00925496000378333 }, { ...row, collateralChangeUsd: -0.01320958119513462 }, { ...row, collateralChangeUsd: -1.63e-7 }] }).fundingPayments(7n, null);
   assert.deepEqual(appFundingSchema.parse(fundingView(page, symbolOf)).payments.map(({ usd }) => usd), ["0.01", "-0.01", "0.00"]);
-  const rates = marketFundingView([{ timestamp: 1_798_405_200_353, longFundingRate: -0.000042631925283825 }]);
-  assert.equal(appMarketFundingSchema.parse(rates).rates[0]!.bps_hour, "-0.4263");
+  const rates = marketFundingView([{ timestamp: 1_798_405_200_353, longFundingRate: -0.000042631925283825 }, { timestamp: 1_798_408_800_100, longFundingRate: 0.0001 }], [
+    { timestamp: 1_798_401_600_000, open: 0.6, high: 0.6, low: 0.5, close: 0.5, volume: 1 }, { timestamp: 1_798_408_800_000, open: 9, high: 9, low: 9, close: 9, volume: 1 },
+  ]);
+  assert.deepEqual(appMarketFundingSchema.parse(rates).rates.map(({ bps_hour }) => bps_hour), ["-0.8526", "2.0000"]);
 });
 
 test("30 days of funding rates are asked in parts that don't overlap", async () => {
@@ -100,7 +102,7 @@ test("held margin is what orders add to the position's need, and all of it witho
 
 test("waiting orders show what is left, and one that was filled since is gone", () => {
   const at = `aftermath:${MARKET}`;
-  const more = { reduceOnly: false, expiresAtMs: 2_000, clientId: "9" };
+  const more = { account: 7n, left: 1n, reduceOnly: false, expiresAtMs: 2_000, clientId: "9" };
   const show = (nowMs: number, onChain: [string, typeof more][]) => appWaitingOrdersSchema.parse(waitingOrdersView({
     entries: [entry], markPrices: new Map([[MARKET, 0.5]]), onChain: new Map(onChain), ownOrderOf: (id) => (id === "9" ? "0f1c" : null), symbolOf, nowMs,
   }));
@@ -113,13 +115,27 @@ test("waiting orders show what is left, and one that was filled since is gone", 
   assert.deepEqual(show(2_000, [[`${at}:${BUY}`, more]]).orders.map(({ status }) => status), ["expired"]);
 });
 
-test("an order's end and kind come from the chain, in the order they were asked", async () => {
+test("an order's end, kind, owner and rest come from the chain, in the order they were asked", async () => {
   // Bytes of a real order, with another account's number.
   const bytes = fromBase64("AQEAAAAAAAAAAL+I/W4AAAAAAflj7rmiAQAAAAA=");
   const client = { core: { simulateTransaction: async () => ({
     $kind: "Transaction", commandResults: [[], [bytes], [new Uint8Array([0])]].map((values) => ({ returnValues: values.map((value) => ({ bcs: value })), mutatedReferences: [] })),
   }) } } as unknown as ClientWithCoreApi;
   const found = await readOrderDetails(client, [{ marketId: MARKET, clearingHouse: { objectId: MARKET, initialSharedVersion: "7" }, numbers: [BUY, SELL] }]);
-  assert.deepEqual([...found], [[`aftermath:${MARKET}:${BUY}`, { reduceOnly: false, clientId: null, expiresAtMs: 1_798_415_737_849 }]]);
+  assert.deepEqual([...found], [[`aftermath:${MARKET}:${BUY}`, { account: 1n, left: 476_700_000_000n, reduceOnly: false, clientId: null, expiresAtMs: 1_798_415_737_849 }]]);
   assert.equal((await readOrderDetails(client, [])).size, 0);
+});
+
+test("people who look at the same moment share one request, and an account that isn't known yet fails alone", async () => {
+  const asked: string[][] = [];
+  const transport = (async (_url: string, init: RequestInit) => {
+    const { accountIds } = JSON.parse(init.body as string) as { accountIds: string[] };
+    asked.push(accountIds);
+    return accountIds.includes("9") ? new Response("Missing Account", { status: 404 }) : Response.json({ accounts: accountIds.toReversed().map((id) => ({ accountId: `${id}n`, positions: [{ ...entry, collateralUsd: Number(id), pendingOrders: [] }] })) });
+  }) as unknown as typeof fetch;
+  const { markets } = createAftermathApi(transport);
+  const both = await Promise.all([markets(7n), markets(8n), markets(7n)]);
+  assert.deepEqual([both.map(([one]) => one!.collateralUsd), asked], [[7, 8, 7], [["7", "8"]]]);
+  const [known, fresh] = await Promise.allSettled([markets(7n), markets(9n)]);
+  assert.deepEqual([known.status, fresh.status, asked.slice(1)], ["fulfilled", "rejected", [["7", "9"], ["7"], ["9"]]]);
 });

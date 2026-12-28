@@ -3,6 +3,8 @@ import { TransactionDataBuilder } from "@mysten/sui/transactions";
 
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
+import type { AppPerpVenue } from "@blast/core/modules/social/contracts/app-perps.ts";
+import { evaluateAppPerp } from "@blast/core/modules/sponsor/app-perps.ts";
 import { tradeEnd } from "@blast/core/modules/sponsor/app-contracts.ts";
 import { endingAt } from "@blast/core/modules/sponsor/end-time.ts";
 import type { SponsorKindRequest } from "@blast/server/modules/sponsor/service.ts";
@@ -50,12 +52,14 @@ export type SuiGasDependencies = Readonly<{
   sponsor: () => Readonly<{ sponsor(request: SponsorKindRequest): Promise<Reserved>; sponsorBatch(request: Extract<SponsorKindRequest, { intent: "trade" }>): Promise<Reserved> }>;
   /** The Privy user of a wallet we registered. */
   ownerOf(address: string): Promise<string>;
+  /** Who may run a stop, and whether Blast pays the deposit of one more. Without it no transaction makes a stop. */
+  stops?: Readonly<{ executor(): string | null; /** Counts it. */ allowed(did: string): Promise<boolean> }>;
   now?: () => number;
 }>;
 
 /** Blast's gas for a transaction we built, under the limits that the website's trades and withdrawals have. */
-export function createSuiGas({ sponsor, ownerOf, now = Date.now }: SuiGasDependencies) {
-  async function reserve(ask: Ask, intent: "trade" | "withdraw", endMs: number | null): Promise<BuildResult> {
+export function createSuiGas({ sponsor, ownerOf, stops, now = Date.now }: SuiGasDependencies) {
+  async function reserve(ask: Ask, intent: "trade" | "withdraw" | "perp", endMs: number | null): Promise<BuildResult> {
     const did = await ownerOf(ask.sender);
     const request = {
       caller: { kind: "privy", did }, presaleId: null, sender: ask.sender, kindBytes: ask.kindBytes, signal: ask.signal,
@@ -70,17 +74,29 @@ export function createSuiGas({ sponsor, ownerOf, now = Date.now }: SuiGasDepende
       throw error;
     }
   }
+  async function reserveEnding({ contractsVersion, ...ask }: Ask & Readonly<{ contractsVersion: number }>, intent: "trade" | "perp"): Promise<BuildResult> {
+    const endMs = now() + TRADE_ENDS_AFTER_MS;
+    const kindBytes = endingAt(ask.kindBytes, endMs);
+    // As the phone checks it: a trade that ends in another way is one it would not sign.
+    if (tradeEnd(bcs.TransactionKind.parse(kindBytes), contractsVersion)?.endMs !== endMs) {
+      observeMetric("social.app_order", { outcome: "contracts_refused", code: "trade_end" });
+      return { refused: "no_route" };
+    }
+    return reserve({ ...ask, kindBytes }, intent, endMs);
+  }
   return Object.freeze({
     /** Adds the trade's end. Its builder has checked everything before it. */
-    async reserveTrade({ contractsVersion, ...ask }: Ask & Readonly<{ contractsVersion: number }>): Promise<BuildResult> {
-      const endMs = now() + TRADE_ENDS_AFTER_MS;
-      const kindBytes = endingAt(ask.kindBytes, endMs);
-      // As the phone checks it: a trade that ends in another way is one it would not sign.
-      if (tradeEnd(bcs.TransactionKind.parse(kindBytes), contractsVersion)?.endMs !== endMs) {
-        observeMetric("social.app_order", { outcome: "contracts_refused", code: "trade_end" });
+    reserveTrade: (ask: Ask & Readonly<{ contractsVersion: number }>) => reserveEnding(ask, "trade"),
+    /** A perps step under its own rules, checked here against the calls that the phone knows. */
+    async reservePerp({ venue, ...ask }: Ask & Readonly<{ contractsVersion: number; venue: AppPerpVenue }>): Promise<BuildResult> {
+      const checked = evaluateAppPerp({ kind: bcs.TransactionKind.parse(ask.kindBytes), sender: ask.sender, contractsVersion: ask.contractsVersion, venue, pays: ask.pay.atoms, executor: stops?.executor() ?? null });
+      if (!checked.allowed) {
+        observeMetric("social.app_order", { outcome: "contracts_refused", code: checked.code });
         return { refused: "no_route" };
       }
-      return reserve({ ...ask, kindBytes }, "trade", endMs);
+      // Anything else, a way out first of all, asks no limit.
+      if (checked.newStop && !(await stops!.allowed(await ownerOf(ask.sender)))) return { refused: "network_fee_unavailable" };
+      return reserveEnding(ask, "perp");
     },
     reserveWithdrawal: (ask: Ask) => reserve(ask, "withdraw", null),
   });

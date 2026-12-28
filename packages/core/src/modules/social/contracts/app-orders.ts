@@ -1,6 +1,8 @@
 import { z } from "zod";
 
-import { appPerpsConfigSchema } from "./app-perps.ts";
+import {
+  APP_PERP_SIDES, APP_PERP_STATES, APP_PERP_STEP_KINDS, APP_PERP_STOP_REASONS, APP_PERP_VENUES, appPerpShownSchema, appPerpsConfigSchema, type AppPerpSide, type AppPerpStepKind,
+} from "./app-perps.ts";
 import { socialRequestIdSchema } from "./primitives.ts";
 
 /**
@@ -12,6 +14,7 @@ export const APP_ORDER_PATH = "/api/social/app/orders/:order_id";
 export const APP_ORDER_APPROVE_PATH = "/api/social/app/orders/:order_id/approve";
 export const APP_ORDER_CANCEL_PATH = "/api/social/app/orders/:order_id/cancel";
 export const APP_ORDER_RETRY_PATH = "/api/social/app/orders/:order_id/retry";
+export const APP_ORDER_TAKE_BACK_PATH = "/api/social/app/orders/:order_id/take-back";
 
 export const APP_CHAINS = ["sui", "solana", "robinhood"] as const;
 export const appChainSchema = z.enum(APP_CHAINS);
@@ -25,13 +28,15 @@ export function chainOfAsset(assetId: string): AppChain {
   return appChainSchema.parse(assetId.slice(0, assetId.indexOf(":")));
 }
 
-export const appSideSchema = z.enum(["buy", "sell", "withdraw"]);
+export const appSideSchema = z.enum(["buy", "sell", "withdraw", ...APP_PERP_SIDES]);
 export type AppSide = z.infer<typeof appSideSchema>;
 
-export const APP_STEP_KINDS = ["move", "buy", "sell", "send"] as const;
+export const APP_STEP_KINDS = ["move", "buy", "sell", "send", ...APP_PERP_STEP_KINDS] as const;
 export type AppStepKind = (typeof APP_STEP_KINDS)[number];
+export const isPerpSide = (side: AppSide): side is AppPerpSide => (APP_PERP_SIDES as readonly string[]).includes(side);
+export const isPerpStep = (kind: AppStepKind): kind is AppPerpStepKind => (APP_PERP_STEP_KINDS as readonly string[]).includes(kind);
 
-/** `moving`: a move left its chain and has not arrived. `returned`: the bridge sent the dollars back. */
+/** `moving`: a move left its chain and has not arrived, or a perps request waits for the venue. `returned`: the bridge sent the dollars back. */
 export const APP_STEP_STATES = ["waiting", "approve", "sent", "checking", "moving", "done", "failed", "cancelled", "returned"] as const;
 export type AppStepState = (typeof APP_STEP_STATES)[number];
 
@@ -39,6 +44,7 @@ export const APP_ORDER_STATES = [
   "approve", "bridging", "buying", "selling", "sending", "checking",
   "bought", "sold", "sent", "bridged_not_bought", "stopped_halfway", "not_bridged", "returned",
   "not_bought", "not_sold", "not_sent", "cancelled",
+  ...APP_PERP_STATES,
 ] as const;
 export type AppOrderState = (typeof APP_ORDER_STATES)[number];
 
@@ -46,11 +52,14 @@ export type AppOrderState = (typeof APP_ORDER_STATES)[number];
 export const APP_STOP_REASONS = [
   "price_changed", "not_approved", "failed_on_chain", "expired", "no_route", "stock_halted", "stock_region", "chain_off", "bridge_refund",
   "network_fee_unavailable", "balance_changed", "launchpad_off",
+  ...APP_PERP_STOP_REASONS,
 ] as const;
 export const appStopReasonSchema = z.enum(APP_STOP_REASONS);
 export type AppStopReason = z.infer<typeof appStopReasonSchema>;
 
-export const appOrderRequestSchema = z.strictObject({ order_id: socialRequestIdSchema, quote_id: z.string().min(1).max(6_000) });
+/** A price for up to a hundred cancelled orders names each of them. */
+export const APP_QUOTE_ID_MAX = 16_000;
+export const appOrderRequestSchema = z.strictObject({ order_id: socialRequestIdSchema, quote_id: z.string().min(1).max(APP_QUOTE_ID_MAX) });
 export const appOrderRetryRequestSchema = z.strictObject({ quote_id: z.string().min(1).max(6_000), attempt: z.number().int().min(2).max(100) });
 
 export const appApprovalSchema = z.discriminatedUnion("type", [
@@ -91,6 +100,11 @@ export const appOrderAssetSchema = z.object({
   asset_id: appAssetIdSchema, chain: appChainSchema, kind: z.enum(["meme", "coin", "stock"]), symbol: z.string(), decimals: z.number().int().min(0).max(36),
 });
 export const appAcceptedSchema = z.object({ min_atoms: atoms.nullable(), min_usd: usd.nullable(), slippage_bps: z.number().int().nullable(), fees: appFeesSchema });
+export const appPerpOrderSchema = appPerpShownSchema.extend({
+  venue: z.enum(APP_PERP_VENUES),
+  /** What a taken back request brought to the perps account. */
+  returned_usd: usd.nullable(),
+});
 
 const stepBase = { step: z.number().int(), attempt: z.number().int(), state: z.enum(APP_STEP_STATES), transaction_id: z.string().nullable() };
 const appOrderStepSchema = z.discriminatedUnion("kind", [
@@ -100,7 +114,7 @@ const appOrderStepSchema = z.discriminatedUnion("kind", [
     slow: z.boolean(),
   }),
   z.object({
-    ...stepBase, kind: z.enum(["buy", "sell", "send"]), chain: appChainSchema,
+    ...stepBase, kind: z.enum(["buy", "sell", "send", ...APP_PERP_STEP_KINDS]), chain: appChainSchema,
     /** A second try's own price. Null on the first. */
     accepted: appAcceptedSchema.nullable(),
   }),
@@ -117,7 +131,12 @@ export const appOrderSchema = z.object({
   asset: appOrderAssetSchema,
   spend_usd: usd.nullable(),
   /** The price as the person tapped it. Never changes. */
-  accepted: appAcceptedSchema,
+  accepted: appAcceptedSchema.extend({ perp: appPerpOrderSchema.nullable() }),
+  /** `accepted.perp`, with what really came where the venue has said so. Null for everything else. */
+  perp: appPerpOrderSchema.nullable(),
+  /** From when a request that nobody filled may be taken back. Null for every other order. */
+  take_back_from_ms: z.number().int().positive().nullable(),
+  can_take_back: z.boolean(),
   received: z.object({
     asset_id: z.string(), atoms: atoms.nullable(), decimals: z.number().int().nullable(), shown_amount: z.string().nullable(), usd: usd.nullable(),
   }).nullable(),
@@ -132,8 +151,9 @@ export const appOrderSchema = z.object({
     type: z.enum(["sui_transaction", "solana_transaction", "evm_batch"]), step: z.number().int(), attempt: z.number().int(), approve_by_ms: z.number().int(),
     wallet_id: z.string(),
     amounts: z.object({
-      pay: z.object({ asset_id: z.string(), atoms }),
-      receive: z.object({ asset_id: z.string(), min_atoms: atoms, to: z.string(), promised: z.boolean() }),
+      /** Null when no money leaves the wallet, or none comes. */
+      pay: z.object({ asset_id: z.string(), atoms }).nullable(),
+      receive: z.object({ asset_id: z.string(), min_atoms: atoms, to: z.string(), promised: z.boolean() }).nullable(),
     }),
   }).nullable(),
   /** While the order is `checking`: the latest time at which we know what became of it. Null otherwise, and when nobody can say. */
@@ -192,6 +212,8 @@ export const appBalanceSchema = z.object({
     atoms: atoms.nullable(), decimals: z.literal(6), usd: usd.nullable(),
   })),
   on_the_way: z.array(z.object({ order_id: z.string(), to_chain: appChainSchema, usd })),
+  /** At the perps venues, never part of `available_usd`: free money, positions as if they closed now, and wins that still wait. Null when it can't be read now. */
+  in_perps_usd: usd.nullable(),
   next_read_ms: z.number().int().positive(),
 });
 export type AppBalance = Readonly<z.infer<typeof appBalanceSchema>>;

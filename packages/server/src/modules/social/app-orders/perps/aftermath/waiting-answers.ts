@@ -20,7 +20,7 @@ export function priceFrom(text: string): bigint | null {
 /** Money that a person may take out: "0.00" is a choice here. */
 export const takeOutFrom = (text: string): bigint | null => (/^0+(?:\.0{1,2})?$/.test(text) ? 0n : usdAtoms(text));
 
-type Plan = Omit<LimitOpenPlan, "leverage" | "spend" | "margin" | "cancelTickets" | "cancelOrders">;
+type Plan = Omit<LimitOpenPlan, "leverage" | "spend" | "margin" | "blast" | "cancelTickets" | "cancelOrders">;
 /** `held` is the margin that goes in with the order: none for one that only reduces. */
 export function waitingTerms(market: Pick<PlanMarket, "mark">, plan: Plan, { mode }: Pick<LimitTerms, "mode">, held: bigint, expiresAtMs: number): AppWaitingTerms {
   return {

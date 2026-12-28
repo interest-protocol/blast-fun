@@ -41,7 +41,7 @@ export async function readOrderDetails(client: ClientWithCoreApi, markets: reado
     if (!bytes) throw new Error("Sui's answer misses a waiting order.");
     const found = order.parse(bytes);
     return found ? [[id, {
-      reduceOnly: found.reduce_only, clientId: found.client_order_id, expiresAtMs: found.expiration_timestamp_ms === null ? null : Number(found.expiration_timestamp_ms),
+      account: BigInt(found.account_id), left: BigInt(found.size), reduceOnly: found.reduce_only, clientId: found.client_order_id, expiresAtMs: found.expiration_timestamp_ms === null ? null : Number(found.expiration_timestamp_ms),
     }] as const] : [];
   }));
 }

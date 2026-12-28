@@ -75,6 +75,7 @@ async function world(quoteType = SUI, published?: string) {
     launchRouter: () => router(null, "free"),
     coins: async (types) => new Map(types.map((type) => [type, coin(type)])),
     launchOf: async (type) => (type === TRADE_MEME_TYPE ? TRADE_LAUNCH_ID : null),
+    pads: { price: async () => null, build: async () => null },
     gas: createSuiGas({ sponsor: () => ({ sponsor: sponsorBatch, sponsorBatch }), ownerOf: async () => "did:privy:me", now: () => 10_000 }),
   });
   return { trades, asked, reserved, refuse: (error: PresaleRouteError) => { refusal = error; } };

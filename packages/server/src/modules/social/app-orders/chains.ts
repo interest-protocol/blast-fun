@@ -1,5 +1,9 @@
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import type { AppPerpAction, AppPerpVenue } from "@blast/core/modules/social/contracts/app-perps.ts";
 import type { AppApproval, AppChain, AppQuoteRefusal, AppStopReason } from "@blast/core/modules/social/contracts/app-orders.ts";
+
+import type { PerpAccount, PerpEnd } from "./perps/actions.ts";
+import type { PerpStepAsk } from "./store.ts";
 
 /**
  * What each chain and each bridge brings to an order. The order itself (`machine.ts`, the store and the routes) knows no
@@ -119,12 +123,27 @@ export type SendPort = Readonly<{
   build(ask: Readonly<{ sender: string; recipient: string; assetId: string; atoms: bigint }>, signal: AbortSignal): Promise<BuildResult>;
 }>;
 
+/** Perps at every venue. Each account and position is on Sui, and so is every step. */
+export type PerpsPort = Readonly<{
+  /** `tradeDigest` is the request that a later step is about. */
+  build(ask: PerpStepAsk & Readonly<{ sender: string; ownAtoms: string; contractsVersion: number }>, order: Readonly<{ orderId: string; tradeDigest: string | null }>, signal: AbortSignal): Promise<BuildResult>;
+  /** Whether a trade that landed is only a request, which the venue fills in a transaction of its own. */
+  isRequest(venue: AppPerpVenue, action: AppPerpAction): boolean;
+  takeBackFromMs(venue: AppPerpVenue, digest: string, signal: AbortSignal): Promise<number | null>;
+  /** Null while the request runs. */
+  end(venue: AppPerpVenue, digest: string, takeBack: string | null, signal: AbortSignal): Promise<PerpEnd | null>;
+  /** The account that a transaction made in the wallet, or null when it made none. */
+  made(venue: AppPerpVenue, owner: string, digest: string, signal: AbortSignal): Promise<PerpAccount | null>;
+}>;
+
 /** What this deployment can do. A chain or a direction without a port is off. */
 export type Ports = Readonly<{
   chains: Readonly<Partial<Record<AppChain, ChainPort>>>;
   trades: Readonly<Partial<Record<AppChain, TradePort>>>;
   sends: Readonly<Partial<Record<AppChain, SendPort>>>;
   moves: readonly MovePort[];
+  /** Absent where perps were never set up. */
+  perps?: PerpsPort;
 }>;
 
 /** The one dollar coin we count on each chain. */

@@ -7,10 +7,10 @@ import { perpAction, plainPlan, type PerpActions, type PerpBuild, type PerpCalle
 import { marginRatio, type Ticket } from "./calls.ts";
 import { marketKey } from "./lists.ts";
 import { BILLIONTH, liquidationPrice, markPrice, times, type Holding } from "./numbers.ts";
-import { directionOf, planClose, planFlip, planMargin, planOpen, planSettled, removable, toAtoms, type Direction, type Now } from "./plans.ts";
+import { directionOf, largestOpen, planClose, planFlip, planMargin, planOpen, planSettled, removable, toAtoms, type Direction, type Now } from "./plans.ts";
 import { atomsUp, costText, feesView, holdingView, liquidationView, priceText, dollarsText, signedText, sizeText } from "./shown.ts";
 import { nowOf, type AftermathState, type MarketOfPerson } from "./state.ts";
-import { newSalt, stopProof, WHOLE_POSITION, type StopTicket } from "./stops.ts";
+import { newSalt, stopHash, stopProof, WHOLE_POSITION, type StopTicket } from "./stops.ts";
 import { priceFrom, refusalView } from "./waiting-answers.ts";
 import {
   addMarginTransaction, closeTransaction, flipTransaction, openTransaction, removeMarginTransaction, settleTransaction, stopTransaction, withdrawTransaction,
@@ -48,8 +48,14 @@ const stopPlan = z.object({
   account: accountRefs, cancelTickets: z.array(id), set: z.object({ ticket: z.object({ id, executor: id }).nullable(), stop: stopTicket }).nullable(),
 });
 const withdrawPlan = z.object({ account: accountRefs, atoms: whole });
-/** Every plan that can hold a stop, for the record of its values. */
-export const stopInPlan = z.union([z.object({ stop: stopTicket }).transform(({ stop }) => stop), z.object({ set: z.object({ stop: stopTicket }) }).transform(({ set }) => set.stop)]);
+const stopInPlan = z.union([z.object({ stop: stopTicket }).transform(({ stop }) => stop), z.object({ set: z.object({ stop: stopTicket }) }).transform(({ set }) => set.stop)]);
+/** The stop that a plan puts on Sui, for the record of its values. */
+export function newStopOf(plan: PerpPlan): Readonly<{ hash: string; ticket: PerpPlan }> | null {
+  const stop = stopInPlan.safeParse(plan).data;
+  return stop ? { hash: Buffer.from(stopHash(stop)).toString("hex"), ticket: plainPlan(stop) } : null;
+}
+/** The values as they were before they were stored. */
+export const storedStop = (ticket: PerpPlan): StopTicket => stopTicket.parse(ticket);
 
 const NO_FEE = { fee: null, approveFee: null } as const;
 
@@ -132,14 +138,20 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
     const grows = position !== null && position.base !== 0n;
     // An open that finds a position could be the same tap twice.
     if (action === "open" && grows) return refuses("position_open", shown);
-    const plan = planOpen(now, { direction: ask.direction, spend, leverage: ask.leverage, slippageBps: ask.slippage_bps ?? DEFAULT_SLIPPAGE_BPS });
-    if ("refused" in plan) return { ...refuses("already_gone", shown), refusal: refusalView(plan) };
+    const slippageBps = ask.slippage_bps ?? DEFAULT_SLIPPAGE_BPS;
+    const largest = largestOpen(now, ask.direction, slippageBps);
+    const most = { max_size_usd: largest === null ? null : dollarsText(largest) };
+    const plan = planOpen(now, { direction: ask.direction, spend, leverage: ask.leverage, slippageBps });
+    if ("refused" in plan) {
+      const full = plan.refused === "market_full" || plan.refused === "no_liquidity";
+      return { ...refuses("already_gone", { ...shown, ...most }), refusal: { ...refusalView(plan), ...(full && most) } };
+    }
     const stop = stopOf(here, ask.direction, ask, plan.liquidation);
     // What an earlier position left goes first. A position that grows keeps its stop and its orders.
     const gone = grows ? { cancelTickets: [], cancelOrders: [] } : cancelled(here);
     const holds = position && position.base / BILLIONTH;
     const priced = {
-      ...shown, leverage: plan.leverage, size: sizeText(plan.size * BILLIONTH), size_usd: dollarsText(plan.cost), margin_usd: usdText(toAtoms(plan.after.margin)),
+      ...shown, ...most, leverage: plan.leverage, size: sizeText(plan.size * BILLIONTH), size_usd: dollarsText(plan.cost), margin_usd: usdText(toAtoms(plan.after.margin)),
       price_usd: priceText(plan.price), worst_price_usd: priceText(plan.worstPrice * BILLIONTH), price_limit: "enforced", fees: noBlastFee(now, plan.fees.venue),
       liquidation: liquidationView(plan.after, market, now.nowMs), most_you_can_lose_usd: usdText((now.holding ? toAtoms(now.holding.margin) : 0n) + spend),
       after: holdingView(plan.after, market, now.nowMs), removes: removesView(gone), ...(!isRefused(stop) && stopView(stop)),

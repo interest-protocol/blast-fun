@@ -25,6 +25,7 @@ const EXPECTED: Record<SponsorIntent, readonly unknown[]> = {
   reward_claim: [true, "presale", true, true, true, { identity: true, pauseBit: null }, false, false, false],
   withdraw: [true, "withdraw", false, true, false, { identity: false }, false, false, false],
   trade: [false, "trusted", false, false, false, { identity: true, pauseBit: null }, false, false, false],
+  perp: [false, "trusted", false, false, false, { identity: false }, false, false, false],
   bridge_out: [false, "bridge_out", false, true, false, { identity: false }, true, true, false],
   create: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false, false],
   vesting: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false, false],

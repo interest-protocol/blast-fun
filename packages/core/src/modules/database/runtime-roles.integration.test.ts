@@ -254,6 +254,10 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_app_order_steps: ["blast_web:INSERT,SELECT"],
   social_account_deletion_waits: ["blast_web:DELETE,INSERT,SELECT"],
   social_app_stock_terms: ["blast_web:INSERT,SELECT"],
+  // 0245: written once, the web runtime's alone.
+  social_app_perp_accounts: ["blast_web:INSERT,SELECT"],
+  social_app_perp_stops: ["blast_web:INSERT,SELECT"],
+  social_app_perp_terms: ["blast_web:INSERT,SELECT"],
   // 0072: who search may find, read by the public search route on the replica.
   social_account_search: ["blast_replica:SELECT", "blast_web:SELECT"],
   // 0168: savers per presale (counts only), read by Home Trending on the primary and the replica.
@@ -482,7 +486,7 @@ test("the web migration shares blast-infra's roles and leaves CREATE on public t
         // 0244: an order's price, sides and asks never change, only how far it got.
         ...["open", "next_look_at", "updated_at"].map((column) => `blast_web:social_app_orders:${column}:UPDATE`),
         ...["state", "reason", "pay_atoms", "built", "builds", "approve_by", "sign_until", "reference", "sendable", "approved_at",
-            "transaction_id", "received_atoms", "settled_at"].map((column) => `blast_web:social_app_order_steps:${column}:UPDATE`),
+            "transaction_id", "received_atoms", "settled_at", "result"].map((column) => `blast_web:social_app_order_steps:${column}:UPDATE`),
         "blast_web:social_coin_messages:read_at:UPDATE",
         "blast_web:social_coin_messages:accepted_at:UPDATE",
         "blast_web:social_coin_messages:dismissed_at:UPDATE",

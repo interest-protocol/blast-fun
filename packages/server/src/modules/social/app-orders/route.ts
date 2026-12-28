@@ -3,11 +3,12 @@ import { createHash } from "node:crypto";
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
-  APP_BALANCE_PATH, APP_CHAINS, APP_CONFIG_PATH, APP_ORDER_APPROVE_PATH, APP_ORDER_CANCEL_PATH, APP_ORDER_PATH, APP_ORDER_RETRY_PATH, APP_ORDERS_PATH,
+  APP_BALANCE_PATH, APP_CHAINS, APP_CONFIG_PATH, APP_ORDER_APPROVE_PATH, APP_ORDER_CANCEL_PATH, APP_ORDER_PATH, APP_ORDER_RETRY_PATH, APP_ORDER_TAKE_BACK_PATH, APP_ORDERS_PATH,
   APP_QUOTES_PATH, APP_STOCK_TERMS_PATH, APP_WALLETS_PATH, APP_WITHDRAWAL_TERMS_PATH, APP_WITHDRAWALS_PATH, appApproveRequestSchema, appAssetIdSchema,
   appChainSchema, appOrderRequestSchema, appOrderRetryRequestSchema, appQuoteRequestSchema, appStockTermsRequestSchema, appWithdrawalRequestSchema,
   chainOfAsset, type AppBalance, type AppChain, type AppConfig, type AppWallets,
 } from "@blast/core/modules/social/contracts/app-orders.ts";
+import { APP_PERPS_POSITIONS_PATH, APP_PERPS_QUOTES_PATH, APP_PERPS_TERMS_PATH, appPerpQuoteRequestSchema, appPerpTermsRequestSchema } from "@blast/core/modules/social/contracts/app-perps.ts";
 import { socialRequestIdSchema } from "@blast/core/modules/social/contracts/primitives.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
@@ -18,12 +19,17 @@ import { DOLLAR_ASSETS, type Ports } from "./chains.ts";
 import { configView, type AppOrderSettings } from "./config.ts";
 import type { OrderEngine } from "./engine.ts";
 import { currentSteps } from "./machine.ts";
+import { newStopOf } from "./perps/aftermath/trade-actions.ts";
+import type { PerpPositions } from "./perps/positions.ts";
+import { isPerpQuote, type PerpQuotes } from "./perps/quotes.ts";
 import type { AppQuotes, AssetFacts, QuoteCaller, SealedAppQuote } from "./quotes.ts";
 import { heldAtoms, listOrders, payAssetOf, type OrderCursor, type OrderFees, type OrderRow, type StepAsk } from "./store.ts";
 import { orderView } from "./view.ts";
 import type { AppWalletsService, Person } from "./wallets.ts";
 
 const ORDER_BODY_BYTES = 8 * 1_024;
+/** A perps price carries its whole plan. */
+const PERP_ORDER_BODY_BYTES = 20 * 1_024;
 const PAGE = 25;
 /** More than anyone has open. */
 const OPEN_PAGE = 50;
@@ -39,6 +45,7 @@ export type AppOrderRoutesDependencies = Readonly<{
   ports: () => Ports;
   engine: () => OrderEngine;
   quotes: () => AppQuotes;
+  perps: () => Readonly<{ quotes: PerpQuotes; positions: PerpPositions }>;
   wallets: () => AppWalletsService;
   asset: (assetId: string, signal: AbortSignal) => Promise<AssetFacts | null>;
   now?: () => number;
@@ -52,7 +59,7 @@ function personOf(context: SocialRequestContext): Person {
   return { accountId: context.account!.account_id, did: context.caller.did };
 }
 
-type OrderPath = typeof APP_ORDER_PATH | typeof APP_ORDER_APPROVE_PATH | typeof APP_ORDER_CANCEL_PATH | typeof APP_ORDER_RETRY_PATH;
+type OrderPath = typeof APP_ORDER_PATH | typeof APP_ORDER_APPROVE_PATH | typeof APP_ORDER_CANCEL_PATH | typeof APP_ORDER_RETRY_PATH | typeof APP_ORDER_TAKE_BACK_PATH;
 
 function orderIdOf(request: Request, path: OrderPath): string {
   return socialParameter(socialRequestIdSchema, routeSegments<OrderPath>(path, new URL(request.url).pathname)?.order_id, "order_id");
@@ -67,9 +74,9 @@ function readCursor(text: string | null): OrderCursor | null {
 
 /** The app's calls for money on every chain (contract in `contracts/app-orders.ts`). None of them can sign. */
 export function createAppOrderRoutes(dependencies: AppOrderRoutesDependencies) {
-  const { kit, database, settings, ports, engine, quotes, wallets, asset } = dependencies;
+  const { kit, database, settings, ports, engine, quotes, perps, wallets, asset } = dependencies;
   const now = dependencies.now ?? Date.now;
-  const spec = (name: string, bucket: "social_app_read" | "social_app_quote" | "social_app_order" | "social_app_wallet") =>
+  const spec = (name: string, bucket: "social_app_read" | "social_app_quote" | "social_app_order" | "social_app_wallet" | "social_app_perps") =>
     ({ name, auth: "account", account: "required", bucket, cache: "private" }) as const;
 
   const shown = (context: SocialRequestContext, order: OrderRow, status = 200) => context.json(orderView(order, now()), status);
@@ -91,7 +98,7 @@ export function createAppOrderRoutes(dependencies: AppOrderRoutesDependencies) {
   }
 
   async function create(context: SocialRequestContext): Promise<Response> {
-    const input = await readSocialJsonWithSchema(context.request, appOrderRequestSchema, ORDER_BODY_BYTES);
+    const input = await readSocialJsonWithSchema(context.request, appOrderRequestSchema, PERP_ORDER_BODY_BYTES);
     const { accountId } = personOf(context);
     const requestDigest = sha256(input.quote_id);
     // A repeat after a lost answer, whatever happened to the price since.
@@ -99,6 +106,14 @@ export function createAppOrderRoutes(dependencies: AppOrderRoutesDependencies) {
     if (existing) {
       if (!existing.requestDigest.equals(requestDigest)) throw new SocialRouteError("order_conflict");
       return shown(context, existing);
+    }
+    if (isPerpQuote(input.quote_id)) {
+      const { side, terms, ask } = await perps().quotes.open(await callerOf(context), input.quote_id);
+      const { order, created } = await engine().create({
+        orderId: input.order_id, accountId, side, assetId: terms.asset.asset_id, requestDigest, terms, asks: [ask],
+        balances: await balancesFor([ask], context.request.signal), stop: ask.venue === "aftermath" ? newStopOf(ask.plan) : null,
+      });
+      return shown(context, order, created ? 201 : 200);
     }
     const quote = await quotes().open(await callerOf(context), input.quote_id);
     if (quote.retry) throw new SocialRouteError("invalid_request");
@@ -181,6 +196,8 @@ export function createAppOrderRoutes(dependencies: AppOrderRoutesDependencies) {
       if (atoms === null) return { part: { ...base, status: "unavailable", atoms: null, usd: null } as const, free: 0n };
       return { part: { ...base, status: "ok", atoms: atoms.toString(), usd: usdText(atoms) } as const, free: atoms > held.atoms ? atoms - held.atoms : 0n };
     }));
+    const sui = own.get("sui");
+    const inPerps = sui ? await perps().positions.worth(person.accountId, sui.address) : 0n;
     const moving = open.flatMap((order) => currentSteps(order.steps)
       .filter((step) => step.kind === "move" && ["sent", "checking", "moving"].includes(step.state))
       .map((step) => ({ order_id: order.orderId, to_chain: step.toChain!, atoms: step.payAtoms })));
@@ -191,6 +208,7 @@ export function createAppOrderRoutes(dependencies: AppOrderRoutesDependencies) {
       complete: parts.every(({ part }) => part.status !== "unavailable"),
       parts: parts.map(({ part }) => part),
       on_the_way: moving.map(({ atoms, ...move }) => ({ ...move, usd: usdText(atoms) })),
+      in_perps_usd: inPerps === null ? null : usdText(inPerps),
       next_read_ms: NEXT_BALANCE_READ_MS,
     };
     return context.json(body);
@@ -236,6 +254,27 @@ export function createAppOrderRoutes(dependencies: AppOrderRoutesDependencies) {
     cancel: kit.route(spec(`POST ${APP_ORDER_CANCEL_PATH}`, "social_app_order"), async (context) =>
       shown(context, await engine().cancel(orderIdOf(context.request, APP_ORDER_CANCEL_PATH), personOf(context).accountId))),
     retry: kit.route(spec(`POST ${APP_ORDER_RETRY_PATH}`, "social_app_order"), retry),
+    takeBack: kit.route(spec(`POST ${APP_ORDER_TAKE_BACK_PATH}`, "social_app_order"), async (context) =>
+      shown(context, await engine().takeBack(orderIdOf(context.request, APP_ORDER_TAKE_BACK_PATH), personOf(context).accountId))),
+    perpQuote: kit.route(spec(`POST ${APP_PERPS_QUOTES_PATH}`, "social_app_quote"), async (context) => {
+      const input = await readSocialJsonWithSchema(context.request, appPerpQuoteRequestSchema, ORDER_BODY_BYTES);
+      return context.json(await perps().quotes.price(await callerOf(context), input));
+    }),
+    perpPositions: kit.route(spec(`GET ${APP_PERPS_POSITIONS_PATH}`, "social_app_perps"), async (context) => {
+      const person = personOf(context);
+      const wallet = (await wallets().ready(person)).get("sui");
+      if (!wallet) throw new SocialRouteError("wallet_missing", { extra: { chain: "sui" } });
+      return context.json(await perps().positions.read(person.accountId, wallet.address));
+    }),
+    /** The person confirms the text, their age and their country. */
+    perpTerms: kit.route(spec(`PUT ${APP_PERPS_TERMS_PATH}`, "social_app_order"), async (context) => {
+      const { version } = await readSocialJsonWithSchema(context.request, appPerpTermsRequestSchema);
+      const current = settings().perps?.terms_version ?? null;
+      if (version !== current) throw new SocialRouteError("terms_outdated", { extra: { terms_version: current } });
+      await context.transaction((social) => social.write("social_app_perp_terms",
+        "INSERT INTO social_app_perp_terms (account_id, version) VALUES ($1, $2) ON CONFLICT DO NOTHING", [personOf(context).accountId, version]), { label: "social.app_perp_terms" });
+      return context.json({ version });
+    }),
     withdraw: kit.route(spec(`POST ${APP_WITHDRAWALS_PATH}`, "social_app_order"), withdraw),
     withdrawalTerms: kit.route(spec(`GET ${APP_WITHDRAWAL_TERMS_PATH}`, "social_app_read"), async (context) => {
       const { searchParams } = new URL(context.request.url);

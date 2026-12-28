@@ -810,6 +810,9 @@ const WIRED: ReadonlyArray<readonly [RateBucket, string]> = [
   ["social_app_quote", "modules/social/app-orders/route.ts"],
   ["social_app_order", "modules/social/app-orders/route.ts"],
   ["social_app_perps", "modules/social/app-orders/perps/list-routes.ts"],
+  ["social_app_perps_market", "modules/social/app-orders/perps/market-routes.ts"],
+  ["social_app_stop", "modules/social/app-orders/runtime.ts"],
+  ["social_app_stop_global", "modules/social/app-orders/runtime.ts"],
   ["social_app_session", "modules/social/app/route.ts"],
 ];
 

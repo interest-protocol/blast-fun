@@ -255,6 +255,10 @@ export const TABLE_OWNERSHIP = {
     "social_app_order_steps",
     "social_account_deletion_waits",
     "social_app_stock_terms",
+    // 0245: perps accounts at the venues, the values behind each stop, and the accepted perps terms.
+    "social_app_perp_accounts",
+    "social_app_perp_stops",
+    "social_app_perp_terms",
     // 0241: erases the accounts that are due; only the social worker may call it.
     "public.social_erase_due_accounts",
     // 0075 (UI-14 coins): the audit record of each withdrawal from a Blast wallet.

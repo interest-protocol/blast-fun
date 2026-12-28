@@ -21,7 +21,7 @@ export function standInPorts() {
 
   const chain = (name: AppChain): ChainPort => ({
     chain: name,
-    sign: async ({ approval, key }) => (approval.type === "sui_transaction" && approval.authorization_signature === "YmFk" ? null : { reference: key, sendable: new Uint8Array([1]) }),
+    sign: async ({ approval, key }) => (approval.type === "sui_transaction" && approval.authorization_signature === "YmFk" ? null : { reference: key, sendable: new TextEncoder().encode(JSON.stringify({ bytes: "AA==", signature: "AQ==" })) }),
     send: async ({ reference }) => { sent.push(reference); },
     outcome: async ({ reference }) => outcomes.get(reference) ?? { status: "unknown" },
     balance: async (address, assetId) => balances.get(`${address} ${assetId}`) ?? 0n,

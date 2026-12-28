@@ -118,7 +118,7 @@ test("a buy moves the dollars, buys with what arrived and shows what it cost", {
   chains.arrivals.set(`${id}:1:1`, { status: "arrived", atoms: 19_730_000n, transactionId: "arrival-1" });
   order = await read(id);
   // The move and the next transaction are one look.
-  assert.deepEqual([order.state, order.to_approve?.step, order.to_approve?.amounts.pay.atoms, order.dollars_now], ["approve", 2, "19730000", { chain: "solana", usd: "19.73" }]);
+  assert.deepEqual([order.state, order.to_approve?.step, order.to_approve?.amounts.pay!.atoms, order.dollars_now], ["approve", 2, "19730000", { chain: "solana", usd: "19.73" }]);
 
   chains.outcomes.set(`${id}:2:1`, landed(39_400_000n));
   order = await approve(id, 2);

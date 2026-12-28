@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { WAD, type MarketOnChain } from "./chain.ts";
 import { holdingOf, leverageOf, liquidationPrice, markPrice, type Holding } from "./numbers.ts";
-import { planClose, planFlip, planMargin, planOpen, removable, type Now } from "./plans.ts";
+import { planClose, planFlip, planMargin, planOpen, largestNew, largestOpen, removable, roomInMarket, type Now } from "./plans.ts";
 
 const G = 10n ** 9n;
 const NOW = 1_798_412_400_000;
@@ -115,4 +115,25 @@ test("margin can leave only when the leverage doesn't need it, also after a smal
   assert.equal(refusal(planMargin(nowWith({}, richer.after), -most - usd(1))), "margin_too_low");
   // A waiting order asks for margin as if it had filled.
   assert.equal(removable(nowWith({}, { ...richer.after, bids: 50n * WAD })), 0n);
+});
+
+test("the largest size is exactly what the market still takes", () => {
+  const cases: Partial<MarketOnChain>[] = [
+    {}, { openInterest: 1_990n * WAD }, { openInterest: 2_000n * WAD }, { openInterestThreshold: 10n * WAD, mostShareOfOpenInterest: WAD / 10n },
+    { openInterestThreshold: 10n * WAD, mostShareOfOpenInterest: WAD / 3n }, { openInterest: 7n, openInterestThreshold: 0n }, { mostShareOfOpenInterest: WAD, openInterestThreshold: 0n },
+  ];
+  for (const more of cases) for (const held of [0n, 90n * WAD, -90n * WAD, 700n * WAD]) {
+    const here = { ...market, ...more };
+    const most = largestNew(here, held);
+    const grown = (size: bigint) => held + (held < 0n ? -1n : 1n) * size * G;
+    if (most > 0n) assert.ok(roomInMarket(here, held, grown(most)), `${most} fits`);
+    assert.ok(!roomInMarket(here, held, grown(most + 2n * here.lot)), `more than ${most} doesn't`);
+  }
+});
+
+test("the largest order is what the book offers near the best price, and unknown without the book", () => {
+  assert.equal(dollars(largestOpen(nowWith(), "long", 50)!), 1_924.56);
+  assert.equal(dollars(largestOpen(nowWith(), "short", 10)!), 119.94);
+  assert.equal(dollars(largestOpen(nowWith({ openInterest: 1_990n * WAD }), "long", 50)!), 20.01);
+  assert.equal(largestOpen({ ...nowWith(), book: null }, "long", 50), null);
 });

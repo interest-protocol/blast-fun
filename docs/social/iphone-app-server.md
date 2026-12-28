@@ -32,6 +32,11 @@ was sent. `modules/social/app/` holds only what a native app cannot do for itsel
 One order runs from the tap to the coin, the dollars or a clear stop (`modules/social/app-orders/`, migration 0244).
 `BLAST_APP_ORDERS_JSON` says what the app may do; without it everything is off, and a mistake in it stops the start.
 
+Popular and SuiPump upgrade their contracts whenever they like, and can switch the version in the app's list off minutes later. With
+`pad_upgrades` on, a trade that the listed version refuses is built once more through the version that the launchpad's upgrade cap
+names. `to_approve.newer_package` then says which package was `listed` and which is `used`; the phone checks on Sui itself that the one
+is an upgrade of the other. Without that field the list applies as it is.
+
 - **Fees** (Jose, 2026-12-27): 0.3% on Sui, and none on a coin that is still on its Blast launch, its swap between USDC
   and SUI included. blast.fun keeps its own rule. The rates are part of the app's contract list
   (`modules/sponsor/app-contracts/`), so a new rate needs a new list and an app that has it.
@@ -41,6 +46,21 @@ One order runs from the tap to the coin, the dollars or a clear stop (`modules/s
   up on its chain first; the row says what was asked and what was signed.
 - Switching a chain off stops new prices and orders. Orders in motion still finish.
 - **Release order:** the migration, then the server, then the website, whose relay carries the paths.
+
+## Perps
+
+Aftermath and Parchment share the orders above and one price call (`modules/social/app-orders/perps/`, migration 0245). `perps` in
+`BLAST_APP_ORDERS_JSON` switches on each venue, limit orders and stops apart. Without it nothing opens.
+
+- A switch, a country or a limit only stops what adds risk. Closing, cancelling, taking back and withdrawing always work.
+- Blast's gas pays only for the calls of the app's contract list (`modules/sponsor/app-perps.ts`). One thing leaves Blast's own
+  coin: 0.001 SUI for each stop, which comes back when our transaction cancels it. Two rate limits cap that.
+- There are no stops while `stop_executor` is null. That address may only close the position of a stop at its price.
+- An open at Parchment is a request: `filling` until Parchment answers. After a short wait the person can take it back, and an
+  order never ends because time passed.
+- The transaction that made a perps account, and the person's signature on it, are kept with the account: the phone proves with
+  them whose it is. Keep them when a table is changed.
+- Contracts of both venues change. Opening stops with `app_update_needed` until the new version is in the app's list.
 
 ## An open coin
 

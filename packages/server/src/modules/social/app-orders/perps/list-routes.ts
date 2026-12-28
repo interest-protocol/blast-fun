@@ -97,7 +97,7 @@ export function createPerpsListRoutes({ kit, venue, now = Date.now }: PerpsListD
       const { api, accountOf, market, limitOrderIds } = venue;
       const { signal } = context.request;
       const account = await accountOf(context);
-      const entries = account === null ? [] : await api.markets(account, signal);
+      const entries = account === null ? [] : await api.markets(account);
       const open = entries.filter(({ pendingOrders }) => pendingOrders.length > 0);
       const priced = open.filter(({ baseAssetAmount }) => baseAssetAmount !== 0);
       const [onChain, marks, own, symbolOf] = await Promise.all([
@@ -134,7 +134,8 @@ export function createPerpsListRoutes({ kit, venue, now = Date.now }: PerpsListD
       const id = await marketOf(venue, context, APP_PERPS_MARKET_FUNDING_PATH);
       return rates.read(`${id}:${range}`, async () => {
         const to = now();
-        return marketFundingView(await venue.api.marketFunding(id, to - APP_FUNDING_DAYS[range] * DAY, to));
+        const from = to - APP_FUNDING_DAYS[range] * DAY;
+        return marketFundingView(...await Promise.all([venue.api.marketFunding(id, from, to), venue.api.candles(id, "1h", from - DAY, to)]));
       });
     }),
     book: route(APP_PERPS_BOOK_PATH, async (context, venue) => {

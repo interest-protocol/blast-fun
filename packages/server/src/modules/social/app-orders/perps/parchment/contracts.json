@@ -13,6 +13,7 @@
     "objectId": "0xc36e4f450d45380909f7828b56198298301961df4897d58c1889e6bdce77cccb",
     "initialSharedVersion": 1070552439
   },
+  "freeBalances": "0x81ed89b3d3081e8437ba803a7d4cc381a9c79e525d0bd0c1bad9c1d384fe2de1",
   "markets": [
     {"symbol":"BNB","name":"BNB","category":"crypto","objectId":"0x23203557211c931fac840d11627ba2e0ca9220ff796eab2f9eb6d218936366b1","initialSharedVersion":1078846682},
     {"symbol":"BTC","name":"Bitcoin","category":"crypto","objectId":"0x4b585cafc1fae794704f89da20e3b8e1b36457fbecb2fd5ca862163c9d8e0a85","initialSharedVersion":1070552449},

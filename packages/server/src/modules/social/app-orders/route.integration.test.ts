@@ -10,6 +10,7 @@ import { autocommitReader, withTransaction } from "@blast/core/modules/database/
 import {
   appBalanceSchema, appConfigSchema, appOrderSchema, appOrdersPageSchema, appQuoteSchema, appWalletsSchema, appWithdrawalTermsSchema,
 } from "@blast/core/modules/social/contracts/app-orders.ts";
+import { appPerpPositionsSchema, appPerpQuoteSchema } from "@blast/core/modules/social/contracts/app-perps.ts";
 import { sealingKey } from "@blast/server/lib/sealed-token.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
@@ -21,9 +22,13 @@ import { hex, uuid } from "../../../../../core/test/kit.ts";
 import { DOLLAR_ASSETS } from "./chains.ts";
 import { parseAppOrderSettings } from "./config.ts";
 import { createOrderEngine } from "./engine.ts";
+import { createPerpPositions } from "./perps/positions.ts";
+import { APP_PERP_QUOTE_KEY_PURPOSE, createPerpQuotes } from "./perps/quotes.ts";
+import { standInPerps } from "./perps/stand-in-venues.ts";
 import { APP_QUOTE_KEY_PURPOSE, createAppQuotes, QUOTE_LIFETIME_MS, type AssetFacts } from "./quotes.ts";
 import { createAppOrderRoutes, type AppOrderRoutes } from "./route.ts";
 import { standInPorts } from "./stand-in-ports.ts";
+import { perpAccountsOf } from "./store.ts";
 import { createAppWallets } from "./wallets.ts";
 
 /** The app's own calls, with Sui switched on alone, over the real tables and stand-in chains. */
@@ -43,6 +48,7 @@ type Answer = { status: number; body: Record<string, unknown> & { error?: { code
 type World = Readonly<{
   admin: Pool;
   chains: ReturnType<typeof standInPorts>;
+  perps: ReturnType<typeof standInPerps>;
   call(route: keyof AppOrderRoutes, method: string, path: string, body?: unknown, as?: string): Promise<Answer>;
   later(ms: number): void;
   settings(json: string): void;
@@ -64,10 +70,17 @@ async function withApp(run: (world: World) => Promise<void>): Promise<void> {
     chains.setClock(now);
     const primary = () => autocommitReader(web, "social", { label: "test" });
     const asset = async (assetId: string) => (assetId === COIN ? FACTS : assetId === USDC ? { ...FACTS, asset: { ...FACTS.asset, asset_id: USDC, kind: "coin" as const, symbol: "USDC" } } : null);
+    const perps = standInPerps(now);
+    const allPorts = { ...chains.ports, perps: perps.port };
     const engine = createOrderEngine({
-      transaction: (operation, options) => withTransaction(web, (transaction) => operation(transaction.forModule("social"), transaction), options), ports: () => chains.ports, now,
+      transaction: (operation, options) => withTransaction(web, (transaction) => operation(transaction.forModule("social"), transaction), options), ports: () => allPorts, now,
     });
     const quotes = createAppQuotes({ database: primary, settings: () => settings, ports: () => chains.ports, asset, key: () => sealingKey("app-route-fixture-pepper-0123456789", APP_QUOTE_KEY_PURPOSE), now });
+    const perpQuotes = createPerpQuotes({
+      database: primary, settings: () => settings, venues: () => perps.venues, now, key: () => sealingKey("app-route-fixture-pepper-0123456789", APP_PERP_QUOTE_KEY_PURPOSE),
+      dollars: async (address) => chains.balances.get(`${address} ${USDC}`) ?? 0n,
+    });
+    const positions = createPerpPositions({ venues: perps.holdings, madeBy: (accountId) => perpAccountsOf(primary(), accountId), now });
     const suiWallet = async (did: string) => ({ id: `w_${did.slice(10)}`, address: WALLETS[did.slice(10)]!, other_signers: false });
     const noProvider = async () => { throw new Error("no provider in tests"); };
     const wallets = createAppWallets({
@@ -78,9 +91,9 @@ async function withApp(run: (world: World) => Promise<void>): Promise<void> {
       verifyAccessToken: async (token) => ({ appId: "test", expiration: 0, issuedAt: 0, issuer: "privy.io", sessionId: "s-1", userId: `did:privy:${token}` }),
       limiter: new PostgresRateLimitEnforcer({ pool: web, subjectPepper: "app-route-fixture-pepper-0123456789" }), accounts: new PostgresSocialAccounts(() => web), primary: () => web,
     });
-    const routes = createAppOrderRoutes({ kit, database: primary, settings: () => settings, ports: () => chains.ports, engine: () => engine, quotes: () => quotes, wallets: () => wallets, asset, now });
+    const routes = createAppOrderRoutes({ kit, database: primary, settings: () => settings, ports: () => chains.ports, engine: () => engine, quotes: () => quotes, perps: () => ({ quotes: perpQuotes, positions }), wallets: () => wallets, asset, now });
     await run({
-      admin, chains,
+      admin, chains, perps,
       later: (ms) => { ahead += ms; },
       settings: (json) => { settings = parseAppOrderSettings(json); },
       async call(route, method, path, body, as = "ada") {
@@ -169,4 +182,132 @@ test("a withdrawal goes to the address on it, once, and never above what is free
   assert.equal(terms.most_atoms, "20000000");
   assert.equal((await call("cancel", "POST", `/orders/${request.order_id}/cancel`)).body.state, "cancelled");
   assert.deepEqual(chains.sent, []);
+}));
+
+const perpsOn = (change: Record<string, unknown> = {}) => JSON.stringify({
+  chains: { sui: { buy: true, sell: true, withdraw: true } },
+  perps: { terms_version: "p1", countries_off: [], max_margin_usd: "25.00", max_leverage: 20, aftermath: { open: true, stop_executor: hex("e7") }, parchment: { open: true }, ...change },
+});
+const openAt = (venue: "aftermath" | "parchment", more: Record<string, unknown> = {}) =>
+  ({ action: "open", market_id: `${venue}:${hex("a1")}`, direction: "long", spend_usd: "20.00", leverage: 5, contracts_version: 2, ...more });
+const TERMS = { version: "p1", adult: true, country_allowed: true };
+const signs = ({ call }: World, orderId: string, step = 1, attempt = 1) => call("approve", "POST", `/orders/${orderId}/approve`, { step, attempt, approval: APPROVAL });
+/** From the price to an order that waits for the phone. */
+async function perpOrder({ call }: World, ask: Record<string, unknown>) {
+  const quote = appPerpQuoteSchema.parse((await call("perpQuote", "POST", "/perps/quotes", ask)).body);
+  assert.deepEqual([quote.can_order, quote.refusal], [true, null]);
+  const order_id = randomUUID();
+  const made = await call("create", "POST", "/orders", { order_id, quote_id: quote.quote_id });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  return appOrderSchema.parse(made.body);
+}
+
+test("a position opens under the switches, the terms and the limits, and a way out needs none of them", { skip }, () => withApp(async (world) => {
+  const { call, chains, settings } = world;
+  const refusal = async (ask: Record<string, unknown>) => appPerpQuoteSchema.parse((await call("perpQuote", "POST", "/perps/quotes", ask)).body).refusal?.code ?? null;
+  const open = openAt("aftermath");
+  const close = { action: "close", position_id: `aftermath:7:${hex("a1")}`, share_bps: 10_000, contracts_version: 2 };
+  chains.balances.set(`${WALLETS.ada} ${USDC}`, 30_000_000n);
+  assert.deepEqual([await refusal(open), await refusal(close)], ["perps_off", null]);
+  assert.equal(code(await call("perpTerms", "PUT", "/perps-terms", TERMS)), "terms_outdated");
+  settings(perpsOn());
+  assert.equal(await refusal(open), "perps_terms");
+  assert.equal((await call("perpTerms", "PUT", "/perps-terms", TERMS)).status, 200);
+  assert.equal(await refusal(open), null);
+  assert.equal(await refusal({ ...open, contracts_version: 1 }), "app_update_needed");
+  assert.equal(await refusal({ ...open, spend_usd: "25.01" }), "too_large");
+  assert.equal(await refusal({ ...open, leverage: 21 }), "perps_leverage");
+  assert.equal(code(await call("perpQuote", "POST", "/perps/quotes", { action: "add_margin", position_id: "parchment:7", amount_usd: "1.00", contracts_version: 2 })), "invalid_request");
+  assert.equal(await refusal({ action: "withdraw", account_id: hex("dead"), contracts_version: 2 }), "already_gone");
+  chains.balances.set(`${WALLETS.ada} ${USDC}`, 19_990_000n);
+  assert.equal(await refusal(open), "not_enough_dollars");
+  chains.balances.set(`${WALLETS.ada} ${USDC}`, 30_000_000n);
+
+  // A switch counts at once, also for a price from before. A close keeps its price.
+  const priced = (await call("perpQuote", "POST", "/perps/quotes", open)).body.quote_id;
+  const closing = (await call("perpQuote", "POST", "/perps/quotes", close)).body.quote_id;
+  settings(perpsOn({ aftermath: { open: false } }));
+  assert.equal(code(await call("create", "POST", "/orders", { order_id: randomUUID(), quote_id: priced })), "quote_expired");
+  assert.equal(await refusal(open), "perps_off");
+  settings(perpsOn({ countries_off: ["US"] }));
+  assert.deepEqual([await refusal(open), await refusal(close)], ["perps_region", null], "a country that isn't known is not allowed");
+  settings("{}");
+  assert.equal((await call("create", "POST", "/orders", { order_id: randomUUID(), quote_id: closing })).status, 201);
+}));
+
+test("the first trade at Aftermath keeps the proof of its account and the values of its stop", { skip }, () => withApp(async (world) => {
+  const { call, chains, settings, admin, perps } = world;
+  settings(perpsOn());
+  chains.balances.set(`${WALLETS.ada} ${USDC}`, 30_000_000n);
+  await call("perpTerms", "PUT", "/perps-terms", TERMS);
+  assert.equal(appBalanceSchema.parse((await call("balance", "GET", "/balance")).body).in_perps_usd, "0.00");
+  const order = await perpOrder(world, openAt("aftermath", { stop_loss_usd: "0.5" }));
+  assert.deepEqual([order.side, order.state, order.spend_usd, order.perp?.venue, order.to_approve?.amounts], ["perp_open", "approve", "20.00", "aftermath", { pay: { asset_id: USDC, atoms: "20000000" }, receive: null }]);
+  assert.equal((await admin.query("SELECT 1 FROM social_app_perp_stops WHERE order_id = $1", [order.order_id])).rowCount, 1, "before anybody can sign");
+
+  chains.outcomes.set(`${order.order_id}:1:1`, { status: "landed", transactionId: "transaction-1", receivedAtoms: null });
+  const opened = appOrderSchema.parse((await signs(world, order.order_id)).body);
+  assert.deepEqual([opened.state, opened.final], ["opened", true]);
+  perps.free.set("aftermath", 3_000_000n);
+  const read = appPerpPositionsSchema.parse((await call("perpPositions", "GET", "/perps/positions")).body);
+  assert.deepEqual(read.accounts.map(({ venue, status, created }) => [venue, status, created]), [
+    ["aftermath", "ready", { transaction_id: "transaction-1", bytes: "AA==", signature: "AQ==" }], ["parchment", "missing", null],
+  ]);
+  assert.deepEqual([read.complete, (await call("balance", "GET", "/balance")).body.in_perps_usd], [true, "3.00"]);
+  world.later(2_000);
+  perps.free.set("aftermath", null);
+  const without = appPerpPositionsSchema.parse((await call("perpPositions", "GET", "/perps/positions")).body);
+  assert.deepEqual([without.complete, without.unavailable, (await call("balance", "GET", "/balance")).body.in_perps_usd], [false, ["aftermath"], null], "a venue that doesn't answer is not an empty one");
+}));
+
+test("a request at Parchment ends only when Parchment says so, or when the person takes it back", { skip }, () => withApp(async (world) => {
+  const { admin, call, chains, settings, later, perps } = world;
+  settings(perpsOn());
+  chains.balances.set(`${WALLETS.ada} ${USDC}`, 30_000_000n);
+  await call("perpTerms", "PUT", "/perps-terms", TERMS);
+  const { order_id: id } = await perpOrder(world, openAt("parchment"));
+  const back = () => call("takeBack", "POST", `/orders/${id}/take-back`);
+  const read = async () => {
+    later(2_000);
+    // The database has its own clock.
+    await admin.query("UPDATE social_app_orders SET next_look_at = now() - interval '1 minute'");
+    return appOrderSchema.parse((await call("read", "GET", `/orders/${id}`)).body);
+  };
+  assert.equal(code(await back()), "take_back_too_early");
+  chains.outcomes.set(`${id}:1:1`, { status: "landed", transactionId: "request-1", receivedAtoms: null });
+  const sent = appOrderSchema.parse((await signs(world, id)).body);
+  assert.deepEqual([sent.state, sent.steps[0]!.state, sent.can_take_back], ["filling", "done", false]);
+  assert.equal(code(await back()), "take_back_too_early");
+  later(60_000);
+  assert.deepEqual([(await read()).state, (await read()).can_take_back], ["filling", true], "time alone ends nothing");
+
+  // The first way out fails on chain. The request still stands, and the person tries again.
+  const taking = appOrderSchema.parse((await back()).body);
+  assert.deepEqual([taking.state, taking.to_approve?.step, taking.can_take_back], ["filling", 2, false]);
+  assert.equal((await back()).status, 200);
+  chains.outcomes.set(`${id}:2:1`, { status: "failed", transactionId: "take-back-1" });
+  assert.deepEqual([appOrderSchema.parse((await signs(world, id, 2)).body).state, (await read()).can_take_back], ["filling", true]);
+  assert.equal(appOrderSchema.parse((await back()).body).to_approve?.attempt, 2);
+  chains.outcomes.set(`${id}:2:2`, { status: "landed", transactionId: "take-back-2", receivedAtoms: null });
+  perps.ends.set("request-1", (takeBack) => (takeBack === "take-back-2" ? { end: "taken_back", positionId: null, closing: null, returnedUsd: "20.00" } : null));
+  await signs(world, id, 2, 2);
+  const ended = await read();
+  assert.deepEqual([ended.state, ended.final, ended.reason, ended.perp?.returned_usd], ["not_opened", true, "taken_back", "20.00"]);
+  assert.equal(code(await back()), "order_ended");
+}));
+
+test("a close at Parchment brings its money in a second step, and stays a close without it", { skip }, () => withApp(async (world) => {
+  const { call, chains, later, perps } = world;
+  for (const signed of [true, false]) {
+    const { order_id: id } = await perpOrder(world, { action: "close", position_id: "parchment:7", share_bps: 10_000, contracts_version: 2 });
+    chains.outcomes.set(`${id}:1:1`, { status: "landed", transactionId: `close-${id}`, receivedAtoms: null });
+    perps.ends.set(`close-${id}`, () => ({ end: "filled", positionId: "parchment:7", closing: { profit_usd: "4.00", returns_usd: "20.00", waiting_payout_usd: "4.00" }, returnedUsd: null }));
+    await signs(world, id);
+    later(2_000);
+    const closed = appOrderSchema.parse((await call("read", "GET", `/orders/${id}`)).body);
+    assert.deepEqual([closed.state, closed.final, closed.to_approve?.step, closed.to_approve?.amounts.receive?.min_atoms, closed.perp?.closing?.waiting_payout_usd], ["approve", false, 2, "20000000", "4.00"]);
+    if (signed) chains.outcomes.set(`${id}:2:1`, { status: "landed", transactionId: "return-1", receivedAtoms: 20_000_000n });
+    const ended = appOrderSchema.parse((signed ? await signs(world, id, 2) : await call("cancel", "POST", `/orders/${id}/cancel`)).body);
+    assert.deepEqual([ended.state, ended.final, ended.received?.usd ?? null], ["closed", true, signed ? "20.00" : null]);
+  }
 }));

@@ -22,12 +22,12 @@ function world(change: Partial<PerpsVenue> | null = {}) {
   let ms = 1_798_415_066_160;
   const api = {
     markets: say("markets", [entry]), markPrices: say("prices", new Map([[MARKET, 0.5]])), orderEvents: say("history", { rows: [], next: null }),
-    fundingPayments: say("funding", { rows: [], next: null }), marketFunding: say("rates", []), book: say("book", { bids: [{ price: 1, size: 1 }], asks: [] }),
+    fundingPayments: say("funding", { rows: [], next: null }), marketFunding: say("rates", []), candles: say("candles", []), book: say("book", { bids: [{ price: 1, size: 1 }], asks: [] }),
   } as unknown as AftermathApi;
   const venue: PerpsVenue = {
     api, accountOf: async () => 7n,
     market: async (id) => (id === MARKET ? { symbol: "SUI", clearingHouse: { objectId: MARKET, initialSharedVersion: "7" } } : null),
-    orderDetails: async () => { asked.push("details"); return new Map([[waitingOrderId(MARKET, NUMBER), { reduceOnly: true, expiresAtMs: null, clientId: String(clientNumber("0f1c")) }]]); },
+    orderDetails: async () => { asked.push("details"); return new Map([[waitingOrderId(MARKET, NUMBER), { account: 7n, left: 1n, reduceOnly: true, expiresAtMs: null, clientId: String(clientNumber("0f1c")) }]]); },
     limitOrderIds: async () => ["0f1c"], ...change,
   };
   const routes = createPerpsListRoutes({ kit, venue: () => change && venue, now: () => ms });

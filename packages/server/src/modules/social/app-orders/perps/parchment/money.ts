@@ -30,17 +30,25 @@ export function sizeCostPpm(ask: Readonly<{ sameSide: bigint; otherSide: bigint;
 
 export type PayoutLimits = Readonly<{ leverages: readonly bigint[]; multiplesBps: readonly bigint[]; poolShareBps: bigint }>;
 
-/** The most a position can win before fees: a multiple of its margin, or a share of the pool's cash when that is less. */
-export function winLimit({ leverages, multiplesBps, poolShareBps }: PayoutLimits, poolCash: bigint, margin: bigint, leverage: bigint): bigint {
+function winMultipleBps({ leverages, multiplesBps }: PayoutLimits, leverage: bigint): bigint {
   const next = leverages.findIndex((step) => step > leverage);
-  let multiple: bigint;
-  if (next === 0) multiple = multiplesBps[0]!;
-  else if (next === -1) multiple = multiplesBps.at(-1)!;
-  else {
-    const [low, high] = [leverages[next - 1]!, leverages[next]!];
-    multiple = (multiplesBps[next - 1]! * (high - leverage) + multiplesBps[next]! * (leverage - low)) / (high - low);
-  }
-  return lower(part(margin, multiple), part(poolCash, poolShareBps));
+  if (next === 0) return multiplesBps[0]!;
+  if (next === -1) return multiplesBps.at(-1)!;
+  const [low, high] = [leverages[next - 1]!, leverages[next]!];
+  return (multiplesBps[next - 1]! * (high - leverage) + multiplesBps[next]! * (leverage - low)) / (high - low);
+}
+
+/** The most a position can win before fees: a multiple of its margin, or a share of the pool's cash when that is less. */
+export function winLimit(limits: PayoutLimits, poolCash: bigint, margin: bigint, leverage: bigint): bigint {
+  return lower(part(margin, winMultipleBps(limits, leverage)), part(poolCash, limits.poolShareBps));
+}
+
+/** The largest margin whose win limit still fits in `left`, or null when every margin does. */
+export function mostMarginFor(limits: PayoutLimits, poolCash: bigint, left: bigint, leverage: bigint): bigint | null {
+  const [poolShare, multipleBps] = [part(poolCash, limits.poolShareBps), winMultipleBps(limits, leverage)];
+  if (left <= 0n || poolShare === 0n || multipleBps === 0n) return 0n;
+  // The limit is rounded down, so this is the last margin that stays under the next whole atom.
+  return poolShare <= left ? null : ((left + 1n) * BPS - 1n) / multipleBps;
 }
 
 export type Position = Readonly<{

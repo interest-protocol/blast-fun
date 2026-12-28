@@ -7,27 +7,53 @@ import { MAIN_WALLET_PREFIX } from "@blast/core/lib/privy-adapter/wallet-role.ts
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { chainOfAsset, type AppChain } from "@blast/core/modules/social/contracts/app-orders.ts";
+import { trafficRateLimiter } from "@blast/core/modules/web-security/traffic-rate-limits.ts";
 import { privyGateway } from "@blast/server/config/privy-gateway.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { sealingKey } from "@blast/server/lib/sealed-token.ts";
 import { presaleEmbeddedWallets } from "@blast/server/modules/presale/embedded-wallets/runtime.ts";
+import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { sponsorExecution, sponsorExecutions, sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 
 import { startWaitingDeletions } from "../account-deletion/store.ts";
 import { appPrivy } from "../app/runtime.ts";
+import { padReader } from "../pads/runtime.ts";
 import { sharedSocialRouteKit, socialMainnetClient } from "../route-kit/shared-runtime.ts";
 import { readTradeCoins } from "../trades/coins.ts";
 import { socialFreeTradeRouter, socialTradeChain, socialTradeDatabase } from "../trades/runtime.ts";
 import { tradeBatchDependencies } from "../trades/trade-batch.ts";
-import type { Ports } from "./chains.ts";
+import { DOLLAR_ASSETS, type Ports } from "./chains.ts";
 import { chainInUse, type AppOrderSettings } from "./config.ts";
 import { createOrderEngine, type OrderEngine } from "./engine.ts";
+import { createAftermathApi } from "./perps/aftermath/api.ts";
+import { createAftermathChain } from "./perps/aftermath/chain.ts";
+import { readAftermathHoldings } from "./perps/aftermath/holdings.ts";
+import { countOpenPositions } from "./perps/aftermath/open-positions.ts";
+import { readOrderDetails, type OrdersOfMarket } from "./perps/aftermath/order-details.ts";
+import { createAftermathState } from "./perps/aftermath/state.ts";
+import { storedStop } from "./perps/aftermath/trade-actions.ts";
+import { createAftermathVenue } from "./perps/aftermath/venue.ts";
 import { createPerpsListRoutes, type PerpsListRoutes } from "./perps/list-routes.ts";
+import { createListVenue } from "./perps/list-venue.ts";
+import { createParchmentVenue } from "./perps/parchment/actions.ts";
+import { createParchmentApi } from "./perps/parchment/api.ts";
+import { createParchmentChain } from "./perps/parchment/chain.ts";
+import { readParchmentHoldings } from "./perps/parchment/holdings.ts";
+import { createParchment } from "./perps/parchment/venue.ts";
+import { createPerpsPort, type PerpVenues } from "./perps/port.ts";
+import { createPerpPositions } from "./perps/positions.ts";
+import { APP_PERP_QUOTE_KEY_PURPOSE, createPerpQuotes } from "./perps/quotes.ts";
+import { createPerpsMarketRoutes, type PerpsMarketRoutes } from "./perps/market-routes.ts";
+import { createPerpsMarkets } from "./perps/markets.ts";
 import { APP_QUOTE_KEY_PURPOSE, createAppQuotes, type AppQuotes } from "./quotes.ts";
 import { createAppOrderRoutes, type AppOrderRoutes } from "./route.ts";
+import { limitOrdersOf, perpAccountsOf, perpStopsOf, stopTransactionsOf } from "./store.ts";
 import { blastLaunchOf, suiAsset, walletOwner } from "./sui/assets.ts";
 import { createSuiChain } from "./sui/chain.ts";
 import { createSuiGas } from "./sui/gas.ts";
+import { createPadLaunches } from "./sui/pads/launches.ts";
+import { createPadTrades } from "./sui/pads/trades.ts";
+import { createSuiSwap } from "./sui/swap.ts";
 import { createSuiTrades } from "./sui/trades.ts";
 import { finishIdleOrders } from "./sweep.ts";
 import { createAppWallets, type AppWalletsService } from "./wallets.ts";
@@ -48,6 +74,53 @@ function checkFees({ fees_bps: fees, chains: { sui } }: AppOrderSettings): void 
   if (fees.coin !== taken || fees.sui_meme !== taken) throw new Error("BLAST_APP_ORDERS_JSON: the fees on Sui must be the router's (BLAST_TRADE_FEE_BPS).");
 }
 
+const suiClient = () => socialMainnetClient("social.app-orders-fullnode");
+
+/** Both perps venues over one reading of each. They run with every switch off too, so that a person can always get out. */
+function perps() {
+  return processSingleton("social.app-perps", () => {
+    const api = createAftermathApi();
+    const orderDetails = (markets: readonly OrdersOfMarket[], signal: AbortSignal) => readOrderDetails(suiClient(), markets, signal);
+    const state = createAftermathState({
+      chain: createAftermathChain(suiClient), api, orderDetails,
+      stopsOf: async (hashes) => new Map((await perpStopsOf(primary(), hashes)).map(({ hash, ticket }) => [hash, storedStop(ticket)])),
+    });
+    const parchment = createParchment({ api: createParchmentApi(), chain: createParchmentChain(suiClient), settings: () => settings().perps?.parchment ?? { open: false, builder: null } });
+    const venues: PerpVenues = {
+      aftermath: createAftermathVenue({
+        state, executor: () => settings().perps?.aftermath.stop_executor ?? null, limitOrdersOf: (accountId) => limitOrdersOf(primary(), accountId),
+        settings: () => ({ limit: settings().perps?.aftermath.limit ?? false, cancelAllMarkets: settings().perps?.aftermath.cancel_all_markets ?? 10 }),
+      }),
+      parchment: createParchmentVenue(parchment),
+    };
+    return {
+      venues,
+      lists: createListVenue({
+        api, state, orderDetails, limitOrdersOf: (accountId) => limitOrdersOf(primary(), accountId),
+        async addressOf({ account, caller }) {
+          if (!account || caller?.kind !== "privy") return null;
+          return (await appWallets().ready({ accountId: account.account_id, did: caller.did })).get("sui")?.address ?? null;
+        },
+      }),
+      quotes: createPerpQuotes({
+        database: primary, settings, venues: () => venues, key: () => sealingKey(runtimeConfig().subjectPepper, APP_PERP_QUOTE_KEY_PURPOSE), now: Date.now,
+        dollars: async (address, signal) => await ports().chains.sui?.balance(address, DOLLAR_ASSETS.sui, signal) ?? null,
+      }),
+      positions: createPerpPositions({
+        venues: { aftermath: readAftermathHoldings({ state, stopTransactions: (hashes) => stopTransactionsOf(primary(), hashes) }), parchment: readParchmentHoldings(parchment) },
+        madeBy: (accountId) => perpAccountsOf(primary(), accountId),
+      }),
+      markets: createPerpsMarkets({
+        state, api, parchment, openPositions: (marketId) => countOpenPositions(suiClient(), marketId), shared: publicReadCache("social"),
+        settings: () => {
+          const now = settings().perps;
+          return { aftermathOpen: now?.aftermath.open ?? false, parchmentOpen: now?.parchment.open ?? false, maxLeverage: now?.max_leverage ?? null };
+        },
+      }),
+    };
+  });
+}
+
 /** The chains that are built. Solana, Robinhood Chain and the moves between them have no port yet, so they are off. */
 function ports(): Ports {
   return processSingleton("social.app-order-ports", () => {
@@ -63,18 +136,30 @@ function ports(): Ports {
       return found;
     };
     const ownerOf = (address: string) => kept(owners, address, () => walletOwner(primary(), address));
-    const gas = createSuiGas({ sponsor: sponsorService, ownerOf });
+    const gas = createSuiGas({
+      sponsor: sponsorService, ownerOf,
+      stops: {
+        executor: () => settings().perps?.aftermath.stop_executor ?? null,
+        // The person first: somebody who asks too often uses nothing of everybody's.
+        allowed: async (did) => (await trafficRateLimiter().consume("social_app_stop", { accountId: did })).allowed && (await trafficRateLimiter().consume("social_app_stop_global", {})).allowed,
+      },
+    });
     const sui = createSuiChain({
-      client: () => socialMainnetClient("social.app-orders-fullnode"), chain: socialTradeChain, privy: appPrivy, executions: sponsorExecutions, execute: sponsorExecution, ownerOf, gas,
+      client: suiClient, chain: socialTradeChain, privy: appPrivy, executions: sponsorExecutions, execute: sponsorExecution, ownerOf, gas,
+    });
+    const coins = (coinTypes: readonly string[]) => readTradeCoins(socialTradeDatabase(), coinTypes, Date.now());
+    const pads = createPadTrades({
+      batch: tradeBatchDependencies, swap: createSuiSwap({ now: Date.now, coins }), launchOf: createPadLaunches(padReader()), buying: () => settings().pads, followUpgrades: () => settings().pad_upgrades, gas,
     });
     const trades = createSuiTrades({
       batch: tradeBatchDependencies,
       launchRouter: socialFreeTradeRouter,
-      coins: (coinTypes) => readTradeCoins(socialTradeDatabase(), coinTypes, Date.now()),
+      coins,
+      pads,
       launchOf: (coinType) => kept(launches, coinType, () => blastLaunchOf(socialTradeDatabase(), coinType)),
       gas,
     });
-    return { chains: { sui: sui.chain }, trades: { sui: trades }, sends: { sui: sui.send }, moves: [] };
+    return { chains: { sui: sui.chain }, trades: { sui: trades }, sends: { sui: sui.send }, moves: [], perps: createPerpsPort({ venues: () => perps().venues, client: suiClient, gas }) };
   });
 }
 
@@ -120,12 +205,15 @@ function appWallets(): AppWalletsService {
 
 export function appOrderRoutes(): AppOrderRoutes {
   return processSingleton("social.app-order-routes", () =>
-    createAppOrderRoutes({ kit: sharedSocialRouteKit(), database: primary, settings, ports, engine: orderEngine, quotes: appQuotes, wallets: appWallets, asset }));
+    createAppOrderRoutes({ kit: sharedSocialRouteKit(), database: primary, settings, ports, engine: orderEngine, quotes: appQuotes, perps, wallets: appWallets, asset }));
 }
 
-/** The app's own list of markets and accounts at Aftermath is not built yet, so perps are off. */
+/** Only while perps are on: these calls help to trade, and nobody needs them to get out. */
 export function appPerpsListRoutes(): PerpsListRoutes {
-  return processSingleton("social.app-perps-lists", () => createPerpsListRoutes({ kit: sharedSocialRouteKit(), venue: () => null }));
+  return processSingleton("social.app-perps-lists", () => createPerpsListRoutes({ kit: sharedSocialRouteKit(), venue: () => (settings().perps ? perps().lists : null) }));
+}
+export function appPerpsMarketRoutes(): PerpsMarketRoutes {
+  return processSingleton("social.app-perps-markets", () => createPerpsMarketRoutes({ kit: sharedSocialRouteKit(), markets: () => (settings().perps ? perps().markets : null), readMs: () => runtimeConfig().appReadMs }));
 }
 
 /** Finishes the orders of closed apps, then starts the deletions that waited for them. */

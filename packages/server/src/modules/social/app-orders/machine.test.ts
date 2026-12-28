@@ -16,14 +16,14 @@ test("after an approval only the chain ends a step", () => {
 });
 
 test("a finished step ignores every late event", () => {
-  const events: StepEvent[] = [{ type: "unknown" }, { type: "landed" }, { type: "arrived" }, { type: "refunded" }, { type: "rejected", reason: "expired" }];
+  const events: StepEvent[] = [{ type: "unknown" }, { type: "landed", later: false }, { type: "arrived" }, { type: "refunded" }, { type: "rejected", reason: "expired" }];
   for (const state of ["done", "failed", "cancelled", "returned"] as const) {
     for (const event of events) assert.equal(nextStep(step({ kind: "move", state }), event), null, `${event.type} in ${state}`);
   }
 });
 
 test("a move that left its chain cannot fail, only arrive or come back", () => {
-  const moving = run(step({ kind: "move" }), { type: "built" }, { type: "approved" }, { type: "landed" });
+  const moving = run(step({ kind: "move" }), { type: "built" }, { type: "approved" }, { type: "landed", later: true });
   assert.equal(moving.state, "moving");
   assert.equal(nextStep(moving, { type: "rejected", reason: "expired" }), null);
   assert.equal(run(moving, { type: "arrived" }).state, "done");

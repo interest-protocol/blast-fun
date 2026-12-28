@@ -1,8 +1,10 @@
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import type { AppChain, AppSide, AppStepKind, AppStepState, AppStopReason } from "@blast/core/modules/social/contracts/app-orders.ts";
+import type { AppChain, AppOrder, AppSide, AppStepKind, AppStepState, AppStopReason } from "@blast/core/modules/social/contracts/app-orders.ts";
+
+import type { AppPerpAction, AppPerpStepKind, AppPerpVenue } from "@blast/core/modules/social/contracts/app-perps.ts";
 
 import { DOLLAR_ASSETS, type BuiltTransaction, type SignedTransaction } from "./chains.ts";
-import { orderStatus } from "./machine.ts";
+import { hasEnded, orderStatus } from "./machine.ts";
 
 type Social = ModuleTransaction<"social">;
 
@@ -14,7 +16,13 @@ export type StepAsk = Readonly<{ chain: AppChain; walletId: string; sender: stri
   | Readonly<{ kind: "move"; toChain: AppChain; recipient: string; minArriveAtoms: string }>
   | Readonly<{ kind: "buy" | "sell"; assetId: string; payAssetId: string; minReceiveAtoms: string; slippageBps: number; feeBps: number }>
   | Readonly<{ kind: "send"; recipient: string; payAssetId: string }>
+  | PerpStepAsk
 );
+/** A perps step. `plan` is the action's own, whole, so what is built is what was priced. */
+export type PerpStepAsk = Readonly<{ kind: AppPerpStepKind; venue: AppPerpVenue; action: AppPerpAction; plan: Readonly<Record<string, unknown>>; payAssetId: string; minReceiveAtoms: string }>;
+export type PerpShownOrder = NonNullable<AppOrder["perp"]>;
+/** What the venue said in the end, over what was shown before. */
+export type PerpResult = Partial<PerpShownOrder> & Readonly<{ take_back_from_ms?: number }>;
 
 export type OrderFees = Readonly<{
   blast: Readonly<{ bps: number; usd: string }>;
@@ -32,6 +40,8 @@ export type OrderTerms = Readonly<{
   multiplier: string | null;
   spendUsd: string | null;
   accepted: Accepted;
+  /** Of a perps order. */
+  perp?: PerpShownOrder;
 }>;
 
 export type StepRow = Readonly<{
@@ -58,6 +68,7 @@ export type StepRow = Readonly<{
   approvedAtMs: number | null;
   transactionId: string | null;
   receivedAtoms: bigint | null;
+  result: PerpResult | null;
 }>;
 
 export type OrderRow = Readonly<{
@@ -85,7 +96,7 @@ type RawStep = {
   order_id: string; step: number; attempt: number; kind: AppStepKind; chain: AppChain; to_chain: AppChain | null; state: AppStepState;
   reason: AppStopReason | null; ask: { ask: StepAsk; accepted: Accepted | null }; request_digest: Buffer | null; pay_asset_id: string; pay_atoms: string;
   built: ReturnType<typeof builtToJson> | null; builds: number; approve_by_ms: string | null; sign_until_ms: string | null; reference: string | null;
-  sendable: Buffer | null; approved_ms: string | null; transaction_id: string | null; received_atoms: string | null;
+  sendable: Buffer | null; approved_ms: string | null; transaction_id: string | null; received_atoms: string | null; result: PerpResult | null;
 };
 
 function builtToJson(built: BuiltTransaction) {
@@ -113,6 +124,7 @@ function stepOf(row: RawStep): StepRow {
     signed: row.reference === null ? null : { reference: row.reference, sendable: new Uint8Array(row.sendable!) },
     approvedAtMs: optional(row.approved_ms), transactionId: row.transaction_id,
     receivedAtoms: row.received_atoms === null ? null : BigInt(row.received_atoms),
+    result: row.result,
   };
 }
 
@@ -121,7 +133,7 @@ async function withSteps(db: ReadableDatabase, orders: readonly RawOrder[]): Pro
   const { rows } = await db.read<RawStep>(`
     SELECT order_id, step, attempt, kind, chain, to_chain, state, reason, ask, request_digest, pay_asset_id, pay_atoms, built, builds,
       ${ms("approve_by")} AS approve_by_ms, ${ms("sign_until")} AS sign_until_ms, reference, sendable, ${ms("approved_at")} AS approved_ms,
-      transaction_id, received_atoms
+      transaction_id, received_atoms, result
     FROM social_app_order_steps WHERE order_id = ANY($1) ORDER BY step, attempt`, [orders.map((order) => order.order_id)]);
   return orders.map((order) => ({
     orderId: order.order_id, accountId: order.account_id, side: order.side, assetId: order.asset_id, requestDigest: order.request_digest,
@@ -201,16 +213,16 @@ export async function insertOrder(
 
 /** Stores what changed in one step of a locked order, and closes or opens the order to match its steps. */
 export async function saveStep(social: Social, order: OrderRow, next: StepRow, lookAgainMs: number): Promise<OrderRow> {
-  const settled = ["done", "failed", "cancelled", "returned"].includes(next.state);
+  const settled = hasEnded(next);
   await social.write("social_app_order_steps", `
     UPDATE social_app_order_steps SET state = $4, reason = $5, pay_atoms = $6, built = $7, builds = $8,
       approve_by = to_timestamp($9::bigint / 1000.0), sign_until = to_timestamp($10::bigint / 1000.0), reference = $11, sendable = $12,
-      approved_at = to_timestamp($13::bigint / 1000.0), transaction_id = $14, received_atoms = $15,
+      approved_at = to_timestamp($13::bigint / 1000.0), transaction_id = $14, received_atoms = $15, result = $17,
       settled_at = CASE WHEN $16 THEN now() END
     WHERE order_id = $1 AND step = $2 AND attempt = $3`,
     [order.orderId, next.step, next.attempt, next.state, next.reason, next.payAtoms.toString(), next.built && JSON.stringify(builtToJson(next.built)),
       next.builds, next.approveByMs, next.signUntilMs, next.signed?.reference ?? null, next.signed && Buffer.from(next.signed.sendable),
-      next.approvedAtMs, next.transactionId, next.receivedAtoms?.toString() ?? null, settled]);
+      next.approvedAtMs, next.transactionId, next.receivedAtoms?.toString() ?? null, settled, next.result && JSON.stringify(next.result)]);
   const steps = order.steps.map((step) => (step.step === next.step && step.attempt === next.attempt ? next : step));
   return saveOpen(social, { ...order, steps }, lookAgainMs);
 }
@@ -237,4 +249,53 @@ export async function dueOrders(db: ReadableDatabase, idleMs: number, limit: num
   const { rows } = await db.read<{ order_id: string }>(`
     SELECT order_id FROM social_app_orders WHERE open AND next_look_at <= now() - $1 * interval '1 millisecond' ORDER BY next_look_at LIMIT $2`, [idleMs, limit]);
   return rows.map((row) => row.order_id);
+}
+
+/** A person's limit orders with the margin that each one put in. Also of one whose end is not known: it may still wait. */
+export async function limitOrdersOf(db: ReadableDatabase, accountId: string): Promise<readonly Readonly<{ orderId: string; spend: bigint }>[]> {
+  const { rows } = await db.read<{ order_id: string; spend: string | null }>(`
+    SELECT o.order_id, s.ask->'ask'->'plan'->>'spend' AS spend FROM social_app_orders o JOIN social_app_order_steps s ON s.order_id = o.order_id AND s.approved_at IS NOT NULL
+    WHERE o.account_id = $1 AND o.side = 'perp_limit' AND s.state <> 'failed' AND o.created_at > now() - interval '60 days' ORDER BY o.created_at DESC LIMIT 1000`, [accountId]);
+  return rows.map(({ order_id: orderId, spend }) => ({ orderId, spend: BigInt(spend ?? "0") }));
+}
+
+export type PerpAccountRow = Readonly<{ venue: AppPerpVenue; accountId: string; keyId: string; number: string | null; initialSharedVersion: string; orderId: string; transactionId: string; bytes: Buffer; signature: Buffer }>;
+
+/** Keeps the account that a transaction of ours made. The first record stays. */
+export async function insertPerpAccount(social: Social, person: string, row: PerpAccountRow): Promise<void> {
+  await social.write("social_app_perp_accounts", `
+    INSERT INTO social_app_perp_accounts (venue, venue_account, account_id, key_id, number, initial_shared_version, order_id, transaction_id, bytes, signature)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
+    [row.venue, row.accountId, person, row.keyId, row.number, row.initialSharedVersion, row.orderId, row.transactionId, row.bytes, row.signature]);
+}
+
+export async function perpAccountsOf(db: ReadableDatabase, person: string): Promise<readonly PerpAccountRow[]> {
+  const { rows } = await db.read<{
+    venue: AppPerpVenue; venue_account: string; key_id: string; number: string | null; initial_shared_version: string; order_id: string; transaction_id: string; bytes: Buffer; signature: Buffer;
+  }>(`SELECT venue, venue_account, key_id, number, initial_shared_version, order_id, transaction_id, bytes, signature FROM social_app_perp_accounts WHERE account_id = $1 ORDER BY created_at`, [person]);
+  return rows.map((row) => ({
+    venue: row.venue, accountId: row.venue_account, keyId: row.key_id, number: row.number, initialSharedVersion: row.initial_shared_version, orderId: row.order_id, transactionId: row.transaction_id,
+    bytes: row.bytes, signature: row.signature,
+  }));
+}
+
+/** A stop's values, by the hash that stands on Sui. */
+export type PerpStop = Readonly<{ hash: string; ticket: Readonly<Record<string, unknown>> }>;
+
+export async function insertPerpStop(social: Social, orderId: string, person: string, { hash, ticket }: PerpStop): Promise<void> {
+  await social.write("social_app_perp_stops", "INSERT INTO social_app_perp_stops (hash, order_id, account_id, ticket) VALUES ($1, $2, $3, $4)", [Buffer.from(hash, "hex"), orderId, person, JSON.stringify(ticket)]);
+}
+
+/** The values behind these hashes, for the stops that the app made. */
+export async function perpStopsOf(db: ReadableDatabase, hashes: readonly string[]): Promise<readonly PerpStop[]> {
+  const { rows } = await db.read<{ hash: Buffer; ticket: PerpStop["ticket"] }>("SELECT hash, ticket FROM social_app_perp_stops WHERE hash = ANY($1)", [hashes.map((hash) => Buffer.from(hash, "hex"))]);
+  return rows.map(({ hash, ticket }) => ({ hash: hash.toString("hex"), ticket }));
+}
+
+/** The transactions that put these stops on Sui, by their hash. */
+export async function stopTransactionsOf(db: ReadableDatabase, hashes: readonly string[]): Promise<ReadonlyMap<string, string>> {
+  const { rows } = await db.read<{ hash: Buffer; transaction_id: string }>(`
+    SELECT p.hash, s.transaction_id FROM social_app_perp_stops p JOIN social_app_order_steps s ON s.order_id = p.order_id AND s.step = 1 AND s.transaction_id IS NOT NULL
+    WHERE p.hash = ANY($1)`, [hashes.map((hash) => Buffer.from(hash, "hex"))]);
+  return new Map(rows.map(({ hash, transaction_id: id }) => [hash.toString("hex"), id]));
 }

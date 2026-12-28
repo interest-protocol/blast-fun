@@ -100,9 +100,27 @@ function lacking(holding: Holding, mark: bigint, money: bigint): bigint {
   return larger(0n, needAt(holding, larger(mark, against)) - times(holding.margin, money) - profitAt(holding, against));
 }
 
-function roomInMarket({ openInterest, mostOpenInterest, openInterestThreshold, mostShareOfOpenInterest }: MarketOnChain, before: bigint, after: bigint): boolean {
+export function roomInMarket({ openInterest, mostOpenInterest, openInterestThreshold, mostShareOfOpenInterest }: MarketOnChain, before: bigint, after: bigint): boolean {
   const total = openInterest + larger(0n, abs(after) - abs(before));
   return total <= mostOpenInterest && (total <= openInterestThreshold || abs(after) <= times(total, mostShareOfOpenInterest));
+}
+
+/** The largest size, in billionths, that a holding of `held` can still grow by. What the leverage or the order book allows is another matter. */
+export function largestNew(market: MarketOnChain, held: bigint): bigint {
+  const { openInterest, mostOpenInterest, openInterestThreshold, mostShareOfOpenInterest: share, lot } = market;
+  const total = mostOpenInterest - openInterest;
+  // Above the threshold one holding may only be a part of everything, which its own growth makes larger.
+  const shared = share >= WAD ? total : over(times(openInterest, share) - abs(held) - 1n, WAD - share) - 1n;
+  return floorTo(larger(0n, smaller(total, larger(openInterestThreshold - openInterest, shared))) / BILLIONTH, lot);
+}
+
+/** The same in dollars at today's order book, when it may fill at `slippageBps` from the best price. Null without the book. */
+export function largestOpen({ market, book, holding }: Now, direction: Direction, slippageBps: number): bigint | null {
+  const buys = buysFor(direction, true);
+  const worstPrice = worstPriceOf(market, buys, slippageBps);
+  if (!book || worstPrice === null) return null;
+  const offered = (buys ? book.asks : book.bids).reduce((sum, { price, size }) => ((buys ? price <= worstPrice : price >= worstPrice) ? sum + size : sum), 0n);
+  return costOf(buys ? book.asks : book.bids, floorTo(smaller(offered, largestNew(market, holding?.base ?? 0n)), market.lot), worstPrice, buys);
 }
 
 type Budget = Readonly<{ buys: boolean; /** For the new part. */ dollars: bigint; lacks: bigint; ratio: bigint; mark: bigint; worstPrice: bigint }>;

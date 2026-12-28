@@ -1,7 +1,7 @@
 import { bcs } from "@mysten/sui/bcs";
 import { ObjectError, type ClientWithCoreApi } from "@mysten/sui/client";
 
-import { ACCOUNT_CAP_TYPE, EVENTS, PARTIAL_CLOSE_EVENT, type SharedObject } from "./contracts.ts";
+import { ACCOUNT_CAP_TYPE, EVENTS, FREE_BALANCES, PARTIAL_CLOSE_EVENT, type SharedObject } from "./contracts.ts";
 
 /** What Sui itself says about an account and an order. Parchment's own service is only asked where to look. */
 const { Address: id, U8: u8, U64: u64, U128: u128, Bool: bool } = { Address: bcs.Address, U8: bcs.u8(), U64: bcs.u64(), U128: bcs.u128(), Bool: bcs.bool() };
@@ -14,7 +14,9 @@ const OrderFinalized = bcs.struct("OrderFinalizedEventV1", {
   order_id: id, account_id: id, owner: id, market_id: id, kind: u8, outcome: u8, position_id: u64, price_wad: u128, price_ts_ms: u64, refund: u64, exec_fee: u64, finalized_ms: u64, sender: id, exec_fee_refunded: u64,
 });
 const ClosePosition = bcs.struct("ClosePositionEventV1", { position_id: u64, account_id: id, gross: u64, haircut: u64, fee: u64, net: u64, queued: bool, builder_id: bcs.option(bcs.u32()), builder_amount: u64 });
-
+const CloseFees = bcs.struct("CloseFeesEventV2", {
+  exchange_id: id, account_id: id, position_id: u64, raw_profit: u64, trimmed: u64, close_charge: u64, win_fee: u64, loss_fee: u64, referral_discount: u64, retained: u64,
+});
 const PartialClose = bcs.struct("PartialCloseEventV1", {
   position_id: u64, account_id: id, market_id: id, exit_wad: u128, closed_margin: u64, closed_notional: u64, closed_exposure: u64, margin_left: u64, notional_left: u64, exposure_left: u64,
   gross: u64, net: u64, queued: bool, builder_amount: u64, returned: u64,
@@ -27,14 +29,37 @@ const OPENS = 0;
 const LEAST_WAIT_MS = 5_000;
 /** `liquidated`: the close found nothing left. `gone`: the position had already ended. `session_closed`: the market closed first, and Parchment closes the position itself. */
 export type OrderEnd = Readonly<{
-  end: "filled" | "liquidated" | "gone" | "session_closed" | "not_filled"; positionId: bigint; priceWad: bigint; atMs: number;
+  end: "filled" | "liquidated" | "gone" | "session_closed" | "not_filled"; kind: "open" | "close"; positionId: bigint; priceWad: bigint; atMs: number;
   /** What a close took. Parchment closes everything when the part no longer fits. */
   closed: "all" | "part" | null;
-  /** The win waits until the pool can pay it. */
+  /** What a close brought, before the request's fee. Null when it closed nothing, or when Sui's events don't say. */
+  money: CloseMoney | null;
+  /** What the request itself gave back to the account, and what it paid to the one who filled it. */
+  refund: bigint; fee: bigint;
+}>;
+export type CloseMoney = Readonly<{
+  /** After every fee on it. */
+  win: bigint;
+  /** What the loss and the close's fee took from the margin. */
+  lost: bigint;
+  /** The margin of what closed. Null for a whole position, whose events don't name it. */
+  margin: bigint | null;
+  /** The win waits until the pool can pay it. The margin never does. */
   queued: boolean;
 }>;
 export type Request = Readonly<{ orderId: string; accountId: string; /** From then on the person can end it. */ cancelFromMs: number }>;
 export type PersonsAccount = Readonly<{ accountId: string; capId: string; account: SharedObject }>;
+
+/** From what is left of the margin after a loss, or after a win that was too small for the close's fee. */
+function wholeClose(close: ReturnType<typeof ClosePosition.parse>, fees: ReturnType<typeof CloseFees.parse>): CloseMoney {
+  const [gross, winFee, charge] = [BigInt(close.gross), BigInt(close.fee), BigInt(fees.close_charge)];
+  const [loss, profit] = BigInt(fees.raw_profit) > 0n ? [0n, gross - winFee] : [gross, 0n];
+  return { win: BigInt(close.net), lost: loss + (charge > profit ? charge - profit : 0n), margin: null, queued: close.queued };
+}
+/** `returned` counts the win too, also one that waits. */
+function partClose({ closed_margin, net, returned, queued }: ReturnType<typeof PartialClose.parse>): CloseMoney {
+  return { win: BigInt(net), lost: BigInt(closed_margin) + BigInt(net) - BigInt(returned), margin: BigInt(closed_margin), queued };
+}
 
 type SuiEvent = Readonly<{ eventType: string; bcs: Uint8Array }>;
 
@@ -62,6 +87,17 @@ export function createParchmentChain(client: () => ClientWithCoreApi) {
         return { ...account, account: { objectId: account.accountId, initialSharedVersion: Number(object.owner.Shared.initialSharedVersion) } };
       });
     },
+    /** USDC atoms that an account can give back now. */
+    async free(accountId: string, signal: AbortSignal): Promise<bigint> {
+      try {
+        const { dynamicField } = await client().core.getDynamicField({ parentId: FREE_BALANCES, name: { type: "0x2::object::ID", bcs: id.serialize(accountId).toBytes() }, signal });
+        return BigInt(u64.parse(dynamicField.value.bcs));
+      } catch (error) {
+        // An account that never had money has no entry. A read that failed says nothing.
+        if (error instanceof ObjectError && error.reason === "notFound") return 0n;
+        throw error;
+      }
+    },
     /** The order that a sent request made. The app sends one request in a transaction, so more than one is nobody's of ours. */
     async orderOf(digest: string, signal: AbortSignal): Promise<Request | null> {
       const [requested, ...others] = found(await events(digest, signal), "OrderRequestedEventV1", OrderRequested);
@@ -74,7 +110,8 @@ export function createParchmentChain(client: () => ClientWithCoreApi) {
       // Only an object that is gone has ended. A read that failed says nothing.
       if (object instanceof ObjectError && (object.reason === "notFound" || object.reason === "deleted")) return null;
       if (object instanceof Error) throw object;
-      return object?.owner.$kind === "Shared" ? { objectId: orderId, initialSharedVersion: Number(object.owner.Shared.initialSharedVersion) } : null;
+      if (object?.owner.$kind !== "Shared") throw new Error("A Parchment request could not be read.");
+      return { objectId: orderId, initialSharedVersion: Number(object.owner.Shared.initialSharedVersion) };
     },
     /** How an order ended in the transaction `digest`, or null when that transaction doesn't end it. */
     async end(orderId: string, digest: string, signal: AbortSignal): Promise<OrderEnd | null> {
@@ -84,10 +121,12 @@ export function createParchmentChain(client: () => ClientWithCoreApi) {
       const ofPosition = (event: Readonly<{ position_id: string; account_id: string }>) => event.position_id === finalized.position_id && event.account_id === finalized.account_id;
       const whole = found(all, "ClosePositionEventV1", ClosePosition).find(ofPosition);
       const part = ofType(all, PARTIAL_CLOSE_EVENT, PartialClose).find(ofPosition);
+      const fees = found(all, "CloseFeesEventV2", CloseFees).find(ofPosition);
       const end = ENDS[finalized.outcome] ?? "not_filled";
       return {
         end: end === "session_closed" && finalized.kind === OPENS ? "not_filled" : end, positionId: BigInt(finalized.position_id), priceWad: BigInt(finalized.price_wad), atMs: Number(finalized.finalized_ms),
-        closed: whole ? "all" : part ? "part" : null, queued: (whole ?? part)?.queued ?? false,
+        kind: finalized.kind === OPENS ? "open" : "close", closed: whole ? "all" : part ? "part" : null, money: whole && fees ? wholeClose(whole, fees) : part ? partClose(part) : null,
+        refund: BigInt(finalized.refund), fee: BigInt(finalized.exec_fee),
       };
     },
   });

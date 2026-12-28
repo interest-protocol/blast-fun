@@ -46,7 +46,7 @@ export function liquidationView(holding: Holding | null, market: MarketOnChain, 
   if (ends === null) return null;
   const mark = markPrice(market, nowMs);
   // Waiting orders and funding move it, and Aftermath sells no more than it has to.
-  return { price_usd: billionthsText(ends / BILLIONTH), distance_bps: Number(((ends - mark) * BPS) / mark), compared_with: "mark", fixed: false, takes: "part" };
+  return { price_usd: billionthsText(ends / BILLIONTH), distance_bps: Number(((ends > mark ? ends - mark : mark - ends) * BPS) / mark), compared_with: "mark", fixed: false, takes: "part" };
 }
 
 /** `blast` and `venue` in USDC atoms. */

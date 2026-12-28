@@ -12,6 +12,12 @@ const MOST_BYTES = 2 * 1_024 * 1_024;
 
 export class AftermathReadError extends Error {
   override readonly name = "AftermathReadError";
+  /** The service's answer, when it gave one. */
+  readonly status: number | null;
+  constructor(message: string, { status = null, ...options }: ErrorOptions & Readonly<{ status?: number | null }> = {}) {
+    super(message, options);
+    this.status = status;
+  }
 }
 
 const number = z.number();
@@ -40,26 +46,37 @@ const collateralChanges = z.object({ collateralChanges: z.array(z.object({
 const marketFunding = z.object({ history: z.array(z.object({ timestamp: atMs, longFundingRate: number })) });
 const level = z.object({ size: number.nonnegative(), price: number.positive() });
 const orderBooks = z.object({ orderbooks: z.array(z.object({ orderbook: z.object({ bids: z.array(level), asks: z.array(level) }) })).length(1) });
-const positions = z.object({ accounts: z.array(z.object({ positions: z.array(z.object({
+const positions = z.object({ accounts: z.array(z.object({ accountId: whole, positions: z.array(z.object({
   marketId, collateralUsd: number, baseAssetAmount: number, bidsQuantity: number, asksQuantity: number, leverage: number.nullable(),
-  pendingOrders: z.array(z.object({ orderId: whole, currentSize: whole, initialSize: whole })),
-})) })).length(1) });
+  pendingOrders: z.array(z.object({ orderId: whole, currentSize: whole, initialSize: whole }).refine(({ currentSize, initialSize }) => currentSize > 0n && currentSize <= initialSize)),
+})) })) });
+const dayStats = z.object({ marketsStats: z.array(z.object({ volumeUsd: number.nonnegative(), priceChangePercentage: number })) });
+const markets = z.object({ marketDatas: z.array(z.object({ market: z.object({ objectId: marketId }), metadata: z.object({ image: z.url({ protocol: /^https$/ }) }).nullish() })) });
+const candles = z.object({ candles: z.array(z.object({ timestamp: atMs, open: number.positive(), high: number.positive(), low: number.positive(), close: number.positive(), volume: number.nonnegative() })) });
 const prices = z.object({ marketsPrices: z.array(z.object({ marketId, markPrice: number.positive() })) });
 
 export type OrderEvent = z.output<typeof orderEvents>["orders"][number];
 export type FundingPayment = z.output<typeof collateralChanges>["collateralChanges"][number];
 export type FundingRate = z.output<typeof marketFunding>["history"][number];
 export type Book = z.output<typeof orderBooks>["orderbooks"][number]["orderbook"];
+export type DayStats = z.output<typeof dayStats>["marketsStats"][number];
+export type ApiCandle = z.output<typeof candles>["candles"][number];
 export type MarketEntry = z.output<typeof positions>["accounts"][number]["positions"][number];
 
 /** Rows before a moment, newest first. `next` is null at the end. */
 export type Page<Row> = Readonly<{ rows: readonly Row[]; next: number | null }>;
-const PAGE = 100;
+/** The most the service gives. The largest transaction of ours cancels 200 orders. */
+const PAGE = 256;
+/** The service takes 1,000 requests in 10 seconds from us, so people who look at the same moment share one. It allows 3,000 accounts times markets, of its 87. */
+const TOGETHER = 30;
+const TOGETHER_MS = 40;
+/** The service refuses candles over a longer time. */
+const YEAR_MS = 365 * 86_400_000;
 
 /**
  * One transaction makes many rows at one moment. The service's own next page starts after the last row's moment, so a
  * page that ends in the middle of one loses the rest. A full page therefore gives back its last moment, and asks for all
- * of it again. An account has at most 80 waiting orders in a market, so one moment doesn't fill a page by itself.
+ * of it again. An account has at most 80 waiting orders in a market, so one moment doesn't fill a page by itself unless many markets are emptied at once.
  */
 export function wholeMoments<Row extends Readonly<{ timestamp: number }>>(rows: readonly Row[], limit: number): Page<Row> {
   const last = rows.at(-1);
@@ -75,13 +92,36 @@ export function createAftermathApi(transport: typeof fetch = boundedFetch(TIMEOU
     });
     if (!response.ok) {
       await response.body?.cancel();
-      throw new AftermathReadError(`Aftermath answered ${response.status} to ${path}.`);
+      throw new AftermathReadError(`Aftermath answered ${response.status} to ${path}.`, { status: response.status });
     }
     const text = await readBoundedText(response, MOST_BYTES);
     if (text === null) throw new AftermathReadError(`Aftermath's answer to ${path} is too large.`);
     const parsed = schema.safeParse(JSON.parse(text));
     if (!parsed.success) throw new AftermathReadError(`Aftermath's answer to ${path} has another shape.`, { cause: parsed.error });
     return parsed.data;
+  }
+
+  const positionsOf = async (accounts: readonly bigint[]) => new Map((await read("/accounts/positions", { accountIds: accounts.map(String) }, positions)).accounts.map((each) => [each.accountId, each.positions]));
+  type Asked = PromiseWithResolvers<readonly MarketEntry[]>;
+  let asked = new Map<bigint, Asked>();
+  async function answer(group: ReadonlyMap<bigint, Asked>): Promise<void> {
+    try {
+      const found = await positionsOf([...group.keys()]);
+      for (const [account, { resolve, reject }] of group) {
+        const own = found.get(account);
+        if (own) resolve(own);
+        else reject(new AftermathReadError("Aftermath left out an account."));
+      }
+    } catch (error) {
+      // An account that the service doesn't know yet, made a second ago, fails everybody's request.
+      if (group.size > 1 && error instanceof AftermathReadError && error.status === 404) await Promise.all([...group].map((one) => answer(new Map([one]))));
+      else for (const { reject } of group.values()) reject(error);
+    }
+  }
+  function send(): void {
+    const group = asked;
+    asked = new Map();
+    if (group.size > 0) void answer(group);
   }
 
   return Object.freeze({
@@ -97,7 +137,7 @@ export function createAftermathApi(transport: typeof fetch = boundedFetch(TIMEOU
       }, collateralChanges, signal);
       return wholeMoments(rows, PAGE);
     },
-    /** One point an hour, oldest first. The service gives at most 256 at a time. */
+    /** One point an hour, oldest first, in dollars for each coin of a long. The service gives at most 256 at a time. */
     async marketFunding(market: string, fromMs: number, toMs: number, signal?: AbortSignal): Promise<readonly FundingRate[]> {
       const span = 240 * 3_600_000;
       const starts = Array.from({ length: Math.ceil((toMs - fromMs) / span) }, (_, part) => fromMs + part * span);
@@ -109,9 +149,29 @@ export function createAftermathApi(transport: typeof fetch = boundedFetch(TIMEOU
     async book(market: string, signal?: AbortSignal): Promise<Book> {
       return (await read("/markets/orderbooks", { marketIds: [market] }, orderBooks, signal)).orderbooks[0]!.orderbook;
     },
-    /** The account in each market it uses, with its waiting orders. */
-    async markets(accountId: bigint, signal?: AbortSignal): Promise<readonly MarketEntry[]> {
-      return (await read("/accounts/positions", { accountIds: [String(accountId)] }, positions, signal)).accounts[0]!.positions;
+    /** The account in each market it uses, with its waiting orders. Asked together with other people's, so no one caller can stop it. */
+    markets(accountId: bigint): Promise<readonly MarketEntry[]> {
+      const already = asked.get(accountId);
+      if (already) return already.promise;
+      const mine: Asked = Promise.withResolvers();
+      asked.set(accountId, mine);
+      if (asked.size === TOGETHER) send();
+      else if (asked.size === 1) setTimeout(send, TOGETHER_MS);
+      return mine.promise;
+    },
+    /** The last 24 hours of each market. The answer has no names, only the order that was asked. */
+    async dayStats(ids: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, DayStats>> {
+      const { marketsStats } = await read("/markets/24hr-stats", { marketIds: ids }, dayStats, signal);
+      if (marketsStats.length !== ids.length) throw new AftermathReadError("Aftermath left out a market.");
+      return new Map(ids.map((id, index) => [id, marketsStats[index]!]));
+    },
+    async pictures(ids: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, string>> {
+      const { marketDatas } = await read("/markets", { marketIds: ids }, markets, signal);
+      return new Map(marketDatas.flatMap(({ market, metadata }) => (metadata ? [[market.objectId, metadata.image] as const] : [])));
+    },
+    /** Of the order book's middle price, oldest first, a year at most. */
+    async candles(market: string, resolution: string, fromMs: number, toMs: number, signal?: AbortSignal): Promise<readonly ApiCandle[]> {
+      return (await read("/market/candle-history", { marketId: market, resolution, fromTimestamp: Math.max(fromMs, toMs - YEAR_MS), toTimestamp: toMs }, candles, signal)).candles;
     },
     async markPrices(markets: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, number>> {
       const { marketsPrices } = await read("/markets/prices", { marketIds: markets }, prices, signal);

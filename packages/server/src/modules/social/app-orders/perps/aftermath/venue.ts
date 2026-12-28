@@ -21,7 +21,7 @@ export function createAftermathVenue({ settings, limitOrdersOf, ...trades }: Aft
       if (here === null) return { code: "market_closed" };
       const { market, account, position, stops, nowMs, waiting: { pending, onChain } } = here;
       const margins = new Map(orders.map(({ orderId, spend }) => [String(clientNumber(orderId)), spend]));
-      const held = position && planHolding(market, position, { pending, onChain, marginOf: (clientId) => margins.get(clientId) ?? null, tickets: stops.map(({ ticket }) => ticket.id), nowMs });
+      const held = position && planHolding(market, position, { account: account!.number, pending, onChain, marginOf: (clientId) => margins.get(clientId) ?? null, tickets: stops.map(({ ticket }) => ticket.id), nowMs });
       if (position && !held) return { code: "account_changing" };
       return { now: nowOf(here), held, account: account?.refs ?? null, fee: null };
     },
