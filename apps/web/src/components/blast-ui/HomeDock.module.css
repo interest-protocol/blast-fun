@@ -73,6 +73,7 @@
 }
 @container home-dock (width < 31rem) {
   .dock:has(.preset[data-long]) .cash.cash { display:none; }
+  .dock .preset.preset[data-long] { gap:.25rem; }
 }
 @container home-dock (width < 45rem) {
   .dock:has(.preset[data-long="very"]) .cash.cash { display:none; }
