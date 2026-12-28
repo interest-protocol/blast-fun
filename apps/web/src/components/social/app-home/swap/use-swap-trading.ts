@@ -27,7 +27,7 @@ import { requestTradeQuote } from "../../trades/trades-client.ts";
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 
 /** A trade the dialog sent: its coins, and the swap's ask when it went through the swap (a curve trade has none). */
-export type SwapTradeEnd = Readonly<{ status: "traded" | "pending"; inCoin: WalletCoinView; outCoin: WalletCoinView; ask?: TradeAsk; /** See `SwapPair`. */ onCurve?: string }>;
+export type SwapTradeEnd = Readonly<{ status: "traded" | "pending"; /** The transaction it went through in. */ digest: string | null; inCoin: WalletCoinView; outCoin: WalletCoinView; ask?: TradeAsk; /** See `SwapPair`. */ onCurve?: string }>;
 
 export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => void): Readonly<{ trading: CoinSheetTrading; walletFee: SwapWalletFee }> {
   const viewer = useSocialViewer();
@@ -61,7 +61,7 @@ export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => vo
     const result = await tradeKit.send({ quote: ask.quote, coins: { in: ask.inCoin, out: ask.outCoin }, walletAddress: address, acceptFee: ask.acceptFee, idempotencyKey: ask.idempotencyKey, trackPending: true });
     if (result.status === "fee_required") return result;
     if (result.status === "refused") return { status: "failed", message: result.message, code: result.code };
-    const end = { inCoin: ask.inCoin, outCoin: ask.outCoin, ask };
+    const end = { digest: result.digest, inCoin: ask.inCoin, outCoin: ask.outCoin, ask };
     onEnd({ ...end, status: result.status });
     if (result.status === "traded") return { status: "traded" };
     const free = Date.now() + LOST_ANSWER_MS;

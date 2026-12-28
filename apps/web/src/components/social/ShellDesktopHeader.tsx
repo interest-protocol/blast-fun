@@ -120,7 +120,7 @@ function ShellMoney({ header, trading }: Readonly<{ header: DesktopHeaderProps; 
 }
 
 /** An owner profile lends this same drawer to the header and keeps its signer mounted across tabs. */
-export function useShellMoney(trading: boolean, positions = false) {
+export function useShellMoney(trading: boolean, positions = false, keepPrices = false) {
   const quick = useQuickPreset();
   const quickBuys = useQuickBuys();
   const balances = usePayBalances();
@@ -129,7 +129,7 @@ export function useShellMoney(trading: boolean, positions = false) {
   // No board off Home, so no clock either: the clock is only read against a board row. The
   // drawer's figures stay live all the same -- it streams prices for the coins the viewer holds
   // (`usePortfolioPrices`), and a board only ever supplied prices beside those.
-  const portfolio = usePortfolio({ quick, quickBuys, tap, board: null, balances, trading, rowTrades: positions });
+  const portfolio = usePortfolio({ quick, quickBuys, tap, board: null, balances, trading, rowTrades: positions, keepPrices });
   const { portfolio: portfolioKey } = useDesktopPrefs().keys.actions;
   const onPortfolio = portfolio.state.status !== "loading" && portfolio.desktop ? portfolio.toggle : undefined;
   useShellKey("portfolio", onPortfolio ?? null);

@@ -85,7 +85,7 @@ type WindowProps = Omit<ComponentProps<typeof OrderForm>, "type" | "coin" | "sid
   /** The swap changed its own coin or side. */
   onForm: (on: ReturnType<typeof pairOn>) => void;
   /** A sale of the coin went through. */
-  onSold: (coinType: string) => void;
+  onSold: (coinType: string, digest: string | null) => void;
   /** On a computer they open in the card beside the chart, on a phone in a sheet. */
   beside?: boolean;
 }>;
@@ -97,10 +97,10 @@ export function TradeWindows({ windows, onForm, onSold, ...order }: WindowProps)
   // One request for one form: the form goes on when it changes its own coins.
   if (request?.id !== (swap?.pair ? swap.id : undefined)) setRequest(swap?.pair ? { id: swap.id, pair: swap.pair } : null);
   /** The coins of a swap that went through start empty, also when its form is left before it says so itself. The form kept them under what it traded, which for USDC against SUI is SUI. */
-  const spent = ({ status, inCoin, outCoin, onCurve }: SwapTradeEnd) => {
+  const spent = ({ status, digest, inCoin, outCoin, onCurve }: SwapTradeEnd) => {
     const { type, side } = pairOn({ pay: inCoin, get: outCoin, onCurve });
     state.amounts.at(type, side).write(inCoin, EMPTY_TRADE_AMOUNT);
-    if (side === "sell" && status === "traded") onSold(type);
+    if (side === "sell" && status === "traded") onSold(type, digest);
   };
   return <>
     <SwapWaits beside={beside} onClose={closeSwap} retry={retry} side={swap && !swap.pair ? swap.side : null} />

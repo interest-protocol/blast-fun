@@ -40,6 +40,18 @@ export function coinSums(items: BoardItems, valueOf: (item: BoardItem) => number
   }).sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1));
 }
 
+/** The coins the list shows, each counted whole: also the small balance the list leaves out beside the coin's orders. */
+export function shownSums({ all, items, addsOf }: Readonly<{ all: BoardItems; items: BoardItems; addsOf: (item: BoardItem) => number | null }>): readonly CoinSum[] {
+  const shown = new Set(items.map(({ id }) => id));
+  return coinSums(all, addsOf).filter((sum) => sum.items.some(({ id }) => shown.has(id)));
+}
+
+/** What every share is a part of. Null while something has no price: then no share is known. */
+export function wholeOf(values: readonly (number | null)[]): number | null {
+  const { usd, more } = sumOf(values);
+  return more ? null : usd;
+}
+
 /** What a coin is worth in all. Without a sure figure it is unknown, which is not the same as a coin without a price. */
 export function worthText(sum: CoinSum, { addsOf, valueOf }: Readonly<Record<"addsOf" | "valueOf", (item: BoardItem) => number | null>>, hidden: boolean): string {
   return sum.usd === null && !hidden && sum.items.some((item) => addsOf(item) === null && valueOf(item) !== null) ? NO_VALUE : sumText(sum, hidden);

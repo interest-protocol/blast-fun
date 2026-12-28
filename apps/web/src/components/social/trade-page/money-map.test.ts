@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { BoardItem } from "./board-model.ts";
-import { type CoinSum, coinSums, GAP, keptMap, mapHeight, onlyOrders, ordersText, placeTiles, shareText, splitCoins, worthText } from "./money-map.ts";
+import { type CoinSum, coinSums, GAP, keptMap, mapHeight, onlyOrders, ordersText, placeTiles, shareText, shownSums, splitCoins, wholeOf, worthText } from "./money-map.ts";
 
 const item = (id: string, kind: BoardItem["kind"], coinType: string): BoardItem => ({ id, kind, coinType, order: kind === "limit" || kind === "dca" ? { id } as BoardItem["order"] : null });
 const coins = (...usd: (number | null)[]): readonly CoinSum[] => usd.map((value, at) => {
@@ -20,6 +20,18 @@ test("a coin counts whole: what is held and what waits in its orders, and nothin
   assert.deepEqual(sums.map(onlyOrders), [true, false, false, false, false]);
   assert.equal(ordersText(sums[1]!), "2 limits");
   assert.equal(ordersText({ limits: 1, dcas: 2 }), "1 limit, 2 DCAs");
+});
+
+test("a small balance the list hides still counts in its coin", () => {
+  const worth: Record<string, number> = { half: 40, order: 10, usdc: 50, dust: 1 };
+  const all = [item("half", "coin", "half"), item("order", "limit", "half"), item("usdc", "cash", "usdc"), item("dust", "coin", "dust")];
+  const sums = shownSums({ all, items: [all[1]!, all[2]!], addsOf: ({ id }) => worth[id]! });
+  assert.deepEqual(sums.map(({ key, usd }) => [key, usd]), [["half", 50], ["usdc", 50]], "half of it, not a tenth; and a coin that is hidden whole stays out");
+});
+
+test("no share is known while something has no price", () => {
+  assert.equal(wholeOf([60, 40]), 100);
+  assert.equal(wholeOf([60, null]), null);
 });
 
 test("a coin with a part that has no price is worth more than its figure", () => {

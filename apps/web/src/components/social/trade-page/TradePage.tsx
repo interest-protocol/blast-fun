@@ -33,12 +33,12 @@ import { useWalletPnl } from "../profile/use-profile-data.ts";
 import { useShellMoney } from "../ShellDesktopHeader.tsx";
 import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
 import { useAccountSwitchPending } from "../use-header-account-state.ts";
-import { alertsOf, type BoardItem, canOpen, chosenItem, steppedItem, sumOf } from "./board-model.ts";
+import { alertsOf, type BoardItem, canOpen, chosenItem, steppedItem } from "./board-model.ts";
 import { BoardDetail } from "./BoardDetail.tsx";
 import { BoardTable, useShownItems } from "./BoardTable.tsx";
 import { type CoinSwitch, CoinSwitchContext, type OwnCoin } from "./coin-switch.ts";
 import { PhoneBoard, type PhoneSheet } from "./PhoneBoard.tsx";
-import { coinSums } from "./money-map.ts";
+import { shownSums, wholeOf } from "./money-map.ts";
 import { MoneyMap } from "./MoneyMap.tsx";
 import { EmptyWallet, PortfolioTop } from "./PortfolioTop.tsx";
 import { useLiveTrades } from "./use-live-trades.ts";
@@ -97,7 +97,7 @@ function useTradeScreen({ trading, expected }: PageProps) {
   const { signedIn, sessionPending } = useSocialViewer();
   const guest = !signedIn && !sessionPending;
   const switching = useAccountSwitchPending();
-  const { portfolio, money, dock } = useShellMoney(trading, true);
+  const { portfolio, money, dock } = useShellMoney(trading, true, true);
   usePublishHeaderExtras({ buy: null, money, dock });
   const address = signedIn && !switching ? portfolio.address : undefined;
   const orders = useOpenOrders(address ?? null);
@@ -158,16 +158,16 @@ function useOpenForm({ swap, ordering }: ReturnType<typeof useTradeWindows>, hel
   return { tab, form, phone, kept: narrow && !phone };
 }
 
-type ShareProps = Pick<Parameters<typeof useSaleResult>[0], "address" | "hidden" | "nameOf"> & Readonly<{ switching: boolean }>;
+type ShareProps = Pick<Parameters<typeof useSaleResult>[0], "address" | "hidden" | "nameOf"> & Readonly<{ switching: boolean; coins: Parameters<typeof walletCard>[1] }>;
 
 /** The wallet's card and the one of a sale. A card goes with its wallet. */
-function useShareCard({ address, switching, nameOf, ...amounts }: ShareProps) {
+function useShareCard({ address, switching, nameOf, coins, ...amounts }: ShareProps) {
   const hidden = amounts.hidden || switching;
   const [card, setCard] = useState<PnlCard | null>(null);
   const { callsign } = useSocialViewer();
   const record = useWalletPnl(hidden ? undefined : address);
   const onSold = useSaleResult({ address, hidden, nameOf, onCard: setCard });
-  const own = address && callsign ? walletCard(record, callsign, address) : null;
+  const own = address && callsign ? walletCard(record, coins, callsign, address) : null;
   const shown = card?.wallet === address ? card : null;
   return {
     onSold, onShare: own && (() => setCard(own)),
@@ -283,7 +283,7 @@ function TradeScreen({ closed, ...props }: PageProps & Readonly<{ /** No order c
   const { hidden } = portfolio;
   const [sheet, setSheet] = useState<PhoneSheet>(null);
   const [listed, setListed] = useState(false);
-  const share = useShareCard({ address, hidden, switching, nameOf: (type) => board.coinOf(type).symbol });
+  const share = useShareCard({ address, hidden, switching, coins: portfolio.coins, nameOf: (type) => board.coinOf(type).symbol });
 
   const windows = useTradeWindows({ state, coin });
   const { tab, form, phone, kept } = useOpenForm(windows, held);
@@ -302,9 +302,9 @@ function TradeScreen({ closed, ...props }: PageProps & Readonly<{ /** No order c
     <TradeMarketCard address={address} coin={coin} expected={expected} limits={orders.data?.limit ?? undefined} nowMs={now} onMoved={onMoved} retry={retry} view={view} />
   </div></CoinSwitchContext>;
 
-  const sums = coinSums(board.items, board.addsOf);
+  const sums = shownSums(board);
   // A hidden small balance is still a part of the money.
-  const whole = sumOf(board.all.map(board.addsOf)).usd ?? 0;
+  const whole = wholeOf(board.all.map(board.addsOf));
   const overview = onOverview(screen, phone);
   const { trade, glows, follows } = useLiveTrades({ sums, expected, on: overview });
   const empty = isEmpty(board);
@@ -312,7 +312,7 @@ function TradeScreen({ closed, ...props }: PageProps & Readonly<{ /** No order c
   const onRest = () => { screen.table.setFilter("all"); screen.table.setQuery(null); toTable(); };
   const map = <MapOrStart address={address} board={board} empty={empty} glows={glows} hidden={hidden} onDeposit={() => onWallet("deposit")} onPick={(item) => open(() => pick(item))} onRest={onRest} phone={phone} positions={positions} sums={sums} switching={switching} whole={whole} />;
 
-  const forms = <TradeWindows balances={balances} beside={!phone} closed={closed} coin={coin} held={held} holdings={screen.holdings} onHeld={screen.setHeld} onSold={(type) => void share.onSold(type)} retry={retry} state={state} view={view} windows={windows}
+  const forms = <TradeWindows balances={balances} beside={!phone} closed={closed} coin={coin} held={held} holdings={screen.holdings} onHeld={screen.setHeld} onSold={(type, digest) => void share.onSold(type, digest)} retry={retry} state={state} view={view} windows={windows}
     onCoin={(next) => { screen.setNamed(next); page.openCoin(coinKey(next.coinType) ?? next.coinType); }}
     onForm={(on) => { screen.setNamed(on.coin); page.followForm(on.type, on.side); }}
     onSide={(side) => { if (state.coin !== null) page.followForm(state.coin, side); }}

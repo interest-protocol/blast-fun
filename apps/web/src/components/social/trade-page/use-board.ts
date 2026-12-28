@@ -100,9 +100,10 @@ function useBoardCoins(types: readonly string[], holdings: ReadonlyMap<string, P
 type Orders = Pick<ReturnType<typeof useOpenOrders>, "data" | "isError" | "dataUpdatedAt">;
 
 /** The SUI and USDC to trade with, and what waits in presales: the rest of the wallet's total. */
-function restOf({ state }: TradePortfolio): readonly Readonly<{ item: BoardItem; usd: number | null; amount: string | null }>[] {
+function restOf({ state, coinsCash }: TradePortfolio): readonly Readonly<{ item: BoardItem; usd: number | null; amount: string | null }>[] {
   if (state.status !== "ready") return [];
-  const { wallet } = state.summary;
+  // Of the same read as the coins, or a sale stands in both.
+  const wallet = coinsCash ?? state.summary.wallet;
   const presales = walletParts(state)?.presales ?? 0;
   const cash = wallet ? [["sui", SUI_COIN_TYPE, wallet.sui], ["usdc", USDC_COIN_TYPE, wallet.usdc]] as const : [];
   return [
@@ -159,7 +160,7 @@ type Seen = Readonly<{ owner: string | undefined; listedAt: number; left: Readon
 const hasLess = (now: Seen["left"], before: Seen["left"]) => [...before].some(([id, had]) => (now.get(id) ?? -1n) < had);
 
 /** What left an order (it ended, was cancelled or traded) is in the wallet, but not in the last read of it: reads it again, and says so until then. */
-function useMoneyBack(orders: readonly Order[] | undefined, listedAt: number, { address: owner, summaryUpdatedAt, retryHoldings }: TradePortfolio): boolean {
+function useMoneyBack(orders: readonly Order[] | undefined, listedAt: number, { address: owner, summaryUpdatedAt, coinsCash, coinsUpdatedAt, retryHoldings }: TradePortfolio): boolean {
   const [seen, setSeen] = useState<Seen | null>(null);
   if (orders && (seen?.owner !== owner || seen?.listedAt !== listedAt)) {
     const left = new Map(orders.map(({ id, remaining }) => [id, remaining]));
@@ -167,7 +168,7 @@ function useMoneyBack(orders: readonly Order[] | undefined, listedAt: number, { 
     setSeen({ owner, listedAt, left, movedAt: before && hasLess(left, before.left) ? listedAt : before?.movedAt ?? 0 });
   }
   const knownAt = seen?.movedAt ? seen.movedAt + SETTLE_MS : 0;
-  const waits = orders !== undefined && seen?.owner === owner && summaryUpdatedAt < knownAt;
+  const waits = orders !== undefined && seen?.owner === owner && (coinsCash ? Math.min(summaryUpdatedAt, coinsUpdatedAt) : summaryUpdatedAt) < knownAt;
   const read = useEffectEvent(retryHoldings);
   useEffect(() => {
     if (!waits) return;
@@ -207,6 +208,9 @@ export function useBoard({ charted, ...reads }: Reads & Readonly<{ /** The coin 
   // The small coin on the chart keeps its row.
   const items: BoardItems = hideSmallBalances ? all.filter((item) => item.coinType === charted || !small.has(item)) : all;
 
+  const ending = waiting.length < placed.length || onItsWay;
+  const list = readsOf(reads);
+
   return {
     ...coins, items, /** Also what the list leaves out as small. */ all, small: small.size, holdingOf: (type: string) => held.get(type),
     /** What an item is worth now: a coin as it is held, an order by what it still holds. */
@@ -218,8 +222,10 @@ export function useBoard({ charted, ...reads }: Reads & Readonly<{ /** The coin 
     /** What stands in orders, beside the wallet's own total. Null without any. */
     inOrders: waiting.length ? { ...sumOf(waiting.map(inside)), /** Something in it is counted at an old price. */ old: waiting.some((order) => { const { usd, old } = coins.priceOf(insideType(order)); return usd !== null && old; }) } : null,
     /** Money that left an order is on its way back, and in neither figure for sure. */
-    ending: waiting.length < placed.length || onItsWay, onEnding,
-    ...readsOf(reads),
+    ending, onEnding,
+    ...list,
+    /** With nothing else in the wallet, money on its way back is waited for: it is not empty. */
+    coinsPending: list.coinsPending || (ending && !all.length && !list.coinsFailed),
   };
 }
 
