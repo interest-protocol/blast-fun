@@ -36,7 +36,7 @@ const on: PerpsMarketSettings = { aftermathOpen: true, parchmentOpen: true, maxL
 function world({ settings = on, ...change }: Partial<Omit<PerpsMarketsDependencies, "settings">> & Readonly<{ settings?: PerpsMarketSettings }> = {}) {
   let ms = NOW;
   const markets = createPerpsMarkets({
-    state: { markets: async () => [market(FIRST), market(SECOND, { symbol: "BP" })] },
+    state: { markets: async () => [market(FIRST), market(SECOND, { symbol: "BP", maintenanceRatio: WAD / 40n })] },
     api: {
       dayStats: async () => new Map([[FIRST, { volumeUsd: 410_000.123, priceChangePercentage: -0.0088 }]]), pictures: async () => new Map([[FIRST, "https://example.test/pump.svg"]]),
       candles: async (_id, _resolution, from, to) => [candle(from, 0.51), candle(to - (to % MINUTE), 0.52)],
@@ -65,6 +65,7 @@ test("the list has both venues, coins only, with what Aftermath's service knows"
   const [first, second, other] = markets;
   assert.deepEqual([first!.price_usd, first!.mark_price_usd, first!.change_24h_bps, first!.volume_24h_usd, first!.open_interest_usd], ["0.501", "0.5", -88, "410000.12", "50.00"]);
   assert.deepEqual([first!.longs_share_bps, first!.longs_count, first!.shorts_count, first!.max_leverage, first!.min_size_usd, first!.venue_fee_bps, first!.funding_bps_hour], [8494, 141, 25, 15, "1.00", "4.5", "-0.8333"]);
+  assert.deepEqual([first!.maintenance_bps, second!.maintenance_bps, other!.maintenance_bps], ["333.33333333333333", "250", null]);
   assert.deepEqual([first!.max_size_usd, other!.max_size_usd], [{ long: "450.00", short: "450.00" }, { long: "5000.00", short: "0.00" }]);
   assert.deepEqual([second!.longs_count, second!.change_24h_bps, second!.logo_url, second!.can_open], [null, null, null, true]);
   assert.deepEqual([other!.price_usd, other!.mark_price_usd, other!.logo_url, other!.min_leverage, other!.min_size_usd, other!.venue_fee_bps, other!.can_increase], ["0.00340343", null, first!.logo_url, 50, "45.00", "300", false]);

@@ -116,7 +116,7 @@ function aftermathView(market: MarketOnChain, { stats, pictures, counts }: Extra
     price_usd: priceText(bestBid === null || bestAsk === null ? index.price : ((bestBid + bestAsk) / 2n) * BILLIONTH), mark_price_usd: priceText(mark), price_at_ms: index.atMs, stale,
     change_24h_bps: day ? Math.round(day.priceChangePercentage * 10_000) : null, volume_24h_usd: day ? day.volumeUsd.toFixed(2) : null,
     open_interest_usd: dollarsText(times(market.openInterest, mark)), ...countsView(counts?.get(marketId) ?? null),
-    ...leverage.view, min_size_usd: costText(atomsUp(market.leastOrderUsd)), max_size_usd: { long: largest, short: largest }, funding_bps_hour: fundingText(hourlyFunding(market)), venue_fee_bps: decimalText(market.takerFee, 14),
+    ...leverage.view, min_size_usd: costText(atomsUp(market.leastOrderUsd)), maintenance_bps: decimalText(market.maintenanceRatio, 14), max_size_usd: { long: largest, short: largest }, funding_bps_hour: fundingText(hourlyFunding(market)), venue_fee_bps: decimalText(market.takerFee, 14),
     status: trades ? "open" : "paused", closes_at_ms: null, force_close: false,
     can_open: refusal === null, can_close: trades, can_increase: refusal === null, can_add_margin: trades, can_close_part: trades, refusal,
   };
@@ -132,7 +132,7 @@ function parchmentView(facts: MarketFacts, logo: string | null, { parchmentOpen,
     price_usd: facts.priceWad === null ? null : priceText(facts.priceWad), mark_price_usd: null, price_at_ms: facts.priceAtMs, stale,
     change_24h_bps: facts.change24hBps, volume_24h_usd: facts.volume24h === null ? null : usdText(facts.volume24h), open_interest_usd: usdText(facts.openInterest),
     ...countsView(longs === null || shorts === null ? null : { longs, shorts, atMs: nowMs }),
-    ...leverage.view, min_size_usd: costText(facts.minSize), max_size_usd: { long: usdText(facts.mostNew.long), short: usdText(facts.mostNew.short) }, funding_bps_hour: null, venue_fee_bps: String(facts.winFeeBps),
+    ...leverage.view, min_size_usd: costText(facts.minSize), maintenance_bps: null, max_size_usd: { long: usdText(facts.mostNew.long), short: usdText(facts.mostNew.short) }, funding_bps_hour: null, venue_fee_bps: String(facts.winFeeBps),
     status, closes_at_ms: facts.closesAtMs, force_close: facts.closesAtMs !== null,
     can_open: refusal === null, can_close: closes, can_increase: false, can_add_margin: false, can_close_part: closes, refusal,
   };

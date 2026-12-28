@@ -217,6 +217,8 @@ export const appPerpMarketSchema = z.object({
   /** Of the open positions, not of their money. */
   longs_share_bps: z.number().int().min(0).max(10_000).nullable(), longs_count: count.nullable(), shorts_count: count.nullable(), longs_count_of: z.literal("open_positions"), longs_at_ms: atMs.nullable(),
   min_leverage: leverage, max_leverage: leverage, min_size_usd: usd,
+  /** Aftermath: the share of a position's size that its margin must stay above. Null at Parchment, which has no such share. */
+  maintenance_bps: amount.nullable(),
   /** The largest new position that the market takes now, before the person's own limits. Null while it isn't known. */
   max_size_usd: z.object({ long: usd, short: usd }).nullable(),
   /** What a long pays an hour. Below zero the shorts pay. Null where nobody pays for time. */
