@@ -3328,11 +3328,13 @@ How much money this person made, first and largest, for one wallet or all of the
 
 [blocks/profile/ProfileWallets.tsx](blocks/profile/ProfileWallets.tsx) · examples [blocks/profile/ProfileWallets.example.tsx](blocks/profile/ProfileWallets.example.tsx) · `/dev/ui#blocks/profile/ProfileWallets`
 
-The wallets behind a profile, in the open, each with what it made.
+Several wallets, in the open, each with what it made.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `profile-wallets-one` | One wallet: an address to copy | both |
+| `profile-wallets-reading` | The wallets are still being read | both |
+| `profile-wallets-failed` | The wallets could not be read | both |
 | `profile-wallets-two` | Two wallets | both |
 | `profile-wallets-many` | Many wallets: the rest in a searchable list | both |
 | `profile-wallets-pending` | Results still loading | both |

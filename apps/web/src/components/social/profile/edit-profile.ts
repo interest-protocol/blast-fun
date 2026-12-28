@@ -14,9 +14,6 @@ import type { ApiResult } from "#web/components/social/social-api.ts";
 /** The page's Edit button, for the sheet to hand focus back to. */
 export const EDIT_PROFILE_BUTTON = "edit-profile";
 
-/** The field Edit profile opens on. */
-export type ProfileEditField = "name" | "bio" | "links";
-
 export type PictureChange =
   | Readonly<{ kind: "keep" }>
   | Readonly<{ kind: "source" }>
