@@ -34,6 +34,7 @@ import { ToastProvider } from "./Toasts";
 import { useToastAfterReload } from "./reload-toast";
 import { TooltipGroup } from "./TooltipGroup";
 import { useListRestoration } from "./list-restoration.ts";
+import { takeEarlyKey } from "./early-choice.ts";
 import { useHeaderExtras } from "./header-extras.tsx";
 import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 import { keyShortcuts, tipWithKey } from "./blocks/home/desktop/hotkeys.ts";
@@ -342,8 +343,11 @@ function ShellFrame({
       run(action);
     };
     document.addEventListener("keydown", onKey);
+    // A key from before React ran. Home's Search takes its own (`DesktopSearch`).
+    const early = home ? null : takeEarlyKey();
+    if (early) onKey(early);
     return () => document.removeEventListener("keydown", onKey);
-  }, [homeKeys, run]);
+  }, [home, homeKeys, run]);
 
   const { onSearch, onSwap } = shellActionHandlers(run, home);
   const guest = !signedIn && !viewerLoading;

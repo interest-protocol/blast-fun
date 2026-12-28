@@ -16,8 +16,8 @@ const STAYS = "Stays in your wallet";
 /** What the wallet needs for this launch, and what it holds. The review sheet has the rest. */
 export function launchBalanceFacts(payment: LaunchPayment, amountsHidden: boolean): FormFact[] {
   return [
-    { label: "Required balance", value: requiredBalance(payment), total: true },
-    { label: "Available", value: available(payment, amountsHidden) },
+    { label: "Required balance", value: requiredBalance(payment), total: true, amounts: true },
+    { label: "Available", value: available(payment, amountsHidden), amounts: true },
   ];
 }
 
@@ -38,7 +38,7 @@ export function launchTerms(state: LaunchState, payment: LaunchPayment): FormFac
     ...upfrontFee(state),
     { label: atSigning ? "Network gas" : "Gas reserve", value: atSigning ? "At signing" : number(gas) },
     ...swaps.map((route) => ({ label: `${legTitle(route.leg)} swap`, value: routedLegText(route) })),
-    { label: "Required balance", value: requiredBalance(payment), total: true },
+    { label: "Required balance", value: requiredBalance(payment), total: true, amounts: true },
     // Right above the button that does it.
     { label: "After launch", value: "Curve and pool locked" },
   ];
@@ -50,7 +50,7 @@ export function launchFinePrint(state: LaunchState, payment: LaunchPayment, amou
   // The post-quantum path pays in place of publishing, and signs nothing for it once that is paid.
   const signatures = LAUNCH_PUBLISH_STEPS.length - (selectedPostQuantum(state) && state.stored?.payment_state === "paid" ? 1 : 0);
   return [
-    { label: "Available", value: available(payment, amountsHidden) },
+    { label: "Available", value: available(payment, amountsHidden), amounts: true },
     ...(atSigning ? [] : [{ label: "Unused gas", value: STAYS }]),
     ...(payment.routed?.routes.length ? [{ label: "Swap change", value: STAYS }] : []),
     { label: "You sign", value: `Up to ${signatures} times` },

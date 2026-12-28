@@ -23,6 +23,7 @@ registerHooks({
 const { SocialSession } = await import("./SocialSession");
 const { portfolioQuery } = await import("./queries");
 const { useServedBalance, useServedPress } = await import("./use-served-balance");
+const servedWallet = await import("./served-wallet");
 const { useSocialViewer } = await import("./SignInGate");
 const { useHomeWalletPortfolio } = await import("./app-home/use-trading-portfolio");
 const { PORTFOLIO_LOADING } = await import("#web/components/blast-ui/portfolio.ts");
@@ -36,23 +37,26 @@ const account = (id: number, address: string) => ({
 const served = (readAtMs = Date.now()) => ({ did: DID, address: OWN, portfolio: READY_PORTFOLIO, readAtMs });
 
 /** The page as the browser gets it: hydrated from the server's HTML while the sign-in service still starts. */
-async function openPage(t: test.TestContext, read: Promise<ReturnType<typeof served> | null>, { logout = async () => undefined as void, refuse = false } = {}) {
+async function openPage(t: test.TestContext, read: Promise<ReturnType<typeof served> | null>, { logout = async () => undefined as void, refuse = false, ended = false } = {}) {
   const dom = new JSDOM('<div id="mount"></div>', { url: "https://blast.test" });
   const auth: Auth = { ready: false, authenticated: false, user: null, getAccessToken: async () => auth.user?.id ?? null, logout };
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true, t013Privy: auth });
   const reads: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://blast.test");
+    if (ended) return Response.json({ error: { code: "unauthorized", message: "Sign in to continue." } }, { status: 401 });
     if (url.pathname === "/api/social/me") return Response.json({ account: account(2, `0x${"b".repeat(64)}`) });
     if (url.pathname !== "/api/social/me/portfolio") return Response.json({});
     reads.push(url.searchParams.get("wallet") ?? "");
     if (refuse) return Response.json({ error: { code: "unauthorized", message: "Sign in to continue." } }, { status: 401 });
     return Response.json({ ...READY_PORTFOLIO, balances: { ...READY_PORTFOLIO.balances!, sui: { atoms: "1", usd: "0.00" } } });
   });
-  const page = { shown: null as string | null, today: null as number | null, live: null as string | null, outdated: false, viewer: null as ReturnType<typeof useSocialViewer> | null, press: () => {}, opened: 0 };
+  const page = { shown: null as string | null, wallet: null as string | null, today: null as number | null, live: null as string | null, outdated: false, viewer: null as ReturnType<typeof useSocialViewer> | null, press: () => {}, opened: 0 };
   /** Every figure either source ever put on the page, so a figure that flashes for one render still counts. */
   const seen: string[] = [];
+  const { useServedWallet } = servedWallet;
   function Header() {
+    page.wallet = useServedWallet()?.address ?? null;
     const { address, portfolio, outdated } = useHomeWalletPortfolio();
     page.outdated = outdated;
     const pending = useServedBalance(portfolio ? { status: "ready", summary: { total_usd: 0, today: null } } : PORTFOLIO_LOADING, address);
@@ -66,7 +70,7 @@ async function openPage(t: test.TestContext, read: Promise<ReturnType<typeof ser
     return <i>{page.live ?? page.shown ?? "loading"}</i>;
   }
   const client = createTestQueryClient({ queries: { gcTime: Number.POSITIVE_INFINITY } });
-  const seed = { did: DID, expiresAtMs: Date.now() + 60_000, account: account(1, OWN) };
+  const seed = { did: DID, expiresAtMs: ended ? 0 : Date.now() + 60_000, account: account(1, OWN) };
   const tree = () => <QueryProvider client={client}><SocialSession accountSeed={seed} servedWallet={read}><Header /></SocialSession></QueryProvider>;
   const mount = document.getElementById("mount")!;
   mount.innerHTML = renderToString(tree());
@@ -158,6 +162,13 @@ test("signing out takes the page's balance away", async (t) => {
   assert.equal(page.shown, null, "while the sign-out runs");
   await act(async () => ended.resolve());
   assert.equal(page.shown, null, "and once it is done, before the sign-in service has said so");
+});
+
+test("a sign-in the server has ended takes the page's wallet away, though the sign-in service still names the reader", async (t) => {
+  const { page, answer } = await openPage(t, Promise.resolve(served()), { ended: true });
+  assert.equal(page.wallet, OWN);
+  await answer(DID);
+  await waitFor(() => page.wallet === null, "no wallet is called the reader's own");
 });
 
 test("a balance still on its way when the reader signs out never arrives", async (t) => {

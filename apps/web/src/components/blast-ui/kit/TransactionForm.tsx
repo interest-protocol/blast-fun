@@ -26,6 +26,8 @@ export type FormFact = Readonly<{
   wide?: true;
   /** The sum the button asks for. */
   total?: true;
+  /** Two amounts, "0.5 SUI + 1,000 USDC": the second goes under the first where both don't fit. An amount is never cut. */
+  amounts?: true;
 }>;
 
 type DataProps = Readonly<Record<`data-${string}`, string | boolean | undefined>>;
@@ -198,7 +200,7 @@ const saidWords = (said: ReactNode) => (typeof said === "string" ? <DiagnosticTe
  */
 export function FactRows({ rows, waiting = false, ...props }: Readonly<{ "aria-label"?: string; id?: string; rows: readonly FormFact[]; waiting?: boolean }>) {
   return <dl {...props} className={styles.facts}>
-    {rows.map(({ label, value, tone, total, wide }) => <div data-total={total} data-wide={wide} key={label}>
+    {rows.map(({ label, value, tone, total, wide, amounts }) => <div data-amounts={amounts} data-total={total} data-wide={wide} key={label}>
       <dt>{label}</dt>
       <FactValue tone={tone} value={value} waiting={waiting} />
     </div>)}
