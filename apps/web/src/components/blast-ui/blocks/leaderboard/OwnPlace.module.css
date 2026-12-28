@@ -108,7 +108,7 @@
 }
 @media (max-width: 760px) {
   .bar {
-    bottom: calc(var(--shell-phone-nav-height, 4.5rem) + 0.5rem);
+    bottom: calc(var(--shell-phone-nav-height, 4rem) + 0.5rem);
   }
   .bar .open {
     min-height: 3.75rem;

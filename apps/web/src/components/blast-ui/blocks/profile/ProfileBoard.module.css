@@ -63,10 +63,11 @@
       background: var(--home-control);
       box-shadow: var(--home-glass-edge);
     }
-    .wrap .phoneMenu nav:first-child a { border-radius: var(--rd-s); }
+    /* As low as Home's lane selector: the kit's 44px press area takes the bar's padding. */
+    .wrap .phoneMenu nav:first-child a { min-height: 2.25rem; border-radius: var(--rd-s); }
     .wrap .phoneMenu nav:first-child a[aria-current] { background: var(--home-control-on); }
     .wrap > .phoneMenu ~ :is(.content, .identity) :is(a, button, summary, input, select, [tabindex]) {
-      scroll-margin-block-end: calc(var(--shell-phone-nav-height, 0px) + 4.5rem);
+      scroll-margin-block-end: calc(var(--shell-phone-nav-height, 0px) + 4rem);
     }
   }
 }

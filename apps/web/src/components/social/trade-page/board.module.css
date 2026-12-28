@@ -93,8 +93,8 @@
 .reach {
   position: fixed;
   z-index: 35;
-  inset-inline: max(var(--page-gutter, 1rem), env(safe-area-inset-left, 0px)) max(var(--page-gutter, 1rem), env(safe-area-inset-right, 0px));
-  inset-block-end: calc(var(--shell-phone-nav-height, 4.5rem) + 0.5rem);
+  inset-inline: max(var(--page-gutter, .75rem), env(safe-area-inset-left, 0px)) max(var(--page-gutter, .75rem), env(safe-area-inset-right, 0px));
+  inset-block-end: calc(var(--shell-phone-nav-height, 4rem) + 0.5rem);
 }
 @media (max-width: 760px) {
   .also button { min-block-size: 2.75rem; }
