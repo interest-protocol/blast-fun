@@ -1,13 +1,16 @@
-/** The ways the chart draws a price, in the menu's order. `type` is KLineCharts' own name; a line is its area without the fill. */
+/** The ways the chart draws a price, in the menu's order. */
 export const CHART_STYLES = [
-  { id: "candles", label: "Candles", type: "candle_solid" },
-  { id: "hollow", label: "Hollow candles", type: "candle_up_stroke" },
-  { id: "bars", label: "Bars", type: "ohlc" },
-  { id: "line", label: "Line", type: "area" },
-  { id: "area", label: "Area", type: "area" },
+  { id: "candles", label: "Candles" },
+  { id: "hollow", label: "Hollow candles" },
+  { id: "bars", label: "Bars" },
+  { id: "line", label: "Line" },
+  { id: "area", label: "Area" },
 ] as const;
 
 export type ChartStyleId = (typeof CHART_STYLES)[number]["id"];
+
+/** KLineCharts' own names; a line is its area without the fill. */
+export const STYLE_TYPES = { candles: "candle_solid", hollow: "candle_up_stroke", bars: "ohlc", line: "area", area: "area" } as const satisfies Record<ChartStyleId, string>;
 
 export type ChartStyleChoice = Readonly<{ value: ChartStyleId; set: (value: ChartStyleId) => void }>;
 

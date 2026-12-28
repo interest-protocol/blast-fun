@@ -28,12 +28,14 @@ export function indicatorNumber(id: ChartIndicatorId, index: number, text: strin
   return fits ? value : null;
 }
 
-export const indicatorParamsOf = (id: ChartIndicatorId, settings: IndicatorSettings): readonly number[] => settings[id] ?? CHART_INDICATORS.find(item => item.id === id)!.params;
+const usualParams = (id: ChartIndicatorId): readonly number[] => CHART_INDICATORS.find(item => item.id === id)?.params ?? [];
+
+export const indicatorParamsOf = (id: ChartIndicatorId, settings: IndicatorSettings): readonly number[] => settings[id] ?? usualParams(id);
 
 /** The settings with one indicator's numbers replaced; the usual ones are left out, so they follow a later change of ours. */
 export function withIndicatorParams(settings: IndicatorSettings, id: ChartIndicatorId, params: readonly number[]): IndicatorSettings {
   const next = { ...settings, [id]: params };
-  if (params.join() === CHART_INDICATORS.find(item => item.id === id)!.params.join()) delete next[id];
+  if (params.join() === usualParams(id).join()) delete next[id];
   return next;
 }
 

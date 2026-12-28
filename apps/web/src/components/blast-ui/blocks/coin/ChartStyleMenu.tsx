@@ -13,7 +13,7 @@ const STYLE_ICONS: Record<ChartStyleId, ReactNode> = {
 
 /** The chart's candle style, beside the candle sizes as on Pump.fun, Fomo and Hyperliquid. The button shows the style in use. */
 export function ChartStyleMenu({ choice, className }: Readonly<{ choice: ChartStyleChoice; className?: string }>) {
-  const label = CHART_STYLES.find(({ id }) => id === choice.value)!.label;
+  const label = CHART_STYLES.find(({ id }) => id === choice.value)?.label;
   return <KitMenu>
     <KitMenuTrigger render={<IconButton tone="muted" size="sm" className={className} title="Chart style" aria-label={`Chart style: ${label}`}>{STYLE_ICONS[choice.value]}</IconButton>} />
     <KitMenuPopup className={menu.menu} aria-label="Chart style">
