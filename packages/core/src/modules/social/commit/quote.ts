@@ -458,11 +458,12 @@ export function commitToastSub(
 /**
  * Whole coins to atoms, floored, so a rounded display never asks for more than
  * was typed. The browser turns the panel's quote-coin amount into the atoms
- * it asks the commit route to build (`POST /api/social/me/commits`).
+ * it asks the commit route to build (`POST /api/social/me/commits`). From 1e21 on
+ * `toFixed` writes an exponent; no wallet holds as much, so it counts as the most that has digits.
  */
 export function toAtoms(amount: number, decimals: number): bigint {
   if (!Number.isFinite(amount) || amount <= 0) return 0n;
-  const [whole = "0", fraction = ""] = amount.toFixed(Math.min(decimals, 20)).split(".");
+  const [whole = "0", fraction = ""] = Math.min(amount, 1e20).toFixed(Math.min(decimals, 20)).split(".");
   const padded = `${fraction}${"0".repeat(decimals)}`.slice(0, decimals);
   return BigInt(`${whole}${padded}`);
 }

@@ -347,6 +347,7 @@ test("T-026/T-028: a commitment becomes atoms in the sale's own coin, floored", 
   assert.equal(toAtoms(0.000_001, 6), 1n);
   assert.equal(toAtoms(0, 6), 0n);
   assert.equal(toAtoms(-5, 6), 0n);
+  assert.equal(toAtoms(1e21, 6), toAtoms(1e20, 6), "a number too long to write out is still refused as too much, not a crash");
   assert.equal(toAtoms(Number.NaN, 6), 0n);
   // The route a sale takes: an allowlisted sale proves its leaf.
   assert.equal(commitRoute({ allowlisted: false }), "open");
