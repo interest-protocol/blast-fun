@@ -142,8 +142,10 @@ function mostPart(position: Position, { risk }: ApiMarket, least: ReturnType<typ
   return smallerThan(partOf(position, BigInt(most)), least) ? 0 : most;
 }
 
-/** What a win at its limit pays: a price so far away that every curve is past it. */
-const atItsLimit = (position: Position, shares: Shares) => closeAt(position, position.isLong ? position.entryWad * FAR : 1n, shares).returns;
+/** The request's fee comes out of what closes, so it is taken off here too. */
+const afterRequestFee = (result: Result, fee: bigint): Result => ({ ...result, returns: result.returns > fee ? result.returns - fee : 0n, venueFees: result.venueFees + fee });
+/** What a win at its limit pays, margin included and every fee off: a price so far away that every curve is past it. */
+const atItsLimit = (position: Position, shares: Shares, { execFee }: ApiMarket) => afterRequestFee(closeAt(position, position.isLong ? position.entryWad * FAR : 1n, shares), execFee).returns;
 
 export type ParchmentDependencies = Readonly<{ api: ParchmentApi; chain: ParchmentChain; settings: () => ParchmentSettings; packages?: Packages; now?: () => number }>;
 
@@ -155,8 +157,6 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
   };
   const shares = ({ trim }: ApiConfig, builder: Readonly<{ feeBps: number }> | null): Shares => ({ winShareBps: trim.maxShareBps, blastFeeBps: BigInt(builder?.feeBps ?? 0) });
   const marketNow = async (marketId: string) => (await api.markets()).find((market) => market.marketId === marketId);
-  /** The request's fee comes out of what closes, so it is taken off here too. */
-  const afterRequestFee = (result: Result, fee: bigint): Result => ({ ...result, returns: result.returns > fee ? result.returns - fee : 0n, venueFees: result.venueFees + fee });
 
   async function markets(): Promise<readonly MarketFacts[]> {
     const [live, stats, limits] = await Promise.all([api.markets(), api.stats().catch(() => []), api.payoutLimits().catch(() => null)]);
@@ -222,7 +222,7 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
     const liquidationWad = liquidationPrice({ isLong, entryWad: price.priceWad, leverage: times, bufferWad: risk.bustBufferWad });
     return {
       open: { market: known, isLong, leverage: times, marginAtoms, depositAtoms: spend, execFeeAtoms: execFee, builder }, accountId: using.account?.accountId ?? null, ...price, margin, size, spend, maxSize,
-      liquidation: { priceWad: liquidationWad, distanceBps: distanceBps(price.priceWad, liquidationWad) }, mostReturned: atItsLimit(position, shares(config, builder)), priceLimit: "none",
+      liquidation: { priceWad: liquidationWad, distanceBps: distanceBps(price.priceWad, liquidationWad) }, mostReturned: atItsLimit(position, shares(config, builder), market), priceLimit: "none",
     };
   }
 
@@ -250,7 +250,7 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
         positionId: position.positionId, accountId: position.accountId, market: known, isLong: position.isLong, openedAtMs: position.openedAtMs, leverage: Number(position.leverage), margin: position.margin,
         size: position.notional, entryWad: position.entryWad, liquidationWad: position.bustWad, liquidationDistanceBps: price ? distanceBps(price.priceWad, position.bustWad) : null,
         priceWad: price?.priceWad ?? null, priceAtMs: price?.priceAtMs ?? null, ifClosedNow: price && market && facts.winLimit !== null ? afterRequestFee(closeOrLiquidation(facts, price.priceWad, cut), market.execFee) : null,
-        mostReturned: facts.winLimit === null ? null : atItsLimit(facts, cut),
+        mostReturned: market && facts.winLimit !== null ? atItsLimit(facts, cut, market) : null,
         maxClosePartBps: market && least && config.partialClose && config.tradePackageId === packages.trade ? mostPart(facts, market, least) : 0,
         closesAtMs: position.autoCloseAtMs, closing: closing.has(position.positionId),
       };

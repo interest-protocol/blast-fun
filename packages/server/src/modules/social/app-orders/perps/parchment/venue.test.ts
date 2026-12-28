@@ -122,13 +122,15 @@ test("an offer says what can be lost, what can be won, and where everything is g
   assert.equal(quote.open.marginAtoms + quote.open.execFeeAtoms, 10_000_000n);
   assert.equal(quote.size, 999_500_000n);
   assert.equal(quote.liquidation.distanceBps, 92);
-  // 20 times the margin, less 3% and the close fee, and the margin back.
-  assert.equal(quote.mostReturned, 9_995_000n + 199_900_000n - 5_997_000n - 39_980n);
+  // 20 times the margin, less 3%, the close fee and the request's 0.005, and the margin back.
+  assert.equal(quote.mostReturned, 9_995_000n + 199_900_000n - 5_997_000n - 39_980n - 5_000n);
   assert.equal(quote.priceLimit, "none");
   assert.deepEqual(names(await on.buildOpen(OWNER, quote, signal)), ["deposit", "assert_exec_fee_at_most", "zero", "request_open"]);
   const fee = { id: 7, feeBps: 100 };
   const charged = await venue({ open: true, builder: { ...fee, newTrades: true } }).quoteOpen(LONG, signal);
   assert.ok("open" in charged);
+  // Blast's 1% is on the whole 199.90.
+  assert.equal("open" in charged && charged.mostReturned, quote.mostReturned - 1_999_000n);
   assert.deepEqual(await venue({ open: true, builder: { ...fee, newTrades: false } }).buildOpen(OWNER, charged, signal), { refused: "quote_changed" });
   for (const other of [{ partner: null }, { partner: 8 }, { most: 99 }]) {
     const free = await venue({ open: true, builder: { ...fee, newTrades: true } }).quoteOpen({ ...LONG, listedFee: { ...LONG.listedFee, ...other } }, signal);
