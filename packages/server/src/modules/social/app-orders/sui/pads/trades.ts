@@ -202,7 +202,7 @@ export function createPadTrades({ batch, swap, launchOf, buying, followUpgrades,
       if (newerPackage) observeMetric("social.app_order", { outcome: "pad_newer_package", code: curve.kind.pad });
       const usdc = `sui:${USDC_COIN_TYPE}`;
       const built = await gas.reserveTrade({
-        sender: ask.sender, kindBytes: checked.kind, signal,
+        sender: ask.sender, kindBytes: checked.kind, contractsVersion: ask.contractsVersion, signal,
         pay: { assetId: ask.side === "buy" ? usdc : ask.assetId, atoms: ask.payAtoms },
         receive: { assetId: ask.side === "buy" ? ask.assetId : usdc, minAtoms: ask.minReceiveAtoms, to: ask.sender, promised: true },
       });
