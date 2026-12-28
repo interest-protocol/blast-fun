@@ -15,10 +15,5 @@
   "src/components/social/coins/coins.module.css": 1,
   "src/components/social/create/create.module.css": 24,
   "src/components/social/launch/launch.module.css": 1,
-  "src/components/social/post/RocketButton.module.css": 1,
-  "src/components/social/trade-page/board.module.css": 15,
-  "src/components/social/trade-page/money-map.module.css": 11,
-  "src/components/social/trade-page/portfolio-top.module.css": 1,
-  "src/components/social/trade-page/switcher.module.css": 4,
-  "src/components/social/trade-page/trade-page.module.css": 6
+  "src/components/social/post/RocketButton.module.css": 1
 }

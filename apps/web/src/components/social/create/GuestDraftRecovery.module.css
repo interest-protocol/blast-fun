@@ -1,7 +1,7 @@
 /* A recovery task on its own card: centred, with room for several actions (not an empty state). */
 .recovery {
   min-width: 0;
-  padding: 3.4375rem 1.3125rem;
+  padding: 3rem 1rem;
   display: flex;
   flex-direction: column;
   align-items: center;

@@ -49,26 +49,26 @@ function drawingOf(icon: Element): Omit<Block, "node"> {
   return { left: Math.min(...boxes.map(({ left }) => left)), right: Math.max(...boxes.map(({ right }) => right)) };
 }
 
+/** The left line of some words, over all the lines they take; none when they do not show. */
+function startOf(words: Text): number[] {
+  const range = document.createRange();
+  range.selectNodeContents(words);
+  const lines = [...range.getClientRects()].filter(({ width }) => width > 0);
+  return lines.length ? [Math.min(...lines.map(({ left }) => left))] : [];
+}
+
 /** Where a reader sees a block start and end. Words end where they end, so only a box or a picture has a right line. */
 function edgesOf(node: HTMLElement): Omit<Block, "node"> | null {
   const box = node.getBoundingClientRect();
   if (node.matches("svg")) return drawingOf(node);
   if (node.matches("img, canvas, video, input, textarea, select") || standsOut(node)) return { left: box.left, right: box.right };
   if (isCentring(node)) return null;
-  const lefts: number[] = [];
-  const rights: number[] = [];
-  for (const part of node.childNodes) {
-    if (part instanceof Text && part.data.trim()) {
-      const range = document.createRange();
-      range.selectNodeContents(part);
-      const lines = [...range.getClientRects()].filter(({ width }) => width > 0);
-      if (lines.length) lefts.push(Math.min(...lines.map(({ left }) => left)));
-    } else if (part instanceof Element && shown(part) && inFlow(part)) {
-      const edges = edgesOf(part as HTMLElement);
-      if (edges) lefts.push(edges.left);
-      if (edges?.right != null) rights.push(edges.right);
-    }
-  }
+  const parts = [...node.childNodes];
+  const words = parts.filter((part) => part instanceof Text).filter((part) => part.data.trim()).flatMap(startOf);
+  const inner = parts.filter((part) => part instanceof HTMLElement || part instanceof SVGElement)
+    .filter((part) => shown(part) && inFlow(part)).flatMap((part) => edgesOf(part as HTMLElement) ?? []);
+  const lefts = [...words, ...inner.map(({ left }) => left)];
+  const rights = inner.flatMap(({ right }) => right ?? []);
   // What a list slides past its edge ends nowhere.
   const slides = node.scrollWidth > node.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(node).overflowX);
   return lefts.length ? { left: Math.min(...lefts), right: slides || !rights.length ? null : Math.max(...rights) } : null;

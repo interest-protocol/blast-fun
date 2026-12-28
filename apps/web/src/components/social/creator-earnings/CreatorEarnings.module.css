@@ -3,7 +3,7 @@
   container-type: inline-size;
   margin-top: 1.5rem;
   padding: 1rem;
-  border-radius: var(--r-sm);
+  border-radius: var(--rd-l);
   background: var(--raised);
 }
 /* Inside a Claims section: the section is the card and names it; only the refresh stays, on the right. */
@@ -40,7 +40,7 @@
   flex: none;
   width: max(44px, 2.75rem);
   height: max(44px, 2.75rem);
-  border-radius: var(--r-sm);
+  border-radius: var(--rd-l);
 }
 .refresh[aria-disabled="true"] {
   cursor: default;
@@ -76,7 +76,7 @@
   width: fit-content;
   max-width: 100%;
   min-height: max(44px, 2.75rem);
-  border-radius: var(--r-sm);
+  border-radius: var(--rd-l);
 }
 .name > span:last-child,
 .allocation {
@@ -98,7 +98,7 @@
 .localState {
   color: var(--muted);
   font-size: 0.8125rem;
-  line-height: 1.5;
+  line-height: 1.25rem;
 }
 .rows {
   margin-top: 0.5rem;
@@ -124,14 +124,14 @@
   color: var(--ink);
   text-decoration: underline dotted var(--muted);
   text-underline-offset: 0.25rem;
-  border-radius: var(--r-sm);
+  border-radius: var(--rd-l);
 }
 .value {
   min-width: 0;
   text-align: right;
   font-size: 1rem;
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.5rem;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -144,7 +144,7 @@
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 0.375rem;
+  gap: 0.5rem;
   min-width: 0;
 }
 .quantity {
@@ -172,13 +172,13 @@
   grid-column: 1 / -1;
   margin: 0.5rem 0 0;
   font-size: 0.75rem;
-  line-height: 1.5;
+  line-height: 1rem;
   overflow-wrap: anywhere;
 }
 .note {
-  margin: 0.875rem 0 0;
+  margin: 0.75rem 0 0;
   color: var(--muted);
-  line-height: 1.5;
+  line-height: 1.25rem;
 }
 /* Load more: the full width under the rows. */
 [data-blast-ui] .more.more { margin-top: 0.5rem; }
@@ -186,8 +186,8 @@
   z-index: 50;
 }
 .tooltip {
-  padding: 0.4375rem 0.625rem;
-  border-radius: var(--r-sm);
+  padding: 0.5rem 0.5rem;
+  border-radius: var(--rd-l);
   background: var(--ink);
   color: var(--card);
   font-size: 0.75rem;
@@ -196,17 +196,17 @@
   transform-origin: var(--transform-origin);
   transition: opacity 160ms var(--ease-std), transform 160ms var(--ease-std);
   max-width: min(18rem, calc(100vw - 1.5rem));
-  padding: 0.875rem 1rem;
-  border-radius: var(--r-sm);
+  padding: 0.75rem 1rem;
+  border-radius: var(--rd-l);
   color: var(--ink);
   font-size: 0.8125rem;
-  line-height: 1.5;
+  line-height: 1.25rem;
 }
 .helpPopup[data-starting-style], .helpPopup[data-ending-style] { opacity: 0; transform: translateY(-0.25rem) scale(.98); }
 @media (prefers-reduced-motion: reduce) { .helpPopup { transition: opacity var(--t1) linear; } .helpPopup[data-starting-style], .helpPopup[data-ending-style] { transform: none; } }
 :global(html[data-blast-input="keyboard"]) .helpPopup { transition: none; }
 .helpTitle {
-  margin: 0 0 0.375rem;
+  margin: 0 0 0.5rem;
   font-size: inherit;
   font-weight: 600;
 }
@@ -218,7 +218,7 @@
 .skeletonButton {
   display: block;
   flex: none;
-  border-radius: var(--r-sm);
+  border-radius: var(--rd-l);
   background: var(--chip);
 }
 .skeletonMark {
@@ -252,7 +252,7 @@
   .action {
     grid-template-columns: minmax(0, 1fr) 5.5rem;
     gap: 0.25rem 1rem;
-    padding: 0.375rem 0;
+    padding: 0.5rem 0;
   }
   .label {
     grid-column: 1;
