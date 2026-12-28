@@ -23,18 +23,18 @@ function bytesWith(expiration: Parameters<typeof bcs.TransactionExpiration.seria
   } }).toBytes());
 }
 const amounts = { pay: { assetId: "sui:a", atoms: 1n }, receive: { assetId: "sui:b", minAtoms: 1n, to: SENDER, promised: true } };
-const builtFor = (reservationId: string | null) => suiTransaction(SENDER, bytesWith({ ValidDuring: during }), reservationId, 1, amounts);
+const builtFor = (reservationId: string | null, endMs: number | null = null) => suiTransaction(SENDER, bytesWith({ ValidDuring: during }), { reservationId, endMs }, 1, amounts);
 
 test("a transaction for the phone always ends with this epoch or the next", () => {
-  assert.deepEqual(builtFor(null).facts, { reservationId: null, lastEpoch: 8 });
+  assert.deepEqual(builtFor(null).facts, { reservationId: null, lastEpoch: 8, endMs: null });
   for (const expiration of [
     { None: true as const }, { Epoch: "8" }, { ValidDuring: { ...during, maxEpoch: null } }, { ValidDuring: { ...during, minEpoch: null } }, { ValidDuring: { ...during, maxEpoch: "9" } },
-  ]) assert.throws(() => suiTransaction(SENDER, bytesWith(expiration), null, 1, amounts), /must end/);
+  ]) assert.throws(() => suiTransaction(SENDER, bytesWith(expiration), { reservationId: null, endMs: null }, 1, amounts), /must end/);
 });
 
 /** What the server says of a transaction that Sui's node does not have. */
-async function missing({ state, epoch = 8, nodeAtMs = EPOCH_STARTED_MS }: Readonly<{ state: SponsorExecutionState | null; epoch?: number; nodeAtMs?: number | null }>) {
-  const built = builtFor(state && "r1");
+async function missing({ state, endMs = null, epoch = 8, nodeAtMs = EPOCH_STARTED_MS }: Readonly<{ state: SponsorExecutionState | null; endMs?: number | null; epoch?: number; nodeAtMs?: number | null }>) {
+  const built = builtFor(state && "r1", endMs);
   const { digest } = built.payload as unknown as { digest: string };
   const { chain } = createSuiChain({
     client: () => ({ core: {
@@ -59,4 +59,9 @@ test("an order is only over when its transaction can never run any more", async 
     assert.equal(await missing({ state, epoch: 9, nodeAtMs: null }), "unknown", `${state}: the node did not say its time`);
     assert.equal(await missing({ state, epoch: 16 }), "unknown", `${state}: nodes may have dropped it`);
   }
+  // A trade stops itself. Only the node's own time says that this time is over, not ours.
+  const endMs = EPOCH_STARTED_MS + 60_000;
+  assert.equal(await missing({ state: "submitted", endMs, nodeAtMs: endMs + 10_000 }), "unknown");
+  assert.equal(await missing({ state: "submitted", endMs, nodeAtMs: endMs + 10_001 }), "never");
+  assert.equal(await missing({ state: "submitted", endMs, nodeAtMs: null }), "unknown");
 });

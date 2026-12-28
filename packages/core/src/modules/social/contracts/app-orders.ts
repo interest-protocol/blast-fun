@@ -135,6 +135,8 @@ export const appOrderSchema = z.object({
       receive: z.object({ asset_id: z.string(), min_atoms: atoms, to: z.string(), promised: z.boolean() }),
     }),
   }).nullable(),
+  /** While the order is `checking`: the latest time at which we know what became of it. Null otherwise, and when nobody can say. */
+  checking_until_ms: z.number().int().positive().nullable(),
   next_read_ms: z.number().int().positive(),
   created_at_ms: z.number().int(),
   updated_at_ms: z.number().int(),

@@ -54,6 +54,14 @@ function onlyMovesCoins(bytes: Uint8Array): boolean {
   return commands.every((command) => !command.MoveCall || SUI_PACKAGES.has(normalizeSuiAddress(command.MoveCall.package)));
 }
 
+/** Whether the bytes themselves end by the next epoch, as every transaction we build for the app does. A signed one without that could run at any time. */
+function endsSoon(bytes: Uint8Array): boolean {
+  const window = bcs.TransactionData.parse(bytes).V1!.expiration.ValidDuring;
+  if (!window?.minEpoch || !window.maxEpoch) return false;
+  const epochs = BigInt(window.maxEpoch) - BigInt(window.minEpoch);
+  return epochs === 0n || epochs === 1n;
+}
+
 /**
  * The iPhone app's own routes (docs/social/iphone-app-server.md). Everything
  * else it calls is a route the website already uses.
@@ -128,6 +136,7 @@ export function createSocialAppRoutes(dependencies: SocialAppRoutesDependencies)
         } catch {
           throw new SocialRouteError("invalid_request");
         }
+        if (!endsSoon(bytes)) throw new SocialRouteError("invalid_request");
         if (onlyMovesCoins(bytes) && !(await recordedTransfer(context.account!.account_id, TransactionDataBuilder.getDigestFromBytes(bytes)))) {
           throw new SocialRouteError("transfer_unrecorded");
         }

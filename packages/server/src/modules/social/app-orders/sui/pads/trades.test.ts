@@ -5,10 +5,10 @@ import { bcs } from "@mysten/sui/bcs";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { USDC_COIN_TYPE as USDC } from "@blast/core/lib/sui/coin-types.ts";
-import { evaluateAppTrade, type NewerPackage } from "@blast/core/modules/sponsor/app-contracts.ts";
+import { evaluateAppTrade, tradeEnd, type NewerPackage } from "@blast/core/modules/sponsor/app-contracts.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 import { AGGREGATOR_PACKAGE, simulationAbort } from "../../../../../../test/fixtures/modules/social/trades/fixtures.ts";
-import { CURVE_NAMES, CURVES, padWorld, WALLET, type PadWorldOptions } from "../../../../../../test/fixtures/modules/social/app-orders/pads.ts";
+import { NOW, CURVE_NAMES, CURVES, padWorld, WALLET, type PadWorldOptions } from "../../../../../../test/fixtures/modules/social/app-orders/pads.ts";
 import type { TradePrice } from "../../chains.ts";
 import { createPadLaunches } from "./launches.ts";
 
@@ -44,7 +44,8 @@ test("every kind of curve is bought and sold with the least amount held at the e
     assert.deepEqual([built.receive.minAtoms, built.receive.to, built.receive.promised], [minReceiveAtoms, WALLET, true]);
 
     const { commands, inputs } = bcs.TransactionKind.parse(reserved[0]!).ProgrammableTransaction!;
-    const [named, split, merge, transfer] = commands.slice(-4);
+    // The three calls after them end the trade in time: gas.ts adds those to every trade.
+    const [named, split, merge, transfer] = commands.slice(-7, -3);
     assert.deepEqual([named!.MoveCall!.function, named!.MoveCall!.typeArguments], ["value", [side === "buy" ? CURVES[name].coinType : USDC]]);
     assert.deepEqual(named!.MoveCall!.arguments[0], split!.SplitCoins!.coin);
     assert.deepEqual([split!.$kind, merge!.$kind, transfer!.$kind], ["SplitCoins", "MergeCoins", "TransferObjects"], `${name} ${side}`);
@@ -105,7 +106,7 @@ test("the app's list refuses a changed trade", async () => {
     await trades.build({ ...ask(side), sender: WALLET, minReceiveAtoms: 1n }, signal);
     return bcs.TransactionKind.parse(reserved[0]!);
   }
-  const refusal = (kind: Awaited<ReturnType<typeof kindOf>>) => evaluateAppTrade({ kind, sender: WALLET, contractsVersion: 2 });
+  const refusal = (kind: Awaited<ReturnType<typeof kindOf>>) => evaluateAppTrade({ kind, sender: WALLET, contractsVersion: 2, endsBy: NOW + 180_000 });
   const curveCall = ({ commands }: Kind, name: string) => commands.find((command) => command.MoveCall?.module.includes("curve") && command.MoveCall.function === name)!.MoveCall!;
   const setPure = (kind: Kind, input: number, value: Uint8Array) => { kind.inputs[input]!.Pure = { bytes: Buffer.from(value).toString("base64") }; };
 
@@ -130,7 +131,7 @@ test("the app's list refuses a changed trade", async () => {
   const free = await kindOf("popular_usdc", "buy");
   const { commands } = free.ProgrammableTransaction!;
   // The fee's own transfer goes to the wallet instead.
-  commands.find((command) => command.TransferObjects)!.TransferObjects!.address = commands.at(-1)!.TransferObjects!.address;
+  commands.find((command) => command.TransferObjects)!.TransferObjects!.address = commands.at(-4)!.TransferObjects!.address;
   assert.equal(refusal(free).allowed, false, "no fee");
 });
 
@@ -161,7 +162,8 @@ test("once the listed contract refuses, a trade goes through its upgrade, and th
     assert.ok(built && !("refused" in built), `${name} ${side} ${inspect(built)}`);
     assert.deepEqual(built.payload.newer_package, { listed, used });
 
-    const kind = bcs.TransactionKind.parse(reserved[0]!);
+    const { rest } = tradeEnd(bcs.TransactionKind.parse(reserved[0]!), 2)!;
+    const kind = { $kind: "ProgrammableTransaction" as const, ProgrammableTransaction: rest };
     const calls = kind.ProgrammableTransaction!.commands.flatMap(({ MoveCall: call }) => (call ? [call.package] : []));
     assert.ok(calls.includes(used) && !calls.includes(listed));
     const verdict = (change?: (kind: Kind) => void, newerPackage: NewerPackage | null = { listed, used }) => {

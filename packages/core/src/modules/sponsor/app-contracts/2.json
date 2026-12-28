@@ -119,6 +119,30 @@
         "arguments": []
       }
     ],
+    "trade_end": [
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000002::clock::timestamp_ms",
+        "type_arguments": 0,
+        "arguments": [
+          { "name": "clock", "kinds": ["shared"], "object": "0x0000000000000000000000000000000000000000000000000000000000000006" }
+        ]
+      },
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000001::u64::checked_sub",
+        "type_arguments": 0,
+        "arguments": [
+          { "name": "end_ms", "kinds": ["pure"] },
+          { "name": "now_ms", "kinds": ["result"] }
+        ]
+      },
+      {
+        "target": "0x0000000000000000000000000000000000000000000000000000000000000001::option::destroy_some",
+        "type_arguments": 1,
+        "arguments": [
+          { "name": "time_left", "kinds": ["result"] }
+        ]
+      }
+    ],
     "withdraw": [
       {
         "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::value",
