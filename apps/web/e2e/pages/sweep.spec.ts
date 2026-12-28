@@ -88,6 +88,7 @@ function newerAnswer(value: unknown): unknown {
  * not hold a place for moves when it arrives. And each comes from a newer server than the page, as during a release: it
  * holds fields this page does not know.
  */
+let opened = 0;
 async function answerLateAndNewer(page: Page) {
   let asked = 0;
   await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
@@ -99,7 +100,8 @@ async function answerLateAndNewer(page: Page) {
       if (response.status() === 503) return await route.fallback();
       if (!response.headers()["content-type"]?.includes("json")) return await route.fulfill({ response });
       await route.fulfill({ response, json: newerAnswer(await response.json()) });
-    } catch {
+    } catch (error) {
+      console.log("DIAG not-answered", Math.round(performance.now() - opened), route.request().url().slice(21, 160), String(error).slice(0, 200));
       // The page left before the answer came.
     }
   });
@@ -134,6 +136,17 @@ async function look(t: TestContext, frame: "phone" | "desktop", folder: string, 
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message.slice(0, 300)));
   const unanswered = new Set<string>();
+  opened = performance.now();
+  const at = () => Math.round(performance.now() - opened);
+  page.on("requestfailed", (request) => { if (request.url().includes("/api/")) console.log("DIAG failed", at(), request.url().slice(21, 200), request.failure()?.errorText); });
+  page.on("response", async (response) => {
+    const url = response.url();
+    if (!url.includes("/api/")) return;
+    const watched = /holders|portfolio/.test(url);
+    if (response.status() < 400 && !watched) return;
+    console.log("DIAG answer", at(), response.status(), url.slice(21, 200), (await response.text().catch((error) => String(error))).slice(0, watched && response.status() < 400 ? 160 : 400));
+  });
+  page.on("console", (message) => { if (message.type() === "error") console.log("DIAG console", at(), message.text().slice(0, 300)); });
   page.on("response", (response) => {
     const { origin, pathname } = new URL(response.url());
     if (origin === new URL(page.url()).origin && pathname.startsWith("/api/") && response.status() === 404) {
@@ -152,6 +165,7 @@ async function look(t: TestContext, frame: "phone" | "desktop", folder: string, 
   if (unanswered.size) await settled(page, RETRIES_MS);
   // A page whose files never ran has nothing to move or to fail: it would pass everything below.
   assert.ok(await page.evaluate(() => Object.keys(document.querySelector("main, h1, a") ?? {}).some((key) => key.startsWith("__react"))), "the page never came alive");
+  console.log("DIAG judged", at());
   const moves = await page.evaluate(() => [...window.moves ?? []]);
   const failed = await page.getByText(/could ?n.t (be )?(load|read|reach|check)|could not (be )?(load|read|reach|check)|something went wrong|try again/i).filter({ visible: true }).allInnerTexts();
   const faults = moves.map(([name, far]) => ({ fault: `it moves while the page loads: ${name}`, seen: `${far}px` }));
