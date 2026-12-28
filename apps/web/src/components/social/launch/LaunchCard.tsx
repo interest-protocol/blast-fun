@@ -188,12 +188,13 @@ export function LaunchCard({
 
   return (
     <form className={clsx(kitSlots.card, styles.card)} noValidate onSubmit={stay}>
-      <LaunchMarketCaps state={state} rules={rules} />
       <TransactionForm aria-label="Coin launch" dock={launchPageDock} {...end} action={{ onPress: launch, ...end.action, "data-launch": "" }}
         inputs={<>
           <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />
           <PairRow form={form} key={"pair-" + state.draftId} />
           <FirstBuy form={form} id={ids + "-buy"} key={draft.quote_type} unit={unit} />
+          {/* After the pair that sets them: the coin's own logo and name come first. */}
+          <LaunchMarketCaps state={state} rules={rules} />
         </>}
         settings={<>
           <QuantumRow state={state} />
