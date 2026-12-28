@@ -65,7 +65,10 @@ export const ChartLineIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M3 19h18M4 14l5-5 4 3 6-7" /></LineIcon>
 );
 
-/** The chart's other ways to draw a price: hollow candles, bars, a line over a filled area. A plain line is `ChartLineIcon`'s. */
+/** The chart's other ways to draw a price: hollow candles, bars, a line, a line over a filled area. `ChartLineIcon`, with its base, is the Indicators button's. */
+export const PriceTraceIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="m3 18 6-7 4 4 8-9" /></LineIcon>
+);
 export const HollowCandlesIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M8 3.5V7M8 15v5.5M16 3.5v4M16 17v3.5" /><rect height="8" rx="1" width="5" x="5.5" y="7" /><rect height="9.5" rx="1" width="5" x="13.5" y="7.5" /></LineIcon>
 );

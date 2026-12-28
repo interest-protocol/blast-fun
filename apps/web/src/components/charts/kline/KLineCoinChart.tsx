@@ -235,7 +235,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const layout = paneLayout(floorVolume, mobile);
   const indicators = useContext(ChartIndicators);
   const indicatorSettings = useContext(ChartIndicatorSettings);
-  const chartStyle = useContext(ChartStyle);
+  const pickedStyle = useContext(ChartStyle);
   const vwapFrom = useVwapFrom(interval);
   // Each indicator pane adds its height under the price, so turning one on grows the plot and leaves the candles their
   // height. Full screen fills a fixed box instead (`.fullChart`), where the panes take their share of it.
@@ -556,6 +556,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   }, [marketCap]);
 
   useChartVolume(chart, host, layout, theme);
+  // One candle makes no line, so a coin's first shows as itself.
+  const chartStyle = bars.length > 1 || (pickedStyle !== "line" && pickedStyle !== "area") ? pickedStyle : "candles";
   // After the volume, whose theme styles put the candles back.
   useLayoutEffect(() => {
     if (host.current) chart.current?.setStyles({ candle: candleStyle(chartStyle, palette(host.current)) });
@@ -1298,12 +1300,15 @@ function floorVolumeCreate(colors: Palette): IndicatorCreate<unknown, unknown, F
   return { name: BLAST_FLOOR_VOLUME, id: FLOOR_VOLUME, paneId: "candle_pane", extendData: { up: faded(colors.up, .3), down: faded(colors.down, .3), flat: faded(colors.muted, .3) } };
 }
 
-/** The candles' own part of the styles. A line is the library's area with nothing under it. */
-function candleStyle(style: ChartStyleId, { info }: Palette): DeepPartial<Styles["candle"]> {
-  const fill = (opacity: number) => faded(info, style === "area" ? opacity : 0);
+/**
+ * The candles' own part of the styles. A line is the library's area with nothing under it.
+ * It is ink: blue is the VWAP's and the bands'.
+ */
+function candleStyle(style: ChartStyleId, { ink }: Palette): DeepPartial<Styles["candle"]> {
+  const fill = (opacity: number) => faded(ink, style === "area" ? opacity : 0);
   return {
     type: CHART_STYLES.find(({ id }) => id === style)!.type,
-    area: { lineColor: info, lineSize: 2, value: "close", backgroundColor: [{ offset: 0, color: fill(.02) }, { offset: 1, color: fill(.24) }], point: { show: false } },
+    area: { lineColor: ink, lineSize: 2, value: "close", backgroundColor: [{ offset: 0, color: fill(.02) }, { offset: 1, color: fill(.24) }], point: { show: false } },
   };
 }
 

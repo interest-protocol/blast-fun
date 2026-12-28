@@ -60,7 +60,7 @@ function IndicatorRow({ item, choice, open, edit }: Readonly<{ item: Indicator; 
           : <span className={own.detail}>Daily</span>}
       <Switch size="xs" id={id} aria-label={`${item.label}. ${missing ?? item.say}`} checked={choice.on.includes(item.id)} onCheckedChange={shown => choice.toggle(item.id, shown)} />
     </div>
-    {open && !missing && <IndicatorNumbers key={numbers} id={`${id}-numbers`} item={item} params={params} adjust={next => choice.adjust(item.id, next)} />}
+    {open && !missing && <IndicatorNumbers id={`${id}-numbers`} item={item} params={params} adjust={next => choice.adjust(item.id, next)} />}
   </>;
 }
 
@@ -71,11 +71,18 @@ function IndicatorNumbers({ id, item, params, adjust }: Readonly<{ id: string; i
     if (value === null) field.value = String(params[index]);
     else if (value !== params[index]) adjust(params.map((old, at) => at === index ? value : old));
   };
+  // The fields hold what is typed, so a reset writes them and keeps the keyboard in the row it leaves.
+  const reset = (row: HTMLElement) => {
+    const fields = row.querySelectorAll("input");
+    fields.forEach((field, index) => { field.value = String(item.params[index]); });
+    fields[0]?.focus();
+    adjust(item.params);
+  };
   return <div id={id} className={own.fields}>
     {item.fields.map((name, index) => <label key={name}><span>{name}</span>
       <TextField size="sm" inputMode="decimal" defaultValue={params[index]} aria-label={`${item.label}: ${name}`}
         onBlur={event => take(index, event.currentTarget)} onKeyDown={event => { if (event.key === "Enter") take(index, event.currentTarget); }} />
     </label>)}
-    {params.join() !== item.params.join() && <KitButton size="xs" variant="text" onClick={() => adjust(item.params)}>Reset</KitButton>}
+    {params.join() !== item.params.join() && <KitButton size="xs" variant="text" onClick={event => reset(event.currentTarget.parentElement!)}>Reset</KitButton>}
   </div>;
 }
