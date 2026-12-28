@@ -50,12 +50,17 @@ const positions = z.object({ accounts: z.array(z.object({ accountId: whole, posi
   marketId, collateralUsd: number, baseAssetAmount: number, bidsQuantity: number, asksQuantity: number, leverage: number.nullable(),
   pendingOrders: z.array(z.object({ orderId: whole, currentSize: whole, initialSize: whole }).refine(({ currentSize, initialSize }) => currentSize > 0n && currentSize <= initialSize)),
 })) })) });
+const dayStats = z.object({ marketsStats: z.array(z.object({ volumeUsd: number.nonnegative(), priceChangePercentage: number })) });
+const markets = z.object({ marketDatas: z.array(z.object({ market: z.object({ objectId: marketId }), metadata: z.object({ image: z.url({ protocol: /^https$/ }) }).nullish() })) });
+const candles = z.object({ candles: z.array(z.object({ timestamp: atMs, open: number.positive(), high: number.positive(), low: number.positive(), close: number.positive(), volume: number.nonnegative() })) });
 const prices = z.object({ marketsPrices: z.array(z.object({ marketId, markPrice: number.positive() })) });
 
 export type OrderEvent = z.output<typeof orderEvents>["orders"][number];
 export type FundingPayment = z.output<typeof collateralChanges>["collateralChanges"][number];
 export type FundingRate = z.output<typeof marketFunding>["history"][number];
 export type Book = z.output<typeof orderBooks>["orderbooks"][number]["orderbook"];
+export type DayStats = z.output<typeof dayStats>["marketsStats"][number];
+export type ApiCandle = z.output<typeof candles>["candles"][number];
 export type MarketEntry = z.output<typeof positions>["accounts"][number]["positions"][number];
 
 /** Rows before a moment, newest first. `next` is null at the end. */
@@ -151,6 +156,20 @@ export function createAftermathApi(transport: typeof fetch = boundedFetch(TIMEOU
       if (asked.size === TOGETHER) send();
       else if (asked.size === 1) setTimeout(send, TOGETHER_MS);
       return mine.promise;
+    },
+    /** The last 24 hours of each market. The answer has no names, only the order that was asked. */
+    async dayStats(ids: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, DayStats>> {
+      const { marketsStats } = await read("/markets/24hr-stats", { marketIds: ids }, dayStats, signal);
+      if (marketsStats.length !== ids.length) throw new AftermathReadError("Aftermath left out a market.");
+      return new Map(ids.map((id, index) => [id, marketsStats[index]!]));
+    },
+    async pictures(ids: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, string>> {
+      const { marketDatas } = await read("/markets", { marketIds: ids }, markets, signal);
+      return new Map(marketDatas.flatMap(({ market, metadata }) => (metadata ? [[market.objectId, metadata.image] as const] : [])));
+    },
+    /** Of the order book's middle price, oldest first. */
+    async candles(market: string, resolution: string, fromMs: number, toMs: number, signal?: AbortSignal): Promise<readonly ApiCandle[]> {
+      return (await read("/market/candle-history", { marketId: market, resolution, fromTimestamp: fromMs, toTimestamp: toMs }, candles, signal)).candles;
     },
     async markPrices(markets: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, number>> {
       const { marketsPrices } = await read("/markets/prices", { marketIds: markets }, prices, signal);

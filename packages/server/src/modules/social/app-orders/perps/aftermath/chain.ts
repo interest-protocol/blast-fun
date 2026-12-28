@@ -39,13 +39,11 @@ const PriceFeedStorage = bcs.struct("PriceFeedStorage", {
 const Account = bcs.struct("Account", { id, account_id: u64, collateral: u64, active_assistants: bcs.vector(id) });
 const AccountCap = bcs.struct("AuthorityCap", { id, for: id });
 /** A position as the market keeps it: a dynamic field under the account's number. */
-const PositionField = bcs.struct("Field", {
-  id, account_id: u64,
-  value: bcs.struct("Position", {
-    collateral: wad, base_asset_amount: wad, quote_asset_notional_amount: wad, cum_funding_rate_long: wad, cum_funding_rate_short: wad,
-    asks_quantity: wad, bids_quantity: wad, pending_orders: u64, initial_margin_ratio: wad,
-  }),
+export const Position = bcs.struct("Position", {
+  collateral: wad, base_asset_amount: wad, quote_asset_notional_amount: wad, cum_funding_rate_long: wad, cum_funding_rate_short: wad,
+  asks_quantity: wad, bids_quantity: wad, pending_orders: u64, initial_margin_ratio: wad,
 });
+const PositionField = bcs.struct("Field", { id, account_id: u64, value: Position });
 const TicketField = bcs.struct("Field", {
   id, ticket_id: id,
   value: bcs.struct("StopOrderTicket", { id, executors: bcs.vector(id), execution_domain: bcs.option(id), gas: u64, account_id: u64, stop_order_type: u64, encrypted_details: bcs.byteVector() }),
@@ -53,7 +51,7 @@ const TicketField = bcs.struct("Field", {
 const SettlementField = bcs.struct("Field", { id, key: bcs.bool(), value: bcs.struct("SettlementPrices", { base_price: bcs.option(wad), collateral_price: bcs.option(wad), enabled: bcs.bool() }) });
 
 const CLEARING_HOUSE_TYPE = `${AFTERMATH_TYPES}::clearing_house::ClearingHouse<${USDC_COIN_TYPE}>`;
-const POSITION_KEY = `${AFTERMATH_TYPES}::keys::PositionKey`;
+export const POSITION_KEY = `${AFTERMATH_TYPES}::keys::PositionKey`;
 const SETTLEMENT_KEY = `${AFTERMATH_TYPES}::keys::SettlementPricesKey`;
 const TICKET_KEY = `${AFTERMATH_TYPES}::keys::OrderTicketKey`;
 /** Sui gives at most this many objects in one answer. */

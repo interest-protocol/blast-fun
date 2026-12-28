@@ -14,7 +14,7 @@ const exact = (value: number): Exact => {
   if (!found) throw new RangeError("Not an amount.");
   return found;
 };
-const plain = (value: number) => exactText(exact(value));
+export const plain = (value: number) => exactText(exact(value));
 const dollars = (value: Exact) => fixedExact(value, 2);
 function signed(value: number, places = 2): string {
   const text = fixedExact(exact(Math.abs(value)), places);

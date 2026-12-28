@@ -6,9 +6,13 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 40;
 
 const handle = createPrivateApiCatchAll([
+  ["/api/social/app/perps/markets/lines", ["GET"]],
   ["/api/social/me/home/theses/eligibility", ["GET", "HEAD"]],
+  ["/api/social/app/perps/markets/:market_id/live", ["GET"]],
+  ["/api/social/app/perps/markets/:market_id/candles", ["GET"]],
   ["/api/social/app/perps/markets/:market_id/book", ["GET"]],
   ["/api/social/app/perps/markets/:market_id/funding", ["GET"]],
+  ["/api/social/app/perps/markets/:market_id", ["GET"]],
   ["/api/social/me/home/theses/:thesis_id", ["DELETE"]],
   ["/api/social/me/wallets/session", ["POST"]],
   ["/api/social/me/wallets/challenge", ["POST"]],
@@ -16,6 +20,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/me/messages/accept", ["POST"]],
   ["/api/social/me/messages/read", ["POST"]],
   ["/api/social/me/messages/unread", ["GET"]],
+  ["/api/social/app/perps/markets", ["GET"]],
   ["/api/social/app/perps/funding", ["GET"]],
   ["/api/social/app/perps/order-history", ["GET"]],
   ["/api/social/app/perps/waiting-orders", ["GET"]],
