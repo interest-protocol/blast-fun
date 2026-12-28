@@ -23,6 +23,19 @@ was sent. `modules/social/app/` holds only what a native app cannot do for itsel
   that id again, and refuses to sign without the record.
 - A USDC withdrawal pays no gas and stays valid for up to two days. Without a result it is still on its way, not expired.
 
+## Live prices and trades
+
+- The app asks `POST /api/launchpad/market/ticket` with its gate cookie from `POST /api/social/me/app-session`, and gets
+  `url`, `ticket` and `expires_at_ms`. A ticket lives for a minute and opens one socket. A cookie from before this
+  release gets a ticket that the socket refuses with 4401: then the app signs its session in once more and asks again.
+- It adds what it wants to `url`, at least `?activity=true`; without a query the socket closes with 4400. It opens it
+  with the subprotocols `blast-live.v1` and `blast-ticket.<ticket>`, and without an `Origin`. After that
+  it is the website's socket: the same topics, frames and close codes.
+- Render can turn the close code into 1005: the last frame, `event: close`, always names it.
+- The limits count per person, because phones share the addresses of their mobile networks. All apps behind one address
+  have a wider limit together (`LIVE_SOCKET.appNetwork`).
+- **Release order:** the hints service first, then the API and the website. An older hints service refuses the app's socket.
+
 ## Deleting the account
 
 The profile disappears at once, and the Telegram bot loses its link and its right to sign. Seven days later the social

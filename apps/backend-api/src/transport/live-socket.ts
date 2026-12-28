@@ -8,6 +8,9 @@
  *
  * - The ticket is a cost, not authentication: the web app mints it behind its first-party gate, and
  *   it lives 60 s and is single use. The per-IP and process limits below are the real bound.
+ * - The iPhone app sends no Origin, which every browser does, so a socket without one takes only the
+ *   app's own ticket. It is minted for a signed-in person, and phones share the addresses of their
+ *   mobile networks: the per-IP limits count per person there, under a wider limit per address.
  * - The ticket rides in `Sec-WebSocket-Protocol`, never in the URL, so request logs, history and
  *   Referer never see it, and no refusal echoes it.
  * - Admission runs cheapest first and Redis last, so an unauthenticated request never writes to
@@ -30,7 +33,10 @@ import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import { attestClientAddress } from "@blast/core/lib/web-security/client-address.ts";
 import { ingressAddress, type IngressTrust } from "@blast/core/lib/web-security/ingress.ts";
 import { EVENT_CURSOR } from "@blast/core/modules/launchpad-contract/cursor.ts";
-import { verifyLiveTicket } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
+import {
+  LIVE_APP_ORIGIN,
+  verifyLiveTicket,
+} from "@blast/core/modules/launchpad-contract/live-ticket.ts";
 import {
   displayPriceCoinSchema,
   MARKET_STREAM_BUDGET,
@@ -83,6 +89,8 @@ export const LIVE_SOCKET = Object.freeze({
      */
     addedPoolsPerMinute: 144,
   }),
+  /** All iPhone apps behind one address together. `perIp` counts for each person then. */
+  appNetwork: Object.freeze({ sockets: 256, opensPerMinute: 600 }),
   /**
    * One resume per subscribed pool, so a tab that reconnects with a cursor on every pool it held is
    * never refused. A browser resume replays the relay's in-memory ring, with no upstream call.
@@ -114,25 +122,39 @@ export const LIVE_CLOSE = Object.freeze({
  * across every instance, then the single-use ticket burn. Checks come before
  * any write; Redis owns the clock. A socket's entry expires after the longest
  * socket life, so a crashed instance leaks a slot for at most that long.
- * KEYS: ticket, IP sockets, IP opens. ARGV: ticket ms, socket id, socket cap,
- * opens cap, socket entry ms. Returns 1 admitted, 0 ticket reused, 2 per IP.
+ * KEYS: ticket, IP sockets, IP opens. ARGV: ticket ms, socket id, socket entry ms,
+ * socket cap, opens cap. An app's socket has two more keys and caps, of its
+ * network. Returns 1 admitted, 0 ticket reused, 2 per IP.
  */
 const admitScript = redisScript(`
 local time = redis.call('TIME')
 local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
-local life = tonumber(ARGV[5])
-redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now)
-redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', now - 60000)
-if redis.call('ZCARD', KEYS[2]) >= tonumber(ARGV[3]) or redis.call('ZCARD', KEYS[3]) >= tonumber(ARGV[4]) then return 2 end
+local life = tonumber(ARGV[3])
+for i = 2, #KEYS, 2 do
+  redis.call('ZREMRANGEBYSCORE', KEYS[i], '-inf', now)
+  redis.call('ZREMRANGEBYSCORE', KEYS[i + 1], '-inf', now - 60000)
+  if redis.call('ZCARD', KEYS[i]) >= tonumber(ARGV[i + 2]) or redis.call('ZCARD', KEYS[i + 1]) >= tonumber(ARGV[i + 3]) then return 2 end
+end
 if not redis.call('SET', KEYS[1], '1', 'NX', 'PX', ARGV[1]) then return 0 end
-redis.call('ZADD', KEYS[2], now + life, ARGV[2])
-redis.call('PEXPIRE', KEYS[2], life)
-redis.call('ZADD', KEYS[3], now, ARGV[2])
-redis.call('PEXPIRE', KEYS[3], 60000)
+for i = 2, #KEYS, 2 do
+  redis.call('ZADD', KEYS[i], now + life, ARGV[2])
+  redis.call('PEXPIRE', KEYS[i], life)
+  redis.call('ZADD', KEYS[i + 1], now, ARGV[2])
+  redis.call('PEXPIRE', KEYS[i + 1], 60000)
+end
 return 1
 `);
-/** Removal retry pace and bounds: at most 8 entries can exist per address. */
-const REMOVAL = { retryMs: 2_000, idsPerKey: 32, keys: 4_096, batchKeys: 64 } as const;
+/** Removal retry pace and bounds. */
+const REMOVAL = {
+  retryMs: 2_000,
+  /**
+   * A removal whose answer is lost comes back though Redis no longer has the id. So a key holds more than the sockets
+   * it can have open: over three minutes of all an app network's opens.
+   */
+  idsPerKey: 8 * LIVE_SOCKET.appNetwork.sockets,
+  keys: 4_096,
+  batchKeys: 64,
+} as const;
 /** Room past the longest socket life before a leaked slot frees itself. */
 const SOCKET_ENTRY_MS = LIVE_SOCKET.lifetimeMs.max + 5 * 60_000;
 const MINUTE_MS = 60_000;
@@ -181,13 +203,20 @@ export type LiveSocketOptions = Readonly<{
 
 export type LiveSocketData = {
   ticket: string;
-  /** The trusted site this socket's Origin matched. */
+  /** The trusted site this socket's Origin matched; our own for the iPhone app. */
   site: TrustedSite;
+  /** The iPhone app's: it came without an Origin. */
+  app: boolean;
   url: URL;
+  /** Who the limits count for: the address, and the person once an app's ticket named one. */
   rateKey: string;
+  /** The address of an app's socket, for the limits of its network. */
+  networkKey?: string;
   /** This socket's member in the shared per-IP set, once Redis admitted it. */
   id: string;
   admitted: boolean;
+  /** Redis answered that it has `id`. */
+  claimed: boolean;
   closing: boolean;
   slow: boolean;
   lastPing: number;
@@ -355,7 +384,17 @@ export function createLiveSocket(options: LiveSocketOptions) {
   const clock = options.now ?? Date.now;
   // Socket ids to remove from the shared per-IP sets, by key. A failed removal is
   // retried, so a Redis stall or a burst of closes never leaves a phantom slot.
-  const removals = new Map<string, Set<string>>();
+  type Removals = Map<string, Set<string>>;
+  /**
+   * The website's, the apps', and those of apps whose claim got no answer, so Redis may not have the id. Each has its
+   * own room: none pushes out another's.
+   */
+  const removals = {
+    web: new Map() as Removals,
+    app: new Map() as Removals,
+    unsure: new Map() as Removals,
+  };
+  const nextRemovals = () => Object.values(removals).find((queue) => queue.size > 0);
   let flushing: Promise<void> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
@@ -479,6 +518,8 @@ export function createLiveSocket(options: LiveSocketOptions) {
 
   const ipKey = (data: LiveSocketData, kind: "sockets" | "opens") =>
     `${data.site.namespace}:live-ip:${kind}:${data.rateKey}`;
+  const networkKey = (data: LiveSocketData, kind: "sockets" | "opens") =>
+    `${data.site.namespace}:live-app-network:${kind}:${data.networkKey}`;
   const address = (key: string) =>
     mapEntry(
       addresses,
@@ -506,17 +547,18 @@ export function createLiveSocket(options: LiveSocketOptions) {
 
   /** Send queued removals in batches; a failed batch waits for the retry timer. */
   async function sendRemovals() {
-    while (removals.size) {
-      const batch = [...removals].slice(0, REMOVAL.batchKeys);
+    for (let queue = nextRemovals(); queue; queue = nextRemovals()) {
+      const from = queue;
+      const batch = [...from].slice(0, REMOVAL.batchKeys);
       for (const [key] of batch) {
-        removals.delete(key);
+        from.delete(key);
       }
       const results = await Promise.allSettled(
         batch.map(async ([key, ids]) => options.redis.execute(["ZREM", key, ...ids])),
       );
       const failed = batch.filter((_, index) => results[index]!.status === "rejected");
       for (const [key, ids] of failed) {
-        forget(key, ...ids);
+        forget(from, key, ...ids);
       }
       if (failed.length) {
         if (!retry && !stopped) {
@@ -537,13 +579,13 @@ export function createLiveSocket(options: LiveSocketOptions) {
     }));
 
   // Bounded while Redis is down: anything dropped frees itself when its entry expires.
-  function forget(key: string, ...ids: readonly string[]) {
-    let set = removals.get(key);
+  function forget(queue: Removals, key: string, ...ids: readonly string[]) {
+    let set = queue.get(key);
     if (!set) {
-      if (removals.size >= REMOVAL.keys) {
+      if (queue.size >= REMOVAL.keys) {
         return;
       }
-      removals.set(key, (set = new Set()));
+      queue.set(key, (set = new Set()));
     }
     for (const id of ids) {
       set.add(id);
@@ -554,7 +596,12 @@ export function createLiveSocket(options: LiveSocketOptions) {
   }
 
   const unclaim = (data: LiveSocketData) => {
-    forget(ipKey(data, "sockets"), data.id);
+    const known = data.claimed ? removals.app : removals.unsure;
+    const queue = data.app ? known : removals.web;
+    forget(queue, ipKey(data, "sockets"), data.id);
+    if (data.networkKey) {
+      forget(queue, networkKey(data, "sockets"), data.id);
+    }
     void flush();
   };
 
@@ -683,13 +730,20 @@ export function createLiveSocket(options: LiveSocketOptions) {
           `${data.site.namespace}:live-ticket:${ticket.nonce}`,
           ipKey(data, "sockets"),
           ipKey(data, "opens"),
+          ...(data.networkKey ? [networkKey(data, "sockets"), networkKey(data, "opens")] : []),
         ],
         [
           String(Math.max(1, ticket.expiresAtMs - Date.now())),
           data.id,
+          String(SOCKET_ENTRY_MS),
           String(LIVE_SOCKET.perIp.sockets),
           String(LIVE_SOCKET.perIp.opensPerMinute),
-          String(SOCKET_ENTRY_MS),
+          ...(data.networkKey
+            ? [
+                String(LIVE_SOCKET.appNetwork.sockets),
+                String(LIVE_SOCKET.appNetwork.opensPerMinute),
+              ]
+            : []),
         ],
       );
     } catch {
@@ -699,6 +753,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
       return LIVE_CLOSE.busy;
     }
     if (result === 1) {
+      data.claimed = true;
       return null;
     }
     // Both refusals happen before the add: nothing to remove.
@@ -708,10 +763,18 @@ export function createLiveSocket(options: LiveSocketOptions) {
 
   async function admit(ws: Socket) {
     const data = ws.data;
-    const ticket = verifyLiveTicket(options.gatewaySecret, data.ticket, data.site.siteOrigin);
+    const ticket = verifyLiveTicket(
+      options.gatewaySecret,
+      data.ticket,
+      data.app ? LIVE_APP_ORIGIN : data.site.siteOrigin,
+    );
     data.ticket = "";
-    if (!ticket) {
+    if (!ticket || (data.app && !ticket.browser)) {
       return shut(ws, LIVE_CLOSE.ticket);
+    }
+    if (data.app) {
+      data.networkKey = data.rateKey;
+      data.rateKey = `app-${ticket.browser}`;
     }
     let query: Query;
     try {
@@ -932,7 +995,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
       } catch {
         return forbidden();
       }
-      const site = sites.find(({ siteOrigin }) => siteOrigin === request.headers.get("origin"));
+      const origin = request.headers.get("origin");
+      const app = origin === null;
+      const site = app ? sites[0] : sites.find(({ siteOrigin }) => siteOrigin === origin);
       if (host !== options.host || !site) {
         return forbidden();
       }
@@ -962,10 +1027,12 @@ export function createLiveSocket(options: LiveSocketOptions) {
       const data: LiveSocketData = {
         ticket: tickets.length === 1 ? tickets[0]!.slice(LIVE_SOCKET.ticketPrefix.length) : "",
         site,
+        app,
         url: new URL(request.url),
         rateKey: client.rateKey,
         id: "",
         admitted: false,
+        claimed: false,
         closing: false,
         slow: false,
         lastPing: 0,
@@ -1006,7 +1073,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
           retry = undefined;
           return flush();
         })
-        .then(() => (removals.size ? flush() : undefined))
+        .then(() => (nextRemovals() ? flush() : undefined))
         .finally(() => {
           stopped = true;
           clearTimeout(retry);
