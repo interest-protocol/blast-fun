@@ -30,6 +30,22 @@ type PadContract = Readonly<{
   curve: Readonly<{ defined_in: string; name: string; names_quote: boolean; /** The curve's own `version` numbers that we read. */ versions?: readonly string[] }>;
 }>;
 
+/** One perps exchange. Its calls name their exact coins, so the phone and the sponsor's check compare those too. */
+type AppPerps = Readonly<{
+  venue: "aftermath" | "parchment";
+  /** The commands beside the calls. */
+  other_commands: readonly string[];
+  shared_objects: Readonly<Partial<Record<string, Readonly<{ object: string; initial_shared_version: number; storage_id?: number }>>>>;
+  /** A market's price object is derived from `parent` with a `key_type` key that holds its u32 `base_storage_id`. */
+  price_object?: Readonly<{ parent: string; key_type: string }>;
+  calls: readonly Readonly<{
+    target: string;
+    type_arguments: readonly string[];
+    arguments: readonly Readonly<{ name: string; kinds: readonly string[]; object?: string; mutable?: boolean; /** Always an empty option. */ none?: boolean }>[];
+  }>[];
+  markets: readonly Readonly<{ symbol: string; market: string; market_start: string; price?: string; price_start?: string; base_storage_id?: number }>[];
+}>;
+
 export type AppContracts = Readonly<{
   contracts_version: number;
   sui: Readonly<{
@@ -45,6 +61,8 @@ export type AppContracts = Readonly<{
      * for a curve that takes USDC and so needs no swap, as one split coin to the receiver.
      */
     launchpads?: readonly Readonly<{ pad: AppPad; contracts: readonly PadContract[]; trade: readonly AppCall[] }>[];
+    /** Perps, apart from `trade`: a spot trade never uses these calls. */
+    perps?: readonly AppPerps[];
   }>;
 }>;
 

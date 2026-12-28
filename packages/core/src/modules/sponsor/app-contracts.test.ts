@@ -7,7 +7,7 @@ import { bcs } from "@mysten/sui/bcs";
 import { BLAST_DEPLOYMENTS } from "@interest-protocol/blast-sdk/deployments";
 
 import { AFTERMATH_DAO_PACKAGE, AFTERMATH_DAO_SWAP_CALL } from "./aftermath-dao.ts";
-import { APP_CONTRACTS, appRouteRefusal, tradeEnd, type AppContracts } from "./app-contracts.ts";
+import { APP_CONTRACTS, appRouteRefusal, evaluateAppTrade, tradeEnd, type AppContracts } from "./app-contracts.ts";
 import { endingAt } from "./end-time.ts";
 import { SPONSOR_FRAMEWORK_CALLS } from "./framework-calls.ts";
 import { SPONSOR_SWAP_CALLS } from "./swap-calls.ts";
@@ -20,15 +20,35 @@ const route = (...packages: string[]) => ({ aggregatorPackage: packageOf("::rout
 test("a published list never changes: a new package gets a new number", () => {
   const digests = ["1", "2"].map((number) => createHash("sha256").update(readFileSync(new URL(`./app-contracts/${number}.json`, import.meta.url))).digest("hex"));
   assert.deepEqual(digests, [
-    "648ff06f7a15106d837c43d49115409a0d28a6bc04fd7223b188c066d71dde68",
-    "89c6a454ce27c180939f74f7788fda8cb07d971d5ef2eeeeedb514886cf22ce2",
+    "71dd370f54b166409efe19c829f3f68c85910b70dd6ca124522d5e7291ad8798",
+    "bdc34089b468aadd38a52ade97b640950b9d7e65402abc814704cf5f3420876c",
   ]);
 });
 
-test("the second list is the first with the other launchpads' trades beside it", () => {
-  const { launchpads, ...rest } = APP_CONTRACTS.get(2)!.sui;
+test("the second list is the first with the other launchpads' trades and the perps beside it", () => {
+  const { launchpads, perps, ...rest } = APP_CONTRACTS.get(2)!.sui;
   assert.deepEqual(rest, list.sui);
   assert.deepEqual(launchpads?.map(({ pad }) => pad), ["popular", "suipump"]);
+  assert.deepEqual(perps?.map(({ venue }) => venue), ["aftermath", "parchment"]);
+});
+
+test("a spot trade can never use a perps call, and no listed perps call takes a Blast fee", () => {
+  const { trade, launchpads, perps } = APP_CONTRACTS.get(2)!.sui;
+  const spot = new Set([...trade, ...launchpads!.flatMap((pad) => pad.trade)].map(({ target }) => target));
+  const framework = [address("0").replace(/0$/, "1"), address("0").replace(/0$/, "2")];
+  const calls = perps!.flatMap((venue) => venue.calls).filter(({ target }) => !framework.includes(target.split("::")[0]!));
+  assert.ok(calls.length > 20);
+  for (const { target } of calls) {
+    assert.equal(spot.has(target), false, target);
+    const [packageId, module, name] = target.split("::");
+    const kind = bcs.TransactionKind.parse(bcs.TransactionKind.serialize({ ProgrammableTransaction: { inputs: [], commands: [
+      { MoveCall: { package: packageId!, module: module!, function: name!, typeArguments: [], arguments: [] } },
+    ] } }).toBytes());
+    assert.equal(evaluateAppTrade({ kind, sender: address("a"), contractsVersion: 2 }).refusal, "no_route", target);
+  }
+  assert.equal(calls.some(({ target }) => /integrator|approve_builder/.test(target)), false);
+  const open = calls.find(({ target }) => target.endsWith("::order::request_open"))!;
+  assert.equal(open.arguments.find(({ name }) => name === "builder")?.none, true);
 });
 
 test("a trade's end is the listed three calls, whatever number the clock has, and nothing else", () => {

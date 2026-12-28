@@ -18,13 +18,13 @@ import type { SponsorDerivedCall } from "./policy.ts";
 /** Aftermath's mainnet objects for the DAO-fee swap, as `swap::swap_exact_in` takes them. */
 export const AFTERMATH_DAO = Object.freeze({
   /** The DAO-fee package `swap::swap_exact_in` is called at (its current published version). */
-  package: "0x5ad6890968efcf3d20899e0cec735214f1067b96e77e77d86408989998468bb2",
+  package: "0x0fb6a41e8bfc63d729b059e05ebc3f5720646a4af381a8a104d2de25064ed8c6",
   /** Where `pool::DaoFeePool` and `version::Version` were defined. */
   typeOrigin: "0x6f60a091637054e23915b8745c0c0d47b1d49618ee3435b5f68eccf6a44fb53d",
   /** Where the AMM's `pool::Pool` was defined. */
   ammTypeOrigin: "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
   /** The AMM package the swap runs in, where its slippage abort is raised. */
-  ammPackage: "0xf948935b111990c2b604900c9b2eeb8f24dcf9868a45d1ea1653a5f282c10e29",
+  ammPackage: "0xe52057ba34734150ec14b6be4c7710a2ddf46dae5a962333617cf5cba8f8b9cf",
   /** The type of the protocol fee vault. */
   vaultType: "0x2d9316f1f1a95f6d7c85a4e690ef7c359e6649773ef2c37ad7d9857adb6bef06::vault::ProtocolFeeVault",
   version: "0xb4bfb0f917f12ad2a772bea9b4f22431f6f5f9653162c3ae6fae5b99b21392b7",
@@ -37,6 +37,12 @@ export const AFTERMATH_DAO = Object.freeze({
 
 /** Aftermath's DAO-fee package, at its current published version. */
 export const AFTERMATH_DAO_PACKAGE = AFTERMATH_DAO.package;
+
+/** Every version trades have been built with, oldest first: fee windows recorded under an earlier one stay readable. */
+export const AFTERMATH_DAO_PACKAGES = [
+  "0x5ad6890968efcf3d20899e0cec735214f1067b96e77e77d86408989998468bb2",
+  AFTERMATH_DAO_PACKAGE,
+] as const;
 
 /** The swap function, as `<module>::<function>`. */
 export const AFTERMATH_DAO_SWAP = "swap::swap_exact_in";
