@@ -5,9 +5,9 @@ import type { PerpCaller, PerpPriced, PerpPlan } from "../actions.ts";
 import type { Book } from "./api.ts";
 import { WAD, type AccountOnChain, type AftermathChain, type MarketOnChain, type PositionOnChain, type TicketOnChain } from "./chain.ts";
 import { waitingOrderId } from "./lists.ts";
-import { createAftermathActions } from "./actions.ts";
 import { createAftermathState } from "./state.ts";
 import { stopHash, WHOLE_POSITION, type StopTicket } from "./stops.ts";
+import { createAftermathVenue } from "./venue.ts";
 import { clientNumber } from "./waiting-orders.ts";
 
 const G = 10n ** 9n;
@@ -56,10 +56,10 @@ function actions(world: World = {}) {
     orderDetails: async () => new Map([[waitingOrderId(MARKET, BUY), { reduceOnly: false, expiresAtMs: null, clientId: String(clientNumber("mine")) }]]),
     stopsOf: async () => new Map([[hashOf(ownStop), ownStop]]),
   });
-  return createAftermathActions({
+  return createAftermathVenue({
     state, executor: () => (world.executor === undefined ? EXECUTOR : world.executor), salt: () => SALT,
     settings: () => ({ limit: true, cancelAllMarkets: 5 }), limitOrdersOf: async () => [{ orderId: "mine", spend: 4_000_000n }],
-  });
+  }).actions;
 }
 const caller: PerpCaller = { accountId: "person", wallet: { chain: "sui", walletId: "w", address: OWNER }, contractsVersion: 1, signal: new AbortController().signal };
 type Name = keyof ReturnType<typeof actions>;

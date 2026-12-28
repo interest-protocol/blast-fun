@@ -1,18 +1,18 @@
-import type { PerpActions } from "../actions.ts";
+import type { PerpVenue } from "../actions.ts";
 import { nowOf } from "./state.ts";
 import { createAftermathTradeActions, type AftermathTradeDependencies } from "./trade-actions.ts";
 import { createWaitingActions, type WaitingActionDependencies } from "./waiting-actions.ts";
 import { clientNumber } from "./waiting-orders.ts";
 import { planHolding } from "./waiting-state.ts";
 
-export type AftermathActionDependencies = AftermathTradeDependencies & Readonly<{
+export type AftermathVenueDependencies = AftermathTradeDependencies & Readonly<{
   settings: WaitingActionDependencies["settings"];
   /** A person's limit orders with the margin that each one put in, in USDC atoms. */
   limitOrdersOf: (accountId: string) => Promise<readonly Readonly<{ orderId: string; spend: bigint }>[]>;
 }>;
 
 /** Everything a person can do at Aftermath, over one reading of Sui. */
-export function createAftermathActions({ settings, limitOrdersOf, ...trades }: AftermathActionDependencies): PerpActions {
+export function createAftermathVenue({ settings, limitOrdersOf, ...trades }: AftermathVenueDependencies): PerpVenue {
   const waiting = createWaitingActions({
     settings,
     async read({ accountId, wallet, signal }, marketId, number) {
@@ -26,5 +26,10 @@ export function createAftermathActions({ settings, limitOrdersOf, ...trades }: A
       return { now: nowOf(here), held, account: account?.refs ?? null, fee: null };
     },
   });
-  return Object.freeze({ ...createAftermathTradeActions(trades), ...waiting });
+  return Object.freeze({
+    actions: { ...createAftermathTradeActions(trades), ...waiting },
+    async accounts(owner, signal) {
+      return (await trades.state.accounts(owner, signal)).map(({ accountId, capId, number, refs }) => ({ accountId, keyId: capId, number: String(number), initialSharedVersion: refs.account.initialSharedVersion }));
+    },
+  });
 }
