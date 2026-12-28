@@ -6,10 +6,7 @@ import type { TradeRouter } from "@blast/server/modules/social/trades/aggregator
 import type { TradeCoin } from "@blast/server/modules/social/trades/coins.ts";
 import { impactFromReference } from "@blast/server/modules/social/trades/reference.ts";
 
-/**
- * How far the swap before a launch may move. Its minimum is all the launch gets, and the rest comes back in the launch's
- * own coin, so this stays small: the person's own limit is held on the coin they buy.
- */
+/** How far the swap before a launch may move. The launch gets all it gives: the person's own limit is held on the coin they buy. */
 export const SWAP_SLIPPAGE_BPS = 50;
 
 export type Refused = Readonly<{ refused: AppContractsRefusal }>;

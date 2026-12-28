@@ -14,9 +14,10 @@ import { readLiveLaunch, signingDeployment } from "@blast/server/modules/social/
 import { sealTradeQuote } from "@blast/server/modules/social/trades/quote-token.ts";
 import { buildTradeBatch, type BatchDependencies } from "@blast/server/modules/social/trades/trade-batch.ts";
 
-import type { BuildResult, TradeAsk, TradePort, TradePrice } from "../chains.ts";
+import type { BuildResult, PriceRefusal, TradeAsk, TradePort, TradePrice } from "../chains.ts";
 import { coinTypeOf, type SuiGas } from "./gas.ts";
 import type { createPadTrades } from "./pads/trades.ts";
+import { wholeSwaps } from "./whole-swaps.ts";
 import { createSuiSwap, curveImpact, SWAP_SLIPPAGE_BPS, together, type Refused } from "./swap.ts";
 
 const NO_FEE = { blastFeeBps: 0, blastFeeUsd: 0n } as const;
@@ -55,7 +56,7 @@ export function createSuiTrades({ batch, launchRouter, coins, launchOf, pads, ga
 
   const routerFor = (onLaunch: boolean) => (onLaunch ? launchRouter() : batch().router);
 
-  async function priceBuy(ask: TradeAsk, signal: AbortSignal): Promise<TradePrice | Refused> {
+  async function priceBuy(ask: TradeAsk, signal: AbortSignal): Promise<TradePrice | PriceRefusal> {
     const coinType = coinTypeOf(ask.assetId);
     const live = await liveLaunch(coinType);
     const target = live?.launch.quoteType ?? coinType;
@@ -64,8 +65,11 @@ export function createSuiTrades({ batch, launchRouter, coins, launchOf, pads, ga
     const swapped = target === USDC_COIN_TYPE ? null : await swap(router, ask.contractsVersion, USDC_COIN_TYPE, target, ask.payAtoms, signal);
     if (swapped && "refused" in swapped) return swapped;
     const fee = swapped ? { blastFeeBps: feeBps, blastFeeUsd: ask.payAtoms * BigInt(feeBps) / 10_000n } : NO_FEE;
-    const paid = swapped ? (live ? minOut(swapped.route.amountOut, SWAP_SLIPPAGE_BPS) : swapped.route.amountOut) : ask.payAtoms;
-    const receiveAtoms = live ? previewBuy(live.launch, paid).memeOutNet : paid;
+    const paid = swapped?.route.amountOut ?? ask.payAtoms;
+    const bought = live ? previewBuy(live.launch, paid) : null;
+    // The curve would give the rest back in its own coin, which stops the trade (`spendsWholeSwap`).
+    if (swapped && bought && bought.quoteRefund > 0n) return { refused: "no_route", details: { reason: "nearly_full" } };
+    const receiveAtoms = bought?.memeOutNet ?? paid;
     if (receiveAtoms <= 0n) return { refused: "no_route" };
     const curve = live ? curveImpact(paid, receiveAtoms, (amount) => previewBuy(live.launch, amount).memeOutNet) : null;
     return { ...fee, receiveAtoms, minReceiveAtoms: minOut(receiveAtoms, ask.slippageBps), priceImpactBps: together(live !== null, curve, swapped), launchpad: null, blastCostUsd: 0n };
@@ -121,12 +125,13 @@ export function createSuiTrades({ batch, launchRouter, coins, launchOf, pads, ga
       // A coin can leave its launch between the price and now. Nobody signs another fee than the one they saw.
       const takenBps = live?.launch.quoteType === USDC_COIN_TYPE ? 0 : router.fee?.bps ?? 0;
       if (takenBps !== ask.feeBps) return { refused: "price_changed" };
+      const payCoin = ask.side === "buy" ? USDC_COIN_TYPE : coinType;
       const trade = ask.side === "buy" ? await buyTrade(ask, live, router, signal) : {
         kind: "sale" as const, coin_type: coinType, amount: ask.payAtoms.toString(), min_out: ask.minReceiveAtoms.toString(), payout: "usdc" as const,
         slippage_bps: ask.slippageBps, ...(live && { launch_id: live.launchId }),
       };
       if ("refused" in trade) return trade;
-      const { kind, left_out: [leftOut] } = await buildTradeBatch({ ...batch(), router }, { trades: [trade] }, { accountId: ask.sender, sender: ask.sender }, signal);
+      const { kind, left_out: [leftOut] } = await buildTradeBatch({ ...batch(), router: wholeSwaps(router, payCoin), spendsWholeSwap: true }, { trades: [trade] }, { accountId: ask.sender, sender: ask.sender }, signal);
       if (!kind) return { refused: refusalOf(leftOut?.reason ?? "try_again") };
       const checked = evaluateAppTrade({ kind: bcs.TransactionKind.parse(kind.sponsored), sender: ask.sender, contractsVersion: ask.contractsVersion });
       if (!checked.allowed) {

@@ -14,6 +14,7 @@ import type { BatchDependencies } from "@blast/server/modules/social/trades/trad
 
 import type { BuildResult, PriceRefusal, TradeAsk, TradePort, TradePrice } from "../../chains.ts";
 import { coinTypeOf, type SuiGas } from "../gas.ts";
+import { wholeSwaps } from "../whole-swaps.ts";
 import { curveImpact, SWAP_SLIPPAGE_BPS, together, type createSuiSwap, type Swap } from "../swap.ts";
 import type { PadKind } from "./contracts.ts";
 import { readPadCurve, type PadCurve } from "./curve.ts";
@@ -95,10 +96,10 @@ export function createPadTrades({ batch, swap, launchOf, buying, followUpgrades,
   }
 
   async function compose(curve: PadCurve, packageId: string, offer: Offer, ask: Ask): Promise<Transaction> {
-    const { router } = batch();
     const { sender, minReceiveAtoms: least, payAtoms } = ask;
     const { swapped } = offer;
     const coinType = coinTypeOf(ask.assetId);
+    const router = wholeSwaps(batch().router, ask.side === "buy" ? USDC_COIN_TYPE : coinType);
     const tx = new Transaction();
     tx.setSender(sender);
     const splitFee = (from: TransactionObjectArgument, atoms: bigint) => {
@@ -113,8 +114,9 @@ export function createPadTrades({ batch, swap, launchOf, buying, followUpgrades,
       else splitFee(payment, offer.blastFee);
       const bought = appendBuy(tx, { ...curve, packageId }, coinType, payment, swapped ? null : payAtoms - offer.blastFee, least);
       out = bought.coin;
-      // Nothing is left in it, unless the curve filled up a moment before.
-      tx.moveCall({ target: `${normalizeSuiAddress("0x2")}::coin::send_funds`, typeArguments: [curve.quoteType], arguments: [bought.rest, tx.pure.address(sender)] });
+      // Nothing is left in it, unless the curve filled up a moment before. Then USDC goes back, and another coin stops the trade.
+      if (swapped) tx.moveCall({ target: `${normalizeSuiAddress("0x2")}::coin::destroy_zero`, typeArguments: [curve.quoteType], arguments: [bought.rest] });
+      else tx.moveCall({ target: `${normalizeSuiAddress("0x2")}::coin::send_funds`, typeArguments: [curve.quoteType], arguments: [bought.rest, tx.pure.address(sender)] });
     } else {
       const sold = tx.add(coinWithBalance({ type: coinType, balance: payAtoms, useGasCoin: false }));
       const curveLeast = curveLeastOf(curve, offer, ask);

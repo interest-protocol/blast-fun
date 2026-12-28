@@ -124,16 +124,18 @@ export async function buildRoutedCurveBuy(
  * Buys on the curve with `payment`, which `quote` first swaps into the curve's quote coin when it is another one. The
  * buy spends exactly what the swap guarantees, so `change`, all in the quote coin, goes back to the owner.
  */
-export async function appendCurveBuy(tx: Transaction, { deployment, launch, router, payment, quote, minMemeOut }: Readonly<{
+export async function appendCurveBuy(tx: Transaction, { deployment, launch, router, payment, quote, minMemeOut, whole = false }: Readonly<{
   deployment: Awaited<ReturnType<typeof signingDeployment>>;
   launch: Awaited<ReturnType<typeof readLiveLaunch>>;
   router: TradeRouter;
   payment: TransactionObjectArgument;
   quote: Pick<SealedTradeQuote, "route" | "slippageBps" | "minOut"> | null;
   minMemeOut: bigint;
+  /** The curve gets all of the swap (`BatchDependencies.spendsWholeSwap`). */
+  whole?: boolean;
 }>): Promise<Readonly<{ bought: TransactionObjectArgument; change: readonly TransactionObjectArgument[] }>> {
   const swapped = quote ? await router.appendSwap(tx, quote.route, payment, quote.slippageBps) : null;
-  const quoteCoin = swapped && quote ? tx.splitCoins(swapped, [tx.pure.u64(quote.minOut)])[0]! : payment;
+  const quoteCoin = swapped && quote && !whole ? tx.splitCoins(swapped, [tx.pure.u64(quote.minOut)])[0]! : swapped ?? payment;
   const bought = tx.add(new LaunchpadTransactions(launchpadDeployment(deployment)).call.buy({
     memeType: launch.memeType,
     quoteType: launch.quoteType,
@@ -141,6 +143,10 @@ export async function appendCurveBuy(tx: Transaction, { deployment, launch, rout
     quoteCoin,
     minMemeOut,
   }));
+  if (swapped && whole) {
+    tx.moveCall({ target: `${normalizeSuiAddress("0x2")}::coin::destroy_zero`, typeArguments: [launch.quoteType], arguments: [bought[1]!] });
+    return { bought: bought[0]!, change: [] };
+  }
   return { bought: bought[0]!, change: [...(swapped ? [swapped] : []), bought[1]!] };
 }
 

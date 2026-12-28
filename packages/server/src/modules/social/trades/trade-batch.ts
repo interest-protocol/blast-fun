@@ -96,6 +96,8 @@ export type BatchDependencies = Readonly<{
   slots: Semaphore;
   gasCapMist: bigint;
   now: () => number;
+  /** A curve gets all that the swap before it gives, and the trade stops when the curve gives some back. Else the wallet gets what is over the swap's minimum. */
+  spendsWholeSwap?: true;
 }>;
 
 export type TradeBatch = Pick<TradeBatchBuild, "trades" | "later" | "left_out"> & Readonly<{
@@ -165,14 +167,15 @@ function tradePricer({ dependencies, owner, deployment, tradable, signal }: Read
     if (quote && (quote.outCoin !== launch.quoteType || quote.inCoin === quote.outCoin)) throw new SocialRouteError("invalid_request");
     const amount = quote?.amountIn ?? BigInt(trade.amount!);
     const minimum = BigInt(trade.min_out);
-    const expected = previewBuy(launch, quote?.minOut ?? amount).memeOutNet;
+    const { spendsWholeSwap: whole = false } = dependencies;
+    const expected = previewBuy(launch, (whole ? quote?.route.amountOut : quote?.minOut) ?? amount).memeOutNet;
     if (expected < minimum) return "price_moved";
     return {
       coin: trade.coin_type, inCoin: quote?.inCoin ?? launch.quoteType, amount, outCoin: launch.memeType,
       expected, minimum, guaranteed: minimum,
       onCurve: true, aggregatorPackage: quote?.route.aggregatorPackage ?? null,
       async append(tx, payment) {
-        const { bought, change } = await appendCurveBuy(tx, { deployment: deployment!, launch, router, payment, quote, minMemeOut: minimum });
+        const { bought, change } = await appendCurveBuy(tx, { deployment: deployment!, launch, router, payment, quote, minMemeOut: minimum, whole });
         return { out: bought, change: { coin: launch.quoteType, coins: change } };
       },
     };

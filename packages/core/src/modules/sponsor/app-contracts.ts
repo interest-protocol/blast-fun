@@ -266,6 +266,8 @@ function evaluateWithoutEnd({ kind, sender, contractsVersion, newerPackage = nul
       .map(([packageId, module]) => ({ packageId: packageId!, module: module! })),
     fee: rate === 0 ? null : { ppm: rate, bps: rate / 100, receiver: fee.receiver },
     launchCalls: onPad ? curveCalls(others) : curves,
+    // It moves nothing, and stops the trade when the curve gave something back.
+    frameworkCalls: curveCalls(trade.filter(({ target }) => target.endsWith("::coin::destroy_zero"))),
     ...(onPad && !swaps && { splitFeeReceiver: fee.receiver }),
   });
   if (!decision.allowed) return { ...decision, refusal: "no_route" };

@@ -584,12 +584,14 @@ export function evaluateTradePolicy(
     fee: BlastTradeFee | null;
     /** Curve calls by full target, when the trade may buy or sell on a curve (`app-contracts.ts`). */
     launchCalls?: ReadonlyMap<string, SponsorDerivedCall>;
+    /** Sui's own calls that this trade may make in more ways than {@link SPONSOR_FRAMEWORK_CALLS} says, by full target. */
+    frameworkCalls?: ReadonlyMap<string, SponsorDerivedCall>;
     /** Set for a curve that takes no swap: the fee's receiver may get one split coin. The caller checks its amount. */
     splitFeeReceiver?: string;
   }>,
 ): SponsorPolicyDecision {
   try {
-    checkTrade(request.kind, request.sender, request.swapTargets, request.fee, request.launchCalls, request.splitFeeReceiver);
+    checkTrade(request.kind, request.sender, request.swapTargets, request.fee, request.launchCalls, request.splitFeeReceiver, request.frameworkCalls);
     return { allowed: true };
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
@@ -641,6 +643,7 @@ function checkTrade(
   blastFee: BlastTradeFee | null,
   launchCalls: ReadonlyMap<string, SponsorDerivedCall> = new Map(),
   splitFeeReceiver?: string,
+  frameworkCalls: ReadonlyMap<string, SponsorDerivedCall> = new Map(),
 ): void {
   const { commands, input, isSender, addressOf, pureBytes, checkDerivedCall } = kindReader(
     kind,
@@ -696,7 +699,7 @@ function checkTrade(
       if (context) checkSwapFee(where, call, pureBytes, contextFee);
       return name === SWAP_OUTPUT;
     }
-    const framework = FRAMEWORK_PACKAGES.has(pkg) ? FRAMEWORK_CALLS.get(target(call)) : undefined;
+    const framework = FRAMEWORK_PACKAGES.has(pkg) ? frameworkCalls.get(target(call)) ?? FRAMEWORK_CALLS.get(target(call)) : undefined;
     if (!framework) refuse(`${where} is not allowed for intent trade`);
     checkDerivedCall(where, call, framework);
     return false;

@@ -10,6 +10,7 @@ import { endingAt } from "@blast/core/modules/sponsor/end-time.ts";
 import type { BatchTrade } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 import { blastTradeFeeAtoms } from "@blast/core/lib/blast-trade-fee.ts";
+import { wholeSwaps } from "@blast/server/modules/social/app-orders/sui/whole-swaps.ts";
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { createAftermathDaoRouter } from "@blast/server/modules/social/trades/aftermath.ts";
 import { createCetusTradeRouter, type TradeRoute, type TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
@@ -143,7 +144,7 @@ async function trade({ pay, receive, amount, curveQuote, aftermath }: Order) {
   else if (curveQuote) asked = { kind: "curve_buy", coin_type: receive, launch_id: TRADE_LAUNCH_ID, min_out: "1000", ...(curveQuote === pay ? { amount: amount.toString() } : { quote_id: await quote(pay, curveQuote, "sell") }) };
   else asked = receive === USDC ? sale : { kind: "quote", coin_type: receive, quote_id: await quote(pay, receive, "buy") };
   const batch = await buildTradeBatch({
-    chain, router: own, quoteKey: KEY, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production", now: () => NOW,
+    chain, router: wholeSwaps(own, pay), spendsWholeSwap: true, quoteKey: KEY, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production", now: () => NOW,
     tradeCoins: async (types) => new Map(types.map((type) => [type, { aftermathPool: aftermath ? YUM_POOL : null }])),
     slots: createSemaphore(4), gasCapMist: 300_000_000n,
   }, { trades: [asked] }, OWNER);

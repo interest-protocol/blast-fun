@@ -98,6 +98,9 @@ test("a coin in its pool carries Blast's fee, a coin on its Blast launch carries
   }
   assert.deepEqual(asked.splice(0), ["free", "free"]);
 
+  const tooMuch = { payAtoms: 1n << 60n };
+  assert.deepEqual(await trades.price(ask(TRADE_MEME_TYPE, tooMuch), signal), { refused: "no_route", details: { reason: "nearly_full" } });
+
   const usdcLaunch = await world(USDC);
   assert.equal((await usdcLaunch.trades.price(ask(TRADE_MEME_TYPE), signal) as Price).blastFeeBps, 0);
   assert.deepEqual(usdcLaunch.asked, [], "a launch that takes USDC needs no swap");

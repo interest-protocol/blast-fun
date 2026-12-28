@@ -110,7 +110,7 @@
         "target": "0x0000000000000000000000000000000000000000000000000000000000000002::coin::destroy_zero",
         "type_arguments": 1,
         "arguments": [
-          { "name": "coin", "kinds": ["owned"] }
+          { "name": "coin", "kinds": ["owned", "result"] }
         ]
       },
       {

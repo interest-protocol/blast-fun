@@ -105,3 +105,24 @@ test("a withdrawal's own bytes say which coin, how much and to whom; other bytes
   assert.deepEqual(readWithdrawal(await split.build()), { coinType: USDC_COIN_TYPE, atoms: 7n, recipient: to, endMs: null });
   assert.equal(readWithdrawal(fromBase64(samples["sui-buy-coin"]!.good[0]!.to_approve.bytes)), null);
 });
+
+test("a trade leaves no other coin in the wallet than the two it names", () => {
+  let middle = 0;
+  let proven = 0;
+  for (const [file, { good }] of Object.entries(samples)) {
+    if (!/^sui-(buy|sell)-/.test(file)) continue;
+    for (const { to_approve: { bytes } } of good) {
+      const { inputs, commands } = bcs.TransactionData.parse(fromBase64(bytes)).V1!.kind.ProgrammableTransaction!;
+      const calls = commands.flatMap(({ MoveCall: call }) => call ?? []);
+      const amounts = calls.filter(({ function: name }) => name === "swap").flatMap(({ arguments: given }) => given.flatMap(({ Input: at }) => {
+        const pure = at === undefined ? undefined : inputs[at]?.Pure;
+        return pure && fromBase64(pure.bytes).length === 8 ? [BigInt(bcs.u64().fromBase64(pure.bytes))] : [];
+      }));
+      middle += amounts.filter((amount) => amount === (1n << 64n) - 2n).length;
+      const sent = calls.filter(({ function: name }) => name === "send_funds").flatMap(({ typeArguments }) => typeArguments);
+      assert.equal(sent.some((type) => type.endsWith("::sui::SUI")), false, file);
+      proven += calls.filter(({ function: name, typeArguments }) => name === "destroy_zero" && typeArguments[0]?.endsWith("::sui::SUI")).length;
+    }
+  }
+  assert.ok(middle > 0 && proven > 0);
+});
