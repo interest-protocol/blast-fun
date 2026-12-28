@@ -23,7 +23,7 @@ function world(stops: readonly Partial<WrittenStop & { ticket: Partial<StopTicke
     tickets: new Map<string, string>(), left: 0n, answers: [] as (Sent | Error)[], outcomes: new Map<string, "executed" | "failed">(),
     sent: [] as string[], ended: new Map<string, string>(), left_part: new Map<string, boolean>(), shown: [] as string[], alerts: new Set<string>(), watched: 0, lookups: 0,
     /** What never answers, and what a node that is behind doesn't know yet. */
-    hangs: new Set<string>(), behind: false, unreadPositions: 0, unreadMarkets: [] as string[],
+    hangs: new Set<string>(), behind: false, unreadPositions: 0, unreadMarkets: [] as string[], unreadAccounts: [] as string[],
   };
   const answers = async (what: string) => { if (state.hangs.has(what)) await new Promise<never>(() => undefined); };
   const written = stops.map(({ ticket, ...stop }, index): WrittenStop => ({
@@ -60,7 +60,11 @@ function world(stops: readonly Partial<WrittenStop & { ticket: Partial<StopTicke
       markets: async (_, leaveOut) => { for (const symbol of state.unreadMarkets) leaveOut!(symbol, new Error("unread")); return [market()]; },
       tickets: async () => { await answers("tickets"); state.lookups += 1; return [...state.tickets].map(([ticket, hash]) => ({ id: ticket, hash, executors: [EXECUTOR] })); },
       standing: async (asked) => new Map(state.behind ? [] : asked.flatMap(({ ticketId }) => (state.tickets.has(ticketId) ? [[ticketId, state.tickets.get(ticketId)!] as const] : []))),
-      accountRefs: async (ids) => new Map(ids.map((each) => [each, { number: 5n, ref: ref(each) }])),
+      accountRefs: async (ids, _, leaveOut) => new Map(ids.flatMap((each) => {
+        if (!state.unreadAccounts.includes(each)) return [[each, { number: 5n, ref: ref(each) }] as const];
+        leaveOut!(each, new Error("unread"));
+        return [];
+      })),
       positions: async () => { if (state.unreadPositions > 0) { state.unreadPositions -= 1; throw new Error("unread"); } return new Map([[MARKET, { margin: 0n, base: state.left, quote: 0n, fundingLong: 0n, fundingShort: 0n, asks: 0n, bids: 0n, orders: 0, initialRatio: 0n }]]); },
     },
     async send(run, signed) {
@@ -320,6 +324,34 @@ test("runs that Sui takes and that fail there slow down, and somebody hears of i
   state.price = 90n;
   state.answers = Array.from({ length: 99 }, (_, index): Sent => ({ outcome: "failed", digest: `d${index}`, executionError: { $kind: "MoveAbort", MoveAbort: { abortCode: "11" }, message: "" } }));
   await pass(600);
-  assert.ok(state.sent.length < 10, String(state.sent.length));
+  assert.ok(state.sent.length < 30, String(state.sent.length));
   assert.ok(state.alerts.has("stop_fails_on_sui:t-h0"));
+});
+
+test("a price that turned on the way is no failure, so the next fall runs at once", async () => {
+  const { state, pass } = world();
+  await pass();
+  const failing = (abortCode: string): Sent => ({ outcome: "failed", digest: "d", executionError: { $kind: "MoveAbort", MoveAbort: { abortCode }, message: "" } });
+  for (let day = 0; day < 6; day += 1) {
+    Object.assign(state, { price: 90n, answers: [failing("6201")] });
+    await pass();
+    state.price = 100n;
+    await pass(2);
+  }
+  assert.deepEqual([...state.alerts], []);
+  Object.assign(state, { price: 80n, answers: [failing("11")] });
+  await pass(2);
+  assert.equal(state.ended.get("h0"), "ran");
+});
+
+test("an account that can't be read holds up only its own stop", async () => {
+  const { state, pass } = world([{ accountId: id("c1") }, {}]);
+  state.unreadAccounts = [id("c1")];
+  await pass(2);
+  state.price = 90n;
+  await pass();
+  assert.deepEqual(state.sent, ["t-h1"]);
+  state.unreadAccounts = [];
+  await pass(3);
+  assert.deepEqual(state.sent, ["t-h1", "t-h0"]);
 });

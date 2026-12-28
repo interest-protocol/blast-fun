@@ -33,10 +33,10 @@ const GONE_AFTER_MS = 60_000;
 const POSITION_WAIT_MS = 2_000;
 /** What is left after a stop ran is read, and what became of it written, this many times with a longer wait each. */
 const AFTER_TRIES = 6;
-/** A run that passed the simulation and still failed on Sui cost its network fee. After a few of them the next one waits longer. */
+/** A run that passed the simulation and still failed on Sui cost its network fee. After a few of them in a row the next one waits a little longer. */
 const PAID_FAILURES = 3;
 const SIGNED_WAIT_MS = 500;
-const MOST_PAID_WAIT_MS = 5 * 60_000;
+const MOST_PAID_WAIT_MS = 30_000;
 /** Aborts of the order book when nobody is there to trade with. */
 const NO_OFFERS = new Set(["11", "46"]);
 
@@ -77,7 +77,7 @@ type Watched = {
   transactionIds: string[];
   /** Since when no read has found the ticket. */
   goneAtMs: number | null;
-  /** Runs that were paid and closed nothing. */
+  /** Runs in a row that were paid and closed nothing, though the price was reached. */
   paidFailures: number;
 };
 type Shown = Readonly<{ reached: StopSide | null; reachedAtMs: number | null; problem: StopProblem | null }>;
@@ -215,7 +215,10 @@ export function createStopRunner(dependencies: StopRunnerDependencies) {
       await Promise.all(byAccount.slice(part, part + LOOKUPS_AT_ONCE).map(([accountId, stops]) => findTickets(accountId, stops).catch(failed("tickets"))));
     }
     const unread = new Set([...watched.values()].flatMap(({ accountId, ticketId }) => (accountId && ticketId && !accounts.has(accountId) ? [accountId] : [])));
-    if (unread.size > 0) for (const [accountId, account] of await chain.accountRefs([...unread])) accounts.set(accountId, account);
+    if (unread.size > 0) {
+      const read = await chain.accountRefs([...unread], undefined, (accountId, error) => failed(`account ${accountId}`)(error));
+      for (const [accountId, account] of read) accounts.set(accountId, account);
+    }
     // One that a read didn't find is looked for again at once: it doesn't run until it is found.
     await checkStanding([...watched.values()].filter(({ busy, goneAtMs }) => !busy && (all || goneAtMs !== null)));
   }
@@ -240,7 +243,7 @@ export function createStopRunner(dependencies: StopRunnerDependencies) {
   }
 
   function notNow(stop: Watched) {
-    Object.assign(stop, { sinceMs: null, tries: 0, notBeforeMs: 0 });
+    Object.assign(stop, { sinceMs: null, tries: 0, notBeforeMs: 0, paidFailures: 0 });
     show(stop, null, null);
   }
 
@@ -274,7 +277,8 @@ export function createStopRunner(dependencies: StopRunnerDependencies) {
     log(APP_STOP_METRICS.run, { outcome: result.outcome, reason: result.reason ?? error?.$kind ?? null, abort, digest: result.digest, ticketId: stop.ticketId, side, tries: stop.tries, afterMs: now() - (stop.sinceMs ?? now()) });
     if (result.outcome === "executed") return end(stop, "ran");
     await refused(stop, side, abort);
-    if (result.executionError) paidForNothing(stop);
+    // A price that turned on the way is no failure: the next one that is reached must run at once.
+    if (result.executionError && abort !== STOP_ABORTS.priceNotReached) paidForNothing(stop);
   }
 
   async function refused(stop: Watched, side: StopSide, abort: string | null) {

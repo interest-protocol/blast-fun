@@ -97,6 +97,17 @@ export const accountInUse = (accounts: readonly AccountOnChain[]): AccountOnChai
 
 export const LISTED_MARKETS: readonly string[] = markets.map(({ market }) => market);
 
+/** One of several reads. Without `leaveOut` its failure is everybody's. */
+function orLeaveOut<Found>(name: string, leaveOut: ((name: string, error: unknown) => void) | undefined, read: () => Found): Found[] {
+  try {
+    return [read()];
+  } catch (error) {
+    if (!leaveOut) throw error;
+    leaveOut(name, error);
+    return [];
+  }
+}
+
 export function createAftermathChain(client: () => ClientWithCoreApi) {
   async function objects(objectIds: readonly string[], signal?: AbortSignal) {
     const parts = Array.from({ length: Math.ceil(objectIds.length / OBJECTS) }, (_, part) => objectIds.slice(part * OBJECTS, (part + 1) * OBJECTS));
@@ -150,15 +161,7 @@ export function createAftermathChain(client: () => ClientWithCoreApi) {
           money: feedOf(money.content, core.collateral_storage_id, core.collateral_source_id, core.collateral_pfs_tolerance),
         };
       };
-      return markets.flatMap((listed, index) => {
-        try {
-          return [marketAt(listed, index)];
-        } catch (error) {
-          if (!leaveOut) throw error;
-          leaveOut(listed.symbol, error);
-          return [];
-        }
-      });
+      return markets.flatMap((listed, index) => orLeaveOut(listed.symbol, leaveOut, () => marketAt(listed, index)));
     },
     /** The accounts whose owner's key is in the wallet, oldest first. The app makes one; more come from Aftermath's own site. */
     async accounts(owner: string, signal?: AbortSignal): Promise<readonly AccountOnChain[]> {
@@ -218,13 +221,13 @@ export function createAftermathChain(client: () => ClientWithCoreApi) {
         return [[ticket, Buffer.from(value.encrypted_details).toString("hex")] as const];
       }));
     },
-    /** What a transaction of another address needs of these accounts, and the number that the markets know each by. */
-    async accountRefs(accountIds: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, Readonly<{ number: bigint; ref: SharedRef }>>> {
+    /** What a transaction of another address needs of these accounts, and the number that the markets know each by. One that can't be read is left out only when `leaveOut` takes it. */
+    async accountRefs(accountIds: readonly string[], signal?: AbortSignal, leaveOut?: (accountId: string, error: unknown) => void): Promise<ReadonlyMap<string, Readonly<{ number: bigint; ref: SharedRef }>>> {
       const read = await objects(accountIds, signal);
-      return new Map(accountIds.map((accountId, index) => {
+      return new Map(accountIds.flatMap((accountId, index) => orLeaveOut(accountId, leaveOut, () => {
         const object = there(read[index]);
         return [accountId, { number: BigInt(Account.parse(object.content).account_id), ref: { objectId: accountId, initialSharedVersion: sharedVersion(object) } }] as const;
-      }));
+      })));
     },
     /** The last prices of a market that Aftermath closed for good, or null while it isn't, or can't be left yet. */
     async settlement(marketId: string, signal?: AbortSignal): Promise<Readonly<{ price: bigint; money: bigint }> | null> {

@@ -81,7 +81,7 @@ export function boundedChain(client: ClientWithCoreApi, timeoutMs: number): Stop
     markets: (_, leaveOut) => provider((signal) => chain.markets(signal, leaveOut)),
     tickets: (accountId) => provider((signal) => chain.tickets(accountId, signal)),
     standing: (tickets) => provider((signal) => chain.standing(tickets, signal)),
-    accountRefs: (accountIds) => provider((signal) => chain.accountRefs(accountIds, signal)),
+    accountRefs: (accountIds, _, leaveOut) => provider((signal) => chain.accountRefs(accountIds, signal, leaveOut)),
     positions: (number, marketIds) => provider((signal) => chain.positions(number, marketIds, signal)),
   });
 }
