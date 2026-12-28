@@ -19,6 +19,12 @@ export const useServedWallet = () => useContext(ServedWalletContext);
 
 const noToken = async () => null;
 
+/** Whether the answer is not, or no more, the reader's. A sign-in the server has ended keeps its name for a moment. */
+function isSomeoneElse({ status, sessionIdentity }: Pick<ReturnType<typeof useSocialAccount>, "status" | "sessionIdentity">, reader: string | undefined, servedDid: string | undefined): boolean {
+  if (status === "signed_out") return true;
+  return reader ? sessionIdentity !== reader || servedDid !== reader : status !== "loading";
+}
+
 /**
  * Holds the balance that came with the page while the sign-in service is still starting. It goes away the moment
  * that service names someone else, or nobody, or the reader signs out. Once it names the same person, the answer
@@ -51,8 +57,7 @@ export function ServedWalletProvider({ read, signedOut, children }: Readonly<{ r
   // The first person the sign-in service names. From then on the answer is theirs, and only while they stay.
   const reader = named ?? sessionIdentity;
   if (reader && !named) setNamed(reader);
-  // A sign-in the server has ended keeps its name for a moment.
-  const someoneElse = status === "signed_out" || (reader ? sessionIdentity !== reader || (served !== null && served.did !== reader) : status !== "loading");
+  const someoneElse = isSomeoneElse({ status, sessionIdentity }, reader, served?.did ?? reader);
   const over = ended || signedOut || someoneElse;
   // For good: an answer still on its way when the reader signs out or changes stays out as well.
   if (over && !ended) setEnded(true);
