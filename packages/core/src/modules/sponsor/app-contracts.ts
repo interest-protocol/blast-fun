@@ -36,6 +36,8 @@ export type AppContracts = Readonly<{
     /** Jose, 2026-12-27: in the app, a trade on a Blast curve carries no Blast fee, its USDC and SUI swap included. */
     blast_fee: Readonly<{ parts_per_million: number; launch_parts_per_million: number; receiver: string }>;
     trade: readonly AppCall[];
+    /** The last three calls of every trade: past the time they name, Sui aborts all of it (`end-time.ts`). */
+    trade_end: readonly AppCall[];
     withdraw: readonly AppCall[];
     withdraw_usdc: readonly AppCall[];
     /**
@@ -134,17 +136,54 @@ function padTradeFault(kind: Kind, calls: readonly AppCall[], fee: AppContracts[
   return taken === due ? null : `a fee of ${taken}, not ${due}`;
 }
 
+const targetOf = (command: Kind["commands"][number] | undefined) => {
+  const call = command?.MoveCall;
+  return call ? `${normalizeSuiAddress(call.package)}::${call.module}::${call.function}` : null;
+};
+
+/**
+ * Until when Sui lets a transaction run, and the program without the three calls that say so. Null unless exactly the
+ * listed three stand last, once, each fed by the one before.
+ */
+export function tradeEnd(kind: SponsorTransactionKind, contractsVersion: number, lists = APP_CONTRACTS): Readonly<{ endMs: number; rest: Kind }> | null {
+  const program = kind.ProgrammableTransaction;
+  const listed = lists.get(contractsVersion)?.sui.trade_end.map(({ target }) => target);
+  if (!program || !listed || program.commands.length <= listed.length) return null;
+  const first = program.commands.length - listed.length;
+  const [commands, last] = [program.commands.slice(0, first), program.commands.slice(first)];
+  const [now, left, some] = last.map((command) => command.MoveCall);
+  const once = last.every((command, at) => targetOf(command) === listed[at]) && !commands.some((command) => listed.includes(targetOf(command) ?? ""));
+  if (!once || !now || !left || !some) return null;
+
+  const [clock, end] = [now.arguments[0], left.arguments[0]].map((argument) => (argument?.$kind === "Input" ? program.inputs[argument.Input] : undefined));
+  const time = clock?.Object?.SharedObject;
+  const endBytes = end?.Pure ? fromBase64(end.Pure.bytes) : null;
+  const fits = now.arguments.length === 1 && left.arguments.length === 2 && some.arguments.length === 1
+    && now.typeArguments.length === 0 && left.typeArguments.length === 0 && some.typeArguments.length === 1 && some.typeArguments[0] === "u64"
+    && time !== undefined && normalizeSuiAddress(time.objectId) === normalizeSuiAddress("0x6") && !time.mutable
+    && left.arguments[1]?.Result === first && some.arguments[0]?.Result === first + 1;
+  if (!fits || endBytes?.length !== 8) return null;
+  return { endMs: Number(bcs.u64().parse(endBytes)), rest: { ...program, commands } };
+}
+
+type AppTrade = Readonly<{ kind: SponsorTransactionKind; sender: string; contractsVersion: number }>;
+type AppTradeDecision = SponsorPolicyDecision & { refusal?: AppContractsRefusal };
+
 /**
  * Whether the built kind of one app trade holds only what the app's file names: the listed functions with their fixed
  * objects, exactly the listed Blast fee for its kind of trade, and everything else to the sender. Run it on the final
- * kind, before Blast's gas is put on it.
+ * kind, before Blast's gas is put on it. With `endsBy` (ms), it must also end by then (`tradeEnd`); without it, a kind
+ * that names an end is refused.
  */
-export function evaluateAppTrade(
-  { kind, sender, contractsVersion }: Readonly<{ kind: SponsorTransactionKind; sender: string; contractsVersion: number }>,
-  lists = APP_CONTRACTS,
-): SponsorPolicyDecision & { refusal?: AppContractsRefusal } {
-  const targets = (kind.ProgrammableTransaction?.commands ?? []).flatMap(({ MoveCall: call }) =>
-    call ? [`${normalizeSuiAddress(call.package)}::${call.module}::${call.function}`] : []);
+export function evaluateAppTrade({ endsBy = null, ...trade }: AppTrade & Readonly<{ endsBy?: number | null }>, lists = APP_CONTRACTS): AppTradeDecision {
+  if (endsBy === null) return evaluateWithoutEnd(trade, lists);
+  const end = tradeEnd(trade.kind, trade.contractsVersion, lists);
+  if (!end || end.endMs > endsBy) return { allowed: false, code: "target_not_allowed", reason: "a trade that does not end in time", refusal: "no_route" };
+  return evaluateWithoutEnd({ ...trade, kind: { $kind: "ProgrammableTransaction", ProgrammableTransaction: end.rest } }, lists);
+}
+
+function evaluateWithoutEnd({ kind, sender, contractsVersion }: AppTrade, lists: typeof APP_CONTRACTS): AppTradeDecision {
+  const targets = (kind.ProgrammableTransaction?.commands ?? []).flatMap((command) => targetOf(command) ?? []);
   const unknown = refusal(contractsVersion, ({ sui }) => {
     const known = new Set([...sui.trade, ...(sui.launchpads ?? []).flatMap((launchpad) => launchpad.trade)].map((call) => call.target));
     return targets.every((target) => known.has(target));

@@ -8,7 +8,7 @@ import { USDC_COIN_TYPE as USDC } from "@blast/core/lib/sui/coin-types.ts";
 import { evaluateAppTrade } from "@blast/core/modules/sponsor/app-contracts.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 import { AGGREGATOR_PACKAGE, simulationAbort } from "../../../../../../test/fixtures/modules/social/trades/fixtures.ts";
-import { CURVE_NAMES, CURVES, padWorld, WALLET, type PadWorldOptions } from "../../../../../../test/fixtures/modules/social/app-orders/pads.ts";
+import { NOW, CURVE_NAMES, CURVES, padWorld, WALLET, type PadWorldOptions } from "../../../../../../test/fixtures/modules/social/app-orders/pads.ts";
 import type { TradePrice } from "../../chains.ts";
 import { createPadLaunches } from "./launches.ts";
 
@@ -106,7 +106,7 @@ test("the app's list refuses a changed trade", async () => {
     await trades.build({ ...ask(side), sender: WALLET, minReceiveAtoms: 1n }, signal);
     return bcs.TransactionKind.parse(reserved[0]!);
   }
-  const refusal = (kind: Awaited<ReturnType<typeof kindOf>>) => evaluateAppTrade({ kind, sender: WALLET, contractsVersion: 2 });
+  const refusal = (kind: Awaited<ReturnType<typeof kindOf>>) => evaluateAppTrade({ kind, sender: WALLET, contractsVersion: 2, endsBy: NOW + 180_000 });
   const curveCall = ({ commands }: Kind, name: string) => commands.find((command) => command.MoveCall?.module.includes("curve") && command.MoveCall.function === name)!.MoveCall!;
   const setPure = (kind: Kind, input: number, value: Uint8Array) => { kind.inputs[input]!.Pure = { bytes: Buffer.from(value).toString("base64") }; };
 
@@ -131,7 +131,7 @@ test("the app's list refuses a changed trade", async () => {
   const free = await kindOf("popular_usdc", "buy");
   const { commands } = free.ProgrammableTransaction!;
   // The fee's own transfer goes to the wallet instead.
-  commands.find((command) => command.TransferObjects)!.TransferObjects!.address = commands.at(-1)!.TransferObjects!.address;
+  commands.find((command) => command.TransferObjects)!.TransferObjects!.address = commands.at(-4)!.TransferObjects!.address;
   assert.equal(refusal(free).allowed, false, "no fee");
 });
 
