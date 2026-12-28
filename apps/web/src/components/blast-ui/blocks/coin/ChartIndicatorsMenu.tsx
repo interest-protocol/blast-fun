@@ -46,8 +46,10 @@ export function ChartIndicatorsMenu({ choice, className }: Readonly<{ choice: In
 /** One group's switches and numbers. `touch`: in a phone's sheet, where nothing hovers, so each says what it shows under its name. */
 export function IndicatorRows({ kind, choice, touch = false }: Readonly<{ kind: Indicator["kind"]; choice: IndicatorChoice; touch?: boolean }>) {
   const [editing, setEditing] = useState<ChartIndicatorId | null>(null);
-  return CHART_INDICATORS.filter(item => item.kind === kind)
-    .map(item => <IndicatorRow key={item.id} item={item} choice={choice} touch={touch} open={editing === item.id} edit={open => setEditing(open ? item.id : null)} />);
+  return <>
+    {CHART_INDICATORS.filter(item => item.kind === kind)
+      .map(item => <IndicatorRow key={item.id} item={item} choice={choice} touch={touch} open={editing === item.id} edit={open => setEditing(open ? item.id : null)} />)}
+  </>;
 }
 
 function IndicatorRow({ item, choice, touch, open, edit }: Readonly<{ item: Indicator; choice: IndicatorChoice; touch: boolean; open: boolean; edit: (open: boolean) => void }>) {
