@@ -460,7 +460,8 @@ for (const sameSize of [true, false]) test(`on the coin page a pending market ke
   const answer = JSON.parse(readFileSync(new URL("../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-candles-cetus.json", import.meta.url), "utf8"));
   const now = answer.provenance.timestamp_ms + 400;
   t.mock.method(Date, "now", () => now);
-  const poolKey = `cetus:0x${"9".repeat(64)}`;
+  // A pool of its own each: a chart that closes tells the pool's next one what it knew.
+  const poolKey = `cetus:0x${(sameSize ? "9" : "8").repeat(64)}`;
   // The page's clock runs up to 30 seconds behind: around the age where the size changes, its chart opens on the one before.
   const launched = sameSize ? now - 60 * 86_400_000 : now - 798 * candleIntervalMs("15m") - 10_000;
   const nowMs = sameSize ? now : now - 30_000;

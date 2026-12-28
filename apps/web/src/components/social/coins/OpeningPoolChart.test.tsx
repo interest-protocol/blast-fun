@@ -142,7 +142,8 @@ test("candles the edge calls old say so as soon as on the page, though their tim
   await waitFor(() => /Reconnecting/.test(host.textContent), "the notice", 2_000);
 });
 
-for (const behind of [true, false]) test(`a coin pressed again three seconds later ${behind ? "says soon that its candles wait, when its last chart had newer trades" : "does not call its candles late, when nothing newer was seen"}`, async (t) => {
+// In this order: what a chart leaves behind reaches the pool's next one.
+for (const behind of [false, true]) test(`a coin pressed again three seconds later ${behind ? "says soon that its candles wait, when its last chart had newer trades" : "does not call its candles late, when nothing newer was seen"}`, async (t) => {
   const { client, host, read, give, fetch, render } = await frame(t);
   const last = await read(3_000);
   await give(poolCandlesKey, last);
