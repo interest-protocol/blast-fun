@@ -454,8 +454,8 @@ async function claimFree(social: Social, accountId: string, ask: StepAsk, balanc
   throw held.orderId ? new SocialRouteError("order_open", { extra: { order_id: held.orderId } }) : new SocialRouteError("invalid_amount");
 }
 
-/** What ends a whole position or guards it. An order that opens one later must not slip in beside it. */
-const isEnding = (action: string, { closing, stop_expires_at_ms: stopUntil }: NonNullable<OrderTerms["perp"]>) => (action === "set_stop" ? stopUntil !== null : closing?.share_bps === 10_000);
+/** What ends a whole position, or guards it with a stop, also a trade that brings its own. An order that opens one later must not slip in beside it. */
+const isEnding = ({ closing, stop_expires_at_ms: stopUntil }: NonNullable<OrderTerms["perp"]>) => stopUntil !== null || closing?.share_bps === 10_000;
 
 /**
  * Two orders that each looked right alone: a limit order that opens, placed while a close is on its way, would open the
@@ -469,7 +469,7 @@ async function clearPerpMarket(social: Social, { accountId, terms: { perp }, ask
     const [trade] = currentSteps(other.steps);
     const before = other.terms.perp;
     if (!before || trade?.ask.kind !== "perp_trade" || hasEnded(trade)) continue;
-    const opensLater = (ask.action === "limit_open" && isEnding(trade.ask.action, before)) || (trade.ask.action === "limit_open" && isEnding(ask.action, perp));
+    const opensLater = (ask.action === "limit_open" && isEnding(before)) || (trade.ask.action === "limit_open" && isEnding(perp));
     if (!(opensLater && before.market_id === perp.market_id) && !(perp.setup_needed && before.setup_needed)) continue;
     if (trade.signed) throw new SocialRouteError("order_open", { extra: { order_id: other.orderId } });
     await saveStep(social, other, nextStep(trade, { type: "cancelled" })!, 0);

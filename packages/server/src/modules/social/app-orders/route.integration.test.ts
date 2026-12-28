@@ -291,7 +291,12 @@ test("an order that opens later never waits beside a close, and a way out stays 
   await signs(world, closing.order_id);
   const refused = await orders(limit);
   assert.deepEqual([code(refused), (refused.body.error as { order_id?: string }).order_id], ["order_open", closing.order_id], "the close is on its way");
-  assert.equal((await orders({ ...limit, market_id: `aftermath:${hex("a2")}` })).status, 201, "another market has nothing to do with it");
+  const elsewhere = await perpOrder(world, { ...limit, market_id: `aftermath:${hex("a2")}` });
+  assert.equal(elsewhere.state, "approve", "another market has nothing to do with it");
+  await signs(world, elsewhere.order_id);
+  const open = { ...openAt("aftermath"), market_id: `aftermath:${hex("a2")}` };
+  assert.equal(code(await orders({ ...open, stop_loss_usd: "0.5" })), "order_open", "its stop would close a position that the waiting order opens again");
+  assert.equal((await orders(open)).status, 201);
 
   await admin.query("INSERT INTO social_account_deletion_waits (account_id) SELECT account_id FROM social_accounts WHERE callsign = 'ada'");
   later(1_000);

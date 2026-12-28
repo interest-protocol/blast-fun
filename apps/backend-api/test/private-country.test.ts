@@ -15,23 +15,53 @@ const namespace = "a".repeat(64);
 async function seen(path: string, country: string | null): Promise<string | null | undefined> {
   let found: string | null | undefined;
   const config: RelayConfig = {
-    apiOrigin: "https://backend.test", gatewaySecret: secret, hints: null, quotaNamespace: namespace, siteOrigin, ingress: { vercel: true, localRun: false },
+    apiOrigin: "https://backend.test",
+    gatewaySecret: secret,
+    hints: null,
+    quotaNamespace: namespace,
+    siteOrigin,
+    ingress: { vercel: true, localRun: false },
   };
   const relay = privateBackendRelay(config, {
-    fetch: (input, init) => privateRequest(new Request(input, init), privateRoute("POST", path, "browser")!, {
-      namespace, gatewaySecret: secret, redis: { execute: async () => "OK" },
-      privateApi: { siteOrigin, handle: async (_request, { client }) => { found = client.country; return new Response(null, { status: 204 }); } },
-    }, new AbortController().signal),
+    fetch: (input, init) =>
+      privateRequest(
+        new Request(input, init),
+        privateRoute("POST", path, "browser")!,
+        {
+          namespace,
+          gatewaySecret: secret,
+          redis: { execute: async () => "OK" },
+          privateApi: {
+            siteOrigin,
+            handle: async (_request, { client }) => {
+              found = client.country;
+              return new Response(null, { status: 204 });
+            },
+          },
+        },
+        new AbortController().signal,
+      ),
   });
-  const response = await relay(new Request(siteOrigin + path, {
-    method: "POST", headers: { "x-vercel-forwarded-for": "192.0.2.1", "x-blast-private-country": "XX", ...(country === null ? {} : { "x-vercel-ip-country": country }) },
-  }));
+  const response = await relay(
+    new Request(siteOrigin + path, {
+      method: "POST",
+      headers: {
+        "x-vercel-forwarded-for": "192.0.2.1",
+        "x-blast-private-country": "XX",
+        ...(country === null ? {} : { "x-vercel-ip-country": country }),
+      },
+    }),
+  );
   assert.equal(response.status, 204);
   return found;
 }
 
 test("a perps price knows the visitor's country, and other calls never carry it", async () => {
   assert.equal(await seen(APP_PERPS_QUOTES_PATH, "PT"), "PT");
-  assert.equal(await seen(APP_PERPS_QUOTES_PATH, null), null, "a header that the visitor wrote doesn't count");
+  assert.equal(
+    await seen(APP_PERPS_QUOTES_PATH, null),
+    null,
+    "a header that the visitor wrote doesn't count",
+  );
   assert.equal(await seen(APP_SESSION_PATH, "PT"), null);
 });
