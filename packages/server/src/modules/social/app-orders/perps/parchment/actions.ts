@@ -73,14 +73,14 @@ export function createParchmentVenue(parchment: Parchment): PerpVenue {
       market_id: marketKey(open.market.objectId), direction: open.isLong ? "long" : "short", leverage: Number(open.leverage), spend_usd: usdText(spend), margin_usd: usdText(margin),
       size_usd: usdText(size), max_size_usd: usdText(maxSize), size: coins(size, priceWad), price_usd: priceText(priceWad), price_limit: "none", fees: feesView(spend - margin, 0n, open.builder?.feeBps ?? 0),
       liquidation: liquidationView(liquidation.priceWad, liquidation.distanceBps), most_you_can_lose_usd: usdText(spend), max_payout_usd: usdText(mostReturned),
-      after: holdingView({ margin, size, entryWad: priceWad, liquidationWad: liquidation.priceWad }), setup_needed: accountId === null,
+      after: holdingView({ margin, size, entryWad: priceWad, liquidationWad: liquidation.priceWad }), setup_needed: accountId === null, allows_fee_bps: open.builder?.feeBps ?? null,
       exact: { account_id: accountId, deposit: String(open.depositAtoms), margin: String(open.marginAtoms), returns: null, leverage: String(open.leverage), request_fee: String(open.execFeeAtoms),
         fee: open.builder && { partner: open.builder.id, bps: open.builder.feeBps, allows: open.builder.feeBps } },
     };
   }
   type OpenAsk = Readonly<{ marketId: string; accountId: string | null; isLong: boolean; leverage: number; spend: string }>;
-  async function priceOpen({ wallet, signal }: PerpCaller, { marketId, accountId, isLong, leverage, spend }: OpenAsk, more: Partial<Shown> = {}): Promise<Priced> {
-    const quote = await parchment.quoteOpen({ owner: wallet.address, accountId, marketId, isLong, leverage, spend: usdAtoms(spend) ?? 0n }, signal);
+  async function priceOpen({ wallet, listedFee, signal }: PerpCaller, { marketId, accountId, isLong, leverage, spend }: OpenAsk, more: Partial<Shown> = {}): Promise<Priced> {
+    const quote = await parchment.quoteOpen({ owner: wallet.address, accountId, marketId, isLong, leverage, spend: usdAtoms(spend) ?? 0n, listedFee }, signal);
     if (isRefused(quote)) return refuses(quote, { market_id: marketKey(marketId), direction: isLong ? "long" : "short", leverage, ...more });
     const { open, size } = quote;
     return { shown: { ...openShown(quote), ...more }, refusal: null, spend: quote.spend, least: 0n, plan: plainPlan({ open: { ...open, market: open.market.objectId }, size, accountId: quote.accountId }) };

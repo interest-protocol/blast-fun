@@ -1,4 +1,5 @@
 import { createReadCache } from "../../../read-cache.ts";
+import { isListedFee, type ListedFee } from "../actions.ts";
 import type { AftermathApi, Book, MarketEntry } from "./api.ts";
 import { accountInUse, LISTED_MARKETS, type AccountOnChain, type AftermathChain, type MarketOnChain, type PositionOnChain, type TicketOnChain } from "@blast/core/modules/perps/aftermath/chain.ts";
 import { waitingOrderId, type OrderOnChain } from "./lists.ts";
@@ -91,7 +92,9 @@ export function createAftermathState({ chain, api, orderDetails, stopsOf, partne
     const fee = partner();
     if (!fee) return null;
     const limit = account && await chain.feeLimit(account.accountId, fee.integratorId, signal);
-    return limit === null ? { partner: fee, approved: false } : { partner: { ...fee, fee: Math.min(fee.fee, limit) }, approved: true };
+    if (limit === null) return { partner: fee, approved: false };
+    // An account that allows nothing pays nothing, and isn't asked again.
+    return limit === 0 ? null : { partner: { ...fee, fee: Math.min(fee.fee, limit) }, approved: true };
   }
 
   return Object.freeze({
@@ -129,6 +132,9 @@ export function createAftermathState({ chain, api, orderDetails, stopsOf, partne
   });
 }
 export type AftermathState = ReturnType<typeof createAftermathState>;
+
+/** The fee for one caller: none when their app's list doesn't have it, because their phone would refuse the trade. */
+export const feeInList = (fee: BlastFee, listed: ListedFee): BlastFee => (fee && isListedFee(listed, fee.partner.integratorId, fee.partner.fee) ? fee : null);
 
 /** What a trade pays Blast. One that opens can ask for the approval too. A way out can't, so without one it pays nothing. */
 export const chargedFee = (fee: BlastFee, opens: boolean): PartnerFee | null => (fee && (opens || fee.approved) ? fee.partner : null);

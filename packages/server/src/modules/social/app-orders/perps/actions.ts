@@ -2,6 +2,7 @@ import type { Transaction } from "@mysten/sui/transactions";
 import type { z } from "zod";
 
 import type { AppStopReason } from "@blast/core/modules/social/contracts/app-orders.ts";
+import type { AppContracts } from "@blast/core/modules/sponsor/app-contracts.ts";
 import type { AppPerpAction, AppPerpQuoteRequest, AppPerpRefusal, AppPerpShown, AppPerpSide } from "@blast/core/modules/social/contracts/app-perps.ts";
 
 import type { ReadyWallet } from "../wallets.ts";
@@ -11,7 +12,11 @@ import type { ReadyWallet } from "../wallets.ts";
  * part around it (`quotes.ts` here) checks the switches, the dollars and the daily network fee, seals the plan, and the
  * order engine calls `build` for the transaction. An action stores nothing and knows no order.
  */
-export type PerpCaller = Readonly<{ accountId: string; wallet: ReadyWallet; contractsVersion: number; signal: AbortSignal }>;
+export type PerpCaller = Readonly<{ accountId: string; wallet: ReadyWallet; listedFee: ListedFee; signal: AbortSignal }>;
+/** Blast's fee at this venue as the caller's own contract list has it. The phone signs no other. */
+export type ListedFee = NonNullable<AppContracts["sui"]["perps"]>[number]["blast_fee"];
+/** `fee` is in the list's own unit. */
+export const isListedFee = ({ partner, most }: ListedFee, id: number, fee: number): boolean => partner !== null && id === partner && fee <= most;
 
 /** Plain JSON: it is sealed into the price and stored with the order. Whole numbers are text (`plainPlan`). */
 export type PerpPlan = Readonly<Record<string, unknown>>;

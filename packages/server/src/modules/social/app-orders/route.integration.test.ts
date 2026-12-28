@@ -345,6 +345,12 @@ test("two orders never allow Blast's fee twice", { skip }, () => withApp(async (
   await signs(world, second.order_id);
   const quote_id = (await call("perpQuote", "POST", "/perps/quotes", openAt("aftermath"))).body.quote_id;
   assert.equal(code(await call("create", "POST", "/orders", { order_id: randomUUID(), quote_id })), "order_open");
+
+  // Parchment takes the approval with every trade.
+  perps.free.set("parchment", 0n);
+  settings(perpsOn({ parchment: { open: true, builder: { id: 7, feeBps: 100, newTrades: true } } }));
+  await signs(world, (await perpOrder(world, openAt("parchment"))).order_id);
+  assert.equal((await perpOrder(world, { ...openAt("parchment"), market_id: `parchment:${hex("a2")}` })).state, "approve");
 }));
 
 test("a finished trade names the person's own order, and nobody else's", { skip }, () => withApp(async (world) => {

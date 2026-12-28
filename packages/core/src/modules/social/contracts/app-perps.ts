@@ -119,7 +119,7 @@ export const appPerpShownSchema = z.object({
   /** The numbers as they are in the bytes. */
   exact: z.record(z.string(), z.unknown()).nullable(),
   setup_needed: z.boolean(),
-  /** The first trade with Blast's fee allows it once, and no more than this. Null when nothing has to be allowed. */
+  /** The most of Blast's fee that this trade allows: at Aftermath only the first that opens, at Parchment each one. Null when it allows none. */
   allows_fee_bps: z.number().nullable(),
 });
 export type AppPerpShown = Readonly<z.infer<typeof appPerpShownSchema>>;

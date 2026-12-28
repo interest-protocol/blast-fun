@@ -44,7 +44,7 @@ function actions(world: World = {}) {
     }),
     settings: () => ({ limit: world.limit ?? true, cancelAllMarkets: 10 }),
   });
-  const price = (action: AppPerpAction, request: object) => all[action]!.price({ accountId: "a", wallet: { chain: "sui", walletId: "w", address: SENDER }, contractsVersion: 3, signal: AbortSignal.timeout(1_000) }, { action, ...request });
+  const price = (action: AppPerpAction, request: object) => all[action]!.price({ accountId: "a", wallet: { chain: "sui", walletId: "w", address: SENDER }, listedFee: { partner: 9, most: 500_000, per: 1_000_000_000, of: "size" }, signal: AbortSignal.timeout(1_000) }, { action, ...request });
   // As the plan comes back from the database.
   const build = async (action: AppPerpAction, priced: PerpPriced<Record<string, unknown>>) => {
     const built = await all[action]!.build({ sender: SENDER, orderId: ORDER_ID, signal: AbortSignal.timeout(1_000) }, JSON.parse(JSON.stringify(priced.plan)));

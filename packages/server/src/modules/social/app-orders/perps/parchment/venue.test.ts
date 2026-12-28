@@ -10,7 +10,7 @@ import { createParchmentChain } from "./chain.ts";
 import { EVENTS, FREE_BALANCES, MARKETS, PACKAGES, PARTIAL_CLOSE_EVENT } from "./contracts.ts";
 import { parchmentSettingsSchema } from "./settings.ts";
 import { closeTransaction, openTransaction, withdrawTransaction } from "./transactions.ts";
-import { createParchment } from "./venue.ts";
+import { createParchment, type OpenAsk } from "./venue.ts";
 
 const NOW = 1_798_412_941_000;
 const OWNER = `0x${"a7".repeat(32)}`;
@@ -98,7 +98,7 @@ function venue(settings: object, change: (given: typeof answers) => void = () =>
 }
 type Accounts = { accounts: { free: string; openNotional: string }[] };
 const names = (transaction: unknown) => (transaction as { getData(): { commands: { MoveCall?: { function: string } }[] } }).getData().commands.flatMap(({ MoveCall }) => MoveCall?.function ?? []);
-const LONG = { owner: OWNER, accountId: null, marketId: PUMP, isLong: true, leverage: 100, spend: 10_000_000n };
+const LONG: OpenAsk = { owner: OWNER, accountId: null, marketId: PUMP, isLong: true, leverage: 100, spend: 10_000_000n, listedFee: { partner: 7, most: 100, per: 10_000, of: "profit" } };
 
 test("off by default: nobody opens, and everybody can still close and take the money back", async () => {
   const off = venue({});
@@ -130,6 +130,12 @@ test("an offer says what can be lost, what can be won, and where everything is g
   const charged = await venue({ open: true, builder: { ...fee, newTrades: true } }).quoteOpen(LONG, signal);
   assert.ok("open" in charged);
   assert.deepEqual(await venue({ open: true, builder: { ...fee, newTrades: false } }).buildOpen(OWNER, charged, signal), { refused: "quote_changed" });
+  for (const other of [{ partner: null }, { partner: 8 }, { most: 99 }]) {
+    const free = await venue({ open: true, builder: { ...fee, newTrades: true } }).quoteOpen({ ...LONG, listedFee: { ...LONG.listedFee, ...other } }, signal);
+    assert.ok("open" in free);
+    assert.equal(free.open.builder, null, "the phone would refuse a fee that its list doesn't have");
+    assert.deepEqual(names(await venue({ open: true, builder: { ...fee, newTrades: true } }).buildOpen(OWNER, free, signal)), ["deposit", "assert_exec_fee_at_most", "zero", "request_open"]);
+  }
   const heavy = venue({ open: true }, (given) => { (given[`/accounts/${OWNER}`] as Accounts).accounts[0]!.openNotional = "1249500000000n"; });
   assert.deepEqual(await heavy.buildOpen(OWNER, quote, signal), { refused: "too_large" });
 });
@@ -251,7 +257,7 @@ test("only Parchment's own event on Sui ends an order", async () => {
   await assert.rejects(chain.end(ORDER, "unheardOf", signal), /nobody here knows/, "an end from a newer contract is not a guess");
 });
 
-const caller: PerpCaller = { accountId: "person", wallet: { chain: "sui", walletId: "w", address: OWNER }, contractsVersion: 1, signal };
+const caller: PerpCaller = { accountId: "person", wallet: { chain: "sui", walletId: "w", address: OWNER }, listedFee: LONG.listedFee, signal };
 const app = (settings: object = { open: true }, change?: (given: typeof answers) => void) => createParchmentVenue(venue(settings, change));
 type Name = "open" | "increase" | "close" | "withdraw";
 const price = (at: ReturnType<typeof app>, action: Name, ask: object) => at.actions[action]!.price(caller, { action, ...ask });
@@ -288,6 +294,13 @@ test("the app offers only what Parchment can do, and each stored plan builds its
   assert.deepEqual([back.least, back.shown.returns_usd], [21_580_000n, "21.58"]);
   assert.deepEqual(await made(at, "withdraw", back.plan), withdrawTransaction(OWNER, PACKAGES, MINE, 21_580_000n).getData());
   assert.deepEqual(await at.accounts(OWNER, signal), [{ accountId: ACCOUNT, keyId: CAP, number: null, initialSharedVersion: "1200000000" }]);
+});
+
+test("every trade that opens with Blast's fee says what it allows", async () => {
+  const at = app({ open: true, builder: { id: 7, feeBps: 100, newTrades: true } });
+  for (const priced of [await price(at, "open", ASK), await price(at, "increase", { ...HELD, spend_usd: "10" })]) {
+    assert.deepEqual([priced.shown.allows_fee_bps, priced.shown.exact?.fee], [100, { partner: 7, bps: 100, allows: 100 }]);
+  }
 });
 
 test("a refusal has the app's own word, and the limit where there is one", async () => {

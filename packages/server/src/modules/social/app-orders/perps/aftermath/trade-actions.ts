@@ -9,7 +9,7 @@ import { marketKey } from "./lists.ts";
 import { abs, BILLIONTH, liquidationPrice, markPrice, times, type Holding } from "@blast/core/modules/perps/aftermath/numbers.ts";
 import { directionOf, largestOpen, planClose, planFlip, planMargin, planOpen, planSettled, removable, toAtoms, type Direction, type Now } from "./plans.ts";
 import { atomsUp, costText, feeBps, feeExact, feesView, holdingView, liquidationView, priceText, dollarsText, signedText, sizeText } from "./shown.ts";
-import { chargedFee, nowOf, type AftermathState, type MarketOfPerson } from "./state.ts";
+import { chargedFee, feeInList, nowOf, type AftermathState, type MarketOfPerson } from "./state.ts";
 import type { PartnerFee } from "@blast/core/modules/perps/aftermath/contract.ts";
 import { newSalt, partnerFeeSchema, stopHash, stopProof, stopTicketSchema, WHOLE_POSITION, type StopTicket } from "@blast/core/modules/perps/aftermath/stops.ts";
 import { priceFrom, refusalView } from "./waiting-answers.ts";
@@ -98,8 +98,9 @@ export function createAftermathTradeActions({ state, executor, salt = newSalt }:
   async function look(caller: PerpCaller, marketId: string, number: bigint | null, { leaves = false, opens = false }: Way): Promise<Here | "changing" | null> {
     const read = await state.read(caller.wallet.address, marketId, number, caller.signal, leaves);
     if (read === null || read === "changing") return read;
-    const charged = chargedFee(read.fee, opens);
-    return { ...read, mark: markPrice(read.market, read.nowMs), now: nowOf(read, charged), charged, approves: read.fee?.approved ? null : charged };
+    const fee = feeInList(read.fee, caller.listedFee);
+    const charged = chargedFee(fee, opens);
+    return { ...read, mark: markPrice(read.market, read.nowMs), now: nowOf(read, charged), charged, approves: fee?.approved ? null : charged };
   }
 
   /** The position that an id names, or the reason why there is nothing to do with it. */

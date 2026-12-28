@@ -131,13 +131,13 @@ export function createPerpQuotes({ database, settings, venues, dollars, key, now
       const action = venues()[venue].actions[name];
       if (!action) throw new SocialRouteError("invalid_request");
       const exit = isExit(action, request);
-      const listed = APP_CONTRACTS.get(contractsVersion)?.sui.perps?.some((each) => each.venue === venue);
+      const listed = APP_CONTRACTS.get(contractsVersion)?.sui.perps?.find((each) => each.venue === venue);
       if (!listed) return answer({}, { code: "app_update_needed" });
       if (!settings().perps && !exit) return answer({}, { code: "perps_off" });
 
       const [off, priced] = await Promise.all([
         exit ? null : closed(caller, venue, name),
-        action.price({ accountId: caller.accountId, wallet, contractsVersion, signal: caller.signal }, request),
+        action.price({ accountId: caller.accountId, wallet, listedFee: listed.blast_fee, signal: caller.signal }, request),
       ]);
       const cost = costOf(name, exit, priced);
       const refusal = off ?? priced.refusal ?? tooMuch(name, priced) ?? await short(caller, wallet, priced.spend) ?? await paidToday(caller.accountId, cost);

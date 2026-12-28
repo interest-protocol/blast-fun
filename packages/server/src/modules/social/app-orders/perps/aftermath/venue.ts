@@ -1,5 +1,5 @@
 import type { PerpVenue } from "../actions.ts";
-import { nowOf } from "./state.ts";
+import { feeInList, nowOf } from "./state.ts";
 import { createAftermathTradeActions, type AftermathTradeDependencies } from "./trade-actions.ts";
 import { createWaitingActions, type WaitingActionDependencies } from "./waiting-actions.ts";
 import { clientNumber } from "./waiting-orders.ts";
@@ -15,7 +15,7 @@ export type AftermathVenueDependencies = AftermathTradeDependencies & Readonly<{
 export function createAftermathVenue({ settings, limitOrdersOf, ...trades }: AftermathVenueDependencies): PerpVenue {
   const waiting = createWaitingActions({
     settings,
-    async read({ accountId, wallet, signal }, marketId, number) {
+    async read({ accountId, wallet, listedFee, signal }, marketId, number) {
       const [here, orders] = await Promise.all([trades.state.read(wallet.address, marketId, number, signal), limitOrdersOf(accountId)]);
       if (here === "changing") return { code: "account_changing" };
       if (here === null) return { code: "market_closed" };
@@ -23,7 +23,8 @@ export function createAftermathVenue({ settings, limitOrdersOf, ...trades }: Aft
       const margins = new Map(orders.map(({ orderId, spend }) => [String(clientNumber(orderId)), spend]));
       const held = position && planHolding(market, position, { account: account!.number, pending, onChain, marginOf: (clientId) => margins.get(clientId) ?? null, tickets: stops.map(({ ticket }) => ticket.id), nowMs });
       if (position && !held) return { code: "account_changing" };
-      return { now: nowOf(here, here.fee?.partner ?? null), held, account: account?.refs ?? null, fee: here.fee };
+      const fee = feeInList(here.fee, listedFee);
+      return { now: nowOf(here, fee?.partner ?? null), held, account: account?.refs ?? null, fee };
     },
   });
   return Object.freeze({

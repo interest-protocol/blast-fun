@@ -2,6 +2,7 @@ import type { Transaction } from "@mysten/sui/transactions";
 
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 
+import { isListedFee, type ListedFee } from "../actions.ts";
 import type { ApiConfig, ApiMarket, ApiPayoutLimits, ApiPosition, ParchmentApi } from "./api.ts";
 import type { OrderEnd, ParchmentChain, PersonsAccount } from "./chain.ts";
 import { MARKETS, PACKAGES, type Category, type Market, type Packages } from "./contracts.ts";
@@ -71,7 +72,7 @@ export type WithdrawPlan = Readonly<{ accountId: string; atoms: bigint }>;
 /** How a request ended, with the money of a close: what it brought at once after the request's fee, what still waits, and the profit or loss with every fee. */
 export type RequestEnd = OrderEnd & Readonly<{ takenBack: boolean; paid: Readonly<{ returns: bigint; waiting: bigint; profit: bigint }> | null }>;
 /** `accountId` null: the wallet's own, or a new one. */
-export type OpenAsk = Readonly<{ owner: string; accountId: string | null; marketId: string; isLong: boolean; leverage: number; spend: bigint }>;
+export type OpenAsk = Readonly<{ owner: string; accountId: string | null; marketId: string; isLong: boolean; leverage: number; spend: bigint; listedFee: ListedFee }>;
 
 type PersonRead = Readonly<{ accounts: Awaited<ReturnType<ParchmentApi["accounts"]>>; found: readonly ApiPosition[]; limits: ReadonlyMap<bigint, bigint>; closing: ReadonlySet<bigint> }>;
 
@@ -147,9 +148,10 @@ const atItsLimit = (position: Position, shares: Shares) => closeAt(position, pos
 export type ParchmentDependencies = Readonly<{ api: ParchmentApi; chain: ParchmentChain; settings: () => ParchmentSettings; packages?: Packages; now?: () => number }>;
 
 export function createParchment({ api, chain, settings, packages = PACKAGES, now = Date.now }: ParchmentDependencies) {
-  const newBuilder = () => {
+  /** For a caller whose app has it in its list. The phone refuses every other. */
+  const newBuilder = (listed: ListedFee) => {
     const { builder } = settings();
-    return builder?.newTrades ? { id: builder.id, feeBps: builder.feeBps } : null;
+    return builder?.newTrades && isListedFee(listed, builder.id, builder.feeBps) ? { id: builder.id, feeBps: builder.feeBps } : null;
   };
   const shares = ({ trim }: ApiConfig, builder: Readonly<{ feeBps: number }> | null): Shares => ({ winShareBps: trim.maxShareBps, blastFeeBps: BigInt(builder?.feeBps ?? 0) });
   const marketNow = async (marketId: string) => (await api.markets()).find((market) => market.marketId === marketId);
@@ -183,11 +185,11 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
     return { account, used: account ? (await accountsOf(owner)).find((each) => each.accountId === account.accountId)?.openNotional ?? 0n : 0n };
   }
 
-  async function quoteOpen({ owner, accountId, marketId, isLong, leverage, spend }: OpenAsk, signal: AbortSignal): Promise<OpenQuote | Refused> {
+  async function quoteOpen({ owner, accountId, marketId, isLong, leverage, spend, listedFee }: OpenAsk, signal: AbortSignal): Promise<OpenQuote | Refused> {
     if (!settings().open) return { refused: "off" };
     const known = venueMarket(marketId);
     const [market, limits, config, using] = await Promise.all([marketNow(marketId), api.payoutLimits(), api.config(), accountFor(owner, accountId, signal)]);
-    const builder = newBuilder();
+    const builder = newBuilder(listedFee);
     if (!known || !market) return { refused: "market_unknown" };
     if (!using) return { refused: "no_account" };
     // After an upgrade the older contracts can stop taking requests. Nobody gets in through a door that may close.
@@ -306,8 +308,8 @@ export function createParchment({ api, chain, settings, packages = PACKAGES, now
     /** The first trade makes the account, and the next ones use it. */
     async buildOpen(sender: string, { open, size, accountId }: OpenPlan, signal: AbortSignal): Promise<Transaction | Refused> {
       if (!settings().open) return { refused: "off" };
-      const builder = newBuilder();
-      if (open.builder?.id !== builder?.id || open.builder?.feeBps !== builder?.feeBps) return { refused: "quote_changed" };
+      const { builder } = settings();
+      if (open.builder && !(builder?.newTrades && builder.id === open.builder.id && builder.feeBps === open.builder.feeBps)) return { refused: "quote_changed" };
       const [using, market] = await Promise.all([accountFor(sender, accountId, signal), marketNow(open.market.objectId)]);
       if ((using?.account?.accountId ?? null) !== accountId) return { refused: "quote_changed" };
       if (!using || !market || using.used + size > market.risk.maxAccountNotional) return { refused: "too_large" };

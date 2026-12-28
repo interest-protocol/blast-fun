@@ -42,6 +42,8 @@ type World = Readonly<{
   settlement?: Readonly<{ price: bigint; money: bigint }>;
   /** Blast's fee in billionths, and what the account allows. */
   fee?: number; allowed?: number | null;
+  /** The fee in the list of the caller's app. */
+  listed?: PerpCaller["listedFee"];
 }>;
 function actions(world: World = {}) {
   const { position = null } = world;
@@ -67,9 +69,9 @@ function actions(world: World = {}) {
     settings: () => ({ limit: true, cancelAllMarkets: 5 }), limitOrdersOf: async () => [{ orderId: "mine", spend: 4_000_000n }],
   }).actions;
 }
-const caller: PerpCaller = { accountId: "person", wallet: { chain: "sui", walletId: "w", address: OWNER }, contractsVersion: 1, signal: new AbortController().signal };
+const caller: PerpCaller = { accountId: "person", wallet: { chain: "sui", walletId: "w", address: OWNER }, listedFee: { partner: 9, most: 500_000, per: 1_000_000_000, of: "size" }, signal: new AbortController().signal };
 type Name = keyof ReturnType<typeof actions>;
-const price = (world: World, action: Name, ask: Record<string, unknown>) => actions(world)[action]!.price(caller, { action, ...ask });
+const price = (world: World, action: Name, ask: Record<string, unknown>) => actions(world)[action]!.price({ ...caller, listedFee: world.listed ?? caller.listedFee }, { action, ...ask });
 
 const build = (action: Name, plan: PerpPlan | null, world: World) => actions(world)[action]!.build({ sender: OWNER, orderId: "o", signal: caller.signal }, JSON.parse(JSON.stringify(plan)));
 /** The calls that the stored plan becomes, after a round through JSON as in the database. */
@@ -244,6 +246,30 @@ test("after that nothing is allowed again, and an earlier lower limit stays the 
     assert.deepEqual([priced.shown.allows_fee_bps, priced.shown.exact?.fee], [undefined, { partner: 9, billionths: charged, allows: null }]);
     assert.deepEqual(await numbersIn("open", priced, world, "add_integrator_config"), []);
     assert.deepEqual(await numbersIn("open", priced, world, "create_integrator_info"), [[9, charged]]);
+  }
+});
+
+test("an app whose list has another fee, or none, trades without one, also where the account allows it", async () => {
+  const close = { position_id: ID, share_bps: 10_000 };
+  const limit = { market_id: OPEN.market_id, direction: "long", spend_usd: "10", leverage: 5, limit_price_usd: "1.9", mode: "standard", expires_in_s: 86_400 };
+  for (const other of [{ partner: null }, { partner: 8 }, { most: FEE - 1 }]) {
+    const listed = { ...caller.listedFee, ...other };
+    for (const allowed of [null, FEE]) {
+      const world = { fee: FEE, allowed, listed };
+      for (const priced of [await price(world, "open", OPEN), await price(world, "limit_open", limit), await price({ ...world, position: long }, "close", close)]) {
+        assert.equal(priced.refusal, null);
+        assert.deepEqual([priced.shown.fees?.blast.on, priced.shown.exact?.fee ?? null, priced.shown.allows_fee_bps ?? null], [false, null, null], JSON.stringify([other, allowed]));
+      }
+    }
+  }
+});
+
+test("an account that allows nothing closes, opens and sets a stop without a fee", async () => {
+  const world = { fee: FEE, allowed: 0 };
+  for (const [name, ask, more] of [["open", OPEN, {}], ["close", { position_id: ID, share_bps: 10_000 }, { position: long }], ["set_stop", { position_id: ID, stop_loss_usd: "1.9", take_profit_usd: null }, { position: long }]] as const) {
+    const priced = await price({ ...world, ...more }, name, ask);
+    assert.deepEqual([priced.refusal, priced.shown.exact?.fee ?? null, priced.shown.allows_fee_bps ?? null], [null, null, null], name);
+    assert.deepEqual(await numbersIn(name, priced, { ...world, ...more }, "create_integrator_info"), [], name);
   }
 });
 
