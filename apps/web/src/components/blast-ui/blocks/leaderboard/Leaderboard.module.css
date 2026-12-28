@@ -163,7 +163,8 @@
   text-align: center;
 }
 .rank {
-  font: 650 1rem/1.25rem var(--font);
+  /* The order already says it, so the number is the quiet size of the list. */
+  font: 500 0.8125rem/1.25rem var(--font);
   color: var(--muted);
 }
 .entry > .identity {
@@ -181,6 +182,8 @@
 }
 .identity b {
   display: block;
+  /* A row has two sizes: who and how much, then the rest. */
+  font-size: 1rem;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -200,7 +203,7 @@
   justify-items: end;
 }
 .score strong {
-  font: 650 1.125rem/1.5rem var(--font);
+  font: 650 1rem/1.5rem var(--font);
   letter-spacing: -0.02em;
 }
 .accountHandle {
@@ -234,11 +237,11 @@
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 550;
 }
 .noHoldings {
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   color: var(--muted);
 }
 .pile {

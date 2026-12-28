@@ -184,6 +184,13 @@ export function compactPnl(value: string | null, signed = true) {
   const sign = value.startsWith("-") ? "−" : signed ? "+" : "";
   return sign + readableUsd(amount.toFixed());
 }
+/** A figure read down the board: whole dollars from $1 up, so "+$1.1K" never stands over "+$938.18". The exact one shows on hover. */
+export function boardPnl(value: string | null, signed = true) {
+  const amount = value === null ? null : new Decimal(value).toDecimalPlaces(0);
+  if (amount === null || amount.abs().lt(1) || new Decimal(value!).abs().lt(1)) return compactPnl(value, signed);
+  const sign = amount.isNegative() ? "−" : signed ? "+" : "";
+  return sign + (amount.abs().lt(1000) ? "$" + amount.abs().toFixed() : readableUsd(amount.abs().toFixed()));
+}
 /** A sale's return to two places: "+342.26%", "−15.15%". */
 export function saleReturn(pct: string | null): string | null {
   if (!pct) return null;

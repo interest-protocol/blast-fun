@@ -1123,8 +1123,9 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
 /* The stage stays dark in both themes. Its steps share the page surface. */
 [data-blast-ui] {
   --podium-first: var(--warn);
-  --podium-second: var(--board-violet-ink);
-  --podium-third: var(--pink-text);
+  /* Each tag is the metal of its helmet, deep enough here for the card's white numbers. */
+  --podium-second: #6b7385;
+  --podium-third: #a15a28;
   --podium-beam: linear-gradient(to top, #ff8aca4a, #ffb9e51f);
 }
 /* The reader's own row and bar on the leaderboard, in the leader's colour. Read where the podium's theme is set. */
@@ -1135,12 +1136,14 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
 }
 [data-blast-ui][data-theme="dark"] {
   --podium-first: var(--series-4);
-  --podium-second: var(--series-1);
+  --podium-second: #d1d9e8;
+  --podium-third: #db8953;
 }
 @media (prefers-color-scheme: dark) {
   [data-blast-ui]:not([data-theme]) {
     --podium-first: var(--series-4);
-    --podium-second: var(--series-1);
+    --podium-second: #d1d9e8;
+    --podium-third: #db8953;
   }
 }
 

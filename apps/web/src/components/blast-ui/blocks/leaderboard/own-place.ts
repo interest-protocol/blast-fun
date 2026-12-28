@@ -1,7 +1,7 @@
 import type { HomeTrader, HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
 import Decimal from "decimal.js";
 import type { BoardQuery } from "./feed.ts";
-import { accountOf, compactPnl, noHoldings, pnlAsOf } from "./scores.ts";
+import { accountOf, boardPnl, noHoldings, pnlAsOf } from "./scores.ts";
 
 /** The places worth reaching. Each aims at the nearest one above. */
 const GOALS = [1000, 500, 100, 50, 10, 3, 1];
@@ -22,7 +22,7 @@ export function goalText(rank: number, pnl: string, rivalPnl: string): string | 
   const place = rivalPlace(rank);
   const gap = new Decimal(rivalPnl).minus(pnl).times(rank === 1 ? -1 : 1);
   if (gap.lte(0)) return null;
-  const amount = compactPnl(gap.toString(), false);
+  const amount = boardPnl(gap.toString(), false);
   if (rank === 1) return `${amount} ahead of #2`;
   return place === 1 ? `${amount} to #1` : `${amount} to top ${place.toLocaleString("en-US")}`;
 }
