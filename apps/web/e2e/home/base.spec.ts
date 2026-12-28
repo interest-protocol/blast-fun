@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, showNewCoin, showNewOrder, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
+import { alive, COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, showNewCoin, showNewOrder, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { POOL_COIN, poolOf } from "../stub/board.ts";
 
@@ -1675,7 +1675,9 @@ test("desktop: copy puts the coin's full type on the clipboard", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   await home.row("MOON").hover();
-  await home.page.getByRole("button", { name: "Copy Paper Moon address" }).click();
+  const copy = home.page.getByRole("button", { name: "Copy Paper Moon address" });
+  await alive(copy);
+  await copy.click();
   await eventually(async () => (await home.readClipboard()) === COINS.MOON!.coinType, async () => `the clipboard holds MOON's type (has "${await home.readClipboard()}")`);
 });
 
