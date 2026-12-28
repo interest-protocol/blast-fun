@@ -37,7 +37,7 @@ function buildRefusal(error: unknown): unknown {
   if (isShortBalance(error)) return new SocialRouteError("insufficient_balance");
   if (error instanceof SmallChangeError) {
     const amounts = [error.more, ...(error.less === null ? [] : [error.less])].map(String);
-    return new SocialRouteError("invalid_amount", { extra: { reason: "small_change", amounts } });
+    return new SocialRouteError("small_change", { extra: { amounts } });
   }
   if (!(error instanceof PresaleRouteError)) return error;
   switch (error.code) {

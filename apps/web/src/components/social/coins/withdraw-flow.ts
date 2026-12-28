@@ -290,7 +290,7 @@ function preparationFailed(error: unknown): WithdrawResult {
   }
   if (error instanceof SmallChangeError) {
     const amounts = [error.more, ...(error.less === null ? [] : [error.less])].map((atoms) => atomsText(atoms, 6)).join(" or ");
-    return notSent(diagnosticMessage(`This amount would leave less than 0.01 USDC, which Sui refuses. Withdraw ${amounts} USDC. Nothing was sent.`, { code: "invalid_amount" }));
+    return notSent(diagnosticMessage(`This amount would leave less than 0.01 USDC, which Sui refuses. Withdraw ${amounts} USDC. Nothing was sent.`, { code: "small_change" }));
   }
   return notSent(diagnosticMessage("Could not prepare this withdrawal. Check the amount and try again. Nothing was sent.", { code: "withdraw_build_failed" }));
 }

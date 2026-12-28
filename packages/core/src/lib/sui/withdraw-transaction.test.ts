@@ -91,6 +91,13 @@ test("a USDC withdrawal that leaves nothing, a cent or more, or an address balan
   }
 });
 
+test("a refused transaction can't be built again", async () => {
+  const { client } = wallet({ pages: [[1_005_000n]] });
+  const transaction = withdrawTransaction({ coinType: USDC_COIN_TYPE, atoms: 1_000_000n, recipient: RECIPIENT }, SENDER);
+  await assert.rejects(buildGaslessWithdrawal(client, transaction), SmallChangeError);
+  await assert.rejects(buildGaslessWithdrawal(client, transaction), /built once/);
+});
+
 test("whatever the coins, a build leaves an allowed change or names amounts that do", async () => {
   // A fixed sequence of numbers, so a failure comes back.
   let seed = 7n;

@@ -110,6 +110,8 @@ export async function buildGaslessWithdrawal(client: ClientWithCoreApi, transact
     },
   });
   const atoms = askedAtoms(transaction);
+  // A build puts coins in the amount's place, so a second one would check nothing.
+  if (atoms === 0n) throw new Error("A gasless withdrawal is built once.");
   const held: HeldUsdc = { pages: [], addressBalance: 0n };
   const bytes = await transaction.build({ client: notingUsdc(client, held) });
   refuseSmallChange(atoms, held);
