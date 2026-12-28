@@ -5,13 +5,15 @@ type ChartTouchOptions = Readonly<{
   /** The crosshair's x, and its y when it is on the price pane; both undefined when it goes (leave, lift). */
   onCrosshair: (x: number | undefined) => void;
   onPriceRange: (range: AxisRange) => void;
+  /** The thinnest candles a pinch zooms out to, px; the library's own limit without it. */
+  minSpacing?: () => number;
 }>;
 
 /** Keep the library's single-touch controls and make two fingers pan and pinch on both axes. */
 export function bindChartTouch(
   chart: Chart,
   element: HTMLElement,
-  { onInspect, onCrosshair, onPriceRange }: ChartTouchOptions,
+  { onInspect, onCrosshair, onPriceRange, minSpacing }: ChartTouchOptions,
 ): () => void {
   const container = chart.getDom();
   // A finger drags to pan and holds to scrub (the library's long tap): the crosshair then follows the finger, and goes when it lifts.
@@ -73,7 +75,8 @@ export function bindChartTouch(
     const pane = chart.getDom("candle_pane", "main")?.getBoundingClientRect();
     if (!next || !pane?.height) return;
     if (next.width !== pair.width) {
-      chart.zoomAtCoordinate(next.width / pair.width, { x: pair.x - pane.left, y: pair.y - pane.top });
+      const least = minSpacing ? minSpacing() / chart.getBarSpace().bar : 0;
+      chart.zoomAtCoordinate(Math.max(least, next.width / pair.width), { x: pair.x - pane.left, y: pair.y - pane.top });
     }
     if (next.x !== pair.x) chart.scrollByDistance(next.x - pair.x);
     if (next.height !== pair.height || next.y !== pair.y) {
@@ -81,7 +84,8 @@ export function bindChartTouch(
       // A mouse or axis drag can change the displayed range between pinches.
       const range = pinchRange ?? priceAxis?.getRange();
       const adjusted = priceAxis && range
-        ? priceRangeForPinch(range, pair, next, pane, priceAxis.minSpan(chart.getSymbol()?.pricePrecision ?? 0))
+        ? priceRangeAt(range, pair.y - pane.top, next.y - pane.top, pane.height,
+          Math.max(priceAxis.minSpan(chart.getSymbol()?.pricePrecision ?? 0) * 8, range.range * pair.height / next.height))
         : null;
       if (adjusted) {
         pinchRange = adjusted;
@@ -154,12 +158,10 @@ function touchPair(first?: Touch, second?: Touch): TouchPair | null {
   };
 }
 
-/** Keep the value under the old midpoint under the new one, at the new zoom. */
-function priceRangeForPinch(range: AxisRange, previous: TouchPair, next: TouchPair, pane: DOMRect, minimumSpan: number): AxisRange | null {
-  // Leave enough room for several labels at the chart's current precision.
-  const span = Math.max(minimumSpan * 8, range.range * previous.height / next.height);
-  const anchor = range.to - ((previous.y - pane.top) / pane.height) * range.range;
-  const to = anchor + ((next.y - pane.top) / pane.height) * span;
+/** Keep the price under the grabbed point under its new position. The range already includes the pane gaps. */
+export function priceRangeAt(range: AxisRange, start: number, end: number, height: number, span: number): AxisRange | null {
+  const anchor = range.to - (start / height) * range.range;
+  const to = anchor + (end / height) * span;
   const from = to - span;
   if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) return null;
   return { from, to, range: span, realFrom: from, realTo: to, realRange: span, displayFrom: from, displayTo: to, displayRange: span };

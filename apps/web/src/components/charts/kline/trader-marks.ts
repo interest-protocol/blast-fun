@@ -50,7 +50,7 @@ type Wick = { x: number; high: number; low: number };
 export type NameBox = Readonly<{ top: number; bottom: number; left: number; right: number }>;
 
 /** The space a mark takes, with a little air: its sides on the plot, and its reach from its centre toward the candle (`near`) and away from it (`far`). */
-export type MarkSpace = Readonly<{ left: number; right: number; near: number; far: number }>;
+type MarkSpace = Readonly<{ left: number; right: number; near: number; far: number }>;
 
 /** Whether a mark centred at `y` covers a name; `step` is the way from its candle: 1 down, -1 up. */
 function covers(y: number, step: 1 | -1, { left, right, near, far }: MarkSpace, box: NameBox): boolean {
@@ -71,12 +71,28 @@ export function pastNames(from: number, step: 1 | -1, space: MarkSpace, names: r
 const PIN_CLEAR = 16;
 const pinSpace = (x: number): MarkSpace => ({ left: x - PIN_CLEAR, right: x + PIN_CLEAR, near: PIN_CLEAR, far: PIN_CLEAR });
 
-function pinCenter(side: Mark["side"], bar: Wick, x: number, top: number, bottom: number, names: readonly NameBox[]) {
-  const above = pastNames(Math.round(bar.high) - 18, -1, pinSpace(x), names);
-  const below = pastNames(Math.round(bar.low) + 18, 1, pinSpace(x), names);
-  const slots = side === "buy" ? [below, above] : [above, below];
+/** Px a mark may step sideways past a word: a long line's name. */
+export const SIDESTEP = 132;
+
+type PinRoom = Readonly<{ top: number; bottom: number; width: number; names: readonly NameBox[]; bars: readonly Wick[]; halfBar: number; /** Px a pin keeps to the plot's sides: half its touch target. */ edge: number }>;
+
+/** Over or under its candle past the words there, else beside a word that leaves no room past it; the edge of the pane when even that is full. */
+function pinCenter(side: Mark["side"], bar: Wick, x: number, room: PinRoom): Readonly<{ x: number; y: number }> {
+  const { top, bottom, width, names, bars, halfBar, edge } = room;
+  const beside = names.filter((box) => x + PIN_CLEAR > box.left && x - PIN_CLEAR < box.right)
+    .flatMap((box) => [box.left - PIN_CLEAR, box.right + PIN_CLEAR])
+    .filter((at) => at >= edge && at <= width - edge && Math.abs(at - x) <= SIDESTEP)
+    .sort((a, b) => Math.abs(a - x) - Math.abs(b - x));
+  for (const at of [x, ...beside]) {
+    // Stepped aside, it stands over the candles there.
+    const met = at === x ? [bar] : [bar, ...bars.filter((other) => Math.abs(other.x - at) < PIN_CLEAR + halfBar)];
+    const above = pastNames(Math.round(Math.min(...met.map(({ high }) => high))) - 18, -1, pinSpace(at), names);
+    const below = pastNames(Math.round(Math.max(...met.map(({ low }) => low))) + 18, 1, pinSpace(at), names);
+    const y = (side === "buy" ? [below, above] : [above, below]).find((slot) => slot >= top && slot <= bottom);
+    if (y !== undefined) return { x: at, y };
+  }
   // A full-height candle can use the nearest edge of the price pane.
-  return slots.find(y => y >= top && y <= bottom) ?? (side === "buy" ? bottom : top);
+  return { x, y: side === "buy" ? bottom : top };
 }
 
 function combineSides(pin: SignalMark, other: SignalMark) {
@@ -100,18 +116,51 @@ function insetPin(mark: SignalMark, bar: Wick, x: number, y: number, hit: number
 
 // Pin to the source candle. Opposite sides share one inspector if both targets
 // cannot fit between the readout and the volume pane.
-export function positionSignals(marks: SignalMark[], bars: readonly Wick[], top: number, bottom: number, width: number, touch = false, names: readonly NameBox[] = []) {
-  const hit = signalHitSize(touch);
+export function positionSignals(marks: SignalMark[], bars: readonly Wick[], top: number, bottom: number, width: number, touch = false, names: readonly NameBox[] = [], halfBar = 0) {
+  const hit = signalHitSize(touch), limit = width < 460 ? 14 : 24;
   if (bottom - top < hit || width < hit) return [];
+  const place = (words: readonly NameBox[]) => placeSignals(marks, bars, { top, bottom, width, names: words, bars, halfBar, edge: hit / 2 }, hit, limit);
+  const placed = names.length ? keepAll(place(names), place([]), limit) : place(names);
+  if (!marks.some(mark => mark.dim || mark.focused)) balanceGroups(placed);
+  return placed;
+}
+
+const sameFill = (pin: SignalMark, other: SignalMark) => {
+  const fills = new Set(pin.fills);
+  return other.fills.some(fill => fills.has(fill));
+};
+
+/** Making room for the words can push one pin onto another. The one lost for it, and those in its way, stand where they do without the words (`bare`). */
+function keepAll(clear: SignalMark[], bare: readonly SignalMark[], limit: number): SignalMark[] {
+  let placed = clear;
+  for (const pin of bare) {
+    if (placed.length >= limit || placed.some(other => sameFill(pin, other))) continue;
+    const blocked = placed.filter(other => overlaps(pin, other));
+    // A single bare pin can contain both blocked sides, or a side still standing elsewhere.
+    const back = bare.filter(before => blocked.some(other => sameFill(before, other)));
+    const restored = new Set(back.flatMap(before => before.fills));
+    const replaces = (other: SignalMark) => other.fills.some(fill => restored.has(fill));
+    if (!blocked.every(replaces)) continue;
+    // A pin combined beside a name may have only one side in the bare layout.
+    if (placed.some(other => replaces(other) && other.fills.some(fill => !restored.has(fill)))) continue;
+    const rest = placed.filter(other => !replaces(other));
+    if (rest.length + back.length < limit && !back.some(before => rest.some(other => overlaps(before, other)))) {
+      placed = [...rest, ...back, pin];
+    }
+  }
+  return placed;
+}
+
+function placeSignals(marks: readonly SignalMark[], bars: readonly Wick[], { top, bottom, ...room }: PinRoom, hit: number, limit: number) {
   const edges = new Map(bars.map(bar => [bar.x, bar]));
   const candidates: SignalMark[] = [];
   const byTime = new Map<number, SignalMark>();
   for (const mark of marks) {
     const bar = edges.get(mark.x);
     if (!bar) continue;
-    const x = Math.max(hit / 2, Math.min(mark.x, width - hit / 2));
-    const y = pinCenter(mark.side, bar, x, top + hit / 2, bottom - hit / 2, names);
-    const pin = insetPin(mark, bar, x, y, hit);
+    const x = Math.max(hit / 2, Math.min(mark.x, room.width - hit / 2));
+    const spot = pinCenter(mark.side, bar, x, { ...room, top: top + hit / 2, bottom: bottom - hit / 2 });
+    const pin = insetPin(mark, bar, spot.x, spot.y, hit);
     const previous = byTime.get(mark.bucket);
     if (previous && overlaps(pin, previous)) combineSides(previous, pin);
     else {
@@ -119,11 +168,8 @@ export function positionSignals(marks: SignalMark[], bars: readonly Wick[], top:
       candidates.push(pin);
     }
   }
-  const limit = width < 460 ? 14 : 24;
-  const placed = spacedMarks(candidates, limit, (selected, active) =>
-    reserveMissingSides(selected, active, edges, top + hit / 2, bottom - hit / 2, limit, names));
-  if (!marks.some(mark => mark.dim || mark.focused)) balanceGroups(placed);
-  return placed;
+  return spacedMarks(candidates, limit, (selected, active) =>
+    reserveMissingSides(selected, active, edges, top + hit / 2, bottom - hit / 2, limit, room.names));
 }
 
 // A buy cannot stand in for the same group's sell. Try another lane on the
@@ -152,7 +198,8 @@ function staggeredPin(mark: SignalMark, bar: Wick, placed: SignalMark[], min: nu
   });
   for (const slot of slots) {
     const pin = { ...mark, ...slot };
-    if (pin.y < min || pin.y > max || placed.some(other => overlaps(pin, other)) || names.some(box => covers(pin.y, 1, pinSpace(pin.x), box))) continue;
+    pin.y = pastNames(pin.y, pin.y < bar.high ? -1 : 1, pinSpace(pin.x), names);
+    if (pin.y < min || pin.y > max || placed.some(other => overlaps(pin, other))) continue;
     return pin;
   }
 }

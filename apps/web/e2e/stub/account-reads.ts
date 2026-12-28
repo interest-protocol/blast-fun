@@ -5,7 +5,6 @@ import { CREATOR_COMMITMENT_PATH, creatorCommitmentSchema, creatorPeekSchema } f
 import { creatorEarningsSchema } from "@blast/core/modules/social/contracts/creator-earnings.ts";
 import { periodPnlWithEstimateSchema, portfolioPnlSchema, socialPnlSchema, SOCIAL_PNL_PATH, walletPnlSchema } from "@blast/core/modules/social/contracts/pnl.ts";
 import { SMART_MONEY_PATH, type SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
-import { TRADER_PROFILES_PATH, traderProfilesWithReturnsSchema } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { REFERRAL_INVITEES_PATH, referralInviteesSchema, referralLinkSchema, referralReceiptsSchema, referralSummarySchema, REFERRALS_PATH } from "@blast/core/modules/social/referrals/contracts.ts";
 import { homeChartTradesPageSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -92,7 +91,6 @@ export const accountRoutes: Route[] = [
       : json(checked(creatorCommitmentSchema, { account_commitment: "a".repeat(64) }))),
   },
   { method: "GET", path: "/api/social/me/creator-earnings", handle: signedIn(() => json(checked(creatorEarningsSchema, { earnings: [], vestings: [], next_cursor: null }))) },
-  { method: "GET", path: TRADER_PROFILES_PATH, handle: () => json(checked(traderProfilesWithReturnsSchema, { profiles: {}, sellReturns: {} })) },
   { method: "GET", path: SMART_MONEY_PATH, handle: () => json({ asOfMs: Date.now(), checkpoint: "100", wallets: [], trades: [], next: null } satisfies SmartMoneyPage) },
   // A wallet that launched nothing and has nothing to claim.
   ...["launch-rewards", "launches"].map((kind): Route => ({

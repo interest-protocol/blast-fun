@@ -11,7 +11,8 @@ import { CHART_INDICATORS, type ChartIndicatorId } from "./chart-indicators.ts";
 import styles from "./TradeLevelSettings.module.css";
 import own from "./ChartIndicatorsMenu.module.css";
 
-export type IndicatorChoice = Readonly<{ on: readonly ChartIndicatorId[]; toggle: (id: ChartIndicatorId, shown: boolean) => void; clear: () => void }>;
+/** `missing`: why the chart on screen cannot draw one, in place of its settings. */
+export type IndicatorChoice = Readonly<{ missing?: Partial<Record<ChartIndicatorId, string>>; on: readonly ChartIndicatorId[]; toggle: (id: ChartIndicatorId, shown: boolean) => void; clear: () => void }>;
 
 /**
  * The chart's Indicators menu, beside Overlays on the desktop toolbar: one switch per indicator, grouped by where it
@@ -37,8 +38,9 @@ export function ChartIndicatorsMenu({ choice, className }: Readonly<{ choice: In
 
 function IndicatorRow({ item, choice }: Readonly<{ item: (typeof CHART_INDICATORS)[number]; choice: IndicatorChoice }>) {
   const id = useId();
+  const detail = choice.missing?.[item.id] ?? item.detail;
   return <div data-ui-row="" className={styles.choice}>
-    <label htmlFor={id}><strong>{item.label}</strong><span className={own.detail}>{item.detail}</span></label>
-    <Switch size="xs" id={id} aria-label={`${item.label} ${item.detail}`} checked={choice.on.includes(item.id)} onCheckedChange={shown => choice.toggle(item.id, shown)} />
+    <label htmlFor={id}><strong>{item.label}</strong><span className={own.detail}>{detail}</span></label>
+    <Switch size="xs" id={id} aria-label={`${item.label} ${detail}`} checked={choice.on.includes(item.id)} onCheckedChange={shown => choice.toggle(item.id, shown)} />
   </div>;
 }

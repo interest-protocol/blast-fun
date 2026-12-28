@@ -1,5 +1,5 @@
 import { normalizeSuiAddress } from "@mysten/sui/utils";
-import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
+import { isSystemAddress, payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { parseVestingAmount } from "@blast/core/modules/vesting/model.ts";
 
 /**
@@ -40,15 +40,13 @@ const SEPARATOR = /[\s,;]+/;
 const HEADER = /^(address|wallet|recipient)\b/i;
 
 /**
- * One of Sui's own addresses: at most four digits after its zeros, as 0x2, 0x403 and 0xdee9. Only these may be typed
- * short. A wallet copied from our short form without its dots (0x7a3f0b3d) has eight, and is missing characters.
+ * A short system address (0x2) in full; only these may be typed short. A wallet copied from our short form without its
+ * dots (0x7a3f0b3d) has eight digits, and is missing characters. Any other text stays as typed. A list
+ * keeps the short form until the trader asks to read it.
  */
-const SYSTEM_ADDRESS = /^0x(?=[0-9a-f]{1,64}$)0*[0-9a-f]{0,4}$/i;
-
-/** A short system address (0x2) in full; any other text stays as typed. A list keeps the short form until the trader asks to read it. */
 export function writtenOut(address: string): string {
   const text = address.trim();
-  return SYSTEM_ADDRESS.test(text) ? normalizeSuiAddress(text) : address;
+  return isSystemAddress(text) ? normalizeSuiAddress(text) : address;
 }
 
 /** The wallet a row's text pays, however it is typed: spaces, capitals and left-out zeros are no other wallet. */
@@ -166,7 +164,7 @@ export function parseRows(rows: readonly DraftRow[], mode: AirdropMode, decimals
     if (before !== undefined) {
       repeated += 1;
       notes.set(row.id, { kind: "repeat", text: mode === "same" ? "Repeat, sent once" : "Repeat, amounts added together" });
-    } else if (SYSTEM_ADDRESS.test(read.address)) {
+    } else if (isSystemAddress(read.address)) {
       notWallets += 1;
       notes.set(row.id, { kind: "caution", text: "Not a wallet. Coins sent here can’t come back." });
     }
