@@ -7,7 +7,6 @@ import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import { readAsOf } from "@blast/server/modules/social/items/index.ts";
 
 import { dayOpenAt, PRICE_FIGURES_SQL } from "../prices/history.ts";
-import { FIRST_COINS } from "./order.ts";
 
 export type ListedRow = Extract<AppTrendingItem, { kind: "large_coin" }>;
 type Figures = Readonly<{ ord: number; price_usd: string | null; price_as_of_ms: string | null; at_24h: string | null; at_24h_as_of_ms: string | null }>;
@@ -19,8 +18,8 @@ const MOST_LAG_MS = 30_000;
 const MOST_COINS = 100;
 
 /** The first large coins, and every coin of Blast's list with a pool that we follow. A coin that the list lacks isn't here. */
-function namedCoins() {
-  const first = FIRST_COINS.flatMap(({ coin_type: type }) => coreCoin(type) ?? []);
+function namedCoins(firstTypes: readonly string[]) {
+  const first = firstTypes.flatMap((type) => coreCoin(type) ?? []);
   const others = trackedPoolCoins().filter(({ coinType }) => !first.some((coin) => coin.coinType === coinType));
   return [...first, ...others].slice(0, MOST_COINS).map(({ coinType, symbol, name, logoUrl, trackingStartedAtMs }) => ({
     /** Its prices count from here on. */
@@ -30,12 +29,12 @@ function namedCoins() {
 }
 
 /** Those of them that have a price now, with it. One statement for all. No price at all is an error, not an empty list. */
-export async function readListedRows(database: ReadableDatabase, nowMs: number): Promise<readonly ListedRow[]> {
+export async function readListedRows(database: ReadableDatabase, nowMs: number, firstTypes: readonly string[]): Promise<readonly ListedRow[]> {
   const db = chainViewsOnly(database);
   const asOf = await readAsOf(db);
   if (!asOf || asOf.lag_ms > MOST_LAG_MS) throw new Error("The prices are behind the chain.");
   const clockMs = Math.min(asOf.timestamp_ms, nowMs);
-  const coins = namedCoins();
+  const coins = namedCoins(firstTypes);
   const { rows } = await db.read<Figures>(PRICE_FIGURES_SQL, [coins.map(({ row }) => row.coin_type), clockMs - DAY_MS, dayOpenAt(clockMs)]);
   const priced = rows.flatMap((figures): ListedRow[] => {
     const { fromMs, row } = coins[figures.ord - 1]!;

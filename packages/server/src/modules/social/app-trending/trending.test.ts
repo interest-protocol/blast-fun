@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { createPublicReadCache } from "@blast/core/lib/public-read-cache.ts";
 import type { RedisCommands } from "@blast/core/lib/redis.ts";
 import { APP_PERP_LINE_POINTS, type AppPerpMarket } from "@blast/core/modules/social/contracts/app-perps.ts";
@@ -12,12 +13,12 @@ import type { SocialRequestContext, SocialRouteKit } from "../route-kit/route.ts
 import type { SharedPublicRead } from "../read-cache.ts";
 import type { ListedRow } from "./listed.ts";
 import { createTrendingLists, type TrendingListsDependencies } from "./lists.ts";
-import { FIRST_COINS } from "./order.ts";
 import { createTrendingRoute } from "./route.ts";
 
 const NOW = 1_798_415_040_000;
 const MINUTE = 60_000;
 const id = (place: number) => `0x${place.toString(16).padStart(64, "0")}`;
+const firstTypes = [SUI_COIN_TYPE, ...[1, 2, 3, 4].map((n) => `${id(n)}::listed::COIN`)];
 const perpId = (place: number) => `aftermath:${id(place)}`;
 const perp = (place: number, volume: string | null): AppPerpMarket => ({
   market_id: perpId(place), venue: "aftermath", symbol: `P${place}`, name: `Perp ${place}`, logo_url: null, category: "crypto", price_usd: "0.5", mark_price_usd: "0.5", price_at_ms: NOW, stale: false,
@@ -33,7 +34,7 @@ const kit = { route: (_spec: unknown, handler: (context: SocialRequestContext) =
 /** Some servers with one Redis, one blast-infra and one clock. */
 function world() {
   let ms = NOW;
-  const state = { coins: [] as Coin[], listed: FIRST_COINS.map(({ symbol, coin_type: type }) => large(symbol, type)), listedAway: false, listedSlowMs: 0, perps: [perp(901, "10.00"), perp(902, "5000.00")], coinsAway: false, rowsAway: false, perpsAway: false, parchmentAway: false, storeAway: false, storeSlow: false, storeHangs: false, linesAway: false };
+  const state = { coins: [] as Coin[], listed: ["SUI", "BTC", "ETH", "WAL", "DEEP"].map((symbol, i) => large(symbol, firstTypes[i]!)), listedAway: false, listedSlowMs: 0, perps: [perp(901, "10.00"), perp(902, "5000.00")], coinsAway: false, rowsAway: false, perpsAway: false, parchmentAway: false, storeAway: false, storeSlow: false, storeHangs: false, linesAway: false };
   const asked: string[] = [];
   const values = new Map<string, { value: string; untilMs: number }>();
   const redis: RedisCommands = {
@@ -71,7 +72,7 @@ function world() {
     lines: async () => { if (state.linesAway) throw new Error("away"); return { from_ms: NOW, step_ms: 900_000, lines: [{ market_id: perpId(902), prices_usd: Array.from({ length: APP_PERP_LINE_POINTS }, (_, point) => (point < 3 ? null : String(point))) }] }; },
   };
   const server = (stored = true, read = readCoins, shared: SharedPublicRead = (_key, load) => load(), venues = perps) => {
-    const lists = createTrendingLists({ readCoins: read, readListed, perps: () => venues, store: stored ? { redis, namespace: "t" } : null, signingKey: "k", shared, now: () => ms });
+    const lists = createTrendingLists({ firstTypes, readCoins: read, readListed, perps: () => venues, store: stored ? { redis, namespace: "t" } : null, signingKey: "k", shared, now: () => ms });
     const route = createTrendingRoute({ kit, lists: () => lists }) as unknown as (request: Request) => Promise<Response>;
     return async (query = ""): Promise<AppTrending> => appTrendingSchema.parse(await (await route(new Request(`https://blast.fun/api/social/app/trending${query}`))).json());
   };
@@ -101,7 +102,7 @@ test("every coin of Blast's list is there once, behind what people traded, and n
   state.perps = [];
   state.coins = [coin(1, 9, "5"), coin(2, 2, "5"), coin(3, 0, null)];
   const [gold, dollar] = [large("XAUM", `${id(50)}::g::G`), large("USDY", `${id(51)}::d::D`)];
-  state.listed = [...state.listed.slice(0, 2), gold, large("C1", state.coins[0]!.coin_type), dollar];
+  state.listed = [...state.listed.slice(0, 2).reverse(), gold, large("C1", state.coins[0]!.coin_type), dollar];
   const get = server();
   const page = await get();
   assert.deepEqual(names(page), ["C1", "SUI", "BTC", "C2", "XAUM", "USDY"]);

@@ -6,17 +6,6 @@ import { appPerpMarketIdSchema, type AppPerpMarket } from "@blast/core/modules/s
 /** With fewer people an item is quiet, and its place says nothing about it. */
 export const BUSY_PEOPLE = 5;
 
-/** The first of the quiet coins, in this order. */
-export const FIRST_COINS = [
-  { symbol: "SUI", coin_type: "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI" },
-  { symbol: "BTC", coin_type: "0xaafb102dd0902f5055cadecd687fb5b71ca82ef0e0285d90afde828ec58ca96b::btc::BTC" },
-  { symbol: "ETH", coin_type: "0xd0e89b2af5e4910726fbcd8b8dd37bb79b29e5f83f7491bca830e94f7f226d29::eth::ETH" },
-  { symbol: "WAL", coin_type: "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL" },
-  { symbol: "DEEP", coin_type: "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP" },
-] as const;
-
-const FIRST_TYPES: ReadonlySet<string> = new Set(FIRST_COINS.map(({ coin_type: type }) => type));
-
 /** Far more than all coins and perps that an order has. */
 export const MOST_PLACES = 300;
 
@@ -48,7 +37,7 @@ function turns<Item>(first: readonly Item[], second: readonly Item[]): Item[] {
  * people of a perp yet, and its volume holds the leverage, so that never competes with a coin's people: it only orders
  * the perps among themselves.
  */
-export function trendingOrder(coins: readonly RankedCoin[], perps: readonly AppPerpMarket[], listed: readonly string[]): Place[] {
+export function trendingOrder(coins: readonly RankedCoin[], perps: readonly AppPerpMarket[], listed: readonly string[], firstTypes: readonly string[]): Place[] {
   const traded = [...new Map(coins.map((coin) => [coin.launch_id, coin])).values()].filter(({ windows }) => windows["24h"].traders > 0);
   const [people, dollars] = [({ windows }: RankedCoin) => windows["24h"].traders, ({ windows }: RankedCoin) => Number(windows["24h"].volume_usd ?? 0)];
   const busy = traded.filter((coin) => people(coin) >= BUSY_PEOPLE).sort((a, b) => people(b) - people(a) || dollars(b) - dollars(a));
@@ -59,9 +48,11 @@ export function trendingOrder(coins: readonly RankedCoin[], perps: readonly AppP
   // A launchpad's coin that Blast lists too has its place already.
   const own = new Set(traded.map(({ coin_type: type }) => type));
   const large = listed.filter((type) => !own.has(type));
-  const placesOf = (isFirst: boolean) => large.filter((type) => FIRST_TYPES.has(type) === isFirst).map((type): Place => ({ large: type }));
+  const remaining = new Set(large);
+  const preferred = firstTypes.filter((type) => remaining.delete(type));
+  const placesOf = (types: readonly string[]) => types.map((type): Place => ({ large: type }));
   return [
     ...busy.map(placeOf),
-    ...turns<Place>([...new Map(perps.map((market) => [market.market_id, market])).values()].sort((a, b) => volume(b) - volume(a)).map(({ market_id: perp }) => ({ perp })), [...placesOf(true), ...quiet.map(placeOf), ...placesOf(false)]),
+    ...turns<Place>([...new Map(perps.map((market) => [market.market_id, market])).values()].sort((a, b) => volume(b) - volume(a)).map(({ market_id: perp }) => ({ perp })), [...placesOf(preferred), ...quiet.map(placeOf), ...placesOf([...remaining])]),
   ].slice(0, MOST_PLACES);
 }

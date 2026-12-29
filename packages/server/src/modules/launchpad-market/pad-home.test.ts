@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { RedisCommands } from "@blast/core/lib/redis.ts";
-import { PAD_HOME_SCOPES, padHomeListPath, padHomeSchema, type PadHome, type PadHomeScope } from "@blast/core/modules/launchpad-contract/pad-home.ts";
+import { PAD_HOME_LIST_NAMES, PAD_HOME_READ_MS, PAD_HOME_SCOPES, padHomeListPath, padHomeSchema, type PadHome, type PadHomeScope } from "@blast/core/modules/launchpad-contract/pad-home.ts";
 import { padCoinsPath } from "@blast/core/modules/launchpad-contract/pads.ts";
 
 import { testClient } from "../../../../core/test/fixtures/lib/web-security/client-address.ts";
@@ -27,9 +27,13 @@ function fleet(change: Partial<Record<ListName, Answer>> = {}) {
   const values = new Map<string, { value: string; untilMs: number }>();
   const answers: Record<ListName, Answer> = { trending: page([1, 2]), new: page([1, 2], "bonding", { more: true }), bonding: page([2, 1]), graduated: page([3], "graduated"), ...change };
   const asked: string[] = [];
+  const readTimes = new Map<string, number[]>();
   let [running, most] = [0, 0];
   const read: PadHomeRead = async (path) => {
     asked.push(path);
+    const times = readTimes.get(path) ?? [];
+    times.push(ms);
+    readTimes.set(path, times);
     running += 1;
     most = Math.max(most, running);
     await new Promise((resolve) => setImmediate(resolve));
@@ -69,7 +73,7 @@ function fleet(change: Partial<Record<ListName, Answer>> = {}) {
     const home = createPadHome({ store: stored ? { redis, namespace: "t", signingKey: "synthetic-key" } : null, read, now: () => ms + ahead, waits });
     return { ...home, get: async (scope: PadHomeScope = "all"): Promise<PadHome> => padHomeSchema.parse(JSON.parse((await home.read(scope)) ?? "null")) };
   };
-  return { server, asked, commands, answers, values, most: () => most, later: (by: number) => { ms += by; }, breaks: (now = true) => { down = now; } };
+  return { server, asked, readTimes, commands, answers, values, most: () => most, later: (by: number) => { ms += by; }, breaks: (now = true) => { down = now; } };
 }
 /** Lets the reads that nobody waits for end. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
@@ -120,21 +124,31 @@ test("the processes share one read of each list, however many people ask, and an
 });
 
 test("a list that fails keeps its last page with its time, and goes away after ten minutes however often others are read", async () => {
-  const { server, answers, later, asked } = fleet();
+  const { server, answers, later, readTimes } = fleet();
   const [first, other] = [server(), server()];
   await first.get();
   answers.graduated = new Error("away");
   let last = 0;
   for (let passed = 0; passed < 600; passed += 10) {
     later(10 * SECOND);
-    void first.keepReady();
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await first.keepReady();
+    await settle();
     const home = await other.get();
     if (home.lists.graduated) { last = passed + 10; assert.equal(home.lists.graduated.read_ms, NOW); }
     else assert.ok(home.coins.every(({ launch_id }) => launch_id !== id(3)), "its coin goes with it");
   }
   assert.ok(last >= 540 && last < 565, `it was there for ${last} seconds`);
-  assert.ok(asked.length < 5 * 120, "a list that fails is asked no more often");
+  for (const scope of PAD_HOME_SCOPES) {
+    const interval = scope === "all" ? PAD_HOME_READ_MS : 3 * PAD_HOME_READ_MS;
+    for (const name of PAD_HOME_LIST_NAMES) {
+      const path = padHomeListPath(scope, name);
+      const times = readTimes.get(path) ?? [];
+      assert.ok(times.length >= 2, `${path} was retried`);
+      for (let i = 1; i < times.length; i += 1) {
+        assert.ok(times[i]! - times[i - 1]! >= interval, `${path} retried before ${interval}ms`);
+      }
+    }
+  }
 });
 
 test("when nothing can be read any more, the last answer is given until it is too old, and then none", async () => {

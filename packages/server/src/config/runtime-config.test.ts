@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-sdk/deployments";
 import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotaNamespace } from "@blast/core/lib/web-security/redis-rate-limits.ts";
 import { PUBLIC_READ_SCOPES, publicReadNamespace } from "@blast/server/modules/public-reads/namespace.ts";
 import { parseRuntimeConfig, promotionsFor } from "./runtime-config.ts";
@@ -104,6 +105,14 @@ test("each new required value stops boot when unset, naming only the variable", 
   }
 });
 
+test("Trending uses the configured order of canonical types and rejects duplicate or malformed entries", () => {
+  const first = (value: string) => parseRuntimeConfig({ ...base, BLAST_APP_TRENDING_FIRST: value }).appTrendingFirst;
+  const types = [2, 1].map((n) => `0x${String(n).padStart(64, "0")}::test::T`);
+  assert.deepEqual(first(types.join(", ")), types);
+  assert.throws(() => first([...types, ...types].join(",")), /BLAST_APP_TRENDING_FIRST/);
+  assert.throws(() => first("ABC"), /BLAST_APP_TRENDING_FIRST/);
+});
+
 // This fails if an unset optional turned its feature on, or stopped boot.
 test("unset optionals leave their features off", () => {
   const config = parseRuntimeConfig(base);
@@ -114,6 +123,7 @@ test("unset optionals leave their features off", () => {
   assert.equal(config.launchAssetBlobToken, null);
   assert.equal(config.tradeFee, null);
   assert.equal(config.appPerpsReads, false);
+  assert.deepEqual(config.appTrendingFirst, [SUI_COIN_TYPE]);
   assert.equal(config.publicReadNamespaces, null, "no replica: public reads go uncached");
   assert.equal(config.cardImages.store.blobToken, null);
   assert.equal(config.social.routeMetricSampleRate, undefined);

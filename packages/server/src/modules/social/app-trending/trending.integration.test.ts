@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { createPublicReadCache } from "@blast/core/lib/public-read-cache.ts";
 import { createRedisConnection } from "@blast/core/lib/redis.ts";
 
 import type { ListedRow } from "./listed.ts";
 import { createTrendingLists } from "./lists.ts";
-import { FIRST_COINS } from "./order.ts";
 
 const url = process.env.BLAST_TEST_REDIS_URL;
 if (!url) throw new Error("This test needs BLAST_TEST_REDIS_URL.");
@@ -16,12 +16,14 @@ before(() => Promise.all(processes.map((redis) => redis.warm())));
 after(() => processes.forEach((redis) => redis.close()));
 
 const id = (place: number) => `0x${place.toString(16).padStart(64, "0")}`;
+const firstTypes = [SUI_COIN_TYPE, ...[1, 2, 3, 4].map((n) => `${id(n)}::listed::COIN`)];
 const coins = Array.from({ length: 45 }, (_, place) => ({ launch_id: id(place + 1), coin_type: `${id(place + 1)}::m::M`, windows: { "24h": { traders: 90 - place, volume_usd: "5" } } }));
-const listed = FIRST_COINS.map(({ symbol, coin_type: type }): ListedRow => ({ kind: "large_coin", coin_type: type, symbol, name: symbol, logo_url: null, price_usd: "2", price_at_ms: 1, change_24h_bps: null, people_24h: null }));
+const listed = firstTypes.map((type, i): ListedRow => ({ kind: "large_coin", coin_type: type, symbol: `L${i}`, name: `Listed ${i}`, logo_url: null, price_usd: "2", price_at_ms: 1, change_24h_bps: null, people_24h: null }));
 
 test("two servers make one order over a real Redis, read on in each other's list and share their reads", async () => {
   const [namespace, reads] = [`test-${randomUUID()}`, { order: 0, listed: 0 }];
   const lists = processes.map((redis) => createTrendingLists({
+    firstTypes,
     readCoins: async (path) => {
       const types = new URL(path, "https://infra.test").searchParams.get("coin_types")?.split(",");
       if (!types) reads.order += 1;

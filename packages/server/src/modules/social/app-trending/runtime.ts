@@ -35,9 +35,9 @@ async function readCoins(path: string): Promise<string> {
 function lists() {
   return processSingleton("social.app-trending-lists", () => {
     const redis = configuredRedis("cache");
-    const { publicReadNamespaces, subjectPepper } = runtimeConfig();
+    const { publicReadNamespaces, subjectPepper, appTrendingFirst } = runtimeConfig();
     const store = redis && publicReadNamespaces ? { redis, namespace: publicReadNamespaces.social } : null;
-    return createTrendingLists({ readCoins, readListed: () => boundedTransactionRead(replicaPool, "social.app-trending-listed")(LISTED_STATEMENT_MS, (database) => readListedRows(database, Date.now()), AbortSignal.timeout(LISTED_START_MS)), perps: appPerpsMarkets, store, signingKey: subjectPepper, shared: publicReadCache("social") });
+    return createTrendingLists({ firstTypes: appTrendingFirst, readCoins, readListed: () => boundedTransactionRead(replicaPool, "social.app-trending-listed")(LISTED_STATEMENT_MS, (database) => readListedRows(database, Date.now(), appTrendingFirst), AbortSignal.timeout(LISTED_START_MS)), perps: appPerpsMarkets, store, signingKey: subjectPepper, shared: publicReadCache("social") });
   });
 }
 

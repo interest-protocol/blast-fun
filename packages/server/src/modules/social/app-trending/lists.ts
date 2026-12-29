@@ -88,6 +88,7 @@ const padsOf = (name: string): string | null => (name === "all" ? null : [...nam
 export type TrendingListsDependencies = Readonly<{
   /** The text of one answer of blast-infra, or an error. It has its own deadline. */
   readCoins: (path: string) => Promise<string>;
+  firstTypes: readonly string[];
   /** The coins of Blast's own list that have a price now. */
   readListed: () => Promise<readonly ListedRow[]>;
   /** Null while perps are off. */
@@ -114,7 +115,7 @@ function perpRow(market: AppPerpMarket, lines: Omit<AppPerpLines, "next_read_ms"
   return { kind: "perp", market_id, venue, symbol, name, logo_url, price_usd, stale, change_24h_bps, min_leverage, max_leverage, can_open, refusal, people_24h: null, line };
 }
 
-export function createTrendingLists({ readCoins, readListed, perps, store, signingKey, shared, now = Date.now }: TrendingListsDependencies) {
+export function createTrendingLists({ readCoins, readListed, firstTypes, perps, store, signingKey, shared, now = Date.now }: TrendingListsDependencies) {
   const orders = createReadCache<Named>(LOOK_MS, CHOICES, now, { ms: ORDER_STALE_MS, label: "app_trending.order", quiet: isResting });
   const ranks = createReadCache<readonly RankedCoin[]>(SHARED_READ_TTL_MS, CHOICES, now, { ms: SHARED_READ_TTL_MS, label: "app_trending.ranks", quiet: isResting });
   const rows = createReadCache<CoinRows>(PAGE_MS, PAGES, now, { ms: ROWS_STALE_MS, label: "app_trending.rows", quiet: isResting });
@@ -245,7 +246,7 @@ export function createTrendingLists({ readCoins, readListed, perps, store, signi
     if (!coins && markets.length === 0) throw new Error("Neither coins nor perps can be read.");
     return {
       missing: [...(coins && large ? [] : ["coins" as const]), ...(markets.length > 0 ? [] : ["perps" as const])], missing_venues: [...venues],
-      places: trendingOrder(coins ?? [], markets, (large ?? []).map(({ coin_type: type }) => type)),
+      places: trendingOrder(coins ?? [], markets, (large ?? []).map(({ coin_type: type }) => type), firstTypes),
     };
   }
   /** Coins that come after their time still make the minute whole. A read that failed isn't tried again here: it rests. */

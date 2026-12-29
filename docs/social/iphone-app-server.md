@@ -48,8 +48,10 @@ with `perps_off`. `BLAST_APP_PERPS_READS=1` turns the calls on; without it they 
 signed in.
 
 - **The order:** what at least five people traded in 24 hours, the most people first and then the most money. Behind it the
-  quiet ones, a perp and a coin in turns: perps by their venue's volume, coins with SUI, BTC, ETH, WAL and DEEP
-  first, then by theirs, then the other coins of Blast's list that have a pool of their own, in the list's order.
+  quiet ones, a perp and a coin in turns. Perps follow venue volume. Before rollout, set
+  `BLAST_APP_TRENDING_FIRST` on every API server to the comma-separated canonical catalog types for
+  SUI, suiWBTC, suiETH, WAL and DEEP in that order. Unset, only SUI has priority. Missing or unpriced
+  entries are omitted. Quiet launches follow by volume, then the other tracked coins in catalog order.
   The people of a launchpad's coin are everybody who traded it there. Nobody counts a perp's people yet, so `people_24h` is null.
 - **One state:** all servers make one order a minute for each choice of launchpads and keep it for 15 minutes in the public
   cache's Redis. `next_cursor` stays in it, so no page repeats a row or leaves one out. `cursor` brings the same page again with
