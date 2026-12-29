@@ -1,12 +1,17 @@
 "use client";
 
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/lib/format.ts";
+import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import clsx from "clsx";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+import { ChevronIcon } from "../../../Icons.tsx";
+import { IntentLink } from "../../../NavigationLink.tsx";
+import { positionOf, restorePosition, type Position } from "../../../list-restoration.ts";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "../../../Skeleton.tsx";
 import { CopyAddress } from "../../../CopyAddress.tsx";
 import { OUTDATED, UNAVAILABLE_NOTE, UNPRICED_NOTE, type HomeWallet } from "../../../portfolio.ts";
+import { kitSlots } from "../../../kit/board-slots.ts";
 import { Delta, type DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
@@ -33,7 +38,10 @@ export type PortfolioWalletBalance = Readonly<{
   /** The wallet's own SUI or USDC, which the board draws from its local marks. */
   pay?: PayCoin;
   /** The coin's own logo; without one its letter tile stands in. */
-  icon?: string | null;
+  logo?: string | null;
+  name?: string;
+  href?: string;
+  presaleId?: string | null;
   amount: string;
   usd: string | null;
   gain?: Readonly<{ pct: string; dir: DeltaDir }>;
@@ -56,6 +64,9 @@ export type PortfolioWalletProps = Readonly<{
   /** Nothing is read yet: every line is a stand-in. */
   loading?: boolean;
   balances: readonly PortfolioWalletBalance[];
+  /** No destination when the wallet is already over this coin. */
+  onOpenCoin?: (href: string | null, position?: Position) => void;
+  returnPosition?: Position;
   /** Sell all, over the coins you hold; left out when nothing can be sold. */
   sellAll?: SellAllOffer;
   /** The wallet sheet's funding actions (Deposit, Withdraw, Bridge). */
@@ -110,12 +121,68 @@ function WalletMove({ loading, held, outdated, today }: Readonly<{ loading: bool
   return held ? <span aria-hidden="true" className="k-delta">{"\u00a0"}</span> : null;
 }
 
+function BalanceRow({ balance, onOpenCoin }: Readonly<{ balance: PortfolioWalletBalance; onOpenCoin: PortfolioWalletProps["onOpenCoin"] }>) {
+  const link = useRef<HTMLAnchorElement>(null);
+  const content = (
+    <>
+      {balance.pay ? (
+        /* eslint-disable-next-line @next/next/no-img-element -- a local coin mark, as the board draws it */
+        <img alt="" height={32} src={PAY_COIN_ICON[balance.pay]} width={32} />
+      ) : (
+        <Tile decorative size="sm" src={balance.logo} symbol={balance.symbol} toneKey={balance.key} />
+      )}
+      <span className="wl-id">
+        <span className={clsx("wl-sym", styles.symbol)}>
+          <span>{balance.symbol}</span>
+          {verifiedText(balance) ? <VerifiedMark community={balance.verifiedCommunity} /> : null}
+          {balance.href ? <ChevronIcon className={styles.chevron} strokeWidth={2} /> : null}
+        </span>
+        <span className="wl-amt">{balance.amount}</span>
+      </span>
+      {/* Two fixed lines each side, so a coin with a move is exactly as tall as one without. */}
+      <span className={clsx("num", styles.figures)}>
+        <span className="wl-val" data-none={balance.usd === null ? "" : undefined}>{balance.usd}</span>
+        {balance.gain ? <Delta label={`Gain ${balance.gain.pct}`} dir={balance.gain.dir} text={balance.gain.pct} /> : null}
+        {balance.note ? <span className="wl-amt">{balance.note}</span> : null}
+      </span>
+    </>
+  );
+  const { href, name, symbol, logo, presaleId, verified, verifiedCommunity } = balance;
+  if (!href) return <div className={kitSlots.walletBalance}>{content}</div>;
+  return (
+    <IntentLink ref={link} className={kitSlots.walletBalance} data-list-row={balance.key} href={href}
+      destinationCoin={{ symbol, name: name ?? symbol, address: balance.key, logo: logo ?? null, presaleId, verified, verifiedCommunity }}
+      onNavigate={(event) => {
+        const destination = presaleId ? presalePath(presaleId) : href;
+        const path = window.location.pathname;
+        if (path === destination || path === href || path === `/coin/${balance.key}`) {
+          event.preventDefault();
+          onOpenCoin?.(null);
+          return;
+        }
+        const list = link.current?.parentElement;
+        onOpenCoin?.(destination, list ? positionOf(list, link.current, list) : undefined);
+      }}>
+      {content}
+      {name && name.toLowerCase() !== symbol.toLowerCase() ? <span className="vh">{name}</span> : null}
+    </IntentLink>
+  );
+}
+
 /**
  * The phone wallet sheet's total, 24-hour move, and balances.
  */
-export function PortfolioWallet({ total, hasUnpricedAssets, outdated = false, activeWallet, today, presaleFunds, balances, sellAll, holdingsPending, loading = false, orders, children, onSellAll }: PortfolioWalletProps & Readonly<{ onSellAll?: () => void }>) {
+export function PortfolioWallet({ total, hasUnpricedAssets, outdated = false, activeWallet, today, presaleFunds, balances, onOpenCoin, returnPosition, sellAll, holdingsPending, loading = false, orders, children, onSellAll }: PortfolioWalletProps & Readonly<{ onSellAll?: () => void }>) {
   // Reserve the pending rows for this opening only. A known small wallet still opens compact.
   const [reserveRows] = useState(Boolean(holdingsPending));
+  const list = useRef<HTMLDivElement>(null);
+  const pending = loading || holdingsPending;
+  useLayoutEffect(() => {
+    const root = list.current;
+    if (!root || !returnPosition || pending) return;
+    const frame = requestAnimationFrame(() => restorePosition(root, returnPosition, root));
+    return () => cancelAnimationFrame(frame);
+  }, [returnPosition, pending]);
   const firstHeld = balances.findIndex((balance) => !balance.pay);
   const note = loading ? null : total === null ? UNAVAILABLE_NOTE : hasUnpricedAssets ? UNPRICED_NOTE : null;
   return (
@@ -131,28 +198,11 @@ export function PortfolioWallet({ total, hasUnpricedAssets, outdated = false, ac
       {note ? <p className={clsx("k-row-sub", styles.note)}>* {note}</p> : null}
       <WalletScope loading={loading} wallet={activeWallet} />
       {presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{presaleFunds}</p> : null}
-      <div className={clsx("wl-bals", styles.balances, reserveRows && styles.reserved)}>
+      <div ref={list} className={clsx("wl-bals", styles.balances, reserveRows && styles.reserved)}>
         {orders}
         {balances.map((balance, index) => <Fragment key={balance.key}>
           {sellAll && onSellAll && index === firstHeld ? <SellAllButton {...sellAll} onOpen={onSellAll} phone /> : null}
-          <div className="wl-bal">
-            {balance.pay ? (
-              /* eslint-disable-next-line @next/next/no-img-element -- a local coin mark, as the board draws it */
-              <img alt="" height={32} src={PAY_COIN_ICON[balance.pay]} width={32} />
-            ) : (
-              <Tile decorative size="sm" src={balance.icon} symbol={balance.symbol} toneKey={balance.key} />
-            )}
-            <span className="wl-id">
-              <span className="wl-sym">{balance.symbol}{verifiedText(balance) ? <> <VerifiedMark community={balance.verifiedCommunity} /></> : null}</span>
-              <span className="wl-amt">{balance.amount}</span>
-            </span>
-            {/* Two fixed lines each side, so a coin with a move is exactly as tall as one without. */}
-            <span className={clsx("num", styles.figures)}>
-              <span className="wl-val" data-none={balance.usd === null ? "" : undefined}>{balance.usd}</span>
-              {balance.gain ? <Delta label={`Gain ${balance.gain.pct}`} dir={balance.gain.dir} text={balance.gain.pct} /> : null}
-              {balance.note ? <span className="wl-amt">{balance.note}</span> : null}
-            </span>
-          </div>
+          <BalanceRow balance={balance} onOpenCoin={onOpenCoin} />
         </Fragment>)}
         {holdingsPending ? <PendingRows rows={loading ? CASH_AND_COINS : COINS} /> : null}
       </div>

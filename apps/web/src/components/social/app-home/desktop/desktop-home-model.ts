@@ -376,30 +376,37 @@ function gainMissingOf(coin: PortfolioCoin, hidden: boolean): DesktopPortfolioCo
   return neverBought(coin) ? { text: RECEIVED, note: gainNote(coin) } : { note: gainNote(coin) };
 }
 
+/** Both portfolio layouts open the holding by type, even if another coin uses the same ticker. */
+export function holdingIdentity(coin: PortfolioCoin) {
+  return {
+    key: coin.coin_type,
+    symbol: coin.symbol,
+    name: coin.name ?? coin.symbol,
+    logo: coin.icon_url ?? null,
+    toneKey: coin.coin_type,
+    ...coinMarks(coin.coin_type, coin.verified_team),
+    presaleId: coin.presale_id,
+    href: coinPagePath(coin.coin_type),
+  };
+}
+
 /** One held coin for the sheet. Buying opens the coin (the shell read has no Home row to buy on in one tap). */
 export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPortfolioCoin {
-  const name = coin.name ?? coin.symbol;
+  const identity = holdingIdentity(coin);
   const value = holdingUsd(coin);
   const gain = hidden || value === null ? null : coinGain(coin);
   const basis = knownCost(coin);
   const cost = basis === null ? null : basis === 0 ? "<$0.01" : sheetValue(basis);
   const received = notableReceived(coin);
   return {
-    key: coin.coin_type,
-    symbol: coin.symbol,
-    name,
-    logo: coin.icon_url ?? null,
-    toneKey: coin.coin_type,
-    ...coinMarks(coin.coin_type, coin.verified_team),
-    presaleId: coin.presale_id,
-    href: coinPagePath(coin.coin_type),
+    ...identity,
     value: hidden ? HIDDEN_AMOUNT : value === null ? "" : sheetValue(value),
     cost: hidden ? null : cost,
     amount: hidden ? null : heldAmount(coin),
     received: hidden || received === null ? null : heldAmount(coin, received.toString()),
     gain,
     ...(gain || (!hidden && value === null && !neverBought(coin)) ? {} : { gainMissing: gainMissingOf(coin, hidden) }),
-    buy: { label: `Buy ${name}` },
+    buy: { label: `Buy ${identity.name}` },
   };
 }
 

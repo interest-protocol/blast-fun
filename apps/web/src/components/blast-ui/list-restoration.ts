@@ -3,7 +3,7 @@
 import { isOverviewReturn } from "./nav.ts";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
-type Position = Readonly<{ top: number; left: number; row: string | null; offset: number; focus: string | null }>;
+export type Position = Readonly<{ top: number; left: number; row: string | null; offset: number; focus: string | null }>;
 type SavedList<T> = Readonly<{ value: T; position: Position; positionKey?: string }>;
 const STATE_KEY = "blastLists";
 const LIST_TRAVERSAL_EVENT = "blast:list-traversal";
@@ -76,25 +76,26 @@ function restoreTraversedLists(): boolean {
 }
 
 /** Form-driven navigation uses the same contextual return path as a list link. */
-export function rememberListOrigin(href: string): void {
+export function rememberListOrigin(href: string, surface?: "wallet"): void {
   captureLists();
-  stageListOrigin(href);
+  stageListOrigin(href, surface);
 }
 
 function homeTab(tab: unknown) {
+  if (tab === "wallet") return "Wallet";
   if (tab === "launches") return "Launches";
   if (tab === "trending") return "Trending";
   if (tab === "posts") return "Theses";
   return undefined;
 }
 
-function stageListOrigin(href: string): void {
+function stageListOrigin(href: string, surface?: "wallet"): void {
   try {
     window.sessionStorage.setItem("blast:list-origin", JSON.stringify({
       from: window.location.href,
       fromLength: window.history.length,
       fromEntry: window.navigation?.currentEntry?.key,
-      tab: savedList<{ tab?: string }>("home")?.value.tab,
+      tab: surface ?? savedList<{ tab?: string }>("home")?.value.tab,
       to: new URL(href, window.location.href).href,
       at: Date.now(),
     }));
@@ -133,8 +134,7 @@ function rowAt(root: HTMLElement, key: string | null): HTMLElement | undefined {
   return Array.from(root.querySelectorAll<HTMLElement>(restorableRow)).find(row => anchorOf(row) === key);
 }
 
-function positionOf(root: HTMLElement, target?: Element | null): Position {
-  const scroll = scroller(root);
+export function positionOf(root: HTMLElement, target?: Element | null, scroll = scroller(root)): Position {
   const edge = scroll === document.scrollingElement ? 0 : scroll.getBoundingClientRect().top;
   const focused = document.activeElement;
   const origin = target && root.contains(target) ? target : focused && root.contains(focused) ? focused : null;
@@ -163,8 +163,7 @@ export function anchorListReorder(root: HTMLElement, surviving: ReadonlySet<stri
 }
 
 /** Returns how to keep the place for one more frame when the pressed link is focused again. */
-function restorePosition(root: HTMLElement, position: Position): (() => void) | undefined {
-  const scroll = scroller(root);
+export function restorePosition(root: HTMLElement, position: Position, scroll = scroller(root)): (() => void) | undefined {
   const row = rowAt(root, position.row);
   const edge = scroll === document.scrollingElement ? 0 : scroll.getBoundingClientRect().top;
   scroll.scrollTop = row ? scroll.scrollTop + row.getBoundingClientRect().top - edge - position.offset : position.top;
