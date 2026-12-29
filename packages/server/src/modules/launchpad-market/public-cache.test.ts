@@ -1,3 +1,4 @@
+import { readPlaces } from "./read-places.ts";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
@@ -248,4 +249,34 @@ test("linked holders and distributions share for the public cache's ceiling, whi
   await upstream.fetch(`${origin}/v1/coins/0x2::sui::SUI/holders?view=snapshot&limit=25`);
   assert.deepEqual(ttls, [LINKS_SHARED_MS, LINKS_SHARED_MS, 5_000]);
   assert.ok(LINKS_SHARED_MS <= 10_000, "public-read-cache rejects a TTL above ten seconds");
+});
+
+test("a read with its own time is kept apart from the usual one, for that time", async () => {
+  const kept: [string, number][] = [];
+  const upstream = cachedMarketUpstream({ origin, fetch: async () => Response.json({}) }, async (key, load, ttl) => {
+    kept.push([key, ttl]);
+    return load();
+  });
+  const url = `${origin}/v1/pads/coins/0x1`;
+  await upstream.readText!(url);
+  await upstream.readText!(url, undefined, undefined, undefined, 1_000);
+  assert.deepEqual(kept.map(([, ttl]) => ttl), [5_000, 1_000]);
+  assert.notEqual(kept[0][0], kept[1][0]);
+});
+
+test("open coins of the app take few of the reader's places, and other reads none of theirs", async () => {
+  const held = Promise.withResolvers<void>();
+  let reads = 0;
+  const upstream = cachedMarketUpstream({ origin, fetch: async () => {
+    reads += 1;
+    await held.promise;
+    return Response.json({});
+  } }, async (_, load) => load(), readPlaces({ most: 2, waiting: 0, waitMs: 10 }));
+  const url = (id: number) => `${origin}/v1/pads/coins/0x${id}`;
+  const open = [1, 2, 3].map((id) => upstream.readText!(url(id), undefined, undefined, undefined, id === 3 ? 5_000 : 1_000));
+  assert.equal((await open[2]).status, 503);
+  const usual = upstream.readText!(url(3));
+  held.resolve();
+  assert.deepEqual((await Promise.all([open[0], open[1], usual])).map(({ status }) => status), [200, 200, 200]);
+  assert.equal(reads, 3);
 });

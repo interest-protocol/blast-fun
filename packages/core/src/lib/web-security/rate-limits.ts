@@ -146,6 +146,7 @@ export const LAUNCHPAD_MARKET_RATE_BUCKETS = [
   "launchpad_market_activity",
   "launchpad_market_pool",
   "launchpad_market_candles",
+  "launchpad_market_live",
   "launchpad_market_trades",
   "launchpad_market_status",
   "launchpad_market_rewards",
@@ -655,6 +656,8 @@ const LAUNCHPAD_MARKET_RATE_POLICIES: Readonly<Record<LaunchpadMarketRateBucket,
   // A hint reads the curve once per tab (Activity's flow and the page's figures share it) and, after migration, the venue pool.
   launchpad_market_pool: launchpadMarketPolicy("launchpad_market_pool", 480, 60),
   launchpad_market_candles: launchpadMarketPolicy("launchpad_market_candles", 480, 60),
+  // The iPhone app asks once a second for an open coin, and phones share the addresses of their mobile networks.
+  launchpad_market_live: launchpadMarketPolicy("launchpad_market_live", 6_000, 60),
   launchpad_market_trades: launchpadMarketPolicy("launchpad_market_trades", 240, 60),
   launchpad_market_status: launchpadMarketPolicy("launchpad_market_status", 120, 60),
   // The coin page's fees and reward rounds, polled like its other sections.

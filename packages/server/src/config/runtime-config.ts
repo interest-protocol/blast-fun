@@ -1,3 +1,4 @@
+import { PAD_READ_MS } from "@blast/core/modules/launchpad-contract/pad-live.ts";
 import { exactPoolRegistration, previewMarkets } from "./exact-pool-registration.ts";
 import {
   createRevocationClient,
@@ -125,6 +126,8 @@ export type RuntimeConfig = Readonly<{
   mayanBridgeOutDev: boolean;
   /** `BLAST_TRADE_FEE_BPS` + `BLAST_TRADE_FEE_RECEIVER`; null for no fee. */
   tradeFee: BlastTradeFee | null;
+  /** How often the iPhone app reads an open coin (`BLAST_APP_COIN_READ_MS`) and a list of coins (`BLAST_APP_LIST_READ_MS`), 1,000 to 10,000 each. */
+  appReadMs: Readonly<{ coin: number; list: number }>;
   /** Null while `PRESALE_SPONSOR_ADDRESS` is unset (sponsoring answers service_unavailable). */
   sponsor: SponsorConfig | null;
   /** Null while `PRESALE_GAS_POOL_URL` is unset (execution answers service_unavailable). */
@@ -286,6 +289,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     infra: infraSettings(environment),
     mayanBridgeOutDev: environment.BLAST_MAYAN_BRIDGE_OUT_DEV === "1",
     tradeFee,
+    appReadMs: { coin: appReadMs(environment, "BLAST_APP_COIN_READ_MS", PAD_READ_MS.coin), list: appReadMs(environment, "BLAST_APP_LIST_READ_MS", PAD_READ_MS.list) },
     sponsor: sponsorConfigFromEnvironment(environment, tradeFee),
     gasPool: gasPoolSettings(environment),
     sponsorRatePolicy: ratePolicyOptionsFromEnvironment(environment),
@@ -518,6 +522,14 @@ function infraSettings(environment: Environment): BlastInfraSettings & Readonly<
     apiKey: blastInfraApiKey(environment) as string,
     readOrigin: blastInfraReadOrigin(environment),
   };
+}
+
+function appReadMs(environment: Environment, name: "BLAST_APP_COIN_READ_MS" | "BLAST_APP_LIST_READ_MS", usual: number): number {
+  const raw = environment[name]?.trim();
+  if (!raw) return usual;
+  const parsed = z.coerce.number().int().min(PAD_READ_MS.min).max(PAD_READ_MS.max).safeParse(raw);
+  if (!parsed.success) throw new Error(`${name} must be a whole number from ${PAD_READ_MS.min} to ${PAD_READ_MS.max}.`);
+  return parsed.data;
 }
 
 /** `SOCIAL_ROUTE_METRIC_SAMPLE_RATE`: a share from 0 to 1; unset or blank keeps the default. */
