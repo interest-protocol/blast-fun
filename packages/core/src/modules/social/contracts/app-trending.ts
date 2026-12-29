@@ -13,8 +13,8 @@ export const APP_TRENDING_ROWS = 20;
 /** The launchpads whose coins on a curve can be asked for with `ungraduated=blast,suipump`. Without it all are listed. */
 export const APP_TRENDING_PADS = ["blast", "suipump", "popular", "perpsplexity"] as const;
 export const appTrendingUngraduatedSchema = z.string().transform((text) => text.split(",")).pipe(z.array(z.enum(APP_TRENDING_PADS)).min(1).max(APP_TRENDING_PADS.length));
-/** `<minute>.<launchpads>-<place>`. The app sends it back as it came. */
-export const appTrendingCursorSchema = z.string().regex(/^[1-9]\d{6,8}\.(?:all|[0-3]{1,4})-\d{1,4}$/);
+/** `<minute>.<launchpads>.<signature of the order>-<place>`. The app sends it back as it came. */
+export const appTrendingCursorSchema = z.string().regex(/^[1-9]\d{6,8}\.(?:all|[0-3]{1,4})\.[0-9a-f]{24}-(?:0|[1-9]\d{0,2})$/).refine((cursor) => Number(cursor.split("-")[1]) % APP_TRENDING_ROWS === 0);
 
 /** How many people traded it in 24 hours. Null while nobody counts them. */
 const people = z.number().int().nonnegative().nullable();
@@ -35,7 +35,7 @@ export const appTrendingItemSchema = z.discriminatedUnion("kind", [
 export type AppTrendingItem = Readonly<z.infer<typeof appTrendingItemSchema>>;
 
 export const appTrendingSchema = z.object({
-  /** When this order was made. */
+  /** The minute that this order was made for. */
   made_ms: z.number().int().positive(),
   items: z.array(appTrendingItemSchema).max(APP_TRENDING_ROWS),
   /** This page's own cursor: with it the same rows come again with new figures. */

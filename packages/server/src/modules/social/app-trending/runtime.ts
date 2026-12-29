@@ -3,6 +3,7 @@ import { configuredRedis } from "@blast/core/lib/redis.ts";
 import { blastInfraFetch } from "@blast/core/modules/read-routing/blast-infra.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
+import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { sharedSocialRouteKit } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 
 import { appPerpsMarkets } from "../app-orders/perps/runtime.ts";
@@ -28,8 +29,9 @@ async function readCoins(path: string): Promise<string> {
 function lists() {
   return processSingleton("social.app-trending-lists", () => {
     const redis = configuredRedis("cache");
-    const namespace = runtimeConfig().publicReadNamespaces?.social;
-    return createTrendingLists({ readCoins, perps: appPerpsMarkets, store: redis && namespace ? { redis, namespace } : null });
+    const { publicReadNamespaces, subjectPepper } = runtimeConfig();
+    const store = redis && publicReadNamespaces ? { redis, namespace: publicReadNamespaces.social } : null;
+    return createTrendingLists({ readCoins, perps: appPerpsMarkets, store, signingKey: subjectPepper, shared: publicReadCache("social") });
   });
 }
 

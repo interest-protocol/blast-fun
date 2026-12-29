@@ -53,9 +53,10 @@ signed in.
 - **One state:** all servers make one order a minute for each choice of launchpads and keep it for 15 minutes in the public
   cache's Redis. `next_cursor` stays in it, so no page repeats a row or leaves one out. `cursor` brings the same page again with
   new figures. After 15 minutes the answer is 409 `list_expired`: begin again without a cursor. While that Redis is away, a server
-  only knows the lists that it made itself.
-- **Half a list** says so in `missing` and `missing_venues`. A row that can't be read now is left out, and `missing` names its half.
-- It has up to 200 coins, those with the most dollars, and every perp. It needs blast-infra's `coin_types` and `ungraduated`.
+  only knows the lists that it made itself, and answers 503 for another one's: ask again.
+- **Half a list** says so in `missing` and `missing_venues`, and the servers try again after 20 seconds. The whole list of the
+  minute before is better, as long as its first page can be read. A row that can't be read now is left out, and `missing` names its half.
+- It has up to 190 coins, those with the most dollars and at least one person who traded them in 24 hours, and every perp. It needs blast-infra's `coin_types` and `ungraduated`.
 
 ## Deleting the account
 
