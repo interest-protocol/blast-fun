@@ -357,6 +357,33 @@ test("desktop: each holding shows its value, what went in and its gain", async (
   }
 });
 
+for (const [symbol, type] of [["SUI", SUI_COIN_TYPE], ["USDC", USDC_COIN_TYPE]] as const) {
+  test(`desktop: ${symbol} opens its own page beside Swap`, async (t) => {
+    const { page, wallet } = await openHome(t, { frame: "desktop", signedIn: true });
+    await aggregatorDown(page);
+    await openSheet(page);
+    const row = holding(page, symbol);
+    await row.getByRole("button", { name: `Swap ${symbol}`, exact: true }).waitFor();
+    await row.getByRole("link").click();
+    await page.waitForURL(url => decodeURIComponent(url.pathname) === `/coin/${type}`);
+    assert.equal(wallet.requests().length, 0);
+  });
+
+  test(`phone: ${symbol} opens its own page and Back refocuses the balance`, async (t) => {
+    const { page, wallet } = await openHome(t, { frame: "phone", signedIn: true });
+    await aggregatorDown(page);
+    await page.locator("header .mp").tap();
+    const row = page.locator("#wl-sheet .wl-bal").filter({ has: page.getByText(symbol, { exact: true }) });
+    await row.locator(".wl-val").tap();
+    await page.waitForURL(url => decodeURIComponent(url.pathname) === `/coin/${type}`);
+    await page.locator("#wl-sheet").waitFor({ state: "hidden" });
+    await page.goBack();
+    await row.waitFor();
+    await assertEventually(() => row.evaluate(el => el === document.activeElement), "cash balance focus");
+    assert.equal(wallet.requests().length, 0);
+  });
+}
+
 test("desktop: tapping a holding opens its coin page", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await aggregatorDown(home.page);
@@ -1039,7 +1066,6 @@ test("phone: a holding opens its own coin and Back restores the wallet at that r
   const snow = sheet.locator(".wl-bal").filter({ hasText: "SNOW" });
   await page.locator("header .mp").click();
   await snow.waitFor();
-  assert.equal(await sheet.locator("a.wl-bal").filter({ hasText: /^(SUI|USDC)/ }).count(), 0);
   assert.equal(await snow.getAttribute("href"), `/coin/${encodeURIComponent(COINS.SNOW!.coinType)}`);
   await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
   // Playwright may scroll the row past the vesting notice before touching it.
