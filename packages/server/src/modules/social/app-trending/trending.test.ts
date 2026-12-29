@@ -383,6 +383,29 @@ test("the markets of a page that people look at don't get old", async () => {
   assert.ok(pages.every(({ missing }) => missing.length === 0));
 });
 
+test("while one half is slow, many people at once still get the other one", async () => {
+  const { state, server, perps, readCoins, later } = world();
+  state.coins = Array.from({ length: 12 }, (_, place) => coin(place + 1, 90 - place, "5"));
+  const away = { coins: false, perps: false };
+  const never = () => new Promise<never>(() => undefined);
+  const venues = { ...perps!, list: () => (away.perps ? never() : perps!.list()), heldList: async () => (away.perps ? null : perps!.list()) };
+  const crowd = async (get: (query?: string) => Promise<AppTrending>, query = "") => Promise.all(Array.from({ length: 40 }, () => get(query)));
+  const get = server(true, (path) => (away.coins ? never() : readCoins(path)), undefined, venues);
+  const { cursor } = await get();
+  later(20_000);
+  away.perps = true;
+  for (const query of ["", `?cursor=${cursor}`]) {
+    const pages = await crowd(get, query);
+    assert.ok(pages.every((page) => names(page)[0] === "C1" && page.missing.join() === "perps"), query);
+  }
+  [away.perps, away.coins] = [false, true];
+  assert.ok((await crowd(get)).every((page) => names(page)[0] === "C1" && page.missing.length === 0), "the last figures");
+  later(62_000);
+  await get();
+  const perpsOnly = await crowd(get);
+  assert.ok(perpsOnly.every((page) => names(page)[0] === "P902" && page.missing.join() === "coins"));
+});
+
 test("one coin that is away doesn't take the others with it", async () => {
   const { state, server, later } = world();
   state.coins = [coin(1, 9, "5"), coin(2, 8, "5")];
