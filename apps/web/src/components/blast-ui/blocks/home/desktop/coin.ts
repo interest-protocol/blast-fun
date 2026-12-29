@@ -56,6 +56,7 @@ export type DesktopCoin = Readonly<{
   /** A presale raising now: tagged, led by its fill, its raise in the market cap's place. */
   presale?: SaleRaise;
   spark?: readonly number[];
+  sparkSeries?: string;
   /** The line's window, the same as the change beside it; "Live" for the screen's observed trail, "Past" for the last line seen, its price held level since. */
   sparkPeriod?: "1m" | "5m" | "1h" | "6h" | "24h" | "Live" | "Past";
   /** What the line covers when that is not its window: a coin recorded for less than a day ("3h"), a past line's reach ("12d"). */

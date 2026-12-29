@@ -28,7 +28,7 @@
 [data-blast-ui] .lr-rsvg[data-t] .fl, [data-blast-ui] [data-slot="bonding-ring"] svg * { animation: none !important; }
 [data-blast-ui] #lr-gold:not([data-shining]) stop { animation-play-state: paused; }
 [data-blast-ui] .num { font-variant-numeric: tabular-nums; }
-[data-blast-ui] .rl, [data-blast-ui] .rl > span { animation: none !important; }
+[data-blast-ui] .rl { animation: none !important; }
 [data-blast-ui] [data-list-row] .k-tile { transition: translate var(--t1) var(--ease-std); }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   html[data-blast-motion="Full"] [data-list-row]:hover .k-tile { translate: 0 -1px; }
@@ -59,3 +59,6 @@ html[data-blast-motion="Off"] [data-blast-ui] *::after {
   html[data-blast-motion="Full"] [data-coin-pin]:active svg,
   html[data-blast-motion="Full"] [data-coin-pin][aria-pressed="true"]:active svg { transform: none; opacity: .7; }
 }
+[data-blast-ui] [data-spark-tip] { stroke: var(--c-muted); }
+[data-blast-ui] [data-trend="up"] > [data-spark-tip] { stroke: var(--c-up); }
+[data-blast-ui] [data-trend="down"] > [data-spark-tip] { stroke: var(--c-down); }

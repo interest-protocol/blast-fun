@@ -67,6 +67,8 @@ export type HomeCoinView = Readonly<{
   /** A presale raising now (`saleRaise`): the row is tagged, leads with its fill and shows the raise, and its one action is commit. */
   presale?: SaleRaise;
   spark?: readonly number[];
+  /** Only observed prices may animate together. Quiet lines and percentage-only slopes have no series. */
+  sparkSeries?: string;
   /** The line's window: the change's own window, "Live" for the screen's observed trail, or "Past" for the last line seen (`pastLine`). */
   sparkPeriod?: HomeTrendingWindow | "Live" | "Past";
   /** What the line covers when that is not its window: a coin recorded for less than a day ("3h"), a past line's reach ("12d"). */
@@ -366,24 +368,26 @@ function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefi
   const last = row.spark.at(-1);
   const price = Number(figures.priceUsd);
   const fresh = last !== undefined && figures.asOfMs !== null && figures.asOfMs > last[0] && Number.isFinite(price) && price > 0;
+  const prices = (shape: SparkLine) => ({ ...shape, sparkSeries: `${homeCoinKey(row)}:${shape.sparkPeriod}` });
   const line = (points: AppHomeCoin["spark"]) => [...points.map(([, value]) => Number(value)), ...(fresh ? [price] : [])];
   if (last && window !== "24h") {
     const from = (fresh ? figures.asOfMs! : last[0]) - WINDOW_MS[window];
     const inWindow = row.spark.filter(([at]) => at >= from);
-    if (inWindow.length >= WINDOW_LINE_POINTS) return { spark: line(inWindow), sparkPeriod: window };
+    if (inWindow.length >= WINDOW_LINE_POINTS) return prices({ spark: line(inWindow), sparkPeriod: window });
   }
   const day = line(row.spark);
-  if (hasSpark(day)) return dayLine(row, day, nowMs);
+  if (hasSpark(day)) return prices(dayLine(row, day, nowMs));
   const observed = trail?.map(([, value]) => value);
-  if (hasSpark(observed)) return { spark: observed, sparkPeriod: "Live" };
+  if (hasSpark(observed)) return prices({ spark: observed, sparkPeriod: "Live" });
   const opening = openingLine(row, figures, nowMs);
-  if (opening || row.past_line || !move) return opening ?? pastLine(row, nowMs);
+  if (opening) return prices(opening);
+  if (row.past_line || !move) return pastLine(row, nowMs);
   // The change is known without its prices: never a level line beside "+1.8%".
   const ends = [10_000, 10_000 + move];
   return window === "24h" ? dayLine(row, ends, nowMs) : { spark: ends, sparkPeriod: window };
 }
 
-type SparkLine = Pick<HomeCoinView, "spark" | "sparkPeriod" | "sparkSpan">;
+type SparkLine = Pick<HomeCoinView, "spark" | "sparkPeriod" | "sparkSpan" | "sparkSeries">;
 
 function dayLine(row: AppHomeCoin, spark: readonly number[], nowMs: number): SparkLine {
   const sparkSpan = shorterPeriod(row, "24h", nowMs);

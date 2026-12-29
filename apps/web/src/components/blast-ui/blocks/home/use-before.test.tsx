@@ -66,3 +66,86 @@ for (const [name, Row] of Object.entries(rows)) {
     assert.deepEqual((await rolls(wrote("$4.5M", "+1.6%"))).length, rolled.length, "the next change rolls");
   });
 }
+
+test("only changed places have a decorative outgoing digit, never a previous unit or a stale quote", async t => {
+  const { LiveRollText } = await import("../../kit/LiveRollText.tsx");
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(() => act(() => root.unmount()));
+  const show = async (text: string | null) => {
+    await act(async () => root.render(<LiveRollText text={text} />));
+    assert.equal(container.textContent, text ?? "");
+    return [...container.querySelectorAll('[aria-hidden="true"][data-before]')].map(face => face.getAttribute("data-before"));
+  };
+  assert.deepEqual(await show("$174K"), []);
+  assert.deepEqual(await show("$171K"), ["4"]);
+  assert.deepEqual(await show("$173K"), ["1"]);
+  assert.deepEqual(await show("$1.2M"), []);
+  assert.deepEqual(await show(null), []);
+  assert.deepEqual(await show("−1.2%"), []);
+  assert.deepEqual(await show("−2.3%"), ["1", "2"]);
+  for (const changedFormat of ["+9.9%", "+10.0%", "+9.8%", "0.0%", "−1.0%"]) {
+    assert.deepEqual(await show(changedFormat), []);
+  }
+});
+
+test("a live sparkline follows the last painted frame, stops at the latest quote and skips window changes", async t => {
+  const { Sparkline } = await import("../../kit/Sparkline.tsx");
+  const { sparkPaths } = await import("../../kit/sparkline-data.ts");
+  const { setMotionMode, motionMode } = await import("../../../ui-libraries/motion-mode.ts");
+  const mode = motionMode();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    setMotionMode(mode);
+  });
+  const frames = new Map<number, FrameRequestCallback>();
+  let id = 0;
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  t.mock.method(globalThis, "requestAnimationFrame", (draw: FrameRequestCallback) => {
+    frames.set(++id, draw);
+    return id;
+  });
+  t.mock.method(globalThis, "cancelAnimationFrame", (frame: number) => frames.delete(frame));
+  const advance = (ms: number) => {
+    now += ms;
+    const pending = [...frames.values()];
+    frames.clear();
+    pending.forEach(draw => draw(now));
+  };
+  const path = () => container.querySelector(".ln")!.getAttribute("d");
+  const tip = () => container.querySelector("[data-spark-tip]")?.getAttribute("opacity");
+  const show = async (values: number[], series: string | null = "test:Live") => {
+    await act(async () => root.render(<Sparkline form="row" series={series ?? undefined} values={values} />));
+  };
+  setMotionMode("Full");
+  await show([3, 5, 4]);
+  assert.equal(frames.size, 0);
+  await show([3, 5, 4, 2]);
+  advance(60);
+  const mid = path();
+  assert.notEqual(mid, sparkPaths([3, 5, 4, 2]).line);
+  assert.equal(container.querySelector(".ar")!.getAttribute("d"), mid + " L100 30 L0 30 Z");
+  assert.ok(Number(tip()) > 0);
+  await show([3, 5, 4, 6]);
+  assert.equal(path(), mid);
+  await show([3, 5, 4, 6]);
+  assert.equal(frames.size, 1);
+  advance(300);
+  assert.equal(path(), sparkPaths([3, 5, 4, 6]).line);
+  assert.equal(tip(), "0");
+  assert.equal(frames.size, 0);
+  await show([1, 2], "24h");
+  await show([10_000, 10_180], null);
+  await show([10_000, 10_250], null);
+  assert.equal(tip(), undefined);
+  await show([2, 1]);
+  assert.equal(frames.size, 0, "a fallback is never an observed price");
+  for (const setting of ["Off", "Subtle"] as const) {
+    setMotionMode(setting);
+    await show([1, ++id]);
+    assert.equal(frames.size, 0);
+  }
+});

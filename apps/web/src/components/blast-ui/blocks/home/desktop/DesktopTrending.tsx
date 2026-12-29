@@ -10,8 +10,8 @@ import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { createContext, memo, use, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 
-import { Delta, type Move } from "../../../kit/Delta.tsx";
-import { LiveRollText } from "../../../kit/LiveRollText.tsx";
+import type { Move } from "../../../kit/Delta.tsx";
+import { LiveDelta, LiveRollText } from "../../../kit/LiveRollText.tsx";
 import { FigurePlaceholder, NoFigure } from "../../../kit/Figures.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { SortButton } from "../../../kit/SortButton.tsx";
@@ -298,7 +298,7 @@ function SparkCell({ row, usual }: Readonly<{ row: RowData; usual: string }>) {
   return (
     <span className="tr-sp" role="cell">
       {hasSpark(spark) ? <>{sparkSpan && sparkSpan !== usual ? <span aria-hidden="true" className={styles.period}>{sparkSpan}</span> : null}
-        <Sparkline form="table" trend={row.chartTrend} values={spark} /><span className="vh">{row.chartSay}</span></> : null}
+        <Sparkline series={row.coin.sparkSeries} form="table" trend={row.chartTrend} values={spark} /><span className="vh">{row.chartSay}</span></> : null}
     </span>
   );
 }
@@ -444,7 +444,7 @@ function ChangeCell({ change, className, window, pending, other, notable }: Read
     <span className={className} role="cell">
       {change === null ? <NoFigure note={`No ${window} move read yet`} pending={pending} />
         : change.note ? <NoFigure note={change.note} text={change.text || undefined} />
-          : <Delta className={notable && change.dir === "up" ? standout.emphasis : undefined} dir={change.dir} label={change.say} text={change.text} />}
+          : <LiveDelta key={window} className={notable && change.dir === "up" ? standout.emphasis : undefined} dir={change.dir} label={change.say} text={change.text} />}
       {change?.period ? <span aria-hidden="true" className={clsx(styles.period, styles.moved)}>{change.period}</span> : null}
       {other ? <span className={clsx("vh", styles.otherMove)}>{`, ${other}`}</span> : null}
     </span>

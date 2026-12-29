@@ -4,3 +4,37 @@
   font-size: .75rem;
   font-weight: 500;
 }
+
+/* Clip without changing the inline baseline. Both faces travel on one strip. */
+.digit {
+  --digit-step: 100%;
+  overflow: clip;
+}
+
+.down { --digit-step: -100%; }
+
+.digit > span {
+  position: relative;
+  display: inline-block;
+  animation: roll 0s var(--ease-std);
+}
+
+.digit [data-before] {
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(-1 * var(--digit-step));
+  pointer-events: none;
+}
+
+.digit [data-before]::before { content: attr(data-before); }
+
+@keyframes roll {
+  from { transform: translateY(var(--digit-step)); }
+  to { transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(html[data-blast-motion="Full"]) :is([data-desktop-home], [data-phone-home]) .digit > span {
+    animation-duration: var(--t2);
+  }
+}
