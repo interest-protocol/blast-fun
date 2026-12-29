@@ -4,6 +4,7 @@ import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
 import { peekSharedLoad, sharedLoad, type ReadLoad, type SharedPublicRead } from "../../read-cache.ts";
+import type { Budget, TakeTogether } from "./shared-budget.ts";
 
 /** What protects a venue and this process from too many reads. */
 
@@ -14,13 +15,17 @@ export class VenueBusyError extends Error {
 export class VenueRestingError extends VenueBusyError {}
 export const isResting = (error: unknown): boolean => error instanceof VenueRestingError;
 
-/** Lets `most` requests go in any `windowMs`. The next one fails at once instead of reaching the venue. */
-export function withinBudget(transport: typeof fetch, { venue, most, windowMs }: Readonly<{ venue: string; most: number; windowMs: number }>, now: () => number = Date.now): typeof fetch {
+/**
+ * Lets `most` requests go in any `windowMs`. The next one fails at once instead of reaching the venue. With `together`, the
+ * count of all processes decides, and `most` only while that count can't be read.
+ */
+export function withinBudget(transport: typeof fetch, { venue, most, windowMs }: Budget, now: () => number = Date.now, together?: TakeTogether): typeof fetch {
   const sent: number[] = [];
   return (async (...ask: Parameters<typeof fetch>) => {
+    const allowed = together ? await together() : null;
     const nowMs = now();
     while (sent.length > 0 && sent[0]! <= nowMs - windowMs) sent.shift();
-    if (sent.length >= most) {
+    if (allowed === null ? sent.length >= most : !allowed) {
       observeMetric("app_perps.venue_budget", { venue, outcome: "spent" });
       throw new VenueBusyError(`Too many reads of ${venue} at once.`);
     }

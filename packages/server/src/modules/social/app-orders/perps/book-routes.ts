@@ -5,7 +5,7 @@ import {
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
 import { outlivingRequest } from "../../../../lib/request-work.ts";
-import { createReadCache, peekSharedLoad, type SharedPublicRead } from "../../read-cache.ts";
+import { createReadCache, peekSharedLoad, SHARED_READ_TTL_MS, type SharedPublicRead } from "../../read-cache.ts";
 import type { SocialRequestContext, SocialRouteKit } from "../../route-kit/route.ts";
 import { socialParameter, socialSingle } from "../../route-kit/validation.ts";
 import type { AftermathApi } from "./aftermath/api.ts";
@@ -86,14 +86,15 @@ export function createPerpsBookRoutes({ kit, venue, places = createPerpsPlaces()
   const query = (context: SocialRequestContext, name: string) => socialSingle(new URL(context.request.url).searchParams, name);
 
   return Object.freeze({
-    funding: route(APP_PERPS_MARKET_FUNDING_PATH, async (context, { api }, id) => {
+    funding: route(APP_PERPS_MARKET_FUNDING_PATH, async (context, { api, shared }, id) => {
       const range = socialParameter(appFundingRangeSchema, query(context, "range") ?? "1d", "range");
       const key = `${id}:${range}`;
-      return places("history", () => inTime.wait(key, rates.read(key, inTime.timed(key, () => outlivingRequest(rest(key, async () => {
+      const load = sharedVenueRead({ rest, shared, key: `app_perps.funding:${key}`, ttlMs: SHARED_READ_TTL_MS, now, load: () => outlivingRequest(async () => {
         const to = now();
         const from = to - APP_FUNDING_DAYS[range] * DAY;
         return marketFundingView(...await Promise.all([api.marketFunding(id, from, to), api.candles(id, "1h", from - DAY, to)]));
-      }))))));
+      }) });
+      return places("history", () => inTime.wait(key, rates.read(key, inTime.timed(key, load))));
     }),
     book: route(APP_PERPS_BOOK_PATH, async (context, { api, shared }, id) => {
       const levels = socialParameter(appBookLevelsSchema, query(context, "levels") ?? LEVELS, "levels");

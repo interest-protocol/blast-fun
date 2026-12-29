@@ -13,6 +13,7 @@ import { createPerpsMarketRoutes, type PerpsMarketRoutes } from "./market-routes
 import { createPerpsMarkets } from "./markets.ts";
 import { createParchmentApi } from "./parchment/api.ts";
 import { createMarketFacts } from "./parchment/market-facts.ts";
+import { configuredTogether } from "./shared-budget.ts";
 import { atMost, createPerpsPlaces, withinBudget, type VenueGates } from "./venue-limits.ts";
 
 /** How often the app reads an open market, and the list. */
@@ -22,10 +23,14 @@ const SUI_MS = 4_000;
 const NO_TRADES = { aftermathOpen: false, parchmentOpen: false, maxLeverage: null } as const;
 
 /**
- * For each process. Aftermath takes 1,000 requests in 10 seconds from all of ours together. The API runs as four processes, and as
- * eight for a moment while a release replaces them, so these reads stay under it even then. Our other quotes from Aftermath come on top.
+ * Aftermath takes 1,000 requests in 10 seconds from all of ours together. The perps reads of all processes share 800, which
+ * leaves room for our other quotes from there. While the shared count is away each process keeps to `alone`: the API runs as
+ * four, and as eight for a moment while a release replaces them.
  */
-const BUDGETS = { aftermath: { most: 100, windowMs: 10_000 }, parchment: { most: 240, windowMs: 10_000 } } as const;
+const AFTERMATH = { venue: "aftermath", windowMs: 10_000 } as const;
+const AFTERMATH_MOST = { together: 800, alone: 100 } as const;
+/** For each process. */
+const PARCHMENT = { venue: "parchment", most: 240, windowMs: 10_000 } as const;
 
 /** At the same time, for each venue and each process. */
 const gates = (venue: string): VenueGates => ({ now: atMost(12, { venue, kind: "now" }), history: atMost(16, { venue, kind: "history" }) });
@@ -35,8 +40,8 @@ const suiClient = () => socialMainnetClient("social.app-perps-fullnode");
 /** One reading of both venues for everybody on this process. Nothing is read before the first person looks. */
 function reads() {
   return processSingleton("social.app-perps-reads", () => {
-    const api = createAftermathApi(withinBudget(boundedFetch(4_000), { venue: "aftermath", ...BUDGETS.aftermath }), gates("aftermath"));
-    const parchment = createParchmentApi({ fetch: withinBudget(globalThis.fetch, { venue: "parchment", ...BUDGETS.parchment }), gates: gates("parchment") });
+    const api = createAftermathApi(withinBudget(boundedFetch(4_000), { ...AFTERMATH, most: AFTERMATH_MOST.alone }, Date.now, configuredTogether({ ...AFTERMATH, most: AFTERMATH_MOST.together })), gates("aftermath"));
+    const parchment = createParchmentApi({ fetch: withinBudget(globalThis.fetch, PARCHMENT), gates: gates("parchment") });
     const chain = createAftermathChain(suiClient);
     const unreadable = (symbol: string, error: unknown) => observeMetric("app_perps.market_unreadable", { symbol, cause: errorLabel(error) });
     const shared = publicReadCache("social");
