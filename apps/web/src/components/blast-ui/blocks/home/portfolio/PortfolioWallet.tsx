@@ -28,7 +28,7 @@ import styles from "./PortfolioWallet.module.css";
  * the lines add up to the total over them instead of leaving the rest of it unexplained.
  */
 export type PortfolioWalletBalance = Readonly<{
-  /** The row's own key: a coin type, or a pay coin's symbol. */
+  /** The exact coin type for a holding, or a summary row's own key. */
   key: string;
   /** The ticker as shown ("SUI", "JOEY"), or what the line stands for ("Other coins"). */
   symbol: string;
