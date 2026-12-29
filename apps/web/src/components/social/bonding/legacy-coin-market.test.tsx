@@ -948,6 +948,22 @@ test("a listed coin's desktop header names its volume and holders once, and no h
   }
 });
 
+// This fails if SUI's page names a figure nobody reads for it, as "24h volume —" and "Holders —" did on 2026-12-26.
+test("a major's desktop header names neither a volume nor a holder count", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  t.mock.method(globalThis, "fetch", async () => new Promise<Response>(() => {}));
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...indexedPoolCoin("0x2::sui::SUI")!} chart={<p>Chart</p>} trade={null} legacy={false} />)));
+  assert.ok(container.querySelector("[data-coin-chart-header]"), "the header itself stands");
+  assert.doesNotMatch(container.textContent!, /24h volume|Holders/);
+});
+
 /** On 2026-12-24 the day's volume left a hole in the header of a coin whose reads had none, and "24h volume —" on the next coin. */
 test("a listed coin with no volume and no holder count names both with a dash", async (t) => {
   const { document } = installTestDom();
