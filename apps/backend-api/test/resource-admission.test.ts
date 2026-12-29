@@ -634,7 +634,10 @@ test("Home and Trending leave the ordinary capacity for holder history and coin 
   for (let i = 0; i < 7; i++) {
     reserve(links);
   }
-  assert.throws(() => reserve(list), (error: unknown) => error instanceof Response && error.status === 503);
+  assert.throws(
+    () => reserve(list),
+    (error: unknown) => error instanceof Response && error.status === 503,
+  );
   release();
   reserve(list);
 });
