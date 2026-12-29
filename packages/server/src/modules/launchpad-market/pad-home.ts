@@ -115,9 +115,11 @@ function newestCoins(pages: readonly Page[]): ReadonlyMap<string, Seen> {
 }
 
 function listOf({ scope, name }: Turn, { readMs, page }: Page, coins: ReadonlyMap<string, Seen>): NonNullable<PadHome["lists"][PadHomeList]> {
-  const { coins: rows, next_offset: offset, next_cursor: cursor, ...progress } = page;
+  const { coins: rows, next_offset: offset, next_cursor: place, ...progress } = page;
   const status = padHomeQuery(scope, name).get("status");
   const query = new URLSearchParams([...padHomeQuery(scope, name)]);
+  // Only this order goes on from a place.
+  const cursor = query.get("sort") === "graduation" ? place : null;
   if (cursor) query.set("cursor", cursor);
   else if (offset !== null) query.set("offset", String(offset));
   return {

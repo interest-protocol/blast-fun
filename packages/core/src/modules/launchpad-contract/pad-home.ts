@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import { padCoinsPath } from "./pads.ts";
+import { PAD_LIST_PLACE, padCoinsPath } from "./pads.ts";
 
 /**
  * `GET /api/launchpad/market/pads/home`: the iPhone app's first screen in one answer. It has the first page of every
@@ -61,7 +61,7 @@ export const padHomePageSchema = z.object({
   coins: z.array(coin).max(PAD_HOME_ROWS),
   next_offset: z.number().int().positive().max(999_999).nullable(),
   /** Where the next page goes on in a list that has one, better than its offset. */
-  next_cursor: z.string().min(1).nullish(),
+  next_cursor: z.string().regex(PAD_LIST_PLACE).nullish(),
   ...progress,
 });
 export type PadHomePage = Readonly<z.infer<typeof padHomePageSchema>>;
