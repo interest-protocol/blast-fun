@@ -31,8 +31,8 @@ with `perps_off`. `BLAST_APP_PERPS_READS=1` turns the calls on; without it they 
 - `GET /api/social/app/perps/markets`, `/markets/lines` and `/markets/{market_id}`, with `/live`, `/candles`, `/book` and
   `/funding` under one market. Order books and funding are Aftermath's only. A person must be signed in, and no call is about
   their money.
-- On each server one read serves everybody who looks, and nothing is read while nobody does. A venue gets at most 240 requests in
-  10 seconds from one server, of which 28 at a time and 16 of these for charts and histories. One that failed is left alone for two
+- On each server one read serves everybody who looks, and nothing is read while nobody does. In 10 seconds one server sends
+  at most 100 requests to Aftermath and 240 to Parchment, of which 28 at a time and 16 of these for charts and histories. One that failed is left alone for two
   seconds, while the server still looks at what the others have read. Only markets of the app's own list
   (`markets.json`, `contracts.json`) reach a venue.
 - A venue that doesn't answer is named in `missing_venues`, and the other one still shows. One market that can't be read is

@@ -21,8 +21,11 @@ const SUI_MS = 4_000;
 /** The app shows markets and trades none of them. */
 const NO_TRADES = { aftermathOpen: false, parchmentOpen: false, maxLeverage: null } as const;
 
-/** For each venue and each process. Aftermath takes 1,000 requests in 10 seconds from all of ours together, and the API runs on four servers. */
-const BUDGET = { most: 240, windowMs: 10_000 } as const;
+/**
+ * For each process. Aftermath takes 1,000 requests in 10 seconds from all of ours together. The API runs as four processes, and as
+ * eight for a moment while a release replaces them, so these reads stay under it even then. Our other quotes from Aftermath come on top.
+ */
+const BUDGETS = { aftermath: { most: 100, windowMs: 10_000 }, parchment: { most: 240, windowMs: 10_000 } } as const;
 
 /** At the same time, for each venue and each process. */
 const gates = (venue: string): VenueGates => ({ now: atMost(12, { venue, kind: "now" }), history: atMost(16, { venue, kind: "history" }) });
@@ -32,8 +35,8 @@ const suiClient = () => socialMainnetClient("social.app-perps-fullnode");
 /** One reading of both venues for everybody on this process. Nothing is read before the first person looks. */
 function reads() {
   return processSingleton("social.app-perps-reads", () => {
-    const api = createAftermathApi(withinBudget(boundedFetch(4_000), { venue: "aftermath", ...BUDGET }), gates("aftermath"));
-    const parchment = createParchmentApi({ fetch: withinBudget(globalThis.fetch, { venue: "parchment", ...BUDGET }), gates: gates("parchment") });
+    const api = createAftermathApi(withinBudget(boundedFetch(4_000), { venue: "aftermath", ...BUDGETS.aftermath }), gates("aftermath"));
+    const parchment = createParchmentApi({ fetch: withinBudget(globalThis.fetch, { venue: "parchment", ...BUDGETS.parchment }), gates: gates("parchment") });
     const chain = createAftermathChain(suiClient);
     const unreadable = (symbol: string, error: unknown) => observeMetric("app_perps.market_unreadable", { symbol, cause: errorLabel(error) });
     const shared = publicReadCache("social");
