@@ -208,6 +208,8 @@ test("a wallet session's sponsored routed buy spends the user's SUI rather than 
   };
   await assert.rejects(buildSponsoredCurveTrade({ ...dependencies, sponsor }, request, ACCOUNT, SENDER, caller, "127.0.0.1"), { code: "sponsorship_unavailable" });
   assert.equal(calls, 1);
+  const refused = async () => { throw new PresaleRouteError("dry_run_failed", { extra: { move_abort: null, reason: "external_abort" } }); };
+  await assert.rejects(buildSponsoredCurveTrade({ ...dependencies, sponsor: refused }, request, ACCOUNT, SENDER, caller, "127.0.0.1"), { code: "dry_run_failed" });
   await assert.rejects(buildSponsoredCurveTrade({ ...dependencies, sponsor }, { ...request, amount: "1" }, ACCOUNT, SENDER, caller, "127.0.0.1"));
   assert.equal(calls, 1, "changed payment amounts cannot obtain sponsorship");
 });
@@ -238,6 +240,11 @@ test("a curve sale atomically converts the full curve output to the chosen curre
   assert.ok(sale >= 0 && swap > sale && output > swap);
   assert.ok(ptb.commands[swap]!.MoveCall!.arguments.some(argument => argument.Result === sale), "swap consumes the entire curve output");
   assert.deepEqual(ptb.commands.at(-1)!.TransferObjects!.objects.map(object => object.Result), [output]);
+  // Sui fails the sale when the payout is smaller than the minimum the answer names.
+  const check = ptb.commands.at(-3)!.SplitCoins!;
+  assert.equal(check.coin.Result, output);
+  assert.equal(bcs.u64().fromBase64(ptb.inputs[check.amounts[0]!.Input!]!.Pure!.bytes), built.minimum_payout);
+  assert.deepEqual(ptb.commands.at(-2)!.MergeCoins, { destination: check.coin, sources: [{ $kind: "NestedResult", NestedResult: [ptb.commands.length - 3, 0] }] });
   await assert.rejects(buildRoutedCurveSale({ ...dependencies, router }, { ...input, meme_type: USDC }, SENDER));
   await assert.rejects(buildRoutedCurveSale({ ...dependencies, router }, { ...input, amount: "100000000001" }, SENDER));
   await assert.rejects(buildRoutedCurveSale({ ...dependencies, router: { ...router, findRoute: async () => ({ status: "no_route" }) } }, input, SENDER));
