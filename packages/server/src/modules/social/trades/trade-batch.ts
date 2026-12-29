@@ -27,6 +27,7 @@ import { readSocialJsonWithSchema, type SocialCaller, type SocialRouteKit } from
 import { sharedSocialRouteKit } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 import { SPONSOR_BATCH_GAS_CAP, SPONSOR_KIND_MAX_BYTES, type PresaleSponsorService } from "@blast/server/modules/sponsor/service.ts";
+import { isStaleDaoRoute } from "./aftermath.ts";
 import type { TradeRoute, TradeRouter } from "./aggregator.ts";
 import { dryRunVerdict, simulationBytes, type TradeChain } from "./chain.ts";
 import { readTradeCoins, type TradeCoin } from "./coins.ts";
@@ -136,12 +137,12 @@ function tradePricer({ dependencies, owner, deployment, tradable, signal }: Read
     return launch?.memeType === coin ? launch : null;
   }
 
-  /** The offer as it was sealed for this account and wallet; null when it is too old, or priced at another Blast fee. */
+  /** The offer as it was sealed for this account and wallet; null when it is too old, or priced at another Blast fee or over an earlier DAO-fee package. */
   function openQuote(quoteId: string): SealedTradeQuote | null {
     const quote = openTradeQuote(dependencies.quoteKey, quoteId);
     if (!quote || quote.accountId !== accountId || normalizeSuiAddress(quote.sender) !== sender) throw new SocialRouteError("invalid_request");
     const age = dependencies.now() - quote.issuedAtMs;
-    return age <= QUOTE_MAX_AGE_MS && quote.minOut > 0n && quote.blastFeeBps === (router.fee?.bps ?? 0) ? quote : null;
+    return age <= QUOTE_MAX_AGE_MS && quote.minOut > 0n && quote.blastFeeBps === (router.fee?.bps ?? 0) && !isStaleDaoRoute(quote.route) ? quote : null;
   }
 
   function priceQuote(trade: Extract<BatchTrade, { kind: "quote" }>): Leg | TradeBatchReason {

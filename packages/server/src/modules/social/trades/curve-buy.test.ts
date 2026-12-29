@@ -20,6 +20,7 @@ import {
 import { buildRoutedCurveBuy, buildRoutedCurveSale } from "./curve-buy.ts";
 import { sealTradeQuote, tradeQuoteKey } from "./quote-token.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
+import { pricedOverEarlierPackage } from "../../../../test/fixtures/modules/social/trades/aftermath-fixtures.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 
 const KEY = tradeQuoteKey(
@@ -187,6 +188,15 @@ test("foreign account, wallet, expired/tampered quote, changed fee or quote type
       SENDER,
     ),
     { code: "service_unavailable" },
+  );
+});
+
+test("a quote priced over the DAO-fee package before the upgrade is refused before a build", async () => {
+  const { dependencies, input, quote } = await fixture();
+  const route = await pricedOverEarlierPackage(quote.route);
+  await assert.rejects(
+    buildRoutedCurveBuy(dependencies, { ...input, quote_id: sealTradeQuote(KEY, { ...quote, route }) }, ACCOUNT, SENDER),
+    { code: "invalid_request" },
   );
 });
 

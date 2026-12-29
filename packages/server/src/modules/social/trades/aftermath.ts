@@ -271,6 +271,11 @@ export function isAftermathDaoRoute(route: TradeRoute): boolean {
   return route.paths.some((path) => path.provider === AFTERMATH_DAO_PROVIDER);
 }
 
+/** Whether a sealed route names another DAO-fee package than this server builds with: it was priced before Aftermath's upgrade, or before ours. */
+export function isStaleDaoRoute(route: TradeRoute): boolean {
+  return route.paths.some((path) => path.provider === AFTERMATH_DAO_PROVIDER && normalizeSuiAddress(path.publishedAt) !== AFTERMATH_DAO.package);
+}
+
 /**
  * The router for sale coins in DAO-fee pools. `base` routes the USDC or SUI
  * leg that is not the pool's own quote coin; it must charge no fee (Blast's
