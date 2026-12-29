@@ -108,6 +108,21 @@
   box-shadow:var(--sh-pop); width:16rem; font-size:.8125rem;
   display:grid; gap:.5rem; border:1px solid var(--hair-2);
 }
+/* Only the outgoing surface fades. Two sets of prices must never overlap. */
+.preview[data-ending-style] > * { visibility:hidden; }
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .preview[data-ending-style]:not([data-instant="focus"]) {
+    transition:opacity calc(var(--t1) / 2) var(--ease-std);
+    opacity:0;
+  }
+  .preview[data-open]:not([data-instant="focus"]) {
+    transition:opacity var(--t1) var(--ease-std);
+  }
+  /* Start on mount alongside the buttons, without waiting for the tooltip's next frame. */
+  @starting-style {
+    .preview[data-open]:not([data-instant="focus"]) { opacity:0; }
+  }
+}
 .preview > div { display:flex; justify-content:space-between; gap:.5rem; overflow-wrap:anywhere; }
 .preview b, .preview strong { color:var(--ink); font-weight:600; }
 .preview strong { font-size:1rem; min-width:0; }
