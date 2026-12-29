@@ -92,6 +92,14 @@ test("four lists are one answer: each coin once, every list in its order, and th
   assert.deepEqual(coin.price_usd_line, [null, "0.000368446", "12.345678", "0", "250", "0.12345"]);
 });
 
+test("a list goes on only from a place that its next page takes", async () => {
+  const cursor = `0-5-${NOW}-${id(1)}`;
+  const { server } = fleet({ new: page([1], "bonding", { more: true, cursor }), bonding: page([2], "bonding", { more: true, cursor: "5" }) });
+  const { lists } = await server().get("suipump");
+  assert.equal(padCoinsPath(new Map(new URLSearchParams(lists.new!.next!))), "/v1/pads/coins?pad=suipump&sort=new&limit=20&offset=20&line=1");
+  assert.equal(lists.bonding, null, "a list with a place that nobody can use isn't kept");
+});
+
 test("the processes share one read of each list, however many people ask, and any of them has the answer", async () => {
   const { server, asked, later, most } = fleet();
   const servers = Array.from({ length: 4 }, () => server({ waits: { first: 2_000, old: 1_000 } }));
