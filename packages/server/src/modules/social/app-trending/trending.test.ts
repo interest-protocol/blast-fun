@@ -7,6 +7,7 @@ import { appTrendingSchema, type AppTrending } from "@blast/core/modules/social/
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
 import type { SocialRequestContext, SocialRouteKit } from "../route-kit/route.ts";
+import type { SharedPublicRead } from "../read-cache.ts";
 import { createTrendingLists, type TrendingListsDependencies } from "./lists.ts";
 import { createTrendingRoute } from "./route.ts";
 
@@ -27,7 +28,7 @@ const kit = { route: (_spec: unknown, handler: (context: SocialRequestContext) =
 /** Some servers with one Redis, one blast-infra and one clock. */
 function world() {
   let ms = NOW;
-  const state = { coins: [] as Coin[], perps: [perp(901, "10.00"), perp(902, "5000.00")], coinsAway: false, secondAway: false, movesAway: false, perpsAway: false, parchmentAway: false, storeAway: false, linesAway: false };
+  const state = { coins: [] as Coin[], perps: [perp(901, "10.00"), perp(902, "5000.00")], coinsAway: false, rowsAway: false, perpsAway: false, parchmentAway: false, storeAway: false, linesAway: false };
   const asked: string[] = [];
   const values = new Map<string, { value: string; untilMs: number }>();
   const redis: RedisCommands = {
@@ -48,20 +49,18 @@ function world() {
     if (state.coinsAway) throw new Error("away");
     const query = new URL(path, "https://infra.test").searchParams;
     const types = query.get("coin_types")?.split(",");
+    if (types && state.rowsAway) throw new Error("away");
     if (types) return JSON.stringify({ coins: state.coins.filter(({ coin_type: type }) => types.includes(type)) });
-    assert.ok(query.has("offset"));
-    const from = Number(query.get("offset"));
-    if (from > 0 && state.secondAway) throw new Error("away");
-    if (from > 0 && state.movesAway) return JSON.stringify({ coins: state.coins.slice(100), next_offset: null });
-    return JSON.stringify({ coins: state.coins.slice(from, from + 100), next_offset: from + 100 < state.coins.length ? from + 100 : null });
+    assert.deepEqual([query.has("offset"), query.get("limit")], [false, "100"]);
+    return JSON.stringify({ coins: state.coins.slice(0, 100) });
   };
   const list = async () => { if (state.perpsAway) throw new Error("away"); return { markets: state.perps, missing: state.parchmentAway ? ["parchment" as const] : [] }; };
   const perps: ReturnType<TrendingListsDependencies["perps"]> = {
     list, heldList: async () => (state.perpsAway ? null : list()),
     lines: async () => { if (state.linesAway) throw new Error("away"); return { from_ms: NOW, step_ms: 900_000, lines: [{ market_id: perpId(902), prices_usd: Array.from({ length: APP_PERP_LINE_POINTS }, (_, point) => (point < 3 ? null : String(point))) }] }; },
   };
-  const server = (stored = true, read = readCoins) => {
-    const lists = createTrendingLists({ readCoins: read, perps: () => perps, store: stored ? { redis, namespace: "t" } : null, signingKey: "k", shared: (_key, load) => load(), now: () => ms });
+  const server = (stored = true, read = readCoins, shared: SharedPublicRead = (_key, load) => load()) => {
+    const lists = createTrendingLists({ readCoins: read, perps: () => perps, store: stored ? { redis, namespace: "t" } : null, signingKey: "k", shared, now: () => ms });
     const route = createTrendingRoute({ kit, lists: () => lists }) as unknown as (request: Request) => Promise<Response>;
     return async (query = ""): Promise<AppTrending> => appTrendingSchema.parse(await (await route(new Request(`https://blast.fun/api/social/app/trending${query}`))).json());
   };
@@ -76,7 +75,7 @@ test("what enough people traded comes first, and then a perp and a coin take tur
   const page = await server()("?ungraduated=suipump,blast");
   assert.deepEqual(names(page), ["C4", "C3", "C2", "P902", "SUI", "P901", "BTC", "ETH", "WAL", "DEEP", "C1", "C5"]);
   assert.deepEqual([page.next_cursor, page.missing, page.missing_venues, page.made_ms], [null, [], [], NOW]);
-  assert.equal(asked[0], "/v1/pads/coins?sort=volume&ungraduated=blast%2Csuipump&limit=100&offset=0");
+  assert.equal(asked[0], "/v1/pads/coins?sort=volume&ungraduated=blast%2Csuipump&limit=100");
   assert.deepEqual(page.items.slice(0, 5).map(({ people_24h: people }) => people), [30, 7, 7, null, null]);
   const [other, first] = [page.items.find((item) => item.kind === "perp" && item.symbol === "P901"), page.items[3]!];
   assert.ok(first.kind === "perp" && other?.kind === "perp");
@@ -98,7 +97,7 @@ test("pages stay in one order on every server while the list changes, with the f
     seen.push(...names(page));
     next = page.next_cursor;
   }
-  assert.deepEqual([seen.length, new Set(seen).size, seen[20]], [157, 157, "C21"]);
+  assert.deepEqual([seen.length, new Set(seen).size, seen[20]], [107, 107, "C21"]);
   const again = await two(`?cursor=${first.cursor}`);
   assert.deepEqual([names(again), again.items[0]!.people_24h, first.items[0]!.people_24h], [names(first), 300, 200]);
   assert.equal(names(await server()())[0], "C150", "a new list has the new order");
@@ -115,7 +114,7 @@ test("servers that make different orders in one minute keep the first, and a cur
   const slow = server(true, async (path) => {
     if (!path.includes("sort=volume")) return readCoins(path);
     await waits;
-    return JSON.stringify({ coins: turned, next_offset: null });
+    return JSON.stringify({ coins: turned });
   });
   const late = slow();
   const early = await server()();
@@ -146,26 +145,38 @@ test("an order in the store that nobody signed, or that is too old, isn't used",
   await assert.rejects(server()(`?cursor=${next}`), fails("list_expired"));
 });
 
-test("a part of the coins never looks like all of them", async () => {
-  for (const fault of ["secondAway", "movesAway"] as const) {
-    const { state, server } = world();
-    state.coins = Array.from({ length: 150 }, (_, place) => coin(place + 1, 200 - place, "5"));
-    state[fault] = true;
-    const page = await server()();
-    assert.deepEqual([page.missing, names(page)[0]], [["coins"], "P902"], fault);
-  }
+test("the perps show when the coins' rows can't be read, in a list that goes on", async () => {
+  const { state, server, later } = world();
+  state.coins = Array.from({ length: 60 }, (_, place) => coin(place + 1, 200 - place, "5"));
+  state.perps = Array.from({ length: 30 }, (_, place) => perp(901 + place, String(100 - place)));
+  const whole = await server()();
+  later(10_000);
+  state.rowsAway = true;
+  const page = await server()();
+  assert.deepEqual([page.missing, names(page).slice(0, 3), page.made_ms, page.cursor === whole.cursor], [["coins"], ["P901", "SUI", "P902"], whole.made_ms, false]);
+  assert.deepEqual([names(await server()(`?cursor=${page.next_cursor}`)).length, names(await server()(`?cursor=${page.cursor}`))], [15, names(page)]);
+  state.rowsAway = false;
+  assert.equal(names(await server()(`?cursor=${whole.next_cursor}`))[0], "C21", "the whole one is as it was");
+  assert.equal((await server()()).cursor, whole.cursor);
 });
 
-test("half a list says so, and the whole one of the minute before is better while its rows are there", async () => {
+test("a slow blast-infra leaves time for the perps", async () => {
+  const { server } = world();
+  const page = await server(true, () => new Promise(() => undefined))();
+  assert.deepEqual([page.missing, names(page)[0]], [["coins"], "P902"]);
+});
+
+test("while an order would lack something the whole one of the minute before serves, and a warm server takes the next whole one", async () => {
   const { state, server, later } = world();
   state.coins = Array.from({ length: 25 }, (_, place) => coin(place + 1, 90 - place, "5"));
   state.perpsAway = true;
-  const half = await server()();
+  const warm = server();
+  const half = await warm();
   assert.deepEqual([half.missing, half.missing_venues, names(half)[0]], [["perps"], ["aftermath", "parchment"], "C1"]);
   state.perpsAway = false;
   assert.equal((await server()()).cursor, half.cursor, "everybody has the same half for some seconds");
   later(21_000);
-  const whole = await server()();
+  const whole = await warm();
   assert.deepEqual(whole.missing, []);
   later(MINUTE);
   state.perpsAway = true;
@@ -177,10 +188,30 @@ test("half a list says so, and the whole one of the minute before is better whil
   later(MINUTE);
   state.coinsAway = true;
   const perpsOnly = await server()();
-  assert.deepEqual([perpsOnly.missing, names(perpsOnly).slice(0, 3)], [["coins"], ["P902", "SUI", "P901"]], "not an empty page of coins that can't be read");
+  assert.deepEqual([perpsOnly.missing, names(perpsOnly).slice(0, 3)], [["coins"], ["P902", "SUI", "P901"]]);
   later(3 * MINUTE);
   state.perpsAway = true;
   await assert.rejects(server()(), fails("service_unavailable"));
+});
+
+test("a server that made a part takes the whole order that another one made meanwhile", async () => {
+  const { state, server, readCoins } = world();
+  state.coins = [coin(1, 9, "5")];
+  let fail: (error: Error) => void = () => undefined;
+  const slow = server(true, (path) => (path.includes("sort=volume") ? new Promise((_, reject) => { fail = reject; }) : readCoins(path)));
+  const late = slow();
+  const whole = await server()();
+  fail(new Error("away"));
+  assert.equal((await late).cursor, whole.cursor);
+});
+
+test("blast-infra gets only some reads at a time from one server", async () => {
+  const { server, asked } = world();
+  const get = server(true, async (path) => { asked.push(path); return new Promise(() => undefined); });
+  const pads = ["blast", "suipump", "popular", "perpsplexity"];
+  const choices = Array.from({ length: 15 }, (_, bits) => pads.filter((_pad, place) => ((bits + 1) >> place) & 1).join(","));
+  await Promise.all(choices.map((choice) => get(`?ungraduated=${choice}`)));
+  assert.equal(asked.length, 8);
 });
 
 test("a venue that goes away after the order was made is named", async () => {
@@ -209,10 +240,12 @@ test("nothing that can be read is asked for again only after a rest", async () =
 test("people who wait for a slow list fill only their own places", async () => {
   const { server } = world();
   const get = server(true, () => new Promise(() => undefined));
-  const answers = Array.from({ length: 21 }, () => get());
-  answers.slice(0, 20).forEach((answer) => { answer.catch(() => undefined); });
-  await assert.rejects(answers[20]!, fails("service_unavailable"));
-  await assert.rejects(answers[0]!, fails("service_unavailable"), "nobody waits longer than the API does");
+  let answered = 0;
+  const waiting = Array.from({ length: 16 }, () => get().then(() => { answered += 1; }));
+  await assert.rejects(get(), fails("service_unavailable"));
+  assert.equal(answered, 0, "the others still wait");
+  await Promise.all(waiting);
+  await get();
 });
 
 test("without the store a server reads on in its own lists, and a perp shows without its line", async () => {

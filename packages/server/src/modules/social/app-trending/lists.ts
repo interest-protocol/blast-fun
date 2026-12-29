@@ -10,9 +10,9 @@ import { APP_TRENDING_PADS, APP_TRENDING_ROWS, type AppTrending, type AppTrendin
 
 import { outlivingRequest } from "../../../lib/request-work.ts";
 import type { PerpsMarkets } from "../app-orders/perps/markets.ts";
-import { within } from "../app-orders/perps/venue-limits.ts";
-import { createReadCache, SHARED_READ_TTL_MS, type SharedPublicRead } from "../read-cache.ts";
-import { LARGE_COINS, placeSchema, rankedCoinsSchema, trendingOrder, type Place, type RankedCoin } from "./order.ts";
+import { atMost, within } from "../app-orders/perps/venue-limits.ts";
+import { createReadCache, sharedLoad, SHARED_READ_TTL_MS, type SharedPublicRead } from "../read-cache.ts";
+import { LARGE_COINS, MOST_PLACES, placeSchema, rankedCoinsSchema, trendingOrder, type Place, type RankedCoin } from "./order.ts";
 
 /**
  * The order is made once a minute for all servers and kept in the public cache's Redis for as long as somebody may still
@@ -39,16 +39,19 @@ const REST_MS = 2 * SECOND;
 /** The servers' clocks are never this far apart. */
 const CLOCKS_MS = 10 * SECOND;
 const COINS_PAGE = 100;
-/** The two pages of coins share some, so a coin that moves up between the two reads is in one of them. */
-const COINS_SHARED = 10;
+/** Reads of blast-infra that this process has under way, whatever lists people ask for. */
+const COIN_READS = 8;
+/** Together under what a person waits, so a half that is slow still leaves time for the other one. What is late is there for the next one. */
+const ORDER_WAIT_MS = 900;
+const ROWS_WAIT_MS = 700;
+/** 100 coins and all perps are under 30 KB. */
+const STORED_LENGTH = 128 * 1_024;
 /** A row without its small line is better than a list that waits for one. */
 const LINES_WAIT_MS = 300;
-/** A venue that isn't here yet. */
-const VENUE_WAIT_MS = 1 * SECOND;
 /** Every third quarter of an hour, so that a day has 32 points. */
 const LINE_EVERY = 3;
 
-const orderSchema = z.object({ missing: z.array(z.enum(["coins", "perps"])).max(2), missing_venues: z.array(z.enum(APP_PERP_VENUES)).max(APP_PERP_VENUES.length), places: z.array(placeSchema).max(500) });
+const orderSchema = z.object({ missing: z.array(z.enum(["coins", "perps"])).max(2), missing_venues: z.array(z.enum(APP_PERP_VENUES)).max(APP_PERP_VENUES.length), places: z.array(placeSchema).max(MOST_PLACES) });
 type Order = Readonly<z.infer<typeof orderSchema>>;
 type Named = Readonly<{ id: string; order: Order }>;
 const isWhole = ({ missing, missing_venues: venues }: Order) => missing.length === 0 && venues.length === 0;
@@ -89,9 +92,11 @@ function perpRow(market: AppPerpMarket, lines: Omit<AppPerpLines, "next_read_ms"
 }
 
 export function createTrendingLists({ readCoins, perps, store, signingKey, shared, now = Date.now }: TrendingListsDependencies) {
-  const orders = createReadCache<Readonly<{ best: Named; instead: Named | null }>>(LOOK_MS, 16, now, { ms: ORDER_STALE_MS, label: "app_trending.order" });
+  const orders = createReadCache<Named>(LOOK_MS, 16, now, { ms: ORDER_STALE_MS, label: "app_trending.order" });
   const pages = createReadCache<Pick<AppTrending, "items" | "missing" | "missing_venues">>(PAGE_MS, PAGES, now, { ms: PAGE_MS, label: "app_trending.page" });
   const found = createReadCache<Order>(KEEP_MS, REMEMBERED, now);
+  const coinless = createReadCache<Named>(KEEP_MS, REMEMBERED, now);
+  const inTurn = atMost(COIN_READS, { venue: "blast_infra", kind: "trending" });
   const macKey = createHmac("sha256", signingKey).update("blast.app-trending").digest();
   /** `list`: the minute and the launchpads. */
   const nameOfOrder = (list: string, order: Order) => `${list}.${createHmac("sha256", macKey).update(`${list}\0${JSON.stringify(order)}`).digest("hex").slice(0, 24)}`;
@@ -106,7 +111,7 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
     return found.read(id, () => outlivingRequest(async () => {
       if (!store) throw new ListGone();
       const text = await store.redis.execute(["GET", keyOf("order", id)]).catch((error: unknown) => { failed("read", error); throw error; });
-      if (typeof text !== "string") throw new ListGone();
+      if (typeof text !== "string" || text.length > STORED_LENGTH) throw new ListGone();
       const order = orderSchema.parse(JSON.parse(text));
       if (nameOfOrder(id.slice(0, id.lastIndexOf(".")), order) !== id) throw new ListGone();
       return order;
@@ -117,47 +122,54 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
     if (!store) return null;
     try {
       const id = await store.redis.execute(["GET", keyOf(what, list)]);
-      return typeof id === "string" && id.startsWith(`${list}.`) ? { id, order: await find(id) } : null;
+      if (typeof id !== "string" || !id.startsWith(`${list}.`)) return null;
+      const order = await find(id);
+      return isWhole(order) === (what === "minute") ? { id, order } : null;
     } catch (error) {
       failed("minute", error);
       return null;
     }
   }
-  /** Every order can be read on at all servers. The first whole one of a minute stays the minute's. */
-  async function keep(list: string, order: Order): Promise<Named> {
-    const mine = { id: nameOfOrder(list, order), order };
-    await found.read(mine.id, async () => order);
+  /** With this an order can be read on at all servers. */
+  async function name(list: string, order: Order): Promise<Named> {
+    const named = { id: nameOfOrder(list, order), order };
+    await found.read(named.id, async () => order);
+    await store?.redis.execute(["SET", keyOf("order", named.id), JSON.stringify(order), "PX", String(KEEP_MS)]).catch((error: unknown) => failed("write", error));
+    return named;
+  }
+  /** The first whole order of a minute stays the minute's, and is better than one that lacks something. */
+  async function publish(list: string, order: Order): Promise<Named> {
+    const mine = await name(list, order);
     if (!store) return mine;
     const what = isWhole(order) ? "minute" : "part";
     try {
-      await store.redis.execute(["SET", keyOf("order", mine.id), JSON.stringify(order), "PX", String(KEEP_MS)]);
-      if (await store.redis.execute(["SET", keyOf(what, list), mine.id, "NX", "PX", String(isWhole(order) ? 3 * ORDER_MS : PART_MS)]) === "OK") return mine;
+      const isFirst = await store.redis.execute(["SET", keyOf(what, list), mine.id, "NX", "PX", String(what === "minute" ? 3 * ORDER_MS : PART_MS)]) === "OK";
+      if (what === "minute" && isFirst) return mine;
     } catch (error) {
       failed("write", error);
       return mine;
     }
-    return await ofMinute(list, what) ?? mine;
+    return await ofMinute(list) ?? await ofMinute(list, "part") ?? mine;
   }
+  /** The same order without the coins, for while blast-infra can't give their rows. */
+  const withoutCoins = ({ id, order }: Named) => coinless.read(id, () => outlivingRequest(() => name(id.slice(0, id.lastIndexOf(".")), {
+    missing: [...new Set([...order.missing, "coins" as const])], missing_venues: order.missing_venues, places: order.places.filter((place) => !("coin" in place)),
+  })));
 
-  /** The coins with the most dollars, or an error: a part of them would look like all. */
+  /** One read, because coins move between the pages of a list. Whoever would come after these has very few dollars. */
   async function rankedCoins(name: string): Promise<readonly RankedCoin[]> {
     const ungraduated = padsOf(name);
-    const page = async (offset: number) => rankedCoinsSchema.parse(JSON.parse(await readCoins(padCoinsPath(new Map(Object.entries({
-      sort: "volume", ...(ungraduated === null ? {} : { ungraduated }), limit: String(COINS_PAGE), offset: String(offset),
-    }))))));
-    const [first, second] = await Promise.all([page(0), page(COINS_PAGE - COINS_SHARED)]);
-    if (first.next_offset === null) return first.coins;
-    const known = new Set(first.coins.map(({ launch_id: id }) => id));
-    if (!second.coins.some(({ launch_id: id }) => known.has(id))) throw new Error("The coins moved too far between two pages.");
-    return [...first.coins, ...second.coins];
+    const path = padCoinsPath(new Map(Object.entries({ sort: "volume", ...(ungraduated === null ? {} : { ungraduated }), limit: String(COINS_PAGE) })));
+    return rankedCoinsSchema.parse(JSON.parse(await inTurn(() => readCoins(path)))).coins;
   }
   async function allPerps(): Promise<Perps> {
     const open = perps();
-    return open ? open.list().catch(() => NO_PERPS) : NO_PERPS;
+    if (!open) return NO_PERPS;
+    return within(ORDER_WAIT_MS, open.list()).catch(async () => await open.heldList() ?? NO_PERPS);
   }
   async function make(name: string): Promise<Order> {
     const [coins, { markets, missing: venues }] = await Promise.all([
-      shared(`app_trending.coins:${name}`, () => outlivingRequest(() => rankedCoins(name)), SHARED_READ_TTL_MS).catch((error: unknown) => { observeMetric("app_trending.coins", { step: "order", cause: errorLabel(error) }); return null; }),
+      within(ORDER_WAIT_MS, shared(`app_trending.coins:${name}`, () => outlivingRequest(() => rankedCoins(name)), SHARED_READ_TTL_MS)).catch((error: unknown) => { observeMetric("app_trending.coins", { step: "order", cause: errorLabel(error) }); return null; }),
       allPerps(),
     ]);
     if (!coins && markets.length === 0) throw new Error("Neither coins nor perps can be read.");
@@ -166,29 +178,30 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
       places: trendingOrder(coins ?? [], markets),
     };
   }
-  /** This minute's order. When it would lack something, a whole one of the minute before may be better, as long as its rows can be read. */
-  async function newest(name: string): Promise<Readonly<{ best: Named; instead: Named | null }>> {
+  /** This minute's order. While it would lack something, a whole one of the minute before is better. */
+  async function newest(name: string): Promise<Named> {
     const minute = Math.floor(now() / ORDER_MS);
-    const list = `${minute}.${name}`;
+    const [list, before] = [`${minute}.${name}`, `${minute - 1}.${name}`];
     const known = await ofMinute(list);
-    if (known) return { best: known, instead: null };
-    const partial = await ofMinute(list, "part");
-    const made = partial ? null : await make(name).catch((error: unknown) => error as Error);
-    if (made && !(made instanceof Error) && isWhole(made)) return { best: await keep(list, made), instead: null };
-    const last = await ofMinute(`${minute - 1}.${name}`);
-    if (made instanceof Error) {
-      if (last) return { best: last, instead: null };
-      throw made;
+    if (known) return known;
+    const part = await ofMinute(list, "part");
+    if (part) return await ofMinute(before) ?? part;
+    const made = await make(name).catch((error: unknown) => error as Error);
+    if (!(made instanceof Error)) {
+      const kept = await publish(list, made);
+      return isWhole(kept.order) ? kept : await ofMinute(before) ?? kept;
     }
-    const part = partial ?? await keep(list, made!);
-    return last ? { best: last, instead: part } : { best: part, instead: null };
+    const last = await ofMinute(before);
+    if (last) return last;
+    throw made;
   }
 
-  async function coinRows(places: readonly Place[]): Promise<ReadonlyMap<string, AppTrendingItem>> {
+  async function coinRows(places: readonly Place[], readAt: (ms: number) => void): Promise<ReadonlyMap<string, AppTrendingItem>> {
     const types = [...new Set(places.flatMap((place) => ("coin" in place ? [place.coin] : [])))].sort().join(",");
     if (types === "") return new Map();
     const path = padCoinsPath(new Map([["coin_types", types], ["line", "1"]]));
-    const { coins } = await shared(`app_trending.rows:${path}`, () => outlivingRequest(async () => coinRowsSchema.parse(JSON.parse(await readCoins(path)))), PAGE_MS);
+    const load = sharedLoad(shared, `app_trending.rows:${path}`, () => outlivingRequest(async () => coinRowsSchema.parse(JSON.parse(await inTurn(() => readCoins(path))))), now, PAGE_MS);
+    const { coins } = await within(ROWS_WAIT_MS, load(readAt));
     return new Map(coins.map((coin) => [coin.launch_id, { ...coin, kind: "coin", people_24h: coin.windows["24h"].traders }]));
   }
   async function perpRows(places: readonly Place[]): Promise<ReadonlyMap<string, AppTrendingItem>> {
@@ -198,13 +211,13 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
     const lines = within(LINES_WAIT_MS, open.lines()).catch(() => null);
     const held = await open.heldList();
     const hasAll = held !== null && asked.every((id) => held.markets.some((market) => market.market_id === id));
-    const list = hasAll ? held : await within(VENUE_WAIT_MS, open.list()).catch(() => held);
+    const list = hasAll ? held : await within(ROWS_WAIT_MS, open.list()).catch(() => open.heldList());
     const drawn = await lines;
     return new Map((list?.markets ?? []).map((market) => [market.market_id, perpRow(market, drawn)]));
   }
   /** A row that can't be read now is left out, and its half is named. */
-  async function readPage(places: readonly Place[]): Promise<Pick<AppTrending, "items" | "missing" | "missing_venues">> {
-    const [coins, markets] = await Promise.all([coinRows(places).catch((error: unknown) => { observeMetric("app_trending.coins", { step: "rows", cause: errorLabel(error) }); return null; }), perpRows(places).catch(() => null)]);
+  async function readPage(places: readonly Place[], readAt: (ms: number) => void): Promise<Pick<AppTrending, "items" | "missing" | "missing_venues">> {
+    const [coins, markets] = await Promise.all([coinRows(places, readAt).catch((error: unknown) => { observeMetric("app_trending.coins", { step: "rows", cause: errorLabel(error) }); return null; }), perpRows(places).catch(() => null)]);
     let lacksCoins = false;
     const venues = new Set<AppPerpVenue>();
     const items = places.flatMap((place): AppTrendingItem[] => {
@@ -220,7 +233,7 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
 
   async function page({ id, order }: Named, from: number): Promise<Omit<AppTrending, "next_read_ms">> {
     const until = from + APP_TRENDING_ROWS;
-    const { items, missing, missing_venues: venues } = await pages.read(`${id}-${from}`, () => outlivingRequest(() => readPage(order.places.slice(from, until))));
+    const { items, missing, missing_venues: venues } = await pages.read(`${id}-${from}`, (readAt) => outlivingRequest(() => readPage(order.places.slice(from, until), readAt)));
     return {
       made_ms: minuteOf(id), items, cursor: `${id}-${from}`, next_cursor: until < order.places.length ? `${id}-${until}` : null,
       missing: [...new Set([...order.missing, ...missing])], missing_venues: [...new Set([...order.missing_venues, ...venues])],
@@ -232,18 +245,21 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
     /** The first page of the newest order. */
     async first(pads: Pads | null) {
       const name = nameOf(pads);
-      const { best, instead } = await orders.read(name, () => outlivingRequest(async () => {
+      const named = await orders.read(name, (readAt) => outlivingRequest(async () => {
         if (now() < (restUntilMs.get(name) ?? 0)) throw new Error("Nothing could be read a moment ago.");
         try {
-          return await newest(name);
+          const order = await newest(name);
+          // One that lacks something is never reused for longer than it is everybody's.
+          if (!isWhole(order.order)) readAt(now() - (LOOK_MS + ORDER_STALE_MS - PART_MS));
+          return order;
         } catch (error) {
           restUntilMs.set(name, now() + REST_MS);
           throw error;
         }
       }));
-      const shown = await page(best, 0);
-      const chosen = instead && shown.missing.length > 0 ? await page(instead, 0) : shown;
-      if (chosen.items.length === 0) throw new Error("No row can be read.");
+      const shown = await page(named, 0);
+      const chosen = shown.missing.includes("coins") && named.order.places.some((place) => "coin" in place) ? await page(await withoutCoins(named), 0) : shown;
+      if (chosen.missing.length === 2) throw new Error("Neither coins nor perps can be read.");
       return chosen;
     },
     /** The page that a cursor names, or null when its list is gone. */

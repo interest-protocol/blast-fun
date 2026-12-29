@@ -15,6 +15,9 @@ export const LARGE_COINS = [
   { symbol: "DEEP", coin_type: "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP" },
 ] as const;
 
+/** Far more than all coins and perps that an order has. */
+export const MOST_PLACES = 300;
+
 /** One item's name in a stored list. The figures are read again for every page. */
 export const placeSchema = z.union([
   z.object({ perp: appPerpMarketIdSchema }),
@@ -29,7 +32,6 @@ export const rankedCoinsSchema = z.object({
     launch_id: z.string().regex(SUI_OBJECT_ID_PATTERN), coin_type: z.string().regex(COIN_TYPE),
     windows: z.object({ "24h": z.object({ traders: z.number().int().nonnegative(), volume_usd: z.string().nullable() }) }),
   })),
-  next_offset: z.number().int().positive().nullable(),
 });
 export type RankedCoin = Readonly<z.infer<typeof rankedCoinsSchema>["coins"][number]>;
 
@@ -52,6 +54,6 @@ export function trendingOrder(coins: readonly RankedCoin[], perps: readonly AppP
   const placeOf = ({ launch_id: launch, coin_type: coin }: RankedCoin): Place => ({ launch, coin });
   return [
     ...busy.map(placeOf),
-    ...turns<Place>(perps.toSorted((a, b) => volume(b) - volume(a)).map(({ market_id: perp }) => ({ perp })), [...LARGE_COINS.map(({ symbol: large }) => ({ large })), ...quiet.map(placeOf)]),
-  ];
+    ...turns<Place>([...new Map(perps.map((market) => [market.market_id, market])).values()].sort((a, b) => volume(b) - volume(a)).map(({ market_id: perp }) => ({ perp })), [...LARGE_COINS.map(({ symbol: large }) => ({ large })), ...quiet.map(placeOf)]),
+  ].slice(0, MOST_PLACES);
 }
