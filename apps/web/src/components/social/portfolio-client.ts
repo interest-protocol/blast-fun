@@ -1,4 +1,4 @@
-import { callSocialApi } from "#web/components/social/social-api.ts";
+import { callSocialApi, shownAnswer } from "#web/components/social/social-api.ts";
 import {
   portfolioCoinPageRowSchema,
   portfolioCoinPageSchema,
@@ -34,6 +34,8 @@ export function isSocialPortfolio(value: unknown): value is SocialPortfolio {
  * caller's own portfolio, never cached. No token, or a published refusal, is
  * `refused` with its code; a network failure or a malformed answer is
  * `error`.
+ *
+ * Sell all signs the balances read here, so the answer stays exactly as declared, never `shownAnswer`.
  */
 export async function fetchPortfolio(
   input: Readonly<{ getAccessToken: AccessTokenSource; summary?: boolean; wallet?: string; signal?: AbortSignal; fetch?: typeof globalThis.fetch }>,
@@ -54,5 +56,5 @@ export async function fetchPortfolioCoins(input: Readonly<{ getAccessToken: Acce
 
 /** `GET /api/social/me/portfolio/position?coin=`: the account's position in one coin, on the profile's cost basis. */
 export function fetchPortfolioPosition(input: Readonly<{ getAccessToken: AccessTokenSource; coinType: string; signal?: AbortSignal }>) {
-  return callSocialApi(input, `${socialPortfolioPositionPath(input.coinType)}&${PORTFOLIO_BASIS_EXACT_PARAM}=1&${PORTFOLIO_RECEIVED_PARAM}=1`, { method: "GET" }, socialPortfolioPositionSchema.refine((position) => position.coin_type === input.coinType));
+  return callSocialApi(input, `${socialPortfolioPositionPath(input.coinType)}&${PORTFOLIO_BASIS_EXACT_PARAM}=1&${PORTFOLIO_RECEIVED_PARAM}=1`, { method: "GET" }, shownAnswer(socialPortfolioPositionSchema.refine((position) => position.coin_type === input.coinType)));
 }

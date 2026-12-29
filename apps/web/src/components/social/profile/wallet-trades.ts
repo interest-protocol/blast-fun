@@ -1,7 +1,7 @@
 import { WINDOW_EVENTS, routedHistorySchema, routedTradesSchema, type ReceiptPage, type RoutedHistory } from "@blast/core/web/contracts/routed-trades.ts";
 import { walletTradesSchema } from "@blast/core/web/contracts/wallet-trades.ts";
 import { socialWalletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
-import { callSocialApi } from "#web/components/social/social-api.ts";
+import { callSocialApi, shownAnswer } from "#web/components/social/social-api.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 
 export async function fetchWalletTrades(address: string, before: string | null, signal: AbortSignal, cut?: string) {
@@ -11,7 +11,7 @@ export async function fetchWalletTrades(address: string, before: string | null, 
   const page = params.size ? "?" + params.toString() : "";
   const result = await callSocialApi({ getAccessToken: async () => null, signal },
     socialWalletPagePath(address) + "/trades" + page, { method: "GET" },
-    walletTradesSchema.refine((value) => value.address === address && (!cut || (value.market_through === cut && value.receipts_through === cut)) && (!value.next || value.next.startsWith(address + "."))));
+    shownAnswer(walletTradesSchema.refine((value) => value.address === address && (!cut || (value.market_through === cut && value.receipts_through === cut)) && (!value.next || value.next.startsWith(address + ".")))));
   return unwrapApiResult(result);
 }
 
@@ -23,6 +23,7 @@ function validatePage(page: RoutedHistory, address: string, upper: number) {
     (!page.next || (page.next.startsWith(address + ".") && Number(page.next.split(".")[1]) <= upper));
 }
 
+/** Read exactly as declared, never `shownAnswer`: a receipt's `evidence` says what its figures mean. */
 export async function fetchRoutedTrades(address: string, before: string | null, signal: AbortSignal, cut?: string): Promise<ReceiptPage> {
   if (cut) {
     const params = new URLSearchParams({ history: cut, page: "1" });

@@ -82,7 +82,13 @@ export function readsExactly<Body>(contract: SocialResponseBody<Body>): boolean 
  * holds however the contract is later declared.
  */
 export function exactSocialResponse<Body>(contract: SocialResponseBody<Body>): SocialResponseBody<Body> {
-  return { safeParse: (value: unknown) => contract.safeParse(value) };
+  return {
+    safeParse(value) {
+      const read = contract.safeParse(value);
+      // Without its reasons, so `shownAnswer` finds nothing to leave out.
+      return read.success ? read : { success: false };
+    },
+  };
 }
 
 /** One tolerant contract per strict one, so a shape is rebuilt once and not per answer. */
@@ -96,7 +102,7 @@ const tolerantContracts = new WeakMap<object, SocialResponseBody<unknown>>();
  * still fail (Jose, 2026-12-04: "schemas should not throw with unknown fields
  * only wrong fields to allow additive features to be shipped fast").
  *
- * The **top level only**. A closed object nested inside the answer, a row
+ * The **top level only**, unless the read says the answer is only shown (`shownAnswer`). A closed object nested inside the answer, a row
  * inside an array, and the members of a union still refuse a key they do not
  * name, and a new value for a field that names its values still fails the whole
  * answer. Loosening each of those is a wider change across every contract file,
@@ -130,6 +136,75 @@ function tolerantContract<Body>(contract: SocialResponseBody<Body>): SocialRespo
 export function parseSocialResponse<Body>(contract: SocialResponseBody<Body>, value: unknown): { data: Body } | null {
   const parsed = tolerantContract(contract).safeParse(value);
   return parsed.success ? parsed : null;
+}
+
+type Issue = Readonly<{ code?: string; path: readonly PropertyKey[]; keys?: readonly string[]; errors?: readonly (readonly Issue[])[] }>;
+type UnknownFields = Readonly<{ path: readonly PropertyKey[]; keys: readonly string[] }>;
+type Read<Body> = { success: true; data: Body } | { success: false; error?: { issues?: readonly Issue[] } };
+
+/** A shape the value plainly is not: another kind of value (`null`), or one with another name in its naming field. */
+const isAnotherKind = (issues: readonly Issue[]) =>
+  issues.some(({ code, path }) => (code === "invalid_type" && !path.length) || (code === "invalid_value" && path.length === 1));
+
+/**
+ * The fields nobody declared, when they are all that is wrong; null when anything else is. Of several shapes one must
+ * fit without those fields while the value plainly is none of the others: a declared field with a wrong value can look
+ * unknown to an older shape beside it, and must not be dropped for that.
+ */
+function onlyUnknownFields(issues: readonly Issue[], at: readonly PropertyKey[] = []): UnknownFields[] | null {
+  const found: UnknownFields[] = [];
+  for (const { code, path, keys = [], errors = [] } of issues) {
+    const here = [...at, ...path];
+    if (code === "unrecognized_keys") {
+      found.push({ path: here, keys });
+      continue;
+    }
+    if (code !== "invalid_union") return null;
+    const [meant, ...others] = errors.filter((shape) => !isAnotherKind(shape));
+    const fields = meant && !others.length ? onlyUnknownFields(meant, here) : null;
+    if (!fields) return null;
+    found.push(...fields);
+  }
+  return found;
+}
+
+/** `value` without the fields; what does not hold one is shared with `value`, which stays as it is. */
+function without(value: unknown, fields: readonly UnknownFields[]): unknown {
+  const copies = new Map<unknown, Record<PropertyKey, unknown>>();
+  const copyOf = (one: unknown) => {
+    const copy = copies.get(one) ?? (Array.isArray(one) ? [...one] : { ...one as object }) as Record<PropertyKey, unknown>;
+    copies.set(one, copy).set(copy, copy);
+    return copy;
+  };
+  const whole = copyOf(value);
+  for (const { path, keys } of fields) {
+    let holder = whole;
+    for (const key of path) holder = holder[key] = copyOf(holder[key]);
+    for (const key of keys) delete holder[key];
+  }
+  return whole;
+}
+
+/**
+ * This contract for an answer the site only shows: a field this bundle has never heard of is left out at any depth, so
+ * a server that adds one to a row does not empty the list of a tab that was already open. Every declared field is still
+ * checked, on the answer without the unknown ones, and an answer that passes as it is costs nothing more.
+ *
+ * Say it at the read, and only for what is shown. An offer, a price or terms the reader then pays or signs, and a
+ * draft that is saved again, stay as declared: there an unknown field can change what the known ones mean. A contract
+ * that names one of `SIGNED_FIELDS` is never loosened, whatever the read says.
+ */
+export function shownAnswer<Body>(contract: SocialResponseBody<Body>): SocialResponseBody<Body> {
+  const tolerant = tolerantContract(contract);
+  if (SIGNED_FIELDS.some((field) => field in ((contract as Partial<StrippableContract<Body>>).def?.shape ?? {}))) return contract;
+  return {
+    safeParse(value) {
+      const read = tolerant.safeParse(value) as Read<Body>;
+      if (read.success) return read;
+      const fields = onlyUnknownFields(read.error?.issues ?? []);
+      return fields?.length ? tolerant.safeParse(without(value, fields)) : { success: false };
+    },
+  };
 }
 
 function socialRequestBody(init: SocialApiInit): Readonly<{ headers: Record<string, string>; body?: Blob | FormData | string }> {

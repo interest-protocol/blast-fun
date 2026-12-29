@@ -36,7 +36,7 @@ import { homeDiscussionPageSchema } from "@blast/core/web/contracts/home-schemas
 
 import { keepSaleProgress, keepTraderStats, marketReadPolicy, readMarketWithCooldown, retainMarketValues } from "./market-refresh";
 import { publicJson, publicReadSignal } from "../public-json.ts";
-import { callSocialApi, type SocialResponseBody, type SocialApiOptions } from "../social-api.ts";
+import { callSocialApi, shownAnswer, type SocialResponseBody, type SocialApiOptions } from "../social-api.ts";
 import type { AccessTokenSource } from "../social-fetch";
 import { cleanTrending } from "#web/lib/clean-coins.ts";
 
@@ -108,7 +108,7 @@ export function fetchHomeDiscussion(presaleId: string, cursor: string | null, si
 /** One Following read with the viewer's credentials; the result as `callSocialApi` answers it. */
 export function fetchHomeFollowing(options: SocialApiOptions, body: HomeFollowingRequest, marketDetails = false) {
   const path = marketDetails ? withHomeMarketDetails(SOCIAL_HOME_FOLLOWING_PATH) : SOCIAL_HOME_FOLLOWING_PATH;
-  return callSocialApi<HomeFollowingResponse>(options, path, { method: "POST", body }, homeFollowingReadSchema);
+  return callSocialApi<HomeFollowingResponse>(options, path, { method: "POST", body }, shownAnswer(homeFollowingReadSchema));
 }
 
 /* ---------------- Query options ---------------- */

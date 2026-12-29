@@ -1,11 +1,11 @@
 import { ACCOUNT_HISTORY_PATH, accountHistorySchema, type HistoryEvent, type AccountHistory } from "@blast/core/web/contracts/account-history.ts";
 import { csvLine } from "#web/lib/csv.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
-import { callSocialApi, type SocialApiOptions } from "../social-api.ts";
+import { callSocialApi, shownAnswer, type SocialApiOptions } from "../social-api.ts";
 
 export async function historyPage(options: SocialApiOptions, before: string | null): Promise<AccountHistory> {
   const path = before === null ? ACCOUNT_HISTORY_PATH : ACCOUNT_HISTORY_PATH + "?before=" + encodeURIComponent(before);
-  return unwrapApiResult(await callSocialApi(options, path, { method: "GET" }, accountHistorySchema));
+  return unwrapApiResult(await callSocialApi(options, path, { method: "GET" }, shownAnswer(accountHistorySchema)));
 }
 
 function row(event: HistoryEvent, coverage: string) {
