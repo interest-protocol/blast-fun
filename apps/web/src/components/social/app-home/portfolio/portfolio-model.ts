@@ -6,7 +6,6 @@
 import { exactAtoms, exactNumber, exactText, fixedExact, multiplyExact } from "@blast/core/lib/exact-amount.ts";
 import { cents, HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -27,7 +26,7 @@ import { shellPortfolioSummary } from "../../use-shell-portfolio.ts";
 import type { Board } from "../app-home-live.ts";
 import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.ts";
 import { boughtValue, neverBought, notableReceived } from "#web/lib/bought-part.ts";
-import { coinGain, coinUnits, knownCost } from "../desktop/desktop-home-model.ts";
+import { coinGain, coinUnits, holdingIdentity, knownCost } from "../desktop/desktop-home-model.ts";
 import { buySigns, quickPayFacts, type RowBuy } from "../phone-home-model.ts";
 
 /** Live USD prices by normalized coin type. Null clears a value, absence keeps the snapshot. */
@@ -365,10 +364,7 @@ function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBal
   const gain = hidden ? null : coinGain(coin);
   const received = notableReceived(coin);
   return {
-    key: coin.coin_type,
-    symbol: coin.symbol,
-    ...coinMarks(coin.coin_type, coin.verified_team),
-    icon: coin.icon_url ?? null,
+    ...holdingIdentity(coin),
     amount: hidden ? HIDDEN_AMOUNT : amountWithReceived(units(coin.balance), received === null ? null : units(received)),
     usd: hidden || usd === null ? null : cents(usd),
     ...(gain?.pct ? { gain: { pct: gain.pct, dir: gain.dir } } : {}),

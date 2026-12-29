@@ -33,3 +33,15 @@
 /* Two cash balances plus three coin rows, bounded by the sheet on short phones. */
 .balances.reserved { flex-basis: 17.5rem; }
 .mark { inline-size: 2rem; block-size: 2rem; }
+
+.symbol { display: flex; align-items: center; gap: .25rem; }
+.symbol > :first-child { overflow: hidden; text-overflow: ellipsis; }
+.chevron { flex: none; inline-size: .875rem; block-size: .875rem; color: var(--muted); }
+
+.balances > a {
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--rd-m);
+}
+.balances > a:focus-visible { outline: .125rem solid var(--focus-color, var(--ink)); outline-offset: -.125rem; }
+.balances > a:active { opacity: .7; }
