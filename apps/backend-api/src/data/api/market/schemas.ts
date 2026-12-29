@@ -77,6 +77,7 @@ export const PadCoinsQuery = Schema.Struct({
   ...checkpoint,
   pad: Schema.optionalKey(Schema.String),
   status: Schema.optionalKey(Schema.String),
+  ungraduated: Schema.optionalKey(Schema.String),
   sort: Schema.optionalKey(Schema.String),
   q: Schema.optionalKey(Schema.String),
   coin_type: Schema.optionalKey(Schema.String),
@@ -106,6 +107,11 @@ export const CandleQuery = Schema.Struct({
   to: Schema.optionalKey(Millis),
   limit: Schema.optionalKey(Limit),
   ...checkpoint,
+});
+
+export const PadLiveQuery = Schema.Struct({
+  interval: Interval,
+  after: Schema.optionalKey(Schema.String),
 });
 
 export const CandlePage = Schema.Struct({

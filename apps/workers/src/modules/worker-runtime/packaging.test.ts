@@ -50,11 +50,14 @@ function imageSources(): string[] {
   return [...dockerfile.matchAll(/^COPY (?!--from)(.+) \S+$/gm)].flatMap((match) => match[1]!.split(" "));
 }
 
+/** Listed, so that they can be rehearsed, but not on Render: each waits for the owner's yes. */
+const NOT_DEPLOYED = ["app-stops"];
+
 test("every Render worker service starts a listed worker, every listed worker has a service, and start.sh refuses unknown names", () => {
   assert.ok(statSync(START_SCRIPT).mode & 0o111, "start.sh is executable");
   const blueprint = readFileSync(join(ROOT, "render.yaml"), "utf8");
   const started = [...blueprint.matchAll(new RegExp(`dockerCommand: ${START} (\\S+)$`, "gm"))].map((match) => match[1]!);
-  assert.deepEqual([...started].sort(), deployedWorkers().sort());
+  assert.deepEqual([...started, ...NOT_DEPLOYED].sort(), deployedWorkers().sort());
 
   const usage = spawnSync(START_SCRIPT, ["nope"], { encoding: "utf8", timeout: 30_000 });
   assert.equal(usage.status, 2);
@@ -103,6 +106,7 @@ const WORKER_MAINS: Readonly<Record<string, string>> = {
   "vault-rewards": "modules/vault-rewards/main.ts",
   "rewards-planner": "modules/rewards-planner/main.ts",
   "vault-buyback": "modules/vault-buyback/main.ts",
+  "app-stops": "modules/app-stops/main.ts",
   social: "modules/social/worker/main.ts",
 };
 

@@ -1,7 +1,7 @@
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { privyGateway } from "@blast/server/config/privy-gateway.ts";
-import { createEmbeddedSuiWalletResolver } from "@blast/server/lib/privy-adapter/adapter.ts";
+import { createEmbeddedWalletResolver } from "@blast/server/lib/privy-adapter/adapter.ts";
 import { PostgresEmbeddedWalletCache } from "@blast/server/modules/presale/embedded-wallets/repository.ts";
 import { presaleEmbeddedWallets } from "@blast/server/modules/presale/embedded-wallets/runtime.ts";
 import {
@@ -28,7 +28,7 @@ import { createTrialStore } from "./trial-store.ts";
 async function resolveWallet(did: string, fresh: boolean): Promise<string | null> {
   if (!fresh) return presaleEmbeddedWallets().find(did);
   const cache = new PostgresEmbeddedWalletCache(primaryPool());
-  const resolver = createEmbeddedSuiWalletResolver({
+  const resolver = createEmbeddedWalletResolver({
     gateway: privyGateway(),
     cache,
   });

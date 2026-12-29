@@ -1,0 +1,934 @@
+{
+  "format": 1,
+  "name": "Set a stop that pays Blast's fee when it runs",
+  "source": "invented",
+  "contracts_version": null,
+  "blast_partner": 4242,
+  "screen": {
+    "wallets": {
+      "sui": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7"
+    },
+    "pay": null,
+    "receive": null,
+    "highest_fee_usd": "0.00",
+    "slippage_bps": null,
+    "now_ms": 1798410000000,
+    "perp": {
+      "venue": "aftermath",
+      "action": "set_stop",
+      "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+      "direction": "long",
+      "account_id": "0x77f3027909414670f20be609b52bbfb117c11f3b5304febd12fd55b82467a526",
+      "key_id": "0xf208f9ddc60f796043e7a9206b3542e307fe40c2e83281cb825604ba1d0b567e",
+      "ticket_id": null,
+      "stop_loss_usd": "0.5000",
+      "take_profit_usd": "0.7000",
+      "holds": "100000000000",
+      "fee": {
+        "partner": 4242,
+        "billionths": 500000,
+        "allows": null
+      }
+    }
+  },
+  "good": [
+    {
+      "name": "as built",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAAMAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAoA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsHYWNjb3VudAphY2NvdW50X2lkAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAQEAAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGw5jbGVhcmluZ19ob3VzZQhwb3NpdGlvbgEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAIBAgACAAAAkZb//gNBsvDKdCSSayLZ6eNbSAeh9iX8IO7qE4LQjewIcG9zaXRpb24WYmFzZV9hbmRfcXVvdGVfYW1vdW50cwABAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQJc2luZ2xldG9uAQoBAQMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQGcmVtb3ZlAQoCAgMAAwIAAAACAAEBBgAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsLc3RvcF9vcmRlcnMYY3JlYXRlX3N0b3Bfb3JkZXJfdGlja2V0Agfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAB04t+ApeL9A5KHgpjFHOFRZCIhEczqBVBLkpGxWPVSZ3CWF1dGhvcml0eQVBRE1JTgAIAQAAAQEAAQQAAQcAAQgAAwUAAAABCQABBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIFY2xvY2sMdGltZXN0YW1wX21zAAEBCwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDdTY0C2NoZWNrZWRfc3ViAAIBCgACBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEGb3B0aW9uDGRlc3Ryb3lfc29tZQECAQIIAKenp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enAF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5e7gIAAAAAAAAALTEBAAAAAAIBSgUAAAAAAAABSwUAAAAAAAAAACA1g0qKwXykj7FKyPmcF8mHR+ld0HKUrkGkazgiRqRJmwcAAAA=",
+        "digest": "4jQfbVXVJQRC2qwwHetBnzeo3kuWcH8CjhyXH2TKA7o7",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    }
+  ],
+  "refuse": [
+    {
+      "name": "another sender",
+      "check": "sender",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAAMAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAoA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsHYWNjb3VudAphY2NvdW50X2lkAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAQEAAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGw5jbGVhcmluZ19ob3VzZQhwb3NpdGlvbgEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAIBAgACAAAAkZb//gNBsvDKdCSSayLZ6eNbSAeh9iX8IO7qE4LQjewIcG9zaXRpb24WYmFzZV9hbmRfcXVvdGVfYW1vdW50cwABAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQJc2luZ2xldG9uAQoBAQMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQGcmVtb3ZlAQoCAgMAAwIAAAACAAEBBgAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsLc3RvcF9vcmRlcnMYY3JlYXRlX3N0b3Bfb3JkZXJfdGlja2V0Agfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAB04t+ApeL9A5KHgpjFHOFRZCIhEczqBVBLkpGxWPVSZ3CWF1dGhvcml0eQVBRE1JTgAIAQAAAQEAAQQAAQcAAQgAAwUAAAABCQABBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIFY2xvY2sMdGltZXN0YW1wX21zAAEBCwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDdTY0C2NoZWNrZWRfc3ViAAIBCgACBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEGb3B0aW9uDGRlc3Ryb3lfc29tZQECAQIIALrQutC60LrQutC60LrQutC60LrQutC60LrQutC60LrQAF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5e7gIAAAAAAAAALTEBAAAAAAIBSgUAAAAAAAABSwUAAAAAAAAAACA1g0qKwXykj7FKyPmcF8mHR+ld0HKUrkGkazgiRqRJmwcAAAA=",
+        "digest": "Y8H9Wr5Wzyjd8EHKGfNykJnLgBLdrJQ4oytuoGiU4Es",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "this wallet pays the network fee",
+      "check": "fee_payer",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAAMAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAoA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsHYWNjb3VudAphY2NvdW50X2lkAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAQEAAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGw5jbGVhcmluZ19ob3VzZQhwb3NpdGlvbgEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAIBAgACAAAAkZb//gNBsvDKdCSSayLZ6eNbSAeh9iX8IO7qE4LQjewIcG9zaXRpb24WYmFzZV9hbmRfcXVvdGVfYW1vdW50cwABAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQJc2luZ2xldG9uAQoBAQMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQGcmVtb3ZlAQoCAgMAAwIAAAACAAEBBgAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsLc3RvcF9vcmRlcnMYY3JlYXRlX3N0b3Bfb3JkZXJfdGlja2V0Agfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAB04t+ApeL9A5KHgpjFHOFRZCIhEczqBVBLkpGxWPVSZ3CWF1dGhvcml0eQVBRE1JTgAIAQAAAQEAAQQAAQcAAQgAAwUAAAABCQABBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIFY2xvY2sMdGltZXN0YW1wX21zAAEBCwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDdTY0C2NoZWNrZWRfc3ViAAIBCgACBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEGb3B0aW9uDGRlc3Ryb3lfc29tZQECAQIIAKenp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enAKenp6enp6enp6enp6enp6enp6enp6enp6enp6enp6en7gIAAAAAAAAALTEBAAAAAAIBSgUAAAAAAAABSwUAAAAAAAAAACA1g0qKwXykj7FKyPmcF8mHR+ld0HKUrkGkazgiRqRJmwcAAAA=",
+        "digest": "7Lyjj8h2DW1iREg881WryTuGTfg6vjQkmaUdsBAbqvXe",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "another network",
+      "check": "chain",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAAMAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAoA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsHYWNjb3VudAphY2NvdW50X2lkAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAQEAAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGw5jbGVhcmluZ19ob3VzZQhwb3NpdGlvbgEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAIBAgACAAAAkZb//gNBsvDKdCSSayLZ6eNbSAeh9iX8IO7qE4LQjewIcG9zaXRpb24WYmFzZV9hbmRfcXVvdGVfYW1vdW50cwABAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQJc2luZ2xldG9uAQoBAQMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQGcmVtb3ZlAQoCAgMAAwIAAAACAAEBBgAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsLc3RvcF9vcmRlcnMYY3JlYXRlX3N0b3Bfb3JkZXJfdGlja2V0Agfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAB04t+ApeL9A5KHgpjFHOFRZCIhEczqBVBLkpGxWPVSZ3CWF1dGhvcml0eQVBRE1JTgAIAQAAAQEAAQQAAQcAAQgAAwUAAAABCQABBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIFY2xvY2sMdGltZXN0YW1wX21zAAEBCwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDdTY0C2NoZWNrZWRfc3ViAAIBCgACBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEGb3B0aW9uDGRlc3Ryb3lfc29tZQECAQIIAKenp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enAF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5e7gIAAAAAAAAALTEBAAAAAAIBSgUAAAAAAAABSwUAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAcAAAA=",
+        "digest": "386fDm6fcAcMLoDBio6GReyUK8RLqHtBJbxohWNr9F2Z",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "an unknown package with a known function name",
+      "check": "program",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAAMAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAoAutC60LrQutC60LrQutC60LrQutC60LrQutC60LrQutAHYWNjb3VudAphY2NvdW50X2lkAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAQEAAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGw5jbGVhcmluZ19ob3VzZQhwb3NpdGlvbgEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAIBAgACAAAAkZb//gNBsvDKdCSSayLZ6eNbSAeh9iX8IO7qE4LQjewIcG9zaXRpb24WYmFzZV9hbmRfcXVvdGVfYW1vdW50cwABAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQJc2luZ2xldG9uAQoBAQMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQGcmVtb3ZlAQoCAgMAAwIAAAACAAEBBgAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsLc3RvcF9vcmRlcnMYY3JlYXRlX3N0b3Bfb3JkZXJfdGlja2V0Agfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAB04t+ApeL9A5KHgpjFHOFRZCIhEczqBVBLkpGxWPVSZ3CWF1dGhvcml0eQVBRE1JTgAIAQAAAQEAAQQAAQcAAQgAAwUAAAABCQABBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIFY2xvY2sMdGltZXN0YW1wX21zAAEBCwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDdTY0C2NoZWNrZWRfc3ViAAIBCgACBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEGb3B0aW9uDGRlc3Ryb3lfc29tZQECAQIIAKenp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enAF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5e7gIAAAAAAAAALTEBAAAAAAIBSgUAAAAAAAABSwUAAAAAAAAAACA1g0qKwXykj7FKyPmcF8mHR+ld0HKUrkGkazgiRqRJmwcAAAA=",
+        "digest": "6fK3JicqZnjPuMhR3ujH5Q4h5qJRnmWd1ChGn4oNhRtd",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "a known package with an unknown function",
+      "check": "program",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAAMAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAoA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsHYWNjb3VudBluZXdfYXNzaXN0YW50X2FjY291bnRfY2FwAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAQEAAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGw5jbGVhcmluZ19ob3VzZQhwb3NpdGlvbgEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAIBAgACAAAAkZb//gNBsvDKdCSSayLZ6eNbSAeh9iX8IO7qE4LQjewIcG9zaXRpb24WYmFzZV9hbmRfcXVvdGVfYW1vdW50cwABAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQJc2luZ2xldG9uAQoBAQMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQGcmVtb3ZlAQoCAgMAAwIAAAACAAEBBgAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsLc3RvcF9vcmRlcnMYY3JlYXRlX3N0b3Bfb3JkZXJfdGlja2V0Agfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAB04t+ApeL9A5KHgpjFHOFRZCIhEczqBVBLkpGxWPVSZ3CWF1dGhvcml0eQVBRE1JTgAIAQAAAQEAAQQAAQcAAQgAAwUAAAABCQABBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIFY2xvY2sMdGltZXN0YW1wX21zAAEBCwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDdTY0C2NoZWNrZWRfc3ViAAIBCgACBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEGb3B0aW9uDGRlc3Ryb3lfc29tZQECAQIIAKenp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enAF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5e7gIAAAAAAAAALTEBAAAAAAIBSgUAAAAAAAABSwUAAAAAAAAAACA1g0qKwXykj7FKyPmcF8mHR+ld0HKUrkGkazgiRqRJmwcAAAA=",
+        "digest": "DF3VDz9z7m4E3F2vJYXrgjmXXdGzG5Kx12FmtSch3z4g",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "no time at which it stops",
+      "check": "end",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAAMAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAcA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsHYWNjb3VudAphY2NvdW50X2lkAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAQEAAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGw5jbGVhcmluZ19ob3VzZQhwb3NpdGlvbgEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAIBAgACAAAAkZb//gNBsvDKdCSSayLZ6eNbSAeh9iX8IO7qE4LQjewIcG9zaXRpb24WYmFzZV9hbmRfcXVvdGVfYW1vdW50cwABAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQJc2luZ2xldG9uAQoBAQMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQGcmVtb3ZlAQoCAgMAAwIAAAACAAEBBgAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsLc3RvcF9vcmRlcnMYY3JlYXRlX3N0b3Bfb3JkZXJfdGlja2V0Agfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAB04t+ApeL9A5KHgpjFHOFRZCIhEczqBVBLkpGxWPVSZ3CWF1dGhvcml0eQVBRE1JTgAIAQAAAQEAAQQAAQcAAQgAAwUAAAABCQABBQCnp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enpwBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXu4CAAAAAAAAAC0xAQAAAAACAUoFAAAAAAAAAUsFAAAAAAAAAAAgNYNKisF8pI+xSsj5nBfJh0fpXdBylK5BpGs4IkakSZsHAAAA",
+        "digest": "HApCG7FX5RXGE9xqHR5Tav7MqAsk95KVEgTWaaCjCVtF",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "a stop that comes too late",
+      "check": "end",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAANAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAAIQP6fuaIBAAAKAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbB2FjY291bnQKYWNjb3VudF9pZAEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAEBAAAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsOY2xlYXJpbmdfaG91c2UIcG9zaXRpb24BB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwACAQIAAgAAAJGW//4DQbLwynQkkmsi2enjW0gHofYl/CDu6hOC0I3sCHBvc2l0aW9uFmJhc2VfYW5kX3F1b3RlX2Ftb3VudHMAAQIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgd2ZWNfc2V0CXNpbmdsZXRvbgEKAQEDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgd2ZWNfc2V0BnJlbW92ZQEKAgIDAAMCAAAAAgABAQYAAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbC3N0b3Bfb3JkZXJzGGNyZWF0ZV9zdG9wX29yZGVyX3RpY2tldAIH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAdOLfgKXi/QOSh4KYxRzhUWQiIRHM6gVQS5KRsVj1UmdwlhdXRob3JpdHkFQURNSU4ACAEAAAEBAAEEAAEHAAEIAAMFAAAAAQkAAQUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBWNsb2NrDHRpbWVzdGFtcF9tcwABAQsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABA3U2NAtjaGVja2VkX3N1YgACAQwAAgcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBm9wdGlvbgxkZXN0cm95X3NvbWUBAgECCACnp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enpwBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXu4CAAAAAAAAAC0xAQAAAAACAUoFAAAAAAAAAUsFAAAAAAAAAAAgNYNKisF8pI+xSsj5nBfJh0fpXdBylK5BpGs4IkakSZsHAAAA",
+        "digest": "8xaqgo2U9by4uDSfWNCAXPfEPmAu8hnN8Sb7aFMZmAza",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "the time is read but never tested",
+      "check": "end",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAAMAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAkA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsHYWNjb3VudAphY2NvdW50X2lkAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAQEAAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGw5jbGVhcmluZ19ob3VzZQhwb3NpdGlvbgEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAIBAgACAAAAkZb//gNBsvDKdCSSayLZ6eNbSAeh9iX8IO7qE4LQjewIcG9zaXRpb24WYmFzZV9hbmRfcXVvdGVfYW1vdW50cwABAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQJc2luZ2xldG9uAQoBAQMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQGcmVtb3ZlAQoCAgMAAwIAAAACAAEBBgAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsLc3RvcF9vcmRlcnMYY3JlYXRlX3N0b3Bfb3JkZXJfdGlja2V0Agfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAB04t+ApeL9A5KHgpjFHOFRZCIhEczqBVBLkpGxWPVSZ3CWF1dGhvcml0eQVBRE1JTgAIAQAAAQEAAQQAAQcAAQgAAwUAAAABCQABBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIFY2xvY2sMdGltZXN0YW1wX21zAAEBCwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDdTY0C2NoZWNrZWRfc3ViAAIBCgACBwCnp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enpwBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXu4CAAAAAAAAAC0xAQAAAAACAUoFAAAAAAAAAUsFAAAAAAAAAAAgNYNKisF8pI+xSsj5nBfJh0fpXdBylK5BpGs4IkakSZsHAAAA",
+        "digest": "A8qoo6aKmFCF7qXqqFVvaBNhgdrbJLsc8Xjg65GUKFkE",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "something after the end",
+      "check": "end",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAAMAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAsA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsHYWNjb3VudAphY2NvdW50X2lkAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAQEAAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGw5jbGVhcmluZ19ob3VzZQhwb3NpdGlvbgEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAIBAgACAAAAkZb//gNBsvDKdCSSayLZ6eNbSAeh9iX8IO7qE4LQjewIcG9zaXRpb24WYmFzZV9hbmRfcXVvdGVfYW1vdW50cwABAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQJc2luZ2xldG9uAQoBAQMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQGcmVtb3ZlAQoCAgMAAwIAAAACAAEBBgAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsLc3RvcF9vcmRlcnMYY3JlYXRlX3N0b3Bfb3JkZXJfdGlja2V0Agfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAB04t+ApeL9A5KHgpjFHOFRZCIhEczqBVBLkpGxWPVSZ3CWF1dGhvcml0eQVBRE1JTgAIAQAAAQEAAQQAAQcAAQgAAwUAAAABCQABBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIFY2xvY2sMdGltZXN0YW1wX21zAAEBCwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDdTY0C2NoZWNrZWRfc3ViAAIBCgACBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEGb3B0aW9uDGRlc3Ryb3lfc29tZQECAQIIAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGwtzdG9wX29yZGVycxhjcmVhdGVfc3RvcF9vcmRlcl90aWNrZXQCB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwAHTi34Cl4v0DkoeCmMUc4VFkIiERzOoFUEuSkbFY9VJncJYXV0aG9yaXR5BUFETUlOAAgBAAABAQABBAABBwABCAADBQAAAAEJAAEFAKenp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enAF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5e7gIAAAAAAAAALTEBAAAAAAIBSgUAAAAAAAABSwUAAAAAAAAAACA1g0qKwXykj7FKyPmcF8mHR+ld0HKUrkGkazgiRqRJmwcAAAA=",
+        "digest": "2UuCpbGepvPe2LfLTwQcFRbXhcduLTeK4e99NMCcKHCj",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "the end is tested against itself, not the clock",
+      "check": "end",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAAMAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAoA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsHYWNjb3VudAphY2NvdW50X2lkAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAQEAAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGw5jbGVhcmluZ19ob3VzZQhwb3NpdGlvbgEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAIBAgACAAAAkZb//gNBsvDKdCSSayLZ6eNbSAeh9iX8IO7qE4LQjewIcG9zaXRpb24WYmFzZV9hbmRfcXVvdGVfYW1vdW50cwABAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQJc2luZ2xldG9uAQoBAQMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQGcmVtb3ZlAQoCAgMAAwIAAAACAAEBBgAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsLc3RvcF9vcmRlcnMYY3JlYXRlX3N0b3Bfb3JkZXJfdGlja2V0Agfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAB04t+ApeL9A5KHgpjFHOFRZCIhEczqBVBLkpGxWPVSZ3CWF1dGhvcml0eQVBRE1JTgAIAQAAAQEAAQQAAQcAAQgAAwUAAAABCQABBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIFY2xvY2sMdGltZXN0YW1wX21zAAEBCwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDdTY0C2NoZWNrZWRfc3ViAAIBCgABCgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEGb3B0aW9uDGRlc3Ryb3lfc29tZQECAQIIAKenp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enAF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5e7gIAAAAAAAAALTEBAAAAAAIBSgUAAAAAAAABSwUAAAAAAAAAACA1g0qKwXykj7FKyPmcF8mHR+ld0HKUrkGkazgiRqRJmwcAAAA=",
+        "digest": "2cMaCrqJ5uu2tCUfyGmWW7947qyeZniRBUrjnCpdF9UB",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "the network fee's coin goes to someone",
+      "check": "extra",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAANAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAAgutC60LrQutC60LrQutC60LrQutC60LrQutC60LrQutALAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbB2FjY291bnQKYWNjb3VudF9pZAEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAEBAAAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsOY2xlYXJpbmdfaG91c2UIcG9zaXRpb24BB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwACAQIAAgAAAJGW//4DQbLwynQkkmsi2enjW0gHofYl/CDu6hOC0I3sCHBvc2l0aW9uFmJhc2VfYW5kX3F1b3RlX2Ftb3VudHMAAQIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgd2ZWNfc2V0CXNpbmdsZXRvbgEKAQEDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgd2ZWNfc2V0BnJlbW92ZQEKAgIDAAMCAAAAAgABAQYAAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbC3N0b3Bfb3JkZXJzGGNyZWF0ZV9zdG9wX29yZGVyX3RpY2tldAIH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAdOLfgKXi/QOSh4KYxRzhUWQiIRHM6gVQS5KRsVj1UmdwlhdXRob3JpdHkFQURNSU4ACAEAAAEBAAEEAAEHAAEIAAMFAAAAAQkAAQUAAQEAAQwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBWNsb2NrDHRpbWVzdGFtcF9tcwABAQsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABA3U2NAtjaGVja2VkX3N1YgACAQoAAggAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBm9wdGlvbgxkZXN0cm95X3NvbWUBAgECCQCnp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enpwBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXu4CAAAAAAAAAC0xAQAAAAACAUoFAAAAAAAAAUsFAAAAAAAAAAAgNYNKisF8pI+xSsj5nBfJh0fpXdBylK5BpGs4IkakSZsHAAAA",
+        "digest": "F464mhRxdf9n7EFZBuqraqnPKxPrsjQ19mj9FQAmNZQe",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "another account and its key",
+      "check": "account",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAAMAQGXkymMJ+zgbx2xWmatL7IIOHLpUjAX6diyLfEUXE1BFBUAAAAAAAAAAQEBdQISZEhyfg21EFAYVi+V6lNxILbvgzWtW7iSDc/RwDoVAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAoA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsHYWNjb3VudAphY2NvdW50X2lkAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAQEAAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGw5jbGVhcmluZ19ob3VzZQhwb3NpdGlvbgEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAIBAgACAAAAkZb//gNBsvDKdCSSayLZ6eNbSAeh9iX8IO7qE4LQjewIcG9zaXRpb24WYmFzZV9hbmRfcXVvdGVfYW1vdW50cwABAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQJc2luZ2xldG9uAQoBAQMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQGcmVtb3ZlAQoCAgMAAwIAAAACAAEBBgAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsLc3RvcF9vcmRlcnMYY3JlYXRlX3N0b3Bfb3JkZXJfdGlja2V0Agfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAB04t+ApeL9A5KHgpjFHOFRZCIhEczqBVBLkpGxWPVSZ3CWF1dGhvcml0eQVBRE1JTgAIAQAAAQEAAQQAAQcAAQgAAwUAAAABCQABBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIFY2xvY2sMdGltZXN0YW1wX21zAAEBCwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDdTY0C2NoZWNrZWRfc3ViAAIBCgACBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEGb3B0aW9uDGRlc3Ryb3lfc29tZQECAQIIAKenp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enAF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5e7gIAAAAAAAAALTEBAAAAAAIBSgUAAAAAAAABSwUAAAAAAAAAACA1g0qKwXykj7FKyPmcF8mHR+ld0HKUrkGkazgiRqRJmwcAAAA=",
+        "digest": "F6M3tmtwdHKavxZ2rvN79pK1JBt1XnbZ6FUtqLvK3B5R",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "the account's key goes to someone else",
+      "check": "extra",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAANAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAAgutC60LrQutC60LrQutC60LrQutC60LrQutC60LrQutALAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbB2FjY291bnQKYWNjb3VudF9pZAEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAEBAAAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsOY2xlYXJpbmdfaG91c2UIcG9zaXRpb24BB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwACAQIAAgAAAJGW//4DQbLwynQkkmsi2enjW0gHofYl/CDu6hOC0I3sCHBvc2l0aW9uFmJhc2VfYW5kX3F1b3RlX2Ftb3VudHMAAQIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgd2ZWNfc2V0CXNpbmdsZXRvbgEKAQEDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgd2ZWNfc2V0BnJlbW92ZQEKAgIDAAMCAAAAAgABAQYAAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbC3N0b3Bfb3JkZXJzGGNyZWF0ZV9zdG9wX29yZGVyX3RpY2tldAIH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAdOLfgKXi/QOSh4KYxRzhUWQiIRHM6gVQS5KRsVj1UmdwlhdXRob3JpdHkFQURNSU4ACAEAAAEBAAEEAAEHAAEIAAMFAAAAAQkAAQUAAQEBAQABDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIFY2xvY2sMdGltZXN0YW1wX21zAAEBCwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDdTY0C2NoZWNrZWRfc3ViAAIBCgACCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEGb3B0aW9uDGRlc3Ryb3lfc29tZQECAQIJAKenp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enAF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5e7gIAAAAAAAAALTEBAAAAAAIBSgUAAAAAAAABSwUAAAAAAAAAACA1g0qKwXykj7FKyPmcF8mHR+ld0HKUrkGkazgiRqRJmwcAAAA=",
+        "digest": "E5H59ALfbAyi63bk33V9zELm3Yc1AJ2m1ENcES5Tpddg",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "someone else gets a key that may trade",
+      "check": "extra",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAANAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAAgutC60LrQutC60LrQutC60LrQutC60LrQutC60LrQutAMAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbB2FjY291bnQKYWNjb3VudF9pZAEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAEBAAAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsOY2xlYXJpbmdfaG91c2UIcG9zaXRpb24BB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwACAQIAAgAAAJGW//4DQbLwynQkkmsi2enjW0gHofYl/CDu6hOC0I3sCHBvc2l0aW9uFmJhc2VfYW5kX3F1b3RlX2Ftb3VudHMAAQIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgd2ZWNfc2V0CXNpbmdsZXRvbgEKAQEDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgd2ZWNfc2V0BnJlbW92ZQEKAgIDAAMCAAAAAgABAQYAAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbC3N0b3Bfb3JkZXJzGGNyZWF0ZV9zdG9wX29yZGVyX3RpY2tldAIH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAdOLfgKXi/QOSh4KYxRzhUWQiIRHM6gVQS5KRsVj1UmdwlhdXRob3JpdHkFQURNSU4ACAEAAAEBAAEEAAEHAAEIAAMFAAAAAQkAAQUAAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbB2FjY291bnQZbmV3X2Fzc2lzdGFudF9hY2NvdW50X2NhcAEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAMBAAABAQABBAABAQIHAAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgVjbG9jawx0aW1lc3RhbXBfbXMAAQELAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQN1NjQLY2hlY2tlZF9zdWIAAgEKAAIJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQZvcHRpb24MZGVzdHJveV9zb21lAQIBAgoAp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6cAXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl7uAgAAAAAAAAAtMQEAAAAAAgFKBQAAAAAAAAFLBQAAAAAAAAAAIDWDSorBfKSPsUrI+ZwXyYdH6V3QcpSuQaRrOCJGpEmbBwAAAA==",
+        "digest": "GuKPyGCxJvjk6mitwUGuH6vJFkXN9nqxbHbpDFQLUsyZ",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "it trades on another position than the one shown",
+      "check": "position",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAANAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAAgAACIsRav47UCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbB2FjY291bnQKYWNjb3VudF9pZAEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAEBAAAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsOY2xlYXJpbmdfaG91c2UIcG9zaXRpb24BB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwACAQIAAgAAAJGW//4DQbLwynQkkmsi2enjW0gHofYl/CDu6hOC0I3sCHBvc2l0aW9uFmJhc2VfYW5kX3F1b3RlX2Ftb3VudHMAAQIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgd2ZWNfc2V0CXNpbmdsZXRvbgEKAQEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgd2ZWNfc2V0BnJlbW92ZQEKAgIDAAMCAAAAAgABAQYAAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbC3N0b3Bfb3JkZXJzGGNyZWF0ZV9zdG9wX29yZGVyX3RpY2tldAIH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAdOLfgKXi/QOSh4KYxRzhUWQiIRHM6gVQS5KRsVj1UmdwlhdXRob3JpdHkFQURNSU4ACAEAAAEBAAEEAAEHAAEIAAMFAAAAAQkAAQUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBWNsb2NrDHRpbWVzdGFtcF9tcwABAQsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABA3U2NAtjaGVja2VkX3N1YgACAQoAAgcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBm9wdGlvbgxkZXN0cm95X3NvbWUBAgECCACnp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enpwBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXu4CAAAAAAAAAC0xAQAAAAACAUoFAAAAAAAAAUsFAAAAAAAAAAAgNYNKisF8pI+xSsj5nBfJh0fpXdBylK5BpGs4IkakSZsHAAAA",
+        "digest": "1UQ787sJ32ajsF1wJiYGjte3vy2L1VnaoCU214yUyep",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "a hash of other values",
+      "check": "stop_hash",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAANAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAAhIH8OJ+L8qH6pyDC+TNEQabGhr7PkEqov0fNpAPkSkUxzCgDlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGwdhY2NvdW50CmFjY291bnRfaWQBB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwABAQAAAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbDmNsZWFyaW5nX2hvdXNlCHBvc2l0aW9uAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAgECAAIAAACRlv/+A0Gy8Mp0JJJrItnp41tIB6H2Jfwg7uoTgtCN7Ahwb3NpdGlvbhZiYXNlX2FuZF9xdW90ZV9hbW91bnRzAAECAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIHdmVjX3NldAlzaW5nbGV0b24BCgEBAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIHdmVjX3NldAZyZW1vdmUBCgICAwADAgAAAAIAAQEGAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGwtzdG9wX29yZGVycxhjcmVhdGVfc3RvcF9vcmRlcl90aWNrZXQCB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwAHTi34Cl4v0DkoeCmMUc4VFkIiERzOoFUEuSkbFY9VJncJYXV0aG9yaXR5BUFETUlOAAgBAAABAQABBAABBwABCAADBQAAAAEJAAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgVjbG9jawx0aW1lc3RhbXBfbXMAAQELAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQN1NjQLY2hlY2tlZF9zdWIAAgEKAAIHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQZvcHRpb24MZGVzdHJveV9zb21lAQIBAggAp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6cAXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl7uAgAAAAAAAAAtMQEAAAAAAgFKBQAAAAAAAAFLBQAAAAAAAAAAIDWDSorBfKSPsUrI+ZwXyYdH6V3QcpSuQaRrOCJGpEmbBwAAAA==",
+        "digest": "5wBy8b62zrMoGRV1yJScYo4wTui3SkodWYZswQY9fZ8L",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "another address may run the stop",
+      "check": "stop_executor",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAANAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAAhAbrQutC60LrQutC60LrQutC60LrQutC60LrQutC60LrQCgDlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGwdhY2NvdW50CmFjY291bnRfaWQBB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwABAQAAAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbDmNsZWFyaW5nX2hvdXNlCHBvc2l0aW9uAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAgECAAIAAACRlv/+A0Gy8Mp0JJJrItnp41tIB6H2Jfwg7uoTgtCN7Ahwb3NpdGlvbhZiYXNlX2FuZF9xdW90ZV9hbW91bnRzAAECAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIHdmVjX3NldAlzaW5nbGV0b24BCgEBAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIHdmVjX3NldAZyZW1vdmUBCgICAwADAgAAAAIAAQEGAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGwtzdG9wX29yZGVycxhjcmVhdGVfc3RvcF9vcmRlcl90aWNrZXQCB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwAHTi34Cl4v0DkoeCmMUc4VFkIiERzOoFUEuSkbFY9VJncJYXV0aG9yaXR5BUFETUlOAAgBAAABAQABBAABDAABCAADBQAAAAEJAAEFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgVjbG9jawx0aW1lc3RhbXBfbXMAAQELAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQN1NjQLY2hlY2tlZF9zdWIAAgEKAAIHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQZvcHRpb24MZGVzdHJveV9zb21lAQIBAggAp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6cAXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl7uAgAAAAAAAAAtMQEAAAAAAgFKBQAAAAAAAAFLBQAAAAAAAAAAIDWDSorBfKSPsUrI+ZwXyYdH6V3QcpSuQaRrOCJGpEmbBwAAAA==",
+        "digest": "H4e4tVoLFVYEiM7H5Pn2ctqYRDs91DEQG3RdHPBnHAzm",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "a second address may run the stop",
+      "check": "stop_executor",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAANAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAABBAufn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fnutC60LrQutC60LrQutC60LrQutC60LrQutC60LrQutAKAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbB2FjY291bnQKYWNjb3VudF9pZAEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAEBAAAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsOY2xlYXJpbmdfaG91c2UIcG9zaXRpb24BB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwACAQIAAgAAAJGW//4DQbLwynQkkmsi2enjW0gHofYl/CDu6hOC0I3sCHBvc2l0aW9uFmJhc2VfYW5kX3F1b3RlX2Ftb3VudHMAAQIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgd2ZWNfc2V0CXNpbmdsZXRvbgEKAQEDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgd2ZWNfc2V0BnJlbW92ZQEKAgIDAAMCAAAAAgABAQYAAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbC3N0b3Bfb3JkZXJzGGNyZWF0ZV9zdG9wX29yZGVyX3RpY2tldAIH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAdOLfgKXi/QOSh4KYxRzhUWQiIRHM6gVQS5KRsVj1UmdwlhdXRob3JpdHkFQURNSU4ACAEAAAEBAAEEAAEMAAEIAAMFAAAAAQkAAQUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBWNsb2NrDHRpbWVzdGFtcF9tcwABAQsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABA3U2NAtjaGVja2VkX3N1YgACAQoAAgcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBm9wdGlvbgxkZXN0cm95X3NvbWUBAgECCACnp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enpwBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXu4CAAAAAAAAAC0xAQAAAAACAUoFAAAAAAAAAUsFAAAAAAAAAAAgNYNKisF8pI+xSsj5nBfJh0fpXdBylK5BpGs4IkakSZsHAAAA",
+        "digest": "9qorvMnMqFfgBWsM1Toq3yqp3NWDT7P2mqTuAdnTWmPU",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "a kind of ticket that can open a position",
+      "check": "stop_type",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAANAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAAIAQAAAAAAAAAKAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbB2FjY291bnQKYWNjb3VudF9pZAEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAEBAAAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsOY2xlYXJpbmdfaG91c2UIcG9zaXRpb24BB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwACAQIAAgAAAJGW//4DQbLwynQkkmsi2enjW0gHofYl/CDu6hOC0I3sCHBvc2l0aW9uFmJhc2VfYW5kX3F1b3RlX2Ftb3VudHMAAQIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgd2ZWNfc2V0CXNpbmdsZXRvbgEKAQEDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgd2ZWNfc2V0BnJlbW92ZQEKAgIDAAMCAAAAAgABAQYAAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbC3N0b3Bfb3JkZXJzGGNyZWF0ZV9zdG9wX29yZGVyX3RpY2tldAIH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAdOLfgKXi/QOSh4KYxRzhUWQiIRHM6gVQS5KRsVj1UmdwlhdXRob3JpdHkFQURNSU4ACAEAAAEBAAEEAAEHAAEIAAMFAAAAAQwAAQUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBWNsb2NrDHRpbWVzdGFtcF9tcwABAQsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABA3U2NAtjaGVja2VkX3N1YgACAQoAAgcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBm9wdGlvbgxkZXN0cm95X3NvbWUBAgECCACnp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enpwBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXu4CAAAAAAAAAC0xAQAAAAACAUoFAAAAAAAAAUsFAAAAAAAAAAAgNYNKisF8pI+xSsj5nBfJh0fpXdBylK5BpGs4IkakSZsHAAAA",
+        "digest": "2HscjGryR7gFq25S8bc6yVJNTjt33MPVgq1En4Q9pzri",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "the stop will take a higher fee than shown",
+      "check": "stop_fee",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAANAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAAhIHeVHW7Dd0aMEfg4hRWm5D1D8MBj43iG6YqKny8/5xvQCgDlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGwdhY2NvdW50CmFjY291bnRfaWQBB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwABAQAAAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbDmNsZWFyaW5nX2hvdXNlCHBvc2l0aW9uAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAgECAAIAAACRlv/+A0Gy8Mp0JJJrItnp41tIB6H2Jfwg7uoTgtCN7Ahwb3NpdGlvbhZiYXNlX2FuZF9xdW90ZV9hbW91bnRzAAECAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIHdmVjX3NldAlzaW5nbGV0b24BCgEBAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIHdmVjX3NldAZyZW1vdmUBCgICAwADAgAAAAIAAQEGAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGwtzdG9wX29yZGVycxhjcmVhdGVfc3RvcF9vcmRlcl90aWNrZXQCB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwAHTi34Cl4v0DkoeCmMUc4VFkIiERzOoFUEuSkbFY9VJncJYXV0aG9yaXR5BUFETUlOAAgBAAABAQABBAABBwABCAADBQAAAAEJAAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgVjbG9jawx0aW1lc3RhbXBfbXMAAQELAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQN1NjQLY2hlY2tlZF9zdWIAAgEKAAIHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQZvcHRpb24MZGVzdHJveV9zb21lAQIBAggAp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6cAXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl7uAgAAAAAAAAAtMQEAAAAAAgFKBQAAAAAAAAFLBQAAAAAAAAAAIDWDSorBfKSPsUrI+ZwXyYdH6V3QcpSuQaRrOCJGpEmbBwAAAA==",
+        "digest": "ARcCS3WmTzW2kRFvEExH5gmapuBrHxRgBWx4CAziuary",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 5000000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "the stop's fee goes to somebody else",
+      "check": "stop_fee",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAANAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAAhILbfHL1bH1dRxiC2GXtV8UrmbBgVUvuT6ZdL+I3MKQZKCgDlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGwdhY2NvdW50CmFjY291bnRfaWQBB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwABAQAAAOVHV0M9Zjg1vahc/InGxEvI2VLpQa/6WuV7uguqImwbDmNsZWFyaW5nX2hvdXNlCHBvc2l0aW9uAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAgECAAIAAACRlv/+A0Gy8Mp0JJJrItnp41tIB6H2Jfwg7uoTgtCN7Ahwb3NpdGlvbhZiYXNlX2FuZF9xdW90ZV9hbW91bnRzAAECAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIHdmVjX3NldAlzaW5nbGV0b24BCgEBAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIHdmVjX3NldAZyZW1vdmUBCgICAwADAgAAAAIAAQEGAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGwtzdG9wX29yZGVycxhjcmVhdGVfc3RvcF9vcmRlcl90aWNrZXQCB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwAHTi34Cl4v0DkoeCmMUc4VFkIiERzOoFUEuSkbFY9VJncJYXV0aG9yaXR5BUFETUlOAAgBAAABAQABBAABBwABCAADBQAAAAEJAAEMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgVjbG9jawx0aW1lc3RhbXBfbXMAAQELAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQN1NjQLY2hlY2tlZF9zdWIAAgEKAAIHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQZvcHRpb24MZGVzdHJveV9zb21lAQIBAggAp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6cAXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl7uAgAAAAAAAAAtMQEAAAAAAgFKBQAAAAAAAAFLBQAAAAAAAAAAIDWDSorBfKSPsUrI+ZwXyYdH6V3QcpSuQaRrOCJGpEmbBwAAAA==",
+        "digest": "8nT6UddtojseJNSE3Sw2Sf27TZ2UWTWcWgvhSDsSsRzg",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 66,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    },
+    {
+      "name": "somebody else is allowed a fee too",
+      "check": "fee_approval",
+      "to_approve": {
+        "step": 1,
+        "attempt": 1,
+        "approve_by_ms": 1798410060000,
+        "type": "sui_transaction",
+        "wallet_id": "sample-wallet",
+        "address": "0xa7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "bytes": "AAAOAQF38wJ5CUFGcPIL5gm1K7+xF8EfO1ME/r0S/VW4JGelJhUAAAAAAAAAAQEB8gj53cYPeWBD56kgazVC4wf+QMLoMoHLglYEuh0LVn4VAAAAAAAAAAABAal9rN2XKgQUNjKQ7FdSy5OsR0Q8PncQ3xRcx/M3V1ACFmelOQAAAAABACAAABBjLV7HawUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEB2gvXpgGC79Zitw4N6ZIYu9K2xLvp3iPAu1qH7FKzfDfeRXk5AAAAAAAAISDacT78NMSrHtx+XQmMUq6CJMS9O49bSilJqySGuQWlRwAIQEIPAAAAAAAAIQHn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5wABAAAIAAAAAAAAAAAACHAgmbmiAQAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgEAAAAAAAAAAAAEQgAAAAAEgJaYAAsA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsHYWNjb3VudAphY2NvdW50X2lkAQfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAAQEAAADlR1dDPWY4Nb2oXPyJxsRLyNlS6UGv+lrle7oLqiJsGw5jbGVhcmluZ19ob3VzZQhwb3NpdGlvbgEH26NGcuMMsGWx+T46tVMYdo/W/vZsFZQsn3y4RuL5AOcEdXNkYwRVU0RDAAIBAgACAAAAkZb//gNBsvDKdCSSayLZ6eNbSAeh9iX8IO7qE4LQjewIcG9zaXRpb24WYmFzZV9hbmRfcXVvdGVfYW1vdW50cwABAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQJc2luZ2xldG9uAQoBAQMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACB3ZlY19zZXQGcmVtb3ZlAQoCAgMAAwIAAAACAAEBBgAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsLc3RvcF9vcmRlcnMYY3JlYXRlX3N0b3Bfb3JkZXJfdGlja2V0Agfbo0Zy4wywZbH5Pjq1Uxh2j9b+9mwVlCyffLhG4vkA5wR1c2RjBFVTREMAB04t+ApeL9A5KHgpjFHOFRZCIhEczqBVBLkpGxWPVSZ3CWF1dGhvcml0eQVBRE1JTgAIAQAAAQEAAQQAAQcAAQgAAwUAAAABCQABBQAA5UdXQz1mODW9qFz8icbES8jZUulBr/pa5Xu6C6oibBsHYWNjb3VudBVhZGRfaW50ZWdyYXRvcl9jb25maWcCB9ujRnLjDLBlsfk+OrVTGHaP1v72bBWULJ98uEbi+QDnBHVzZGMEVVNEQwAHTi34Cl4v0DkoeCmMUc4VFkIiERzOoFUEuSkbFY9VJncJYXV0aG9yaXR5BUFETUlOAAUBAAABAQABBAABDAABDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIFY2xvY2sMdGltZXN0YW1wX21zAAEBCwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDdTY0C2NoZWNrZWRfc3ViAAIBCgACCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEGb3B0aW9uDGRlc3Ryb3lfc29tZQECAQIJAKenp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enAF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5e7gIAAAAAAAAALTEBAAAAAAIBSgUAAAAAAAABSwUAAAAAAAAAACA1g0qKwXykj7FKyPmcF8mHR+ld0HKUrkGkazgiRqRJmwcAAAA=",
+        "digest": "FLJbscU6wYRXNZvxo4KwjFJv2gXZDPuQJv8Bgbqvqk4a",
+        "amounts": {
+          "pay": null,
+          "receive": null
+        },
+        "proof": {
+          "type": "aftermath_stop",
+          "executor": "0xe7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+          "details": {
+            "market": "0xa97dacdd972a0414363290ec5752cb93ac47443c3e7710df145cc7f337575002",
+            "expires_at_ms": "1801002000000",
+            "is_limit_order": false,
+            "trigger_price": 2,
+            "stop_loss": "500000000000000000",
+            "take_profit": "700000000000000000",
+            "position_is_short": false,
+            "size": "9223372036854775807",
+            "limit_price": "0",
+            "order_type": "0",
+            "fee": {
+              "integrator_id": 4242,
+              "fee": 500000
+            }
+          },
+          "salt": "0102030405060708090a0b0c0d0e0f10"
+        }
+      }
+    }
+  ]
+}

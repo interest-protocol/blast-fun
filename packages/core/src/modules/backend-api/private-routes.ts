@@ -42,6 +42,8 @@ export type PrivateRouteContract = Readonly<{
   ssrRead?: boolean;
   /** Internal SSR capability; browser proofs must never authorize it. */
   ssrOnly?: boolean;
+  /** The relay also signs the visitor's country. */
+  country?: boolean;
   /** A reviewed owner budget; omitted routes retain the ordinary thirty-second envelope. */
   workBudgetMs?: number;
 }>;

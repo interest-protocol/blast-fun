@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
 import { coinWithBalance, Transaction } from "@mysten/sui/transactions";
+import { normalizeStructTag } from "@mysten/sui/utils";
 
 import {
   CETUS_ADAPTER_PACKAGE,
@@ -36,6 +37,8 @@ import {
   sdkSettle,
   cetusSwapBesideCommit,
 } from "../../../test/fixtures/modules/sponsor/fixtures.ts";
+import { withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
+import { endingAt } from "./end-time.ts";
 import { linearVestingClaim } from "./linear-vesting.ts";
 import { VESTING_PACKAGE } from "@blast/core/modules/vesting/model.ts";
 import {
@@ -624,23 +627,70 @@ test("a derived framework call refuses an input kind its builds never passed", a
 /** An owned coin of the sender, by reference (the offline client resolves a bare `tx.object` id as shared). */
 const ownedCoin = (tx: Transaction, byte = "d0") => tx.objectRef({ objectId: `0x${byte.repeat(32)}`, version: "11", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" });
 
-/** Social UI-14: `coinWithBalance` of `type` sent to `recipient`, as the coins sheet builds a withdrawal. */
-function withdrawal(type: string, recipient = OTHER_WALLET, amount = 1_000_000n): Transaction {
-  const tx = new Transaction();
-  const coin = tx.add(coinWithBalance({ type, balance: amount, useGasCoin: false }));
-  tx.transferObjects([coin], tx.pure.address(recipient));
-  return tx;
-}
+const withdrawal = (type: string, recipient = OTHER_WALLET, atoms = 1_000_000n) => withdrawTransaction({ coinType: type, atoms, recipient }, SENDER);
 
-test("withdraw: the sender's USDC, SUI or sale coin to any address is allowed for every coin source", async () => {
-  for (const type of [QUOTE, SUI, SALE_TOKEN]) {
+test("withdraw: the sender's SUI or sale coin to any address is allowed for every coin source", async () => {
+  for (const type of [SUI, SALE_TOKEN]) {
     for (const source of COIN_SOURCES) {
       const kind = await kindOf(withdrawal(type), { source });
       assert.deepEqual(evaluateWithdrawPolicy({ kind, sender: SENDER }), { allowed: true }, `${type} from ${source}`);
     }
   }
   // Sending to oneself is a transfer like any other.
-  assert.deepEqual(evaluateWithdrawPolicy({ kind: await kindOf(withdrawal(QUOTE, SENDER)), sender: SENDER }), { allowed: true });
+  assert.deepEqual(evaluateWithdrawPolicy({ kind: await kindOf(withdrawal(SALE_TOKEN, SENDER)), sender: SENDER }), { allowed: true });
+});
+
+test("withdraw: the bytes name the type of the very coin they send, for every coin source", async () => {
+  for (const type of [SUI, SALE_TOKEN]) {
+    for (const source of COIN_SOURCES) {
+      const { commands } = (await kindOf(withdrawal(type), { source })).ProgrammableTransaction!;
+      const named = commands.flatMap(({ MoveCall: call }) => (call?.module === "coin" && call.function === "value" ? [call] : []));
+      assert.equal(named.length, 1, `${type} from ${source}`);
+      assert.deepEqual(named[0]!.typeArguments.map(normalizeStructTag), [normalizeStructTag(type)]);
+      assert.deepEqual(named[0]!.arguments, commands.at(-1)!.TransferObjects!.objects);
+    }
+  }
+});
+
+test("withdraw: a transfer that names no coin type still passes, and a coin type named for an owned object is refused", async () => {
+  // Blast's own USDC payments (`coin_name`) are built this way.
+  for (const source of COIN_SOURCES) {
+    const bare = new Transaction();
+    const coin = bare.add(coinWithBalance({ type: QUOTE, balance: 5n, useGasCoin: false }));
+    bare.transferObjects([coin], bare.pure.address(OTHER_WALLET));
+    assert.deepEqual(evaluateWithdrawPolicy({ kind: await kindOf(bare, { source }), sender: SENDER }), { allowed: true }, source);
+  }
+
+  const owned = withdrawal(SALE_TOKEN);
+  owned.moveCall({ target: "0x2::coin::value", typeArguments: [SALE_TOKEN], arguments: [ownedCoin(owned, "d7")] });
+  assertRefused(evaluateWithdrawPolicy({ kind: await kindOf(owned), sender: SENDER }), /coin::value argument 0 is an owned object, not result/);
+
+  // The type named is that of the coin sent, once.
+  for (const alone of [true, false]) {
+    const tx = new Transaction();
+    const coin = tx.add(coinWithBalance({ type: SALE_TOKEN, balance: 5n, useGasCoin: false }));
+    const [unrelated] = tx.moveCall({ target: "0x2::coin::zero", typeArguments: [SUI] });
+    if (!alone) tx.moveCall({ target: "0x2::coin::value", typeArguments: [SALE_TOKEN], arguments: [coin] });
+    tx.moveCall({ target: "0x2::coin::value", typeArguments: [SUI], arguments: [unrelated] });
+    tx.transferObjects([coin], tx.pure.address(OTHER_WALLET));
+    assertRefused(evaluateWithdrawPolicy({ kind: await kindOf(tx), sender: SENDER }), /coin::value names a coin other than the one sent, or more than one/);
+  }
+});
+
+test("withdraw: it may end by Sui's clock, with the three calls last and once", async () => {
+  for (const source of COIN_SOURCES) {
+    const kind = await kindOf(withdrawal(SALE_TOKEN), { source });
+    const ended = endingAt(bcs.TransactionKind.serialize(kind).toBytes(), 1_800_000_000_000);
+    assert.deepEqual(evaluateWithdrawPolicy({ kind: bcs.TransactionKind.parse(ended), sender: SENDER }), { allowed: true }, source);
+    assertRefused(evaluateWithdrawPolicy({ kind: bcs.TransactionKind.parse(endingAt(ended, 1_800_000_000_000)), sender: SENDER }), /clock::timestamp_ms is not allowed for intent withdraw/);
+  }
+});
+
+test("withdraw: an address of Sui itself is nobody's wallet and is refused", async () => {
+  for (const digits of ["0", "2", "dee9"]) {
+    const kind = await kindOf(withdrawal(SALE_TOKEN, `0x${digits.padStart(64, "0")}`));
+    assertRefused(evaluateWithdrawPolicy({ kind, sender: SENDER }), /an address of Sui itself/);
+  }
 });
 
 test("no presale call passes the withdraw policy", async () => {
@@ -655,7 +705,7 @@ test("withdraw: no transfer, two transfers, or a transfer of anything but a spli
   none.add(coinWithBalance({ type: QUOTE, balance: 5n, useGasCoin: false }));
   assertRefused(evaluateWithdrawPolicy({ kind: await kindOf(none), sender: SENDER }), /exactly one TransferObjects, not 0/);
 
-  const two = withdrawal(QUOTE);
+  const two = withdrawal(SALE_TOKEN);
   const [extra] = two.splitCoins(ownedCoin(two, "d5"), [1n]);
   two.transferObjects([extra], two.pure.address(OTHER_WALLET));
   assertRefused(evaluateWithdrawPolicy({ kind: await kindOf(two), sender: SENDER }), /exactly one TransferObjects, not 2/);
@@ -672,7 +722,7 @@ test("withdraw: the gas coin, a publish, a non-framework call, a public_transfer
   gas.transferObjects([fromGas], gas.pure.address(OTHER_WALLET));
   assertRefused(evaluateWithdrawPolicy({ kind: await kindOf(gas), sender: SENDER }), /gas coin/);
 
-  const call = withdrawal(QUOTE);
+  const call = withdrawal(SALE_TOKEN);
   call.moveCall({ target: `${PRESALE_PACKAGE}::anything::at_all` });
   assertRefused(evaluateWithdrawPolicy({ kind: await kindOf(call), sender: SENDER }), /anything::at_all is not allowed for intent withdraw/);
 
@@ -681,18 +731,18 @@ test("withdraw: the gas coin, a publish, a non-framework call, a public_transfer
   publicTransfer.moveCall({ target: "0x2::transfer::public_transfer", typeArguments: [`0x2::coin::Coin<${QUOTE}>`], arguments: [coin, publicTransfer.pure.address(OTHER_WALLET)] });
   assertRefused(evaluateWithdrawPolicy({ kind: await kindOf(publicTransfer), sender: SENDER }), /transfer::public_transfer is not allowed for intent withdraw/);
 
-  const vector = withdrawal(QUOTE);
+  const vector = withdrawal(SALE_TOKEN);
   vector.makeMoveVec({ type: "u64", elements: [vector.pure.u64(1n)] });
   assertRefused(evaluateWithdrawPolicy({ kind: await kindOf(vector), sender: SENDER }), /MakeMoveVec is not allowed for intent withdraw/);
 });
 
 test("withdraw: change sent anywhere but back to the sender, or funds drawn from the sponsor, are refused", async () => {
-  const change = withdrawal(QUOTE);
+  const change = withdrawal(SALE_TOKEN);
   const [coin] = change.splitCoins(ownedCoin(change, "d5"), [1n]);
   change.moveCall({ target: "0x2::coin::send_funds", typeArguments: [QUOTE], arguments: [coin, change.pure.address(OTHER_WALLET)] });
   assertRefused(evaluateWithdrawPolicy({ kind: await kindOf(change), sender: SENDER }), /coin::send_funds argument 1 is not the sender/);
 
-  const kind = await kindOf(withdrawal(QUOTE), { source: "address balance" });
+  const kind = await kindOf(withdrawal(SALE_TOKEN), { source: "address balance" });
   const index = kind.ProgrammableTransaction!.inputs.findIndex((input) => input.$kind === "FundsWithdrawal");
   assert.ok(index >= 0, "the address-balance withdrawal redeems funds");
   const fromSponsor = structuredClone(kind);
@@ -720,7 +770,7 @@ test("commit: a coin fanned out into more splits than a commit needs is refused 
 });
 
 test("withdraw: a shared object as a coin, or a split by a non-literal amount, is refused", async () => {
-  const kind = await kindOf(withdrawal(QUOTE), { source: "owned coins" });
+  const kind = await kindOf(withdrawal(SALE_TOKEN), { source: "owned coins" });
   const shared = structuredClone(kind);
   const owned = shared.ProgrammableTransaction!.inputs.findIndex((input) => input.Object?.ImmOrOwnedObject);
   assert.ok(owned >= 0);

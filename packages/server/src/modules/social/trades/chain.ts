@@ -6,6 +6,7 @@ import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import type { TradeRoute, TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import { AFTERMATH_SLIPPAGE_ABORT } from "@blast/server/modules/social/trades/aftermath.ts";
+import { payoutCheckFailed, type BuiltCommand } from "@blast/core/modules/social/trades/payout-check.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 /**
@@ -116,16 +117,12 @@ export function simulationBytes(input: Readonly<{ kind: Uint8Array; sender: stri
 /** The aggregator v3 contract's abort for a fill below the swap context's minimum (`errors`, code 1). */
 const SLIPPAGE_ABORT = Object.freeze({ module: "errors", code: 1 });
 
-/** The Aftermath-to-Cetus net-payout check splits and restores the minimum before transferring the output. */
+/** Whether the trade paid less than its minimum, by the check at the end of its route or of its place in a batch. */
 export function minimumOutFailed(
   error: SuiClientTypes.ExecutionError | null | undefined,
-  commands: () => readonly { $kind: string }[] | undefined,
+  commands: () => readonly BuiltCommand[] | undefined,
 ): boolean {
-  if (error?.command === undefined || !/insufficient\s*coin\s*balance/i.test(error.message)) return false;
-  const built = commands();
-  return built !== undefined && error.command === built.length - 3 &&
-    built[error.command]?.$kind === "SplitCoins" && built.at(-2)?.$kind === "MergeCoins" &&
-    built.at(-1)?.$kind === "TransferObjects";
+  return error?.command !== undefined && payoutCheckFailed(error, error.command, commands());
 }
 
 export type TradeDryRun =

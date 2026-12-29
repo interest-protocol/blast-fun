@@ -213,7 +213,7 @@ export function createPrivyHttpGateway(options: PrivyHttpGatewayOptions): PrivyP
       }
       return request("wallets", `/v1/wallets/${walletId}`);
     },
-    createEmbeddedSuiWallet({ chainType, ownerPrivyDid, externalId }) {
+    createEmbeddedWallet({ chainType, ownerPrivyDid, externalId }) {
       const idempotencyKey = createHash("sha256")
         .update(`${appId}\0${ownerPrivyDid}\0${chainType}`)
         .digest("hex");

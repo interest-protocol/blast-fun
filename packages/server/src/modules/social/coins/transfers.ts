@@ -1,3 +1,4 @@
+import { isSystemAddress } from "@blast/core/lib/sui/ids.ts";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -55,6 +56,11 @@ export function transferBody(row: TransferRow): SocialTransfer {
   };
 }
 
+/** Whether a new withdrawal may pay this address: never the sender's own wallet, and never one of Sui's own addresses. */
+export function canReceive(recipient: string, sender: string): boolean {
+  return recipient !== sender && !isSystemAddress(recipient);
+}
+
 /** Whether a stored row is the withdrawal `intent` describes (the client may resend it any number of times). */
 export function sameTransfer(row: TransferRow, intent: TransferIntent): boolean {
   return (
@@ -80,10 +86,10 @@ export async function readTransfer(db: ReadableDatabase, requestId: string): Pro
   return rows[0] ?? null;
 }
 
-/** Whether the account recorded a withdrawal under this digest. */
-export async function hasTransferDigest(db: ReadableDatabase, accountId: string, digest: string): Promise<boolean> {
-  const { rows } = await db.read("SELECT 1 FROM social_coin_transfers WHERE digest = $1 AND account_id = $2::uuid", [digest, accountId]);
-  return rows.length > 0;
+/** The withdrawal the account recorded under this digest, or null. */
+export async function readTransferByDigest(db: ReadableDatabase, accountId: string, digest: string): Promise<TransferRow | null> {
+  const { rows } = await db.read<TransferRow>(`SELECT ${COLUMNS} FROM social_coin_transfers WHERE digest = $1 AND account_id = $2::uuid`, [digest, accountId]);
+  return rows[0] ?? null;
 }
 
 /**

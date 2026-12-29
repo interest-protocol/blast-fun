@@ -6,6 +6,7 @@ import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { tradeEnd } from "@blast/core/modules/sponsor/app-contracts.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { evaluateWithdrawPolicy } from "@blast/core/modules/sponsor/policy.ts";
 import type { SponsorKindRequest } from "@blast/server/modules/sponsor/service.ts";
@@ -16,6 +17,8 @@ import { createSocialAppWithdrawRoutes } from "./withdraw-route.ts";
 
 const SENDER = `0x${"1a".repeat(32)}`;
 const RECIPIENT = `0x${"a3".repeat(32)}`;
+/** 0x2 written out: an address of Sui itself, and nobody's wallet. */
+const SYSTEM = `0x${"2".padStart(64, "0")}`;
 const REQUEST = "0d2c4ab1-6c6f-4c1e-9d2a-7a1b2c3d4e5f";
 const DIGEST = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
 const NOW = 1_790_000_000_000;
@@ -48,6 +51,7 @@ function harness(options: { balance?: string; row?: Record<string, unknown>; wal
   } } as unknown as ClientWithCoreApi;
   const routes = createSocialAppWithdrawRoutes({
     kit: appKit({ walletAddress: SENDER }), client: () => client,
+    now: () => NOW,
     findWallet: async () => (options.wallet === undefined ? SENDER : options.wallet),
     database: () => ({ read: async () => ({ rows: options.row ? [options.row] : [] }) }) as unknown as ReadableDatabase,
     sponsor: () => ({ sponsor: async (request) => {
@@ -74,8 +78,14 @@ test("a coin withdrawal is built on Blast's gas and passes the sponsor's own wit
   assert.equal(reserved.length, 1);
   assert.equal(reserved[0].intent, "withdraw");
   assert.equal(reserved[0].sender, SENDER);
-  assert.deepEqual(evaluateWithdrawPolicy({ kind: bcs.TransactionKind.parse(reserved[0].kindBytes), sender: SENDER }), { allowed: true });
+  const kind = bcs.TransactionKind.parse(reserved[0].kindBytes);
+  assert.deepEqual(evaluateWithdrawPolicy({ kind, sender: SENDER }), { allowed: true });
   const bytes = Buffer.from(answer.body.transaction_bytes, "base64");
+  const { commands } = bcs.TransactionData.parse(bytes).V1!.kind.ProgrammableTransaction!;
+  const named = commands.find(({ MoveCall: call }) => call?.function === "value")?.MoveCall;
+  assert.deepEqual(named?.typeArguments, [sui.coin_type], "the phone reads which coin leaves");
+  assert.deepEqual(named?.arguments, commands.at(-4)!.TransferObjects!.objects);
+  assert.equal(tradeEnd(kind, 1)?.endMs, NOW + 150_000, "it runs within 2.5 minutes or never");
   assert.equal(answer.body.digest, TransactionDataBuilder.getDigestFromBytes(bytes));
   assert.equal(answer.body.expires_at_ms, NOW + 110_000);
 });
@@ -106,6 +116,8 @@ test("a withdrawal that may already be sent is never built again", async () => {
   const sent = harness({ row });
   const conflict = await sent.withdraw(sui);
   assert.deepEqual([conflict.status, conflict.body.error.code, conflict.body.error.transfer.digest], [409, "transfer_conflict", DIGEST]);
+  const system = await harness({ row: { ...row, recipient: SYSTEM } }).withdraw({ ...sui, recipient: SYSTEM });
+  assert.deepEqual([system.status, system.body.error.transfer?.digest], [409, DIGEST], "its digest is told before its recipient is judged");
   const other = await harness({ row: { ...row, account_id: "00000000-0000-4000-8000-000000000002" } }).withdraw(sui);
   assert.deepEqual([other.status, other.body.error.code, other.body.error.transfer], [404, "not_found", undefined]);
   assert.equal(sent.reserved.length, 0);
@@ -119,14 +131,19 @@ test("each refusal says why, before anything is signed", async () => {
     [{ balance: "1" }, sui, [409, "insufficient_balance"]],
     [{ wallet: null }, sui, [409, "blast_wallet_missing"]],
     [{}, { ...sui, recipient: SENDER }, [422, "invalid_recipient"]],
+    [{}, { ...sui, recipient: `0x${"0".repeat(64)}` }, [422, "invalid_recipient"]],
+    [{}, { ...sui, recipient: SYSTEM }, [422, "invalid_recipient"]],
+    [{}, { ...sui, coin_type: USDC_COIN_TYPE, recipient: SYSTEM }, [422, "invalid_recipient"]],
     [{}, { ...sui, amount: "0" }, [400, "invalid_request"]],
     [{}, { ...sui, recipient: "0x1" }, [400, "invalid_request"]],
     [{ sponsorError: new PresaleRouteError("budget_exceeded", { extra: { reason: "open_reservations" }, retryAfterSeconds: 60 }) }, sui, [429, "rate_limited"]],
     [{ sponsorError: new PresaleRouteError("dry_run_failed", { extra: { move_abort: null, reason: "external_abort" } }) }, sui, [422, "dry_run_failed"]],
     [{ sponsorError: new Error("private detail") }, sui, [503, "service_unavailable"]],
   ] as const) {
-    const answer = await harness(options).withdraw(body);
+    const { withdraw, reserved } = harness(options);
+    const answer = await withdraw(body);
     assert.deepEqual([answer.status, answer.body.error.code], expected);
+    if (expected[1] === "invalid_recipient") assert.equal(reserved.length, 0);
     assert.doesNotMatch(JSON.stringify(answer.body), /private detail/);
   }
 });

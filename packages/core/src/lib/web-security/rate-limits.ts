@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { WebSecurityError } from "./errors.ts";
 
-export const RATE_POLICY_REGISTRY_VERSION = 32;
+export const RATE_POLICY_REGISTRY_VERSION = 33;
 
 /** A server-owned capacity window refused; commercial quota was not consumed. */
 export class OperationalRateLimited extends Error {
@@ -128,6 +128,13 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_me_read",
   "social_app_wallet",
   "social_app_session",
+  "social_app_read",
+  "social_app_quote",
+  "social_app_order",
+  "social_app_perps",
+  "social_app_stop",
+  "social_app_stop_global",
+  "social_app_perps_market",
   "social_auth_failure",
 ] as const;
 
@@ -629,6 +636,20 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   social_app_wallet: socialPolicy("social_app_wallet", "account", 120, 60),
   // One gate cookie lasts two hours; the rest covers restarts and a second phone.
   social_app_session: socialPolicy("social_app_session", "account", 20, 600),
+  // The app's money calls. An open order is read every second, the balance and the list of open orders every five.
+  social_app_read: socialPolicy("social_app_read", "account", 180, 60),
+  // A price every five seconds while the buy sheet is open, and one for each amount a person tries.
+  social_app_quote: socialPolicy("social_app_quote", "account", 60, 60),
+  // An order is two to four calls, with room for repeats after lost answers.
+  social_app_order: socialPolicy("social_app_order", "account", 60, 60),
+  // The order book of the market on screen every second, waiting orders every two, histories as the person scrolls.
+  social_app_perps: socialPolicy("social_app_perps", "account", 180, 60),
+  // Transactions that put a stop at Aftermath, for a person and for everybody each day. Each takes 0.001 SUI of Blast's
+  // as its deposit, so the second one is 2 SUI a day. A stop that is removed never counts.
+  social_app_stop: socialPolicy("social_app_stop", "account", 100, 86_400),
+  social_app_stop_global: socialPolicy("social_app_stop_global", "global", 2_000, 86_400),
+  // The open market every second and the list every five, with room for a person who goes through markets and intervals.
+  social_app_perps_market: socialPolicy("social_app_perps_market", "account", 240, 60),
   // Review L4: wallet session cookies that name no live session, per client
   // IP, counted in memory. Each costs a session lookup on the primary; once
   // full, a cookie is not looked up until the window ends. A stale cookie is

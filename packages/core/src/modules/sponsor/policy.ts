@@ -3,6 +3,8 @@ import type { bcs } from "@mysten/sui/bcs";
 import { fromBase64, normalizeSuiAddress, normalizeTypeTag, toHex } from "@mysten/sui/utils";
 
 import type { BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
+import { isSystemAddress } from "@blast/core/lib/sui/ids.ts";
+import { readEnd } from "@blast/core/lib/sui/read-end.ts";
 import {
   namesPresale,
   presalePolicy,
@@ -99,6 +101,17 @@ const VESTING_CLAIM = `${LINEAR_VESTING_MODULE}::claim`;
 
 const FRAMEWORK_PACKAGES = new Set([normalizeSuiAddress("0x1"), normalizeSuiAddress("0x2")]);
 const FRAMEWORK_CALLS = new Map(SPONSOR_FRAMEWORK_CALLS.map((call) => [call.target, call]));
+/** `coin::value<T>(&Coin<T>)`: a withdrawal names the type of the coin it sends with it, and it changes nothing. */
+const COIN_VALUE_CALL: SponsorDerivedCall = {
+  target: `${normalizeSuiAddress("0x2")}::coin::value`,
+  argumentCount: 1,
+  typeArgumentCount: 1,
+  argumentKinds: [["result"]],
+  recipientArguments: [],
+  fixedArguments: [],
+  sharedObjects: [],
+};
+const WITHDRAW_CALLS = new Map([...FRAMEWORK_CALLS, [COIN_VALUE_CALL.target, COIN_VALUE_CALL]]);
 const SWAP_CALLS = new Map(SPONSOR_SWAP_CALLS.map((call) => [call.target, call]));
 
 class Refusal extends Error {}
@@ -422,15 +435,18 @@ function check(request: SponsorPolicyRequest): void {
  * UI §14.2): the sender sends some of its own coins to one address. Pure, like
  * `evaluateSponsorPolicy`, and it needs no chain fact: the kind names no
  * presale, and every object it moves is the sender's. Exactly what Sui's coin
- * resolver (`coinWithBalance`) and one `TransferObjects` emit is allowed:
+ * resolver (`coinWithBalance`), a `coin::value` and one `TransferObjects` emit is allowed:
  *
  * - the derived framework calls (`coin::redeem_funds` from the sender's own
  *   address balance, `coin::send_funds` back to the sender, `coin::destroy_zero`,
  *   `coin::zero`), checked as for a commit;
+ * - at most one `coin::value`, of the very coin sent, which names its type;
  * - `MergeCoins` and `SplitCoins` over the sender's owned coins or earlier
  *   results, split by pure amounts;
  * - exactly one `TransferObjects`, of `SplitCoins` results only (coins, never
- *   another owned object), to a 32-byte address.
+ *   another owned object), to a 32-byte address;
+ * - after all of that, or not at all, the three calls that end it by Sui's
+ *   clock (`end-time.ts`), which the iPhone app's withdrawals carry.
  *
  * Refused: any other Move call, `MakeMoveVec`, the gas coin, a publish or an
  * upgrade, a shared or Receiving object, and a withdrawal from anyone but the
@@ -440,12 +456,20 @@ export function evaluateWithdrawPolicy(
   request: Readonly<{ kind: SponsorTransactionKind; sender: string }>,
 ): SponsorPolicyDecision {
   try {
-    checkWithdraw(request.kind, request.sender);
+    const { kind, sender } = request;
+    const end = kind.ProgrammableTransaction && readEnd(kind.ProgrammableTransaction);
+    checkWithdraw(end ? { $kind: "ProgrammableTransaction", ProgrammableTransaction: end.rest } : kind, sender);
     return { allowed: true };
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
     return { allowed: false, code: "target_not_allowed", reason: error.message };
   }
+}
+
+/** One name for an earlier command's result, whether it is written `Result` or `NestedResult` 0. */
+function resultKey(argument: Argument): string {
+  if (argument.$kind === "Result") return `${argument.Result}.0`;
+  return argument.$kind === "NestedResult" ? argument.NestedResult.join(".") : argument.$kind;
 }
 
 function checkWithdraw(kind: SponsorTransactionKind, sender: string): void {
@@ -474,10 +498,13 @@ function checkWithdraw(kind: SponsorTransactionKind, sender: string): void {
         refuse(`${at}: TransferObjects moves something that is not a split coin`);
     }
     if (transfer.objects.length !== 1) refuse(`${at}: a withdraw sends exactly one coin, not ${transfer.objects.length}`);
-    if (addressOf(transfer.address) === undefined)
-      refuse(`${at}: TransferObjects to something that is not a pure address`);
+    const recipient = addressOf(transfer.address);
+    if (recipient === undefined) refuse(`${at}: TransferObjects to something that is not a pure address`);
+    if (isSystemAddress(recipient)) refuse(`${at}: TransferObjects to an address of Sui itself`);
   }
   const splits = new Set<number>();
+  const named: string[] = [];
+  const sent: string[] = [];
   let transfers = 0;
   commands.forEach((command, index) => {
     const at = `command ${index}`;
@@ -487,10 +514,11 @@ function checkWithdraw(kind: SponsorTransactionKind, sender: string): void {
         const call = command.MoveCall;
         const pkg = normalizeSuiAddress(call.package);
         const framework = FRAMEWORK_PACKAGES.has(pkg)
-          ? FRAMEWORK_CALLS.get(target(call))
+          ? WITHDRAW_CALLS.get(target(call))
           : undefined;
         if (!framework) refuse(`${at}: ${target(call)} is not allowed for intent withdraw`);
         checkDerivedCall(`${at}: ${target(call)}`, call, framework);
+        if (framework === COIN_VALUE_CALL) named.push(resultKey(call.arguments[0]!));
         return;
       }
       case "SplitCoins": {
@@ -507,6 +535,7 @@ function checkWithdraw(kind: SponsorTransactionKind, sender: string): void {
       case "TransferObjects": {
         transfers += 1;
         checkWithdrawTransfer(at, command.TransferObjects);
+        sent.push(...command.TransferObjects.objects.map(resultKey));
         return;
       }
       default:
@@ -514,6 +543,8 @@ function checkWithdraw(kind: SponsorTransactionKind, sender: string): void {
     }
   });
   if (transfers !== 1) refuse(`a withdraw makes exactly one TransferObjects, not ${transfers}`);
+  if (named.length > 1 || (named.length === 1 && named[0] !== sent[0]))
+    refuse("coin::value names a coin other than the one sent, or more than one");
   refuseSplitFanOut(commands, SPONSOR_MAX_WITHDRAW_SPLITS);
 }
 
@@ -539,7 +570,7 @@ function checkWithdraw(kind: SponsorTransactionKind, sender: string): void {
  * - `SplitCoins` and `MergeCoins` of the sender's own coins or earlier results;
  * - `TransferObjects` to the sender, and only that fee transfer besides.
  *
- * It must swap (`router::confirm_swap_v3` or the DAO-fee swap at least once). Refused: any other
+ * It must swap (`router::confirm_swap_v3` or the DAO-fee swap at least once, or a `launchCalls` trade). Refused: any other
  * Move call (a presale's included), `MakeMoveVec`, the gas coin, a publish or
  * an upgrade, a shared or receiving object outside a derived position, and a
  * withdrawal from anyone but the sender.
@@ -551,10 +582,16 @@ export function evaluateTradePolicy(
     swapTargets: readonly SponsorSwapTarget[];
     /** Blast's app fee as the deployment configures it; null for none. */
     fee: BlastTradeFee | null;
+    /** Curve calls by full target, when the trade may buy or sell on a curve (`app-contracts.ts`). */
+    launchCalls?: ReadonlyMap<string, SponsorDerivedCall>;
+    /** Sui's own calls that this trade may make in more ways than {@link SPONSOR_FRAMEWORK_CALLS} says, by full target. */
+    frameworkCalls?: ReadonlyMap<string, SponsorDerivedCall>;
+    /** Set for a curve that takes no swap: the fee's receiver may get one split coin. The caller checks its amount. */
+    splitFeeReceiver?: string;
   }>,
 ): SponsorPolicyDecision {
   try {
-    checkTrade(request.kind, request.sender, request.swapTargets, request.fee);
+    checkTrade(request.kind, request.sender, request.swapTargets, request.fee, request.launchCalls, request.splitFeeReceiver, request.frameworkCalls);
     return { allowed: true };
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
@@ -583,7 +620,7 @@ function withFeeRecipient(derived: SponsorDerivedCall, fee: BlastTradeFee): Spon
 }
 
 /** Whether a call is Aftermath's DAO-fee swap: the pinned package, module and function. */
-function isAftermathDaoSwap(call: MoveCall): boolean {
+export function isAftermathDaoSwap(call: MoveCall): boolean {
   return (
     normalizeSuiAddress(call.package) === AFTERMATH_DAO_PACKAGE &&
     `${call.module}::${call.function}` === AFTERMATH_DAO_SWAP_CALL.target
@@ -604,6 +641,9 @@ function checkTrade(
   sender: string,
   targets: readonly SponsorSwapTarget[],
   blastFee: BlastTradeFee | null,
+  launchCalls: ReadonlyMap<string, SponsorDerivedCall> = new Map(),
+  splitFeeReceiver?: string,
+  frameworkCalls: ReadonlyMap<string, SponsorDerivedCall> = new Map(),
 ): void {
   const { commands, input, isSender, addressOf, pureBytes, checkDerivedCall } = kindReader(
     kind,
@@ -614,11 +654,13 @@ function checkTrade(
     (command) => command.$kind === "MoveCall" && isAftermathDaoSwap(command.MoveCall),
   );
   const contextFee = daoRoute ? null : blastFee;
-  const feeReceiver = blastFee && daoRoute ? normalizeSuiAddress(blastFee.receiver) : null;
+  const splitReceiver = splitFeeReceiver ?? (blastFee && daoRoute ? blastFee.receiver : undefined);
+  const feeReceiver = splitReceiver === undefined ? null : normalizeSuiAddress(splitReceiver);
   /** Commands whose result is a swap's output coin, and splits of one. */
   const swapOutputs = new Set<number>();
   const outputSplits = new Set<number>();
   let feeTransfers = 0;
+  let launchTrades = 0;
   const swapTargets = new Set(
     targets.map(({ packageId, module }) => {
       const pkg = normalizeSuiAddress(packageId);
@@ -639,6 +681,12 @@ function checkTrade(
       checkDerivedCall(where, call, AFTERMATH_DAO_SWAP_CALL);
       return true;
     }
+    const launch = launchCalls.get(target(call));
+    if (launch) {
+      checkDerivedCall(where, call, launch);
+      launchTrades += 1;
+      return false;
+    }
     if (swapTargets.has(`${pkg}::${call.module}`)) {
       const swap = SWAP_CALLS.get(name);
       if (!swap) refuse(`${where} is not a derived swap function`);
@@ -651,7 +699,7 @@ function checkTrade(
       if (context) checkSwapFee(where, call, pureBytes, contextFee);
       return name === SWAP_OUTPUT;
     }
-    const framework = FRAMEWORK_PACKAGES.has(pkg) ? FRAMEWORK_CALLS.get(target(call)) : undefined;
+    const framework = FRAMEWORK_PACKAGES.has(pkg) ? frameworkCalls.get(target(call)) ?? FRAMEWORK_CALLS.get(target(call)) : undefined;
     if (!framework) refuse(`${where} is not allowed for intent trade`);
     checkDerivedCall(where, call, framework);
     return false;
@@ -687,7 +735,7 @@ function checkTrade(
         coinOperand(`${at}: SplitCoins`, command.SplitCoins.coin);
         checkSplitAmounts(at, command.SplitCoins.amounts, pureBytes);
         const source = resultCommand(command.SplitCoins.coin);
-        if (source !== null && swapOutputs.has(source)) outputSplits.add(index);
+        if (splitFeeReceiver !== undefined || (source !== null && swapOutputs.has(source))) outputSplits.add(index);
         return;
       }
       case "MergeCoins":
@@ -702,7 +750,7 @@ function checkTrade(
         refuse(`${at}: ${command.$kind} is not allowed for intent trade`);
     }
   });
-  if (swaps === 0)
+  if (swaps + launchTrades === 0)
     refuse(`a trade calls ${SWAP_OUTPUT} or ${AFTERMATH_DAO_SWAP_CALL.target} at least once`);
 }
 

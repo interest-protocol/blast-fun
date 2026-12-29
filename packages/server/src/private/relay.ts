@@ -1,6 +1,6 @@
 import { bondingOriginAudit } from "@blast/core/modules/backend-api/bonding-origin-audit.ts";
 import { privateBodyDeadlineMs } from "@blast/core/modules/backend-api/private-body.ts";
-import { frontendClientAddress, SHARED_RENDER_ADDRESS } from "@blast/core/modules/backend-api/frontend-ingress.ts";
+import { frontendClientAddress, frontendClientCountry, SHARED_RENDER_ADDRESS } from "@blast/core/modules/backend-api/frontend-ingress.ts";
 import {
   privateRoute,
   type PrivatePurpose,
@@ -57,6 +57,7 @@ export function privateBackendRelay(
       if (!target || config.quotaNamespace === null) return unavailable();
       if (source.origin !== config.siteOrigin) return unavailable();
       const body = await readBody(request, contract.maxBodyBytes);
+      const country = contract.country ? frontendClientCountry(request, config.ingress) : null;
       const headers = new Headers(request.headers);
       stripPrivateHeaders(headers);
       // Gzip on the Vercel-to-Render hop; the relay client decodes it and drops
@@ -70,7 +71,7 @@ export function privateBackendRelay(
         signing: {
           scheme: "private",
           secret: target.secret,
-          context: { namespace: config.quotaNamespace, purpose, siteOrigin: config.siteOrigin, ip },
+          context: { namespace: config.quotaNamespace, purpose, siteOrigin: config.siteOrigin, ip, ...(country === null ? {} : { country }) },
         },
         signal: request.signal,
         timeoutMs: (contract.workBudgetMs ?? 30_000) + 5_000,

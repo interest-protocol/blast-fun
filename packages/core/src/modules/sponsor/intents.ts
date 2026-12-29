@@ -123,6 +123,12 @@ export const SPONSOR_INTENTS = {
   },
   withdraw: { builder: "browser", policy: { kind: "withdraw" }, dailyLimit: false, blastContracts: false },
   trade: { builder: "server", policy: { kind: "trusted" }, dailyLimit: false, blastContracts: true },
+  /**
+   * The app's perps: `evaluateAppPerp` checks the finished calls before they come here, and Aftermath and Parchment are not
+   * Blast's contracts, so no signing identity. No daily limit, so nobody is kept from a way out: what is new has a price
+   * first, and that counts the day. Only stops take SUI from Blast, and they have their own two limits (`social_app_stop*`).
+   */
+  perp: { builder: "server", policy: { kind: "trusted" }, dailyLimit: false, blastContracts: false },
   bridge_out: {
     builder: "server",
     policy: { kind: "bridge_out" },

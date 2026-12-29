@@ -126,6 +126,7 @@ jobs:
             src/modules/opening-round/opening-round.integration.test.ts \
             src/modules/vault-rewards/rewards.integration.test.ts \
             src/modules/vault-buyback/buyback.integration.test.ts \
+            src/modules/app-stops/store.integration.test.ts \
             2>&1 | tee ci-artifacts/backend-architecture/signing-workers.log
       - name: Build the actual production image with BuildKit
         if: matrix.lane == 'services' && (github.event_name != 'pull_request' || github.base_ref != 'main')

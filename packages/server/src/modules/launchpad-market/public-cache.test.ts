@@ -249,3 +249,16 @@ test("linked holders and distributions share for the public cache's ceiling, whi
   assert.deepEqual(ttls, [LINKS_SHARED_MS, LINKS_SHARED_MS, 5_000]);
   assert.ok(LINKS_SHARED_MS <= 10_000, "public-read-cache rejects a TTL above ten seconds");
 });
+
+test("a read with its own time is kept apart from the usual one, for that time", async () => {
+  const kept: [string, number][] = [];
+  const upstream = cachedMarketUpstream({ origin, fetch: async () => Response.json({}) }, async (key, load, ttl) => {
+    kept.push([key, ttl]);
+    return load();
+  });
+  const url = `${origin}/v1/pads/coins/0x1`;
+  await upstream.readText!(url);
+  await upstream.readText!(url, undefined, undefined, undefined, 1_000);
+  assert.deepEqual(kept.map(([, ttl]) => ttl), [5_000, 1_000]);
+  assert.notEqual(kept[0][0], kept[1][0]);
+});

@@ -99,7 +99,7 @@ export function createSyntheticPrivyGateway(
     async getWallet(id) {
       return syntheticWalletRecord(id, SYNTHETIC_SUI_ADDRESS);
     },
-    async createEmbeddedSuiWallet() {
+    async createEmbeddedWallet() {
       if (mode === "provider-timeout") {
         throw new PrivyAdapterError("PROVIDER_TIMEOUT");
       }

@@ -6,6 +6,7 @@ import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
 import { buildGaslessWithdrawal, isShortBalance, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { APP_ENDS_AFTER_MS, endingAt } from "@blast/core/modules/sponsor/end-time.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import {
   APP_SIGN_BODY_BYTES,
@@ -17,7 +18,7 @@ import {
   type AppWithdrawResponse,
 } from "@blast/core/modules/social/contracts/app-wallet.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
-import { readTransfer, sameTransfer, transferBody } from "@blast/server/modules/social/coins/transfers.ts";
+import { canReceive, readTransfer, sameTransfer, transferBody } from "@blast/server/modules/social/coins/transfers.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import type { PresaleSponsorService } from "@blast/server/modules/sponsor/service.ts";
 
@@ -30,6 +31,7 @@ export type SocialAppWithdrawDependencies = Readonly<{
   client: () => ClientWithCoreApi;
   sponsor: () => Pick<PresaleSponsorService, "sponsor">;
   findWallet: (did: string) => Promise<string | null>;
+  now?: () => number;
 }>;
 
 /** What stopped a withdrawal from being built, in this route's own codes. Nothing was sent. */
@@ -54,6 +56,7 @@ function buildRefusal(error: unknown): unknown {
  */
 export function createSocialAppWithdrawRoutes(dependencies: SocialAppWithdrawDependencies) {
   const { kit, database, client, sponsor, findWallet } = dependencies;
+  const now = dependencies.now ?? Date.now;
 
   async function sender(context: SocialRequestContext): Promise<string> {
     if (context.caller?.kind !== "privy") throw new SocialRouteError("unauthorized");
@@ -68,7 +71,6 @@ export function createSocialAppWithdrawRoutes(dependencies: SocialAppWithdrawDep
       async (context) => {
         const input = await readSocialJsonWithSchema(context.request, appWithdrawRequestSchema);
         const address = await sender(context);
-        if (input.recipient === address) throw new SocialRouteError("invalid_recipient");
         const atoms = BigInt(input.amount);
         const gasless = input.coin_type === USDC_COIN_TYPE;
         if (gasless && atoms < USDC_MIN_WITHDRAW_ATOMS) throw new SocialRouteError("invalid_amount");
@@ -79,6 +81,7 @@ export function createSocialAppWithdrawRoutes(dependencies: SocialAppWithdrawDep
         const intent = { sender: address, recipient: input.recipient, coinType: input.coin_type, amount: input.amount, fee: "sponsored" } as const;
         if (recorded && (recorded.digest !== null || !sameTransfer(recorded, intent))) throw new SocialRouteError("transfer_conflict", { extra: { transfer: transferBody(recorded) } });
 
+        if (!canReceive(input.recipient, address)) throw new SocialRouteError("invalid_recipient");
         const transaction = withdrawTransaction({ coinType: input.coin_type, atoms, recipient: input.recipient }, address);
         try {
           if (gasless) {
@@ -92,12 +95,13 @@ export function createSocialAppWithdrawRoutes(dependencies: SocialAppWithdrawDep
             };
             return context.json(body);
           }
+          const kindBytes = await transaction.build({ client: client(), onlyTransactionKind: true });
           const reserved = await sponsor().sponsor({
             caller: context.caller!,
             intent: "withdraw",
             presaleId: null,
             sender: address,
-            kindBytes: await transaction.build({ client: client(), onlyTransactionKind: true }),
+            kindBytes: endingAt(kindBytes, now() + APP_ENDS_AFTER_MS),
             ip: context.client.rateKey,
             signal: context.request.signal,
           });

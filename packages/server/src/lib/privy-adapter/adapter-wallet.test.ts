@@ -10,7 +10,7 @@ import {
   syntheticWalletRecord,
 } from "../../../../core/test/fixtures/lib/privy-adapter/fixtures.ts";
 import {
-  createEmbeddedSuiWalletResolver,
+  createEmbeddedWalletResolver,
   createPrivyOnboardingAdapter,
   createPrivySessionVerifier,
 } from "./adapter.ts";
@@ -53,14 +53,14 @@ function setup(wallets: unknown[], pin: string | null = address, record: unknown
       const user = syntheticPrivyUser({ withWallet: false });
       return { id: user.id, linked_accounts: [...user.linked_accounts, ...wallets] };
     },
-    async createEmbeddedSuiWallet() {
+    async createEmbeddedWallet() {
       assert.fail("must not create another wallet");
     },
   };
   const adapter = { appId: "synthetic-privy-app", now: () => 2_000_000_000, gateway };
   return {
     calls,
-    resolver: createEmbeddedSuiWalletResolver({ cache, gateway }),
+    resolver: createEmbeddedWalletResolver({ cache, gateway }),
     session: createPrivySessionVerifier({ ...adapter, walletCache: cache }),
     onboarding: createPrivyOnboardingAdapter({ ...adapter, walletCache: cache }),
   };
@@ -216,7 +216,7 @@ test("duplicate address or conflicting wallet ID cannot prove fresh membership",
 
 test("fresh approval never falls back to cache when Privy is down or returns another user", async () => {
   for (const wrongUser of [true, false]) {
-    const resolver = createEmbeddedSuiWalletResolver({
+    const resolver = createEmbeddedWalletResolver({
       cache: { get: async () => address, put: async () => assert.fail() },
       gateway: {
         async getWallet() {

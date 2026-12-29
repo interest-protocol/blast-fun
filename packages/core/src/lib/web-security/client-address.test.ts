@@ -20,7 +20,7 @@ test("an attested client carries the canonical address and its rate-limit key", 
     ["2001:db8:1:3::1", "2001:db8:1:3::1", "2001:db8:1:3::/64"],
   ] as const) {
     const client = attestClientAddress(input);
-    assert.deepEqual({ ...client }, { address, rateKey }, input);
+    assert.deepEqual({ ...client }, { address, rateKey, country: null }, input);
     assert.ok(Object.isFrozen(client), input);
   }
 });

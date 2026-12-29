@@ -24,6 +24,7 @@ import {
 import type { TradeRoute, TradeRouter } from "./aggregator.ts";
 import type { TradeSimulationResult } from "./chain.ts";
 import { sealTradeQuote, tradeQuoteKey } from "./quote-token.ts";
+import { pricedOverEarlierPackage } from "../../../../test/fixtures/modules/social/trades/aftermath-fixtures.ts";
 import { buildTradeBatch, sponsorTradeBatch } from "./trade-batch.ts";
 
 const HELD = 1_000_000n;
@@ -182,6 +183,31 @@ test("a limit above what the swap promises is checked for that coin alone", asyn
   assert.deepEqual(moved.left_out, [{ coin_type: meme(1), reason: "price_moved" }]);
 });
 
+test("a route's own payout check says the price moved too, wherever its trade stands", async () => {
+  const expected = PAYS - PAYS / 200n;
+  const checked = minOut(expected, 100);
+  const { dependencies: { router } } = await wallet();
+  const appendSwap: TradeRouter["appendSwap"] = async (tx, route, coin, slippageBps) => {
+    const out = await router.appendSwap(tx, route, coin, slippageBps);
+    const [payout] = tx.splitCoins(out, [tx.pure.u64(checked)]);
+    tx.mergeCoins(out, [payout!]);
+    return out;
+  };
+  const simulation = (bytes: Uint8Array) => {
+    const run = dryRun(bytes);
+    const at = checksOf(run, checked).find((check) => check > (legsOf(run, meme(1)).at(-1) ?? Infinity));
+    if (at === undefined) return simulationSuccess();
+    const result = failedAt(at);
+    Object.assign(result.FailedTransaction!.effects.status.error!, { $kind: "Unknown", message: "InsufficientCoinBalance in command", MoveAbort: undefined });
+    return result;
+  };
+  const [first, second, third] = sales(3);
+  const { dependencies } = await wallet({ simulation, route: { appendSwap } });
+  const batch = await buildTradeBatch(dependencies, { trades: [first!, { ...second!, min_out: expected.toString() }, third!] }, OWNER);
+  assert.deepEqual(batch.left_out, [{ coin_type: meme(1), reason: "price_moved" }]);
+  assert.deepEqual(batch.trades.map((trade) => trade.coin_type), [meme(0), meme(2)]);
+});
+
 test("a curve sale paid in USDC is held to its own limit after the swap", async () => {
   const { dependencies } = await wallet();
   const batch = await buildTradeBatch(dependencies, { trades: [{ ...curveSale, payout: "usdc" }, ...sales(1, 1n, "usdc")] }, OWNER);
@@ -222,11 +248,13 @@ test("presses are paid in their order until the SUI runs out", async () => {
   assert.deepEqual(batch.left_out, [{ coin_type: meme(2), reason: "insufficient_balance" }]);
 });
 
-test("a price waits 90 seconds for the wallet, for its own account only", async () => {
+test("a price waits 90 seconds for the wallet, for its own account and its DAO-fee package only", async () => {
   const { dependencies, buy } = await wallet({ held: { [balanceKey(SENDER, SUI)]: 10n * PRESS } });
-  const batch = await buildTradeBatch(dependencies, { trades: [await buy(0, { ageMs: 90_000 }), await buy(1, { ageMs: 90_001 }), await buy(2, { blastFeeBps: 1 })] }, OWNER);
+  const { route } = await dependencies.router.findRoute({ from: SUI, target: meme(3), amount: PRESS, byAmountIn: true }) as { route: TradeRoute };
+  const stale = await buy(3, { route: await pricedOverEarlierPackage(route) });
+  const batch = await buildTradeBatch(dependencies, { trades: [await buy(0, { ageMs: 90_000 }), await buy(1, { ageMs: 90_001 }), await buy(2, { blastFeeBps: 1 }), stale] }, OWNER);
   assert.deepEqual(batch.trades.map((trade) => trade.coin_type), [meme(0)]);
-  assert.deepEqual(batch.left_out, [{ coin_type: meme(1), reason: "try_again" }, { coin_type: meme(2), reason: "try_again" }]);
+  assert.deepEqual(batch.left_out, [{ coin_type: meme(1), reason: "try_again" }, { coin_type: meme(2), reason: "try_again" }, { coin_type: meme(3), reason: "try_again" }]);
   for (const other of [{ accountId: "00000000-0000-4000-8000-000000000002" }, { sender: normalizeSuiAddress("0x5") }]) {
     await assert.rejects(buildTradeBatch(dependencies, { trades: [await buy(0), await buy(1, other)] }, OWNER), { code: "invalid_request" });
   }

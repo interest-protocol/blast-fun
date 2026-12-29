@@ -2,9 +2,9 @@ import { isExactPoolCoin } from "@blast/server/config/exact-pool.ts";
 import { classifyMissing, readMarketBatch, type MarketSnapshot } from "./market-batch.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { SMART_MONEY_PATH, type SmartMoneyPage, type SmartMoneySale } from "@blast/core/modules/social/contracts/smart-money.ts";
-import type { HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
+import type { HomeBestTrades, HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
 import { parseSale, parseSmartMoney, readSmartMoney } from "./smart-money.ts";
-import { readListedTrader, type ListedTrader } from "./trader-pnl.ts";
+import { readBestTrades, readListedTrader, type ListedTrader } from "./trader-pnl.ts";
 import { parseTraderResults } from "./trader-results.ts";
 import { readCoinSales, type TraderSales } from "./trader-sales.ts";
 import { readSaleReplay } from "./sale-replay.ts";
@@ -151,6 +151,7 @@ export type SocialHomeRouteDependencies = Readonly<{
     saleReplay?: ReadCache<SmartMoneySale>;
     /** One listed account's lists. A miss is kept too. */
     traderResults?: ReadCache<ListedTrader | null>;
+    bestTrades?: ReadCache<HomeBestTrades>;
     /** The sales behind those lists. */
     traderSales?: ReadCache<TraderSales>;
     /** Who made one fill, by its cursor: the live tape asks for the same one from every tab at once. */
@@ -413,6 +414,10 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       if (trader) {
         return cachedResponse(ctx, dependencies.caches?.traderResults, trader.callsign,
           () => readListedTrader(database(), ledgerDatabase(), trader.callsign), { fresh: true, project: listedResults });
+      }
+      if (params.has("best")) {
+        if (params.size !== 1 || params.get("best") !== "week") throw new SocialRouteError("invalid_parameter", { extra: { parameter: "best" } });
+        return cachedResponse(ctx, dependencies.caches?.bestTrades, "week", () => readBestTrades(database(), ledgerDatabase(), context(ctx).nowMs), { fresh: true });
       }
       const { window, ...query } = parseTradersQuery(params);
       return ctx.json(await (dependencies.readTraders ?? readHomeTraders)(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios, shared: dependencies.shared }, candidates: dependencies.traderCandidates, infraRank: dependencies.tradersInfraRank, liveMarkets: livePnlMarkets(params) }, query));

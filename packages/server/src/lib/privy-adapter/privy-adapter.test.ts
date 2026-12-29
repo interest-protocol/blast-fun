@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
 import {
-  createEmbeddedSuiWalletResolver,
+  createEmbeddedWalletResolver,
   createPrivyOnboardingAdapter,
   createPrivySessionVerifier,
   probePrivyProviderContract,
@@ -165,9 +165,9 @@ test("creates only a user-owned Sui wallet when one is absent", async () => {
   const fixture = createSyntheticPrivyGateway("success", { withWallet: false });
   const gateway: PrivyProviderGateway = {
     ...fixture,
-    async createEmbeddedSuiWallet(input) {
+    async createEmbeddedWallet(input) {
       calls.push(input);
-      return fixture.createEmbeddedSuiWallet(input);
+      return fixture.createEmbeddedWallet(input);
     },
   };
   const adapter = createPrivyOnboardingAdapter({
@@ -193,9 +193,9 @@ test("recovery lookup never creates a missing embedded wallet", async () => {
     appId: APP_ID,
     gateway: {
       ...fixture,
-      async createEmbeddedSuiWallet(input) {
+      async createEmbeddedWallet(input) {
         createCalls += 1;
-        return fixture.createEmbeddedSuiWallet(input);
+        return fixture.createEmbeddedWallet(input);
       },
     },
     now: () => NOW,
@@ -238,9 +238,9 @@ test("does not create a wallet until a verified X account exists", async () => {
     async getUser() {
       return { id: SYNTHETIC_PRIVY_DID, linked_accounts: [] };
     },
-    async createEmbeddedSuiWallet(input) {
+    async createEmbeddedWallet(input) {
       createCalls += 1;
-      return fixture.createEmbeddedSuiWallet(input);
+      return fixture.createEmbeddedWallet(input);
     },
   };
   const adapter = createPrivyOnboardingAdapter({
@@ -281,7 +281,7 @@ test("HTTP gateway uses the documented read and Sui create contracts", async () 
   });
 
   await gateway.getUser(SYNTHETIC_PRIVY_DID);
-  await gateway.createEmbeddedSuiWallet({
+  await gateway.createEmbeddedWallet({
     chainType: "sui",
     ownerPrivyDid: SYNTHETIC_PRIVY_DID,
   });
@@ -310,7 +310,7 @@ test("provider probe is read-only and bounded", async () => {
     async getWallet() {
       assert.fail("probe must not inspect wallets");
     },
-    async createEmbeddedSuiWallet() {
+    async createEmbeddedWallet() {
       createCalls += 1;
       throw new Error("must not be called");
     },
@@ -388,7 +388,7 @@ test("HTTP gateway retries 429/502/503/504 honouring Retry-After and reports pri
 
   for (const status of [502, 504]) {
     const { gateway, calls } = scriptedGateway([busy(status), ok]);
-    await gateway.createEmbeddedSuiWallet({ chainType: "sui", ownerPrivyDid: SYNTHETIC_PRIVY_DID });
+    await gateway.createEmbeddedWallet({ chainType: "sui", ownerPrivyDid: SYNTHETIC_PRIVY_DID });
     assert.equal(calls(), 2);
   }
 });
@@ -607,7 +607,7 @@ test("resolveEmbeddedSuiWallet needs no X account, caches the address, and never
       if (outage) throw new PrivyAdapterError("PROVIDER_UNAVAILABLE");
       return user;
     },
-    async createEmbeddedSuiWallet() {
+    async createEmbeddedWallet() {
       calls.push("create");
       throw new Error("the resolver must never create a wallet");
     },
@@ -615,7 +615,7 @@ test("resolveEmbeddedSuiWallet needs no X account, caches the address, and never
       throw new Error("the resolver never verifies tokens");
     },
   };
-  const resolver = createEmbeddedSuiWalletResolver({
+  const resolver = createEmbeddedWalletResolver({
     cache: {
       get: async (did) => cache.get(did) ?? null,
       put: async (did, address) => void cache.set(did, address),

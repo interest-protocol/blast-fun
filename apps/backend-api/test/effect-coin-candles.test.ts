@@ -269,8 +269,8 @@ const MARKET_READS = [
     LINKS_CACHE_CONTROL,
   ],
   [
-    `pads/coins?sort=active&q=cat&coin_type=${encodeURIComponent(COIN)}`,
-    `pads/coins?sort=active&q=cat&coin_type=${encodeURIComponent(COIN)}`,
+    `pads/coins/${CURVE.id}`,
+    `pads/coins/${CURVE.id}`,
     "launchpad_market_coin",
     MARKET_CACHE_CONTROL,
   ],
@@ -722,3 +722,30 @@ async function inspect(response: Response) {
   }
   return { status: response.status, headers: [...headers], body: await response.text() };
 }
+
+test("Effect answers an open coin's changes and refuses a query that is not one", async () => {
+  const runtime = createEffectHttp({
+    upstream: () => ({
+      origin: "https://infra.test",
+      fetch: async () => Response.json({ coin: {}, candles: [], trades: [], next_before: null }),
+    }),
+  });
+  const live = (query: string) =>
+    runtime.handler(
+      new Request(`https://blast.test/api/launchpad/market/pads/coins/${CURVE.id}/live?${query}`),
+    );
+  try {
+    const answer = await live("interval=1m&after=100-1-3_540000");
+    assert.equal(answer.status, 200);
+    assert.equal((await answer.json()).newest, "100-1-3_540000");
+    assert.equal((await live("interval=1m&before=1-1-1")).status, 400);
+    const list = await runtime.handler(
+      new Request(
+        `https://blast.test/api/launchpad/market/pads/coins?sort=new&ungraduated=blast%2Csuipump&coin_type=${encodeURIComponent(COIN)}`,
+      ),
+    );
+    assert.equal((await list.json()).next_read_ms, 5_000);
+  } finally {
+    await runtime.dispose();
+  }
+});

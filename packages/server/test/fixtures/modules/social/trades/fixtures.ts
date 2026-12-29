@@ -20,6 +20,7 @@ import { bcs } from "@mysten/sui/bcs";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
+import { APP_CONTRACTS } from "@blast/core/modules/sponsor/app-contracts.ts";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import type { BlastTradeFee } from "../../../../../../core/src/lib/blast-trade-fee.ts";
 import { createCetusTradeRouter, DEFAULT_TRADE_PROVIDERS, type TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
@@ -237,8 +238,10 @@ export function offlineTradeChain(options: OfflineChainOptions = {}): TradeChain
       fail();
       const count = ARITY[`${moduleName}::${name}`];
       if (count === undefined) throw new Error(`fixture has no Move function ${moduleName}::${name}`);
-      const object = { reference: "mutable", body: { $kind: "datatype", datatype: { typeName: "0x2::object::UID", typeParameters: [] } } };
-      return { function: { parameters: Array.from({ length: count }, () => object) } };
+      const object = (reference: "mutable" | "immutable") => ({ reference, body: { $kind: "datatype", datatype: { typeName: "0x2::object::UID", typeParameters: [] } } });
+      // Sui takes its clock only as something to read.
+      const listed = APP_CONTRACTS.get(1)!.sui.trade.find(({ target }) => target.endsWith(`::${moduleName}::${name}`));
+      return { function: { parameters: Array.from({ length: count }, (_, at) => object(listed?.arguments[at]?.object === normalizeSuiAddress("0x6") ? "immutable" : "mutable")) } };
     },
   };
   const client = { core } as unknown as ClientWithCoreApi;

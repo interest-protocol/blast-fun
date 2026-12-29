@@ -4,7 +4,7 @@ import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { privyGateway } from "@blast/server/config/privy-gateway.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { presaleEmbeddedWallets } from "@blast/server/modules/presale/embedded-wallets/runtime.ts";
-import { hasTransferDigest } from "@blast/server/modules/social/coins/transfers.ts";
+import { readTransferByDigest } from "@blast/server/modules/social/coins/transfers.ts";
 import { sharedSocialRouteKit, socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 
@@ -13,7 +13,7 @@ import { createSocialAppRoutes, type SocialAppRoutes } from "./route.ts";
 import { createSocialAppWithdrawRoutes, type SocialAppWithdrawRoutes } from "./withdraw-route.ts";
 
 /** Privy with the app's credentials only: it is given no signing key of ours. */
-function appPrivy() {
+export function appPrivy() {
   return processSingleton("social.app-privy", () => {
     const { privy } = runtimeConfig();
     return createManualPrivy({
@@ -34,9 +34,10 @@ export function socialAppRoutes(): SocialAppRoutes {
       kit: sharedSocialRouteKit(),
       gateKeys: () => runtimeConfig().gateKeys,
       findWallet: (did) => presaleEmbeddedWallets().find(did),
-      createWallet: (input) => privyGateway().createEmbeddedSuiWallet(input),
+      createWallet: (input) => privyGateway().createEmbeddedWallet(input),
       privy: appPrivy,
-      recordedTransfer: (accountId, digest) => hasTransferDigest(transfersDatabase(), accountId, digest),
+      recordedTransfer: (accountId, digest) => readTransferByDigest(transfersDatabase(), accountId, digest),
+      currentEpoch: async (signal) => BigInt((await socialMainnetClient("social.app-fullnode").core.getCurrentSystemState({ signal })).systemState.epoch),
     }));
 }
 

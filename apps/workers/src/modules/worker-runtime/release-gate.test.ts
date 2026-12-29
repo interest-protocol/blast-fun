@@ -38,7 +38,9 @@ test("the operator command binds each role to its own signer address and refuses
     BLAST_WORKER_SIGNER_ADDRESS: keeper?.signerAddress,
     VAULT_REWARDS_SIGNER_ADDRESS: rewards.signerAddress,
     VAULT_REWARDS_ADMIN_CAP_ID: rewards.adminCapId,
+    APP_STOPS_SIGNER_ADDRESS: "0x" + "5".repeat(64),
   };
+  assert.deepEqual(releaseGateIdentityFromEnvironment("app-stops", environment), { role: "app-stops", network: "mainnet", fingerprint, signerAddress: environment.APP_STOPS_SIGNER_ADDRESS });
   assert.deepEqual(releaseGateIdentityFromEnvironment("vault-rewards", environment), rewards);
   assert.deepEqual(releaseGateIdentityFromEnvironment("blast-keeper", environment), keeper);
   assert.throws(() => releaseGateIdentityFromEnvironment("vault-buyback", environment), /BLAST_BUYBACK_SIGNER_ADDRESS/);

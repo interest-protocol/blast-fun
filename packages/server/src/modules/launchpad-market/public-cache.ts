@@ -106,8 +106,7 @@ export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: Publi
    */
   const sharedMs = (key: string) => (readsHolderHistory(key) ? LINKS_SHARED_MS : 5_000);
 
-  async function shared(key: string, input: RequestInfo | URL, init?: RequestInit, answers: (body: unknown) => boolean = () => true, at?: number): Promise<MarketTextResponse> {
-    const sharedFor = sharedMs(key);
+  async function shared(key: string, input: RequestInfo | URL, init?: RequestInit, answers: (body: unknown) => boolean = () => true, at?: number, sharedFor = sharedMs(key)): Promise<MarketTextResponse> {
     let missed = false;
     try {
       // The suffix keeps packed bodies from servers of the release before, which would relay them as they are.
@@ -133,9 +132,11 @@ export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: Publi
    * ask again. `answers`: a body that is not what was asked is not
    * shared, so the next reader asks again. It goes by the URL alone, as every reader of one does.
    */
-  async function readText(input: RequestInfo | URL, init?: RequestInit, at?: number, answers?: (body: unknown) => boolean): Promise<MarketTextResponse> {
+  async function readText(input: RequestInfo | URL, init?: RequestInit, at?: number, answers?: (body: unknown) => boolean, sharedFor?: number): Promise<MarketTextResponse> {
     const key = cacheKey(input, init);
     if (!key) return source(input, init);
+    // Its own key: a page kept for the usual time is too old for this reader.
+    if (sharedFor !== undefined && at === undefined) return shared(`${key}#for=${sharedFor}`, input, init, answers, undefined, sharedFor);
     const reply = await shared(key, input, init, answers);
     if (at === undefined || reply.status !== 200 || !behind(reply.text, at)) return reply;
     return shared(`${key}#at=${at}`, input, init, answers, at);

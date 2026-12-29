@@ -27,6 +27,7 @@ import { readSocialJsonWithSchema, type SocialCaller, type SocialRouteKit } from
 import { sharedSocialRouteKit } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 import { SPONSOR_BATCH_GAS_CAP, SPONSOR_KIND_MAX_BYTES, type PresaleSponsorService } from "@blast/server/modules/sponsor/service.ts";
+import { isStaleDaoRoute } from "./aftermath.ts";
 import type { TradeRoute, TradeRouter } from "./aggregator.ts";
 import { dryRunVerdict, simulationBytes, type TradeChain } from "./chain.ts";
 import { readTradeCoins, type TradeCoin } from "./coins.ts";
@@ -85,7 +86,7 @@ type Leg = Readonly<{
   append(tx: Transaction, held: TransactionObjectArgument): Promise<Appended>;
 }>;
 
-type BatchDependencies = Readonly<{
+export type BatchDependencies = Readonly<{
   chain: TradeChain;
   router: TradeRouter;
   quoteKey: Buffer;
@@ -95,6 +96,8 @@ type BatchDependencies = Readonly<{
   slots: Semaphore;
   gasCapMist: bigint;
   now: () => number;
+  /** A curve gets all that the swap before it gives, and the trade stops when the curve gives some back. Else the wallet gets what is over the swap's minimum. */
+  spendsWholeSwap?: true;
 }>;
 
 export type TradeBatch = Pick<TradeBatchBuild, "trades" | "later" | "left_out"> & Readonly<{
@@ -136,12 +139,12 @@ function tradePricer({ dependencies, owner, deployment, tradable, signal }: Read
     return launch?.memeType === coin ? launch : null;
   }
 
-  /** The offer as it was sealed for this account and wallet; null when it is too old, or priced at another Blast fee. */
+  /** The offer as it was sealed for this account and wallet; null when it is too old, or priced at another Blast fee or over an earlier DAO-fee package. */
   function openQuote(quoteId: string): SealedTradeQuote | null {
     const quote = openTradeQuote(dependencies.quoteKey, quoteId);
     if (!quote || quote.accountId !== accountId || normalizeSuiAddress(quote.sender) !== sender) throw new SocialRouteError("invalid_request");
     const age = dependencies.now() - quote.issuedAtMs;
-    return age <= QUOTE_MAX_AGE_MS && quote.minOut > 0n && quote.blastFeeBps === (router.fee?.bps ?? 0) ? quote : null;
+    return age <= QUOTE_MAX_AGE_MS && quote.minOut > 0n && quote.blastFeeBps === (router.fee?.bps ?? 0) && !isStaleDaoRoute(quote.route) ? quote : null;
   }
 
   function priceQuote(trade: Extract<BatchTrade, { kind: "quote" }>): Leg | TradeBatchReason {
@@ -164,14 +167,15 @@ function tradePricer({ dependencies, owner, deployment, tradable, signal }: Read
     if (quote && (quote.outCoin !== launch.quoteType || quote.inCoin === quote.outCoin)) throw new SocialRouteError("invalid_request");
     const amount = quote?.amountIn ?? BigInt(trade.amount!);
     const minimum = BigInt(trade.min_out);
-    const expected = previewBuy(launch, quote?.minOut ?? amount).memeOutNet;
+    const { spendsWholeSwap: whole = false } = dependencies;
+    const expected = previewBuy(launch, (whole ? quote?.route.amountOut : quote?.minOut) ?? amount).memeOutNet;
     if (expected < minimum) return "price_moved";
     return {
       coin: trade.coin_type, inCoin: quote?.inCoin ?? launch.quoteType, amount, outCoin: launch.memeType,
       expected, minimum, guaranteed: minimum,
       onCurve: true, aggregatorPackage: quote?.route.aggregatorPackage ?? null,
       async append(tx, payment) {
-        const { bought, change } = await appendCurveBuy(tx, { deployment: deployment!, launch, router, payment, quote, minMemeOut: minimum });
+        const { bought, change } = await appendCurveBuy(tx, { deployment: deployment!, launch, router, payment, quote, minMemeOut: minimum, whole });
         return { out: bought, change: { coin: launch.quoteType, coins: change } };
       },
     };
@@ -481,24 +485,27 @@ export function createTradeBatchRoute(dependencies: Readonly<{
   );
 }
 
+/** Today's router, node and limits, for this route and the iPhone app's orders. */
+export function tradeBatchDependencies(): BatchDependencies {
+  const config = configuredSigningChain();
+  if (!config) throw new SocialRouteError("service_unavailable");
+  return {
+    chain: socialTradeChain(),
+    router: socialTradeRouter(),
+    quoteKey: socialTradeQuoteKey(),
+    manifest: config.manifest,
+    mode: config.mode,
+    tradeCoins: (coinTypes) => readTradeCoins(socialTradeDatabase(), coinTypes, Date.now()),
+    slots: processSingleton("social.trade-batch-slots", () => createSemaphore(runtimeConfig().tradeBatchConcurrency)),
+    gasCapMist: smaller(runtimeConfig().sponsor?.maxGasMist ?? SPONSOR_BATCH_GAS_CAP, SPONSOR_BATCH_GAS_CAP),
+    now: Date.now,
+  };
+}
+
 export const tradeBatch = (request: Request, client: ClientAddress) =>
   createTradeBatchRoute({
     kit: sharedSocialRouteKit(),
     blastWallet: blastWalletOf,
-    build(input, owner, signal) {
-      const config = configuredSigningChain();
-      if (!config) throw new SocialRouteError("service_unavailable");
-      return buildTradeBatch({
-        chain: socialTradeChain(),
-        router: socialTradeRouter(),
-        quoteKey: socialTradeQuoteKey(),
-        manifest: config.manifest,
-        mode: config.mode,
-        tradeCoins: (coinTypes) => readTradeCoins(socialTradeDatabase(), coinTypes, Date.now()),
-        slots: processSingleton("social.trade-batch-slots", () => createSemaphore(runtimeConfig().tradeBatchConcurrency)),
-        gasCapMist: smaller(runtimeConfig().sponsor?.maxGasMist ?? SPONSOR_BATCH_GAS_CAP, SPONSOR_BATCH_GAS_CAP),
-        now: Date.now,
-      }, input, owner, signal);
-    },
+    build: (input, owner, signal) => buildTradeBatch(tradeBatchDependencies(), input, owner, signal),
     sponsor: (request) => sponsorService().sponsorBatch(request),
   })(request, client);

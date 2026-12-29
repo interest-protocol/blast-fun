@@ -271,6 +271,11 @@ export function isAftermathDaoRoute(route: TradeRoute): boolean {
   return route.paths.some((path) => path.provider === AFTERMATH_DAO_PROVIDER);
 }
 
+/** Whether a sealed route names another DAO-fee package than this server builds with: it was priced before Aftermath's upgrade, or before ours. */
+export function isStaleDaoRoute(route: TradeRoute): boolean {
+  return route.paths.some((path) => path.provider === AFTERMATH_DAO_PROVIDER && normalizeSuiAddress(path.publishedAt) !== AFTERMATH_DAO.package);
+}
+
 /**
  * The router for sale coins in DAO-fee pools. `base` routes the USDC or SUI
  * leg that is not the pool's own quote coin; it must charge no fee (Blast's
@@ -404,7 +409,7 @@ export function createAftermathDaoRouter(input: Readonly<{
      * slippage of its own; one that feeds a Cetus suffix expects its leg's
      * output less the slippage, and the suffix's context expects the
      * minimum plus the fee with none. The suffix scales that limit to its
-     * actual input, so check the absolute net minimum after the fee as well.
+     * actual input. Every route checks the absolute net minimum after the fee.
      * A Cetus prefix keeps the slippage on its own output.
      */
     async appendSwap(tx: Transaction, route: TradeRoute, inputCoin: TransactionObjectArgument, slippageBps: number) {
@@ -445,10 +450,9 @@ export function createAftermathDaoRouter(input: Readonly<{
         const [cut] = tx.splitCoins(coin, [tx.pure.u64(route.blastFee)]);
         tx.transferObjects([cut!], fee.receiver);
       }
-      if (suffix.length > 0) {
-        const [payout] = tx.splitCoins(coin, [tx.pure.u64(minimum)]);
-        tx.mergeCoins(coin, [payout!]);
-      }
+      // Every route ends with the same check of its payout.
+      const [payout] = tx.splitCoins(coin, [tx.pure.u64(minimum)]);
+      tx.mergeCoins(coin, [payout!]);
       return coin;
     },
   };
