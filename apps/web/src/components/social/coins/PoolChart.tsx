@@ -62,7 +62,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   /** Wrap the chart and its fallback in the page's card. */
   frame?: (chart: ReactNode) => ReactNode;
 }>) {
-  const { controls, ready, commit, chosen, automatic } = useCoinChartControls(true, poolKey, initialControls, false);
+  const { controls, ready, commit, chosen, automatic } = useCoinChartControls(true, poolKey, initialControls, false, true);
   // A saved range this pool barely traded in opens on all history instead, once (`useEntryRange`).
   const entryRange = useEntryRange();
   const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });
@@ -110,7 +110,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   const [contextRetry] = useState(() => new ContextRetry());
   const pendingRange = useRef<ChartControls | null>(null);
   const [history] = useState(() => new ChartHistory());
-  /** What this tab holds of the pool for `choice`. Live has its own tape. */
+  /** What this tab holds of the pool for `choice`. Live has its own tape, held for the next time it is chosen. */
   const heldCandles = (choice: ChartControls) => {
     keepPoolCandles(client, poolKey, history);
     return history.snapshot(choice, [poolKey], Date.now())?.pools[0]?.[1];
@@ -119,7 +119,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   const reach = useIntervalReach(displayed, (next) => {
     for (const choice of next) warmPoolCandles(client, poolKey, choice);
   });
-  const change = (choice: ChartControls) => {
+  const change = (choice: ChartControls, exact = false) => {
     clear();
     entryRange.picked();
     contextRetry.cancel();
@@ -129,7 +129,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     opened.current = poolKey;
     stream.current?.stop();
     stream.current = null;
-    const next = commit(choice, true, displayed);
+    const next = commit(choice, true, displayed, exact);
     const nextKey = chartKey(next);
     const held = heldCandles(next);
     if (!held) { handoff.current = undefined; return; }
@@ -355,6 +355,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     unitChoice={unitChoice}
     hidden={[]}
     pending={query.isFetching}
+    livePreset
     diagnostic={query.error ? publicErrorMessage(query.error, PRICE_HISTORY_UNAVAILABLE) : undefined}
     onControls={change}
     onToggle={() => {}}

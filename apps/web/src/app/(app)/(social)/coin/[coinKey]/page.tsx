@@ -258,7 +258,7 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
 
   const { coinType, name, symbol, decimals, logoUrl, poolKey, poolKeys, quote, major } = poolCoin;
   const [search, requestHeaders, requestCookies, postQuantum] = await Promise.all([searchParams, headers(), cookies(), major ? undefined : readPostQuantumMark(coinType)]);
-  const controls = preferredChartControls(requestCookies.get(CHART_CONTROLS_COOKIE)?.value ?? "", chartSearchOf(search).toString(), DEFAULT_CHART_CONTROLS, poolKey, false);
+  const controls = preferredChartControls(requestCookies.get(CHART_CONTROLS_COOKIE)?.value ?? "", chartSearchOf(search).toString(), DEFAULT_CHART_CONTROLS, poolKey, false, true);
   const config = webConfig();
   const signing = config.signingChain ? { network: config.signingChain.network, privyAppId: config.privyAppId, nonce: requestHeaders.get("x-nonce") ?? "" } : undefined;
   const chartLoading = <CompactChartLoading external controls={controls} />;

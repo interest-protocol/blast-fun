@@ -86,6 +86,20 @@ export function tradedBuckets(candles: ChartCandlePage["candles"]): number[] {
   return candles.filter((candle) => candle.volumeQuote > 0n).map((candle) => candle.bucketStart);
 }
 
+/** A quiet coin's Live view reaches back past its five minutes until it holds this many seconds that traded. */
+export const LIVE_TRADED_SECONDS = 60;
+
+/**
+ * Where the Live view starts: five minutes back (`from`), or further where fewer than `LIVE_TRADED_SECONDS` traded since,
+ * so a quiet coin shows its latest trades instead of an empty plot. It always starts on a trade, which a window that
+ * rolls on still holds: the plot only loses its oldest candles and is never drawn again from scratch.
+ */
+export function liveWindowStart(candles: ChartCandlePage["candles"], from: number): number {
+  const traded = [...new Set(tradedBuckets(candles))].sort((left, right) => left - right);
+  const recent = traded.filter(at => at >= from).length;
+  return traded.slice(-Math.max(LIVE_TRADED_SECONDS, recent))[0] ?? from;
+}
+
 /** A bounded range with fewer distinct traded candles than this reads as broken on entry, so the chart opens on all history. */
 const QUIET_RANGE_CANDLES = 3;
 
@@ -205,11 +219,14 @@ export function choseAllInterval(saved: string, search: string, coin: string): b
   return own?.range === "all" && own.interval !== undefined;
 }
 
-/** What a chart opens on: the link, then the viewer's choice on this coin, then their latest choice on any coin, then `initial`. */
+/**
+ * What a chart opens on: the link, then the viewer's choice on this coin, then their latest choice on any coin, then `initial`.
+ * `live`: a launch's own chart. `livePreset`: the chart offers Live, so a link may name it.
+ */
 export function preferredChartControls(saved: string, search: string, initial: ChartControls, coin: string, live = true, livePreset = live): ChartControls {
   const url = (key: string) => linkedField(search, key);
   const stored = (key: string) => linkedField(saved, key);
-  const parse = live ? parseLiveChartControls : parseChartControls;
+  const parse = live || livePreset ? parseLiveChartControls : parseChartControls;
   if (live && !livePreset && url("range") === "live") return initial;
   const own = coinChoice(saved, coin);
   const savedRange = own?.range ?? parse({ range: stored("range") }, initial).range;
@@ -284,10 +301,10 @@ export function candleGaps(page: ChartCandlePage): CandleGap[] {
 
 /**
  * The chart can render venue candles whose read only supplies total trade counts. `lastTrade` is the trade the candle
- * closed at, when it came live.
+ * closed at, when it came live. `unseen`: some of its trades were never here, so only its close is known.
  */
 export type ChartCandle = Pick<Candle, "bucketStart" | "open" | "high" | "low" | "close" | "volumeQuote" | "trades"> &
-  Partial<Pick<Candle, "buys" | "sells" | "volumeUsd" | "volumeMeme">> & Readonly<{ lastTrade?: Pick<PoolTrade, "volumeUsd" | "quoteAmount"> }>;
+  Partial<Pick<Candle, "buys" | "sells" | "volumeUsd" | "volumeMeme">> & Readonly<{ lastTrade?: Pick<PoolTrade, "volumeUsd" | "quoteAmount">; unseen?: true }>;
 export type ChartCandlePage = Omit<PoolCandlePage, "candles" | "venue"> & Readonly<{ venue: string; candles: readonly ChartCandle[]; truncated?: boolean; liveTrades?: readonly PoolTrade[] }>;
 
 /** One source's chart: blast-infra's section, or loading before its first answer. */

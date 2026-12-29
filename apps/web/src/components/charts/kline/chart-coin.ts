@@ -1,3 +1,4 @@
+import type { FloatState } from "./trade-floats.ts";
 import type { TradeLevel } from "./trade-levels.ts";
 import type { ChartIndicatorId, IndicatorSettings } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import type { ChartStyleId } from "#web/components/blast-ui/blocks/coin/chart-styles.ts";
@@ -5,6 +6,9 @@ import type { ChartDrawing, DrawTool } from "#web/components/blast-ui/blocks/coi
 import type { ChangeDrawings } from "#web/components/launchpad/chart/coin-drawings.ts";
 import { createContext, type RefObject } from "react";
 import type { PersonTrade } from "./people-bubbles.ts";
+
+/** Live's floats, held above its chart: a coin's first trade is what draws the chart, and its row is there when it does. */
+export const LandedFloats = createContext<Readonly<{ state: FloatState; draws: (pools: readonly string[]) => void }> | null>(null);
 
 /** The coin the chart draws, for its floating trades; null draws none. */
 export const ChartCoin = createContext<string | null>(null);

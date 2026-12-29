@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { MarketCoinSwap } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import type { MarketStreamRequest } from "#web/components/launchpad/market-stream-hub.ts";
+import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installLiveSocket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
+
+installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
+const { tapePressure } = await import("#web/components/social/bonding/coin-market-facts.ts");
+const { newestStretch, useSharedCoinTape } = await import("./use-shared-coin-tape.ts");
+
+const swap = (checkpoint: number, side: "buy" | "sell", usd: string) => ({
+  cursor: `${checkpoint}:0:0:0`, timestamp_ms: Date.now(), digest: "1".repeat(43), side, venue: "cetus", pool_id: `0x${"1".repeat(64)}`,
+  coin_type: SUI_COIN_TYPE, quote_type: "0x2::usdc::USDC", quote_amount: "1", base_amount: "1", usd_value: usd, sender: `0x${checkpoint}`,
+}) as unknown as MarketCoinSwap;
+
+// This fails if the swaps after the snapshot, which are past its last checkpoint, are left out of the latest trades.
+test("each live SUI swap moves its pressure, and a gap starts it anew", async (t) => {
+  const socket = installLiveSocket();
+  let listener: MarketStreamRequest["listener"] | undefined;
+  t.mock.method(MarketStreamHub.prototype, "subscribe", (request: MarketStreamRequest) => {
+    listener = request.listener;
+    return { state: () => "live", ready: () => true, stop: () => {} };
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); socket.restore(); });
+  function Probe() {
+    const pressure = tapePressure(newestStretch(useSharedCoinTape(SUI_COIN_TYPE, `cetus:0x${"1".repeat(64)}`, true)), true, null);
+    return <output>{pressure && `${pressure.bought}/${pressure.sold}`}</output>;
+  }
+  await act(async () => root.render(<Probe />));
+  const tell = (swaps: readonly MarketCoinSwap[], fresh: MarketCoinSwap | null, fromCheckpoint: number, throughCheckpoint: number) =>
+    act(async () => listener!.coinTape!(swaps, fresh, { fromCheckpoint, throughCheckpoint }));
+  const first = [swap(100, "buy", "10"), swap(95, "sell", "10")];
+  await tell(first, null, 90, 100);
+  assert.equal(container.textContent, "10/10");
+  let swaps = [swap(101, "buy", "30"), ...first];
+  await tell(swaps, swaps[0]!, 90, 100);
+  assert.equal(container.textContent, "40/10");
+  swaps = Array.from({ length: 20 }, (_, index) => swap(140 - index, "sell", "1"));
+  await tell(swaps, swaps[0]!, 90, 100);
+  assert.equal(container.textContent, "0/20", "the snapshot's own swaps have all been passed");
+  await tell([swap(500, "buy", "7")], null, 490, 500);
+  assert.equal(container.textContent, "7/0", "nothing from before the gap");
+});

@@ -115,14 +115,23 @@ function tradedCandle(previous: Candle | undefined, trade: PoolTrade & { price: 
   };
 }
 
+/** An opening round's fill hands out what the round bought: the round itself is the trade, so a fill is counted nowhere. */
+export const isExecution = ({ kind }: Pick<PoolTrade, "kind">) => kind !== "opening_round_fill";
+
+/** A second with trades nobody here has seen: its price is known, and its open, high, low and volume are not. */
+const priceOnly = (candle: Candle, price: string): ChartCandle & Candle =>
+  ({ ...candle, open: price, high: price, low: price, close: price, volumeQuote: 0n, volumeMeme: 0n, volumeUsd: null, buys: 0, sells: 0, trades: 0, unseen: true });
+
 function addTrade(candles: Candle[], trade: PoolTrade, interval: CandleInterval, request: ChartRequest): void {
-  if (trade.kind === "opening_round_fill" || trade.price === null) return;
+  if (!isExecution(trade) || trade.price === null) return;
   const bucketStart = candleBucketStart(interval, trade.timestampMs);
   if (request.from !== undefined && bucketStart < request.from) return;
   const previous = candles.at(-1);
   if (previous && bucketStart < previous.bucketStart) throw new ChartBackfillRequired("trade precedes the loaded head");
   if (!previous && request.from !== undefined) throw new ChartBackfillRequired("bounded empty history has no previous-close anchor");
-  const candle = tradedCandle(previous, { ...trade, price: trade.price }, bucketStart);
+  const candle = previous?.bucketStart === bucketStart && (previous as ChartCandle).unseen
+    ? { ...priceOnly(previous, trade.price), lastTrade: { volumeUsd: trade.volumeUsd, quoteAmount: trade.quoteAmount } }
+    : tradedCandle(previous, { ...trade, price: trade.price }, bucketStart);
   if (previous?.bucketStart === bucketStart) candles[candles.length - 1] = candle;
   else candles.push(candle);
 }
@@ -131,6 +140,38 @@ export function candlesFromTrades(trades: readonly PoolTrade[]): Candle[] {
   const candles: Candle[] = [];
   for (const trade of trades) addTrade(candles, trade, "1s", { interval: "1s", capped: false });
   return candles;
+}
+
+/**
+ * Live's candles from its list of trades. One cut to its most (`truncated`) can begin inside a second, whose earlier
+ * trades may be its high: that second is left out. When it is the only one, its last price is all that is known of it.
+ */
+export function wholeSeconds(trades: readonly PoolTrade[], truncated: boolean): Candle[] {
+  const candles = candlesFromTrades(trades);
+  const [first, second] = candles;
+  if (!truncated || !first) return candles;
+  if (second) return candles.slice(1);
+  return [priceOnly(first, first.close)];
+}
+
+/**
+ * A new read of Live's tape after the page it follows. Where the read reaches back to trades the page has, without a
+ * difference, the page's candles stand and only what is newer is added: a read of a busy pool holds a few seconds.
+ */
+export function continueLive(held: StreamChartPage | null, read: StreamChartPage): StreamChartPage {
+  const known = held?.liveTrades;
+  if (!held || !known?.length || !read.liveTrades || held.poolKey !== read.poolKey) return read;
+  const last = known.at(-1)!.cursor;
+  const at = read.liveTrades.findIndex(({ cursor }) => cursor === last);
+  const met = Math.min(at + 1, known.length);
+  if (at < 0 || known.slice(-met).some(({ cursor }, index) => cursor !== read.liveTrades![at + 1 - met + index]!.cursor)) return read;
+  const candles = [...held.candles];
+  try {
+    for (const trade of read.liveTrades.slice(at + 1)) addTrade(candles, trade, "1s", { interval: "1s", capped: false });
+  } catch {
+    return read;
+  }
+  return { ...read, truncated: held.truncated || read.truncated, candles: candles.slice(-LIVE_CANDLES) };
 }
 
 /** A Live trace point. A null price ends the trace until the next priced execution. */
@@ -162,6 +203,9 @@ function traceStep(held: LivePricePoint | undefined, timestampMs: number, price:
   return [...hold, { timestampMs, price: null }];
 }
 
+/** The most seconds Live keeps: half an hour of a coin that trades every second. */
+const LIVE_CANDLES = 1_800;
+
 function applyLiveTrade(page: StreamChartPage, tape: readonly PoolTrade[], trade: PoolTrade, request: ChartRequest): StreamChartPage {
   const last = tape.at(-1);
   if (last && compareEventCursors(trade.cursor, last.cursor) <= 0) {
@@ -169,11 +213,11 @@ function applyLiveTrade(page: StreamChartPage, tape: readonly PoolTrade[], trade
     throw new ChartBackfillRequired("trade precedes the loaded tape");
   }
   const liveTrades = [...tape, trade].slice(-TRADE_PAGE.max);
-  const candles = [...page.candles];
+  // The candles outlive the tape: a second with more trades than it holds keeps its open, its high and all its volume.
+  // Whole seconds leave at the start, so a candle never changes for being old.
+  const candles = page.candles.slice(1 - LIVE_CANDLES);
   addTrade(candles, trade, page.interval, request);
-  // Rebuild the bounded tape when its first trade rolls out, since its bucket may have retained trades.
-  const nextCandles = liveTrades[0] === tape[0] || !last ? candles : candlesFromTrades(liveTrades);
-  return { ...page, liveTrades, candles: nextCandles, truncated: page.truncated || liveTrades.length === TRADE_PAGE.max };
+  return { ...page, liveTrades, candles, truncated: page.truncated || liveTrades.length === TRADE_PAGE.max };
 }
 
 /** Apply ordered, previously unseen frames after the HTTP checkpoint fence. No gap filling. */

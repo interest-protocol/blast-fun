@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, LIVE_AXIS_SHARE, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, fillGaps, foldTrade, foldTrades, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 import { barReader } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
@@ -108,16 +108,21 @@ test("every trade history has not caught up with stays on the open bars, in time
   assert.equal(foldTrades(history, "1m", []), history);
 });
 
-test("a quiet coin's series is continuous: flat bars at the previous close through the current bucket, the newest buckets only", () => {
-  const M = 60_000;
-  const bar = (minute: number, close: number, volume = 1, open = close): Bar => ({ timestamp: minute * M, open, high: Math.max(open, close), low: Math.min(open, close), close, volume });
-  assert.deepEqual(fillGaps([bar(0, 2), bar(3, 5)], "1m", 5 * M + 30_000),
+test("Live holds a quiet coin's price for a few seconds after a trade, then waits, so its trades stay side by side", () => {
+  const S = 1_000;
+  const bar = (second: number, close: number, volume = 1, open = close): Bar => ({ timestamp: second * S, open, high: Math.max(open, close), low: Math.min(open, close), close, volume });
+  const times = (bars: readonly Bar[]) => bars.map(({ timestamp }) => timestamp / S);
+  assert.deepEqual(fillGaps([bar(0, 2), bar(3, 5)], "1s", 5 * S + 300),
     [bar(0, 2), bar(1, 2, 0), bar(2, 2, 0), bar(3, 5, 1, 2), bar(4, 5, 0), bar(5, 5, 0)], "each bar opens at the previous close and the tail runs to now");
-  assert.deepEqual(fillGaps([], "1m", 0), []);
-  assert.deepEqual(fillGaps([{ ...bar(0, 2), timestamp: 20_000 }, bar(1, 3)], "1m", M), [bar(0, 2), bar(1, 3, 1, 2)], "a carried close snaps to its bucket");
-  const sparse = fillGaps([bar(0, 1), bar(9, 2)], "1m", 9 * M, 4);
-  assert.deepEqual(sparse.map((row) => row.timestamp / M), [0, 6, 7, 8, 9], "only the newest buckets up to the cap are filled");
-  assert.equal(fillGaps([bar(0, 1), bar(MAX_FILLED_BARS * 3, 2)], "1m", MAX_FILLED_BARS * 3 * M).length, MAX_FILLED_BARS + 1);
+  assert.deepEqual(fillGaps([], "1s", 0), []);
+  assert.deepEqual(fillGaps([{ ...bar(0, 2), timestamp: 400 }, bar(1, 3)], "1s", S), [bar(0, 2), bar(1, 3, 1, 2)], "a carried close snaps to its bucket");
+  const quiet = [bar(0, 1), bar(2_000, 2)];
+  assert.deepEqual(times(fillGaps(quiet, "1s", 9_000 * S)), [0, 1, 2, 3, 4, 5, 2_000, 2_001, 2_002, 2_003, 2_004, 2_005]);
+  // The plot only grows at its end: a second that passes, and a trade after a long silence, reload nothing.
+  const waiting = fillGaps(quiet, "1s", 2_003 * S);
+  for (const next of [fillGaps(quiet, "1s", 2_004 * S), fillGaps([...quiet, bar(9_000, 3)], "1s", 9_000 * S)]) {
+    assert.equal(barChanges(waiting, next).kind, "update");
+  }
 });
 
 test("an older quiet bucket the server fills later reloads the chart so the plot shows it", () => {
@@ -183,6 +188,7 @@ test("a quiet coin's price axis spans 2% of its level, never ten-dollar steps on
   assert.equal(steady.displayRange, steady.range);
   const wide = { ...tight, from: 9_000, realFrom: 9_000, displayFrom: 9_000, range: 1_979, realRange: 1_979, displayRange: 1_979 };
   assert.deepEqual(steadyAxisRange(wide), wide, "a range that moved is kept");
+  assert.ok(Math.abs(steadyAxisRange(tight, LIVE_AXIS_SHARE).range - 10_974.5 * .002) < 1e-9, "Live comes closer, so a small trade moves its candle");
 });
 
 test("the price axis reaches the price now when the candles in view closed elsewhere", () => {
@@ -326,4 +332,20 @@ test("a crowded axis keeps every second number, and the same prices as it moves"
   assert.deepEqual(kept(970, 34), [980, 1_000, 1_020, 1_040, 1_060]);
   assert.equal(kept(960, 60).length, 10, "a roomy axis keeps them all");
   assert.equal(fewerTicks(ticks(960, 34).slice(0, 2)).length, 2, "two give the axis its scale");
+});
+
+test("the plot of a chart left open for hours is drawn again once it holds far more than its series", () => {
+  const second = (at: number): Bar => ({ timestamp: at * 1_000, open: 1, high: 1, low: 1, close: 1, volume: 1 });
+  const series = (from: number) => Array.from({ length: 300 }, (_, index) => second(from + index));
+  let shown: readonly Bar[] = series(0);
+  let redrawn = 0;
+  let longest = 0;
+  for (let from = 1; from <= 3_600; from++) {
+    const changes = barChanges(shown, series(from));
+    if (changes.kind === "reset") redrawn++;
+    shown = changes.kind === "reset" ? series(from) : changes.kept;
+    longest = Math.max(longest, shown.length);
+  }
+  assert.ok(longest <= 1_200, `${longest} bars held`);
+  assert.ok(redrawn <= 4, `${redrawn} redraws in an hour`);
 });

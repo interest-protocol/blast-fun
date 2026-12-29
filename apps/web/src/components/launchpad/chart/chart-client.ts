@@ -6,7 +6,7 @@ import { sectionFromRead, type Section } from "@blast/core/modules/launchpad-con
 import { responseError } from "#web/lib/errors.ts";
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
-import { candlesFromTrades, sameChartMigration } from "./chart-live-model";
+import { wholeSeconds, sameChartMigration } from "./chart-live-model";
 
 /**
  * Which pools the browser charts (through this app's `/api/launchpad/market`
@@ -135,11 +135,12 @@ async function readLiveTrades(poolKey: string, dependencies: MarketDataDependenc
   if (read.data.kind === "refused") return { section: { state: "unavailable", reason: `refused:${read.data.error.code}`, provenance: read.provenance }, page: null };
   const tape = read.data.value.trades;
   const liveTrades = tape.slice().reverse();
+  const truncated = tape.length === TRADE_PAGE.max;
   const venue = poolKey.split(":")[0] as PoolCandlePage["venue"];
   const page: StreamChartPage = {
     poolKey, venue, source: venue === "blast_curve" ? "curve" : "venue",
-    interval: "1s", migration, liveTrades, candles: candlesFromTrades(liveTrades),
-    truncated: tape.length === TRADE_PAGE.max,
+    interval: "1s", migration, liveTrades, truncated,
+    candles: wholeSeconds(liveTrades, truncated),
   };
   return { section: sectionFromRead({ ...read, data: page }, (page) => page.liveTrades?.length === 0), page };
 }

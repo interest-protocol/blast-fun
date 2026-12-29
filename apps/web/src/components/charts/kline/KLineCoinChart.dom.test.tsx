@@ -146,7 +146,8 @@ for (const appended of [false, true]) for (const manual of [false, true]) {
     const x = () => (chart.convertToPixel({ timestamp }, { paneId: "candle_pane" }) as { x: number }).x;
     const before = x();
     await show(withTail(NOW, false));
-    assert.ok(chart.getVisibleRange().to < chart.getDataList().length - 1, "held-only data does not move the chart");
+    if (manual) assert.ok(chart.getVisibleRange().to < chart.getDataList().length - 1, "held-only data does not move the chart");
+    else assert.ok(chart.getVisibleRange().to >= chart.getDataList().length - 1, "a silence is a few bars long, so the newest one stays in view");
     await show(withTail(NOW + (appended ? 60_000 : 0), true));
     assert.equal(chart.getBarSpace().bar, spacing, "resuming preserves candle width");
     if (manual) assert.ok(Math.abs(x() - before) <= 1, "a trade preserves the inspected timestamp");
@@ -592,7 +593,8 @@ test("the legend stands on the foot it is given, short of the price axis, and Sh
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   let cleared = 0;
-  const hidden: LegendNote = { text: "Trades under $10 hidden", short: null, under: 10 };
+  const { marksNote } = await import("./marker-filter.ts");
+  const hidden = marksNote({ hidden: true, unsized: false }, 10, null);
   const show = (note: LegendNote | null) => act(async () => root.render(
     <ChartLegend signals={[]} note={note} onShowAll={() => { cleared++; }} foot={300} axis={64} />,
   ));
@@ -600,14 +602,14 @@ test("the legend stands on the foot it is given, short of the price axis, and Sh
   const legend = container.querySelector<HTMLElement>("[data-chart-legend]")!;
   assert.equal(legend.style.getPropertyValue("--legend-foot"), "300px", "anchored to the pane's foot");
   assert.equal(legend.style.getPropertyValue("--legend-axis"), "72px", "short of the price axis, and only as wide as its chips");
-  assert.match(legend.textContent ?? "", /Trades under \$10 hidden/, "the wide form says what the filter left off");
+  assert.match(legend.textContent ?? "", /Markers under \$10 hidden/, "the wide form says what the filter left off");
   const button = container.querySelector<HTMLButtonElement>("[data-chart-legend] button")!;
   assert.match(button.textContent ?? "", /Show all/);
-  assert.match(button.textContent ?? "", /Show under \$10/, "the narrow form names the hidden size on its button");
+  assert.match(button.textContent ?? "", /Mark <\$10/, "the narrow form names the hidden size on its button");
   await act(async () => button.click());
   assert.equal(cleared, 1);
-  await show({ text: "Trades since 09:12", short: "Since 09:12", under: null });
-  assert.match(container.textContent ?? "", /Trades since 09:12/);
+  await show(marksNote({ hidden: false, unsized: false }, 0, "09:12"));
+  assert.match(container.textContent ?? "", /Markers since 09:12/);
   assert.equal(container.querySelector("[data-chart-legend] button"), null, "every size is shown already: nothing to press");
   await show(null);
   assert.equal(container.querySelector("[data-chart-legend]"), null, "nothing to say: no legend");

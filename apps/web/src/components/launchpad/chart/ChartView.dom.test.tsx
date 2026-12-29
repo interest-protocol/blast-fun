@@ -359,7 +359,7 @@ test("Live draws candles on every screen with the newest trade as the flag on th
   };
   await render(null);
   assert.ok(container.querySelector("[data-kline-plot]"));
-  assert.ok(container.querySelector('button[aria-label="Chart range: Live, last 5 minutes"]'));
+  assert.ok(container.querySelector('button[aria-label="Chart range: Live, the latest trades"]'));
   assert.equal(container.querySelector('[aria-label="Chart style"]'), null, "Live draws candles too, on every screen");
 
   assert.equal(container.querySelector("[data-stream-notice]"), null);
@@ -1087,7 +1087,7 @@ test("a desktop coin chart keeps Live and all seven intervals on one row, off wh
     </CoinPageRanges>
   </AppRouterContext>));
   const intervals = () => [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Candle interval"] button')];
-  const live = () => container.querySelector<HTMLButtonElement>('[aria-label="Live, last 5 minutes"]')!;
+  const live = () => container.querySelector<HTMLButtonElement>('[aria-label="Live, each trade as it lands"]')!;
   try {
     await render({ range: "1h", interval: "1m" });
     assert.equal(container.querySelector('[aria-label^="Chart range and interval"]'), null, "no range menu on desktop");

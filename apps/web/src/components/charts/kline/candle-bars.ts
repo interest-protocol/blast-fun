@@ -10,9 +10,9 @@ const HOUR_MS = 3_600_000;
 /**
  * One KLineCharts bar: a bucket's start (ms), its prices in the shown unit, its quote volume and, when its trades had a
  * dollar price, its `tradedRate` and their count. `turnover` is a dollar bar's volume in the shown unit, `bought` the coins its trades moved, when the read said. `closing` is the rate its last trade paid, when known. `inherited`
- * marks a dollar bar whose open is the close before it.
+ * marks a dollar bar whose open is the close before it. `unseen`: it traded, and only its close is known.
  */
-export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; turnover?: number; bought?: number; rate?: number; trades?: number; closing?: number; inherited?: true }>;
+export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; turnover?: number; bought?: number; rate?: number; trades?: number; closing?: number; inherited?: true; unseen?: true }>;
 
 function displayBucket(start: number, source: CandleInterval, interval?: CandleInterval) {
   return interval && interval !== source ? candleBucketStart(interval, start) : start;
@@ -40,6 +40,7 @@ export function barReader(memeDecimals: number | null, quoteDecimals: number | n
       ...(candle.volumeMeme !== undefined && memeDecimals !== null && { bought: quoteCoins(candle.volumeMeme, memeDecimals) }),
       ...(rate && { rate, trades: candle.trades }),
       ...(closing && { closing }),
+      ...(candle.unseen && { unseen: candle.unseen }),
     };
     cache.set(candle, bar);
     return bar;
@@ -71,6 +72,8 @@ export function flatBar(timestamp: number, close: number): Bar {
 }
 
 export function joinBars(earlier: Bar, later: Bar): Bar {
+  // What one part lacks, the whole lacks.
+  if (earlier.unseen || later.unseen) return { ...flatBar(earlier.timestamp, later.close), ...(later.closing && { closing: later.closing }), unseen: true };
   const volume = earlier.volume + later.volume;
   const rate = earlier.rate && later.rate ? (earlier.rate * earlier.volume + later.rate * later.volume) / volume : earlier.rate ?? later.rate;
   return {
@@ -198,7 +201,7 @@ function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonl
     const before = bars[index - 1];
     const value = bar.close * closing[index]!;
     if (volume === 0) {
-      drawn.push(flatBar(timestamp, before?.close === bar.close ? drawn[index - 1]!.close : value));
+      drawn.push({ ...flatBar(timestamp, before?.close === bar.close ? drawn[index - 1]!.close : value), ...(bar.unseen && { unseen: bar.unseen }) });
       continue;
     }
     // An inherited open is no trade of this bar. A high or low that only the open reached is worth what the open is.

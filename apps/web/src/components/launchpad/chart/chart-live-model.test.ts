@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+
 import { parsePoolCandlePage, type Candle, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { applyChartFrame, candlesFromTrades, ChartBackfillRequired, liveTrace, parseChartFrame } from "./chart-live-model.ts";
+import type { StreamChartPage } from "./chart-client.ts";
+import { applyChartFrame, candlesFromTrades, ChartBackfillRequired, continueLive, liveTrace, parseChartFrame, wholeSeconds, type ChartFrame } from "./chart-live-model.ts";
 import { chartRequest, parseChartControls, parseLiveChartControls, type ChartCandle } from "./chart-model.ts";
 
 const POOL = `blast_curve:0x${"11".repeat(32)}`;
@@ -151,6 +154,22 @@ test("the Live tape applies an execution once and agrees with a clean tape fetch
   assert.deepEqual(after.candles, candlesFromTrades([earlier.trade, next.trade]));
 });
 
+// This fails if a second busier than the tape holds loses its open, its high or its volume, or a full tape redraws old candles.
+test("a busy coin's candles outlive the tape they came from", () => {
+  const liveRequest = chartRequest({ interval: "1s", range: "live" }, NOW);
+  let live: ReturnType<typeof page> & { liveTrades?: readonly PoolTrade[] } = { ...page([]), liveTrades: [] };
+  const second = Math.ceil(NOW / 1_000) * 1_000;
+  for (let index = 0; index < 450; index++) {
+    // 150 trades a second for three seconds. The very first is the highest.
+    const frame = parseChartFrame(wire(11 + index, second + Math.floor(index / 150) * 1_000 + index % 150, index === 0 ? "9" : "2"), POOL, expected, null);
+    const next = applyChartFrame(live, frame, liveRequest) as typeof live;
+    if (live.candles.length > 1) assert.equal(next.candles[0], live.candles[0], "a finished candle is never made again");
+    live = next;
+  }
+  assert.equal(live.liveTrades!.length, 200);
+  assert.deepEqual(live.candles.map(({ high, open, trades }) => [open, high, trades]), [["9", "9", 150], ["2", "2", 150], ["2", "2", 150]]);
+});
+
 test("the Live trace holds confirmed prices to the coverage edge and breaks at an unpriced execution", () => {
   const at = (frame: ReturnType<typeof parseChartFrame>) => { assert.ok(frame.type === "trade"); return frame.trade; };
   const before = at(parseChartFrame(wire(10, NOW - 10_000, "1"), POOL, expected, null));
@@ -164,4 +183,43 @@ test("the Live trace holds confirmed prices to the coverage edge and breaks at a
   ], "nothing is drawn after a price the tape cannot confirm");
   assert.deepEqual(liveTrace([{ ...before, price: null }], NOW, NOW + 5_000), [], "no confirmed price, no trace");
   assert.deepEqual(liveTrace([before], NOW, NOW - 1), [], "coverage that ends before the window draws nothing");
+});
+
+test("a cut list of trades draws only the seconds it holds whole", () => {
+  const second = Math.ceil(NOW / 1_000) * 1_000;
+  const trades = [[0, "3"], [900, "4"], [1_000, "5"], [2_000, "6"]].map(([at, price], index) => {
+    const frame = parseChartFrame(wire(11 + index, second + Number(at), String(price)), POOL, expected, null);
+    assert.ok(frame.type === "trade");
+    return frame.trade;
+  });
+  assert.equal(wholeSeconds(trades, false).length, 3);
+  assert.deepEqual(wholeSeconds(trades, true).map(({ open, close }) => [open, close]), [["4", "5"], ["5", "6"]]);
+  const [only] = wholeSeconds(trades.slice(0, 2), true);
+  assert.deepEqual([only?.open, only?.high, only?.low, only?.close, only?.volumeQuote, only?.trades], ["4", "4", "4", "4", 0n, 0], "of a list inside one second only the last price is sure");
+  const held: StreamChartPage = { poolKey: POOL, venue: "blast_curve", source: "curve", interval: "1s", migration: null, liveTrades: trades.slice(0, 1), truncated: true, candles: wholeSeconds(trades.slice(0, 1), true) };
+  const last = applyChartFrame(held, { type: "trade", poolKey: POOL, checkpoint: 12, cursor: trades[1]!.cursor, trade: trades[1]! } as ChartFrame, { interval: "1s", capped: false }).candles.at(-1);
+  assert.deepEqual([last?.open, last?.high, last?.close, last?.trades], ["4", "4", "4", 0], "nor is it with one more trade in that second");
+  assert.deepEqual(last && "lastTrade" in last && last.lastTrade, { volumeUsd: trades[1]!.volumeUsd, quoteAmount: trades[1]!.quoteAmount }, "whose dollars are its close");
+});
+
+test("a new read of Live goes on from the candles it meets, and stands alone where it does not", () => {
+  const second = Math.ceil(NOW / 1_000) * 1_000;
+  const trades = ["9", "3", "4", "5", "6"].map((price, index) => {
+    const frame = parseChartFrame(wire(11 + index, second + index * 400, price), POOL, expected, null);
+    assert.ok(frame.type === "trade");
+    return frame.trade;
+  });
+  const page = (from: number, to: number, truncated = false): StreamChartPage => {
+    const liveTrades = trades.slice(from, to);
+    return { poolKey: POOL, venue: "blast_curve", source: "curve", interval: "1s", migration: null, liveTrades, truncated, candles: wholeSeconds(liveTrades, truncated) };
+  };
+  const joined = continueLive(page(0, 3), page(1, 5, true));
+  assert.deepEqual(joined.candles, page(0, 5).candles, "the first second keeps its high, and what came since is added once");
+  assert.deepEqual(joined.liveTrades, page(1, 5).liveTrades);
+  const later = page(3, 5, true);
+  assert.equal(continueLive(page(0, 3), later), later, "a gap");
+  const other = { ...page(0, 3), liveTrades: [trades[1]!, trades[2]!].map((trade, index) => index ? trade : { ...trade, cursor: trades[0]!.cursor }) };
+  const read = page(1, 5, true);
+  assert.equal(continueLive(other, read), read, "the page had missed a trade the read has");
+  assert.equal(continueLive(null, read), read);
 });

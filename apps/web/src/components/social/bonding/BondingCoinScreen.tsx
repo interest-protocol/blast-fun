@@ -41,7 +41,7 @@ import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState,
 import { useRouter } from "next/navigation";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/coins/use-indexed-pool-solid.ts";
-import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
+import { latestCoinTapeCue, newestStretch, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
 import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/social/coins/IndexedPoolTrades.tsx";
 
 import { movePeriod, shortPeriod } from "#web/lib/home-window.ts";
@@ -134,7 +134,8 @@ import { CoinTopTraders } from "./CoinTopTraders.tsx";
 import { useListVisit, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement, CoinTerminal, useNarrowCoin } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
-import { coinMarketFacts, rowFacts, windowPressure } from "./coin-market-facts.ts";
+import { coinMarketFacts, rowFacts, tapePressure } from "./coin-market-facts.ts";
+import { useLivePressure } from "./use-live-pressure.ts";
 import { useHeaderFactsShown } from "./use-header-facts-shown.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
 import { bundleFact, linkedCheckState, withFewHolders, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
@@ -1272,9 +1273,9 @@ function useHeaderMove(coinType: string | null, streamed: LiveCoinStats | null, 
  * react-doctor gate allows.
  *
  * `stats` is already newer than the read where it is non-null (`statsAfterRead`), so preferring it
- * is never showing something older. Liquidity and the pressure split stay on the read: the frame
- * sends those in quote atoms, and converting them needs `quote_usd` and `quote_decimals` applied
- * per figure, which is its own change rather than a line in this one.
+ * is never showing something older. Liquidity stays on the read: the frame sends it
+ * in quote atoms, and converting them needs `quote_usd` and `quote_decimals` applied, which is its
+ * own change rather than a line in this one.
  */
 function rowFigures(coin: HomeCoin | null, stats: LiveCoinStats | null) {
   return {
@@ -1316,8 +1317,6 @@ function rowFigures(coin: HomeCoin | null, stats: LiveCoinStats | null) {
     dev: coin?.trader_stats?.dev ?? null,
     /** Dollars bought minus dollars sold in the window; null when a trade in it is unpriced. */
     netUsd: coin?.trader_stats?.net_usd ?? null,
-    /** What the window's dollars and wallets were split between buying and selling. */
-    pressure: windowPressure(coin?.activity ?? null),
   };
 }
 
@@ -1363,10 +1362,11 @@ function poolFacts(view: View): Readonly<{ exists: boolean; dayVolumeUsd: string
   return { exists: view.pool !== null && view.pool !== undefined, dayVolumeUsd: view.coin?.stats.day.volumeUsd ?? null };
 }
 
-/** The window's pressure, read from the row the facts above it already paid for. */
+/** The window's pressure, from the row the facts above it already paid for and every trade since. */
 function CoinPressure({ view, streamed }: Readonly<{ view: View; streamed: LiveCoinStats | null }>) {
-  const market = useHomeCoinMarket(view.identity.coinType, streamed);
-  return <PressureBar pressure={market.pressure} />;
+  const { coinType } = view.identity;
+  const { coin } = useHomeCoin(coinType, streamed);
+  return <PressureBar pressure={useLivePressure({ coinType, coin, stats: streamed })} />;
 }
 
 function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed, displayedFdv, inHeader = false }: Readonly<{
@@ -1585,7 +1585,7 @@ function useLegacyCoinActivity(coinType: string, poolKey: VenuePoolKey, poolKeys
   const trades = useIndexedPoolTradeView(poolKeys, poolKey, tape);
   const solid = useIndexedPoolSolid(coinType, poolKeys, quote, liveScreen && !tape.live);
   const cue = latestCoinTapeCue(tape, indexedHistoryCue(trades.historyHead, quote), solid);
-  return { live, discovery, trades, cue };
+  return { live, discovery, trades, cue, tape: { swaps: newestStretch(tape), live: tape.live } };
 }
 
 type ListedMarket = Readonly<{ untracked: boolean; homeMarket: ReturnType<typeof useHomeCoinMarket>; major: boolean; venue?: string }>;
@@ -1606,14 +1606,22 @@ function ListedHeaderFacts({ tradeId, ...listed }: ListedMarket & Readonly<{ tra
   return <CoinHeaderFactRow facts={listedFacts(listed)} pending={launchPending ? figurePending : undefined} coinType={null} price={null} tradeId={tradeId} />;
 }
 
-function LegacyOverview({ inHeader, ...listed }: ListedMarket & Readonly<{ inHeader: boolean }>) {
+/** `tape`: a major coin's newest trades. Home has no row for it, so its pressure is theirs. */
+function LegacyOverview({ inHeader, coinType, streamed, tape, ...listed }: ListedMarket & Readonly<{
+  inHeader: boolean; coinType: string; streamed: LiveCoinStats | null; tape: Readonly<{ swaps: ReturnType<typeof newestStretch>; live: boolean }>;
+}>) {
   const phone = usePhoneLayout();
-  const { homeMarket, venue } = listed;
+  const { homeMarket, venue, major } = listed;
+  const { coin } = useHomeCoin(major ? null : coinType, streamed);
+  const ofWindow = useLivePressure({ coinType: major ? null : coinType, coin, stats: major ? null : streamed });
+  const now = useServingClock(major);
+  const pressure = major ? tapePressure(tape.swaps, tape.live, now) : ofWindow;
   const facts = listedFacts(listed);
   return <>
     <MarketOverview facts={venue ? [...facts, { label: "DEX", value: <DexIdentity venue={venue} iconOnly size={18} /> }] : facts} inHeader={inHeader} timing={homeMarket} />
     <CoinPositionSlot preview={!phone} />
-    {homeMarket.pressure && <PressureBar pressure={homeMarket.pressure} />}
+    {/* A pool nobody lists has no figure to wait for. */}
+    {(pressure || major || !listed.untracked) && <PressureBar pressure={pressure} />}
   </>;
 }
 
@@ -1674,7 +1682,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
     quoteMark: <QuoteMark coinType={quote.coinType} coinKey={quoteKey} symbol={quote.symbol} />,
   };
   const price = useChartPriceRead(poolKey);
-  const { live, discovery, trades, cue } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
+  const { live, discovery, trades, cue, tape } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
   const activity = usePoolActivity(coinType, symbol, { trades, units, dev });
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
@@ -1709,7 +1717,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
                 chart={<SectionBoundary subject="chart" loading={chartLoading}>
                   <OwnTradeHistory value={false}><ChartTradeContext value={listedTradeSource(cue, quote, poolKey)}><ChartCoin value={coinType}>{chart}</ChartCoin></ChartTradeContext></OwnTradeHistory>
                 </SectionBoundary>}
-                overview={<LegacyOverview {...listed} inHeader={inHeader} />}
+                overview={<LegacyOverview {...listed} inHeader={inHeader} coinType={coinType} streamed={live.stats} tape={tape} />}
                 activity={<>
                   <LegacyPhoneChecks show={graduated} {...checkProps} />
                   <CoinTradingActivity key={coinType} {...activity} {...(holderMap ? { holderMap } : NO_HOLDERS)}

@@ -116,6 +116,7 @@ function OpeningPlot({ coin, waiting }: OpeningProps) {
     unitChoice={unitChoice}
     hidden={[]}
     pending
+    livePreset
     onControls={ignore}
     onToggle={ignore}
     onRefresh={ignore}

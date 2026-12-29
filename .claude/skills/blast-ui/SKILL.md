@@ -78,8 +78,9 @@ before release; a gap must be fixed or explicitly accepted by the user.
   candles skip intervals with no trades and retain their actual timestamps, OHLC and
   volume. Inactive time must not consume the viewport or force daily candles. Start
   with readable recent price structure, highs/lows and the latest position; older
-  returned history remains available by pan/zoom. Explicit Live mode retains its
-  wall-clock axis. Never fabricate trades or discard real flat-price candles. Do not
+  returned history remains available by pan/zoom. Explicit Live mode keeps
+  every second while a coin trades, and shortens a silence to its first few seconds, so a
+  quiet coin shows its latest trades. Never fabricate trades or discard real flat-price candles. Do not
   claim lifetime coverage from a capped history page. Benchmark the actual move on
   mobile and desktop; preserve explicit choices and inspected views.
 

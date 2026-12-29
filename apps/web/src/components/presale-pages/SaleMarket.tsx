@@ -56,7 +56,8 @@ import { HolderLine } from "#web/components/social/bonding/HolderLine.tsx";
 import { CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { CoinPositionSlot, useHasOrdersPlace } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { useCoinOrdersLink } from "#web/components/launchpad/trade/orders/coin-orders.tsx";
-import { coinMarketFacts, windowPressure } from "#web/components/social/bonding/coin-market-facts.ts";
+import { coinMarketFacts } from "#web/components/social/bonding/coin-market-facts.ts";
+import { useLivePressure } from "#web/components/social/bonding/use-live-pressure.ts";
 import { PressureBar, ChartCard, MarketOverview, type MarketFact } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { CoinCapFigure, CoinPriceFigure, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "#web/components/social/bonding/CoinHeaderParts.tsx";
 import { useHeaderFactsShown } from "#web/components/social/bonding/use-header-facts-shown.ts";
@@ -332,15 +333,15 @@ function poolMarketFacts({ coin, market, live, holders, volume, loading, marketL
 }
 
 /** The pool's facts under the chart. When the header shows the day's volume and the holders, as on a coin page, this row hides them there. */
-function PoolOverview({ claim, coin, facts, inHeader, timing, tradeId }: Readonly<{
-  claim: ReactNode; coin: HomeCoin | null; facts: readonly MarketFact[]; inHeader: boolean; timing: ReturnType<typeof overviewTiming>; tradeId: string | null;
+function PoolOverview({ claim, coinType, coin, stats, facts, inHeader, timing, tradeId }: Readonly<{
+  claim: ReactNode; coinType: string | null; coin: HomeCoin | null; stats: LiveCoinStats | null; facts: readonly MarketFact[]; inHeader: boolean; timing: ReturnType<typeof overviewTiming>; tradeId: string | null;
 }>) {
   const phone = usePhoneLayout();
   return <>
     <MarketOverview timing={timing} tradeId={tradeId} facts={facts} inHeader={inHeader} />
     {claim}
     {phone && <CoinPositionSlot />}
-    <PressureBar pressure={windowPressure(coin?.activity ?? null)} />
+    <PressureBar pressure={useLivePressure({ coinType, coin, stats })} />
   </>;
 }
 
@@ -428,7 +429,7 @@ export function SaleMarketView({
   const poolFacts = poolMarketFacts({ coin, market, live, holders: holderCount, volume: volumeFigure(coin, live, volume, loading), loading, marketLoading });
   // As on a coin page, where there is a terminal header.
   const inHeader = useHeaderFactsShown(header && chart);
-  const overview = header ? <PoolOverview claim={header.claim} coin={coin} facts={poolFacts} inHeader={inHeader} timing={timing} tradeId={tradeId} />
+  const overview = header ? <PoolOverview claim={header.claim} coinType={coin?.coin_type ?? market?.coin_type ?? liquidity?.coin_type ?? null} coin={coin} stats={latest} facts={poolFacts} inHeader={inHeader} timing={timing} tradeId={tradeId} />
     : <SaleOverview coin={coin} holders={holderCount} market={market} marketLoading={marketLoading} live={live} loading={loading} volume={volume} venue={venue} timing={timing} tradeId={tradeId} />;
   const poolLiquidity = market?.liquidity_usd == null ? null
     : <PoolLiquidity usd={market.liquidity_usd} market={market} symbol={coin?.symbol ?? null} />;

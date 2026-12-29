@@ -26,6 +26,7 @@ const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.t
 const { earlyCandlesKey, edgeCheckpoint, readPoolCandles } = await import("./pool-candles.ts");
 
 const { CoinChart } = await import("#web/components/launchpad/chart/CoinChart.tsx");
+const { CoinPageRanges } = await import("#web/components/charts/kline/chart-coin.ts");
 
 const CANDLES = JSON.parse(readFileSync(
   new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-candles-cetus.json", import.meta.url),
@@ -37,7 +38,7 @@ const CONTROLS = { range: "24h", interval: "1m" } as const;
 
 type Price = ChartPriceUpdate | null;
 
-async function mount(t: test.TestContext, reply: (path: string, url: URL) => Response | Promise<Response>, { price, kind = "pool", wait = true, retry = shouldRetry, initialControls = CONTROLS, coinType, gcTime = 0, before, coinSource }: { coinSource?: Partial<ChartSource>; before?: (client: ReturnType<typeof createTestQueryClient>) => void | Promise<void>; gcTime?: number; initialControls?: ChartControls; price?: Price; kind?: "pool" | "coin" | "legacy"; wait?: boolean; retry?: typeof shouldRetry | false; coinType?: string } = {}) {
+async function mount(t: test.TestContext, reply: (path: string, url: URL) => Response | Promise<Response>, { price, kind = "pool", wait = true, retry = shouldRetry, initialControls = CONTROLS, coinType, gcTime = 0, before, coinSource, onCoinPage = false }: { onCoinPage?: boolean; coinSource?: Partial<ChartSource>; before?: (client: ReturnType<typeof createTestQueryClient>) => void | Promise<void>; gcTime?: number; initialControls?: ChartControls; price?: Price; kind?: "pool" | "coin" | "legacy"; wait?: boolean; retry?: typeof shouldRetry | false; coinType?: string } = {}) {
   t.mock.method(Date, "now", () => AT);
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
@@ -76,7 +77,7 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
   />;
   let using = client, generation = 0;
   const render = (enabled = false) => act(async () => {
-    root.render(withQueryClient(using, <LiveScreen key={generation} enabled={enabled}>{kind === "legacy" ? <ChartCoin value="test::coin::KSTL">{view}</ChartCoin> : view}</LiveScreen>));
+    root.render(withQueryClient(using, <LiveScreen key={generation} enabled={enabled}>{kind === "legacy" ? <ChartCoin value="test::coin::KSTL">{onCoinPage ? <CoinPageRanges value={{}}>{view}</CoinPageRanges> : view}</ChartCoin> : view}</LiveScreen>));
   });
   await render();
   if (wait) await act(async () => settleQueries(client));
@@ -1338,4 +1339,47 @@ test("an answer the stream dropped with the tab hidden does not let the edge's c
   assert.equal(drawnRead(chart.container), 100, "the answer was dropped");
   await pass(2_000);
   assert.equal(drawnRead(chart.container), null);
+});
+
+// Listed coins had every live trade and no Live view.
+for (const kind of ["legacy", "pool"] as const) test(`a ${kind === "legacy" ? "listed coin" : "sale's pool"} chart has Live, drawn from the pool's own trades`, async (t) => {
+  const trades = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-trades-cetus.json", import.meta.url), "utf8"));
+  const provenance = (body: { provenance: object }) => ({ ...body.provenance, observed_ms: AT, lag_ms: 400 });
+  const asked: string[] = [];
+  const chart = await mount(t, (path, url) => path === CANDLE_PATH ? (asked.push(url.search), Response.json({ ...CANDLES, migration: null, provenance: provenance(CANDLES) }))
+    : path === CANDLE_PATH.replace("candles", "trades") ? Response.json({ ...trades, provenance: provenance(trades) })
+      : Response.json({}, { status: 404 }), { kind, initialControls: { range: "live", interval: "1s" } });
+  await waitFor(() => chart.container.querySelector("[data-kline-plot]") !== null, "Live's plot", 3_000);
+  assert.ok(chart.asked.includes(CANDLE_PATH.replace("candles", "trades")));
+  assert.ok(asked.every((search) => search.startsWith("?interval=1d&")), "no candle read beside it but the days behind the all-time high");
+  assert.match(chart.container.innerHTML, /Chart range: Live, the latest trades/);
+});
+
+// This fails if going back to Live reads the trades again while none landed.
+test("Live is read once for a chart that leaves it and comes back to it", async (t) => {
+  const trades = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-trades-cetus.json", import.meta.url), "utf8"));
+  const provenance = { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 };
+  const { checkpoint } = CANDLES.provenance;
+  const socket = installLiveSocket();
+  t.after(() => socket.restore());
+  t.mock.method(MarketStreamHub.prototype, "subscribe", ({ listener, pools }: MarketStreamRequest) => {
+    if (listener.frame) queueMicrotask(() => { for (const pool of pools) { listener.pool?.(pool, "live"); listener.fence?.(pool, checkpoint, { lastEvent: checkpoint }); } });
+    return { state: () => "live", ready: () => true, stop: () => {} };
+  });
+  // Live's own read is the longest list of trades; the others beside it look up the newest one.
+  let reads = 0;
+  const countLive = (url: URL) => { if (url.searchParams.get("limit") === "200") reads++; };
+  const chart = await mount(t, (path, url) => path === CANDLE_PATH ? Response.json({ ...CANDLES, interval: url.searchParams.get("interval"), migration: null, provenance })
+    : path.endsWith("/trades") ? (countLive(url), Response.json({ ...trades, provenance })) : Response.json({}, { status: 404 }), { kind: "legacy", onCoinPage: true, gcTime: 60_000 });
+  const press = async (name: string) => {
+    await act(async () => Array.from(chart.container.querySelectorAll("button")).find((one) => one.textContent === name)!.click());
+    await waitFor(() => chart.container.querySelector("[data-kline-plot]"), `the plot after ${name}`, 3_000);
+    await act(async () => settleQueries(chart.client));
+  };
+  assert.equal(reads, 0, "a chart that opens on history has no use for them");
+  await press("Live");
+  assert.equal(reads, 1);
+  await press("5m");
+  await press("Live");
+  assert.equal(reads, 1);
 });

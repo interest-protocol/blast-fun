@@ -321,7 +321,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       const taken = [...signalStore?.getSnapshot() ?? [], ...marks(false)];
       const pixel = (value: number) => [target.convertToPixel([{ value }], { paneId: "candle_pane" })].flat()[0]?.y ?? 0;
       setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, touch ? 44 : bubble, { faceSize: bubble, topInset, most: touch || bubble < BUBBLE_SIZE ? MOST_MARKS.narrow : MOST_MARKS.wide,
-        spans: visible, pins: taken, floorPins: marks(true), prices: edgePrices(target, arriving(), size.width), names: [...drawnNameBoxes(target, keyNames, pixel, size), ...legend ? [{ left: 0, right: legend.right, top: legend.top, bottom: size.height }] : []], halfBar }) });
+        spans: visible, pins: taken, floorPins: marks(true), prices: edgePrices(target, arriving(), size.width), names: [...drawnNameBoxes(target, keyNames, pixel, size), ...interval === "1s" ? liveLane(target, bubble, size) : [], ...legend ? [{ left: 0, right: legend.right, top: legend.top, bottom: size.height }] : []], halfBar }) });
     };
     // A drag that starts on the chart keeps following the pointer outside it, as the chart does.
     const move = () => request();
@@ -392,6 +392,13 @@ function barSpans(chart: Chart, bars: readonly PricedBar[]): (BarSpan | null)[] 
 function barsInView(chart: Chart, arriving: Bar | null): readonly PricedBar[] {
   const { realFrom, realTo } = chart.getVisibleRange();
   return chart.getDataList().slice(Math.max(0, realFrom - 1), Math.max(0, realTo + 1)).map((bar) => bar.timestamp === arriving?.timestamp ? arriving : bar);
+}
+
+/** The room past Live's newest candle, where each buy and sell shows as it lands: no mark's dollars run under those. */
+function liveLane(chart: Chart, bubble: number, { width, height }: Readonly<{ width: number; height: number }>) {
+  const last = chart.getDataList().at(-1);
+  const [span] = last ? barSpans(chart, [last]) : [];
+  return span ? [{ left: span.x + bubble / 2 + 1, right: width, top: 0, bottom: height }] : [];
 }
 
 /** The two prices the chart library writes on the plot. It reads them over `[realFrom, realTo)`, a bar cut by the plot's edge included, and so does this. */

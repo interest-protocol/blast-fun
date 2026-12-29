@@ -74,13 +74,14 @@ import { useLastTradeWait } from "./last-trade-wait";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
 import { CandlesOnly, ChartCoin, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartPicture, ChartReset, ChartStyle, CoinPageRanges, CreatorMarks, DrawnOnChart, FirstFullDay, type ChartDrawingChoice, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
-import { CHART_INTERVALS, CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, fitControls, intervalOffReason, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
+import { CHART_INTERVALS, CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, fitControls, intervalOffReason, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, liveWindowStart, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
 import { useFollowedTraders } from "#web/components/charts/kline/followed-traders.ts";
 import { ChartFirstMarks, useFirstMarksOnce } from "#web/components/charts/kline/first-marks.ts";
 import { ChartHeardTrades, ChartTradesFrom, useHeardTrades, type TradesFrom } from "#web/components/charts/kline/sized-trades.ts";
 import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
+import { HeldFloats } from "#web/components/charts/kline/TradeFloats.tsx";
 import klineStyles from "#web/components/charts/kline/KLineCoinChart.module.css";
 import { NO_VALUE, venueName } from "@blast/core/lib/format.ts";
 
@@ -103,7 +104,7 @@ export function KLineCoinChart(props: KLineCoinChartProps) {
 export type ChartSourceName = "curve" | "venue";
 type ChartViewSource = Omit<ChartSource, "curvePoolKey"> & Readonly<{ curvePoolKey: string | null }>;
 
-const RANGE_WORDS: Readonly<Record<ChartRange, string>> = { live: "Last 5 minutes", "1h": "Last hour", "6h": "Last 6 hours", "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", all: "All history" };
+const RANGE_WORDS: Readonly<Record<ChartRange, string>> = { live: "Live, the latest trades", "1h": "Last hour", "6h": "Last 6 hours", "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", all: "All history" };
 
 const RANGE_LABEL: Readonly<Record<ChartRange, string>> = {
   live: "Live",
@@ -307,6 +308,16 @@ function useChartViewControls({
   return { source, keepContext, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing, waiting, geometry: waiting ? null : drawing.geometry };
 }
 
+const NOT_LIVE = { liveEnd: null, liveStart: null, quietLive: false };
+
+/** What Live draws at `now`. `quietLive`: no trade in its last five minutes. */
+function liveWindow(reads: ReturnType<typeof chartSources>, now: number) {
+  const liveEnd = candleBucketStart("1s", now) + 1_000;
+  const from = liveEnd - LIVE_CHART_SPAN_MS;
+  const candles = reads.flatMap(({ section }) => hasData(section) ? section.data.candles : []);
+  return { liveEnd, liveStart: liveWindowStart(candles, from), quietLive: !candles.some(({ bucketStart }) => bucketStart >= from) };
+}
+
 function chartDrawing({ keepContext, state, source, omitCurve, historyRequest, hidden, live, now, currentPrice }: Readonly<{
   keepContext: boolean;
   state: ChartState;
@@ -319,13 +330,12 @@ function chartDrawing({ keepContext, state, source, omitCurve, historyRequest, h
   currentPrice?: string | null;
 }>) {
   const chainTime = chartLatestTimestamp(state);
-  const liveEnd = live ? candleBucketStart("1s", Math.max(now ?? 0, chainTime)) + 1_000 : null;
-  const liveStart = liveEnd === null ? null : liveEnd - LIVE_CHART_SPAN_MS;
-  const request = liveStart === null ? historyRequest : { ...historyRequest, from: liveStart };
   const migration = state.migration;
-  const holdCurveAfterMigration = live && migration !== null && state.venue?.state === "empty";
   const venuePoolKey = source.venuePoolKey ?? migration?.venuePoolKey ?? null;
   const reads = chartSources(state).filter(({ name }) => name !== "curve" || (!omitCurve && source.curvePoolKey !== null));
+  const { liveEnd, liveStart, quietLive } = live ? liveWindow(reads, Math.max(now ?? 0, chainTime)) : NOT_LIVE;
+  const request = liveStart === null ? historyRequest : { ...historyRequest, from: liveStart };
+  const holdCurveAfterMigration = live && migration !== null && state.venue?.state === "empty";
   // Whether the reads, before they are cut to the range, hold a trade older than it.
   const from = request.from;
   const olderTrades = from !== undefined && reads.some(({ section }) => hasData(section) && section.data.candles.some((candle) => candle.bucketStart < from && candle.trades > 0));
@@ -356,7 +366,7 @@ function chartDrawing({ keepContext, state, source, omitCurve, historyRequest, h
   const hasPriceUnits = source.memeDecimals !== null && source.quoteDecimals !== null;
   const geometry = hasPriceUnits ? chartExtents(drawn, plotRequest.from, liveEnd ?? (plotRequest.from === undefined ? null : chainTime || null)) : null;
   const missingPriceUnits = Boolean(latest) && !hasPriceUnits;
-  return { venuePoolKey, request, migration, sources, selectable, drawn, firstFullDay: firstFullDay(drawn, plotRequest, migration?.timestampMs), olderTrades, contextFrom, label, shown, geometry, hasPriceUnits, missingPriceUnits, latestAvailable: hasLatest, latest: close };
+  return { venuePoolKey, request, migration, sources, selectable, drawn, firstFullDay: firstFullDay(drawn, plotRequest, migration?.timestampMs), olderTrades, contextFrom, quietLive, label, shown, geometry, hasPriceUnits, missingPriceUnits, latestAvailable: hasLatest, latest: close };
 }
 
 function earlierContext(reads: ReturnType<typeof chartSources>, hidden: readonly ChartSourceName[], from: number | undefined, enabled: boolean) {
@@ -381,7 +391,8 @@ function priceSource(
   const candles = from === undefined ? read.data.candles : read.data.candles.filter(({ bucketStart }) => bucketStart >= from);
   const carryFrom = name === "venue" && liveStart !== null ? Math.max(liveStart, migrationAt ?? liveStart) : liveStart;
   const mayCarry = name === "venue" || migrationAt === undefined || holdCurveAfterMigration || (carryFrom !== null && carryFrom < migrationAt);
-  const previous = liveStart !== null && mayCarry
+  // The window starts on a trade where it can: a close is carried in only to a pool that has none there.
+  const previous = liveStart !== null && mayCarry && candles[0]?.bucketStart !== liveStart
     ? read.data.candles.findLast(({ bucketStart }) => bucketStart < liveStart)
     : undefined;
   const carriedClose = previous && carryFrom !== null ? { timestampMs: carryFrom, price: previous.close } : undefined;
@@ -404,10 +415,14 @@ function priceSource(
   return { name, section: { ...read, data: { ...page, candles: [candle, ...candles.slice(1)] } }, opening, carriedClose };
 }
 
-export function ChartView(props: Parameters<typeof useChartViewControls>[0] & Readonly<{ compact?: boolean }>) {
+export function ChartView({ compact, ...props }: Parameters<typeof useChartViewControls>[0] & Readonly<{ compact?: boolean }>) {
   const view = useChartViewControls(props);
+  const pools = view.sources.filter(({ name }) => view.shown(name)).flatMap(({ name }) => (name === "curve" ? view.source.curvePoolKey : view.venuePoolKey) ?? []);
+  return <HeldFloats live={view.controls.range === "live"} pools={pools}>{compact ? <CompactChart view={view} /> : <FullChart view={view} />}</HeldFloats>;
+}
+
+function FullChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const { source, venuePoolKey, quoteUsd, tradeUsd, marketCap, controls, migration, selectable, drawn, shown, geometry, missingPriceUnits, latest, latestAvailable } = view;
-  if (props.compact) return <CompactChart view={view} />;
   return (
     <div className={styles.chart} {...view.timing}>
       <ChartControlsPanel view={view} />
@@ -440,7 +455,7 @@ function ChartRangeFields({ view, compact = false }: Readonly<{ view: ReturnType
           const range = event.target.value as ChartRange;
           onControls(range === "live" ? LIVE_CHART_CONTROLS : fitControls({ ...controls, range }));
         }}>
-          {view.livePreset && <option value="live">Live · 5 min</option>}
+          {view.livePreset && <option value="live">Live · each trade</option>}
           {CHART_RANGES.map((range) => (
             <option key={range} value={range}>{RANGE_LABEL[range]}</option>
           ))}
@@ -532,7 +547,7 @@ function ChartFilters({ view, ranges }: Readonly<{ view: ChartViewControls; rang
   return (
     <Popover.Root>
       <Popover.Trigger render={<DisclosureButton
-        aria-label={range === "live" ? "Chart range: Live, last 5 minutes" : `Chart range and interval: ${RANGE_LABEL[range]} · ${interval}`}
+        aria-label={range === "live" ? "Chart range: Live, the latest trades" : `Chart range and interval: ${RANGE_LABEL[range]} · ${interval}`}
         variant="ghost"
         size="md"
         className={clsx(styles.filterTrigger, ranges && toolbar.action)}
@@ -1065,9 +1080,9 @@ function CompactFilters({ view, ranges, phone, indicators, chartStyle, picture }
   if (ranges && phone) return <PhoneChartFilters view={view} indicators={indicators} chartStyle={chartStyle} picture={picture} />;
   // A coin page on desktop: one thin row, every choice one click. The range lives in the return tiles under the plot.
   if (ranges) return <>
-    {view.livePreset && <HoverTip say="Last 5 minutes" hint="1-second candles">
+    {view.livePreset && <HoverTip say="Each trade as it lands" hint="1-second candles">
       <KitButton size="sm" variant="text" className={styles.livePreset} aria-pressed={view.controls.range === "live"}
-        aria-label="Live, last 5 minutes" onClick={() => view.onControls(LIVE_CHART_CONTROLS)}>Live</KitButton>
+        aria-label="Live, each trade as it lands" onClick={() => view.onControls(LIVE_CHART_CONTROLS)}>Live</KitButton>
     </HoverTip>}
     <IntervalButtons controls={view.controls} onControls={view.onControls} every />
     <IntervalSelect controls={view.controls} onControls={view.onControls} />
@@ -1257,6 +1272,7 @@ export function CompactChartLoading({ controls, external }: Readonly<{ controls:
   const phone = usePhoneLayout();
   const thin = coinPage && !phone;
   const head = <div className={styles.compactTools} aria-hidden="true" data-range-tools={thin || undefined} data-phone-tools={(coinPage && phone) || undefined}>
+    {thin && <KitButton size="sm" variant="text" className={styles.livePreset} aria-pressed={controls.range === "live"} disabled>Live</KitButton>}
     <IntervalButtons controls={controls} every={thin} />
   </div>;
   return <CompactChartFrame head={head} timing={{ "data-timing-state": "pending" }}
@@ -1339,14 +1355,14 @@ function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {
 }
 
 /**
- * What a sparse plot's held bars mean, said as the next move on the card over its foot. A quiet Live window holds
- * the last price carried in from before it; a bounded range with one trade and older ones before it opens onto
+ * What a sparse plot's held bars mean, said as the next move on the card over its foot. Live with no trade in five
+ * minutes shows the latest ones and holds the last price; a bounded range with one trade and older ones before it opens onto
  * every trade in one tap. A delayed source cannot say there were no trades: its own alert speaks instead.
  */
 function chartHint(view: ChartViewControls) {
   if (view.contextFrom !== undefined || view.sources.some(({ section }) => isBehind(section))) return null;
-  const { controls, request, drawn, olderTrades } = view;
-  if (controls.range === "live") return drawn.every(({ page }) => noTrades(page)) ? "Holding the last price. Next trade moves it." : null;
+  const { controls, request, drawn, olderTrades, quietLive } = view;
+  if (controls.range === "live") return quietLive ? "Holding the last price. Next trade moves it." : null;
   const from = request.from;
   if (controls.range === "all" || from === undefined) return null;
   const candles = drawn.flatMap(({ page }) => page.candles);
@@ -1424,8 +1440,6 @@ function compactOpeningPrice({ migration, hasPriceUnits, source, shown, sources,
   if (migration || !hasPriceUnits || olderTrades || !shown("curve") || sources[0]?.section?.state !== "empty") return null;
   return source.opening?.price ?? null;
 }
-
-const noTrades = (page: ChartCandlePage) => page.candles.every((candle) => candle.volumeQuote === 0n);
 
 function CompactSourceNotices({ view }: Readonly<{ view: ReturnType<typeof useChartViewControls> }>) {
   if (view.contextFrom !== undefined) return null;

@@ -20,7 +20,7 @@ function frame(checkpoint: number, extra: Record<string, unknown> = {}): CoinSta
   });
 }
 
-const EMPTY_WINDOW = { buyers: null, sellers: null, buys: null, sells: null, trades: null, volumeUsd: null, changeBps: null };
+const EMPTY_WINDOW = { buyers: null, sellers: null, buys: null, sells: null, trades: null, volumeUsd: null, boughtUsd: null, soldUsd: null, changeBps: null };
 const EMPTY_HEALTH = { top10Bps: null, devBps: null, devSold: null, devBoughtBps: null, devSoldBps: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null };
 
 // The wire type for a signed figure allows 80 characters, and the page draws these as percentages.
@@ -71,10 +71,10 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
     fdvUsd: "1250000.5", marketCapUsd: "840000", progressBps: 6_200,
     health: { top10Bps: 1873, top25Bps: 2610, devBps: 250, devSold: false, devBoughtBps: null, devSoldBps: null, sniperBps: 40, insiderBps: 12, bundledBps: 8, curveBps: 7100 },
     windows: {
-      "5m": { buyers: 4, sellers: 1, buys: 9, sells: 2, trades: 11, volumeUsd: "512.00", changeBps: 180 },
-      "6h": { buyers: 36, sellers: 15, buys: 74, sells: 23, trades: 97, volumeUsd: "11000.00", changeBps: 322 },
-      "1h": { buyers: 31, sellers: 12, buys: 60, sells: 20, trades: 80, volumeUsd: "9100.00", changeBps: -45 },
-      "24h": { buyers: 420, sellers: 190, buys: 900, sells: 410, trades: 1310, volumeUsd: "8400.25", changeBps: -2124 },
+      "5m": { buyers: 4, sellers: 1, buys: 9, sells: 2, trades: 11, volumeUsd: "512.00", boughtUsd: null, soldUsd: null, changeBps: 180 },
+      "6h": { buyers: 36, sellers: 15, buys: 74, sells: 23, trades: 97, volumeUsd: "11000.00", boughtUsd: null, soldUsd: null, changeBps: 322 },
+      "1h": { buyers: 31, sellers: 12, buys: 60, sells: 20, trades: 80, volumeUsd: "9100.00", boughtUsd: null, soldUsd: null, changeBps: -45 },
+      "24h": { buyers: 420, sellers: 190, buys: 900, sells: 410, trades: 1310, volumeUsd: "8400.25", boughtUsd: null, soldUsd: null, changeBps: -2124 },
     },
     volumeUsd: "8400.25", volumeComplete: false, changeBps: -2124,
   });
@@ -171,4 +171,13 @@ test("a holder count and the proof of a trade outlive the frames that say nothin
   assert.equal(next(1, { volume_5m: { usd: "2", usd_complete: true } }).tradedSinceMs, at + 1 - 300_000);
   assert.equal(next(1, { pool_key: `blast_curve:0x${"1".repeat(64)}`, volume_5m: { usd: "2", usd_complete: true } }).tradedSinceMs, 0, "a curve's 5 min volume counts tiny trades");
   assert.equal(next(1, { pool_key: `blast_curve:0x${"1".repeat(64)}`, windows: { "1m": { volume_usd: "0.02" } } }).tradedSinceMs, 0, "and so does its volume in every window");
+});
+
+test("a window's buys and sells are in dollars only with the quote coin's price and decimals", () => {
+  const windows = { "24h": { buy_quote: "6000000000", sell_quote: "2000000000", buyers: 2, sellers: 1 } };
+  const quote_usd = { price: "15", expo: -1, publish_time: 1, age_ms: 0 };
+  const day = (more: object) => { const { boughtUsd, soldUsd } = liveCoinStats(frame(7, { windows, ...more })).windows["24h"]; return [boughtUsd, soldUsd].map((usd) => usd && Number(usd)); };
+  assert.deepEqual(day({ quote_usd, quote_decimals: "9" }), [9, 3]);
+  assert.deepEqual(day({ quote_usd }), [null, null]);
+  assert.deepEqual(day({ quote_decimals: "9" }), [null, null]);
 });

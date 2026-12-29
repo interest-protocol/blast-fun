@@ -823,6 +823,19 @@ test("phone: the Top 10 scrolls between the wallet and tabs, then scrolls away",
 test("phone: Profile opens live service details, refreshes and restores focus without a dock slot", async (t) => {
   const { page, row, live } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
   await page.setViewportSize({ width: 320, height: 568 });
+  // What the live connection and the health read did, for the message of a failure.
+  const heard: string[] = [];
+  const hear = (what: string) => heard.push(`${new Date().toISOString().slice(14, 23)} ${what}`);
+  page.on("response", (response) => {
+    const { pathname } = new URL(response.url());
+    if (pathname === "/api/social/health" || pathname === "/api/launchpad/market/ticket") hear(`${response.status()} ${pathname}`);
+  });
+  page.on("websocket", (socket) => {
+    if (!socket.url().includes("/v1/socket")) return;
+    hear("socket opens");
+    socket.on("framereceived", ({ payload }) => { if (/^event: (status|close|set)\n/.test(String(payload))) hear(String(payload).replace(/\s+/g, " ").slice(0, 160)); });
+    socket.on("close", () => hear("socket closes"));
+  });
   await row("MOON").first().waitFor();
   await live({ scope: "home_lanes" });
   const nav = page.getByRole("navigation", { name: "Main" });
@@ -833,7 +846,9 @@ test("phone: Profile opens live service details, refreshes and restores focus wi
   await item.tap();
   const sheet = page.getByRole("dialog", { name: "Service status" });
   // Signing in opens a second socket, and the prices read "Reconnecting" until it answers.
-  await sheet.getByText("Services online", { exact: true }).waitFor({ timeout: 30_000 });
+  await sheet.getByText("Services online", { exact: true }).waitFor({ timeout: 30_000 }).catch(async (cause: unknown) => {
+    throw new Error(`The sheet reads "${(await sheet.innerText()).replace(/\s+/g, " ")}" after:\n${heard.join("\n")}`, { cause });
+  });
   await sheet.getByText("Live", { exact: true }).waitFor();
   await sheet.getByText("Sui connection", { exact: true }).waitFor();
   const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/social/health");

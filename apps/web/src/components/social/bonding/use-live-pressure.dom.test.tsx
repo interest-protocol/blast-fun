@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import type { CoinTradeListener, MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
+import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+
+installTestDom();
+const { act, useMemo } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
+const { useLivePressure } = await import("./use-live-pressure.ts");
+const { PressureBar } = await import("./CoinPageParts.tsx");
+
+const activity = (to_ms: number, bought: string, sold: string) =>
+  ({ bought: [{ usd: bought }], sold: [{ usd: sold }], buyers: 3, sellers: 2, window: "24h", to_ms }) as unknown as HomeCoin["activity"];
+
+test("the pressure bar moves with each trade the stream brings, and opens no stream of its own", async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+  const observed = new Map<string, CoinTradeListener>();
+  t.mock.method(MarketStreamHub.prototype, "observe", (coin: string, listener: CoinTradeListener) => {
+    observed.set(coin, listener);
+    return () => observed.delete(coin);
+  });
+  const subscribe = t.mock.method(MarketStreamHub.prototype, "subscribe", () => assert.fail("no stream of its own"));
+  // The chain clock of these reads, which the page holds them against.
+  let now = 100;
+  t.mock.method(Date, "now", () => now);
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    assert.equal(observed.size, 0, "it stops following when the page goes");
+    container.remove();
+    if (original) Object.defineProperty(globalThis, "WebSocket", original);
+    else Reflect.deleteProperty(globalThis, "WebSocket");
+  });
+  const Bar = ({ coin, read, stats = null }: Readonly<{ coin: string; read: HomeCoin["activity"]; stats?: LiveCoinStats | null }>) =>
+    <PressureBar pressure={useLivePressure({ coinType: coin, coin: useMemo(() => ({ activity: read }) as HomeCoin, [read]), stats })} />;
+  const show = (coin: string, read: HomeCoin["activity"], stats?: LiveCoinStats) => act(async () => root.render(<Bar coin={coin} read={read} stats={stats} />));
+  const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
+  const tell = (coin: string, cursor: string, timestampMs: number, side: "buy" | "sell", volumeUsd: string | null, checkpoint = 1, kind = "buy") =>
+    observed.get(coin)!.trade({ poolKey: "p", checkpoint, summary: null, trade: { kind, cursor, timestampMs, side, volumeUsd, trader: "0x1" } } as unknown as MarketTrade);
+  const land = (...trade: Parameters<typeof tell>) => act(async () => { tell(...trade); await nextFrame(); });
+  const share = () => container.querySelector("rect")!.getAttribute("width");
+
+  await show("0x1::a::A", activity(100, "50", "50"));
+  assert.equal(share(), "50");
+  await land("0x1::a::A", "1", 110, "buy", "100");
+  assert.equal(share(), "75");
+  await land("0x1::a::A", "1", 110, "buy", "100");
+  assert.equal(share(), "75", "a trade told twice counts once");
+  await land("0x1::a::A", "2", 120, "sell", null);
+  assert.equal(share(), "75", "a trade without a price adds none");
+  await land("0x1::a::A", "3", 130, "sell", "100");
+  assert.equal(share(), "50");
+  await show("0x1::a::A", activity(130, "150", "150"));
+  assert.match(container.textContent ?? "", /Buying \$150/, "the next read holds those trades already");
+  await land("0x1::a::A", "4", 125, "buy", "300", 101);
+  assert.equal(share(), "50", "one from before the read's clock may be in it already");
+  await land("0x1::a::A", "5", 140, "buy", "300", 102, "opening_round_fill");
+  assert.equal(share(), "50", "an opening round's fill is no trade of its own");
+
+  // 60 seconds at 40 trades a second: none is dropped, and the bar is drawn once a frame.
+  await show("0x1::b::B", activity(100, "0", "2400"));
+  await act(async () => {
+    for (let index = 0; index < 2_400; index++) tell("0x1::b::B", `b${index}`, 101 + index * 25, "buy", "1");
+    await nextFrame();
+  });
+  assert.equal(share(), "50", "another coin starts from its own read");
+  // A tab back after an hour: until its next read lands the old window is not passed off as this one.
+  await land("0x1::b::B", "late", 3_600_000, "buy", "1");
+  assert.equal(container.querySelector("rect"), null);
+  now = 3_600_001;
+  await show("0x1::b::B", activity(3_600_001, "10", "30"));
+  assert.equal(share(), "25");
+
+  // The coin's own frame counts the window through its checkpoint, and each trade after it moves the bar at once.
+  const day = { buyers: 4, sellers: 1, boughtUsd: "50", soldUsd: "50" };
+  const frame = (checkpoint: number, window: object) => ({ checkpoint, asOfMs: 3_600_002, lifecycle: "live", windows: { "24h": window } }) as unknown as LiveCoinStats;
+  const read = activity(3_600_001, "10", "30");
+  await show("0x1::b::B", read, frame(500, day));
+  assert.equal(share(), "50");
+  await land("0x1::b::B", "f1", 3_600_003, "buy", "100", 501);
+  assert.equal(share(), "75");
+  await land("0x1::b::B", "f2", 3_600_003, "sell", "100", 502);
+  assert.equal(share(), "50");
+  await show("0x1::b::B", read, frame(501, { ...day, boughtUsd: "150" }));
+  assert.equal(share(), "50", "the frame has the buy now, and the sell is still added");
+  await show("0x1::b::B", read, frame(502, { ...day, boughtUsd: "150", soldUsd: "150" }));
+  assert.equal(share(), "50");
+  await show("0x1::b::B", read, frame(503, { ...day, boughtUsd: null, soldUsd: null }));
+  // Home's $10 and $30, with the $100 on each side that the frame had counted.
+  assert.equal(Math.round(Number(share())), 46, "a frame that stops saying it loses no trade");
+  // Home's read fails for longer than a trade is kept: only what the frame counts leaves.
+  const later = 3_600_001 + 600_000;
+  await show("0x1::d::D", read, frame(600, day));
+  await land("0x1::d::D", "g1", 3_600_002, "buy", "1", 599);
+  await show("0x1::d::D", read, { ...frame(601, day), asOfMs: later } as LiveCoinStats);
+  await land("0x1::d::D", "g2", later, "buy", "100", 602);
+  assert.equal(share(), "75");
+  await land("0x1::d::D", "g3", later + 2, "sell", "100", 603);
+  assert.equal(share(), "50");
+  const empty = { ...day, boughtUsd: "0", soldUsd: "0" };
+  await show("0x1::b::B", read, frame(502, empty));
+  assert.equal(container.querySelector("rect"), null, "a window the frame says is empty is not filled from an older read");
+  assert.equal(subscribe.mock.callCount(), 0);
+});

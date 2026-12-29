@@ -1,0 +1,118 @@
+import { useEffect, useMemo, useState } from "react";
+
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import { isExecution } from "#web/components/launchpad/chart/chart-live-model.ts";
+import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
+import { atBatchEnd } from "#web/components/launchpad/paced-source.ts";
+import { useServingClock } from "#web/components/social/prices/day-open.ts";
+import type { Pressure } from "./CoinPageParts.tsx";
+import { framePressure, homePressure, NOTHING_LANDED, PRESSURE_SERVES_MS, pressureSince, type Landed, type PressureBase, type PressureTrade } from "./coin-market-facts.ts";
+
+type Counted = Readonly<{ base: PressureBase | null; landed: Landed }>;
+const NOT_COUNTED: Counted = { base: null, landed: NOTHING_LANDED };
+
+/** One coin's trades as the stream told them, by cursor, so one told twice counts once, and what those a base left out come to. */
+function landedTrades() {
+  const held = new Map<string, PressureTrade>();
+  let base: PressureBase | null = null;
+  let landed = NOTHING_LANDED;
+  let buyers = new Set<string>(), sellers = new Set<string>();
+  const count = (trade: PressureTrade) => {
+    const wallets = trade.side === "buy" ? buyers : sellers;
+    if (trade.trader !== null) wallets.add(trade.trader);
+    const side = landed[trade.side];
+    landed = {
+      ...landed,
+      newestMs: Math.max(landed.newestMs ?? trade.timestampMs, trade.timestampMs),
+      [trade.side]: {
+        usd: side.usd + (trade.usd ?? 0),
+        priced: side.priced + (trade.usd === null ? 0 : 1),
+        unpriced: side.unpriced + (trade.usd === null ? 1 : 0),
+        wallets: wallets.size,
+      },
+    };
+  };
+  const recount = (next: PressureBase | null) => {
+    base = next;
+    landed = NOTHING_LANDED;
+    buyers = new Set();
+    sellers = new Set();
+    if (next) for (const trade of held.values()) if (next.missed(trade)) count(trade);
+  };
+  return {
+    add(cursor: string, trade: PressureTrade): boolean {
+      if (held.has(cursor)) return false;
+      // Home's read can fail for long. Every base that still stands counts what is older than it serves, so that goes, now and then.
+      const oldest = held.values().next().value;
+      if (oldest && trade.timestampMs - oldest.timestampMs > 2 * PRESSURE_SERVES_MS) {
+        for (const [known, { timestampMs }] of held) if (trade.timestampMs - timestampMs > PRESSURE_SERVES_MS) held.delete(known);
+        recount(base);
+      }
+      held.set(cursor, trade);
+      if (base?.missed(trade)) count(trade);
+      return true;
+    },
+    counted: (): Counted => ({ base, landed }),
+    /** What landed since `next`: each trade is counted when it lands, and all of them anew only for another base. */
+    since(next: PressureBase | null): Landed {
+      if (next !== base) recount(next);
+      return landed;
+    },
+    /** Every one of `bases` counts these by now, and so will each later one. */
+    forget(bases: readonly PressureBase[]): void {
+      for (const [cursor, trade] of held) if (!bases.some(({ missed }) => missed(trade))) held.delete(cursor);
+    },
+  };
+}
+
+/** The coin's trades since the page opened, and what the newest of them brought the last base to. */
+function useLandedTrades(coinType: string | null) {
+  const [store, setStore] = useState(() => ({ coinType, trades: landedTrades(), counted: NOT_COUNTED }));
+  if (store.coinType !== coinType) setStore({ coinType, trades: landedTrades(), counted: NOT_COUNTED });
+  const { trades } = store;
+  useEffect(() => {
+    const hub = coinType ? tabMarketStream() : null;
+    if (!hub || !coinType) return;
+    let frame = 0;
+    const changed = () => {
+      frame = 0;
+      setStore((current) => current.trades === trades ? { ...current, counted: trades.counted() } : current);
+    };
+    const stop = hub.observe(coinType, {
+      live: () => {},
+      trade: ({ checkpoint, trade }) => {
+        const { cursor, timestampMs, side, volumeUsd, trader } = trade;
+        if (!isExecution(trade)) return;
+        const isNew = trades.add(cursor, { checkpoint, timestampMs, side, usd: volumeUsd === null ? null : Number(volumeUsd), trader });
+        // However many trades land, the bar is drawn once a frame.
+        if (isNew && !atBatchEnd(changed) && !frame) frame = requestAnimationFrame(changed);
+      },
+    });
+    return () => {
+      stop();
+      cancelAnimationFrame(frame);
+    };
+  }, [coinType, trades]);
+  return store;
+}
+
+/**
+ * Buying against selling, moved by each trade as it lands. The coin's live frame says the whole window through its
+ * checkpoint. Where it does not (a listed coin), Home's read gives the window. Either way the trades it has not counted
+ * are added. Both come on the stream the page already has (`observe` never opens or widens one), so this adds no request.
+ */
+export function useLivePressure({ coinType, coin, stats }: Readonly<{
+  coinType: string | null; coin: HomeCoin | null; stats: LiveCoinStats | null;
+}>): Pressure | null {
+  const { trades, counted } = useLandedTrades(coinType);
+  // Also what a page left in the background is held to when it is back.
+  const now = useServingClock(true);
+  const activity = coin?.activity ?? null;
+  const framed = useMemo(() => framePressure(stats, activity), [stats, activity]);
+  const home = useMemo(() => homePressure(activity), [activity]);
+  const base = framed?.serves(now) ? framed : home;
+  // The frame can stop saying it, and Home's read, which is behind, then needs what the frame had counted.
+  useEffect(() => { if (home) trades.forget(framed ? [home, framed] : [home]); }, [trades, home, framed]);
+  return useMemo(() => pressureSince(base, counted.base === base ? counted.landed : trades.since(base), now), [base, trades, counted, now]);
+}

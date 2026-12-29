@@ -73,23 +73,23 @@ export class ChartHistory {
 
   /**
    * Keeps a pool's page. `settled`: a read brought it, so it holds all of its checkpoint; one the stream added to may hold
-   * only the first of that checkpoint's trades. Delayed and failed reads, and Live's tape, are not history to draw another chart from.
+   * only the first of that checkpoint's trades. Delayed and failed reads are not history to draw
+   * from. Live's tape draws only Live again (`read`): it is never `whole`.
    */
   keep(pool: string, controls: ChartControls, section: ChartSection, now: number, settled = true): void {
-    if (controls.range === "live" || (section.state !== "available" && section.state !== "empty")) return;
+    if (section.state !== "available" && section.state !== "empty") return;
     const held = this.pools.get(pool) ?? new Map<string, Held>();
     this.pools.set(pool, held);
     const key = chartKey(controls);
     const known = held.get(key)?.section.provenance.checkpoint ?? -1;
     if ((section.provenance.checkpoint ?? -1) < known) return;
     const { limit = 0 } = chartRequest(controls, now);
-    const whole = section.state === "empty" || section.data.candles.length < limit - PAGE_SLACK;
+    const whole = controls.range !== "live" && (section.state === "empty" || section.data.candles.length < limit - PAGE_SLACK);
     held.set(key, { interval: controls.interval, section, whole, settled });
   }
 
   /** What to draw for `controls` now, or null when a pool has no page that answers it. */
   snapshot(controls: ChartControls, pools: readonly string[], now: number): ChartSnapshot | null {
-    if (controls.range === "live") return null;
     const reads: (readonly [string, ChartPoolRead])[] = [];
     for (const pool of pools) {
       const read = this.read(pool, controls, now);

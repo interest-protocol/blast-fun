@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { atPeaks, dollarBars, dollarPeak, keepClosings, provenHigh, tradedHigh, withClosings, type Bar, type KeptClosings } from "./candle-bars.ts";
+import { atPeaks, dollarBars, dollarPeak, joinBars, keepClosings, provenHigh, tradedHigh, withClosings, type Bar, type KeptClosings } from "./candle-bars.ts";
 import { barChanges, barTone, fillGaps, foldTrades } from "./kline-model.ts";
 
 const HOUR = 3_600_000;
@@ -26,6 +26,14 @@ function openBars(bars: readonly Bar[], now: number, coins: number | null = 1) {
 function priced(timestamp: number, close: number, rate?: number, open = close): Bar {
   return { timestamp, open, high: Math.max(open, close), low: Math.min(open, close), close, volume: 1, ...(rate && { rate, trades: 5 }) };
 }
+
+test("of a second with trades that were never here only the close is known, on its own, joined and in dollars", () => {
+  const unseen: Bar = { timestamp: 0, open: 3, high: 3, low: 3, close: 3, volume: 0, closing: 2, unseen: true };
+  const joined = joinBars(priced(0, 5, 2), unseen);
+  assert.deepEqual(joined, unseen);
+  assert.deepEqual(fillGaps([priced(-1_000, 2), unseen], "1s", 0)[1], unseen, "nor does it open at the close before it");
+  assert.deepEqual(openBars([joined], 2), [{ timestamp: 0, open: 6, high: 6, low: 6, close: 6, volume: 0, unseen: true }]);
+});
 
 test("each bar is worth what the quote coin was worth then, the newest too", () => {
   // The coin rose 4% in SUI while SUI rose from $0.50 to $0.60: every bar is up in dollars.

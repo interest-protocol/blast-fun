@@ -86,15 +86,32 @@ function amountsFor(row: Record<string, unknown>, dollars: number) {
   return { quote_amount: String(quote), meme_amount: String(BigInt(String(row.meme_amount)) * quote / BigInt(String(row.quote_amount))) };
 }
 
+type WireTrade = Record<string, unknown> & { checkpoint: number; pool_key: string };
+/** The trades a spec sent (`nextPoolTrade`), newest first: a read after one has it too. */
+const sent = new Map<number, WireTrade[]>();
+export const forgetSentTrades = () => sent.clear();
+
+/** A page of the coin's own trades: its curve's while it is on it, else its venue pool's. */
+function tradesBody(coin: BoardCoin, limit: number, now: number, lagMs?: number) {
+  const body = forCoin(venueTradesBody({ before: null, limit }, now, lagMs), coin) as unknown as { trades: WireTrade[] };
+  if (coin.lane === "graduated") return body;
+  // A curve's trade is a buy or a sell, not a swap, and names no pool of a venue.
+  return { ...body, trades: body.trades.map((trade) => ({ ...trade, pool_key: `blast_curve:${launchIdOf(coin.n)}`, venue: "blast_curve", kind: String(trade.side), venue_swap: null } as WireTrade)) };
+}
+
 /**
  * The coin's newest pool trade, past what every read here has answered, for `volume_usd` dollars by `trader`: what the
  * live line sends the coin's own page. Its amounts are worth those dollars at the same price, as the chart closes a candle
- * at what its last trade paid.
+ * at what its last trade paid; `move` times that price when it is given.
  */
-export function nextPoolTrade(coin: BoardCoin, now: number, trade: { side: string; trader: string; volume_usd: string }) {
-  const [row] = (forCoin(venueTradesBody({ before: null, limit: 1 }, now), coin) as unknown as { trades: (Record<string, unknown> & { checkpoint: number; pool_key: string })[] }).trades;
-  const checkpoint = row!.checkpoint + 100;
-  return { ...row!, ...amountsFor(row!, Number(trade.volume_usd)), ...trade, checkpoint, cursor: `${checkpoint}:0:0:0`, timestamp_ms: now };
+export function nextPoolTrade(coin: BoardCoin, now: number, { move = 1, ...trade }: { side: string; trader: string; volume_usd: string; move?: number }) {
+  const [row] = tradesBody(coin, 1, now).trades;
+  const earlier = sent.get(coin.n) ?? [];
+  const checkpoint = (earlier[0]?.checkpoint ?? row!.checkpoint) + 100;
+  const amounts = amountsFor(row!, Number(trade.volume_usd));
+  const next = { ...row!, ...amounts, meme_amount: String(Math.round(Number(amounts.meme_amount) / move)), price: decimal(Number(row!.price) * move), ...trade, checkpoint, cursor: `${checkpoint}:0:0:0`, timestamp_ms: now };
+  sent.set(coin.n, [next, ...earlier]);
+  return next;
 }
 
 const busyWallet = (index: number) => `0x${index.toString(16).padStart(64, "0")}`;
@@ -193,7 +210,12 @@ function poolTrades(request: RouteRequest): Response {
     const trades = busyTrades(coin).filter((trade) => trade.checkpoint < before && Number(trade.volume_usd) >= least);
     return pool ? json({ provenance, trades: trades.slice(0, limit) }) : json({ provenance, trades, searched_to: null });
   }
-  return json(forCoin(venueTradesBody({ before: null, limit: Number.isFinite(limit) ? limit : 50 }, Date.now(), 1_000), coin));
+  const most = Number.isFinite(limit) ? limit : 50;
+  const { provenance, trades } = tradesBody(coin, most, Date.now(), 1_000) as unknown as { provenance: { checkpoint: number }; trades: WireTrade[] };
+  const mine = sent.get(coin.n) ?? [];
+  // Live reads the curve a coin has left too: these trades are all its pool's.
+  const left = coin.lane === "graduated" && request.params.venue === "blast_curve";
+  return json({ provenance: { ...provenance, checkpoint: Math.max(provenance.checkpoint, mine[0]?.checkpoint ?? 0) }, trades: left ? [] : [...mine, ...trades].slice(0, most) });
 }
 
 /** Loopback only. Page the seed board's holder count with stable, distinct addresses. */

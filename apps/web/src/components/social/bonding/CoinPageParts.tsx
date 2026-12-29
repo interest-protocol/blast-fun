@@ -21,7 +21,7 @@ import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBou
 import { Explained } from "./CoinHeaderParts.tsx";
 import { numberTiming, type NumberTiming } from "./number-timing.ts";
 export { ChartCard } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
-import { readableUsd } from "#web/lib/market-format.ts";
+import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
 import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import { rowFacts } from "./coin-market-facts.ts";
 import { SERVICES_RULE, STAT_WORD, TOP10_NOTE, TOP10_SERVICES_WORD, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
@@ -110,8 +110,8 @@ export function MarketOverview({
   </section>;
 }
 
-/** The window's buying against its selling, as the board draws it under the plot. */
-export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; sellers: number; unpriced: number; window: string }>;
+/** The window's buying against its selling, as the board draws it under the plot. Wallets are null where nobody counted them. */
+export type Pressure = Readonly<{ bought: number; sold: number; buyers: number | null; sellers: number | null; unpriced: number; partial?: boolean; window: string }>;
 
 /**
  * Which way the window leaned, in one line a trader can read without arithmetic.
@@ -132,10 +132,15 @@ export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; 
  * window that bought and sold the same did not lean, and a plus sign would say it leaned up.
  */
 function netText(pressure: Pressure): string {
-  const net = pressure.bought - pressure.sold;
-  const size = readableUsd(String(Math.abs(net)));
+  // Less than half a cent is what adding up leaves, not a lean.
+  const exact = pressure.bought - pressure.sold;
+  const net = Math.abs(exact) < 0.005 ? 0 : exact;
+  const size = readableUsd(numberDecimal(Math.abs(net)));
   return net === 0 ? `Net ${size}` : `Net ${net > 0 ? "+" : "\u2212"}${size}`;
 }
+
+/** Unknown is a blank that holds its line, never a zero. */
+const walletsText = (count: number | null) => count === null ? "\u00a0" : `${count.toLocaleString("en-US")} ${count === 1 ? "wallet" : "wallets"}`;
 
 export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }>) {
   // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
@@ -160,7 +165,8 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
     </p>
   </div>;
   const total = pressure.bought + pressure.sold;
-  const buyShare = Math.round((pressure.bought / total) * 100);
+  const bought = (pressure.bought / total) * 100;
+  const buyShare = Math.round(bought);
   return <div className={styles.pressure}>
     {/*
       * Drawn as two rects on a 100-unit viewBox, not a styled span: the CSP drops a style attribute
@@ -169,24 +175,24 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
       */}
     <svg className={styles.pressureTrack} viewBox="0 0 100 1" preserveAspectRatio="none" role="img"
       aria-label={`Buying ${buyShare}% of the window's dollars, selling ${100 - buyShare}%`}>
-      <rect className={styles.pressureBuy} x="0" y="0" width={buyShare} height="1" />
-      <rect className={styles.pressureSell} x={buyShare} y="0" width={100 - buyShare} height="1" />
+      <rect className={styles.pressureBuy} x="0" y="0" width={bought} height="1" />
+      <rect className={styles.pressureSell} x={bought} y="0" width={100 - bought} height="1" />
     </svg>
     <p className={styles.pressureRow}>
       <span className={styles.pressureBuySide}>
-        Buying <b>{readableUsd(String(pressure.bought))}</b><span className={styles.pressureWallets}>{pressure.buyers.toLocaleString("en-US")} {pressure.buyers === 1 ? "wallet" : "wallets"}</span>
+        Buying <b>{readableUsd(numberDecimal(pressure.bought))}</b><span className={styles.pressureWallets}>{walletsText(pressure.buyers)}</span>
       </span>
       {/* The board's middle figure: which way the window leaned, in dollars, and which window it is.
           The amounts either side say how the window split; this says how much it was, and a
           window named here cannot be mistaken for the range the chart happens to be showing. */}
       <span className={styles.pressureNet}>{netText(pressure)} · {pressure.window}</span>
       <span className={styles.pressureSellSide}>
-        <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span><b>{readableUsd(String(pressure.sold))}</b> Selling
+        <span className={styles.pressureWallets}>{walletsText(pressure.sellers)}</span><b>{readableUsd(numberDecimal(pressure.sold))}</b> Selling
       </span>
     </p>
     {/* A trade the read could not price is left out of the split rather than counted as nothing, and
-        the reader is told how many, so the percentages are a statement about a known sum. */}
-    {pressure.unpriced > 0
+        the reader is told how many, where that is known, so the percentages are a statement about a known sum. */}
+    {pressure.partial ? <p className={styles.pressureNote}>Some trades left out: no price</p> : pressure.unpriced > 0
       ? <p className={styles.pressureNote}>{pressure.unpriced.toLocaleString("en-US")} {pressure.unpriced === 1 ? "trade" : "trades"} left out: no price</p>
       : null}
   </div>;

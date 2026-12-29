@@ -17,22 +17,23 @@ export function klineBars(sources: readonly DrawnSeries[], memeDecimals: number 
   return quoteUsd ? dollarBars(bars, Number(quoteUsd), 1, interval ?? "1m") : bars;
 }
 
-/** The chart fills at most this many of the newest buckets; older quiet buckets stay out. */
-export const MAX_FILLED_BARS = 2_000;
+/** The quiet seconds in a row that Live draws. A longer silence takes no more room than this. */
+export const QUIET_BARS = 5;
 
 /**
- * Explicit Live mode uses a continuous wall-clock series: each bar
- * snaps to its bucket and opens at the previous close (its range widened to match), and
- * a bucket without trades becomes a flat bar at the previous close with no volume, up to
- * the bucket holding `nowMs`. Only the newest `cap` buckets are filled, so a long quiet
- * history stays light; the time axis then keeps its pace on a quiet coin.
+ * Live's series: each bar snaps to its bucket and opens at the previous close (its range widened to match). The first
+ * `most` buckets without trades after a trade are flat bars at its close with no volume, up to the bucket holding
+ * `nowMs`; the rest of a longer silence is left out, so a quiet coin's trades stay in view beside each other. Bars are
+ * only ever added at the end: what a silence draws never changes once it is over.
  */
-export function fillGaps(bars: readonly Bar[], interval: CandleInterval, nowMs: number, cap = MAX_FILLED_BARS): readonly Bar[] {
+export function fillGaps(bars: readonly Bar[], interval: CandleInterval, nowMs: number, most = QUIET_BARS): readonly Bar[] {
   if (!bars.length) return bars;
   const step = candleIntervalMs(interval);
-  const end = Math.max(candleBucketStart(interval, nowMs), candleBucketStart(interval, bars.at(-1)!.timestamp));
-  const from = end - (cap - 1) * step;
   const filled: Bar[] = [];
+  const hold = (last: Bar, until: number) => {
+    const end = Math.min(until, last.timestamp + most * step);
+    for (let next = last.timestamp + step; next <= end; next += step) filled.push(flatBar(next, last.close));
+  };
   for (const bar of bars) {
     const at = candleBucketStart(interval, bar.timestamp);
     const previous = filled.at(-1);
@@ -40,12 +41,12 @@ export function fillGaps(bars: readonly Bar[], interval: CandleInterval, nowMs: 
       filled[filled.length - 1] = joinBars(previous, bar);
       continue;
     }
-    if (previous) for (let next = Math.max(previous.timestamp + step, from); next < at; next += step) filled.push(flatBar(next, previous.close));
-    const open = previous ? previous.close : bar.open;
+    if (previous) hold(previous, at - step);
+    // Only a close is known of an `unseen` bar: it takes no open from before it.
+    const open = previous && !bar.unseen ? previous.close : bar.open;
     filled.push({ ...bar, timestamp: at, open, high: Math.max(bar.high, open), low: Math.min(bar.low, open) });
   }
-  const last = filled.at(-1)!;
-  for (let next = Math.max(last.timestamp + step, from); next <= end; next += step) filled.push(flatBar(next, last.close));
+  hold(filled.at(-1)!, candleBucketStart(interval, nowMs));
   return filled;
 }
 
@@ -96,15 +97,18 @@ export function capTickLabels(values: readonly number[]): string[] {
 }
 
 
+/** Bars that left the series and may still stand on the plot. Past this it is drawn again from the series, once. */
+const PASSED_BARS = 900;
+
 /**
  * How the chart moves from `shown` to `next` without losing the viewer's zoom and scroll:
  * `update` when only the newest bars changed or were added (each is pushed in order; a
- * rolling window that dropped its oldest bars keeps them on screen), `reset` when history
+ * rolling window that dropped its oldest bars keeps them on screen, up to `PASSED_BARS`), `reset` when history
  * itself changed (another interval, another unit, or an older bar the server filled in).
  */
 export function barChanges(shown: readonly Bar[], next: readonly Bar[]): Readonly<{ kind: "reset" }> | Readonly<{ kind: "update"; bars: readonly Bar[]; kept: readonly Bar[] }> {
   const offset = next.length ? shown.findIndex((bar) => bar.timestamp === next[0]!.timestamp) : -1;
-  if (offset < 0) return { kind: "reset" };
+  if (offset < 0 || offset > PASSED_BARS) return { kind: "reset" };
   const overlap = shown.length - offset;
   if (next.length < overlap) return { kind: "reset" };
   for (let index = 0; index < overlap - 1; index++) {
@@ -241,17 +245,19 @@ export function graduationLabelX(x: number, width: number, ticks: readonly { coo
 
 /** The price axis spans at least this share of the price in view, so a flat line reads as flat. */
 export const MIN_AXIS_SHARE = .02;
+/** Live's axis comes ten times closer: a trade that moves a busy coin .05% has to move its candle. */
+export const LIVE_AXIS_SHARE = .002;
 
 type AxisSpan = Readonly<{ from: number; to: number; range: number; realFrom: number; realTo: number; realRange: number; displayFrom: number; displayTo: number; displayRange: number }>;
 
 /**
- * The price axis over `range`, widened about its middle to `MIN_AXIS_SHARE` of the price when the prices in view
+ * The price axis over `range`, widened about its middle to `share` of the price when the prices in view
  * barely move: one flat bar at $10.97K reads $10.9K to $11.1K, not $10.970K to $10.979K. The bars keep their values.
  * The axis has no value transform, so its real and display values are its values.
  */
-export function steadyAxisRange<T extends AxisSpan>(range: T): T {
+export function steadyAxisRange<T extends AxisSpan>(range: T, share = MIN_AXIS_SHARE): T {
   const middle = (range.from + range.to) / 2;
-  const least = Math.abs(middle) * MIN_AXIS_SHARE;
+  const least = Math.abs(middle) * share;
   return !(least > 0) || range.range >= least ? range : spanFrom(range, middle - least / 2, middle + least / 2);
 }
 

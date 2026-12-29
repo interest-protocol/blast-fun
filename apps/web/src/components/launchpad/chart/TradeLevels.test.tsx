@@ -632,18 +632,22 @@ test("on a wide plot a name covering the newest of a thousand candles moves left
   const { drawnNameBoxes } = await import("../../charts/kline/level-study.ts");
   const width = 1_000, space = 4;
   const bars = Array.from({ length: 1_000 }, (_, index) => ({ timestamp: index, high: index < 900 ? 20 : 110, low: index < 900 ? 10 : 90 }));
-  let converted = 0;
+  let converted = 0, period = "minute";
   const chart = {
     getDataList: () => bars,
     getVisibleRange: () => ({ realFrom: 750, realTo: 1_000 }),
     getBarSpace: () => ({ bar: space, halfGapBar: space / 2 }),
     getOverlays: () => [],
+    getPeriod: () => ({ type: period, span: 1 }),
     getStyles: () => ({ yAxis: { tickText: { family: "sans-serif" } } }),
     convertToPixel: (points: { timestamp: number }[]) => { converted += points.length; return points.map(({ timestamp }) => ({ x: (timestamp - 750) * space })); },
   } as unknown as Parameters<typeof drawnNameBoxes>[0];
   const draw = (value: number) => drawnNameBoxes(chart, [{ value, label: "Chart high", text: "$100" }], (price) => 200 - price, { width, height: 200 })[0]!;
   assert.equal(draw(100).left, 2, "the newest candles stand in its row");
   assert.ok(draw(150).left > width / 2, "nothing is in its row at the right");
+  period = "second";
+  assert.equal(draw(150).left, 2, "Live keeps the right for each buy and sell as it lands");
+  period = "minute";
   assert.ok(converted < bars.length / 5, `${converted} candles converted for two draws`);
 });
 

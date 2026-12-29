@@ -80,6 +80,7 @@ export function installLiveSocket(opened?: (socket: FakeLiveSocket) => void): { 
     }
   }
   Object.defineProperty(globalThis, "WebSocket", { value: WebSocket, configurable: true, writable: true });
+  resetTabMarketStream(null);
   return {
     sockets,
     restore() {
