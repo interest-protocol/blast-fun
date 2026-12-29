@@ -81,6 +81,7 @@
   ],
   "phone /presale/[presaleId]": [
     "a control is too small for a finger: button.trigger \"$MRDN. Meridian. Copy the full name\"",
+    "a control is too small for a finger: button.trigger \"Copy full Presale buyers' tokens: 450M MRDN\"",
     "a control is too small for a finger: button.trigger \"Copy full Recipient tokens: 50M MRDN\"",
     "a control is too small for a finger: button.trigger \"Copy full Team tokens: 200M MRDN\"",
     "it moves while the page loads: div.sale-grid",
