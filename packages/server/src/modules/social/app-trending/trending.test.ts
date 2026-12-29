@@ -141,10 +141,10 @@ test("listed prices that come late make the minute whole, and a coin of both lis
   const { state, server, later } = world();
   state.coins = Array.from({ length: 21 }, (_, place) => coin(place + 1, 90 - place, "5"));
   state.listed = [...state.listed, large("OWN", state.coins[0]!.coin_type)];
-  state.listedSlowMs = 900;
+  state.listedSlowMs = 1_600;
   const get = server();
   assert.deepEqual((await get()).missing, ["coins"]);
-  await delay(300);
+  await delay(1_000);
   later(6_000);
   await get();
   await settle();
@@ -357,6 +357,17 @@ test("a slow store and slow coins together still leave an answer in time", async
   const { state, server, readCoins } = world();
   state.storeSlow = true;
   const page = await server(true, (path) => (path.includes("sort=volume") ? new Promise(() => undefined) : readCoins(path)))();
+  assert.deepEqual([page.missing, names(page)[0]], [["coins"], "P902"]);
+});
+
+test("a slow store, slow coins and slow listed prices still leave the perps in time, in a list of the minute before", async () => {
+  const { state, server, readCoins, later } = world();
+  state.coins = Array.from({ length: 25 }, (_, place) => coin(place + 1, 90 - place, "5"));
+  await server()();
+  later(MINUTE);
+  [state.storeSlow, state.listedSlowMs] = [true, 5_000];
+  const never = () => new Promise<never>(() => undefined);
+  const page = await server(true, (path) => (path.includes("coin_types") ? never() : readCoins(path)))();
   assert.deepEqual([page.missing, names(page)[0]], [["coins"], "P902"]);
 });
 

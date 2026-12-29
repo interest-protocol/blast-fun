@@ -14,8 +14,9 @@ import { createTrendingLists } from "./lists.ts";
 import { createTrendingRoute } from "./route.ts";
 
 const COINS_MS = 3_000;
-/** Its two statements end before another server would stop waiting for them and read too. */
+/** A connection and its two statements end before another server would stop waiting for them and read too. */
 const LISTED_STATEMENT_MS = 1_000;
+const LISTED_START_MS = 500;
 /** A hundred coins without their lines are under 300 KB. */
 const COINS_BYTES = 1_024 * 1_024;
 
@@ -36,7 +37,7 @@ function lists() {
     const redis = configuredRedis("cache");
     const { publicReadNamespaces, subjectPepper } = runtimeConfig();
     const store = redis && publicReadNamespaces ? { redis, namespace: publicReadNamespaces.social } : null;
-    return createTrendingLists({ readCoins, readListed: () => boundedTransactionRead(replicaPool, "social.app-trending-listed")(LISTED_STATEMENT_MS, (database) => readListedRows(database, Date.now())), perps: appPerpsMarkets, store, signingKey: subjectPepper, shared: publicReadCache("social") });
+    return createTrendingLists({ readCoins, readListed: () => boundedTransactionRead(replicaPool, "social.app-trending-listed")(LISTED_STATEMENT_MS, (database) => readListedRows(database, Date.now()), AbortSignal.timeout(LISTED_START_MS)), perps: appPerpsMarkets, store, signingKey: subjectPepper, shared: publicReadCache("social") });
   });
 }
 

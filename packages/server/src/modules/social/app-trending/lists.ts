@@ -51,6 +51,8 @@ const COIN_READS = 8;
 const STORE_WAIT_MS = 300;
 const ORDER_WAIT_MS = 700;
 const ROWS_WAIT_MS = 500;
+/** What is left of this after a page without its coins is for reading it once more without them. */
+const ANSWER_MS = 2_500;
 /** While new figures of the coins are read, the ones before serve this much longer, so nobody waits on a page that people look at. */
 const ROWS_STALE_MS = 10 * SECOND;
 /** When new figures of the coins are late or can't be read, the last ones that this process saw serve this long. */
@@ -102,8 +104,6 @@ export type TrendingListsDependencies = Readonly<{
 const coinRowsSchema = z.object({ coins: z.array(z.looseObject({ launch_id: z.string(), coin_type: z.string(), windows: z.looseObject({ "24h": z.looseObject({ traders: z.number().int().nonnegative() }) }) })) });
 type CoinRows = Readonly<z.infer<typeof coinRowsSchema>>;
 type CoinRow = CoinRows["coins"][number];
-/** `now`: only what this process has already. `wait`: new figures, each within its time. */
-type How = "now" | "wait";
 
 function perpRow(market: AppPerpMarket, lines: Omit<AppPerpLines, "next_read_ms"> | null): AppTrendingItem {
   const { market_id, venue, symbol, name, logo_url, price_usd, stale, change_24h_bps, min_leverage, max_leverage, can_open, refusal } = market;
@@ -284,12 +284,12 @@ export function createTrendingLists({ readCoins, readListed, perps, store, signi
     }
     while (lastCoins.size > LAST_COINS) lastCoins.delete(lastCoins.keys().next().value!);
   }
-  async function newCoins(places: readonly Place[]): Promise<readonly CoinRow[]> {
+  async function newCoins(places: readonly Place[], waitMs: number): Promise<readonly CoinRow[]> {
     const types = [...new Set(places.flatMap((place) => ("coin" in place ? [place.coin] : [])))].sort().join(",");
     if (types === "") return [];
     const path = padCoinsPath(new Map([["coin_types", types], ["line", "1"]]));
     const read = coinsRead(`app_trending.rows:${path}`, PAGE_MS, async () => coinRowsSchema.parse(JSON.parse(await readCoins(path))));
-    const { coins } = await within(ROWS_WAIT_MS, rows.read(path, async (readAt) => {
+    const { coins } = await within(waitMs, rows.read(path, async (readAt) => {
       let ms = now();
       const seen = await read((earlier) => { ms = Math.min(ms, earlier); readAt(earlier); });
       rememberCoins(seen.coins, ms);
@@ -297,31 +297,31 @@ export function createTrendingLists({ readCoins, readListed, perps, store, signi
     }));
     return coins;
   }
-  async function coinRows(places: readonly Place[], how: How): Promise<ReadonlyMap<string, AppTrendingItem>> {
-    const coins = how === "now" ? knownCoins(places) : await newCoins(places).catch((error: unknown) => {
+  async function coinRows(places: readonly Place[], waitMs: number): Promise<ReadonlyMap<string, AppTrendingItem>> {
+    const coins = waitMs === 0 ? knownCoins(places) : await newCoins(places, waitMs).catch((error: unknown) => {
       if (!isResting(error)) observeMetric("app_trending.coins", { step: "rows", cause: errorLabel(error) });
       return knownCoins(places);
     });
     return new Map(coins.map((coin) => [coin.launch_id, { ...coin, kind: "coin", people_24h: coin.windows["24h"].traders }]));
   }
-  async function perpRows(places: readonly Place[], how: How): Promise<ReadonlyMap<string, AppTrendingItem>> {
+  async function perpRows(places: readonly Place[], waitMs: number): Promise<ReadonlyMap<string, AppTrendingItem>> {
     const open = perps();
     const asked = places.flatMap((place) => ("perp" in place ? [place.perp] : []));
     if (!open || asked.length === 0) return new Map();
-    const lines = within(how === "now" ? 0 : LINES_WAIT_MS, open.lines()).catch(() => null);
+    const lines = within(Math.min(waitMs, LINES_WAIT_MS), open.lines()).catch(() => null);
     const held = await open.heldList();
     const hasAll = held !== null && asked.every((id) => held.markets.some((market) => market.market_id === id));
     // It is asked in either case, so the markets of a page that people look at never get too old. The perps decide when they really read.
     const fresh = marketsOf(open);
     fresh.catch(() => undefined);
-    const list = hasAll || how === "now" ? held : await within(ROWS_WAIT_MS, fresh).catch(() => open.heldList());
+    const list = hasAll || waitMs === 0 ? held : await within(waitMs, fresh).catch(() => open.heldList());
     const drawn = await lines;
     return new Map((list?.markets ?? []).map((market) => [market.market_id, perpRow(market, drawn)]));
   }
-  /** A row that can't be read now is left out, and its half is named. */
-  async function readPage(places: readonly Place[], how: How): Promise<Pick<AppTrending, "items" | "missing" | "missing_venues">> {
+  /** Each read of new figures gets `waitMs`; with 0 only what this process has already. A row that can't be read is left out, and its half is named. */
+  async function readPage(places: readonly Place[], waitMs: number): Promise<Pick<AppTrending, "items" | "missing" | "missing_venues">> {
     const [coins, markets, large] = await Promise.all([
-      coinRows(places, how), perpRows(places, how).catch(() => null), places.some((place) => "large" in place) ? listedCoins(how === "now" ? 0 : ROWS_WAIT_MS) : null,
+      coinRows(places, waitMs), perpRows(places, waitMs).catch(() => null), places.some((place) => "large" in place) ? listedCoins(waitMs) : null,
     ]);
     let lacksCoins = false;
     const venues = new Set<AppPerpVenue>();
@@ -335,9 +335,9 @@ export function createTrendingLists({ readCoins, readListed, perps, store, signi
     return { items, missing: [...(lacksCoins ? ["coins" as const] : []), ...(venues.size > 0 ? ["perps" as const] : [])], missing_venues: [...venues] };
   }
 
-  async function page({ id, order }: Named, from: number, how: How): Promise<Omit<AppTrending, "next_read_ms">> {
+  async function page({ id, order }: Named, from: number, waitMs: number): Promise<Omit<AppTrending, "next_read_ms">> {
     const until = from + APP_TRENDING_ROWS;
-    const { items, missing, missing_venues: venues } = await readPage(order.places.slice(from, until), how);
+    const { items, missing, missing_venues: venues } = await readPage(order.places.slice(from, until), waitMs);
     return {
       made_ms: minuteOf(id), items, cursor: `${id}-${from}`, next_cursor: until < order.places.length ? `${id}-${until}` : null,
       missing: [...new Set([...order.missing, ...missing])], missing_venues: [...new Set([...order.missing_venues, ...venues])],
@@ -345,39 +345,40 @@ export function createTrendingLists({ readCoins, readListed, perps, store, signi
   }
 
   /** While none of its coins can be shown, a list begins with what can. */
-  async function firstPage(named: Named, how: How) {
-    const shown = await page(named, 0, how);
+  async function firstPage(named: Named, waitMs: number, startedMs = 0) {
+    const shown = await page(named, 0, waitMs);
     const lacksCoins = named.order.places.slice(0, APP_TRENDING_ROWS).some((place) => "coin" in place) && !shown.items.some(({ kind }) => kind === "coin");
-    const without = !lacksCoins ? null : how === "now" ? coinlessNow(named) : await coinlessOf(named);
+    const without = !lacksCoins ? null : waitMs === 0 ? coinlessNow(named) : await coinlessOf(named);
     if (lacksCoins && !without) throw new Error("The list without its coins isn't ready.");
-    const chosen = without ? await page(without, 0, how) : shown;
+    const chosen = without ? await page(without, 0, Math.min(waitMs, Math.max(0, ANSWER_MS - (performance.now() - startedMs)))) : shown;
     // Large coins alone aren't what people trade.
     if (chosen.missing.length === 2 && chosen.items.every(({ kind }) => kind === "large_coin")) throw new Error("Neither coins nor perps can be read.");
     return chosen;
   }
   const knownOrder = (id: string) => (now() - minuteOf(id) < KEEP_MS ? ready.get(id) ?? null : null);
   /** Null when its list is gone. */
-  async function pageAt(cursor: string, how: How) {
+  async function pageAt(cursor: string, waitMs: number) {
     const [id, place] = cursor.split("-") as [string, string];
-    const order = how === "now" ? knownOrder(id) : await find(id).catch((error: unknown) => { if (error instanceof ListGone) return null; throw error; });
-    return order && Number(place) < order.places.length ? page({ id, order }, Number(place), how) : null;
+    const order = waitMs === 0 ? knownOrder(id) : await find(id).catch((error: unknown) => { if (error instanceof ListGone) return null; throw error; });
+    return order && Number(place) < order.places.length ? page({ id, order }, Number(place), waitMs) : null;
   }
   return Object.freeze({
     /** The first page of the newest order. */
     async first(pads: Pads | null) {
+      const startedMs = performance.now();
       const name = nameOf(pads);
       const named = await orders.read(name, () => outlivingRequest(() => rest(`order:${name}`, () => newest(name))()));
       lastOrders.set(name, named);
-      return firstPage(named, "wait");
+      return firstPage(named, ROWS_WAIT_MS, startedMs);
     },
     /** The page that a cursor names, or null when its list is gone. */
-    at: (cursor: string) => pageAt(cursor, "wait"),
+    at: (cursor: string) => pageAt(cursor, ROWS_WAIT_MS),
     /** The same two for when nobody else may wait: what is here already. Null when that is nothing. */
     async firstNow(pads: Pads | null) {
       const named = lastOrders.get(nameOf(pads));
-      return named && now() - minuteOf(named.id) < 3 * ORDER_MS ? firstPage(named, "now") : null;
+      return named && now() - minuteOf(named.id) < 3 * ORDER_MS ? firstPage(named, 0) : null;
     },
-    atNow: (cursor: string) => pageAt(cursor, "now"),
+    atNow: (cursor: string) => pageAt(cursor, 0),
   });
 }
 export type TrendingLists = ReturnType<typeof createTrendingLists>;
