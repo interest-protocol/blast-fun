@@ -209,10 +209,12 @@ function insertAt(kind: Kind, at: number, added: Kind["commands"]): void {
   }) as Kind["commands"];
   kind.commands.push(...added, ...later);
 }
-/** A little of what a sale gives goes to Blast, before anything holds the rest to the least amount. */
+/** One atom of what a sale gives goes to Blast, and the person still gets the least amount: only the fee is wrong. */
 const feeOnSale: Refused = { name: FEE_ON_SALE, check: "blast_fee", change: (_, own) => {
   const held = own.commands.at(-2)?.MergeCoins && own.commands.at(-3)?.SplitCoins;
   const at = own.commands.length - (held ? own.commands.at(-4)?.MoveCall?.function === "value" ? 4 : 3 : 1);
+  // Without a check at the end, the swap or the curve holds the least amount, before the fee is gone.
+  if (!held) setU64(own, leastArgument(own, USDC), (now) => now + 1n);
   const amount = { $kind: "Input" as const, Input: own.inputs.push({ $kind: "Pure", Pure: { bytes: bcs.u64().serialize(1n).toBase64() } }) - 1 };
   insertAt(own, at, [
     { $kind: "SplitCoins", SplitCoins: { coin: lastTransfer(own).objects[0]!, amounts: [amount] } },
@@ -420,7 +422,7 @@ function sample(name: string, bytes: Uint8Array, amounts: Amounts, refusals: (ki
 const USDC_20 = 20_000_000n;
 const TRADES: Readonly<Record<string, Order & { name: string }>> = {
   "sui-buy-launch": { name: "Buy a coin on its launch curve, which takes SUI", pay: USDC, receive: TRADE_MEME_TYPE, amount: USDC_20, curveQuote: SUI },
-  "sui-sell-launch": { name: "Sell a coin on its launch curve, which pays SUI", pay: TRADE_MEME_TYPE, receive: USDC, amount: 1_000_000_000n, curveQuote: SUI },
+  "sui-sell-launch": { name: "Sell a coin on its launch curve, which pays SUI", pay: TRADE_MEME_TYPE, receive: USDC, amount: 10_000_000_000n, curveQuote: SUI },
   "sui-buy-launch-usdc": { name: "Buy a coin on its launch curve, which takes USDC", pay: USDC, receive: TRADE_MEME_TYPE, amount: USDC_20, curveQuote: USDC },
   "sui-sell-launch-usdc": { name: "Sell a coin on its launch curve, which pays USDC", pay: TRADE_MEME_TYPE, receive: USDC, amount: 1_000_000_000n, curveQuote: USDC },
   "sui-buy-coin": { name: "Buy a coin through Cetus and Bluefin", pay: USDC, receive: COIN, amount: USDC_20 },
