@@ -139,6 +139,66 @@ test("phone: wide Trending tiles keep their ring and grid progress stays with it
   assert.ok(gaps.every(Boolean), "each progress bar sits directly below its artwork");
 });
 
+test("desktop: adjacent coins exchange previews and actions without delaying the new row", async t => {
+  const { page, row, setReducedMotion } = await openHome(t, { frame: "desktop", signedIn: true });
+  const first = row("AUG");
+  const next = row("NIGHT");
+  await page.locator("button[data-header-profile]:visible").first().waitFor();
+  await first.locator(".lr2-lnk").hover();
+  const preview = page.locator("[data-open]:has(> section [data-level])");
+  await preview.getByText("AUG", { exact: true }).waitFor();
+  const dock = next.locator(".lr-qbo");
+  const position = await dock.boundingBox();
+  await page.waitForFunction(() => {
+    const active = document.querySelector(".k-qb:hover > .lr-qbo");
+    const card = document.querySelector("[data-open]:has(> section [data-level])");
+    return active && card && getComputedStyle(active).opacity === "1" && getComputedStyle(card).opacity === "1";
+  });
+  const fades = await page.evaluateHandle(() => {
+    const started = new Set<string>();
+    const quote = document.querySelector('.k-qb[data-t="AUG"] .lr-end')!;
+    const top = quote.getBoundingClientRect().top;
+    document.addEventListener("transitionrun", event => {
+      const el = event.target;
+      if (!(el instanceof HTMLElement) || event.propertyName !== "opacity") return;
+      if (el.matches('.k-qb[data-t="AUG"] > .lr-qbo')) {
+        // A slow frame can deliver transitionrun after the entire fade has finished.
+        if (getComputedStyle(el).opacity === "0" || quote.getBoundingClientRect().top === top) started.add("actions exit");
+      }
+      if (el.matches("[data-ending-style]") && el.querySelector("strong")?.textContent === "AUG") started.add("preview exit");
+      if (el.matches('.k-qb[data-t="NIGHT"] > .lr-qbo')) started.add("actions");
+      if (el.matches("[data-open]:has(> section [data-level])") && el.querySelector("strong")?.textContent === "NIGHT") started.add("preview");
+    }, true);
+    return started;
+  });
+  await next.locator(".lr2-lnk").hover();
+  await preview.getByText("NIGHT", { exact: true }).waitFor();
+  await page.waitForFunction(started => started.size === 4, fades);
+  assert.equal(await preview.count(), 1);
+  assert.deepEqual(await dock.boundingBox(), position);
+  assert.equal(await dock.evaluate(el => getComputedStyle(el).transitionDelay), "0s");
+  const fade = await dock.evaluate(el => getComputedStyle(el).transitionDuration);
+  assert.equal(await preview.evaluate(el => getComputedStyle(el).transitionDuration), fade);
+  assert.equal(await next.locator(".lr-end").evaluate(el => getComputedStyle(el).animationName), "none");
+  const previous = first.locator(".lr-qbo");
+  assert.equal(await previous.evaluate(el => getComputedStyle(el).pointerEvents), "none");
+  const exit = await previous.evaluate(el => getComputedStyle(el).transitionDuration);
+  assert.equal(await first.locator(".lr-end").evaluate(el => getComputedStyle(el).transitionDelay), exit);
+  assert.ok(parseFloat(exit) < parseFloat(fade));
+  assert.equal(await first.locator(".lr2").evaluate(el => getComputedStyle(el).transitionDuration), exit);
+  await first.locator("[data-signals]").waitFor();
+  assert.equal(await previous.evaluate(el => getComputedStyle(el).opacity), "0");
+  await first.locator(".lr2-lnk").hover();
+  await next.locator(".lr2-lnk").hover();
+  await preview.getByText("NIGHT", { exact: true }).waitFor();
+  assert.deepEqual(await dock.boundingBox(), position);
+  await setReducedMotion(true);
+  await first.locator(".lr2-lnk").hover();
+  await preview.getByText("AUG", { exact: true }).waitFor();
+  assert.equal(await first.locator(".lr-qbo").evaluate(el => getComputedStyle(el).transitionDuration), "0s");
+  assert.equal(await preview.evaluate(el => getComputedStyle(el).transitionDuration), "0s");
+});
+
 test("desktop: a coin preview stays beside the row over Buy and the tabs hold still", async t => {
   const { page, row } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
   await row("AUG").first().waitFor();
