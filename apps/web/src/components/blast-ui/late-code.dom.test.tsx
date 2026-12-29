@@ -80,6 +80,24 @@ test("a request that hangs after a failure ends in time, and no new one follows"
   assert.equal(asked, 2);
 });
 
+test("a trade form whose first request hangs says so after a minute, inside a closed sheet too", async (t) => {
+  const { toast } = await import("sonner");
+  t.mock.method(console, "error", () => {});
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  let asked = 0;
+  const Trade = lateLazy(() => { asked += 1; return new Promise<never>(() => {}); }, TradeFormFailed);
+  const sheet = document.createElement("div");
+  const said = () => toast.getToasts().filter((one) => String((one as { id: unknown }).id).startsWith("late-The trade form")).length;
+  t.after(() => toast.dismiss());
+  await draw(t, createPortal(<Suspense fallback="Loading"><Trade /></Suspense>, sheet));
+  for (let second = 0; second < 59; second++) await act(async () => t.mock.timers.tick(1_000));
+  assert.equal(sheet.textContent, "Loading", "a slow line has a minute");
+  for (let second = 0; second < 2; second++) await act(async () => t.mock.timers.tick(1_000));
+  assert.match(sheet.textContent ?? "", /The trade form did not load.*Reload$/);
+  assert.equal(said(), 1);
+  assert.equal(asked, 1);
+});
+
 test("code that arrived and broke is not asked for again", async () => {
   let asked = 0;
   await assert.rejects(lateCode(async () => { asked += 1; throw new TypeError("broken module"); }), /broken module/);

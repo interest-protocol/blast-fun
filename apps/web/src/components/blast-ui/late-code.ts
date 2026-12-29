@@ -4,10 +4,13 @@ import { answerInTime } from "#web/lib/answer-in-time.ts";
 import { isLostCode } from "#web/lib/lost-code.ts";
 import { PartFailed, WindowFailed, type Closing } from "./LateParts.tsx";
 
+/** For a first request that neither arrives nor fails: longer than a slow line needs, as a stalled one never ends by itself. */
+const FIRST_PATIENCE_MS = 60_000;
 /** From the first failure: longer than a tunnel or a lift, short enough that nobody watches an empty place for long. */
 const PATIENCE_MS = 15_000;
 /** A part nobody waits for, such as an alert, has longer. */
 const QUIET_PATIENCE_MS = 10 * 60_000;
+const TOO_LONG = "A part of the page took too long to load.";
 const FIRST_WAIT_MS = 1_000;
 const LONGEST_WAIT_MS = 30_000;
 
@@ -25,12 +28,13 @@ function connection(ms: number): Promise<void> {
 }
 
 /**
- * The code `load` imports, asked for again while the connection is away. The first request may take as long as a slow
- * line needs. From the first failure on, `patienceMs` is all there is, for a request that hangs too.
+ * The code `load` imports, asked for again while the connection is away. The first request has `firstMs`, enough for
+ * a slow line. From the first failure on, `patienceMs` is all there is, for a request that hangs too. One that hangs is
+ * not asked for again: the browser would answer with the same request, so only a reload brings it.
  */
-export async function lateCode<Code>(load: () => Promise<Code>, patienceMs = PATIENCE_MS): Promise<Code> {
+export async function lateCode<Code>(load: () => Promise<Code>, patienceMs = PATIENCE_MS, firstMs = FIRST_PATIENCE_MS): Promise<Code> {
   try {
-    return await load();
+    return await answerInTime(load, firstMs, TOO_LONG);
   } catch (error) {
     if (typeof window === "undefined" || !isLostCode(error)) throw error;
     let over = false;
@@ -47,7 +51,7 @@ export async function lateCode<Code>(load: () => Promise<Code>, patienceMs = PAT
         }
       }
     };
-    return answerInTime(again, patienceMs, "A part of the page took too long to load.").finally(() => { over = true; });
+    return answerInTime(again, patienceMs, TOO_LONG).finally(() => { over = true; });
   }
 }
 
@@ -59,7 +63,8 @@ export async function lateCode<Code>(load: () => Promise<Code>, patienceMs = PAT
  * the failure stays in the part's own place.
  */
 export function latePart<Props>(load: () => Promise<ComponentType<Props>>, failed: ComponentType<Props>): Promise<ComponentType<Props>> {
-  return lateCode(load, failed === nothing ? QUIET_PATIENCE_MS : PATIENCE_MS).catch((error: unknown) => {
+  const read = failed === nothing ? lateCode(load, QUIET_PATIENCE_MS, QUIET_PATIENCE_MS) : lateCode(load);
+  return read.catch((error: unknown) => {
     console.error("A part of the page did not load", error);
     return failed;
   });
