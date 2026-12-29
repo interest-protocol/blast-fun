@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { sampleWallet } from "../../../example-coins.ts";
 import { BridgeDemoExample } from "../bridge/example-bridge.tsx";
+import { SUI_ROW, USDC_ROW } from "../desktop/example-cash-data.ts";
 import { SellAllExample } from "../portfolio/example-sell-all.tsx";
 import { SellAllFor } from "../portfolio/SellAll.tsx";
 import type { PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
@@ -193,8 +194,8 @@ const PHONE_WALLET: PortfolioWalletProps = {
   total: "$14,251.38",
   today: { text: "+$96", dir: "up" },
   balances: [
-    { key: "sui", symbol: "SUI", pay: "SUI", amount: "140.10", usd: "$507.16" },
-    { key: "usdc", symbol: "USDC", pay: "USDC", amount: "1,930.12", usd: "$1,930.12" },
+    { ...SUI_ROW, pay: "SUI", amount: "140.10", usd: "$507.16" },
+    { ...USDC_ROW, pay: "USDC", amount: "1,930.12", usd: "$1,930.12" },
     { key: "0xaug::august::AUGUST", symbol: "AUG", amount: "1,204,000.00", usd: "$4,298.00" },
   ],
 };
@@ -210,8 +211,8 @@ const PHONE_WALLET_FULL: PortfolioWalletProps = {
   today: null,
   activeWallet: { label: "Main", address: sampleWallet(0x0169) },
   balances: [
-    { key: "sui", symbol: "SUI", pay: "SUI", amount: "0.61", usd: "$0.35" },
-    { key: "usdc", symbol: "USDC", pay: "USDC", amount: "3.37", usd: "$3.37" },
+    { ...SUI_ROW, pay: "SUI", amount: "0.61", usd: "$0.35" },
+    { ...USDC_ROW, pay: "USDC", amount: "3.37", usd: "$3.37" },
     { key: "0xjoey::joey::JOEY", symbol: "JOEY", amount: "6,030,597.85", usd: "$153.82" },
     { key: "0xnogas::nogas::NOGAS", symbol: "NOGAS", amount: "187,706.07", usd: "$10.78" },
     { key: "0xblasty::blasty::BLASTY", symbol: "BLASTY", amount: "217,669.54", usd: "$1.74", gain: { pct: "−28.5%", dir: "down" } },
@@ -230,7 +231,7 @@ export function PhoneWalletFullExample() {
 
 /** A wallet with one coin: the sheet hugs it instead of leaving dead space under the actions. */
 export function PhoneWalletSmallExample() {
-  return <PhoneWalletSheet onAction={noop} onOpenChange={noop} open wallet={{ total: "$0.35", today: null, balances: [{ key: "sui", symbol: "SUI", pay: "SUI", amount: "0.61", usd: "$0.35" }] }} />;
+  return <PhoneWalletSheet onAction={noop} onOpenChange={noop} open wallet={{ total: "$0.35", today: null, balances: [{ ...SUI_ROW, pay: "SUI", amount: "0.61", usd: "$0.35" }] }} />;
 }
 
 /** The phone wallet sheet; an action opens its flow sheet, Back returns. */
