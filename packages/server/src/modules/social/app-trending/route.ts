@@ -8,7 +8,7 @@ import type { TrendingLists } from "./lists.ts";
 
 const NEXT_READ_MS = 5_000;
 /** People who wait for a list that isn't here yet, for each process. Other work keeps its places, and what is here needs none. */
-const WAITERS = 16;
+const WAITERS = 4;
 /** The API gives up on a request after four seconds. */
 const WAIT_MS = 2_700;
 

@@ -7,7 +7,8 @@ export type PrivateResourceLane =
   | "upload"
   | "render"
   | "allowlist"
-  | "perps";
+  | "perps"
+  | "trending";
 
 type AdmissionLane = PrivateResourceLane | "ordinary" | "readiness";
 

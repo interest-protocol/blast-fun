@@ -191,8 +191,11 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
   const withoutCoins = ({ missing, missing_venues: venues, places }: Order): Order => ({ missing: [...new Set([...missing, "coins" as const])], missing_venues: venues, places: places.filter((place) => !("coin" in place)) });
   /** The same order without the coins, for while blast-infra can't give their rows. */
   const coinlessOf = ({ id, order }: Named) => coinless.read(id, (readAt) => outlivingRequest(async () => {
-    const without = await name(id.slice(0, id.lastIndexOf(".")), withoutCoins(order));
-    await within(STORE_WAIT_MS, save(without)).catch((error: unknown) => {
+    const other = withoutCoins(order);
+    const without = { id: nameOfOrder(id.slice(0, id.lastIndexOf(".")), other), order: other };
+    await found.read(without.id, async () => other);
+    // Whoever can't wait gets it only when all servers can read on in it.
+    await within(STORE_WAIT_MS, save(without)).then(() => remember(without.id, other), (error: unknown) => {
       failed("write", error);
       // The next one who asks tries to store it again.
       readAt(now() - KEEP_MS);

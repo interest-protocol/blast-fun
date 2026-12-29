@@ -221,7 +221,7 @@ test("blast-infra gets only some reads at a time from one server", async () => {
   const get = server(true, async (path) => { asked.push(path); return new Promise(() => undefined); });
   const pads = ["blast", "suipump", "popular", "perpsplexity"];
   const choices = Array.from({ length: 15 }, (_, bits) => pads.filter((_pad, place) => ((bits + 1) >> place) & 1).join(","));
-  await Promise.all(choices.map((choice) => get(`?ungraduated=${choice}`)));
+  await Promise.all(choices.map((choice) => get(`?ungraduated=${choice}`).catch(() => null)));
   assert.equal(asked.length, 8);
 });
 
@@ -253,7 +253,7 @@ test("people who wait for a slow list fill only their own places, and give them 
   const get = server(true, () => new Promise(() => undefined));
   const pads = ["blast", "suipump", "popular", "perpsplexity"];
   let answered = 0;
-  const waiting = Array.from({ length: 16 }, () => get().then(() => { answered += 1; }));
+  const waiting = Array.from({ length: 4 }, () => get().then(() => { answered += 1; }));
   await assert.rejects(get(), fails("service_unavailable"));
   assert.equal(answered, 0, "the others still wait");
   await Promise.all(waiting);
@@ -419,7 +419,7 @@ test("whoever finds no place never waits for the store", async () => {
     let waiting = 40;
     const asked = Array.from({ length: 40 }, () => get(query).catch(() => null).finally(() => { waiting -= 1; }));
     await settle();
-    assert.ok(waiting <= 16, `${waiting} wait`);
+    assert.ok(waiting <= 4, `${waiting} wait`);
     await Promise.all(asked);
     state.storeHangs = false;
   }
@@ -438,7 +438,8 @@ test("one coin that is away doesn't take the others with it", async () => {
 
 test("people who ask at once share one read of the venues", async () => {
   const { server, perpsAsked } = world();
-  await Promise.all(Array.from({ length: 16 }, server()));
+  const get = server();
+  await Promise.allSettled(Array.from({ length: 16 }, () => get()));
   assert.ok(perpsAsked() <= 2, String(perpsAsked()));
 });
 

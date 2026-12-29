@@ -25,3 +25,19 @@ test("phones that wait for a perps venue fill their own places and never a withd
   held[0]!();
   assert.equal(typeof (await enter("markets")), "function");
 });
+
+test("phones that read the trending list fill their own places and never a withdrawal's", async () => {
+  const reserve = createPrivateAdmission(64);
+  const enter = () => reserve(route("social.app.trending"), signal);
+  const held = await Promise.all(Array.from({ length: 8 }, enter));
+  await assert.rejects(enter());
+  for (const id of [
+    "social.app.wallet.withdraw",
+    "social.trades.create",
+    "social.app.perps.book",
+  ]) {
+    await assert.doesNotReject(async () => (await reserve(route(id), signal))?.());
+  }
+  held[0]!();
+  assert.equal(typeof (await enter()), "function");
+});

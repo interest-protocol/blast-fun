@@ -16,7 +16,7 @@ const limits = {
   render: 2,
   allowlist: 1,
   "long-work": 4,
-} satisfies Record<Exclude<PrivateResourceLane, "perps">, number>;
+} satisfies Record<Exclude<PrivateResourceLane, "perps" | "trending">, number>;
 
 /**
  * Whoever asks for the picture of a shared link never asks again, and one that is already drawn leaves in
@@ -31,6 +31,8 @@ function privateResourceLane(route: PrivateRouteContract): PrivateResourceLane |
   switch (route.id) {
     case "social.trades.quote":
       return "quote";
+    case "social.app.trending":
+      return "trending";
     case "social.trades.create":
       return "trade";
   }
@@ -51,6 +53,10 @@ export function createPrivateAdmission(ordinaryCapacity: number) {
   // Few of them may wait (`waitPlaces` and `VENUE_WAITERS` of the perps reads), so what the server holds is always answered.
   const maxPerps = Math.max(1, Math.floor((ordinaryCapacity * 3) / 8));
   let perps = 0;
+  // Every phone reads this list every few seconds. Four of its requests may wait (`WAITERS` of the list's route),
+  // and the others leave in milliseconds, unless the request checks before them are slow.
+  const maxTrending = Math.max(1, Math.floor(ordinaryCapacity / 8));
+  let trending = 0;
   let total = 0;
   let waitingPictures = 0;
   // Each one that waits holds an ordinary place, so a small copy lets fewer wait.
@@ -77,7 +83,21 @@ export function createPrivateAdmission(ordinaryCapacity: number) {
     };
   }
 
-  function fullness(name: Exclude<PrivateResourceLane, "perps">): "lane" | "aggregate" | undefined {
+  function reserveTrending() {
+    if (trending >= maxTrending) {
+      observeAdmission("trending", "busy", { cause: "lane" });
+      throw refusal(503, "busy");
+    }
+    trending++;
+    observeAdmission("trending", "admitted");
+    return () => {
+      trending--;
+    };
+  }
+
+  function fullness(
+    name: Exclude<PrivateResourceLane, "perps" | "trending">,
+  ): "lane" | "aggregate" | undefined {
     if (inflight[name] >= limits[name]) {
       return "lane";
     }
@@ -109,6 +129,9 @@ export function createPrivateAdmission(ordinaryCapacity: number) {
     }
     if (name === "perps") {
       return reservePerps();
+    }
+    if (name === "trending") {
+      return reserveTrending();
     }
     if (name === "render") {
       await waitForPicturePlace(signal);
