@@ -55,7 +55,8 @@ signed in.
   new figures. After 15 minutes the answer is 409 `list_expired`: begin again without a cursor. While that Redis is away, a server
   only knows the lists that it made itself, and answers 503 for another one's: ask again.
 - **Half a list** says so in `missing` and `missing_venues`, and the servers try again after 20 seconds. The whole order of the
-  minute before is better than half a new one. While the coins' rows can't be read, a new list has only the perps and the large
+  minute before is better than half a new one. While the coins' rows can't be read, their last
+  figures serve for up to a minute. After that a new list has only the perps and the large
   coins. In a list that somebody reads on, a row that can't be read is left out, and `missing` names its half.
 - It has up to 100 coins, those with the most dollars and at least one person who traded them in 24 hours, and every perp. It needs blast-infra's `coin_types` and `ungraduated`.
 

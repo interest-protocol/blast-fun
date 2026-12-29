@@ -59,9 +59,10 @@ function world() {
     assert.deepEqual([query.has("offset"), query.get("limit")], [false, "100"]);
     return JSON.stringify({ coins: state.coins.slice(0, 100) });
   };
-  const list = async () => { if (state.perpsAway) throw new Error("away"); return { markets: state.perps, missing: state.parchmentAway ? ["parchment" as const] : [] }; };
+  let listed = 0;
+  const list = async () => { listed += 1; if (state.perpsAway) throw new Error("away"); return { markets: state.perps, missing: state.parchmentAway ? ["parchment" as const] : [] }; };
   const perps: ReturnType<TrendingListsDependencies["perps"]> = {
-    list, heldList: async () => (state.perpsAway ? null : list()),
+    list, heldList: async () => null,
     lines: async () => { if (state.linesAway) throw new Error("away"); return { from_ms: NOW, step_ms: 900_000, lines: [{ market_id: perpId(902), prices_usd: Array.from({ length: APP_PERP_LINE_POINTS }, (_, point) => (point < 3 ? null : String(point))) }] }; },
   };
   const server = (stored = true, read = readCoins, shared: SharedPublicRead = (_key, load) => load()) => {
@@ -69,7 +70,7 @@ function world() {
     const route = createTrendingRoute({ kit, lists: () => lists }) as unknown as (request: Request) => Promise<Response>;
     return async (query = ""): Promise<AppTrending> => appTrendingSchema.parse(await (await route(new Request(`https://blast.fun/api/social/app/trending${query}`))).json());
   };
-  return { state, asked, values, readCoins, server, later: (by: number) => { ms += by; } };
+  return { state, asked, perpsAsked: () => listed, values, readCoins, server, later: (by: number) => { ms += by; } };
 }
 const names = ({ items }: AppTrending) => items.map((item) => (item.kind === "coin" ? (item["symbol"] as string) : item.symbol));
 /** Lets a read that nobody waits for end. */
@@ -299,11 +300,8 @@ test("while coins fail and Redis is away, blast-infra is asked once in a rest, h
   assert.equal(asked.length, 1);
 });
 
-test("all servers share one read of the coins", async () => {
-  const { state, server, asked, later } = world();
-  // The shared cache goes by the real clock.
-  later(Date.now() - NOW);
-  state.coins = [coin(1, 9, "5")];
+/** The production cache with a store of its own. */
+function sharedCache() {
   const kept = new Map<string, string>();
   const redis: RedisCommands = { async execute(ask) {
     if (ask[0] === "GET") return kept.get(ask[1]!) ?? null;
@@ -312,8 +310,62 @@ test("all servers share one read of the coins", async () => {
     kept.delete(ask[3]!);
     return 1;
   } };
-  const pages = await Promise.all(Array.from({ length: 4 }, () => server(true, undefined, createPublicReadCache(redis, "t", "s".repeat(32)))()));
+  return () => createPublicReadCache(redis, "t", "s".repeat(32));
+}
+
+test("all servers share one read of the coins", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const { state, server, asked } = world();
+  state.coins = [coin(1, 9, "5")];
+  const cache = sharedCache();
+  const pages = await Promise.all(Array.from({ length: 4 }, () => server(true, undefined, cache())()));
   assert.deepEqual([new Set(pages.map(({ cursor }) => cursor)).size, asked.length], [1, 2], "one for the order and one for its rows");
+});
+
+test("a phone that comes to another server each time sees coins whose rows always come late", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const { state, server, readCoins, later } = world();
+  state.coins = [coin(1, 9, "5")];
+  const cache = sharedCache();
+  const servers = Array.from({ length: 4 }, () => server(true, async (path) => { if (path.includes("coin_types")) await delay(550); return readCoins(path); }, cache()));
+  const seen: boolean[] = [];
+  for (let time = 0; time < 10; time += 1) {
+    seen.push(names(await servers[time % 4]!()).includes("C1"));
+    await delay(120);
+    later(5_500);
+    context.mock.timers.tick(5_500);
+  }
+  assert.deepEqual(seen.slice(3), Array.from({ length: 7 }, () => true), JSON.stringify(seen));
+});
+
+test("coins that come after their time still make the minute whole for everybody", async () => {
+  const { state, server, readCoins, later } = world();
+  state.coins = [coin(1, 9, "5")];
+  const late = server(true, async (path) => { if (path.includes("sort=volume")) await delay(800); return readCoins(path); });
+  assert.deepEqual((await late()).missing, ["coins"]);
+  await delay(150);
+  later(6_000);
+  const other = await server(true, async (path) => { assert.ok(path.includes("coin_types"), "the order is there"); return readCoins(path); })();
+  await late();
+  await settle();
+  assert.deepEqual([other.missing, names(other)[0], (await late()).cursor], [[], "C1", other.cursor]);
+});
+
+test("one coin that is away doesn't take the others with it", async () => {
+  const { state, server, later } = world();
+  state.coins = [coin(1, 9, "5"), coin(2, 8, "5")];
+  state.perpsAway = true;
+  const first = await server()();
+  later(10_000);
+  state.coins = state.coins.slice(1);
+  const page = await server()();
+  assert.deepEqual([page.cursor, page.missing, names(page)[0]], [first.cursor, ["perps", "coins"], "C2"]);
+});
+
+test("people who ask at once share one read of the venues", async () => {
+  const { server, perpsAsked } = world();
+  await Promise.all(Array.from({ length: 16 }, server()));
+  assert.ok(perpsAsked() <= 2, String(perpsAsked()));
 });
 
 test("without the store a server reads on in its own lists, and a perp shows without its line", async () => {
