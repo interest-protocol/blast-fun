@@ -3,8 +3,9 @@ import { SOCIAL_TRADE_SETTLE_PATH } from "@blast/core/modules/backend-api/privat
 import { z } from "zod";
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
+import { bcs } from "@mysten/sui/bcs";
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { type Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
@@ -148,8 +149,13 @@ export type SocialSwapRoutesDependencies = Readonly<{
 
 /** How long a wallet-paid trade's bytes are ours to settle: the sponsor's reservation life (120 s − 10 s). */
 export const WALLET_TRADE_TTL_MS = 110_000;
-/** Past `expires_at_ms`, how long the settle route still looks for the digest before calling it expired. */
-export const TRADE_SETTLE_GRACE_MS = 60_000;
+/**
+ * Past `expires_at_ms`, how long the settle route still looks for the digest before calling it expired. Nobody sends a
+ * sponsored trade after its reservation. One the wallet pays for can land until the epoch after its own ends
+ * (`thisEpochOrNext`), whenever it was signed, and a trade called expired is never looked at again. An epoch is about a
+ * day and can start late, so an hour is added.
+ */
+const TRADE_SETTLE_GRACE_MS = { blast: 60_000, wallet: 49 * 60 * 60_000 } as const;
 /** A wallet-paid trade's gas budget: the dry run's gas × 1.2, within these bounds (the sponsor's). */
 export const TRADE_MAX_GAS_BUDGET_MIST = 50_000_000n;
 
@@ -282,6 +288,23 @@ class FeeRequired extends Error {
 }
 
 /**
+ * Lets a wallet-paid trade land in this epoch or the next, and never after. Without it, bytes that pay with a gas coin
+ * stay good for as long as nothing else spends that coin.
+ */
+async function thisEpochOrNext(client: ClientWithCoreApi, signal: AbortSignal) {
+  const [{ chainIdentifier }, { systemState }] = await Promise.all([
+    client.core.getChainIdentifier({ signal }),
+    client.core.getCurrentSystemState({ signal }),
+  ]);
+  const epoch = BigInt(systemState.epoch);
+  return { ValidDuring: {
+    minEpoch: String(epoch), maxEpoch: String(epoch + 1n),
+    minTimestamp: null, maxTimestamp: null,
+    chain: chainIdentifier, nonce: randomBytes(4).readUInt32LE(),
+  } };
+}
+
+/**
  * The trade routes of R3-31 (contract in `contracts/trades.ts`):
  *
  * - `create.POST` (`POST /api/social/trades`): account required, bucket
@@ -338,6 +361,7 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
       tx.setGasOwner(sender);
       tx.setGasPrice(price);
       tx.setGasBudget(budget);
+      tx.setExpiration(await thisEpochOrNext(chain.client, signal));
       bytes = await tx.build({ client: chain.client });
       const verdict = dryRunVerdict(await chain.simulate(bytes, signal), {
         aggregatorPackage: quote.route.aggregatorPackage,
@@ -543,7 +567,7 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
     let failure: SocialTradeFailure | null = null;
     let filled: bigint | null = null;
     if (!executed) {
-      if (at <= Number(row.expires_at_ms) + TRADE_SETTLE_GRACE_MS) return null;
+      if (at <= Number(row.expires_at_ms) + TRADE_SETTLE_GRACE_MS[row.fee_payer === "wallet" ? "wallet" : "blast"]) return null;
       state = "failed";
       failure = "expired";
     } else if (executed.success) {
@@ -564,6 +588,14 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
     return { state, failure, filled };
   }
 
+  /** An epoch can last longer than a day, so Sui's own epoch has the last word. */
+  async function mayStillLand(row: TradeRow, signal: AbortSignal): Promise<boolean> {
+    const window = row.tx_bytes === null ? undefined : bcs.TransactionData.parse(new Uint8Array(row.tx_bytes)).V1?.expiration.ValidDuring;
+    if (row.fee_payer !== "wallet" || window?.maxEpoch == null) return false;
+    const { systemState } = await dependencies.chain().client.core.getCurrentSystemState({ signal });
+    return BigInt(systemState.epoch) <= BigInt(window.maxEpoch);
+  }
+
   async function settle(context: SocialRequestContext): Promise<Response> {
     const tradeId = routeSegments(SOCIAL_TRADE_SETTLE_PATH, new URL(context.request.url).pathname)?.trade_id ?? "";
     if (!z.string().regex(UUID).safeParse(tradeId).success) throw new SocialRouteError("invalid_parameter");
@@ -573,15 +605,21 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
     if (!row) throw new SocialRouteError("not_found");
     if (row.state !== "built" || row.digest === null) return context.json(tradeBody(row));
 
+    const look = () => dependencies.transactions().executed(row.digest!, context.request.signal);
+    const at = now();
     let executed: ExecutedTrade | null;
     try {
-      executed = await dependencies.transactions().executed(row.digest, context.request.signal);
+      executed = await look();
+      if (!executed && settlement(row, null, at)) {
+        if (await mayStillLand(row, context.request.signal)) return context.json(tradeBody(row));
+        // It may have landed between the first look and the end of its last epoch.
+        executed = await look();
+      }
     } catch {
       // The fullnode could not answer: nothing is known, so nothing is settled (never `expired` on an outage).
       recordMetric("social.trade", { step: "settle", outcome: "lookup_failed" });
       return context.json(tradeBody(row));
     }
-    const at = now();
     const result = settlement(row, executed, at);
     if (result === null) return context.json(tradeBody(row));
     const { state, failure, filled } = result;
