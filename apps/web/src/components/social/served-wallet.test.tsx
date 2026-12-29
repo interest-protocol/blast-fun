@@ -186,7 +186,8 @@ test("a refresh that fails keeps the reader's balance and calls it old", async (
   assert.equal(page.outdated, false);
   await readAgain();
   await waitFor(() => cached()?.status === "error", "the refused refresh");
-  assert.deepEqual([page.live, page.outdated], [OWN_SUI, true]);
+  await waitFor(() => page.outdated, "the balance called old");
+  assert.equal(page.live, OWN_SUI);
 });
 
 test("a page kept for a minute before it runs shows no old balance", async (t) => {

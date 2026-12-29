@@ -1039,15 +1039,19 @@ test("phone: a holding opens its own coin and Back restores the wallet at that r
   await snow.waitFor();
   assert.equal(await sheet.locator("a.wl-bal").filter({ hasText: /^(SUI|USDC)/ }).count(), 0);
   assert.equal(await snow.getAttribute("href"), `/coin/${encodeURIComponent(COINS.SNOW!.coinType)}`);
-  const top = await list.evaluate(el => {
-    el.scrollTop = el.scrollHeight;
-    return el.scrollTop;
-  });
+  await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  // Playwright may scroll the row past the vesting notice before touching it.
+  // Back should return to the position the trader saw at the instant of the tap.
+  const [top] = await Promise.all([
+    list.evaluate(el => new Promise<number>(resolve => {
+      el.addEventListener("pointerdown", () => resolve(el.scrollTop), { once: true });
+    })),
+    snow.locator(".wl-val").tap(),
+  ]);
   assert.ok(top > 0);
   for (const via of ["tap", "forward", "keyboard"]) {
-    if (via === "tap") await snow.locator(".wl-val").tap();
-    else if (via === "forward") await page.goForward();
-    else await snow.press("Enter");
+    if (via === "forward") await page.goForward();
+    if (via === "keyboard") await snow.press("Enter");
     await page.waitForURL(url => decodeURIComponent(url.pathname) === `/coin/${COINS.SNOW!.coinType}`);
     await sheet.waitFor({ state: "hidden" });
     const dock = page.locator("[data-coin-trade-dock]");
