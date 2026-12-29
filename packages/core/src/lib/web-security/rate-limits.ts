@@ -130,6 +130,7 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_app_session",
   "social_app_perps",
   "social_app_perps_market",
+  "social_app_trending",
   "social_auth_failure",
 ] as const;
 
@@ -635,6 +636,8 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   social_app_perps: socialPolicy("social_app_perps", "account", 180, 60),
   // The open market every second and the list every five, with room for a person who goes through markets and intervals.
   social_app_perps_market: socialPolicy("social_app_perps_market", "account", 240, 60),
+  // The page on screen every five seconds, with room for a person who scrolls far.
+  social_app_trending: socialPolicy("social_app_trending", "account", 120, 60),
   // Review L4: wallet session cookies that name no live session, per client
   // IP, counted in memory. Each costs a session lookup on the primary; once
   // full, a cookie is not looked up until the window ends. A stale cookie is

@@ -418,6 +418,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       social_app_session: { scope: "account", version: 1, windows: [{ limit: 20, windowSeconds: 600 }] },
       social_app_perps: { scope: "account", version: 1, windows: [{ limit: 180, windowSeconds: 60 }] },
       social_app_perps_market: { scope: "account", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
+      social_app_trending: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       social_app_wallet: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       // Review L4: failed wallet-session lookups per IP.
       social_auth_failure: { scope: "ip", version: 1, windows: [{ limit: 60, windowSeconds: 600 }] },

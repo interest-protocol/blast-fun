@@ -42,6 +42,21 @@ with `perps_off`. `BLAST_APP_PERPS_READS=1` turns the calls on; without it they 
 - `newest` of a chart or a live answer goes back as `after` as it came. It says how new the app's candles are, so a server that is
   behind never takes them back.
 
+## Trending
+
+`GET /api/social/app/trending?ungraduated=blast,suipump` is one list of coins and perps, 20 rows a page, for a person who is
+signed in.
+
+- **The order:** what at least five people traded in 24 hours, the most people first and then the most money. Behind it the
+  quiet ones, a perp and a coin in turns: perps by their venue's volume, coins with the five large ones first and then by theirs.
+  The people of a launchpad's coin are everybody who traded it there. Nobody counts a perp's people yet, so `people_24h` is null.
+- **One state:** all servers make one order a minute for each choice of launchpads and keep it for 15 minutes in the public
+  cache's Redis. `next_cursor` stays in it, so no page repeats a row or leaves one out. `cursor` brings the same page again with
+  new figures. After 15 minutes the answer is 409 `list_expired`: begin again without a cursor. While that Redis is away, a server
+  only knows the lists that it made itself.
+- **Half a list** says so in `missing` and `missing_venues`. A row that can't be read now is left out, and `missing` names its half.
+- It has up to 200 coins, those with the most dollars, and every perp. It needs blast-infra's `coin_types` and `ungraduated`.
+
 ## Deleting the account
 
 The profile disappears at once, and the Telegram bot loses its link and its right to sign. Seven days later the social

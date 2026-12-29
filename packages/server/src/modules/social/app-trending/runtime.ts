@@ -1,0 +1,36 @@
+import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { configuredRedis } from "@blast/core/lib/redis.ts";
+import { blastInfraFetch } from "@blast/core/modules/read-routing/blast-infra.ts";
+import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
+import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
+import { sharedSocialRouteKit } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
+
+import { appPerpsMarkets } from "../app-orders/perps/runtime.ts";
+import { createTrendingLists } from "./lists.ts";
+import { createTrendingRoute } from "./route.ts";
+
+const COINS_MS = 3_000;
+/** A hundred coins without their lines are under 300 KB. */
+const COINS_BYTES = 1_024 * 1_024;
+
+async function readCoins(path: string): Promise<string> {
+  const { infra } = runtimeConfig();
+  const response = await blastInfraFetch({ infra })(new URL(path, infra.origin), { cache: "no-store", headers: { accept: "application/json" }, signal: AbortSignal.timeout(COINS_MS) });
+  if (response.status !== 200) {
+    await response.body?.cancel();
+    throw new Error(`The coin list answered ${response.status}.`);
+  }
+  const text = await readBoundedText(response, COINS_BYTES);
+  if (text === null) throw new RangeError("The coin list is too large.");
+  return text;
+}
+
+function lists() {
+  return processSingleton("social.app-trending-lists", () => {
+    const redis = configuredRedis("cache");
+    const namespace = runtimeConfig().publicReadNamespaces?.social;
+    return createTrendingLists({ readCoins, perps: appPerpsMarkets, store: redis && namespace ? { redis, namespace } : null });
+  });
+}
+
+export const appTrendingRoute = () => processSingleton("social.app-trending", () => createTrendingRoute({ kit: sharedSocialRouteKit(), lists }));

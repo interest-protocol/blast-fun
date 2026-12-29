@@ -19,6 +19,8 @@ const LISTS = {
   /** Text in a name or symbol, a whole coin type or launch id, or the address a coin type starts with. The best match comes first. */
   q: z.string().min(1).regex(/^\P{Cc}*$/u).refine((text) => new TextEncoder().encode(text).length <= 128),
   coin_type: z.string().regex(COIN_TYPE),
+  /** The launchpads whose coins count before they graduate, `blast,suipump`. Graduated coins always do; without it, all do. */
+  ungraduated: z.string().regex(/^[a-z0-9]{1,32}(,[a-z0-9]{1,32}){0,9}$/),
   /** What a wallet holds, in one read, between commas. A type that no launchpad launched is missing from the answer. No launchpad's coin has type arguments, so those are refused. */
   coin_types: z.string().refine((text) => {
     const types = text.split(",");

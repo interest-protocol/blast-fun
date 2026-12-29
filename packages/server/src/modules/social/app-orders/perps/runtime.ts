@@ -56,9 +56,11 @@ function reads() {
 }
 const places = () => processSingleton("social.app-perps-places", createPerpsPlaces);
 const open = () => (runtimeConfig().appPerpsReads ? reads() : null);
+/** Null while perps are off. */
+export const appPerpsMarkets = () => open()?.markets ?? null;
 
 export function appPerpsMarketRoutes(): PerpsMarketRoutes {
-  return processSingleton("social.app-perps-markets", () => createPerpsMarketRoutes({ kit: sharedSocialRouteKit(), markets: () => open()?.markets ?? null, readMs: () => READ_MS, places: places() }));
+  return processSingleton("social.app-perps-markets", () => createPerpsMarketRoutes({ kit: sharedSocialRouteKit(), markets: appPerpsMarkets, readMs: () => READ_MS, places: places() }));
 }
 export function appPerpsBookRoutes(): PerpsBookRoutes {
   return processSingleton("social.app-perps-books", () => createPerpsBookRoutes({ kit: sharedSocialRouteKit(), venue: () => open()?.venue ?? null, places: places() }));

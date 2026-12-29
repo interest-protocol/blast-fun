@@ -1,0 +1,23 @@
+import { APP_TRENDING_PATH, appTrendingCursorSchema, appTrendingUngraduatedSchema } from "@blast/core/modules/social/contracts/app-trending.ts";
+import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
+
+import type { SocialRouteKit } from "../route-kit/route.ts";
+import { socialParameter, socialSingle } from "../route-kit/validation.ts";
+import type { TrendingLists } from "./lists.ts";
+
+const NEXT_READ_MS = 5_000;
+
+/** For everyone who is signed in. Nothing here is about the caller. */
+export function createTrendingRoute({ kit, lists }: Readonly<{ kit: SocialRouteKit; lists: () => TrendingLists }>) {
+  return kit.route({ name: `GET ${APP_TRENDING_PATH}`, auth: "account", bucket: "social_app_trending", cache: "private" }, async (context) => {
+    const query = new URL(context.request.url).searchParams;
+    const [cursor, ungraduated] = [socialSingle(query, "cursor"), socialSingle(query, "ungraduated")];
+    // A cursor names its list's launchpads itself.
+    const page = cursor !== null
+      ? await lists().at(socialParameter(appTrendingCursorSchema, cursor, "cursor"))
+      : await lists().first(ungraduated === null ? null : socialParameter(appTrendingUngraduatedSchema, ungraduated, "ungraduated"))
+        .catch(() => { throw new SocialRouteError("service_unavailable"); });
+    if (!page) throw new SocialRouteError("list_expired");
+    return context.json({ ...page, next_read_ms: NEXT_READ_MS });
+  });
+}

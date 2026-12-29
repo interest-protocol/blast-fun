@@ -284,7 +284,13 @@ const MARKET_READS = [
         PAD_FIRST_PAGE_CACHE_CONTROL,
       ] as const,
   ),
-  ...["limit=20&offset=20", "q=cat", `coin_types=${encodeURIComponent(COIN)}&line=1`].map(
+  ...[
+    "limit=20&offset=20",
+    "q=cat",
+    `sort=graduation&cursor=0-5-9-${CURVE.id}`,
+    "q=cat&ungraduated=blast%2Csuipump",
+    `coin_types=${encodeURIComponent(COIN)}&line=1`,
+  ].map(
     (query) =>
       [
         `pads/coins?${query}`,

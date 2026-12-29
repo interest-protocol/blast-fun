@@ -1,5 +1,6 @@
 import { socialAppRoutes, socialAppWithdrawRoutes } from "../modules/social/app/runtime.ts";
 import { appPerpsBookRoutes, appPerpsMarketRoutes } from "../modules/social/app-orders/perps/runtime.ts";
+import { appTrendingRoute } from "../modules/social/app-trending/runtime.ts";
 import { accountDeletionRoutes } from "../modules/social/account-deletion/runtime.ts";
 import { coinMessageRoutes } from "../modules/social/coin-messages/runtime.ts";
 import { knownBuysRoute } from "../modules/social/known-buys/runtime.ts";
@@ -19,6 +20,7 @@ export const SOCIAL_APP_HANDLERS = {
   "social.app.perps.market": (request, { client }) => appPerpsMarketRoutes().market(request, client),
   "social.app.perps.market-candles": (request, { client }) => appPerpsMarketRoutes().candles(request, client),
   "social.app.perps.market-live": (request, { client }) => appPerpsMarketRoutes().live(request, client),
+  "social.app.trending": (request, { client }) => appTrendingRoute()(request, client),
   "social.messages.list": (request, { client }) => coinMessageRoutes().list(request, client),
   "social.messages.unread": (request, { client }) => coinMessageRoutes().unread(request, client),
   "social.messages.send": (request, { client }) => coinMessageRoutes().send(request, client),

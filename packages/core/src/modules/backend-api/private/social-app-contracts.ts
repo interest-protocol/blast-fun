@@ -2,6 +2,7 @@ import { APP_PERPS_BOOK_PATH, APP_PERPS_MARKET_FUNDING_PATH } from "../../social
 import {
   APP_PERPS_MARKET_CANDLES_PATH, APP_PERPS_MARKET_LINES_PATH, APP_PERPS_MARKET_LIVE_PATH, APP_PERPS_MARKET_PATH, APP_PERPS_MARKETS_PATH,
 } from "../../social/contracts/app-perps.ts";
+import { APP_TRENDING_PATH } from "../../social/contracts/app-trending.ts";
 import { APP_SESSION_PATH, APP_SIGN_BODY_BYTES, APP_WALLET_PATH, APP_WALLET_SEND_PATH, APP_WALLET_SIGN_PATH, APP_WALLET_WITHDRAW_PATH } from "../../social/contracts/app-wallet.ts";
 import {
   ACCOUNT_BLOCK_PATH,
@@ -33,6 +34,7 @@ export const SOCIAL_APP_PRIVATE_ROUTES: readonly PrivateRouteContract[] = Object
   { id: "social.app.perps.market", method: "GET", path: APP_PERPS_MARKET_PATH, maxBodyBytes: 0 },
   { id: "social.app.perps.market-candles", method: "GET", path: APP_PERPS_MARKET_CANDLES_PATH, maxBodyBytes: 0 },
   { id: "social.app.perps.market-live", method: "GET", path: APP_PERPS_MARKET_LIVE_PATH, maxBodyBytes: 0 },
+  { id: "social.app.trending", method: "GET", path: APP_TRENDING_PATH, maxBodyBytes: 0 },
   { id: "social.messages.list", method: "GET", path: COIN_MESSAGES_PATH, maxBodyBytes: 0 },
   { id: "social.messages.unread", method: "GET", path: COIN_MESSAGES_UNREAD_PATH, maxBodyBytes: 0 },
   { id: "social.messages.send", method: "POST", path: COIN_MESSAGES_PATH, maxBodyBytes: 4096 },

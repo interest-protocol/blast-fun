@@ -34,6 +34,7 @@ export const FIRST_PARTY_READ_BUCKETS: ReadonlySet<RateBucket> = new Set([
   // The same markets for everyone who is signed in, read every second.
   "social_app_perps",
   "social_app_perps_market",
+  "social_app_trending",
   ...LAUNCHPAD_MARKET_RATE_BUCKETS,
 ]);
 // Portfolio and coin lists are public. Quotes can contain viewer-specific data,
