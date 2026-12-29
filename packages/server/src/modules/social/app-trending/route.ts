@@ -10,7 +10,7 @@ const NEXT_READ_MS = 5_000;
 /** People who wait for a list that isn't here yet, for each process. Other work keeps its places, and what is here needs none. */
 const WAITERS = 16;
 /** The API gives up on a request after four seconds. */
-const WAIT_MS = 2_500;
+const WAIT_MS = 2_700;
 
 /** For everyone who is signed in. Nothing here is about the caller. */
 export function createTrendingRoute({ kit, lists }: Readonly<{ kit: SocialRouteKit; lists: () => TrendingLists }>) {

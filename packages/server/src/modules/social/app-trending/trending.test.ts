@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 
+import { createPublicReadCache } from "@blast/core/lib/public-read-cache.ts";
 import type { RedisCommands } from "@blast/core/lib/redis.ts";
 import { APP_PERP_LINE_POINTS, type AppPerpMarket } from "@blast/core/modules/social/contracts/app-perps.ts";
 import { appTrendingSchema, type AppTrending } from "@blast/core/modules/social/contracts/app-trending.ts";
@@ -28,12 +30,15 @@ const kit = { route: (_spec: unknown, handler: (context: SocialRequestContext) =
 /** Some servers with one Redis, one blast-infra and one clock. */
 function world() {
   let ms = NOW;
-  const state = { coins: [] as Coin[], perps: [perp(901, "10.00"), perp(902, "5000.00")], coinsAway: false, rowsAway: false, perpsAway: false, parchmentAway: false, storeAway: false, linesAway: false };
+  const state = { coins: [] as Coin[], perps: [perp(901, "10.00"), perp(902, "5000.00")], coinsAway: false, rowsAway: false, perpsAway: false, parchmentAway: false, storeAway: false, storeSlow: false, linesAway: false };
   const asked: string[] = [];
   const values = new Map<string, { value: string; untilMs: number }>();
   const redis: RedisCommands = {
-    async execute([command, key, value, ...how]) {
+    async execute(ask) {
+      const [command, key, value, ...how] = ask;
       if (state.storeAway) throw new Error("away");
+      if (state.storeSlow) await delay(250);
+      if (command === "MGET") return ask.slice(1).map((name) => { const kept = values.get(name); return kept && ms < kept.untilMs ? kept.value : null; });
       const there = values.get(key!);
       const isThere = there !== undefined && ms < there.untilMs;
       if (command === "GET") return isThere ? there.value : null;
@@ -67,6 +72,8 @@ function world() {
   return { state, asked, values, readCoins, server, later: (by: number) => { ms += by; } };
 }
 const names = ({ items }: AppTrending) => items.map((item) => (item.kind === "coin" ? (item["symbol"] as string) : item.symbol));
+/** Lets a read that nobody waits for end. */
+const settle = () => delay(30);
 const fails = (code: string) => (error: unknown) => error instanceof SocialRouteError && error.code === code;
 
 test("what enough people traded comes first, and then a perp and a coin take turns", async () => {
@@ -176,6 +183,8 @@ test("while an order would lack something the whole one of the minute before ser
   state.perpsAway = false;
   assert.equal((await server()()).cursor, half.cursor, "everybody has the same half for some seconds");
   later(21_000);
+  await warm();
+  await settle();
   const whole = await warm();
   assert.deepEqual(whole.missing, []);
   later(MINUTE);
@@ -237,15 +246,74 @@ test("nothing that can be read is asked for again only after a rest", async () =
   assert.ok(asked.length > before);
 });
 
-test("people who wait for a slow list fill only their own places", async () => {
+test("people who wait for a slow list fill only their own places, and give them back", async () => {
   const { server } = world();
   const get = server(true, () => new Promise(() => undefined));
+  const pads = ["blast", "suipump", "popular", "perpsplexity"];
   let answered = 0;
   const waiting = Array.from({ length: 16 }, () => get().then(() => { answered += 1; }));
   await assert.rejects(get(), fails("service_unavailable"));
   assert.equal(answered, 0, "the others still wait");
   await Promise.all(waiting);
-  await get();
+  // Another choice isn't here yet, so this one has to wait too.
+  await get(`?ungraduated=${pads[1]}`);
+});
+
+test("one market that is away doesn't take the others with it while the coins are away too", async () => {
+  const { state, server, later } = world();
+  state.coins = [coin(1, 9, "5")];
+  await server()();
+  later(10_000);
+  state.rowsAway = true;
+  state.perps = state.perps.slice(1);
+  const page = await server()();
+  assert.deepEqual([page.missing, page.missing_venues, names(page)], [["coins", "perps"], ["aftermath"], ["P902", "SUI", "BTC", "ETH", "WAL", "DEEP"]]);
+});
+
+test("coins' rows that always come late are there for the next one who asks", async () => {
+  const { state, server, readCoins, later } = world();
+  state.coins = [coin(1, 9, "5")];
+  const get = server(true, async (path) => { if (path.includes("coin_types")) await delay(600); return readCoins(path); });
+  assert.deepEqual((await get()).missing, ["coins"]);
+  await delay(150);
+  for (let time = 0; time < 3; time += 1) {
+    later(5_500);
+    const page = await get();
+    assert.deepEqual([page.missing, names(page)[0]], [[], "C1"]);
+    await delay(650);
+  }
+});
+
+test("a slow store and slow coins together still leave an answer in time", async () => {
+  const { state, server, readCoins } = world();
+  state.storeSlow = true;
+  const page = await server(true, (path) => (path.includes("sort=volume") ? new Promise(() => undefined) : readCoins(path)))();
+  assert.deepEqual([page.missing, names(page)[0]], [["coins"], "P902"]);
+});
+
+test("while coins fail and Redis is away, blast-infra is asked once in a rest, however often people ask", async () => {
+  const { state, server, asked, later } = world();
+  [state.storeAway, state.coinsAway] = [true, true];
+  const get = server();
+  for (let time = 0; time < 10; time += 1) { await get(); await settle(); later(100); }
+  assert.equal(asked.length, 1);
+});
+
+test("all servers share one read of the coins", async () => {
+  const { state, server, asked, later } = world();
+  // The shared cache goes by the real clock.
+  later(Date.now() - NOW);
+  state.coins = [coin(1, 9, "5")];
+  const kept = new Map<string, string>();
+  const redis: RedisCommands = { async execute(ask) {
+    if (ask[0] === "GET") return kept.get(ask[1]!) ?? null;
+    if (ask[0] === "SET") { if (kept.has(ask[1]!)) return null; kept.set(ask[1]!, ask[2]!); return "OK"; }
+    if (ask[2] === "2") { kept.set(ask[4]!, ask[6]!); kept.delete(ask[3]!); return 1; }
+    kept.delete(ask[3]!);
+    return 1;
+  } };
+  const pages = await Promise.all(Array.from({ length: 4 }, () => server(true, undefined, createPublicReadCache(redis, "t", "s".repeat(32)))()));
+  assert.deepEqual([new Set(pages.map(({ cursor }) => cursor)).size, asked.length], [1, 2], "one for the order and one for its rows");
 });
 
 test("without the store a server reads on in its own lists, and a perp shows without its line", async () => {
