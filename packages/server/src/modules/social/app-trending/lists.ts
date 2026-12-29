@@ -10,7 +10,7 @@ import { APP_TRENDING_PADS, APP_TRENDING_ROWS, type AppTrending, type AppTrendin
 
 import { outlivingRequest } from "../../../lib/request-work.ts";
 import type { PerpsMarkets } from "../app-orders/perps/markets.ts";
-import { atMost, restAfterFailure, sharedVenueRead, within } from "../app-orders/perps/venue-limits.ts";
+import { atMost, isResting, restAfterFailure, sharedVenueRead, within } from "../app-orders/perps/venue-limits.ts";
 import { createReadCache, SHARED_READ_TTL_MS, type SharedPublicRead } from "../read-cache.ts";
 import { LARGE_COINS, MOST_PLACES, placeSchema, rankedCoinsSchema, trendingOrder, type Place, type RankedCoin } from "./order.ts";
 
@@ -105,9 +105,9 @@ function perpRow(market: AppPerpMarket, lines: Omit<AppPerpLines, "next_read_ms"
 }
 
 export function createTrendingLists({ readCoins, perps, store, signingKey, shared, now = Date.now }: TrendingListsDependencies) {
-  const orders = createReadCache<Named>(LOOK_MS, CHOICES, now, { ms: ORDER_STALE_MS, label: "app_trending.order" });
-  const ranks = createReadCache<readonly RankedCoin[]>(SHARED_READ_TTL_MS, CHOICES, now, { ms: SHARED_READ_TTL_MS, label: "app_trending.ranks" });
-  const rows = createReadCache<CoinRows>(PAGE_MS, PAGES, now, { ms: ROWS_STALE_MS, label: "app_trending.rows" });
+  const orders = createReadCache<Named>(LOOK_MS, CHOICES, now, { ms: ORDER_STALE_MS, label: "app_trending.order", quiet: isResting });
+  const ranks = createReadCache<readonly RankedCoin[]>(SHARED_READ_TTL_MS, CHOICES, now, { ms: SHARED_READ_TTL_MS, label: "app_trending.ranks", quiet: isResting });
+  const rows = createReadCache<CoinRows>(PAGE_MS, PAGES, now, { ms: ROWS_STALE_MS, label: "app_trending.rows", quiet: isResting });
   const lastRows = new Map<string, Readonly<{ ms: number; seen: CoinRows }>>();
   /** Whoever asks while the venues are read shares that read. The markets themselves are kept by the perps. */
   const venues = createReadCache<Perps>(0, 1, now);
@@ -259,7 +259,10 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
     const lines = within(LINES_WAIT_MS, open.lines()).catch(() => null);
     const held = await open.heldList();
     const hasAll = held !== null && asked.every((id) => held.markets.some((market) => market.market_id === id));
-    const list = hasAll ? held : await within(ROWS_WAIT_MS, marketsOf(open)).catch(() => open.heldList());
+    // It is asked in either case, so the markets of a page that people look at never get too old. The perps decide when they really read.
+    const fresh = marketsOf(open);
+    fresh.catch(() => undefined);
+    const list = hasAll ? held : await within(ROWS_WAIT_MS, fresh).catch(() => open.heldList());
     const drawn = await lines;
     return new Map((list?.markets ?? []).map((market) => [market.market_id, perpRow(market, drawn)]));
   }

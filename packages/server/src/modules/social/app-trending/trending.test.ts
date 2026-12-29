@@ -65,12 +65,12 @@ function world() {
     list, heldList: async () => null,
     lines: async () => { if (state.linesAway) throw new Error("away"); return { from_ms: NOW, step_ms: 900_000, lines: [{ market_id: perpId(902), prices_usd: Array.from({ length: APP_PERP_LINE_POINTS }, (_, point) => (point < 3 ? null : String(point))) }] }; },
   };
-  const server = (stored = true, read = readCoins, shared: SharedPublicRead = (_key, load) => load()) => {
-    const lists = createTrendingLists({ readCoins: read, perps: () => perps, store: stored ? { redis, namespace: "t" } : null, signingKey: "k", shared, now: () => ms });
+  const server = (stored = true, read = readCoins, shared: SharedPublicRead = (_key, load) => load(), venues = perps) => {
+    const lists = createTrendingLists({ readCoins: read, perps: () => venues, store: stored ? { redis, namespace: "t" } : null, signingKey: "k", shared, now: () => ms });
     const route = createTrendingRoute({ kit, lists: () => lists }) as unknown as (request: Request) => Promise<Response>;
     return async (query = ""): Promise<AppTrending> => appTrendingSchema.parse(await (await route(new Request(`https://blast.fun/api/social/app/trending${query}`))).json());
   };
-  return { state, asked, perpsAsked: () => listed, values, readCoins, server, later: (by: number) => { ms += by; } };
+  return { state, asked, perps, perpsAsked: () => listed, values, readCoins, server, later: (by: number) => { ms += by; } };
 }
 const names = ({ items }: AppTrending) => items.map((item) => (item.kind === "coin" ? (item["symbol"] as string) : item.symbol));
 /** Lets a read that nobody waits for end. */
@@ -361,6 +361,26 @@ test("many people on a page that is read again get the rows before, at once", as
   later(6_000);
   const pages = await Promise.all(Array.from({ length: 40 }, () => get()));
   assert.ok(pages.every(({ items, missing }) => items.length === 20 && missing.length === 0));
+});
+
+test("the markets of a page that people look at don't get old", async () => {
+  const { server, perps, later } = world();
+  let age = Infinity;
+  let slow = false;
+  // Like the perps reads: kept for eleven seconds, and new ones are only read when somebody asks for the list.
+  const venues = {
+    ...perps!,
+    list: async () => { if (slow) await delay(150); age = 0; return perps!.list(); },
+    heldList: async () => (age < 11_000 ? perps!.list() : null),
+  };
+  const get = server(true, undefined, undefined, venues);
+  const pass = (by: number) => { later(by); age += by; };
+  await get();
+  slow = true;
+  for (let time = 0; time < 4; time += 1) { pass(5_000); await get(); await delay(170); }
+  pass(5_000);
+  const pages = await Promise.all(Array.from({ length: 40 }, () => get()));
+  assert.ok(pages.every(({ missing }) => missing.length === 0));
 });
 
 test("one coin that is away doesn't take the others with it", async () => {
