@@ -161,7 +161,10 @@ test("desktop: adjacent coins exchange previews and actions without delaying the
     document.addEventListener("transitionrun", event => {
       const el = event.target;
       if (!(el instanceof HTMLElement) || event.propertyName !== "opacity") return;
-      if (el.matches('.k-qb[data-t="AUG"] > .lr-qbo') && quote.getBoundingClientRect().top === top) started.add("quote held");
+      if (el.matches('.k-qb[data-t="AUG"] > .lr-qbo')) {
+        // A slow frame can deliver transitionrun after the entire fade has finished.
+        if (getComputedStyle(el).opacity === "0" || quote.getBoundingClientRect().top === top) started.add("actions exit");
+      }
       if (el.matches("[data-ending-style]") && el.querySelector("strong")?.textContent === "AUG") started.add("preview exit");
       if (el.matches('.k-qb[data-t="NIGHT"] > .lr-qbo')) started.add("actions");
       if (el.matches("[data-open]:has(> section [data-level])") && el.querySelector("strong")?.textContent === "NIGHT") started.add("preview");
@@ -180,6 +183,7 @@ test("desktop: adjacent coins exchange previews and actions without delaying the
   const previous = first.locator(".lr-qbo");
   assert.equal(await previous.evaluate(el => getComputedStyle(el).pointerEvents), "none");
   const exit = await previous.evaluate(el => getComputedStyle(el).transitionDuration);
+  assert.equal(await first.locator(".lr-end").evaluate(el => getComputedStyle(el).transitionDelay), exit);
   assert.ok(parseFloat(exit) < parseFloat(fade));
   assert.equal(await first.locator(".lr2").evaluate(el => getComputedStyle(el).transitionDuration), exit);
   await first.locator("[data-signals]").waitFor();

@@ -118,7 +118,10 @@
   .preview[data-open]:not([data-instant="focus"]) {
     transition:opacity var(--t1) var(--ease-std);
   }
-  .preview[data-starting-style]:not([data-instant="focus"]) { opacity:0; }
+  /* Start on mount alongside the buttons, without waiting for the tooltip's next frame. */
+  @starting-style {
+    .preview[data-open]:not([data-instant="focus"]) { opacity:0; }
+  }
 }
 .preview > div { display:flex; justify-content:space-between; gap:.5rem; overflow-wrap:anywhere; }
 .preview b, .preview strong { color:var(--ink); font-weight:600; }
