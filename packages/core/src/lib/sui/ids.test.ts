@@ -6,7 +6,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { shortAddress } from "../format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "./coin-types.ts";
-import { COIN_TYPE, COIN_TYPE_WITH_GENERICS, SUI_OBJECT_ID_PATTERN, isWholeSuiAddressInput, NOT_AN_ADDRESS, payeeProblem, wholeSuiAddressProblem } from "./ids.ts";
+import { COIN_TYPE, COIN_TYPE_WITH_GENERICS, SUI_OBJECT_ID_PATTERN, isSystemAddress, isWholeSuiAddressInput, NOT_AN_ADDRESS, payeeProblem, wholeSuiAddressProblem } from "./ids.ts";
 
 const HEX = "ab".repeat(32);
 
@@ -67,4 +67,10 @@ test("the SUI and USDC coin types are the normalized canonical tags", () => {
   assert.equal(SUI_COIN_TYPE, normalizeStructTag("0x2::sui::SUI"));
   assert.equal(USDC_COIN_TYPE, normalizeStructTag(USDC_COIN_TYPE));
   assert.ok(COIN_TYPE.test(SUI_COIN_TYPE) && COIN_TYPE.test(USDC_COIN_TYPE));
+});
+
+test("isSystemAddress knows Sui's own addresses short or in full, and no wallet", () => {
+  const full = (digits: string) => `0x${digits.padStart(64, "0")}`;
+  for (const value of ["0x0", "0x2", "0x403", "0xdee9", full("0"), full("2"), full("6"), full("DEE9")]) assert.ok(isSystemAddress(value), value);
+  for (const value of [`0x${HEX}`, full("1dee9"), "0x7a3f0b3d", "", "0x", "2", `${full("2")}0`]) assert.equal(isSystemAddress(value), false, value);
 });

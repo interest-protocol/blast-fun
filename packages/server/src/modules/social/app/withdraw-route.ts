@@ -4,7 +4,7 @@ import { toBase64 } from "@mysten/sui/utils";
 
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
-import { buildGaslessWithdrawal, isShortBalance, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
+import { buildGaslessWithdrawal, isShortBalance, SmallChangeError, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import {
@@ -17,7 +17,7 @@ import {
   type AppWithdrawResponse,
 } from "@blast/core/modules/social/contracts/app-wallet.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
-import { readTransfer, sameTransfer, transferBody } from "@blast/server/modules/social/coins/transfers.ts";
+import { canReceive, readTransfer, sameTransfer, transferBody } from "@blast/server/modules/social/coins/transfers.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import type { PresaleSponsorService } from "@blast/server/modules/sponsor/service.ts";
 
@@ -35,6 +35,10 @@ export type SocialAppWithdrawDependencies = Readonly<{
 /** What stopped a withdrawal from being built, in this route's own codes. Nothing was sent. */
 function buildRefusal(error: unknown): unknown {
   if (isShortBalance(error)) return new SocialRouteError("insufficient_balance");
+  if (error instanceof SmallChangeError) {
+    const amounts = [error.more, ...(error.less === null ? [] : [error.less])].map(String);
+    return new SocialRouteError("small_change", { extra: { amounts } });
+  }
   if (!(error instanceof PresaleRouteError)) return error;
   switch (error.code) {
     case "rate_limited":
@@ -68,7 +72,6 @@ export function createSocialAppWithdrawRoutes(dependencies: SocialAppWithdrawDep
       async (context) => {
         const input = await readSocialJsonWithSchema(context.request, appWithdrawRequestSchema);
         const address = await sender(context);
-        if (input.recipient === address) throw new SocialRouteError("invalid_recipient");
         const atoms = BigInt(input.amount);
         const gasless = input.coin_type === USDC_COIN_TYPE;
         if (gasless && atoms < USDC_MIN_WITHDRAW_ATOMS) throw new SocialRouteError("invalid_amount");
@@ -79,6 +82,7 @@ export function createSocialAppWithdrawRoutes(dependencies: SocialAppWithdrawDep
         const intent = { sender: address, recipient: input.recipient, coinType: input.coin_type, amount: input.amount, fee: "sponsored" } as const;
         if (recorded && (recorded.digest !== null || !sameTransfer(recorded, intent))) throw new SocialRouteError("transfer_conflict", { extra: { transfer: transferBody(recorded) } });
 
+        if (!canReceive(input.recipient, address)) throw new SocialRouteError("invalid_recipient");
         const transaction = withdrawTransaction({ coinType: input.coin_type, atoms, recipient: input.recipient }, address);
         try {
           if (gasless) {

@@ -19,8 +19,9 @@ import {
 import type { ApiResult, SocialApiOptions } from "#web/components/social/social-api.ts";
 import { putTransfer } from "./coins-client";
 import { duringWithdrawalBroadcast, type SendReservation } from "./withdraw-attempt";
+import { atomsText } from "@blast/core/lib/format.ts";
 import { USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
-import { buildGaslessWithdrawal, isShortBalance, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
+import { buildGaslessWithdrawal, isShortBalance, SmallChangeError, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
 import { missingTransaction, wasNeverSent } from "@blast/core/lib/sui/sent-transaction.ts";
 
 /**
@@ -286,6 +287,10 @@ function refusedWithdrawal(result: Exclude<ApiResult<unknown>, { status: "ok" }>
 function preparationFailed(error: unknown): WithdrawResult {
   if (isShortBalance(error)) {
     return notSent(BALANCE_CHANGED, true);
+  }
+  if (error instanceof SmallChangeError) {
+    const amounts = [error.more, ...(error.less === null ? [] : [error.less])].map((atoms) => atomsText(atoms, 6)).join(" or ");
+    return notSent(diagnosticMessage(`This amount would leave less than 0.01 USDC, which Sui refuses. Withdraw ${amounts} USDC. Nothing was sent.`, { code: "small_change" }));
   }
   return notSent(diagnosticMessage("Could not prepare this withdrawal. Check the amount and try again. Nothing was sent.", { code: "withdraw_build_failed" }));
 }
