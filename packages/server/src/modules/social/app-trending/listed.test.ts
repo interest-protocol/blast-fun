@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coreCoin, trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { PRICE_FIGURES_SQL } from "../prices/history.ts";
 import { readListedRows } from "./listed.ts";
@@ -19,10 +19,10 @@ test("Blast's list comes with the prices of now, the large ones first, and a coi
     return { rows: asked.map((_, at) => ({ ord: at + 1, price_usd: at === 1 ? null : "2.5", price_as_of_ms: String(NOW - 5_000), at_24h: at === 0 ? `${NOW - 86_400_000} 2` : null, at_24h_as_of_ms: at === 0 ? String(NOW - 86_400_000) : null })) } as never;
   } };
   const rows = await readListedRows(database, NOW);
-  assert.deepEqual(asked, [...new Set([...FIRST_COINS.map(({ coin_type: type }) => type), ...trackedPoolCoins().map(({ coinType }) => coinType)])]);
+  assert.deepEqual(asked, [...new Set([...FIRST_COINS.map(({ coin_type: type }) => type).filter((type) => coreCoin(type)), ...trackedPoolCoins().map(({ coinType }) => coinType)])]);
   assert.deepEqual(rows.map(({ coin_type: type }) => type), asked.filter((_, at) => at !== 1));
   assert.deepEqual([rows[0]!.symbol, rows[0]!.price_usd, rows[0]!.price_at_ms, rows[0]!.change_24h_bps, rows[1]!.change_24h_bps], ["SUI", "2.5", NOW - 5_000, 2_500, null]);
-  assert.ok(rows.length > FIRST_COINS.length);
+  assert.ok(asked.includes(FIRST_COINS[0].coin_type));
 });
 
 test("a price that is late for all of them is an error, and one from before a coin's own start isn't its price", async () => {

@@ -18,14 +18,14 @@ const MOST_LAG_MS = 30_000;
 /** Twice what Blast's list has. */
 const MOST_COINS = 100;
 
-/** The first large coins, and every coin of Blast's list with a pool that we follow. */
+/** The first large coins, and every coin of Blast's list with a pool that we follow. A coin that the list lacks isn't here. */
 function namedCoins() {
-  const first = FIRST_COINS.map(({ coin_type: type, symbol }) => ({ type, symbol, coin: coreCoin(type) }));
-  const others = trackedPoolCoins().filter(({ coinType }) => !first.some(({ type }) => type === coinType));
-  return [...first, ...others.map((coin) => ({ type: coin.coinType, symbol: coin.symbol, coin }))].slice(0, MOST_COINS).map(({ type, symbol, coin }) => ({
+  const first = FIRST_COINS.flatMap(({ coin_type: type }) => coreCoin(type) ?? []);
+  const others = trackedPoolCoins().filter(({ coinType }) => !first.some((coin) => coin.coinType === coinType));
+  return [...first, ...others].slice(0, MOST_COINS).map(({ coinType, symbol, name, logoUrl, trackingStartedAtMs }) => ({
     /** Its prices count from here on. */
-    fromMs: coin?.trackingStartedAtMs ?? 0,
-    row: { coin_type: type, symbol, name: coin?.name ?? symbol, logo_url: coin?.logoUrl.startsWith("https://") ? coin.logoUrl : null },
+    fromMs: trackingStartedAtMs ?? 0,
+    row: { coin_type: coinType, symbol, name, logo_url: logoUrl.startsWith("https://") ? logoUrl : null },
   }));
 }
 
