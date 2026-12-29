@@ -182,6 +182,31 @@ test("a limit above what the swap promises is checked for that coin alone", asyn
   assert.deepEqual(moved.left_out, [{ coin_type: meme(1), reason: "price_moved" }]);
 });
 
+test("a route's own payout check says the price moved too, wherever its trade stands", async () => {
+  const expected = PAYS - PAYS / 200n;
+  const checked = minOut(expected, 100);
+  const { dependencies: { router } } = await wallet();
+  const appendSwap: TradeRouter["appendSwap"] = async (tx, route, coin, slippageBps) => {
+    const out = await router.appendSwap(tx, route, coin, slippageBps);
+    const [payout] = tx.splitCoins(out, [tx.pure.u64(checked)]);
+    tx.mergeCoins(out, [payout!]);
+    return out;
+  };
+  const simulation = (bytes: Uint8Array) => {
+    const run = dryRun(bytes);
+    const at = checksOf(run, checked).find((check) => check > (legsOf(run, meme(1)).at(-1) ?? Infinity));
+    if (at === undefined) return simulationSuccess();
+    const result = failedAt(at);
+    Object.assign(result.FailedTransaction!.effects.status.error!, { $kind: "Unknown", message: "InsufficientCoinBalance in command", MoveAbort: undefined });
+    return result;
+  };
+  const [first, second, third] = sales(3);
+  const { dependencies } = await wallet({ simulation, route: { appendSwap } });
+  const batch = await buildTradeBatch(dependencies, { trades: [first!, { ...second!, min_out: expected.toString() }, third!] }, OWNER);
+  assert.deepEqual(batch.left_out, [{ coin_type: meme(1), reason: "price_moved" }]);
+  assert.deepEqual(batch.trades.map((trade) => trade.coin_type), [meme(0), meme(2)]);
+});
+
 test("a curve sale paid in USDC is held to its own limit after the swap", async () => {
   const { dependencies } = await wallet();
   const batch = await buildTradeBatch(dependencies, { trades: [{ ...curveSale, payout: "usdc" }, ...sales(1, 1n, "usdc")] }, OWNER);
