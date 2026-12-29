@@ -10,7 +10,7 @@ import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { readWithdrawal } from "@blast/core/lib/sui/read-withdrawal.ts";
 import { evaluateAppTrade, tradeEnd, type NewerPackage } from "@blast/core/modules/sponsor/app-contracts.ts";
 import { evaluateWithdrawPolicy } from "@blast/core/modules/sponsor/policy.ts";
-import { AFTERMATH_FEE_AMOUNT, buildSuiSamples, LATEST_END } from "../../../../test/fixtures/modules/social/app-samples/build.ts";
+import { AFTERMATH_FEE_AMOUNT, buildSuiSamples, FEE_ON_SALE, LATEST_END } from "../../../../test/fixtures/modules/social/app-samples/build.ts";
 
 type Kind = NonNullable<NonNullable<ReturnType<typeof bcs.TransactionData.parse>["V1"]>["kind"]["ProgrammableTransaction"]>;
 
@@ -26,7 +26,7 @@ type ToApprove = Readonly<{ bytes: string; newer_package?: NewerPackage }>;
 /** As the signing route asks of a withdrawal of another coin than USDC. */
 const endsInTime = (bytes: string) => (readWithdrawal(fromBase64(bytes))?.endMs ?? Infinity) <= LATEST_END;
 
-const sideOf = (file: string) => (file.startsWith("sui-sell-") ? "sell" : "buy");
+const sideOf = (file: string): "buy" | "sell" => (file.startsWith("sui-sell-") ? "sell" : "buy");
 
 const allowed = (file: string, { bytes, newer_package: newerPackage }: ToApprove, contractsVersion: number) => {
   const { kind, sender } = bcs.TransactionData.parse(fromBase64(bytes)).V1!;
@@ -79,6 +79,17 @@ test("a buy pays Blast's fee exactly once, a launch and every sale pay none", ()
     assert.equal(verdict(`sui-sell-${kind}`).allowed, true);
     assert.equal(verdict(`sui-sell-${kind}`, undefined, "buy").allowed, false, "a buy without the fee");
     assert.equal(verdict(`sui-buy-${kind}`, undefined, "sell").allowed, false, "a sale with a fee");
+  }
+});
+
+test("a fee on a sale is refused for the fee, whatever the sale goes through", () => {
+  const sales = Object.entries(samples).filter(([file]) => file.startsWith("sui-sell-"));
+  assert.equal(sales.length, 12);
+  for (const [file, { refuse, contracts_version: contractsVersion }] of sales) {
+    const { bytes, newer_package: newerPackage }: ToApprove = refuse.find(({ name }) => name === FEE_ON_SALE)!.to_approve;
+    const { kind, sender } = bcs.TransactionData.parse(fromBase64(bytes)).V1!;
+    const verdict = evaluateAppTrade({ kind, side: "sell", sender, contractsVersion, newerPackage, endsBy: LATEST_END });
+    assert.match(verdict.allowed ? "" : verdict.reason, /TransferObjects to an address that is not the sender/, file);
   }
 });
 

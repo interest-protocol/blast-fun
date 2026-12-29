@@ -67,11 +67,11 @@ function primary(): ReadableDatabase {
 }
 
 /**
- * The fees the app shows are the ones the router takes. Checked where the ports are made, so a wrong setting stops the
- * app's trades instead of showing one fee and taking another.
+ * The fees the app shows are the ones the router takes from a buy; a sale pays none. Checked where the ports are made, so
+ * a wrong setting stops the app's trades instead of showing one fee and taking another.
  */
 function checkFees({ fees_bps: fees, chains: { sui } }: AppOrderSettings): void {
-  if (!sui.buy && !sui.sell) return;
+  if (!sui.buy) return;
   const taken = runtimeConfig().tradeFee?.bps ?? 0;
   if (fees.coin !== taken || fees.sui_meme !== taken) throw new Error("BLAST_APP_ORDERS_JSON: the fees on Sui must be the router's (BLAST_TRADE_FEE_BPS).");
 }

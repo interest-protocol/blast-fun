@@ -199,12 +199,25 @@ function leastArgument(kind: Kind, receive: string): { Input?: number } {
 }
 
 const feeTransfer = (kind: Kind) => kind.commands.findIndex(({ TransferObjects: sent }, at) => sent && at < kind.commands.length - 1);
-/** Blast's fee for a buy, taken from what a sale gives just before it goes to the wallet. */
-const FEE_ON_SALE: Refused = { name: "a Blast fee on a sale, in its own transfer", check: "blast_fee", change: (_, own) => {
-  const last = own.commands.pop()!;
-  const amount = { $kind: "Input" as const, Input: own.inputs.push({ $kind: "Pure", Pure: { bytes: bcs.u64().serialize(60_000n).toBase64() } }) - 1 };
-  const split = own.commands.push({ $kind: "SplitCoins", SplitCoins: { coin: last.TransferObjects!.objects[0]!, amounts: [amount] } }) - 1;
-  own.commands.push({ $kind: "TransferObjects", TransferObjects: { objects: [{ $kind: "NestedResult", NestedResult: [split, 0] }], address: addressInput(own, FEE.receiver) } }, last);
+export const FEE_ON_SALE = "a Blast fee on a sale, in its own transfer";
+/** Puts commands before the one at `at`. What later commands take from others keeps pointing at the same ones. */
+function insertAt(kind: Kind, at: number, added: Kind["commands"]): void {
+  const moved = (place: number) => (place >= at ? place + added.length : place);
+  const later = JSON.parse(JSON.stringify(kind.commands.splice(at)), (key, value: unknown) => {
+    if (key === "Result") return moved(value as number);
+    return key === "NestedResult" ? [moved((value as number[])[0]!), (value as number[])[1]] : value;
+  }) as Kind["commands"];
+  kind.commands.push(...added, ...later);
+}
+/** A little of what a sale gives goes to Blast, before anything holds the rest to the least amount. */
+const feeOnSale: Refused = { name: FEE_ON_SALE, check: "blast_fee", change: (_, own) => {
+  const held = own.commands.at(-2)?.MergeCoins && own.commands.at(-3)?.SplitCoins;
+  const at = own.commands.length - (held ? own.commands.at(-4)?.MoveCall?.function === "value" ? 4 : 3 : 1);
+  const amount = { $kind: "Input" as const, Input: own.inputs.push({ $kind: "Pure", Pure: { bytes: bcs.u64().serialize(1n).toBase64() } }) - 1 };
+  insertAt(own, at, [
+    { $kind: "SplitCoins", SplitCoins: { coin: lastTransfer(own).objects[0]!, amounts: [amount] } },
+    { $kind: "TransferObjects", TransferObjects: { objects: [{ $kind: "NestedResult", NestedResult: [at, 0] }], address: addressInput(own, FEE.receiver) } },
+  ]);
 } };
 
 /** The buy or the sale on another launchpad's curve. */
@@ -285,7 +298,7 @@ function tradeRefusals(kind: Kind, { pay, receive }: Order): readonly Refused[] 
   if (has("launch::buy") || has("launch::sell")) refused.push({ name: "another settings object for the launch", check: "program", change: (_, own) => {
     own.inputs[(callAt(own, "launch::buy") ?? callOf(own, "launch::sell")).arguments[2]!.Input!]!.Object!.SharedObject!.objectId = madeUp("f9");
   } });
-  if (receive === USDC) refused.push(FEE_ON_SALE);
+  if (receive === USDC) refused.push(feeOnSale);
   // An Aftermath buy pays Blast's fee in its own transfer, from a split of what came out.
   if (has("swap::swap_exact_in") && receive !== USDC) {
     refused.push(
