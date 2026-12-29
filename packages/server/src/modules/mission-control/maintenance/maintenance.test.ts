@@ -121,6 +121,7 @@ test("cutoffs keep each row as long as the code that reads it needs", () => {
     // and an undecided commitment goes after the same window (default one hour).
     presale_outcomes: ["2026-06-27T12:00:00.000Z"],
     presale_outcome_commitments: ["2026-09-25T11:00:00.000Z"],
+    mission_control_order_records: ["2025-09-25T12:00:00.000Z"],
   });
 });
 
@@ -157,6 +158,7 @@ test("cleanup deletes in bounded batches, table by table in turns", async () => 
       mission_control_wallet_challenges: [0, 1, true],
       presale_outcomes: [0, 1, true],
       presale_outcome_commitments: [0, 1, true],
+      mission_control_order_records: [0, 1, true],
     },
   );
   // Round one visits every table before round two revisits any.

@@ -16,6 +16,7 @@ import { LAUNCH_DETAILS_HANDLERS } from "./launch-details.ts";
 import { LAUNCHPAD_IDENTITY_HANDLERS } from "./launchpad-identity.ts";
 import { LAUNCHPAD_TELEMETRY_HANDLERS } from "./launchpad-telemetry.ts";
 import { NON_SOCIAL_HANDLERS } from "./non-social.ts";
+import { ORDER_RECORD_HANDLERS } from "./order-records.ts";
 import { PRESALE_RECEIPT_HANDLERS } from "./presale-receipt.ts";
 import { PRESALE_HANDLERS } from "./presale.ts";
 import { SHARE_IMAGE_HANDLERS } from "./share-images.ts";
@@ -53,6 +54,7 @@ export const PRIVATE_HANDLER_FAMILIES: readonly PrivateHandlers[] = [
   LAUNCH_DETAILS_HANDLERS,
   LAUNCHPAD_IDENTITY_HANDLERS,
   LAUNCHPAD_TELEMETRY_HANDLERS,
+  ORDER_RECORD_HANDLERS,
   NON_SOCIAL_HANDLERS,
   PRESALE_RECEIPT_HANDLERS,
   PRESALE_HANDLERS,

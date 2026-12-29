@@ -3,6 +3,7 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
+import { inTime, STEP_MS } from "#web/components/social/trade/trade-turns.ts";
 import { aftermathPost, sameCoin, SUI_TYPE, SWAP_SLIPPAGE_BPS, type OrderFee } from "./aftermath-orders.ts";
 
 /**
@@ -17,8 +18,8 @@ import { aftermathPost, sameCoin, SUI_TYPE, SWAP_SLIPPAGE_BPS, type OrderFee } f
  * for gas) and only gains the quote coin.
  */
 const SLIPPAGE = SWAP_SLIPPAGE_BPS / 10_000;
-/** The most SUI the swap may take beyond what it spends, for the network fee. */
-const GAS_ALLOWANCE = 100_000_000n;
+/** The most SUI a swap, or an order, may take for the network fee. */
+export const GAS_ALLOWANCE = 100_000_000n;
 
 export class PaySwapError extends Error {}
 
@@ -47,7 +48,8 @@ export type PaySwap = Readonly<{
   checkPrice: () => Promise<void>;
 }>;
 
-export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Promise<Readonly<{ received: bigint; digest: string }>> {
+/** The swap's transaction, once Sui has tried it and it does only what was asked. */
+async function buildSwap(client: ReturnType<typeof createMainnetClient>, signer: LaunchpadSigner, swap: PaySwap): Promise<Uint8Array<ArrayBuffer>> {
   const route = await aftermathPost<SwapRoute>("router/trade-route", {
     coinInType: swap.payType,
     coinOutType: swap.quoteType,
@@ -57,7 +59,6 @@ export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Pro
   const { txKind } = await aftermathPost<{ txKind: string }>("router/v1/transactions/trade", {
     walletAddress: signer.address, completeRoute: route, slippage: SLIPPAGE, isSponsoredTx: false,
   });
-  const client = createMainnetClient();
   const transaction = Transaction.fromKind(txKind);
   transaction.setSender(signer.address);
   const bytes = await transaction.build({ client });
@@ -72,11 +73,18 @@ export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Pro
   if (problem) throw new PaySwapError(`The swap moved coins Blast did not expect (${problem}). Nothing was signed.`);
   const brings = [quoted, gained(balanceChanges, signer.address, swap.quoteType)];
   if (!brings.every(swap.fits)) throw new PaySwapError("The swap would bring more than one order can hold. Nothing was sent. Enter a smaller amount.");
+  return bytes;
+}
+
+export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Promise<Readonly<{ received: bigint; digest: string }>> {
+  const client = createMainnetClient();
+  const bytes = await inTime(() => buildSwap(client, signer, swap), STEP_MS, () => new PaySwapError("The swap took too long to prepare, so nothing was signed. Try again."));
   await swap.checkPrice();
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new PaySwapError("The wallet signed a different transaction. Nothing was sent.");
-  const answer = await client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature], include: { balanceChanges: true } })
-    .catch(() => { throw new PaySwapUnsureError("The swap was sent but not confirmed. Check your wallet before trying again."); });
+  const lost = () => new PaySwapUnsureError("The swap was sent but not confirmed. Check your wallet before trying again.");
+  const answer = await inTime(() => client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature], include: { balanceChanges: true } }), STEP_MS, lost)
+    .catch(() => { throw lost(); });
   if (answer.$kind !== "Transaction") throw new PaySwapError("The swap failed on chain. Only the network fee was spent.");
   const received = gained(answer.Transaction.balanceChanges, signer.address, swap.quoteType);
   if (received <= 0n) throw new PaySwapUnsureError("The swap landed but no coin arrived. Check your wallet before trying again.");
