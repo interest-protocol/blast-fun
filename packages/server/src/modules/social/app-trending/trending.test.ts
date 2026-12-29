@@ -10,7 +10,9 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 
 import type { SocialRequestContext, SocialRouteKit } from "../route-kit/route.ts";
 import type { SharedPublicRead } from "../read-cache.ts";
+import type { ListedRow } from "./listed.ts";
 import { createTrendingLists, type TrendingListsDependencies } from "./lists.ts";
+import { FIRST_COINS } from "./order.ts";
 import { createTrendingRoute } from "./route.ts";
 
 const NOW = 1_798_415_040_000;
@@ -25,12 +27,13 @@ const perp = (place: number, volume: string | null): AppPerpMarket => ({
 });
 const coin = (place: number, traders: number, dollars: string | null) => ({ launch_id: id(place), coin_type: `${id(place)}::m::M`, symbol: `C${place}`, windows: { "24h": { traders, volume_usd: dollars, buys: 1 } } });
 type Coin = ReturnType<typeof coin>;
+const large = (symbol: string, type: string): ListedRow => ({ kind: "large_coin", coin_type: type, symbol, name: symbol, logo_url: null, price_usd: "1.5", change_24h_bps: 12, people_24h: null });
 const kit = { route: (_spec: unknown, handler: (context: SocialRequestContext) => Promise<Response>) => (request: Request) => handler({ request, json: (body: unknown) => Response.json(body) } as SocialRequestContext) } as unknown as SocialRouteKit;
 
 /** Some servers with one Redis, one blast-infra and one clock. */
 function world() {
   let ms = NOW;
-  const state = { coins: [] as Coin[], perps: [perp(901, "10.00"), perp(902, "5000.00")], coinsAway: false, rowsAway: false, perpsAway: false, parchmentAway: false, storeAway: false, storeSlow: false, storeHangs: false, linesAway: false };
+  const state = { coins: [] as Coin[], listed: FIRST_COINS.map(({ symbol, coin_type: type }) => large(symbol, type)), listedAway: false, perps: [perp(901, "10.00"), perp(902, "5000.00")], coinsAway: false, rowsAway: false, perpsAway: false, parchmentAway: false, storeAway: false, storeSlow: false, storeHangs: false, linesAway: false };
   const asked: string[] = [];
   const values = new Map<string, { value: string; untilMs: number }>();
   const redis: RedisCommands = {
@@ -60,6 +63,7 @@ function world() {
     assert.deepEqual([query.has("offset"), query.get("limit")], [false, "100"]);
     return JSON.stringify({ coins: state.coins.slice(0, 100) });
   };
+  const readListed = async () => { if (state.listedAway) throw new Error("away"); return state.listed; };
   let listed = 0;
   const list = async () => { listed += 1; if (state.perpsAway) throw new Error("away"); return { markets: state.perps, missing: state.parchmentAway ? ["parchment" as const] : [] }; };
   const perps: ReturnType<TrendingListsDependencies["perps"]> = {
@@ -67,7 +71,7 @@ function world() {
     lines: async () => { if (state.linesAway) throw new Error("away"); return { from_ms: NOW, step_ms: 900_000, lines: [{ market_id: perpId(902), prices_usd: Array.from({ length: APP_PERP_LINE_POINTS }, (_, point) => (point < 3 ? null : String(point))) }] }; },
   };
   const server = (stored = true, read = readCoins, shared: SharedPublicRead = (_key, load) => load(), venues = perps) => {
-    const lists = createTrendingLists({ readCoins: read, perps: () => venues, store: stored ? { redis, namespace: "t" } : null, signingKey: "k", shared, now: () => ms });
+    const lists = createTrendingLists({ readCoins: read, readListed, perps: () => venues, store: stored ? { redis, namespace: "t" } : null, signingKey: "k", shared, now: () => ms });
     const route = createTrendingRoute({ kit, lists: () => lists }) as unknown as (request: Request) => Promise<Response>;
     return async (query = ""): Promise<AppTrending> => appTrendingSchema.parse(await (await route(new Request(`https://blast.fun/api/social/app/trending${query}`))).json());
   };
@@ -90,6 +94,47 @@ test("what enough people traded comes first, and then a perp and a coin take tur
   assert.ok(first.kind === "perp" && other?.kind === "perp");
   assert.deepEqual([first.line!.from_ms, first.line!.step_ms, first.line!.prices_usd.length, first.line!.prices_usd[0], first.line!.prices_usd.at(-1)], [NOW + 2 * 900_000, 2_700_000, 32, null, "95"]);
   assert.deepEqual([other.line, other.change_24h_bps, other.max_leverage, other.refusal], [null, -88, 15, { code: "perps_off" }]);
+});
+
+test("every coin of Blast's list is there once, behind what people traded, and none without its price", async () => {
+  const { state, server, later } = world();
+  state.perps = [];
+  state.coins = [coin(1, 9, "5"), coin(2, 2, "5"), coin(3, 0, null)];
+  const [gold, dollar] = [large("XAUM", `${id(50)}::g::G`), large("USDY", `${id(51)}::d::D`)];
+  state.listed = [...state.listed.slice(0, 2), gold, large("C1", state.coins[0]!.coin_type), dollar];
+  const get = server();
+  const page = await get();
+  assert.deepEqual(names(page), ["C1", "SUI", "BTC", "C2", "XAUM", "USDY"]);
+  assert.deepEqual(page.items[4], gold);
+  // One loses its price: it goes, also from a list that somebody reads on in.
+  state.listed = state.listed.filter((row) => row !== gold);
+  later(MINUTE / 2);
+  await get(`?cursor=${page.cursor}`);
+  await settle();
+  const again = await get(`?cursor=${page.cursor}`);
+  assert.deepEqual([names(again), again.missing.includes("coins")], [["C1", "SUI", "BTC", "C2", "USDY"], true]);
+  later(MINUTE);
+  await get();
+  assert.deepEqual(names(await get()), ["C1", "SUI", "BTC", "C2", "USDY"]);
+});
+
+test("without the prices of Blast's list the others still show, and the last prices serve for a minute", async () => {
+  const { state, server, later } = world();
+  state.coins = [coin(1, 9, "5")];
+  const warm = server();
+  await warm();
+  state.listedAway = true;
+  later(40_000);
+  assert.deepEqual(names(await warm()), ["C1", "P902", "SUI", "P901", "BTC", "ETH", "WAL", "DEEP"]);
+  later(3 * MINUTE);
+  const page = await warm();
+  assert.deepEqual([names(page), page.missing], [["C1", "P902", "P901"], ["coins"]]);
+  assert.deepEqual(names(await server()()), names(page));
+  state.listedAway = false;
+  later(21_000);
+  await warm();
+  await settle();
+  assert.deepEqual((await warm()).missing, []);
 });
 
 test("pages stay in one order on every server while the list changes, with the figures of now", async () => {
@@ -147,7 +192,7 @@ test("an order in the store that nobody signed, or that is too old, isn't used",
   assert.equal((await server()(`?cursor=${next}`)).items.length, 17);
   const key = [...values.keys()].find((name) => name.includes(":order:"))!;
   const { value, untilMs } = values.get(key)!;
-  values.set(key, { value: value.replace('"SUI"', '"BTC"'), untilMs });
+  values.set(key, { value: value.replace("::sui::SUI", "::sui::BTC"), untilMs });
   await assert.rejects(server()(`?cursor=${next}`), fails("list_expired"));
   values.set(key, { value, untilMs: Infinity });
   later(15 * MINUTE);

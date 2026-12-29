@@ -48,7 +48,8 @@ with `perps_off`. `BLAST_APP_PERPS_READS=1` turns the calls on; without it they 
 signed in.
 
 - **The order:** what at least five people traded in 24 hours, the most people first and then the most money. Behind it the
-  quiet ones, a perp and a coin in turns: perps by their venue's volume, coins with the five large ones first and then by theirs.
+  quiet ones, a perp and a coin in turns: perps by their venue's volume, coins with SUI, BTC, ETH, WAL and DEEP
+  first, then by theirs, then the other coins of Blast's list that have a pool of their own, in the list's order.
   The people of a launchpad's coin are everybody who traded it there. Nobody counts a perp's people yet, so `people_24h` is null.
 - **One state:** all servers make one order a minute for each choice of launchpads and keep it for 15 minutes in the public
   cache's Redis. `next_cursor` stays in it, so no page repeats a row or leaves one out. `cursor` brings the same page again with
@@ -58,7 +59,9 @@ signed in.
   minute before is better than half a new one. While the coins' rows can't be read, their last
   figures serve for up to a minute. After that a new list has only the perps and the large
   coins. In a list that somebody reads on, a row that can't be read is left out, and `missing` names its half.
-- It has up to 100 coins, those with the most dollars and at least one person who traded them in 24 hours, and every perp. It needs blast-infra's `coin_types` and `ungraduated`.
+- **Coins of Blast's list** (`large_coin`) bring their name, picture, price and day's change. One without a price isn't in the list,
+  and one that a launchpad's coins already hold comes once. Their last prices serve for up to a minute.
+- It has up to 100 launchpad coins, those with the most dollars and at least one person who traded them in 24 hours, and every perp. It needs blast-infra's `coin_types` and `ungraduated`.
 
 ## Deleting the account
 

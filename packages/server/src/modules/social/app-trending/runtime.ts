@@ -4,9 +4,11 @@ import { blastInfraFetch } from "@blast/core/modules/read-routing/blast-infra.ts
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
+import { socialPresaleDatabase } from "@blast/server/modules/social/presales/shared-runtime.ts";
 import { sharedSocialRouteKit } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 
 import { appPerpsMarkets } from "../app-orders/perps/runtime.ts";
+import { readListedRows } from "./listed.ts";
 import { createTrendingLists } from "./lists.ts";
 import { createTrendingRoute } from "./route.ts";
 
@@ -31,7 +33,7 @@ function lists() {
     const redis = configuredRedis("cache");
     const { publicReadNamespaces, subjectPepper } = runtimeConfig();
     const store = redis && publicReadNamespaces ? { redis, namespace: publicReadNamespaces.social } : null;
-    return createTrendingLists({ readCoins, perps: appPerpsMarkets, store, signingKey: subjectPepper, shared: publicReadCache("social") });
+    return createTrendingLists({ readCoins, readListed: () => readListedRows(socialPresaleDatabase(), Date.now()), perps: appPerpsMarkets, store, signingKey: subjectPepper, shared: publicReadCache("social") });
   });
 }
 

@@ -22,8 +22,11 @@ const price = z.string().regex(/^\d+(?:\.\d+)?$/).nullable();
 export const appTrendingItemSchema = z.discriminatedUnion("kind", [
   /** A launchpad's coin, with all fields of `/api/launchpad/market/pads/coins`. */
   z.looseObject({ kind: z.literal("coin"), launch_id: z.string().regex(SUI_OBJECT_ID_PATTERN), coin_type: z.string(), people_24h: people }),
-  /** A large coin that no launchpad made. The app has its price and line already. */
-  z.object({ kind: z.literal("large_coin"), coin_type: z.string(), symbol: z.string(), people_24h: people }),
+  /** A coin of Blast's own list that no launchpad brought here: SUI, a Bitcoin, a dollar coin. It is never here without its price. */
+  z.object({
+    kind: z.literal("large_coin"), coin_type: z.string(), symbol: z.string(), name: z.string(), logo_url: z.url().nullable(),
+    price_usd: price.unwrap(), change_24h_bps: z.number().int().nullable(), people_24h: people,
+  }),
   appPerpMarketSchema.pick({
     market_id: true, venue: true, symbol: true, name: true, logo_url: true, price_usd: true, stale: true, change_24h_bps: true, min_leverage: true, max_leverage: true, can_open: true, refusal: true,
   }).extend({
