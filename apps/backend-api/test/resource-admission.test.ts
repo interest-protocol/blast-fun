@@ -9,6 +9,8 @@ import { privateBackendRelay } from "@blast/server/private/relay.ts";
 import { parseRelayConfig } from "@blast/server/private/relay-config.ts";
 import { trackRequestWork } from "@blast/server/lib/request-work.ts";
 import { TRANSPORT_LIMITS } from "../src/transport/contracts.ts";
+import { createTransportAdmission } from "../src/transport/admission.ts";
+import { requestTarget } from "../src/transport/request.ts";
 import { createBackendHttp, type BackendHttpOptions } from "../src/app/server.ts";
 import { deferred } from "../../../packages/core/test/kit.ts";
 
@@ -617,3 +619,22 @@ test(
     }
   },
 );
+
+test("Home and Trending leave the ordinary capacity for holder history and coin lists unchanged", () => {
+  const options = { maxInflight: 8 } as BackendHttpOptions;
+  const admission = createTransportAdmission(options);
+  const reserve = (path: string) => {
+    const target = requestTarget(new Request(`https://backend.test${path}`), options);
+    assert.ok(!(target instanceof Response));
+    return admission.reserveOrdinary(target, 0);
+  };
+  const list = "/internal/public-read/api/v1/market/pads/coins?sort=volume";
+  const links = `/internal/public-read/api/v1/market/coins/0x${"a".repeat(64)}::meme::MEME/links`;
+  const release = reserve(list);
+  for (let i = 0; i < 7; i++) {
+    reserve(links);
+  }
+  assert.throws(() => reserve(list), (error: unknown) => error instanceof Response && error.status === 503);
+  release();
+  reserve(list);
+});

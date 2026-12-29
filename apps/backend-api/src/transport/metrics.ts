@@ -6,7 +6,9 @@ export type PrivateResourceLane =
   | "long-work"
   | "upload"
   | "render"
-  | "allowlist";
+  | "allowlist"
+  | "perps"
+  | "trending";
 
 type AdmissionLane = PrivateResourceLane | "ordinary" | "readiness";
 
