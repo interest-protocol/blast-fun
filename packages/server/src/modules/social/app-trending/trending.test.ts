@@ -335,7 +335,7 @@ test("a phone that comes to another server each time sees coins whose rows alway
     later(5_500);
     context.mock.timers.tick(5_500);
   }
-  assert.deepEqual(seen.slice(3), Array.from({ length: 7 }, () => true), JSON.stringify(seen));
+  assert.deepEqual(seen.slice(4), Array.from({ length: 6 }, () => true), JSON.stringify(seen));
 });
 
 test("coins that come after their time still make the minute whole for everybody", async () => {
@@ -349,6 +349,18 @@ test("coins that come after their time still make the minute whole for everybody
   await late();
   await settle();
   assert.deepEqual([other.missing, names(other)[0], (await late()).cursor], [[], "C1", other.cursor]);
+});
+
+test("many people on a page that is read again get the rows before, at once", async () => {
+  const { state, server, readCoins, later } = world();
+  state.coins = Array.from({ length: 20 }, (_, place) => coin(place + 1, 90 - place, "5"));
+  let slow = false;
+  const get = server(true, async (path) => { if (slow) await delay(150); return readCoins(path); });
+  await get();
+  slow = true;
+  later(6_000);
+  const pages = await Promise.all(Array.from({ length: 40 }, () => get()));
+  assert.ok(pages.every(({ items, missing }) => items.length === 20 && missing.length === 0));
 });
 
 test("one coin that is away doesn't take the others with it", async () => {

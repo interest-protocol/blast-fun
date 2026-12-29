@@ -50,6 +50,8 @@ const COIN_READS = 8;
 const STORE_WAIT_MS = 300;
 const ORDER_WAIT_MS = 700;
 const ROWS_WAIT_MS = 500;
+/** While new figures of the coins are read, the ones before serve this much longer, so nobody waits on a page that people look at. */
+const ROWS_STALE_MS = 10 * SECOND;
 /** When new figures of the coins are late or can't be read, the last ones that this process saw serve this long. */
 const LAST_ROWS_MS = 60 * SECOND;
 /** 100 coins and all perps are under 30 KB. */
@@ -105,7 +107,7 @@ function perpRow(market: AppPerpMarket, lines: Omit<AppPerpLines, "next_read_ms"
 export function createTrendingLists({ readCoins, perps, store, signingKey, shared, now = Date.now }: TrendingListsDependencies) {
   const orders = createReadCache<Named>(LOOK_MS, CHOICES, now, { ms: ORDER_STALE_MS, label: "app_trending.order" });
   const ranks = createReadCache<readonly RankedCoin[]>(SHARED_READ_TTL_MS, CHOICES, now, { ms: SHARED_READ_TTL_MS, label: "app_trending.ranks" });
-  const rows = createReadCache<CoinRows>(PAGE_MS, PAGES, now);
+  const rows = createReadCache<CoinRows>(PAGE_MS, PAGES, now, { ms: ROWS_STALE_MS, label: "app_trending.rows" });
   const lastRows = new Map<string, Readonly<{ ms: number; seen: CoinRows }>>();
   /** Whoever asks while the venues are read shares that read. The markets themselves are kept by the perps. */
   const venues = createReadCache<Perps>(0, 1, now);
@@ -235,7 +237,7 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
     const types = [...new Set(places.flatMap((place) => ("coin" in place ? [place.coin] : [])))].sort().join(",");
     if (types === "") return new Map();
     const path = padCoinsPath(new Map([["coin_types", types], ["line", "1"]]));
-    const read = coinsRead(`app_trending.rows:${path}`, SHARED_READ_TTL_MS, async () => coinRowsSchema.parse(JSON.parse(await readCoins(path))));
+    const read = coinsRead(`app_trending.rows:${path}`, PAGE_MS, async () => coinRowsSchema.parse(JSON.parse(await readCoins(path))));
     const { coins } = await within(ROWS_WAIT_MS, rows.read(path, async (readAt) => {
       let ms = now();
       const seen = await read((earlier) => { ms = Math.min(ms, earlier); readAt(earlier); });
