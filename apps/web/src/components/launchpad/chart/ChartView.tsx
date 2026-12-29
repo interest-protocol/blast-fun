@@ -1,3 +1,4 @@
+import { latePart, partFailed } from "#web/components/blast-ui/late-code.ts";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { HoverTip } from "#web/components/blast-ui/kit/HoverTip.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -86,7 +87,7 @@ import { NO_VALUE, venueName } from "@blast/core/lib/format.ts";
 
 
 /** The coin page's chart library loads only when a chart is on screen. */
-const LazyPlot = dynamic(loadCoinRenderer, {
+const LazyPlot = dynamic(() => latePart(() => loadCoinRenderer().then(module => module.default), partFailed("The chart", `${klineStyles.sized} ${styles.chartEmpty}`)), {
   ssr: false,
   loading: () => <PlotPending />,
 });
@@ -1250,8 +1251,8 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
   }, [chart, controls, narrow, phone, plot, saleStacked, stacked]);
 }
 
-/** Hold the compact plot's space before its pool is known. */
-export function CompactChartLoading({ controls, external }: Readonly<{ controls: ChartControls; external?: boolean }>) {
+/** Hold the compact plot's space before its pool is known. `failed` stands in the plot when its code did not arrive. */
+export function CompactChartLoading({ controls, external, failed }: Readonly<{ controls: ChartControls; external?: boolean; failed?: ReactNode }>) {
   // A coin page on desktop holds its thin row's height, so the toolbar never grows or shrinks when the pool answers.
   const coinPage = useContext(CoinPageRanges) !== null;
   const phone = usePhoneLayout();
@@ -1259,11 +1260,13 @@ export function CompactChartLoading({ controls, external }: Readonly<{ controls:
   const head = <div className={styles.compactTools} aria-hidden="true" data-range-tools={thin || undefined} data-phone-tools={(coinPage && phone) || undefined}>
     <IntervalButtons controls={controls} every={thin} />
   </div>;
-  return <CompactChartFrame head={head} timing={{ "data-timing-state": "pending" }}
+  const frame = <CompactChartFrame head={failed && phone ? null : head} timing={{ "data-timing-state": failed ? "settled" : "pending" }}
     footer={coinPage && <CoinReturnStrip active={controls.range} external={external} />}>
-    <CompactPlotLoading />
+    {failed ?? <CompactPlotLoading />}
     {coinPage && <ChartPriceStatus className={styles.alertSlot} state="ready" />}
   </CompactChartFrame>;
+  // A chart that is not there has no tools: without their panel, the coin page draws no button for it.
+  return failed ? <CoinChartToolsOpen value={null}>{frame}</CoinChartToolsOpen> : frame;
 }
 
 /** Preserve the price grid and axes without implying trades before the range answers. */

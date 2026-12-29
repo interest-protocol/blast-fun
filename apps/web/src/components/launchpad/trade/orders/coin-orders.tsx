@@ -1,6 +1,9 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { lateLazy } from "#web/components/blast-ui/late-code.ts";
+import { reloadPage } from "#web/lib/lost-code.ts";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { CoinOrdersPlacement, useHasOrdersPlace } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
@@ -18,7 +21,10 @@ import { capAt, capText, everySpan, moveText, shortSpan, type OrderMarket, type 
 import { pauseMarket, publishMarket, useMarketFigures, useOrderSigner } from "./order-store.ts";
 import { cancelOpenOrder, ensureCredential, useCoinOrders, useRefreshOrders, type OpenOrders } from "./use-orders.ts";
 
-const OrderHistory = lazy(() => import("./OrderBook.tsx"));
+/** One small button in the card's heading, as History is. */
+const HistoryFailed = () => <KitButton size="sm" variant="text" onClick={reloadPage}>Reload history</KitButton>;
+
+const OrderHistory = lateLazy(() => import("./OrderBook.tsx").then(module => module.default), HistoryFailed);
 
 type Units = Readonly<{ symbol: string; memeDecimals: number; quoteDecimals: number; quoteSymbol: string }>;
 
