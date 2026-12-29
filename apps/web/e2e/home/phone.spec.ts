@@ -835,7 +835,7 @@ test("phone: Profile opens live service details, refreshes and restores focus wi
   await item.tap();
   const sheet = page.getByRole("dialog", { name: "Service status" });
   // Signing in opens a second socket, and the prices read "Reconnecting" until it answers.
-  await sheet.getByText("Services online", { exact: true }).waitFor({ timeout: 30_000 }).catch(async (error: Error) => { throw new Error(`${error.message}\nThe window says: ${await sheet.innerText()}`); });
+  await sheet.getByText("Services online", { exact: true }).waitFor({ timeout: 30_000 });
   await sheet.getByText("Live", { exact: true }).waitFor();
   await sheet.getByText("Sui connection", { exact: true }).waitFor();
   const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/social/health");
