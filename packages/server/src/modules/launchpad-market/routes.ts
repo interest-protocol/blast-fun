@@ -101,6 +101,12 @@ const STATUS_FIELDS = new Set(["checkpoint", "timestamp_ms", "lag_ms", "cursor",
 
 /** A public 200: the CDN serves it 5 s and revalidates in the background for 5 s more; browsers always revalidate. */
 export const MARKET_CACHE_CONTROL = "public, max-age=0, s-maxage=5, stale-while-revalidate=5";
+/**
+ * The first page of a list of every launchpad's coins. It is slow to fill, and most of its readers come after a quiet
+ * moment: the CDN gives them the last page for up to 25 s more and reads a new one for the next. With the 5 s of the
+ * API's own copy a page is 35 s old at most, and says its own time.
+ */
+export const PAD_FIRST_PAGE_CACHE_CONTROL = "public, max-age=0, s-maxage=5, stale-while-revalidate=25";
 /** A candle page that ends before blast-infra's committed checkpoint: settled history, kept 5 minutes, served stale up to an hour. */
 export const SETTLED_CANDLES_CACHE_CONTROL = "public, max-age=0, s-maxage=300, stale-while-revalidate=3600";
 /** A coin's linked holders: the CDN serves one read a minute per coin, stale a minute more while it refreshes. */
@@ -535,7 +541,11 @@ function poolRoute(venue: string, poolId: string, sub: string | undefined, param
 /** Every launchpad's coins, for the iPhone app: the list, a coin, and its candles, trades and holders. */
 function padRoute([list, launchId, sub, ...rest]: readonly string[], params: URLSearchParams): Matched | null {
   if (list !== "coins" || rest.length > 0) return null;
-  if (launchId === undefined) return { route: "coin", path: () => padCoinsPath(query(params, PAD_COINS_QUERY)), cache: shortCache };
+  if (launchId === undefined) {
+    // A search or one coin is somebody's own question, so nobody else keeps its answer ready.
+    const isFirstPage = !params.has("q") && !params.has("coin_type") && (params.get("offset") ?? "0") === "0";
+    return { route: "coin", path: () => padCoinsPath(query(params, PAD_COINS_QUERY)), cache: isFirstPage ? () => PAD_FIRST_PAGE_CACHE_CONTROL : shortCache };
+  }
   switch (sub) {
   case undefined:
     return { route: "coin", path: () => (query(params, []), padCoinPath(launchId)), cache: shortCache };
