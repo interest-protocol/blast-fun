@@ -39,6 +39,9 @@ export function createTransportAdmission(options: BackendHttpOptions) {
     operator: maxAdminInflight,
     cron: 2,
   } satisfies Record<RequestTarget["kind"], number>;
+  // A read that may take seconds gets a quarter of the places, so slow ones never keep the others out.
+  const maxLongReads = Math.max(1, Math.floor((maxInflight - partnerReserved) / 4));
+  let longReads = 0;
   let healthInflight = 0;
   const reservePrivateLane = createPrivateAdmission(maxInflight - partnerReserved);
   let drain: PromiseWithResolvers<void> | undefined;
@@ -65,11 +68,13 @@ export function createTransportAdmission(options: BackendHttpOptions) {
       };
     },
     reserveOrdinary(target: RequestTarget, pendingRequests: number) {
+      const longRead = target.kind === "read" && target.budget !== undefined;
       if (
         drain ||
         otherInflight >= maxInflight - partnerReserved ||
         (!options.preparePartner && pendingRequests > maxInflight) ||
-        inflightByKind[target.kind] >= limits[target.kind]
+        inflightByKind[target.kind] >= limits[target.kind] ||
+        (longRead && longReads >= maxLongReads)
       ) {
         observeTransportBusy("ordinary", !!drain);
         throw refusal(503, "busy");
@@ -77,10 +82,16 @@ export function createTransportAdmission(options: BackendHttpOptions) {
       inflight++;
       otherInflight++;
       inflightByKind[target.kind]++;
+      if (longRead) {
+        longReads++;
+      }
       observeAdmission("ordinary", "admitted");
       return () => {
         otherInflight--;
         inflightByKind[target.kind]--;
+        if (longRead) {
+          longReads--;
+        }
         releaseInflight();
       };
     },

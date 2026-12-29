@@ -1,3 +1,4 @@
+import { HOLDER_HISTORY_WAIT_MS } from "@blast/core/modules/backend-api/holder-history.ts";
 import {
   PAD_WALLET_TRADES_PATH,
   PAD_WALLETS_MAX,
@@ -12,6 +13,16 @@ import { MARKET_BODY_LIMIT_BYTES, type MarketUpstream } from "@blast/server/modu
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 
 const TIMEOUT_MS = 2_500;
+
+async function inTime<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("The pads' read took too long.")), TIMEOUT_MS); });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Other launchpads' coins, read from blast-infra by this server for what the app shows of people. */
 export type PadReader = Readonly<{
@@ -32,7 +43,8 @@ export function createPadReader(upstream: () => MarketUpstream): PadReader {
 
   return {
     async coin(coinType) {
-      const page = await read(padCoinsPath(new Map([["coin_type", coinType], ["limit", "1"]])));
+      // Whoever asks for the same coin meanwhile shares this read and may wait longer, so only our own wait is short.
+      const page = await inTime(read(padCoinsPath(new Map([["coin_type", coinType], ["limit", "1"]])), { signal: AbortSignal.timeout(HOLDER_HISTORY_WAIT_MS.server) }));
       return padCoinsSchema.parse(page).coins.find((coin) => coin.coin_type === coinType && coin.pad !== "blast") ?? null;
     },
     async buys(launchIds, wallets, limit) {

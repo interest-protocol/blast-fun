@@ -665,9 +665,10 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
       if (text.length > MARKET_BODY_LIMIT_BYTES) throw new RangeError("too large");
       body = JSON.parse(text);
     } catch {
-      metric(route, "bad_gateway", { status });
+      metric(route, "bad_gateway", { status, ms: Math.round(performance.now() - startedMs) });
       return refusal(502, "bad_gateway", "Market data could not be read.");
     }
+    if (status >= 500) metric(route, "upstream_failed", { status, ms: Math.round(performance.now() - startedMs) });
     if (status >= 400) return upstreamFailure(status);
     if (answers && !answers(body)) {
       metric(route, "not_answered");

@@ -40,3 +40,22 @@ test("more wallets than one read takes are asked in turn", async () => {
   assert.deepEqual(seen.map(({ path, body }) => [path, (JSON.parse(body) as { wallets: string[] }).wallets.length]), [["/v1/pads/trades", PAD_WALLETS_MAX], ["/v1/pads/trades", 1]]);
   await assert.rejects(readerOf(() => Response.json({}, { status: 404 })).reader.buys([LAUNCH], wallets, 60));
 });
+
+test("a coin's read ends our wait after 2.5 s, but goes on for whoever shares it", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const waits = new Map<AbortSignal, number>();
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    const { signal } = new AbortController();
+    waits.set(signal, ms);
+    return signal;
+  });
+  let shared: AbortSignal | null | undefined;
+  const reader = createPadReader(() => ({ origin: "https://infra.test", fetch: (_input, init) => {
+    shared = init?.signal;
+    return new Promise<Response>(() => undefined);
+  } }));
+  const read = assert.rejects(reader.coin(COIN), /took too long/);
+  t.mock.timers.tick(2_500);
+  await read;
+  assert.deepEqual([waits.get(shared!), shared!.aborted], [7_000, false]);
+});
