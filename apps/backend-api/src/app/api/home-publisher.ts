@@ -109,3 +109,14 @@ export function startTraderPnlPublisher(redis: RedisCommands, namespace: string,
       }),
   ).pipe(Effect.forkScoped, Effect.asVoid);
 }
+
+/** Keeps the iPhone app's first screen ready (`pad-home.ts`). The processes share its reads, so all of them do this. */
+export function keepPadHomeReady(
+  home: Readonly<{ keepReady: () => Promise<void>; stop: () => void }>,
+) {
+  return Effect.acquireUseRelease(
+    Effect.succeed(home),
+    () => Effect.promise(home.keepReady).pipe(Effect.repeat(Schedule.spaced("1 second"))),
+    () => Effect.sync(home.stop),
+  ).pipe(Effect.forkScoped, Effect.asVoid);
+}

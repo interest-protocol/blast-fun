@@ -13,7 +13,10 @@ import {
 } from "@blast/core/modules/database/pool.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { launchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
-import { marketUpstream } from "@blast/server/modules/launchpad-market/shared-runtime.ts";
+import {
+  appPadHome,
+  marketUpstream,
+} from "@blast/server/modules/launchpad-market/shared-runtime.ts";
 import { runCleanup } from "@blast/server/modules/mission-control/maintenance/service.ts";
 import { configuredPartnerRecognition } from "@blast/server/modules/partner-api-keys/recognition.ts";
 import { partnerKeyReader } from "@blast/server/modules/partner-api-keys/repository.ts";
@@ -28,7 +31,7 @@ import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
-import { startHomePublisher, startTraderPnlPublisher } from "./home-publisher.ts";
+import { keepPadHomeReady, startHomePublisher, startTraderPnlPublisher } from "./home-publisher.ts";
 import { createBackendApi } from "./routing.ts";
 import { createEffectHttp } from "./effect-http.ts";
 import { createAnalyticsHttp } from "./analytics-http.ts";
@@ -46,7 +49,8 @@ export function startBackend() {
   // Both connections still use the same durable Redis store and hash slot.
   const privateReplayRedis = configuredRedis("private-replay")!;
   const recognition = configuredPartnerRecognition(primaryPool());
-  const effectHttp = createEffectHttp({ upstream: marketUpstream });
+  const padHome = appPadHome();
+  const effectHttp = createEffectHttp({ upstream: marketUpstream, padHome: padHome.read });
   const cronHttp = createCronHttp(() => runCleanup(primaryPool()));
   const analyticsHttp =
     config.analyticsOverviewToken && createAnalyticsHttp(readDashboardAnalytics);
@@ -120,6 +124,9 @@ export function startBackend() {
         ),
         Effect.forkScoped,
       );
+      if (config.padHomeEnabled) {
+        yield* keepPadHomeReady(padHome);
+      }
       const refresh = walletRefreshPass(config.runtime);
       if (refresh) {
         yield* Effect.promise(() =>

@@ -12,6 +12,7 @@ import {
   createMarketRoutes,
   LINKS_CACHE_CONTROL,
   MARKET_CACHE_CONTROL,
+  PAD_FIRST_PAGE_CACHE_CONTROL,
   PAST_LINKS_CACHE_CONTROL,
   type MarketUpstream,
   SETTLED_CANDLES_CACHE_CONTROL,
@@ -274,6 +275,24 @@ const MARKET_READS = [
     "launchpad_market_coin",
     MARKET_CACHE_CONTROL,
   ],
+  ...["", "?offset=0&limit=20&sort=volume&status=graduated&pad=suipump"].map(
+    (query) =>
+      [
+        `pads/coins${query}`,
+        `pads/coins${query && "?pad=suipump&status=graduated&sort=volume&limit=20&offset=0"}`,
+        "launchpad_market_coin",
+        PAD_FIRST_PAGE_CACHE_CONTROL,
+      ] as const,
+  ),
+  ...["limit=20&offset=20", "q=cat", `coin_types=${encodeURIComponent(COIN)}&line=1`].map(
+    (query) =>
+      [
+        `pads/coins?${query}`,
+        `pads/coins?${query}`,
+        "launchpad_market_coin",
+        MARKET_CACHE_CONTROL,
+      ] as const,
+  ),
   [
     `pads/coins/${CURVE.id}/trades?limit=10`,
     `pads/coins/${CURVE.id}/trades?limit=10`,
