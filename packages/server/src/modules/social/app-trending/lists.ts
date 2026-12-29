@@ -115,6 +115,14 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
   const rows = createReadCache<CoinRows>(PAGE_MS, PAGES, now, { ms: ROWS_STALE_MS, label: "app_trending.rows", quiet: isResting });
   const lastCoins = new Map<string, Readonly<{ ms: number; row: CoinRow }>>();
   const lastOrders = new Map<string, Named>();
+  /** What `found` has ready, for who can't wait. */
+  const ready = new Map<string, Order>();
+  function remember(id: string, order: Order): Order {
+    ready.delete(id);
+    ready.set(id, order);
+    if (ready.size > REMEMBERED) ready.delete(ready.keys().next().value!);
+    return order;
+  }
   /** Whoever asks while the venues are read shares that read. The markets themselves are kept by the perps. */
   const venues = createReadCache<Perps>(0, 1, now);
   const rest = restAfterFailure(REST_MS, now);
@@ -138,7 +146,7 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
       if (typeof text !== "string" || text.length > STORED_LENGTH) throw new ListGone();
       const order = orderSchema.parse(JSON.parse(text));
       if (nameOfOrder(id.slice(0, id.lastIndexOf(".")), order) !== id) throw new ListGone();
-      return order;
+      return remember(id, order);
     }));
   }
   async function stored(list: string, id: unknown, whole: boolean): Promise<Named | null> {
@@ -166,7 +174,7 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
   }
   async function name(list: string, order: Order): Promise<Named> {
     const named = { id: nameOfOrder(list, order), order };
-    await found.read(named.id, async () => order);
+    await found.read(named.id, async () => remember(named.id, order));
     return named;
   }
   /** Makes it everybody's, unless the minute has one already. Its name goes out only after the order itself is there. */
@@ -180,11 +188,10 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
     await within(STORE_WAIT_MS, send()).catch((error: unknown) => failed("write", error));
     return mine;
   }
+  const withoutCoins = ({ missing, missing_venues: venues, places }: Order): Order => ({ missing: [...new Set([...missing, "coins" as const])], missing_venues: venues, places: places.filter((place) => !("coin" in place)) });
   /** The same order without the coins, for while blast-infra can't give their rows. */
-  const withoutCoins = ({ id, order }: Named) => coinless.read(id, (readAt) => outlivingRequest(async () => {
-    const without = await name(id.slice(0, id.lastIndexOf(".")), {
-    missing: [...new Set([...order.missing, "coins" as const])], missing_venues: order.missing_venues, places: order.places.filter((place) => !("coin" in place)),
-    });
+  const coinlessOf = ({ id, order }: Named) => coinless.read(id, (readAt) => outlivingRequest(async () => {
+    const without = await name(id.slice(0, id.lastIndexOf(".")), withoutCoins(order));
     await within(STORE_WAIT_MS, save(without)).catch((error: unknown) => {
       failed("write", error);
       // The next one who asks tries to store it again.
@@ -192,6 +199,12 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
     });
     return without;
   }));
+  /** That one for who can't wait: whoever may wait has begun to store it. */
+  function coinlessNow({ id, order }: Named): Named | null {
+    const without = withoutCoins(order);
+    const other = nameOfOrder(id.slice(0, id.lastIndexOf(".")), without);
+    return ready.has(other) ? { id: other, order: without } : null;
+  }
 
   /** One read of blast-infra for all servers. After a failed one it rests, and an answer that comes late is kept. */
   const coinsRead = <Value>(key: string, ttlMs: number, load: () => Promise<Value>) => sharedVenueRead({ rest, shared, key, ttlMs, now, load: () => outlivingRequest(() => inTurn(load)) });
@@ -248,6 +261,7 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
   }
   function rememberCoins(coins: readonly CoinRow[], ms: number): void {
     for (const row of coins) {
+      if (ms < (lastCoins.get(row.launch_id)?.ms ?? 0)) continue;
       lastCoins.delete(row.launch_id);
       lastCoins.set(row.launch_id, { ms, row });
     }
@@ -316,15 +330,18 @@ export function createTrendingLists({ readCoins, perps, store, signingKey, share
   async function firstPage(named: Named, how: How) {
     const shown = await page(named, 0, how);
     const lacksCoins = shown.missing.includes("coins") && named.order.places.some((place) => "coin" in place) && !shown.items.some(({ kind }) => kind === "coin");
-    const chosen = lacksCoins ? await page(await withoutCoins(named), 0, how) : shown;
+    const without = !lacksCoins ? null : how === "now" ? coinlessNow(named) : await coinlessOf(named);
+    if (lacksCoins && !without) throw new Error("The list without its coins isn't ready.");
+    const chosen = without ? await page(without, 0, how) : shown;
     // The large coins are always there, and say nothing.
     if (chosen.missing.length === 2 && chosen.items.every(({ kind }) => kind === "large_coin")) throw new Error("Neither coins nor perps can be read.");
     return chosen;
   }
+  const knownOrder = (id: string) => (now() - minuteOf(id) < KEEP_MS ? ready.get(id) ?? null : null);
   /** Null when its list is gone. */
   async function pageAt(cursor: string, how: How) {
     const [id, place] = cursor.split("-") as [string, string];
-    const order = await find(id).catch((error: unknown) => { if (error instanceof ListGone) return null; throw error; });
+    const order = how === "now" ? knownOrder(id) : await find(id).catch((error: unknown) => { if (error instanceof ListGone) return null; throw error; });
     return order && Number(place) < order.places.length ? page({ id, order }, Number(place), how) : null;
   }
   return Object.freeze({

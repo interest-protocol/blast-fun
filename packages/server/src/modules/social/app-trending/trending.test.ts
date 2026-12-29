@@ -30,7 +30,7 @@ const kit = { route: (_spec: unknown, handler: (context: SocialRequestContext) =
 /** Some servers with one Redis, one blast-infra and one clock. */
 function world() {
   let ms = NOW;
-  const state = { coins: [] as Coin[], perps: [perp(901, "10.00"), perp(902, "5000.00")], coinsAway: false, rowsAway: false, perpsAway: false, parchmentAway: false, storeAway: false, storeSlow: false, linesAway: false };
+  const state = { coins: [] as Coin[], perps: [perp(901, "10.00"), perp(902, "5000.00")], coinsAway: false, rowsAway: false, perpsAway: false, parchmentAway: false, storeAway: false, storeSlow: false, storeHangs: false, linesAway: false };
   const asked: string[] = [];
   const values = new Map<string, { value: string; untilMs: number }>();
   const redis: RedisCommands = {
@@ -38,6 +38,7 @@ function world() {
       const [command, key, value, ...how] = ask;
       if (state.storeAway) throw new Error("away");
       if (state.storeSlow) await delay(250);
+      if (state.storeHangs) await new Promise(() => undefined);
       if (command === "MGET") return ask.slice(1).map((name) => { const kept = values.get(name); return kept && ms < kept.untilMs ? kept.value : null; });
       const there = values.get(key!);
       const isThere = there !== undefined && ms < there.untilMs;
@@ -404,6 +405,24 @@ test("while one half is slow, many people at once still get the other one", asyn
   await get();
   const perpsOnly = await crowd(get);
   assert.ok(perpsOnly.every((page) => names(page)[0] === "P902" && page.missing.join() === "coins"));
+});
+
+test("whoever finds no place never waits for the store", async () => {
+  const { state, server, later } = world();
+  state.coins = Array.from({ length: 30 }, (_, place) => coin(place + 1, 90 - place, "5"));
+  const { next_cursor: next } = await server()();
+  // A new process, and a warm one whose coins just went away.
+  for (const [get, query, prepare] of [[server(), `?cursor=${next}`, () => undefined], [server(), "", () => { later(62_000); state.rowsAway = true; }]] as const) {
+    if (query === "") await get();
+    prepare();
+    state.storeHangs = true;
+    let waiting = 40;
+    const asked = Array.from({ length: 40 }, () => get(query).catch(() => null).finally(() => { waiting -= 1; }));
+    await settle();
+    assert.ok(waiting <= 16, `${waiting} wait`);
+    await Promise.all(asked);
+    state.storeHangs = false;
+  }
 });
 
 test("one coin that is away doesn't take the others with it", async () => {
