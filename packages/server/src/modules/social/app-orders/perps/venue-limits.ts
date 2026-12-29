@@ -17,15 +17,19 @@ export const isResting = (error: unknown): boolean => error instanceof VenueRest
 
 /**
  * Lets `most` requests go in any `windowMs`. The next one fails at once instead of reaching the venue. With `together`, the
- * count of all processes decides, and `most` only while that count can't be read.
+ * count of all processes decides, and `most` only when that can't be asked. After it was away, `most` holds for one more
+ * window: what the processes sent meanwhile is not in the count.
  */
 export function withinBudget(transport: typeof fetch, { venue, most, windowMs }: Budget, now: () => number = Date.now, together?: TakeTogether): typeof fetch {
   const sent: number[] = [];
+  let aloneUntilMs = Number.NEGATIVE_INFINITY;
   return (async (...ask: Parameters<typeof fetch>) => {
-    const allowed = together ? await together() : null;
+    const answer = together ? await together() : "late";
     const nowMs = now();
     while (sent.length > 0 && sent[0]! <= nowMs - windowMs) sent.shift();
-    if (allowed === null ? sent.length >= most : !allowed) {
+    if (answer === "away") aloneUntilMs = nowMs + windowMs;
+    const alone = typeof answer === "string" || nowMs < aloneUntilMs;
+    if (answer === false || (alone && sent.length >= most)) {
       observeMetric("app_perps.venue_budget", { venue, outcome: "spent" });
       throw new VenueBusyError(`Too many reads of ${venue} at once.`);
     }

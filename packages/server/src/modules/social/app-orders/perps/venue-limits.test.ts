@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { SharedPublicRead } from "../../read-cache.ts";
-import { takeTogether } from "./shared-budget.ts";
+import { takeTogether, type TakeTogether } from "./shared-budget.ts";
 import { atMost, inTurns, patience, restAfterFailure, sharedVenueRead, waitPlaces, within, withinBudget } from "./venue-limits.ts";
 
 test("a venue gets only so many requests in a while, and the next ones fail here", async () => {
@@ -19,24 +19,40 @@ test("a venue gets only so many requests in a while, and the next ones fail here
   assert.equal(asked, 3);
 });
 
-test("the count of all processes decides, and a process keeps to its own part while that is away", async () => {
-  let together: boolean | null = true;
-  let asked = 0;
-  const read = withinBudget((async () => { asked += 1; return new Response("ok"); }) as unknown as typeof fetch, { venue: "test", most: 2, windowMs: 1_000 }, () => 0, async () => together);
-  for (let turn = 0; turn < 3; turn += 1) await read("https://example.test");
+test("the count of all processes decides, and a process keeps to its own part when that can't be asked", async () => {
+  let [ms, asked] = [0, 0];
+  let together: Awaited<ReturnType<TakeTogether>> = true;
+  const read = withinBudget((async () => { asked += 1; return new Response("ok"); }) as unknown as typeof fetch, { venue: "test", most: 2, windowMs: 1_000 }, () => ms, async () => together);
+  const go = () => read("https://example.test");
+  const refused = () => assert.rejects(go(), { name: "VenueBusyError" });
+  for (let turn = 0; turn < 3; turn += 1) await go();
   together = false;
-  await assert.rejects(read("https://example.test"), { name: "VenueBusyError" });
-  // What it sent before counts for its own part too.
-  together = null;
-  await assert.rejects(read("https://example.test"), { name: "VenueBusyError" });
-  assert.equal(asked, 3);
+  await refused();
+  // A late answer changes nothing for the next one.
+  together = "late";
+  await refused();
+  together = true;
+  await go();
+  // What it sent before counts for its own part too, and that holds one window longer than the count was away.
+  together = "away";
+  await refused();
+  ms = 999;
+  together = true;
+  await refused();
+  ms = 1_000;
+  for (let turn = 0; turn < 3; turn += 1) await go();
+  assert.equal(asked, 7);
 });
 
-test("a shared count that can't be read says so and refuses nobody", async () => {
+test("a shared count that is away or slow says so soon, and refuses nobody", async () => {
   const budget = { venue: "test", most: 2, windowMs: 1_000 };
-  assert.equal(await takeTogether({ execute: async () => { throw new Error("away"); } }, "test", budget)(), null);
-  assert.equal(await takeTogether({ execute: async () => 1 }, "test", budget)(), true);
-  assert.equal(await takeTogether({ execute: async () => 0 }, "test", budget)(), false);
+  const take = (execute: () => Promise<unknown>) => takeTogether({ execute }, "test", budget)();
+  assert.equal(await take(async () => { throw new Error("away"); }), "away");
+  assert.equal(await take(async () => 1), true);
+  assert.equal(await take(async () => 0), false);
+  const holds = setInterval(() => undefined, 1_000);
+  assert.equal(await take(() => new Promise(() => undefined)), "late");
+  clearInterval(holds);
 });
 
 test("a read that failed isn't tried again for a while, and other reads are", async () => {

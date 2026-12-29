@@ -24,8 +24,9 @@ const NO_TRADES = { aftermathOpen: false, parchmentOpen: false, maxLeverage: nul
 
 /**
  * Aftermath takes 1,000 requests in 10 seconds from all of ours together. The perps reads of all processes share 800, which
- * leaves room for our other quotes from there. While the shared count is away each process keeps to `alone`: the API runs as
- * four, and as eight for a moment while a release replaces them.
+ * leaves room for our other quotes from there. When the shared count can't be asked, a process goes by its own requests and
+ * keeps to `alone`: the API runs as four, and as eight for a moment while a release replaces them. The count is a guard and no
+ * promise: a store that goes away or loses the key in the middle of a window forgets what was sent in it.
  */
 const AFTERMATH = { venue: "aftermath", windowMs: 10_000 } as const;
 const AFTERMATH_MOST = { together: 800, alone: 100 } as const;

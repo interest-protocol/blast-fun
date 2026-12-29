@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { configuredRedis, redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
@@ -17,19 +18,22 @@ return 1
 `);
 
 export type Budget = Readonly<{ venue: string; most: number; windowMs: number }>;
-/** Whether one more request may go. Null when the store can't say: then a process keeps to its own part. */
-export type TakeTogether = () => Promise<boolean | null>;
+/** Whether one more request may go. `late`: the store counts it, but its answer takes too long to wait for. `away`: it isn't counted. */
+export type TakeTogether = () => Promise<boolean | "late" | "away">;
+/** A slow store must not use up the time that a person waits for the venue. */
+const ANSWER_MS = 50;
 
 /** One count of a venue's requests for all processes, those of a release that is being replaced included. */
 export function takeTogether(redis: RedisCommands, namespace: string, { venue, most, windowMs }: Budget): TakeTogether {
   const key = `${namespace}:venue-budget:{${venue}}`;
   return async () => {
-    try {
-      return await takeScript(redis, [key], [String(most), String(windowMs), randomUUID()]) === 1;
-    } catch {
-      observeMetric("app_perps.venue_budget", { venue, outcome: "alone" }, { sampleRate: 0.1 });
-      return null;
-    }
+    const waited = new AbortController();
+    const counted = takeScript(redis, [key], [String(most), String(windowMs), randomUUID()]).then((reply) => reply === 1, () => "away" as const);
+    const late = delay(ANSWER_MS, "late" as const, { signal: waited.signal, ref: false }).catch(() => "late" as const);
+    const answer = await Promise.race([counted, late]);
+    waited.abort();
+    if (typeof answer === "string") observeMetric("app_perps.venue_budget", { venue, outcome: answer }, { sampleRate: 0.1 });
+    return answer;
   };
 }
 
