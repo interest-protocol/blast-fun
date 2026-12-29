@@ -59,7 +59,7 @@ signed in.
   minute before is better than half a new one. While the coins' rows can't be read, their last
   figures serve for up to a minute. After that a new list has only the perps and the large
   coins. In a list that somebody reads on, a row that can't be read is left out, and `missing` names its half.
-- **Coins of Blast's list** (`large_coin`) bring their name, picture, price and day's change. One without a price isn't in the list,
+- **Coins of Blast's list** (`large_coin`) bring their name, picture, price with its time and day's change. One without a price isn't in the list,
   and one that a launchpad's coins already hold comes once. Their last prices serve for up to a minute.
 - It has up to 100 launchpad coins, those with the most dollars and at least one person who traded them in 24 hours, and every perp. It needs blast-infra's `coin_types` and `ungraduated`.
 

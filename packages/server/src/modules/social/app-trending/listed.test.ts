@@ -16,11 +16,29 @@ test("Blast's list comes with the prices of now, the large ones first, and a coi
     if (sql !== PRICE_FIGURES_SQL) return { rows: [{ observed_ms: NOW, market_checkpoint: 5, market_timestamp_ms: NOW, presale_checkpoint: 5, presale_timestamp_ms: NOW - 1_000 }] } as never;
     asked = values![0] as readonly string[];
     assert.equal(values![1], NOW - 1_000 - 86_400_000);
-    return { rows: asked.map((_, at) => ({ ord: at + 1, price_usd: at === 1 ? null : "2.5", at_24h: at === 0 ? `${NOW - 86_400_000} 2` : null })) } as never;
+    return { rows: asked.map((_, at) => ({ ord: at + 1, price_usd: at === 1 ? null : "2.5", price_as_of_ms: String(NOW - 5_000), at_24h: at === 0 ? `${NOW - 86_400_000} 2` : null, at_24h_as_of_ms: at === 0 ? String(NOW - 86_400_000) : null })) } as never;
   } };
   const rows = await readListedRows(database, NOW);
   assert.deepEqual(asked, [...new Set([...FIRST_COINS.map(({ coin_type: type }) => type), ...trackedPoolCoins().map(({ coinType }) => coinType)])]);
   assert.deepEqual(rows.map(({ coin_type: type }) => type), asked.filter((_, at) => at !== 1));
-  assert.deepEqual([rows[0]!.symbol, rows[0]!.price_usd, rows[0]!.change_24h_bps, rows[1]!.change_24h_bps], ["SUI", "2.5", 2_500, null]);
+  assert.deepEqual([rows[0]!.symbol, rows[0]!.price_usd, rows[0]!.price_at_ms, rows[0]!.change_24h_bps, rows[1]!.change_24h_bps], ["SUI", "2.5", NOW - 5_000, 2_500, null]);
   assert.ok(rows.length > FIRST_COINS.length);
+});
+
+test("a price that is late for all of them is an error, and one from before a coin's own start isn't its price", async () => {
+  const [lag, start] = [{ ms: 0 }, trackedPoolCoins().find(({ trackingStartedAtMs }) => trackingStartedAtMs !== undefined)];
+  let priceAt = NOW;
+  const database: ReadableDatabase = { read: async (sql: string, values?: readonly unknown[]) => {
+    if (sql !== PRICE_FIGURES_SQL) return { rows: [{ observed_ms: NOW + lag.ms, market_checkpoint: 5, market_timestamp_ms: NOW, presale_checkpoint: 5, presale_timestamp_ms: NOW }] } as never;
+    return { rows: (values![0] as readonly string[]).map((_, at) => ({ ord: at + 1, price_usd: priceAt === 0 ? null : "2", price_as_of_ms: String(priceAt), at_24h: "1 1", at_24h_as_of_ms: "1" })) } as never;
+  } };
+  const all = await readListedRows(database, NOW);
+  assert.ok(start, "the list has a coin with a start of its own");
+  assert.equal(all.find(({ coin_type: type }) => type === start.coinType)?.change_24h_bps, null);
+  priceAt = start.trackingStartedAtMs! - 1;
+  assert.ok(!(await readListedRows(database, NOW)).some(({ coin_type: type }) => type === start.coinType));
+  [priceAt, lag.ms] = [NOW, 31_000];
+  await assert.rejects(readListedRows(database, NOW));
+  [priceAt, lag.ms] = [0, 0];
+  await assert.rejects(readListedRows(database, NOW));
 });

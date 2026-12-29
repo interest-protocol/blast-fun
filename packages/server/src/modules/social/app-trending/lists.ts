@@ -118,8 +118,7 @@ export function createTrendingLists({ readCoins, readListed, perps, store, signi
   const orders = createReadCache<Named>(LOOK_MS, CHOICES, now, { ms: ORDER_STALE_MS, label: "app_trending.order", quiet: isResting });
   const ranks = createReadCache<readonly RankedCoin[]>(SHARED_READ_TTL_MS, CHOICES, now, { ms: SHARED_READ_TTL_MS, label: "app_trending.ranks", quiet: isResting });
   const rows = createReadCache<CoinRows>(PAGE_MS, PAGES, now, { ms: ROWS_STALE_MS, label: "app_trending.rows", quiet: isResting });
-  const listed = createReadCache<readonly ListedRow[]>(LISTED_MS, 1, now, { ms: ROWS_STALE_MS, label: "app_trending.listed", quiet: isResting });
-  let lastListed: Readonly<{ ms: number; coins: readonly ListedRow[] }> | null = null;
+  const listed = createReadCache<readonly ListedRow[]>(LISTED_MS, 1, now, { ms: LAST_ROWS_MS - LISTED_MS, label: "app_trending.listed", quiet: isResting });
   const lastCoins = new Map<string, Readonly<{ ms: number; row: CoinRow }>>();
   const lastOrders = new Map<string, Named>();
   /** What `found` has ready, for who can't wait. */
@@ -195,8 +194,8 @@ export function createTrendingLists({ readCoins, readListed, perps, store, signi
     await within(STORE_WAIT_MS, send()).catch((error: unknown) => failed("write", error));
     return mine;
   }
-  const withoutCoins = ({ missing, missing_venues: venues, places }: Order): Order => ({ missing: [...new Set([...missing, "coins" as const])], missing_venues: venues, places: places.filter((place) => !("coin" in place)) });
-  /** The same order without the coins, for while blast-infra can't give their rows. */
+  const withoutCoins = ({ missing, missing_venues: venues, places }: Order): Order => ({ missing: [...new Set([...missing, "coins" as const])], missing_venues: venues, places: places.flatMap((place): Place[] => (!("coin" in place) ? [place] : place.listed ? [{ large: place.coin }] : [])) });
+  /** The same order without the launchpads' coins, for while blast-infra can't give their rows. */
   const coinlessOf = ({ id, order }: Named) => coinless.read(id, (readAt) => outlivingRequest(async () => {
     const other = withoutCoins(order);
     const without = { id: nameOfOrder(id.slice(0, id.lastIndexOf(".")), other), order: other };
@@ -224,21 +223,13 @@ export function createTrendingLists({ readCoins, readListed, perps, store, signi
     const path = padCoinsPath(new Map(Object.entries({ sort: "volume", ...(ungraduated === null ? {} : { ungraduated }), limit: String(COINS_PAGE) })));
     return ranks.read(name, coinsRead(`app_trending.coins:${name}`, SHARED_READ_TTL_MS, async () => rankedCoinsSchema.parse(JSON.parse(await readCoins(path))).coins));
   }
-  const knownListed = () => (lastListed && now() - lastListed.ms < LAST_ROWS_MS ? lastListed.coins : null);
+  /** The last ones serve for a minute while new ones are read, so nobody waits for them on a page that people look at. */
+  const listedRows = () => listed.read("all", sharedVenueRead({ rest, shared, key: "app_trending.listed", ttlMs: LISTED_MS, now, load: () => outlivingRequest(readListed) }));
   /** Null when nobody could read them for a while. */
-  async function listedCoins(waitMs: number, how: How): Promise<readonly ListedRow[] | null> {
-    if (how === "now") return knownListed();
-    const read = sharedVenueRead({ rest, shared, key: "app_trending.listed", ttlMs: LISTED_MS, now, load: () => outlivingRequest(readListed) });
-    return within(waitMs, listed.read("all", async (readAt) => {
-      let ms = now();
-      const coins = await read((earlier) => { ms = Math.min(ms, earlier); readAt(earlier); });
-      if (ms >= (lastListed?.ms ?? 0)) lastListed = { ms, coins };
-      return coins;
-    })).catch((error: unknown) => {
-      if (!isResting(error)) observeMetric("app_trending.coins", { step: "listed", cause: errorLabel(error) });
-      return knownListed();
-    });
-  }
+  const listedCoins = (waitMs: number): Promise<readonly ListedRow[] | null> => within(waitMs, listedRows()).catch((error: unknown) => {
+    if (!isResting(error)) observeMetric("app_trending.coins", { step: "listed", cause: errorLabel(error) });
+    return null;
+  });
   const marketsOf = (open: Pick<PerpsMarkets, "list">) => venues.read("all", () => outlivingRequest(() => open.list()));
   async function allPerps(): Promise<Perps> {
     const open = perps();
@@ -249,7 +240,7 @@ export function createTrendingLists({ readCoins, readListed, perps, store, signi
     const [coins, { markets, missing: venues }, large] = await Promise.all([
       within(ORDER_WAIT_MS, rankedCoins(name)).catch((error: unknown) => { observeMetric("app_trending.coins", { step: "order", cause: errorLabel(error) }); return null; }),
       allPerps(),
-      listedCoins(ORDER_WAIT_MS, "wait"),
+      listedCoins(ORDER_WAIT_MS),
     ]);
     if (!coins && markets.length === 0) throw new Error("Neither coins nor perps can be read.");
     return {
@@ -258,7 +249,7 @@ export function createTrendingLists({ readCoins, readListed, perps, store, signi
     };
   }
   /** Coins that come after their time still make the minute whole. A read that failed isn't tried again here: it rests. */
-  const finishLate = (minute: number, name: string) => outlivingRequest(() => rankedCoins(name).then(() => make(name)).then(async (order) => {
+  const finishLate = (minute: number, name: string) => outlivingRequest(() => Promise.all([rankedCoins(name), listedRows()]).then(() => make(name)).then(async (order) => {
     if (isWhole(order)) await publish(`${minute}.${name}`, order);
   }).catch(() => undefined));
   /** This minute's order. While it would lack something, a whole one of the minute before is better. */
@@ -330,7 +321,7 @@ export function createTrendingLists({ readCoins, readListed, perps, store, signi
   /** A row that can't be read now is left out, and its half is named. */
   async function readPage(places: readonly Place[], how: How): Promise<Pick<AppTrending, "items" | "missing" | "missing_venues">> {
     const [coins, markets, large] = await Promise.all([
-      coinRows(places, how), perpRows(places, how).catch(() => null), places.some((place) => "large" in place) ? listedCoins(ROWS_WAIT_MS, how) : null,
+      coinRows(places, how), perpRows(places, how).catch(() => null), places.some((place) => "large" in place) ? listedCoins(how === "now" ? 0 : ROWS_WAIT_MS) : null,
     ]);
     let lacksCoins = false;
     const venues = new Set<AppPerpVenue>();

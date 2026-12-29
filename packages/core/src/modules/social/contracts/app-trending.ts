@@ -25,7 +25,7 @@ export const appTrendingItemSchema = z.discriminatedUnion("kind", [
   /** A coin of Blast's own list that no launchpad brought here: SUI, a Bitcoin, a dollar coin. It is never here without its price. */
   z.object({
     kind: z.literal("large_coin"), coin_type: z.string(), symbol: z.string(), name: z.string(), logo_url: z.url().nullable(),
-    price_usd: price.unwrap(), change_24h_bps: z.number().int().nullable(), people_24h: people,
+    price_usd: price.unwrap(), price_at_ms: z.number().int().positive(), change_24h_bps: z.number().int().nullable(), people_24h: people,
   }),
   appPerpMarketSchema.pick({
     market_id: true, venue: true, symbol: true, name: true, logo_url: true, price_usd: true, stale: true, change_24h_bps: true, min_leverage: true, max_leverage: true, can_open: true, refusal: true,

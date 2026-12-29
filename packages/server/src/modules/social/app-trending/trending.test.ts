@@ -27,13 +27,13 @@ const perp = (place: number, volume: string | null): AppPerpMarket => ({
 });
 const coin = (place: number, traders: number, dollars: string | null) => ({ launch_id: id(place), coin_type: `${id(place)}::m::M`, symbol: `C${place}`, windows: { "24h": { traders, volume_usd: dollars, buys: 1 } } });
 type Coin = ReturnType<typeof coin>;
-const large = (symbol: string, type: string): ListedRow => ({ kind: "large_coin", coin_type: type, symbol, name: symbol, logo_url: null, price_usd: "1.5", change_24h_bps: 12, people_24h: null });
+const large = (symbol: string, type: string): ListedRow => ({ kind: "large_coin", coin_type: type, symbol, name: symbol, logo_url: null, price_usd: "1.5", price_at_ms: NOW, change_24h_bps: 12, people_24h: null });
 const kit = { route: (_spec: unknown, handler: (context: SocialRequestContext) => Promise<Response>) => (request: Request) => handler({ request, json: (body: unknown) => Response.json(body) } as SocialRequestContext) } as unknown as SocialRouteKit;
 
 /** Some servers with one Redis, one blast-infra and one clock. */
 function world() {
   let ms = NOW;
-  const state = { coins: [] as Coin[], listed: FIRST_COINS.map(({ symbol, coin_type: type }) => large(symbol, type)), listedAway: false, perps: [perp(901, "10.00"), perp(902, "5000.00")], coinsAway: false, rowsAway: false, perpsAway: false, parchmentAway: false, storeAway: false, storeSlow: false, storeHangs: false, linesAway: false };
+  const state = { coins: [] as Coin[], listed: FIRST_COINS.map(({ symbol, coin_type: type }) => large(symbol, type)), listedAway: false, listedSlowMs: 0, perps: [perp(901, "10.00"), perp(902, "5000.00")], coinsAway: false, rowsAway: false, perpsAway: false, parchmentAway: false, storeAway: false, storeSlow: false, storeHangs: false, linesAway: false };
   const asked: string[] = [];
   const values = new Map<string, { value: string; untilMs: number }>();
   const redis: RedisCommands = {
@@ -63,7 +63,7 @@ function world() {
     assert.deepEqual([query.has("offset"), query.get("limit")], [false, "100"]);
     return JSON.stringify({ coins: state.coins.slice(0, 100) });
   };
-  const readListed = async () => { if (state.listedAway) throw new Error("away"); return state.listed; };
+  const readListed = async () => { if (state.listedSlowMs > 0) await delay(state.listedSlowMs); if (state.listedAway) throw new Error("away"); return state.listed; };
   let listed = 0;
   const list = async () => { listed += 1; if (state.perpsAway) throw new Error("away"); return { markets: state.perps, missing: state.parchmentAway ? ["parchment" as const] : [] }; };
   const perps: ReturnType<TrendingListsDependencies["perps"]> = {
@@ -135,6 +135,28 @@ test("without the prices of Blast's list the others still show, and the last pri
   await warm();
   await settle();
   assert.deepEqual((await warm()).missing, []);
+});
+
+test("listed prices that come late make the minute whole, and a coin of both lists stays while its launchpad is away", async () => {
+  const { state, server, later } = world();
+  state.coins = Array.from({ length: 21 }, (_, place) => coin(place + 1, 90 - place, "5"));
+  state.listed = [...state.listed, large("OWN", state.coins[0]!.coin_type)];
+  state.listedSlowMs = 900;
+  const get = server();
+  assert.deepEqual((await get()).missing, ["coins"]);
+  await delay(300);
+  later(6_000);
+  await get();
+  await settle();
+  const whole = await get();
+  assert.deepEqual([whole.missing, names(whole)[0]], [[], "C1"]);
+  state.rowsAway = true;
+  state.listedSlowMs = 0;
+  later(62_000);
+  await get();
+  await settle();
+  const page = await get();
+  assert.deepEqual([names(page).slice(0, 2), page.missing], [["OWN", "P902"], ["coins"]]);
 });
 
 test("pages stay in one order on every server while the list changes, with the figures of now", async () => {

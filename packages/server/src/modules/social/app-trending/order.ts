@@ -23,7 +23,7 @@ export const MOST_PLACES = 300;
 /** One item's name in a stored list. The figures are read again for every page. */
 export const placeSchema = z.union([
   z.object({ perp: appPerpMarketIdSchema }),
-  z.object({ launch: z.string().regex(SUI_OBJECT_ID_PATTERN), coin: z.string().regex(COIN_TYPE) }),
+  z.object({ launch: z.string().regex(SUI_OBJECT_ID_PATTERN), coin: z.string().regex(COIN_TYPE), /** Blast's own list has it too. */ listed: z.literal(true).optional() }),
   z.object({ large: z.string().regex(COIN_TYPE) }),
 ]);
 export type Place = Readonly<z.infer<typeof placeSchema>>;
@@ -44,8 +44,9 @@ function turns<Item>(first: readonly Item[], second: readonly Item[]): Item[] {
 
 /**
  * What enough people traded comes first, the most people first and then the most money. Then the quiet ones, a perp and a
- * coin in turns: the first large ones, then what somebody traded, then the rest of Blast's own list. Nobody counts the people of a perp yet, and its volume holds the leverage, so that never competes with a
- * coin's people: it only orders the perps among themselves.
+ * coin in turns: the first large ones, then what somebody traded, then the rest of Blast's own list. Nobody counts the
+ * people of a perp yet, and its volume holds the leverage, so that never competes with a coin's people: it only orders
+ * the perps among themselves.
  */
 export function trendingOrder(coins: readonly RankedCoin[], perps: readonly AppPerpMarket[], listed: readonly string[]): Place[] {
   const traded = [...new Map(coins.map((coin) => [coin.launch_id, coin])).values()].filter(({ windows }) => windows["24h"].traders > 0);
@@ -53,13 +54,14 @@ export function trendingOrder(coins: readonly RankedCoin[], perps: readonly AppP
   const busy = traded.filter((coin) => people(coin) >= BUSY_PEOPLE).sort((a, b) => people(b) - people(a) || dollars(b) - dollars(a));
   const quiet = traded.filter((coin) => people(coin) < BUSY_PEOPLE);
   const volume = ({ volume_24h_usd: usd }: AppPerpMarket) => (usd === null ? -1 : Number(usd));
-  const placeOf = ({ launch_id: launch, coin_type: coin }: RankedCoin): Place => ({ launch, coin });
+  const both = new Set(listed);
+  const placeOf = ({ launch_id: launch, coin_type: coin }: RankedCoin): Place => ({ launch, coin, ...(both.has(coin) ? { listed: true } : {}) });
   // A launchpad's coin that Blast lists too has its place already.
   const own = new Set(traded.map(({ coin_type: type }) => type));
-  const large = listed.filter((type) => !own.has(type)).map((type): Place => ({ large: type }));
-  const first = large.filter((place) => "large" in place && FIRST_TYPES.has(place.large));
+  const large = listed.filter((type) => !own.has(type));
+  const placesOf = (isFirst: boolean) => large.filter((type) => FIRST_TYPES.has(type) === isFirst).map((type): Place => ({ large: type }));
   return [
     ...busy.map(placeOf),
-    ...turns<Place>([...new Map(perps.map((market) => [market.market_id, market])).values()].sort((a, b) => volume(b) - volume(a)).map(({ market_id: perp }) => ({ perp })), [...first, ...quiet.map(placeOf), ...large.filter((place) => !first.includes(place))]),
+    ...turns<Place>([...new Map(perps.map((market) => [market.market_id, market])).values()].sort((a, b) => volume(b) - volume(a)).map(({ market_id: perp }) => ({ perp })), [...placesOf(true), ...quiet.map(placeOf), ...placesOf(false)]),
   ].slice(0, MOST_PLACES);
 }
