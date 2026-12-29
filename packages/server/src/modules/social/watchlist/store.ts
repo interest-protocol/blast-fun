@@ -228,7 +228,7 @@ export async function readWatchlistIds(
 }
 
 /** A standalone coin's key is its coin type; a sale's is its presale id. */
-function isCoinKey(key: string): boolean {
+export function isCoinKey(key: string): boolean {
   return key.includes("::");
 }
 
@@ -251,7 +251,7 @@ function isTrackedPoolCoin(key: string): boolean {
   return key === exactPool()?.coinType || trackedPoolCoins().some((coin) => coin.coinType === key);
 }
 
-export async function savedCoinExists(social: Social, key: string): Promise<boolean> {
+export async function savedCoinExists(social: ReadableDatabase, key: string): Promise<boolean> {
   if (!isCoinKey(key)) return presaleExists(social, key);
   const { rowCount } = await social.read(STANDALONE_COIN_EXISTS_SQL, [key, isTrackedPoolCoin(key), isPriceOnlyCoin(key)]);
   return rowCount !== null && rowCount > 0;
@@ -262,10 +262,10 @@ export async function savedCoinExists(social: Social, key: string): Promise<bool
  * idempotently. The account row is locked first (`FOR NO KEY UPDATE`, as follows do), so concurrent stars by one
  * account count one at a time and the limit holds; a star already there is a
  * success at any count and keeps its time. Starring a sale is following it, so
- * it writes the follow too.
+ * it writes the follow too. `onPad`: another launchpad has the coin, so our own tables needn't know it.
  */
-export async function star(social: Social, accountId: string, presaleId: string): Promise<void> {
-  if (!(await savedCoinExists(social, presaleId))) throw new SocialRouteError("not_found");
+export async function star(social: Social, accountId: string, presaleId: string, onPad = false): Promise<void> {
+  if (!onPad && !(await savedCoinExists(social, presaleId))) throw new SocialRouteError("not_found");
   await lockSocialAccount(social, accountId);
   const current = await social.read<{ total: number; present: boolean }>(
     `SELECT count(*)::int AS total, COALESCE(bool_or(presale_id = $2), false) AS present

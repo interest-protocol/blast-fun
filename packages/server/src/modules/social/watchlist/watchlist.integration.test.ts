@@ -15,6 +15,7 @@ import { advanceWatermark, urlAs, useFixtureClock } from "../../../../../core/te
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
+import type { PadCoin } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { SOCIAL_WATCHLIST_LIMIT, type SocialWatchlistIds, type SocialWatchlistKeys, type SocialWatchlistPage } from "@blast/core/modules/social/contracts/watchlist.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
@@ -51,7 +52,8 @@ const LUCA = bearer("did:privy:presale-story-luca");
 const STRANGER = bearer("did:privy:nobody-here");
 
 type Send = (method: "GET" | "PUT" | "DELETE", path: string, token?: string) => Promise<Response>;
-type Fixture = Readonly<{ admin: Pool; story: PresaleStory; send: Send }>;
+type Pads = { coin: (coinType: string) => Promise<PadCoin | null> };
+type Fixture = Readonly<{ admin: Pool; story: PresaleStory; send: Send; pads: Pads }>;
 
 async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<void> {
   const database = await freshTestDatabase();
@@ -75,7 +77,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       primary: () => web,
     });
     const db = autocommitReader(web, "social");
-    const routes = createSocialWatchlistRoutes({ kit, database: () => db, now: () => NOW });
+    const pads: Pads = { coin: async () => null };
+    const routes = createSocialWatchlistRoutes({ kit, database: () => db, now: () => NOW, pads: () => pads });
     const send: Send = (method, path, token) => {
       const request = new Request(`${ORIGIN}${path}`, {
         method,
@@ -86,7 +89,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       if (path === "/api/social/me/watchlist" || path.startsWith("/api/social/me/watchlist?")) return routes.list.GET(request, testClient());
       return method === "PUT" ? routes.item.PUT(request, testClient()) : routes.item.DELETE(request, testClient());
     };
-    await run({ admin, story, send });
+    await run({ admin, story, send, pads });
   } finally {
     await Promise.all([admin.end(), web.end()]);
     await database.drop();
@@ -217,6 +220,26 @@ test("A curve coin and a tracked pool coin are saved by type and stay off the sa
     await refused(await send("PUT", item(encodeURIComponent("0x2::sui::SUI")), KAI), 400, "invalid_parameter");
     for (const key of [tracked, curve]) assert.equal((await send("DELETE", item(encodeURIComponent(key)), KAI)).status, 204);
     assert.deepEqual((await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response")).keys, [CBLT, MRDN]);
+  }));
+
+test("Another launchpad's coin is saved by type, and only a launchpad that can't be asked is no answer", { skip }, () =>
+  withFixture(async ({ story, send, pads }) => {
+    const [pad, unknown] = [`0x${"e1".repeat(32)}::meme::MEME`, `0x${"e2".repeat(32)}::meme::NONE`];
+    const asked: string[] = [];
+    pads.coin = async (coinType) => { asked.push(coinType); return coinType === pad ? ({ coin_type: pad } as PadCoin) : null; };
+    const savedKeys = async () => (await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response")).keys;
+    const before = await savedKeys();
+    for (let time = 0; time < 2; time += 1) assert.equal((await send("PUT", item(encodeURIComponent(pad)), KAI)).status, 204);
+    assert.deepEqual(await savedKeys(), [pad, ...before]);
+    await refused(await send("PUT", item(encodeURIComponent(unknown)), KAI), 404, "not_found");
+    pads.coin = async (coinType) => { asked.push(coinType); throw new Error("away"); };
+    await refused(await send("PUT", item(encodeURIComponent(unknown)), KAI), 503, "service_unavailable");
+    // Our own coins and sales never wait for the launchpads.
+    asked.length = 0;
+    for (const key of [listedType("OLDIE"), story.presaleIds.MRDN!]) assert.equal((await send("PUT", item(encodeURIComponent(key)), KAI)).status, 204);
+    assert.deepEqual(asked, []);
+    assert.equal((await send("DELETE", item(encodeURIComponent(pad)), KAI)).status, 204);
+    assert.ok(!(await savedKeys()).includes(pad));
   }));
 
 test("A curve coin is saved from its opening round and Home lists it once it trades; a test-SUI one is refused", { skip }, () =>

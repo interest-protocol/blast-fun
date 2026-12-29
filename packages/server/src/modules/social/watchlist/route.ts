@@ -1,4 +1,4 @@
-import { readWatchlistPage, readWatchlistIds, readWatchlistKeys, star, unstar, type WatchlistCursor, type WatchlistQuery } from "./store.ts";
+import { isCoinKey, readWatchlistPage, readWatchlistIds, readWatchlistKeys, savedCoinExists, star, unstar, type WatchlistCursor, type WatchlistQuery } from "./store.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 import { z } from "zod";
 
@@ -17,13 +17,14 @@ import {
 import { followPathParameter } from "@blast/server/modules/social/follows/route.ts";
 
 import { withCatalogTerms } from "@blast/server/modules/social/presales/catalog-terms.ts";
+import type { PadReader } from "@blast/server/modules/social/pads/read.ts";
 import type { PresaleTermsSource } from "@blast/server/modules/social/presales/detail.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { SocialRequestContext, SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { readStep } from "@blast/server/modules/social/read-steps.ts";
 
-/** A star's key: a presale id, or a bonding-curve coin's type. */
+/** A star's key: a presale id, or the type of a coin, from any launchpad. */
 const WATCHLIST_KEY_PATTERN = new RegExp(`${SUI_OBJECT_ID_PATTERN.source}|${COIN_TYPE.source}`);
 
 /**
@@ -80,6 +81,8 @@ export type SocialWatchlistRouteDependencies = Readonly<{
   database: () => ReadableDatabase;
   now?: () => number;
   terms?: PresaleTermsSource;
+  /** The other launchpads' coins. */
+  pads: () => Pick<PadReader, "coin">;
 }>;
 
 /** A `204` for a private route. */
@@ -94,13 +97,19 @@ function noContent(context: SocialRequestContext): Response {
  * operation and its time, never an id.
  */
 export function createSocialWatchlistRoutes(dependencies: SocialWatchlistRouteDependencies) {
-  const { kit, database } = dependencies;
+  const { kit, database, pads } = dependencies;
   const now = dependencies.now ?? Date.now;
   const write = (method: "PUT" | "DELETE") =>
     ({ name: `${method} ${SOCIAL_WATCHLIST_ITEM_ROUTE}`, auth: "account", account: "required", bucket: "social_watchlist", cache: "private" }) as const;
   const read = (name: string) => ({ name, auth: "account", account: "required", bucket: "social_read", cache: "private" }) as const;
   const presaleIdOf = (request: Request) =>
     followPathParameter(request, SOCIAL_WATCHLIST_ITEM_PREFIX, WATCHLIST_KEY_PATTERN, "presale_id");
+  /** Whether only another launchpad has the coin. Asked before the transaction, which never waits for another server. */
+  const isPadCoin = async (key: string): Promise<boolean> => {
+    if (!isCoinKey(key) || await savedCoinExists(database(), key)) return false;
+    const coin = await pads().coin(key).catch(() => { throw new SocialRouteError("service_unavailable"); });
+    return coin !== null;
+  };
   const timed = async <T>(op: string, run: () => Promise<T>): Promise<T> => {
     const started = performance.now();
     const result = await run();
@@ -134,7 +143,10 @@ export function createSocialWatchlistRoutes(dependencies: SocialWatchlistRouteDe
       PUT: kit.route(write("PUT"), async (context) => {
         const presaleId = presaleIdOf(context.request);
         const accountId = context.account!.account_id;
-        await timed("add", () => context.transaction((social) => star(social, accountId, presaleId), { label: "social.watchlist" }));
+        await timed("add", async () => {
+          const onPad = await isPadCoin(presaleId);
+          await context.transaction((social) => star(social, accountId, presaleId, onPad), { label: "social.watchlist" });
+        });
         return noContent(context);
       }),
       DELETE: kit.route(write("DELETE"), async (context) => {

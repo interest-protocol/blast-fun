@@ -161,7 +161,7 @@ async function withFixture(body: (fixture: Fixture) => Promise<void>): Promise<v
       terms: async () => null,
       now: () => NOW,
     });
-    const watchlist = createSocialWatchlistRoutes({ kit, database: () => primary, now: () => NOW });
+    const watchlist = createSocialWatchlistRoutes({ kit, database: () => primary, now: () => NOW, pads: () => ({ coin: async () => null }) });
     const verifiedMark = createAdminVerifiedMarkRoute(() => web);
     const markResponse = (body: unknown) => verifiedMark(new Request("https://backend.test/api/admin/verified-mark", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
