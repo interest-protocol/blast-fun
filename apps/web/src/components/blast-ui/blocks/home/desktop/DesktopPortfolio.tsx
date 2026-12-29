@@ -66,7 +66,7 @@ export type DesktopPortfolioCoin = Readonly<{
   verifiedCommunity?: boolean;
   /** The presale it was sold in. */
   presaleId?: string | null;
-  /** Its coin page. Left out for the wallet's own SUI and USDC: cash has no coin page to open. */
+  /** The coin page for this holding, including SUI and USDC. */
   href?: string;
   /** What it is worth now ("$1,234.50"). */
   value: string;
@@ -129,7 +129,7 @@ export type DesktopPortfolioProps = Readonly<{
    * on its way out.
    */
   pageBody?: (live: boolean, back: () => void) => ReactNode;
-  /** A cash row's Swap, starting from that coin. Left out: cash rows carry no action. */
+  /** Optional Swap button beside the cash row’s coin link. */
   onSwap?: (key: string) => void;
   /** The trader's Swap key ("S"), heard over the coins and never over a money page. */
   swapHotkey?: string;
@@ -506,8 +506,7 @@ function rowSaid(coin: DesktopPortfolioCoin, missing: GainMissing): string {
 type GainMissing = NonNullable<DesktopPortfolioCoin["gainMissing"]>;
 
 /**
- * The coin's face: its tile, its ticker and its name, a link to its page when it has one (cash does
- * not). The ticker leads, as it does on every other list in the app and in Withdraw, where the same
+ * Link the tile, ticker and name to the coin page. The ticker leads, as in Withdraw, where the same
  * holding used to lead with its name (Jose, 2026-12-11).
  */
 function CoinCell({ coin, said }: Readonly<{ coin: DesktopPortfolioCoin; said: string }>) {

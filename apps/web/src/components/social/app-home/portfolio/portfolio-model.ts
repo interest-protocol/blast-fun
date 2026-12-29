@@ -26,7 +26,7 @@ import { shellPortfolioSummary } from "../../use-shell-portfolio.ts";
 import type { Board } from "../app-home-live.ts";
 import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.ts";
 import { boughtValue, neverBought, notableReceived } from "#web/lib/bought-part.ts";
-import { coinGain, coinUnits, holdingIdentity, knownCost } from "../desktop/desktop-home-model.ts";
+import { cashIdentity, coinGain, coinUnits, holdingIdentity, knownCost } from "../desktop/desktop-home-model.ts";
 import { buySigns, quickPayFacts, type RowBuy } from "../phone-home-model.ts";
 
 /** Live USD prices by normalized coin type. Null clears a value, absence keeps the snapshot. */
@@ -378,11 +378,10 @@ export function walletBalances(summary: PortfolioSummary | null, coins: readonly
   if (!wallet) return [];
   const cash = (["sui", "usdc"] as const).map((pay): PortfolioWalletBalance => {
     const coin = wallet[pay];
-    const { symbol } = quickPayCoin(pay);
+    const identity = cashIdentity(pay);
     return {
-      key: symbol,
-      symbol,
-      pay: symbol,
+      ...identity,
+      pay: identity.symbol,
       amount: hidden ? HIDDEN_AMOUNT : coinUnits(coin.units),
       usd: hidden || coin.usd === null ? null : cents(coin.usd),
     };
