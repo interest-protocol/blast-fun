@@ -16,7 +16,7 @@ const LISTS = {
   pad: z.string().regex(/^[a-z0-9]{1,32}$/),
   status: z.enum(["bonding", "graduated"]),
   sort: z.enum(["new", "volume", "active", "graduation"]),
-  /** Text in a name or symbol, or a whole coin type or launch id. */
+  /** Text in a name or symbol, a whole coin type or launch id, or the address a coin type starts with. The best match comes first. */
   q: z.string().min(1).regex(/^\P{Cc}*$/u).refine((text) => new TextEncoder().encode(text).length <= 128),
   coin_type: z.string().regex(COIN_TYPE),
   /** What a wallet holds, in one read, between commas. A type that no launchpad launched is missing from the answer. No launchpad's coin has type arguments, so those are refused. */
@@ -26,6 +26,8 @@ const LISTS = {
   }),
   limit: z.string().regex(/^([1-9][0-9]?|100)$/),
   offset: z.string().regex(/^(0|[1-9][0-9]{0,5})$/),
+  /** `next_cursor` of the page before, only with `sort=graduation`: coins overtake each other there, and an offset would leave some out. */
+  cursor: z.string().regex(/^[0-2]-[0-9]{0,19}-[0-9]{1,16}-0x[0-9a-f]{64}$/),
   /** With each coin's prices of the day, for a small chart in its row. */
   line: z.literal("1"),
 } as const;
@@ -48,6 +50,7 @@ function queryPath(path: string, values: ReadonlyMap<string, string>, shapes: Re
 
 export function padCoinsPath(values: ReadonlyMap<string, string>): string {
   if (values.has("coin_type") && values.has("coin_types")) throw new CursorError("coin_type and coin_types exclude each other");
+  if (values.has("cursor") && (values.has("offset") || values.get("sort") !== "graduation")) throw new CursorError("cursor goes with sort=graduation and without offset");
   return queryPath("/v1/pads/coins", values, LISTS);
 }
 

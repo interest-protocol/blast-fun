@@ -13,10 +13,10 @@ const NOW = 1_798_488_000_000;
 const SECOND = 1_000;
 const id = (place: number) => `0x${place.toString(16).padStart(64, "0")}`;
 type ListName = "trending" | "new" | "bonding" | "graduated";
-type Change = Readonly<{ checkpoint?: number; more?: boolean; coin?: Readonly<Record<string, unknown>> }>;
-const page = (places: readonly number[], status = "bonding", { checkpoint = 9, more = false, coin = {} }: Change = {}) => ({
+type Change = Readonly<{ checkpoint?: number; more?: boolean; cursor?: string; coin?: Readonly<Record<string, unknown>> }>;
+const page = (places: readonly number[], status = "bonding", { checkpoint = 9, more = false, cursor, coin = {} }: Change = {}) => ({
   coins: places.map((place) => ({ launch_id: id(place), status, symbol: `C${place}`, ...coin })),
-  next_offset: more ? 20 : null, pads_checkpoint: checkpoint, pads_timestamp_ms: NOW, provenance: { checkpoint: 10, timestamp_ms: NOW, network: "mainnet" },
+  next_offset: more ? 20 : null, next_cursor: cursor, pads_checkpoint: checkpoint, pads_timestamp_ms: NOW, provenance: { checkpoint: 10, timestamp_ms: NOW, network: "mainnet" },
 });
 type Answer = ReturnType<typeof page> | Error | string | (() => Promise<string>);
 
@@ -76,7 +76,8 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
 
 test("four lists are one answer: each coin once, every list in its order, and the query of its next page", async () => {
   const line = [null, "0.000368446717728300950199", "12.3456789", "0", "250", "0.1234501"];
-  const { server, asked } = fleet({ trending: page([3, 1], "bonding", { coin: { price_usd_line: line } }), graduated: page([4], "graduated") });
+  const cursor = `0-950000000000000000-${NOW}-${id(1)}`;
+  const { server, asked } = fleet({ trending: page([3, 1], "bonding", { coin: { price_usd_line: line } }), bonding: page([2, 1], "bonding", { more: true, cursor }), graduated: page([4], "graduated") });
   const home = await server().get("suipump");
   assert.deepEqual(asked.toSorted(), [
     "/v1/pads/coins?pad=suipump&sort=new&limit=20&line=1", "/v1/pads/coins?pad=suipump&sort=volume&limit=20&line=1",
@@ -85,6 +86,7 @@ test("four lists are one answer: each coin once, every list in its order, and th
   assert.deepEqual([home.pad, home.coins.map(({ launch_id }) => launch_id).toSorted()], ["suipump", [id(1), id(2), id(3), id(4)]]);
   assert.deepEqual([home.lists.trending!.launch_ids, home.lists.trending!.next, home.lists.trending!.read_ms], [[id(3), id(1)], null, NOW]);
   assert.equal(padCoinsPath(new Map(new URLSearchParams(home.lists.new!.next!))), "/v1/pads/coins?pad=suipump&sort=new&limit=20&offset=20&line=1");
+  assert.equal(padCoinsPath(new Map(new URLSearchParams(home.lists.bonding!.next!))), `/v1/pads/coins?pad=suipump&status=bonding&sort=graduation&limit=20&cursor=${cursor}&line=1`, "a list with a cursor goes on from it");
   const coin = home.coins.find(({ launch_id }) => launch_id === id(3))!;
   assert.equal(coin["symbol"], "C3", "a coin goes to the app whole");
   assert.deepEqual(coin.price_usd_line, [null, "0.000368446", "12.345678", "0", "250", "0.12345"]);
@@ -209,6 +211,9 @@ test("the list paths take held coins, and never both ways of naming them", () =>
   for (const bad of ["", ",", `${sui},`, "SUI", `${sui}<,>`, `${sui}<u8>>`, Array.from({ length: 51 }, () => sui).join(","), Array.from({ length: 50 }, () => long).join(",")]) assert.throws(() => padCoinsPath(new Map([["coin_types", bad]])));
   assert.throws(() => padCoinsPath(new Map([["coin_type", sui], ["coin_types", sui]])));
   assert.equal(padHomeListPath("all", "bonding"), "/v1/pads/coins?status=bonding&sort=graduation&limit=20&line=1");
+  const cursor = `0--${NOW}-${id(1)}`;
+  assert.equal(padCoinsPath(new Map([["cursor", cursor], ["sort", "graduation"]])), `/v1/pads/coins?sort=graduation&cursor=${cursor}`);
+  for (const bad of [{ cursor }, { cursor, sort: "volume" }, { cursor, sort: "graduation", offset: "20" }, { cursor: "0-1-2", sort: "graduation" }]) assert.throws(() => padCoinsPath(new Map(Object.entries(bad))));
 });
 
 test("a slow read never takes the place of one that began after it", async () => {

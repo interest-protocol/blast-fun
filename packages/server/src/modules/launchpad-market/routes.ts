@@ -550,7 +550,7 @@ function padRoute([list, launchId, sub, ...rest]: readonly string[], params: URL
   if (list !== "coins" || rest.length > 0) return null;
   if (launchId === undefined) {
     // A search or one coin is somebody's own question, so nobody else keeps its answer ready.
-    const isFirstPage = !params.has("q") && !params.has("coin_type") && !params.has("coin_types") && (params.get("offset") ?? "0") === "0";
+    const isFirstPage = !params.has("q") && !params.has("coin_type") && !params.has("coin_types") && !params.has("cursor") && (params.get("offset") ?? "0") === "0";
     return { route: "coin", path: () => padCoinsPath(query(params, PAD_COINS_QUERY)), cache: isFirstPage ? () => PAD_FIRST_PAGE_CACHE_CONTROL : shortCache };
   }
   switch (sub) {

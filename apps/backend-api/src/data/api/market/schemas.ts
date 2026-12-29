@@ -84,6 +84,7 @@ export const PadCoinsQuery = Schema.Struct({
   line: Schema.optionalKey(Schema.String),
   limit: Schema.optionalKey(Schema.String),
   offset: Schema.optionalKey(Schema.String),
+  cursor: Schema.optionalKey(Schema.String),
 });
 
 export const PadHomeQuery = Schema.Struct({ pad: Schema.optionalKey(Schema.String) });

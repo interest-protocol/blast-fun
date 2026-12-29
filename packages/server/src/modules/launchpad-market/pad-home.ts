@@ -115,12 +115,13 @@ function newestCoins(pages: readonly Page[]): ReadonlyMap<string, Seen> {
 }
 
 function listOf({ scope, name }: Turn, { readMs, page }: Page, coins: ReadonlyMap<string, Seen>): NonNullable<PadHome["lists"][PadHomeList]> {
-  const { coins: rows, next_offset: next, ...progress } = page;
+  const { coins: rows, next_offset: offset, next_cursor: cursor, ...progress } = page;
   const status = padHomeQuery(scope, name).get("status");
   const query = new URLSearchParams([...padHomeQuery(scope, name)]);
-  if (next !== null) query.set("offset", String(next));
+  if (cursor) query.set("cursor", cursor);
+  else if (offset !== null) query.set("offset", String(offset));
   return {
-    read_ms: readMs, ...progress, next: next === null ? null : query.toString(),
+    read_ms: readMs, ...progress, next: cursor || offset !== null ? query.toString() : null,
     // A coin that graduated since this list was read isn't bonding any more.
     launch_ids: rows.map(({ launch_id: id }) => id).filter((id) => status === undefined || coins.get(id)!.coin.status === status),
   };

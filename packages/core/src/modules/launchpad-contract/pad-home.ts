@@ -57,7 +57,13 @@ const progress = {
   /** How far Blast's own are. */
   provenance: z.looseObject({ checkpoint: checkpoint.nullable(), timestamp_ms: ms.nullable() }),
 };
-export const padHomePageSchema = z.object({ coins: z.array(coin).max(PAD_HOME_ROWS), next_offset: z.number().int().positive().max(999_999).nullable(), ...progress });
+export const padHomePageSchema = z.object({
+  coins: z.array(coin).max(PAD_HOME_ROWS),
+  next_offset: z.number().int().positive().max(999_999).nullable(),
+  /** Where the next page goes on in a list that has one, better than its offset. */
+  next_cursor: z.string().min(1).nullish(),
+  ...progress,
+});
 export type PadHomePage = Readonly<z.infer<typeof padHomePageSchema>>;
 
 const list = z.object({
