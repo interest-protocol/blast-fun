@@ -16,7 +16,7 @@ import { PUBLIC_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketRetryDelay, readMarketWithCooldown } from "#web/components/social/coin-home/market-refresh.ts";
 import { publicJson, publicReadSignal } from "#web/components/social/public-json.ts";
-import { callSocialApi, type SocialResponseBody } from "#web/components/social/social-api.ts";
+import { callSocialApi, shownAnswer, type SocialResponseBody } from "#web/components/social/social-api.ts";
 import type { AccessTokenSource } from "#web/components/social/social-fetch.ts";
 
 /**
@@ -88,6 +88,6 @@ export async function fetchMyChartTrades(getAccessToken: AccessTokenSource, coin
     { getAccessToken, signal },
     socialHomeChartTradesPath(coinType, fromMs, toMs, "mine"),
     { method: "GET" },
-    homeChartTradesPageSchema,
+    shownAnswer(homeChartTradesPageSchema),
   ));
 }

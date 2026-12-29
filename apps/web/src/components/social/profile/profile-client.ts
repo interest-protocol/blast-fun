@@ -55,7 +55,7 @@ export function fetchPublicPortfolio(callsign: string, signal?: AbortSignal): Pr
 
 /** `GET /api/social/profiles/{callsign}/mutuals` (viewer). */
 export function fetchMutuals(options: SocialApiOptions, callsign: string): Promise<ApiResult<SocialProfileMutuals>> {
-  return callSocialApi(options, socialProfileMutualsPath(callsign), { method: "GET" }, socialProfileMutualsSchema);
+  return callSocialApi(options, socialProfileMutualsPath(callsign), { method: "GET" }, shownAnswer(socialProfileMutualsSchema));
 }
 
 /** `GET /api/social/me/presales` (viewer). */

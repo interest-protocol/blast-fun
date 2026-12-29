@@ -53,13 +53,13 @@ function replayQuery(scope: ReplayScope) {
 export function fetchPnlReplay(options: SocialApiOptions, scope: ReplayScope) {
   const query = replayQuery(scope);
   if (scope.wallet) query.set("wallet", scope.wallet);
-  return callSocialApi(options, livePnlPath + "&" + query, { method: "GET" }, pnlReplaySchema);
+  return callSocialApi(options, livePnlPath + "&" + query, { method: "GET" }, shownAnswer(pnlReplaySchema));
 }
 
 /** The same for a card on somebody's page: every wallet they show, or the one chosen. It never says who asks. */
 export function fetchPublicPnlReplay(callsign: string, scope: ReplayScope, signal: AbortSignal) {
   const path = scope.wallet ? socialWalletPagePath(scope.wallet) : socialPublicPnlPath(callsign);
-  return callSocialApi({ getAccessToken: async () => null, signal }, path + "?" + replayQuery(scope), { method: "GET" }, pnlReplaySchema);
+  return callSocialApi({ getAccessToken: async () => null, signal }, path + "?" + replayQuery(scope), { method: "GET" }, shownAnswer(pnlReplaySchema));
 }
 
 export function fetchWalletPnl(options: SocialApiOptions, address: string) {

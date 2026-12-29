@@ -75,6 +75,9 @@ test("market boundaries retain indexed venues and reject incomplete nested reads
     await fetchMyChartTrades(async () => null, coinType, 0, 1, signal),
     body,
   );
+  const mine = body as object;
+  body = { ...mine, as_of: { ...as_of, added_later: 1 }, added_later: 1 };
+  assert.deepEqual(await fetchMyChartTrades(async () => null, coinType, 0, 1, signal), mine, "an added field leaves the marks on the chart");
   body = { ...(body as object), trades: [{}] };
   await assert.rejects(
     fetchMyChartTrades(async () => null, coinType, 0, 1, signal),
