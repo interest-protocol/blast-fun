@@ -104,7 +104,7 @@ export function MarketOverview({
   const cells = rowFacts(given ?? facts.filter(({ value }) => value != null), inHeader);
   if (cells.every((fact) => fact.inHeader)) return null;
   return <section className={clsx(styles.card, styles.marketStats)} aria-label="Market overview" {...numberTiming(timing)}>
-    <dl className={styles.stats}>
+    <dl className={styles.stats} data-layout-inset="">
       {cells.map(({ value, ...fact }) => <Fact key={fact.label} {...fact} linkHolders={!!given}>{value ?? (given ? ABSENT : null)}</Fact>)}
     </dl>
   </section>;

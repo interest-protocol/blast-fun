@@ -8,6 +8,7 @@ import { cssOrders, openChrome, showMarkup, withStyles } from "./fixtures/styled
 
 installTestDom();
 const { useKitPopoverTrigger } = await import("../src/components/blast-ui/kit/KitPopover.tsx");
+const { isQuickAmount } = await import("../src/components/blast-ui/blocks/home/quick-preset.ts");
 const { PRESET_DEFAULT_PREFS } = await import("../src/components/blast-ui/preset-prefs.ts");
 const { PresetPrefsProvider } = await import("../src/components/blast-ui/use-preset-prefs.tsx");
 /** One load for the file: a module gives its sheet up once. */
@@ -61,19 +62,39 @@ test("large text keeps Swap and Buy preset inside the bottom bar: the price give
   }
 });
 
-test("a preset of ten characters stands whole beside the other parts at every width", async (t) => {
+test("a long preset stands whole beside the other parts at every width, up to the longest a trader can save", async (t) => {
   const browser = await openChrome(t);
   if (!browser) return;
   const page = await browser.newPage({ reducedMotion: "reduce" });
-  const html = renderToStaticMarkup(<PresetPrefsProvider initial={{ ...PRESET_DEFAULT_PREFS, amount: "1000000000", pay: "usdc" }}><Dock ready /></PresetPrefsProvider>);
-  await showMarkup(page, html, cssOrders(styles)[0]!);
   const faults = [];
-  for (const textSize of [100, 125, 150, 200]) {
-    for (let width = 761; width <= 1_481; width += 8) {
-      await page.setViewportSize({ width, height: 600 });
-      const { outside, covered, cut } = await page.evaluate(readDock, textSize);
-      if (outside || covered || cut) faults.push(`${width} px, text ${textSize}%`);
+  for (const [amount, pay] of [["999.123456", "usdc"], ["999999999.999999", "usdc"], ["999999999.999999", "sui"]] as const) {
+    assert.ok(isQuickAmount(amount));
+    const html = renderToStaticMarkup(<PresetPrefsProvider initial={{ ...PRESET_DEFAULT_PREFS, amount, pay }}><Dock ready /></PresetPrefsProvider>);
+    await showMarkup(page, html, cssOrders(styles)[0]!);
+    for (const textSize of [100, 125, 150, 200]) {
+      for (let width = 761; width <= 1_481; width += 8) {
+        await page.setViewportSize({ width, height: 600 });
+        const { outside, covered, cut } = await page.evaluate(readDock, textSize);
+        if (outside || covered || cut) faults.push(`${amount} ${pay}, ${width} px, text ${textSize}%`);
+      }
     }
   }
   assert.deepEqual(faults, []);
+});
+
+test("Swap and a very long preset keep their places where the bolt gives way", async (t) => {
+  const browser = await openChrome(t);
+  if (!browser) return;
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  const html = renderToStaticMarkup(<PresetPrefsProvider initial={{ ...PRESET_DEFAULT_PREFS, amount: "9999.123456" }}><Dock ready /></PresetPrefsProvider>);
+  await showMarkup(page, html, cssOrders(styles)[0]!);
+  const starts: number[] = [];
+  for (let width = 830; width <= 870; width += 1) {
+    await page.setViewportSize({ width, height: 600 });
+    starts.push(await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+      return document.querySelector("[aria-label=\"Swap\"]")!.getBoundingClientRect().left;
+    }));
+  }
+  assert.ok(starts.every((left, at) => at === 0 || Math.abs(left - starts[at - 1]!) <= 2), starts.join(" "));
 });

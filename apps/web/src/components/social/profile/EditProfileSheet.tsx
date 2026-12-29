@@ -4,7 +4,7 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { FieldInput } from "#web/components/blast-ui/kit/Field.tsx";
@@ -26,7 +26,7 @@ import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { ProfileCoverEditor } from "#web/components/blast-ui/blocks/profile/ProfileCover.tsx";
 import { ProfileLinkIcon } from "#web/components/blast-ui/blocks/profile/ProfileLinks.tsx";
 import { Avatar } from "./parts";
-import { EDIT_PROFILE_BUTTON, editRefusalMessage, linkChanges, linksAfter, nameCheck, normalizeDisplayName, preparePicture, type NameCheck, type PictureChange, type ProfileEditField } from "./edit-profile";
+import { EDIT_PROFILE_BUTTON, editRefusalMessage, linkChanges, linksAfter, nameCheck, normalizeDisplayName, preparePicture, type NameCheck, type PictureChange } from "./edit-profile";
 import { saveProfileEdit, uploadProfileCover, uploadProfilePicture } from "./profile-client";
 
 /** A small image as a `data:` URL, or null when it cannot be read. */
@@ -99,26 +99,15 @@ function pictureView(edit: SocialProfileEdit | null, picture: PictureChange, ava
   };
 }
 
-/** The field the sheet opens on. The bio and the links are below the fold on a phone, so they are brought up. */
-function broughtUp(input: HTMLElement | null, field: ProfileEditField): HTMLElement | null {
-  if (field !== "name") input?.scrollIntoView({ block: "center" });
-  return input;
-}
-
-function useInitialReadyFocus(open: boolean, initial: SocialProfileEdit | null, field: ProfileEditField) {
+/** The sheet opens on the name. */
+function useInitialReadyFocus(open: boolean, initial: SocialProfileEdit | null) {
   const nameInput = useRef<HTMLInputElement>(null);
-  const bioInput = useRef<HTMLTextAreaElement>(null);
-  const linkInput = useRef<HTMLInputElement>(null);
-  const opensOn = { name: nameInput, bio: bioInput, links: linkInput }[field];
   // Once the account's values arrive, the field takes focus (it was disabled while loading).
   useEffect(() => {
     if (!open || !initial) return;
-    const input = opensOn.current;
-    if (input && (document.activeElement === null || document.activeElement === document.body || document.activeElement.getAttribute("role") === "dialog")) {
-      broughtUp(input, field)?.focus({ preventScroll: true });
-    }
-  }, [open, initial, opensOn, field]);
-  return { nameInput, bioInput, linkInput, initialFocus: () => broughtUp(opensOn.current, field) };
+    if (document.activeElement === null || document.activeElement === document.body || document.activeElement.getAttribute("role") === "dialog") nameInput.current?.focus({ preventScroll: true });
+  }, [open, initial]);
+  return { nameInput, initialFocus: () => nameInput.current };
 }
 
 const goTo = (id: string) => () => document.getElementById(id)?.focus();
@@ -196,7 +185,6 @@ function profileText(edit: SocialProfileEdit | null, typed: Partial<Record<TextF
 function useEditSheetViewControls({
   open,
   callsign,
-  field = "name",
   initial,
   avatarUrl = null,
   coverUrl,
@@ -210,8 +198,6 @@ function useEditSheetViewControls({
 }: Readonly<{
   open: boolean;
   callsign: string;
-  /** The field it opens on. */
-  field?: ProfileEditField;
   /** What the sheet shows; null while it loads. */
   initial: SocialProfileEdit | null;
   /** The avatar the page shows, drawn while `initial` loads so the picture does not flash the generated one. */
@@ -259,7 +245,7 @@ function useEditSheetViewControls({
     if (gone) resetFields();
   }
 
-  const { nameInput, bioInput, linkInput, initialFocus } = useInitialReadyFocus(open, initial, field);
+  const { nameInput, initialFocus } = useInitialReadyFocus(open, initial);
 
   const ready = edit !== null;
   const { nameChanged, callsignChanged, hideX, hideXChanged, savedHideX, bioChanged, newLinks, detailsChanged, bioLength, badBio, badLinks, bad, nameMessage, check } = profileDraftChecks(edit, text, hideXChoice, callsignInput);
@@ -288,7 +274,7 @@ function useEditSheetViewControls({
   }
 
   function closed() {
-    // "Add links" leaves the page once there is one, so focus lands on Edit instead of nowhere.
+    // The button that opened it can be gone by now (a preview has none), so focus lands on Edit instead of nowhere.
     if (document.activeElement === document.body) document.getElementById(EDIT_PROFILE_BUTTON)?.focus({ preventScroll: true });
     if (keepDraft.current) return;
     dismissed.current = true;
@@ -389,7 +375,7 @@ function useEditSheetViewControls({
     if (!picking) event.currentTarget.querySelector("input")?.click();
   };
 
-  return { open, callsign, loadError, onClose, closed, ...text, setText, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, bioInput, linkInput, initialFocus, ready, preview, canUpload, canUseSource, canRemove, bad, block, waiting, choose, save, picking, coverEditor, openPicker, callsignInput, nameMessage, hideX, setHideX, xHandle };
+  return { open, callsign, loadError, onClose, closed, ...text, setText, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, initialFocus, ready, preview, canUpload, canUseSource, canRemove, bad, block, waiting, choose, save, picking, coverEditor, openPicker, callsignInput, nameMessage, hideX, setHideX, xHandle };
 }
 
 function SheetError({ message }: Readonly<{ message: string | null | undefined }>) {
@@ -406,7 +392,7 @@ function HideXRow({ checked, disabled, onChange, xHandle }: Readonly<{ checked: 
 }
 
 export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>[0]) {
-  const { open, callsign, loadError, onClose, closed, name, bio, links, setText, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, bioInput, linkInput, initialFocus, ready, preview, canUpload, canUseSource, canRemove, bad, block, waiting, choose, save, picking, coverEditor, openPicker, callsignInput, nameMessage, hideX, setHideX, xHandle } = useEditSheetViewControls(props);
+  const { open, callsign, loadError, onClose, closed, name, bio, links, setText, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, initialFocus, ready, preview, canUpload, canUseSource, canRemove, bad, block, waiting, choose, save, picking, coverEditor, openPicker, callsignInput, nameMessage, hideX, setHideX, xHandle } = useEditSheetViewControls(props);
   return (
     <Sheet className={styles.epSheet} hasCta initialFocus={initialFocus} labelledBy="edit-profile-title" onClosed={closed} onRequestClose={onClose} open={open}>
       <SheetClose onClick={onClose} />
@@ -449,7 +435,6 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
           id="edit-profile-bio"
           onChange={(event) => setText("bio", event.currentTarget.value)}
           placeholder="What are you trading, and why?"
-          ref={bioInput}
           resize="none"
           rows={2}
           value={bio}
@@ -459,7 +444,7 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
           <span aria-live="polite">{badBio ? `Use at most ${PROFILE_BIO_MAX} characters.` : null}</span>
         </p>
       </div>
-      <ProfileLinkFields bad={badLinks} disabled={!ready || saving} first={linkInput} links={links} onEnter={() => void save()} setText={setText} />
+      <ProfileLinkFields bad={badLinks} disabled={!ready || saving} links={links} onEnter={() => void save()} setText={setText} />
       <SheetCta>
         <SheetError message={message} />
         <MainAction block={block} onPress={() => void save()} verb="Save" waiting={waiting ?? false} working={saving ? "Saving…" : null} />
@@ -469,10 +454,9 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
 }
 
 /** One line for each site: its mark, its name, and what the trader types or pastes. */
-function ProfileLinkFields({ bad, disabled, first, links, onEnter, setText }: Readonly<{
+function ProfileLinkFields({ bad, disabled, links, onEnter, setText }: Readonly<{
   bad: readonly ProfileLinkKind[];
   disabled: boolean;
-  first: RefObject<HTMLInputElement | null>;
   links: Readonly<Record<ProfileLinkKind, string>>;
   onEnter: () => void;
   setText: (field: ProfileLinkKind, value: string) => void;
@@ -480,7 +464,7 @@ function ProfileLinkFields({ bad, disabled, first, links, onEnter, setText }: Re
   const wrong = SITES.format(bad.map(kind => PROFILE_LINKS[kind].label));
   return <fieldset className={styles.epLinks}>
     <legend>Links</legend>
-    {PROFILE_LINK_KINDS.map((kind, index) => <div className={styles.epLink} key={kind}>
+    {PROFILE_LINK_KINDS.map((kind) => <div className={styles.epLink} key={kind}>
       <label htmlFor={"edit-profile-" + kind}><ProfileLinkIcon kind={kind} />{PROFILE_LINKS[kind].label}</label>
       <FieldInput
         aria-describedby={bad.includes(kind) ? "edit-profile-links-msg" : undefined}
@@ -493,7 +477,6 @@ function ProfileLinkFields({ bad, disabled, first, links, onEnter, setText }: Re
         onChange={event => setText(kind, event.currentTarget.value)}
         onKeyDown={event => { if (isEnterSubmit(event)) onEnter(); }}
         placeholder={kind === "pump" ? "Wallet, name or link" : "Name or link"}
-        ref={index === 0 ? first : undefined}
         size="md"
         spellCheck={false}
         value={links[kind]}
@@ -521,7 +504,6 @@ function profileChanges(draft: ProfileEditDraft): SocialProfileEditRequest {
 export function EditProfileSheet({
   open,
   callsign,
-  field,
   avatarUrl,
   coverUrl,
   xHandle,
@@ -533,7 +515,6 @@ export function EditProfileSheet({
 }: Readonly<{
   open: boolean;
   callsign: string;
-  field?: ProfileEditField;
   avatarUrl: string | null;
   coverUrl?: string | null;
   /** The X account linked to this profile, hidden or not. */
@@ -688,7 +669,7 @@ export function EditProfileSheet({
     if (!isOpen.current) reopening.current = true;
     onReopen();
   } : undefined;
-  return <EditSheetView avatarUrl={avatarUrl} coverUrl={coverUrl} xHandle={xHandle} callsign={edit?.callsign ?? callsign} field={field} getAccessToken={api.getAccessToken} initial={edit} loadError={loadError?.message} onReload={loadError?.retry ? load : undefined} onClose={closeEditor} onReopen={reopen} onSave={save} open={open} />;
+  return <EditSheetView avatarUrl={avatarUrl} coverUrl={coverUrl} xHandle={xHandle} callsign={edit?.callsign ?? callsign} getAccessToken={api.getAccessToken} initial={edit} loadError={loadError?.message} onReload={loadError?.retry ? load : undefined} onClose={closeEditor} onReopen={reopen} onSave={save} open={open} />;
 }
 
 function ProfilePictureEditor({ canUpload, callsign, preview, openPicker, picking, choose, ready, canUseSource, canRemove, saving, setPicture }: Pick<ReturnType<typeof useEditSheetViewControls>, "canUpload" | "callsign" | "preview" | "openPicker" | "picking" | "choose" | "ready" | "canUseSource" | "canRemove" | "saving" | "setPicture">) {

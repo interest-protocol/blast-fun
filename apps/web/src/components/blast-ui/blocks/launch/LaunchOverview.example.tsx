@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { KitExample } from "../../kit/catalog/example.ts";
 import { kitSlots } from "../../kit/board-slots.ts";
 import { FactRows } from "../../kit/TransactionForm.tsx";
+import { SkeletonText } from "../../Skeleton.tsx";
 import { requiredBalance, valuation } from "./launch-values.tsx";
 import { LaunchOverview, MarketCapPath } from "./LaunchOverview.tsx";
 import styles from "./LaunchOverview.example.module.css";
@@ -15,6 +16,8 @@ const same = { price: "Same" };
 const sui = { opening: valuation(1_805, "SUI", "0.566"), graduation: valuation(26_526, "SUI", "0.566"), pool: valuation(26_529, "SUI", "0.566"), poolPrice: same };
 const unpriced = { opening: valuation(1_805, "SUI"), graduation: valuation(26_526, "SUI"), pool: valuation(24_140, "SUI"), poolPrice: { price: "9% lower", lower: true } };
 const large = { opening: valuation(123_450, "USDC"), graduation: valuation(98_765_000, "USDC"), pool: valuation(98_765_000, "USDC"), poolPrice: same };
+
+const waiting = <SkeletonText>$00.0K</SkeletonText>;
 
 /** What the wallet needs, in its row above the button. */
 function needs({ minimum = false, separate = false, paid = false, pending = false }) {
@@ -70,7 +73,7 @@ const examples: KitExample[] = [
   },
   {
     id: "launch-overview-valuations-pending", title: "Waiting for valuations", frame: "both",
-    render: () => frame(<><LaunchOverview opening="—" graduation="—" pool="—" poolPrice={null} />{needs({})}</>),
+    render: () => frame(<><LaunchOverview opening={waiting} graduation={waiting} pool={waiting} poolPrice={null} />{needs({})}</>),
   },
   {
     id: "launch-overview-presale", title: "Presale terms", frame: "both",

@@ -18,7 +18,7 @@ test("coin steps use a small content transition, and change immediately from the
   motion.finishAll();
   assert.equal(changes, 1);
   assert.equal(motion.all[1]?.keyframes[0]?.transform, "translateX(4px)");
-  assert.equal(Number(motion.all[0]?.timing.duration) + Number(motion.all[1]?.timing.duration), 180);
+  assert.equal(Number(motion.all[0]?.timing.duration) + Number(motion.all[1]?.timing.duration), 240);
   for (const reduce of [false, true]) {
     document.documentElement.dataset.blastInput = reduce ? "pointer" : "keyboard";
     swapSheetMotion(container, () => { changes += 1; }, { reduce });

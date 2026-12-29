@@ -98,44 +98,44 @@ function registerOverlays() {
   });
 }
 
-type Vwap = Readonly<{ vwap?: number; ends?: boolean }>;
+type Vwap = Readonly<{ vwap?: number }>;
 
 /**
  * Each day's average price weighted by volume, from 00:00 UTC. What a bar's trades paid is its turnover in the shown
  * unit (its volume, in the quote coin). The coins they bought are `bought`, or that over its price where the read did not say. `firstDay` is the first UTC day whose candles are all here: an average from part of a
- * day is another number, so an earlier day draws none. `ends`: the day's last candle, where the
- * line breaks instead of dropping to the next day's start.
+ * day is another number, so an earlier day draws none.
  */
 export function dailyVwap(bars: readonly (KLineData & Readonly<{ bought?: number }>)[], firstDay: number): Vwap[] {
   let day = -1, paid = 0, coins = 0;
-  return bars.map((bar, index) => {
+  return bars.map((bar) => {
     const now = Math.floor(bar.timestamp / DAY_MS);
     if (now !== day) { day = now; paid = 0; coins = 0; }
     const typical = (bar.high + bar.low + bar.close) / 3;
     if (now < firstDay) return {};
     const spent = bar.turnover ?? bar.volume ?? 0;
     if (typical > 0) { paid += spent; coins += bar.bought ?? spent / typical; }
-    if (!(coins > 0)) return {};
-    const next = bars[index + 1];
-    return { vwap: paid / coins, ...(next && Math.floor(next.timestamp / DAY_MS) !== now && { ends: true }) };
+    return coins > 0 ? { vwap: paid / coins } : {};
   });
 }
 
-/** The line's runs of candles from `from` to `to`, one for each day in view. */
+/**
+ * The line's runs of candles from `from` to `to`. It steps to each new day's start without a break, as Fomo's
+ * does; only candles with no average open a gap.
+ */
 export function vwapRuns(averages: readonly Vwap[], from: number, to: number): Readonly<{ index: number; value: number }>[][] {
   const runs: { index: number; value: number }[][] = [];
   let open = false;
   for (let index = Math.max(0, from); index < Math.min(averages.length, to); index++) {
-    const { vwap, ends = false } = averages[index]!;
+    const { vwap } = averages[index]!;
     if (vwap === undefined) { open = false; continue; }
     if (!open) runs.push([]);
     runs.at(-1)!.push({ index, value: vwap });
-    open = !ends;
+    open = true;
   }
   return runs;
 }
 
-/** Draws every day in view. The library draws no line from one candle, so a day with one, or one in view, gets a mark as wide as it. */
+/** The library draws no line from one candle, so a run of one gets a mark as wide as it. */
 const drawVwap: IndicatorDrawCallback<Vwap, unknown, unknown> = ({ ctx, chart, indicator, xAxis, yAxis }) => {
   const line = indicator.styles?.lines?.[0];
   const { realFrom, realTo } = chart.getVisibleRange();

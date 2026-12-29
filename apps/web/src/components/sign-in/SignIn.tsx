@@ -150,6 +150,7 @@ export function SignInContent({
         <HelmetMark />
       </span>
       <SheetHeading id={headingId} title="Join Blast" />
+      {unavailable ? <p className={styles.message} role="status">Sign-in is not available right now. You can keep reading as a visitor.</p> : null}
       <div className={styles.methods}>
         {SOCIAL_SIGN_IN_METHODS.map(renderMethod)}
         {walletAvailable ? (
@@ -523,12 +524,7 @@ export function SignInCard({ returnTo }: Readonly<{ returnTo: string }>) {
         {mounted ? (
           <PrivySignInCard returnTo={returnTo} />
         ) : (
-          <>
-            <SignInContent headingId="blast-sign-in-page-title" state={SIGN_IN_IDLE} unavailable walletAvailable={false} />
-            <p className={styles.message} role="status">
-              Sign-in is not available right now. You can keep reading as a visitor.
-            </p>
-          </>
+          <SignInContent headingId="blast-sign-in-page-title" state={SIGN_IN_IDLE} unavailable walletAvailable={false} />
         )}
       </section>
       <div className={styles.back}>

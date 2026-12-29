@@ -266,7 +266,7 @@ function Dock({ form, goTo, hold }: Readonly<{ form: AirdropForm; goTo: GoTo; ho
   const wallets = figures.walletsText ? `${figures.walletsText} ${figures.wallets === 1 ? "wallet" : "wallets"}` : null;
   const meta = status ? status.note : figures.gas ? <>{wallets && `${wallets} · `}gas {figures.gas}</> : wallets;
   return (
-    <section className={styles.dock} aria-label="Send airdrop" data-bare={total ? undefined : ""}>
+    <section className={styles.dock} aria-label="Send airdrop" data-bare={total ? undefined : ""} data-toast-clear="">
       {total ? <p className={styles.dockTotal}>{total}</p> : null}
       {total && meta ? <p className={styles.dockMeta} data-tone={status?.tone}>{meta}</p> : null}
       <Action dock form={form} goTo={goTo} hold={hold} />

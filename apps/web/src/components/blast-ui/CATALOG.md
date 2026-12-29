@@ -257,6 +257,8 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `list-icons` | Lists and filters | both |
 | `post-icons` | A post, a trade and a file | both |
 | `chart-window-icons` | The chart's size, and reading again | both |
+| `chart-style-icons` | Chart styles | both |
+| `chart-tool-icons` | Drawing on the chart, and saving it | both |
 | `follow-icons` | Follow, and following | both |
 | `money-icons` | Money | both |
 | `profile-site-icons` | Profile links | both |
@@ -385,6 +387,18 @@ A four-module quiet zone keeps the public URL or wallet scannable over artwork.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `qr-public-url` | Public URL | both |
+
+### RollingFigure
+
+[RollingFigure.tsx](RollingFigure.tsx) · examples [RollingFigure.example.tsx](RollingFigure.example.tsx) · `/dev/ui#RollingFigure`
+
+A page's one big figure, whose digits turn when it changes (NumberFlow; Jose, 2026-12-28, for the coin page's market cap and price and the wallet's total).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `rolling-cap` | Market cap, across a unit | both |
+| `rolling-price` | Tiny price | both |
+| `rolling-total` | Wallet total | both |
 
 ### RouteFeedback
 
@@ -794,6 +808,7 @@ A popover (Wallet, Sound, Filters): non-modal, closes on outside press and Escap
 | `popover-beside` | Controls beside the trigger | desktop |
 | `popover-note` | Value explanation | both |
 | `menu-account` | Account menu | desktop |
+| `menu-choice` | Menu with one row chosen | desktop |
 
 ### KitSheet
 
@@ -941,6 +956,15 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 | `seg-disabled` | Timeframe with an unavailable choice | phone |
 | `seg-links` | Links: each choice has its own address | desktop |
 | `seg-trending-phone` | Timeframe and scope (phone Trending) | phone |
+
+### SelectMenu
+
+[kit/SelectMenu.tsx](kit/SelectMenu.tsx) · examples [kit/SelectMenu.example.tsx](kit/SelectMenu.example.tsx) · `/dev/ui#kit/SelectMenu`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `select-menu` | List of choices | both |
+| `select-menu-disabled-choice` | With a choice that is off | both |
 
 ### SortButton
 
@@ -1285,6 +1309,8 @@ The chart's Indicators menu, beside Overlays on the desktop toolbar: one switch 
 | --- | --- | --- |
 | `coin-indicators-off` | Indicators: all off (the default) | desktop |
 | `coin-indicators-on` | Indicators: moving averages and RSI on | desktop |
+| `coin-indicators-changed` | Indicators: the viewer's own RSI length, and no VWAP on daily candles | desktop |
+| `coin-indicators-phone` | Indicators in a phone's chart settings: Bollinger bands on | phone |
 
 ### ChartLegend
 
@@ -1300,6 +1326,16 @@ The chart's legend: the dev's vesting and transfers, and which trades the marks 
 | `coin-chart-legend-since` | Chart legend: dev, and big trades from a day on | both |
 | `coin-chart-legend-all` | Chart legend: every size, from a time on | both |
 
+### ChartPictureMenu
+
+[blocks/coin/ChartPictureMenu.tsx](blocks/coin/ChartPictureMenu.tsx) · examples [blocks/coin/ChartPictureMenu.example.tsx](blocks/coin/ChartPictureMenu.example.tsx) · `/dev/ui#blocks/coin/ChartPictureMenu`
+
+Saves the chart as a picture, as it stands on screen.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-chart-picture` | Save picture: download or copy the chart | desktop |
+
 ### ChartPriceStatus
 
 [blocks/coin/ChartPriceStatus.tsx](blocks/coin/ChartPriceStatus.tsx) · examples [blocks/coin/ChartPriceStatus.example.tsx](blocks/coin/ChartPriceStatus.example.tsx) · `/dev/ui#blocks/coin/ChartPriceStatus`
@@ -1312,6 +1348,17 @@ Keep an opening refresh out of the plot layout.
 | `coin-price-switch` | Switching candle intervals | both |
 | `coin-price-delayed` | Delayed chart price | both |
 | `coin-price-ready` | Current chart price | both |
+
+### ChartStyleMenu
+
+[blocks/coin/ChartStyleMenu.tsx](blocks/coin/ChartStyleMenu.tsx) · examples [blocks/coin/ChartStyleMenu.example.tsx](blocks/coin/ChartStyleMenu.example.tsx) · `/dev/ui#blocks/coin/ChartStyleMenu`
+
+The chart's candle style, beside the candle sizes as on Pump.fun, Fomo and Hyperliquid.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-chart-style-candles` | Chart style: candles (the default) | desktop |
+| `coin-chart-style-area` | Chart style: area | desktop |
 
 ### CheckVerdict
 
@@ -3328,11 +3375,13 @@ How much money this person made, first and largest, for one wallet or all of the
 
 [blocks/profile/ProfileWallets.tsx](blocks/profile/ProfileWallets.tsx) · examples [blocks/profile/ProfileWallets.example.tsx](blocks/profile/ProfileWallets.example.tsx) · `/dev/ui#blocks/profile/ProfileWallets`
 
-The wallets behind a profile, in the open, each with what it made.
+Several wallets, in the open, each with what it made.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `profile-wallets-one` | One wallet: an address to copy | both |
+| `profile-wallets-reading` | The wallets are still being read | both |
+| `profile-wallets-failed` | The wallets could not be read | both |
 | `profile-wallets-two` | Two wallets | both |
 | `profile-wallets-many` | Many wallets: the rest in a searchable list | both |
 | `profile-wallets-pending` | Results still loading | both |
@@ -3370,6 +3419,8 @@ Every trade, newest first.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `history-frame` | History before its rows arrive | both |
+| `history-visited-frame` | History's Visited tab: coins or wallets, one switch | both |
+| `history-visited-switch` | Coins or wallets | both |
 | `presales-frame` | Presales before their rows arrive | both |
 | `vesting-frame` | Vesting before its rows arrive | both |
 | `vesting-frame-signed-out` | Vesting with no wallet to read | both |
@@ -3427,6 +3478,7 @@ The chosen coin's facts in one row of equal boxes, always open: the exact balanc
 | `vesting-single-locked` | One-time release | both |
 | `vesting-single-ready` | Unlocked | both |
 | `vesting-single-claimed` | Fully claimed | both |
+| `vesting-single-hidden` | Your own, with amounts hidden | both |
 
 ### PermanentNotice
 

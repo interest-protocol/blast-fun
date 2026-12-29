@@ -89,12 +89,15 @@ export function capsToDo(row: Pick<PendingCreatorClaim, "launchId" | "coin" | "i
   return wallet ? claim : { ...claim, act: { kind: "wallet" } };
 }
 
+/** An unlock's row is its schedule's id after this. */
+export const UNLOCK_KEY = "vesting:";
+
 /** Unlocked coins, claimed on the schedule's own page. */
 export function unlockToDo(row: DirectoryRow, now: bigint, rateOf: RateOf): ToDo {
   const symbol = row.coin_symbol ?? typeSymbol(row.coin_type);
   const parts: Part[] = [{ amount: atomsValue(String(vestingAmounts(row, now)?.releasable ?? ""), row.coin_decimals), symbol, type: row.coin_type }];
   return {
-    key: `vesting:${row.schedule_id}`, isNew: false, mark: { key: row.coin_type, coinType: row.coin_type, symbol, icon: row.coin_icon_url }, name: "Vesting",
+    key: UNLOCK_KEY + row.schedule_id, isNew: false, mark: { key: row.coin_type, coinType: row.coin_type, symbol, icon: row.coin_icon_url }, name: "Vesting",
     detail: amountText(parts) || "Unlocked", ...worth(parts, rateOf), href: vestingPath(row.schedule_id), act: { kind: "open" },
   };
 }

@@ -48,7 +48,7 @@ import {
   leaderOf,
   tied,
   money,
-  compactPnl,
+  boardPnl,
   type CoinNow,
   type ResultsNow,
 } from "./scores";
@@ -108,7 +108,7 @@ function Pnl({ value }: { value: string | null }) {
       className={tone(value)}
       title={value === null ? undefined : money(value)}
     >
-      {compactPnl(value)}
+      {boardPnl(value)}
     </strong>
   );
 }

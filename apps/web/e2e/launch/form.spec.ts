@@ -33,7 +33,7 @@ async function settled(control: Locator) {
   });
 }
 
-async function checkComposition(card: Locator, size: 20 | 24) {
+async function checkComposition(card: Locator) {
   const layout = await card.evaluate(node => {
     const action = node.querySelector("[data-launch]")!;
     const form = node.querySelector("[data-transaction-form]")!;
@@ -63,7 +63,7 @@ async function checkComposition(card: Locator, size: 20 | 24) {
   });
   assert.ok(layout.aligned, `Trading pair and First buy share edges and corners, and height but for a touch target in pixels: ${JSON.stringify(layout.boxes)}`);
   assert.equal(layout.overviewBorder, "0px", "the overview fades into the fields");
-  assert.ok(Math.abs(layout.figureSize - size / 16) < 0.001);
+  assert.ok(Math.abs(layout.figureSize - 1) < 0.001, "the figures are no larger than the name and the ticker");
   assert.ok(layout.cardGap >= 0.99 && layout.formGap >= 0.99 && layout.beforeAction >= 0.99, JSON.stringify(layout));
 }
 
@@ -211,7 +211,7 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.ok(before.height >= 44 && before.height <= 48);
     await fees.click();
     await settled(settings);
-    await checkComposition(settings.locator(".k-card").filter({ has: page.locator("[data-launch]") }), frame === "phone" ? 20 : 24);
+    await checkComposition(settings.locator(".k-card").filter({ has: page.locator("[data-launch]") }));
     assert.equal(await settings.getByRole("tab", { name: "Supply" }).getAttribute("aria-selected"), "true");
     assert.ok(Math.abs((await fees.boundingBox())!.y - before.y) < 2, "opening Fees keeps the tapped row still");
     await field(page, "creator_fee_bps").evaluate(el => el.scrollIntoView({ block: "center" }));
@@ -645,7 +645,7 @@ for (const frame of ["phone", "desktop"] as const) {
       assert.ok(bounds.width <= 720 && bounds.y > 0);
       assert.ok(Math.abs(bounds.offset) <= 1, `${width}: form is off center by ${bounds.offset}px`);
       assert.ok(await form.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await checkComposition(card, width < 768 ? 20 : 24);
+      await checkComposition(card);
       await action.evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
       const nav = await page.locator("[data-shell-tabbar]").evaluateAll(nodes => nodes[0]?.getBoundingClientRect().top);
       if (frame === "phone") assert.ok(nav, "Home navigation is present on mobile");

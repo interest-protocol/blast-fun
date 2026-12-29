@@ -4,10 +4,17 @@ import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import type { ElementHandle, Page } from "playwright-core";
 
-const inPage = stripTypeScriptTypes(readFileSync(new URL("./layout-faults.browser.ts", import.meta.url), "utf8")).replace(/^export /gm, "");
+/** The text of files that run inside a page, there one script: without types, `import` and `export`. */
+const inPageOf = (...files: string[]) => files.map((file) => stripTypeScriptTypes(readFileSync(new URL(file, import.meta.url), "utf8"))
+  .replace(/^import .*$/gm, "").replace(/^export /gm, "")).join("\n");
+const inPage = inPageOf("./layout-faults.browser.ts");
+const alignment = inPageOf("./layout-faults.browser.ts", "./alignment-faults.browser.ts");
 
 /** What is cut, covered, broken or past the edge of the page as it stands now (`layout-faults.browser.ts`). */
 export const layoutFaults = (page: Page): Promise<string[]> => page.evaluate(`(() => {${inPage}\nreturn layoutFaults();})()`);
+
+/** What stands a little beside its line, or a little nearer to one neighbor than to the next (`alignment-faults.browser.ts`). */
+export const alignmentFaults = (page: Page): Promise<string[]> => page.evaluate(`(() => {${alignment}\nreturn alignmentFaults();})()`);
 
 /** Names what goes on moving without end for a reader who asked for less motion. Leaves the page in that setting. */
 export async function motionThatStays(page: Page): Promise<string[]> {

@@ -11,12 +11,12 @@ export async function assertLeaderboardLayout(page: Page) {
     await page.locator("header.bar:visible").waitFor();
   }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  // A phone's list keeps the page gutter on both sides: 1rem, or .75rem under 375px. A wider one is a reading page's column, 67.5rem at most,
+  // A phone's list keeps the page gutter on both sides, .75rem. A wider one is a reading page's column, 67.5rem at most,
   // centred under the header.
   const edges = await fourth.evaluate((node) => {
     const row = node.getBoundingClientRect();
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const gutter = (innerWidth < 375 ? 0.75 : 1) * rem;
+    const gutter = 0.75 * rem;
     const bar = [...document.querySelectorAll("header.bar > *")].find(line => line.getClientRects().length);
     const box = bar?.getBoundingClientRect(), padding = bar && getComputedStyle(bar);
     const space = window.matchMedia("(max-width: 760px)").matches

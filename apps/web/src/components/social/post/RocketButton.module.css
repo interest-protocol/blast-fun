@@ -1,7 +1,7 @@
 /* The rocket reaction (FEATURE-MAP §3.2, OA-5). */
 .rocket {
   --face: 2.5rem;
-  height: var(--face); padding: 0 0.625rem 0 0.5rem; border-radius: var(--r-button); display: inline-flex; align-items: center; gap: 0.375rem;
+  height: var(--face); padding: 0 0.75rem 0 0.5rem; border-radius: var(--rd-m); display: inline-flex; align-items: center; gap: 0.5rem;
   color: var(--muted); font-size: 0.875rem; font-weight: 500;
   transition: color var(--t2) var(--ease-std), background var(--t2) var(--ease-std), transform var(--t1) var(--ease-std);
 }
@@ -15,7 +15,7 @@
 @keyframes launch { 40% { transform: translate(0.1875rem, -0.1875rem) rotate(-4deg); } 100% { transform: none; } }
 
 /* The count rolls: the old number leaves up (adding) or down (removing), the new one enters from the other side. */
-.roll { position: relative; display: inline-block; overflow: hidden; height: 1.3em; line-height: 1.3em; min-width: 1ch; vertical-align: middle; font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+.roll { position: relative; display: inline-block; overflow: hidden; height: 1.3em; line-height: 1.25rem; min-width: 1ch; vertical-align: middle; font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
 .roll span { display: block; }
 .leaving { position: absolute; left: 0; top: 0; }
 .outUp { animation: roll-out-up var(--t3) var(--ease-std) forwards; }

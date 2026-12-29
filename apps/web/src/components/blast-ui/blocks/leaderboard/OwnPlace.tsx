@@ -9,7 +9,7 @@ import { Face } from "./Face";
 import type { BoardQuery, traders } from "./feed";
 import styles from "./OwnPlace.module.css";
 import { isDisproved, isIdle, isOwn, placeBeside, readOwnPlace, type LoadFigure, type OwnPlace } from "./own-place";
-import { accountOf, compactPnl, money } from "./scores";
+import { accountOf, boardPnl, money } from "./scores";
 import { tone } from "./tone.ts";
 
 /** Who reads the board: a signed-in account, or a guest with their way to sign in. Undefined until that is known. */
@@ -191,7 +191,7 @@ export function OwnPlaceBar({ place, guest, hidden, go }: {
 }) {
   if (guest) {
     return (
-      <section className={clsx(styles.bar, styles.ask)} aria-label="Your place">
+      <section className={clsx(styles.bar, styles.ask)} aria-label="Your place" data-toast-clear="">
         <span className={styles.rank} aria-hidden="true">#?</span>
         <b className={styles.name}>Your place</b>
         {guest}
@@ -213,7 +213,7 @@ export function OwnPlaceBar({ place, guest, hidden, go }: {
     </span>
   );
   return (
-    <section className={clsx(styles.bar, idle && styles.ask)} aria-label="Your place" data-hidden={hidden || undefined} inert={hidden}>
+    <section className={clsx(styles.bar, idle && styles.ask)} aria-label="Your place" data-hidden={hidden || undefined} data-toast-clear={hidden ? undefined : ""} inert={hidden}>
       {idle ? (
         <>
           <span className={styles.rank} aria-hidden="true">–</span>
@@ -225,7 +225,7 @@ export function OwnPlaceBar({ place, guest, hidden, go }: {
           <span className={styles.rank}><span className="sr-only">Rank </span>{trader.rank}</span>
           {who(asOf ? `as of ${asOf.day ? `${asOf.day}, ` : ""}${asOf.time}` : goal)}
           <strong className={clsx(styles.pnl, tone(pnl))} title={money(pnl)}>
-            <span className="sr-only">All-time PnL </span>{compactPnl(pnl)}
+            <span className="sr-only">All-time PnL </span>{boardPnl(pnl)}
           </strong>
           <span className="sr-only">Go to your row</span>
         </BoardAction>

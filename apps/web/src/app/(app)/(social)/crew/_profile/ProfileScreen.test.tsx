@@ -43,10 +43,10 @@ test("the identity, with its crew number and wallets, stays the same through eve
     const [tag] = crew();
     const identity = host.querySelector('[aria-labelledby="profile-name"]');
     assert.ok(tag && identity);
-    // The owner's menu comes before the wallets, so it keeps its place while they load.
+    // The wallet's line is held while it loads, so the owner's menu under it keeps its place.
     const menu = identity.querySelector('nav[aria-label="Account"]')!;
     const wallet = identity.querySelector('[aria-label="Wallet"]')!;
-    assert.ok(menu.compareDocumentPosition(wallet) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.ok(wallet.compareDocumentPosition(menu) & window.Node.DOCUMENT_POSITION_FOLLOWING);
     for (const hash of ["#settings", "#claims", "", "#settings", ""]) {
       // The phone menu replaces the entry between tools; a plain hash change stands in for it.
       await act(async () => { window.history.replaceState(null, "", "/@kai" + hash); window.dispatchEvent(new window.Event("hashchange")); });
@@ -198,26 +198,24 @@ test("who you both follow arrives below Follow, Share and the wallet, so none of
   }
 });
 
-test("a profile leads out to every place its owner linked, and only its owner is offered to add them", async () => {
+test("a profile leads out to every place its owner linked, and has no button for the ones it lacks", async () => {
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  const edits: unknown[] = [];
   const show = (own: boolean, profile: object) => act(async () => root.render(
     <AppRouterContext value={router}><PathnameContext value="/@kai"><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
       <QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "token"}>
-        <ProfileScreen data={{ own, ...LOADING }} nowMs={0} onEdit={(field) => { edits.push(field); }} onShare={noop} profile={{ ...KAI, ...profile }} />
+        <ProfileScreen data={{ own, ...LOADING }} nowMs={0} onEdit={noop} onShare={noop} profile={{ ...KAI, ...profile }} />
       </SocialViewerProvider></QueryProvider>
     </PresetPrefsProvider></PathnameContext></AppRouterContext>,
   ));
-  const add = () => [...host.querySelectorAll("button")].find((button) => button.textContent === "Add links");
+  const add = () => [...host.querySelectorAll("button")].find((button) => /^Add /.test(button.textContent ?? ""));
   const out = () => [...host.querySelectorAll('[aria-labelledby="profile-name"] a[target="_blank"]')].map((link) => [link.textContent, link.getAttribute("href")]);
   try {
     await show(false, {});
     assert.equal(add(), undefined);
     await show(true, {});
-    await act(async () => add()!.click());
-    assert.deepEqual(edits, ["links"]);
+    assert.equal(add(), undefined, "Edit holds the bio and the links");
     await show(true, { x_handle: "kai_x", links: { telegram: "kai_tg", youtube: "@kai", pump: "kai_pump", fomo: "kai" } });
     assert.equal(add(), undefined);
     assert.deepEqual(out(), [

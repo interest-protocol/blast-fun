@@ -66,6 +66,10 @@
 }
 
 [data-blast-ui] .line .more { display: none; }
+/* The icons rest a step behind the ticker. The kit still brings one to full ink under the pointer. */
+[data-blast-ui] .line > button,
+[data-blast-ui] .links > a,
+[data-blast-ui] .options > button { color: var(--row-icon); }
 
 /* The First buy shortcut must never reach up into Copy or the links. Keep
    its extra hit area below the label, within the row even on touchscreens. */
@@ -169,21 +173,26 @@
   block-size:var(--launch-height); padding-inline:.5rem; gap:.25rem;
   border-radius: var(--rd-toolbar);
 }
-[data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 3rem; }
+[data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 2.5rem; }
 /* A wide lane has room to show the shape of the day. */
-@container (width >= 25.5rem) {
+@container (width >= 26rem) {
   [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 3.5rem; }
-  /* Room for a usual cap and a two-digit move, so the price lines stand in one column. */
-  [data-blast-ui] [data-desktop-home] .row:global(.lr2) > :global(.lr-end) { min-inline-size: 7.5rem; }
+}
+/* From here the price line stands beside the words. Room for a usual cap and a two-digit move keeps the lines in one column. */
+@container (width >= 24.75rem) {
+  [data-desktop-home] .row:global(.lr2) { padding-inline:.75rem; }
+  [data-blast-ui] [data-desktop-home] .row:global(.lr2) > :global(.lr-end) { min-inline-size: 7.25rem; }
 }
 @container (width >= 30rem) {
   [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 7rem; }
 }
 [data-desktop-home] .row:global(.lr2) > .main:global(.k-row-main) { flex:1 1 0; min-width:0; }
 /* The picture is what a coin is known by, so it takes the row's height. A narrow lane keeps more of its width for the words. */
-[data-desktop-home] .tile { --picture:2.5rem; inline-size:calc(var(--picture) + .25rem); justify-content:center; }
-@container (width >= 25.5rem) {
-  [data-density="standard"] [data-desktop-home] .tile { --picture:3rem; margin-inline-end:.25rem; }
+[data-desktop-home] .tile { --picture:2.5rem; inline-size:var(--picture); justify-content:center; margin-inline-end:.25rem; }
+/* One gap of 12px on all four sides of the picture: 48px in a 72px row, 40px in Focus's 64px. */
+@container (width >= 24.75rem) {
+  [data-desktop-home] .tile { margin-inline-end:.5rem; }
+  [data-density="standard"] [data-desktop-home] .tile { --picture:3rem; }
 }
 /* The progress ring runs around the picture. Both together keep the size of a picture without one, so every lane has the same squares on the same lines. */
 [data-desktop-home] .tile > :global(.lr2-ic) { --art:var(--picture); flex-basis:var(--art); width:var(--art); height:var(--art); margin:0; }
@@ -191,9 +200,10 @@
 [data-desktop-home] .tile :global(.lr-rsvg .tr) { stroke:var(--board-tint-16); }
 [data-desktop-home] .tile :global(.lr2-ic > .k-tile) { --k-s:var(--art); --k-r:20%; font-size:1rem; }
 [data-desktop-home] .row .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
-[data-desktop-home] .tile .verified { right:auto; left:0; bottom:-.25rem; }
+/* Both marks lean out of the picture, far enough apart for a finger to hit the one it means. */
+[data-desktop-home] .tile .verified { right:auto; left:-.125rem; bottom:-.25rem; }
 /* The Boosted mark faces the check from the picture's other corner, and leaves the picture's middle to the coin. */
-[data-desktop-home] .tile > .paid { inset:auto -.125rem -.75rem auto; place-items:start end; }
+[data-desktop-home] .tile > .paid { inset:auto -.25rem -.75rem auto; place-items:start end; }
 @media (pointer:coarse) {
   [data-desktop-home] .tile > .paid::after { content:""; position:absolute; inset:0 0 -.5rem -.25rem; }
 }
@@ -206,7 +216,7 @@
 
 /* Narrow lanes keep the price column fixed and move signals below the ticker. */
 @media (pointer:fine) {
-  @container (width < 25rem) {
+  @container (width < 24.75rem) {
     [data-density="standard"] [data-desktop-home] .row:global(.lr2):has(> .main + [data-signals]) :is(.main,.tile) {
       margin-block-end:1rem;
     }
@@ -227,7 +237,7 @@
 }
 [data-desktop-home] .row .line:has([data-long]) { block-size:auto; min-height:1.375rem; }
 [data-desktop-home] .row:global(.lr2):has([data-long]) > .main:global(.k-row-main) { block-size:auto; margin-block-end:0; }
-@container (width < 25rem) {
+@container (width < 24.75rem) {
   [data-desktop-home] .row:has([data-long]) [data-signals] { display:none; }
 }
 [data-desktop-home] .row .line > b.ticker[data-long] { padding-block-end:.125rem; }

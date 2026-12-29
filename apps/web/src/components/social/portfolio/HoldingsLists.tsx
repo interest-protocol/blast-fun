@@ -32,7 +32,7 @@ import { positionView, vestingView, type HoldingRight } from "../profile/profile
 /** Claims in place where this page can (A-03, A-04); otherwise the presale's own page says why. `said` names what is claimed. */
 function PresaleClaim({ target, presaleId, claims, label, said }: Readonly<{ target: ClaimTarget; presaleId: string; claims: Claims; label: string; said: string }>) {
   if (claims.available && claims.supports(target.kind)) return <ClaimButton ariaLabel={said} claims={claims} label={label} small target={target} />;
-  return <KitButtonLink aria-label={said} href={presalePath(presaleId)} intent size="xs" variant="primary">{label}</KitButtonLink>;
+  return <KitButtonLink aria-label={said} href={presalePath(presaleId)} intent size="xs">{label}</KitButtonLink>;
 }
 
 /** What a vesting pays now, or where it stands. */

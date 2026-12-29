@@ -31,7 +31,7 @@ test("bell feedback coalesces, stays decorative, stops on hide/remount, and resp
   emit(); emit();
   await tick();
   assert.equal(recorder.all.length, 2);
-  assert.equal(recorder.all[0]!.timing.duration, 240);
+  assert.equal(recorder.all[0]!.timing.duration, 200);
   assert.equal(recorder.all[0]!.target.tagName, "SPAN");
   assert.ok(recorder.all.every((animation) => animation.target.tagName !== "SVG"));
   document.dispatchEvent(new window.Event("visibilitychange"));

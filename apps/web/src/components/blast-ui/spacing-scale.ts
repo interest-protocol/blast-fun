@@ -1,6 +1,7 @@
 /**
  * The 8-point spacing guard's checker (Jose, 2026-12-09). Home V2 spaces on 4, 8, 12, 16,
- * 24, 32, 48 and 64 px: 12 only inside a component, 1 and 2 only for hairlines and stacked
+ * 24, 32, 48 and 64 px. A larger step of 8 (40, 80) leaves room for something else, such as a
+ * bottom bar or a picture: 12 only inside a component, 1 and 2 only for hairlines and stacked
  * lines. Controls of 28 px and up size on 4 (44 is the touch minimum), line-heights sit
  * on 4, and corners follow 12/8/6/4 (16 for the sheet top, a pill or a circle).
  *
@@ -23,12 +24,12 @@ type Kind = "spacing" | "offset" | "layout" | "size" | "line-height" | "radius" 
 /** Custom properties by kind. A custom property with a length that is not listed fails: give it a kind. */
 const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--coin-chart-heading-inset$/, "spacing"],
-  [/^--ticket-inset$/, "spacing"],
+  [/^--(ticket-inset|box-p[xy])$/, "spacing"],
   [/^--coin-banner$/, "layout"],
   [/^--blast-(space-\d+|gutter)$/, "spacing"],
   [/^--(pad|px|py|gap|sheet-(px|top)|page-gutter|phone-gutter|shell-page-inline|control-pad(-start|-end|-block)?|control-gap|card-gap|field-pad-(start|end)|card-pad|header-gap|header-slot-gap|page-title-top|page-title-gap|stick-top|(dock-)?lead|rail-footer-(padding|control-gap|glyph-inset)|amount-inset|address-(inset|outset))$/, "spacing"],
   [/^--(pop-[rltb]|pin-top|lane-header-top|held-news-(top|foot)|coin-post-quantum-(hit-block|link-margin))$/, "offset"],
-  [/^--(rail|rail-track|aside|page-max|shell-dock-clearance|dock-clear|toast-foot|coin-plot-(top|estimate)|home-measure|home-gutter-(left|right)|header-gutter)$/, "layout"],
+  [/^--(rail|rail-track|aside|page-max|shell-dock-clearance|shell-gutter|shell-measure|dock-clear|toast-foot|toast-beside|coin-plot-(top|estimate)|home-measure|home-gutter-(left|right)|header-gutter)$/, "layout"],
   // The pin measures the header stack above a card. Its fade stops measure distances down the card.
   [/^--(card-pin|fade-start|fade-end|home-board-fill|tabs-min|search-min)$/, "layout"],
   // Where a window is held: half its usual height over the middle.
@@ -38,6 +39,14 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--(coin-heading-height|coin-history-height|phone-(facts|history|status)-height|launch-height|plot-height)$/, "size"],
   // The shared list's row, its mark and its one action column, and the gap at a row's edges.
   [/^--list-(row|mark|action)$/, "size"],
+  // A coin's logo in the Launch form and its currency marks, a wallet's tile, a post's rocket button and a window's title line.
+  [/^--(logo-size|wallet-tile-height|face|title-line)$/, "size"],
+  // A picture or an icon keeps the size it was drawn at.
+  [/^--(artwork|qmark)$/, "ignore"],
+  // A record's columns: an icon, two names, a share and its actions.
+  [/^--cr-cols$/, "size"],
+  // The presale's price line: how thick it is, and its labels' type size.
+  [/^--(stroke|label)$/, "ignore"],
   // How far a coin page's smaller figures stand under their labels.
   [/^--figure-drop$/, "spacing"],
   // A coin's picture in Home's rows.
@@ -54,7 +63,7 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--(rd-[a-z]+|k-r|r|control-radius|lp-radius)$/, "radius"],
   [/^--(fs|lh|text-[\w-]+|font[\w-]*|display-[\w-]+|amount-font-size|amount-max-size)$/, "font"],
   // Shadows, blurs, rings, gradients, motion distances and the retired tokens' own definitions.
-  [/^--(home-glass-edge|home-glass-filter|card-sheen|layer-sheen|field-focus|control-action-inset|control-field-edge(-hover)?|rail-action-(edge|ring)|blast-border-[\w-]+|blast-shadow-[\w-]+|sh-[\w-]+|shadow[\w-]*|[\w-]*shadow|blur[\w-]*|ring[\w-]*|focus[\w-]*|glow[\w-]*|lift|toolbar-(lift|press)|rise|shift|nudge|travel|dx|dy|x|y|s[1-7]|r-(xs|sm|md|lg|button|button-lg|inner))$/, "ignore"],
+  [/^--(home-glass-edge|home-glass-filter|card-sheen|layer-sheen|field-focus|control-field-edge(-hover)?|rail-action-(edge|ring)|blast-border-[\w-]+|blast-shadow-[\w-]+|sh-[\w-]+|shadow[\w-]*|[\w-]*shadow|blur[\w-]*|ring[\w-]*|focus[\w-]*|glow[\w-]*|lift|toolbar-(lift|press)|rise|shift|nudge|travel|dx|dy|x|y|s[1-7]|r-(xs|sm|md|lg|button|button-lg|inner))$/, "ignore"],
 ];
 
 /** A retired token read through var(), with or without a fallback. */

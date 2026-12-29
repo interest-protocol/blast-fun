@@ -242,7 +242,7 @@
   .activityPanel { --activity-block: min(50svh, 30rem); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .activityPanel:not([hidden], [data-activity-panel="posts"]) { animation: revealPanel 140ms ease-out; }
+  .activityPanel:not([hidden], [data-activity-panel="posts"]) { animation: revealPanel var(--t1) ease-out; }
   @keyframes revealPanel { from { opacity: .7; } }
 }
 .progressCard .stats { margin-top: .75rem; }
@@ -278,7 +278,7 @@
 .migrationState { display: grid; gap: .5rem; }
 .migrationState > strong { font-size: 1.0625rem; font-weight: 650; }
 .marketChart { min-width: 0; position: relative; isolation: isolate; }
-.card { composes: surface from "../../FadeCard.module.css"; padding: 1rem; background: var(--card); border-radius: var(--rd-f); min-width: 0; overflow: hidden; }
+.card { composes: surface from "../../FadeCard.module.css"; padding: 1rem; background: var(--card); border-radius: var(--rd-l); min-width: 0; overflow: hidden; }
 .card h2 { font-size: 1.0625rem; font-weight: 650; margin: 0 0 1rem; }
 .amount { display: inline-flex; align-items: center; gap: .25rem; font-variant-numeric: tabular-nums; }
 /* How far the curve has filled: the board's `.gr` block. The percentage leads at display size and
@@ -304,7 +304,7 @@
 @media (prefers-reduced-motion: no-preference) {
   /* The fill animates its width, not its transform: a scaled rect would drag the rounded end with
      it. `width` on an SVG geometry attribute is animatable in CSS in every browser we ship to. */
-  .bondFill { transition: width .4s cubic-bezier(.22, 1, .36, 1); }
+  .bondFill { transition: width var(--t4) cubic-bezier(.22, 1, .36, 1); }
 }
 
 .card progress::-webkit-progress-bar { background: var(--track); }
@@ -439,7 +439,7 @@
 .detailPanel .facts { margin-top: 1rem; }
 @media (min-width: 761px) {
   /* The currency switch keeps the first line, so a price or trade arriving never wraps it below. */
-  .marketPriceRow { flex-wrap: nowrap; padding: .75rem 1rem; border-radius: var(--rd-f); background: var(--card); }
+  .marketPriceRow { flex-wrap: nowrap; padding: .75rem 1rem; border-radius: var(--rd-l); background: var(--card); }
   .marketPrice { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: baseline; }
   .priceControls { flex: none; }
   /* The coin's name stays on one line beside its mark; a long one ends in an ellipsis, and a press shows it whole. */
@@ -537,7 +537,7 @@
   min-inline-size: 0;
   gap: 1rem;
   padding: 1rem;
-  border-radius: var(--rd-f);
+  border-radius: var(--rd-l);
   overflow-wrap: anywhere;
 }
 .creatorTitle { min-block-size: 2.75rem; }
@@ -1206,7 +1206,7 @@
 .page[data-coin-page] .headerMetadata { gap: .25rem .5rem; }
 
 @media (min-width: 761px) {
-  .page[data-coin-page] .card { border-radius: var(--rd-f); }
+  .page[data-coin-page] .card { border-radius: var(--rd-l); }
   .page[data-coin-page] .marketChart {
     border-radius: 0;
     background: transparent;
@@ -1376,6 +1376,8 @@
     gap: 0;
     padding: .25rem var(--coin-chart-heading-inset, .5rem) .5rem;
   }
+  /* The open coins are one group and this coin another. */
+  .page[data-coin-page] .terminalHeader > [data-recent-coins]:not(:empty) { margin-block-end: .5rem; }
   /* Reserve the shell, identity, trade buttons and gap before the measured dock takes over. */
   .marketChart {
     --coin-heading-height: 4rem;
@@ -1383,7 +1385,7 @@
     --coin-plot-estimate: calc(var(--coin-plot-top) + 3.25rem + var(--shell-phone-nav-height, 4rem));
   }
   .marketChart:has(.terminalHeader > [data-recent-coins]:not(:empty)) {
-    --phone-history-height: 44px;
+    --phone-history-height: calc(44px + .5rem);
     /* Reserve the same line above the dock through feed reconnects. */
     --phone-status-height: 1.25rem;
   }
@@ -1400,12 +1402,15 @@
     display: flex; align-items: center; justify-content: flex-end; column-gap: .5rem;
     text-align: end;
   }
-  .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel[data-cap-label] ~ strong, .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel[data-cap-label] ~ .priceHold > strong { min-inline-size: 5.25rem; }
+  /* The small label, then the figure on the edge. Room for a usual figure is kept, so the name beside it stays put. */
+  .page[data-coin-page] .headerPrice .quoteLead:has(> [data-cap-label]) { min-inline-size: 9.75rem; }
+  .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel[data-cap-label] { order: -2; font-weight: 400; }
+  .page[data-coin-page] .headerPrice .quoteLabel[data-cap-label]::after { content: "Market cap"; font-size: .75rem; }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice:not(:empty) {
     /* One fixed line: the move is set in another size on its baseline, which would push the chart down. */
-    display: flex; align-items: baseline; justify-content: flex-end; gap: .5rem; align-self: start; block-size: 1.25rem; white-space: nowrap;
+    display: flex; align-items: baseline; justify-content: flex-end; gap: .5rem; align-self: start; block-size: 1.25rem; font-size: .8125rem; white-space: nowrap;
   }
-  .page[data-coin-page] .headerPrice .capPrice .priceChange { order: -1; }
+  .page[data-coin-page] .headerPrice .capPrice .priceChange { order: -1; font-size: inherit; }
   /* A dollar figure under the cap needs no "Price": the word is still read out. A move in dollars beside a price in
      SUI goes too. The ticker needs the room, and the 1D tile under the chart keeps the move. */
   .page[data-coin-page] .headerPrice .marketPrice .capPrice > span:first-child,
@@ -1612,6 +1617,9 @@
 }
 /* Three long figures fit from the narrowest iPhone up. Below it, or at large text, the high goes: the chart draws it too. */
 @media (width < 23.4375rem) {
+  /* The coin's name needs the room here. */
+  .page[data-coin-page] .headerPrice .quoteLead:has(> [data-cap-label]) { min-inline-size: 7rem; }
+  .page[data-coin-page] .headerPrice .quoteLabel[data-cap-label]::after { content: "MC"; }
   .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="USD high"] { display: none; }
 }
 /* At the largest text the two that stay need two lines each: the word, then its figure. */
@@ -1700,7 +1708,7 @@
   min-inline-size: 0;
   gap: .5rem;
   padding: 1rem 1.5rem;
-  border-radius: var(--rd-f);
+  border-radius: var(--rd-l);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -2116,7 +2124,7 @@
 .page[data-coin-page] .marketChart .stats [data-market-fact="FDV"] dd { color: var(--ink-2); }
 .stats dd .holderShortcut { margin-block: -.75rem; margin-inline: -.5rem; padding-inline: .5rem; min-block-size: 2.75rem; font: inherit; color: inherit; }
 @media (prefers-reduced-motion: no-preference) {
-  .pressureTrack rect { transition: width 240ms var(--ease-std), x 240ms var(--ease-std); }
+  .pressureTrack rect { transition: width var(--t2) var(--ease-std), x var(--t2) var(--ease-std); }
 }
 
 /* The narrow terminal leads with identity and valuation. Keep controls within thumb reach. */
@@ -2175,7 +2183,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .marketChart [data-coin-panel]:where(:not(dialog *)) {
-      transition: opacity 140ms ease-out, transform 180ms cubic-bezier(.2,.8,.2,1), visibility 180ms;
+      transition: opacity var(--t1) ease-out, transform var(--t2) cubic-bezier(.2,.8,.2,1), visibility var(--t2);
     }
   }
   .actionPair { display: grid; min-block-size: 2.75rem; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .5rem; }

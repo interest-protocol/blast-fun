@@ -34,7 +34,8 @@
   .phoneMenu nav:first-child { padding: .25rem; border-radius: var(--rd-l); background: var(--card); }
   .wrap .phoneMenu nav a { min-height: 2.75rem; padding-inline: .25rem; color: var(--muted); font-size: .875rem; }
   .wrap .phoneMenu nav a[aria-current] { color: var(--pink-text); font-weight: 700; }
-  .wrap .phoneMenu nav:first-child a[aria-current] { background: var(--pink-soft); }
+  /* Where you are in the profile, quieter than the page's own tabs under it. */
+  .wrap .phoneMenu nav:first-child a[aria-current] { background: var(--track); color: var(--ink); }
   @media (forced-colors: active) {
     .wrap .phoneMenu nav a[aria-current] { outline: .125rem solid Highlight; outline-offset: -.125rem; }
   }
@@ -71,7 +72,7 @@
 }
 @container profile (min-width: 46rem) {
   .wrap { grid-template-columns: clamp(15.5rem, 26%, 17rem) minmax(0, 1fr); column-gap: 4%; }
-  .identity { display: flex; flex-direction: column; padding-inline-start: .5rem; }
+  .identity { display: flex; flex-direction: column; }
   .portrait { margin-block-end: 1rem; }
   .identity .doors { display: grid; margin-block-start: 1.5rem; }
   .identity .doors a { flex-direction: row; justify-content: flex-start; gap: .75rem; padding-inline: .75rem; font-size: .875rem; }

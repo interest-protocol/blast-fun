@@ -51,7 +51,7 @@
   line-height: 1.5rem;
   white-space: nowrap;
 }
-.readout[data-earlier-candles], .readout[data-latest-bar] { padding: 0; background: transparent; box-shadow: none; font-size: .75rem; }
+.readout[data-latest-bar] { padding: 0; background: transparent; box-shadow: none; font-size: .75rem; }
 @container (max-width: 720px) {
   .readout[data-latest-bar]:not([data-no-trades]) .readoutTime { display: none; }
 }
@@ -182,5 +182,3 @@
   border-inline-start: 1px dashed var(--side);
   opacity: .65;
 }
-
-:global(dialog) .readout[data-earlier-candles] { display: none; }

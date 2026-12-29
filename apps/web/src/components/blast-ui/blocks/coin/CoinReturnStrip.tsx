@@ -24,7 +24,7 @@ export function CoinReturnStrip({ active, onRange, onRepick, external = false }:
   // A period from before the coin had a price would only repeat the move since its first one, so that tile stands for it.
   const shown = RETURN_WINDOWS.filter(range => !returns.before?.includes(range));
   const current = shown.some(range => range === active) || !RETURN_WINDOWS.some(range => range === active) ? active : "all";
-  return <div role="group" aria-label="Price returns" data-coin-returns="" className={styles.returns}>
+  return <div role="group" aria-label="Price returns" data-coin-returns="" data-layout-inset="" className={styles.returns}>
     {shown.map(range => {
       const bps = returns[range];
       const full = bps == null ? NO_VALUE : formatChange(bps);

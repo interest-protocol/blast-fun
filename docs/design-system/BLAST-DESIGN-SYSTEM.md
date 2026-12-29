@@ -61,7 +61,7 @@ Jose decided these. Change one only with a new word from Jose, and replace the r
 | Quick amounts are the trader's own three percents (25%, 50% and 75% until they edit them) and Max of what you pay with | 2026-12-23 |
 | On a phone, a screen's only list or form sits straight on the page with no card behind it | 2026-12-22 |
 | Phone controls match on every page and theme: filters, switches, quiet buttons, Swap's fields, the lane pill and the tab bar share one fill, `--home-control`, and one chosen fill, `--home-control-on` | 2026-12-22 |
-| A phone page has one side margin, `--page-gutter`, 16px (12px under 375px): the header, the strip, the lane pill, the tab bar, the coin page's cards, tabs and Buy start on it and only the chart bleeds past it. A sheet's words start where its title and button start | 2026-12-22 |
+| A phone page has one side margin, `--page-gutter`, 12px: the header, the strip, the lane pill, the tab bar, the coin page's cards, tabs and Buy start on it and only the chart bleeds past it. A sheet's words start where its title and button start | 2026-12-22 |
 | A trade form is open: no box around what you pay or what you get ([below](#trade-ticket-composition)) | 2026-12-22 |
 | The pink helmet means launched on Blast, the check means verified, the bolt means buy | 2026-12-09 |
 | The coin chart shows people, not wallet types | 2026-11-25 |
@@ -168,16 +168,25 @@ where it stands now.
   (a control's or row's sides), 16 component (card and sheet padding, the phone
   gutter), 24 group, 32 section, 48 layout, 64 page. 1 and 2 stay for hairlines
   and stacked text lines. Controls of 28px and up size on 4 (44 stays the touch
-  minimum); icons, marks and dots keep their glyph sizes. Line-heights sit on 4:
+  minimum); icons, marks and dots keep their glyph sizes (`--artwork`). Line-heights sit on 4:
   16 for 12px text, 20 for 13–15px. Modules write the steps as rem, or up to
   32px as `--blast-space-1`, `-2`, `-3`, `-4`, `-6` and `-8` (the number counts 4px steps). `spacing-scale.test.ts`
-  checks every Home V2 stylesheet, the generated kit included; the few derived
-  values sit in `spacing-ledger.ts` with their reason.
+  checks every stylesheet, the generated kit included (2026-12-28); the few derived
+  values sit in `spacing-ledger.ts` with their reason. `spacing-legacy.json` counts what is
+  left on the charts, Portfolio, the publish scene and the analytics dashboard, and may only shrink.
+  - A page, its title, its section names and its first card start on one line. A section
+    name has no indent of its own.
+  - A card holds its content 16 from its edge; a form that is the page (Launch, a presale) and
+    a coin page's side column 24 on a computer. Cards on one page stand 16 apart, groups 24.
+  - Text under a row's name starts where the name starts: write the indent as the picture plus
+    the gap, `calc(2.5rem + .75rem)`, never as one measured number.
+  - What fades under a sticky button fades over 24.
 - **Corners** follow the scale 12/8/6/4 (`--rd-l`, `--rd-m`, `--rd-s`,
   `--rd-xs`), 16 (`--rd-f`) for a phone sheet, and a pill or circle for
   round shapes. A corner inside a padded container is the container's corner
-  minus the padding, so a 12px popover with a 4px inset holds 8px rows. The old
-  `--r-*` roles remain only for pages outside Home V2. Round shapes are only for
+  minus the padding, so a 12px popover with a 4px inset holds 8px rows. Every
+  content card is 12, whatever page it is on. The old `--r-*` roles remain only in what
+  `spacing-legacy.json` lists. Round shapes are only for
   avatars, dots, status chips and the picker and switch pills.
 - **Type.** Page titles are 36/650 at -.04em, line-height 40px, in the display
   face (32/650 at 36px on phones), always through `PageHeader`. A heading above a card is
@@ -199,7 +208,8 @@ where it stands now.
   price, and the 404 and launch artwork. Old values left in the presale and
   trade styles move with the next change to those screens.
 - **Colour.**
-  - One primary action, in one flat fill: `--action-fill` with `--on-action`
+  - One primary action in view, in one flat fill (Jose, 2026-12-28). A button that repeats on every row of a list is never
+    it, Launch in the tab bar is quiet, and the header's Sign in is filled on Home only. The fill is `--action-fill` with `--on-action`
     text (Jose, 2026-11-14: no gradient). It is the palette's accent: Blast
     pink `#c11665` in Blast Original and
     blue `#0053db` in Sui Coins. "Pink" in these rules means that accent.
@@ -211,8 +221,8 @@ where it stands now.
   - Never write a palette's accent as a number, see-through ones included: mix
     it from the token. On a coin's picture or dark glass use the `--on-art-*`
     colours, because a light theme's own are too deep there.
-  - The desktop rail uses the accent for its active icon. The helmet, Launch plus
-    and Home’s active tab underline carry the brand accent. Account verification
+  - The desktop rail uses the accent for its active icon. The helmet, the desktop header's
+    Launch and Home’s active tab underline carry the brand accent. Account verification
     uses the ink check. A verified coin has a pink check beside its name
     or ticker, with “Verified” on hover. Write "PnL".
   - Green and red (`--up`, `--down`) mark price moves, PnL, and labeled swap directions in Launch activity. A to-do
@@ -227,8 +237,8 @@ where it stands now.
 - **Motion.** Use `--t1` (120 ms), `--t2` (200 ms), `--t3` (280 ms), `--t4`
   (300 ms) and `--ease-std` (the strong ease-out; `--ease-io` for on-screen movement,
   `--ease-drawer` for sheets and sidebars; script reads the same values from
-  `blast-ui/motion-tokens.ts`): roughly 120–180 ms for feedback and 180–240 ms for
-  secondary disclosures, and 300 ms at most for UI motion. Keep
+  `blast-ui/motion-tokens.ts`): `--t1` for feedback and for closing, `--t2` for what opens, `--t3` and `--t4` for
+  what travels far. No other time for UI motion. A loop, a finger's own speed and the answer to a trade or a milestone keep their own. Keep
   frequent keyboard actions immediate, transitions interruptible and input usable;
   no decorative bounce/counting through financial values. 
 ### Surface, type and control roles
@@ -541,7 +551,9 @@ hand-rolls them.
   free of chevrons and show price movement with signed values.
 - **Dropdown triggers.** Menus, selects, coin pickers and disclosures use
   `DisclosureButton` or `SelectField`. The 16px chevron is built in and turns
-  when open; features never draw their own arrow. A native `<details>` takes
+  when open; features never draw their own arrow. `SelectField` is the browser's
+  `<select>`: with a mouse its list is a Base UI menu, and a touch screen keeps the
+  phone's own picker (Jose, 2026-12-28). A native `<details>` takes
   `DisclosureSummary`: a full row for a section, `inline` for a quiet line among text.
   The lint rejects a bare `<summary>`, which brings the browser's own triangle.
 - **`kit/Checkbox.tsx` and `kit/Switch.tsx`.** Checked is pink with a white
@@ -614,6 +626,10 @@ and preserve event order. Update the open candle with real trades in its
 interval. Keep flat prices flat and gaps honest. Avoid artificial one-second
 ticks, extra polling and per-row subscriptions. Check a fresh trade, a quiet
 period and a reconnect. Distinguish observed live behavior from fixture replay.
+
+One figure a page is about turns its digits when it changes, through `RollingFigure`:
+the coin page's market cap and price, and the wallet's total (Jose, 2026-12-28). It
+turns in `--t3`, only for a new trade or total. Lists and every other figure change at once.
 
 Keep action targets still during updates. A fresh trade takes priority over a
 digit roll, with amber reserved for the largest trade cue. Do not replay old
@@ -797,7 +813,7 @@ pink active tab underline, neutral focus and meaningful live feedback.
     it never covers the last field. The action row sits after the step's
     cards, on the page background, and the bar is opaque `--bg` from edge to
     edge, so nothing scrolls through around the buttons. Its top edge is the
-    sheet button area's fade (1.3125rem, clear to `--bg`), so what scrolls
+    sheet button area's fade (1.5rem, clear to `--bg`), so what scrolls
     under it softens instead of being sliced. At 390 × 844 the last field
     above the bar ends at least 8px above the fade: the folded column's card
     drops its chrome on phones and renders nothing when it would be empty.

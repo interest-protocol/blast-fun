@@ -288,10 +288,10 @@ async function visit(t: TestContext, trades: SocialSignals["trades"], look?: (pa
 }
 
 test("a new row behind See all stays new until that list was open", async (t) => {
-  assert.equal(await visit(t, FIVE), "Buys5 new");
-  assert.equal(await visit(t, read(FIVE)), "Buys2 new");
+  assert.equal(await visit(t, FIVE), "Buys 5 new");
+  assert.equal(await visit(t, read(FIVE)), "Buys 2 new");
   // One person's list shows them too, when all that is new is theirs.
-  assert.equal(await visit(t, read(FIVE), async page => { await page.press("Mira"); await seeAll(page); await page.kind("All"); await page.press("Mira"); }), "Buys2 new");
+  assert.equal(await visit(t, read(FIVE), async page => { await page.press("Mira"); await seeAll(page); await page.kind("All"); await page.press("Mira"); }), "Buys 2 new");
   assert.equal(await visit(t, read(FIVE)), "Buys");
 });
 
@@ -317,7 +317,7 @@ test("a payment that stood behind You's skeleton stays new", async (t) => {
   await page.leave();
   const next = await open(t, { "": { ...FIRST, payouts: [PAID] } });
   await next.shows("You", 1);
-  assert.equal(next.container.querySelector('[data-group="you"] h2')!.textContent, "You1 new");
+  assert.equal(next.container.querySelector('[data-group="you"] h2')!.textContent, "You 1 new");
 });
 
 test("a tab left open does not bring back what another one showed", async (t) => {
@@ -341,7 +341,7 @@ test("a coin that moves while another list is open is new again", async (t) => {
   await page.press("Show 1 new");
   await page.shows("Sells", 1);
   await page.leave();
-  assert.equal(await visit(t, read(trades).slice(0, 2)), "Buys1 new");
+  assert.equal(await visit(t, read(trades).slice(0, 2)), "Buys 1 new");
 });
 
 const says = (page: Awaited<ReturnType<typeof open>>, words: string) => waitFor(() => page.container.textContent!.includes(words) || null, `“${words}”`);

@@ -50,12 +50,12 @@ const bar = (host: HTMLElement) => host.querySelector('section[aria-label="Your 
 
 test("each place aims at the next goal above it, and the leader reads the lead", () => {
   assert.deepEqual([1, 2, 3, 4, 10, 11, 100, 101, 816, 1360].map(rivalPlace), [2, 1, 1, 3, 3, 10, 50, 100, 500, 1000]);
-  assert.equal(goalText(1, "1975.87", "1331.17"), "$644.70 ahead of #2");
-  assert.equal(goalText(2, "1331.17", "1975.87"), "$644.70 to #1");
-  assert.equal(goalText(12, "583.15", "654.62"), "$71.47 to top 10");
+  assert.equal(goalText(1, "1975.87", "1331.17"), "$645 ahead of #2");
+  assert.equal(goalText(2, "1331.17", "1975.87"), "$645 to #1");
+  assert.equal(goalText(12, "583.15", "654.62"), "$71 to top 10");
   assert.equal(goalText(12, "583.10", "583.60"), "$0.50 to top 10");
   assert.equal(goalText(816, "-0.61", "0.00"), "$0.61 to top 500");
-  assert.equal(goalText(1360, "-693.56", "-2.00"), "$691.56 to top 1,000");
+  assert.equal(goalText(1360, "-693.56", "-2.00"), "$692 to top 1,000");
   assert.equal(goalText(1, "10.00", "10.00"), null, "a tied leader leads nobody");
   assert.equal(goalText(12, "583.15", "583.15"), null, "figures read moments apart may not agree with the rank");
 });
@@ -71,7 +71,7 @@ test("the reader's place needs an exact handle, and stands without a goal that c
   const pages = async ({ page }: BoardQuery) => ({ ...board, page, limit: 1, total: 2, traders: [page === 1 ? near : everyone[9]!] });
   assert.equal((await readOwnPlace("reader", null, pages, failed, signal))?.trader.rank, 5, "a longer handle can stand before it");
   const shown = { ...board, page: 1, limit: 12, traders: everyone };
-  assert.equal((await readOwnPlace("reader", shown, failed, failed, signal))?.goal, "$48.00 to top 3", "a goal on screen needs no read");
+  assert.equal((await readOwnPlace("reader", shown, failed, failed, signal))?.goal, "$48 to top 3", "a goal on screen needs no read");
 });
 
 test("an old figure says when it is from and aims at nothing, and a read nobody waits for asks for nothing more", async () => {
@@ -101,7 +101,7 @@ test("a place read a while ago follows the page beside it without a read", () =>
   const shown = (third: Partial<HomeTrader>, clock_ms = board.clock_ms) =>
     ({ ...board, clock_ms, page: 1, limit: 4, traders: everyone.slice(0, 4).map((t, i) => i === 2 ? { ...t, ...third } : t) });
   const risen = { portfolio: { ...everyone[2]!.portfolio, pnl_usd: "150.00" } };
-  assert.equal(placeBeside(place, shown(risen)).goal, "$100.00 to top 3");
+  assert.equal(placeBeside(place, shown(risen)).goal, "$100 to top 3");
   assert.equal(placeBeside(place, shown({ pnl_as_of_ms: board.clock_ms - 60 * 60_000 })).goal, null, "an old rival is no goal");
   assert.equal(placeBeside(place, { ...board, page: 2, limit: 4, traders: [] }).goal, "$48.00 to top 3", "a rival on another page keeps the goal");
   const aged = { ...place, trader: { ...trader, pnl_as_of_ms: board.clock_ms } };
@@ -260,7 +260,7 @@ test("a press on the bar passes the ties to the reader's own row", async (t) => 
   reads.length = 0;
   const host = await mount(t, { callsign: "reader" });
   await waitFor(() => bar(host), "bar");
-  assert.match(bar(host)!.textContent!, /^Rank 5.*You\$48\.00 to top 3All-time PnL \+\$50\.00Go to your row$/);
+  assert.match(bar(host)!.textContent!, /^Rank 5.*You\$48 to top 3All-time PnL \+\$50Go to your row$/);
   assert.equal(host.querySelector('[data-stat="c:reader"]'), null);
   await act(async () => { bar(host)!.querySelector("button")!.dispatchEvent(testEvent("click")); });
   const row = await waitFor(() => host.querySelector('[data-stat="c:reader"]'), "own row");

@@ -109,7 +109,7 @@ export function WalletView({ address, initial, month, nowMs, receipts, readAt }:
     <PageBack header />
     <ProfileBoard
       identity={<ProfileIdentity
-        avatar={<AvatarBall decorative name={address.slice(2)} size="xl" toneKey={address} />}
+        avatar={<AvatarBall decorative name={address} size="xl" toneKey={address} />}
         byline={<WalletByline address={address} callsign={query.isSuccess ? query.data.callsign : null} />}
         name={<span title={address}>{short}</span>}
       />}

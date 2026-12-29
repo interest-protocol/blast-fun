@@ -200,7 +200,8 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
     assert.equal(geometry.columns.length, 3, `three lanes at ${width}`);
     const [first, ...rest] = geometry.columns;
     assert.ok(rest.every((column) => Math.abs(column - first) <= 1), `lanes stay equal at ${width}`);
-    assert.ok(Math.abs(geometry.columns.reduce((a, b) => a + b, 0) + 32 - geometry.width) <= 2,
+    // Two .5rem gaps and nothing at the sides: the outer lanes stand on the line of the tabs and the dock.
+    assert.ok(Math.abs(geometry.columns.reduce((a, b) => a + b, 0) + 16 - geometry.width) <= 2,
       `lanes fill the board at ${width}`);
     if (geometry.layoutWidth - RAIL <= MEASURE) assert.equal(geometry.leftOfBoard, Math.round(want.gutter), `board keeps its gutter past the rail at ${width}`);
   }

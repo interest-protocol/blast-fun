@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { DataList } from "../../DataList.tsx";
+import { DataList, ListSwitch } from "../../DataList.tsx";
 import { PageTabs } from "../../PageTabs.tsx";
 import {
-  HISTORY_COLUMNS, HISTORY_NAMES, HISTORY_TABS, PRESALE_COLUMNS, PRESALE_NAMES, PRESALE_TABS,
-  VESTING_COLUMNS, VESTING_LABELS, VESTING_NAMES, VESTING_TABS, type HistoryTab, type VestingTab,
+  HISTORY_COLUMNS, HISTORY_NAMES, HISTORY_TAB_NAMES, HISTORY_TABS, historyTabOf, PRESALE_COLUMNS, PRESALE_NAMES, PRESALE_TABS,
+  VESTING_COLUMNS, VESTING_LABELS, VESTING_NAMES, VESTING_TABS, VISITED, type HistoryList, type VestingTab,
 } from "./tool-tabs.ts";
 
 /** A list with no row in it: still reading, or why it shows none. */
@@ -19,10 +19,16 @@ export function ListFrame({ label, columns, action, filter, empty }: Readonly<{
     pending={!empty} row={() => null} search={{ placeholder: "Search " + label.toLowerCase() }} />;
 }
 
+/** Coins or wallets, on the Visited tab only. Without `onList` it holds its place. */
+export function VisitedSwitch({ list, onList }: Readonly<{ list: HistoryList; onList?: (list: "coins" | "wallets") => void }>) {
+  return list === "coins" || list === "wallets"
+    ? <ListSwitch aria-label="Visited" disabled={!onList} items={VISITED} onValueChange={next => onList?.(next)} value={list} /> : null;
+}
+
 /** History's tabs before its code or its account arrives. */
-export function HistoryFrame({ tab = "transactions" }: Readonly<{ tab?: HistoryTab }>) {
-  return <PageTabs group="history" label="History" names={HISTORY_NAMES} tab={tab} tabs={HISTORY_TABS}>
-    <ListFrame action={tab !== "likes"} columns={HISTORY_COLUMNS[tab]} label={HISTORY_NAMES[tab]} />
+export function HistoryFrame({ list = "transactions" }: Readonly<{ list?: HistoryList }>) {
+  return <PageTabs group="history" label="History" names={HISTORY_TAB_NAMES} tab={historyTabOf(list)} tabs={HISTORY_TABS}>
+    <ListFrame action={list !== "likes"} columns={HISTORY_COLUMNS[list]} filter={<VisitedSwitch list={list} />} label={HISTORY_NAMES[list]} />
   </PageTabs>;
 }
 
