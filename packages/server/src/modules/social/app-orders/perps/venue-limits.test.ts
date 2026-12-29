@@ -44,7 +44,27 @@ test("the count of all processes decides, and a process keeps to its own part wh
   assert.equal(asked, 7);
 });
 
-test("a shared count that is away or slow says so soon, and refuses nobody", async () => {
+test("a late shared refusal sends nothing even with local room, and a fresh grant still works", async () => {
+  const budget = { venue: "test", most: 1, windowMs: 1_000 };
+  const pending = Promise.withResolvers<number>();
+  let asked = 0;
+  let next = pending.promise;
+  const together = takeTogether({ execute: () => next }, "test", budget);
+  const read = withinBudget((async () => { asked += 1; return new Response("ok"); }) as unknown as typeof fetch, budget, Date.now, together);
+  const holds = setInterval(() => undefined, 1_000);
+  try {
+    await assert.rejects(read("https://example.test"), { name: "VenueBusyError" });
+  } finally {
+    pending.resolve(0);
+    clearInterval(holds);
+  }
+  assert.equal(asked, 0);
+  next = Promise.resolve(1);
+  await read("https://example.test");
+  assert.equal(asked, 1);
+});
+
+test("a shared count distinguishes a refusal, an outage and a slow reply", async () => {
   const budget = { venue: "test", most: 2, windowMs: 1_000 };
   const take = (execute: () => Promise<unknown>) => takeTogether({ execute }, "test", budget)();
   assert.equal(await take(async () => { throw new Error("away"); }), "away");

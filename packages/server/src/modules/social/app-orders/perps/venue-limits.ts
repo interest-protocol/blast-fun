@@ -24,12 +24,12 @@ export function withinBudget(transport: typeof fetch, { venue, most, windowMs }:
   const sent: number[] = [];
   let aloneUntilMs = Number.NEGATIVE_INFINITY;
   return (async (...ask: Parameters<typeof fetch>) => {
-    const answer = together ? await together() : "late";
+    const answer = together ? await together() : undefined;
     const nowMs = now();
     while (sent.length > 0 && sent[0]! <= nowMs - windowMs) sent.shift();
     if (answer === "away") aloneUntilMs = nowMs + windowMs;
-    const alone = typeof answer === "string" || nowMs < aloneUntilMs;
-    if (answer === false || (alone && sent.length >= most)) {
+    const alone = !together || nowMs < aloneUntilMs;
+    if (answer === false || answer === "late" || (alone && sent.length >= most)) {
       observeMetric("app_perps.venue_budget", { venue, outcome: "spent" });
       throw new VenueBusyError(`Too many reads of ${venue} at once.`);
     }

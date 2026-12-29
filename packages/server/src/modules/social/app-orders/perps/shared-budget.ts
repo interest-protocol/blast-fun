@@ -18,7 +18,7 @@ return 1
 `);
 
 export type Budget = Readonly<{ venue: string; most: number; windowMs: number }>;
-/** Whether one more request may go. `late`: the store counts it, but its answer takes too long to wait for. `away`: it isn't counted. */
+/** Whether one more request may go. `late`: the store may still refuse the request after our deadline. `away`: it isn't counted. */
 export type TakeTogether = () => Promise<boolean | "late" | "away">;
 /** A slow store must not use up the time that a person waits for the venue. */
 const ANSWER_MS = 50;
