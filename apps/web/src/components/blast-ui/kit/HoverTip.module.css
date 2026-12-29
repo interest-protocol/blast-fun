@@ -116,9 +116,9 @@
     opacity:0;
   }
   .preview[data-open]:not([data-instant="focus"]) {
-    transition:opacity var(--t1) var(--ease-std);
+    /* Base UI sets transition:none inline on mount. Start with the buttons on that frame. */
+    transition:opacity var(--t1) var(--ease-std) !important;
   }
-  /* Start on mount alongside the buttons, without waiting for the tooltip's next frame. */
   @starting-style {
     .preview[data-open]:not([data-instant="focus"]) { opacity:0; }
   }
