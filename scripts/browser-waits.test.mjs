@@ -26,3 +26,13 @@ test('a provider is told its chain', () => {
   assert.deepEqual(found('new BrowserProvider(wallet, undefined, { staticNetwork: true })'), ['network']);
   assert.deepEqual(found('new BrowserProvider(wallet, chain, { staticNetwork: true })'), []);
 });
+
+test('a provider requires a chain and an effective static network option', () => {
+  for (const chain of ['null', 'undefined', 'void 0']) {
+    assert.deepEqual(found(`new BrowserProvider(wallet, ${chain}, { staticNetwork: true })`), ['network'], chain);
+  }
+  for (const options of ['staticNetwork', 'staticNetwork: undefined', 'staticNetwork: null', 'staticNetwork: true, ...options', 'staticNetwork: true, staticNetwork: false']) {
+    assert.deepEqual(found(`new BrowserProvider(wallet, chain, { ${options} })`), ['network'], options);
+  }
+  assert.deepEqual(found('new BrowserProvider(wallet, chain, { ...options, "staticNetwork": true, polling: true })'), []);
+});

@@ -10,7 +10,7 @@ import {
   type CreateVesting,
 } from "@blast/core/modules/vesting/model.ts";
 import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
-import { dotSuiName, SUI_ADDRESS_WANTED } from "#web/lib/sui-address-input.ts";
+import { dotSuiName, SUI_ADDRESS_WANTED } from "#web/lib/sui-address-format.ts";
 const DAY = 86_400_000n;
 export type Release = Readonly<{ key: string; date: string; amount: string }>;
 export type ScheduleInput = Readonly<{

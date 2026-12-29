@@ -46,9 +46,11 @@ export const knownNetwork = {
       NewExpression(node) {
         const [, chain, options] = node.arguments;
         if (!/^(Browser|JsonRpc|WebSocket)Provider$/.test(node.callee.name ?? node.callee.property?.name)) return;
-        const isGiven = chain && chain.name !== 'undefined' && options?.type === 'ObjectExpression'
-          && options.properties.some(({ key, value }) => key?.name === 'staticNetwork' && value.value !== false);
-        if (!isGiven) context.report({ node, messageId: 'network' });
+        const hasChain = chain && chain.name !== 'undefined' && chain.value !== null && chain.operator !== 'void' && chain.type !== 'SpreadElement';
+        // A later spread or computed key could override an earlier staticNetwork setting.
+        const setting = options?.type === 'ObjectExpression' && options.properties.findLast((property) =>
+          property.type === 'SpreadElement' || property.computed || (property.key.name ?? property.key.value) === 'staticNetwork');
+        if (!hasChain || !setting || setting.computed || setting.value?.value !== true) context.report({ node, messageId: 'network' });
       },
     };
   },

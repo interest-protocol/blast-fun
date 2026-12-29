@@ -1,7 +1,8 @@
 // A page, a catalog example and every file they bring in without a "use client" line are drawn on the server.
 // Such a file calls nothing that lives in a client file and hands no function to a client component.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -66,27 +67,32 @@ const acrossTheLine = (from, brought) => ({
 
 function faults(file, code, brought = new Set()) {
   const messages = new Linter().verify(code, [{
-    files: ['**/*.tsx'],
+    files: ['**/*.ts', '**/*.tsx'],
     linterOptions: { reportUnusedDisableDirectives: 'off' },
     languageOptions: { parser, parserOptions: { ecmaFeatures: { jsx: true } } },
     plugins: { server: { rules: { line: acrossTheLine(file, brought) } } },
     rules: { 'server/line': 'error' },
-  }], { filename: 'file.tsx', allowInlineConfig: false });
+  }], { filename: file.endsWith('.tsx') ? 'file.tsx' : 'file.ts', allowInlineConfig: false });
   return messages.map(({ line, message }) => `${file.replace(WEB, '')}:${line} ${message}`);
+}
+
+function walk(files) {
+  const found = [];
+  // A set also walks what is added on the way.
+  for (const file of files) {
+    const code = readFileSync(file, 'utf8');
+    if (!isClient(code)) found.push(...faults(file, code, files));
+    // The catalog collects its examples on the server; what needs the browser goes to an `.example.client.tsx`.
+    else if (file.endsWith('.example.tsx')) found.push(`${file.replace(WEB, '')} is a client file`);
+  }
+  return found;
 }
 
 test('nothing of the browser is called on the server', () => {
   const names = trackedFiles(WEB, ['src/app/**/page.tsx', 'src/app/**/layout.tsx', 'src/**/*.example.tsx']);
   assert.ok(names.length > 100, `only ${names.length} files: the search finds nothing`);
   const files = new Set(names.map((name) => join(WEB, name)));
-  const found = [];
-  // A set also walks what is added on the way.
-  for (const file of files) {
-    const code = readFileSync(file, 'utf8');
-    if (!isClient(code)) found.push(...file.endsWith('.tsx') ? faults(file, code, files) : []);
-    // The catalog collects its examples on the server; what needs the browser goes to an `.example.client.tsx`.
-    else if (file.endsWith('.example.tsx')) found.push(`${file.replace(WEB, '')} is a client file`);
-  }
+  const found = walk(files);
   assert.ok(files.size > names.length, 'no file brings in another: the walk finds nothing');
   assert.deepEqual(found, []);
 });
@@ -101,4 +107,14 @@ test('the check sees a call and a function that cross over', () => {
   }
   assert.equal(seen('<AvatarBall>{() => null}</AvatarBall>'), 1);
   assert.equal(seen('<AvatarBall name="a" face={<b>1</b>} />'), 0);
+});
+
+test('the server walk follows a TypeScript helper into a client import', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'blast-server-walk-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const page = join(dir, 'page.tsx');
+  writeFileSync(page, "import { label } from './helper'; export default () => <b>{label}</b>;");
+  writeFileSync(join(dir, 'helper.ts'), "import { caption } from './client.ts'; export const label = <string>caption();");
+  writeFileSync(join(dir, 'client.ts'), "'use client'; export function caption() { return 'Coin'; }");
+  assert.deepEqual(walk(new Set([page])), [join(dir, 'helper.ts') + ':1 it calls caption, which only runs in the browser']);
 });
