@@ -410,22 +410,26 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
   };
 }
 
-/**
- * The wallet's own SUI or USDC as a sheet row. Without these two the rows did not add up to the
- * total over them, which left people counting the difference themselves. Cash has nothing to
- * compare against and no coin page of its own, so the row carries no gain and no link; the drawer
- * gives it Swap, and its Deposit, Withdraw and Bridge are where cash moves.
- */
-export function cashCoinOf(pay: QuickPay, wallet: WalletCoin, hidden: boolean): DesktopPortfolioCoin {
-  const { coinType: type, symbol } = quickPayCoin(pay);
+/** Cash uses the same coin type for the page, the wallet return and Swap. */
+export function cashIdentity(pay: QuickPay) {
+  const { coinType, symbol } = quickPayCoin(pay);
   return {
-    key: type,
+    key: coinType,
     symbol,
-    name: coreCoin(type)?.name ?? symbol,
+    name: coreCoin(coinType)?.name ?? symbol,
     logo: PAY_COIN_ICON[symbol],
-    toneKey: type,
+    href: coinPagePath(coinType),
+  };
+}
+
+/** Cash has a balance and a Swap action, but no gain or quick buy. */
+export function cashCoinOf(pay: QuickPay, wallet: WalletCoin, hidden: boolean): DesktopPortfolioCoin {
+  const identity = cashIdentity(pay);
+  return {
+    ...identity,
+    toneKey: identity.key,
     value: hidden ? HIDDEN_AMOUNT : wallet.usd === null ? "" : sheetValue(wallet.usd),
-    amount: hidden ? null : `${coinUnits(wallet.units)} ${symbol}`,
+    amount: hidden ? null : `${coinUnits(wallet.units)} ${identity.symbol}`,
     gain: null,
     ...(hidden || wallet.usd !== null ? { gainMissing: hidden ? { text: HIDDEN_AMOUNT } : { note: "Cash in your wallet, so there is no gain to measure." } } : {}),
   };
