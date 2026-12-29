@@ -791,6 +791,7 @@ for (const frame of FRAMES) {
     const row = home.row("AUG");
     await row.waitFor();
     await home.live({ scope: "home:graduated" });
+    await home.live({ scope: `pool:${poolOf(COINS.AUG!)}` });
     // Start from a complete quote after the first snapshot, including the comparison price.
     await stub.tick({ symbol: "AUG", cap: 151_000, change: 5.2, volume: 723 });
     await eventually(async () => (await rowText(row)).includes("5.2%"), "starting percentage");
