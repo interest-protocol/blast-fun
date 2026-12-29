@@ -24,9 +24,10 @@ const position = z.string().regex(/^[0-9-]{5,60}_[0-9]{1,16}$/);
 type Position = Readonly<{ trade: string; candleMs: number }>;
 export type PadLiveRequest = Readonly<{ interval: CandleInterval; after: Position | null }>;
 
-/** How far the pads were read for a page. */
-const read = { pads_checkpoint: z.number().int().nonnegative().nullable() };
-const coinPage = z.object({ ...read, coin: z.looseObject({ launch_id: z.string() }) });
+/** How far a page was read: Blast's own coins come from the market, the other pads' from a reader with a pace of its own. */
+const checkpoint = z.number().int().nonnegative().nullable();
+const read = { provenance: z.object({ checkpoint }), pads_checkpoint: checkpoint };
+const coinPage = z.object({ ...read, coin: z.looseObject({ launch_id: z.string(), pad: z.string() }) });
 const candlePage = z.object({ ...read, interval, candles: z.array(z.looseObject({ bucket_start: z.number().int().nonnegative() })) });
 const tradePage = z.object({ ...read, trades: z.array(z.looseObject({ cursor: z.string().regex(PAD_TRADE_CURSOR), launch_id: z.string() })) });
 
@@ -86,7 +87,7 @@ export function padLiveAnswer(request: PadLiveRequest, bodies: readonly [unknown
   );
   // An answer from a server that is behind must not take the reader back.
   const newest = { trade: fresh[0]?.cursor ?? after?.trade ?? NO_TRADE, candleMs: Math.max(from, changed.at(-1)?.bucket_start ?? 0) };
-  const reads = [coinRead, candlesRead, tradesRead].map((page) => page.pads_checkpoint);
+  const reads = [coinRead, candlesRead, tradesRead].map((page) => coin.pad === "blast" ? page.provenance.checkpoint : page.pads_checkpoint);
   return {
     coin, interval: request.interval, candles: changed, trades: fresh.slice(0, TRADES),
     /** How far all three were read. A reader that holds a later one keeps what it has. */

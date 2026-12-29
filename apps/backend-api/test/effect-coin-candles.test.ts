@@ -729,8 +729,9 @@ test("Effect answers an open coin's changes and refuses a query that is not one"
       origin: "https://infra.test",
       fetch: async () =>
         Response.json({
-          pads_checkpoint: 100,
-          coin: { launch_id: CURVE.id },
+          provenance: { checkpoint: 100 },
+          pads_checkpoint: 90,
+          coin: { launch_id: CURVE.id, pad: "blast" },
           coins: [],
           interval: "1m",
           candles: [],
@@ -745,7 +746,8 @@ test("Effect answers an open coin's changes and refuses a query that is not one"
   try {
     const answer = await live("interval=1m&after=100-1-3_540000");
     assert.equal(answer.status, 200);
-    assert.equal((await answer.json()).newest, "100-1-3_540000");
+    const { newest, checkpoint } = await answer.json();
+    assert.deepEqual([newest, checkpoint], ["100-1-3_540000", 100]);
     assert.equal((await live("interval=1m&before=1-1-1")).status, 400);
     const list = await runtime.handler(
       new Request(

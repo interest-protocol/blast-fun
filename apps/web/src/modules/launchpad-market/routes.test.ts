@@ -474,10 +474,11 @@ test("market failures never expose upstream secrets and provide a support refere
 test("an open coin's changes are its three shared reads, cut to what came after the reader's newest", async () => {
   const trade = (cursor: string) => ({ cursor, launch_id: LAUNCH, side: "buy" });
   const candle = (minute: number) => ({ bucket_start: minute * 60_000, close: "1" });
+  const provenance = { checkpoint: 900 };
   const bodies = {
-    coin: { pads_checkpoint: 102, coin: { launch_id: LAUNCH, holders: 7 } },
-    candles: { pads_checkpoint: 101 as number | null, interval: "1m", candles: [candle(4), candle(9), candle(10)] },
-    trades: { pads_checkpoint: 103, trades: [trade("100-2-0"), trade("100-1-3"), trade("99-30-0")] },
+    coin: { provenance, pads_checkpoint: 102, coin: { launch_id: LAUNCH, pad: "popular", holders: 7 } },
+    candles: { provenance: { checkpoint: 899 }, pads_checkpoint: 101 as number | null, interval: "1m", candles: [candle(4), candle(9), candle(10)] },
+    trades: { provenance, pads_checkpoint: 103, trades: [trade("100-2-0"), trade("100-1-3"), trade("99-30-0")] },
   };
   const blast = infra((path) => ({ status: 200, body: JSON.stringify(path.includes("/candles") ? bodies.candles : path.includes("/trades") ? bodies.trades : bodies.coin) }));
   const counts = limiter();
@@ -509,6 +510,8 @@ test("an open coin's changes are its three shared reads, cut to what came after 
   assert.deepEqual([short.trades.length, short.gap], [50, true], "one is missing");
   bodies.candles.pads_checkpoint = null;
   assert.equal((await (await live("interval=1m")).json()).checkpoint, null);
+  bodies.coin.coin.pad = "blast";
+  assert.equal((await (await live("interval=1m")).json()).checkpoint, 899, "a Blast coin's reads don't wait for the other pads");
   assert.equal((await live("interval=5m")).status, 503, "candles of another interval");
   bodies.candles = { ...bodies.candles, interval: "1w", candles: [] };
   const week = await (await live("interval=1w&after=0-0-0_0")).json();
@@ -524,7 +527,7 @@ test("an open coin's changes are its three shared reads, cut to what came after 
 
 test("an open coin's answer fails whole when one of its reads fails, and is never public then", async () => {
   for (const [status, answered] of [[404, 404], [500, 500], [200, 503]] as const) {
-    const blast = infra((path) => ({ status: path.includes("/trades") ? status : 200, body: JSON.stringify({ pads_checkpoint: 1, ...(path.includes("/candles") ? { interval: "1m", candles: [] } : { coin: { launch_id: LAUNCH } }) }) }));
+    const blast = infra((path) => ({ status: path.includes("/trades") ? status : 200, body: JSON.stringify({ provenance: { checkpoint: 1 }, pads_checkpoint: 1, ...(path.includes("/candles") ? { interval: "1m", candles: [] } : { coin: { launch_id: LAUNCH, pad: "popular" } }) }) }));
     const response = await testMarketRoutes(INFRA, { fetch: blast.fetcher }).handle(get(`/pads/coins/${LAUNCH}/live?interval=1m`), testClient());
     assert.equal(response.headers.get("Cache-Control"), PRIVATE);
     assert.equal(response.status, answered);
