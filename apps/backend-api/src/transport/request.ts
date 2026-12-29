@@ -10,7 +10,7 @@ import {
 } from "@blast/core/modules/backend-api/gateway.ts";
 import {
   HOLDER_HISTORY_WAIT_MS,
-  readsHolderHistory,
+  mayReadLong,
 } from "@blast/core/modules/backend-api/holder-history.ts";
 import {
   OPERATOR_METHODS,
@@ -82,9 +82,9 @@ export function requestTarget(request: Request, options: BackendHttpOptions) {
   return readOnly(request) ? readTarget(path) : refusal(405, "read_only");
 }
 
-/** Only the web app's own relay gets longer for a coin's holder history: its path needs a gateway proof. */
+/** Only the web app's own relay gets longer for the reads that may take long: its path needs a gateway proof. */
 function readTarget(path: string) {
-  const slow = path.startsWith(`${INTERNAL_READ_PREFIX}/`) && readsHolderHistory(path);
+  const slow = path.startsWith(`${INTERNAL_READ_PREFIX}/`) && mayReadLong(path);
   return {
     kind: "read",
     path,

@@ -2,10 +2,10 @@ import type { PadHomeReader } from "./pad-home.ts";
 import { visibleMarketPage } from "./visible-page.ts";
 import { z } from "zod";
 import { publicJson } from "@blast/core/lib/http-errors.ts";
-import { observeMetric, recordMetric } from "@blast/core/lib/metrics.ts";
+import { errorLabel, observeMetric, recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ClientAddress } from "@blast/core/lib/web-security/client-address.ts";
 import type { LaunchpadMarketRateBucket, RateBucket, RateLimitPort } from "@blast/core/lib/web-security/rate-limits.ts";
-import { HOLDER_HISTORY_WAIT_MS, readsHolderHistory } from "@blast/core/modules/backend-api/holder-history.ts";
+import { HOLDER_HISTORY_WAIT_MS, mayReadLong } from "@blast/core/modules/backend-api/holder-history.ts";
 import { classifiedActivityPath } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { CursorError } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { coinCandlesPath, coinTradesPath, poolCandlesPath, poolTradesPath, CANDLE_INTERVALS, type CandleInterval, type CandleRequest, type TradeRequest } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -639,7 +639,7 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
       const init: RequestInit = {
         cache: "no-store",
         headers: { accept: "application/json" },
-        signal: AbortSignal.timeout(dependencies.timeoutMs ?? (readsHolderHistory(path) ? HOLDER_HISTORY_WAIT_MS.server : TIMEOUT_MS)),
+        signal: AbortSignal.timeout(dependencies.timeoutMs ?? (mayReadLong(path) ? HOLDER_HISTORY_WAIT_MS.server : TIMEOUT_MS)),
       };
       ({ status, text } = await visibleMarketPage(route, input, async (url) => {
         if (upstream.readText) return upstream.readText(url, init, at?.(), answers);
@@ -648,8 +648,8 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
         if (bounded === null) throw new RangeError("Market body exceeds the read limit");
         return { status: response.status, text: bounded };
       }));
-    } catch {
-      metric(route, "unreachable");
+    } catch (error) {
+      metric(route, "unreachable", { cause: errorLabel(error), ms: Math.round(performance.now() - startedMs) });
       return refusal(502, "unreachable", "Market data could not be read.");
     }
     // How long the market answer took, per route (launch and holder rewards among them); a

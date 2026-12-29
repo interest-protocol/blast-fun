@@ -20,3 +20,13 @@ const HOLDER_HISTORY = /\/coins\/[^/?#]+\/(?:links|distributions)(?:[?#]|$)/;
 export function readsHolderHistory(target: string): boolean {
   return HOLDER_HISTORY.test(target);
 }
+
+const PAD_LIST = /\/pads\/coins(?:[?#]|$)/;
+
+/**
+ * Whether a read gets the times above. The list of every launchpad's coins does too: giving up on it earlier than
+ * blast-infra does loses an answer that was on its way, and the reader's next try starts the same work again.
+ */
+export function mayReadLong(target: string): boolean {
+  return readsHolderHistory(target) || PAD_LIST.test(target);
+}

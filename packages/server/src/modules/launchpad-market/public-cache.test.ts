@@ -192,7 +192,7 @@ test("a map that is not from the day asked for is refused and never kept, so the
   assert.deepEqual([statuses, reads], [[503, 200, 200], 2]);
 });
 
-test("a slow read of a coin's holder history is given longer than blast-infra's own six seconds, every other read three", async (t) => {
+test("a slow read of a coin's holder history or of the coin list is given longer than blast-infra's own six seconds, every other read three", async (t) => {
   const waits: number[] = [];
   t.mock.method(AbortSignal, "timeout", (ms: number) => {
     waits.push(ms);
@@ -200,14 +200,15 @@ test("a slow read of a coin's holder history is given longer than blast-infra's 
   });
   const routes = createMarketRoutes({ limiter: null, upstream: () => ({ origin, fetch: async () => Response.json({}) }) });
   const coin = `coins/0x${"a".repeat(64)}::meme::MEME`;
-  for (const path of [`${coin}/links`, `${coin}/distributions`, coin, `${coin}/holders?view=snapshot`]) {
+  const one = `pads/coins/0x${"b".repeat(64)}`;
+  for (const path of [`${coin}/links`, `${coin}/distributions`, "pads/coins", "pads/coins?sort=volume&limit=100", one, coin, `${coin}/holders?view=snapshot`]) {
     const response = await routes.handle(new Request(`https://blast.test/api/launchpad/market/${path}`), testClient());
     assert.equal(response.status, 200, path);
   }
-  assert.deepEqual(waits, [7_000, 7_000, 3_000, 3_000]);
+  assert.deepEqual(waits, [7_000, 7_000, 7_000, 7_000, 3_000, 3_000, 3_000]);
   const { waitMs } = PUBLIC_READ_OPTIONS.market!;
   assert.ok(typeof waitMs === "function");
-  assert.deepEqual([`${coin}/links`, `${coin}/links?day=2026-12-01`, `${coin}/distributions`, coin].map(path => waitMs(`${origin}/v1/${path}`)), [7_000, 7_000, 7_000, undefined], "and one replica waits as long for another's read");
+  assert.deepEqual([`${coin}/links`, `${coin}/links?day=2026-12-01`, `${coin}/distributions`, "pads/coins?sort=new", one, coin].map(path => waitMs(`${origin}/v1/${path}`)), [7_000, 7_000, 7_000, 7_000, undefined, undefined], "and one replica waits as long for another's read");
 });
 
 test("a busy pool's full candle page is kept packed, so readers at once and just after share one read", async () => {

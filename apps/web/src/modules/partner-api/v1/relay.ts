@@ -3,7 +3,7 @@ import { frontendClientAddress, SHARED_RENDER_ADDRESS } from "@blast/core/module
 import { relayConfig, type RelayConfig } from "@blast/server/private/relay-config.ts";
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
 import { INTERNAL_READ_PREFIX } from "@blast/core/modules/backend-api/gateway.ts";
-import { HOLDER_HISTORY_WAIT_MS, readsHolderHistory } from "@blast/core/modules/backend-api/holder-history.ts";
+import { HOLDER_HISTORY_WAIT_MS, mayReadLong } from "@blast/core/modules/backend-api/holder-history.ts";
 import { callBackend, type BackendFetch } from "@blast/core/modules/backend-api/relay-client.ts";
 import { firstPartyReadCodes } from "@blast/server/modules/partner-api/v1/failures.ts";
 import {
@@ -112,7 +112,7 @@ export function createBackendRelay(
         headers: relayRequestHeaders(request, options.firstParty),
         signing: { scheme: "gateway", secret, ip: clientAddress, namespace: options.namespace },
         signal: request.signal,
-        timeoutMs: readsHolderHistory(canonicalPath) ? HOLDER_HISTORY_WAIT_MS.relay : TIMEOUT_MS,
+        timeoutMs: mayReadLong(canonicalPath) ? HOLDER_HISTORY_WAIT_MS.relay : TIMEOUT_MS,
         redirect: "error",
         fetch: bondingOriginAudit(request, options.fetch, bondingAuditScope !== undefined),
       });

@@ -573,7 +573,7 @@ test(
 );
 
 test(
-  "a coin's linked wallets that take over six seconds still answer, every other read ends at four",
+  "a coin's linked wallets and the coin list that take over six seconds still answer, every other read ends at four",
   { timeout: 15_000 },
   async (t) => {
     const routes = createMarketRoutes({
@@ -594,7 +594,7 @@ test(
       async handle(request, client, gateway) {
         assert.equal(gateway, true);
         const path = new URL(request.url).pathname.replace(/^.*\/api\/v1\//, "/api/launchpad/");
-        return path.endsWith("/links")
+        return path.endsWith("/links") || path.endsWith("/pads/coins")
           ? routes.handle(new Request(new URL(path, request.url)), client)
           : pause(6_200, Response.json({ slow: true }));
       },
@@ -605,7 +605,13 @@ test(
       fetch(url, {
         headers: signGatewayRequest(new Request(url), secret, "198.51.100.9", namespace),
       });
-    const [links, other] = await Promise.all([read(`${coin}/links`), read(coin)]);
+    const list = `${origin(runtime.server)}/internal/public-read/api/v1/market/pads/coins`;
+    const [links, coins, other] = await Promise.all([
+      read(`${coin}/links`),
+      read(list),
+      read(coin),
+    ]);
+    assert.equal(coins.status, 200);
     assert.equal(links.status, 200);
     assert.deepEqual(await links.json(), { slow: true });
     assert.equal(other.status, 503);
