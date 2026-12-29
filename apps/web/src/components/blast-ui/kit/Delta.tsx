@@ -42,11 +42,13 @@ export function RollText({ text, before, tick = 0 }: Readonly<{ text: string; be
   const down = roll && current.amount < prior.amount;
   return [...text].map((char, index) => {
     const old = roll && before?.[index];
+    // Keep place identity aligned from the units end as a quote grows or shrinks.
+    const place = text.length - index;
     if (!old || old === char || !/\d/.test(old) || !/\d/.test(char)) {
-      return <span key={index}><span>{char}</span></span>;
+      return <span key={place}><span>{char}</span></span>;
     }
     return (
-      <span className={clsx("rl", tick % 2 ? "a" : "b", styles.digit, down && styles.down)} key={index}>
+      <span className={clsx("rl", tick % 2 ? "a" : "b", styles.digit, down && styles.down)} key={place}>
         <span key={char}>{char}<span aria-hidden="true" data-before={old} /></span>
       </span>
     );

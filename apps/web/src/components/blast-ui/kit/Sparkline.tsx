@@ -55,15 +55,15 @@ export function Sparkline({ values, form, series, trend: shown }: SparklineProps
   const stroke = useRef<SVGPathElement>(null);
   const fill = useRef<SVGPathElement>(null);
   const tip = useRef<SVGPathElement>(null);
-  const last = useRef({ series, values, points, frame: 0 });
+  const last = useRef<Plot>({ series, values, points });
 
   useLayoutEffect(() => {
     const state = last.current;
     if (state.series === series && state.values.length === values.length && state.values.every((v, i) => v === values[i])) return;
-    if (state.frame) cancelAnimationFrame(state.frame);
+    state.stop?.();
     const from = state.points;
     const moved = series && series === state.series && state.values.at(-1) !== values.at(-1);
-    const next = { series, values, points, frame: 0 };
+    const next: Plot = { series, values, points };
     last.current = next;
     const dot = tip.current;
     // React may skip writing a target equal to the previous target while the DOM is still between them.
@@ -73,24 +73,14 @@ export function Sparkline({ values, form, series, trend: shown }: SparklineProps
     dot.setAttribute("opacity", "0");
     if (!moved || document.hidden || prefersReducedMotion() || motionMode() !== "Full") return;
 
-    // Retarget from the last painted shape even when another price arrives mid-frame.
-    const start = performance.now();
-    function draw(now: number) {
-      const elapsed = Math.max(0, now - start);
-      const t = Math.min(1, elapsed / MOTION.smooth);
-      next.points = t === 1 ? points : blendPoints(from, points, 1 - (1 - t) ** 3);
-      const shape = sparkShape(next.points);
-      stroke.current?.setAttribute("d", shape.line);
-      fill.current?.setAttribute("d", shape.area);
-      tip.current?.setAttribute("d", `M100 ${next.points.at(-1)![1]}h0`);
-      tip.current?.setAttribute("opacity", String(1 - t ** 3));
-      next.frame = t < 1 ? requestAnimationFrame(draw) : 0;
-    }
-    draw(start);
+    const lineNode = stroke.current;
+    const areaNode = fill.current;
+    if (!lineNode || !areaNode) return;
+    next.stop = animatePrice(from, points, next, lineNode, areaNode, dot);
   }, [series, values, points, line, area]);
 
   useLayoutEffect(() => () => {
-    if (last.current.frame) cancelAnimationFrame(last.current.frame);
+    last.current.stop?.();
   }, []);
   const { className, width, height, hidden } = FORMS[form];
   return (
@@ -102,4 +92,26 @@ export function Sparkline({ values, form, series, trend: shown }: SparklineProps
       {series && <path ref={tip} data-spark-tip="" opacity="0" strokeLinecap="round" strokeWidth="4" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
     </svg>
   );
+}
+
+type Points = ReturnType<typeof sparkPoints>;
+type Plot = Pick<SparklineProps, "series" | "values"> & { points: Points; stop?: () => void };
+
+/** Keep the last painted shape so the next price can interrupt the move. */
+function animatePrice(from: Points, to: Points, plot: Plot, line: SVGPathElement, area: SVGPathElement, tip: SVGPathElement) {
+  const start = performance.now();
+  let frame = 0;
+  function draw(now: number) {
+    const elapsed = Math.max(0, now - start);
+    const t = Math.min(1, elapsed / MOTION.smooth);
+    plot.points = t === 1 ? to : blendPoints(from, to, 1 - (1 - t) ** 3);
+    const shape = sparkShape(plot.points);
+    line.setAttribute("d", shape.line);
+    area.setAttribute("d", shape.area);
+    tip.setAttribute("d", `M100 ${plot.points.at(-1)![1]}h0`);
+    tip.setAttribute("opacity", String(1 - t ** 3));
+    frame = t < 1 ? requestAnimationFrame(draw) : 0;
+  }
+  draw(start);
+  return () => { if (frame) cancelAnimationFrame(frame); };
 }
