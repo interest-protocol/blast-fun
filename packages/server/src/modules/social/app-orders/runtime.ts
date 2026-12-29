@@ -164,11 +164,11 @@ function ports(): Ports {
     });
     const coins = (coinTypes: readonly string[]) => readTradeCoins(socialTradeDatabase(), coinTypes, Date.now());
     const pads = createPadTrades({
-      batch: tradeBatchDependencies, swap: createSuiSwap({ now: Date.now, coins }), launchOf: createPadLaunches(padReader()), buying: () => settings().pads, followUpgrades: () => settings().pad_upgrades, gas,
+      batch: tradeBatchDependencies, freeRouter: socialFreeTradeRouter, swap: createSuiSwap({ now: Date.now, coins }), launchOf: createPadLaunches(padReader()), buying: () => settings().pads, followUpgrades: () => settings().pad_upgrades, gas,
     });
     const trades = createSuiTrades({
       batch: tradeBatchDependencies,
-      launchRouter: socialFreeTradeRouter,
+      freeRouter: socialFreeTradeRouter,
       coins,
       pads,
       launchOf: (coinType) => kept(launches, coinType, () => blastLaunchOf(socialTradeDatabase(), coinType)),

@@ -7,9 +7,9 @@ import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
-import { grossForNetOut } from "@blast/core/modules/social/trades/cetus-route.ts";
 import { appPadRefusal, evaluateAppTrade, type AppPad, type NewerPackage } from "@blast/core/modules/sponsor/app-contracts.ts";
 import { dryRunVerdict, simulationBytes } from "@blast/server/modules/social/trades/chain.ts";
+import type { TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import type { BatchDependencies } from "@blast/server/modules/social/trades/trade-batch.ts";
 
 import type { BuildResult, PriceRefusal, TradeAsk, TradePort, TradePrice } from "../../chains.ts";
@@ -21,6 +21,8 @@ import { readPadCurve, type PadCurve } from "./curve.ts";
 
 export type PadTradeDependencies = Readonly<{
   batch: () => Pick<BatchDependencies, "chain" | "router" | "now">;
+  /** Without Blast's fee, which only a buy pays. */
+  freeRouter: () => TradeRouter;
   swap: ReturnType<typeof createSuiSwap>;
   /** The curve of a coin that another launchpad made, also after it graduated. */
   launchOf(coinType: string): Promise<string | null>;
@@ -45,7 +47,9 @@ const share = (amount: bigint, part: bigint, whole: bigint) => (whole === 0n ? 0
  * The phone's least amount is held at the end of the transaction, whatever the curve and the swap promise themselves. That
  * amount comes from the curve's stored numbers and our own copy of its arithmetic, never from what the launchpad's code quotes.
  */
-export function createPadTrades({ batch, swap, launchOf, buying, followUpgrades, gas }: PadTradeDependencies) {
+export function createPadTrades({ batch, freeRouter, swap, launchOf, buying, followUpgrades, gas }: PadTradeDependencies) {
+  const routerFor = (side: TradeAsk["side"]) => (side === "sell" ? freeRouter() : batch().router);
+
   async function tradable(ask: TradeAsk, signal: AbortSignal): Promise<PadCurve | NoTrade | null> {
     const coinType = coinTypeOf(ask.assetId);
     const launchId = await launchOf(coinType);
@@ -61,7 +65,7 @@ export function createPadTrades({ batch, swap, launchOf, buying, followUpgrades,
   }
 
   async function offerBuy(curve: PadCurve, ask: TradeAsk, signal: AbortSignal): Promise<Offer | NoTrade> {
-    const { router } = batch();
+    const router = routerFor("buy");
     const swapped = curve.quoteType === USDC_COIN_TYPE ? null : await swap(router, ask.contractsVersion, USDC_COIN_TYPE, curve.quoteType, ask.payAtoms, signal);
     if (swapped && "refused" in swapped) return swapped;
     const blastFee = swapped ? share(ask.payAtoms, BigInt(router.fee?.bps ?? 0), 10_000n) : blastTradeFeeAtoms(ask.payAtoms, router.fee);
@@ -73,45 +77,38 @@ export function createPadTrades({ batch, swap, launchOf, buying, followUpgrades,
   }
 
   async function offerSale(curve: PadCurve, ask: TradeAsk, signal: AbortSignal): Promise<Offer | NoTrade> {
-    const { router } = batch();
     const fill = curve.sell(ask.payAtoms);
     if (!fill) return { refused: "no_route" };
-    const swapped = curve.quoteType === USDC_COIN_TYPE ? null : await swap(router, ask.contractsVersion, curve.quoteType, USDC_COIN_TYPE, fill.out, signal);
+    const swapped = curve.quoteType === USDC_COIN_TYPE ? null : await swap(routerFor("sell"), ask.contractsVersion, curve.quoteType, USDC_COIN_TYPE, fill.out, signal);
     if (swapped && "refused" in swapped) return swapped;
-    // Without a swap the fee is of the least the curve gives, which the transaction names: never more than the rate.
-    const blastFee = swapped?.route.blastFee ?? blastTradeFeeAtoms(minOut(fill.out, ask.slippageBps), router.fee);
-    const receive = swapped?.route.amountOut ?? fill.out - blastFee;
+    const receive = swapped?.route.amountOut ?? fill.out;
     const impact = together(true, curveImpact(ask.payAtoms, fill.out, (amount) => curve.sell(amount)?.out ?? 0n), swapped);
-    return { receive, curveOut: fill.out, swapped, blastFee, padFee: share(receive + blastFee, fill.fee, fill.out), impact };
+    return { receive, curveOut: fill.out, swapped, blastFee: 0n, padFee: share(receive, fill.fee, fill.out), impact };
   }
 
   const offerOf = (curve: PadCurve, ask: TradeAsk, signal: AbortSignal) => (ask.side === "buy" ? offerBuy(curve, ask, signal) : offerSale(curve, ask, signal));
 
-  /** What the curve must give in a sale. Where it pays USDC, also enough for the phone's least amount after the fee. */
+  /** What the curve must give in a sale. Where it pays USDC, also the phone's least amount. */
   function curveLeastOf(curve: PadCurve, { curveOut }: Offer, { slippageBps, minReceiveAtoms }: Ask): bigint {
     const least = minOut(curveOut, slippageBps);
-    if (curve.quoteType !== USDC_COIN_TYPE) return least;
-    const needed = grossForNetOut(minReceiveAtoms, batch().router.fee);
-    return needed > least ? needed : least;
+    return curve.quoteType === USDC_COIN_TYPE && minReceiveAtoms > least ? minReceiveAtoms : least;
   }
 
   async function compose(curve: PadCurve, packageId: string, offer: Offer, ask: Ask): Promise<Transaction> {
     const { sender, minReceiveAtoms: least, payAtoms } = ask;
     const { swapped } = offer;
     const coinType = coinTypeOf(ask.assetId);
-    const router = wholeSwaps(batch().router, ask.side === "buy" ? USDC_COIN_TYPE : coinType);
+    const router = wholeSwaps(routerFor(ask.side), ask.side === "buy" ? USDC_COIN_TYPE : coinType);
     const tx = new Transaction();
     tx.setSender(sender);
-    const splitFee = (from: TransactionObjectArgument, atoms: bigint) => {
-      if (!router.fee || atoms === 0n) return;
-      const [fee] = tx.splitCoins(from, [tx.pure.u64(atoms)]);
-      tx.transferObjects([fee!], router.fee.receiver);
-    };
     let out: TransactionObjectArgument;
     if (ask.side === "buy") {
       let payment: TransactionObjectArgument = tx.add(coinWithBalance({ type: USDC_COIN_TYPE, balance: payAtoms, useGasCoin: false }));
       if (swapped) payment = await router.appendSwap(tx, swapped.route, payment, SWAP_SLIPPAGE_BPS);
-      else splitFee(payment, offer.blastFee);
+      else if (router.fee && offer.blastFee > 0n) {
+        const [fee] = tx.splitCoins(payment, [tx.pure.u64(offer.blastFee)]);
+        tx.transferObjects([fee!], router.fee.receiver);
+      }
       const bought = appendBuy(tx, { ...curve, packageId }, coinType, payment, swapped ? null : payAtoms - offer.blastFee, least);
       out = bought.coin;
       // Nothing is left in it, unless the curve filled up a moment before. Then USDC goes back, and another coin stops the trade.
@@ -119,10 +116,8 @@ export function createPadTrades({ batch, swap, launchOf, buying, followUpgrades,
       else tx.moveCall({ target: `${normalizeSuiAddress("0x2")}::coin::send_funds`, typeArguments: [curve.quoteType], arguments: [bought.rest, tx.pure.address(sender)] });
     } else {
       const sold = tx.add(coinWithBalance({ type: coinType, balance: payAtoms, useGasCoin: false }));
-      const curveLeast = curveLeastOf(curve, offer, ask);
-      out = appendSale(tx, { ...curve, packageId }, coinType, sold, curveLeast);
+      out = appendSale(tx, { ...curve, packageId }, coinType, sold, curveLeastOf(curve, offer, ask));
       if (swapped) out = await router.appendSwap(tx, swapped.route, out, ask.slippageBps);
-      else splitFee(out, blastTradeFeeAtoms(curveLeast, router.fee));
     }
     // Whatever the launchpad's code gave: Sui itself names its coin, holds it to the least amount and gives all of it to the wallet.
     tx.moveCall({ target: `${normalizeSuiAddress("0x2")}::coin::value`, typeArguments: [ask.side === "buy" ? coinType : USDC_COIN_TYPE], arguments: [out] });
@@ -154,7 +149,7 @@ export function createPadTrades({ batch, swap, launchOf, buying, followUpgrades,
   async function assemble(curve: PadCurve, offer: Offer, ask: Ask, newerPackage: NewerPackage | null, signal: AbortSignal): Promise<Assembled | Failed> {
     const transaction = await compose(curve, newerPackage?.used ?? curve.kind.packageId, offer, ask);
     const kind = await transaction.build({ client: batch().chain.client, onlyTransactionKind: true });
-    const checked = evaluateAppTrade({ kind: bcs.TransactionKind.parse(kind), sender: ask.sender, contractsVersion: ask.contractsVersion, newerPackage });
+    const checked = evaluateAppTrade({ kind: bcs.TransactionKind.parse(kind), side: ask.side, sender: ask.sender, contractsVersion: ask.contractsVersion, newerPackage });
     if (!checked.allowed) {
       observeMetric("social.app_order", { outcome: "contracts_refused", code: checked.code });
       return { refusal: { refused: "no_route" }, byLaunchpad: false };
@@ -184,7 +179,7 @@ export function createPadTrades({ batch, swap, launchOf, buying, followUpgrades,
       const creatorFeeUsd = share(offer.padFee, BigInt(creatorFeeBps), BigInt(feeBps + creatorFeeBps));
       return {
         receiveAtoms: offer.receive, minReceiveAtoms: minOut(offer.receive, ask.slippageBps),
-        blastFeeBps: batch().router.fee?.bps ?? 0, blastFeeUsd: offer.blastFee,
+        blastFeeBps: routerFor(ask.side).fee?.bps ?? 0, blastFeeUsd: offer.blastFee,
         launchpad: { feeBps, feeUsd: offer.padFee - creatorFeeUsd, creatorFeeBps, creatorFeeUsd },
         priceImpactBps: offer.impact, blastCostUsd: 0n,
       };
@@ -195,7 +190,7 @@ export function createPadTrades({ batch, swap, launchOf, buying, followUpgrades,
       if (!curve) return null;
       if ("refused" in curve) return { refused: curve.refused === "launchpad_off" ? "launchpad_off" : "no_route" };
       // Nobody signs another fee than the one they saw. For a coin that graduated since, the ordinary trade checks it.
-      if ((batch().router.fee?.bps ?? 0) !== ask.feeBps) return { refused: "price_changed" };
+      if ((routerFor(ask.side).fee?.bps ?? 0) !== ask.feeBps) return { refused: "price_changed" };
       const offer = await offerOf(curve, ask, signal);
       if ("refused" in offer) return { refused: "no_route" };
       if (offer.receive < ask.minReceiveAtoms) return { refused: "price_changed" };

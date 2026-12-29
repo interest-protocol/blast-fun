@@ -81,6 +81,7 @@ type Funding =
 export function createAppQuotes(dependencies: QuoteDependencies) {
   const { database, settings, ports, asset: assetOf, key, now } = dependencies;
 
+  /** Of a buy. A sale pays Blast nothing. */
   function feeBps({ chain, kind }: OrderTerms["asset"]): number {
     const fees = settings().fees_bps;
     return chain === "sui" && kind === "meme" ? fees.sui_meme : fees[kind];
@@ -266,8 +267,7 @@ export function createAppQuotes(dependencies: QuoteDependencies) {
       throw new SocialRouteError("invalid_amount");
     }
 
-    const rate = feeBps(asset);
-    const price = await trades.price({ side: "sell", assetId: asset.asset_id, payAtoms: atoms, slippageBps, feeBps: rate, contractsVersion: caller.contractsVersion }, caller.signal);
+    const price = await trades.price({ side: "sell", assetId: asset.asset_id, payAtoms: atoms, slippageBps, feeBps: 0, contractsVersion: caller.contractsVersion }, caller.signal);
     const selling = { atoms: atoms.toString(), shown_amount: shownAmount(atoms, asset.decimals, multiplier) };
     if (refused(price)) return { ...base, sell: { ...selling, value_usd: null }, refusal: off ?? refuse(price.refused, price.details) };
     const fees = feesOf(price, { send: 0n, arrive: 0n, minArrive: 0n });

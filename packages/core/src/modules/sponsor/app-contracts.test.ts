@@ -20,8 +20,8 @@ const route = (...packages: string[]) => ({ aggregatorPackage: packageOf("::rout
 test("a published list never changes: a new package gets a new number", () => {
   const digests = ["1", "2"].map((number) => createHash("sha256").update(readFileSync(new URL(`./app-contracts/${number}.json`, import.meta.url))).digest("hex"));
   assert.deepEqual(digests, [
-    "978353ebd26006364f87d47fc46eeb4175d060054ea1c01720a2bea57a603703",
-    "9d3ea31f8084a128efcb27562e78d7fb35adf503637c1602ecede03ff7ab249b",
+    "3983229e559d506f4618693909b4d5ec53d8c2f03220fb956edb9f212007d80e",
+    "e5ebd63864de3f8448bd1074769bd2aa65cf82db8cf2dcee3d8fd2686504be5c",
   ]);
 });
 
@@ -44,7 +44,7 @@ test("a spot trade can never use a perps call, and no perps trade carries a fee 
     const kind = bcs.TransactionKind.parse(bcs.TransactionKind.serialize({ ProgrammableTransaction: { inputs: [], commands: [
       { MoveCall: { package: packageId!, module: module!, function: name!, typeArguments: [], arguments: [] } },
     ] } }).toBytes());
-    assert.equal(evaluateAppTrade({ kind, sender: address("a"), contractsVersion: 2 }).refusal, "no_route", target);
+    assert.equal(evaluateAppTrade({ kind, side: "buy", sender: address("a"), contractsVersion: 2 }).refusal, "no_route", target);
   }
   assert.deepEqual(perps!.map(({ blast_fee }) => blast_fee), [{ partner: null, most: 500_000, per: 1_000_000_000, of: "size" }, { partner: null, most: 100, per: 10_000, of: "profit" }]);
 });

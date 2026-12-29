@@ -179,6 +179,7 @@ export const appConfigSchema = z.object({
   home_chain: appChainSchema,
   chains: z.object({ sui: chainSwitches, solana: chainSwitches, robinhood: chainSwitches }),
   moves: z.array(z.object({ from: appChainSchema, to: appChainSchema, via: appChainSchema.nullable(), on: z.boolean(), min_usd: usd })),
+  /** Blast's fee on a buy. A sale pays none. */
   fees_bps: z.object({ meme: bps, coin: bps, stock: bps, sui_meme: bps }),
   stocks: z.object({ on: z.boolean(), terms_version: z.string().min(1).max(32) }),
   max_order_usd: usd,

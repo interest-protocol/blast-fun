@@ -80,7 +80,7 @@ const SPONSOR = `0x${"5e".repeat(32)}`;
 /** What Cetus answered on 27 December 2026 for 20 USDC, and for each sale's SUI. Any other amount gets the first one's rate. */
 function route(from: string, amountIn: bigint, usdc: bigint): TradeRoute {
   const gross = from === USDC ? 35_617_217_585n * amountIn / 20_000_000n : usdc;
-  const blastFee = blastTradeFeeAtoms(gross, FEE);
+  const blastFee = blastTradeFeeAtoms(gross, from === USDC ? FEE : null);
   return {
     requestId: "sample", amountIn, amountOut: gross - blastFee, blastFee, aggregatorPackage: AGGREGATOR_PACKAGE, deviationRatio: null,
     paths: [{
@@ -165,8 +165,8 @@ export function padWorld(name: CurveName, options: PadWorldOptions = {}) {
     client: { core } as unknown as ClientWithCoreApi,
     balance: async (_owner, type) => options.held ?? BigInt(coins[type]?.balance ?? 0),
   };
-  const real = replayRouter(undefined, FEE).router;
-  const router: TradeRouter = { ...real, findRoute: async ({ from, amount }) => ({ status: "route", route: route(from, amount, usdc) }) };
+  const router = (fee?: typeof FEE): TradeRouter =>
+    ({ ...replayRouter(undefined, fee).router, findRoute: async ({ from, amount }) => ({ status: "route", route: route(from, amount, usdc) }) });
   const reserved: Uint8Array[] = [];
   const sponsorBatch = async ({ kindBytes, sender }: { kindBytes: Uint8Array; sender: string }) => {
     reserved.push(kindBytes);
@@ -178,7 +178,8 @@ export function padWorld(name: CurveName, options: PadWorldOptions = {}) {
   };
   const now = () => NOW;
   const trades = createPadTrades({
-    batch: () => ({ chain, router, now }),
+    batch: () => ({ chain, router: router(FEE), now }),
+    freeRouter: () => router(),
     swap: createSuiSwap({ now, coins: async (types) => new Map(types.map((type) => [type, { coinType: type, symbol: "X", decimals: 6, usdPrice: null, presaleId: null, aftermathPool: null }])) }),
     launchOf: async (type) => (type === coinType ? launchId : null),
     followUpgrades: () => options.followUpgrades ?? false,
@@ -186,7 +187,7 @@ export function padWorld(name: CurveName, options: PadWorldOptions = {}) {
     gas: createSuiGas({ sponsor: () => ({ sponsor: sponsorBatch, sponsorBatch }), ownerOf: async () => "did:privy:me", now }),
   });
   const ask = (side: TradeAsk["side"], change: Partial<TradeAsk> = {}): TradeAsk => ({
-    side, assetId: `sui:${coinType}`, payAtoms: side === "buy" ? 20_000_000n : CURVES[name].sold, slippageBps: 300, feeBps: FEE.bps, contractsVersion: 2, ...change,
+    side, assetId: `sui:${coinType}`, payAtoms: side === "buy" ? 20_000_000n : CURVES[name].sold, slippageBps: 300, feeBps: side === "buy" ? FEE.bps : 0, contractsVersion: 2, ...change,
   });
   return { trades, ask, reserved, log: offline.log };
 }

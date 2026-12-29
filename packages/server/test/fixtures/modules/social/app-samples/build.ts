@@ -127,7 +127,7 @@ type Order = Readonly<{ pay: string; receive: string; amount: bigint; curveQuote
 
 /** One order as the server builds it: the kind, and what the person pays and gets at least. */
 async function trade({ pay, receive, amount, curveQuote, aftermath }: Order) {
-  const fee = curveQuote ? null : FEE;
+  const fee = curveQuote || receive === USDC ? null : FEE;
   const own = aftermath ? createAftermathDaoRouter({ pools: recordedPools(), base: router(null), fee }) : router(fee);
   const chain = await chainWith(curveQuote ?? SUI);
   const quote = async (from: string, target: string, side: "buy" | "sell") => {
@@ -198,6 +198,15 @@ function leastArgument(kind: Kind, receive: string): { Input?: number } {
   return callAt(kind, "swap::swap_exact_in")?.arguments[8] ?? callAt(kind, "launch::sell")?.arguments[4] ?? callOf(kind, "router::new_swap_context_v3").arguments[3]!;
 }
 
+const feeTransfer = (kind: Kind) => kind.commands.findIndex(({ TransferObjects: sent }, at) => sent && at < kind.commands.length - 1);
+/** Blast's fee for a buy, taken from what a sale gives just before it goes to the wallet. */
+const FEE_ON_SALE: Refused = { name: "a Blast fee on a sale, in its own transfer", check: "blast_fee", change: (_, own) => {
+  const last = own.commands.pop()!;
+  const amount = { $kind: "Input" as const, Input: own.inputs.push({ $kind: "Pure", Pure: { bytes: bcs.u64().serialize(60_000n).toBase64() } }) - 1 };
+  const split = own.commands.push({ $kind: "SplitCoins", SplitCoins: { coin: last.TransferObjects!.objects[0]!, amounts: [amount] } }) - 1;
+  own.commands.push({ $kind: "TransferObjects", TransferObjects: { objects: [{ $kind: "NestedResult", NestedResult: [split, 0] }], address: addressInput(own, FEE.receiver) } }, last);
+} };
+
 /** The buy or the sale on another launchpad's curve. */
 const PAD_CALLS = APP_CONTRACTS.get(2)!.sui.launchpads!.flatMap(({ trade: calls }) => calls).filter(({ target }) => /::(buy|sell)$/.test(target));
 const padCallOf = (kind: Kind) => kind.commands.find(({ MoveCall: call }) => call && PAD_CALLS.some(({ target }) => target === `${call.package}::${call.module}::${call.function}`))?.MoveCall;
@@ -226,10 +235,9 @@ function padRefusals(kind: Kind): readonly Refused[] {
   if (settings !== -1) refused.push({ name: "another settings object for the launchpad", check: "program", change: (_, own) => {
     own.inputs[padCallOf(own)!.arguments[settings]!.Input!]!.Object!.SharedObject!.objectId = madeUp("f9");
   } });
-  const fee = (own: Kind) => own.commands.findIndex(({ TransferObjects: sent }, at) => sent && at < own.commands.length - 1);
-  if (fee(kind) !== -1) refused.push(
-    { name: "a higher Blast fee", check: "blast_fee", change: (_, own) => setU64(own, own.commands[fee(own) - 1]!.SplitCoins!.amounts[0]!, (now) => now * 10n) },
-    { name: "a fee to another address", check: "blast_fee", change: (_, own) => { own.commands[fee(own)]!.TransferObjects!.address = addressInput(own, OTHER); } },
+  if (feeTransfer(kind) !== -1) refused.push(
+    { name: "a higher Blast fee", check: "blast_fee", change: (_, own) => setU64(own, own.commands[feeTransfer(own) - 1]!.SplitCoins!.amounts[0]!, (now) => now * 10n) },
+    { name: "a fee to another address", check: "blast_fee", change: (_, own) => { own.commands[feeTransfer(own)]!.TransferObjects!.address = addressInput(own, OTHER); } },
   );
   return refused;
 }
@@ -277,12 +285,12 @@ function tradeRefusals(kind: Kind, { pay, receive }: Order): readonly Refused[] 
   if (has("launch::buy") || has("launch::sell")) refused.push({ name: "another settings object for the launch", check: "program", change: (_, own) => {
     own.inputs[(callAt(own, "launch::buy") ?? callOf(own, "launch::sell")).arguments[2]!.Input!]!.Object!.SharedObject!.objectId = madeUp("f9");
   } });
-  // An Aftermath trade pays Blast's fee in its own transfer, from a split of what came out.
-  if (has("swap::swap_exact_in")) {
-    const fee = (own: Kind) => own.commands.findIndex(({ TransferObjects: sent }, at) => sent && at < own.commands.length - 1);
+  if (receive === USDC) refused.push(FEE_ON_SALE);
+  // An Aftermath buy pays Blast's fee in its own transfer, from a split of what came out.
+  if (has("swap::swap_exact_in") && receive !== USDC) {
     refused.push(
-      { name: AFTERMATH_FEE_AMOUNT, check: "blast_fee", change: (_, own) => setU64(own, own.commands[fee(own) - 1]!.SplitCoins!.amounts[0]!, (now) => now * 10n) },
-      { name: "the Blast fee is sent to another address", check: "blast_fee", change: (_, own) => { own.commands[fee(own)]!.TransferObjects!.address = addressInput(own, OTHER); } },
+      { name: AFTERMATH_FEE_AMOUNT, check: "blast_fee", change: (_, own) => setU64(own, own.commands[feeTransfer(own) - 1]!.SplitCoins!.amounts[0]!, (now) => now * 10n) },
+      { name: "the Blast fee is sent to another address", check: "blast_fee", change: (_, own) => { own.commands[feeTransfer(own)]!.TransferObjects!.address = addressInput(own, OTHER); } },
     );
   }
   if (has("router::new_swap_context_v3")) {
@@ -293,6 +301,10 @@ function tradeRefusals(kind: Kind, { pay, receive }: Order): readonly Refused[] 
     } }, { name: "a fee to another address", check: "blast_fee", change: (_, own) => {
       setPure(own, context(own)[6]!, bcs.u32().serialize(FEE.ppm).toBytes());
       setPure(own, context(own)[7]!, bcs.Address.serialize(OTHER).toBytes());
+    } });
+    if (receive === USDC) refused.push({ name: "a Blast fee on a sale, in the swap", check: "blast_fee", change: (_, own) => {
+      setPure(own, context(own)[6]!, bcs.u32().serialize(FEE.ppm).toBytes());
+      setPure(own, context(own)[7]!, bcs.Address.serialize(FEE.receiver).toBytes());
     } });
     // Only where the swap itself holds the person to the least amount and takes the coin on the screen.
     if (!pad && !has("launch::buy") && !has("launch::sell") && !has("swap::swap_exact_in")) refused.push({ name: "the price was made for a larger amount, which lowers the least amount", check: "receive_amount", change: (_, own) => setU64(own, context(own)[2]!, (now) => now * 2n) });

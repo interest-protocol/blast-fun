@@ -42,8 +42,8 @@ Popular and SuiPump upgrade their contracts whenever they like, and can switch t
 names. `to_approve.newer_package` then says which package was `listed` and which is `used`; the phone checks on Sui itself that the one
 is an upgrade of the other. Without that field the list applies as it is.
 
-- **Fees** (Jose, 2026-12-27): 0.3% on Sui, and none on a coin that is still on its Blast launch, its swap between USDC
-  and SUI included. blast.fun keeps its own rule. The rates are part of the app's contract list
+- **Fees**: 0.3% on a buy on Sui. None on a sale, and none on a coin that is still on its Blast launch, its swap between
+  USDC and SUI included. blast.fun keeps its own rule. The rates are part of the app's contract list
   (`modules/sponsor/app-contracts/`), so a new rate needs a new list and an app that has it.
 - Once an approval is on record, only the chain ends a step. Never close one by hand because it looks late: "never sent"
   needs proof, and paying twice is worse than waiting.

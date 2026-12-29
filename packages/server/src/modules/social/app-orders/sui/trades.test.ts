@@ -73,7 +73,7 @@ async function world(quoteType = SUI, published?: string) {
       chain, router: router(FEE, "with fee"), quoteKey: tradeQuoteKey("app-orders-offline-test-key-at-least-32-characters"), manifest: NON_PRODUCTION_MANIFEST, mode: "non-production",
       tradeCoins: async (types) => new Map(types.map((type) => [type, { aftermathPool: null }])), slots: createSemaphore(2), gasCapMist: 300_000_000n, now: Date.now,
     }),
-    launchRouter: () => router(null, "free"),
+    freeRouter: () => router(null, "free"),
     coins: async (types) => new Map(types.map((type) => [type, coin(type)])),
     launchOf: async (type) => (type === TRADE_MEME_TYPE ? TRADE_LAUNCH_ID : null),
     pads: { price: async () => null, build: async () => null },
@@ -84,13 +84,13 @@ async function world(quoteType = SUI, published?: string) {
 const signal = new AbortController().signal;
 type Price = Exclude<Awaited<ReturnType<ReturnType<typeof createSuiTrades>["price"]>>, { refused: string }>;
 
-test("a coin in its pool carries Blast's fee, a coin on its Blast launch carries none, also not on the swap to SUI", async () => {
+test("a buy in a pool carries Blast's fee; a sale, and a coin on its Blast launch, carry none, also not on the swap to SUI", async () => {
   const { trades, asked } = await world();
   const pool = await trades.price(ask(POOL_COIN), signal) as Price;
   assert.deepEqual([pool.blastFeeBps, pool.blastFeeUsd, pool.receiveAtoms], [30, 60_000n, 39_880_000n]);
   const sold = await trades.price(ask(POOL_COIN, { side: "sell" }), signal) as Price;
-  assert.deepEqual([sold.blastFeeBps, sold.blastFeeUsd, sold.receiveAtoms, sold.minReceiveAtoms], [30, 120_000n, 39_880_000n, 39_481_200n]);
-  assert.deepEqual(asked.splice(0), ["with fee", "with fee"]);
+  assert.deepEqual([sold.blastFeeBps, sold.blastFeeUsd, sold.receiveAtoms, sold.minReceiveAtoms], [0, 0n, 40_000_000n, 39_600_000n]);
+  assert.deepEqual(asked.splice(0), ["with fee", "free"]);
 
   for (const side of ["buy", "sell"] as const) {
     const launch = await trades.price(ask(TRADE_MEME_TYPE, { side, payAtoms: 20_000_000_000n }), signal) as Price;
@@ -122,7 +122,7 @@ test("a buy through a swap that would fill the curve is refused at the price", a
 test("a built trade holds the least amount, and pays the fee of the app's own contract list", async () => {
   const { trades, reserved } = await world();
   for (const side of ["buy", "sell"] as const) {
-    const built = await trades.build({ ...ask(POOL_COIN, { side }), sender: SENDER, minReceiveAtoms: 39_000_000n }, signal);
+    const built = await trades.build({ ...ask(POOL_COIN, { side, feeBps: side === "buy" ? 30 : 0 }), sender: SENDER, minReceiveAtoms: 39_000_000n }, signal);
     assert.ok(!("refused" in built));
     assert.deepEqual([built.pay, built.receive], [
       { assetId: `sui:${side === "buy" ? USDC : POOL_COIN}`, atoms: 20_000_000n },
@@ -140,13 +140,15 @@ test("a built trade holds the least amount, and pays the fee of the app's own co
   assert.deepEqual(await trades.build({ ...ask(POOL_COIN), sender: SENDER, minReceiveAtoms: 50_000_000n }, signal), { refused: "price_changed" });
 });
 
-test("a coin that left its launch since the price is not built with another fee", async () => {
+test("a coin that left its launch since the price is not built with another fee; a sale has none in either place", async () => {
   const { trades, reserved } = await world();
-  for (const side of ["buy", "sell"] as const) {
+  const built = async (side: "buy" | "sell") => {
     const { blastFeeBps } = await trades.price(ask(TRADE_MEME_TYPE, { side, payAtoms: 20_000_000_000n }), signal) as Price;
-    assert.deepEqual(await trades.build({ ...ask(POOL_COIN, { side, feeBps: blastFeeBps }), sender: SENDER, minReceiveAtoms: 1n }, signal), { refused: "price_changed" });
-  }
+    return trades.build({ ...ask(POOL_COIN, { side, feeBps: blastFeeBps }), sender: SENDER, minReceiveAtoms: 1n }, signal);
+  };
+  assert.deepEqual(await built("buy"), { refused: "price_changed" });
   assert.deepEqual(reserved, []);
+  assert.equal("refused" in await built("sell"), false);
 });
 
 test("a contract the app does not know, and a spent gas allowance, refuse instead of building", async () => {

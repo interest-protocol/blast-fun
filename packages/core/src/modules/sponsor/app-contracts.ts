@@ -62,15 +62,18 @@ type AppPerps = Readonly<{
 export type AppContracts = Readonly<{
   contracts_version: number;
   sui: Readonly<{
-    /** Jose, 2026-12-27: in the app, a trade on a Blast curve carries no Blast fee, its USDC and SUI swap included. */
-    blast_fee: Readonly<{ parts_per_million: number; launch_parts_per_million: number; receiver: string }>;
+    /**
+     * In the app a buy pays Blast's fee, and a sale pays none: whatever ends in USDC. A buy on a Blast curve carries
+     * none either, its USDC and SUI swap included.
+     */
+    blast_fee: Readonly<{ parts_per_million: number; launch_parts_per_million: number; sale_parts_per_million: number; receiver: string }>;
     trade: readonly AppCall[];
     /** The last three calls of every trade and of every `withdraw`, not of `withdraw_usdc`: past the time they name, Sui aborts all of it (`end-time.ts`). */
     trade_end: readonly AppCall[];
     withdraw: readonly AppCall[];
     withdraw_usdc: readonly AppCall[];
     /**
-     * Buying and selling on another launchpad's curve, beside `trade`. It carries the full Blast fee: in the swap context, or,
+     * Buying and selling on another launchpad's curve, beside `trade`. A buy carries the full Blast fee: in the swap context, or,
      * for a curve that takes USDC and so needs no swap, as one split coin to the receiver.
      */
     launchpads?: readonly Readonly<{ pad: AppPad; contracts: readonly PadContract[]; trade: readonly AppCall[] }>[];
@@ -159,8 +162,8 @@ const pureBytes = ({ inputs }: Kind, argument: Readonly<{ $kind: string; Input?:
 };
 const u64 = (bytes: Uint8Array | null): bigint | null => (bytes?.length === 8 ? BigInt(bcs.u64().parse(bytes)) : null);
 
-/** What another launchpad's trade must hold beside the policy: one call, no referral, and the exact fee where no swap takes it. */
-function padTradeFault(kind: Kind, calls: readonly AppCall[], fee: AppContracts["sui"]["blast_fee"], swaps: boolean): string | null {
+/** What another launchpad's trade must hold beside the policy: one call, no referral, and a buy's exact fee (`ppm`) where no swap takes it. */
+function padTradeFault(kind: Kind, calls: readonly AppCall[], receiver: string, ppm: number, swaps: boolean): string | null {
   const listed = new Map(calls.map((call) => [call.target, call]));
   const trades = kind.commands.flatMap(({ MoveCall: call }) => {
     const known = call && listed.get(`${normalizeSuiAddress(call.package)}::${call.module}::${call.function}`);
@@ -171,11 +174,12 @@ function padTradeFault(kind: Kind, calls: readonly AppCall[], fee: AppContracts[
   const argument = (name: string) => trade.given[trade.known.arguments.findIndex((entry) => entry.name === name)];
   const referral = pureBytes(kind, argument("referral"));
   if (referral?.length !== 1 || referral[0] !== 0) return "a referral";
-  if (swaps) return null;
+  // Without a rate the policy lets no coin go to anybody but the person.
+  if (swaps || ppm === 0) return null;
 
   const paid = kind.commands.flatMap(({ TransferObjects: transfer }) => {
     const to = pureBytes(kind, transfer?.address);
-    if (!transfer || !to || normalizeSuiAddress(toHex(to)) !== normalizeSuiAddress(fee.receiver)) return [];
+    if (!transfer || !to || normalizeSuiAddress(toHex(to)) !== normalizeSuiAddress(receiver)) return [];
     return transfer.objects.map((object) => {
       const [command, at] = object.$kind === "NestedResult" ? object.NestedResult : [object.$kind === "Result" ? object.Result : -1, 0];
       return u64(pureBytes(kind, kind.commands[command]?.SplitCoins?.amounts[at]));
@@ -183,11 +187,9 @@ function padTradeFault(kind: Kind, calls: readonly AppCall[], fee: AppContracts[
   });
   const [taken = 0n] = paid;
   const amount = u64(pureBytes(kind, argument("amount")));
-  const least = u64(pureBytes(kind, argument("least_out")));
-  // A buy's fee is of the whole payment, a sale's of the least the curve gives: the two amounts the transaction itself names.
-  const base = trade.known.target.endsWith("::buy") ? amount !== null && taken !== null ? amount + taken : null : least;
-  if (paid.length > 1 || taken === null || base === null) return "a fee that is not one split coin";
-  const due = blastTradeFeeAtoms(base, { ppm: fee.parts_per_million, bps: fee.parts_per_million / 100 });
+  if (paid.length > 1 || taken === null || amount === null) return "a fee that is not one split coin";
+  // Of the whole payment, which the transaction itself names.
+  const due = blastTradeFeeAtoms(amount + taken, { ppm, bps: ppm / 100 });
   return taken === due ? null : `a fee of ${taken}, not ${due}`;
 }
 
@@ -202,7 +204,8 @@ export function tradeEnd(kind: SponsorTransactionKind, contractsVersion: number,
   return kind.ProgrammableTransaction && listed ? readEnd(kind.ProgrammableTransaction, listed) : null;
 }
 
-type AppTrade = Readonly<{ kind: SponsorTransactionKind; sender: string; contractsVersion: number; newerPackage?: NewerPackage | null }>;
+/** `side`: a sale ends in USDC. The caller says it, because the fee depends on it. */
+type AppTrade = Readonly<{ kind: SponsorTransactionKind; side: "buy" | "sell"; sender: string; contractsVersion: number; newerPackage?: NewerPackage | null }>;
 type AppTradeDecision = SponsorPolicyDecision & { refusal?: AppContractsRefusal };
 
 /**
@@ -244,7 +247,7 @@ export function evaluateAppTrade({ endsBy = null, ...trade }: AppTrade & Readonl
   return evaluateWithoutEnd({ ...trade, kind: { $kind: "ProgrammableTransaction", ProgrammableTransaction: end.rest } }, lists);
 }
 
-function evaluateWithoutEnd({ kind, sender, contractsVersion, newerPackage = null }: AppTrade, published: typeof APP_CONTRACTS): AppTradeDecision {
+function evaluateWithoutEnd({ kind, side, sender, contractsVersion, newerPackage = null }: AppTrade, published: typeof APP_CONTRACTS): AppTradeDecision {
   const lists = newerPackage ? new Map([...published].map(([version, contracts]) => [version, atNewer(contracts, newerPackage)])) : published;
   const targets = (kind.ProgrammableTransaction?.commands ?? []).flatMap((command) => targetOf(command) ?? []);
   const unknown = refusal(contractsVersion, ({ sui }) => {
@@ -258,7 +261,8 @@ function evaluateWithoutEnd({ kind, sender, contractsVersion, newerPackage = nul
   const curves = curveCalls(trade.filter((call) => call.target.split("::")[1] === LAUNCH_MODULE));
   const onPad = targets.some((target) => others.some((call) => call.target === target));
   const swaps = targets.some((target) => target.endsWith(`::${SWAP_CONTEXT.function}`));
-  const rate = targets.some((target) => curves.has(target)) ? fee.launch_parts_per_million : fee.parts_per_million;
+  const buyRate = targets.some((target) => curves.has(target)) ? fee.launch_parts_per_million : fee.parts_per_million;
+  const rate = side === "sell" ? fee.sale_parts_per_million : buyRate;
   const decision = evaluateTradePolicy({
     kind,
     sender,
@@ -268,11 +272,11 @@ function evaluateWithoutEnd({ kind, sender, contractsVersion, newerPackage = nul
     launchCalls: onPad ? curveCalls(others) : curves,
     // It moves nothing, and stops the trade when the curve gave something back.
     frameworkCalls: curveCalls(trade.filter(({ target }) => target.endsWith("::coin::destroy_zero"))),
-    ...(onPad && !swaps && { splitFeeReceiver: fee.receiver }),
+    ...(onPad && !swaps && rate !== 0 && { splitFeeReceiver: fee.receiver }),
   });
   if (!decision.allowed) return { ...decision, refusal: "no_route" };
   const program = kind.ProgrammableTransaction!;
-  const pad = onPad ? padTradeFault(program, others, fee, swaps) : null;
+  const pad = onPad ? padTradeFault(program, others, fee.receiver, rate, swaps) : null;
   const newer = newerPackage && !(onPad && heldAtEnd(program, sender, newerPackage)) ? "not a trade through the newer package with its least amount held at the end" : null;
   const fault = (rate === 0 || (onPad && !swaps) ? null : feeCountFault(kind, sender)) ?? pad ?? newer;
   return fault ? { allowed: false, code: "target_not_allowed", reason: fault, refusal: "no_route" } : decision;

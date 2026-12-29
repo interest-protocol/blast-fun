@@ -4,6 +4,7 @@
     "blast_fee": {
       "parts_per_million": 3000,
       "launch_parts_per_million": 0,
+      "sale_parts_per_million": 0,
       "receiver": "0x818d6d7026632f82367a9ca2413a5bb28aeec2a1b8dedca919ef812577b4d0a2"
     },
     "trade": [

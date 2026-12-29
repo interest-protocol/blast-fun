@@ -26,9 +26,11 @@ type ToApprove = Readonly<{ bytes: string; newer_package?: NewerPackage }>;
 /** As the signing route asks of a withdrawal of another coin than USDC. */
 const endsInTime = (bytes: string) => (readWithdrawal(fromBase64(bytes))?.endMs ?? Infinity) <= LATEST_END;
 
+const sideOf = (file: string) => (file.startsWith("sui-sell-") ? "sell" : "buy");
+
 const allowed = (file: string, { bytes, newer_package: newerPackage }: ToApprove, contractsVersion: number) => {
   const { kind, sender } = bcs.TransactionData.parse(fromBase64(bytes)).V1!;
-  return file === "sui-withdraw-coin" ? endsInTime(bytes) && evaluateWithdrawPolicy({ kind, sender }).allowed : evaluateAppTrade({ kind, sender, contractsVersion, newerPackage, endsBy: LATEST_END }).allowed;
+  return file === "sui-withdraw-coin" ? endsInTime(bytes) && evaluateWithdrawPolicy({ kind, sender }).allowed : evaluateAppTrade({ kind, side: sideOf(file), sender, contractsVersion, newerPackage, endsBy: LATEST_END }).allowed;
 };
 
 for (const [file, sample] of Object.entries(samples)) {
@@ -45,25 +47,23 @@ for (const [file, sample] of Object.entries(samples)) {
 }
 
 test("the fee split after an Aftermath step fits the largest one the phone accepts for the price limit on the screen", () => {
-  for (const file of ["sui-buy-coin-aftermath", "sui-sell-coin-aftermath"]) {
-    const { screen, good, refuse } = samples[file]!;
-    const split = (bytes: string) => {
-      const { inputs, commands } = bcs.TransactionData.parse(fromBase64(bytes)).V1!.kind.ProgrammableTransaction!;
-      const at = commands.findIndex(({ TransferObjects: sent }) => sent);
-      return BigInt(bcs.u64().fromBase64(inputs[commands[at - 1]!.SplitCoins!.amounts[0]!.Input!]!.Pure!.bytes));
-    };
-    const fits = (fee: bigint) => fee * 1_000_000n * BigInt(10_000 - screen.slippage_bps!) <= 3_000n * 10_000n * (BigInt(screen.receive.least_atoms) + fee) + 1_000_000n * 10_000n;
-    assert.equal(fits(split(good[0]!.to_approve.bytes)), true, file);
-    assert.equal(fits(split(refuse.find(({ name }) => name === AFTERMATH_FEE_AMOUNT)!.to_approve.bytes)), false, file);
-  }
+  const { screen, good, refuse } = samples["sui-buy-coin-aftermath"]!;
+  const split = (bytes: string) => {
+    const { inputs, commands } = bcs.TransactionData.parse(fromBase64(bytes)).V1!.kind.ProgrammableTransaction!;
+    const at = commands.findIndex(({ TransferObjects: sent }) => sent);
+    return BigInt(bcs.u64().fromBase64(inputs[commands[at - 1]!.SplitCoins!.amounts[0]!.Input!]!.Pure!.bytes));
+  };
+  const fits = (fee: bigint) => fee * 1_000_000n * BigInt(10_000 - screen.slippage_bps!) <= 3_000n * 10_000n * (BigInt(screen.receive.least_atoms) + fee) + 1_000_000n * 10_000n;
+  assert.equal(fits(split(good[0]!.to_approve.bytes)), true);
+  assert.equal(fits(split(refuse.find(({ name }) => name === AFTERMATH_FEE_AMOUNT)!.to_approve.bytes)), false);
 });
 
-test("an app trade pays Blast's fee exactly once, and a launch pays none", () => {
-  const verdict = (file: string, change?: (kind: Kind) => void) => {
+test("a buy pays Blast's fee exactly once, a launch and every sale pay none", () => {
+  const verdict = (file: string, change?: (kind: Kind) => void, side = sideOf(file)) => {
     const { kind, sender } = bcs.TransactionData.parse(fromBase64(samples[file]!.good[0]!.to_approve.bytes)).V1!;
     const { rest } = tradeEnd(kind, 1)!;
     change?.(rest);
-    return evaluateAppTrade({ kind: { $kind: "ProgrammableTransaction", ProgrammableTransaction: rest }, sender, contractsVersion: 1 });
+    return evaluateAppTrade({ kind: { $kind: "ProgrammableTransaction", ProgrammableTransaction: rest }, side, sender, contractsVersion: 1 });
   };
   const feeAt = ({ commands }: Kind) => commands.findIndex(({ TransferObjects: sent }) => sent);
   const context = ({ commands }: Kind) => commands.find(({ MoveCall: call }) => call?.function === "new_swap_context_v3")!;
@@ -75,6 +75,11 @@ test("an app trade pays Blast's fee exactly once, and a launch pays none", () =>
   const twoSwaps = verdict("sui-buy-coin", (kind) => { kind.commands.push(context(kind)); });
   assert.match(twoSwaps.allowed ? "" : twoSwaps.reason, /once, not 2 times/);
   assert.equal(verdict("sui-buy-launch").allowed, true);
+  for (const kind of ["coin", "coin-aftermath"]) {
+    assert.equal(verdict(`sui-sell-${kind}`).allowed, true);
+    assert.equal(verdict(`sui-sell-${kind}`, undefined, "buy").allowed, false, "a buy without the fee");
+    assert.equal(verdict(`sui-buy-${kind}`, undefined, "sell").allowed, false, "a sale with a fee");
+  }
 });
 
 test("a withdrawal's own bytes say which coin, how much and to whom; other bytes never read as the same one", async () => {

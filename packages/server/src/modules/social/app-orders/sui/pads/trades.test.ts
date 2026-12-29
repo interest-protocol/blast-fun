@@ -32,7 +32,7 @@ test("a price is the curve's own, with the launchpad's, the creator's and Blast'
   // 3% of the 19.94 USDC that reach the curve: 1% the launchpad's, 2% the creator's.
   assert.deepEqual(bought.launchpad, { feeBps: 100, feeUsd: 199_400n, creatorFeeBps: 200, creatorFeeUsd: 398_800n });
   const sold = priced(await trades.price(ask("sell"), signal));
-  assert.equal(sold.minReceiveAtoms, minOut(sold.receiveAtoms, 300));
+  assert.deepEqual([sold.blastFeeBps, sold.blastFeeUsd, sold.minReceiveAtoms], [0, 0n, minOut(sold.receiveAtoms, 300)], "a sale pays Blast nothing");
 });
 
 test("every kind of curve is bought and sold with the least amount held at the end", async () => {
@@ -51,7 +51,7 @@ test("every kind of curve is bought and sold with the least amount held at the e
     assert.deepEqual([split!.$kind, merge!.$kind, transfer!.$kind], ["SplitCoins", "MergeCoins", "TransferObjects"], `${name} ${side}`);
     assert.equal(BigInt(bcs.u64().fromBase64(inputs[split!.SplitCoins!.amounts[0]!.Input!]!.Pure!.bytes)), minReceiveAtoms);
     const fees = commands.filter((command) => command.TransferObjects).length - 1;
-    assert.equal(fees, name === "popular_usdc" ? 1 : 0, "a swap takes the fee itself");
+    assert.equal(fees, name === "popular_usdc" && side === "buy" ? 1 : 0, "a swap takes the fee itself, and a sale pays none");
   }
 });
 
@@ -94,7 +94,7 @@ test("nothing is reserved when the price moved, the coins are gone or the dry ru
   const moved = padWorld("popular_sui");
   assert.deepEqual(await moved.trades.build({ ...moved.ask("buy"), sender: WALLET, minReceiveAtoms: 10n ** 15n }, signal), { refused: "price_changed" });
   for (const side of ["buy", "sell"] as const) {
-    const otherFee = await moved.trades.build({ ...moved.ask(side, { feeBps: 0 }), sender: WALLET, minReceiveAtoms: 1n }, signal);
+    const otherFee = await moved.trades.build({ ...moved.ask(side, { feeBps: side === "buy" ? 0 : 30 }), sender: WALLET, minReceiveAtoms: 1n }, signal);
     assert.deepEqual(otherFee, { refused: "price_changed" }, "another fee than the price showed");
   }
   const poor = padWorld("popular_sui", { held: 1n });
@@ -110,7 +110,7 @@ test("the app's list refuses a changed trade", async () => {
     await trades.build({ ...ask(side), sender: WALLET, minReceiveAtoms: 1n }, signal);
     return bcs.TransactionKind.parse(reserved[0]!);
   }
-  const refusal = (kind: Awaited<ReturnType<typeof kindOf>>) => evaluateAppTrade({ kind, sender: WALLET, contractsVersion: 2, endsBy: NOW + 180_000 });
+  const refusal = (kind: Awaited<ReturnType<typeof kindOf>>, side: "buy" | "sell" = "buy") => evaluateAppTrade({ kind, side, sender: WALLET, contractsVersion: 2, endsBy: NOW + 180_000 });
   const curveCall = ({ commands }: Kind, name: string) => commands.find((command) => command.MoveCall?.module.includes("curve") && command.MoveCall.function === name)!.MoveCall!;
   const setPure = (kind: Kind, input: number, value: Uint8Array) => { kind.inputs[input]!.Pure = { bytes: Buffer.from(value).toString("base64") }; };
 
@@ -118,19 +118,23 @@ test("the app's list refuses a changed trade", async () => {
     const referred = await kindOf("popular_sui", side);
     const call = curveCall(referred.ProgrammableTransaction!, side);
     setPure(referred.ProgrammableTransaction!, call.arguments.at(-2)!.Input!, bcs.option(bcs.Address).serialize(normalizeSuiAddress("0xbad")).toBytes());
-    assert.equal(refusal(referred).allowed, false, "a referral");
-
-    for (const change of ["more", "elsewhere"] as const) {
-      const kind = await kindOf("popular_usdc", side);
-      assert.equal(refusal(kind).allowed, true);
-      const { commands } = kind.ProgrammableTransaction!;
-      const at = commands.findIndex((command) => command.TransferObjects);
-      const { objects: [fee], address } = commands[at]!.TransferObjects!;
-      const split = commands[fee!.NestedResult?.[0] ?? fee!.Result!]!.SplitCoins!;
-      if (change === "more") setPure(kind.ProgrammableTransaction!, split.amounts[0]!.Input!, bcs.u64().serialize(100_000n).toBytes());
-      else setPure(kind.ProgrammableTransaction!, address.Input!, bcs.Address.serialize(normalizeSuiAddress("0xbad")).toBytes());
-      assert.equal(refusal(kind).allowed, false, `${side} ${change}`);
-    }
+    assert.equal(refusal(referred, side).allowed, false, "a referral");
+  }
+  for (const change of ["more", "elsewhere"] as const) {
+    const kind = await kindOf("popular_usdc", "buy");
+    assert.equal(refusal(kind).allowed, true);
+    const { commands } = kind.ProgrammableTransaction!;
+    const at = commands.findIndex((command) => command.TransferObjects);
+    const { objects: [fee], address } = commands[at]!.TransferObjects!;
+    const split = commands[fee!.NestedResult?.[0] ?? fee!.Result!]!.SplitCoins!;
+    if (change === "more") setPure(kind.ProgrammableTransaction!, split.amounts[0]!.Input!, bcs.u64().serialize(100_000n).toBytes());
+    else setPure(kind.ProgrammableTransaction!, address.Input!, bcs.Address.serialize(normalizeSuiAddress("0xbad")).toBytes());
+    assert.equal(refusal(kind).allowed, false, change);
+  }
+  for (const name of ["popular_sui", "popular_usdc"] as const) for (const side of ["buy", "sell"] as const) {
+    const kind = await kindOf(name, side);
+    assert.equal(refusal(kind, side).allowed, true);
+    assert.equal(refusal(kind, side === "buy" ? "sell" : "buy").allowed, false, `${name}: a ${side} held to the other side's fee`);
   }
   const free = await kindOf("popular_usdc", "buy");
   const { commands } = free.ProgrammableTransaction!;
@@ -173,7 +177,7 @@ test("once the listed contract refuses, a trade goes through its upgrade, and th
     const verdict = (change?: (kind: Kind) => void, newerPackage: NewerPackage | null = { listed, used }) => {
       const copy = structuredClone(kind);
       change?.(copy.ProgrammableTransaction!);
-      return evaluateAppTrade({ kind: copy, sender: WALLET, contractsVersion: 2, newerPackage }).allowed;
+      return evaluateAppTrade({ kind: copy, side, sender: WALLET, contractsVersion: 2, newerPackage }).allowed;
     };
     assert.equal(verdict(), true);
     assert.equal(verdict(undefined, null), false, "not named");
