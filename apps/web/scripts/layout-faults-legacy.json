@@ -149,19 +149,17 @@
     "390px, a control is covered: button.k-btn \"Buy @longest_name_1234567 $3.80 at $0.0₅3\" by button.k-btn \"@longest_name_1234567. Copy wallet address\""
   ],
   "coin-chart-legend": [
-    "320px, words are cut: span.narrow \"Show under $10\"",
-    "a control is too small for a finger: button.k-btn \"Show under $10\"",
+    "a control is too small for a finger: button.k-btn \"Show under $100\"",
     "a control is too small for a finger: button.toggle \"Dev vested +1\""
   ],
   "coin-chart-legend-dev": [
     "a control is too small for a finger: a.toggle \"Dev vested\""
   ],
   "coin-chart-legend-hidden": [
-    "a control is too small for a finger: button.k-btn \"Show under $10\""
+    "a control is too small for a finger: button.k-btn \"Show under $100\""
   ],
   "coin-chart-legend-since": [
-    "320px, words are cut: span.narrow \"Show under $10\"",
-    "390px, words are cut: span.narrow \"Show under $10\"",
+    "a control is too small for a finger: button.k-btn \"Show under $100\"",
     "a control is too small for a finger: button.toggle \"Dev vested +1\""
   ],
   "coin-fullscreen": [
@@ -251,7 +249,9 @@
     "a control is too small for a finger: button.marker \"Smart Money · Buy · USD size unknown · Jan 1, 00\"",
     "a control is too small for a finger: button.marker \"Smart Money · Sell · $78.93 · Jan 1, 00:03:00\"",
     "a control is too small for a finger: button.marker \"Smart Money · Sell · $78.93 · Jan 1, 00:03:00, S\"",
-    "a control is too small for a finger: button.marker \"Whale · Buy · $1,234,567.89 · Jan 1, 00:04:00\""
+    "a control is too small for a finger: button.marker \"Smart Money · Sell · USD size unknown · Jan 1, 0\"",
+    "a control is too small for a finger: button.marker \"Whale · Buy · $1,234,567.89 · Jan 1, 00:04:00\"",
+    "a control is too small for a finger: button.marker \"Whale · Buy · USD size unknown · Jan 1, 00:05:00\""
   ],
   "creator-caps-alert": [
     "a control is too small for a finger: a \"JOEY\""
