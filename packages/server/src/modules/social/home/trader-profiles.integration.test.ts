@@ -79,7 +79,7 @@ test("trader profiles enforce event-time public naming on replica and uncached r
     await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [accountId(1)]);
     assert.equal(await (await one(tradeId(23))).json(), null, "going private reaches the tape's read too");
     assert.deepEqual(await (await read([minutesAgo])).json(), { [traderProfileKey(minutesAgo)]: null }, "and the dev's, at once");
-    for (const traders of [Array(5).fill(after), [{ ...after, timestampMs: now + 1 }]]) {
+    for (const traders of [Array.from({ length: 21 }, (_, index) => ({ ...after, timestampMs: after.timestampMs - index })), [{ ...after, timestampMs: now + 1 }]]) {
       const invalid = await read(traders);
       assert.equal(invalid.status, 400);
       assert.match(invalid.headers.get("cache-control")!, /no-store/);

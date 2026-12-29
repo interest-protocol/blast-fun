@@ -46,14 +46,18 @@ for (const empty of [true, false]) {
       </SocialViewerProvider>
     </QueryProvider>));
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    assert.deepEqual(tabs.map(tab => tab.textContent), ["Coins", "Wallets", "Likes", "Transactions"]);
+    assert.deepEqual(tabs.map(tab => tab.textContent), ["Visited", "Likes", "Transactions"]);
     assert.equal(host.querySelector("h1")?.textContent, "History");
     assert.equal(host.querySelector('[aria-selected="true"]')?.textContent, "Transactions");
     await waitFor(() => host.textContent?.includes("No activity yet"), "first list", 4000);
     assert.deepEqual(requests, ["/api/social/me/history"]);
     await act(async () => tabs[0]!.click());
     await waitFor(() => host.textContent?.includes("No coins visited yet"), "coins", 4000);
-    await act(async () => tabs[1]!.click());
+    const visited = () => [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Visited"] [role="radio"]')];
+    assert.deepEqual(visited().map(choice => [choice.textContent, choice.getAttribute("aria-checked")]), [["Coins", "true"], ["Wallets", "false"]]);
+    const wallets = visited()[1]!;
+    await act(async () => { wallets.focus(); wallets.click(); });
+    assert.equal(document.activeElement === wallets, true, "the switch keeps the keyboard's place");
     await waitFor(() => host.textContent?.includes("@trader"), "profile visit", 4000);
     // Every tab draws the same row: a name that opens it, a line under it, and a figure.
     const rowOf = (href: string) => host.querySelector(`a[href="${href}"]`)!.closest('[data-slot="data-row"]')!;
@@ -64,7 +68,7 @@ for (const empty of [true, false]) {
     assert.match(rowOf("/@trader").textContent!, /@traderProfile1h ago$/);
     assert.equal(host.querySelector('input[type="search"]')?.getAttribute("aria-label"), "Search wallets");
     assert.doesNotMatch(host.textContent!, /Export CSV/);
-    await act(async () => tabs[2]!.click());
+    await act(async () => tabs[1]!.click());
     await waitFor(() => host.textContent?.includes(empty ? "No likes yet" : "Breakout"), "liked entries", 4000);
     if (!empty) {
       const post = rowOf("/p/m-abc");
@@ -73,7 +77,10 @@ for (const empty of [true, false]) {
       assert.match(rowOf("/p/a-xyz").textContent!, /Post—1h ago$/);
       assert.equal(host.querySelector('button[aria-label^="Remove"]'), null);
     }
-    await act(async () => tabs[3]!.click());
+    assert.equal(visited().length, 0, "Likes is one list");
+    await act(async () => tabs[0]!.click());
+    assert.equal(visited()[1]!.getAttribute("aria-checked"), "true", "Visited opens on the list last seen there");
+    await act(async () => tabs[2]!.click());
     await waitFor(() => host.textContent?.includes("No activity yet"), "transactions", 4000);
     assert.match(host.textContent!, /Export CSV/);
     assert.doesNotMatch(host.textContent!, /Clear browsing history/);
@@ -89,9 +96,9 @@ test("legacy History bookmarks follow the current viewer without rendering a sec
   destination(account, "/@kai#history");
 });
 
-test("guest History keeps device visits accessible on the Coins tab", () => {
+test("guest History keeps device visits accessible on the Visited tab", () => {
   const guest = { status: "signed_out", account: null, refresh() {} } as const;
   const html = renderToStaticMarkup(<SocialAccountContext value={guest}><HistoryPage /></SocialAccountContext>);
   assert.match(html, /aria-label="Search coins"/);
-  assert.doesNotMatch(html, /id="history-coins-panel"[^>]*hidden|Export CSV/);
+  assert.doesNotMatch(html, /id="history-visited-panel"[^>]*hidden|Export CSV/);
 });

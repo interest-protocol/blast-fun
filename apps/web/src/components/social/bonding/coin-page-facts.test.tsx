@@ -84,7 +84,7 @@ function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinSc
     const now = Date.now();
     // The opening price each move is measured from, for a price of $1 now.
     const open = (range: keyof typeof moves) => moves[range] == null ? null : (1 / (1 + moves[range] / 10_000)).toFixed(18);
-    client.setQueryData(coinOpensQuery(coinType).queryKey, { clockMs: now, checkpoint: 0, price: {
+    client.setQueryData(coinOpensQuery(coinType).queryKey, { clockMs: now, asOf: { checkpoint: 0, timestamp_ms: Date.now(), lag_ms: 0 }, price: {
       presale_id: null, coin_type: coinType, tier: "5m", from_ms: 0, points: [], price_usd: "1", price_as_of_ms: now,
       price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
       opens: { "1h": open("1h"), "6h": open("6h"), "24h": open("24h"), "7d": open("7d"), "30d": open("30d") },
@@ -219,7 +219,8 @@ test("a coin still on its curve draws the progress block, not the market row", (
 test("the header reads volume and holders, and the row the rest, each figure against its own label", () => {
   const doc = paint();
   assert.equal(doc.querySelector("[data-header-facts]")?.textContent, "24h volume$1KHolders212USD high00.0K", "The high keeps its place while the trade history is read");
-  assert.equal(doc.querySelector('[aria-label="Market overview"]')?.textContent, "Liquidity$11KBuyers3Top 1012%FDV$53.9K");
+  const row = [...doc.querySelectorAll('[aria-label="Market overview"] [data-market-fact]:not([data-in-header])')];
+  assert.equal(row.map((one) => one.textContent).join(""), "Liquidity$11KBuyers3Top 1012%FDV$53.9K");
 });
 
 // Breakages 1 and 5: the bar drawn the wrong way round, and the wallet counts swapped between its

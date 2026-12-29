@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
-import type { MigrationMarker, PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { parsePoolTradesPage, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
-import type { ChartPoolRead } from "./chart-client.ts";
+import type { ChartPoolRead, NewestTrade } from "./chart-client.ts";
 import { chartPriceRead, priceCoversHeader, subscribeChartPrice, type ChartPriceUpdate, type KnownChartPrice } from "./chart-live-price.ts";
 import { subscribeChartRound, type ChartRoundUpdate } from "./chart-live-round.ts";
+import { candlesFromTrades } from "./chart-live-model.ts";
 import { ChartStream, type ChartStreamStatus } from "./chart-stream.ts";
 import { LINGER_MS, MarketStreamHub, type MarketEventSource } from "../market-stream-hub.ts";
 import { chartRequest } from "./chart-model.ts";
+import { PublicError } from "#web/lib/errors.ts";
 
 const COIN = "0x123::test::TEST";
 const CURVE = `blast_curve:0x${"11".repeat(32)}`;
@@ -37,7 +40,7 @@ class Source implements MarketEventSource {
 }
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker | null = null, livePolls?: boolean, lastPrices?: Map<string, KnownChartPrice>) {
+function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker | null = null, livePolls?: boolean, lastPrices?: Map<string, KnownChartPrice>, shownFrom?: () => number) {
   let now = NOW;
   let uptime = NOW;
   let visible = true;
@@ -47,8 +50,11 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
   const sources: Source[] = [];
   const urls: string[] = [];
   const loads: { pool: string; at: number | null; resolve: (answer: ChartPoolRead) => void; reject: (error: unknown) => void }[] = [];
+  /** Questions about the pool's newest trade. */
+  const asks: { at: number; resolve: (answer: NewestTrade) => void; reject: (error: unknown) => void }[] = [];
   const sections: { pool: string; section: Section<PoolCandlePage> }[] = [];
   const statuses: ChartStreamStatus[] = [];
+  let settled: boolean | undefined;
   const timers: { run: () => void; ms: number }[] = [];
   const publications: (() => void)[] = [];
   const schedule = (run: () => void, ms: number) => { const timer = { run, ms }; timers.push(timer); return () => { const index = timers.indexOf(timer); if (index >= 0) timers.splice(index, 1); }; };
@@ -57,16 +63,18 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
     schedule, defer: queueMicrotask, random: () => 0, now: () => now, visible: () => visible, onVisibilityChange: listener => { visibility = listener; return () => {}; },
     connectivity: { online: () => online, subscribe: (listener) => { connection = listener; return () => {}; } },
   });
-  const client = new ChartStream({
+  const chart = () => new ChartStream({
     pools, coin: COIN, expected, migration: () => migration, request: () => ({ ...chartRequest({ interval: "1s", range: "all" }, NOW), ...(requestFrom === undefined ? {} : { from: requestFrom }) }),
     load: (pool, at) => new Promise<ChartPoolRead>((resolve, reject) => loads.push({ pool, at, resolve, reject })),
-    onSection: (pool, section) => sections.push({ pool, section }), onStatus: (status) => statuses.push(status),
-    hub, visible: () => visible, schedule, now: () => now, uptime: () => uptime, ...(livePolls === undefined ? {} : { livePolls }), ...(lastPrices && { lastPrices }),
+    newestTrade: (_, at) => new Promise<NewestTrade>((resolve, reject) => asks.push({ at, resolve, reject })),
+    onSection: (pool, section, _migration, whole) => { sections.push({ pool, section }); settled = whole; }, onStatus: (status) => statuses.push(status),
+    hub, visible: () => visible, schedule, now: () => now, uptime: () => uptime, ...(livePolls === undefined ? {} : { livePolls }), ...(lastPrices && { lastPrices }), ...(shownFrom && { shownFrom }),
     publish: (run) => { publications.push(run); return () => { const index = publications.indexOf(run); if (index >= 0) publications.splice(index, 1); }; }, random: () => 0,
   });
   /** The hub's linger after its last screen: the socket closes when it runs. */
   const linger = () => { const timer = timers.find(({ ms }) => ms === LINGER_MS)!; timers.splice(timers.indexOf(timer), 1); timer.run(); };
-  return { client, hub, show(value: boolean) { visible = value; visibility(); }, network(value: boolean) { online = value; connection(); }, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, now: () => now, advance: (ms: number) => { now += ms; uptime += ms; }, setClock: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
+  /** `again`: the next chart on the same socket, as after a change of candle size. */
+  return { client: chart(), again() { this.client.stop(); this.client = chart(); }, hub, show(value: boolean) { visible = value; visibility(); }, network(value: boolean) { online = value; connection(); }, sources, urls, loads, asks, sections, statuses, settled: () => settled, timers, publications, linger, source: () => sources.at(-1)!, now: () => now, advance: (ms: number) => { now += ms; uptime += ms; }, setClock: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
 }
 
 test("only fresh empty history that reaches the pool fence confirms no headline price", async (t) => {
@@ -191,6 +199,88 @@ test("the first cached close stays unpriced and becomes visibly delayed after 80
   assert.deepEqual(s.sections.at(-1)?.section, { ...seed, reason: "stream-reconnecting" });
   assert.equal(chartPriceRead(CURVE), null);
   assert.equal(s.loads.length, 1);
+});
+
+test("history from before the candles last shown names no price and says that it waits, until a trade passes them", async (t) => {
+  const s = setup(undefined, undefined, null, undefined, undefined, () => 13);
+  t.after(() => s.client.stop());
+  const last = () => s.sections.at(-1)!.section;
+  const waits = () => { const section = last(); return section.state === "stale" ? section.reason : null; };
+  const older = (checkpoint: number): ChartPoolRead => {
+    const read = answer(checkpoint);
+    return read.section.state === "available" ? { ...read, section: { ...read.section, state: "stale", reason: "refreshing-snapshot" } } : read;
+  };
+  s.client.start();
+  s.source().ready(10);
+  s.loads.shift()!.resolve(older(10));
+  await settle();
+  assert.equal(waits(), "refreshing-snapshot");
+  s.timers.find(timer => timer.ms === 800)!.run();
+  assert.equal(waits(), "stream-reconnecting");
+  s.source().emit("market", trade(12));
+  s.flush();
+  assert.equal(last().provenance?.checkpoint, 12, "its candle is drawn");
+  assert.equal(waits(), "stream-reconnecting");
+  assert.equal(chartPriceRead(CURVE), null, "a trade from before the shown ones is no current price");
+  s.source().emit("market", trade(13));
+  s.flush();
+  assert.equal(chartPriceRead(CURVE), null, "nor is one of several in their last checkpoint");
+  s.source().emit("market", trade(14));
+  s.flush();
+  assert.equal(last().state, "available");
+  assert.notEqual(chartPriceRead(CURVE)?.price ?? null, null);
+});
+
+test("history from before the candles last shown confirms no price kept from before them", async (t) => {
+  const first = setup();
+  first.client.start();
+  first.source().ready(12);
+  first.loads.shift()!.resolve(answer(12));
+  await settle();
+  const kept = chartPriceRead(CURVE) as KnownChartPrice;
+  assert.equal(kept.provenance.checkpoint, 12);
+  first.client.stop();
+  const s = setup(undefined, undefined, null, undefined, new Map([[CURVE, kept]]), () => 15);
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().ready(10);
+  const older = answer(10);
+  assert.ok(older.section.state === "available");
+  s.loads.shift()!.resolve({ ...older, section: { ...older.section, state: "stale", reason: "refreshing-snapshot" } });
+  await settle();
+  const shown = chartPriceRead(CURVE);
+  assert.equal(shown?.provenance.checkpoint, 12);
+  assert.equal(shown?.price != null && shown.behindFence, true, "no order is priced with it");
+});
+
+// This fails if saved candles shown first bring back the price from before a trade without one, once the coin is left and opened again.
+test("after a trade without a price, history from before the candles last shown brings no older price", async (t) => {
+  const lastPrices = new Map<string, KnownChartPrice>();
+  const s = setup(undefined, undefined, null, undefined, lastPrices, () => 13);
+  s.client.start();
+  s.source().ready(10);
+  const older = answer(10);
+  assert.ok(older.section.state === "available");
+  const saved: ChartPoolRead = { ...older, section: { ...older.section, state: "stale", reason: "refreshing-snapshot" } };
+  s.loads.shift()!.resolve(saved);
+  await settle();
+  for (const [checkpoint, price] of [[12, "2"], [14, null], [15, null]] as const) {
+    s.source().emit("market", { ...trade(checkpoint), trade: { ...trade(checkpoint).trade, price } });
+    s.flush();
+    assert.equal(chartPriceRead(CURVE)?.price ?? null, null, `after ${checkpoint}`);
+  }
+  s.client.stop();
+  const next = setup(undefined, undefined, null, undefined, s.client.leftPrices(), () => 15);
+  t.after(() => next.client.stop());
+  next.client.start([[CURVE, saved]]);
+  next.source().ready(14);
+  next.loads.shift()!.resolve(answer(14));
+  await settle();
+  next.flush();
+  assert.equal(chartPriceRead(CURVE)?.price ?? null, null, "opened again");
+  next.source().emit("market", { ...trade(16), trade: { ...trade(16).trade, price: "3" } });
+  next.flush();
+  assert.deepEqual([chartPriceRead(CURVE)?.price, chartPriceRead(CURVE)?.behindFence], ["3", undefined]);
 });
 
 test("a failed opening read reports the delay immediately and stopping cancels the grace period", async () => {
@@ -1958,6 +2048,1060 @@ test("a late trade after one without a price brings back the known price, not it
   assert.deepEqual(send(13), ["1", 15, false]);
 });
 
+/** A chart whose candle size changes: each `open` stops the last stream and starts one that knows what it knew. */
+function resized(t: test.TestContext) {
+  const lastPrices = new Map<string, KnownChartPrice>();
+  let s: ReturnType<typeof setup> | undefined;
+  t.after(() => s?.client.stop());
+  const shown = () => { const read = chartPriceRead(CURVE); return read?.price == null ? null : [read.price, read.provenance.checkpoint, read.behindFence === true]; };
+  const open = (seed?: ChartPoolRead) => {
+    s?.client.stop();
+    s = setup([CURVE], undefined, null, false, lastPrices);
+    s.client.start(seed && [[CURVE, seed]]);
+    return s;
+  };
+  /** `open` starts over on a new socket; this keeps it, as the page does. */
+  const resize = (seed?: ChartPoolRead) => { s!.again(); s!.client.start(seed && [[CURVE, seed]]); };
+  const read = async (checkpoint: number) => { s!.loads.shift()!.resolve(answer(checkpoint)); await settle(); s!.flush(); return shown(); };
+  const fence = (checkpoint: number) => { s!.source().ready(checkpoint); s!.source().emit("hint", { type: "hello", provenance: wireProvenance(checkpoint) }); s!.flush(); return shown(); };
+  /** `event`: the trade's place in its checkpoint. */
+  const send = (checkpoint: number, price: string | null = "2", event = 1, previous?: string) => {
+    const frame = trade(checkpoint);
+    s!.source().emit("market", { ...frame, cursor: `${checkpoint}:${event}:0:2`, trade: { ...frame.trade, cursor: `${checkpoint}:${event}:0:0`, price }, ...(previous && { previous }) });
+    s!.flush();
+    return shown();
+  };
+  const drop = () => { s!.source().emit("error"); fire(s!, 500); s!.loads.splice(0); };
+  /** The next socket goes on from the trade of `from`, with those up to `through` still to come. `priceMissing`: the last of them has no price. */
+  const resume = (from: number, through: number, priceMissing = false) => {
+    s!.source().emit("hint", { type: "hello", provenance: wireProvenance(through) });
+    s!.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: through, cursor: trade(from).trade.cursor, provenance: wireProvenance(through), resumed: true, replay_through: trade(through).cursor, ...(priceMissing && { price_missing: true }) });
+    return shown();
+  };
+  return { open, resize, read, fence, send, drop, resume, shown, current: () => s! };
+}
+
+// This fails if a trade from before the history a chart has read becomes its price at the next candle size.
+for (const price of ["9", null]) test(`after history and a late trade ${price ? "with" : "without"} a price, the next candle size takes no older price`, async (t) => {
+  const { open, read, fence, send } = resized(t);
+  open();
+  assert.deepEqual(await read(15), ["1", 15, false]);
+  fence(11);
+  assert.deepEqual(send(12, price), price ? ["1", 15, false] : null);
+  open();
+  await read(12);
+  fence(12);
+  assert.notDeepEqual(send(13), ["2", 13, false]);
+  assert.deepEqual(send(16), ["2", 16, false]);
+});
+
+// This fails if history read while the price was missing is forgotten, so that older history or an older trade becomes the price.
+test("history that brought no price still marks every price from before it", async (t) => {
+  const { open, read, fence, send, current } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  assert.equal(send(12, null), null);
+  current().network(false);
+  void current().client.refresh();
+  assert.equal(await read(17), null);
+  open();
+  assert.equal(await read(14), null);
+  assert.deepEqual(fence(14), ["1", 14, true]);
+  assert.deepEqual(send(15), ["1", 14, true]);
+  // The next poll asks for history that reaches it.
+  current().timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
+  assert.equal(current().loads.at(-1)?.at, 17);
+  assert.deepEqual(send(17), ["1", 14, true], "that history held this trade too");
+  assert.deepEqual(send(18), ["2", 18, false]);
+});
+
+// This fails if a fence that has not reached the trade without a price brings back the price from before it.
+test("a fence from before a trade without a price does not bring the older price back", async (t) => {
+  const { open, read, fence, send } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  assert.equal(send(12, null), null);
+  open();
+  assert.equal(await read(12), null);
+  assert.equal(fence(10), null);
+  assert.equal(send(11), null, "a priced trade from before it does not either");
+  assert.deepEqual(send(13), ["2", 13, false]);
+});
+
+// This fails if a chart opened again later forgets the trade without a price, so that a fence from before it brings the older price back.
+test("a coin left and opened again keeps what the chart knew of its newest trade", async (t) => {
+  const first = resized(t);
+  first.open();
+  await first.read(10);
+  first.fence(10);
+  assert.equal(first.send(12, null), null);
+  first.current().client.stop();
+  const s = setup([CURVE], undefined, null, false, first.current().client.leftPrices());
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.loads.shift()!.resolve(answer(12));
+  await settle();
+  s.source().ready(10);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  s.flush();
+  assert.equal(chartPriceRead(CURVE)?.price ?? null, null);
+});
+
+// This fails if a priced trade of the same checkpoint, from before the one without a price, brings a price.
+test("trades of one checkpoint keep their order around one without a price", async (t) => {
+  const { open, read, fence, send } = resized(t);
+  open();
+  await read(11);
+  fence(11);
+  assert.equal(send(12, null, 2), null);
+  open();
+  assert.equal(await read(11), null);
+  assert.equal(fence(11), null);
+  assert.equal(send(12, "2", 1), null);
+  assert.deepEqual(send(12, "3", 3), ["3", 12, false]);
+});
+
+// This fails if the price a chart ended on counts as current although a later trade of its checkpoint was heard.
+test("a kept price stays marked behind a later trade of its own checkpoint", async (t) => {
+  const { open, read, fence, send, drop } = resized(t);
+  open();
+  await read(11);
+  fence(11);
+  assert.deepEqual(send(12, "2", 1), ["2", 12, false]);
+  drop();
+  fence(11);
+  send(12, "3", 2);
+  open();
+  await read(11);
+  fence(11);
+  assert.deepEqual(send(12, "2", 1), ["2", 12, true]);
+  assert.deepEqual(send(12, "3", 2), ["3", 12, false]);
+});
+
+const minute = (checkpoint: number) => ({ type: "candle_closed", pool_key: CURVE, cursor: `${checkpoint}:9:0:2`, checkpoint, timestamp_ms: NOW + checkpoint, provenance: wireProvenance(checkpoint), interval: "1m", candle: { bucket_start: Math.floor(NOW / 60_000) * 60_000 - 60_000, interval: "1m", open: "1", high: "1", low: "1", close: "1", volume_quote: "1", volume_meme: "1", volume_usd: null, buys: 1, sells: 0, trades: 1 } });
+
+// This fails if the point a reconnect named is forgotten at the next candle size, or if a frame that is no trade makes the older close current.
+test("history from before the point a reconnect named stays marked until a trade or newer history", async (t) => {
+  const { open, read, fence, send, drop, shown, current } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  drop();
+  fence(14);
+  open();
+  assert.deepEqual(await read(12), ["1", 12, true]);
+  assert.deepEqual(fence(12), ["1", 12, true]);
+  current().source().emit("market", minute(15));
+  current().flush();
+  assert.deepEqual(shown(), ["1", 12, true]);
+  assert.deepEqual(send(16), ["2", 16, false]);
+});
+
+// This fails if an earlier trade of the checkpoint a fence reached becomes the price after a fence from a server that is behind.
+test("a fence that names its newest event marks the earlier trades of that checkpoint", async (t) => {
+  const { open, read, fence, send, current } = resized(t);
+  open();
+  current().source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 14, cursor: "14:3:0:2", provenance: wireProvenance(14) });
+  open();
+  await read(12);
+  fence(12);
+  assert.deepEqual(send(14, "2", 1), ["1", 12, true]);
+  assert.deepEqual(send(14, "3", 4), ["3", 14, false]);
+});
+
+// This fails if a price stays the confirmed one although newer history, itself too old to show its close, ends at another.
+test("history too old to price still marks a kept price that has moved since", async (t) => {
+  const { open, read, fence, send, shown, current } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  assert.deepEqual(send(11), ["2", 11, false]);
+  current().advance(31_000);
+  current().source().emit("heartbeat");
+  void current().client.refresh();
+  assert.deepEqual(await read(12), ["2", 11, true]);
+  assert.deepEqual(shown(), ["2", 11, true]);
+});
+
+// This fails if history the server calls late leaves a price confirmed although it ends at another.
+test("late history marks a price that has moved since, and leaves one it agrees with", async (t) => {
+  const { open, fence, send, shown, read, current } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  assert.deepEqual(send(11), ["2", 11, false]);
+  const late = async (checkpoint: number, close: string) => {
+    void current().client.refresh();
+    const data = { ...page(), candles: [{ ...page().candles[0], close }] };
+    current().loads.shift()!.resolve({ page: data, section: { state: "stale", data, provenance: provenance(checkpoint), reason: "source-lag" } });
+    await settle();
+    current().flush();
+    return shown();
+  };
+  assert.deepEqual(await late(12, "2"), ["2", 11, false]);
+  assert.deepEqual(await late(13, "1"), ["2", 11, true]);
+});
+
+// This fails if history through the whole checkpoint of a trade without a price cannot end its absence after a later trade of it was lost.
+test("a lost trade in the checkpoint of one without a price does not leave the price blank", async (t) => {
+  const { open, read, fence, send, current } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  assert.equal(send(12, null, 1), null);
+  assert.equal(send(12, "3", 3, "12:2:0:0"), null);
+  assert.equal(current().loads.at(-1)?.at, 12);
+  assert.deepEqual(await read(12), ["1", 12, false]);
+});
+
+// This fails if a fence from a server that is behind discards what is known to end a missing price.
+test("an older fence keeps the checkpoint whose history brings the price back", async (t) => {
+  const { open, read, fence, send, drop } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  assert.equal(send(12, null), null);
+  drop();
+  fence(14);
+  open();
+  assert.equal(fence(10), null);
+  assert.deepEqual(await read(14), ["1", 14, false]);
+});
+
+// This fails if the fence that follows a lost trade says the absence reaches further than the last trade without a price.
+test("a replay that goes on after a lost trade still brings the price back", async (t) => {
+  const { open, read, fence, send, drop, resume } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  assert.deepEqual(send(11), ["2", 11, false]);
+  drop();
+  resume(11, 16);
+  assert.equal(send(14, null, 1, "13:1:0:0"), null);
+  // The stream said that the trade the replay ends on has a price.
+  assert.deepEqual(await read(16), ["1", 16, false]);
+  assert.deepEqual(send(15), ["1", 16, false], "history holds it already");
+});
+
+// This fails if a trade heard before any history is forgotten when the stream drops.
+test("a trade that never reached the chart still marks the prices from before it", async (t) => {
+  const { open, fence, send, shown } = resized(t);
+  open();
+  fence(10);
+  assert.equal(send(13), null);
+  open(answer(11));
+  fence(11);
+  assert.deepEqual(shown(), ["1", 11, true]);
+  assert.deepEqual(send(13), ["2", 13, false]);
+});
+
+// This fails if a replayed trade makes history give a price while a replayed one without a price is still to come.
+test("a replay that ends at a trade without a price brings no price and asks for no history", async (t) => {
+  const { open, read, fence, send, drop, resume, current } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  assert.equal(send(12, null), null);
+  drop();
+  assert.equal(resume(12, 14, true), null);
+  assert.equal(await read(15), null);
+  current().loads.splice(0);
+  assert.equal(send(13), null);
+  assert.equal(send(14, null), null);
+  // The history on screen holds everything told of, so the poll has nothing to ask for.
+  current().timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
+  assert.equal(current().loads.length, 0);
+  assert.deepEqual(send(16), ["2", 16, false]);
+});
+
+// This fails if history or a replayed trade from before the last one of a replay counts as current: the stream already named a newer one.
+test("a price stays marked until its replay ends", async (t) => {
+  const { open, read, fence, send, drop, resume } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  assert.deepEqual(send(11), ["2", 11, false]);
+  drop();
+  assert.deepEqual(resume(11, 14), ["2", 11, true]);
+  assert.equal((await read(11))?.[2], true);
+  assert.equal(send(12)?.[2], true);
+  assert.deepEqual(send(14, "3"), ["3", 14, false]);
+});
+
+// This fails if a replay that ends in a closed candle leaves its last trade's price marked.
+test("a replay's last frame confirms the price of its trades, whatever it is", async (t) => {
+  const { open, read, fence, send, drop, resume, shown, current } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  assert.deepEqual(send(14), ["2", 14, false]);
+  drop();
+  resume(14, 16);
+  await read(14);
+  assert.equal(send(15, "4")?.[2], true);
+  current().source().emit("market", { ...minute(16), cursor: trade(16).cursor });
+  current().flush();
+  assert.deepEqual(shown(), ["4", 16, false]);
+});
+
+// This fails if a server that is behind, but in the same checkpoint, brings back the price from before a trade without one.
+test("a fence from before a trade without a price in its own checkpoint brings no price back", async (t) => {
+  const { open, read, fence, send, drop, shown, current } = resized(t);
+  open();
+  await read(11);
+  fence(11);
+  assert.deepEqual(send(12, "2", 1), ["2", 12, false]);
+  assert.equal(send(12, null, 2), null);
+  drop();
+  current().source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 12, cursor: "12:1:0:2", provenance: wireProvenance(12) });
+  assert.equal(await read(12), null);
+  assert.equal(shown(), null);
+  assert.equal(send(12, "3", 3), null, "that history may lack this trade");
+  current().timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
+  assert.deepEqual(await read(12), ["1", 12, false]);
+});
+
+// This fails if a priced trade that waits for its history lets the close from before the trade without a price back on screen.
+test("history from before a trade without a price brings nothing back while newer trades wait", async (t) => {
+  const { open, read, fence, send } = resized(t);
+  open();
+  fence(11);
+  assert.equal(send(12, null), null);
+  assert.equal(send(13), null);
+  assert.equal(await read(10), null);
+});
+
+// This fails if empty history from a server that is behind confirms that a coin has no trade after the stream named one.
+test("empty history from before the newest point seen does not confirm that a coin is untraded", async (t) => {
+  const { open, fence, drop, current } = resized(t);
+  const empty = async (checkpoint: number) => { current().loads.shift()!.resolve({ page: { ...page(), candles: [] }, section: { state: "empty", provenance: provenance(checkpoint) } }); await settle(); current().flush(); return chartPriceRead(CURVE); };
+  open();
+  fence(10);
+  assert.deepEqual(await empty(10), { price: null, provenance: provenance(10), coveredByLive: true });
+  drop();
+  fence(14);
+  open();
+  fence(10);
+  const read = await empty(10);
+  assert.equal(read?.coveredByLive, undefined);
+  assert.equal(read?.behindFence, true);
+});
+
+// This fails if a price stays gone when its replay is lost and only history comes.
+for (const [first, lost] of [[null, "before"], [null, "after"], ["2", "after"]] as const) test(`history through the end of a replay brings the price back after ${first ? "a price" : "none"} when the socket is lost ${lost} its trade without a price`, async (t) => {
+  const { open, read, fence, send, drop, resume, shown, current } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  assert.deepEqual(send(12, first), first && [first, 12, false]);
+  drop();
+  resume(12, 14);
+  if (lost === "after") assert.equal(send(13, null), null);
+  current().source().emit("error");
+  current().loads.splice(0);
+  void current().client.refresh();
+  await read(13);
+  assert.equal(shown(), null, "that history may end at the trade without a price");
+  void current().client.refresh();
+  assert.equal((await read(1_000))?.[0], "1");
+});
+
+/** Live's tape answers a chart's read: one trade per checkpoint from 11 on. */
+function liveTape({ current, shown }: Pick<ReturnType<typeof resized>, "current" | "shown">) {
+  return async (checkpoint: number, ...prices: (string | null)[]) => {
+    const liveTrades = [...parsePoolTradesPage(CURVE, { trades: prices.map((price, index) => ({ ...trade(11 + index).trade, price })).reverse() }).trades].reverse();
+    const data = { ...page(), interval: "1s" as const, liveTrades, candles: candlesFromTrades(liveTrades) };
+    current().loads.shift()!.resolve({ page: data, section: { state: "available", data, provenance: provenance(checkpoint) } });
+    await settle();
+    current().flush();
+    return shown()?.[0];
+  };
+}
+
+// This fails if Live shows the price from before its newest trade, which has none, or does not take the next one's.
+test("Live takes its newest trade's word for whether there is a price", async (t) => {
+  const charts = resized(t);
+  const { open, read, current } = charts;
+  const tape = liveTape(charts);
+  open();
+  assert.equal(await tape(15, "2"), "2");
+  void current().client.refresh();
+  assert.equal(await tape(16, "2", null), undefined);
+  // Candles leave that trade out, so the next candle size cannot tell.
+  open();
+  assert.equal(await read(17), null);
+  open();
+  assert.equal(await tape(18, "2", null, "3"), "3");
+});
+
+// This fails if the close of candles, which leave out a trade without a price, counts as a later price than that trade.
+test("candles that reach past a trade without a price do not outweigh Live's tape", async (t) => {
+  const charts = resized(t);
+  const { open, read } = charts;
+  open();
+  assert.deepEqual(await read(13), ["1", 13, false]);
+  open();
+  assert.equal(await liveTape(charts)(13, "1", null), undefined);
+  open();
+  assert.equal(await read(13), null);
+});
+
+// This fails if a cached tape from before a newer trade takes the price off the screen, or leaves it confirmed.
+test("a tape from before the history a chart has seen marks the price and does not take it away", async (t) => {
+  const charts = resized(t);
+  const { open, read, fence, shown } = charts;
+  open();
+  await read(13);
+  assert.deepEqual(fence(13), ["1", 13, false]);
+  open();
+  fence(13);
+  assert.equal(await liveTape(charts)(12, "9", null), "1");
+  assert.deepEqual(shown(), ["1", 13, true]);
+  // The fence said that the newest trade has a price, so candles from after it do.
+  open();
+  assert.deepEqual(await read(14), ["1", 14, false]);
+});
+
+// This fails if candles, which leave out a trade without a price, confirm the price from before one that Live's tape named.
+test("after a tape names a trade without a price, only a newer tape or live data confirms a price", async (t) => {
+  const charts = resized(t);
+  const { open, read, fence, shown } = charts;
+  const tape = liveTape(charts);
+  open();
+  assert.deepEqual(await read(13), ["1", 13, false]);
+  open();
+  await tape(12, "9", null);
+  assert.deepEqual(shown(), ["1", 13, true]);
+  // A server that is behind knows no more than the tape.
+  fence(10);
+  assert.deepEqual(shown(), ["1", 13, true]);
+  open();
+  assert.deepEqual(await read(14), ["1", 14, true]);
+  open();
+  await tape(15, "9", null, "1");
+  assert.deepEqual(shown(), ["1", 15, false]);
+});
+
+// This fails if a tape cached before the connection was lost confirms its price, whatever an earlier tape said.
+test("a tape from before a lost connection confirms no price", async (t) => {
+  const charts = resized(t);
+  const { open, fence, shown, current } = charts;
+  const tape = liveTape(charts);
+  open();
+  fence(12);
+  await tape(11, null);
+  current().advance(1_000);
+  current().source().emit("error");
+  current().loads.splice(0);
+  void current().client.refresh();
+  await tape(12, null, "3");
+  assert.notDeepEqual(shown(), ["3", 12, false]);
+  void current().client.refresh();
+  await tape(5_000, null, "3");
+  assert.deepEqual(shown(), ["3", 5_000, false]);
+});
+
+// This fails if an old tape makes the chart forget the priced trade it has since had.
+test("a tape from before a trade the chart has had leaves later candles their price", async (t) => {
+  const charts = resized(t);
+  const { open, read, fence, send, current } = charts;
+  open();
+  await read(10);
+  fence(10);
+  assert.deepEqual(send(13, "3"), ["3", 13, false]);
+  current().source().emit("error");
+  open();
+  await liveTape(charts)(11, null);
+  open();
+  assert.deepEqual(await read(5_000), ["1", 5_000, false]);
+});
+
+// This fails if history through a time after the last trade leaves the price blank, or at an older one, once that trade arrives.
+for (const [name, history, ends] of [["a saved page", "before", 14], ["history that comes after the replay", "after", 14], ["a replay that ends in a candle", "before", 15], ["history that comes within a replay that ends in a candle", "within", 15]] as const) {
+  test(`the last trade of a replay brings a price back after a change of candle size: ${name}`, async (t) => {
+    const { open, resize, read, fence, send, drop, shown, current } = resized(t);
+    open();
+    await read(9);
+    fence(9);
+    assert.equal(send(10, null), null);
+    drop();
+    void current().client.refresh();
+    assert.equal(await read(16), null, "candles cannot tell whether a later trade has a price");
+    const s = current();
+    s.loads.splice(0);
+    resize(history === "before" ? answer(11) : undefined);
+    await settle();
+    const closed = minute(15);
+    let through: string | undefined;
+    t.after(s.hub.subscribe({ pools: [CURVE], expected, listener: { state() {}, fence: (_key, _checkpoint, detail) => { through = detail.through; } } }).stop);
+    s.source().emit("hint", { type: "hello", provenance: wireProvenance(ends) });
+    s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: ends, cursor: "10:1:0:0", provenance: wireProvenance(ends), resumed: true, replay_through: ends === 15 ? closed.cursor : trade(14).cursor });
+    assert.ok(through, "the stream goes on from the trade before it dropped");
+    send(14, "3");
+    if (history === "within") await read(11);
+    if (ends === 15) {
+      assert.notEqual(shown()?.[0], "3", "the replay has not ended");
+      s.source().emit("market", closed);
+      s.flush();
+    }
+    if (history === "after") await read(11);
+    assert.deepEqual(shown(), ["3", ends, true], "history reached a time after it");
+    s.timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
+    assert.equal(s.loads.at(-1)?.at, 16);
+  });
+}
+
+// This fails if a chart waits on, and reads history, after a replay whose last event is an opening round's state.
+test("a replay that ends in an opening round's state is over for the chart", async (t) => {
+  const { open, resize, read, fence, send, drop, shown, current } = resized(t);
+  open();
+  await read(9);
+  fence(9);
+  assert.deepEqual(send(10, "2"), ["2", 10, false]);
+  drop();
+  const s = current();
+  resumeToRound(s);
+  await read(10);
+  assert.equal(shown()?.[2], true, "the replay has not ended");
+  s.source().emit("market", round(12, 3));
+  s.flush();
+  assert.deepEqual(shown(), ["1", 12, false]);
+  s.timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
+  assert.equal(s.loads.length, 0);
+  // It changed no candle, so the page is saved as whole and answers for the next candle size.
+  assert.equal(s.settled(), true);
+  resize(answer(11));
+  await settle();
+  s.flush();
+  assert.deepEqual(shown(), ["1", 12, false]);
+  assert.equal(s.loads.length, 0);
+});
+
+/** The next socket goes on from the trade of 10, up to an opening round's state at 12. */
+const resumeToRound = (s: ReturnType<typeof setup>) => {
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(12) });
+  s.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 12, cursor: "10:1:0:0", provenance: wireProvenance(12), resumed: true, replay_through: round(12, 3).cursor });
+};
+
+// This fails if a replay's last trade brings no price because an opening round's state, and not that trade, ends the replay.
+for (const kept of [true, false]) test(`a trade replayed before an opening round's state is the price ${kept ? "after an older one" : "where none was left"}`, async (t) => {
+  const { open, read, fence, send, drop, shown, current } = resized(t);
+  open();
+  await read(9);
+  fence(9);
+  assert.deepEqual(send(10, kept ? "2" : null), kept ? ["2", 10, false] : null);
+  drop();
+  const s = current();
+  resumeToRound(s);
+  await read(10);
+  send(11, "3");
+  s.source().emit("market", round(12, 3));
+  s.flush();
+  assert.deepEqual(shown(), ["3", 12, false]);
+  s.timers.filter(({ ms }) => ms === 15_000).at(-1)!.run();
+  assert.equal(s.loads.length, 0);
+});
+
+// This fails if an opening round's state from before the history a chart has read since takes its price back to that time.
+test("a replayed opening round's state leaves a price that later history confirmed", async (t) => {
+  const { open, resize, read, fence, send, drop, shown, current } = resized(t);
+  open();
+  await read(9);
+  fence(9);
+  send(10, "1");
+  void current().client.refresh();
+  await read(16);
+  assert.deepEqual(shown(), ["1", 16, false]);
+  drop();
+  const s = current();
+  resize(answer(11));
+  await settle();
+  resumeToRound(s);
+  s.flush();
+  const before = shown();
+  s.source().emit("market", round(12, 3));
+  s.flush();
+  assert.deepEqual(before, ["1", 16, false]);
+  assert.deepEqual(shown(), before);
+});
+
+// This fails if an old round state, replayed, makes history too late to show and takes a kept price off the screen.
+test("an opening round's state replayed late leaves the price kept on screen", async (t) => {
+  const { open, read, fence, send, drop, shown, current } = resized(t);
+  open();
+  await read(9);
+  fence(9);
+  assert.deepEqual(send(10, "2"), ["2", 10, false]);
+  const s = current();
+  s.advance(20_000);
+  drop();
+  assert.equal(shown()?.[0], "2");
+  resumeToRound(s);
+  await read(10);
+  const kept = shown()?.[0];
+  const candles = s.sections.at(-1)?.section;
+  assert.equal(candles?.state, "available");
+  s.advance(11_000);
+  s.source().emit("market", round(12, 3));
+  s.flush();
+  assert.deepEqual(s.sections.at(-1)?.section, candles, "and the candles as they are");
+  assert.ok(kept);
+  assert.equal(shown()?.[0], kept);
+});
+
+/** A chart that read history through trade 11, which was announced and never delivered. */
+async function announced(t: test.TestContext) {
+  const charts = resized(t);
+  charts.open();
+  await charts.read(10);
+  charts.fence(10);
+  const s = charts.current();
+  const announce = (checkpoint: number) => { s.hub.checkTradeHint(COIN, "blast_curve", trade(checkpoint).trade.cursor); fire(s, 750); };
+  /** The pool's own list: its newest trade as of `checkpoint`, where it has one. */
+  const list = async (checkpoint: number, newest?: { at: number; price: string | null }) => {
+    s.asks.shift()!.resolve({ checkpoint, trade: newest ? { cursor: trade(newest.at).trade.cursor, price: newest.price } : null });
+    await settle();
+    s.flush();
+    return charts.shown();
+  };
+  /** The list is asked again 6 s after the last time, and not before. */
+  const asksAgain = (at = charts.current()) => { assert.equal(at.asks.length, 0); at.advance(6_000); fire(at, 6_000); return at.asks.map((ask) => ask.at); };
+  announce(11);
+  assert.deepEqual(await charts.read(11), ["1", 11, true], "candles leave out a trade without a price, so their close may be from before it");
+  assert.deepEqual(s.asks.map(({ at }) => at), [11]);
+  return { ...charts, s, announce, list, asksAgain };
+}
+
+// This fails if the announcement of a trade, or history that reaches it, counts as word that it has a price.
+test("a trade announced first and delivered late without a price takes the older price away", async (t) => {
+  const { send } = await announced(t);
+  assert.equal(send(11, null), null);
+  assert.deepEqual(send(12, "4"), ["4", 12, false]);
+});
+
+// This fails if the price of a coin whose announced trade never came stays held until the coin trades again.
+test("the pool's own list says whether an announced trade has a price", async (t) => {
+  await t.test("a price: the close is current at once, with no other history read", async (t) => {
+    const { list, s } = await announced(t);
+    assert.deepEqual(await list(11, { at: 11, price: "1" }), ["1", 11, false]);
+    assert.equal(s.loads.length, 0);
+  });
+  await t.test("no price: the older one is gone", async (t) => {
+    const { list, send } = await announced(t);
+    assert.equal(await list(11, { at: 11, price: null }), null);
+    assert.deepEqual(send(12, "4"), ["4", 12, false]);
+  });
+  await t.test("another pool's trade changes nothing", async (t) => {
+    const { list } = await announced(t);
+    assert.deepEqual(await list(11, { at: 10, price: "1" }), ["1", 11, false]);
+  });
+  await t.test("a trade the stream has not brought yet holds the close until it does", async (t) => {
+    const { list, send } = await announced(t);
+    assert.deepEqual(await list(12, { at: 12, price: "4" }), ["1", 11, true]);
+    assert.deepEqual(send(12, "4"), ["4", 12, false]);
+  });
+  await t.test("the frame itself, or a later one, needs no answer", async (t) => {
+    const late = await announced(t);
+    assert.deepEqual(late.send(11, "1"), ["1", 11, false]);
+    const next = await announced(t);
+    assert.deepEqual(next.send(12, "4"), ["4", 12, false]);
+  });
+  await t.test("the question ends the absence an earlier trade left", async (t) => {
+    const { list, send, announce, read, s, asksAgain } = await announced(t);
+    assert.equal(send(12, null), null);
+    announce(13);
+    fire(s, 5_000); // the second re-fence waits
+    await list(11);
+    assert.equal(await read(13), null);
+    assert.deepEqual(asksAgain(), [13]);
+    assert.deepEqual(await list(13, { at: 13, price: "1" }), ["1", 13, false]);
+  });
+});
+
+// This fails if a failed or late answer confirms the close, or if nothing asks again.
+test("until the pool's list answers through an announced trade the close waits, and it is asked again", async (t) => {
+  const { list, s, shown, read } = await announced(t);
+  s.asks.shift()!.reject(new Error("busy"));
+  await settle();
+  assert.deepEqual(shown(), ["1", 11, true]);
+  s.advance(15_000);
+  fire(s, 15_000);
+  assert.deepEqual(s.asks.map(({ at }) => at), [11]);
+  assert.deepEqual(await list(10, { at: 10, price: "1" }), ["1", 11, true], "a server behind the trade");
+  void s.client.refresh();
+  assert.deepEqual(await read(12), ["1", 12, true]);
+  s.advance(15_000);
+  fire(s, 15_000);
+  assert.deepEqual(s.asks.map(({ at }) => at), [12]);
+  assert.deepEqual(await list(12, { at: 11, price: "1" }), ["1", 12, false]);
+});
+
+// This fails if what was announced is forgotten at the next candle size, by a candle's frame or by a new socket.
+test("an announced trade still holds the close at the next candle size and after a reconnect", async (t) => {
+  const { s, resize, read, shown, drop, open, fence, current, asksAgain } = await announced(t);
+  s.source().emit("market", minute(12));
+  s.flush();
+  assert.deepEqual(shown(), ["1", 12, true]);
+  resize();
+  assert.deepEqual(await read(12), ["1", 12, true]);
+  drop();
+  open();
+  assert.deepEqual(await read(12), ["1", 12, true]);
+  assert.deepEqual(asksAgain(current()), [12]);
+  assert.deepEqual(fence(12), ["1", 12, false], "the new socket names its newest priced event");
+});
+
+// This fails if only history read after the announcement is marked, and not a price already on screen that reaches the trade.
+for (const [name, age] of [["that reaches an announced trade", 0], ["too old to show again", 31_000]] as const) test(`a price from history ${name} waits for word of the trade`, async (t) => {
+  const { open, resize, read, fence, shown, current } = resized(t);
+  open();
+  fence(10);
+  await read(11);
+  if (!age) {
+    resize();
+    await read(10);
+  }
+  assert.deepEqual(shown(), ["1", 11, false]);
+  const s = current();
+  if (age) {
+    s.advance(age);
+    s.source().emit("heartbeat");
+    fire(s, 30_000 - 20);
+  }
+  s.hub.checkTradeHint(COIN, "blast_curve", trade(11).trade.cursor);
+  fire(s, 750);
+  assert.deepEqual(shown(), ["1", 11, true]);
+});
+
+// This fails if a second trade announced while the first is asked about waits for the next poll, or if trades announced one after another are each asked about at once.
+test("a trade announced while another is asked about is asked about next", async (t) => {
+  const { announce, read, list, shown, s, asksAgain } = await announced(t);
+  announce(12);
+  fire(s, 5_000);
+  await read(12);
+  assert.deepEqual(await list(11, { at: 11, price: "1" }), ["1", 12, true]);
+  assert.deepEqual(asksAgain(), [12]);
+  await list(12, { at: 12, price: "1" });
+  assert.deepEqual(shown(), ["1", 12, false]);
+});
+
+// This fails if the list's answer counts only where a marked price waits for it: the price confirmed meanwhile is from before the trade it names.
+test("the pool's own list naming a newer trade marks a price that was confirmed meanwhile", async (t) => {
+  const { s, send, list, read } = await announced(t);
+  assert.deepEqual(send(11, "1"), ["1", 11, false]);
+  assert.equal(s.loads.length, 0);
+  assert.deepEqual(await list(12, { at: 12, price: "4" }), ["1", 11, true]);
+  assert.deepEqual(await read(12), ["1", 12, false], "history through that trade is read at once");
+});
+
+// This fails if a list from before the candles on screen ends the question: the price then stays held with nothing left to ask.
+for (const [name, newest, then] of [["without a price", { at: 11, price: null }, null], ["with a price", { at: 12, price: "1" }, ["1", 12, false]]] as const) test(`a list older than the candles on screen is asked for again: the newest trade is one ${name}`, async (t) => {
+  const { s, list, read, asksAgain } = await announced(t);
+  void s.client.refresh();
+  assert.deepEqual(await read(12), ["1", 12, true]);
+  assert.deepEqual(await list(11, { at: 11, price: null }), ["1", 12, true]);
+  assert.deepEqual(asksAgain(), [12]);
+  assert.deepEqual(await list(12, newest), then);
+  assert.equal(s.asks.length, 0);
+});
+
+// This fails if a priced trade that the candles on screen already hold leaves the price held until the next poll.
+test("a priced trade ends the wait although the candles on screen hold it already", async (t) => {
+  await t.test("after one only announced: at once", async (t) => {
+    const { s, send, read } = await announced(t);
+    void s.client.refresh();
+    assert.deepEqual(await read(12), ["1", 12, true]);
+    assert.deepEqual(send(12, "1"), ["1", 12, false]);
+  });
+  await t.test("after one without a price: with a read of its own", async (t) => {
+    const { s, send, list, read } = await announced(t);
+    assert.equal(await list(11, { at: 11, price: null }), null);
+    void s.client.refresh();
+    assert.equal(await read(12), null);
+    send(12, "1");
+    assert.equal(s.loads.length, 1);
+    assert.deepEqual(await read(12), ["1", 12, false]);
+  });
+});
+
+// This fails if a chart on screen hears of a trade announced in a re-fence's wait only when that wait is over: a poll meanwhile confirms the older price.
+for (const lost of [false, true]) test(`a trade announced while the pool waits for its next fence holds the price at once${lost ? ", and after its connection is lost" : ""}`, async (t) => {
+  const { s, announce, list, read, shown, asksAgain } = await announced(t);
+  assert.deepEqual(await list(11, { at: 11, price: "1" }), ["1", 11, false]);
+  announce(12);
+  assert.deepEqual(shown(), ["1", 11, true], "the second re-fence waits 5 s, and the chart knows already");
+  assert.deepEqual(asksAgain(), [12]);
+  await list(12, { at: 12, price: "1" });
+  s.hub.checkTradeHint(COIN, "blast_curve", trade(15).trade.cursor);
+  if (lost) s.source().emit("error");
+  void s.client.refresh();
+  s.loads.splice(0, s.loads.length - 1);
+  assert.equal((await read(16))?.[2], true, "history leaves out a trade without a price");
+  assert.deepEqual(asksAgain(), [16]);
+  assert.equal(await list(16, { at: 15, price: null }), null);
+});
+
+// This fails if a trade that still waits for the next paint comes on screen as the current price after the list named a newer one.
+test("a trade queued for the next paint is no current price once the list names a newer one", async (t) => {
+  const { s, send, list } = await announced(t);
+  assert.deepEqual(send(12, "3"), ["3", 12, false]);
+  s.source().emit("market", trade(13));
+  const frame = trade(14);
+  s.source().emit("market", { ...frame, trade: { ...frame.trade, price: "4" } });
+  assert.deepEqual(await list(15, { at: 15, price: "5" }), ["4", 14, true]);
+  assert.equal(s.loads.length, 1, "and history through it is read at once");
+});
+
+// This fails if a trade that comes in a re-fence's wait without its price, or with one that cannot be read, counts as a priced one.
+for (const [name, price] of [["without its price", undefined], ["with a price that cannot be read", "x"]] as const) test(`a trade that comes in a re-fence's wait ${name} confirms no older price`, async (t) => {
+  const { s, announce, list, read, shown } = await announced(t);
+  assert.deepEqual(await list(11, { at: 11, price: "1" }), ["1", 11, false]);
+  announce(12);
+  assert.deepEqual(shown(), ["1", 11, true]);
+  const frame = trade(12);
+  s.source().emit("market", { ...frame, trade: { ...frame.trade, price } });
+  fire(s, 5_000);
+  const read12 = await read(12);
+  assert.deepEqual(read12, price ? ["1", 12, true] : null);
+});
+
+// This fails if a trade without a price that only the list told of blanks the price for as long as the connection is lost.
+test("with its connection lost, history past a trade without a price asks whether a later one has it", async (t) => {
+  const { s, list, read, asksAgain } = await announced(t);
+  assert.equal(await list(11, { at: 11, price: null }), null);
+  s.source().emit("error");
+  void s.client.refresh();
+  s.loads.splice(0, s.loads.length - 1);
+  assert.equal(await read(12), null);
+  assert.deepEqual(asksAgain(), [12]);
+  assert.equal(await list(12, { at: 11, price: null }), null);
+  assert.ok(!s.timers.some(({ ms }) => ms === 6_000), "nothing is asked before history that is newer");
+  void s.client.refresh();
+  assert.equal(await read(50), null);
+  assert.deepEqual(asksAgain(), [50]);
+  assert.deepEqual(await list(50, { at: 13, price: "1" }), ["1", 50, false], "it holds everything since the connection was lost");
+});
+
+// This fails if a list from before the candles on screen is passed over whole: the late frame of the trade before then confirms a price that the list said has gone.
+test("a trade without a price that an older list names still holds the close once the announced one comes", async (t) => {
+  const { s, list, read, send, asksAgain } = await announced(t);
+  void s.client.refresh();
+  assert.deepEqual(await read(13), ["1", 13, true]);
+  assert.deepEqual(await list(12, { at: 12, price: null }), ["1", 13, true]);
+  assert.deepEqual(send(11, "1"), ["1", 13, true]);
+  assert.deepEqual(asksAgain(), [13]);
+  assert.equal(await list(13, { at: 12, price: null }), null);
+});
+
+// This fails if screens hear only of trades announced ahead while the pool waits for its next fence: history read meanwhile leaves out one without a price.
+for (const lost of [false, true]) test(`a trade without a price that comes in a re-fence's wait holds the price${lost ? " after its connection is lost" : ""}`, async (t) => {
+  const { s, announce, list, read, asksAgain } = await announced(t);
+  assert.deepEqual(await list(11, { at: 11, price: "1" }), ["1", 11, false]);
+  announce(12);
+  assert.deepEqual(asksAgain(), [12]);
+  await list(12, { at: 12, price: "1" });
+  const unpriced = trade(13);
+  s.source().emit("market", { ...unpriced, trade: { ...unpriced.trade, price: null } });
+  if (lost) s.source().emit("error");
+  void s.client.refresh();
+  s.loads.splice(0, s.loads.length - 1);
+  assert.deepEqual(await read(50), ["1", 50, true]);
+});
+
+// This fails if the chart of the next candle size asks again about a trade that the list has answered for: the same socket still names it.
+test("what the list has answered for stays answered at the next candle size", async (t) => {
+  const { s, list, resize, read, current } = await announced(t);
+  assert.deepEqual(await list(12, { at: 10, price: "1" }), ["1", 11, false]);
+  resize();
+  assert.deepEqual(await read(12), ["1", 12, false]);
+  assert.equal(current().asks.length, 0);
+  assert.ok(!s.timers.some(({ ms }) => ms === 6_000));
+});
+
+// This fails if a fence from before a trade without a price counts as word of what came after that trade, though its stream stands still.
+test("with its stream standing still, history past a trade without a price asks whether a later one has it", async (t) => {
+  const { s, list, read, asksAgain } = await announced(t);
+  assert.equal(await list(11, { at: 11, price: null }), null);
+  s.source().emit("status", { state: "stale" });
+  void s.client.refresh();
+  assert.equal(await read(14), null);
+  assert.deepEqual(asksAgain(), [14]);
+  assert.deepEqual(await list(14, { at: 13, price: "1" }), ["1", 14, false]);
+});
+
+// This fails if a trade announced again after the list has answered holds the price, and asks, once more.
+test("a trade that the list has answered for is not asked about again", async (t) => {
+  const { s, list, shown } = await announced(t);
+  assert.deepEqual(await list(12, { at: 10, price: "1" }), ["1", 11, false]);
+  s.hub.checkTradeHint(COIN, "blast_curve", trade(11).trade.cursor);
+  s.source().emit("error");
+  assert.ok(!s.timers.some(({ ms }) => ms === 6_000));
+  assert.equal(shown()?.[0], "1");
+});
+
+// This fails if a price that waits for the next paint is given out as current before the mark that a newer trade puts on it.
+test("a trade queued for the next paint is never given out as current once a newer one is known", async (t) => {
+  const { s, send, list } = await announced(t);
+  assert.deepEqual(send(12, "3"), ["3", 12, false]);
+  s.source().emit("market", trade(13));
+  const frame = trade(14);
+  s.source().emit("market", { ...frame, trade: { ...frame.trade, price: "4" } });
+  const seen: (boolean | undefined)[] = [];
+  t.after(subscribeChartPrice(CURVE, expected, (update) => { const read = chartPriceRead(CURVE); if (update?.price === "4" && read) seen.push(read.behindFence); }));
+  await list(15, { at: 15, price: "5" });
+  assert.ok(seen.length > 0 && seen.every((marked) => marked === true), JSON.stringify(seen));
+});
+
+// This fails if an untraded coin's opening price stays held after the list says that the announced trade was another pool's.
+test("an untraded coin gets its opening price back once the list knows of no trade", async (t) => {
+  const { open, fence, current } = resized(t);
+  const empty = (checkpoint: number): ChartPoolRead => ({ page: { ...page(), candles: [] }, section: { state: "empty", provenance: provenance(checkpoint) } });
+  const s = open();
+  fence(10);
+  s.loads.shift()!.resolve(empty(10));
+  await settle();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, undefined);
+  s.hub.checkTradeHint(COIN, "blast_curve", trade(11).trade.cursor);
+  fire(s, 750);
+  s.loads.shift()!.resolve(empty(11));
+  await settle();
+  current().asks.shift()!.resolve({ checkpoint: 11, trade: null });
+  await settle();
+  s.flush();
+  const read = chartPriceRead(CURVE);
+  assert.ok(read && read.price === null && !read.behindFence, JSON.stringify(read));
+});
+
+// This fails if an older tape's word that its newest trade has no price holds every later candle's price until the stream is back.
+test("after an older tape without a price, candles with no connection ask the list for the trades since", async (t) => {
+  const charts = resized(t);
+  const { open, read, resize, current, shown } = charts;
+  open();
+  await read(13);
+  resize();
+  await liveTape(charts)(12, "1", null);
+  current().network(false);
+  resize();
+  await read(50);
+  assert.deepEqual(shown(), ["1", 50, true]);
+  current().advance(6_000);
+  fire(current(), 6_000);
+  current().asks.pop()!.resolve({ checkpoint: 50, trade: { cursor: trade(50).trade.cursor, price: "1" } });
+  await settle();
+  current().flush();
+  assert.deepEqual(shown(), ["1", 50, false]);
+});
+
+// This fails if a hint that still waits for its frame is forgotten with the connection.
+test("a trade announced just before the connection is lost is asked about", async (t) => {
+  const { s, list, asksAgain } = await announced(t);
+  assert.deepEqual(await list(11, { at: 11, price: "1" }), ["1", 11, false]);
+  s.hub.checkTradeHint(COIN, "blast_curve", trade(12).trade.cursor);
+  assert.ok(!s.timers.some(({ ms }) => ms === 6_000), "its frame can still come");
+  s.source().emit("error");
+  assert.deepEqual(asksAgain(), [12]);
+});
+
+// This fails if a busy server is asked for the list again before the time it named.
+test("a refused list is asked for again after the server's own wait", async (t) => {
+  const { s, read } = await announced(t);
+  s.asks.shift()!.reject(new PublicError("Busy.", { httpStatus: 429, retryAfterSeconds: 60 }));
+  await settle();
+  s.advance(30_000);
+  void s.client.refresh();
+  await read(12);
+  assert.equal(s.asks.length, 0);
+  s.advance(30_000);
+  fire(s, 60_000);
+  assert.equal(s.asks.length, 1);
+});
+
+// This fails if a new trade or another candle size asks a busy server again before the time it named.
+test("neither another trade nor another candle size cuts a refused list's wait short", async (t) => {
+  const { s, announce, resize, read, current } = await announced(t);
+  announce(12);
+  resize();
+  s.asks.shift()!.reject(new PublicError("Busy.", { httpStatus: 429, retryAfterSeconds: 60 }));
+  await settle();
+  assert.equal((await read(12))?.[2], true);
+  current().advance(6_000);
+  fire(current(), 6_000);
+  assert.equal(current().asks.length, 0, "the last chart was refused after this one began");
+  current().advance(54_000);
+  fire(current(), 54_000);
+  assert.equal(current().asks.length, 1);
+});
+
+// This fails if a trade that Live's tape already held takes away the price of the one after it.
+test("trades that Live's tape already holds leave its price", async (t) => {
+  const charts = resized(t);
+  const { open, fence, send } = charts;
+  open();
+  fence(10);
+  assert.equal(await liveTape(charts)(12, null, "3"), "3");
+  assert.deepEqual(send(11, null), ["3", 12, false]);
+  assert.deepEqual(send(12, "3"), ["3", 12, false]);
+});
+
+// This fails if a replay cut short before its last trade forgets that this trade has a price.
+test("history through a replay's priced end brings a price although the replay never came to it", async (t) => {
+  const { open, read, fence, send, drop, resume, current } = resized(t);
+  open();
+  await read(9);
+  fence(9);
+  assert.equal(send(10, null), null);
+  drop();
+  void current().client.refresh();
+  await read(12);
+  // By the time the stream is back, that history is too old to bring a price.
+  current().advance(60_000);
+  assert.equal(resume(10, 12), null);
+  assert.equal(send(11, null), null);
+  current().source().emit("error");
+  current().loads.splice(0);
+  void current().client.refresh();
+  assert.equal((await read(100_000))?.[0], "1");
+});
+
+// This fails if a replay takes a price off the screen that history through its end already shows.
+for (const early of [true, false]) test(`a replay up to a priced trade leaves the price of history through it, read ${early ? "before" : "after"} the fence`, async (t) => {
+  const { open, read, fence, send, drop, resume, shown, current } = resized(t);
+  open();
+  await read(10);
+  fence(10);
+  send(11, "5");
+  drop();
+  if (early) { void current().client.refresh(); await read(13); }
+  resume(11, 13);
+  if (!early) await read(13);
+  assert.deepEqual(shown(), ["1", 13, false]);
+  assert.deepEqual(send(12, null), ["1", 13, false]);
+  assert.deepEqual(send(13, "1"), ["1", 13, false]);
+  // The next one is news again.
+  assert.equal(send(14, null), null);
+});
+
+// This fails if Live waits for good, without its trades, when the first tape ends at a trade without a price.
+test("Live draws a tape that ends at a trade without a price", async (t) => {
+  const charts = resized(t);
+  const { sections } = charts.open();
+  assert.equal(await liveTape(charts)(13, "1", null), undefined);
+  assert.equal(sections.at(-1)?.section.state, "available");
+});
+
+// This fails if a tape from before a newer trade takes back the price that trade brought.
+for (const told of [true, false]) test(`a tape that ends at a trade without a price ${told ? "the fence named" : "no fence named"} leaves a later trade its price`, async (t) => {
+  const charts = resized(t);
+  const { open, send, shown, current } = charts;
+  open();
+  current().source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 12, cursor: trade(12).trade.cursor, provenance: wireProvenance(12), ...(told && { price_missing: true }) });
+  send(13, "3");
+  await liveTape(charts)(12, "1", null);
+  assert.deepEqual(shown(), ["3", 13, false]);
+});
+
 // This fails if a price stays the confirmed one while a newer trade waits for the history read it goes on top of.
 test("a trade that waits for history marks the price from before it", async (t) => {
   const s = setup();
@@ -2083,6 +3227,104 @@ test("a price from before a trade without one does not come back with the next c
     assert.equal(chartPriceRead(CURVE), null);
     next.client.stop();
     assert.equal(lastPrices.has(CURVE), false, painted ? "painted" : "before the next paint");
+  }
+});
+
+// This fails if Limit and DCA, which wait while the price is behind the live line, stay shut when that line is gone for good but plain reads work.
+test("with the live line lost, a plain read that reaches its last fence is a current price again", async (t) => {
+  const s = setup([CURVE], undefined, null, false);
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().ready(10);
+  s.loads.shift()!.resolve(answer(10));
+  await settle();
+  const behind = () => { const read = chartPriceRead(CURVE); return read?.price != null && read.behindFence === true; };
+  assert.equal(behind(), false);
+  s.source().emit("error");
+  assert.equal(behind(), true, "orders wait");
+  const failed = s.client.refresh();
+  s.loads.shift()!.reject(new Error("Failed to fetch"));
+  await failed;
+  assert.equal(behind(), true);
+  s.advance(5_000);
+  const read = s.client.refresh();
+  s.loads.shift()!.resolve(answer(5_000));
+  await read;
+  s.flush();
+  assert.equal(chartPriceRead(CURVE)?.price, "1");
+  assert.equal(behind(), false, "and need no live line to go on");
+});
+
+// This fails if a candle size picked while the live line is gone keeps orders waiting although plain reads have caught up.
+test("with the live line lost, another candle size is a current price again once its own read has caught up", async (t) => {
+  const { next, lastPrices } = await afterTrade(t, answer(10));
+  next.source().ready(12);
+  for (const load of next.loads.splice(0)) load.resolve(answer(12));
+  await settle();
+  next.source().emit("error");
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true);
+  next.client.stop();
+  const s = setup([CURVE], undefined, null, false, lastPrices);
+  t.after(() => s.client.stop());
+  s.client.start();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true, "the last price, marked");
+  s.loads.shift()!.resolve(answer(5_000));
+  await settle();
+  s.flush();
+  assert.deepEqual([chartPriceRead(CURVE)?.price, chartPriceRead(CURVE)?.behindFence], ["1", undefined]);
+});
+
+// The coin page and the trade page draw this row, and Limit and DCA work out their order from it.
+// This fails if an order uses a price from before a trade without one, once the candle size changes.
+test("after a trade without a price and other candle sizes, an order waits for the price of a newer trade", async (t) => {
+  installTestDom();
+  const [{ act, createElement: h }, { createRoot }, { CurrencyContext }, { CoinPositionProvider }, { ChartMarketCapSupply }, { useTicketMarket }, { MarketPrice }, { useChartPriceRead }] = await Promise.all([
+    import("react"), import("react-dom/client"), import("#web/components/blast-ui/blocks/coin/price-currency.ts"), import("#web/components/blast-ui/blocks/coin/CoinPosition.tsx"),
+    import("./chart-market-cap.ts"), import("#web/components/launchpad/trade/orders/order-store.ts"), import("#web/components/social/bonding/BondingCoinScreen.tsx"), import("./chart-live-price.ts"),
+  ]);
+  const SUI = "0x2::sui::SUI", units = { coinType: COIN, symbol: "COIN", memeDecimals: 6, quoteDecimals: 6, quoteSymbol: "SUI", quoteMark: null };
+  const currency = { currency: "usd", rate: "3", quoteUsd: "3", quoteType: SUI, quoteSymbol: "SUI", unit: "USD", pending: false, reading: false, late: false, setCurrency() {} } as const;
+  let order: ReturnType<typeof useTicketMarket> = null;
+  const Ticket = () => { const market = useTicketMarket(COIN); return h("output", { ref: () => { order = market; } }); };
+  const Row = () => h(MarketPrice, { coinType: COIN, quoteType: SUI, units, read: useChartPriceRead(CURVE), showCurrency: false });
+  const root = createRoot(document.createElement("div"));
+  t.after(() => act(async () => root.unmount()));
+  const uses = async () => { await act(async () => settle()); return order === null || order.late ? null : order.quotePerToken; };
+
+  for (const ready of [true, false]) {
+    const { next, lastPrices } = await afterTrade(t, answer(12));
+    await act(async () => root.render(h(CurrencyContext, { value: currency }, h(ChartMarketCapSupply, { value: { atoms: "1000000000000000", decimals: 6 } }, h(CoinPositionProvider, null, h(Row), h(Ticket))))));
+    assert.ok(Number(await uses()) > 0, "an order has a price before");
+    await act(async () => {
+      next.source().ready(12);
+      next.source().emit("market", { ...trade(14), trade: { ...trade(14).trade, price: null } });
+    });
+    assert.equal(await uses(), null, "the trade without one ends it");
+    await act(async () => next.client.stop());
+    // The first new size hears of a priced trade and is left before its history is in, or hears nothing.
+    for (const [index, at] of [12, 14, 14].entries()) {
+      const s = setup([CURVE], undefined, null, undefined, lastPrices);
+      await act(async () => {
+        s.client.start(index === 1 ? [[CURVE, answer(at)]] : undefined);
+        if (index === 0 && ready) { s.source().ready(14); s.source().emit("market", trade(15)); }
+        else for (const load of s.loads.splice(0)) load.resolve(answer(at));
+        await settle();
+        s.flush();
+      });
+      assert.equal(await uses(), null, `candle size ${index + 1}`);
+      await act(async () => s.client.stop());
+    }
+    const s = setup([CURVE], undefined, null, undefined, lastPrices);
+    t.after(() => s.client.stop());
+    await act(async () => {
+      s.client.start([[CURVE, answer(14)]]);
+      s.source().ready(14);
+      s.source().emit("market", { ...trade(16), trade: { ...trade(16).trade, price: "3" } });
+      s.flush();
+      await settle();
+    });
+    assert.equal(await uses(), 3, "the newer trade's own price");
+    await act(async () => { s.client.stop(); root.render(null); });
   }
 });
 
@@ -2246,4 +3488,32 @@ test("a corrected browser clock does not hold a price's mark", async (t) => {
   s.loads.at(-1)!.resolve(answer(40));
   await settle();
   assert.equal(chartPriceRead(CURVE)?.behindFence, undefined);
+});
+
+test("a live stream whose first history was refused polls for it, though the screen asked for no polls", async (t) => {
+  const s = setup([CURVE], undefined, null, false);
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().ready(10);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  for (const load of s.loads.splice(0)) load.reject(new Error("refused"));
+  await settle();
+  const poll = s.timers.filter(({ ms }) => ms === 15_000).at(-1);
+  assert.ok(poll);
+  poll.run();
+  assert.equal(s.loads.length, 1);
+});
+
+test("a live pool whose empty page stops short of its fence is polled until its first trade is read", async (t) => {
+  const s = setup([CURVE], undefined, null, false);
+  t.after(() => s.client.stop());
+  s.client.start([[CURVE, { page: { ...page(), candles: [] }, section: { state: "empty", provenance: provenance(10) } }]]);
+  s.source().ready(11);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(11) });
+  for (const load of s.loads.splice(0)) load.reject(new Error("refused"));
+  await settle();
+  const poll = s.timers.filter(({ ms }) => ms === 15_000).at(-1);
+  assert.ok(poll);
+  poll.run();
+  assert.equal(s.loads.length, 1);
 });

@@ -37,7 +37,7 @@ export function LegalPage({
         <PageHeader
           title={title}
           sub={<>Updated <DateStamp at={effectiveDate} plain /></>}
-          actions={<nav className={styles.nav} aria-label="Legal documents">
+          actions={<nav className={styles.nav} aria-label="Legal documents" data-layout-inset="">
             <Link href="/terms" aria-current={current === "terms" ? "page" : undefined}>Terms</Link>
             <Link href="/privacy" aria-current={current === "privacy" ? "page" : undefined}>Privacy</Link>
           </nav>}

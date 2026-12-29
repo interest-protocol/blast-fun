@@ -25,8 +25,8 @@
 .plot { height: 12rem; pointer-events: none; }
 .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: .75rem; }
 /* As tall as the graph it stands in for, which has one more line on a phone. */
-.pending { min-height: 16.625rem; }
-@media (max-width: 760px) { .pending { min-height: 18.375rem; } }
+.pending { min-height: 16.75rem; }
+@media (max-width: 760px) { .pending { min-height: 18.5rem; } }
 @media (hover: hover) {
   .schedule:hover .open { color: var(--ink); }
 }

@@ -41,8 +41,6 @@ import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
-import { queryKeys } from "#web/lib/query/keys.ts";
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { PublicOpeningRow, SaleAccessCard } from "./SaleAccess";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
@@ -103,7 +101,7 @@ import { SaleTradeFeed, SaleTrades } from "./SaleTrades";
 import type { HomeCoinMarket } from "@blast/core/web/contracts/coin-market.ts";
 import { TradeListSkeleton } from "#web/components/launchpad/activity/CompactTradeList.tsx";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
-import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
+import { coinMarketQuery } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/social/coins/IndexedPoolTrades.tsx";
 import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/coins/use-indexed-pool-solid.ts";
 import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
@@ -1064,7 +1062,7 @@ function CommitBar({ detail, now, commit, timingPending }: Readonly<{ detail: So
   const held = useHeldBlast(funding.open && !timingPending && gate.signedIn && !gate.sessionPending ? heldTargetOfSale(sale) : null);
   if (!funding.open) return null;
   return (
-    <div className={cx("m-commitbar onSale")}>
+    <div className={cx("m-commitbar onSale")} data-toast-clear="">
       <span className={cx("t")}>
         <b className={cx("num")}>{funding.label}</b>
         <span>Closes in <TimeLeft now={now} to={sale.end_ms} /></span>
@@ -1236,11 +1234,7 @@ type Sale = SocialPresaleDetail["presale"];
  * The market read shares the chart's cache entry, so opening Trades adds only the pool's trade pages.
  */
 function SalePoolTrades({ sale }: Readonly<{ sale: Sale }>) {
-  const read = useQuery({
-    queryKey: [...queryKeys.home.all, "market", sale.sale_token],
-    queryFn: ({ signal }) => fetchCoinMarket(sale.sale_token, signal),
-    staleTime: PUBLIC_STALE_MS,
-  }, useAppQueryClient());
+  const read = useQuery(coinMarketQuery(sale.sale_token), useAppQueryClient());
   const market = read.data?.coin_type === sale.sale_token ? read.data : null;
   const poolKey = chartedPoolKey(market?.pool);
   if (read.isPending) return <TradeListSkeleton />;

@@ -5,7 +5,7 @@
 .head { padding: 1.5rem var(--sheet-px) 0; }
 
 /* The field is the shared `FieldGroup`: its inset edge and focus ring are drawn inside it; this only places it and keeps the sheet's 16px type. */
-.box { cursor: var(--blast-cursor-text, text); margin: 0.75rem var(--sheet-px) 0.375rem; }
+.box { cursor: var(--blast-cursor-text, text); margin: 0.75rem var(--sheet-px) 0.5rem; }
 .icon { display: grid; place-items: center; flex: none; color: var(--muted); }
 .icon svg { width: 1rem; height: 1rem; display: block; }
 .box .field { font-size: 1rem; }
@@ -13,7 +13,7 @@
 .clear[disabled] { visibility: hidden; }
 
 /* One height whatever it finds. A row's words stand on the field's edges; its highlight runs 10px past them. */
-.res { block-size: min(25rem, calc(var(--sheet-viewport-height, 100dvh) - 9rem)); overflow: auto; padding: 0 calc(var(--sheet-px) - 0.625rem) 0.625rem; scrollbar-gutter: stable both-edges; }
+.res { block-size: min(25rem, calc(var(--sheet-viewport-height, 100dvh) - 9rem)); overflow: auto; padding: 0 calc(var(--sheet-px) - 0.75rem) 0.75rem; scrollbar-gutter: stable both-edges; }
 .people { block-size: min(16rem, calc(var(--sheet-viewport-height, 100dvh) - 9rem)); }
 /*
  * Chrome makes a scroll container keyboard-focusable so it can be scrolled by key, and paints its
@@ -22,18 +22,18 @@
  */
 .res:focus-visible { outline: 0.125rem solid var(--focus-color, #F5F5F7); outline-offset: -0.125rem; }
 /* The one line that says a typed term found no coin, above the presales or people it did find. */
-.noCoins { margin: 0; padding: 0.625rem 0.625rem 0.25rem; font-size: 0.875rem; color: var(--muted); }
-.h { padding: 0.625rem 0.625rem 0.3125rem; font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
-.results > [role="group"] + [role="group"] { margin-top: 0.375rem; }
+.noCoins { margin: 0; padding: 0.75rem 0.75rem 0.25rem; font-size: 0.875rem; color: var(--muted); }
+.h { padding: 0.75rem 0.75rem 0.25rem; font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
+.results > [role="group"] + [role="group"] { margin-top: 0.5rem; }
 
 .item {
   width: 100%;
   min-height: max(48px, 3rem);
   display: flex;
   align-items: center;
-  gap: 0.625rem;
-  padding: 0.375rem 0.625rem;
-  border-radius: var(--r-button);
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--rd-m);
   text-align: left;
   font-size: 0.875rem;
   font-weight: 500;
@@ -43,7 +43,7 @@
 }
 /* Size Search marks locally without changing shared coin or profile avatars. */
 .sheet .item > :first-child { width: 2rem; height: 2rem; flex: none; }
-.item .t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.item .t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25rem; }
 .item .t b { font-weight: 600; display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
 .item .t > span { font-size: 0.8125rem; color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 [data-blast-ui] .item:focus-visible, .item.kb { background: var(--chip); box-shadow: none; }
@@ -56,11 +56,11 @@
 @media (hover: none) { .item.kb:not(:focus-visible):not(:active) { background: none; } }
 
 /* Market cap above the move, aligned independently of the unit price beside the ticker. */
-.figures { display: grid; flex: none; justify-items: end; line-height: 1.3; font-weight: 600; font-variant-numeric: tabular-nums; }
+.figures { display: grid; flex: none; justify-items: end; line-height: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .figures:empty { display: none; }
 .chg { font-size: 0.8125rem; }
 
-.ico { flex: none; width: 2.125rem; height: 2.125rem; border-radius: 62.4375rem; background: var(--chip); color: var(--muted); display: grid; place-items: center; }
+.ico { flex: none; width: 2.25rem; height: 2.25rem; border-radius: 62.4375rem; background: var(--chip); color: var(--muted); display: grid; place-items: center; }
 .ico svg { width: 1rem; height: 1rem; }
 
 /* The official account's avatar: the helmet on pink, as the design draws it (and onboarding does). */
@@ -74,5 +74,5 @@
 
 .results { transition: opacity var(--t1) ease; }
 .results[aria-busy="true"] { opacity: .5; }
-.status { min-height: 1.25rem; margin: 0.375rem 0.625rem; font-size: 0.75rem; color: var(--muted); }
+.status { min-height: 1.25rem; margin: 0.5rem 0.75rem; font-size: 0.75rem; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .results { transition: none; } }

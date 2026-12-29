@@ -1,6 +1,14 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { notifyManager, type QueryKey, type QueryState } from "@tanstack/react-query";
+import { notifyManager, type QueryClient, type QueryKey, type QueryState } from "@tanstack/react-query";
 import { useAppQueryClient } from "./provider.tsx";
+
+/** What the tab's query cache holds now, whichever reads `look` needs. It answers a plain value, or an object the cache itself holds. */
+export function useCacheValue<Value>(look: (client: QueryClient) => Value): Value {
+  const client = useAppQueryClient();
+  const subscribe = useCallback((changed: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)), [client]);
+  const read = () => look(client);
+  return useSyncExternalStore(subscribe, read, read);
+}
 
 /**
  * What another component's read of `queryKey` holds now, which this never starts. `pick` answers a plain value, or an
@@ -10,8 +18,5 @@ import { useAppQueryClient } from "./provider.tsx";
  * no way to read, and the reader's retry of a failed read would end on them.
  */
 export function useSharedRead<Data, Picked>(queryKey: QueryKey, pick: (state: QueryState<Data> | undefined) => Picked): Picked {
-  const client = useAppQueryClient();
-  const subscribe = useCallback((changed: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)), [client]);
-  const read = () => pick(client.getQueryState<Data>(queryKey));
-  return useSyncExternalStore(subscribe, read, read);
+  return useCacheValue((client) => pick(client.getQueryState<Data>(queryKey)));
 }

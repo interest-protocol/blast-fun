@@ -10,12 +10,13 @@ const A = `0x${"a".repeat(64)}`, ME = `0x${"f".repeat(64)}`;
 const trade = (usd: number | null, side: "buy" | "sell" = "buy", extra: Partial<Extract<PersonTrade, { address: string }>> = {}): PersonTrade =>
   ({ id: String(Math.random()), address: A, timestampMs: 1_000 + (usd ?? 0), side, usd, labels: [], ...extra });
 
-test("a fresh chart hides trades under $10 and remembers only sizes it offers", () => {
-  assert.equal(DEFAULT_MIN_TRADE, 10);
-  assert.equal(parseMinTrade(null), 10);
+test("a fresh chart hides trades under $100 and remembers only sizes it offers", () => {
+  assert.equal(DEFAULT_MIN_TRADE, 100);
+  assert.equal(parseMinTrade(null), 100);
   assert.equal(parseMinTrade("0"), 0, "All is a choice, not a missing one");
   assert.equal(parseMinTrade("500"), 500);
-  assert.equal(parseMinTrade("7"), 10, "an unknown size falls back to the default");
+  assert.equal(parseMinTrade("10"), 10, "the earlier default, once picked, stays the viewer's own choice");
+  assert.equal(parseMinTrade("7"), 100, "an unknown size falls back to the default");
   assert.deepEqual([minTradeLabel(0), minTradeLabel(50)], ["All", "$50"]);
 });
 

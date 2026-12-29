@@ -39,6 +39,8 @@ const LEDGERS = [
     fix: 'keep the element in state and return its setter as the ref; do not ledger a new hook' },
   { path: 'apps/web/scripts/layout-faults-legacy.json', detector: DETECTOR,
     fix: 'mend the screen; do not ledger a new fault' },
+  { path: 'apps/web/src/components/blast-ui/spacing-legacy.json',
+    fix: 'use a step of the spacing scale; do not ledger a new value' },
   { path: 'apps/web/e2e/pages/faults-legacy.json', detector: DETECTOR,
     fix: 'mend the page; do not ledger a new fault' },
   { path: 'apps/web/e2e/not-in-ci.json',

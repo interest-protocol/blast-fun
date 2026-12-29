@@ -161,7 +161,8 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
   const slot = await loadingCash.evaluate(el => el.getBoundingClientRect().toJSON());
   assert.equal(await dock.getByRole("button", { name: /Open portfolio/ }).count(), 0);
   assert.equal(pending.length, 2);
-  assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
+  // Launch needs no wallet, so it already works there.
+  assert.equal(await money.locator("button, a, [tabindex]").and(page.locator(":not([data-header-launch])")).count(), 0);
   assert.equal(await page.getByRole("button", { name: "Deposit", exact: true }).count(), 0);
   await page.keyboard.press("p");
   assert.equal(await balance.count(), 1);
@@ -187,7 +188,7 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
   }
   await page.keyboard.press("p");
   await sheet(page).getByRole("button", { name: "Deposit", exact: true }).click();
-  await sheet(page).getByRole("button", { name: "Copy your Sui address" }).click();
+  await sheet(page).getByRole("button", { name: "Copy address" }).click();
   await sheet(page).getByRole("button", { name: "Address copied" }).waitFor();
   assert.equal(await home.readClipboard(), home.wallet.address);
 });
@@ -266,7 +267,7 @@ test("desktop: wallet without holdings shows the empty state", async (t) => {
   await balance.click();
   await sheet(home.page).locator(".pf-list").getByText("No coins yet", { exact: true }).waitFor({ timeout: 10_000 });
   await sheet(home.page).getByRole("button", { name: "Deposit", exact: true }).click();
-  await sheet(home.page).getByRole("button", { name: "Copy your Sui address" }).waitFor();
+  await sheet(home.page).getByRole("button", { name: "Copy address" }).waitFor();
 });
 
 test("desktop: Home uses the signing wallet for Quick Buy balances and holdings when the account total differs", async (t) => {
@@ -328,7 +329,7 @@ test("desktop: a missing signing identity keeps Deposit accessible and hides unr
   await page.getByRole("button", { name: "Account", exact: true }).waitFor();
   assert.equal(await page.locator("button[data-header-wallet]:visible").count(), 0);
   await unavailable.click();
-  await page.locator("#wal-sheet").getByRole("button", { name: "Copy your Sui address" }).waitFor();
+  await page.locator("#wal-sheet").getByRole("button", { name: "Copy address" }).waitFor();
   await page.keyboard.press("Escape");
   await page.locator("#wal-sheet").waitFor({ state: "hidden" });
   await openQuickBuySettings(page);
@@ -1020,7 +1021,8 @@ test("phone: the wallet sheet shows balances and 24-hour performance without a p
   await pill.click();
   const wallet = home.page.locator("#wl-sheet");
   await wallet.locator(".wl-tot").waitFor();
-  assert.match(await wallet.locator(".wl-v").innerText(), /^\$[\d,]+\.\d\d$/);
+  // The turning digits are a picture in a shadow root; the total is the text a screen reader gets.
+  assert.match(await wallet.locator(".wl-v").evaluate((total) => total.textContent!), /^\$[\d,]+\.\d\d$/);
   assert.deepEqual((await wallet.locator(".wl-sym").allInnerTexts()).slice(0, 2), ["SUI", "USDC"]);
   assert.match(await wallet.locator(".wl-tot").innerText(), /% 24h/);
   assert.equal(await wallet.getByRole("link", { name: "Portfolio", exact: true }).count(), 0);

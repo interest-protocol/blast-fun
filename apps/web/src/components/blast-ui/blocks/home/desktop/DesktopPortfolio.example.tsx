@@ -1,6 +1,6 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { PortfolioSheetExample } from "../portfolio/example-portfolio.tsx";
-import { DesktopHeader, DesktopMoneySkeleton } from "./DesktopHeader.tsx";
+import { DesktopHeader, DesktopMoney } from "./DesktopHeader.tsx";
 import { ServedBalance } from "./DesktopPortfolio.example.client.tsx";
 
 const examples: KitExample[] = [
@@ -46,7 +46,7 @@ const examples: KitExample[] = [
     height: 64,
     render: () => (
       <DesktopHeader account={null} accountState="loading" buy={null}
-        money={<DesktopMoneySkeleton switching={false} balance={<ServedBalance />} />} />
+        money={<DesktopMoney balance={<ServedBalance />} />} />
     ),
   },
 ];

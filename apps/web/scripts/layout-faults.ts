@@ -4,10 +4,17 @@ import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import type { ElementHandle, Page } from "playwright-core";
 
-const inPage = stripTypeScriptTypes(readFileSync(new URL("./layout-faults.browser.ts", import.meta.url), "utf8")).replace(/^export /gm, "");
+/** The text of files that run inside a page, there one script: without types, `import` and `export`. */
+const inPageOf = (...files: string[]) => files.map((file) => stripTypeScriptTypes(readFileSync(new URL(file, import.meta.url), "utf8"))
+  .replace(/^import .*$/gm, "").replace(/^export /gm, "")).join("\n");
+const inPage = inPageOf("./layout-faults.browser.ts");
+const alignment = inPageOf("./layout-faults.browser.ts", "./alignment-faults.browser.ts");
 
 /** What is cut, covered, broken or past the edge of the page as it stands now (`layout-faults.browser.ts`). */
 export const layoutFaults = (page: Page): Promise<string[]> => page.evaluate(`(() => {${inPage}\nreturn layoutFaults();})()`);
+
+/** What stands a little beside its line, or a little nearer to one neighbor than to the next (`alignment-faults.browser.ts`). */
+export const alignmentFaults = (page: Page): Promise<string[]> => page.evaluate(`(() => {${alignment}\nreturn alignmentFaults();})()`);
 
 /** Names what goes on moving without end for a reader who asked for less motion. Leaves the page in that setting. */
 export async function motionThatStays(page: Page): Promise<string[]> {
@@ -76,7 +83,10 @@ async function someChoices(page: Page) {
 
 type Box = { x: number; y: number; name: string };
 
-/** Where a control is once it has held one place for a tenth of a second. */
+/**
+ * Where a control is once it has held one place for a tenth of a second and no movement of its own, or of what holds it, is
+ * under way: a slow machine can draw a button twice, a tenth apart, while it is still pressed in.
+ */
 function settledBox(control: ElementHandle<Element>): Promise<Box | null> {
   return control.evaluate((node) => new Promise<Box | null>((resolve) => {
     // A row of tabs may scroll the pressed one into view: that is the row moving, not the tab in it.
@@ -85,11 +95,17 @@ function settledBox(control: ElementHandle<Element>): Promise<Box | null> {
     let last = "";
     let since = performance.now();
     const end = since + 1_000;
+    const isMoving = () => {
+      for (let at: Element | null = node; at; at = at.parentElement) {
+        if (at.getAnimations().some((one) => one.playState === "running" && one.effect?.getComputedTiming().endTime !== Infinity)) return true;
+      }
+      return false;
+    };
     const look = () => {
       if (!node.isConnected || !node.checkVisibility()) return resolve(null);
       const { x, y } = node.getBoundingClientRect();
       const now = performance.now();
-      if (`${x} ${y}` !== last) [last, since] = [`${x} ${y}`, now];
+      if (`${x} ${y}` !== last || isMoving()) [last, since] = [`${x} ${y}`, now];
       if (now - since < 100 && now < end) return requestAnimationFrame(look);
       const words = (node.ariaLabel || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 48);
       return resolve({ x: x + (row?.scrollLeft ?? 0), y, name: `${node.role ?? node.localName} "${words}"` });

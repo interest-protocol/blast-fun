@@ -32,6 +32,5 @@ export const createSlots = {
   quoteSheet: "cr-qsheet",
   sheet: "cr-sheet",
   steps: "cr-steps",
-  toggle: "switch",
   unitSelect: "cr-unit-select",
 } as const;

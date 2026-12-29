@@ -8,10 +8,10 @@
   overflow: clip;
   transition:
     height var(--t2) var(--ease-std),
-    opacity 160ms var(--ease-std);
+    opacity var(--t1) var(--ease-std);
 }
 .collapsePanel[data-ending-style] {
-  transition-duration: 160ms, var(--t1);
+  transition-duration: var(--t1);
 }
 .collapsePanel[data-starting-style],
 .collapsePanel[data-ending-style] {

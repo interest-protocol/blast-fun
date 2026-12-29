@@ -1,14 +1,14 @@
 "use client";
 
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { NO_VALUE, px, shortAddress, shortDollars } from "@blast/core/web/format.ts";
 import type { HistoryLike, HistoryRecord } from "@blast/core/web/contracts/history.ts";
 import { postIdOf } from "@blast/core/web/contracts/item-routes.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { ListFrame } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
-import { HISTORY_COLUMNS, HISTORY_NAMES, HISTORY_TABS, type HistoryTab } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
+import { ListFrame, VisitedSwitch } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { HISTORY_COLUMNS, HISTORY_NAMES, HISTORY_TAB_NAMES, HISTORY_TABS, historyTabOf, type HistoryList } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
 import { DataList, DataRow, NoMatches, RowTime } from "#web/components/blast-ui/DataList.tsx";
@@ -37,7 +37,8 @@ import { historyQuote, sinceVisit } from "./history.ts";
 import { pruneGuestVisits, readLikes, readVisits, saveHistory, useHistoryOwner } from "./visits.ts";
 import styles from "./HistoryScreen.module.css";
 
-type Tab = Exclude<HistoryTab, "transactions">;
+type Tab = Exclude<HistoryList, "transactions">;
+type OnVisited = (list: "coins" | "wallets") => void;
 type Owner = NonNullable<ReturnType<typeof useHistoryOwner>>;
 type Row = HistoryRecord | HistoryLike;
 type Quote = ReturnType<typeof historyQuote>;
@@ -117,7 +118,7 @@ function VisitRow({ item, now, quote, verified, busy, onRemove }: VisitProps) {
     action={remove(name)}
     copy={wallet ? { value: visit.key, label: `Copy the full address ${name}` } : undefined}
     href={wallet ? walletPagePath(visit.key) : profilePath(visit.key)}
-    mark={<AvatarBall decorative name={wallet ? visit.key.slice(2) : visit.key} toneKey={visit.key} />}
+    mark={<AvatarBall decorative name={visit.key} toneKey={visit.key} />}
     name={name}
     sub={wallet ? "Wallet" : "Profile"}
     title={visit.key}
@@ -178,8 +179,8 @@ const NOTHING: Readonly<Record<Tab, Readonly<{ title: string; how?: string }>>> 
 };
 
 /** What a tab's list is called, and searched as: "Coins", "Search coins". */
-function BrowsingFrame({ tab, empty }: Readonly<{ tab: Tab; empty?: ReactNode }>) {
-  return <ListFrame action={tab !== "likes"} columns={HISTORY_COLUMNS[tab]} empty={empty} label={HISTORY_NAMES[tab]} />;
+function BrowsingFrame({ tab, empty, onVisited }: Readonly<{ tab: Tab; empty?: ReactNode; onVisited: OnVisited }>) {
+  return <ListFrame action={tab !== "likes"} columns={HISTORY_COLUMNS[tab]} empty={empty} filter={<VisitedSwitch list={tab} onList={onVisited} />} label={HISTORY_NAMES[tab]} />;
 }
 
 /** Forget one visit, or all of them, and read the list again. */
@@ -236,9 +237,15 @@ function Nothing({ tab, failed, failedCoins, searching, reread, retry, onClear }
   return <EmptyActivity title={title}>{how}</EmptyActivity>;
 }
 
-function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
+function BrowsingList({ user, tab, onVisited }: Readonly<{ user: Owner; tab: Tab; onVisited: OnVisited }>) {
   const now = useChartClock(5_000, true) ?? 0;
-  const { field, matches, searching, clear } = useListSearch("profile:history:" + tab, HISTORY_NAMES[tab]);
+  // Each list keeps its own search, and the switch between two of them stays in place under the keyboard.
+  const searches = {
+    coins: useListSearch("profile:history:coins", HISTORY_NAMES.coins),
+    wallets: useListSearch("profile:history:wallets", HISTORY_NAMES.wallets),
+    likes: useListSearch("profile:history:likes", HISTORY_NAMES.likes),
+  };
+  const { field, matches, searching, clear } = searches[tab];
   const guest = user.owner === "guest";
   const likes = tab === "likes";
   const { visits, result } = useBrowsing(user, likes);
@@ -246,7 +253,7 @@ function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
     visits.data ?? [], result.data ?? [], tab, row => matches(...wordsOf(row)), guest, now,
   );
   const { busy, failed, forget } = useForget(user, visits.refetch);
-  if (likes && guest) return <BrowsingFrame tab={tab} empty={<EmptyState title="Sign in to see your likes" action={<SignInLink />} />} />;
+  if (likes && guest) return <BrowsingFrame onVisited={onVisited} tab={tab} empty={<EmptyState title="Sign in to see your likes" action={<SignInLink />} />} />;
 
   const pending = !result.isError && (result.isPending || !now || loadingCoins);
   return <DataList
@@ -254,6 +261,7 @@ function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
     columns={HISTORY_COLUMNS[tab]}
     empty={<Nothing failed={result.isError} failedCoins={failedCoins} onClear={clear} reread={() => readAgain(result)} retry={retry} searching={searching} tab={tab} />}
     end={!likes && rows.length ? <VisitsEnd busy={busy} failed={failed} guest={guest} onClear={() => void forget()} /> : undefined}
+    filter={<VisitedSwitch list={tab} onList={onVisited} />}
     itemKey={item => "id" in item ? item.id : item.visit.key}
     items={result.isError ? [] : rows}
     label={HISTORY_NAMES[tab]}
@@ -264,12 +272,12 @@ function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
   />;
 }
 
-function BrowsingHistory({ tab }: Readonly<{ tab: Tab }>) {
+function BrowsingHistory({ tab, onVisited }: Readonly<{ tab: Tab; onVisited: OnVisited }>) {
   const user = useHistoryOwner();
   const account = useContext(SocialAccountContext);
-  if (account?.status === "error") return <BrowsingFrame tab={tab} empty={<ActivityError title="Couldn’t load your account" retry={() => account.refresh()} />} />;
-  if (!user) return <BrowsingFrame tab={tab} />;
-  return <BrowsingList key={user.owner + tab} user={user} tab={tab} />;
+  if (account?.status === "error") return <BrowsingFrame onVisited={onVisited} tab={tab} empty={<ActivityError title="Couldn’t load your account" retry={() => account.refresh()} />} />;
+  if (!user) return <BrowsingFrame onVisited={onVisited} tab={tab} />;
+  return <BrowsingList key={user.owner} onVisited={onVisited} tab={tab} user={user} />;
 }
 
 /** Everything the account looked at, liked and did, one tab each. */
@@ -277,12 +285,16 @@ export function HistoryScreen({ exportAction, transactions, initialTab = "transa
   initialTab?: "coins" | "transactions";
   exportAction: ReactNode; transactions: ReactNode;
 }>) {
-  const [tab, setTab] = useState<HistoryTab>(initialTab);
-  useListContent("profile:history", tab, setTab, { restoreOnMount: true });
+  const [list, setList] = useState<HistoryList>(initialTab);
+  // Visited opens on the list last seen there.
+  const visited = useRef<"coins" | "wallets">("coins");
+  useListContent("profile:history", list, setList, { restoreOnMount: true });
+  const tab = historyTabOf(list);
+  const onVisited: OnVisited = (next) => { visited.current = next; setList(next); };
   return <section className={styles.page}>
     <PageHeader title="History" actions={tab === "transactions" ? exportAction : undefined} />
-    <PageTabs group="history" label="History" names={HISTORY_NAMES} onTab={setTab} tab={tab} tabs={HISTORY_TABS}>
-      {tab === "transactions" ? transactions : <BrowsingHistory tab={tab} />}
+    <PageTabs group="history" label="History" names={HISTORY_TAB_NAMES} onTab={next => setList(next === "visited" ? visited.current : next)} tab={tab} tabs={HISTORY_TABS}>
+      {list === "transactions" ? transactions : <BrowsingHistory onVisited={onVisited} tab={list} />}
     </PageTabs>
   </section>;
 }

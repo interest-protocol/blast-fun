@@ -334,7 +334,7 @@ test("reward rows keep the shared grid", () => {
     css,
     /grid-template-columns: 40px minmax\(0, 1fr\) minmax\(84px, auto\) 18px;/,
   );
-  assert.match(css, /\.panel \{ overflow: hidden; padding: 0 0 13px 54px; \}/);
+  assert.match(css, /\.panel \{ overflow: hidden; padding: 0 0 12px calc\(40px \+ 12px\); \}/);
 });
 
 test("an open coin's rounds never pan sideways: a round bleeds left only, into room its list makes", () => {
@@ -342,6 +342,6 @@ test("an open coin's rounds never pan sideways: a round bleeds left only, into r
   assert.doesNotMatch(css, /\.scroller|overflow-y: auto/, "the rounds list has no scroll box of its own to pan");
   const round = /\.section \.panel \.row\.c \{([^}]*)\}/.exec(css)?.[1] ?? "";
   assert.match(round, /margin-left: -8px;/);
-  assert.match(round, /padding: 6px 0 6px 8px;/);
+  assert.match(round, /padding: 8px 0 8px 8px;/);
   assert.doesNotMatch(css, /\.row\.c \{[^}]*margin-(inline|right)/, "a round wider than its list scrolls sideways");
 });

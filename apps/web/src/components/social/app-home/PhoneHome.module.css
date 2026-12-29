@@ -4,12 +4,12 @@
 .screen {
   position: relative;
   min-height: 100dvh;
-  padding-bottom: calc(var(--shell-phone-nav-height) + 5rem);
+  padding-bottom: calc(var(--shell-phone-nav-height) + 4.5rem);
 }
 
 /* Launches: the lanes take the height the screen has left, down to the lane pill. */
 .paged {
-  --held-news-foot: 8.625rem;
+  --held-news-foot: 7.625rem;
 }
 
 .paged,
@@ -76,7 +76,7 @@
 /* The document scrolls behind the sticky header, tabs and fixed navigation. */
 @media (max-width: 760px) {
   :global(html):has(.screen) {
-    scroll-padding-block: 7rem calc(9.5rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-block: 7rem calc(8.5rem + env(safe-area-inset-bottom, 0px));
   }
 }
 

@@ -125,11 +125,13 @@ const FULLNODE_HOST = "fullnode.mainnet.sui.io";
  */
 export async function showNewCoin(page: Page, coin: Locator) {
   const pill = page.getByRole("button", { name: /^\d+ new coins?$/ });
-  await eventually(async () => {
-    if (await coin.isVisible()) return true;
-    if (await pill.isVisible()) await pill.click({ timeout: 1_000 }).catch(() => undefined);
-    return coin.isVisible();
-  }, "the new coin", 30_000);
+  await pill.or(coin).first().waitFor();
+  // The list can be drawn anew just before the tap: the coin is in it then, and the pill is gone. A covered pill still fails.
+  if (await pill.isVisible()) await pill.click({ timeout: 5_000 }).catch(async (error) => {
+    const covered = String(error).includes("intercepts pointer events");
+    if (covered || (await pill.isVisible()) || !(await coin.isVisible())) throw error;
+  });
+  await coin.waitFor();
 }
 
 /** A phone keeps its rows in place when they rank anew, until a tap. */

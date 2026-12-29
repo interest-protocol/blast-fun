@@ -2,16 +2,17 @@ import { DockBalanceSkeleton, DockPriceSkeleton, DockSkeleton } from "./DockSkel
 import type { KitExample } from "./kit/catalog/example.ts";
 import shell from "./AppShell.module.css";
 import styles from "./HomeDock.module.css";
-import { BoltIcon, PlusIcon } from "./Icons.tsx";
+import { BoltIcon, SwapIcon } from "./Icons.tsx";
 import { DisclosureButton } from "./kit/DisclosureButton.tsx";
+import { KitButton } from "./kit/KitButton.tsx";
 
 function DockPreview({ accountReady = false }: { accountReady?: boolean }) {
   return <div className={shell.shell} data-kit="">
     <footer className={styles.dock} aria-label="Trading dock">
-      <span className={styles.launch}><PlusIcon size={16} strokeWidth={3} /> Launch</span>
       {accountReady ? <>
         <div className={styles.market}><DockPriceSkeleton /></div>
         <DockBalanceSkeleton />
+        <KitButton aria-label="Swap" className={styles.swap} icon={<SwapIcon />}><span className={styles.swapWord}>Swap</span></KitButton>
         <DisclosureButton size="chip" className={styles.preset} leadingIcon={<BoltIcon className={styles.bolt} />}>
           <span className={styles.quickLabel}>Buy preset</span> <b>2 SUI</b>
         </DisclosureButton>

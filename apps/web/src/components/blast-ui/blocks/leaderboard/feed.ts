@@ -1,3 +1,4 @@
+import { pnlAsOf } from "./scores.ts";
 import {
   SMART_MONEY_PATH,
   type SmartMoneyFill,
@@ -40,6 +41,16 @@ export async function traders(query: BoardQuery, signal: AbortSignal) {
     }) + "&markets=live",
     signal,
   );
+}
+
+/** The place waits this long for its goal, then shows without one. */
+const FIGURE_WAIT_MS = 3_000;
+/** The all-time figure at one place of the board. The same address for everybody, so its short public cache answers most. */
+export async function placeFigure(place: number, signal: AbortSignal): Promise<string | null> {
+  const path = socialHomeTradersPath(HOME_DEFAULT_WINDOW, { search: "", page: place, limit: 1 }) + "&markets=live";
+  const { page, clock_ms, traders: [trader] } = await read<HomeTradersPage>(path, AbortSignal.any([signal, AbortSignal.timeout(FIGURE_WAIT_MS)]));
+  // A place past the end answers the last page. An old figure is nothing to measure against.
+  return trader && page === place && !pnlAsOf(trader.pnl_as_of_ms, clock_ms) ? trader.portfolio.pnl_usd : null;
 }
 
 // One account's results, shared by the warm-up on press, the opened row and its

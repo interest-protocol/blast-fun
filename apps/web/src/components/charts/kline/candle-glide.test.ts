@@ -51,6 +51,7 @@ test("a trade moves the last candle to its price, and one landing midway sets of
   const { glide, drawn, step, settled, frames } = stage(t);
   glide.to(bar({ close: 14, high: 14, volume: 6 }), bar());
   assert.equal(drawn.at(-1)!.close, 11);
+  assert.equal(glide.arriving()?.high, 14, "what makes room for the candle does so from the first frame");
   step(100);
   const midway = drawn.at(-1)!.close;
   assert.ok(midway > 11 && midway < 14);
@@ -59,6 +60,7 @@ test("a trade moves the last candle to its price, and one landing midway sets of
   assert.equal(drawn.at(-1)!.close, midway);
   step(1_000);
   assert.equal(drawn.at(-1), last, "it lands on the exact bar");
+  assert.equal(glide.arriving(), null);
   assert.equal(frames.size, 0);
   assert.equal(settled(), 1);
 });
@@ -87,7 +89,7 @@ test("a correction, a hidden tab, an open modal and Reduce Motion take the bar a
     const { glide, drawn, frames } = stage(t, view);
     const traded = bar({ close: 14, high: 14, volume: 6 });
     glide.to(traded, bar());
-    assert.deepEqual([drawn, frames.size], [[traded], 0]);
+    assert.deepEqual([drawn, frames.size, glide.arriving()], [[traded], 0, null]);
   });
 });
 

@@ -6,6 +6,7 @@ import { useToast } from "../blast-ui/Toasts.tsx";
 import { useActiveWallet } from "../social/use-active-wallet.ts";
 import { useWalletSchedules } from "../social/portfolio/ReceivedSchedules.tsx";
 import { payable, type DirectoryRow } from "#web/lib/vesting/directory.ts";
+import { shownUnlocks, useShownUnlocks } from "./unlocks-shown.ts";
 import { useReleaseClock } from "./use-directory.ts";
 
 export function useUnlocks() {
@@ -24,12 +25,17 @@ function milestone(row: DirectoryRow, now: bigint) {
   return isContinuousLinear(row.terms) ? "started" : String(amounts.vested);
 }
 
-/** Browser-local delivery. Coalesce simultaneous unlocks into one link to the inbox. */
+/** Browser-local delivery. Coalesce simultaneous unlocks into one link to the inbox. One the open page lists counts as told. */
 export function useVestingAlerts() {
   const { rows, now } = useUnlocks();
   const toast = useToast();
+  const change = useShownUnlocks();
   const seen = useRef(new Map<string, string>());
   useEffect(() => {
+    // A page that opened in this same commit has said what it lists by now.
+    const shown = shownUnlocks();
+    if (shown === null) return;
+    const listed = new Set(shown.split(","));
     const fresh = rows.filter(row => {
       const key = "blast:unlock:" + row.schedule_id;
       const mark = milestone(row, now);
@@ -39,13 +45,13 @@ export function useVestingAlerts() {
         if (localStorage.getItem(key) === mark) return false;
         localStorage.setItem(key, mark);
       } catch { /* Memory still deduplicates when browser storage is disabled. */ }
-      return true;
+      return !listed.has(row.schedule_id);
     });
     if (fresh.length) toast(fresh.length === 1 ? "Vesting ready to claim" : fresh.length + " vestings ready to claim", {
       href: fresh.length === 1 ? vestingPath(fresh[0]!.schedule_id) : "/vesting?view=receiving",
       link: "View vesting",
     });
-  }, [rows, now, toast]);
+  }, [rows, now, change, toast]);
   return null;
 }
 

@@ -15,14 +15,14 @@ const LEAST_ROOM = 2.5;
 
 type Words = Readonly<{ holder: HTMLElement; lines: readonly DOMRect[]; box: DOMRect; text: string }>;
 
-function nameOf(node: HTMLElement): string {
+export function nameOf(node: HTMLElement): string {
   // A built module class is its file's hash and its own name: `cyBfFW_checkDot`.
   const own = (node.classList[0] ?? "").replace(/^_?[\w-]{6}_(?=\w)/, "").replace(/^.*module__[\w-]+?__/, "");
   const words = (node.ariaLabel || node.innerText || "").replace(/\s+/g, " ").trim().slice(0, 48);
   return node.localName + (own && `.${own}`) + (words && ` "${words}"`);
 }
 
-function parentsOf(node: Element): Element[] {
+export function parentsOf(node: Element): Element[] {
   const parents = [];
   for (let parent = node.parentElement; parent; parent = parent.parentElement) parents.push(parent);
   return parents;
@@ -30,15 +30,15 @@ function parentsOf(node: Element): Element[] {
 
 const clips = (value: string) => value === "hidden" || value === "clip";
 const scrolls = (value: string) => value === "auto" || value === "scroll";
-const shown = (node: Element) => node.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
+export const shown = (node: Element) => node.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
 /** Words kept for a screen reader: a clipped box of a pixel, or one clipped away whole. */
-const spokenOnly = (node: Element) => [node, ...parentsOf(node)].some((each) => {
+export const spokenOnly = (node: Element) => [node, ...parentsOf(node)].some((each) => {
   const { clip, clipPath, overflowX } = getComputedStyle(each);
   if (clip !== "auto" || /^inset\((50|100)%/.test(clipPath)) return true;
   const { width, height } = each.getBoundingClientRect();
   return width <= 1 && height <= 1 && clips(overflowX);
 });
-const isRead = (node: Element) => shown(node) && !node.closest(NOT_READ) && !spokenOnly(node);
+export const isRead = (node: Element) => shown(node) && !node.closest(NOT_READ) && !spokenOnly(node);
 
 /** A header, a dock or an open window: what it covers is covered for now, not for good. */
 function isLayer(node: Element, under: DOMRect): boolean {

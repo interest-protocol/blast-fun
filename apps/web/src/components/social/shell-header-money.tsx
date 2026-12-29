@@ -7,7 +7,7 @@ import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 
 import { headerToken, headerWallet } from "#web/components/blast-ui/header-figures.ts";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { DesktopMoneySkeleton } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
+import { DesktopMoney } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopBalance, DesktopServedBalance } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import { DesktopPreset } from "#web/components/blast-ui/blocks/home/desktop/DesktopPreset.tsx";
 import { quickPayCoin, type PayCoin } from "#web/components/blast-ui/coin-brand.ts";
@@ -122,15 +122,15 @@ export function ShellHeaderMoney({ keys, balances, portfolio, presetTrigger }: R
       onOpenChange={(open) => setPreset({ open, triggerId: open ? presetTrigger.id : preset.triggerId })}
     />
   );
-  if (loading) return <><DesktopMoneySkeleton balance={served} switching={switching} />{presetPop}</>;
   const tokens = amountsHidden ? null : payTokens(balances);
   const drawer = desktop ? {
     ...desktop, hotkey: keys?.portfolio, swapHotkey,
     onSwap: (key: string) => run("openHomeSwap", key), onSwapKey: () => run("openSwapByKey"), ...pages,
   } : null;
-  return <>
-    <DesktopBalance header={headerWallet(state, amountsHidden)} tokens={tokens} onWallet={() => openWallet("deposit")} portfolio={drawer} />
+  return <DesktopMoney switching={switching}
+    balance={loading ? served
+      : <DesktopBalance header={headerWallet(state, amountsHidden)} tokens={tokens} onWallet={() => openWallet("deposit")} portfolio={drawer} />}
+    wallet={loading ? null : <HomeWalletSwitcher activeWallet={activeWallet} />}>
     {presetPop}
-    <HomeWalletSwitcher activeWallet={activeWallet} />
-  </>;
+  </DesktopMoney>;
 }

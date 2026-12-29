@@ -9,11 +9,9 @@ import { Switch } from "./SettingsSwitch";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import clsx from "clsx";
-import { useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useId, useSyncExternalStore, type ReactNode } from "react";
 
 import { EXPLORER_NAMES } from "@blast/core/lib/explorer.ts";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { HomeAppearanceMenu, PaletteName } from "#web/components/blast-ui/controls.ts";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
@@ -85,64 +83,20 @@ export type SettingsViewProps = Readonly<{
 }>;
 
 function Group({ id, title, children, busy, className }: Readonly<{ id: string; title: string; children: ReactNode; busy?: boolean; className?: string }>) {
-  const phone = usePhoneLayout();
-  const disclosure = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    if (!phone) return;
-    function openLinkedGroup() {
-      if (!disclosure.current || window.location.hash !== `#${id}`) return;
-      disclosure.current.open = true;
-    }
-    openLinkedGroup();
-    window.addEventListener("hashchange", openLinkedGroup);
-    return () => window.removeEventListener("hashchange", openLinkedGroup);
-  }, [id, phone]);
-
-  const content = (
-    <>
-      <div className={clsx("card", styles.box)} data-surface="">
-        {children}
-      </div>
-    </>
-  );
   return (
-    <section aria-busy={busy || undefined} aria-labelledby={phone ? undefined : id} className={clsx(styles.group, className)}>
-      {phone ? (
-        <details
-          className={styles.disclosure}
-          id={id}
-          ref={disclosure}
-          onToggle={({ currentTarget }) => {
-            if (!currentTarget.open) return;
-            const { bottom, height } = currentTarget.getBoundingClientRect();
-            const style = getComputedStyle(currentTarget);
-            const limit = window.innerHeight - parseFloat(style.scrollMarginBlockEnd);
-            if (bottom > limit) {
-              const fits = height + parseFloat(style.scrollMarginBlockStart) <= limit;
-              currentTarget.scrollIntoView({ block: fits ? "end" : "start" });
-            }
-          }}
-        >
-          <DisclosureSummary>{title}</DisclosureSummary>
-          {content}
-        </details>
-      ) : (
-        <>
-          <h2 className={styles.label} id={id}>{title}</h2>
-          {content}
-        </>
-      )}
+    <section aria-busy={busy || undefined} aria-labelledby={id} className={clsx(styles.group, className)}>
+      <h2 className={styles.label} id={id}>{title}</h2>
+      <div className={clsx("card", styles.box)} data-surface="">{children}</div>
     </section>
   );
 }
 
-function Text({ title, sub, danger = false }: Readonly<{ title: string; sub?: ReactNode; danger?: boolean }>) {
-  return (
-    <span className={styles.text}>
-      <b className={danger ? styles.danger : undefined}>{title}</b>
-      {sub === undefined ? null : <span>{sub}</span>}
-    </span>
-  );
+function Text({ title, sub, danger = false, control }: Readonly<{ title: string; sub?: ReactNode; danger?: boolean; /** The switch these words name: a tap on them turns it too. */ control?: string }>) {
+  const words = <>
+    <b className={danger ? styles.danger : undefined}>{title}</b>
+    {sub === undefined ? null : <span>{sub}</span>}
+  </>;
+  return control ? <label className={styles.text} htmlFor={control}>{words}</label> : <span className={styles.text}>{words}</span>;
 }
 
 function ThemePicker() {
@@ -162,13 +116,14 @@ function ThemePicker() {
 }
 
 function SwitchRow(props: Readonly<{ title: string; on: boolean | null; onChange(on: boolean): void; busy: boolean }>) {
+  const id = useId();
   return (
     <div aria-busy={props.busy || undefined} className={styles.row}>
-      <Text title={props.title} />
+      <Text control={props.on === null || props.busy ? undefined : id} title={props.title} />
       {props.on === null ? (
         <span className={styles.unavailable}>Unavailable</span>
       ) : (
-        <Switch busy={props.busy} label={props.title} on={props.on} onChange={props.onChange} />
+        <Switch busy={props.busy} id={id} label={props.title} on={props.on} onChange={props.onChange} />
       )}
     </div>
   );
@@ -333,6 +288,8 @@ export function SettingsView(input: SettingsViewProps) {
 }
 
 function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProps; busy: boolean }>) {
+  const delay = useId();
+  const oneBuy = useId();
   return (
     <Group busy={busy} id="settings-transactions" title="Transactions">
       <div className={clsx(styles.row, styles.tall)}>
@@ -344,18 +301,18 @@ function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProp
         )}
       </div>
       <div className={clsx(styles.row, styles.tall)}>
-        <Text sub={COPY.transactionDelay.sub} title={COPY.transactionDelay.title} />
+        <Text control={!busy && props.mode === "account" && props.settings ? delay : undefined} sub={COPY.transactionDelay.sub} title={COPY.transactionDelay.title} />
         {busy ? <SkeletonBox className={styles.switchSize} /> : (
           <AccountOnly props={props}>
-            {(settings) => <Switch label={COPY.transactionDelay.title} on={transactionDelayEnabled(settings)} onChange={props.onTransactionDelay} busy={false} />}
+            {(settings) => <Switch id={delay} label={COPY.transactionDelay.title} on={transactionDelayEnabled(settings)} onChange={props.onTransactionDelay} busy={false} />}
           </AccountOnly>
         )}
       </div>
       {/* Blast mode needs a mouse. */}
       <div className={styles.mouse}>
         <div className={clsx(styles.row, styles.tall)}>
-          <Text sub={COPY.oneBuy.sub} title={COPY.oneBuy.title} />
-          <Switch busy={false} label={COPY.oneBuy.title} on={props.oneBuy} onChange={props.onOneBuy} />
+          <Text control={oneBuy} sub={COPY.oneBuy.sub} title={COPY.oneBuy.title} />
+          <Switch busy={false} id={oneBuy} label={COPY.oneBuy.title} on={props.oneBuy} onChange={props.onOneBuy} />
         </div>
       </div>
     </Group>

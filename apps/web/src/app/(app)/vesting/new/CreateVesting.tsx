@@ -3,7 +3,9 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { landOnField } from "#web/components/blast-ui/kit/land-on-field.ts";
 import { mainActionForm } from "#web/components/blast-ui/kit/main-action-form.ts";
 import { MainAction, type ActionBlock, type MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
-import { BALANCE_FAILED } from "#web/components/social/trade/trade-ticket.ts";
+import { BALANCE_FAILED, typedPreset } from "#web/components/social/trade/trade-ticket.ts";
+import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
+import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
@@ -12,7 +14,7 @@ import { FieldGroup, SelectField, TextField } from "#web/components/blast-ui/kit
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { AnimatePresence, domAnimation, LazyMotion, m, useIsPresent } from "motion/react";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { T1 } from "#web/components/blast-ui/motion-tokens.ts";
+import { T1, T2 } from "#web/components/blast-ui/motion-tokens.ts";
 import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
@@ -386,7 +388,7 @@ export function CreateVesting({ initialCoin }: Readonly<{ initialCoin?: string }
               coin={form.coin}
             />
           </div>
-          <div className={createStyles.reviewAction}>
+          <div className={createStyles.reviewAction} data-toast-clear="">
             {form.receipt ? <p role="status">Previous creation awaiting confirmation · {form.receipt.digest}</p> : <CreationGas form={form} />}
             {form.error && !form.review ? (
               <p className={styles.error} role="alert">
@@ -523,6 +525,15 @@ function CoinAmountFields({ form }: Readonly<{ form: CreationForm }>) {
 }
 function AmountField({ form }: Readonly<{ form: CreationForm }>) {
   const { draft, coin, balance, update } = form;
+  /** What a share of the balance fills in. */
+  const figure = (pick: AmountPick) => {
+    if (!coin || !balance) return "0";
+    const atoms = pick === "max" ? maxVestingAtoms(coin.coinType, balance.atoms, true) : vestingPortionAtoms(coin.coinType, balance.atoms, Number(pick), true);
+    return formatVestingAmount(atoms, coin.decimals ?? 0);
+  };
+  const typedAtoms = (text: string) => {
+    try { return amountAtoms(text, coin?.decimals ?? 0); } catch { return null; }
+  };
   return (
     <>
       <label htmlFor="vesting-total">Amount to lock</label>
@@ -540,62 +551,8 @@ function AmountField({ form }: Readonly<{ form: CreationForm }>) {
         </span>
       </FieldGroup>
       <div className={createStyles.amountFooter}>
-        <div className={createStyles.portions} role="group" aria-label="Amount shortcuts">
-          {([25, 50, 75] as const).map((percent) => {
-            const atoms =
-              coin && balance
-                ? vestingPortionAtoms(
-                    coin.coinType,
-                    balance.atoms,
-                    percent,
-                    true,
-                  )
-                : ZERO_ATOMS;
-            return (
-              <KitButton
-                variant="line" size="sm"
-                disabled={atoms === ZERO_ATOMS}
-                key={percent}
-                onClick={() =>
-                  update({
-                    total: formatVestingAmount(atoms, coin?.decimals ?? 0),
-                  })
-                }
-                type="button"
-              >
-                {percent}%
-              </KitButton>
-            );
-          })}
-          <KitButton
-            variant="line" size="sm"
-            disabled={
-              !coin ||
-              !balance ||
-              maxVestingAtoms(
-                coin.coinType,
-                balance.atoms,
-                true,
-              ) === ZERO_ATOMS
-            }
-            onClick={() => {
-              if (coin && balance)
-                update({
-                  total: formatVestingAmount(
-                    maxVestingAtoms(
-                      coin.coinType,
-                      balance.atoms,
-                      true,
-                    ),
-                    coin.decimals,
-                  ),
-                });
-            }}
-            type="button"
-          >
-            Max
-          </KitButton>
-        </div>
+        <AmountPresets aria-label="Amount shortcuts" disabled={!coin || !balance} off={(pick) => figure(pick) === "0"}
+          onPick={(pick) => update({ total: figure(pick) })} selected={(percents) => typedPreset(draft.total, typedAtoms, figure, percents)} />
       </div>
       <FieldError form={form} field="total" />
     </>
@@ -951,7 +908,7 @@ function ReleaseRow({ row, index, form, patch, remove }: Readonly<{
     initial={{ opacity: immediate ? 1 : 0, transform: immediate ? "translateY(0)" : "translateY(4px)" }}
     animate={{ opacity: 1, transform: "translateY(0)" }}
     exit={{ opacity: 0, transform: "translateY(0)", transition: { duration: immediate ? 0 : T1 / 1000 } }}
-    transition={{ duration: immediate ? 0 : .18, ease: [.23, 1, .32, 1] }}
+    transition={{ duration: immediate ? 0 : T2 / 1000, ease: [.23, 1, .32, 1] }}
   >
     <span className={createStyles.releaseNumber}>
       Release {index + 1}

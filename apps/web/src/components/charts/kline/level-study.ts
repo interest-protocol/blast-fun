@@ -1,7 +1,8 @@
 import type { CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { positionSignals, traderMarks, type SignalMark, type NameBox } from "./trader-marks.ts";
 import { registerIndicator, utils, type Chart } from "klinecharts";
-import { drawnTag, PRICE_TAG_PX } from "./kline-model.ts";
+import { drawnTag, PRICE_TAG_PX, ticksUnderRow, ticksUnderTag, tickScale } from "./kline-model.ts";
+import { edgePriceBoxes, type EdgePriceWidths } from "./people-bubbles.ts";
 import type { TradeLevel } from "./trade-levels.ts";
 
 export const BLAST_LEVELS = "blastLargeTrades";
@@ -13,6 +14,8 @@ export type LevelStudy = Readonly<{
   floor: number;
   top: number;
   touch: boolean;
+  /** The marks are placed but not shown yet, so no line leads to one. */
+  held?: boolean;
   publish: (marks: SignalMark[]) => void;
   colors: Readonly<{ up: string; down: string; card: string; ink: string; family: string }>;
   /** The key levels (ATH, graduation, your entry) whose names sit at the plot's right edge, read at each draw. */
@@ -79,10 +82,17 @@ export function keyChipRows(pixels: readonly number[], height: number, tag: numb
   return rows;
 }
 
-/** A level beyond the view points past the edge. The name and its axis value share one row. */
+/** The axis ticks under the current price's tag and under the lines' values, by index: a number half behind a tag reads as another price. */
+export function ticksUnderTags(ticks: Parameters<typeof tickScale>[0], now: number | null, levels: readonly number[], height: number): number[] {
+  const at = tickScale(ticks);
+  const rows = at && levels.length ? keyChipRows(levels.map(at), height, now === null ? null : drawnTag(at(now), height)) : [];
+  return [...new Set([...ticksUnderTag(ticks, now, height), ...rows.flatMap(row => ticksUnderRow(ticks, row))])].sort((a, b) => a - b);
+}
+
+/** A level beyond the view points past the edge, on its name: the axis has room for its value alone. Both share one row. */
 export function keyLevelName(y: number, height: number, name: Readonly<{ label: string; value: string }>, row = keyChipRows([y], height)[0]) {
   const arrow = y < 0 ? " ↑" : y > height ? " ↓" : "";
-  return { y: row, text: name.label, value: name.value + arrow, pinned: Boolean(arrow) };
+  return { y: row, text: name.label + arrow, value: name.value, pinned: Boolean(arrow) };
 }
 
 /** The box each key level's name chip covers at the plot's right edge, `width` wide. */
@@ -93,14 +103,16 @@ export function keyNameBoxes(names: readonly KeyName[], pixel: (value: number) =
   return names.map((name, index) => {
     const right = width - KEY_NAME_INSET;
     const top = rows[index] - KEY_CHIP_HEIGHT / 2;
-    return { top, bottom: top + KEY_CHIP_HEIGHT, left: right - Math.ceil(measure(name.label)) - 2 * KEY_CHIP_PAD, right };
+    return { top, bottom: top + KEY_CHIP_HEIGHT, left: right - Math.ceil(measure(keyLevelName(pixels[index], height, { label: name.label, value: name.text }, rows[index]).text)) - 2 * KEY_CHIP_PAD, right };
   });
 }
 
 /** What the chart draws for one bar, in px: its left and right edge, and its high and low. */
 type DrawnBar = Readonly<{ left: number; right: number; high: number; low: number }>;
 
-/** `box`, or the same row at the plot's left edge when it would cover candles that the left edge would not. The bar readout can cover it there, only while a bar is read. */
+/**
+ * `box`, or the same row at the plot's left edge when it would cover candles that the left edge would not. The bar readout can cover it there, only while a bar is read.
+ */
 export function clearOfCandles(box: NameBox, bars: readonly DrawnBar[]): NameBox {
   const covers = ({ left, right, top, bottom }: NameBox) =>
     bars.some(bar => bar.right > left && bar.left < right && bar.low > top && bar.high < bottom);
@@ -144,6 +156,16 @@ export function drawnNameBoxes(chart: Chart, names: readonly KeyName[], pixel: (
   return boxes.map(box => clearOfCandles(box, bars));
 }
 
+/** How wide the chart library writes the highest and the lowest price of `bars`. */
+export function edgePriceWidths(chart: Chart, bars: readonly Readonly<{ high: number; low: number }>[]): EdgePriceWidths {
+  const { high, low } = chart.getStyles().candle.priceMark;
+  const wide = (price: number, { textSize, textWeight, textFamily }: typeof high) => {
+    const text = chart.getThousandsSeparator().format(utils.formatPrecision(price, chart.getSymbol()?.pricePrecision));
+    return Math.ceil(utils.calcTextWidth(chart.getDecimalFold().format(text), textSize, textWeight, textFamily));
+  };
+  return { high: wide(Math.max(...bars.map((bar) => bar.high)), high), low: wide(Math.min(...bars.map((bar) => bar.low)), low) };
+}
+
 /** The left end of the names in the rows from `top` to `bottom`, or null when there are none: what stands there ends before it. */
 export function namesFrom(boxes: readonly NameBox[], top: number, bottom: number): number | null {
   const met = boxes.filter(box => box.bottom > top && box.top < bottom);
@@ -165,8 +187,9 @@ export function registerLevelStudy() {
       const { realFrom, realTo } = chart.getVisibleRange();
       const positions = new Map<number, number>();
       const visible = [];
-      for (let i = Math.max(0, realFrom); i < Math.min(realTo, bars.length); i++) {
-        const bar = bars[i];
+      const seen = bars.slice(Math.max(0, realFrom), Math.max(0, realTo));
+      for (const [index, bar] of seen.entries()) {
+        const i = Math.max(0, realFrom) + index;
         const x = xAxis.convertToPixel(i);
         if ((bar.volume ?? 0) > 0) positions.set(bar.timestamp, x);
         visible.push({ x, high: yAxis.convertToPixel(bar.high), low: yAxis.convertToPixel(bar.low) });
@@ -174,10 +197,11 @@ export function registerLevelStudy() {
       const fills = traderMarks(levels, interval, positions, price => yAxis.convertToPixel(price), bottom, bounding.width);
       ctx.save();
       const names = drawnNameBoxes(chart, indicator.extendData.keyNames?.() ?? [], value => yAxis.convertToPixel(value), bounding);
-      const marks = positionSignals(fills, visible, top, bottom, bounding.width, indicator.extendData.touch, names);
+      const prices = fills.length ? edgePriceBoxes(visible.map(({ x, high, low }) => ({ x, top: high, bottom: low })), bounding.width, edgePriceWidths(chart, seen)) : [];
+      const marks = positionSignals(fills, visible, top, bottom, bounding.width, indicator.extendData.touch, [...names, ...prices], chart.getBarSpace().halfGapBar);
       publish(marks);
       for (const { x, y, stem, anchorX } of marks) {
-        if (stem === undefined) continue;
+        if (stem === undefined || indicator.extendData.held) continue;
         ctx.globalAlpha = .55;
         ctx.strokeStyle = colors.ink;
         ctx.beginPath();

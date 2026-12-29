@@ -141,7 +141,7 @@
   }
   /* A second bar over the tab bar (Home's lanes, a profile's sections): solid up to its foot. */
   .shell:has(:global([data-second-bar]))::after {
-    height: calc(var(--shell-phone-nav-height) + 4.5rem);
+    height: calc(var(--shell-phone-nav-height) + 4rem);
     background: var(--home-phone-lanes-fade);
   }
   :global(html[data-tabbar="hidden"]) .shell:not(:has(:global([data-shell-tabbar] :focus-visible)))::after { transform: translateY(var(--shell-phone-nav-height)); }
@@ -257,7 +257,7 @@
   min-width: 0;
   overflow-x: clip;
   overflow-y: visible;
-  overflow-clip-margin: 1.3125rem;
+  overflow-clip-margin: 1.5rem;
 }
 
 /* A full trading form must remain reachable in short windows. */
@@ -336,8 +336,8 @@
 @keyframes blast-shell-aside-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes soften-edge { from { opacity: 0; } to { opacity: 1; } }
 
-.rail > * { animation: blast-shell-rail-in .14s var(--ease); }
-.asideCards > * { animation: blast-shell-aside-in .14s var(--ease); }
+.rail > * { animation: blast-shell-rail-in var(--t1) var(--ease); }
+.asideCards > * { animation: blast-shell-aside-in var(--t1) var(--ease); }
 .shell[data-navigated] :is(.rail, .asideCards) > * { animation: none; }
 
 /* ---------- breakpoints (tokens.md §8) ---------- */
@@ -365,7 +365,7 @@
   /* The coin trade dock and the Launch action sit above the same floating navigation. */
   .shell {
     --shell-header-height: 3rem;
-    --shell-phone-nav-height: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    --shell-phone-nav-height: calc(4rem + env(safe-area-inset-bottom, 0px));
   }
   .shell > .phoneChrome { display: contents; }
   .phoneChrome > :global(:is([data-shell-topbar], [data-shell-strip])) {
@@ -422,12 +422,14 @@
 /* The rail and the account controls stay put while routes stream in. */
 @media not all and (max-width: 760px) {
   .shell {
-    --home-measure: 160rem;
+    --home-measure: var(--shell-measure);
     --shell-dock-clearance: 4.75rem;
-    --home-gutter-left: clamp(1.25rem, 2.08333vw, 3rem);
+    --home-gutter-left: var(--shell-gutter);
     --home-gutter-right: var(--home-gutter-left);
     --page-gutter: var(--home-gutter-left);
   }
+  /* A guest has no dock: only the page's own bottom margin is left to keep clear. */
+  .shell[data-guest] { --shell-dock-clearance: .75rem; }
   .shell .main, .shell .aside { padding-bottom: var(--shell-dock-clearance); }
   .shell.shell[data-home-header] .main { padding: 0; }
   /* Reserve the same gutters as the header while the wallet switch remounts Home. */

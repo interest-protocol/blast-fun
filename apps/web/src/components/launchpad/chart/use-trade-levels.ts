@@ -7,7 +7,7 @@ import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSmartMoney } from "#web/components/social/bonding/use-smart-money.ts";
 import { indexedPoolPolling, readIndexedPool } from "#web/components/social/coins/indexed-pool-query.ts";
-import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
+import { CandlesOnly, ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 import { canPriceLevels, LEVEL_WINDOW, withLevelHistory, tradeLevels, type LevelMarket, type Trade } from "#web/components/charts/kline/trade-levels.ts";
 import { useSizedTrades, type TradesFrom } from "#web/components/charts/kline/sized-trades.ts";
 import type { TradePlace } from "#web/components/blast-ui/blocks/coin/wallet-tags.ts";
@@ -70,9 +70,10 @@ export function useTradeLevels({ pool, from, expected, ...market }: LevelMarket 
   const circulating = useCirculating();
   const smart = useTraderSwitch("smart-money");
   const whale = useTraderSwitch("large-trades");
-  const { history, live, whales: liveWhales, pending } = useLevelHistory(whale.on || smart.on ? pool : null, expected);
-  const big = useSizedTrades(from, WHALE_READ_SIZE, !!pool && whale.on);
-  const { wallets, rule, list } = useSmartMoney(!!pool && smart.on);
+  const read = useReadPool(pool);
+  const { history, live, whales: liveWhales, pending } = useLevelHistory(whale.on || smart.on ? read : null, expected);
+  const big = useSizedTrades(from, WHALE_READ_SIZE, !!read && whale.on);
+  const { wallets, rule, list } = useSmartMoney(!!read && smart.on);
   const smartWallets = useMemo(() => new Set(wallets?.flatMap(({ wallet }) => wallet ?? [])), [wallets]);
   const scale = { quoteUsd, coins: marketCap ? circulating : 1, quoteDecimals, memeDecimals, marketCap };
   const recent = history ? tradeLevels(withLevelHistory(history.trades, history.checkpoint, live), scale, smartWallets) : null;
@@ -81,6 +82,10 @@ export function useTradeLevels({ pool, from, expected, ...market }: LevelMarket 
   const result = foundLevels(recent, whales, big.reachMs, { whale: whale.on, smart: smart.on });
   const groups = { smart: { ...smart, list, rule } };
   return pool ? { ...whale, result: canPriceLevels(market) ? result : null, pending: pending || big.pending, groups, place: placeOf(pool) } : null;
+}
+
+function useReadPool(pool: string | null): string | null {
+  return useContext(CandlesOnly) ? null : pool;
 }
 
 /** A whale trade is smaller on a curve than in a pool, so the words need to know which one is charted. */

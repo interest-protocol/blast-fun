@@ -1813,12 +1813,15 @@ for (const disposition of ["separate", "adopted", "keep_current"] as const) {
     const previousFetch = globalThis.fetch;
     const secondAccount = { ...account, account_id: "second-existing-account", callsign: "second" };
     let owner = "A";
-    let writes = 0;
+    // Every save, recorded before it is answered: the app catches what a request throws.
+    const saves: Array<{ sentAs: string; draftId: string | undefined; name: string }> = [];
+    const savesAs = (sentAs: string) => saves.filter((save) => save.sentAs === sentAs).map(({ draftId, name }) => ({ draftId, name }));
     globalThis.fetch = async (input, init) => {
       const draftId = owner === "A" ? "00000000-0000-4000-8000-000000000151" : "00000000-0000-4000-8000-000000000152";
       if (init?.method === "PUT") {
-        writes++;
-        assert.equal(owner, "B");
+        saves.push({ sentAs: owner, draftId: draftIdFrom(input), name: JSON.parse(String(init.body)).draft.name });
+        // On a slow run A saves its own draft before it leaves. That save fails, so the browser copies stay for B to review.
+        if (owner === "A") throw new Error("A is offline");
         return Response.json(savedRecoveryDraft(draftId, JSON.parse(String(init.body)).draft, 2));
       }
       return String(input).endsWith("resume=true") ? Response.json({ next_cursor: null, items: [{ ...draftSummaryFields, draft_id: draftId }] }) : Response.json(savedRecoveryDraft(draftId, { ...filledSample(), name: `Account ${owner} draft` }));
@@ -1830,15 +1833,19 @@ for (const disposition of ["separate", "adopted", "keep_current"] as const) {
       assert.equal(createStore.guestRecovery().choice.ownerId, account.account_id, "initial restoration must bind its known account after any store reset");
       await screen.click({ separate: "Continue with a separate draft", adopted: "Use as a separate draft", keep_current: "Keep editing my account draft" }[disposition]);
       assert.equal(createStore.guestRecovery().choice.disposition, disposition);
+      const draftOfA = { draftId: createStore.get().draftId!, name: createStore.get().draft.name };
       owner = "B";
       await screen.remount(true, secondAccount);
       assert.equal(screen.container.querySelector("[data-guest-recovery]") !== null, true, "a different owner must make its own recovery choice after remount");
       assert.deepEqual(createStore.guestRecovery().choice, { ownerId: secondAccount.account_id, disposition: "review" });
       assert.equal(createStore.get().draft.name, "Account B draft");
+      await pauseForDraftSave();
+      assert.deepEqual(savesAs("B"), [], "nothing is saved for B before B chooses");
       await screen.click("Keep editing my account draft");
       await screen.name("Account B explicitly edited work");
       await pauseForDraftSave();
-      assert.equal(writes, 1, "visible editor and autosave must agree about B's explicit permission");
+      assert.deepEqual(savesAs("B"), [{ draftId: "00000000-0000-4000-8000-000000000152", name: "Account B explicitly edited work" }], "visible editor and autosave must agree about B's explicit permission");
+      for (const save of savesAs("A")) assert.deepEqual(save, draftOfA, "A saves only its own draft");
       assert.equal(dom.window.sessionStorage.getItem(RETAINED_GUEST_DRAFT_KEY), copies.retained);
       assert.equal(dom.window.sessionStorage.getItem(GUEST_DRAFT_KEY), copies.canonical);
     } finally { await screen.close(); globalThis.fetch = previousFetch; }

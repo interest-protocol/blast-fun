@@ -11,6 +11,7 @@ import { Delta, type DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
+import { RollingTotal } from "../../../RollingFigure.tsx";
 import { verifiedText } from "../../../verified-text.ts";
 import { splitCents } from "../desktop/DesktopPortfolio.tsx";
 import { BalancesEye } from "./BalancesEye.tsx";
@@ -70,7 +71,7 @@ function WalletTotal({ total, starred, loading }: Readonly<{ total: string | nul
   const [whole, cents] = splitCents(total ?? NO_VALUE);
   return (
     <span aria-hidden={total === null || total === HIDDEN_AMOUNT || undefined} className="wl-v num">
-      {whole}{cents ? <span className="rf-c">{cents}</span> : null}{starred ? "*" : null}
+      <RollingTotal of={total ?? undefined} text={whole} />{cents ? <span className="rf-c"><RollingTotal of={total ?? undefined} text={cents} /></span> : null}{starred ? "*" : null}
     </span>
   );
 }

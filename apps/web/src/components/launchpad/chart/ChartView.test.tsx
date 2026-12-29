@@ -165,6 +165,12 @@ test("before migration the curve is the only source, and a migration without a t
   assert.match(after, /Venue pool candles couldn’t load/);
 });
 
+test("a first view waits for a pool that can be charted, and for no other", () => {
+  const first = (venuePoolKey: string) => text(render({ ...MIGRATED, venue: null, migration: { ...MIGRATION, venuePoolKey } }, [], { ...SOURCE, venuePoolKey: null }));
+  assert.doesNotMatch(first(MIGRATION.venuePoolKey!), /TradingView/, "no plot yet");
+  assert.match(first(`unknown_dex:0x${"1".repeat(64)}`), /TradingView/, "the curve is drawn");
+});
+
 test("an empty range is Empty, and a loading source names what it reads", () => {
   const words = text(render({ ...MIGRATED, curve: { state: "empty", provenance: PROVENANCE }, venue: { state: "loading" } }));
   assert.match(words, /No bonding-curve trades in this range/);
@@ -198,11 +204,11 @@ test("the note on where the chart starts shows only when the page was capped at 
   // All history in 1m candles: a full page of 2,000 may leave older history unread.
   const all: ChartControls = { interval: "1m", range: "all" };
   const full = Array.from({ length: 2000 }, (_, minute) => candle(minute - 1990, "0.0025", "0.0025"));
-  assert.match(view(all, full), /Chart starts [A-Z][a-z]{2} \d+, \d{4}\. Pick a longer candle to see older prices\./);
+  assert.match(view(all, full), /Chart starts [A-Z][a-z]{2} \d+, \d{4}\. Longer candles go further back\./);
   assert.doesNotMatch(view(all, full.slice(1)), /Chart starts/);
   // On a graduated coin the curve still starts the chart, so the note names whose prices start late.
   const graduated = text(render({ ...MIGRATED, venue: ready(page(VENUE_KEY, full)) }));
-  assert.match(graduated, /Pool prices start [A-Z][a-z]{2} \d+, \d{4}\. Pick a longer candle to see older prices\./);
+  assert.match(graduated, /Pool prices start [A-Z][a-z]{2} \d+, \d{4}\. Longer candles go further back\./);
   assert.doesNotMatch(graduated, /Chart starts/);
   // A 30-day range holds more 1m buckets than a page: capped as well.
   assert.match(view({ interval: "1m", range: "30d" }, full), /Chart starts/);
@@ -335,6 +341,7 @@ test("a quiet Live window says the line holds the last price only while every so
   const flat = (data: PoolCandlePage) => ({ ...data, interval: "1s" as const, candles: data.candles.map((item) => ({ ...item, volumeQuote: 0n })) });
   const quiet = { ...MIGRATED, key: "1s|live", curve: ready(flat(CURVE_PAGE)), venue: ready(flat(VENUE_PAGE)) };
   assert.match(text(render(quiet, [], SOURCE, live, true)), /Holding the last price\. Next trade moves it\./);
+  assert.doesNotMatch(render(quiet, [], SOURCE, live, true), /data-chart-hint/, "it stands in the row kept under the plot: a card would make Live's chart shorter");
   const behind = { ...quiet, venue: { state: "stale", data: flat(VENUE_PAGE), reason: "not_ready", provenance: PROVENANCE } as const };
   assert.doesNotMatch(text(render(behind, [], SOURCE, live, true)), /Holding the last price/);
 });
