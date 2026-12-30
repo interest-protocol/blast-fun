@@ -1,10 +1,11 @@
-import { candleBucketStart, readMigratedChart, readPoolCandles, readPoolTrades, TRADE_PAGE, type ChartRoute, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CANDLE_PAGE, candleBucketStart, candleIntervalMs, readMigratedChart, readPoolCandles, readPoolTrades, sourceCandleInterval, TRADE_PAGE, type ChartRoute, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { sectionFromRead, type Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
 import { responseError } from "#web/lib/errors.ts";
-import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartCandlePage, type ChartControls } from "./chart-model";
+import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartCandlePage, type ChartControls, type ChartRequest } from "./chart-model";
+import { joinInterval } from "./chart-history.ts";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { wholeSeconds, sameChartMigration } from "./chart-live-model";
 
@@ -120,12 +121,37 @@ export function chartTailRequest(controls: ChartControls, now: number) {
   return { interval, limit, capped };
 }
 
+/** At most one native page per pool. Only the HTTP read uses the finer interval. */
+function sourceRequest(request: ChartRequest) {
+  const interval = sourceCandleInterval(request.interval);
+  const parts = candleIntervalMs(request.interval) / candleIntervalMs(interval);
+  const wanted = (request.limit ?? CANDLE_PAGE.default) * parts;
+  return { ...request, interval, limit: Math.min(CANDLE_PAGE.max, wanted), capped: request.capped || wanted > CANDLE_PAGE.max };
+}
+
+/** A full page can start inside a displayed candle. Its earlier trades are unknown. */
+function displayPage(page: PoolCandlePage, request: ChartRequest): StreamChartPage {
+  const { interval, limit = CANDLE_PAGE.default } = request;
+  if (page.interval === interval) return page;
+  const source = sourceRequest(request);
+  const full = page.candles.length >= source.limit;
+  const first = page.candles[0];
+  const partial = full && first && first.bucketStart !== candleBucketStart(interval, first.bucketStart);
+  const joined = joinInterval(page.candles, interval);
+  if (partial) joined.shift();
+  // Cropping to an explicitly chosen time span isn't a missing piece of that span.
+  const truncated = source.capped && (full || joined.length > limit);
+  return { ...page, interval, candles: joined.slice(-limit), ...(truncated && { truncated: true }) };
+}
+
 export async function readChartPool(poolKey: string, controls: ChartControls, dependencies: MarketDataDependencies, now: number, migration: MigrationMarker | null = null): Promise<ChartPoolRead> {
   if (controls.range === "live") return readLiveTrades(poolKey, dependencies, migration);
-  const read = await readPoolCandles(poolKey, chartTailRequest(controls, now), dependencies);
+  const request = chartTailRequest(controls, now);
+  const read = await readPoolCandles(poolKey, sourceRequest(request), dependencies);
   if (read.status === "unavailable") return { section: sectionFromRead(read, () => false), page: null };
   if (read.data.kind === "refused") return { section: { state: "unavailable", reason: `refused:${read.data.error.code}`, provenance: read.provenance }, page: null };
-  return { section: sectionFromRead({ ...read, data: read.data.value }, (page) => page.candles.length === 0), page: read.data.value };
+  const page = displayPage(read.data.value, request);
+  return { section: sectionFromRead({ ...read, data: page }, (data) => data.candles.length === 0), page };
 }
 
 /** The bounded tape gives Live real timestamps and the last observed trade even after a quiet spell. */
@@ -178,8 +204,11 @@ export async function readChart(
 ): Promise<MigratedChart> {
   const request = chartRequest(controls, now);
   const route = chartRoute(source, known);
-  const chart = await readMigratedChart(route, request, dependencies);
+  const native = sourceRequest(request);
+  let chart = await readMigratedChart(route, native, dependencies);
   const learned = chartRoute(source, chart.migration);
-  if (route.venuePoolKey !== null || learned.venuePoolKey === null) return chart;
-  return readMigratedChart(learned, request, dependencies);
+  if (route.venuePoolKey === null && learned.venuePoolKey !== null) chart = await readMigratedChart(learned, native, dependencies);
+  if (native.interval === request.interval) return chart;
+  const display = (section: Section<PoolCandlePage>) => "data" in section ? { ...section, data: displayPage(section.data, request) } : section;
+  return { ...chart, curve: display(chart.curve), venue: chart.venue && display(chart.venue) };
 }

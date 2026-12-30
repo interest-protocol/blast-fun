@@ -629,6 +629,15 @@ function priceLines(sources: readonly Source[], options: Readonly<{
   return poolLinePoints(sources, options.migrationAt, options.to);
 }
 
+function chartTimeline(sources: readonly Source[], { mode, intervalMs, from, to, rollingWindow, migrationAt }: Readonly<{
+  mode: "candles" | "line"; intervalMs: number; from?: number; to?: number; rollingWindow?: boolean; migrationAt?: number;
+}>) {
+  // Sub-minute candles already carry their timestamps. Each extra slot would separate trades on a quiet coin.
+  if (mode === "candles" && intervalMs < 60_000) return [];
+  if (rollingWindow && from !== undefined && to !== undefined) return liveTimeline(sources, from, to, migrationAt);
+  return poolTimeline(sources, intervalMs, from, to, migrationAt);
+}
+
 function poolChartModel({
   sources, migrationAt, from, to, rollingWindow, marketChart, discontinuous, memeDecimals, quoteDecimals, quoteUsd, marketCap, mode, showVolume, compact, walletTrades,
 }: Readonly<{
@@ -677,9 +686,7 @@ function poolChartModel({
     ...volumes.map((point) => point.volume),
   ]);
   const intervalMs = candleIntervalMs(sources[0]?.page.interval ?? "1m");
-  const timeline = rollingWindow && from !== undefined && to !== undefined
-    ? liveTimeline(sources, from, to, migrationAt)
-    : poolTimeline(sources, intervalMs, from, to, migrationAt);
+  const timeline = chartTimeline(sources, { mode, intervalMs, from, to, rollingWindow, migrationAt });
   const { series, pointPrices, markers, tagged, up, down } = poolPriceSeries({
     sources, lines, compact, mode, migrationAt, walletTrades, price, quantity, scale, autoscaleInfoProvider,
     pointsOnly: !rollingWindow && Boolean(discontinuous), stepped: Boolean(rollingWindow),

@@ -1,4 +1,4 @@
-import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { chartNumber } from "../chart-price.ts";
 import { barReader, dollarBars, flatBar, joinBars, type Bar } from "./candle-bars.ts";
@@ -17,48 +17,32 @@ export function klineBars(sources: readonly DrawnSeries[], memeDecimals: number 
   return quoteUsd ? dollarBars(bars, Number(quoteUsd), 1, interval ?? "1m") : bars;
 }
 
-/** The quiet seconds in a row that Live draws. A longer silence takes no more room than this. */
-export const QUIET_BARS = 5;
-
-/**
- * Live's series: each bar snaps to its bucket and opens at the previous close (its range widened to match). The first
- * `most` buckets without trades after a trade are flat bars at its close with no volume, up to the bucket holding
- * `nowMs`; the rest of a longer silence is left out, so a quiet coin's trades stay in view beside each other. Bars are
- * only ever added at the end: what a silence draws never changes once it is over.
- */
-export function fillGaps(bars: readonly Bar[], interval: CandleInterval, nowMs: number, most = QUIET_BARS): readonly Bar[] {
-  if (!bars.length) return bars;
-  const step = candleIntervalMs(interval);
-  const filled: Bar[] = [];
-  const hold = (last: Bar, until: number) => {
-    const end = Math.min(until, last.timestamp + most * step);
-    for (let next = last.timestamp + step; next <= end; next += step) filled.push(flatBar(next, last.close));
-  };
+/** One slot per observed second. Preserve actual timestamps, even across a long pause. */
+export function liveBars(bars: readonly Bar[]): readonly Bar[] {
+  const traded: Bar[] = [];
   for (const bar of bars) {
-    const at = candleBucketStart(interval, bar.timestamp);
-    const previous = filled.at(-1);
+    const at = candleBucketStart("1s", bar.timestamp);
+    const previous = traded.at(-1);
     if (previous && at <= previous.timestamp) {
-      filled[filled.length - 1] = joinBars(previous, bar);
+      traded[traded.length - 1] = joinBars(previous, bar);
       continue;
     }
-    if (previous) hold(previous, at - step);
     // Only a close is known of an `unseen` bar: it takes no open from before it.
     const open = previous && !bar.unseen ? previous.close : bar.open;
-    filled.push({ ...bar, timestamp: at, open, high: Math.max(bar.high, open), low: Math.min(bar.low, open) });
+    traded.push({ ...bar, timestamp: at, open, high: Math.max(bar.high, open), low: Math.min(bar.low, open) });
   }
-  hold(filled.at(-1)!, candleBucketStart(interval, nowMs));
-  return filled;
+  return traded;
 }
 
 /**
- * Decimals that keep four significant digits of the smallest price shown, from 2 (a
- * dollar coin) to 16 (a coin at 1e-12). The axis folds the leading zeros (0.0₉1234).
+ * Decimals for the smallest price shown. Seconds charts keep a fifth significant
+ * digit so the price tag can distinguish small moves without changing width on each trade.
  */
-export function pricePrecision(bars: readonly Bar[], floor = 2): number {
+export function pricePrecision(bars: readonly Bar[], floor = 2, significantDigits = 4): number {
   let smallest = Infinity;
   for (const bar of bars) if (bar.low > 0 && bar.low < smallest) smallest = bar.low;
   if (!Number.isFinite(smallest)) return floor;
-  return Math.min(16, Math.max(floor, 3 - Math.floor(Math.log10(smallest))));
+  return Math.min(16, Math.max(floor, significantDigits - 1 - Math.floor(Math.log10(smallest))));
 }
 
 /** A market cap, short: 84.2K, 1.25M; under a thousand, whole dollars. */
@@ -211,7 +195,9 @@ const CHART_DATE_OPTIONS: Readonly<Record<string, Intl.DateTimeFormatOptions>> =
   "HH:mm": { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
   "HH:mm:ss": { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" },
   "MM-DD HH:mm": { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+  "MM-DD HH:mm:ss": { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" },
   "YYYY-MM-DD HH:mm": { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+  "YYYY-MM-DD HH:mm:ss": { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" },
 };
 const chartDateFormats = new Map<string, Intl.DateTimeFormat>();
 
@@ -246,8 +232,8 @@ export function graduationLabelX(x: number, width: number, ticks: readonly { coo
 
 /** The price axis spans at least this share of the price in view, so a flat line reads as flat. */
 export const MIN_AXIS_SHARE = .02;
-/** Live's axis comes ten times closer: a trade that moves a busy coin .05% has to move its candle. */
-export const LIVE_AXIS_SHARE = .002;
+/** Fit a five basis point move on seconds charts before reserving room for trader markers. */
+export const LIVE_AXIS_SHARE = .0005;
 
 type AxisSpan = Readonly<{ from: number; to: number; range: number; realFrom: number; realTo: number; realRange: number; displayFrom: number; displayTo: number; displayRange: number }>;
 

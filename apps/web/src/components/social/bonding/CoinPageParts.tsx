@@ -26,6 +26,7 @@ export { ChartCard } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
 import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import { rowFacts } from "./coin-market-facts.ts";
+import type { TradeCounts } from "./listed-pressure.ts";
 import { SERVICES_RULE, STAT_WORD, TOP10_NOTE, TOP10_SERVICES_WORD, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
@@ -144,7 +145,17 @@ function netText(pressure: Pressure): string {
 /** Unknown is a blank that holds its line, never a zero. */
 const walletsText = (count: number | null) => count === null ? "\u00a0" : `${count.toLocaleString("en-US")} ${count === 1 ? "wallet" : "wallets"}`;
 
-export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }>) {
+const tradesText = (count: number, side: "buy" | "sell") => `${count.toLocaleString("en-US")} ${side}${count === 1 ? "" : "s"}`;
+
+/** A dollar split excludes unpriced swaps. The count split includes them. */
+function UnpricedTrades({ pressure }: Readonly<{ pressure: Pressure }>) {
+  if (pressure.partial) return <p className={styles.pressureNote}>Some trades left out: no price</p>;
+  const count = pressure.unpriced;
+  if (!count) return null;
+  return <p className={styles.pressureNote}>{count.toLocaleString("en-US")} {count === 1 ? "trade" : "trades"} left out: no price</p>;
+}
+
+export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | TradeCounts | null }>) {
   // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
   // cannot read as "balanced") and a blank row of the same shape, so the two states measure alike
   // whatever the font does.
@@ -166,8 +177,10 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
       <span className={styles.pressureSellSide}>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
     </p>
   </div>;
-  const total = pressure.bought + pressure.sold;
-  const bought = (pressure.bought / total) * 100;
+  const counts = "buys" in pressure;
+  const buy = counts ? pressure.buys : pressure.bought;
+  const sell = counts ? pressure.sells : pressure.sold;
+  const bought = (buy / (buy + sell)) * 100;
   const buyShare = Math.round(bought);
   return <div className={styles.pressure}>
     {/*
@@ -176,27 +189,25 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
       * snap. `width` on a rect is a real attribute and arrives with the first paint.
       */}
     <svg className={styles.pressureTrack} viewBox="0 0 100 1" preserveAspectRatio="none" role="img"
-      aria-label={`Buying ${buyShare}% of the window's dollars, selling ${100 - buyShare}%`}>
+      aria-label={`Buying ${buyShare}% of ${counts ? "trades" : "the window's dollars"}, selling ${100 - buyShare}%`}>
       <rect className={styles.pressureBuy} x="0" y="0" width={bought} height="1" />
       <rect className={styles.pressureSell} x={bought} y="0" width={100 - bought} height="1" />
     </svg>
     <p className={styles.pressureRow}>
       <span className={styles.pressureBuySide}>
-        Buying <b>{readableUsd(numberDecimal(pressure.bought))}</b><span className={styles.pressureWallets}>{walletsText(pressure.buyers)}</span>
+        {counts ? <b>{tradesText(buy, "buy")}</b> : <>Buying <b>{readableUsd(numberDecimal(buy))}</b></>}
+        <span className={styles.pressureWallets}>{walletsText(counts ? null : pressure.buyers)}</span>
       </span>
       {/* The board's middle figure: which way the window leaned, in dollars, and which window it is.
           The amounts either side say how the window split; this says how much it was, and a
           window named here cannot be mistaken for the range the chart happens to be showing. */}
-      <span className={styles.pressureNet}>{netText(pressure)} · {pressure.window}</span>
+      <span className={styles.pressureNet}>{!counts && `${netText(pressure)} · `}{pressure.window}</span>
       <span className={styles.pressureSellSide}>
-        <span className={styles.pressureWallets}>{walletsText(pressure.sellers)}</span><b>{readableUsd(numberDecimal(pressure.sold))}</b> Selling
+        <span className={styles.pressureWallets}>{walletsText(counts ? null : pressure.sellers)}</span>
+        {counts ? <b>{tradesText(sell, "sell")}</b> : <><b>{readableUsd(numberDecimal(sell))}</b> Selling</>}
       </span>
     </p>
-    {/* A trade the read could not price is left out of the split rather than counted as nothing, and
-        the reader is told how many, where that is known, so the percentages are a statement about a known sum. */}
-    {pressure.partial ? <p className={styles.pressureNote}>Some trades left out: no price</p> : pressure.unpriced > 0
-      ? <p className={styles.pressureNote}>{pressure.unpriced.toLocaleString("en-US")} {pressure.unpriced === 1 ? "trade" : "trades"} left out: no price</p>
-      : null}
+    {!counts && <UnpricedTrades pressure={pressure} />}
   </div>;
 }
 

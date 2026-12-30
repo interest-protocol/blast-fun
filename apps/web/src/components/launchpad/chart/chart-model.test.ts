@@ -184,9 +184,9 @@ test("the initial read covers the launch without paging through a busy coin", ()
 
 test("each range offers only intervals that draw at least 12 candles and fit one page", () => {
   assert.deepEqual(rangeIntervals("1h"), ["1m", "5m"]);
-  assert.deepEqual(rangeIntervals("24h"), ["1m", "5m", "15m", "1h"]);
-  assert.deepEqual(rangeIntervals("7d"), ["15m", "1h", "4h"]);
-  assert.deepEqual(rangeIntervals("30d"), ["1h", "4h", "1d"]);
+  assert.deepEqual(rangeIntervals("24h"), ["1m", "5m", "15m", "30m", "1h"]);
+  assert.deepEqual(rangeIntervals("7d"), ["15m", "30m", "1h", "4h", "12h"]);
+  assert.deepEqual(rangeIntervals("30d"), ["1h", "4h", "12h", "1d"]);
   assert.deepEqual(rangeIntervals("live"), ["1s"]);
   // A greyed interval says which way the range must go for it.
   assert.equal(intervalOffReason("6h", "1h"), "needs a longer range");
@@ -345,4 +345,21 @@ test("a link opens Live on every chart that offers it, a listed coin's included"
   assert.deepEqual(open("?interval=1s&range=live", true), LIVE_CHART_CONTROLS);
   assert.equal(open("?interval=1s&range=live", false).range, "24h");
   assert.equal(open("", true).range, "24h");
+});
+
+test("every chart shortcut selects the advertised candles and fits a single source page", async () => {
+  const { rangeInterval, chooseCandle, parseLiveChartControls } = await import("./chart-model.ts");
+  for (const [range, interval] of [["24h", "5m"], ["7d", "1h"], ["30d", "4h"], ["90d", "12h"], ["365d", "1d"]] as const) {
+    assert.equal(rangeInterval(range), interval);
+    const controls = { range, interval };
+    assert.deepEqual(parseLiveChartControls({ range }), controls);
+    assert.deepEqual(parseChartControls(Object.fromEntries(new URLSearchParams(chartSearch(controls)))), controls);
+    assert.ok(rangeIntervals(range).includes(interval));
+    assert.equal(chartRequest(controls, NOW).capped, false);
+    assert.deepEqual(chooseCandle(controls, "1s"), LIVE_CHART_CONTROLS);
+    assert.deepEqual(chooseCandle(controls, "15s"), { interval: "15s", range: "all" });
+  }
+  assert.deepEqual(chooseCandle(LIVE_CHART_CONTROLS, "30s"), { interval: "30s", range: "all" });
+  assert.deepEqual(chooseCandle({ range: "24h", interval: "5m" }, "1m"), { range: "24h", interval: "1m" });
+  assert.deepEqual(preferredChartControls("range=7d", "?interval=1s", parseChartControls({}), "pool", false, true), LIVE_CHART_CONTROLS);
 });

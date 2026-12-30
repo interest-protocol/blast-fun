@@ -409,18 +409,28 @@
 }
 
 /*
- * A coin page on desktop: one thin row of 36 px controls: Live, the seven intervals, the unit, the currency, full
- * screen and Overlays (Pump.fun keeps its chart toolbar about this tall). The range is the return tiles under the plot.
- * A narrow window scrolls the row sideways rather than wrap it, so it keeps one height loading and loaded.
+ * Keep 1s and the full interval menu within reach. When the current size already has a
+ * visible shortcut, label the menu once without repeating the selected size.
  */
 @media (min-width: 761px) {
   .compactTools[data-range-tools] .intervalPicker[data-every] { display: inline-flex; }
   :global([data-coin-page]) .compactTools[data-range-tools]:has(.intervalPicker[data-every]) { flex-wrap: nowrap; }
-  .compactTools[data-range-tools] .intervalSelect { display: none; }
-  /*
-   * Every control stays in sight, never scrolled off the row's end. Under about 920 px of chart, Overlays shows its icon
-   * only (its name stays for screen readers); under about 860 px, the seven intervals fold into one menu.
-   */
+  .compactTools[data-range-tools] .intervalSelect { display: inline-flex; inline-size: 4.25rem; position: relative; }
+  .livePreset[aria-pressed="true"] ~ .intervalSelect { --interval-menu-label: "More"; --interval-menu-text: transparent; }
+  @container (width >= 58rem) {
+    .intervalPicker[data-every]:not([data-unset]) + .intervalSelect { --interval-menu-label: "More"; --interval-menu-text: transparent; }
+  }
+  .compactTools .intervalSelect select[data-ui-input][data-ui-size] { color: var(--interval-menu-text, var(--ink-2)); }
+  .compactTools .intervalSelect::before {
+    content: var(--interval-menu-label, none);
+    position: absolute;
+    inset-inline-start: .5rem;
+    align-self: center;
+    font-size: .8125rem;
+    font-weight: 600;
+    color: var(--ink-2);
+    pointer-events: none;
+  }
   @container (width < 57.5rem) {
     .compactTools[data-range-tools]:not([data-phone-tools]) .phoneTraders[data-ui-disclosure] [data-ui-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
@@ -428,10 +438,8 @@
   @container (width < 59.5rem) {
     .compactTools[data-range-tools]:not([data-phone-tools]) .phoneTraders[data-overlays-off] [data-ui-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
-  @container (width < 54rem) {
+  @container (width < 58rem) {
     .compactTools[data-range-tools] .intervalPicker[data-every] { display: none; }
-    /* A fixed width: the open list names why an interval is off, and the closed menu must not grow with it. */
-    .compactTools[data-range-tools] .intervalSelect { display: inline-flex; inline-size: 5.5rem; }
   }
 }
 /* On desktop the chart is the toolbar surface. Keep the kit's sliding selection and hit areas. */

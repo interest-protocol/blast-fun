@@ -27,7 +27,7 @@ import type { AddressInfo } from "node:net";
 import { NON_PRODUCTION_MANIFEST, FOREIGN_CHAIN_IDENTIFIER } from "./manifest-fixtures.ts";
 import { BLAST_INFRA_KEY_HEADER } from "../../../../src/modules/read-routing/blast-infra.ts";
 import { LAUNCH_LIFECYCLES, type LaunchLifecycle } from "../../../../src/modules/launchpad-contract/discovery.ts";
-import { CANDLE_INTERVALS, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CANDLE_INTERVALS, type NativeCandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { candleFixtureBody } from "./chart-fixtures.ts";
 import {
   outcomeFixtureTransactions,
@@ -226,7 +226,7 @@ export async function startCoinFixtureServer(
 
     function candlesResponse(candlePool: "curve" | "venue") {
       if (candlePool === "venue" && state.venue === "down") return reply(503, errorBody("not_ready", "candle history is unavailable"));
-      const interval = url.searchParams.get("interval") as CandleInterval;
+      const interval = url.searchParams.get("interval") as NativeCandleInterval;
       if (!CANDLE_INTERVALS.includes(interval)) return reply(400, errorBody("invalid_parameter", "interval is unknown"));
       const bound = (name: string) => (url.searchParams.has(name) ? Number(url.searchParams.get(name)) : undefined);
       const request = { interval, from: bound("from"), to: bound("to"), limit: bound("limit") };

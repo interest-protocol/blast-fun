@@ -4,11 +4,13 @@
 // here makes a candle, fills a gap or moves the migration: missing intervals
 // stay missing, and the raw OHLC and volume are the engine's.
 
-import { CANDLE_PAGE, candleBucketStart, candleIntervalMs, type Candle, type CandleInterval, type CandleRequest, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CANDLE_PAGE, sourceCandleInterval, candleBucketStart, candleIntervalMs, type Candle, type CandleInterval, type CandleRequest, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CHART_PERIODS_BY_RANGE } from "../../blast-ui/blocks/coin/chart-periods.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
 /** History-only controls retained for existing callers; streaming controls also expose 1s. */
-export const CHART_INTERVALS = ["1m", "5m", "15m", "1h", "4h", "1d", "1w"] as const satisfies readonly CandleInterval[];
+export const OVERVIEW_INTERVALS = ["1m", "5m", "15m", "1h", "4h", "1d", "1w"] as const satisfies readonly CandleInterval[];
+export const CHART_INTERVALS = ["15s", "30s", "1m", "5m", "15m", "30m", "1h", "4h", "12h", "1d", "1w"] as const satisfies readonly CandleInterval[];
 export const LIVE_CHART_INTERVALS = ["1s", ...CHART_INTERVALS] as const;
 export type ChartInterval = (typeof LIVE_CHART_INTERVALS)[number];
 
@@ -16,20 +18,21 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 export const LIVE_CHART_SPAN_MS = 5 * 60_000;
 /** How far back each range reaches; `all` is the newest page with no lower bound. */
-const RANGE_MS = { "1h": HOUR, "6h": 6 * HOUR, "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, all: null } as const;
+const RANGE_MS = { "1h": HOUR, "6h": 6 * HOUR, "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, "90d": 90 * DAY, "365d": 365 * DAY, all: null } as const;
 type HistoryRange = keyof typeof RANGE_MS;
 export type ChartRange = HistoryRange | "live";
 export const CHART_RANGES = Object.keys(RANGE_MS) as HistoryRange[];
 
 export type ChartControls = Readonly<{ interval: ChartInterval; range: ChartRange }>;
 export const DEFAULT_CHART_CONTROLS = { interval: "15m", range: "all" } as const satisfies ChartControls;
-const RANGE_INTERVALS = { "1h": "1m", "6h": "5m", "24h": "15m", "7d": "1h", "30d": "4h", all: "15m", live: "1s" } as const satisfies Record<ChartRange, ChartInterval>;
+const OTHER_INTERVALS = { "1h": "1m", "6h": "5m", all: "15m", live: "1s" } as const;
 
 /** A bounded range shows at least this many buckets. */
 const MIN_RANGE_BUCKETS = 12;
 
 export function rangeInterval(range: ChartRange): ChartInterval {
-  return RANGE_INTERVALS[range];
+  if (range === "live" || range === "all" || range === "1h" || range === "6h") return OTHER_INTERVALS[range];
+  return CHART_PERIODS_BY_RANGE[range].interval;
 }
 
 /**
@@ -54,7 +57,8 @@ export function rangeIntervals(range: ChartRange): readonly ChartInterval[] {
   if (span === null) return CHART_INTERVALS;
   return CHART_INTERVALS.filter((interval) => {
     const buckets = span / candleIntervalMs(interval);
-    return buckets >= MIN_RANGE_BUCKETS && buckets <= CANDLE_PAGE.max;
+    const inputs = Math.ceil(span / candleIntervalMs(sourceCandleInterval(interval))) + 1;
+    return buckets >= MIN_RANGE_BUCKETS && inputs <= CANDLE_PAGE.max;
   });
 }
 
@@ -68,12 +72,12 @@ export function fitControls(controls: ChartControls): ChartControls {
 const OVERVIEW_BUCKETS = Math.min(800, CANDLE_PAGE.max) - 2;
 
 export function allChartInterval(launchAt: number | undefined, now: number, curveTrades?: number): ChartInterval {
-  if (launchAt === undefined) return RANGE_INTERVALS.all;
+  if (launchAt === undefined) return OTHER_INTERVALS.all;
   const age = Math.max(0, now - launchAt);
   // Candles only exist for occupied minutes. Even if every trade falls in its own
   // minute, 60 bars fit a phone. Keep older launches on the wider history check.
   if (curveTrades !== undefined && curveTrades > 0 && curveTrades <= 60 && age <= OVERVIEW_BUCKETS * candleIntervalMs("15m")) return "1m";
-  return CHART_INTERVALS.find(interval => age <= OVERVIEW_BUCKETS * candleIntervalMs(interval)) ?? "1w";
+  return OVERVIEW_INTERVALS.find(interval => age <= OVERVIEW_BUCKETS * candleIntervalMs(interval)) ?? "1w";
 }
 
 /** What a graduated sale's chart opens on: its whole history, at the candle size its age asks for. */
@@ -152,6 +156,12 @@ export function linkedInterval(search: string): ChartInterval | undefined {
 
 export const LIVE_CHART_CONTROLS = { interval: "1s", range: "live" } as const satisfies ChartControls;
 
+/** An explicit candle choice always wins. Release a preset that cannot show it. */
+export function chooseCandle(current: ChartControls, interval: ChartInterval): ChartControls {
+  if (interval === "1s") return LIVE_CHART_CONTROLS;
+  return { interval, range: rangeIntervals(current.range).includes(interval) ? current.range : "all" };
+}
+
 export const CHART_CONTROLS_COOKIE = "blast-chart-controls";
 
 type SearchValue = string | readonly string[] | undefined;
@@ -174,7 +184,7 @@ export function parseLiveChartControls(
   search: Readonly<Record<string, SearchValue>>,
   fallback: ChartControls = DEFAULT_CHART_CONTROLS,
 ): ChartControls {
-  if (search.range === "live" || (search.range === undefined && fallback.range === "live")) return LIVE_CHART_CONTROLS;
+  if (search.range === "live" || (search.range === undefined && (search.interval === "1s" || fallback.range === "live"))) return LIVE_CHART_CONTROLS;
   const controls = parseChartControls(search, fallback);
   const interval = LIVE_CHART_INTERVALS.find(interval => interval === search.interval);
   return fitControls({ ...controls, interval: interval ?? (controls.range === fallback.range ? fallback.interval : rangeInterval(controls.range)) });
@@ -212,9 +222,18 @@ export function coinChoices(fields: URLSearchParams): [key: string, value: strin
   return [...fields].filter(([key, value]) => key.startsWith(COIN_FIELD) && key.length <= COIN_FIELD.length + 10 && parseCoinChoice(value));
 }
 
+/** Seconds are a trading view across tokens. A link always takes precedence. */
+function tradingSeconds(saved: string, search: string) {
+  if (linkedRange(search) || linkedInterval(search)) return;
+  const interval = linkedField(saved, "seconds");
+  if (interval === "1s" || interval === "15s" || interval === "30s") return interval;
+}
+
 /** Whether all history has a candle size the viewer set for this coin, by link or by choice. Otherwise its age sets it. */
 export function choseAllInterval(saved: string, search: string, coin: string): boolean {
   if (linkedInterval(search)) return true;
+  const seconds = tradingSeconds(saved, search);
+  if (seconds === "15s" || seconds === "30s") return true;
   const own = coinChoice(saved, coin);
   return own?.range === "all" && own.interval !== undefined;
 }
@@ -228,9 +247,15 @@ export function preferredChartControls(saved: string, search: string, initial: C
   const stored = (key: string) => linkedField(saved, key);
   const parse = live || livePreset ? parseLiveChartControls : parseChartControls;
   if (live && !livePreset && url("range") === "live") return initial;
+  if (livePreset && url("interval") === "1s" && !linkedRange(search)) return LIVE_CHART_CONTROLS;
+  const seconds = tradingSeconds(saved, search);
+  if (seconds === "1s" && livePreset) return LIVE_CHART_CONTROLS;
+  if (seconds === "15s" || seconds === "30s") return { range: "all", interval: seconds };
   const own = coinChoice(saved, coin);
   const savedRange = own?.range ?? parse({ range: stored("range") }, initial).range;
   const range = parse({ range: url("range") }, { ...initial, range: savedRange }).range;
+  const direct = linkedInterval(search);
+  if (direct && direct !== "1s" && !linkedRange(search)) return chooseCandle({ ...initial, range }, direct);
   const options = [url("interval"), own?.range === range ? own.interval : undefined];
   // All history's candle size follows each coin's age, so another coin's never carries over.
   if (range !== "all") options.push(stored(`interval.${range}`), range === stored("range") ? stored("interval") : undefined);

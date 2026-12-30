@@ -20,7 +20,7 @@ import { usePageTheme } from "../use-page-theme.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  axisWith, barChanges, chartBarFit, initialBarEnd, recentBarCount, barTone, shownTicks, capDecimals, capLabels, capTickLabels, chartDate, fewerTicks, fillGaps, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, LIVE_AXIS_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  axisWith, barChanges, chartBarFit, initialBarEnd, recentBarCount, barTone, shownTicks, capDecimals, capLabels, capTickLabels, chartDate, fewerTicks, liveBars, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, LIVE_AXIS_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, preciseDollars, provenHigh, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
@@ -62,8 +62,10 @@ import styles from "./KLineCoinChart.module.css";
 const traderWallet = (address: string) => <TraderWallet address={address} />;
 
 const PERIODS: Readonly<Record<CandleInterval, Period>> = {
-  "1s": { type: "second", span: 1 }, "1m": { type: "minute", span: 1 }, "5m": { type: "minute", span: 5 }, "15m": { type: "minute", span: 15 },
-  "1h": { type: "hour", span: 1 }, "4h": { type: "hour", span: 4 }, "1d": { type: "day", span: 1 }, "1w": { type: "week", span: 1 },
+  "1s": { type: "second", span: 1 }, "15s": { type: "second", span: 15 }, "30s": { type: "second", span: 30 },
+  "1m": { type: "minute", span: 1 }, "5m": { type: "minute", span: 5 }, "15m": { type: "minute", span: 15 }, "30m": { type: "minute", span: 30 },
+  "1h": { type: "hour", span: 1 }, "4h": { type: "hour", span: 4 }, "12h": { type: "hour", span: 12 },
+  "1d": { type: "day", span: 1 }, "1w": { type: "week", span: 1 },
 };
 
 const GRADUATION_GROUP = "graduation";
@@ -108,6 +110,23 @@ function correctionAnchor(chart: Chart, preserve: boolean, restoreFit: boolean, 
     return { anchor: bars.at(-1), anchorX: saved.anchorX };
   }
   return saved;
+}
+
+type OriginalBars = Readonly<{ basis: string; bars: readonly Bar[] }>;
+
+/** Keep quote prices for inspected candles after they leave the rolling window. A change of
+ * units redraws those candles from the originals, even when the axis precision stays the same. */
+function chartHistory(original: OriginalBars, basis: string, raw: readonly Bar[]) {
+  const changed = basis !== original.basis;
+  return {
+    comparable: (shown: readonly Bar[], before: string, from: string) => changed ? [] : stillPlotted(shown, before, from),
+    previous: (shown: readonly Bar[], inspecting: boolean, revalue: (bars: readonly Bar[]) => readonly Bar[]) =>
+      inspecting && changed ? revalue(original.bars) : shown,
+    keep(plotted: readonly Bar[]): OriginalBars {
+      const passed = plotted.length - raw.length;
+      return { basis, bars: passed > 0 ? [...original.bars.slice(0, passed), ...raw] : raw };
+    },
+  };
 }
 
 function correctedHistory(shown: readonly Bar[], bars: readonly Bar[], inspecting: boolean) {
@@ -174,8 +193,8 @@ function useChartReadout() {
   return { phone, showPrint };
 }
 
-function chartScale(bars: readonly Bar[], marketCap: boolean, dollar: boolean) {
-  const precision = pricePrecision(bars, marketCap ? 0 : 2);
+function chartScale(bars: readonly Bar[], marketCap: boolean, dollar: boolean, seconds: boolean) {
+  const precision = pricePrecision(bars, marketCap ? 0 : 2, seconds ? 5 : 4);
   const axisName = marketCap ? BLAST_MARKET_CAP_AXIS : dollar ? BLAST_USD_PRICE_AXIS : "normal";
   return { precision, axisName };
 }
@@ -229,6 +248,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<Chart | null>(null);
   const shown = useRef<readonly Bar[]>([]);
+  const original = useRef<OriginalBars>({ basis: "", bars: [] });
   const push = useRef<((bar: KLineData) => void) | null>(null);
   const glide = useRef<CandleGlide | null>(null);
   const [pointer] = useState(drawingPointer);
@@ -255,12 +275,14 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const coinTrades = useContext(ChartPeopleTrades);
   const circulating = useCirculating();
   const coins = marketCap ? circulating : 1;
-  const { bars, priceNow, rateAt } = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade, tradeUsd);
+  const { bars, priceNow, rateAt, raw, revalue } = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade, tradeUsd);
   const { people, signals, hidden: hiddenPeople, unsized, sinceMs, held, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
   const units = useMarkerUnits({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd, circulating });
   const minTrade = useContext(MinTrade);
   const dollar = Boolean(quoteUsd);
-  const { precision, axisName } = chartScale(bars, marketCap, dollar);
+  const basis = JSON.stringify([quoteSymbol, dollar, marketCap, coins]);
+  const seconds = PERIODS[interval].type === "second";
+  const { precision, axisName } = chartScale(bars, marketCap, dollar, seconds);
   const floorVolume = useFloorVolume(mobile);
   const layout = paneLayout(floorVolume, mobile);
   const indicators = useContext(ChartIndicators);
@@ -404,7 +426,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       container.style.touchAction = "pan-y";
       container.style.overscrollBehavior = "auto";
     }
-    created.setFormatter({ formatDate: ({ timestamp, template }) => chartDate(timestamp, template, created.getTimezone()) });
+    created.setFormatter({ formatDate: ({ timestamp, template }) => {
+      const seconds = created.getPeriod()?.type === "second" && template.endsWith("HH:mm");
+      return chartDate(timestamp, seconds ? `${template}:ss` : template, created.getTimezone());
+    } });
     created.overrideXAxis({ createTicks: ({ bounding, defaultTicks }) => ticksInside(defaultTicks, bounding.width) });
     chart.current = created;
     glide.current = candleGlide(bar => push.current?.({ ...bar }), () => readMarksAfterLayout(), () => behindModal(element));
@@ -521,7 +546,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const inspecting = interval === "1s" && moved.current && !newestInView(current)
       && !periodChanged && drawnFrom.current === from;
     const resetSeries = symbolChanged || periodChanged;
-    const changes = resetSeries ? null : barChanges(stillPlotted(shown.current, drawnFrom.current, from), bars, inspecting);
+    const stored = chartHistory(original.current, basis, raw);
+    const changes = resetSeries ? null : barChanges(stored.comparable(shown.current, drawnFrom.current, from), bars, inspecting);
     const joined = from.length > drawnFrom.current.length;
     drawnFrom.current = from;
     if (changes?.kind === "update" && push.current) {
@@ -532,6 +558,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       const hold = manual.current && changes.kept.length > shown.current.length;
       const { anchor, anchorX } = visibleAnchor(current, hold);
       shown.current = changes.kept;
+      original.current = stored.keep(changes.kept);
       keepPassed(view.passed, changes.kept, bars.length);
       drawBars(changes.bars, before, push.current, glide.current);
       keepAnchor(current, anchor, anchorX);
@@ -553,8 +580,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     fitted.current = false;
     const { anchor, anchorX } = correctionAnchor(current, preserve, restoreFit, manual.current, bars);
     const spacing = current.getBarSpace().bar;
-    const history = correctedHistory(shown.current, bars, inspecting);
+    const history = correctedHistory(stored.previous(shown.current, inspecting, revalue), bars, inspecting);
     shown.current = history.plotted;
+    original.current = stored.keep(history.plotted);
     view.passed.set(history.passed);
     if (symbolChanged) current.setSymbol({ ticker: "coin", pricePrecision: precision, volumePrecision: 2 });
     if (periodChanged) {
@@ -584,7 +612,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       moved.current = preserve;
     });
     return () => { active = false; };
-  }, [bars, from, precision, interval, view, fit]);
+  }, [bars, from, precision, interval, view, fit, basis, raw, revalue]);
 
   useEffect(() => { readMarksAfterLayout(); }, [tagAt, bars, priceHeight]);
   // Suspense can dispose and recreate the canvas without restarting passive effects.
@@ -648,7 +676,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         const now = newestInView(current) ? tag.current : null;
         // A candle on its way counts as it will stand, so the range moves once with a trade and not with every frame.
         const going = newestInView(current) ? arriving() : null;
-        const range = view.priceRange.get()?.range ?? steadyAxisRange([now, going?.high ?? null, going?.low ?? null].reduce(axisWith, defaultRange), live ? LIVE_AXIS_SHARE : undefined);
+        const range = view.priceRange.get()?.range ?? steadyAxisRange([now, going?.high ?? null, going?.low ?? null].reduce(axisWith, defaultRange), seconds ? LIVE_AXIS_SHARE : undefined);
         built.range = range;
         return range;
       },
@@ -669,7 +697,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     });
     axis.current = built;
     built.build();
-  }, [priceHeight, floor, marketCap, axisName, interval, live, view, mobile, showReadout, arriving]);
+  }, [priceHeight, floor, marketCap, axisName, interval, seconds, view, mobile, showReadout, arriving]);
   useLayoutEffect(() => {
     const current = chart.current;
     if (!current) return;
@@ -821,7 +849,7 @@ function marksSince(sinceMs: number | null, bars: readonly Bar[], interval: Cand
   if (sinceMs === null || !first || !last || candleBucketStart(interval, sinceMs) <= first.timestamp) return null;
   const zone = chartZone(interval);
   const day = (ms: number) => chartDate(ms, "YYYY-MM-DD", zone);
-  if (day(sinceMs) === day(last.timestamp)) return chartDate(sinceMs, "HH:mm", zone);
+  if (day(sinceMs) === day(last.timestamp)) return chartDate(sinceMs, PERIODS[interval].type === "second" ? "HH:mm:ss" : "HH:mm", zone);
   const sameYear = chartDate(sinceMs, "YYYY", zone) === chartDate(last.timestamp, "YYYY", zone);
   return sameYear ? chartDate(sinceMs, "MM-DD", zone) : day(sinceMs);
 }
@@ -1179,11 +1207,11 @@ function chartZone(interval: CandleInterval) {
 
 const dailyCandles = (interval: CandleInterval) => interval === "1d" || interval === "1w";
 
-/** Day and time in the viewer's own zone, with its name; seconds on the 1s chart, the date alone for days and weeks (UTC days, as their candles are cut). */
+/** Intraday times use the viewer's zone and include seconds for sub-minute candles. Days and weeks use their UTC date. */
 function readoutDate(interval: CandleInterval) {
   return new Intl.DateTimeFormat(undefined, dailyCandles(interval)
     ? { year: "numeric", month: "short", day: "numeric", timeZone: "UTC", timeZoneName: "short" }
-    : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: interval === "1s" ? "2-digit" : undefined, hourCycle: "h23", timeZoneName: "short" });
+    : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: PERIODS[interval].type === "second" ? "2-digit" : undefined, hourCycle: "h23", timeZoneName: "short" });
 }
 
 /** The candle's move as a signed percent with a true minus; a move that rounds to nothing carries no sign. */
@@ -1247,11 +1275,9 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
       return [...held.filter((item) => item !== again), { ...trade, rate: again ? again.rate : Number(tradeUsd) || undefined }].slice(-MAX_PENDING_TRADES);
     });
   }
-  // Only Live draws the time without trades.
-  const quietTo = interval === "1s" ? bucket : null;
   const bars = useMemo(() => {
-    const filled = (known: readonly Bar[]) => quietTo === null ? known : fillGaps(known, interval, quietTo);
-    if (memeDecimals === null) return filled(history);
+    const displayed = (known: readonly Bar[]) => interval === "1s" ? liveBars(known) : known;
+    if (memeDecimals === null) return displayed(history);
     const quote = poolPrices(memeDecimals, quoteDecimals);
     const unseen = pending.flatMap(({ poolKey, rate, trade: { timestampMs, price, memeAmount } }) => {
       if (!price) return [];
@@ -1261,20 +1287,22 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
       const bought = Number(shiftDecimal(memeAmount.toString(), -memeDecimals));
       return [{ timestampMs, price: paid, volume: bought * paid, bought, rate }];
     });
-    return filled(foldTrades(history, interval, unseen));
-  }, [history, interval, quietTo, memeDecimals, quoteDecimals, sources, pending]);
+    return displayed(foldTrades(history, interval, unseen));
+  }, [history, interval, memeDecimals, quoteDecimals, sources, pending]);
   const now = poolPrices(memeDecimals, quoteDecimals, quoteUsd).usd ? Number(quoteUsd) : null;
   const [kept, setKept] = useState<KeptClosings>(() => new Map());
   const closed = useMemo(() => now && coins ? withClosings(bars, kept, { trades, interval, quoteDecimals, now: now / coins, running: bucket }) : bars,
     [bars, kept, trades, interval, quoteDecimals, now, coins, bucket]);
   const keeps = keepClosings(kept, closed);
   if (keeps !== kept) setKept(keeps);
+  const revalue = useCallback((input: readonly Bar[]) => {
+    if (now === null) return input;
+    return atPeaks(dollarBars(input, now, coins, interval), interval, plotPeaks(allTimeHigh, memeDecimals, coins));
+  }, [memeDecimals, now, coins, interval, allTimeHigh]);
   const plotted = useMemo(() => {
     const paid = bars.at(-1)?.close ?? null;
-    if (now === null) return { bars, priceNow: paid };
-    const drawn = dollarBars(closed, now, coins, interval);
-    return { bars: atPeaks(drawn, interval, plotPeaks(allTimeHigh, memeDecimals, coins)), priceNow: paid && paid * now };
-  }, [bars, closed, memeDecimals, now, coins, interval, allTimeHigh]);
+    return { bars: revalue(closed), priceNow: now === null ? paid : paid && paid * now };
+  }, [bars, closed, now, revalue]);
   /** USD per quote coin where `value` stands on the candle at `at`: a candle's prices are drawn at its trades' rates, its close at the last one's, a high at the coin's dollar high. None past the newest candle, or while no trade on the plot has a dollar price. */
   const rateAt = (at: number, value: number) => {
     const rate = Number(tradeUsd);
@@ -1287,7 +1315,7 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
     const near = (["close", "high", "low", "open"] as const).reduce((best, key) => Math.abs(shown[key] - value) < Math.abs(shown[best] - value) ? key : best);
     return dollars[index]![near] / quote[index]![near] || undefined;
   };
-  return { ...plotted, rateAt };
+  return { ...plotted, rateAt, raw: closed, revalue };
 }
 
 /** The coin's dollar highs of this visit on the plot's scale, oldest first. None when they are not known there. */

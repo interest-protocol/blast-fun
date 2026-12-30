@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "#web/test/fixtures/social/test-dom.ts";
 import { chartTimestamp } from "./tradingview-model.ts";
@@ -28,7 +29,7 @@ function mount(t: TestContext) {
 
 async function candles(t: TestContext, peak = false, size = 80, {
   memeDecimals = 9, automatic = true, high, named = true, interval = "15m",
-}: { memeDecimals?: number | null; automatic?: boolean; high?: string; named?: boolean; interval?: "15m" | "1s" } = {}) {
+}: { memeDecimals?: number | null; automatic?: boolean; high?: string; named?: boolean; interval?: CandleInterval } = {}) {
   const { AutomaticChartRange, CoinPageRanges } = await import("./kline/chart-coin.ts");
   const { ChartTouchInspection, useChartInspection } = await import("./kline/chart-inspection.ts");
   let inspected: ReturnType<typeof useChartInspection>["inspectedRef"];
@@ -44,7 +45,7 @@ async function candles(t: TestContext, peak = false, size = 80, {
     const sources: DrawnSeries[] = [{ source: "venue", page: {
       poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval, migration: null,
       candles: Array.from({ length: count }, (_, i) => ({
-        bucketStart: 1_795_000_500_000 + (start + i) * (interval === "1s" ? 1_000 : 900_000), open: "1010", close: "1050", low: "1000",
+        bucketStart: candleBucketStart(interval, 1_795_000_500_000) + (start + i) * candleIntervalMs(interval), open: "1010", close: "1050", low: "1000",
         high: peak && i === 4 ? "5800" : corrected && i === 9 ? "1065" : "1060", volumeQuote: 1_000_000_000n, volumeUsd, trades: 1,
       })),
     } }];
@@ -478,10 +479,12 @@ test("a plain wheel zooms from the latest bar without a prior hover and stays on
   assert.ok(Math.abs(space() - start) < .001);
 });
 
-for (const interval of ["15m", "1s"] as const) test(`plain wheel at the latest bar keeps following through a history correction (${interval})`, async t => {
+for (const interval of ["15m", "1s", "15s", "30s", "30m", "12h"] as const) test(`plain wheel at the latest bar keeps following through a history correction (${interval})`, async t => {
   let now = 1_795_000_500_000 + 79_000;
   if (interval === "1s") t.mock.method(Date, "now", () => now);
-  const { chart, plot, show } = await candles(t, false, 80, { interval });
+  const { chart, plot, show, host } = await candles(t, false, 80, { interval });
+  const period = chart.getPeriod()!;
+  assert.equal(`${period.span}${period.type[0]}`, interval);
   await zoom(plot, -110, 3, false);
   const x = (dataIndex: number) => (chart.convertToPixel({ dataIndex }, pane) as { x: number }).x;
   const right = x(79);
@@ -490,9 +493,16 @@ for (const interval of ["15m", "1s"] as const) test(`plain wheel at the latest b
   now += 4_000;
   await show(84 - start, true, undefined, start);
   const latest = chart.getDataList().length - 1;
-  assert.equal(chart.getDataList()[latest]?.timestamp, 1_795_000_500_000 + 83 * (interval === "1s" ? 1_000 : 900_000));
+  const expected = candleBucketStart(interval, 1_795_000_500_000) + 83 * candleIntervalMs(interval);
+  assert.equal(chart.getDataList()[latest]?.timestamp, expected);
   assert.equal(chart.getBarSpace().bar, zoomed);
   assert.ok(Math.abs(x(latest) - right) <= 1, `newest bar moved from ${right} to ${x(latest)}`);
+  if (interval === "15s" || interval === "30s") {
+    await act(async () => { host.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "End" })); });
+    const time = host.parentElement!.querySelector("time")!;
+    assert.equal(time.dateTime, new Date(expected).toISOString());
+    assert.match(time.textContent ?? "", interval === "15s" ? /\d\d:\d\d:45/ : /\d\d:\d\d:30/);
+  }
 });
 
 test("KLine plain wheel keeps following new bars until the reader pans into history", async t => {
@@ -770,14 +780,16 @@ function sizedPlot(t: TestContext) {
   return { container, root };
 }
 
-async function tradingView(t: TestContext, liveViewport: boolean, size = 60) {
+async function tradingView(t: TestContext, liveViewport: boolean, size = 60, coinInterval?: CandleInterval) {
   const { container, root } = sizedPlot(t);
   if (!liveViewport) container.dataset.poolPlot = "";
-  const data = Array.from({ length: size }, (_, i) => ({ time: chartTimestamp(1_795_000_000_000 + i * 60_000), value: i }));
+  const intervalMs = candleIntervalMs(coinInterval ?? "1m");
+  const start = coinInterval ? candleBucketStart(coinInterval, 1_795_000_000_000) : 1_795_000_000_000;
+  const data = Array.from({ length: size }, (_, i) => ({ time: chartTimestamp(start + i * intervalMs), value: i }));
   const series: ChartSeries[] = [{ type: "Line", data }];
   let handle: ChartHandle | undefined;
   const show = async (data: ChartSeries[], timeline?: number[]) => {
-    await act(async () => root.render(<TradingViewChart livePool liveViewport={liveViewport} series={data} timeline={timeline} onReady={next => { handle = next; }} />));
+    await act(async () => root.render(<TradingViewChart livePool liveViewport={liveViewport} coinAxes={!!coinInterval} intervalMs={intervalMs} series={data} timeline={timeline} onReady={next => { handle = next; }} />));
     await act(frames);
   };
   await show(series);
@@ -791,6 +803,24 @@ async function tradingView(t: TestContext, liveViewport: boolean, size = 60) {
   const prices = chart.priceScale("right");
   return { chart, plot, x, y, prices, show, data, handle: () => handle! };
 }
+
+for (const interval of ["15s", "30s", "30m", "12h"] as const) test(`TradingView separates ${interval} timestamps and zooms at the latest bar`, async t => {
+  const step = candleIntervalMs(interval);
+  const { chart, plot, data, show } = await tradingView(t, true, 80, interval);
+  const scale = chart.timeScale();
+  const { TickMarkType } = await import("lightweight-charts");
+  const options: import("lightweight-charts").TimeScaleOptions = chart.options().timeScale;
+  assert.equal(options.secondsVisible, interval.endsWith("s"));
+  const tick = options.tickMarkFormatter!(chartTimestamp(Date.UTC(2026, 10, 26, 12)), TickMarkType.Time, "en-GB");
+  assert.equal(tick, interval.endsWith("s") ? "12:00:00" : "12:00");
+  const spacing = scale.options().barSpacing;
+  await zoom(plot, -110, 3, false);
+  assert.ok(scale.options().barSpacing > spacing);
+  const right = scale.timeToCoordinate(data.at(-1)!.time)!;
+  const next = chartTimestamp(candleBucketStart(interval, 1_795_000_000_000) + data.length * step);
+  await show([{ type: "Line", data: [...data, { time: next, value: data.length }] }]);
+  assert.ok(Math.abs(scale.timeToCoordinate(next)! - right) <= 1);
+});
 
 for (const live of [true, false]) test(`TradingView liveViewport=${live} steps from the current time after earlier bars arrive mid-drag`, async t => {
   const { plot, x, data, show } = await tradingView(t, live);

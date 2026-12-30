@@ -65,6 +65,17 @@ test("a whole page answers every longer candle, and none shorter", () => {
   assert.equal(history.snapshot(all("4h"), ["curve", "venue"], now), null, "both pools or none");
 });
 
+test("a few larger candles from a truncated source do not stand for the full history", () => {
+  const history = new ChartHistory();
+  const sample = section("15s", 19, built("15s").slice(-3));
+  assert.equal(sample.state, "available");
+  history.keep("curve", all("15s"), { ...sample, data: { ...sample.data, truncated: true } }, now);
+  assert.equal(drawn(history, "15s")?.truncated, true);
+  assert.equal(drawn(history, "30s"), undefined);
+  assert.equal(drawn(history, "1h"), undefined);
+  assert.equal(history.finest(["curve"], now), null);
+});
+
 test("a page that may miss older candles answers only the choice it was read for", () => {
   const history = new ChartHistory();
   const full = Array.from({ length: 2_000 }, (_, index) => ({ ...built("1m")[0]!, bucketStart: start + index * MINUTE }));

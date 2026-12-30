@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { atPeaks, dollarBars, dollarPeak, joinBars, keepClosings, provenHigh, tradedHigh, withClosings, type Bar, type KeptClosings } from "./candle-bars.ts";
-import { barChanges, barTone, fillGaps, foldTrades } from "./kline-model.ts";
+import { barChanges, barTone, liveBars, foldTrades } from "./kline-model.ts";
 
 const HOUR = 3_600_000;
 
@@ -31,7 +31,7 @@ test("of a second with trades that were never here only the close is known, on i
   const unseen: Bar = { timestamp: 0, open: 3, high: 3, low: 3, close: 3, volume: 0, closing: 2, unseen: true };
   const joined = joinBars(priced(0, 5, 2), unseen);
   assert.deepEqual(joined, unseen);
-  assert.deepEqual(fillGaps([priced(-1_000, 2), unseen], "1s", 0)[1], unseen, "nor does it open at the close before it");
+  assert.deepEqual(liveBars([priced(-1_000, 2), unseen])[1], unseen, "nor does it open at the close before it");
   assert.deepEqual(openBars([joined], 2), [{ timestamp: 0, open: 6, high: 6, low: 6, close: 6, volume: 0, unseen: true }]);
 });
 
@@ -160,16 +160,17 @@ test("a finished candle keeps the dollars it traded at, and the next trade does 
   assert.deepEqual(drawn([buy, { ...next, timestamp: HOUR }], 100), [[6_660, 6_660, "flat"], [6_660, 6_020, "down"]], "side by side, a candle still opens where the last one closed");
 });
 
-test("a quiet Live second repeats the last trade's dollars: the quote coin's move is on the price tag, on no candle", () => {
-  const live = (now: number) => dollarBars(fillGaps([priced(0, 1, 1.1)], "1s", 3_000), now, 1, "1s");
-  assert.deepEqual(live(1.2).map(({ open, close }) => [open, close]), Array(4).fill([1.1, 1.1]));
+test("Live keeps a quiet trade at its actual dollar rate until another trade lands", () => {
+  const quiet = liveBars([priced(0, 1, 1.1)]);
+  const live = (now: number) => dollarBars(quiet, now, 1, "1s");
+  assert.deepEqual(live(1.2).map(({ open, close }) => [open, close]), [[1.1, 1.1]]);
   assert.deepEqual(live(1.2), live(1));
-  const busy = fillGaps([{ ...priced(0, 1, 1.1), closing: 1.2 }], "1s", 2_000);
-  assert.deepEqual(dollarBars(busy, 1, 1, "1s").map(({ close }) => close), [1.2, 1.2, 1.2], "the last of that second's trades");
-  const traded = [...fillGaps([priced(0, 1, 1.1)], "1s", 3_000), priced(4_000, 1, 1)];
-  assert.deepEqual(dollarBars(traded, 1, 1, "1s").slice(-2).map(({ open, close }) => [open, close]), [[1.1, 1.1], [1, 1]], "nor on the next trade");
-  const unpriced = fillGaps([{ ...priced(0, 1), volume: 0 }], "1s", 2_000);
-  assert.deepEqual(dollarBars(unpriced, 1.2, 1, "1s").map(({ close }) => close), [1.2, 1.2, 1.2], "no trade in reach to say what it was worth");
+  const busy = liveBars([{ ...priced(0, 1, 1.1), closing: 1.2 }]);
+  assert.deepEqual(dollarBars(busy, 1, 1, "1s").map(({ close }) => close), [1.2], "the last of that second's trades");
+  const traded = liveBars([...quiet, priced(4_000, 1, 1)]);
+  assert.deepEqual(dollarBars(traded, 1, 1, "1s").map(({ open, close }) => [open, close]), [[1.1, 1.1], [1, 1]], "the new rate applies only to the new trade");
+  const unpriced = liveBars([{ ...priced(0, 1), volume: 0 }]);
+  assert.deepEqual(dollarBars(unpriced, 1.2, 1, "1s").map(({ close }) => close), [1.2], "no trade in reach to say what it was worth");
 });
 
 test("a coin paid in dollars is drawn as it traded, quiet days or not", () => {

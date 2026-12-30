@@ -51,13 +51,14 @@ const dayTick = new Intl.DateTimeFormat("en-GB", { month: "short", day: "numeric
 const DEFAULT_MARGINS = { top: 0.12, bottom: 0.12 };
 const loadTradingView = () => import("lightweight-charts");
 function coinTimeScale({ TickMarkType: ticks }: Awaited<ReturnType<typeof loadTradingView>>, intervalMs: number) {
+  const seconds = intervalMs < 60_000;
   return {
-    tickMarkMaxCharacterLength: intervalMs < 60_000 ? 8 : 6,
+    tickMarkMaxCharacterLength: seconds ? 8 : 6,
     tickMarkFormatter: (time: Time, type: TickMarkType) => {
       const date = new Date(Number(time) * 1000);
       if (type === ticks.Year) return String(date.getUTCFullYear());
       if (type === ticks.Month || type === ticks.DayOfMonth) return dayTick.format(date);
-      return date.toISOString().slice(11, type === ticks.TimeWithSeconds ? 19 : 16);
+      return date.toISOString().slice(11, seconds || type === ticks.TimeWithSeconds ? 19 : 16);
     },
   };
 }

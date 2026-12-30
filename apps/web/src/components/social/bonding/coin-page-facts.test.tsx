@@ -117,12 +117,12 @@ function checkRow(doc: Document, label: string): string | undefined {
 }
 
 
-test("price returns run from one hour to launch and keep zero distinct from missing", () => {
+test("chart shortcuts keep zero distinct from a missing return", () => {
   const doc = paint({}, "migrated", { "1h": 120, "6h": -340, "24h": 500, "7d": 810, "30d": -1250, all: 0 });
   const shown = chips(doc);
-  assert.deepEqual(shown.slice(0, 2), ["1h+1.20%", "6h−3.40%"]);
-  assert.ok(shown[2]?.startsWith("1D"));
-  assert.equal(shown.slice(3).join(" "), "1W+8.10% 1M−12.5% Launch0.00%");
+  assert.ok(shown[0]?.startsWith("1D"));
+  assert.equal(shown.slice(1).join(" "), "1W+8.10% 1M−12.5% 3M 1Y Launch0.00%");
+  assert.match(doc.querySelector('[data-return-window="24h"]')!.getAttribute("aria-label")!, /1h [+]1.20%.*6h −3.40%/);
   assert.equal(doc.querySelector("[data-coin-chart-header] [class*='priceChange']"), null);
 });
 
@@ -150,10 +150,10 @@ test("a missing return is a dash, a return still being read is blank, and both k
   assert.equal(chips(paint()).at(-1), "Launch");
 });
 
-test("a period from before the coin had a price is not offered", () => {
+test("a period before the first price stays reachable without inventing a return", () => {
   const doc = paint({}, "migrated", { "1h": 120, "6h": -340, "24h": 500, "7d": null, "30d": null, all: 6200 });
-  assert.deepEqual([...doc.querySelectorAll("[data-return-window]")].map((tile) => tile.getAttribute("data-return-window")), ["1h", "6h", "24h", "all"]);
-  assert.equal(chips(doc).at(-1), "Launch+62%");
+  assert.deepEqual([...doc.querySelectorAll("[data-return-window]")].map((tile) => tile.getAttribute("data-return-window")), ["24h", "7d", "30d", "90d", "365d", "all"]);
+  assert.deepEqual(chips(doc).slice(1), ["1W", "1M", "3M", "1Y", "Launch+62%"]);
 });
 
 // Breakage 4: Liquidity drawn from the FDV. Both are dollars and both shorten to "$NNK", so only a
@@ -212,7 +212,7 @@ test("a coin still on its curve draws the progress block, not the market row", (
   assert.equal(cell(doc, "Buyers"), undefined, "no row, so no cell -- not a cell with a dash in it");
   assert.ok(doc.querySelector('[aria-label="Launch progress"]'), "the progress block stands in its place");
   // The windows still move: the chips ride the chart header, which both lifecycles draw.
-  assert.ok(doc.body.textContent?.includes("1h+1.20%"), "the move chips are drawn on a curve coin too");
+  assert.ok(doc.querySelector('[data-return-window="24h"]')?.getAttribute("aria-label")?.includes("1h +1.20%"), "the move chips are drawn on a curve coin too");
 });
 
 // The facts, pinned whole and in order: a fact that moves, changes name or quietly leaves shows up here.

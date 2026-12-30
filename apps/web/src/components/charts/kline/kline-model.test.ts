@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, LIVE_AXIS_SHARE, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, fillGaps, foldTrade, foldTrades, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, LIVE_AXIS_SHARE, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, liveBars, foldTrade, foldTrades, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 import { barReader } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
@@ -29,6 +29,25 @@ test("a coin's bars are priced per whole token, in USD when the quote rate is kn
   ], 9, 9, null);
   assert.deepEqual(joined, [bar(T0, 1, 4, 0.5, 3, 3), bar(T0 + MINUTE, 3, 3, 3, 3, 0)]);
 });
+
+for (const [interval, step] of [["15s", 15_000], ["30s", 30_000], ["30m", 1_800_000], ["12h", 43_200_000]] as const) {
+  test(`${interval} history and incoming trades share the same boundaries, OHLC and volume`, () => {
+    const start = Date.UTC(2026, 10, 26, 12);
+    const source = series("venue", [
+      [start, "1", "3", "1", "3", 2n],
+      [start + step - 1_000, "3", "4", "0.5", "2", 3n],
+      [start + step, "2", "5", "2", "5", 1n],
+    ]);
+    const history = klineBars([{ ...source, page: { ...source.page, interval: "1s" } }], 0, 0, null, interval);
+    assert.deepEqual(history, [bar(start, 1, 4, .5, 2, 5), bar(start + step, 2, 5, 2, 5)]);
+    assert.deepEqual(foldTrades([bar(start, 1, 3, 1, 3, 2)], interval, [
+      { timestampMs: start + step - 3, price: 4, volume: 1 },
+      { timestampMs: start + step - 2, price: .5, volume: 1 },
+      { timestampMs: start + step - 1, price: 2, volume: 1 },
+      { timestampMs: start + step, price: 5, volume: 1 },
+    ]), history);
+  });
+}
 
 test("Live shows a quiet coin's last close from before the window as a flat bar at its start", () => {
   const quiet = { ...series("curve", []), carriedClose: { timestampMs: T0, price: "2" } };
@@ -108,21 +127,17 @@ test("every trade history has not caught up with stays on the open bars, in time
   assert.equal(foldTrades(history, "1m", []), history);
 });
 
-test("Live holds a quiet coin's price for a few seconds after a trade, then waits, so its trades stay side by side", () => {
-  const S = 1_000;
-  const bar = (second: number, close: number, volume = 1, open = close): Bar => ({ timestamp: second * S, open, high: Math.max(open, close), low: Math.min(open, close), close, volume });
-  const times = (bars: readonly Bar[]) => bars.map(({ timestamp }) => timestamp / S);
-  assert.deepEqual(fillGaps([bar(0, 2), bar(3, 5)], "1s", 5 * S + 300),
-    [bar(0, 2), bar(1, 2, 0), bar(2, 2, 0), bar(3, 5, 1, 2), bar(4, 5, 0), bar(5, 5, 0)], "each bar opens at the previous close and the tail runs to now");
-  assert.deepEqual(fillGaps([], "1s", 0), []);
-  assert.deepEqual(fillGaps([{ ...bar(0, 2), timestamp: 400 }, bar(1, 3)], "1s", S), [bar(0, 2), bar(1, 3, 1, 2)], "a carried close snaps to its bucket");
-  const quiet = [bar(0, 1), bar(2_000, 2)];
-  assert.deepEqual(times(fillGaps(quiet, "1s", 9_000 * S)), [0, 1, 2, 3, 4, 5, 2_000, 2_001, 2_002, 2_003, 2_004, 2_005]);
-  // The plot only grows at its end: a second that passes, and a trade after a long silence, reload nothing.
-  const waiting = fillGaps(quiet, "1s", 2_003 * S);
-  for (const next of [fillGaps(quiet, "1s", 2_004 * S), fillGaps([...quiet, bar(9_000, 3)], "1s", 9_000 * S)]) {
-    assert.equal(barChanges(waiting, next).kind, "update");
-  }
+test("Live places traded seconds side by side across idle time, keeping exact times and flat-price trades", () => {
+  const first = bar(0, 2, 2, 2, 2, 1);
+  const flat = { ...first, timestamp: 3_000 };
+  const last = bar(2_000_000, 5, 5, 5, 5, 1);
+  const waiting = liveBars([first, flat]);
+  assert.deepEqual(waiting, [first, flat]);
+  const next = liveBars([first, flat, last]);
+  assert.deepEqual(next, [first, flat, { ...last, open: 2, low: 2 }]);
+  assert.equal(barChanges(waiting, next).kind, "update");
+  assert.deepEqual(liveBars([]), []);
+  assert.deepEqual(liveBars([{ ...first, timestamp: 400 }, flat]), waiting, "a carried close snaps to its bucket");
 });
 
 test("an older quiet bucket the server fills later reloads the chart so the plot shows it", () => {
@@ -147,6 +162,9 @@ test("the readout counts four or more leading zeros and gives volume short", () 
 test("axis dates read as short local dates, and a label that would run off the plot is dropped", () => {
   const at = Date.UTC(2026, 10, 26, 14, 30);
   assert.equal(chartDate(at, "HH:mm", "UTC"), "14:30");
+  assert.equal(chartDate(at + 15_000, "HH:mm:ss", "UTC"), "14:30:15");
+  assert.match(chartDate(at + 30_000, "YYYY-MM-DD HH:mm:ss", "UTC"), /Nov 26.*14:30:30/);
+  assert.match(chartDate(at + 45_000, "MM-DD HH:mm:ss", "UTC"), /Nov 26.*14:30:45/);
   assert.match(chartDate(at, "MM-DD", "UTC"), /Nov 26/);
   assert.match(chartDate(at, "YYYY-MM-DD HH:mm", "UTC"), /Thu.*Nov 26.*14:30/);
   const ticks = [{ coord: 5, text: "01:00" }, { coord: 100, text: "05:00" }, { coord: 196, text: "Nov 26" }];
@@ -188,7 +206,11 @@ test("a quiet coin's price axis spans 2% of its level, never ten-dollar steps on
   assert.equal(steady.displayRange, steady.range);
   const wide = { ...tight, from: 9_000, realFrom: 9_000, displayFrom: 9_000, range: 1_979, realRange: 1_979, displayRange: 1_979 };
   assert.deepEqual(steadyAxisRange(wide), wide, "a range that moved is kept");
-  assert.ok(Math.abs(steadyAxisRange(tight, LIVE_AXIS_SHARE).range - 10_974.5 * .002) < 1e-9, "Live comes closer, so a small trade moves its candle");
+  assert.equal(steadyAxisRange(tight, LIVE_AXIS_SHARE), tight, "seconds charts fit a move below 0.1%");
+  const flat = { from: .55, to: .55, range: 0, realFrom: .55, realTo: .55, realRange: 0, displayFrom: .55, displayTo: .55, displayRange: 0 };
+  const quiet = steadyAxisRange(flat, LIVE_AXIS_SHARE);
+  assert.ok(Math.abs(quiet.range - .55 * .0005) < 1e-9, "a flat price keeps a five basis point window");
+  assert.ok(Math.abs((quiet.from + quiet.to) / 2 - .55) < 1e-9);
 });
 
 test("the price axis reaches the price now when the candles in view closed elsewhere", () => {
