@@ -35,6 +35,22 @@ for (const [fault, body] of Object.entries(FAULTS)) {
   });
 }
 
+test("a row beyond a scrolling list only overlaps the footer if both are visible", async () => {
+  const page = await open('<div style="overflow-y:auto;height:40px"><div style="height:40px"></div><span>Token</span></div><div>Deposit</div>');
+  const overlaps = async () => (await layoutFaults(page)).filter((fault) => fault.startsWith("words lie over words:"));
+  assert.deepEqual(await overlaps(), []);
+  await page.locator("div").first().evaluate((list) => { list.style.overflowY = "visible"; });
+  assert.equal((await overlaps()).length, 1);
+});
+
+test("a button outside a scrolling list is not covered by the footer", async () => {
+  const page = await open('<div style="overflow-y:auto;height:40px"><div style="height:40px"></div><button style="width:80px;height:36px">Sell</button></div><div style="position:relative;width:90px;height:40px;background:#ddd"></div>');
+  const covered = async () => (await layoutFaults(page)).filter((fault) => fault.startsWith("a control is covered:"));
+  assert.deepEqual(await covered(), []);
+  await page.locator("div").first().evaluate((list) => { list.style.overflowY = "visible"; });
+  assert.equal((await covered()).length, 1);
+});
+
 test("a plain page has no fault", async () => {
   const page = await open('<h1>Coins</h1><p>MOON <b>$12.40</b></p><button style="padding:8px 16px">Buy</button><div style="animation:fade 1s infinite">Live</div>');
   assert.deepEqual([...await layoutFaults(page), ...await choicesThatMove(page), ...await motionThatStays(page)], []);

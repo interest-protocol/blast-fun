@@ -127,11 +127,20 @@ function overlap(one: DOMRect, other: DOMRect): boolean {
   return across > 3 && down > .45 * Math.min(one.height, other.height);
 }
 
+/** A row entirely outside a scrolling list cannot cover, or be covered by, its header or footer. */
+function outsideList(box: DOMRect, edge: Element, overflowY: string) {
+  if (!scrolls(overflowY) || edge.scrollHeight <= edge.clientHeight) return false;
+  const frame = edge.getBoundingClientRect();
+  return box.bottom <= frame.top || box.top >= frame.bottom;
+}
+
 /** What a reader sees of a line: less what a box around it cuts off, as an ellipsis does. */
 function seenOf(line: DOMRect, holder: Element): DOMRect {
   let [left, right] = [line.left, line.right];
   for (const edge of [holder, ...parentsOf(holder)]) {
-    if (getComputedStyle(edge).overflowX === "visible") continue;
+    const { overflowX, overflowY } = getComputedStyle(edge);
+    if (outsideList(line, edge, overflowY)) return new DOMRect();
+    if (overflowX === "visible") continue;
     const frame = edge.getBoundingClientRect();
     [left, right] = [Math.max(left, frame.left), Math.min(right, frame.right)];
   }
@@ -170,6 +179,7 @@ function coveredControl(control: HTMLElement): string[] {
   const box = control.getBoundingClientRect();
   const hit = box.width > 2 && box.height > 2 ? document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) as HTMLElement | null : null;
   if (!hit || control.contains(hit) || hit.contains(control) || inLayerOver(hit, control, box)) return [];
+  if (parentsOf(control).some((edge) => outsideList(box, edge, getComputedStyle(edge).overflowY))) return [];
   // A whole row that is a link has smaller controls standing on it.
   const over = hit.closest(CONTROLS)?.getBoundingClientRect();
   if (over && box.width * box.height > 4 * over.width * over.height) return [];
