@@ -146,7 +146,7 @@ const DesktopBuyCoin = memo(function DesktopBuyCoin({ row, view, home, nowMs, tr
     buyMode: buyModeOf({ home, nowMs, trading, balances, quickSell: () => quickSell, buyMode, blank }, { inactive, key: coin.key, coinType: coin.address, symbol: coin.symbol, logo: coin.logo, href: coin.href, row, buying: busy, tap: (picked) => tap(picked, { ...coin, again: true }, false) }),
   };
   return view === "grid"
-    ? <DesktopCoinCard arrival={arrival} inactive={inactive} pinned={pinned} key={coin.key} pop={pop} variant={inLane && column === "graduating" ? "graduating" : "trending"}
+    ? <DesktopCoinCard arrival={arrival} inactive={inactive} pinned={pinned} key={coin.key} pop={pop}
       watch={(inLane || observe) && !inactive ? { key: statKey(row.coin_type), ref: observe, lane: inLane ? column : undefined } : undefined} {...shared} />
     : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared}
       holderRisk={<RowRisk coin={coin} row={row} figures={figures} />} />;

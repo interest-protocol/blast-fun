@@ -619,91 +619,33 @@ test("Trending name marks are focusable links to their own row's coin", async (t
   }
 });
 
-/**
- * A measured zero is a reading, not a gap. The labelled `Holders` cell shows its `0`, the same
- * figure the coin page gives, so a coin whose only buyer sold out reads as counted rather than
- * broken; a count nobody has read keeps its empty cell and its reason. The inline holder line on a
- * row still drops a zero, which the row test above holds.
- */
-test("a counted zero fills the Holders cell, an unread count leaves it empty", async (t) => {
-  const container = document.createElement("div");
-  container.setAttribute("data-blast-ui", "");
-  document.body.append(container);
-  const root = createRoot(container);
-  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
-  const base = NEW_GRID[0]!;
-  await act(async () => root.render(<ul>
-    <DesktopCoinCard coin={{ ...base, holders: 0 }} quickBuy={null} onQuickBuy={() => {}} />
-    <DesktopCoinCard coin={{ ...base, holders: null, statsPending: false }} quickBuy={null} onQuickBuy={() => {}} />
-  </ul>));
-  // The card draws its own `li`, so the two cards are the list's own children.
-  const cell = (index: number) => [...container.querySelectorAll("ul > li")][index]!.querySelectorAll(".cell")[3]!;
-  const drawn = (holder: Element) => {
-    const copy = holder.cloneNode(true) as Element;
-    for (const hidden of copy.querySelectorAll(".vh")) hidden.remove();
-    return (copy.querySelector(".value")?.textContent ?? "").trim();
-  };
-  assert.equal(cell(0).querySelector(".label")?.textContent, "Holders");
-  assert.equal(drawn(cell(0)), "0", "nobody holding reads 0");
-  // A counted figure is spoken once, by the card's link label; the cell adds no title of its own.
-  assert.equal(cell(0).getAttribute("title"), null);
-  assert.match([...container.querySelectorAll("ul > li")][0]!.querySelector("a")?.getAttribute("aria-label") ?? "", /0 holders/, "the card's label says the zero");
-  assert.equal(drawn(cell(1)), "", "an unread count draws nothing");
-  assert.equal(cell(1).getAttribute("title"), "Holders: no reading yet");
-});
-
-// Every desktop card keeps every stat cell's place (board 2026-12-09). A figure nobody knows goes with its
-// word and leaves the reason as the cell's hover title, as a Trending row does; the cap row keeps its dash.
-test("every desktop card keeps the same stat cells, and a word only over a figure", async (t) => {
+test("a desktop card with nothing read keeps its cap row and gives each missing figure its reason", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const empty = { ...bare, young: false, change: null, marketCap: null, holders: null, activity: undefined, stats: undefined, creator: undefined };
-  const coins = [...NEW_GRID, ...EDGE_COINS, empty];
-  await act(async () => root.render(<>
-    <ul data-variant="trending">{coins.map((coin, index) => <DesktopCoinCard coin={coin} key={index} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} />)}</ul>
-    <ul data-variant="graduating">{coins.map((coin, index) => <DesktopCoinCard coin={coin} key={index} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} variant="graduating" />)}</ul>
-  </>));
-  const shown = (value: Element) => {
-    const copy = value.cloneNode(true) as Element;
-    for (const hidden of copy.querySelectorAll(".vh")) hidden.remove();
-    return copy.textContent;
-  };
-  for (const [variant, labels] of [["trending", "Vol 24h,Vol 5m,Txns 24h,Holders,Top 10,Dev"], ["graduating", "Holders,Vol 24h,Dev holds"]] as const) {
-    for (const card of container.querySelectorAll(`ul[data-variant="${variant}"] > li`)) {
-      const names = labels.split(",");
-      const cells = [...card.querySelectorAll(".cell")];
-      assert.equal(cells.length, names.length, `${variant} cells`);
-      cells.forEach((cell, index) => {
-        const value = shown(cell.querySelector(".value")!);
-        // A coin nobody traded for a day keeps the cell, which names its last trade instead.
-        const name = names[index] === "Vol 24h" && cell.querySelector(".lastTrade") ? "Last sell" : names[index];
-        assert.equal(cell.querySelector(".label")!.textContent, value ? name : "", `${variant} ${names[index]}`);
-      });
-    }
-  }
-  const blank = container.querySelector('ul[data-variant="trending"] > li:last-child')!;
-  // Each empty cell shows nothing, and says why to a pointer (title) and a screen reader (hidden text).
-  assert.deepEqual([...blank.querySelectorAll(".cell > .value")].map(shown), ["", "", "", "", "", ""]);
-  assert.deepEqual([...blank.querySelectorAll(".cell")].map((cell) => Boolean(cell.getAttribute("title"))), [true, true, true, true, true, true]);
-  // With no trade count read, the card cannot claim the coin has no trades.
-  assert.match(blank.querySelectorAll(".cell")[2]!.getAttribute("title")!, /24h trades: no reading yet/);
-  const reasons = [...blank.querySelectorAll(".cap button[data-figure-explanation]")].map((button) => [button.textContent, button.getAttribute("aria-label")]);
+  await act(async () => root.render(<ul><DesktopCoinCard coin={empty} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} /></ul>));
+  const reasons = [...container.querySelectorAll(".cap button[data-figure-explanation]")].map((button) => [button.textContent, button.getAttribute("aria-label")]);
   assert.deepEqual(reasons, [["—", "No market cap read for Paper Moon yet"], ["—", "Price change over the last 24 hours: no reading yet"]]);
+  assert.equal(container.querySelector(".shares"), null, "a read without the shares draws no line for them");
 });
 
-test("a desktop card on the 5m window has one five-minute volume", async (t) => {
+test("a card in Trending says what its ten largest holders and its dev hold", async (t) => {
   const container = document.createElement("div");
-  container.setAttribute("data-blast-ui", "");
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
-  const coin = { ...NEW_GRID[0]!, holders: 12, activity: { ...BUSY_ACTIVITY, volume: { text: "$25", label: "$25 volume in 5 minutes", window: "5m" as const } } };
-  await act(async () => root.render(<ul><DesktopCoinCard coin={coin} quickBuy={null} onQuickBuy={() => {}} /></ul>));
-  const labels = [...container.querySelectorAll(".cell > .label")].map((label) => label.textContent);
-  assert.equal(labels.filter((label) => label === "Vol 5m").length, 1, labels.join());
+  const stats = { top10: { text: "38%", value: 38, say: "The ten largest holders own 38%" }, dev: { text: "Dev sold", value: 0, say: "The dev sold", sold: true as const } };
+  await act(async () => root.render(<ul>
+    <DesktopCoinCard coin={{ ...NEW_GRID[0]!, stats }} quickBuy={null} onQuickBuy={() => {}} />
+    <DesktopCoinCard coin={{ ...NEW_GRID[0]!, stats: { top10: { ...stats.top10, none: true } } }} quickBuy={null} onQuickBuy={() => {}} />
+  </ul>));
+  const [line, ...others] = container.querySelectorAll(".shares");
+  assert.equal(others.length, 0, "an unread share draws nothing");
+  assert.match(line?.textContent ?? "", /Top 10 38%.*Dev Sold/);
+  assert.match(line?.textContent ?? "", /The ten largest holders own 38%/, "and says it in words");
 });
 
 test("a desktop card's word for a missing move opens its reason outside the coin link", async (t) => {
@@ -964,21 +906,6 @@ test("a pinned phone row keeps Sell space through a holdings refresh without kee
   assert.equal(container.querySelector("[data-sell]"), null);
   await render(true, false);
   assert.ok(sell());
-});
-
-test("the expanded phone grid distinguishes zero holders from an unavailable count", async (t) => {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  t.after(async () => { await act(() => root.unmount()); container.remove(); });
-  for (const holders of [0, null]) {
-    await act(async () => root.render(
-      <PhoneCoinCard expanded coin={{ ...BOARD_NEW[0]!, holders, activity: undefined }} quickBuy={null} onQuickBuy={() => {}} />
-    ));
-    assert.equal(container.textContent?.includes("Holders"), holders !== null);
-    if (holders === 0) assert.ok(container.textContent?.includes("Holders0"));
-    assert.doesNotMatch(container.textContent ?? "", /Buy \/ Sell|Vol |Unavailable/);
-  }
 });
 
 test("a wallet refresh cannot move Grid Buy into a pinned Sell slot", async (t) => {
@@ -1692,10 +1619,8 @@ test("a coin nobody traded for a day says its last trade first, wherever its vol
   // A phone row shows it on the volume's turn.
   const turning = drawn(renderToStaticMarkup(<PhoneCoinRow coin={phone} lane="new" {...buy} />)).querySelector("[data-on]");
   assert.match(turning?.textContent ?? "", /^Buy \$12\.40 3d/);
-  // A card's word names the side, so its figure is the size and the time.
-  for (const markup of [renderToStaticMarkup(<PhoneCoinCard coin={phone} expanded {...buy} />), renderToStaticMarkup(<DesktopCoinCard coin={desktop} {...buy} />)]) {
-    const text = drawn(markup).textContent ?? "";
-    assert.match(text, /Last buy\s*\$12\.40 3d/);
-    assert.doesNotMatch(text, /Vol 24h/);
+  for (const markup of [renderToStaticMarkup(<PhoneCoinCard coin={phone} {...buy} />), renderToStaticMarkup(<DesktopCoinCard coin={desktop} {...buy} />)]) {
+    assert.match(drawn(markup).textContent ?? "", /Buy \$12\.40 3d.*40/);
+    assert.doesNotMatch(drawn(markup).textContent ?? "", /Vol /);
   }
 });

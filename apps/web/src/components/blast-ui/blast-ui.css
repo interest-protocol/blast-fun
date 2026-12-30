@@ -757,7 +757,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --art-85: rgba(10,10,13, 0.85);
   --art-88: rgba(10,10,13, 0.88);
   --art-edge: #2c2c36;
-  --art-glass: rgb(10 10 13 / 76%);
   --art-ground: #18181e;
   /* Pink words on dark art glass (a grid card's HOT pill): the glass is dark in both themes, so the pink is too. */
   --art-pink: #ff80b8;
@@ -770,7 +769,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --board-btn-lo: var(--c-btn-lo, #1a1a20);
   --board-cyan-ink: var(--c-cyan-ink, #9be5f7);
   --board-knob: var(--c-knob, #f5f5f7);
-  --board-progress-track: var(--c-track, #22222a);
   --board-shadow-30: rgba(0, 0, 0, calc(0.3 * var(--c-sh, 1)));
   --board-shadow-35: rgba(0, 0, 0, calc(0.35 * var(--c-sh, 1)));
   --board-shadow-45: rgba(0, 0, 0, calc(0.45 * var(--c-sh, 1)));
@@ -1583,7 +1581,6 @@ img.sw-ci[data-covered] { clip-path: circle(); }
   --c-ball-hi: var(--c-track-hi);
   --c-ball-lo: color-mix(in srgb, var(--ink) 3%, var(--raised));
   /* Darker than a switch's track: a coin's progress reads against it. */
-  --board-progress-track: color-mix(in srgb, var(--ink) 4%, var(--raised));
 }
 
 /* Shared Home glass. The floating controls use the same material.
@@ -1776,7 +1773,7 @@ img.sw-ci[data-covered] { clip-path: circle(); }
 /* The Buy on a coin's picture is dark glass in every theme, and so is the picture under its price line.
    A light palette's own colours are too deep for either. */
 [data-blast-ui]:is([data-applied-palette="sui-coins"], [data-applied-palette="ethereum"], [data-applied-palette="bitcoin"]) {
-  & :is(.gc-qb, .lg-qb) { --c-pink-text: color-mix(in srgb, var(--home-accent) 45%, white); }
+  & .gc-qb { --c-pink-text: color-mix(in srgb, var(--home-accent) 45%, white); }
   & .k-art-fade ~ .k-spark { --c-up: var(--on-art-up); --c-down: var(--on-art-down); --c-muted: var(--on-art-muted); }
   /* A big buy pops as words on solid green, and a light palette's green is deep. Without motion it has no fill. */
   @media (prefers-reduced-motion: no-preference) {

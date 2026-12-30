@@ -69,7 +69,7 @@ function phoneCards(places: Places, on: boolean) {
   const coins = [BOARD_NEW[0]!, BOARD_NEW[4]!, BOARD_GRADUATED[0]!, BOARD_GRADUATED[1]!]
     .map((coin, at) => ({ ...coin, key: `card-${at}`, address: `0x${at + 1}`, activity: BUSY_ACTIVITY, holders: 310, hot: at % 2 === 0, verified: true, spark }));
   return <Boosts keys={coins.map(({ key }) => key)} on={on} places={places}><div data-phone-home=""><PhoneListCard heading="Launches" view="grid" pages={[{ key: "new", label: "New",
-    rows: coins.map((coin, at) => <PhoneCoinCard coin={coin} expanded key={coin.key} onQuickBuy={noop} quickBuy={buy} quickSell={at % 2 ? { held: true, onSell: noop } : undefined} />) }]} /></div></Boosts>;
+    rows: coins.map((coin, at) => <PhoneCoinCard coin={coin} key={coin.key} onQuickBuy={noop} quickBuy={buy} quickSell={at % 2 ? { held: true, onSell: noop } : undefined} />) }]} /></div></Boosts>;
 }
 
 function cards(places: Places, on: boolean) {

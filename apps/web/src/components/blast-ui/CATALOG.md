@@ -2364,7 +2364,7 @@ Stands in the dock's place while Blast mode is on: what each mouse button does, 
 
 [blocks/home/desktop/DesktopCoinCard.tsx](blocks/home/desktop/DesktopCoinCard.tsx) · examples [blocks/home/desktop/DesktopCoinCard.example.tsx](blocks/home/desktop/DesktopCoinCard.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinCard`
 
-A coin in the desktop grid: the square picture (the whole logo, its price line over a dark fade, HOT top left and the ⚡ quick buy top right), the name with its age, `TICKER ⧉ links`, who launched it, the live market cap with its change pill, then the variant's stats under a hairline.
+A coin in the desktop grid, small enough for eight on a laptop: a wide crop of its picture with its price line, HOT and the ⚡ quick buy, then the bonding bar while its curve fills, its ticker with copy, links and age, the live market cap with its change pill, and one line for who holds it and how much traded, the same line as on a row.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2574,7 +2574,7 @@ Launches' floating lane switch above the tab bar: New, Bonding, Graduated on gla
 
 [blocks/home/phone/PhoneCoinCard.tsx](blocks/home/phone/PhoneCoinCard.tsx) · examples [blocks/home/phone/PhoneCoinCard.example.tsx](blocks/home/phone/PhoneCoinCard.example.tsx) · `/dev/ui#blocks/home/phone/PhoneCoinCard`
 
-Launches' picture grid is a discovery surface: square artwork, name and age, market cap and change, and bonding progress while a curve is filling.
+A coin in the phone grid, small enough for four on a screen: a wide crop of its picture with its price line, the bonding bar while its curve fills, its ticker with copy and age, the market cap with its change, and one line for who holds it and how much traded, the same line as on a row.
 
 | Example | Title | Frame |
 | --- | --- | --- |

@@ -50,12 +50,12 @@ const examples: KitExample[] = [
     render: () => <GridExample coins={NEW_GRID} />,
   },
   {
-    // Launches › Graduating: the bonding curve in pink, then holders, volume and the dev's share.
+    // Launches › Graduating: the bonding curve in pink.
     id: "desktop-coin-card-graduating",
     title: "Grid cards, Graduating lane",
     frame: "desktop",
     height: 520,
-    render: () => <GridExample coins={GRADUATING_LANE} label="Graduating coins" variant="graduating" />,
+    render: () => <GridExample coins={GRADUATING_LANE} label="Graduating coins" />,
   },
   {
     // No price yet, a long name, no links and no creator; then the quick buy with no amount and with too little SUI.

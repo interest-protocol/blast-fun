@@ -9,26 +9,23 @@ import { readableUsdPrice } from "#web/lib/market-format.ts";
 
 import { TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
-import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useId, useState, type ReactNode } from "react";
 
 import { SPOKEN_WINDOW } from "#web/lib/home-window.ts";
-import { DotsIcon, PeopleIcon, ScheduleIcon } from "../../../Icons.tsx";
-import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
+import { PeopleIcon, ScheduleIcon } from "../../../Icons.tsx";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
 import { RowSignals } from "../RowSignals.tsx";
 import { CautionMark, HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
-import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { Ticker } from "../../../Ticker.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
 import { useBefore } from "../use-before.ts";
 import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
-import { CoinLinks } from "./CoinLinks.tsx";
+import { RowLinks } from "./RowLinks.tsx";
 import { leadFigure, quickBuyLabel, quickBuyTip, rowLabel, tradeDescription, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
@@ -108,34 +105,6 @@ function RowQuickBuy({ busy, coin, onQuickBuy, quickBuy, quickSell }: Pick<Deskt
 type Before = ReturnType<typeof useBefore>;
 
 type RowProps = Readonly<{ coin: DesktopCoin; before: Before; arrived?: string; lane: DesktopLaneKey }>;
-
-function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
-  const { x, web, telegram } = coin.links;
-  const count = [x, web, telegram, coin.postQuantum].filter(Boolean).length;
-  const copyLabel = `Copy ${coin.name} address`;
-  if (!count) return <CopyControl aria-label={copyLabel} value={coin.address} />;
-  const label = `Links for ${coin.symbol}`;
-  const links = (
-    <>
-      {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
-      <CoinLinks className={kitSlots.rowSocial} coin={coin} />
-    </>
-  );
-  return (
-    <>
-      <CopyControl className={styles.inlineCopy} aria-label={copyLabel} value={coin.address} />
-      <span className={styles.options} data-count={count}>
-        <span className={styles.links}>{links}</span>
-        <KitPopover>
-          <KitPopoverTrigger aria-label={label} className={clsx(kitSlots.rowControl, styles.more)}><DotsIcon /></KitPopoverTrigger>
-          <KitPopoverPanel title={label}>
-            <div className={styles.actions}><CopyControl aria-label={copyLabel} value={coin.address} />{links}</div>
-          </KitPopoverPanel>
-        </KitPopover>
-      </span>
-    </>
-  );
-}
 
 /**
  * One row for every lane: one stretched link to the coin, the ringed tile with the verified check

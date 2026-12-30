@@ -270,7 +270,7 @@ const PhoneBuyCoin = memo(function PhoneBuyCoin({ row, column, figures, hot, now
   const onQuickBuy = () => { if (buy) onBuy(buy, coin); };
   const shared = { bought, busy, coin, onQuickBuy, pop, quickBuy: quickBuyPill(buy) } as const;
   return view === "grid"
-    ? <PhoneCoinCard expanded key={coin.key} pinned={pinned} quickSell={quickSell} {...shared} />
+    ? <PhoneCoinCard key={coin.key} pinned={pinned} quickSell={quickSell} {...shared} />
     : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} pinned={pinned} quickSell={quickSell} trending={trending} {...shared} />;
 }, sameWrittenRow);
 

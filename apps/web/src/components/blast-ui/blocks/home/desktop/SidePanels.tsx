@@ -121,7 +121,7 @@ function TradeRow({ trade: { side, who, amount, cap, age, coin, label } }: Reado
 function LiveTrades({ rows, following, onFollowing, onRetry, onHold, onHide }: SidePanelsProps["trades"] & Readonly<{ onHide?: () => void }>) {
   return <section aria-label="Live trades" className={clsx(styles.card, styles.live)}>
     <Head onHide={onHide} title={<>Live<i aria-hidden="true" className={styles.dot} /></>}>
-      <Seg aria-label="Trades by" className={styles.choice} items={[{ value: "all", label: "All" }, { value: "following", label: "Following" }]}
+      <Seg aria-label="Trades by" items={[{ value: "all", label: "All" }, { value: "following", label: "Following" }]}
         onValueChange={(value) => onFollowing(value === "following")} size="sm" tight value={following ? "following" : "all"} />
     </Head>
     {rows === null && !onRetry ? <SkeletonRows count={6} label="Live trades" />

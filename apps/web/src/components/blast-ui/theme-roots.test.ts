@@ -200,8 +200,8 @@ test("the Buy and the price line on a coin's picture are light in every light th
   const css = read("src/components/blast-ui/blast-ui.css");
   const light = HOME_PALETTES.light.map((palette) => `[data-applied-palette="${palette}"]`).join(", ");
   const [, ...rules] = css.split(`[data-blast-ui]:is(${light}) {`);
-  const block = rules.map((rule) => rule.split("\n}")[0]!).find((body) => body.includes("& :is(.gc-qb, .lg-qb)")) ?? "";
-  const bolt = /& :is\(\.gc-qb, \.lg-qb\) \{ --c-pink-text: (.+); \}/.exec(block)?.[1];
+  const block = rules.map((rule) => rule.split("\n}")[0]!).find((body) => body.includes("& .gc-qb")) ?? "";
+  const bolt = /& \.gc-qb \{ --c-pink-text: (.+); \}/.exec(block)?.[1];
   assert.ok(bolt, "every light theme lifts the bolt");
   // A trade that lands on the picture writes on the page's own ground, so the lift stops at the line.
   assert.match(block, /& \.k-art-fade ~ \.k-spark \{ --c-up: var\(--on-art-up\); --c-down: var\(--on-art-down\); --c-muted: var\(--on-art-muted\); \}/);

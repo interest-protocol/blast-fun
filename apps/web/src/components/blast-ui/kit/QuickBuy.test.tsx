@@ -118,7 +118,7 @@ test("a desktop ⚡ says what stands in a buy's place: one on its way, or a gues
 });
 
 test("every Buy writes a short amount and the coin's mark, and still says the exact buy", () => {
-  for (const form of ["desktop", "phone", "phone-post", "phone-card"] as const) {
+  for (const form of ["desktop", "phone", "phone-post"] as const) {
     for (const [amount, words] of [["0.01", "Buy with"], ["25", "Buy 25"], ["123456789.123456", "Buy 123M"]] as const) {
       const label = `Quick buy ${amount} USDC of Cat`;
       const html = renderToStaticMarkup(<QuickBuy amount={amount} coin="USDC" form={form} label={label} />);
@@ -137,7 +137,7 @@ test("every Buy writes a short amount and the coin's mark, and still says the ex
 });
 
 test("a presale says Join, with no amount and no bolt: the press opens its form", () => {
-  for (const form of ["desktop", "phone", "phone-card"] as const) {
+  for (const form of ["desktop", "phone"] as const) {
     const html = renderToStaticMarkup(
       <QuickBuyWalletPending value={{ id: "wallet-wait", text: "Loading your Blast wallet" }}>
         <QuickBuy form={form} amount="10" coin="SUI" label="Join the Kelp presale with 10 SUI" presale />

@@ -111,7 +111,7 @@ function ColumnName({ lane, pick: { onPick, onReset } }: Readonly<{ lane: Launch
   return <KitMenu>
     <KitMenuTrigger render={<DisclosureButton aria-label={`${title}, change this column`} size="sm" variant="heading">{title}</DisclosureButton>} />
     <KitMenuPopup aria-label={`Change ${title}`} className={kitSlots.accountMenu} placement="below-start">
-      <KitMenuRadioGroup label="Show in this column" onValueChange={(column) => onPick(column as LaunchColumn)} value={lane}>
+      <KitMenuRadioGroup label="Show in this column" onValueChange={onPick} value={lane}>
         {LAUNCH_COLUMNS.map((column) => <KitMenuRadioItem key={column} value={column}>{COLUMN_WORD[column]}</KitMenuRadioItem>)}
       </KitMenuRadioGroup>
       {onReset && <>

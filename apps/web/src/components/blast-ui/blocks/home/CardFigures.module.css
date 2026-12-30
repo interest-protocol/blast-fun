@@ -41,64 +41,6 @@
   .track::-webkit-progress-value { transition: none; }
 }
 
-.sub {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  min-inline-size: 0;
-  padding-inline: var(--card-pad, 0);
-  color: var(--muted);
-  font-size: .8125rem;
-  line-height: 1.25rem;
-  white-space: nowrap;
-}
-
-.parts {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  overflow: hidden;
-}
-
-/* The dots sit between parts that are present, so a hidden part leaves no stray dot. */
-.parts > * + *::before { content: "·"; content: "·" / ""; margin-inline-end: .375rem; }
-
-/* The holder figures never clip: the creator gives way first (keeping a visible start, then
-   clipped off the line's end), then the ticker down to 4 characters. */
-.symbol { flex: 0 1 auto; min-inline-size: 4ch; max-inline-size: 10ch; overflow: hidden; text-overflow: ellipsis; }
-
-.holders { display: inline-flex; align-items: center; gap: .25rem; flex: none; }
-.holders::before { margin-inline-end: .1875rem; }
-.holders > svg { flex: none; }
-/* A zero count whose change has just expired leaves no lone icon. */
-.holders:not(:has(b, [data-holder-change])) { display: none; }
-
-/* The holder count is the line's one figure in ink, so it is noticed (Jose, 2026-12-08). */
-.holders > b { color: var(--ink); font-weight: 600; }
-
-/* The creator goes last and gives way first on a narrow card. */
-.creator {
-  display: inline-flex;
-  align-items: center;
-  gap: .25rem;
-  flex: 0 1000 auto;
-  min-inline-size: 2.5rem;
-  overflow: hidden;
-}
-.parts > :global(.num) { flex: none; }
-.creator > span:last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
-
-/* Links (desktop) close the line on the right. */
-.parts ~ :global(a):first-of-type { margin-inline-start: auto; }
-.sub > :global(a) { flex: none; }
-@media (pointer: coarse) {
-  .sub:has(> :global(a)) { flex-wrap: wrap; }
-  .parts ~ :global(a):first-of-type { margin-inline-start: 0; }
-  .sub:has(> :global(a)) > .parts { flex-basis: 100%; }
-}
-
 [data-blast-ui] .headline {
   display: flex;
   align-items: baseline;
@@ -153,7 +95,3 @@
 .window { color: var(--muted); font-size: .75rem; font-weight: 500; }
 
 :global([data-blast-ui]) .change > :global(.k-delta) { font-weight: 600; }
-
-/* Pads the shared activity line like the card's other lines. */
-.activity { display: block; padding-inline: var(--card-pad, 0); }
-.activity:empty { display: none; }
