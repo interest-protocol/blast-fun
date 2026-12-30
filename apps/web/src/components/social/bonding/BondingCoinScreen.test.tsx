@@ -127,7 +127,7 @@ test("the post-quantum badge opens the coin publication transaction and keeps th
 
 test("a direct coin link does not suggest a list the visitor never opened", () => {
   for (const state of ["live", "migrated"] as const) {
-    assert.equal(render(coinScreenFixture(state)).querySelector("[data-page-return]"), null);
+    assert.equal(render(coinScreenFixture(state)).querySelector('[data-page-return="header"]'), null);
   }
 });
 

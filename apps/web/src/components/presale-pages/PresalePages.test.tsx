@@ -92,7 +92,7 @@ test("UI-10: the sale page shows the design's figures, backers and terms", () =>
   const viewer = fixtureViewer()[fixtureId("mrdn")];
   const words = text(renderToStaticMarkup(signedIn(<SaleView detail={mrdn} nowMs={FIXTURE_NOW} viewerEntry={viewer} />)));
   // The Sale board: name, ticker and pills; the raise in its coin with its target beside its clock, then the facts.
-  assert.match(words, /Meridian \$MRDN \$MRDN Verified Live Audited Coin \S+ Promote Dev Luca Romano/);
+  assert.match(words, /Meridian \$MRDN \$MRDN Verified Live Audited Coin \S+ Dev Luca Romano Promote/);
   // A USDC sale's money figures name the coin, as every other sale's do (owner, 2026-10-27); prices stay in dollars.
   // The committed tween still counts with `usd` (pinned by blast-ui/number-spots.test.ts).
   assert.match(words, /184,221 USDC of 250,000 USDC Closes 4 Oct ’26 6h 12m left 73\.68% funded Backers 1,012 Launches on Cetus/);

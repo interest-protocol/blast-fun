@@ -593,16 +593,6 @@ export const ExpandIcon = ({ expanded, ...p }: IconProps & Readonly<{ expanded: 
   <LineIcon {...p}><path d={expanded ? "M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5" : "M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"} /></LineIcon>
 );
 
-/** Save a coin to the watchlist; filled once it is saved. */
-export const StarIcon = ({ filled = false, ...p }: IconProps & Readonly<{ filled?: boolean }>) => (
-  <LineIcon {...p}><path fill={filled ? "currentColor" : undefined} d="m12 3.2 2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1 6.6 20l1.1-6.1-4.5-4.3 6.1-.8z" /></LineIcon>
-);
-
-/** A page's menu, where the bars that hold it are not on the screen. */
-export const MenuIcon = (p: IconProps) => (
-  <LineIcon {...p}><path d="M4 7h16M4 12h16M4 17h16" /></LineIcon>
-);
-
 /** This page in a small window of its own. */
 export const FloatingWindowIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M10 19H5.5A2.5 2.5 0 0 1 3 16.5V7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5V10" /><rect x="13" y="13" width="8" height="6" rx="1.5" /></LineIcon>

@@ -2,8 +2,8 @@
 
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { use, type ReactNode } from "react";
-import { AlertCircleIcon, BookIcon, DocIcon, ExternalIcon, FloatingWindowIcon, GlobeIcon, LinkIcon, SearchIcon, ShareIcon, StarIcon, TelegramIcon, XLogo } from "../../Icons.tsx";
-import { CopyButton } from "../../CopyButton.tsx";
+import { AlertCircleIcon, BookIcon, DocIcon, ExternalIcon, FloatingWindowIcon, GlobeIcon, LinkIcon, PlusIcon, SearchIcon, ShareIcon, TelegramIcon, XLogo } from "../../Icons.tsx";
+import { CopyButton, CopyGlyph } from "../../CopyButton.tsx";
 import { IconButton, IconButtonLink } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { CoinShare } from "./CoinShareCard.tsx";
@@ -37,7 +37,7 @@ export function CoinFollow({ following, callsign, onToggle }: Readonly<{
   </KitButton>;
 }
 
-/** The coin's follow control, first of the header's actions: a star, filled once the coin is followed. */
+/** The coin's follow control, first of the header's actions: a plus, then a check once followed. */
 export function CoinFollowIcon({ symbol, following, retry = false, waiting = false, onToggle }: Readonly<{
   symbol: string; following: boolean; onToggle: () => void;
   /** The saved coins could not be read: a press reads them again. */
@@ -48,8 +48,8 @@ export function CoinFollowIcon({ symbol, following, retry = false, waiting = fal
   const action = `${following ? "Unfollow" : "Follow"} $${symbol.replace(/^\$/, "")}`;
   const label = retry ? "Couldn’t load followed coins. Retry" : action;
   return <HoverTip say={label}>
-    <IconButton className={styles.projectLink} data-followed={following || undefined} size="xs" aria-label={label} aria-disabled={waiting || undefined} onClick={onToggle}>
-      {retry ? <AlertCircleIcon /> : <StarIcon filled={following} />}
+    <IconButton className={styles.projectLink} size="xs" aria-label={label} aria-disabled={waiting || undefined} onClick={onToggle}>
+      {retry ? <AlertCircleIcon /> : <CopyGlyph copied={following} icon={<PlusIcon />} />}
     </IconButton>
   </HoverTip>;
 }

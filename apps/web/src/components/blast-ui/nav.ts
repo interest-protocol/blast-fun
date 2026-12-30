@@ -124,8 +124,6 @@ export type ShellActionName =
   /** The Swap key pressed over the open portfolio. */
   | "openSwapByKey"
   | "openSearch"
-  /** Menu beside a phone coin page's Buy and Sell: what the bars that page leaves out hold on every other page. */
-  | "openCoinMenu"
   | "openFund"
   | "openDeposit"
   | "toggleBlastMode"

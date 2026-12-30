@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { NO_VALUE } from "@blast/core/lib/format.ts";
+import { NO_VALUE, qty, shortQty } from "@blast/core/lib/format.ts";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { MetricButton } from "../../kit/MetricButton.tsx";
 import { SkeletonText } from "../../Skeleton.tsx";
@@ -23,10 +23,8 @@ export type FlowReading = Readonly<{
 }>;
 export type CoinFlowModel = Readonly<Record<FlowWindow, FlowReading>>;
 
-const whole = new Intl.NumberFormat("en-US");
-const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 });
 /** Five digits and more would push the bar out of the line. */
-const count = (trades: number) => (trades < 10_000 ? whole : compact).format(trades);
+const count = (trades: number) => trades < 10_000 ? qty(trades) : shortQty(trades);
 
 const WINDOW_WORDS: Readonly<Record<FlowWindow, string>> = { "5m": "5 minutes", "1h": "hour", "6h": "6 hours", "24h": "24 hours" };
 
@@ -77,7 +75,7 @@ export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowM
   const share = buyShare(reading);
   const sides = trades && ["buys", "sells"].map((side) => {
     const own = side === "buys" ? [trades.buys, dollars?.boughtText] : [trades.sells, dollars?.soldText];
-    return `${whole.format(own[0] as number)} ${side}${own[1] ? `, ${own[1]}` : ""}`;
+    return `${qty(own[0] as number)} ${side}${own[1] ? `, ${own[1]}` : ""}`;
   });
   return <section className={styles.flow} aria-label="Price change and trades" data-coin-surface="" data-coin-flow="">
     <div className={styles.windows} role="group" aria-label="Window">

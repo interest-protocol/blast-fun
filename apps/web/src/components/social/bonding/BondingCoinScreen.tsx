@@ -129,7 +129,6 @@ import { marketClock } from "#web/components/social/coin-home/market-batch.ts";
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { frameLeadsMove, marketValuesAt, marketValuesCheckpoint, valuesPageCheckpoint } from "#web/components/social/coin-home/market-refresh.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
-import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { answeredAt, statsRetrying, traderStatsPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { CoinOpenedAtProvider, useCoinOpenedAt } from "#web/components/presale-pages/coin-opened-at.tsx";
 import { frameMeasuredWith } from "#web/components/social/prices/day-move.ts";
@@ -141,7 +140,7 @@ import { usePoolActivity } from "./PoolActivity.tsx";
 import { CoinTopTraders } from "./CoinTopTraders.tsx";
 import { useListVisit, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
-import { CoinTradePlacement, CoinTerminal, useNarrowCoin } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
+import { CoinTradePlacement, CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { coinMarketFacts, rowFacts } from "./coin-market-facts.ts";
 import { FLOW_SERVES_MS } from "./coin-flow.ts";
 import { useCoinFlow, usePoolDay } from "./use-coin-flow.ts";
@@ -149,7 +148,7 @@ import { useLivePressure } from "./use-live-pressure.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
 import { bundleFact, linkedCheckState, withFewHolders, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { ChecksLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
-import { ABSENT, type ActivityTab, ChecksPanel, CoinCover, CoinTradingActivity, Fact, MarketOverview, type MarketFact, type Pressure } from "./CoinPageParts.tsx";
+import { ABSENT, type ActivityTab, ChecksPanel, CoinCover, CoinTradingActivity, Fact, MarketOverview, type MarketFact } from "./CoinPageParts.tsx";
 import { CoinCapFigure, CoinIdentityHeader, CoinPriceFigure, Explained, MarketPriceRow, useLastPrice, type CapFigure, type PriceMoveLabel } from "./CoinHeaderParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin, OwnTradeHistory, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
@@ -1807,7 +1806,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
       follow={<FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} />,
     promote: <CoinPromoteLink coin={promoted} />,
   };
-  return <CoinOpenedAtProvider key={coinType}><CoinLink value={link}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-keep-bars={trade == null ? "" : undefined} data-timed-page="coin">
+  return <CoinOpenedAtProvider key={coinType}><CoinLink value={link}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-keep-top-bar={trade == null ? "" : undefined} data-timed-page="coin">
     {refresh}
     <PageBack header />
     <TradeInspection key={coinType} coin={null} dev={null}><CoinPositionProvider>
@@ -1932,7 +1931,7 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
       <BondingChecks view={view} page={page} poolKey={poolKey} expected={expected} />
       {showMarket && fees}
     </>} />;
-  return <CoinOpenedAtProvider key={page.launchId}><div className={styles.page} data-bonding-coin="" data-coin-page="" data-keep-bars={charted ? undefined : ""} data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
+  return <CoinOpenedAtProvider key={page.launchId}><div className={styles.page} data-bonding-coin="" data-coin-page="" data-keep-top-bar={charted ? undefined : ""} data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
     <CoinPageHeader page={page} view={view} details={details} marks={marks} marketCatchingUp={marketCatchingUp} compact={charted} />
     <CurveSplitVisit>
     <BondPreview key={page.launchId}>

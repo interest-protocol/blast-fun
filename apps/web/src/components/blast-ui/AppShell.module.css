@@ -372,15 +372,13 @@
     margin-inline: calc(-1 * var(--page-gutter));
   }
   /*
-   * A coin page has the whole screen (Jose, 2026-12-30), also at a graduated sale's address: its own header has the way
-   * back, and Menu beside Buy opens what these bars hold. A page without Buy and Sell keeps the bars.
+   * A coin page starts with the coin (Jose, 2026-12-30), also at a graduated sale's address: its own header has the way
+   * back. The bottom bar is the same as on every page. A page without that header keeps the top bar.
    */
-  .shell:has(:global([data-coin-page=""]:not([data-keep-bars]))) {
+  .shell:has(:global([data-coin-page=""]:not([data-keep-top-bar]))) {
     --shell-header-height: 0rem;
-    --shell-phone-nav-height: env(safe-area-inset-bottom, 0px);
   }
-  .shell:has(:global([data-coin-page=""]:not([data-keep-bars])))::after { content: none; }
-  .phoneChrome:has(~ .main :global([data-coin-page=""]:not([data-keep-bars]))) :global(:is([data-shell-topbar], [data-shell-tabbar])) { display: none; }
+  .phoneChrome:has(~ .main :global([data-coin-page=""]:not([data-keep-top-bar]))) :global([data-shell-topbar]) { display: none; }
   .phoneChrome:has(~ .main :global([data-coin-page=""])) > :global([data-shell-strip]) { display: none; }
   /* The header's soft edge comes with the scroll. At rest it would dim and blur the page's first line. */
   @supports (animation-timeline: scroll()) {

@@ -20,7 +20,7 @@
   padding-inline: var(--home-gutter-left) var(--home-gutter-right);
 }
 @media (max-width: 760px) {
-  /* The page it stands for has the whole screen, so it covers the bars too: they neither jump nor flash when it arrives. */
-  .cover { --shell-header-height: 0rem; --shell-phone-nav-height: env(safe-area-inset-bottom, 0px); z-index: 41; inset: 0; padding-block-start: env(safe-area-inset-top, 0px); }
+  /* The page it stands for has no top bar, so it covers that one too: nothing jumps when the page arrives. */
+  .cover { --shell-header-height: 0rem; inset: 0; padding-block-start: env(safe-area-inset-top, 0px); }
   .column { padding-inline: max(var(--page-gutter), env(safe-area-inset-left, 0px)) max(var(--page-gutter), env(safe-area-inset-right, 0px)); }
 }

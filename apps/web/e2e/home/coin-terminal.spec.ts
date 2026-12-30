@@ -15,50 +15,23 @@ import { COINS, openHome, stub } from "../lib/home.ts";
 
 const path = "/coin/" + encodeURIComponent(COINS.AUG!.coinType);
 
-test("phone coin history replaces the ticker and stays above the identity while edited", async t => {
-  const { page } = await openHome(t, { frame: "phone", path,
-    storage: { "blast.recent-coins.v1/guest": JSON.stringify({ coins: ["MOON", "NIGHT", "SUN", "VELA"].map(symbol => ({ coinType: COINS[symbol]!.coinType, symbol, iconUrl: null })), pin: null }) },
-  });
-  const recent = page.getByRole("navigation", { name: "Recent coins" });
-  const links = recent.getByRole("link");
-  const saved = Promise.withResolvers<void>();
-  t.after(() => saved.resolve());
-  await page.route("**/social/home/coins?*", async route => {
-    if (decodeURIComponent(route.request().url()).includes(COINS.MOON!.coinType)) await saved.promise;
-    await route.fallback();
-  });
-  await page.reload({ waitUntil: "commit", timeout: 30_000 });
-  const manage = recent.getByRole("button", { name: "Recent coins, edit" });
-  await manage.waitFor({ timeout: 30_000 });
-  assert.equal(await manage.innerText(), "");
-  assert.equal(await manage.getAttribute("aria-description"), null);
-  assert.equal(await manage.locator("svg").getAttribute("fill"), "none");
-  assert.equal(await links.count(), 0, "avoid a temporary link while saved coins are checked");
-  const waiting = await recent.locator("ul").boundingBox();
-  saved.resolve();
-  await links.nth(3).waitFor({ state: "attached", timeout: 30_000 });
-  assert.equal(await links.count(), 4);
-  assert.deepEqual(await recent.locator("ul").boundingBox(), waiting, "the coin list stays in place when its icons arrive");
-  assert.equal(await page.locator("[data-home-live-trade]").count(), 0);
-  assert.equal(await page.locator("[data-coin-chart-actions] [data-recent-coins]").count(), 0);
-  const box = await recent.boundingBox();
-  const heading = await page.locator("[data-coin-identity]").first().boundingBox();
-  const third = await links.nth(2).boundingBox();
-  assert.ok(box && heading && third && box.y + box.height <= heading.y + 1);
-  assert.ok(third.x + third.width <= box.x + box.width && third.height >= 44);
-  const pin = await manage.boundingBox();
-  assert.ok(pin && pin.width >= 44 && pin.height >= 44);
-  await manage.click();
-  await recent.getByRole("button", { name: "Pin AUG first" }).click();
-  await recent.getByRole("button", { name: "Remove MOON from recent coins" }).click();
-  await recent.getByRole("button", { name: "Done editing recent coins" }).click();
-  assert.equal(await manage.locator("svg").getAttribute("fill"), "currentColor");
-  assert.equal(await manage.getAttribute("aria-description"), "AUG is pinned first");
-  assert.deepEqual(await manage.boundingBox(), pin);
-  assert.deepEqual(await recent.boundingBox(), box);
-  assert.equal(await links.count(), 3);
-  await links.first().click();
-  await page.waitForURL(url => decodeURIComponent(url.pathname) === "/coin/" + COINS.NIGHT!.coinType);
+test("phone coin page starts with the coin: Blast's bottom bar stays, with Buy and Sell in a row above it", async t => {
+  const { page } = await openHome(t, { frame: "phone", path, reducedMotion: true });
+  await page.locator("[data-coin-trade-dock] > button").nth(1).waitFor({ timeout: 30_000 });
+  assert.equal(await page.locator("[data-shell-topbar]").isVisible(), false);
+  assert.equal(await page.getByRole("navigation", { name: "Recent coins" }).count(), 0, "a phone keeps no row for them");
+  const back = await page.locator("[data-coin-back]:visible").first().boundingBox();
+  const heading = await page.locator("[data-coin-identity] h1").boundingBox();
+  assert.ok(back && heading && back.y <= heading.y + 1 && back.x + back.width <= heading.x && back.height >= 44);
+  const dock = await page.locator("[data-coin-trade-dock]").boundingBox();
+  const bar = await page.locator("[data-shell-tabbar]").boundingBox();
+  assert.ok(dock && bar && dock.y + dock.height <= bar.y + 1, "the dock clears the bottom bar");
+  const small = page.locator("[data-coin-bar]");
+  assert.equal(await small.evaluate((e: HTMLElement) => e.inert), true, "the small header waits for the first row to leave");
+  await page.evaluate(() => scrollTo(0, 600));
+  await page.locator('[data-coin-bar="shown"]').waitFor();
+  assert.equal(await small.evaluate((e: HTMLElement) => e.inert), false);
+  assert.equal(Math.round((await small.boundingBox())!.y), 0);
 });
 
 test("hovering each trader icon explains its direction without toggling the overlay", async t => {
@@ -160,7 +133,7 @@ async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, poo
 const poolType = listedType("MEOW");
 const poolPath = "/coin/" + encodeURIComponent(poolType);
 
-test("phone coin history clears the market cap, and the daily move shares the price's line under it", async t => {
+test("phone daily move stands under the market cap, clear of the price", async t => {
   const { page } = await openHome(t, { frame: "phone", path: poolPath, reducedMotion: true });
   await page.route("**/social/home/coins?*", async route => {
     const url = new URL(route.request().url());
@@ -173,13 +146,12 @@ test("phone coin history clears the market cap, and the daily move shares the pr
   await page.reload({ waitUntil: "commit", timeout: 30_000 });
   const move = page.locator("[data-cap-price] [data-direction]");
   await move.waitFor({ timeout: 30_000 });
-  const history = await page.locator("[data-recent-coins]").first().boundingBox();
-  const figure = await page.locator("[data-no-price] > div:has([data-cap-label])").boundingBox();
-  const unit = await page.locator("[data-cap-price]").boundingBox();
+  const figure = await page.locator("[data-coin-chart-header] [data-cap-label] ~ strong, [data-coin-chart-header] [data-cap-label]").last().boundingBox();
+  const unit = await page.locator("[data-cap-price] strong").boundingBox();
   const change = await move.boundingBox();
-  assert.ok(history && figure && history.y + history.height <= figure.y, "recent coins clear the market cap");
-  assert.ok(unit && change && figure.y + figure.height <= unit.y + 1, "the market cap clears the price");
-  assert.ok(change.y >= unit.y - 1 && change.y + change.height <= unit.y + unit.height + 1, "the move stands on the price's line");
+  assert.ok(figure && unit && change, "the market cap, its price and the move are drawn");
+  assert.ok(change.y >= figure.y + figure.height - 1 && change.x === figure.x, "the move stands under the market cap");
+  assert.ok(Math.max(figure.x + figure.width, change.x + change.width) <= unit.x, "both clear the price beside them");
 });
 
 for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", path], ["phone", poolPath], ["desktop", poolPath]] as const) {
@@ -224,9 +196,9 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     await page.reload({ waitUntil: "commit", timeout: 30_000 });
     const before = await box(plot);
     if (frame === "phone") {
-      const recent = await box("[data-coin-chart-header] [data-recent-coins]");
-      const quote = await box("[data-coin-chart-header] [data-no-price] > div");
-      assert.ok(quote.y >= recent.y + recent.height - 1, "the quote starts below recent coins");
+      const identity = await box("[data-coin-chart-header] h1");
+      const quote = await box("[data-coin-chart-header] [data-cap-label]");
+      assert.ok(quote.y >= identity.y + identity.height - 1, "the quote starts below the coin's name");
     }
     if (pool) {
       assert.equal((await box(slot + ' [data-coin-slot="position"] > span')).height, 87.125);

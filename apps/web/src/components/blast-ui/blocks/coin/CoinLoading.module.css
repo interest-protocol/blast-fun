@@ -34,9 +34,6 @@
 @media (width >= 80rem) {
   .phoneDock { display: none; }
 }
-@media not all and (max-width: 760px) {
-  .phoneOnly { display: none; }
-}
 .checks { inline-size: 100%; block-size: 14.75rem; }
 @media (max-width: 760px) {
   .checks { block-size: 100%; }

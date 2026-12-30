@@ -50,7 +50,7 @@ async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, a
 const floats = (page: Page) => page.locator("[data-side][data-tier]").evaluateAll((all) =>
   all.filter((row) => row.checkVisibility({ visibilityProperty: true })).map((row) => ({ side: row.getAttribute("data-side"), text: row.textContent?.trim() ?? "", moving: getComputedStyle(row).animationName !== "none" })));
 
-const pressure = (page: Page) => page.locator("svg[aria-label^='Buying'] rect").first().getAttribute("width").then(Number);
+const pressure = (page: Page) => page.locator("[data-flow-bar] rect").first().getAttribute("width").then(Number);
 
 /** The plot's pixels, which hold its candles and no label. */
 const drawn = (page: Page) => page.locator("[data-kline-plot]").first().evaluate((plot) =>
@@ -97,7 +97,7 @@ for (const frame of ["phone", "desktop"] as const) {
     const sold = await pressure(page);
     assert.ok(sold < before, `a sell lowers the buying side: ${before} to ${sold}`);
     await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "2000", trader: wallet(3), move: 1.04 });
-    await page.waitForFunction((width) => Number(document.querySelector("svg[aria-label^='Buying'] rect")?.getAttribute("width")) > width, sold);
+    await page.waitForFunction((width) => Number(document.querySelector("[data-flow-bar] rect")?.getAttribute("width")) > width, sold);
     await reads(page, capAt(1.04));
     const move = (value: string) => page.locator(`[data-kline-chart][data-price-move="${value}"]`).first().waitFor({ timeout: 5_000 });
     await move("up");

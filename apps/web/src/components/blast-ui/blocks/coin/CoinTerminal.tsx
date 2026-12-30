@@ -8,9 +8,6 @@ import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { TradeDockLoading } from "./CoinLoading.tsx";
 import { CoinDetailsRow, CoinHeaderRow, type CoinHeaderMeta } from "./CoinMetadataRow.tsx";
 import { CoinScrollHeader } from "./CoinScrollHeader.tsx";
-import { BoardAction } from "../../kit/BoardAction.tsx";
-import { MenuIcon } from "../../Icons.tsx";
-import { useShellActions } from "../../shell-actions.tsx";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 import { CoinChartToolsOpen, CoinPageRanges, type CoinReturns } from "./coin-returns.ts";
 import { CoinFlowPlacement, CoinFlowSlot, CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
@@ -115,14 +112,6 @@ export function CoinTerminal({ coin, identity, meta, price, foot, chart, returns
   </>;
 }
 
-/** A phone's coin page has the whole screen: this opens what the app's bars hold on every other page. */
-function DockMenu() {
-  const run = useShellActions();
-  return <BoardAction surface="plain" className={styles.dockMenu} data-coin-menu="" aria-haspopup="dialog" onClick={() => run("openCoinMenu")}>
-    <MenuIcon />Menu
-  </BoardAction>;
-}
-
 export type CoinSheetProps = Readonly<{ open: boolean; title: string; onClose: () => void; children: ReactNode }>;
 
 function useTicketHost(listen: boolean) {
@@ -151,7 +140,7 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
   /**
    * The risk level, drawn beside Buy in a tablet's docked bar. A docked ticket leaves the Checks card
    * out of sight, so the one word travels with the action; beside the side panel the card itself
-   * sits under the ticket and says it. A phone has the checks in its header and Menu in this place.
+   * sits under the ticket and says it. A phone has the checks in its header.
    */
   verdict?: ReactNode;
 }>) {
@@ -186,7 +175,7 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
     {docked && (
       <>
         <div ref={prepareTicket} className={styles.tradeDock} data-coin-trade-dock="">
-          {phone ? <DockMenu /> : verdict}{action("buy")}{action("sell")}
+          {!phone && verdict}{action("buy")}{action("sell")}
         </div>
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => { setOpen(false); setRequest(null); }}>
           <div ref={placeExecution} data-coin-execution="" />

@@ -1038,7 +1038,7 @@ test("coins with counted holders have a list and a map, and the others no Holder
     const container = document.createElement("div");
     const root = createRoot(container);
     await act(async () => root.render(withQueryClient(client, screen)));
-    assert.equal(container.querySelector("[data-page-return]"), null);
+    assert.equal(container.querySelector('[data-page-return="header"]'), null);
     seen.push([kind, /Graduated/.test(container.textContent ?? "")]);
     const holders = container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]');
     if (kind === "uncounted") {

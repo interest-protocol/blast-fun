@@ -24,7 +24,7 @@ import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { retryDelay, shouldRetry } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
-import { confirmedPoolSample, commonPoolCursor, throughPoolCursor, followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, POOL_TRADES_LOOKBACK, withConfirmedPoolFees, withLiveRows, type PoolTradesRead } from "./indexed-pool-live.ts";
+import { commonPoolCursor, throughPoolCursor, followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, POOL_TRADES_LOOKBACK, withConfirmedPoolFees, withLiveRows, type PoolTradesRead } from "./indexed-pool-live.ts";
 
 import { coinSwapRow, coinSwapUnits, coveredCheckpoint, type SharedCoinTape } from "./use-shared-coin-tape.ts";
 

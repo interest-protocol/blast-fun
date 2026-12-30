@@ -105,12 +105,12 @@ test("every coin's figures stand in the same seven places, sized without their f
 /** Jose, 2026-12-30: nobody counts the holders of an old listed coin, so its header has no place for them rather than a dash for good. */
 test("a coin whose holders nobody counts closes the gap, and the supply keeps the edge", () => {
   const without: string[] = [];
-  css.walkRules(/:not\(:has\(\[data-market-fact="Holders"\]\)\)/, (rule) => rule.walkDecls(/^(--figures|grid-column)$/, ({ prop, value }) => {
-    without.push(`${mediaOf(rule)} ${/"(\w+)"\](?: > \*)?$/.exec(rule.selector)?.[1] ?? "row"} ${prop}: ${value}`);
+  css.walkRules(/:not\(:has\(\[data-market-fact="Holders"\]\)\)/, (rule) => rule.walkDecls(/^(--figures|--supply-column|grid-column)$/, ({ prop, value }) => {
+    without.push(`${mediaOf(rule)} ${/"(\w+)"\]$/.exec(rule.selector)?.[1] ?? "row"} ${prop}: ${value}`);
   }));
   assert.deepEqual(without, [
     "(min-width: 761px) row --figures: 4", "(min-width: 761px) ATH grid-column: 5", "(min-width: 761px) Supply grid-column: 6",
-    "(max-width: 760px) Supply grid-column: 3",
+    "(max-width: 760px) row --supply-column: 3", "(max-width: 760px) and (max-device-height: 43.75rem) row --supply-column: 7",
   ]);
 });
 
@@ -122,8 +122,8 @@ test("on a phone the header's figures hold their reserved lines and full press a
     rule.walkDecls(/^(--phone-facts-height|block-size|inset)$/, ({ prop, value }) => { found.push(`${prop}: ${value}`); });
   });
   assert.deepEqual(found, [
-    // Two pairs of lines (4.625rem) in their padding (.25rem and .5rem), and the .125rem over the name.
-    "--phone-facts-height: 5.5rem",
+    // Two pairs of lines (4.25rem), the gap between them (.125rem) and the padding under them (.25rem).
+    "--phone-facts-height: 4.625rem",
     "block-size: 1.125rem",
     // Its label above and the gap below: 1.25rem + 1.125rem + .375rem is 44px.
     "inset: -1.25rem -.5rem -.375rem",
@@ -184,7 +184,8 @@ test("the price's line has one height, whatever stands beside the price", () => 
   // A phone sets the move under the market cap, in a line that is always there.
   const phone: string[] = [];
   css.walkRules(/\.headerPrice \.priceChange$/, (rule) => rule.walkDecls("grid-area", ({ value }) => { phone.push(`${mediaOf(rule)} ${value}`); }));
-  assert.deepEqual(phone, ["(max-width: 760px) 5 / 1"]);
+  // A short phone has one row, with the move after the market cap.
+  assert.deepEqual(phone, ["(max-width: 760px) 5 / 1", "(max-width: 760px) and (max-device-height: 43.75rem) 2 / 2"]);
 });
 
 /** The server's page sizes a tablet's plot before anything is measured: 1rem too much below it, and the plot grew 15px on waking. */

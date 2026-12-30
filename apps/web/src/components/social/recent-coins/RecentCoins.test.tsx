@@ -437,8 +437,8 @@ test("guest cleanup respects queued visits, clears and ordinary missing markets"
   assert.deepEqual(await read(), []);
 });
 
-// Fails if a rule cuts a tab's name under 8 characters again, resting or while editing (jsdom lays nothing out).
-test("an 8-letter name has room in a coin tab, resting and while editing", () => {
+// Fails if a rule cuts a tab's name under 8 characters again (jsdom lays nothing out).
+test("an 8-letter name has room in a coin tab", () => {
   const limits = new Map<string, string[]>();
   postcss.parse(readFileSync(new URL("./RecentCoins.module.css", import.meta.url), "utf8")).walkDecls(/^(max-inline-size|grid-template-columns)$/, ({ prop, value, parent }) => {
     const { selector } = parent as postcss.Rule;
@@ -447,7 +447,5 @@ test("an 8-letter name has room in a coin tab, resting and while editing", () =>
   assert.deepEqual(Object.fromEntries(limits), {
     "max-inline-size .chip b": ["8ch"],
     "grid-template-columns .chip a": ["1.125rem minmax(7ch, auto)"],
-    "grid-template-columns .recent [data-browsing] .chip a": ["1.125rem minmax(0, 1fr)"],
-    "max-inline-size .recent [data-browsing] .chip b": ["100%"],
   });
 });

@@ -23,12 +23,9 @@ import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBou
 import { Explained } from "./CoinHeaderParts.tsx";
 import { numberTiming, type NumberTiming } from "./number-timing.ts";
 export { ChartCard } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
-import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
+import { readableUsd } from "#web/lib/market-format.ts";
 import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import { rowFacts } from "./coin-market-facts.ts";
-import { bxAgo } from "@blast/core/lib/format.ts";
-import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 import { SERVICES_RULE, STAT_WORD, TOP10_NOTE, TOP10_SERVICES_WORD, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";

@@ -1326,7 +1326,7 @@ function TradingSale(props: TradingProps) {
   const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id);
   const link = useSaleLink(sale, details.metadata);
   const guestSignIn = useGuestSignIn();
-  return <CoinLink value={link}><div className={coinStyles.page} data-coin-page="" data-keep-bars={supported ? undefined : ""} data-graduated-presale="" data-timed-page="coin" data-sale-content="">
+  return <CoinLink value={link}><div className={coinStyles.page} data-coin-page="" data-keep-top-bar={supported ? undefined : ""} data-graduated-presale="" data-timed-page="coin" data-sale-content="">
     <PageBack header />
     <TradeInspection key={sale.presale_id} coin={sale.sale_token} dev={detail.creator?.wallet ?? null}><CoinPositionProvider>
     <div className={coinStyles.layout} data-graduated="" data-no-trade={!supported || undefined}>

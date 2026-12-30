@@ -69,7 +69,7 @@ test("tablet presales retain volume and holders below the compact header", async
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); });
   await act(async () => root.render(view(fixtureMarket(), {
-    header: { identity: null, meta: { addresses: null, chips: null } },
+    header: { coin: { key: "coin", iconUrl: null, symbol: "COIN" }, identity: null, meta: { addresses: null, chips: null } },
     chart: (_: MarketExtras, content: { overview: React.ReactNode }) => content.overview,
   })));
   assert.match(container.textContent!, /24h volume/);
@@ -499,7 +499,7 @@ for (const sameSize of [true, false]) test(`on the coin page a pending market ke
     container.remove();
   });
   const { presale, terms } = fixtureDetail("kstl");
-  await act(async () => root.render(withQueryClient(client, <SaleMarket sale={{ ...presale, venue: "cetus", launched_ms: coin.launched_ms }} terms={terms} nowMs={nowMs} header={{ identity: null, meta: { addresses: null, chips: null } } as never} />)));
+  await act(async () => root.render(withQueryClient(client, <SaleMarket sale={{ ...presale, venue: "cetus", launched_ms: coin.launched_ms }} terms={terms} nowMs={nowMs} header={{ coin: { key: "coin", iconUrl: null, symbol: "COIN" }, identity: null, meta: { addresses: null, chips: null } } as never} />)));
   await waitFor(() => container.querySelector("[inert] [data-kline-plot]"), "the press's candles", 3_000);
   assert.equal(container.querySelector('[aria-label="Loading price history"]'), null);
   assert.ok(requests.includes("/api/social/home/market"), "the market is still on its way");

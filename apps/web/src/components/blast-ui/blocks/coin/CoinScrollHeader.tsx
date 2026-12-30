@@ -23,25 +23,34 @@ export function CoinBack({ ref }: Readonly<{ ref?: RefCallback<HTMLElement> }>) 
   return <span className={styles.back} data-coin-back="" ref={ref}><PageBack arrow parent={{ href: HOME_PATH, label: "Home" }} /></span>;
 }
 
-/** The page that holds the header, and whether its first row has gone up out of sight. */
-function useScrolledPast() {
+/** The page that holds the header, and whether its first row is out of sight: scrolled away, or under the open table (`data-coin-table="open"` on the page). */
+function useHeaderGone() {
   const [page, setPage] = useState<HTMLElement | null>(null);
   const [past, setPast] = useState(false);
+  const [table, setTable] = useState(false);
   const watch = useCallback<RefCallback<HTMLElement>>((row) => {
     if (!row) return;
-    setPage(row.closest<HTMLElement>("[data-coin-page]"));
-    if (typeof IntersectionObserver === "undefined") return;
+    const owner = row.closest<HTMLElement>("[data-coin-page]");
+    setPage(owner);
+    if (!owner || typeof IntersectionObserver === "undefined") return;
+    const readTable = () => setTable(owner.dataset.coinTable === "open");
+    const tables = new MutationObserver(readTable);
+    tables.observe(owner, { attributeFilter: ["data-coin-table"] });
+    readTable();
     const observer = new IntersectionObserver(([seen]) => {
       if (seen) setPast(!seen.isIntersecting && seen.boundingClientRect.top < 0);
     });
     observer.observe(row);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      tables.disconnect();
+    };
   }, []);
-  return { page, past, watch };
+  return { page, gone: past || table, watch };
 }
 
 /**
- * The small header a phone keeps in reach while the page is scrolled: the way back, the coin and its market cap. It
+ * The small header a phone keeps in reach while the page is scrolled or its table is up: the way back, the coin and its market cap. It
  * comes in over the page once the header's own first row is gone, so nothing under it moves. Its height is
  * `--coin-bar-height` on the page, for whatever sticks or slides under it. `header` draws the full header.
  */
@@ -50,12 +59,12 @@ export function CoinScrollHeader({ coin, phone, children }: Readonly<{
   phone: boolean;
   children: (back: ReactNode) => ReactNode;
 }>) {
-  const { page, past, watch } = useScrolledPast();
+  const { page, gone, watch } = useHeaderGone();
   const [host, setHost] = useState<HTMLElement | null>(null);
   const symbol = coin.symbol?.replace(/^\$/, "");
   return <HeadlineHost value={phone ? host : null}>
     {children(<CoinBack ref={watch} />)}
-    {phone && page && createPortal(<div className={clsx(styles.bar, past && styles.shown)} data-coin-bar={past ? "shown" : ""} inert={!past}>
+    {phone && page && createPortal(<div className={clsx(styles.bar, gone && styles.shown)} data-coin-bar={gone ? "shown" : ""} inert={!gone}>
       <CoinBack />
       <CoinMark coin={coin} size={28} />
       <b className={styles.name}>${symbol}</b>

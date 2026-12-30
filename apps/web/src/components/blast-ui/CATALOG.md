@@ -332,6 +332,7 @@ The one Blast 404, for every route that can miss: the root layout's catch-all, t
 | `return-title` | Above a page title | both |
 | `return-title-screen` | Above a screen that starts with its title | both |
 | `return-centred` | Centred under a card, as on the sign-in page: the whole word shows | both |
+| `return-arrow` | The arrow alone, at the start of a phone's coin header | phone |
 | `return-button` | Inside a drawer, a sheet or a panel: named, arrow only, off | both |
 
 ### PageHeader
@@ -1580,6 +1581,16 @@ The risk card: Blast's lockup and helmet field, the coin, the verdict, the ten l
 | `coin-risk-card-no-top10` | Risk card: Top 10 not measured | both |
 | `coin-share-open-risk` | Share button with the risk check | both |
 
+### CoinScrollHeader
+
+[blocks/coin/CoinScrollHeader.tsx](blocks/coin/CoinScrollHeader.tsx) · examples [blocks/coin/CoinScrollHeader.example.tsx](blocks/coin/CoinScrollHeader.example.tsx) · `/dev/ui#blocks/coin/CoinScrollHeader`
+
+The small header a phone keeps in reach while the page is scrolled or its table is up: the way back, the coin and its market cap.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-scroll-header` | A phone's small coin header, as it stands over the scrolled page or an open table | phone |
+
 ### CoinShareCard
 
 [blocks/coin/CoinShareCard.tsx](blocks/coin/CoinShareCard.tsx) · examples [blocks/coin/CoinShareCard.example.tsx](blocks/coin/CoinShareCard.example.tsx) · `/dev/ui#blocks/coin/CoinShareCard`
@@ -1604,7 +1615,7 @@ Give the plot and trade controls the same space regardless of the coin's data so
 | --- | --- | --- |
 | `coin-price-chart` | Price history pending | both |
 | `coin-terminal` | Listed coin with responsive trade ticket | both |
-| `coin-terminal-verdict` | Docked trade bar with the risk level beside Buy | both |
+| `coin-terminal-verdict` | Docked trade bar: the risk level beside Buy on a tablet, Menu on a phone | both |
 | `coin-terminal-compact-header` | Coin page header: who the coin is, then its figures | both |
 | `coin-terminal-compact-header-graduated` | Graduated coin header: its venue and links | both |
 | `coin-terminal-compact-header-waiting` | Coin page header while figures arrive: each keeps its place | both |

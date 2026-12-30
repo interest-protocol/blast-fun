@@ -85,7 +85,7 @@ export function TradeBoundary({ children, fallback }: Readonly<{ children: React
 
 export function TradeDockLoading({ checks }: Readonly<{ checks: boolean }>) {
   return <div className={clsx(styles.tradeDock, pending.phoneDock)} data-trade-placeholder="" aria-hidden="true">
-    <span className={clsx(styles.dockVerdict, !checks && pending.phoneOnly)} />
+    {checks && <span className={styles.dockVerdict} />}
     <SkeletonBox className={pending.action} />
     <SkeletonBox className={pending.action} />
   </div>;

@@ -66,7 +66,11 @@ test("every presale has the coin page's one way back, in the header and nowhere 
     if (from) window.sessionStorage.setItem("blast:list-origin", JSON.stringify({ from, fromLength: window.history.length - 1, to, at: Date.now() }));
     await act(async () => root.render(null));
     await act(async () => root.render(page(detail)));
-    const links = [...container.querySelectorAll<HTMLAnchorElement>("[data-page-return]")];
+    // A phone's arrow at the start of a trading sale's own header goes to the same place; it has a test of its own.
+    const arrows = [...container.querySelectorAll<HTMLAnchorElement>("[data-coin-back] [data-page-return]")];
+    assert.equal(arrows.length > 0, detail.presale.phase === "trading");
+    assert.ok(arrows.every(link => link.getAttribute("href") === (from ? "/?w=7d" : "/")));
+    const links = [...container.querySelectorAll<HTMLAnchorElement>("[data-page-return]")].filter(link => !arrows.includes(link));
     assert.ok(links.every(link => link.closest("header") && link.dataset.pageReturn === "header"));
     return [detail.presale.phase, ...links.map(link => `${link.textContent} ${link.getAttribute("href")}`)];
   };
