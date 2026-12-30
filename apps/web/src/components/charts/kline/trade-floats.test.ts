@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addTrade, drawPools, landTrade, type HeldFloatState, FLOATS, floatSlots, liveFloats, NO_FLOATS, type FloatState } from "./trade-floats.ts";
+import { addTrade, drawPools, landTrade, type HeldFloatState, FLOATS, floatRoom, floatSlots, liveFloats, NO_FLOATS, type FloatState } from "./trade-floats.ts";
 
 const T = 1_800_000_000_000;
 const feed = (trades: ReadonlyArray<[number, "buy" | "sell", number]>, start: FloatState = NO_FLOATS) =>
@@ -56,6 +56,16 @@ test("beside Live's candle, buys and sells each stack from their own newest one"
   assert.deepEqual(floats.map(({ side }) => side), ["buy", "sell", "buy", "sell", "sell"]);
   assert.deepEqual(floatSlots(floats, true), [1, 2, 0, 1, 0]);
   assert.deepEqual(floatSlots(floats, false), [4, 3, 2, 1, 0], "the plain column has one stack");
+});
+
+// Fails if a price near an end of the plot pushes the rows beside its candle past it.
+test("the rows beside a candle stay inside the plot, and only those with room show", () => {
+  assert.deepEqual(floatRoom(150, 300, 16), { y: 150, above: 6, below: 6 });
+  assert.deepEqual(floatRoom(56, 300, 16), { y: 56, above: 2, below: 9 });
+  assert.deepEqual(floatRoom(40, 300, 16), { y: 40, above: 1, below: 10 }, "no room for a second buy");
+  assert.deepEqual(floatRoom(4, 300, 16), { y: 30, above: 1, below: 11 }, "one always has room");
+  assert.deepEqual(floatRoom(298, 300, 16), { y: 270, above: 11, below: 1 });
+  assert.deepEqual(floatRoom(56, 300, 20), { y: 56, above: 1, below: 7 }, "larger text takes more");
 });
 
 test("trades in a pool the chart does not draw yet start their time when it does, while they are news", () => {

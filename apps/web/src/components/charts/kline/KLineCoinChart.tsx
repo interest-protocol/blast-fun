@@ -29,6 +29,7 @@ import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PHONE_BUBBLE_SIZE, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
 import { LandedRows, TradeFloats, type FloatAnchor } from "./TradeFloats.tsx";
+import { floatRoom } from "./trade-floats.ts";
 import { createSignalStore, type SignalStore } from "./signal-store.ts";
 import { candleGlide, type CandleGlide } from "./candle-glide.ts";
 import { chipPlace, chipRows, chipStart } from "./last-trade-chip.ts";
@@ -380,7 +381,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       view.printEnd.set(printLimit(current, anchor, keyNamesRef.current, y, rem));
     }
     const head = live ? candleHead(current, tag.current) : null;
-    if (head?.x !== view.head.get()?.x || head?.y !== view.head.get()?.y) view.head.set(head);
+    if (!sameHead(head, view.head.get())) view.head.set(head);
     if (height && height !== pricePane) setPricePane(height);
     if (axisWidth && axisWidth !== priceAxis) setPriceAxis(axisWidth);
     // A unit switch can preserve the time window without running fit again.
@@ -1143,8 +1144,12 @@ function candleHead(chart: Chart, now: number | null): FloatAnchor | null {
   if (!last) return null;
   const { x, y } = chart.convertToPixel({ timestamp: last.timestamp, value: now ?? last.close }, { paneId: "candle_pane" }) as { x: number; y: number };
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-  return { x: Math.round(x + chart.getBarSpace().bar / 2), y: Math.round(y) };
+  const height = chart.getSize("candle_pane", "main")?.height ?? Infinity;
+  return { x: Math.round(x + chart.getBarSpace().bar / 2), ...floatRoom(y, height, rootFontSize()) };
 }
+
+const sameHead = (one: FloatAnchor | null, other: FloatAnchor | null) =>
+  one?.x === other?.x && one?.y === other?.y && one?.above === other?.above && one?.below === other?.below;
 
 /** The bar's timestamp under `x` px on the price pane; null past the newest bar. */
 function barAt(chart: Chart, x: number): number | null {

@@ -86,6 +86,17 @@ export function floatSlots(floats: readonly TradeFloat[], sides: boolean): numbe
   return floats.map((row, index) => floats.slice(index + 1).filter(({ side }) => !sides || side === row.side).length);
 }
 
+/** Rem from the price to the far side of the first row beside a candle, with 2 px to spare, and from one row to the next: the module's `.beside` rules. */
+const FIRST_ROW = 1.875, NEXT_ROW = 1.5;
+
+/** The point the rows beside a candle stand from, at least one row off both ends of a `height` px pane, and how many fit over and under it. */
+export function floatRoom(y: number, height: number, rem: number) {
+  const first = FIRST_ROW * rem;
+  const at = Math.round(Math.max(first, Math.min(y, height - first)));
+  const rows = (space: number) => Math.max(1, 1 + Math.floor((space - first) / (NEXT_ROW * rem)));
+  return { y: at, above: rows(at), below: rows(height - at) };
+}
+
 /** The rows still alive at `now`. */
 export function liveFloats(state: FloatState, now: number): FloatState {
   const floats = state.floats.filter((row) => now - row.bornAt < FLOATS.lifeMs);

@@ -10,8 +10,8 @@ import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { drawPools, FLOATS, floatSlots, landTrade, liveFloats, NO_FLOATS, type FloatState, type HeldFloatState, type TradeFloat } from "./trade-floats.ts";
 import styles from "./TradeFloats.module.css";
 
-/** The point beside the newest candle its trades show at, in px of the plot. */
-export type FloatAnchor = Readonly<{ x: number; y: number }>;
+/** The point beside the newest candle its trades show at, in px of the plot, and how many rows have room over and under it. */
+export type FloatAnchor = Readonly<{ x: number; y: number; above?: number; below?: number }>;
 
 /**
  * Each real trade the tab's market stream carries for the chart's coin, as its dollar size rising up a
@@ -96,11 +96,12 @@ export function FloatRows({ state, hidden, beside, pools }: Readonly<{ state: Fl
   const floats = drawn ? state.floats.filter(({ pool }) => !pool || drawn.has(pool)) : state.floats;
   if (!floats.length) return null;
   const slots = floatSlots(floats, beside !== undefined);
+  const room = { buy: beside?.above ?? Infinity, sell: beside?.below ?? Infinity };
   return (
     <div className={beside ? styles.beside : styles.floats} aria-hidden="true" data-hidden={hidden || undefined}
       {...(beside && dyn({ transform: `translate(${beside.x}px, ${beside.y}px)` }))}>
       {floats.map((row, index) => (
-        <span key={row.key} className={styles.float} data-side={row.side} data-tier={row.tier} data-slot={slots[index]}>
+        <span key={row.key} className={styles.float} data-side={row.side} data-tier={row.tier} data-slot={slots[index]} data-past={slots[index]! >= room[row.side] || undefined}>
           {beside ? (row.side === "buy" ? "B" : "S") : (row.side === "buy" ? "▲" : "▼")} {amount(row, beside !== undefined)}{row.count > 1 ? <small> ×{row.count}</small> : null}
         </span>
       ))}

@@ -11,7 +11,8 @@ const { installLiveSocket } = await import("../../../../test/fixtures/lib/live-s
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { ChartCoin, LandedFloats } = await import("./chart-coin.ts");
-const { HeldFloats, LandedRows, TradeFloats } = await import("./TradeFloats.tsx");
+const { FloatRows, HeldFloats, LandedRows, TradeFloats } = await import("./TradeFloats.tsx");
+const { NO_FLOATS } = await import("./trade-floats.ts");
 
 // Fails if hidden balances let the viewer's own amount float up the chart, or stop another trader's.
 test("while the viewer hides their balances, a trade that is or may be theirs does not float", async (t) => {
@@ -77,6 +78,16 @@ test("only a trade as it lands floats, once, and beside a candle only what is in
   assert.match(page.textContent, /\$504$/);
   await trade("9000", { }, { kind: "opening_round_fill" });
   assert.doesNotMatch(page.textContent, /9/, "an opening round's fill is no trade of its own");
+});
+
+test("a row without room is hidden, on its own side only", async (t) => {
+  const page = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(page);
+  t.after(async () => { await act(async () => root.unmount()); page.remove(); });
+  const row = (key: string, side: "buy" | "sell") => ({ key, side, usd: 100, count: 1, tier: "big", bornAt: 0, lastAt: 0 }) as const;
+  const floats = [row("1", "buy"), row("2", "sell"), row("3", "buy"), row("4", "sell")];
+  await act(async () => root.render(<FloatRows state={{ ...NO_FLOATS, floats }} hidden={false} beside={{ x: 1, y: 30, above: 1, below: 2 }} />));
+  assert.deepEqual([...page.querySelectorAll("[data-tier]")].map((each) => each.hasAttribute("data-past")), [true, false, false, false]);
 });
 
 // Fails if the buy that draws a coin's first candle has no row beside it: its chart is not there yet when it lands.

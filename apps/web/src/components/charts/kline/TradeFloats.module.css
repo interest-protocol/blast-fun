@@ -49,7 +49,9 @@
 .beside .float[data-side="buy"] { transform: translateY(calc(-100% - .5rem - var(--slot) * 1.5rem)); }
 .beside .float[data-side="sell"] { transform: translateY(calc(.5rem + var(--slot) * 1.5rem)); }
 .beside .float[data-tier="huge"] { font-size: .8125rem; font-weight: 600; text-shadow: none; }
-/* Three a side stay clear of the plot's ends. */
+/* No room left before the plot's end. Hidden and not taken out, so its fade goes on. */
+.beside .float[data-past] { visibility: hidden; }
+/* Three a side at most. */
 .beside .float:is([data-slot="3"], [data-slot="4"]) { display: none; }
 
 @keyframes pop { from { scale: .6; } }
