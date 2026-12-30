@@ -11,7 +11,8 @@ const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { LAST_TRADE_WAIT_MS, useLastTradeWait } = await import("./last-trade-wait.ts");
 const { CandlesOnly } = await import("#web/components/charts/kline/chart-coin.ts");
-const { usePublishWalletTrades, WalletTrades, WalletTradesProvider } = await import("../activity/wallet-trades.tsx");
+const { usePublishWalletTrades, WalletTradesProvider } = await import("../activity/wallet-trades.tsx");
+const { WalletTrades } = await import("../activity/wallet-trades-context.ts");
 const { ChartView } = await import("./ChartView.tsx");
 const { chartRequest } = await import("./chart-model.ts");
 

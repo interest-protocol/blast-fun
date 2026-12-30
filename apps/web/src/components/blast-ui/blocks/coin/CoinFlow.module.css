@@ -5,16 +5,22 @@
 .move[data-direction="down"], .side[data-side="down"] b { color: var(--down); }
 /* The two sides over their bar: one height, and a bar of one width, with or without the figures. All of it opens what it counts. */
 .sides {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-content: center; gap: .25rem .75rem;
+  display: grid; grid-template-columns: repeat(3, auto) minmax(0, 1fr) repeat(3, auto); align-content: center; gap: .25rem;
   inline-size: 100%; min-block-size: 2rem; padding: 0 .5rem; border: 0; border-radius: var(--rd-m);
   background: transparent; color: var(--muted); font: inherit; font-size: .75rem; line-height: 1rem; white-space: nowrap; cursor: help;
 }
 .sides:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
-.side { display: flex; gap: .25rem; min-inline-size: 0; }
-.side[data-side="down"] { flex-direction: row-reverse; }
+/* Each label, count and amount has a column of its own, mirrored, so a figure that arrives moves no other. */
+.side { display: contents; }
+.side > * { grid-row: 1; }
+.side > :nth-child(2) { grid-column: 2; }
+.side > :nth-child(3) { grid-column: 3; }
+.side[data-side="down"] > :first-child { grid-column: 7; }
+.side[data-side="down"] > :nth-child(2) { grid-column: 6; }
+.side[data-side="down"] > :nth-child(3) { grid-column: 5; }
 .side b { font-weight: 600; }
 /* The middle is free: the net, once both sides leave it room, or the name of a sample that is no window. */
-.net, .last { text-align: center; }
+.net, .last { grid-area: 1 / 4; margin-inline: .5rem; text-align: center; }
 .net { visibility: hidden; }
 .note { display: grid; gap: .5rem; }
 .note p { margin: 0; }

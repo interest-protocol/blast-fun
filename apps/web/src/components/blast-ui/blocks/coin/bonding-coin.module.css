@@ -1760,8 +1760,7 @@
   .headerMetadata :global([data-copy-value]) { min-height: 2rem; }
 }
 .headerActions { grid-area: actions; align-self: center; justify-self: end; display: flex; align-items: center; gap: .5rem; }
-/* A phone's service warning, drawn only while there is one (`ServiceStatus`): no box of its own, so no gap without it. */
-.headerStatus { display: contents; }
+.headerPromote { grid-area: promote; align-self: center; }
 .headerActions .coinActions { flex-wrap: nowrap; gap: .25rem; margin: 0; }
 .headerActions .projectLink { color: var(--ink-2); }
 
@@ -1834,8 +1833,8 @@ button.headerChecks { cursor: pointer; }
 
 @media (min-width: 761px) {
   .page[data-coin-page] .terminalHeader {
-    grid-template-columns: 2.5rem minmax(0, max-content) minmax(10.5rem, 1fr) auto;
-    grid-template-areas: "history history history history" "mark name metadata actions" "mark chips chips actions" "price price price price";
+    grid-template-columns: 2.5rem minmax(0, max-content) minmax(10.5rem, 1fr) auto auto;
+    grid-template-areas: "history history history history history" "mark name metadata promote actions" "mark chips chips promote actions" "price price price price price";
     grid-template-rows: auto minmax(1.5rem, auto) minmax(1.5rem, auto) auto;
     gap: 0 .75rem;
     padding: 0 0 .5rem;
@@ -1896,7 +1895,7 @@ button.headerChecks { cursor: pointer; }
   }
 }
 @media (max-width: 1024px) {
-  .terminalHeader > .headerMetadata, .terminalHeader > .headerActions > :not(.coinActions, .headerStatus) { display: none; }
+  .terminalHeader > :is(.headerMetadata, .headerPromote) { display: none; }
 }
 @media (pointer: coarse), (max-width: 760px) {
   /* Full press areas: the line takes less room than its controls, which reach into the gaps above and below it. */
