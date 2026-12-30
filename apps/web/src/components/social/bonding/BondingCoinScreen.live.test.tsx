@@ -145,9 +145,9 @@ test("both coin price consumers show the best known close at once, and after the
   const publish = (at: number, price: string) => act(async () => publishChartPrice(CURVE_POOL_KEY, {
     provenance: { ...curve.provenance, checkpoint: at }, poolKey: CURVE_POOL_KEY, cursor: null, price,
   }));
-  const header = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("strong")?.textContent;
+  const header = () => container.querySelector('[aria-label="Price chart"] [data-cap-price] strong')?.textContent;
   // The waiting row keeps the last price's space, unseen, so the page below it does not move.
-  const held = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector('strong[aria-hidden="true"]')?.textContent;
+  const held = () => container.querySelector('[aria-label="Price chart"] [data-cap-price] strong[aria-hidden="true"]')?.textContent;
   const values = () => [header(), container.querySelector("output")?.textContent];
   const timing = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("[data-timing-state]");
   await render(checkpoint);
@@ -179,6 +179,7 @@ test("both coin price consumers show the best known close at once, and after the
   assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
   await publish(checkpoint + 2, "1.5");
   assert.match(header() ?? "", /[1-9]/);
+  assert.notEqual(header(), shown, "the header advances to the new close");
   assert.equal(values()[1], "1.5");
   assert.equal(held(), undefined);
 });
@@ -332,7 +333,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   const send = (position: number, data: unknown, poolKey = CURVE_POOL_KEY, quoteAmount = 1_000_000_000n, side: "buy" | "sell" = "buy") => act(async () => listener.trade({
     checkpoint, poolKey, summary: data, trade: { cursor: `${checkpoint}:0:${position}:0`, timestampMs: tradeTime, side, kind: side, price: "0.8", quoteAmount } as MarketTrade["trade"],
   }));
-  const price = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("strong")?.textContent;
+  const price = () => container.querySelector('[aria-label="Price chart"] [data-cap-price] strong')?.textContent;
   const figures = () => {
     const card = container.querySelector('[aria-label="Launch progress"]')!;
     // FDV by name, not the first `dd`: the facts row is the board's now, so which fact comes first is
