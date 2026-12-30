@@ -1533,7 +1533,7 @@
   }
 }
 
-.reconnecting { margin: 0; padding-inline: max(.5rem, var(--coin-chart-heading-inset, 0px)); color: var(--ink-2); font-size: .8125rem; line-height: 1.25rem; }
+.reconnecting { margin: 0; padding-inline: var(--coin-chart-heading-inset, 0); color: var(--ink-2); font-size: .8125rem; line-height: 1.25rem; }
 
 /* The fifth tab remains reachable even with large text or a narrow desktop column. */
 .card .vestingTabs {
