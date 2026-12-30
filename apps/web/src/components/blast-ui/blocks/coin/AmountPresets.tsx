@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useContext, useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type Ref } from "react";
 
 import { PencilIcon } from "../../Icons.tsx";
 import { FieldBox, FieldBoxInput, Presets } from "../../kit/Field.tsx";
@@ -115,11 +115,15 @@ export function AmountPresets({ selected, off, disabled = false, onPick, "aria-l
       </FieldBox>;
     })}
     {wrong.includes(true) && <span id={range} role="alert" className={styles.range}>Use a whole number, 1 to 100</span>}
-    <KitButton ref={toggle} variant="text" size="sm" className={styles.edit} disabled={locked} icon={editing ? null : <PencilIcon />}
-      aria-label={editing ? undefined : "Edit percents"} onClick={() => (editing ? done() : setDrafts(UNTOUCHED))}>
-      {editing ? "Done" : boxes ? null : "Edit"}
-    </KitButton>
+    <EditToggle ref={toggle} bare={boxes} disabled={locked} editing={editing} onClick={() => (editing ? done() : setDrafts(UNTOUCHED))} />
   </Presets>;
+}
+
+/** Edit, and Done in its place. `bare`: the pencil alone. */
+function EditToggle({ ref, editing, bare, disabled, onClick }: Readonly<{ ref: Ref<HTMLButtonElement>; editing: boolean; bare: boolean; disabled: boolean; onClick: () => void }>) {
+  const look = { variant: "text", size: "sm", className: styles.edit, disabled, onClick, ref } as const;
+  if (editing) return <KitButton {...look} icon={null}>Done</KitButton>;
+  return <KitButton {...look} aria-label="Edit percents" icon={<PencilIcon />}>{bare ? null : "Edit"}</KitButton>;
 }
 
 /** Edit opens on its first field, ready to type over. */

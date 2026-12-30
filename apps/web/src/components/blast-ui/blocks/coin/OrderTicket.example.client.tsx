@@ -174,6 +174,8 @@ function kindOf(story: Story): keyof typeof VERBS {
 
 const sells = (kind: keyof typeof VERBS) => kind === "sell" || kind === "dcaSell";
 
+const costsOf = (story: Story) => (story === "limit-swap" ? [{ label: "Swap first", value: "SUI → USDSUI" }, { label: "Swap fee", value: "0.3%" }, { label: "Order fee", value: "0.3%" }] : [{ label: "Blast fee", value: "0.3%" }]);
+
 export function OrderTicketExample({ story }: Readonly<{ story: Story }>) {
   const kind = kindOf(story);
   const isDca = kind === "dca" || kind === "dcaSell";
@@ -187,7 +189,7 @@ export function OrderTicketExample({ story }: Readonly<{ story: Story }>) {
     limit={isDca ? null : limit}
     dca={isDca ? dca : null}
     facts={isDca ? dcaFacts(dca, sells(kind), read(amount)) : limitFacts(limit, kind === "sell", read(amount))}
-    costs={[...(story === "limit-swap" ? [{ label: "Swap first", value: "SUI → USDSUI" }, { label: "Swap fee", value: "0.3%" }, { label: "Order fee", value: "0.3%" }] : [{ label: "Blast fee", value: "0.3%" }]), network(isDca ? "0.28" : "0.08")]}
+    costs={[...costsOf(story), network(isDca ? "0.28" : "0.08")]}
     fees={amount ? feesOf(read(amount) * 0.56 / (sells(kind) ? JOEY_PER_SUI : 1), story === "limit-swap", isDca ? 0.28 : 0.08) : null}
     failure={story === "failure" ? "The order could not be placed. Nothing was sent. Try again." : null}
     action={{

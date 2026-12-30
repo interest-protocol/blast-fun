@@ -239,7 +239,7 @@ export function TradeRail<Input extends TradeInput>({
     side: direction, unresolved,
     conditions: { reading, problem, open: ready, payment: payment.block, amount, unpriced: payable && !tradable },
     paths: { toAmount: () => amountRef.current?.focus(), refresh: session.refresh, rereadBalances: () => { session.rereadBalances(); payment.reread?.(); } },
-    label: phone && direction === "buy" ? spendLabel(state.input.amount, amountAsset, traded?.symbol) : curveLabel(direction, state.input.amount, asset, received, traded?.symbol),
+    label: railLabel(phone, { direction, amount: state.input.amount, amountAsset, asset, received, symbol: traded?.symbol }),
     ready: tradable, waitsFor: waitsFor(reading, payment), minimumOut: preview?.minimumAtomic,
   });
   const rows = curveQuoteRows({
@@ -409,6 +409,11 @@ function receiveAmount(preview: IndicativeEstimate | null | undefined, asset: As
   const symbol = direction === "buy" ? asset.symbol : asset.quote.symbol;
   if (!preview.receive.endsWith(` ${symbol}`)) return null;
   return parseFormattedAtomic(preview.receive.slice(0, -(symbol.length + 1)), direction === "buy" ? asset.decimals : asset.quote.decimals);
+}
+
+/** The button of a trade that can be pressed: a phone's Buy names what it spends, every other what the coin's side moves. */
+function railLabel(phone: boolean, { direction, amount, amountAsset, asset, received, symbol }: Readonly<{ direction: TradeDirection; amount: string; amountAsset: Asset | null; asset: Asset | null; received: bigint | null; symbol?: string }>): string {
+  return phone && direction === "buy" ? spendLabel(amount, amountAsset, symbol) : curveLabel(direction, amount, asset, received, symbol);
 }
 
 /** "Buy $50 of JOEY": on a phone the button repeats the amount that was typed, not the one it brings. */

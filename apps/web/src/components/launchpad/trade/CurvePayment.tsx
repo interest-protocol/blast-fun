@@ -60,6 +60,12 @@ export type CurvePayment = Readonly<{
   payBalance: WalletCoinBalance | undefined;
 }>;
 
+/** The route under Details, and its fees for the trade's total; neither before it has a price. */
+function routeCosts(route: ReturnType<typeof paymentRoute>, quote: Parameters<typeof routeRows>[0]["quote"] | null, symbol: string | undefined): Pick<CurvePayment, "details" | "fees"> {
+  if (!route || !quote) return { details: [], fees: [] };
+  return { details: routeRows({ ...route, quote, symbol }), fees: routeFees(quote, "Routing fee") };
+}
+
 export function useCurvePayment(
   session: CurveTradeSession,
   curve: Curve | null,
@@ -121,8 +127,7 @@ export function useCurvePayment(
         });
       },
     }),
-    details: route && ready && quote ? routeRows({ ...route, quote, symbol: curve?.symbol }) : [],
-    fees: route && ready && quote ? routeFees(quote, "Routing fee") : [],
+    ...routeCosts(ready ? route : null, quote, curve?.symbol),
     ...prefillSaid(
       buy ? prefilled.notice : null,
       route && paymentBlock({ status, quote, selected: route.selected, balance: payBalance, needed: neededAtoms(body) }, paths),
