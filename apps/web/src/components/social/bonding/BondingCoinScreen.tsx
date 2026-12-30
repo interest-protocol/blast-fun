@@ -1626,12 +1626,12 @@ function listedFacts({ homeMarket, major, venue, untracked, poolDay }: ListedMar
 }
 
 /** Use the chart’s indexed pool history and the same circulating supply as the headline. */
-function ListedHeaderFacts({ tradeId, coinType, price, ...listed }: ListedMarket & Readonly<{
-  tradeId: string | null; coinType: string; price: string | null | undefined;
+function ListedHeaderFacts({ read, coinType, ...listed }: ListedMarket & Readonly<{
+  read: ChartPriceRead | null; coinType: string;
 }>) {
   const { launchPending, figurePending } = listed.homeMarket;
   return <CoinHeaderFactRow listed facts={listedFacts(listed)} pending={launchPending ? figurePending : undefined}
-    coinType={coinType} price={price} tradeId={tradeId} />;
+    coinType={coinType} price={read?.price == null ? null : priceInView(read)} tradeId={livePriceCursor(read)} />;
 }
 
 /** A listed coin can have classified trades even when its dollar window is unavailable. */
@@ -1697,6 +1697,12 @@ function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps, major: bo
 /** A coin whose holders are not counted reads back none, which would say nobody holds it. Its vestings keep their own tab. */
 const NO_HOLDERS = { holders: null, holderSummary: undefined };
 
+/** SUI has no Home listing. Its official circulation uses the same atomic units as a listed coin. */
+function listedSupply(coinType: string, decimals: number, market: ListedMarket["homeMarket"], suiCirculation?: string | null) {
+  if (coinType !== SUI_COIN_TYPE) return market.supply;
+  return suiCirculation ? { atoms: suiCirculation, decimals } : null;
+}
+
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chartLoading, decimals, poolKey, poolKeys = [poolKey], quote = suiPoolQuote(), trade, legacy = true, major = false, suiCirculation, postQuantum, dev = null }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; chartLoading?: ReactNode; decimals: number;
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; suiCirculation?: string | null; postQuantum?: string; dev?: string | null;
@@ -1714,9 +1720,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   const activity = usePoolActivity(coinType, symbol, { trades, units, dev });
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
-  const supply = coinType === SUI_COIN_TYPE
-    ? (suiCirculation ? { atoms: suiCirculation, decimals } : null)
-    : homeMarket.supply;
+  const supply = listedSupply(coinType, decimals, homeMarket, suiCirculation);
   const promoted: PromotedCoin = { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true, offHome: major };
   const link = coinLink(useBoughtName(promoted), coinPagePath(coinType));
   const metadata = <PoolMetadata coinType={coinType} graduated={graduated} promote={<CoinPromoteLink coin={promoted} />} dev={dev} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending}
@@ -1742,7 +1746,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
                 recentCoins={<RecentCoins coinType={coinType} quoteType={quote.coinType} iconUrl={logoUrl} symbol={symbol} />}
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status="" graduated={graduated} mark={mark} compact metadataInChart />}
                 price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: livePriceCursor(price),
-                  facts: inHeader && <ListedHeaderFacts {...listed} coinType={coinType} price={price?.price == null ? null : priceInView(price)} tradeId={livePriceCursor(price)} />,
+                  facts: inHeader && <ListedHeaderFacts {...listed} coinType={coinType} read={price} />,
                   showCurrency: false }}
                 metadata={metadata} launchedMs={homeMarket.launchedAt} hour={homeMarket.hour}
                 foot={<span className={styles.byline}><CatalogDev dev={dev} /><CoinTypeTag coinType={coinType} /></span>}
