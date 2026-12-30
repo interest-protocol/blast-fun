@@ -1,3 +1,4 @@
+import { PAD_HOME_TICK_MS } from "@blast/server/modules/launchpad-market/pad-home.ts";
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
 import type { RedisCommands } from "@blast/core/lib/redis.ts";
 import { isSocialEnabled, isTradingVisible } from "@blast/core/lib/social-flag.ts";
@@ -116,7 +117,7 @@ export function keepPadHomeReady(
 ) {
   return Effect.acquireUseRelease(
     Effect.succeed(home),
-    () => Effect.promise(home.keepReady).pipe(Effect.repeat(Schedule.spaced("1 second"))),
+    () => Effect.promise(home.keepReady).pipe(Effect.repeat(Schedule.spaced(PAD_HOME_TICK_MS))),
     () => Effect.sync(home.stop),
   ).pipe(Effect.forkScoped, Effect.asVoid);
 }

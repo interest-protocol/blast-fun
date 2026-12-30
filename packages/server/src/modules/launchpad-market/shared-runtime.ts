@@ -27,9 +27,9 @@ class PadHomeListError extends Error {
   }
 }
 /** One list for the app's first screen, straight from blast-infra: these pages are kept with the time they were asked. */
-const readPadHomeList: PadHomeRead = async (path) => {
+const readPadHomeList: PadHomeRead = async (path, timeoutMs = PAD_HOME_LIST_TIMEOUT_MS) => {
   const { infra } = runtimeConfig();
-  const response = await blastInfraFetch({ infra })(new URL(path, infra.origin), { cache: "no-store", headers: { accept: "application/json" }, signal: AbortSignal.timeout(PAD_HOME_LIST_TIMEOUT_MS) });
+  const response = await blastInfraFetch({ infra })(new URL(path, infra.origin), { cache: "no-store", headers: { accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) });
   if (response.status !== 200) {
     await response.body?.cancel();
     throw new PadHomeListError(response.status);
