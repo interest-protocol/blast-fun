@@ -77,6 +77,12 @@ function snapshot(): number {
 const unread = () => 0;
 const noClock = () => () => {};
 
+const STEP_MS = 15_000;
+/** The same clock for a list of ages: its readers redraw four times a minute, not every second. */
+export function useCommitMinute(): number {
+  return useSyncExternalStore(subscribe, () => Math.floor(snapshot() / STEP_MS) * STEP_MS, unread);
+}
+
 /** Now, to the second; 0 until the browser has hydrated, and while `running` is false. */
 export function useCommitClock(running = true): number {
   return useSyncExternalStore(running ? subscribe : noClock, running ? snapshot : unread, unread);

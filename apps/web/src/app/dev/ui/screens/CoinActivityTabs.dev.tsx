@@ -3,8 +3,7 @@
 import { useState } from 'react';
 import type { ComponentProps } from 'react';
 import { CoinTradingActivity } from '#web/components/social/bonding/CoinPageParts.tsx';
-import { HoldersTape } from '#web/components/blast-ui/blocks/coin/HoldersTape.tsx';
-import { TraderResults } from '#web/components/blast-ui/blocks/coin/TraderResults.tsx';
+import { PeopleExample } from '#web/components/blast-ui/blocks/coin/PeopleTable.example.client.tsx';
 import { CompactTradeList, useTradeVisibility } from '#web/components/launchpad/activity/CompactTradeList.tsx';
 import { isTradeUnderDollar } from '#web/components/launchpad/activity/small-trades.ts';
 import { ChartMarketCapSupply } from '#web/components/launchpad/chart/chart-market-cap.ts';
@@ -36,16 +35,6 @@ const wallet = (index: number) => '0x' + (index + 1).toString().repeat(64);
 const trades = samples.map(([side, name, usd, coins, cap, did, ageMs, tag], index) => ({
   position: `${10-index}:1:1:0`, side, name, usd, coins, cap, did, ageMs, tag, wallet: wallet(index),
 }));
-const holders: ComponentProps<typeof HoldersTape>['holders'] = [{ name: 'nova', wallet: wallet(0) }, { name: null, wallet: wallet(1) }, { name: 'longest_name_1234567', wallet: wallet(2) }].map(({ name, wallet }, index) => ({
-  actor: name ? { type: 'account' as const, callsign: name, path: '/@' + name, display_name: null, avatar_url: null, x_handle: null, verified: index === 0 }
-    : { type: 'address' as const, address: wallet, short: '0x2222…2222' },
-  ...(index === 0 ? { holder_wallet: wallet } : {}),
-  balance: '1000', share_bps: [500, 268, 26][index] ?? 0, value_usd: ['60.00', '32.18', '3.14'][index] ?? '0',
-  average_buy_usd: name ? ['0.000003', null, '0.0000482'][index] ?? null : null, average_entry_usd: null, why: index === 0 ? 'I like the artwork.' : null,
-  basis_usd: index === 0 ? '40.00' : null, basis_complete: index === 0,
-  pnl_usd: index === 0 ? '20.00' : null, pnl_multiple: index === 0 ? '1.5000' : null,
-}));
-
 type Trade = (typeof trades)[number];
 
 /** `Price` is a coin whose supply is unknown, such as SUI. */
@@ -74,8 +63,8 @@ type SampleProps = Readonly<{ tab?: ActivityTab; worth?: TradeWorthUnit }>;
 
 function Activity({ tab = 'trades', worth = 'MC' }: SampleProps) {
   return <CoinTradingActivity coin counts={{ holders: '2,031', posts: '4' }} defaultTab={tab} key={tab} trades={<ChartMarketCapSupply value={worth === 'MC' ? { atoms: '1000000000', decimals: 0 } : null}><Trades worth={worth} /></ChartMarketCapSupply>}
-    holders={<HoldersTape holders={holders} suiNames={new Map([[trades[1].wallet, "luna.sui"]])} supply={{atoms:"1000000000", decimals:0}} emptyNote="No holders reported." />}
-    top={<TraderResults data={{ through_ms: 0, buyers_today: null, public_traders: [] }} />}
+    holders={<PeopleExample kind="holders" />}
+    top={<PeopleExample kind="traders" />}
     posts={<MarketsOlderTheses />} />;
 }
 

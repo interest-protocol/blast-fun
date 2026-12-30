@@ -260,8 +260,62 @@ function holders(request: RouteRequest): Response {
   });
 }
 
+type PadKind = "sent" | "gone" | "sold" | "held";
+/** Every ninth was sent its coins, every seventh sold all, every fourth sold some. */
+const padKind = (at: number): PadKind => at % 9 === 0 ? "sent" : at % 7 === 0 ? "gone" : at % 4 === 0 ? "sold" : "held";
+/** What each kind sold for each dollar it paid, and the part of its coins it still has. */
+const PAD_SOLD: Readonly<Record<PadKind, (at: number) => number>> = { sent: () => 0, gone: at => .6 + at % 5 / 4, sold: () => .4, held: () => 0 };
+const PAD_HELD: Readonly<Record<PadKind, number>> = { sent: 10_000, gone: 0, sold: 6_000, held: 10_000 };
+const PAD_LABELS: Readonly<Record<number, string>> = { 2: "dev", 5: "sniper" };
+const lastAction = (kind: PadKind, at: number) => ({ sent: null, gone: "sell_all", sold: "sell_part", held: at % 3 ? "first_buy" : "buy_more" })[kind];
+
+function padTraded(kind: PadKind, at: number, value: number, cap: number, now: number) {
+  if (kind === "sent") return { bought: "0", bought_usd: "0", sold_usd: "0", profit_usd: value.toFixed(2), profit_bps: null, avg_buy_market_cap_usd: null, avg_sell_market_cap_usd: null, last_action: null, last_action_ms: null };
+  const bought = value * (.3 + (at * 37 % 100) / 60) + 12, sold = bought * PAD_SOLD[kind](at), buyCap = cap * (.2 + (at * 13 % 70) / 80);
+  const profit = (PAD_HELD[kind] && value) + sold - bought;
+  return {
+    bought: "5000000", bought_usd: bought.toFixed(2), sold_usd: sold.toFixed(2), profit_usd: profit.toFixed(2), profit_bps: String(Math.round(profit / bought * 10_000)),
+    avg_buy_market_cap_usd: buyCap.toFixed(2), avg_sell_market_cap_usd: sold ? (buyCap * 1.4).toFixed(2) : null, last_action: lastAction(kind, at), last_action_ms: now - (at * 47 % 900) * 60_000,
+  };
+}
+
+/** The people of a launch as blast-infra's own lists have them: every order and filter works on all of them. */
+function padPeople(coin: BoardCoin, count: number, cap: number, now: number) {
+  return Array.from({ length: count }, (_, index) => {
+    const at = index + 1, kind = padKind(at), share = Math.floor(1_900 / (at + 1)), value = cap * share / 10_000, held = kind === "gone" ? 0 : share;
+    return {
+      ...padTraded(kind, at, value, cap, now), address: BUSY_PEOPLE.has(busyWallet(at)) ? busyWallet(at) : "0x" + (coin.n * 1000 + at).toString(16).padStart(8, "9") + "c4".repeat(28),
+      balance: String(held * 100_000_000_000), share_bps: String(held), value_usd: (cap * held / 10_000).toFixed(2), held_bps: String(PAD_HELD[kind]),
+      held_since_ms: now - (at % 11) * 24 * HOUR - at * 60_000, labels: PAD_LABELS[at] ? [PAD_LABELS[at]] : [], history_known: at % 13 !== 0, trend: "holding", service: null,
+    };
+  });
+}
+
+const HOLDER_ORDER: Readonly<Record<string, string>> = { value: "value_usd", profit: "profit_usd", bought: "bought_usd", sold: "sold_usd", avg_buy: "avg_buy_market_cap_usd", held_since: "held_since_ms", last_action: "last_action_ms" };
+
+function padList(list: "holders" | "traders") {
+  return (request: RouteRequest): Response => {
+    const coin = coinByLaunch(request, request.params.launchId ?? "");
+    if (!coin) return json({ error: { code: "not_found", message: "Unknown coin" } }, 404);
+    const asked = request.url.searchParams, now = Date.now(), stats = request.live.board.stats.get(coin.n)!;
+    const by = HOLDER_ORDER[asked.get("sort") ?? (list === "holders" ? "value" : "profit")] ?? "value_usd", way = asked.get("order") === "asc" ? 1 : -1;
+    const offset = Number(asked.get("offset") ?? 0), limit = Number(asked.get("limit") ?? 50), pnl = asked.get("pnl");
+    const rows = padPeople(coin, Math.min(stats.holders, 400), stats.cap, now)
+      .filter(row => list === "traders" ? Number(row.bought) > 0 : row.balance !== "0")
+      .filter(row => !pnl || (row.profit_bps !== null && (pnl === "profit" ? Number(row.profit_usd) > 0 : Number(row.profit_usd) < 0)))
+      .map(row => ({ row, figure: (row as unknown as Record<string, string | number | null>)[by] }))
+      .sort((a, b) => a.figure === null || b.figure === null ? Number(a.figure === null) - Number(b.figure === null) : (Number(a.figure) - Number(b.figure)) * way)
+      .map(({ row }, index) => list === "traders" ? { ...row, rank: index + 1 } : row);
+    const wallet = asked.get("wallet");
+    return json({ ...stamped({}), total: rows.length, next_offset: offset + limit < rows.length ? offset + limit : null, [list]: rows.slice(offset, offset + limit),
+      ...(list === "traders" && { wallet: rows.find(row => row.address === wallet) ?? null }) });
+  };
+}
+
 export function coinMarketRoutes(): Route[] {
   return [
+    { method: "GET", path: "/internal/public-read/api/v1/market/pads/coins/:launchId/holders", handle: padList("holders") },
+    { method: "GET", path: "/internal/public-read/api/v1/market/pads/coins/:launchId/traders", handle: padList("traders") },
     { method: "GET", path: "/api/social/home/holders", handle: holders },
     { method: "GET", path: TRADER_PROFILES_PATH, handle: traderProfiles },
     { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool", handle: pool },

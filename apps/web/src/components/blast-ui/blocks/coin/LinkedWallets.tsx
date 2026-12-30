@@ -13,6 +13,7 @@ import { SkeletonBox, SkeletonLine, SkeletonRegion, SkeletonRows, SkeletonText }
 import { DistributionMap } from "./DistributionMap.tsx";
 import sourceStyles from "./DistributionMap.module.css";
 import { share } from "./distribution-model.ts";
+import { HoldersTools } from "./holders-tools.ts";
 import { LinkedHolders } from "./LinkedHolders.tsx";
 import { bundleAnswered, bundleShown, linkedDetail, linkedFigure, linkedState, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
 import type { MapView } from "./map-view.ts";
@@ -194,12 +195,14 @@ export function HoldersMapSwitch({ view, onView, read, units, children, balances
   const missing = read.uncovered && !read.failed && !read.pending && sample &&
     !sample.failed && !sample.pending && !sample.snapshot;
   const balancesOnly = balances && (counting || missing);
-  return <>
+  const [tools, setTools] = useState<HTMLElement | null>(null);
+  return <HoldersTools value={tools}>
     <div ref={ref} className={styles.mapNav} data-past={onPastDay(read) || undefined}>
-      <Seg aria-label="Holders view" size="lg" tight items={VIEWS} value={view} onValueChange={onView} />
+      <div ref={setTools} className={styles.listTools} hidden={view === "map"} />
       {view === "map" && activity}
+      <Seg aria-label="Holders view" size="sm" tight items={VIEWS} value={view} onValueChange={onView} />
     </div>
     {view === "map" ? <div className={styles.holdersBody} data-holders-map="">{balancesOnly ? balances : <LinksBody key={arrival?.id} read={read} units={units} initial={arrival?.view ?? undefined} onShown={onShown} />}</div> : null}
     <div className={styles.holdersBody} data-holders-list="" hidden={view === "map"}>{children}</div>
-  </>;
+  </HoldersTools>;
 }

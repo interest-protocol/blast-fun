@@ -1,0 +1,137 @@
+/*
+ * One row for everybody in a coin, holders and traders alike. Wide lists line the figures up in columns; under 44rem
+ * (`coin-list`) the same facts fold into two lines. The list's own width decides, not the window's.
+ */
+.people { container: coin-list / inline-size; overflow: clip; overflow-clip-margin: .75rem; overflow-anchor: none; }
+.people[data-stale] .list { opacity: .62; }
+.list { display: grid; margin: 0 -.5rem; padding: 0; list-style: none; }
+.loading { animation: wait var(--t4) step-end; }
+@keyframes wait { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .loading { animation: wait var(--t4) step-end !important; }
+}
+
+.row {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  column-gap: 1rem;
+  min-inline-size: 0;
+  padding-inline: .5rem;
+  border-radius: var(--rd-m);
+  color: var(--ink);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.row > * { min-inline-size: 0; white-space: nowrap; }
+.row > :not(.who) { position: relative; pointer-events: none; }
+.row [title] { pointer-events: auto; }
+.row[data-own] { background: var(--raised); }
+.row:has([aria-expanded="true"]) { background: var(--raised); }
+@media (hover: hover) and (pointer: fine) {
+  .row:hover { background: var(--row-hover); }
+  .row[data-own]:hover { background: var(--raised); }
+}
+
+.rank { color: var(--muted); font-size: .8125rem; }
+.who { display: flex; align-items: center; gap: .5rem; max-inline-size: 100%; }
+.row b { font-weight: 600; }
+.row [data-tone="up"] { color: var(--up); }
+.row [data-tone="down"], .row [data-high] { color: var(--down); }
+.row [data-high] { font-weight: 600; }
+.row [data-partial] { text-decoration: underline dotted; text-underline-offset: .25em; }
+.quiet, .at, .held { color: var(--muted); }
+.over { margin-inline-start: .125rem; }
+
+.head { display: none; }
+
+/* --- Columns --- */
+@container coin-list (min-width: 44rem) {
+  .row, .head {
+    --profit: ;
+    --buy: ;
+    --held: ;
+    --lately: ;
+    min-block-size: 2.75rem;
+  }
+  .people[data-profit] :is(.row, .head) { --profit: minmax(7.5rem, 1fr); }
+  .people[data-buy] :is(.row, .head) { --buy: minmax(5.25rem, .8fr); }
+  .people[data-lately] :is(.row, .head) { --lately: minmax(10.75rem, 1.1fr); }
+  .people[data-kind="holders"] :is(.row, .head) {
+    grid-template-columns: 1.75rem minmax(8rem, 1.7fr) minmax(4rem, .6fr) minmax(3.5rem, .5fr) var(--profit) var(--buy) var(--held) var(--lately);
+  }
+  .people[data-kind="traders"] :is(.row, .head) {
+    grid-template-columns: 2.25rem minmax(8rem, 1.3fr) minmax(7.5rem, 1.1fr) minmax(5rem, 1.1fr) minmax(5rem, 1.1fr) minmax(5.5rem, .8fr);
+  }
+  .head {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 3;
+    display: grid;
+    align-items: center;
+    column-gap: 1rem;
+    min-block-size: 2.5rem;
+    background: var(--card);
+    color: var(--muted);
+    font-size: .8125rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .end { justify-self: end; text-align: end; }
+  .row > * { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .row > .who { overflow: visible; }
+  .line { display: none; }
+  .lately, .now { padding-inline-start: .75rem; }
+}
+/* How long and at what price come second: a list with less room leaves them to the trader's own panel. */
+@container coin-list (44rem <= width < 53rem) {
+  .held, .people[data-kind="traders"] .at { display: none; }
+}
+@container coin-list (min-width: 53rem) {
+  .people[data-held] :is(.row, .head) { --held: minmax(3.75rem, .5fr); }
+}
+
+/* --- Two lines --- */
+@container coin-list (width < 44rem) {
+  .row {
+    grid-template: "who first" auto "line second" auto / minmax(0, 1fr) auto;
+    gap: .25rem .5rem;
+    align-content: center;
+    min-block-size: 3.75rem;
+    padding-inline-start: 3.25rem;
+  }
+  .who { grid-area: who; }
+  .line { grid-area: line; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .8125rem; line-height: 1.125rem; }
+  .row > :is(.rank, .share, .buy, .held, .lately, .bought, .sold, .now) { display: none; }
+  .row > .value { grid-area: first; justify-self: end; font-size: .9375rem; line-height: 1.25rem; }
+  .row > .profit { grid-area: second; justify-self: end; font-size: .8125rem; line-height: 1.125rem; }
+  .people[data-kind="traders"] .row > .profit { display: contents; }
+  .people[data-kind="traders"] .profit > :last-child { display: contents; }
+  .people[data-kind="traders"] .profit b { grid-area: first; justify-self: end; font-size: .9375rem; line-height: 1.25rem; }
+  .people[data-kind="traders"] .profit b + span { grid-area: second; justify-self: end; font-size: .8125rem; line-height: 1.125rem; }
+  .profit .none { display: none; }
+}
+
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  min-block-size: 2.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+/* The arrow stands outside the name, so the name lines up with its figures. */
+.end > .sort { flex-direction: row-reverse; margin-inline-start: -1rem; }
+.sort svg { opacity: 0; }
+.sort[aria-pressed="true"] { color: var(--ink); }
+.sort[aria-pressed="true"] svg { opacity: 1; }
+.sort:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
+@media (hover: hover) and (pointer: fine) {
+  .sort:hover { color: var(--ink); }
+  .sort:hover svg { opacity: 1; }
+}

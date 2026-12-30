@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { FilterChoices, FilterRow, FilterRule, FindPerson, PickMenu, RemoveFilter, useFind } from "#web/components/blast-ui/blocks/coin/FilterRow.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
-import { CloseIcon, FunnelIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { FunnelIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Chip, ChipGroup } from "#web/components/blast-ui/kit/Chip.tsx";
-import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { KitMenu, KitMenuPopup, KitMenuRadioGroup, KitMenuRadioItem, KitMenuTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { decimalText } from "#web/lib/decimal-input.ts";
@@ -54,68 +53,18 @@ export function TradeFilters({ active, narrow = false }: Readonly<{ active: bool
   const cohorts = cohortsOf(view);
   const inRow = phone ? cohorts.filter(who => who === "mine" || who === "following" || who === filters.cohort) : cohorts;
   const change = (patch: Partial<Filters>) => apply({ ...filters, ...patch });
-  return <div ref={row} tabIndex={-1} role="group" aria-label="Filter trades" className={styles.row} data-narrow={phone || undefined} hidden={!active}>
-    <div className={styles.choices}>
-      <ChipGroup aria-label="Buys or sells" className={styles.group} options={sideOptions} value={filters.side} onValueChange={side => change({ side })} />
-      {inRow.length > 0 && <span className={styles.rule} aria-hidden="true" />}
+  return <FilterRow ref={row} label="Filter trades" narrow={phone} hidden={!active} tools={<>
+      {!phone && <><PickMenu label="Smallest trade" options={sizeOptions} value={String(view.size)} on={view.size !== DEFAULT_TRADE_SIZE} onPick={size => view.setSize(Number(size) as TradeSize)} /><FindPerson label="Find a trader" find={filters.find} onFind={find => change({ find })} /></>}
+      <MoreFilters view={view} cohorts={cohorts} phone={phone} change={change} />
+    </>}>
+      <FilterChoices label="Buys or sells" options={sideOptions} value={filters.side} onPick={side => change({ side })} />
+      {inRow.length > 0 && <FilterRule />}
       {inRow.map(who => <Chip key={who} pressed={filters.cohort === who} title={COHORTS[who].explain}
         onClick={() => change({ cohort: filters.cohort === who ? "all" : who })}>{COHORTS[who].label}</Chip>)}
-      {activeFilters(filters).map(({ key, words, clear }) => <Remove key={key} onRemove={() => change(clear)}>{words}</Remove>)}
-      {phone && filters.find && <Remove onRemove={() => change({ find: "" })}>{filters.find}</Remove>}
-      {phone && view.size !== DEFAULT_TRADE_SIZE && <Remove onRemove={() => view.setSize(DEFAULT_TRADE_SIZE)}>{tradeSizeLabel(view.size)}</Remove>}
-    </div>
-    <div className={styles.tools}>
-      {!phone && <><SizeMenu view={view} /><FindTrader find={filters.find} onFind={find => change({ find })} /></>}
-      <MoreFilters view={view} cohorts={cohorts} phone={phone} change={change} />
-    </div>
-  </div>;
-}
-
-/** A filter that is on, in its own words: a press takes it off. */
-function Remove({ children, onRemove }: Readonly<{ children: string; onRemove: () => void }>) {
-  return <Chip pressed aria-label={"Remove filter: " + children} onClick={onRemove}>{children}<CloseIcon size={12} /></Chip>;
-}
-
-function SizeMenu({ view }: Readonly<{ view: TradeView }>) {
-  return <KitMenu>
-    <KitMenuTrigger render={<DisclosureButton size="sm" variant={view.size === DEFAULT_TRADE_SIZE ? "ghost" : "secondary"}>{tradeSizeLabel(view.size)}</DisclosureButton>}
-      aria-label={"Smallest trade: " + tradeSizeLabel(view.size)} />
-    <KitMenuPopup aria-label="Smallest trade" placement="below-end">
-      <KitMenuRadioGroup value={String(view.size)} onValueChange={size => view.setSize(Number(size) as TradeSize)}>
-        {sizeOptions.map(({ value, label }) => <KitMenuRadioItem key={value} value={value}>{label}</KitMenuRadioItem>)}
-      </KitMenuRadioGroup>
-    </KitMenuPopup>
-  </KitMenu>;
-}
-
-const FIND_DELAY_MS = 200;
-
-/** Types now, filters a moment later: a list is not searched again for every letter. */
-function useFind(find: string, onFind: (find: string) => void) {
-  const [draft, setDraft] = useState({ of: find, text: find });
-  // Cleared or changed from elsewhere: the field follows.
-  if (draft.of !== find) setDraft({ of: find, text: find });
-  const { text } = draft;
-  useEffect(() => {
-    if (text.trim() === find) return;
-    const timer = setTimeout(() => onFind(text.trim()), FIND_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [text, find, onFind]);
-  return { value: text, onChange: (event: ChangeEvent<HTMLInputElement>) => setDraft({ of: find, text: event.currentTarget.value }) };
-}
-
-/** A magnifier that opens a field for a trader's name or address. The field stays while it filters. */
-function FindTrader({ find, onFind }: Readonly<{ find: string; onFind: (find: string) => void }>) {
-  const [open, setOpen] = useState(false);
-  const field = useFind(find, onFind);
-  if (!open && !find) return <IconButton size="sm" aria-label="Find a trader" title="Find a trader" onClick={() => setOpen(true)}><SearchIcon /></IconButton>;
-  const close = () => { onFind(""); setOpen(false); };
-  return <span className={styles.find}>
-    <TextField size="sm" type="search" aria-label="Find a trader by name or address" placeholder="Name or 0x…" autoComplete="off" spellCheck={false}
-      autoFocus={open} {...field} onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}
-      onBlur={() => { if (!field.value.trim()) setOpen(false); }} />
-    <IconButton size="sm" aria-label="Clear the search" onClick={close}><CloseIcon /></IconButton>
-  </span>;
+      {activeFilters(filters).map(({ key, words, clear }) => <RemoveFilter key={key} onRemove={() => change(clear)}>{words}</RemoveFilter>)}
+      {phone && filters.find && <RemoveFilter onRemove={() => change({ find: "" })}>{filters.find}</RemoveFilter>}
+      {phone && view.size !== DEFAULT_TRADE_SIZE && <RemoveFilter onRemove={() => view.setSize(DEFAULT_TRADE_SIZE)}>{tradeSizeLabel(view.size)}</RemoveFilter>}
+  </FilterRow>;
 }
 
 type SheetProps = Readonly<{ view: TradeView; cohorts: readonly Who[]; phone: boolean; change: (patch: Partial<Filters>) => void }>;

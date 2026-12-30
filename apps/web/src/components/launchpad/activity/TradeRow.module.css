@@ -2,7 +2,7 @@
  * One trade row for every list of trades. Wide lists line the facts up in columns; under 44rem the same facts fold
  * into two lines, the trader and the dollars first. The list's own width decides, not the window's.
  */
-.table { container: trades / inline-size; overflow: clip; overflow-clip-margin: .75rem; overflow-anchor: none; }
+.table { container: coin-list / inline-size; overflow: clip; overflow-clip-margin: .75rem; overflow-anchor: none; }
 .list { position: relative; display: grid; margin: 0 -.5rem; padding: 0; list-style: none; }
 .loading { animation: wait var(--t4) step-end; }
 @keyframes wait { from { opacity: 0; } }
@@ -45,36 +45,17 @@
 }
 .row > :not(.spot, .trader, .age) { position: relative; z-index: 1; pointer-events: none; }
 .row > :is(.trader, .age) { position: relative; z-index: 1; }
-.row > :is(span.trader, span.age) { pointer-events: none; }
+.row > :is(.trader, span.age) { pointer-events: none; }
+.trader > :is(button, a) { pointer-events: auto; }
 .spot:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
 .spot:active { background: var(--track); }
 @media (hover: hover) and (pointer: fine) {
   .spot:hover:not(:active) { background: var(--row-hover); }
 }
 
-.trader {
-  display: flex;
-  align-items: center;
-  justify-self: start;
-  gap: .5rem;
-  max-inline-size: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  text-align: start;
-  text-decoration: none;
-}
-:is(button, a).trader { cursor: pointer; }
-.trader small { flex: none; color: var(--muted); font-size: .75rem; font-weight: 500; }
-.trader:focus-visible, a.age:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
-.face { position: relative; display: grid; flex: none; place-items: center; }
-.ball { inline-size: 1.5rem; block-size: 1.5rem; }
-.name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.trader { display: flex; justify-self: start; max-inline-size: 100%; }
+a.age:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
 @media (hover: hover) and (pointer: fine) {
-  :is(button, a).trader:hover .name { text-decoration: underline; text-underline-offset: .2em; }
   a.age:hover { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
 }
 
@@ -108,11 +89,11 @@
 }
 
 /* The names stay over the rows, and so does the way back to the newest trade. */
-.head { position: sticky; inset-block-start: 0; z-index: 3; container: trades / inline-size; }
+.head { position: sticky; inset-block-start: 0; z-index: 3; container: coin-list / inline-size; }
 .names { display: none; }
 
 /* --- Columns --- */
-@container trades (min-width: 44rem) {
+@container coin-list (min-width: 44rem) {
   .row, .names {
     --did: ;
     --who: minmax(8rem, 1.4fr);
@@ -131,13 +112,12 @@
     white-space: nowrap;
   }
   .names > * { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
-  .trader { min-block-size: 2rem; }
   .value, .amount, .worth, .age { justify-self: end; text-align: end; max-inline-size: 100%; }
   .did { padding-inline-start: 1rem; }
   a.age { display: grid; place-items: center end; min-block-size: 2rem; min-inline-size: 2rem; }
 }
 /* --- Two lines --- */
-@container trades (width < 44rem) {
+@container coin-list (width < 44rem) {
   .row {
     grid-template: "who value value" auto "did worth age" auto / minmax(0, 1fr) auto auto;
     gap: .25rem .5rem;
@@ -147,12 +127,9 @@
   }
   /* The face takes both lines and widens the trader's own target to them. */
   .row > .trader { grid-area: who; position: static; }
-  .trader > :is(.name, small) { position: relative; }
-  .trader::before { position: absolute; inset: 0 auto 0 0; inline-size: 3.25rem; content: ""; }
-  .face { position: absolute; inset-inline-start: .5rem; inset-block-start: 50%; translate: 0 -50%; }
-  .face > :global(.k-av.xs) { --k-s: 2.25rem; font-size: .875rem; }
-  .ball { inline-size: 2.25rem; block-size: 2.25rem; }
-  .name, .value { font-size: .9375rem; line-height: 1.25rem; }
+  .trader > * > :not(:first-child) { position: relative; }
+  .trader > ::before { position: absolute; inset: 0 auto 0 0; inline-size: 3.25rem; content: ""; }
+  .value { font-size: .9375rem; line-height: 1.25rem; }
   .value { grid-area: value; justify-self: end; }
   .type, .did { grid-area: did; justify-self: start; max-inline-size: 100%; }
   .type[data-folded], .amount { display: none; }
@@ -164,7 +141,7 @@
 }
 
 /* --- One trader's own trades: who is above the list, so five short facts keep one line at any width. --- */
-@container trades (width > 0) {
+@container coin-list (width > 0) {
   .table:not([data-trader]) > .list > .row, .names:not([data-trader]) {
     display: grid;
     grid-template: auto / 2.25rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) 2.25rem;

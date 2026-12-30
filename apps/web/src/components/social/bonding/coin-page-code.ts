@@ -3,7 +3,7 @@
  * `warmCoinPage`. It only has to name what that page renders: a part left out is loaded with the press, as before.
  */
 export { BondingCoinScreen } from "./BondingCoinScreen.tsx";
-export { CoinHoldersTape } from "./CoinHoldersTape.tsx";
+export { CoinHolders } from "./CoinPeople.tsx";
 export { CoinChart } from "#web/components/launchpad/chart/CoinChart.tsx";
 export { CoinActivity } from "#web/components/launchpad/activity/LaunchpadActivity.tsx";
 export { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";

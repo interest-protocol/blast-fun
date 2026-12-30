@@ -1,24 +1,15 @@
 "use client";
 
-import { useContext, type ComponentProps } from "react";
+import type { ComponentProps } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
-import { fetchHomeThread } from "../coin-home/home-client.ts";
-import { exactAtoms } from "@blast/core/web/exact-amount.ts";
-import { executionUsd } from "#web/components/launchpad/chart/last-trade-usd.ts";
-import type { ActivityUnits } from "#web/components/launchpad/activity/ActivityView.tsx";
-import type { useIndexedPoolTradeView } from "../coins/IndexedPoolTrades.tsx";
-import { POOL_TRADES_LOOKBACK } from "../coins/indexed-pool-live.ts";
-import { rankPoolSwaps, rankPoolTraders } from "#web/components/blast-ui/blocks/coin/pool-traders.ts";
-import { PoolTraders } from "#web/components/blast-ui/blocks/coin/PoolTraders.tsx";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
-import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { CoinHoldersTape } from "./CoinHoldersTape.tsx";
 import { useListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
 import { holderPosts, holderThesesQuery } from "./holder-theses-query.ts";
+import { CoinHolders, CoinTraders } from "./CoinPeople.tsx";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
 import { TradingCoinTheses } from "../theses/CoinTheses.tsx";
 import { ThesesUnavailable } from "../theses/ThesisPages.tsx";
@@ -27,42 +18,26 @@ import { PositionStamp } from "#web/components/blast-ui/blocks/coin/PositionStam
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { ThesisList, ThesisPost } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
-import { holderRows, ownKeys } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
-import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
+import { holderRows } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
-type IndexedActivityProps = Readonly<{
-  trades: ReturnType<typeof useIndexedPoolTradeView>;
-  units: ActivityUnits;
+type ListedCoin = Readonly<{
   /** The coin's dev wallet, once known. */
   dev?: string | null;
 }>;
 
-function IndexedPoolTraders({ trades, units }: IndexedActivityProps) {
-  const { recent, unavailable, pending, retry } = trades;
-  const own = ownKeys(useContext(SocialAccountContext));
-  const swaps = trades.rankable.slice(0, POOL_TRADES_LOOKBACK);
-  if (unavailable) return <PoolTraders retry={() => void retry()} />;
-  if (pending) return <PoolTraders pending />;
-  const ranked = rankPoolSwaps(swaps.map(row => {
-    const quote = recent.quotes?.get(row.position) ?? units;
-    const usd = executionUsd(row.volumeUsd, quote.quoteType, exactAtoms(row.amounts.quote, quote.quoteDecimals));
-    return { actor: row.actor, kind: row.kind, usd };
-  }));
-  return <PoolTraders rows={ranked} own={own} swapCount={swaps.length} />;
-}
-
-export function usePoolActivity(coinType: string, symbol: string, source: string | IndexedActivityProps): Omit<ComponentProps<typeof CoinTradingActivity>, "trades"> {
+export function usePoolActivity(coinType: string, symbol: string, source: string | ListedCoin): Omit<ComponentProps<typeof CoinTradingActivity>, "trades"> {
   const presaleId = typeof source === "string" ? source : undefined;
   return {
     counted: { coinType, older: presaleId ? { presale: presaleId } : { coin: coinType } },
     coin: true, lazy: !!presaleId, defaultTab: "trades",
     visit: useListVisit<ActivityTab>(), visitKey: "coin-activity:" + (presaleId ?? coinType),
-    holders: <CoinHoldersTape coinType={coinType} source={{ symbol }} />,
+    holders: <CoinHolders coin={{ coinType, launchId: presaleId ?? null, symbol }} />,
     holderSummary: (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} />,
     vestings: <CoinVesting coinType={coinType} source={{ symbol }} />,
-    top: typeof source === "string" ? <RankedTraders coinKey={source} /> : <IndexedPoolTraders {...source} />,
+    // Profit needs every trade a wallet made. A coin launched elsewhere has older ones than ours, so it has no ranking.
+    top: presaleId ? <CoinTraders coin={{ coinType, launchId: presaleId, symbol }} /> : null,
     posts: typeof source === "string" ? <HolderTheses coinType={coinType} /> : <IndexedTheses key={coinType} coinType={coinType} symbol={symbol} dev={source.dev} />,
   };
 }
@@ -104,7 +79,7 @@ function HolderThesesView({ coinType, read, after = false, empty }: Readonly<{
  * theses (`stamped`) the holding takes their columns, its rank and profit behind the tap.
  */
 function HolderThesisList({ holders, posts, nowMs, stamped = false }: Readonly<{ holders: readonly HomeHolderPosition[]; posts: readonly HomeHolderPosition[]; nowMs: number; stamped?: boolean }>) {
-  const rows = holderRows(posts, null);
+  const rows = holderRows(posts);
   return <ThesisList label="Holder theses">{posts.map((holder, index) => {
     const row = rows[index]!;
     const rank = holders.indexOf(holder) + 1;
@@ -125,15 +100,4 @@ function HolderThesisList({ holders, posts, nowMs, stamped = false }: Readonly<{
       />
     </li>;
   })}</ThesisList>;
-}
-
-function RankedTraders({ coinKey }: Readonly<{ coinKey: string }>) {
-  const own = ownKeys(useContext(SocialAccountContext));
-  const read = useQuery({
-    queryKey: [...queryKeys.home.all, "pool-traders", coinKey],
-    queryFn: ({ signal }) => fetchHomeThread(coinKey, "24h", null, signal, { exactTradeUsd: true }),
-    staleTime: 30_000,
-  }, useAppQueryClient());
-  return <PoolTraders rows={read.data && rankPoolTraders(read.data.participants)} own={own}
-    partial={!!read.data?.next_cursor} pending={read.isPending} retry={() => void read.refetch()} />;
 }

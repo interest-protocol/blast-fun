@@ -22,8 +22,7 @@ type Routes = { theses?: Reply; eligibility?: Reply; turn?: Reply; holders?: Rep
 
 const HOUR = 3_600_000;
 const refused = (code: string, status = 409): Reply => ({ status, body: { error: { code, message: "no" } } });
-const trades = { rankable: [], recent: {}, unavailable: false, pending: true, retry() {} } as never;
-const Theses = () => usePoolActivity(LISTED_COIN, "MANIFEST", { trades, units: {} as never }).posts;
+const Theses = () => usePoolActivity(LISTED_COIN, "MANIFEST", {}).posts;
 
 function routeOf({ pathname, searchParams }: URL): keyof Routes | undefined {
   switch (pathname) {

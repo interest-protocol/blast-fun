@@ -317,7 +317,7 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
     <LegacyCoinScreen {...coin} chart={<ChartTrades />} trade={null} legacy={false} />,
   )));
   assert.deepEqual([...container.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]')].map(tab => tab.textContent),
-    ["Trades", "Top traders", "Holders", "Theses", "Vestings"]);
+    ["Trades", "Holders", "Theses", "Vestings"]);
   assert.match(container.textContent ?? "", /Reading trades/);
   assert.doesNotMatch(container.textContent ?? "", /No recent trades|Launch activity/);
   await act(async () => { pending.resolve(); await settleQueries(client); });
@@ -372,8 +372,8 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   // Same newest cursor. Nine late swaps appear in the new head, but swap
   // 90 is outside its 20 rows and requires a fresh read below cursor 116.
   const identities = () => [...panel.querySelectorAll('ol[aria-label="Recent trades"] li')]
-    .map(row => row.querySelector(".name")?.textContent?.slice(-4));
-  const expected = () => history.filter(row => row.volume_usd === "12").map(row => row.trader.slice(-4));
+    .map(row => row.querySelector('[title^="0x"]')?.getAttribute("title"));
+  const expected = () => history.filter(row => row.volume_usd === "12").map(row => row.trader);
   const loaded = expected();
   assert.deepEqual(identities(), loaded);
   const reads = () => boundaries.filter(cursor => cursor === missed[0]!.cursor).length;
@@ -394,14 +394,6 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   await act(async () => { lastPage.click(); });
   await waitFor(() => count() === 56, "all trades after reconnect");
   assert.deepEqual(identities(), expected());
-  const recent = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === "Top traders");
-  assert.ok(recent);
-  await act(async () => recent.click());
-  const board = container.querySelector('[role="tabpanel"]:not([hidden])');
-  assert.doesNotMatch(board?.textContent ?? "", /Last 20 swaps|Fully priced wallets/);
-  assert.ok(board?.querySelector("li [data-leg=buy], li [data-leg=sell]"));
-  assert.equal(board?.querySelectorAll("ol li").length, 20);
-  assert.ok(board?.querySelector(`a[href="https://suiscan.xyz/mainnet/account/${wallet(116)}"]`));
 });
 
 test("the SUI page renders its chart, trades from both pools priced in USDC, and the swap", async (t) => {
@@ -722,15 +714,9 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await waitFor(() => [...container.querySelectorAll("button")].find(button => button.textContent === "Try again"),
     "an insufficient pinned response leaves the older-history retry available", 3_000);
   assert.ok(rows().length > 0, "confirmed trades remain on screen while the gap needs a retry");
-  const activityTab = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === name)!;
-  await act(async () => activityTab("Top traders").click());
-  const ranking = container.querySelector('[data-activity-panel="top"]');
-  assert.match(ranking?.textContent ?? "", /Traders unavailable/);
-  const retryTraders = [...ranking!.querySelectorAll("button")].find(button => button.textContent === "Retry");
-  assert.ok(retryTraders);
+  const again = [...container.querySelectorAll("button")].find(button => button.textContent === "Try again")!;
   refuseGapRead = false;
-  await act(async () => { retryTraders.click(); await settleQueries(client); });
-  await act(async () => activityTab("Trades").click());
+  await act(async () => { again.click(); await settleQueries(client); });
   await waitFor(() => /Buy 4\.25\sSUI/.test(pill()?.textContent ?? ""), "the newest pinned gap fill reaches the pill quietly", 5_000);
   const recent = () => rows().map((row) => row.querySelector('[aria-label$="Show on chart"]')!.getAttribute("aria-label")).join(" ");
   assert.equal(highlighted().length, 1, "pinned gap recovery is quiet");
@@ -849,13 +835,13 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   assert.equal(primaryMarkers().filter((cursor) => cursor === sharedPrimary.cursor).length, 1,
     "the same primary fill from HTTP backfill does not add another marker");
 
-  const select = (name: string) => act(async () => activityTab(name).click());
+  const select = (name: string) => act(async () => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent?.startsWith(name))!.click());
   await emit({ kind: "swap", swap: shared(53, "3250000") });
   const count = highlighted().length;
-  await select("Top traders");
+  await select("Theses");
   await select("Trades");
   assert.equal(highlighted().length, count, "returning does not replay the last trade");
-  await select("Top traders");
+  await select("Theses");
   await emit({ kind: "swap", swap: shared(54, "3500000") });
   await select("Trades");
   assert.equal(highlighted().length, count, "a hidden arrival stays quiet");
@@ -1046,7 +1032,7 @@ test("a coin outside our list with no holders says that none were reported", asy
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
-  const { CoinHoldersTape } = await import("./CoinHoldersTape.tsx");
+  const { CoinHolders } = await import("./CoinPeople.tsx");
   const coin = { coinType: `0x${"5a".repeat(32)}::bell::BELL`, decimals: 6 };
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => String(input).startsWith(SOCIAL_HOME_HOLDERS_PATH)
     ? holdersAnswer(coin, []) : Response.json({}, { status: 404 }));
@@ -1054,9 +1040,9 @@ test("a coin outside our list with no holders says that none were reported", asy
   const container = document.createElement("div");
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
-  await act(async () => root.render(withQueryClient(client, <CoinHoldersTape coinType={coin.coinType} source={{ symbol: "BELL" }} />)));
+  await act(async () => root.render(withQueryClient(client, <CoinHolders coin={{ coinType: coin.coinType, launchId: null, symbol: "BELL" }} />)));
   await act(async () => settleQueries(client));
-  assert.match(container.textContent ?? "", /No holders reported/);
+  assert.match(container.textContent ?? "", /No holders yet/);
   assert.doesNotMatch(container.textContent ?? "", /Still counting/);
 });
 

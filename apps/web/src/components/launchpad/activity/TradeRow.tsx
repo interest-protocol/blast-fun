@@ -3,20 +3,15 @@
 import clsx from "clsx";
 import { createContext, useContext, type ReactNode } from "react";
 import { explorerTransactionUrl as socialTransactionUrl } from "@blast/core/lib/explorer.ts";
-import { shortAddress } from "@blast/core/lib/format.ts";
 import type { SocialExplorer } from "@blast/core/modules/social/contracts/settings.ts";
-import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
 import { RECENT_TRADES_LIMIT, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { exactAtoms, exactText, groupDigits, numShortExact, type Exact } from "@blast/core/web/exact-amount.ts";
-import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useWalletFilter } from "#web/components/blast-ui/blocks/coin/inspect-wallet.ts";
-import { TraderLink } from "#web/components/blast-ui/blocks/coin/TraderLink.tsx";
-import { ConceptCorner, type WalletConcept } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
-import { tagNames, tagSentence } from "#web/components/blast-ui/blocks/coin/wallet-tags.ts";
+import { PersonCell, PersonSkeleton } from "#web/components/blast-ui/blocks/coin/PersonCell.tsx";
+import type { WalletConcept } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
-import { SkeletonBox, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { explorerTransactionUrl } from "../transaction/explorer";
@@ -70,6 +65,8 @@ export type TradeRowProps = TradeRowState & Readonly<{
   coins: TradeAmount;
   paid: TradeAmount | null;
   profile: TraderProfile | null;
+  /** Another name for them: the wallet's own `.sui` name. */
+  name?: string | null;
   /** The trader's wallet, when the row knows it. */
   wallet: string | null;
   tags?: readonly WalletConcept[];
@@ -122,7 +119,9 @@ export function TradeRow(props: TradeRowProps) {
     data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
     {show && <ButtonBase className={styles.spot} title={sentence} aria-label={sentence + ". Show on chart"}
       onClick={() => show({ position, timestampMs, side })} />}
-    {columns.trader && <Trader {...props} />}
+    {columns.trader && <span className={styles.trader}><PersonCell wallet={wallet} profile={props.profile} name={props.name} tags={props.tags} tagged={props.tagged}>
+      {props.gross && <small title="Swap amounts before wallet fees">Gross</small>}
+    </PersonCell></span>}
     <b className={styles.type} data-folded={(columns.did && did !== null) || undefined}>{side === "sell" ? "Sell" : "Buy"}</b>
     <span className={styles.value} data-big={big || undefined}><span>{value}</span>{big && <span className="sr-only"> Big trade</span>}</span>
     {columns.did && <span className={styles.did} title={did ? [did.word, did.note].filter(Boolean).join(" ") : undefined}>
@@ -132,22 +131,6 @@ export function TradeRow(props: TradeRowProps) {
     <span className={styles.worth}>{at ?? "—"}<span className="sr-only"> {WORTH_NAMES[columns.worth].label.toLowerCase()}</span></span>
     <Age at={timestampMs} href={digest} explorer={explorer} />
   </li>;
-}
-
-function Trader({ wallet, profile, tags = [], tagged = tagSentence(tags), gross }: Pick<TradeRowProps, "wallet" | "profile" | "tags" | "tagged" | "gross">) {
-  const name = profile?.callsign ?? (wallet ? shortAddress(wallet) : "Unknown trader");
-  const who = <>
-    <span className={styles.face} title={tagged || undefined}>
-      <AvatarBall decorative name={profile?.callsign ?? wallet ?? "?"} src={profile?.avatarUrl} size="xs" empty={!profile && !wallet}
-        tone={profile ? buyerTone(profile.callsign) : undefined} />
-      <ConceptCorner concepts={tags} />
-      {tagged && <span className="sr-only">{tagNames(tags)} </span>}
-    </span>
-    <span className={styles.name} title={profile ? "@" + profile.callsign : wallet ?? undefined}>{name}</span>
-    {gross && <small title="Swap amounts before wallet fees">Gross</small>}
-  </>;
-  return <TraderLink className={styles.trader} address={wallet} name={name}
-    href={profile ? profilePagePath(profile.callsign) : wallet && walletPagePath(wallet)}>{who}</TraderLink>;
 }
 
 /** The only part of a row that redraws each second: one shared clock serves every row's age. On a wide list it opens the transaction. */
@@ -188,7 +171,7 @@ export const tradeListClass = styles.list;
 export function TradeListSkeleton({ count = RECENT_TRADES_LIMIT }: Readonly<{ count?: number }> = {}) {
   return <TradeRows>
     <SkeletonRows label="Reading trades" count={count} className={clsx(styles.list, styles.loading)} rowClassName={styles.row}>
-      <span className={styles.trader}><span className={styles.face}><SkeletonBox className={styles.ball} round /></span><SkeletonText>0x615d…fffb</SkeletonText></span>
+      <span className={styles.trader}><PersonSkeleton /></span>
       <span className={styles.type}><SkeletonText>Buy</SkeletonText></span>
       <span className={styles.value}><SkeletonText>$16.18</SkeletonText></span>
       <span className={styles.amount}><SkeletonText>132.7K</SkeletonText></span>

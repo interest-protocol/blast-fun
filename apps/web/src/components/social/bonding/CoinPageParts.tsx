@@ -40,7 +40,7 @@ import { SERVICES_RULE, STAT_WORD, TOP10_NOTE, TOP10_SERVICES_WORD, type CoinSta
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
 import { linkedCheckState, withFewHolders, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
-import { BuyerCheck } from "./CoinTopTraders.tsx";
+import { BuyerCheck } from "./BuyerCheck.tsx";
 
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 

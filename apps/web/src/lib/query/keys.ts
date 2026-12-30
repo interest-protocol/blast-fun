@@ -112,7 +112,6 @@ export const queryKeys = {
   appHome: (window: string) => [ROOT, "public", "app-home", window] as const,
   home: {
     all: [ROOT, "public", "home"] as const,
-    holderTheses: (launchId?: string) => [ROOT, "public", "home", "holder-theses", launchId] as const,
     /** `GET /api/launchpad/theses`: the theses written on a launch before its coin had the one box. */
     launchTheses: (launchId: string) => [ROOT, "public", "home", "launch-theses", launchId] as const,
     /** `GET /api/social/home/theses?feed=`: the theses over every coin, on one, or by one author. */

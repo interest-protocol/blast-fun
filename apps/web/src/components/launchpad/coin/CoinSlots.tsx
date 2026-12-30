@@ -1,11 +1,10 @@
 import { Suspense, use, type ComponentProps, type ReactNode } from "react";
 
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
-import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 
-import { CoinHoldersTape } from "#web/components/social/bonding/CoinHoldersTape.tsx";
+import { CoinHolders } from "#web/components/social/bonding/CoinPeople.tsx";
 
 import type { TerminalSlots } from "../LaunchpadTerminal";
 import { CoinExecution, type CoinActionSlots } from "./CoinExecution";
@@ -30,7 +29,6 @@ type ChartEntry = Readonly<{ controls: ChartControls; snapshot: ChartSnapshot }>
 export type CoinSlotOptions = Readonly<{
   chartControls?: ChartControls;
   initialChart?: Promise<ChartEntry | undefined>;
-  holderNode?: Pick<SigningChainConfig, "network" | "baseUrl"> | null;
   initialActivity?: Promise<PageOutcome<ActivityRow> | undefined>;
   compact?: boolean;
   quoteLabel?: string;
@@ -112,21 +110,10 @@ function CoinActivityWithSeed({ seed, ...props }: ActivityProps & { seed: CoinSl
   return <CoinActivity {...props} initialActivity={seed ? use(seed) : undefined} />;
 }
 
-/** Accounts include a holder’s cost and thesis. The native snapshot pages individual wallets. */
-function CoinHoldersSlot({ page, market, initialActivity, holderNode }: Readonly<{ page: CoinPage; market: BrowserMarket | null }> & Pick<CoinSlotOptions, "initialActivity" | "holderNode">) {
+/** Gated on a confirmed launch: an empty list of a coin nobody has confirmed would say that nobody holds it. */
+function CoinHoldersSlot({ page }: Readonly<{ page: CoinPage }>) {
   const { coinType, memeDecimals, symbol } = coinIdentity(page);
-  // Still gated on a confirmed launch, as the native snapshot was: an empty read of a coin nobody
-  // has confirmed exists would draw "Nobody holds it yet", which is a claim about a coin rather
-  // than an answer about its holders.
-  if (page.confirmed && coinType) {
-    const supply = (sectionData(page.coin) ?? sectionData(page.curve)?.launch.economics)?.supply?.toString() ?? null;
-    const { dev, launcher } = sectionData(page.coin) ?? {};
-    return <CoinHoldersTape key={coinType} coinType={coinType} source={market && {
-      launchId: page.launchId, expected: market.expected, initialActivity, symbol, supply, decimals: memeDecimals ?? undefined,
-      dev: dev ? { address: dev, symbol, node: holderNode } : undefined,
-      launcher: launcher && launcher !== dev ? { address: launcher, symbol, node: holderNode } : undefined,
-    }} />;
-  }
+  if (page.confirmed && coinType) return <CoinHolders key={coinType} coin={{ coinType, launchId: page.launchId, symbol, decimals: memeDecimals }} />;
   const reason = page.confirmed ? describeReason("coin type unknown") : "neither live data nor the node confirms this launch";
   return (
     <DataState state={{ status: "unavailable", reason }} subject="holders" recovery="">
@@ -182,7 +169,7 @@ export function coinScreenSlots(
     chartLoading: typeof coinChartOptions(page, market, chartControls) === "string" ? undefined : <CompactChartLoading controls={chartControls} />,
     theses: thesesSlot(page, options.theses),
     activity: activitySlot(page, market, activity, options.quoteLabel, options.compact, options.initialActivity),
-    holders: <CoinHoldersSlot page={page} market={market} holderNode={options.holderNode} initialActivity={activity.anchor ? undefined : options.initialActivity} />,
+    holders: <CoinHoldersSlot page={page} />,
     execution: <CoinExecution page={page} actions={actions} market={market} />,
   };
 }

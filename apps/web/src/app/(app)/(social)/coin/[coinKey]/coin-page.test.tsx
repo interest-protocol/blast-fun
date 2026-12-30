@@ -614,11 +614,9 @@ test("WP2: the browser's market slots are handed neither blast-infra’s origin 
     assert.ok(!props.includes(TEST_BLAST_INFRA_KEY), slot);
   }
   // Wallet cursors validate the same public deployment as the chart. The relay owns its origin and key.
-  const holders = terminal.props.holders.props;
-  assert.deepEqual(Object.keys(holders).sort(), ["holderNode", "initialActivity", "market", "page"]);
-  if (holders.holderNode) assert.deepEqual(Object.keys(holders.holderNode).sort(), ["baseUrl", "network"]);
-  assert.deepEqual(Object.keys(holders.market as object), ["expected"]);
-  assert.deepEqual(holders.market, terminal.props.chart.props.market);
+  assert.deepEqual(Object.keys(terminal.props.activity.props.market as object), ["expected"]);
+  assert.deepEqual(terminal.props.activity.props.market, terminal.props.chart.props.market);
+  assert.deepEqual(Object.keys(terminal.props.holders.props), ["page"]);
 });
 
 test("a blast-infra outage keeps a known launch's page instead of a 404", async () => {

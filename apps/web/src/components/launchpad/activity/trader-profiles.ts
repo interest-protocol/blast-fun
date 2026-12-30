@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { subscribeTapeNames, tapeNamesNow, wantTapeName } from "#web/components/social/buy-alerts/tape-names.ts";
 import { loadTraderName, TraderNameMissing } from "#web/components/social/buy-alerts/trader-name-read.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import { isVenueSwap, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import {
   ACTIVITY_ID_PATTERN, RECENT_TRADES_LIMIT, TRADER_PROFILES_LIMIT, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
@@ -285,4 +285,26 @@ export function useTraderProfiles(launchId: string, activity: ListState<Activity
     profiles: Object.fromEntries(Object.entries(data.profiles).filter(([key]) => eligible.has(key))),
     sellReturns,
   };
+}
+
+/** A name changes rarely, and one taken back must not stay: a list of people asks again this often, for the rows in view. */
+const PERSON_MS = 300_000;
+
+/** The names of a list's people as they are now, for the wallets in view, all in one read. */
+export function usePersonProfiles(wallets: readonly string[]): ReadonlyMap<string, TraderProfile> {
+  const reads = useQueries({ queries: wallets.map((address) => ({
+    queryKey: [TRADER_PROFILES_QUERY, "person", address],
+    queryFn: async () => {
+      const trader = { address, timestampMs: Date.now() };
+      return (await loadFace(trader))[traderProfileKey(trader)] ?? null;
+    },
+    staleTime: PERSON_MS, gcTime: PERSON_MS, retry: false, refetchOnWindowFocus: false,
+    refetchInterval: (query: Parameters<typeof pollInterval>[1]) => pollInterval(PERSON_MS, query),
+  })) }, useAppQueryClient());
+  const named = new Map<string, TraderProfile>();
+  wallets.forEach((wallet, i) => {
+    const profile = reads[i]?.data;
+    if (profile) named.set(wallet, profile);
+  });
+  return named;
 }

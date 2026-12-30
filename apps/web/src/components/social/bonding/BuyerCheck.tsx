@@ -1,16 +1,11 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useContext } from "react";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
-import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { BuyerMetric, TraderPanel } from "#web/components/blast-ui/blocks/coin/TraderResults.tsx";
-import { ownKeys, withOwnNames } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
-import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
-import { coinPanel } from "./coin-panel.tsx";
+import { BuyerMetric } from "#web/components/blast-ui/blocks/coin/BuyerMetric.tsx";
 
 /** `poll`: re-read every minute; off, the read still answers once (a check is ready before it is scrolled to). */
 function useCoinInsights(coinType: string, poll = true) {
@@ -37,21 +32,3 @@ export function BuyerCheck({ coinType, visible }: Readonly<{ coinType: string; v
   const read = useCoinInsights(coinType, visible);
   return <BuyerMetric data={read.isSuccess ? read.data : null} settled={read.isFetched} />;
 }
-
-/** A ranking the server declined (too many trades, or out of time) is stated, never shown as an empty board. */
-function traderMessage(read: ReturnType<typeof useCoinInsights>) {
-  if (!read.isSuccess) return publicErrorMessage(read.error, "Traders unavailable.", "coin_insights_unavailable");
-  return read.data.public_traders ? "" : "Not available right now.";
-}
-
-export const CoinTopTraders = coinPanel(TraderPanel, function useTraderPanel(coinType) {
-  const read = useCoinInsights(coinType);
-  // The viewer's own unnamed wallets read as the viewer, from the page's shared account only.
-  const viewer = useContext(SocialAccountContext);
-  return {
-    names: withOwnNames(new Map(), viewer?.account), own: ownKeys(viewer),
-    data: read.isSuccess ? read.data : null, pending: read.isPending, fetching: read.isFetching,
-    message: traderMessage(read),
-    retry: () => void read.refetch(),
-  };
-});

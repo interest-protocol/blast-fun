@@ -137,7 +137,7 @@ import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
 import { usePoolActivity } from "./PoolActivity.tsx";
-import { CoinTopTraders } from "./CoinTopTraders.tsx";
+import { CoinTraders } from "./CoinPeople.tsx";
 import { useListVisit, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement, CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
@@ -1797,7 +1797,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   };
   const price = useChartPriceRead(poolKey);
   const { live, discovery, trades, cue } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
-  const activity = usePoolActivity(coinType, symbol, { trades, units, dev });
+  const activity = usePoolActivity(coinType, symbol, { dev });
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const { supply, refresh } = useListedSupply(coinType, decimals, homeMarket, suiCirculation);
@@ -1896,7 +1896,7 @@ function TradingActivity({ page, coinType, symbol, iconUrl, decimals, expected, 
     holderMap={coinType ? { coinType, expected, units: { symbol, decimals, iconUrl }, dev: devWallet(page) } : undefined}
     holderSummary={coinType ? (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} /> : undefined}
     vestings={coinType ? <CoinVesting coinType={coinType} source={{ symbol }} /> : null}
-    top={coinType ? <CoinTopTraders coinType={coinType} /> : null}
+    top={coinType ? <CoinTraders coin={{ coinType, launchId: page.launchId, symbol, decimals }} /> : null}
     trades={slots.activity}
     posts={slot("theses")}
     defaultTab="trades"

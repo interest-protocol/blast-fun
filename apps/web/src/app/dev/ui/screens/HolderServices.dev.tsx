@@ -1,8 +1,9 @@
 "use client";
 
-import type { ComponentProps } from "react";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import { HoldersTape } from "#web/components/blast-ui/blocks/coin/HoldersTape.tsx";
+import { PeopleTable } from "#web/components/blast-ui/blocks/coin/PeopleTable.tsx";
+import { countedHolderRow } from "#web/components/social/bonding/coin-people.ts";
+import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import layout from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { HolderTable } from "#web/components/presale-pages/SaleMarket.tsx";
 import { PresaleHolderSummary } from "#web/components/presale-pages/PresaleHolderSummary.tsx";
@@ -19,7 +20,7 @@ import styles from "./screens.module.css";
  * `top10_excludes_services`: without it the screen is today's.
  */
 
-type Position = ComponentProps<typeof HoldersTape>["holders"][number];
+type Position = HomeHolderPosition;
 
 const address = (digit: string) => `0x${digit.repeat(64)}`;
 const position = (over: Partial<Position> & Pick<Position, "actor" | "balance" | "share_bps">): Position => ({
@@ -52,7 +53,7 @@ export function CoinHolderServices({ excluded, services }: Readonly<{ excluded: 
       <MarketOverview facts={facts} />
       <ChecksPanel stats={checks(excluded, services)} />
       <div className={layout.activityPanel} data-activity-panel="holders">
-        <HoldersTape holders={positions(services)} decimals={9} symbol="NOVA" supply={{ atoms: "100000000000000000", decimals: 9 }} emptyNote="No holders reported." />
+        <PeopleTable kind="holders" label="Holders" now={0} rows={positions(services).map((row, i) => countedHolderRow(row, i + 1, { atoms: "100000000000000000", decimals: 9 }, { symbol: "NOVA", decimals: 9 }))} />
       </div>
     </div>
   </div>;
