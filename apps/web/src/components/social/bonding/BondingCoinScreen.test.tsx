@@ -45,6 +45,18 @@ function render(page: CoinPage, verified = false) {
   return new JSDOM(renderToStaticMarkup(coinScreen(page, verified))).window.document;
 }
 
+test("Supply keeps Burn short and explains the graduation estimate on the label", () => {
+  const live = render(coinScreenFixture("live"));
+  const row = live.querySelector('[data-market-fact="Burn"]');
+  const label = row?.querySelector("dt button");
+  assert.equal(label?.textContent, "Burn");
+  assert.match(label?.getAttribute("aria-label") ?? "", /estimated.*graduation/i);
+  assert.match(row?.querySelector("dd")?.textContent ?? "", /%/);
+  const graduated = render(coinScreenFixture("migrated"));
+  assert.equal(graduated.querySelector('[data-market-fact="Burn"]'), null);
+  assert.equal(graduated.querySelector('[data-market-fact="Burned"] dt')?.textContent, "Burned");
+});
+
 test("bonding and graduated coins omit Promote while sales are deferred", () => {
   for (const stage of ["live", "migrated"] as const) {
     const doc = render(coinScreenFixture(stage));
