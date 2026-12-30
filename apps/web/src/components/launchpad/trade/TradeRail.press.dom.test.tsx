@@ -270,6 +270,21 @@ test("a lower price after the fee is asked about buys no less than was agreed to
   assert.deepEqual(rail.calls(), traded("buy", 2_820_419n));
 });
 
+test("a new price for the coin that pays buys no less than was agreed to, for the same payment", async (t) => {
+  const usdc = { symbol: "USDC", decimals: 6, quote: { coinType: "0x5::usdc::USDC", decimals: 6, symbol: "USDC", iconUrl: null } };
+  const paid = (quoteId: string, quoteAmount: string): Partial<CurvePayment> => ({ payAsset: usdc, payBalance: { status: "ready", atoms: 100_000_000n }, funding: quoteAmount,
+    payment: { coinType: "0x5::usdc::USDC", symbol: "USDC", decimals: 6, quoteId, quoteAmount, expiresAtMs: Date.now() + 20_000 } });
+  const rail = await panel(t, "buy");
+  await rail.show(FULL, paid("first", "3000000000"));
+  await rail.press();
+  await rail.set("buy", feeAsked(2_820_419n));
+  rail.calls();
+  await rail.show(FULL, paid("second", "2900000000"), null, MINIMUM - 1n);
+  assert.deepEqual(rail.calls(), []);
+  await rail.press();
+  assert.deepEqual(rail.calls(), traded("buy", 2_820_419n));
+});
+
 test("the last buy unsure and Blast not paying: the third press buys, and says what it agrees to", async (t) => {
   const rail = await panel(t, "buy");
   await rail.show(FULL, {}, { side: "buy", now: "unsure", digests: ["one"] });

@@ -42,6 +42,8 @@ export function useTradeQuestions({ last, side, terms, fee, forgetFee, changed =
     if (stale) forget();
   }, [stale]);
   return {
+    /** Another form took this one's place: every question is asked anew. */
+    forget: () => setAsked(null),
     /** What the button asks, or null. */
     question: asking ? `You may ${side} twice. Confirm ${side}` : null,
     /** What this press agrees to, or null when it only asks. */
