@@ -515,8 +515,8 @@ function PhoneChartFilters({ view, indicators, chartStyle, picture }: Readonly<{
           <legend>Time range</legend>
           <div className={styles.choices}>
             {CHART_PERIODS.map(period => <KitButton key={period.range} size="lg" className={toolbar.filter}
-              aria-pressed={range === period.range && interval === period.interval}
-              aria-label={`${period.duration} · ${period.candles} candles`}
+              aria-pressed={range === period.range}
+              aria-label={`Show ${period.duration} · ${period.candles} candles`}
               onClick={() => view.onControls({ range: period.range, interval: period.interval }, true)}>{period.label}</KitButton>)}
             <KitButton size="lg" className={toolbar.filter} aria-pressed={range === "all" && !interval.endsWith("s")}
               onClick={() => view.onControls({ range: "all", interval: rangeInterval("all") })}>All history</KitButton>
