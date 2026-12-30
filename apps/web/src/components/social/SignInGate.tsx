@@ -193,13 +193,6 @@ export function useOpenSignIn(): () => void {
   }, [run, router, href]);
 }
 
-/** Opens the sign-in sheet for a guest, and answers whether it did. Undefined for everyone else, also while the session is read. */
-export function useGuestSignIn(): (() => boolean) | undefined {
-  const { signedIn, sessionPending = false } = useSocialViewer();
-  const run = useShellActions();
-  return signedIn || sessionPending ? undefined : () => run("openSignIn");
-}
-
 /**
  * A control only a signed-in viewer can use (follow, react, "why", "Commit
  * too"). A visitor gets a link to `/sign-in?next=<current path>` with the

@@ -227,6 +227,8 @@
 .marketPrice { display: grid; gap: .5rem; min-width: 0; }
 .marketPrice > span, .migrationState > span { font-size: .8125rem; color: var(--muted); }
 .priceChange { font-variant-numeric: tabular-nums; }
+/* Wherever it is drawn, a held move is space and no figure. */
+.priceChange[data-held] { visibility: hidden; }
 .priceChange[data-direction="up"] { color: var(--up); }
 .priceChange[data-direction="down"] { color: var(--down); }
 /* The label and the last trade each have their own line, so a price arriving or growing never moves them. */
@@ -235,7 +237,7 @@
 .marketPrice strong { font-family: var(--display); font-size: 2.25rem; font-weight: 650; letter-spacing: -.04em; overflow-wrap: anywhere; }
 .priceHold { display: inline-grid; min-width: 0; }
 .priceHold > * { grid-area: 1 / 1; }
-.priceHold > [aria-hidden], .marketPrice [data-held], .chartFoot [data-held] { visibility: hidden; }
+.priceHold > [aria-hidden] { visibility: hidden; }
 .marketPrice .amount { flex-wrap: wrap; }
 .marketPrice .amount > span:last-child { font-family: var(--font); font-size: .875rem; font-weight: 500; letter-spacing: 0; color: var(--muted); }
 /* The price under the market cap: small, in the chosen currency; its line is kept while the rate loads. */
@@ -1758,6 +1760,8 @@
   .headerMetadata :global([data-copy-value]) { min-height: 2rem; }
 }
 .headerActions { grid-area: actions; align-self: center; justify-self: end; display: flex; align-items: center; gap: .5rem; }
+/* A phone's service warning, drawn only while there is one (`ServiceStatus`): no box of its own, so no gap without it. */
+.headerStatus { display: contents; }
 .headerActions .coinActions { flex-wrap: nowrap; gap: .25rem; margin: 0; }
 .headerActions .projectLink { color: var(--ink-2); }
 
@@ -1779,7 +1783,9 @@ button.headerChecks { cursor: pointer; }
 .headerChips > :is(.headerChip, .headerChecks, .coinLinks) + :is(.headerChip, .headerChecks, .coinLinks)::before, .headerCheck + .headerCheck::before {
   content: ""; flex: none; inline-size: 1px; block-size: .875rem; margin-inline: .5rem .25rem; background: var(--hair);
 }
-.headerCheck b { font-weight: 600; }
+/* Room for the usual figure and the longest usual level, so an answer moves nothing after it. */
+.headerCheck b { min-inline-size: 2rem; font-weight: 600; text-align: start; }
+@media (min-width: 761px) { .headerCheck[data-check="level"] b { min-inline-size: 3.25rem; } }
 .headerCheck[data-state="ok"] b { color: var(--up); }
 .headerCheck[data-state="watch"] b { color: var(--warn); }
 .headerCheck:is([data-state="risk"], [data-state="extreme"]) b { color: var(--down); }
@@ -1890,7 +1896,7 @@ button.headerChecks { cursor: pointer; }
   }
 }
 @media (max-width: 1024px) {
-  .terminalHeader > .headerMetadata, .terminalHeader > .headerActions > :not(.coinActions) { display: none; }
+  .terminalHeader > .headerMetadata, .terminalHeader > .headerActions > :not(.coinActions, .headerStatus) { display: none; }
 }
 @media (pointer: coarse), (max-width: 760px) {
   /* Full press areas: the line takes less room than its controls, which reach into the gaps above and below it. */
@@ -1902,6 +1908,8 @@ button.headerChecks { cursor: pointer; }
   .headerActions [data-floating] { display: none; }
 }
 @media (max-width: 760px) {
+  /* The mark alone names the venue, so the level, Dev and Top 10 stand on the first screen. A venue without a mark keeps its name. */
+  .headerChip[data-chip="venue"] img + span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .page[data-coin-page] .terminalHeader {
     grid-template-columns: auto 2.25rem minmax(0, 1fr) auto;
     grid-template-areas: "back mark name actions" "chips chips chips chips" "price price price price";

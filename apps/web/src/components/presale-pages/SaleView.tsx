@@ -69,7 +69,7 @@ import { COPY_TOAST, useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { coinCount, wholeCount } from "#web/components/blast-ui/tween-num.ts";
 import { CoinTweenNum, TweenNum } from "#web/components/blast-ui/use-tween-num.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { useGuestSignIn, useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { unlockRows } from "#web/components/social/commit/presale-rows.tsx";
 import { useHeldBlast } from "#web/components/social/commit/use-held-blast.ts";
 import { FollowCoin } from "#web/components/social/watchlist/FollowCoin.tsx";
@@ -1327,7 +1327,6 @@ function TradingSale(props: TradingProps) {
   const ticker = sale.symbol.replace(/^\$/, "");
   const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id);
   const link = useSaleLink(sale, details.metadata);
-  const guestSignIn = useGuestSignIn();
   return <CoinLink value={link}><div className={coinStyles.page} data-coin-page="" data-keep-top-bar={supported ? undefined : ""} data-graduated-presale="" data-timed-page="coin" data-sale-content="">
     <PageBack header />
     <TradeInspection key={sale.presale_id} coin={sale.sale_token} dev={detail.creator?.wallet ?? null}><CoinPositionProvider>
@@ -1347,7 +1346,7 @@ function TradingSale(props: TradingProps) {
         </SaleTradeFeed>
         {!supported && <SaleTradePanel sale={sale} />}
       </div>
-      {supported && <CoinTradePlacement claim={underTicket} resumeWallet sheet={TradeSheet} onSignIn={guestSignIn} verdict={<SaleCheckVerdict sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
+      {supported && <CoinTradePlacement claim={underTicket} resumeWallet sheet={TradeSheet} verdict={<SaleCheckVerdict sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
         checks={<><SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} /><SaleRewards coinType={sale.sale_token} source={detail} /></>}
         execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
       <div className={coinStyles.details} id="coin-details" tabIndex={-1}>

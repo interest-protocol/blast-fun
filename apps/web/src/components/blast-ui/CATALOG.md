@@ -1432,6 +1432,7 @@ How the coin moved over 5 minutes, an hour, 6 and 24 hours, and the picked windo
 | --- | --- | --- |
 | `coin-flow` | Moves, with buys against sells in dollars | both |
 | `coin-flow-counted` | A listed coin: nobody splits its dollars, so the bar weighs trades | both |
+| `coin-flow-last-trades` | Nobody counted the day: the coin's last trades, by name | both |
 | `coin-flow-quiet` | No trades in the window | both |
 | `coin-flow-unknown` | Nothing known: dashes hold every place | both |
 | `coin-flow-waiting` | Still reading | both |
