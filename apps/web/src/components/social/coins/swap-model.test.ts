@@ -632,7 +632,7 @@ test("every fee of a swap is in its total: Blast's, the pool's and the network's
   assert.deepEqual(routeFees(quote).map(({ label, usd }) => [label, Number(usd!.toFixed(4))]), [["Blast fee", 3.4343], ["Pool fee", 0.875]]);
   assert.deepEqual(routeFees({ ...quote, fee_bps: null }).at(-1), { label: "Pool fee", said: "pool fee", usd: null }, "a pool that names no fee is still named");
   assert.deepEqual(routeFees({ ...quote, amount_in_usd: null, amount_out_usd: null }).map(({ usd, said }) => [usd, said]), [[null, "1%"], [null, "0.25%"]]);
-  const wallet = quoteOf({ amount_in_usd: "350", amount_out_usd: "340", blast_fee_bps: 0, fee_bps: 0, network_fee: { payer: "wallet", estimate_mist: "4000000" } });
+  const wallet = quoteOf({ amount_in_usd: "350", amount_out_usd: "340", blast_fee_bps: 0, fee_bps: 0, network_fee: { payer: "wallet", label: "Paid from your SUI", estimate_mist: "4000000" } });
   assert.deepEqual(coinQuoteFees(wallet, SUI, USDC, "wallet"), [{ label: "Network fee", said: "0.004\u00a0SUI", usd: 0.014 }]);
   assert.equal(coinQuoteFees(wallet, USDC, SUI, "wallet"), null, "a quote for other coins");
 });

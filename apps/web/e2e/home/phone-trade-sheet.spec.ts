@@ -12,7 +12,7 @@ async function openSheet(t: TestContext, coin: "AUG" | "MOON", { width = 390, he
   const plot = page.locator("[data-kline-plot][data-timing-state=settled]").first();
   await plot.waitFor({ timeout: 60_000 });
   const buy = page.locator("[data-coin-trade-dock]").getByRole("button", { name: "Buy", exact: true });
-  const before = await plot.evaluate((element) => ({ height: element.offsetHeight, room: element.offsetHeight + parseFloat(getComputedStyle(element).marginBottom), scroll: scrollY }));
+  const before = await plot.evaluate((element: HTMLElement) => ({ height: element.offsetHeight, room: element.offsetHeight + parseFloat(getComputedStyle(element).marginBottom), scroll: scrollY }));
   await buy.tap();
   const sheet = page.getByRole("dialog", { name: /Trade/ });
   await sheet.locator("[data-keypad-keys]").waitFor({ timeout: 30_000 });
@@ -30,7 +30,7 @@ test("the live chart stands whole between the coin's header and the trade sheet,
   assert.equal(await sheet.evaluate((element) => getComputedStyle(element.parentElement!.querySelector(".k-scrim")!).backgroundImage + getComputedStyle(element.parentElement!.querySelector(".k-scrim")!).backgroundColor), "nonergba(0, 0, 0, 0)", "and keeps its light");
   await close();
   await page.waitForFunction((was) => scrollY === was, before.scroll);
-  assert.deepEqual(await plot.evaluate((element) => ({ height: element.offsetHeight, room: element.offsetHeight + parseFloat(getComputedStyle(element).marginBottom), scroll: scrollY })), before);
+  assert.deepEqual(await plot.evaluate((element: HTMLElement) => ({ height: element.offsetHeight, room: element.offsetHeight + parseFloat(getComputedStyle(element).marginBottom), scroll: scrollY })), before);
 });
 
 test("the amount is typed on the sheet's own keys, and the button says what it spends", async (t) => {
