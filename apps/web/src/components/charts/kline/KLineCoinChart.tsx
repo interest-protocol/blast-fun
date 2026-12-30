@@ -110,6 +110,23 @@ function correctionAnchor(chart: Chart, preserve: boolean, restoreFit: boolean, 
   return saved;
 }
 
+type OriginalBars = Readonly<{ basis: string; bars: readonly Bar[] }>;
+
+/** Keep quote prices for inspected candles after they leave the rolling window. A change of
+ * units redraws those candles from the originals, even when the axis precision stays the same. */
+function chartHistory(original: OriginalBars, basis: string, raw: readonly Bar[]) {
+  const changed = basis !== original.basis;
+  return {
+    comparable: (shown: readonly Bar[], before: string, from: string) => changed ? [] : stillPlotted(shown, before, from),
+    previous: (shown: readonly Bar[], inspecting: boolean, revalue: (bars: readonly Bar[]) => readonly Bar[]) =>
+      inspecting && changed ? revalue(original.bars) : shown,
+    keep(plotted: readonly Bar[]): OriginalBars {
+      const passed = plotted.length - raw.length;
+      return { basis, bars: passed > 0 ? [...original.bars.slice(0, passed), ...raw] : raw };
+    },
+  };
+}
+
 function correctedHistory(shown: readonly Bar[], bars: readonly Bar[], inspecting: boolean) {
   // A correction can reset the series before compaction. Retain the inspected prefix until Latest.
   const cut = inspecting && bars.length ? shown.findIndex(bar => bar.timestamp === bars[0]!.timestamp) : -1;
@@ -229,7 +246,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<Chart | null>(null);
   const shown = useRef<readonly Bar[]>([]);
-  const original = useRef<{ basis: string; bars: readonly Bar[] }>({ basis: "", bars: [] });
+  const original = useRef<OriginalBars>({ basis: "", bars: [] });
   const push = useRef<((bar: KLineData) => void) | null>(null);
   const glide = useRef<CandleGlide | null>(null);
   const [pointer] = useState(drawingPointer);
@@ -523,16 +540,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const inspecting = interval === "1s" && moved.current && !newestInView(current)
       && !periodChanged && drawnFrom.current === from;
     const resetSeries = symbolChanged || periodChanged;
-    const changedUnits = basis !== original.current.basis;
-    const previous = original.current.bars;
-    const changes = resetSeries ? null : barChanges(changedUnits ? [] : stillPlotted(shown.current, drawnFrom.current, from), bars, inspecting);
-    // Keep the original quote prices alongside the plotted bars. Once a candle leaves the rolling
-    // window these are the only prices from which we can draw it in a different unit.
-    const remember = (plotted: readonly Bar[]) => {
-      shown.current = plotted;
-      const passed = plotted.length - raw.length;
-      original.current = { basis, bars: passed > 0 ? [...previous.slice(0, passed), ...raw] : raw };
-    };
+    const stored = chartHistory(original.current, basis, raw);
+    const changes = resetSeries ? null : barChanges(stored.comparable(shown.current, drawnFrom.current, from), bars, inspecting);
     const joined = from.length > drawnFrom.current.length;
     drawnFrom.current = from;
     if (changes?.kind === "update" && push.current) {
@@ -542,7 +551,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       // The library follows new bars while the newest bar is visible, even after a manual drag.
       const hold = manual.current && changes.kept.length > shown.current.length;
       const { anchor, anchorX } = visibleAnchor(current, hold);
-      remember(changes.kept);
+      shown.current = changes.kept;
+      original.current = stored.keep(changes.kept);
       keepPassed(view.passed, changes.kept, bars.length);
       drawBars(changes.bars, before, push.current, glide.current);
       keepAnchor(current, anchor, anchorX);
@@ -564,9 +574,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     fitted.current = false;
     const { anchor, anchorX } = correctionAnchor(current, preserve, restoreFit, manual.current, bars);
     const spacing = current.getBarSpace().bar;
-    const prior = inspecting && changedUnits ? revalue(previous) : shown.current;
-    const history = correctedHistory(prior, bars, inspecting);
-    remember(history.plotted);
+    const history = correctedHistory(stored.previous(shown.current, inspecting, revalue), bars, inspecting);
+    shown.current = history.plotted;
+    original.current = stored.keep(history.plotted);
     view.passed.set(history.passed);
     if (symbolChanged) current.setSymbol({ ticker: "coin", pricePrecision: precision, volumePrecision: 2 });
     if (periodChanged) {
