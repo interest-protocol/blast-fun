@@ -272,7 +272,6 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
 
   // The price now, where the current-price line and tag sit. The newest candle can be days old and close elsewhere.
   const tagAt = latestAvailable ? priceNow : null;
-  const priceMove = interval === "1s" && latestAvailable ? livePriceMove(sources.at(-1)?.page.liveTrades) : undefined;
   const tag = useRef(tagAt);
   // High and low marks only where they say something: not on one flat price, not under the current-price tag.
   // They mark the bars in view, where the axis draws them, so they are read from the chart once it lays out.
@@ -669,14 +668,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const left = follows && tagAt !== null && built.range !== null && !onAxis(built.range, tagAt);
     if (left || coveredTicks(built.ticks, built.height).join() !== built.covered) built.build();
   }, [tagAt, view]);
-  const anchor = bars[0]?.timestamp;
-  useLayoutEffect(() => {
-    const current = chart.current;
-    if (!current) return;
-    current.removeOverlay({ id: BLAST_PRICE_NOW });
-    // Under the key levels, whose names keep clear of the tag.
-    if (tagAt !== null && anchor !== undefined) current.createOverlay({ name: BLAST_PRICE_NOW, id: BLAST_PRICE_NOW, extendData: priceMove, zLevel: -1, lock: true, points: [{ timestamp: anchor, value: tagAt }] });
-  }, [tagAt, anchor, theme, priceMove]);
+  const priceMove = usePriceTag(chart, tagAt, bars[0]?.timestamp, interval, sources.at(-1), theme);
 
   useLayoutEffect(() => {
     const current = chart.current;
@@ -770,6 +762,19 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
 function paneLayout(floorVolume: boolean, mobile: boolean) {
   if (!floorVolume) return PANE_LAYOUT.desktop;
   return mobile ? PANE_LAYOUT.phone : PANE_LAYOUT.floor;
+}
+
+/** Place the last price and its direction together so a new trade updates them in the same frame. */
+function usePriceTag(chart: RefObject<Chart | null>, tagAt: number | null, anchor: number | undefined, interval: CandleInterval, latest: DrawnSeries | undefined, theme: string) {
+  const priceMove = interval === "1s" && tagAt !== null ? livePriceMove(latest?.page.liveTrades) : undefined;
+  useLayoutEffect(() => {
+    const current = chart.current;
+    if (!current) return;
+    current.removeOverlay({ id: BLAST_PRICE_NOW });
+    // Under the key levels, whose names keep clear of the tag.
+    if (tagAt !== null && anchor !== undefined) current.createOverlay({ name: BLAST_PRICE_NOW, id: BLAST_PRICE_NOW, extendData: priceMove, zLevel: -1, lock: true, points: [{ timestamp: anchor, value: tagAt }] });
+  }, [chart, tagAt, anchor, theme, priceMove]);
+  return priceMove;
 }
 
 /** What a mark's card needs to print a trade, the quote coin's type for its logo included. */

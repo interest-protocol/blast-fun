@@ -334,7 +334,8 @@ function chartDrawing({ keepContext, state, source, omitCurve, historyRequest, h
   const venuePoolKey = source.venuePoolKey ?? migration?.venuePoolKey ?? null;
   const reads = chartSources(state).filter(({ name }) => name !== "curve" || (!omitCurve && source.curvePoolKey !== null));
   // A hidden pool cannot roll the selected pool out of Live. Fall back only if the selection has no history.
-  const selected = reads.filter(({ name }) => !hidden.includes(name));
+  const chosen = (name: ChartSourceName) => !hidden.includes(name);
+  const selected = reads.filter(({ name }) => chosen(name));
   const windowReads = selected.some(({ section }) => hasData(section) && section.data.candles.length) ? selected : reads;
   const { liveEnd, liveStart, quietLive } = live ? liveWindow(windowReads, Math.max(now ?? 0, chainTime)) : NOT_LIVE;
   const request = liveStart === null ? historyRequest : { ...historyRequest, from: liveStart };
@@ -350,7 +351,6 @@ function chartDrawing({ keepContext, state, source, omitCurve, historyRequest, h
   const label = (name: ChartSourceName) => sourceLabel(name, venuePoolKey);
   const selectable = sources.filter(({ section, carriedClose }) => hasData(section) && (section.data.candles.length > 0 || carriedClose));
   // A hidden pool draws only when it is all there is, which is not known while the chosen one loads.
-  const chosen = (name: ChartSourceName) => !hidden.includes(name);
   const choosing = sources.some(({ name, section }) => chosen(name) && section?.state === "loading");
   const shown = (name: ChartSourceName) => (!choosing && selectable.length === 1 && selectable[0]?.name === name) || chosen(name);
 
