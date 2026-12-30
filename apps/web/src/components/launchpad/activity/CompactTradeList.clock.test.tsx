@@ -26,7 +26,7 @@ test("each second redraws only the trade ages, never the rows", async (t) => {
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); });
   await act(async () => root.render(
-    <CompactTradeList visibility={visibility} side={() => "buy"} usd={() => "10"} sample={rows} columns={{ worth: "MC", symbol: "PICO" }}>
+    <CompactTradeList visibility={visibility} side={() => "buy"} usd={() => "10"} sample={rows.map(() => "10")} columns={{ worth: "MC", symbol: "PICO" }}>
       {(row, state) => <Row key={row.position} {...row} {...state} />}
     </CompactTradeList>,
   ));

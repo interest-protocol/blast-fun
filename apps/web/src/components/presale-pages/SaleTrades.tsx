@@ -26,6 +26,10 @@ import { useKeepOwnTrades } from "#web/components/charts/kline/own-chart-trades.
 import type { PersonTrade } from "#web/components/charts/kline/people-bubbles.ts";
 import { CompactTradeList, useTradeVisibility } from "#web/components/launchpad/activity/CompactTradeList.tsx";
 import { TradeListSkeleton, TradeRow, type TradeRowFacts } from "#web/components/launchpad/activity/TradeRow.tsx";
+import { FoundTrades, useSearchesTrades } from "#web/components/launchpad/activity/FoundTrades.tsx";
+import { tradeDid, type TradeFacts } from "#web/components/launchpad/activity/trade-did.ts";
+import { TradeListRequested } from "#web/components/launchpad/activity/trade-list-requested.ts";
+import { useTradeFacts } from "#web/components/launchpad/activity/use-pad-trades.ts";
 import { filledAt, tradeWorth } from "#web/components/launchpad/activity/trade-worth.ts";
 import { ChartMarketCapSupply, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { createRecentTradeTape } from "#web/components/launchpad/activity/trade-tape.ts";
@@ -352,8 +356,12 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const latest = data?.rows;
   const rows = useMemo(() => recent.length ? recent : latest?.slice(0, LIMIT) ?? [], [recent, latest]);
   const supply = useContext(ChartMarketCapSupply);
-  const facts = (row: SaleTradeEvent) => saleTradeFacts(row, sale, supply, explorer);
   const viewState = useInspection();
+  const searching = useSearchesTrades();
+  const head = rows[0]?.position ?? null, decimals = sale.sale_decimals ?? null;
+  const factsAt = useTradeFacts(viewState?.launch, useContext(TradeListRequested) && !searching, head, null, decimals);
+  const factsOf = (row: SaleTradeEvent) => factsAt({ position: row.position, digest: row.event.digest, side: saleTradeSide(row) });
+  const facts = (row: SaleTradeEvent) => saleTradeFacts(row, sale, supply, explorer, factsOf(row));
   const following = useFollowedNames(viewState?.audience.following ?? NOBODY, useContext(ChartPeopleTrades) ?? [], viewState?.filters.cohort === "following");
   const inspect = useFillFilter(({ actor, event, position }: SaleTradeEvent) => ({
     id: position, address: actor.type === "address" ? actor.address : null,
@@ -361,10 +369,12 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
     timestampMs: event.occurred_at_ms, side: event.kind === "trade_buy" ? "buy" : "sell",
     usd: event.quote?.usd_complete ? event.quote.usd ?? null : null, atoms: event.tokens ?? null, decimals: sale.sale_decimals ?? null,
   }), following);
-  usePublishTrades(rows, facts);
+  usePublishTrades(searching ? null : rows, facts);
   const visibility = useTradeVisibility(rows, data?.rows, (row, floor) => isHomeTradeUnderDollar(row.event.quote, floor), inspect);
 
   if (!read) return null;
+  if (searching) return <FoundTrades head={head} explorer={explorer} sample={(data?.rows ?? rows).map(saleTradeUsd)}
+    units={{ symbol: sale.symbol, decimals, quote: { symbol: sale.quote_symbol, decimals: sale.quote_decimals } }} />;
   const { error, failed, isPending, isPlaceholderData, retry, touched } = read;
   // The first read holds the list's place; once the controls showed (a failure) or were used, even a read with
   // nothing to hold waits under them, so an automatic re-read never swaps them for the skeleton.
@@ -376,7 +386,7 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
 
   return <CompactTradeList visibility={visibility} filteredRead allSmall={data?.traded === true && data.complete} switching={switching}
     failure={view === "retry" ? failure : undefined} emptyTitle={NO_TRADES} entering={entering} leaving={leaving} slide={slide}
-    side={saleTradeSide} usd={saleTradeUsd} sample={data?.rows ?? rows} columns={{ worth: tradeWorth(supply), symbol: sale.symbol }}>
+    side={saleTradeSide} usd={saleTradeUsd} did={row => !!factsOf(row)?.action} sample={(data?.rows ?? rows).map(saleTradeUsd)} columns={{ worth: tradeWorth(supply), symbol: sale.symbol }}>
     {(row, state) => <TradeRow key={row.position} {...state} {...facts(row)} />}
   </CompactTradeList>;
 });
@@ -396,13 +406,13 @@ const saleTradeSide = ({ event }: SaleTradeEvent) => event.kind === "trade_buy" 
 const saleTradeUsd = ({ event: { quote } }: SaleTradeEvent) => quote?.usd_complete ? quote.usd : null;
 
 /** A home feed trade as the shared row reads it. The feed names an account or an address, never both. */
-function saleTradeFacts(row: SaleTradeEvent, sale: SocialPresaleDetail["presale"], supply: MarketCapSupply | null | undefined, explorer: SocialExplorer): TradeRowFacts {
+function saleTradeFacts(row: SaleTradeEvent, sale: SocialPresaleDetail["presale"], supply: MarketCapSupply | null | undefined, explorer: SocialExplorer, known: TradeFacts | null): TradeRowFacts {
   const { actor, event, position } = row, { quote } = event;
   const usd = saleTradeUsd(row), dollars = exactDecimal(usd);
   const coins = exactAtoms(event.tokens, sale.sale_decimals ?? null), paid = quote && exactAtoms(quote.atoms, quote.quote_decimals);
   const estimate = quote?.usd != null ? readableUsd(quote.usd) : "—";
   return {
-    position, side: saleTradeSide(row), timestampMs: event.occurred_at_ms, digest: event.digest, explorer, usd, did: null,
+    position, side: saleTradeSide(row), timestampMs: event.occurred_at_ms, digest: event.digest, explorer, usd, did: tradeDid(known, { usd: dollars, coins }),
     value: usd ? readableUsd(usd) : paid && quote.quote_symbol ? compactTradeValue(paid, quote.quote_symbol) : estimate,
     at: dollars && coins?.n ? filledAt(dollars, coins, supply) : null,
     coins: { atoms: event.tokens, decimals: sale.sale_decimals ?? null, symbol: sale.symbol },

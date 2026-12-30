@@ -1,10 +1,12 @@
 import { atomsGrouped } from "@blast/core/web/format.ts";
 import type { z } from "@blast/core/lib/zod.ts";
-import { padHoldersSchema, padTradersSchema, type PadHolder, type PadTrader } from "@blast/core/modules/launchpad-contract/pad-people.ts";
+import { padHoldersSchema, padTradersSchema, padWalletSchema, type PadHolder, type PadTrader } from "@blast/core/modules/launchpad-contract/pad-people.ts";
 import { walletTags } from "#web/components/blast-ui/blocks/coin/person-tags.ts";
 import type { PeopleFacts, PeopleSort, PersonRow, SortOrder } from "#web/components/blast-ui/blocks/coin/people.ts";
 import type { MarketCapSupply } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { MARKET_ROUTE_PREFIX } from "#web/components/launchpad/blast-infra-browser.ts";
+import { FOLLOWING_PAD_PATHS } from "@blast/core/modules/social/contracts/following-pads.ts";
+import { callSocialApi, type SocialResponseBody, type TokenSource } from "#web/components/social/social-api.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
 import type { HomeHoldersPage, HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
@@ -23,24 +25,28 @@ export const TRADER_SORTABLE = new Set(Object.keys(TRADER_SORTS) as PeopleSort[]
 /** The longest held is the one that began first. */
 const flipped = (by: PeopleSort, order: SortOrder) => by === "held" ? (order === "desc" ? "asc" : "desc") : order;
 
-function peoplePath(launchId: string, list: "holders" | "traders", asked: Readonly<Record<string, string | undefined>>): string {
+/** `following`: only the people the viewer follows, which only the viewer's own read can say. */
+type Among = Readonly<{ following?: boolean }>;
+
+function peoplePath(launchId: string, list: "holders" | "traders", asked: Readonly<Record<string, string | undefined>>, { following }: Among): string {
   const params = new URLSearchParams(Object.entries(asked).filter((entry): entry is [string, string] => entry[1] !== undefined));
-  return `${MARKET_ROUTE_PREFIX}/pads/coins/${launchId}/${list}?${params}`;
+  const path = following ? FOLLOWING_PAD_PATHS[list].replace(":launch_id", launchId) : `${MARKET_ROUTE_PREFIX}/pads/coins/${launchId}/${list}`;
+  return `${path}?${params}`;
 }
 
 /** The address leaves out every choice that is the usual one, so all tabs that look at the same page share its answer. */
-export function holdersPath(launchId: string, { by, order }: PeopleSorting, pnl: HolderPnl, offset: number, limit: number): string {
+export function holdersPath(launchId: string, { by, order }: PeopleSorting, pnl: HolderPnl, offset: number, limit: number, among: Among = {}): string {
   return peoplePath(launchId, "holders", {
     sort: HOLDER_SORTS[by] ?? "value", order: flipped(by, order) === "asc" ? "asc" : undefined, pnl: pnl === "all" ? undefined : pnl,
     limit: String(limit), offset: offset ? String(offset) : undefined,
-  });
+  }, among);
 }
 
-export function tradersPath(launchId: string, { by, order }: PeopleSorting, period: TraderPeriod, offset: number, limit: number, wallet?: string): string {
+export function tradersPath(launchId: string, { by, order }: PeopleSorting, period: TraderPeriod, offset: number, limit: number, wallet?: string, among: Among = {}): string {
   return peoplePath(launchId, "traders", {
     period, sort: TRADER_SORTS[by] ?? "profit", order: order === "asc" ? "asc" : undefined,
     limit: String(limit), offset: offset ? String(offset) : undefined, wallet,
-  });
+  }, among);
 }
 
 /** How long a tab leaves a server alone that cannot answer these reads yet, and uses the older ones. */
@@ -57,6 +63,21 @@ async function readPeople<Schema extends z.ZodType>(path: string, schema: Schema
   } else if (response.status !== 400 && response.status !== 404) throw new Error("Could not load");
   restUntil = Date.now() + REST_MS;
   return null;
+}
+
+/** The same lists with only the people the viewer follows, by the viewer's own read. */
+async function readFollowed<Page>(path: string, schema: SocialResponseBody<Page>, signal: AbortSignal, getAccessToken: TokenSource): Promise<Page> {
+  const answer = await callSocialApi({ getAccessToken, signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]) }, path, { method: "GET" }, schema);
+  if (answer.status !== "ok") throw new Error("Could not load");
+  return answer.body;
+}
+export const readFollowedHolders = (path: string, signal: AbortSignal, getAccessToken: TokenSource) => readFollowed(path, padHoldersSchema, signal, getAccessToken);
+export const readFollowedTraders = (path: string, signal: AbortSignal, getAccessToken: TokenSource) => readFollowed(path, padTradersSchema, signal, getAccessToken);
+
+/** One wallet as a holder of the coin, or null when it never was one. */
+export async function readHolder(launchId: string, address: string, signal: AbortSignal, request: typeof fetch = gatedFetch): Promise<PadHolder | null> {
+  const page = await readPeople(`${MARKET_ROUTE_PREFIX}/pads/coins/${launchId}/wallets/${address}`, padWalletSchema, signal, request);
+  return page?.wallet ?? null;
 }
 
 export const readHolders = (path: string, signal: AbortSignal, request: typeof fetch = gatedFetch) => readPeople(path, padHoldersSchema, signal, request);
@@ -81,7 +102,7 @@ function fromPad(row: PadHolder | PadTrader, units: Units) {
   };
 }
 
-export function padHolderRow(row: PadHolder, rank: number, units: Units): PersonRow {
+export function padHolderRow(row: PadHolder, rank: number | null, units: Units): PersonRow {
   return {
     ...fromPad(row, units), rank, valueUsd: row.value_usd, shareBps: row.share_bps === null ? null : Number(row.share_bps),
     // Only a whole history can say that somebody never bought.

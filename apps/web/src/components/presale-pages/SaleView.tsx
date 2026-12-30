@@ -1330,7 +1330,7 @@ function TradingSale(props: TradingProps) {
   const guestSignIn = useGuestSignIn();
   return <CoinLink value={link}><div className={coinStyles.page} data-coin-page="" data-keep-top-bar={supported ? undefined : ""} data-graduated-presale="" data-timed-page="coin" data-sale-content="">
     <PageBack header />
-    <TradeInspection key={sale.presale_id} coin={sale.sale_token} dev={detail.creator?.wallet ?? null}><CoinPositionProvider>
+    <TradeInspection key={sale.presale_id} launch={sale.presale_id} coin={sale.sale_token} dev={detail.creator?.wallet ?? null}><CoinPositionProvider>
     <div className={coinStyles.layout} data-graduated="" data-no-trade={!supported || undefined}>
       <div className={coinStyles.market}>
         <SaleTradeFeed key={sale.presale_id} sale={sale}>

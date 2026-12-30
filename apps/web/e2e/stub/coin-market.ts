@@ -22,7 +22,7 @@ import { COIN_FIXTURE, curvePoolBody, venuePoolBody, wireProvenance } from "../.
 import { FACES } from "./busy-faces.ts";
 import { launchIdOf, POOL_COIN, type BoardCoin } from "./board.ts";
 import { coinRewrites, rewrite, venuePoolOf } from "./coin-fixtures.ts";
-import { json, type Route, type RouteRequest } from "./route.ts";
+import { json, sessionOf, unauthorized, type Route, type RouteRequest } from "./route.ts";
 
 /** The intervals the chart's chips offer; anything else falls back to a minute. */
 const INTERVALS = new Set(["1m", "5m", "15m", "1h", "4h", "1d", "1w"]);
@@ -116,7 +116,7 @@ export function nextPoolTrade(coin: BoardCoin, now: number, { move = 1, ...trade
 
 const busyWallet = (index: number) => `0x${index.toString(16).padStart(64, "0")}`;
 /** The busy chart's traders with a profile, by wallet: the first ten have a picture, the others the drawn default. The other 11 wallets have no name. */
-const BUSY_PEOPLE = new Map(([[2, "mika"], [3, "tidepool"], [5, "juno_k"], [6, "the_longest_name_yet"], [9, "sol_and_sea"], [11, "pepper"], [14, "nightowl"], [17, "rui"], [20, "goldie"], [23, "kato"], [12, "blobfish"], [15, "zed"], [18, "marble"], [21, "ferro"]] as const)
+export const BUSY_PEOPLE = new Map(([[2, "mika"], [3, "tidepool"], [5, "juno_k"], [6, "the_longest_name_yet"], [9, "sol_and_sea"], [11, "pepper"], [14, "nightowl"], [17, "rui"], [20, "goldie"], [23, "kato"], [12, "blobfish"], [15, "zed"], [18, "marble"], [21, "ferro"]] as const)
   .map(([index, callsign], at) => [busyWallet(index), { callsign, avatarUrl: FACES[at] ?? null }]));
 
 /** The busy coin's 120 trades by 25 wallets, newest first, from $20 to $2,400. Their amounts are worth those dollars. */
@@ -260,6 +260,51 @@ function holders(request: RouteRequest): Response {
   });
 }
 
+/** The coin's trades as blast-infra's own list has them: what its other reads answer, and 300 older ones that only this one has. */
+function padTrades(coin: BoardCoin) {
+  const recent = (coin.symbol === busyChart ? busyTrades(coin) : [...sent.get(coin.n) ?? [], ...tradesBody(coin, 200, Date.now(), 1_000).trades]) as unknown as WireTrade[];
+  const oldest = recent.at(-1)!, place = String(oldest.cursor).split(":").map(Number);
+  const older = Array.from({ length: 300 }, (_, at) => ({
+    ...oldest, ...amountsFor(oldest, 5 + (at * 53) % 1_900), cursor: `${place[0]! - at - 1}:0:0:0`, timestamp_ms: Number(oldest.timestamp_ms) - (at + 1) * 9 * 60_000, digest: String(oldest.digest),
+    side: at % 3 ? "buy" : "sell", trader: busyWallet(at % 40 + 1), volume_usd: String(5 + (at * 53) % 1_900),
+  } as WireTrade));
+  const held: PadHoldings = new Map();
+  return [...recent, ...older].reverse().map((row) => padTrade(coin, row, held)).reverse();
+}
+
+type PadHoldings = Map<string, { atoms: bigint; traded: boolean }>;
+const padTradeLabels = (trader: string, usd: number) => PAD_LABELS[Number(BigInt(trader) % 1000n)] ? [PAD_LABELS[Number(BigInt(trader) % 1000n)]!] : usd > 1_700 ? ["whale"] : [];
+
+/** One trade with what it was to its wallet, which `held` keeps up with. */
+function padTrade(coin: BoardCoin, row: WireTrade, held: PadHoldings) {
+  const trader = String(row.trader), was = held.get(trader) ?? { atoms: 0n, traded: false }, coins = BigInt(String(row.meme_amount)), buys = row.side === "buy";
+  const sold = coins < was.atoms ? coins : was.atoms, atoms = buys ? was.atoms + coins : was.atoms - sold;
+  const opens = was.traded ? "buy_back" : "first_buy", ends = atoms ? "sell_part" : "sell_all";
+  held.set(trader, { atoms, traded: true });
+  const usd = Number(row.volume_usd);
+  return {
+    cursor: String(row.cursor).split(":").slice(0, 3).join("-"), launch_id: launchIdOf(coin.n), timestamp_ms: row.timestamp_ms, digest: row.digest, venue: coin.lane === "graduated" ? "bluefin" : "curve",
+    trader, side: row.side, quote_amount: row.quote_amount, coin_amount: row.meme_amount, fee: "0", price: row.price, amount_usd: usd.toFixed(6), market_cap_usd: null,
+    labels: padTradeLabels(trader, usd),
+    action: buys ? (was.atoms ? "buy_more" : opens) : was.atoms ? ends : null, sold_bps: buys || !was.atoms ? null : String(sold * 10_000n / was.atoms),
+    held: String(atoms), gain_usd: buys || !was.atoms ? null : (usd * .2 - 20).toFixed(2), realized_usd: "0", history_known: true,
+  };
+}
+
+function padTradeList(only?: ReadonlySet<string>) {
+  return (request: RouteRequest): Response => {
+    const coin = coinByLaunch(request, request.params.launchId ?? "");
+    if (!coin) return json({ error: { code: "not_found", message: "Unknown coin" } }, 404);
+    const asked = request.url.searchParams, limit = Number(asked.get("limit") ?? 50);
+    const number = (name: string, usual: number) => Number(asked.get(name)?.split("-")[0] ?? usual), is = (name: string, value: unknown) => !asked.has(name) || asked.get(name) === value;
+    const found = padTrades(coin).filter((row) => !only || only.has(row.trader)).filter((row) => is("side", row.side) && is("trader", row.trader) && (!asked.has("label") || row.labels.includes(asked.get("label")!)))
+      .filter((row) => Number(row.cursor.split("-")[0]) < number("before", Infinity) && Number(row.amount_usd) >= number("min_usd", 0))
+      .filter(({ timestamp_ms: at }) => Number(at) >= number("from", 0) && Number(at) <= number("to", Infinity));
+    const page = found.slice(0, limit);
+    return json({ ...stamped({}), trades: page, next_before: found.length > limit ? page.at(-1)!.cursor : null });
+  };
+}
+
 type PadKind = "sent" | "gone" | "sold" | "held";
 /** Every ninth was sent its coins, every seventh sold all, every fourth sold some. */
 const padKind = (at: number): PadKind => at % 9 === 0 ? "sent" : at % 7 === 0 ? "gone" : at % 4 === 0 ? "sold" : "held";
@@ -267,6 +312,8 @@ const padKind = (at: number): PadKind => at % 9 === 0 ? "sent" : at % 7 === 0 ? 
 const PAD_SOLD: Readonly<Record<PadKind, (at: number) => number>> = { sent: () => 0, gone: at => .6 + at % 5 / 4, sold: () => .4, held: () => 0 };
 const PAD_HELD: Readonly<Record<PadKind, number>> = { sent: 10_000, gone: 0, sold: 6_000, held: 10_000 };
 const PAD_LABELS: Readonly<Record<number, string>> = { 2: "dev", 5: "sniper" };
+/** Whom the signed-in viewer follows, among the busy chart's traders. */
+const PAD_FOLLOWED: ReadonlySet<string> = new Set([3, 9, 14, 23].map(busyWallet));
 const lastAction = (kind: PadKind, at: number) => ({ sent: null, gone: "sell_all", sold: "sell_part", held: at % 3 ? "first_buy" : "buy_more" })[kind];
 
 function padTraded(kind: PadKind, at: number, value: number, cap: number, now: number) {
@@ -278,6 +325,8 @@ function padTraded(kind: PadKind, at: number, value: number, cap: number, now: n
     avg_buy_market_cap_usd: buyCap.toFixed(2), avg_sell_market_cap_usd: sold ? (buyCap * 1.4).toFixed(2) : null, last_action: lastAction(kind, at), last_action_ms: now - (at * 47 % 900) * 60_000,
   };
 }
+
+const forViewer = (handle: Route["handle"]): Route["handle"] => (r) => sessionOf(r) ? handle(r) : unauthorized();
 
 /** The people of a launch as blast-infra's own lists have them: every order and filter works on all of them. */
 function padPeople(coin: BoardCoin, count: number, cap: number, now: number) {
@@ -293,7 +342,7 @@ function padPeople(coin: BoardCoin, count: number, cap: number, now: number) {
 
 const HOLDER_ORDER: Readonly<Record<string, string>> = { value: "value_usd", profit: "profit_usd", bought: "bought_usd", sold: "sold_usd", avg_buy: "avg_buy_market_cap_usd", held_since: "held_since_ms", last_action: "last_action_ms" };
 
-function padList(list: "holders" | "traders") {
+function padList(list: "holders" | "traders", only?: ReadonlySet<string>) {
   return (request: RouteRequest): Response => {
     const coin = coinByLaunch(request, request.params.launchId ?? "");
     if (!coin) return json({ error: { code: "not_found", message: "Unknown coin" } }, 404);
@@ -305,17 +354,30 @@ function padList(list: "holders" | "traders") {
       .filter(row => !pnl || (row.profit_bps !== null && (pnl === "profit" ? Number(row.profit_usd) > 0 : Number(row.profit_usd) < 0)))
       .map(row => ({ row, figure: (row as unknown as Record<string, string | number | null>)[by] }))
       .sort((a, b) => a.figure === null || b.figure === null ? Number(a.figure === null) - Number(b.figure === null) : (Number(a.figure) - Number(b.figure)) * way)
-      .map(({ row }, index) => list === "traders" ? { ...row, rank: index + 1 } : row);
+      .map(({ row }, index) => list === "traders" ? { ...row, rank: index + 1 } : row)
+      .filter(({ address, labels }) => (!only || only.has(address)) && (!asked.has("label") || labels.includes(asked.get("label")!)));
     const wallet = asked.get("wallet");
     return json({ ...stamped({}), total: rows.length, next_offset: offset + limit < rows.length ? offset + limit : null, [list]: rows.slice(offset, offset + limit),
       ...(list === "traders" && { wallet: rows.find(row => row.address === wallet) ?? null }) });
   };
 }
 
+function padWallet(request: RouteRequest): Response {
+  const coin = coinByLaunch(request, request.params.launchId ?? "");
+  if (!coin) return json({ error: { code: "not_found", message: "Unknown coin" } }, 404);
+  const { holders: count, cap } = request.live.board.stats.get(coin.n)!;
+  return json(stamped({ wallet: padPeople(coin, Math.min(count, 400), cap, Date.now()).find(({ address }) => address === request.params.address) ?? null }));
+}
+
 export function coinMarketRoutes(): Route[] {
   return [
     { method: "GET", path: "/internal/public-read/api/v1/market/pads/coins/:launchId/holders", handle: padList("holders") },
     { method: "GET", path: "/internal/public-read/api/v1/market/pads/coins/:launchId/traders", handle: padList("traders") },
+    { method: "GET", path: "/internal/public-read/api/v1/market/pads/coins/:launchId/wallets/:address", handle: padWallet },
+    { method: "GET", path: "/internal/public-read/api/v1/market/pads/coins/:launchId/trades", handle: padTradeList() },
+    { method: "GET", path: "/api/social/me/following/pads/coins/:launchId/trades", handle: forViewer(padTradeList(PAD_FOLLOWED)) },
+    { method: "GET", path: "/api/social/me/following/pads/coins/:launchId/holders", handle: forViewer(padList("holders", PAD_FOLLOWED)) },
+    { method: "GET", path: "/api/social/me/following/pads/coins/:launchId/traders", handle: forViewer(padList("traders", PAD_FOLLOWED)) },
     { method: "GET", path: "/api/social/home/holders", handle: holders },
     { method: "GET", path: TRADER_PROFILES_PATH, handle: traderProfiles },
     { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool", handle: pool },

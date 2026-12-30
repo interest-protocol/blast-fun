@@ -55,4 +55,6 @@ export type PadTrader = Readonly<z.infer<typeof padTraderSchema>>;
 /** `total` is every row the filters match, whatever page this is. A server without it cannot sort either. */
 const page = { total: z.number().int().nonnegative(), next_offset: z.number().int().positive().nullable() };
 export const padHoldersSchema = z.object({ ...page, holders: z.array(padHolderSchema) });
+/** One wallet for all time; null when it never held or traded the coin. */
+export const padWalletSchema = z.object({ wallet: padHolderSchema.nullable() });
 export const padTradersSchema = z.object({ ...page, traders: z.array(padTraderSchema), wallet: padTraderSchema.nullable().default(null) });

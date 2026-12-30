@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { InspectWallet } from "#web/components/blast-ui/blocks/coin/inspect-wallet.ts";
 import { CoinSidePanel } from "#web/components/blast-ui/blocks/coin/side-panel.ts";
 import { CoinTableDock, useTableDock } from "#web/components/blast-ui/blocks/coin/table-dock.ts";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { useOwnTrader } from "#web/components/charts/kline/own-chart-trades.ts";
 import { useFollowedTraders } from "#web/components/charts/kline/followed-traders.ts";
@@ -18,7 +19,7 @@ import { TradeViewContext, type LoadedTrader, type OpenTrader, type TradeView, t
 const NO_LABELS: ReadonlySet<TraderCohortLabel> = new Set();
 
 /** The filters and the smallest size: what the coin's trade lists show. */
-function useTradeFilters() {
+function useTradeFilters(kept: string | null) {
   const [filters, setFilters] = useState(CLEAR);
   const [size, setSize] = useState<TradeSize>(DEFAULT_TRADE_SIZE);
   const [request, jumpToTrades] = useState(0);
@@ -31,6 +32,11 @@ function useTradeFilters() {
     setFilters(CLEAR);
     setSize(DEFAULT_TRADE_SIZE);
   }, []);
+  // The filters come back as they were left.
+  useListContent(kept && "coin-trades:" + kept, { filters, size }, saved => {
+    setFilters(normalized(saved.filters));
+    setSize(saved.size);
+  }, { restoreOnMount: true });
   // A label once seen keeps its filter, so the row of filters does not change as trades scroll past.
   const seeLabels = useCallback((seen: readonly TraderCohortLabel[]) => setLabels(known =>
     seen.every(label => known.has(label)) ? known : new Set([...known, ...seen])), []);
@@ -78,10 +84,10 @@ function useChartMoment(raise: (raised: boolean) => void) {
 
 /**
  * What a coin page's chart, tabs and trade box share: the filters of its trades, the trade shown on the chart, and the
- * trader who is open. `coin`: Blast has every wallet's whole history of it.
+ * trader who is open. `coin`: Blast has every wallet's whole history of it. `launch`: the launch or sale behind it.
  */
-export function TradeInspection({ coin, dev, children }: Readonly<{ coin: string | null; dev: string | null; children: ReactNode }>) {
-  const filters = useTradeFilters();
+export function TradeInspection({ coin, launch = null, dev, children }: Readonly<{ coin: string | null; launch?: string | null; dev: string | null; children: ReactNode }>) {
+  const filters = useTradeFilters(launch ?? coin);
   const { trader, loaded, publishLoaded, closeTrader, select } = useOpenTrader();
   const [supply, setSupply] = useState<TradeView["supply"]>(undefined);
   const seeSupply = useCallback((next: TradeView["supply"]) => setSupply(held =>
@@ -97,8 +103,8 @@ export function TradeInspection({ coin, dev, children }: Readonly<{ coin: string
   const audience = useMemo(() => ({
     mine: profile ? new Set([...wallets, profile.callsign]) : wallets, following, smart, dev: dev?.toLowerCase() ?? null,
   }), [wallets, profile, following, smart, dev]);
-  const view = useMemo(() => ({ ...filters, audience, coin, trader, loaded, publishLoaded, closeTrader, mark, supply, seeSupply }),
-    [filters, audience, coin, trader, loaded, publishLoaded, closeTrader, supply, seeSupply]);
+  const view = useMemo(() => ({ ...filters, audience, coin, launch, trader, loaded, publishLoaded, closeTrader, mark, supply, seeSupply }),
+    [filters, audience, coin, launch, trader, loaded, publishLoaded, closeTrader, supply, seeSupply]);
   const inspect = useMemo(() => ({ address: trader?.address ?? "", select }), [trader, select]);
   const side = useMemo(() => ({
     panel: trader ? <TraderSidePanel key={trader.address} trader={trader} /> : null, place,

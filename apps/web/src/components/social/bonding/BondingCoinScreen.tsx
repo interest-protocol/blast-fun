@@ -1932,7 +1932,7 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
     <CurveSplitVisit>
     <BondPreview key={page.launchId}>
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.dev ?? null}>
-    <TradeInspection key={page.launchId} coin={view.identity.coinType} dev={view.coin?.dev ?? null}><CoinPositionProvider>
+    <TradeInspection key={page.launchId} launch={page.launchId} coin={view.identity.coinType} dev={view.coin?.dev ?? null}><CoinPositionProvider>
     <CoinPriceCurrencyProvider quoteType={quoteType} quoteSymbol={view.identity.quoteSymbol}>
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>
         {showMarket ? (

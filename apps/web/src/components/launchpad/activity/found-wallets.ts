@@ -1,0 +1,50 @@
+import { useQuery } from "@tanstack/react-query";
+import { profileSales } from "#web/components/social/profile/profile-sales.ts";
+import { createSearchClient } from "#web/components/social/search/search-client.ts";
+import { gatedFetch } from "#web/lib/api-gate-client.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { dotSuiName, resolveSuiName } from "#web/lib/sui-address-input.ts";
+import { SEARCH_WALLETS, wholeAddress } from "./pad-trades.ts";
+
+/** The most people one half-typed name stands for: each is a read of the wallets they show. */
+const PEOPLE = 3;
+
+/** Part of an address, which only the rows themselves can answer. */
+export const partOfAddress = (find: string) => /^(0x)?[0-9a-f]*((…|\.\.\.)[0-9a-f]*)?$/i.test(find.trim());
+
+type Search = Pick<ReturnType<typeof createSearchClient>, "search">;
+
+/** The public wallets behind what was typed: an address, a `.sui` name, or a name on Blast, whole or in part. */
+export async function findWallets(find: string, search: Search, signal: AbortSignal): Promise<readonly string[]> {
+  const address = wholeAddress(find);
+  if (address) return [address];
+  if (dotSuiName(find)) {
+    const wallet = await resolveSuiName(find);
+    return wallet ? [wallet] : [];
+  }
+  const name = find.trim().toLowerCase().replace(/^@/, "");
+  if (name.length < 2 || name.startsWith("0x")) return [];
+  const answer = await search.search(name, signal);
+  if (!answer) throw new Error("Names could not load");
+  const named = answer.people.filter(({ callsign }) => callsign.includes(name));
+  const whole = named.filter(({ callsign }) => callsign === name);
+  const pages = await Promise.all((whole.length ? whole : named.slice(0, PEOPLE)).map(({ callsign }) => profileSales(callsign, null, signal)));
+  return [...new Set(pages.flatMap(({ accountWallets, publicWallets }) => accountWallets ?? publicWallets ?? []))].slice(0, SEARCH_WALLETS);
+}
+
+export type FoundWallets = Readonly<{ wallets: readonly string[]; pending: boolean; failed: boolean; retry: () => void; /** The name is nobody's that trades in the open. */ nobody: boolean }>;
+const NO_WALLETS: readonly string[] = [];
+
+export function useFoundWallets(find: string): FoundWallets {
+  const client = useAppQueryClient();
+  const term = find.trim();
+  const read = useQuery({
+    queryKey: [...queryKeys.search(term.toLowerCase()), "wallets"],
+    queryFn: ({ signal }) => findWallets(term, createSearchClient(gatedFetch, Date.now, client), signal),
+    enabled: term !== "", staleTime: 60_000, gcTime: 60_000, retry: false, refetchOnWindowFocus: false,
+  }, client);
+  const wallets = term ? read.data ?? NO_WALLETS : NO_WALLETS;
+  const named = term !== "" && !partOfAddress(term);
+  return { wallets, pending: term !== "" && read.isPending, failed: named && read.isError, retry: () => void read.refetch(), nobody: named && read.isSuccess && !wallets.length };
+}

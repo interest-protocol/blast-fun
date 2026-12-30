@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { SOCIAL_HOME_HOLDERS_PATH } from "@blast/core/web/contracts/coin-market.ts";
+import { SMART_MONEY_PATH } from "@blast/core/web/contracts/smart-money.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
@@ -16,11 +17,16 @@ const coin = { coinType: LAUNCH + "::pico::PICO", launchId: LAUNCH, symbol: "PIC
 const wallet = (n: number) => "0x" + String(n).padStart(4, "7").repeat(16);
 const person = (n: number, more: object = {}) => ({ address: wallet(n), balance: "1000000", value_usd: String(1_000 - n), share_bps: "10", profit_usd: "5", profit_bps: "100", ...more });
 
+/** What each read of the Smart Money list, and of somebody's public wallets, answers. */
+const smart = { list: [] as string[], of: {} as Record<string, string[]> };
+
 async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) => Response) {
   askAgain();
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://blast.test");
+    if (url.pathname === SMART_MONEY_PATH) return Response.json({ asOfMs: Date.now(), checkpoint: "1", trades: [], next: null, wallets: url.searchParams.has("leaderboard") ? smart.list.map(address => ({ wallet: address, callsign: null, avatarUrl: null, smart: true })) : [], accountWallets: smart.of[url.searchParams.get("callsign") ?? ""] });
+    if (url.pathname === "/api/social/search") return Response.json({ query: url.searchParams.get("q"), presales: [], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 }, people: Object.keys(smart.of).map(callsign => ({ callsign, display_name: null, avatar_url: null, verified: false })) });
     if (!/\/pads\/|\/holders$/.test(url.pathname)) return Response.json({}, { status: 404 });
     asked.push(url.pathname.split("/").at(-1) + url.search);
     return answer(url);
@@ -33,6 +39,16 @@ async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) =>
   await act(async () => settleQueries(client));
   return {
     asked, text: () => page.textContent!.replace(/\s+/g, " "), rows: () => [...page.querySelectorAll("ol li")],
+    type: async (text: string) => {
+      await act(async () => {
+        const field = page.querySelector<HTMLInputElement>('input[type="search"]')!;
+        Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(field, text);
+        field.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+        await new Promise(resolve => setTimeout(resolve, 260));
+      });
+      // Who has the name, then what each of their wallets holds.
+      for (let read = 0; read < 3; read++) await act(async () => settleQueries(client));
+    },
     press: (name: string) => act(async () => {
       [...page.querySelectorAll<HTMLElement>("button")].find(button => (button.getAttribute("aria-label") ?? button.textContent)!.startsWith(name))!.click();
       await settleQueries(client);
@@ -92,4 +108,39 @@ test("a read that failed says so and can be tried again", async t => {
   down = false;
   await press("Retry");
   assert.equal(rows().length, 1);
+});
+
+// Fails if a filter only looks at the rows already on the page: the one Smart Money holder here is on the third.
+test("Smart Money is looked for down the whole list, and taken off again", async t => {
+  t.after(() => { smart.list = []; });
+  smart.list = [wallet(5)];
+  const { press, rows, text } = await open(t, <CoinHolders coin={coin} />, url => {
+    const at = Number(url.searchParams.get("offset") ?? 0);
+    return Response.json({ holders: [person(at + 1), person(at + 2)], total: 6, next_offset: at < 4 ? at + 2 : null });
+  });
+  assert.equal(rows().length, 2);
+  await press("Smart Money");
+  await press("Smart Money");
+  await press("Smart Money");
+  assert.equal(rows().length, 1);
+  assert.match(text(), /\$995/);
+  await press("Smart Money");
+  assert.equal(rows().length, 6);
+});
+
+// Fails if a name finds only somebody the page has loaded.
+test("a name finds its wallets wherever they stand, and says when nobody has it", async t => {
+  t.after(() => { smart.of = {}; });
+  smart.of = { nova: [wallet(9)] };
+  const { asked, press, rows, text, type } = await open(t, <CoinHolders coin={coin} />, url => Response.json(
+    url.pathname.includes("/wallets/") ? { wallet: person(9) } : { holders: [person(1)], total: 900, next_offset: 50 }));
+  await press("Find a wallet");
+  await type("nova");
+  assert.equal(asked.at(-1), wallet(9));
+  assert.equal(rows().length, 1);
+  assert.match(text(), /\$991/);
+  await type("nobody_here");
+  assert.match(text(), /Nobody found for “nobody_here”/);
+  await press("Clear the search");
+  assert.match(text(), /\$999/);
 });

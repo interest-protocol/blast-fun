@@ -10,8 +10,11 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { RECENT_TRADES_LIMIT, traderProfileKey, type SellReturn, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { ActivityAmount, CompactTradeList, Transaction, useTradeVisibility } from "./CompactTradeList";
-import { tradeDid } from "./trade-did.ts";
-import { useFillFilter, usePublishTrades, useSmartWallets } from "./trade-view.ts";
+import { FoundTrades, useSearchesTrades } from "./FoundTrades.tsx";
+import { INITIAL_ACTIVITY_BUDGET, PoolHistoryMore, type PoolHistory } from "./PoolHistoryMore.tsx";
+import { tradeDid, type TradeFacts } from "./trade-did.ts";
+import { useTradeFacts } from "./use-pad-trades.ts";
+import { useFillFilter, useInspection, usePublishTrades, useSmartWallets } from "./trade-view.ts";
 import { TradeListSkeleton, TradeRow, type TradeExplorer, type TradeRowFacts, type TradeRowState, type TransactionExplorer } from "./TradeRow.tsx";
 import { WalletAddress } from "./WalletAddress";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
@@ -31,7 +34,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { ChartMarketCapSupply, type MarketCapSupply } from "../chart/chart-market-cap.ts";
-import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Fact, Facts } from "../coin/Facts";
 import { useCoinPriceCurrency } from "../chart/CoinPriceCurrency";
@@ -458,8 +461,6 @@ export function ActivityView(props: ActivityViewProps): ReactNode {
   );
 }
 
-const INITIAL_ACTIVITY_BUDGET = 200;
-
 function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
   const display = listDisplay(props.activity);
   const page = display.kind === "rows" ? display : null;
@@ -469,6 +470,7 @@ function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
   // Trades use the same paged feed; lifecycle records remain in the detailed ledger.
   const end = useEndReached(cursor && !failed && !props.pending ? load : null, cursor ?? "", 160, "[data-activity-panel]");
   const rows = useMemo(() => pageRows?.filter(isActivityTrade) ?? recent?.rows ?? [], [pageRows, recent?.rows]);
+  const searching = useSearchesTrades();
   if (!recent?.rows.length && !page) return <TradePlaceholder kind={display.kind} retry={props.onRefresh} />;
   const profileSource = props.confirmedActivity ? { launchId: props.launchId, activity: props.confirmedActivity } : undefined;
   return <>
@@ -476,8 +478,8 @@ function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
     <TradeList rows={rows} pageMarker={cursor ? end : undefined} activityCount={pageRows?.length}
       units={props.units} explorer={props.explorer} profileSource={profileSource} next={cursor ?? null}
       entering={recent?.entering} slide={recent?.slide} />
-    <HistoryMore load={cursor ? load : undefined} disabled={!!props.pending}
-      loading={props.pending === "more-activity"} label="Loading trades" retry={failed ? "Retry older trades" : undefined} />
+    {!searching && <HistoryMore load={cursor ? load : undefined} disabled={!!props.pending}
+      loading={props.pending === "more-activity"} label="Loading trades" retry={failed ? "Retry older trades" : undefined} />}
   </>;
 }
 
@@ -563,22 +565,29 @@ export const TradeList = memo(function TradeList({ rows, availableRows, history,
   usePublishWalletSellReturns(sellReturns);
   const profileOf = (row: ActivityRow) => profiles[traderProfileKey({ address: row.actor ?? "", timestampMs: row.timestampMs })] ?? null;
   const returnOf = (row: ActivityRow) => row.kind === "curve_sell" ? sellReturns[row.position] : undefined;
-  usePublishTrades(rows, row => tradeFacts(row, { units: unitsOf(row), supply, deployer, smart, explorer, profile: profileOf(row), sellReturn: returnOf(row) }));
   // Keep the chart's return markers current even before the first visit to Trades.
   const requested = useContext(TradeListRequested);
+  const searching = useSearchesTrades() && requested;
+  const head = rows[0]?.position ?? null;
+  const factsAt = useTradeFacts(useInspection()?.launch, requested && !searching, head, seen ? rows.findLast(row => seen.has(row.position))?.position ?? null : null, units.memeDecimals);
+  const factsOf = (row: ActivityRow) => factsAt({ position: row.position, digest: row.digest, side: tradeSide(row) });
+  usePublishTrades(searching ? null : rows, row => tradeFacts(row, { units: unitsOf(row), supply, deployer, smart, explorer, profile: profileOf(row), facts: factsOf(row), sellReturn: returnOf(row) }));
   // A page can include protocol records and filtered trades. Fill the first 25 visible
   // trades, then leave all older pages to Show more.
   // Bound automatic reads when almost the whole history is under the selected floor.
   if (!requested) return null;
+  if (searching) return <FoundTrades head={head} explorer={explorer} sample={rows.map(usdOf)}
+    units={{ symbol: units.symbol, decimals: units.memeDecimals, quote: { symbol: units.quoteSymbol, decimals: units.quoteDecimals } }} />;
   const page = history ? { limit, onReading: history.onReading, footer: (visible: number) =>
     <PoolHistoryMore history={history} visible={visible} limit={limit} reveal={() => setLimit(value => value + 25)} /> } : undefined;
   const fill = visibility.rows.length < 25 && activityCount < INITIAL_ACTIVITY_BUDGET;
   return <>
     {fill && pageMarker && <div aria-hidden="true" data-trade-page="" ref={pageMarker} className={styles.pageMarker} />}
     {!rows.length ? <EmptyState icon={<SwapIcon />} title={next ? "No trades in this page of activity" : "No trades in the loaded activity"} /> :
-    <CompactTradeList page={page} visibility={visibility} side={tradeSide} usd={usdOf} did={row => returnOf(row) !== undefined} sample={rows}
+    <CompactTradeList page={page} visibility={visibility} side={tradeSide} usd={usdOf} did={row => returnOf(row) !== undefined || !!factsOf(row)?.action} sample={rows.map(usdOf)}
       columns={{ worth: tradeWorth(supply), symbol: units.symbol }} entering={entering} leaving={leaving} slide={slide}>
     {(row, state) => <LaunchTradeRow key={row.position} {...state} row={row} units={unitsOf(row)} explorer={explorer}
+      facts={factsOf(row)}
       sellReturn={returnOf(row)}
       observe={observe}
       seen={seen?.has(row.position) ?? false}
@@ -589,26 +598,6 @@ export const TradeList = memo(function TradeList({ rows, availableRows, history,
   </>;
 });
 
-type PoolHistory = Readonly<{ onReading: (reading: boolean) => void; scanned: number; pending: boolean; failed: boolean; load?: () => void }>;
-
-function PoolHistoryMore({ history, visible, limit, reveal }: Readonly<{
-  history: PoolHistory; visible: number; limit: number; reveal: () => void;
-}>) {
-  const { pending, failed, scanned, load } = history;
-  const buffered = visible > limit;
-  const autoFill = !pending && !failed && visible < limit && scanned < INITIAL_ACTIVITY_BUDGET + limit - 25;
-  useEffect(() => {
-    if (autoFill) load?.();
-  }, [autoFill, load]);
-  if (!buffered && !load && !pending) return null;
-  function showMore() {
-    if (!buffered) load?.();
-    if (buffered || !failed) reveal();
-  }
-  return <HistoryMore load={showMore} loading={!buffered && pending}
-    retry={!buffered && failed ? "Retry older trades" : undefined} label="Loading more trades" />;
-}
-
 function tradeSide(row: ActivityRow) {
   return row.kind === "curve_sell" || row.kind === "venue_sell" ? "sell" : "buy";
 }
@@ -618,9 +607,9 @@ function tradeUsd(row: ActivityRow, units: ActivityUnits) {
 }
 
 /** Everything a row of a Blast coin's trades says, from the trade and what the page knows about its wallet. */
-function tradeFacts(row: ActivityRow, { units, supply, deployer, smart, explorer, profile, sellReturn }: Readonly<{
+function tradeFacts(row: ActivityRow, { units, supply, deployer, smart, explorer, profile, facts, sellReturn }: Readonly<{
   units: ActivityUnits; supply: MarketCapSupply | null | undefined; deployer: string | null; smart: ReadonlySet<string>; explorer: TradeExplorer;
-  profile: TraderProfile | null; sellReturn?: SellReturn;
+  profile: TraderProfile | null; facts: TradeFacts | null; sellReturn?: SellReturn;
 }>): TradeRowFacts {
   const paid = exactAtoms(row.amounts.quote, units.quoteDecimals), coins = exactAtoms(row.amounts.meme, units.memeDecimals);
   const usd = tradeUsd(row, units), dollars = exactDecimal(usd);
@@ -630,7 +619,7 @@ function tradeFacts(row: ActivityRow, { units, supply, deployer, smart, explorer
     position: row.position, side: tradeSide(row), timestampMs: row.timestampMs, digest: row.digest, explorer,
     value: usd ? readableUsd(usd) : paid ? compactTradeValue(paid, units.quoteSymbol) : "—", usd,
     at: dollars && coins?.n ? filledAt(dollars, coins, supply) : null,
-    did: tradeDid(null, { usd: dollars, coins }, sellReturn),
+    did: tradeDid(facts, { usd: dollars, coins }, sellReturn),
     coins: { atoms: row.amounts.meme, decimals: units.memeDecimals, symbol: units.symbol, fee: row.fees?.meme },
     paid: row.amounts.quote == null ? null : { atoms: row.amounts.quote, decimals: units.quoteDecimals, symbol: units.quoteSymbol, fee: row.fees?.quote },
     profile, wallet: row.actor,
@@ -638,7 +627,7 @@ function tradeFacts(row: ActivityRow, { units, supply, deployer, smart, explorer
   };
 }
 
-const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, explorer, profile: given, seen, observe, sellReturn, ...state }: TradeRowState & Readonly<{
+const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, explorer, profile: given, seen, observe, facts, sellReturn, ...state }: TradeRowState & Readonly<{
   row: ActivityRow;
   units: ActivityUnits;
   explorer: TradeExplorer;
@@ -647,11 +636,13 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, explorer, prof
   /** The row is on screen. */
   seen: boolean;
   observe: (row: HTMLElement | null) => (() => void) | undefined;
+  /** What the trade was to its wallet. */
+  facts: TradeFacts | null;
   sellReturn?: SellReturn;
 }>) {
   const asked = useTraderProfile(row, seen && given === undefined);
   const supply = useContext(ChartMarketCapSupply);
   const deployer = useLaunchWallet(), smart = useSmartWallets();
   return <TradeRow {...state} observe={observe}
-    {...tradeFacts(row, { units, supply, deployer, smart, explorer, profile: given === undefined ? asked ?? null : given, sellReturn })} />;
+    {...tradeFacts(row, { units, supply, deployer, smart, explorer, profile: given === undefined ? asked ?? null : given, facts, sellReturn })} />;
 });

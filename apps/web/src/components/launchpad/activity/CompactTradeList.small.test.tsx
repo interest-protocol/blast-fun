@@ -15,7 +15,7 @@ type Row = Readonly<{ position: string; usd: string }>;
 
 function Trades({ rows, availableRows }: Readonly<{ rows: readonly Row[]; availableRows?: readonly Row[] }>) {
   const visibility = useTradeVisibility(rows, availableRows, (row: Row, floor: Exact) => compareExact(exactDecimal(row.usd)!, floor) < 0);
-  return <CompactTradeList visibility={visibility} side={() => "buy"} usd={row => row.usd} sample={rows} columns={{ worth: "MC", symbol: null }}>
+  return <CompactTradeList visibility={visibility} side={() => "buy"} usd={row => row.usd} sample={rows.map(row => row.usd)} columns={{ worth: "MC", symbol: null }}>
     {row => <li key={row.position}>{row.usd}</li>}
   </CompactTradeList>;
 }

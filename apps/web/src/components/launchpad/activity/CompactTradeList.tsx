@@ -125,12 +125,6 @@ function useTradeMotion<Row extends { position: string }>(
   return animate;
 }
 
-/** The dollars from which a trade is big for this coin, over its latest trades of any kind the list holds. */
-function useBigTrades<Row extends { position: string }>(rows: readonly Row[], usd: (row: Row) => string | null) {
-  const floor = bigTradeFloor(rows.map(usd));
-  return (row: Row) => isBigTrade(usd(row), floor);
-}
-
 /** A column that has appeared stays, so a later page without the fact moves nothing. */
 function useLatched(shown: boolean) {
   const [latched, latch] = useState(shown);
@@ -149,8 +143,8 @@ export function CompactTradeList<Row extends { position: string }>({
   /** Whether what the trader did is known for this row. */
   did?: (row: Row) => boolean;
   columns: Readonly<{ worth: TradeWorthUnit; symbol: string | null; trader?: boolean }>;
-  /** The coin's latest trades before any filter: what a big trade is measured against. */
-  sample: readonly Row[];
+  /** The dollars of the coin's latest trades before any filter: what a big one is measured against. */
+  sample: readonly (string | null)[];
   visibility: ReturnType<typeof useTradeVisibility<Row>>;
   /** The read leaves trades under $1 out of the rows, so an empty list proves nothing about them. */
   filteredRead?: boolean;
@@ -172,7 +166,7 @@ export function CompactTradeList<Row extends { position: string }>({
   const controls = useRef<HTMLDivElement>(null);
   const { offset, showLatest } = useReadingPosition(controls, visibleRows, inspection?.view.filters, switching, page?.onReading);
   const animate = useTradeMotion(list, visibleRows[0], entering, offset > 0, slide, !!page, side);
-  const isBig = useBigTrades(sample, usd);
+  const floor = bigTradeFloor(sample);
   const didShown = useLatched(!!did && visibleRows.some(did));
   const { worth, symbol, trader = true } = columns;
   const set = useMemo(() => ({ did: didShown, trader, symbol, worth }), [didShown, trader, symbol, worth]);
@@ -188,7 +182,7 @@ export function CompactTradeList<Row extends { position: string }>({
       <TradeRows>
         <ol ref={list} className={tradeListClass} aria-label="Recent trades">
           {rendered.map((row) => children(row, {
-            entering: !page && row.position === entering, leaving: row === leaving, big: isBig(row),
+            entering: !page && row.position === entering, leaving: row === leaving, big: isBigTrade(usd(row), floor),
           }))}
         </ol>
       </TradeRows>

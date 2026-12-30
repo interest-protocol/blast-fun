@@ -113,6 +113,11 @@ test("a phone's table opens from the tabs in the dock, and Chart or Esc puts it 
   await act(async () => { tab("Trades").dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
   assert.equal(page.dataset.coinTable, undefined);
   await act(async () => tab("Trades").click());
+  const filters = page.querySelector<HTMLElement>('[aria-label="Filters"]')!;
+  await act(async () => { filters.focus(); filters.click(); await new Promise(resolve => setTimeout(resolve, 60)); });
+  assert.ok(dom.document.querySelector("[role=dialog]"));
+  await act(async () => { filters.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+  assert.equal(page.dataset.coinTable, "open", "Esc under the filters' own sheet closes only that");
   await act(async () => page.querySelector<HTMLElement>("[data-show]")!.click());
   assert.equal(page.dataset.coinTable, undefined, "a trade shown on the chart uncovers it");
   await act(async () => root.unmount());

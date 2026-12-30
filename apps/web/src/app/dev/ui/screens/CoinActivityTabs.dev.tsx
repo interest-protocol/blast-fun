@@ -52,7 +52,7 @@ function Trades({ worth }: Readonly<{ worth: TradeWorthUnit }>) {
   }));
   usePublishTrades(trades, facts);
   return <CompactTradeList visibility={useTradeVisibility(trades, undefined, isTradeUnderDollar, filter)} side={row => row.side} usd={row => row.usd}
-    did={row => row.did !== null} sample={trades} columns={{ worth, symbol: 'PICO' }}>
+    did={row => row.did !== null} sample={trades.map(trade => trade.usd)} columns={{ worth, symbol: 'PICO' }}>
     {(row, state) => <TradeRow key={row.position} {...state} {...facts(row)} />}
   </CompactTradeList>;
 }

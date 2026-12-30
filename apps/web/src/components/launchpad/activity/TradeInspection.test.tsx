@@ -32,7 +32,7 @@ function Tape({ rows }: Readonly<{ rows: readonly Row[] }>) {
   }));
   usePublishTrades(rows, facts);
   const visibility = useTradeVisibility(rows, undefined, isTradeUnderDollar, filter);
-  return <CompactTradeList visibility={visibility} side={() => "buy"} usd={row => row.usd} sample={rows} columns={{ worth: "MC", symbol: "PICO" }}>
+  return <CompactTradeList visibility={visibility} side={() => "buy"} usd={row => row.usd} sample={rows.map(row => row.usd)} columns={{ worth: "MC", symbol: "PICO" }}>
     {(row, state) => <TradeRow key={row.position} {...state} {...facts(row)} />}
   </CompactTradeList>;
 }

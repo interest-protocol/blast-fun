@@ -18,6 +18,8 @@ export type TraderCohortLabel = "whale" | "sniper";
 export type TradeView = Readonly<{
   /** The coin whose whole wallet history Blast has; null where only the loaded trades are known. */
   coin: string | null;
+  /** The launch or sale whose every trade blast-infra keeps; null for a coin launched elsewhere. */
+  launch: string | null;
   filters: Filters;
   audience: Audience;
   /** `jump`: also bring the Trades tab forward. */
@@ -68,8 +70,8 @@ export function useFillFilter<Row>(describe: (row: Row) => Fill, following?: Rea
   } };
 }
 
-/** Tells the open trader's panel what the list already holds about them, and the filters which labels there are. */
-export function usePublishTrades<Row extends { position: string }>(rows: readonly Row[],
+/** Tells the open trader's panel what the list already holds about them, and the filters which labels there are. Null: another list tells them. */
+export function usePublishTrades<Row extends { position: string }>(rows: readonly Row[] | null,
   facts: (row: Row) => TradeRowFacts) {
   const view = useInspection();
   const supply = useContext(ChartMarketCapSupply);
@@ -78,13 +80,14 @@ export function usePublishTrades<Row extends { position: string }>(rows: readonl
   useEffect(() => { seeSupply?.(supply); }, [seeSupply, supply]);
   const publish = view?.publishLoaded, see = view?.seeLabels;
   useEffect(() => {
+    if (!rows) return;
     const seen = new Set(rows.flatMap(row => facts(row).tags ?? []));
     see?.((["whale", "sniper"] as const).filter(label => seen.has(label)));
     // `facts` reads the same page figures as the rows and is new each render; the rows say when there is something to tell.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, see]);
   useEffect(() => {
-    if (!address) return;
+    if (!address || !rows) return;
     const own = rows.map(facts).filter(row => row.wallet?.toLowerCase() === address);
     const labelled = own.find(row => row.tags?.length), tags = labelled?.tags ?? [];
     publish?.({ address, tags, tagged: labelled?.tagged ?? tagSentence(tags), rows: own });

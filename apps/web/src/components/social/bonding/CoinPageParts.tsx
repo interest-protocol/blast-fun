@@ -1,5 +1,6 @@
 "use client";
 
+import { modalOpen } from "#web/components/ui-libraries/modal-focus.ts";
 import { useInspection } from "#web/components/launchpad/activity/trade-view.ts";
 import { useActivityCounts, type OlderTheses } from "./activity-counts.ts";
 import { TradeFilters } from "#web/components/launchpad/activity/TradeFilters.tsx";
@@ -412,7 +413,8 @@ function ActivityPanel({ name, group, open, children }: Readonly<{ name: Activit
 /** A phone's table: the tabs over Buy and Sell, and the open one's list over the chart, with one button back to it. */
 function PhoneTable({ tabs, up, close, children }: Readonly<{ tabs: ReactNode; up: boolean; close: () => void; children: ReactNode }>) {
   return <section aria-label="Trading activity" onKeyDown={event => {
-    if (event.key !== "Escape" || event.defaultPrevented || !up) return;
+    // A sheet over the table closes first. On a touch screen the focus stays behind it.
+    if (event.key !== "Escape" || event.defaultPrevented || !up || modalOpen()) return;
     event.stopPropagation();
     close();
   }}>

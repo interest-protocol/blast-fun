@@ -892,7 +892,7 @@ test("reading a paged tape keeps the same ordered swaps when 30 new trades arriv
   function Tape({ count }: { count: number }) {
     const rows = cursors(count).map(position => ({ position }));
     const visibility = useTradeVisibility(rows, undefined, () => false);
-    return <CompactTradeList visibility={visibility} side={() => "buy"} usd={() => null} sample={rows} columns={{ worth: "MC", symbol: null }} page={{ limit: 25, footer: () => null }}>
+    return <CompactTradeList visibility={visibility} side={() => "buy"} usd={() => null} sample={[]} columns={{ worth: "MC", symbol: null }} page={{ limit: 25, footer: () => null }}>
       {row => <li key={row.position}>{row.position}</li>}
     </CompactTradeList>;
   }

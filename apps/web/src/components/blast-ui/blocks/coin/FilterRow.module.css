@@ -6,6 +6,8 @@
 .tools { display: flex; flex: none; align-items: center; gap: .25rem; }
 .find { display: flex; align-items: center; }
 .find input { inline-size: 11rem; }
+/* The button beside the field clears it. */
+[data-blast-ui] .find input::-webkit-search-cancel-button { display: none; }
 
 /* A choice that is off is only its word. */
 [data-blast-ui] .row :global(.k-chip) { flex: none; gap: .375rem; block-size: 2rem; border-radius: var(--rd-m); font-size: .8125rem; }
