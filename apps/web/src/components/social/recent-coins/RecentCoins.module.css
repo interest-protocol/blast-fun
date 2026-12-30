@@ -104,7 +104,7 @@
   .row .chip:not([data-current]):hover { background: var(--toolbar-hover); }
   .row .remove:hover { color: var(--ink); }
 }
-@media (max-width: 760px), (pointer: coarse) {
+@media (pointer: coarse) {
   .row button { min-block-size: 44px; min-inline-size: 44px; }
   /* Show two complete destinations before the rail scrolls. Leave both
      the link and its separate remove control at touch size. */
@@ -132,31 +132,4 @@
   }
   .chip b { align-self: end; }
   .chip a > span:last-child { align-self: start; text-align: start; }
-}
-@media (max-width: 760px) {
-  .recent .row, .recent .pending {
-    min-block-size: 44px;
-    background: var(--board-tint-4);
-    border-radius: var(--rd-m);
-  }
-  .recent .coins { align-self: stretch; align-items: center; padding-block: 0; }
-  .recent .row .manage {
-    --px: .25rem;
-    color: var(--ink-2);
-    font-size: .75rem;
-  }
-  .recent [data-browsing] .chip {
-    /* As wide as its ticker, so 8 letters are whole, and at most half the row, so two coins are complete.
-       The change under the ticker has a fixed width, so nothing moves. */
-    flex: none;
-    min-inline-size: max(5.5rem, calc((100% - .5rem) / 3));
-    max-inline-size: calc((100% - .25rem) / 2);
-    background: transparent;
-  }
-  .recent [data-browsing] .chip a {
-    flex: 1;
-    grid-template-columns: 1.125rem minmax(0, 1fr);
-    min-inline-size: 0;
-  }
-  .recent [data-browsing] .chip b { max-inline-size: 100%; }
 }

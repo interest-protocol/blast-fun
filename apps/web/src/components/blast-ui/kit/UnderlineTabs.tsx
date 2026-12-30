@@ -27,7 +27,8 @@ export function useTabMotion(): TabMotion {
 type Props<T extends string> = Readonly<{
   label: string;
   tabs: readonly T[];
-  tab: T;
+  /** Null while none is open. */
+  tab: T | null;
   names: Readonly<Record<T, string>>;
   keys?: Readonly<Record<T, string>>;
   unread?: Readonly<Partial<Record<T, boolean>>>;
@@ -48,10 +49,10 @@ type Props<T extends string> = Readonly<{
 // The selected word sizes the line, including on the server and while fonts load.
 // Only a change of selection needs geometry. Ref cleanup sees the outgoing line
 // mid-flight, before React removes it, even when the phone replaces its screen.
-function useUnderline(tab: string, motion?: TabMotion, instant?: boolean) {
+function useUnderline(tab: string | null, motion?: TabMotion, instant?: boolean) {
   const local = useTabMotion();
   return useCallback((line: HTMLSpanElement | null) => {
-    if (!line || instant) return;
+    if (!line || instant || tab === null) return;
     const buttons = motion ? Array.from(line.closest('[role="tablist"]')!.querySelectorAll<HTMLElement>('[role="tab"]')) : [];
     const previous = motion ?? local;
     const from = previous.current;

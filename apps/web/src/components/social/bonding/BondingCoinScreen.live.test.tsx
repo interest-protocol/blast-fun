@@ -846,7 +846,7 @@ test("the market cap leads in USD whichever currency the price line shows", asyn
   assert.equal(label(), "Market cap");
   assert.equal(lead(), "$1.5M");
   assert.equal(small(), "$0.002");
-  assert.equal(container.querySelector('[data-market-fact="USD high"] dd')?.textContent, "$3M", "the high counts the same supply");
+  assert.equal(container.querySelector('[data-market-fact="ATH"] dd')?.textContent, "$3M", "the high counts the same supply");
   const fdv = () => [...container.querySelectorAll("dt")].find(label => label.textContent === "FDV")?.nextElementSibling?.textContent;
   assert.equal(fdv(), "$2M", "the chart close also prices total supply");
   await priceCurrency(container).choose("quote");

@@ -11,7 +11,7 @@ const { CREATE_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts"
 const { ChartMarketCapSupply } = await import("#web/components/launchpad/chart/chart-market-cap.ts");
 const { CoinPriceCurrencyProvider } = await import("#web/components/launchpad/chart/CoinPriceCurrency.tsx");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
-const { PoolCoinLinks } = await import("./PoolCoinLinks.tsx");
+const { PoolCoinActions } = await import("./PoolCoinActions.tsx");
 
 const COIN = {
   coinType: `0x${"a".repeat(64)}::frog::FROG`, symbol: "FROG", name: "Frog", iconUrl: null, quoteSymbol: "USDC",
@@ -25,7 +25,7 @@ const READ: ChartPriceRead = { provenance: PROVEN, poolKey: "bluefin:0x1", curso
 type Page = Readonly<{ read: ChartPriceRead | null; supply?: MarketCapSupply | null; quote?: Readonly<{ type: string; symbol: string }> }>;
 const USDC = { type: CREATE_QUOTE_TYPE, symbol: "USDC" };
 
-function mountLinks(t: test.TestContext) {
+function mountActions(t: test.TestContext) {
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
   const container = document.body.appendChild(document.createElement("div"));
   container.dataset.blastUi = "";
@@ -38,7 +38,7 @@ function mountLinks(t: test.TestContext) {
       await act(async () => root.render(withQueryClient(client,
         <CoinPriceCurrencyProvider quoteType={quote.type} quoteSymbol={quote.symbol}>
           <ChartMarketCapSupply value={supply}>
-            <PoolCoinLinks coin={{ ...COIN, quoteSymbol: quote.symbol }} units={{ memeDecimals: 6, quoteDecimals: 6 }} read={read} follow={null} />
+            <PoolCoinActions coin={{ ...COIN, quoteSymbol: quote.symbol }} units={{ memeDecimals: 6, quoteDecimals: 6 }} read={read} follow={null} />
           </ChartMarketCapSupply>
         </CoinPriceCurrencyProvider>)));
       await act(async () => settleQueries(client));
@@ -50,7 +50,7 @@ function mountLinks(t: test.TestContext) {
 
 /** On 2026-12-23 a graduated presale's card could state the pool's price from before its last trade, while the header still waited. */
 test("a pool coin's share card waits with the header for its price", async (t) => {
-  const { show, openCard, lead } = mountLinks(t);
+  const { show, openCard, lead } = mountActions(t);
   await show({ read: null, supply: SUPPLY });
   await openCard();
   assert.equal(lead(), "Market cap \u2014");
@@ -60,7 +60,7 @@ test("a pool coin's share card waits with the header for its price", async (t) =
 
 /** On 2026-12-24 a listed coin's card opened between its price and its supply kept "Market cap \u2014" while the header went on to the figure. */
 test("a pool coin's share card waits with the header for its supply", async (t) => {
-  const { show, openCard, lead } = mountLinks(t);
+  const { show, openCard, lead } = mountActions(t);
   await show({ read: READ });
   await openCard();
   assert.equal(lead(), "Market cap \u2014");
@@ -70,7 +70,7 @@ test("a pool coin's share card waits with the header for its supply", async (t) 
 
 // This fails if a card, a picture that stays, can be shared with a price from before a drop or a time away.
 test("a pool coin's share card waits while live data has not confirmed the page's price", async (t) => {
-  const { show, openCard, lead } = mountLinks(t);
+  const { show, openCard, lead } = mountActions(t);
   await show({ read: { ...READ, behindFence: true }, supply: SUPPLY });
   await openCard();
   assert.equal(lead(), "Market cap \u2014");
@@ -79,7 +79,7 @@ test("a pool coin's share card waits while live data has not confirmed the page'
 });
 
 test("without a rate the card leads with the price in the pool's own coin, as the header does", async (t) => {
-  const { show, openCard, lead } = mountLinks(t);
+  const { show, openCard, lead } = mountActions(t);
   await show({ read: READ, supply: SUPPLY, quote: { type: `0x${"b".repeat(64)}::wal::WAL`, symbol: "WAL" } });
   await openCard();
   assert.equal(lead(), "Price 0.002\u00a0WAL");

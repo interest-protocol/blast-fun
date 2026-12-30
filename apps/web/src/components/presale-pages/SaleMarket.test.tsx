@@ -69,7 +69,7 @@ test("tablet presales retain volume and holders below the compact header", async
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); });
   await act(async () => root.render(view(fixtureMarket(), {
-    header: { identity: null, metadata: null },
+    header: { coin: { key: "coin", iconUrl: null, symbol: "COIN" }, identity: null, meta: { addresses: null, chips: null } },
     chart: (_: MarketExtras, content: { overview: React.ReactNode }) => content.overview,
   })));
   assert.match(container.textContent!, /24h volume/);
@@ -503,14 +503,14 @@ for (const sameSize of [true, false]) test(`on the coin page a pending market ke
     container.remove();
   });
   const { presale, terms } = fixtureDetail("kstl");
-  await act(async () => root.render(withQueryClient(client, <SaleMarket sale={{ ...presale, venue: "cetus", launched_ms: coin.launched_ms }} terms={terms} nowMs={nowMs} header={{ identity: null, metadata: null } as never} />)));
+  await act(async () => root.render(withQueryClient(client, <SaleMarket sale={{ ...presale, venue: "cetus", launched_ms: coin.launched_ms }} terms={terms} nowMs={nowMs} header={{ coin: { key: "coin", iconUrl: null, symbol: "COIN" }, identity: null, meta: { addresses: null, chips: null } } as never} />)));
   await waitFor(() => container.querySelector("[inert] [data-kline-plot]"), "the press's candles", 3_000);
   assert.equal(container.querySelector('[aria-label="Loading price history"]'), null);
   assert.ok(requests.includes("/api/social/home/market"), "the market is still on its way");
   assert.ok(container.querySelector("[data-cap-label]"), "the header holds the market cap's place, which sets a phone's plot height");
   assert.ok(container.querySelector("[data-cap-price]"), "the presale price keeps its own column");
   assert.deepEqual([...container.querySelectorAll("[data-header-facts] dt")].map((cell) => cell.textContent),
-    ["24h volume", "Holders", "USD high"], "all three facts keep their places while the pool loads");
+    ["24h volume", "Liquidity", "Holders", "ATH", "Supply"], "all five facts keep their places while the pool loads");
   assert.ok(!requests.some((path) => path.endsWith("/candles")), "the picture reads nothing");
   assert.ok(container.querySelector("[inert] [data-kline-plot]"));
   await act(async () => { market.resolve(Response.json(fixtureCoinMarket({ quote: coin.quote, pool: { id: poolKey.slice("cetus:".length), venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: now } }))); });

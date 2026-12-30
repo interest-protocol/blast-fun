@@ -1,15 +1,15 @@
 "use client";
 
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { useState, type ReactNode } from "react";
-import { AlertCircleIcon, BookIcon, DocIcon, ExternalIcon, GlobeIcon, LinkIcon, PlusIcon, ShareIcon, TelegramIcon, XLogo } from "../../Icons.tsx";
+import { use, type ReactNode } from "react";
+import { AlertCircleIcon, BookIcon, DocIcon, ExternalIcon, FloatingWindowIcon, GlobeIcon, LinkIcon, PlusIcon, SearchIcon, ShareIcon, TelegramIcon, XLogo } from "../../Icons.tsx";
 import { CopyButton, CopyGlyph } from "../../CopyButton.tsx";
 import { IconButton, IconButtonLink } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../kit/KitSheet.tsx";
-import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
 import { CoinShare } from "./CoinShareCard.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
+import { useExplorerUrl } from "../../use-wallet-explorer.ts";
+import { CoinLink } from "./coin-link-context.ts";
 import { linkTip } from "./link-tip.ts";
 import type { CoinShareModel } from "./coin-share-card.ts";
 import type { CoinRiskModel } from "./coin-risk-card.ts";
@@ -37,7 +37,7 @@ export function CoinFollow({ following, callsign, onToggle }: Readonly<{
   </KitButton>;
 }
 
-/** The coin's follow control, a glyph beside Share: a plus, then a check once followed. */
+/** The coin's follow control, first of the header's actions: a plus, then a check once followed. */
 export function CoinFollowIcon({ symbol, following, retry = false, waiting = false, onToggle }: Readonly<{
   symbol: string; following: boolean; onToggle: () => void;
   /** The saved coins could not be read: a press reads them again. */
@@ -54,58 +54,86 @@ export function CoinFollowIcon({ symbol, following, retry = false, waiting = fal
   </HoverTip>;
 }
 
-export function CoinProjectLinks({ links, share, sharePending = false, risk, follow, children }: Readonly<{
+/** The coin's own places, after its checks: the project's links, the coin on the viewer's explorer, and its short link. */
+export function CoinProjectLinks({ links, coinType }: Readonly<{
   links: readonly Readonly<{ label: string; url: string }>[];
-  /** The coin's share card, opened from the row's first glyph. */
-  share?: CoinShareModel | null;
-  /** The share card waits for a price: Share and Copy link hold their places, dimmed, so no icon moves when it lands. */
-  sharePending?: boolean;
-  /** The coin's risk check, offered beside the share card when the page has its checks. */
-  risk?: CoinRiskModel | null;
-  /** The coin's follow glyph, right after Share. */
-  follow?: ReactNode;
-  children?: ReactNode;
+  /** Opens the coin on the explorer chosen in Settings. */
+  coinType?: string | null;
 }>) {
-  if (!links.length && !children && !share && !sharePending && !follow) return null;
-  return <span className={styles.coinActions}>
-    {share && <CoinShare model={share} risk={risk} triggerClassName={styles.projectLink} />}
-    {!share && sharePending && <IconButton className={styles.projectLink} size="xs" aria-label="Share card" disabled><ShareIcon /></IconButton>}
-    {follow}
-    {links.map(({ label, url }) => <HoverTip key={label} say={linkTip(label, url)}>
-      <IconButtonLink className={styles.projectLink} aria-label={linkTip(label, url)} href={url} target="_blank" rel="nofollow noopener noreferrer" size="xs">
+  const explorer = useExplorerUrl("coin", coinType);
+  // The page's one link (`coinLink`), beside its socials so it is found where links are.
+  const url = use(CoinLink);
+  if (!links.length && !explorer && !url) return null;
+  return <span className={styles.coinLinks}>
+    {links.map(({ label, url: href }) => <HoverTip key={label} say={linkTip(label, href)}>
+      <IconButtonLink className={styles.projectLink} aria-label={linkTip(label, href)} href={href} target="_blank" rel="nofollow noopener noreferrer" size="xs">
         {projectLinkIcon(label)}
       </IconButtonLink>
     </HoverTip>)}
-    {/* The coin's one link (`coinLink`), beside its socials so it is found where links are. */}
-    {share && <CopyButton className={styles.projectLink} size="xs" icon={<LinkIcon />} label={linkTip("Copy link", share.url)} tip={linkTip("Copy link", share.url)}
+    {explorer && <HoverTip say={linkTip("Explorer", explorer)}>
+      <IconButtonLink className={styles.projectLink} aria-label={linkTip("Explorer", explorer)} href={explorer} target="_blank" rel="noopener noreferrer" size="xs"><SearchIcon /></IconButtonLink>
+    </HoverTip>}
+    {url && <CopyButton className={styles.projectLink} size="xs" icon={<LinkIcon />} label={linkTip("Copy link", url)} tip={linkTip("Copy link", url)}
       failureMessage="Copying is blocked here. Copy the link from the address bar instead."
-      onCopy={() => navigator.clipboard.writeText(share.url).then(() => true)} />}
-    {!share && sharePending && <IconButton className={styles.projectLink} size="xs" tone="muted" aria-label="Copy link" disabled><LinkIcon /></IconButton>}
+      onCopy={() => navigator.clipboard.writeText(url).then(() => true)} />}
+  </span>;
+}
+
+/** A phone's page in a window of its own, to keep the coin in view beside other work. */
+const FLOATING = "popup,width=420,height=800";
+
+/** What a viewer does with the coin, at the end of its first row: follow, share, float, and what the page adds (`children`). */
+export function CoinActions({ share, sharePending = false, shareMenu, risk, follow, floating = false, children }: Readonly<{
+  /** The coin's share card. */
+  share?: CoinShareModel | null;
+  /** The share card waits for a price: Share holds its place, dimmed. */
+  sharePending?: boolean;
+  /** Share for a coin whose card could never fill its market cap. */
+  shareMenu?: ReactNode;
+  /** The coin's risk check, offered beside the share card when the page has its checks. */
+  risk?: CoinRiskModel | null;
+  follow?: ReactNode;
+  /** Offers the page in a small window; a phone, which has none, does not show it. */
+  floating?: boolean;
+  children?: ReactNode;
+}>) {
+  if (!children && !share && !sharePending && !shareMenu && !follow && !floating) return null;
+  return <span className={styles.coinActions}>
+    {follow}
+    {shareMenu}
+    {share && <CoinShare model={share} risk={risk} triggerClassName={styles.projectLink} />}
+    {!share && sharePending && <IconButton className={styles.projectLink} size="xs" aria-label="Share card" disabled><ShareIcon /></IconButton>}
+    {floating && <HoverTip say="Open in a small window">
+      <IconButton className={styles.projectLink} data-floating="" size="xs" aria-label="Open in a small window"
+        onClick={() => window.open(window.location.href, "_blank", FLOATING)}><FloatingWindowIcon /></IconButton>
+    </HoverTip>}
     {children}
   </span>;
 }
 
-export function CoinMetadataRow({ metadata, stats, showCurrency = false }: Readonly<{
-  metadata: ReactNode; stats?: ReactNode; showCurrency?: boolean;
-}>) {
-  return <div className={styles.headerMetadata} data-coin-actions="">
-    {metadata}
-    {(stats || showCurrency) && <span className={styles.mobileDetails}><CoinHeaderDetails metadata={metadata} stats={stats} showCurrency={showCurrency} /></span>}
-  </div>;
+/** What a coin says about itself in the header's first row, by place. A narrow screen keeps `addresses`, `promote` and `more` in Coin details. */
+export type CoinHeaderMeta = Readonly<{
+  /** The coin and its dev, each copied in one press. */
+  addresses: ReactNode;
+  /** Age, venue and the checks, then the project's links. */
+  chips: ReactNode;
+  /** A phone's service warning: that page has no top bar to carry it. */
+  status?: ReactNode;
+  actions?: ReactNode;
+  promote?: ReactNode;
+  /** Only in Coin details: following the dev. */
+  more?: ReactNode;
+}>;
+
+export function CoinHeaderRow({ meta, narrow }: Readonly<{ meta: CoinHeaderMeta; narrow: boolean }>) {
+  return <>
+    {!narrow && <div className={styles.headerMetadata} data-coin-addresses="">{meta.addresses}</div>}
+    <div className={styles.headerChips} data-coin-chips="">{meta.chips}</div>
+    {(meta.actions || meta.promote) && <div className={styles.headerActions} data-coin-actions="">{meta.status}{meta.actions}{!narrow && meta.promote}</div>}
+  </>;
 }
 
-/** Secondary phone information stays available without taking height from the plot. */
-function CoinHeaderDetails({ metadata, stats, showCurrency }: Readonly<{ metadata: ReactNode; stats?: ReactNode; showCurrency: boolean }>) {
-  const [open, setOpen] = useState(false);
-  return <KitSheet open={open} onOpenChange={setOpen}>
-    <KitSheetTrigger render={<KitButton variant="text" size="lg" aria-label={showCurrency ? "Stats and price currency" : "Stats"}>Stats</KitButton>} />
-    <KitSheetPopup>
-      <KitSheetHeader title="Token details" />
-      <div className={styles.headerDetails}>
-        {showCurrency && <div className={styles.detailsCurrency}><span>Price currency</span><PriceCurrencySelect /></div>}
-        <div className={styles.detailsStats}>{stats}</div>
-        <div className={styles.detailsMetadata}>{metadata}</div>
-      </div>
-    </KitSheetPopup>
-  </KitSheet>;
+/** The part of the first row a narrow screen has no room for, behind Coin details. */
+export function CoinDetailsRow({ meta }: Readonly<{ meta: CoinHeaderMeta }>) {
+  return <div className={styles.headerMetadata} data-coin-addresses="">{meta.addresses}{meta.promote}{meta.more}</div>;
 }

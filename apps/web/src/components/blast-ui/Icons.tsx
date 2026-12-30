@@ -593,6 +593,26 @@ export const ExpandIcon = ({ expanded, ...p }: IconProps & Readonly<{ expanded: 
   <LineIcon {...p}><path d={expanded ? "M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5" : "M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"} /></LineIcon>
 );
 
+/** This page in a small window of its own. */
+export const FloatingWindowIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M10 19H5.5A2.5 2.5 0 0 1 3 16.5V7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5V10" /><rect x="13" y="13" width="8" height="6" rx="1.5" /></LineIcon>
+);
+
+/** How long ago a coin launched: a sprout. */
+export const AgeIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M12 20.5V11M12 13C12 9 9 6.5 3.5 6.5 3.5 10.5 6.5 13 12 13M12 11c0-4.5 3-7.5 8.5-7.5C20.5 8 17.5 11 12 11" /></LineIcon>
+);
+
+/** Who made the coin: a chef's hat. */
+export const DevIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M7 13.5a4.5 4.5 0 1 1 1.2-8.6 4.5 4.5 0 0 1 7.6 0A4.5 4.5 0 1 1 17 13.5V20.5H7zM7 17h10" /></LineIcon>
+);
+
+/** Wallets that move together: three joined dots. */
+export const BundleIcon = (p: IconProps) => (
+  <LineIcon {...p}><circle cx="12" cy="5.5" r="2.5" /><circle cx="5.5" cy="18" r="2.5" /><circle cx="18.5" cy="18" r="2.5" /><path d="m10.8 7.7-4.1 8M13.2 7.7l4.1 8M8 18h8" /></LineIcon>
+);
+
 /** Keep a coin at the top of the list; filled once it is kept. */
 export const PinIcon = ({ filled = false, ...p }: IconProps & Readonly<{ filled?: boolean }>) => (
   <LineIcon {...p}><path fill={filled ? "currentColor" : undefined} d="M12 15v5.5M8.5 3.5h7M9.5 3.5v6l-3 3.5v2h11v-2l-3-3.5v-6" /></LineIcon>

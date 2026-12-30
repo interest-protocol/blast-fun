@@ -5,14 +5,16 @@ import { useActivityCounts, type OlderTheses } from "./activity-counts.ts";
 import { TradeFilters } from "#web/components/launchpad/activity/TradeFilters.tsx";
 import clsx from "clsx";
 import { createPortal } from "react-dom";
-import { PanelRightIcon } from "#web/components/blast-ui/Icons.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { ChartCandlesIcon, PanelRightIcon } from "#web/components/blast-ui/Icons.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { ResizeEdge } from "#web/components/blast-ui/kit/ResizeEdge.tsx";
 import { TABLE_LIMITS } from "#web/components/blast-ui/prefs.ts";
+import { CoinTableDock } from "#web/components/blast-ui/blocks/coin/table-dock.ts";
 import { CoinTradesSide } from "#web/components/blast-ui/blocks/coin/trades-side.ts";
 import { previewTableSize, setShellPref, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
-import { Activity, Fragment, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { Activity, Fragment, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { WHOLE_MAP } from "#web/components/blast-ui/blocks/coin/map-view.ts";
 import { useMapLocation } from "./map-location.ts";
 import { GroupVisits } from "./GroupVisits.tsx";
@@ -31,13 +33,9 @@ import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBou
 import { Explained } from "./CoinHeaderParts.tsx";
 import { numberTiming, type NumberTiming } from "./number-timing.ts";
 export { ChartCard } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
-import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
+import { readableUsd } from "#web/lib/market-format.ts";
 import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import { rowFacts } from "./coin-market-facts.ts";
-import { bxAgo } from "@blast/core/lib/format.ts";
-import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
-import type { LastTrade, TradeCounts } from "./listed-pressure.ts";
 import { SERVICES_RULE, STAT_WORD, TOP10_NOTE, TOP10_SERVICES_WORD, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
@@ -124,122 +122,8 @@ export function MarketOverview({
   </section>;
 }
 
-/** The window's buying against its selling, as the board draws it under the plot. Wallets are null where nobody counted them. */
-export type Pressure = Readonly<{ bought: number; sold: number; buyers: number | null; sellers: number | null; unpriced: number; partial?: boolean; window: string; lastTrade?: LastTrade }>;
-
-/**
- * Which way the window leaned, in one line a trader can read without arithmetic.
- *
- * The bar is dollars, the counts beside it are wallets: a window can be bought by one wallet and
- * sold by forty and still lean green, and that is the thing worth seeing, so both are on the screen
- * rather than one standing in for the other.
- *
- * A window with no priced trade draws no bar, because an empty bar reads as "balanced" when the
- * truth is "not known" -- but it keeps the band's height, so the chart above does not drop 30px
- * when a late read lands. Reserved and empty, never collapsed.
- */
-/**
- * Dollars bought less dollars sold, with its own sign: "Net +$4.1K", "Net \u2212$920".
- *
- * A true minus sign, not a hyphen, because this sits beside percentages in the same line and a
- * hyphen reads as a dash between two figures. A net of nothing is "Net $0", not "Net +$0": a
- * window that bought and sold the same did not lean, and a plus sign would say it leaned up.
- */
-function netText(pressure: Pressure): string {
-  // Less than half a cent is what adding up leaves, not a lean.
-  const exact = pressure.bought - pressure.sold;
-  const net = Math.abs(exact) < 0.005 ? 0 : exact;
-  const size = readableUsd(numberDecimal(Math.abs(net)));
-  return net === 0 ? `Net ${size}` : `Net ${net > 0 ? "+" : "\u2212"}${size}`;
-}
-
-/** Unknown is a blank that holds its line, never a zero. */
-const walletsText = (count: number | null) => count === null ? "\u00a0" : `${count.toLocaleString("en-US")} ${count === 1 ? "wallet" : "wallets"}`;
-
-const tradesText = (count: number, side: "buy" | "sell") => `${count.toLocaleString("en-US")} ${side}${count === 1 ? "" : "s"}`;
-
-/** A dollar split excludes unpriced swaps. The count split includes them. */
-function UnpricedTrades({ pressure }: Readonly<{ pressure: Pressure }>) {
-  if (pressure.partial) return <p className={styles.pressureNote}>Some trades left out: no price</p>;
-  const count = pressure.unpriced;
-  if (!count) return null;
-  return <p className={styles.pressureNote}>{count.toLocaleString("en-US")} {count === 1 ? "trade" : "trades"} left out: no price</p>;
-}
-
-function PressureAge({ at, live }: LastTrade) {
-  const now = useCommitClock(at !== null);
-  if (at === null) return <>Time unavailable</>;
-  const age = now ? bxAgo(at, now) : null;
-  const displayText = age === "now" ? "just now" : age ? `${age} ago` : "—";
-  return <>{live ? "Last trade" : "Last known trade"} <DateStamp at={at} label="last trade time" displayText={displayText} /></>;
-}
-
-/** The net and the period it covers stay independent of the selected chart range. */
-function PressureSummary({ pressure }: Readonly<{ pressure: Pressure | TradeCounts }>) {
-  const { lastTrade, window } = pressure;
-  const showWindow = !lastTrade || window !== "last trade" || lastTrade.at === null;
-  return <span className={styles.pressureNet}>
-    {"bought" in pressure && <span className={styles.pressureAmount}>{netText(pressure)}<span className={styles.pressureDivider}> · </span></span>}
-    <span className={styles.pressureWindow}>
-      {showWindow && window}
-      {showWindow && lastTrade && " · "}
-      {lastTrade && <PressureAge {...lastTrade} />}
-    </span>
-  </span>;
-}
-
-export function PressureBar({ pressure, listed = false }: Readonly<{ pressure: Pressure | TradeCounts | null; listed?: boolean }>) {
-  // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
-  // cannot read as "balanced") and a blank row of the same shape, so the two states measure alike
-  // whatever the font does.
-  //
-  // The same shape means all three cells, not one blank span. With one, the filled row and the
-  // reserved row agreed only as long as the filled one stayed a single line; measured at 390px the
-  // filled row ran to two and the band grew by 17px when a late read landed. The cells are here and
-  // the CSS lays the row out in a fixed number of lines at each width, so neither state can wrap
-  // into a height the other does not have.
-  if (!pressure) return <div aria-hidden="true" className={styles.pressure} data-listed={listed || undefined} data-empty="">
-    <div className={styles.pressureTrack} />
-    <p className={styles.pressureRow}>
-      {/* Three cells, because the filled row has three and a band at two shapes is a band that
-          moves. `pressureReserve` is `dev`'s: under 21rem each side's wallet count wraps to a line
-          of its own, so the empty state has to reserve that line on each side or the card is one
-          line shorter before its figures land than after. */}
-      <span className={styles.pressureBuySide}>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
-      <span className={styles.pressureNet}>&nbsp;</span>
-      <span className={styles.pressureSellSide}>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
-    </p>
-  </div>;
-  const counts = "buys" in pressure;
-  const buy = counts ? pressure.buys : pressure.bought;
-  const sell = counts ? pressure.sells : pressure.sold;
-  const bought = (buy / (buy + sell)) * 100;
-  const buyShare = Math.round(bought);
-  return <div className={styles.pressure} data-listed={listed || undefined}>
-    {/*
-      * Drawn as two rects on a 100-unit viewBox, not a styled span: the CSP drops a style attribute
-      * in the server's HTML, so an inline width would leave the bar empty until hydration and then
-      * snap. `width` on a rect is a real attribute and arrives with the first paint.
-      */}
-    <svg className={styles.pressureTrack} viewBox="0 0 100 1" preserveAspectRatio="none" role="img"
-      aria-label={`Buying ${buyShare}% of ${counts ? "trades" : "the window's dollars"}, selling ${100 - buyShare}%`}>
-      <rect className={styles.pressureBuy} x="0" y="0" width={bought} height="1" />
-      <rect className={styles.pressureSell} x={bought} y="0" width={100 - bought} height="1" />
-    </svg>
-    <p className={styles.pressureRow}>
-      <span className={styles.pressureBuySide}>
-        {counts ? <b>{tradesText(buy, "buy")}</b> : <>Buying <b>{readableUsd(numberDecimal(buy))}</b></>}
-        <span className={styles.pressureWallets}>{walletsText(counts ? null : pressure.buyers)}</span>
-      </span>
-      <PressureSummary pressure={pressure} />
-      <span className={styles.pressureSellSide}>
-        <span className={styles.pressureWallets}>{walletsText(counts ? null : pressure.sellers)}</span>
-        {counts ? <b>{tradesText(sell, "sell")}</b> : <><b>{readableUsd(numberDecimal(sell))}</b> Selling</>}
-      </span>
-    </p>
-    {!counts && <UnpricedTrades pressure={pressure} />}
-  </div>;
-}
+/** The window's buying against its selling, for `CoinFlow`'s dollars. Wallets are null where nobody counted them. */
+export type Pressure = Readonly<{ bought: number; sold: number; buyers: number | null; sellers: number | null; unpriced: number; partial?: boolean; window: string }>;
 
 import { RISK_WORD, type RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 
@@ -396,6 +280,36 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
     balances={shown ? <CurrentMap key={coinType} coinType={coinType} units={units} /> : null}>{children}</HoldersMapSwitch>;
 }
 
+/** The lists that ask for their data only once their tab is opened. */
+const opensOnRequest = (key: ActivityTab, coin: boolean) => key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders");
+
+/** Another part of the page asked for the trades: `open` draws them at once, `after` runs once per request. */
+function useTradesRequest(open: () => void, after: () => void) {
+  const request = useInspection()?.request ?? 0;
+  const [handled, setHandled] = useState(0);
+  if (request !== handled) {
+    setHandled(request);
+    open();
+  }
+  const answer = useEffectEvent(after);
+  useEffect(() => { if (request) answer(); }, [request]);
+}
+
+/** Whether a phone's table is up. A visit comes back with it as it was, and a link to the holders' map opens it. */
+function usePhoneTable(visitKey: string | null, map: object | null) {
+  const dock = useContext(CoinTableDock);
+  const show = dock?.raise;
+  const up = dock?.raised === true;
+  const key = visitKey && visitKey + ":up";
+  const raise = useCallback((next: boolean) => {
+    show?.(next);
+    if (key) saveListContent(key, next);
+  }, [show, key]);
+  useEffect(() => { if (map) show?.(true); }, [map, show]);
+  useListContent(key, up, saved => show?.(saved), { restoreOnMount: true });
+  return { place: dock?.place ?? null, up, raise };
+}
+
 /**
  * Keep the Trades feed running for the chart while other tabs are visible.
  * Defer holder lookups, rankings and the Theses signing provider until requested.
@@ -415,9 +329,6 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean;
 }>) {
   const [tab, setTab] = useState<ActivityTab>(defaultTab);
-  const inspection = useInspection();
-  const request = inspection?.request ?? 0;
-  const [handled, setHandled] = useState(0);
   const id = useId();
   const read = useActivityCounts(counted?.coinType ?? null, counted?.older);
   const counts = given ?? (counted && read);
@@ -437,24 +348,20 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   }
   function select(key: ActivityTab) {
     activate(key);
+    raise(true);
     if (holderMap) location.front(key === "holders");
     if (visitKey) saveListContent(visitKey, key);
   }
+  const { place, up, raise } = usePhoneTable(visitKey, mapNamed ? arrival : null);
   // Beside the chart the trades are always in view, so the table keeps its own tab.
   const side = useContext(CoinTradesSide);
   const beside = side?.beside === true && side.slot !== null;
-  if (request !== handled) {
-    setHandled(request);
-    if (!beside) activate("trades");
-  }
-  const lastJump = useRef(0);
-  useEffect(() => {
-    if (!request || lastJump.current === request) return;
-    lastJump.current = request;
+  useTradesRequest(() => { if (!beside) activate("trades"); }, () => {
     if (beside) return;
+    raise(true);
     if (holderMap) location.front(false);
     if (visitKey) saveListContent(visitKey, "trades");
-  }, [request, visitKey, holderMap, location, beside]);
+  });
   function showVestings() {
     select("vestings");
     document.getElementById(id + "-vestings")?.focus({ preventScroll: true });
@@ -474,28 +381,54 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   useListContent(visitKey, tab, saved => {
     if (tabs.some(([key]) => key === saved)) activate(saved);
   }, { visit });
-  const mounted = (key: ActivityTab) => (coin ? visited.has(key) || open === key : open === key)
-    || !(lazy || key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders"));
+  const mounted = (key: ActivityTab) => open === key || (coin && visited.has(key)) || !(lazy || opensOnRequest(key, coin));
+  const tabRow = <UnderlineTabs<ActivityTab> label="Trading activity" className={clsx(styles.activityTabs, vestings && styles.vestingTabs)} instant panelGroup={id}
+    tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES} tab={place && !up ? null : open ?? null} counts={counts} onTab={select} />;
+  const summary = (list: ReactNode) => holderSummary ? holderSummary(showVestings, list) : list;
+  const lists = <>
+    <TradeFilters active={open === "trades"} />
+    {tabs.map(([key]) => <ActivityPanel key={key} name={key} group={id} open={open === key} lead={!holders && key === "trades" ? summary(null) : null}>
+      {mounted(key) ? key === "holders" ? summary(panels.holders) : panels[key] : undefined}
+    </ActivityPanel>)}
+  </>;
+  if (place) return createPortal(<PhoneTable tabs={tabRow} up={up} close={() => {
+    raise(false);
+    document.getElementById(id + "-" + open)?.focus({ preventScroll: true });
+  }}>{lists}</PhoneTable>, place);
   return <>
     {beside && createPortal(<TradesBeside>{panels.trades}</TradesBeside>, side.slot!)}
     {open && <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
       <div className={styles.activityHead}>
-        <div className={styles.activityNavigation}>
-          <UnderlineTabs<ActivityTab> label="Trading activity" className={clsx(styles.activityTabs, vestings && styles.vestingTabs)} instant panelGroup={id}
-            tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES} tab={open} counts={counts} onTab={select} />
-        </div>
+        <div className={styles.activityNavigation}>{tabRow}</div>
         {open === "trades" && <MoveTrades />}
-        <TradeFilters active={open === "trades"} />
       </div>
-      {tabs.map(([key]) => <div className={styles.activityPanel} tabIndex={0} data-activity-panel={key} key={key} hidden={open !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
-        {open === "trades" && key === "trades" && !holders && holderSummary?.(showVestings, null)}
-        {mounted(key) && <Activity mode={open === key || key === "trades" || key === "holders" ? "visible" : "hidden"}><SectionBoundary subject={key}>
-          {key === "holders" && holderSummary ? holderSummary(showVestings, panels.holders) : panels[key]}
-        </SectionBoundary></Activity>}
-      </div>)}
+      {lists}
       {coin && <TableEdge />}
     </section>}
   </>;
+}
+
+/** One tab's list. Trades and Holders stay live behind another tab. */
+function ActivityPanel({ name, group, open, lead, children }: Readonly<{ name: ActivityTab; group: string; open: boolean; lead: ReactNode; children: ReactNode }>) {
+  return <div className={styles.activityPanel} tabIndex={0} data-activity-panel={name} hidden={!open} id={`${group}-${name}-panel`} role="tabpanel" aria-labelledby={`${group}-${name}`}>
+    {open && lead}
+    {children !== undefined && <Activity mode={open || name === "trades" || name === "holders" ? "visible" : "hidden"}><SectionBoundary subject={name}>{children}</SectionBoundary></Activity>}
+  </div>;
+}
+
+/** A phone's table: the tabs over Buy and Sell, and the open one's list over the chart, with one button back to it. */
+function PhoneTable({ tabs, up, close, children }: Readonly<{ tabs: ReactNode; up: boolean; close: () => void; children: ReactNode }>) {
+  return <section aria-label="Trading activity" onKeyDown={event => {
+    if (event.key !== "Escape" || event.defaultPrevented || !up) return;
+    event.stopPropagation();
+    close();
+  }}>
+    <div className={styles.dockTabs}>{tabs}</div>
+    <div className={styles.phoneTable} data-up={up || undefined} inert={!up}>
+      {children}
+      <KitButton className={styles.backToChart} size="sm" onClick={close}><ChartCandlesIcon size={16} />Chart</KitButton>
+    </div>
+  </section>;
 }
 
 /** Drags the table's lower edge; the height is the page's, for every tab. */

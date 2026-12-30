@@ -3,6 +3,7 @@ import test from "node:test";
 
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import type { Pressure } from "./CoinPageParts.tsx";
 import type { CoinTradeListener, MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
@@ -11,12 +12,15 @@ const { act, useMemo } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
 const { useLivePressure } = await import("./use-live-pressure.ts");
-const { PressureBar } = await import("./CoinPageParts.tsx");
+
+/** What the trade block and the Buyers cell are given: dollars on each side and the wallets behind them. */
+const Reading = ({ pressure }: Readonly<{ pressure: Pressure | null }>) => pressure && <output data-share={pressure.bought / (pressure.bought + pressure.sold) * 100}
+  data-buyers={pressure.buyers ?? ""} data-sellers={pressure.sellers ?? ""}>Buying ${pressure.bought}, ${pressure.sold} Selling</output>;
 
 const activity = (to_ms: number, bought: string, sold: string) =>
   ({ bought: [{ usd: bought }], sold: [{ usd: sold }], buyers: 3, sellers: 2, window: "24h", to_ms }) as unknown as HomeCoin["activity"];
 
-test("the pressure bar moves with each trade the stream brings, and opens no stream of its own", async (t) => {
+test("the split moves with each trade the stream brings, and opens no stream of its own", async (t) => {
   const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
   Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
   const observed = new Map<string, CoinTradeListener>();
@@ -44,7 +48,7 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
       dex_swaps: through === undefined ? undefined : { market_checkpoint: through, to_ms: read.to_ms, count: 40 },
     }) as unknown as HomeCoin, [read, through]);
     const { pressure, buyers } = useLivePressure({ coinType: coin, coin: missing ? null : row, stats, listed, covered });
-    return <div data-buyers={buyers ?? "waiting"}><PressureBar pressure={pressure} /></div>;
+    return <div data-buyers={buyers ?? "waiting"}><Reading pressure={pressure} /></div>;
   };
   const show = (coin: string, read: HomeCoin["activity"], stats?: LiveCoinStats, options?: Partial<Source>) =>
     act(async () => root.render(<Bar coin={coin} read={read} stats={stats} {...options} />));
@@ -53,23 +57,23 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
     observed.get(coin)!.trade({ poolKey: "p", checkpoint, summary: null, trade: { kind, cursor, timestampMs, side, volumeUsd, trader: "0x1" } } as unknown as MarketTrade);
   const land = (...trade: Parameters<typeof tell>) => act(async () => { tell(...trade); await nextFrame(); });
   const buyerCell = () => container.firstElementChild?.getAttribute("data-buyers");
-  const wallets = () => [...container.querySelectorAll('[class*="pressureWallets"]')].map(node => node.textContent?.trim());
-  const share = () => container.querySelector("rect")!.getAttribute("width");
+  const wallets = () => { const { buyers, sellers } = container.querySelector("output")!.dataset; return [buyers, sellers]; };
+  const share = () => container.querySelector("output")!.getAttribute("data-share");
 
   await show("0x1::a::A", activity(100, "50", "50"));
   assert.equal(share(), "50");
   await land("0x1::a::A", "1", 110, "buy", "100");
   assert.equal(share(), "75");
-  assert.deepEqual(wallets(), ["", "2 wallets"], "only the newly active side waits for its wallet count");
+  assert.deepEqual(wallets(), ["", "2"], "only the newly active side waits for its wallet count");
   await land("0x1::a::A", "1", 110, "buy", "100");
   assert.equal(share(), "75", "a trade told twice counts once");
-  assert.deepEqual(wallets(), ["", "2 wallets"]);
+  assert.deepEqual(wallets(), ["", "2"]);
   await land("0x1::a::A", "2", 120, "sell", null);
   assert.equal(share(), "75", "a trade without a price adds none");
   await land("0x1::a::A", "3", 130, "sell", "100");
   assert.equal(share(), "50");
   await show("0x1::a::A", activity(130, "150", "150"), undefined, { covered: 1 });
-  assert.deepEqual(wallets(), ["3 wallets", "2 wallets"], "a fresh snapshot restores both counts");
+  assert.deepEqual(wallets(), ["3", "2"], "a fresh snapshot restores both counts");
   assert.match(container.textContent ?? "", /Buying \$150/, "the next read holds those trades already");
   await land("0x1::a::A", "4", 125, "buy", "300", 101);
   assert.equal(share(), "50", "one from before the read's clock may be in it already");
@@ -85,7 +89,7 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
   assert.equal(share(), "50", "another coin starts from its own read");
   // A tab back after an hour: until its next read lands the old window is not passed off as this one.
   await land("0x1::b::B", "late", 3_600_000, "buy", "1");
-  assert.equal(container.querySelector("rect"), null);
+  assert.equal(container.querySelector("output"), null);
   now = 3_600_001;
   await show("0x1::b::B", activity(3_600_001, "10", "30"));
   assert.equal(share(), "25");
@@ -157,7 +161,7 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
   await checkBuyerCoverage();
   await show(id, caughtUp, undefined, { covered: 702 });
   assert.equal(share(), "75");
-  assert.equal(wallets()[0], "3 wallets");
+  assert.equal(wallets()[0], "3");
   assert.equal(buyerCell(), "3");
   const checkRollingDay = async (retained: LiveCoinStats | undefined, through?: number) => {
     const coin = `roll-${retained?.checkpoint}-${through}`;
@@ -189,17 +193,17 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
   const unsplit = { ...read, to_ms: later, bought: [], sold: [], buyers: 0, sellers: 0 };
   await show(listedId, unsplit, undefined, { listed: true });
   await land(listedId, "first", later + 1, "buy", "0.55", 801);
-  const unsupported = container.querySelector("rect")?.getAttribute("width");
+  const unsupported = container.querySelector("output")?.getAttribute("data-share");
   await show(listedId, unsplit, { ...migrated, windows: { ...migrated.windows,
     "24h": { ...migrated.windows["24h"]!, boughtUsd: "0", soldUsd: "0" } } }, { listed: true });
-  assert.equal(container.querySelector("rect"), null);
+  assert.equal(container.querySelector("output"), null);
   for (const side of ["buy", "sell"] as const) {
     for (const usd of [null, "0.00"]) {
       const coin = `listed-${side}-${usd}`;
       const partial = { ...unsplit, [side === "buy" ? "bought" : "sold"]: [{ usd, usd_complete: false }] };
       await show(coin, partial, undefined, { listed: true });
       await land(coin, "new", later + 1, side, "0.55", 801);
-      assert.equal(container.querySelectorAll("rect").length, 0, "unpriced activity cannot anchor a day of dollars");
+      assert.equal(container.querySelectorAll("output").length, 0, "unpriced activity cannot anchor a day of dollars");
     }
   }
   const pool = "0x1::pool::P";
@@ -215,7 +219,7 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
   await show(pool, { ...activity(later + 5, "200", "100"), latest_ms: later + 3 }, undefined, { through: 801 });
   readings.push(Math.round(Number(share())));
   assert.deepEqual({ unsupported, readings }, { unsupported: undefined, readings: [67, 67, 67] });
-  assert.equal(wallets()[0], "3 wallets");
+  assert.equal(wallets()[0], "3");
   for (const through of [800, undefined]) {
     const coin = "unbounded-" + through;
     await show(coin, waiting, undefined, { through });
@@ -237,6 +241,6 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
   assert.equal(share(), "100", "an empty launch can still receive its first buy");
   const empty = { ...day, boughtUsd: "0", soldUsd: "0" };
   await show("0x1::b::B", read, frame(502, empty));
-  assert.equal(container.querySelector("rect"), null, "a window the frame says is empty is not filled from an older read");
+  assert.equal(container.querySelector("output"), null, "a window the frame says is empty is not filled from an older read");
   assert.equal(subscribe.mock.callCount(), 0);
 });

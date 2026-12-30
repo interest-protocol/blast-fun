@@ -110,6 +110,8 @@ import blocksCoinCheckVerdict from "#web/components/blast-ui/blocks/coin/CheckVe
 import blocksCoinCoinAge from "#web/components/blast-ui/blocks/coin/CoinAge.example.tsx";
 import blocksCoinCoinDetailTabs from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.example.tsx";
 import blocksCoinCoinEditForm from "#web/components/blast-ui/blocks/coin/CoinEditForm.example.tsx";
+import blocksCoinCoinFlow from "#web/components/blast-ui/blocks/coin/CoinFlow.example.tsx";
+import blocksCoinCoinHeaderChips from "#web/components/blast-ui/blocks/coin/CoinHeaderChips.example.tsx";
 import blocksCoinCoinHistoryEmpty from "#web/components/blast-ui/blocks/coin/CoinHistoryEmpty.example.tsx";
 import blocksCoinCoinLinksForm from "#web/components/blast-ui/blocks/coin/CoinLinksForm.example.tsx";
 import blocksCoinCoinLoading from "#web/components/blast-ui/blocks/coin/CoinLoading.example.tsx";
@@ -120,6 +122,7 @@ import blocksCoinCoinPrice from "#web/components/blast-ui/blocks/coin/CoinPrice.
 import blocksCoinCoinPromotions from "#web/components/blast-ui/blocks/coin/CoinPromotions.example.tsx";
 import blocksCoinCoinReturnStrip from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.example.tsx";
 import blocksCoinCoinRiskCard from "#web/components/blast-ui/blocks/coin/CoinRiskCard.example.tsx";
+import blocksCoinCoinScrollHeader from "#web/components/blast-ui/blocks/coin/CoinScrollHeader.example.tsx";
 import blocksCoinCoinShareCard from "#web/components/blast-ui/blocks/coin/CoinShareCard.example.tsx";
 import blocksCoinCoinTerminal from "#web/components/blast-ui/blocks/coin/CoinTerminal.example.tsx";
 import blocksCoinCoinTradeCard from "#web/components/blast-ui/blocks/coin/CoinTradeCard.example.tsx";
@@ -384,6 +387,8 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinCoinAge, { component: "CoinAge", path: "src/components/blast-ui/blocks/coin/CoinAge.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinDetailTabs, { component: "CoinDetailTabs", path: "src/components/blast-ui/blocks/coin/CoinDetailTabs.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinEditForm, { component: "CoinEditForm", path: "src/components/blast-ui/blocks/coin/CoinEditForm.tsx", layer: 3 }),
+  ...withSource(blocksCoinCoinFlow, { component: "CoinFlow", path: "src/components/blast-ui/blocks/coin/CoinFlow.tsx", layer: 3 }),
+  ...withSource(blocksCoinCoinHeaderChips, { component: "CoinHeaderChips", path: "src/components/blast-ui/blocks/coin/CoinHeaderChips.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinHistoryEmpty, { component: "CoinHistoryEmpty", path: "src/components/blast-ui/blocks/coin/CoinHistoryEmpty.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinLinksForm, { component: "CoinLinksForm", path: "src/components/blast-ui/blocks/coin/CoinLinksForm.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinLoading, { component: "CoinLoading", path: "src/components/blast-ui/blocks/coin/CoinLoading.tsx", layer: 3 }),
@@ -394,6 +399,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinCoinPromotions, { component: "CoinPromotions", path: "src/components/blast-ui/blocks/coin/CoinPromotions.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinReturnStrip, { component: "CoinReturnStrip", path: "src/components/blast-ui/blocks/coin/CoinReturnStrip.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinRiskCard, { component: "CoinRiskCard", path: "src/components/blast-ui/blocks/coin/CoinRiskCard.tsx", layer: 3 }),
+  ...withSource(blocksCoinCoinScrollHeader, { component: "CoinScrollHeader", path: "src/components/blast-ui/blocks/coin/CoinScrollHeader.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinShareCard, { component: "CoinShareCard", path: "src/components/blast-ui/blocks/coin/CoinShareCard.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinTerminal, { component: "CoinTerminal", path: "src/components/blast-ui/blocks/coin/CoinTerminal.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinTradeCard, { component: "CoinTradeCard", path: "src/components/blast-ui/blocks/coin/CoinTradeCard.tsx", layer: 3 }),

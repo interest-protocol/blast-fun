@@ -7,6 +7,7 @@ import { NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
+import { CoinHeadline } from "#web/components/blast-ui/blocks/coin/CoinScrollHeader.tsx";
 import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
@@ -146,7 +147,7 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode; expla
 export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, facts, coinHeader = false, timing, reserveCurrency, delayed = false }: Readonly<{
   price: ReactNode; reserve?: ReactNode; priceLabel?: string; change?: PriceMoveLabel | null;
   activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode; coinHeader?: boolean; timing?: NumberTiming; reserveCurrency?: string;
-  /** A coin header's market facts beside the cap and the price (`HeaderFacts`): the day's volume, holders, the high. */
+  /** A coin header's market facts beside the cap and the price (`HeaderFacts`): the day's volume, liquidity, holders, the high and the supply. */
   facts?: ReactNode;
   /** The figures stay but live data stopped: the status icon says so, and here only a screen reader hears it. */
   delayed?: boolean;
@@ -226,5 +227,6 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts,
   const move = <HeadlineChange cap={cap} change={change} reserve={leadReserve} namesDollars={coinHeader && inQuote} />;
   const detail = cap !== undefined && <PriceBesideCap cap={cap} price={price} reserve={reserve} labelled={coinHeader}>{coinHeader ? move : holder}</PriceBesideCap>;
   if (!coinHeader) return <>{figure}{move}{detail}</>;
-  return <><div className={styles.quote} data-no-price={!cap && (price === undefined || price === NO_VALUE)}><div className={styles.quoteLead}>{figure}</div>{!cap && move}</div>{detail}{facts}{cap && holder}</>;
+  return <><div className={styles.quote} data-no-price={!cap && (price === undefined || price === NO_VALUE)}><div className={styles.quoteLead}>{figure}</div>{!cap && move}</div>{detail}{facts}{cap && holder}
+    <CoinHeadline><PriceSlot price={lead} reserve={leadReserve} />{move}</CoinHeadline></>;
 }

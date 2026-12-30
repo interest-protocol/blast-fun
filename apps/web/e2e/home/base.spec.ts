@@ -234,7 +234,7 @@ test("phone: opening a coin keeps Home visible with only a progress line", async
   const transition = await page.evaluateHandle(() => {
     const frames = { blank: 0, loading: 0 };
     const sample = () => {
-      if (document.querySelector("[data-coin-identity]")?.getClientRects().length) return;
+      if (document.querySelector("[data-coin-identity] h1")?.getClientRects().length) return;
       if (!document.querySelector("[data-list-row]")?.getClientRects().length) frames.blank++;
       if (document.querySelector('[aria-label="Opening coin"]')) frames.loading++;
       requestAnimationFrame(sample);
@@ -297,11 +297,12 @@ test("phone: opening a coin clears the sticky header and Back restores the Home 
     await page.evaluate(y => window.scrollTo({ top: y, behavior: "instant" }), top);
     assert.equal(await page.evaluate(() => window.scrollY), top);
     await link.tap();
-    const identity = page.locator("[data-coin-identity]");
+    // The coin page has no top bar on a phone: the coin itself starts the page.
+    const identity = page.locator("[data-coin-identity] h1");
     await identity.waitFor();
-    const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
     const coin = await identity.boundingBox();
-    assert.ok(header && coin && coin.y >= header.y + header.height, `${symbol} clears the phone header`);
+    assert.ok(coin && coin.y >= 0, `${symbol} opens at the top of its page`);
+    await eventually(async () => await page.locator("[data-shell-topbar]:visible").count() === 0, "a phone coin page has no top bar");
     await page.goBack({ waitUntil: "commit" });
     await link.waitFor();
     await eventually(() => page.evaluate(y => window.scrollY === y, top), `Back restores ${symbol}`);

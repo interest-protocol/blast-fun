@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { InspectWallet } from "#web/components/blast-ui/blocks/coin/inspect-wallet.ts";
 import { CoinSidePanel } from "#web/components/blast-ui/blocks/coin/side-panel.ts";
+import { CoinTableDock, useTableDock } from "#web/components/blast-ui/blocks/coin/table-dock.ts";
 import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { useOwnTrader } from "#web/components/charts/kline/own-chart-trades.ts";
 import { useFollowedTraders } from "#web/components/charts/kline/followed-traders.ts";
@@ -64,13 +65,14 @@ function useOpenTrader() {
   return { trader, loaded, publishLoaded, closeTrader, select };
 }
 
-/** Brings the chart into view and asks it for the trade's candle. */
-function useChartMoment() {
+/** Brings the chart into view, from under a phone's open table too, and asks it for the trade's candle. */
+function useChartMoment(raise: (raised: boolean) => void) {
   const [moment, setMoment] = useState<ChartMomentRequest | null>(null);
   const show = useCallback((trade: Omit<ChartMomentRequest, "request">) => {
     setMoment(previous => ({ ...trade, request: (previous?.request ?? 0) + 1 }));
+    raise(false);
     document.querySelector("[data-coin-chart]")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, []);
+  }, [raise]);
   return [moment, show] as const;
 }
 
@@ -85,7 +87,8 @@ export function TradeInspection({ coin, dev, children }: Readonly<{ coin: string
   const seeSupply = useCallback((next: TradeView["supply"]) => setSupply(held =>
     held && next && held.atoms === next.atoms && held.decimals === next.decimals ? held : next), []);
   const [marks, mark] = useState<ChartTraderMarks | null>(null);
-  const [moment, show] = useChartMoment();
+  const table = useTableDock();
+  const [moment, show] = useChartMoment(table.raise);
   const [beside, place] = useState(false);
   const { wallets, profile } = useOwnTrader();
   const following = useFollowedTraders();
@@ -102,7 +105,7 @@ export function TradeInspection({ coin, dev, children }: Readonly<{ coin: string
   }), [trader]);
   return <InspectWallet value={inspect}><TradeViewContext value={view}><ShowOnChart value={show}>
     <ChartMoment value={moment}><ChartTrader value={trader ? marks : null}><CoinSidePanel value={side}>
-      {children}
+      <CoinTableDock value={table}>{children}</CoinTableDock>
       <TraderWindow trader={beside ? null : trader} close={closeTrader} />
     </CoinSidePanel></ChartTrader></ChartMoment>
   </ShowOnChart></TradeViewContext></InspectWallet>;

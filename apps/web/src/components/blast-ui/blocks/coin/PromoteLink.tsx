@@ -3,13 +3,15 @@ import { KitButtonLink } from "../../kit/KitButton.tsx";
 import styles from "./PromoteLink.module.css";
 
 /**
- * In a coin's header: the way down to the page's Promote card
- * (`CoinPromotions`), and the coin's own short link, copied in one press.
- * Promote comes first, so a name that arrives late does not move it.
+ * In a coin's header: the way down to the page's Promote card (`CoinPromotions`). `held` keeps its room, unseen, while
+ * the page does not know yet whether it has that card, so the icons beside it stay where they are.
  */
-export function PromoteLink({ name = null }: Readonly<{ name?: Readonly<{ name: string; /** The full link the name copies. */ url: string }> | null }>) {
-  return <>
-    <KitButtonLink href="#promote" variant="text" size="xs">Promote</KitButtonLink>
-    {name ? <span className={styles.link}><CopyAddress inline fullValueTip value={name.url} name={name.name} copyLabel="Copy coin link" /></span> : null}
-  </>;
+export function PromoteLink({ held = false }: Readonly<{ held?: boolean }>) {
+  if (held) return <span aria-hidden="true" className={styles.held} inert><KitButtonLink href="#promote" size="sm">Promote</KitButtonLink></span>;
+  return <KitButtonLink href="#promote" size="sm">Promote</KitButtonLink>;
+}
+
+/** The coin's own bought name, copied as its full link in one press. */
+export function CoinNameLink({ name, url }: Readonly<{ name: string; url: string }>) {
+  return <span className={styles.link}><CopyAddress inline fullValueTip value={url} name={name} copyLabel="Copy coin link" /></span>;
 }

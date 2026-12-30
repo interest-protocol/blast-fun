@@ -3,11 +3,18 @@ import test from "node:test";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
-const { act } = await import("react");
+const { act, useContext } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { CoinTerminal } = await import("#web/components/blast-ui/blocks/coin/CoinTerminal.tsx");
+const { TradeInspection } = await import("#web/components/launchpad/activity/TradeInspection.tsx");
+const { ShowOnChart } = await import("#web/components/launchpad/activity/TradeRow.tsx");
+const { CoinTerminal, CoinTradePlacement } = await import("#web/components/blast-ui/blocks/coin/CoinTerminal.tsx");
 const { CoinTradingActivity } = await import("./CoinPageParts.tsx");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+
+function TradesOf() {
+  const show = useContext(ShowOnChart);
+  return <button data-show="" onClick={() => show?.({ position: "1", timestampMs: 1, side: "buy" })}>A trade</button>;
+}
 
 /** A coin page's chart and table in a window that has, or has not, the room for both side by side. */
 async function open({ wide = true } = {}) {
@@ -18,7 +25,7 @@ async function open({ wide = true } = {}) {
   dom.document.body.append(page);
   const client = createTestQueryClient();
   const root = createRoot(page);
-  await act(async () => root.render(withQueryClient(client, <CoinTerminal identity="Pico" metadata={null} price="$1" foot={null} returns={{}} chart="Chart" overview={null}
+  await act(async () => root.render(withQueryClient(client, <CoinTerminal coin={{ key: "pico", coinType: "0x1::pico::PICO", iconUrl: null, symbol: "PICO" }} identity="Pico" meta={{ addresses: null, chips: null }} price="$1" foot={null} returns={{}} chart="Chart" overview={null}
     activity={<CoinTradingActivity coin defaultTab="trades" trades={<p>A trade</p>} holders={<p>A holder</p>} top={<p>A trader</p>} />} />)));
   return {
     page,
@@ -77,4 +84,38 @@ test("an edge resizes by drag and by key, keeps the size on release, and a doubl
   assert.equal(page.style.getPropertyValue("--trades-width"), "");
   assert.equal(localStorage.getItem("blast.tradesWidth"), "null");
   await close();
+});
+
+test("a phone's table opens from the tabs in the dock, and Chart or Esc puts it away", async () => {
+  localStorage.clear();
+  window.matchMedia = ((query: string) => ({ matches: /max-width: 7\d\dpx|width < 80rem|max-width: 1024px/.test(query), media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+  const page = dom.document.createElement("div");
+  page.dataset.blastUi = page.dataset.coinPage = "";
+  dom.document.body.append(page);
+  const client = createTestQueryClient();
+  const root = createRoot(page);
+  await act(async () => root.render(withQueryClient(client, <TradeInspection coin={null} dev={null}>
+    <CoinTradingActivity coin defaultTab="trades" trades={<TradesOf />} holders={<p>A holder</p>} />
+    <CoinTradePlacement sheet={({ children }) => <div hidden>{children}</div>} execution={<input aria-label="Amount" />} symbol="PICO" />
+  </TradeInspection>)));
+  const dock = page.querySelector<HTMLElement>("[data-coin-trade-dock]")!;
+  const tab = (name: string) => [...dock.querySelectorAll<HTMLElement>('[role="tab"]')].find(item => item.textContent === name)!;
+  const selected = () => dock.querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? null;
+  assert.equal(page.querySelectorAll('[role="tablist"]').length, 1, "the tabs stand in the dock only");
+  assert.deepEqual([selected(), page.dataset.coinTable], [null, undefined], "the chart opens first");
+  await act(async () => tab("Holders").click());
+  assert.deepEqual([selected(), page.dataset.coinTable], ["Holders", "open"]);
+  const chart = [...dock.querySelectorAll("button")].find(button => button.textContent === "Chart")!;
+  await act(async () => chart.click());
+  assert.deepEqual([selected(), page.dataset.coinTable], [null, undefined]);
+  assert.equal(dom.document.activeElement, tab("Holders"));
+  await act(async () => tab("Trades").click());
+  await act(async () => { tab("Trades").dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+  assert.equal(page.dataset.coinTable, undefined);
+  await act(async () => tab("Trades").click());
+  await act(async () => page.querySelector<HTMLElement>("[data-show]")!.click());
+  assert.equal(page.dataset.coinTable, undefined, "a trade shown on the chart uncovers it");
+  await act(async () => root.unmount());
+  client.clear();
+  page.remove();
 });

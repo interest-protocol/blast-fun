@@ -88,7 +88,7 @@ export function CoinActivityOnPage(props: SampleProps) {
   return <TradeInspection coin={null} dev={trades[6].wallet}><div data-bonding-coin="" data-coin-page="" className={layout.page}>
     <div className={layout.layout}>
       <div className={layout.market}>
-        <CoinTerminal identity="Quark Star" metadata="Graduated" price="$4.67M" chart={<div className={screens.samplePlot} />} overview={null} activity={<Activity {...props} />} foot={null} returns={{}} />
+        <CoinTerminal coin={{ key: "quark", coinType: "0x1::quark::QUARK", iconUrl: null, symbol: "QUARK" }} identity="Quark Star" meta={{ addresses: undefined, chips: "Graduated" }} price="$4.67M" chart={<div className={screens.samplePlot} />} overview={null} activity={<Activity {...props} />} foot={null} returns={{}} />
       </div>
       <CoinTradePlacement sheet={ExampleSheet} execution={<TextField aria-label="Amount" placeholder="Amount" />} symbol="QUARK" />
     </div>

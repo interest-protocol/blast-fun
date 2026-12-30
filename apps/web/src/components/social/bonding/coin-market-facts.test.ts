@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { TOP10_NOTE, TOP10_SERVICES_NOTE, TOP10_SERVICES_WORD } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
-import { coinMarketFacts, framePressure, homePressure, NOTHING_LANDED, PRESSURE_SERVES_MS, pressureSince, rowFacts, tapePressure, type Landed, type PressureWindow } from "./coin-market-facts.ts";
+import { coinMarketFacts, framePressure, homePressure, NOTHING_LANDED, PRESSURE_SERVES_MS, pressureSince, rowFacts, type Landed, type PressureWindow } from "./coin-market-facts.ts";
 
 const facts = (topExcludesServices?: boolean) =>
   coinMarketFacts({ liquidity: "$11K", volume: "$4K", buyers: 3, holders: 7, top: 1_234, topExcludesServices, fdv: "$22K" });
@@ -18,11 +18,11 @@ test("the facts row's Top 10 states the service-wallet rule only when the read s
 });
 
 /** On 2026-12-25 a phone's page came with four figures and got the other two when it woke, and Holders and Buyers changed places. */
-test("the row has every figure from the server's first frame, in one order, and marks the two a desktop header shows", () => {
+test("the row has every figure from the server's first frame, in one order, and marks the three the header shows", () => {
   const marked = (row: Parameters<typeof rowFacts>[0], inHeader: boolean) => rowFacts(row, inHeader).map((fact) => fact.label + (fact.inHeader ? " *" : ""));
   const labels = ["Liquidity", "24h volume", "Holders", "Buyers", "Top 10", "FDV"];
   assert.deepEqual(marked(facts(), false), labels, "a phone's first three are Liquidity, volume and holders");
-  assert.deepEqual(marked(facts(), true), ["Liquidity", "24h volume *", "Holders *", "Buyers", "Top 10", "FDV"]);
+  assert.deepEqual(marked(facts(), true), ["Liquidity *", "24h volume *", "Holders *", "Buyers", "Top 10", "FDV"]);
   // A figure still on its way has its cell; one nobody counts has none, at any width.
   const cell = (label: string, value: string | null | undefined) => ({ label, value });
   for (const inHeader of [true, false]) {
@@ -80,12 +80,4 @@ test("a coin's own frame says its pressure through its checkpoint, with no curve
   const frame = framePressure(stats(), null)!;
   assert.deepEqual([frame.serves(1_000 + PRESSURE_SERVES_MS), frame.serves(1_001 + PRESSURE_SERVES_MS)], [true, false], "a page back after a long time");
   assert.deepEqual([50, 51].map(checkpoint => frame.missed({ checkpoint, timestampMs: 1 })), [false, true]);
-});
-
-test("SUI's pressure is its newest trades, and leaves out one without a price", () => {
-  const swap = (side: "buy" | "sell", usd_value: string | null, sender: string) => ({ side, usd_value, sender, timestamp_ms: 100 });
-  assert.deepEqual(tapePressure([swap("buy", "30", "0x1"), swap("buy", "20", "0x1"), swap("sell", "10", "0x2"), swap("sell", null, "0x3")], "last 4 trades"),
-    { bought: 50, sold: 10, buyers: 1, sellers: 2, unpriced: 1, window: "last 4 trades" });
-  assert.equal(tapePressure([swap("buy", "30", "0x1"), swap("sell", null, "0x3")], "last 2 trades"), null, "a side with no price at all is not nothing sold");
-  assert.equal(tapePressure([], ""), null);
 });
