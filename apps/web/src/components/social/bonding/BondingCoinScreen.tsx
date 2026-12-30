@@ -623,7 +623,10 @@ function BurnFacts({ burns, amount }: Readonly<{ burns: BurnFigures; amount: Amo
   const { sell, supply } = burns;
   const total = burnTotal(burns);
   return <>
-    {total !== null && <Fact label={total.projection ? "Burned (est. at graduation)" : "Burned"}><SupplyShare n={total.atoms} supply={supply} amount={amount} /></Fact>}
+    {total !== null && <Fact label={total.projection ? "Burn" : "Burned"}
+      note={total.projection ? "Estimated total burn at graduation. This includes coins already burned or set aside and the expected unsold supply." : undefined}>
+      <SupplyShare n={total.atoms} supply={supply} amount={amount} />
+    </Fact>}
     {sell && <Fact label="Sell burn"><Burned>{sell.active ? `${sell.rate} of each sell` : `${sell.rate} until graduation`}</Burned></Fact>}
   </>;
 }
