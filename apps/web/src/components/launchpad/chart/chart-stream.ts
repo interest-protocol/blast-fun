@@ -104,6 +104,8 @@ type Options = Readonly<{
   /** `settled`: the page is as a read brought it. False once the stream added a trade to it. */
   onSection: (poolKey: string, section: Section<PoolCandlePage>, migration: MigrationMarker | null, settled?: boolean) => void;
   onStatus?: (status: ChartStreamStatus) => void;
+  /** A fresh trade in a followed pool, before the next paint combines its price with later ones. */
+  onTradePrice?: (price: string, at: number) => void;
   /** Each pool's price when the chart's last stream stopped: a chart that changes candle size never goes back to an older one. */
   lastPrices?: LastPrices;
   /** The checkpoint of trades the chart has shown from elsewhere, or -1: until its history reaches it or a trade passes it, the newest close is an older price. */
@@ -594,6 +596,7 @@ export class ChartStream {
         this.invalidatePrice(frame.poolKey);
       } else {
         pool.pricedAt = later(pool.pricedAt, point);
+        if (!frame.historical && frame.trade.price) this.options.onTradePrice?.(frame.trade.price, frame.timestampMs);
         // The trade waits for the history it goes on top of, and the price on screen is from before it.
         if (pool.cutoff === null) this.markBehind(frame.poolKey, frame.checkpoint);
       }

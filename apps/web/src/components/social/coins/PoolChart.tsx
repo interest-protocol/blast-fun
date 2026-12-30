@@ -21,7 +21,7 @@ import { ChartTouchInspection, useChartInspection } from "#web/components/charts
 import styles from "#web/components/launchpad/chart/Chart.module.css";
 import { ChartView } from "#web/components/launchpad/chart/ChartView.tsx";
 import { useChartUnits } from "#web/components/launchpad/chart/chart-market-cap.ts";
-import { AllTimeHigh, readCandlePage, usePoolAllTimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
+import { AllTimeHigh, readCandlePage, usePoolAllTimeHigh, usePoolTradeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -103,6 +103,8 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     chart: (choice, signal) => readPoolCandles(poolKey, choice, signal, null),
     candles: (request, signal) => readIndexedPool(PRICE_HISTORY_UNAVAILABLE, signal, (market) => readCandlePage(poolKey, request, market)),
   });
+  const recordHigh = usePoolTradeHigh(pageCoin, tradeUsd, quote.decimals, allTimeHigh !== null);
+  const tradePrice = useEffectEvent((price: string, at: number) => recordHigh(price, at));
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const { host, overview, fit, clear } = useChartOverview(inspectedRef);
   const displayed = overview ?? controls;
@@ -255,6 +257,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     const client = new ChartStream({
       pools: [poolKey], ...(coinType ? { coin: coinType } : {}), expected: null, migration: () => null,
       request: () => chartTailRequest(controls, Date.now()),
+      onTradePrice: (price, at) => tradePrice(price, at),
       load: async (_, at, supersedes) => {
         await refusal;
         if (stream.current !== client) throw new Error("The chart closed while its read waited");

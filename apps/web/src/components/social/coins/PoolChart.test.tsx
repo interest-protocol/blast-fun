@@ -180,6 +180,47 @@ test("a pool chart reads again when live data returns, whatever its first read i
   assert.match(chart.text(), /USDC/);
 });
 
+test("a listed 4h chart retains a spike and reversal in one batch before daily history, only from its pool", async t => {
+  const socket = installLiveSocket();
+  const gate = Promise.withResolvers<void>();
+  t.after(() => { gate.resolve(); socket.restore(); });
+  let request: MarketStreamRequest | undefined;
+  t.mock.method(MarketStreamHub.prototype, "subscribe", (next: MarketStreamRequest) => {
+    if (next.listener.fence) request = next;
+    return { state: () => "connecting", ready: () => false, stop: () => {} };
+  });
+  const chart = await mount(t, async (path, url) => {
+    if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+    const interval = url.searchParams.get("interval") as CandleInterval;
+    if (interval === "1d") await gate.promise;
+    return Response.json({ ...CANDLES, migration: null, interval,
+      provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 },
+      candles: [{ ...CANDLES.candles[0], open: "2", low: "2", high: "2", close: "2", volume_usd: null, bucket_start: candleBucketStart(interval, AT), interval }],
+    });
+  }, { kind: "legacy", initialControls: { range: "all", interval: "4h" }, wait: false });
+  await waitFor(() => request && chart.container.querySelector("[data-kline-plot]"), "4h pool chart", 5_000);
+  const { listener } = request!;
+  const { checkpoint } = CANDLES.provenance;
+  function send(poolKey: string, price: string, at: number) {
+    const cursor = String(at) + ":1:0:0";
+    const provenance = { source: "blast-infra", network: "mainnet", deployment: null, checkpoint: at, timestampMs: AT, observedAt: AT, lagMs: 0 };
+    const trade = { cursor, timestampMs: AT, digest: "1".repeat(32), poolKey, venue, trader: null, side: "buy", kind: "buy", quoteAmount: 5n, memeAmount: 3n, price, volumeUsd: null, venueSwap: null };
+    listener.frame!({ type: "trade", cursor, checkpoint: at, timestampMs: AT, poolKey, provenance, trade } as unknown as Parameters<NonNullable<typeof listener.frame>>[0], 1);
+  }
+  await act(async () => {
+    listener.pool!(POOL_KEY, "live");
+    listener.fence!(POOL_KEY, checkpoint, { lastEvent: checkpoint });
+    send("other", "9", checkpoint + 1);
+    send(POOL_KEY, "3", checkpoint + 2);
+    send(POOL_KEY, "2", checkpoint + 3);
+  });
+  const key = ["coin-all-time-high", "test::coin::KSTL"];
+  assert.equal(chart.client.getQueryData(key), undefined);
+  await act(async () => { gate.resolve(); await settleQueries(chart.client); });
+  await waitFor(() => chart.client.getQueryData<{ price: string }>(key)?.price === "3", "the batched trade high");
+  assert.equal(chart.client.getQueryData<{ usd: number }>(key)?.usd, 3 / 10 ** usdcPoolQuote().decimals);
+});
+
 // Fails if a candle size loaded before the last trade shows the price from before it, as nothing marks it old.
 test("a pool chart keeps the newest price it heard when the candle size changes with no live data", async (t) => {
   let request: MarketStreamRequest | undefined;

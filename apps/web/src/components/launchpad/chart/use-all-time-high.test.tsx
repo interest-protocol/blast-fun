@@ -278,6 +278,9 @@ test("each live trade raises the high at the quote coin's price of its arrival, 
   assert.deepEqual(await at(trade("4", "19"), "3"), reached("20", 19 * .003, 4), "a dollar high under the high in the quote coin");
   assert.deepEqual(await at(trade("5", "30"), null), reached("30", 19 * .003, 4), "no rate");
   assert.deepEqual(await at(trade("6", null), "9"), reached("30", 19 * .003, 4), "no price");
+  await act(async () => { client.setQueryData(key, { price: "30", usd: .03, par: .001 }); });
+  await at(trade("7", "100"), "0.98");
+  assert.equal(client.getQueryData<LifetimeHigh>(key)?.usd, 100 * (.98 / 1000), "a live USDC rate overrides historical parity");
   await unmount();
 });
 
@@ -351,6 +354,10 @@ test("a visit keeps the highs it saw before the one now: the first read's, and t
   assert.deepEqual(await seen("9", 216.5 * HOUR), [first, [9, 216.5]], "the same hour");
   assert.deepEqual(await seen("8", 217 * HOUR), [first, [9, 216.5]], "no higher");
   assert.deepEqual(await seen("10", 218 * HOUR), [first, [9, 216.5], [10, 218]]);
+  read = 7;
+  await act(async () => { await client.refetchQueries({ queryKey: key }); });
+  assert.deepEqual(await seen(null), [first, [9, 216.5], [10, 218]], "a slow refresh cannot undo a live trade");
+  assert.equal(client.getQueryData<LifetimeHigh>(key)?.price, "10");
   read = 12;
   await act(async () => { await client.refetchQueries({ queryKey: key }); });
   assert.deepEqual(await seen(null), [first, [9, 216.5], [10, 218], [12, null]], "read again");
