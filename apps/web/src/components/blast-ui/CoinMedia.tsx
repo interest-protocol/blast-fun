@@ -5,19 +5,22 @@ import { useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentP
 import { useMotionMode } from "../ui-libraries/motion-mode.ts";
 import { useReducedMotion } from "../ui-libraries/browser-prefs.ts";
 import { loopUrl } from "./coin-media-url.ts";
+import { usePictureCovered } from "./covered-pictures.ts";
 
 const playingDetails = new Set<HTMLImageElement>();
 
 type Props = ComponentPropsWithRef<"img"> & { src: string; detail?: boolean };
 
-export function CoinMedia({ src, detail, ...props }: Props) {
-  const loop = loopUrl(src);
+/** Every coin picture on the site. A covered one (`covered-pictures.ts`) stays blurred until someone asks. */
+export function CoinMedia({ src, detail, alt = "", ...props }: Props) {
+  const covered = usePictureCovered(src);
+  const loop = covered ? null : loopUrl(src);
   // Most images have no animation. Keep their existing load, fallback and decode paths.
   // eslint-disable-next-line @next/next/no-img-element
-  return loop ? <Playable key={src} {...props} src={src} loop={loop} detail={detail} /> : <img {...props} src={src} alt="" />;
+  return loop ? <Playable key={src} {...props} alt={alt} src={src} loop={loop} detail={detail} /> : <img {...props} data-covered={covered || undefined} src={src} alt={alt} />;
 }
 
-function Playable({ src, loop, detail, ref, ...props }: Props & { loop: string }) {
+function Playable({ src, loop, detail, alt, ref, ...props }: Props & { loop: string }) {
   const image = useRef<HTMLImageElement>(null);
   const mode = useMotionMode();
   const reduced = useReducedMotion();
@@ -56,7 +59,7 @@ function Playable({ src, loop, detail, ref, ...props }: Props & { loop: string }
   }, [detail, allowed, src]);
   const play = active && allowed;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img {...props} alt="" ref={node => {
+  return <img {...props} alt={alt} ref={node => {
     image.current = node;
     if (node?.complete && node.naturalWidth) node.dataset.ready = "";
   }} src={play ? loop : src} onError={play ? () => setBroken(true) : props.onError} />;

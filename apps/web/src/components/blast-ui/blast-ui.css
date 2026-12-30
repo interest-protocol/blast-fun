@@ -957,6 +957,12 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
 [data-coin-mark] > svg, [data-coin-mark] > img { width: 100%; height: 100%; display: block; border-radius: inherit; object-fit: cover; }
 /* A coin image shows once decoded (CoinArtwork), so a failed load never draws the broken-image glyph; without scripts it shows as served. */
 @media (scripting: enabled) { img[data-coin-img]:not([data-ready]) { opacity: 0; } }
+/* A covered picture (CoinMedia) shows its colours, never its shapes, and stays inside its box. `!important`: Buy mode greys pictures through `filter` too, and must not uncover one. */
+img[data-covered] { filter: blur(.5rem) !important; clip-path: inset(0); }
+[data-coin-size="55"] > img[data-covered] { filter: blur(1rem) !important; }
+:is(.gc-img, .lg-img) > img[data-covered] { filter: blur(1.75rem) !important; }
+img.sw-ci[data-covered] { clip-path: circle(); }
+[data-coin-mark]:has(> img[data-covered]) { overflow: hidden; }
 /* Until then a coin mark shows its generated gradient (CoinMark), the same fallback a coin without a logo gets. No `scripting` query: Safari 16 lacks it, and a served image covers the gradient anyway. */
 [data-coin-mark]:has(> img[data-coin-img]:not([data-ready])) { background: var(--coin-fallback, none); }
 [data-coin-mark][data-coin-size="14"] { width: .875rem; height: .875rem; border-radius: .25rem; }

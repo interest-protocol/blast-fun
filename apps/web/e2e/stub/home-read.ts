@@ -73,6 +73,20 @@ function seedStats(coin: BoardCoin, i: number): Stats {
   };
 }
 
+export type QuietCoin = Readonly<{ side: "buy" | "sell"; usd: string; agoMs: number; moneyUsd?: string }>;
+
+/** What a read says of a coin nobody traded for a day. */
+function quietFields(quiet: QuietCoin | undefined, window: string, now: number, pool: string | null) {
+  if (!quiet) return {};
+  const at_ms = now - quiet.agoMs;
+  return {
+    volume_usd: "0.00", hot: false, last_trade_ms: at_ms, last_trade: { side: quiet.side, usd: quiet.usd, at_ms },
+    activity: { scope: "pool", window, from_ms: now - 86_400_000, to_ms: now, participants: 0, events: 0, buyers: 0, sellers: 0, bought: [], sold: [], backers: 0, claimers: 0, committed: [], latest_ms: null, preview: [] },
+    ...(pool && { dex_swaps: { scope: "cetus_bluefin", count: 0, to_ms: now, market_checkpoint: 100 } }),
+    ...(quiet.moneyUsd && (pool ? { pool_liquidity: { chain: "sui", pool_key: pool, usd: quiet.moneyUsd, reserves_as_of_ms: now - 5_000 } } : { curve_liquidity: { usd: quiet.moneyUsd } })),
+  };
+}
+
 export class Board {
   freeze = true;
   readonly stats = new Map<number, Stats>();
@@ -83,12 +97,14 @@ export class Board {
   readonly holdersUnavailable = new Set<number>();
   /** Coins someone paid to boost, earliest payer first, and when each boost ends. */
   readonly boosts = new Map<number, number>();
+  /** Coins nobody traded for a day: their last trade, and the money left behind them. */
+  readonly quiet = new Map<number, QuietCoin>();
   #added = 0;
 
   constructor() { this.reset(); }
 
   reset(): void {
-    this.stats.clear(); this.coins.clear(); this.born.clear(); this.holdersUnavailable.clear(); this.boosts.clear(); this.#added = 0;
+    this.stats.clear(); this.coins.clear(); this.born.clear(); this.holdersUnavailable.clear(); this.boosts.clear(); this.quiet.clear(); this.#added = 0;
     const now = Date.now();
     for (const lane of LANES) {
       this.lanes[lane] = [];
@@ -154,6 +170,7 @@ export class Board {
       ...(liveMetrics && coin.symbol === POOL_COIN && { pool_liquidity: {
         chain: "sui", pool_key: poolOf(coin), usd: "90000.00", reserves_as_of_ms: now - 5_000,
       } }),
+      ...quietFields(this.quiet.get(n), window, now, graduated ? poolOf(coin) : null),
     };
   }
 

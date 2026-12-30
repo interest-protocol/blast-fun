@@ -21,11 +21,12 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { coinInitial } from "../../../coin-artwork-identity.ts";
 import { bondingPercent, tileFace, tileTone } from "../../../kit/Tile.tsx";
+import { LastTrade } from "../CoinActivity.tsx";
 import { CardBonding, CardHeadline, SaleHeadline } from "../CardFigures.tsx";
 import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
 import { PresaleTag } from "../PresaleTag.tsx";
 import { saleRaiseWords } from "../sale-raise.ts";
-import { changeTrend } from "../card-figures.ts";
+import { changeTrend, lastTradeLabel } from "../card-figures.ts";
 import { leadFigure, missingChange, missingMarketCap, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { phoneCoinLink, quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
@@ -103,17 +104,17 @@ function CardIdentity({ coin }: { coin: PhoneCoin }) {
 
 function Headline({ coin, before, explained }: Readonly<{ coin: PhoneCoin; before: ReturnType<typeof useBefore>; explained: boolean }>) {
   if (coin.presale) return <SaleHeadline presale={coin.presale} />;
-  return <CardHeadline before={before} change={coin.change} explain={explained} marketCap={leadFigure(coin)?.text ?? null} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={before.tick} />;
+  return <CardHeadline before={before} change={coin.change} explain={explained} marketCap={leadFigure(coin)?.text ?? null} thinCap={coin.thinCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={before.tick} />;
 }
 
 function CardActivity({ coin }: { coin: PhoneCoin }) {
-  const { tradeSides, volume } = coin.activity ?? {};
+  const { lastTrade, tradeSides, volume } = coin.activity ?? {};
   return <>
     {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
     <div className={styles.activity}>
       <span>{coin.presale ? <>Backers<strong>{holdersText(coin.presale.backers)}</strong></>
         : coin.holders != null && <>Holders<strong>{holdersText(coin.holders)}</strong></>}</span>
-      <span>{volume?.text && <>Vol {volume.window}<strong>{volume.text}</strong></>}</span>
+      <span>{lastTrade ? <>{lastTradeLabel(lastTrade)}<strong aria-label={lastTrade.label}><LastTrade labelled trade={lastTrade} /></strong></> : volume?.text && <>Vol {volume.window}<strong>{volume.text}</strong></>}</span>
       <span>{tradeSides && <>Buy / Sell<strong aria-label={tradeSides.label}>
         <span className={styles.buys}>{tradeSides.buys}</span> <span className={styles.sells}>{tradeSides.sells}</span>
       </strong></>}</span>

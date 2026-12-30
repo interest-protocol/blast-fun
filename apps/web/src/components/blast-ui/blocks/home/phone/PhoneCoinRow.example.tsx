@@ -1,6 +1,6 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import type { PhoneCoin } from "./coin.ts";
-import { BOARD_GRADUATED, BOARD_NEW, BUSY_ACTIVITY, BUSY_HOLDER_CHANGE, FIRST_BUY_ACTIVITY, HEAVY_ACTIVITY, LOST_HOLDER_CHANGE } from "./example-phone-coins.ts";
+import { BOARD_GRADUATED, BOARD_NEW, BUSY_ACTIVITY, BUSY_HOLDER_CHANGE, FIRST_BUY_ACTIVITY, HEAVY_ACTIVITY, LOST_HOLDER_CHANGE, QUIET_ACTIVITY } from "./example-phone-coins.ts";
 import { TabsExample } from "./example-phone-live.tsx";
 import { LaunchesExample, LiveRowExample, RowsExample, type RowsExampleRow } from "./example-phone-lists.tsx";
 import { PhoneStage, StageSection } from "./example-phone-stage.tsx";
@@ -51,6 +51,9 @@ const STATES: readonly RowsExampleRow[] = [
   // which is the one case where the press is not the line's last part (2026-12-10).
   { coin: { ...MOON, key: "first-buy-links", symbol: "FIRST", name: "First Buy With Links", postQuantum: publication, age: "2m", young: true,
     links: { x: "#x", web: "#web", telegram: "#tg" }, activity: FIRST_BUY_ACTIVITY }, lane: "new" },
+  // A day without a trade: the last one, no move, and a market cap with almost no money behind it.
+  { coin: { ...MOON, key: "quiet", symbol: "QUIET", name: "Quiet", age: "3d", change: null, marketCap: "$3M", thinCap: "Only $144 is behind this market cap", activity: QUIET_ACTIVITY }, lane: "new" },
+  { coin: { ...MOON, key: "quiet-held", symbol: "QUIET", name: "Quiet", age: "3d", change: null, activity: QUIET_ACTIVITY }, lane: "new", held: true },
   { coin: { ...BOARD_NEW[12]!, key: "sui", symbol: "SUI", name: "Sui" }, lane: "graduating", quickBuy: null },
   { coin: { ...AUG, key: "gradv", verified: true, priceUsd: null, change: null }, lane: "graduated" },
 ];

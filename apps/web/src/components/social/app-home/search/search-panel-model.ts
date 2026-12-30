@@ -14,6 +14,7 @@ import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
 import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, type DatedMarket, type SearchCoin, type SearchCoinListing } from "../../search/search-model.ts";
 import { movePeriod, shorterPeriod } from "#web/lib/home-window.ts";
+import { ownDayBps } from "../../coin-home/live-market.ts";
 import { changeView, openingKind, type HomeCoinView } from "../home-coin-view.ts";
 
 /**
@@ -203,7 +204,7 @@ export function showsHot(term: string, topic: SearchTopic): boolean {
 
 /** A found coin's market cap, and its move with what it covers when that is less than a day. */
 export function listedFigures(market: DatedMarket | null) {
-  const move = changeView(market?.change_24h_bps ?? null);
+  const move = changeView(market ? ownDayBps(market) : null);
   const period = market ? shorterPeriod(market, "24h", market.readAtMs) : undefined;
   return { cap: searchMarketCap(market), change: move && { ...move, ...(period && { period }) } };
 }

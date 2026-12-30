@@ -16,7 +16,7 @@ import { useId, useRef } from "react";
 
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
-import { HotTag, VERIFIED_MARK_LABEL, VerifiedMark } from "../../../kit/Tag.tsx";
+import { CautionMark, HotTag, VERIFIED_MARK_LABEL, VerifiedMark } from "../../../kit/Tag.tsx";
 import { Ticker } from "../../../Ticker.tsx";
 import { bondingPercent, TileRing, type TileRingForm } from "../../../kit/Tile.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
@@ -236,7 +236,7 @@ function useFigures(coin: PhoneCoin, tradeVisible: boolean) {
   const lead = leadFigure(coin);
   return {
     // A market cap or rise at the top of its lane is bold (`laneStandouts`).
-    marketCap: lead ? <span className={coin.standout?.marketCap ? standout.emphasis : undefined}><RollText before={before.marketCap} text={lead.text} tick={before.tick} /></span> : null,
+    marketCap: lead ? <span className={clsx(styles.cap, coin.standout?.marketCap && standout.emphasis)}>{coin.thinCap ? <CautionMark say={coin.thinCap} /> : null}<RollText before={before.marketCap} text={lead.text} tick={before.tick} /></span> : null,
     change: coin.change ? <Delta before={before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.emphasis : undefined} digits dir={coin.change.dir} hidden period={coin.change.period} text={coin.change.text} tick={before.tick} /> : null,
   };
 }
@@ -265,6 +265,7 @@ function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string
   return (
     <span className="vh" id={id}>
       {lead ? <>, {lead.word} <span>{lead.text}</span></> : null}
+      {coin.thinCap ? <span>{`, ${coin.thinCap}`}</span> : null}
       {change ? <>, <span>{change}</span></> : null}
       {coin.presale ? <span>{`, ${saleRaiseWords(coin.presale, coin.progress, !coin.presale.backers).join(", ")}`}</span>
         : !showAge && coin.progress !== null ? <span>{`, Bonding ${bondingPercent(coin.progress)}%`}</span> : null}
@@ -276,12 +277,13 @@ function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string
 /** What the line row says after its market cap: ", 24 hours +3.8%, 2h ago". */
 function LineLabel({ coin, id }: Readonly<{ coin: PhoneCoin; id: string }>) {
   const missing = missingFigureWords(coin);
-  if (!coin.change && !coin.age && !missing.length) return null;
+  if (!coin.change && !coin.age && !missing.length && !coin.thinCap) return null;
   return (
     <span className="vh" id={id}>
       {coin.change ? <>, <span>{`${coin.changePeriod ?? "24 hours"} ${coin.change.text}`}</span></> : null}
       {missing.length ? <span>{`, ${missing.join(", ")}`}</span> : null}
       {coin.age ? <span>{`, ${coin.age} ago`}</span> : null}
+      {coin.thinCap ? <span>{`, ${coin.thinCap}`}</span> : null}
     </span>
   );
 }

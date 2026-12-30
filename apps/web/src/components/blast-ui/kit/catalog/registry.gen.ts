@@ -122,6 +122,7 @@ import blocksCoinCoinRiskCard from "#web/components/blast-ui/blocks/coin/CoinRis
 import blocksCoinCoinShareCard from "#web/components/blast-ui/blocks/coin/CoinShareCard.example.tsx";
 import blocksCoinCoinTerminal from "#web/components/blast-ui/blocks/coin/CoinTerminal.example.tsx";
 import blocksCoinCoinTradeCard from "#web/components/blast-ui/blocks/coin/CoinTradeCard.example.tsx";
+import blocksCoinCoveredPicture from "#web/components/blast-ui/blocks/coin/CoveredPicture.example.tsx";
 import blocksCoinDevSignals from "#web/components/blast-ui/blocks/coin/DevSignals.example.tsx";
 import blocksCoinDistributionMap from "#web/components/blast-ui/blocks/coin/DistributionMap.example.tsx";
 import blocksCoinFeeDestinations from "#web/components/blast-ui/blocks/coin/FeeDestinations.example.tsx";
@@ -204,6 +205,7 @@ import blocksHomePhonePhoneTicker from "#web/components/blast-ui/blocks/home/pho
 import blocksHomePhoneStripLine from "#web/components/blast-ui/blocks/home/phone/StripLine.example.tsx";
 import blocksHomePhoneTrendingBar from "#web/components/blast-ui/blocks/home/phone/TrendingBar.example.tsx";
 import blocksHomePortfolioBalancesEye from "#web/components/blast-ui/blocks/home/portfolio/BalancesEye.example.tsx";
+import blocksHomePortfolioFoldedBalances from "#web/components/blast-ui/blocks/home/portfolio/FoldedBalances.example.tsx";
 import blocksHomePortfolioPortfolioSell from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.example.tsx";
 import blocksHomePortfolioPortfolioWallet from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.example.tsx";
 import blocksHomePortfolioSellAll from "#web/components/blast-ui/blocks/home/portfolio/SellAll.example.tsx";
@@ -394,6 +396,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinCoinShareCard, { component: "CoinShareCard", path: "src/components/blast-ui/blocks/coin/CoinShareCard.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinTerminal, { component: "CoinTerminal", path: "src/components/blast-ui/blocks/coin/CoinTerminal.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinTradeCard, { component: "CoinTradeCard", path: "src/components/blast-ui/blocks/coin/CoinTradeCard.tsx", layer: 3 }),
+  ...withSource(blocksCoinCoveredPicture, { component: "CoveredPicture", path: "src/components/blast-ui/blocks/coin/CoveredPicture.tsx", layer: 3 }),
   ...withSource(blocksCoinDevSignals, { component: "DevSignals", path: "src/components/blast-ui/blocks/coin/DevSignals.tsx", layer: 3 }),
   ...withSource(blocksCoinDistributionMap, { component: "DistributionMap", path: "src/components/blast-ui/blocks/coin/DistributionMap.tsx", layer: 3 }),
   ...withSource(blocksCoinFeeDestinations, { component: "FeeDestinations", path: "src/components/blast-ui/blocks/coin/FeeDestinations.tsx", layer: 3 }),
@@ -476,6 +479,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomePhoneStripLine, { component: "StripLine", path: "src/components/blast-ui/blocks/home/phone/StripLine.tsx", layer: 3 }),
   ...withSource(blocksHomePhoneTrendingBar, { component: "TrendingBar", path: "src/components/blast-ui/blocks/home/phone/TrendingBar.tsx", layer: 3 }),
   ...withSource(blocksHomePortfolioBalancesEye, { component: "BalancesEye", path: "src/components/blast-ui/blocks/home/portfolio/BalancesEye.tsx", layer: 3 }),
+  ...withSource(blocksHomePortfolioFoldedBalances, { component: "FoldedBalances", path: "src/components/blast-ui/blocks/home/portfolio/FoldedBalances.tsx", layer: 3 }),
   ...withSource(blocksHomePortfolioPortfolioSell, { component: "PortfolioSell", path: "src/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx", layer: 3 }),
   ...withSource(blocksHomePortfolioPortfolioWallet, { component: "PortfolioWallet", path: "src/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx", layer: 3 }),
   ...withSource(blocksHomePortfolioSellAll, { component: "SellAll", path: "src/components/blast-ui/blocks/home/portfolio/SellAll.tsx", layer: 3 }),

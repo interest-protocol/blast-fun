@@ -8,7 +8,7 @@ import { HolderChange } from "./HolderCount.tsx";
 import styles from "./CoinActivity.module.css";
 import standoutStyles from "./Standout.module.css";
 import type { RecentHolderChange } from "./holder-count-text.ts";
-import { hasVolume } from "./card-figures.ts";
+import { hasVolume, LAST_TRADE_WORDS } from "./card-figures.ts";
 import { countNoun } from "./desktop/coin.ts";
 
 export type CoinActivityView = Readonly<{
@@ -21,6 +21,11 @@ export type CoinActivityView = Readonly<{
   flow?: Readonly<{ bought: string | null; sold: string | null }>;
   largest?: string;
   tradeSides?: Readonly<{ buys: string; sells: string; label: string }>;
+  /**
+   * Nobody traded it for a day: its last real trade, in the empty volume's place, so a quiet coin still says when
+   * somebody was here. `usd` is null when only the time is known.
+   */
+  lastTrade?: Readonly<{ side: "buy" | "sell" | null; usd: string | null; age: string; label: string }>;
   /** Nobody has ever traded it (a lifetime fact, `neverTraded`): the volume line becomes the First buy cue. */
   firstBuy?: boolean;
 }>;
@@ -33,6 +38,16 @@ export function RecentVolume({ volume }: Readonly<{ volume: NonNullable<CoinActi
     <span aria-hidden="true">5m <LiveRollText text={volume.text} /></span>
     <span className="vh">{volume.label}</span>
   </span>;
+}
+
+/**
+ * "Buy $12 3d": a quiet coin's last trade, its side in the trade colours, for a place that says it aloud itself.
+ * `labelled` (a card's cell under `lastTradeLabel`) leaves out the side word.
+ */
+export function LastTrade({ trade, labelled = false }: Readonly<{ trade: NonNullable<CoinActivityView["lastTrade"]>; labelled?: boolean }>) {
+  const { word } = LAST_TRADE_WORDS[trade.side ?? "unknown"];
+  const text = [labelled ? null : word, trade.usd].filter(Boolean).join(" ");
+  return <span className={styles.lastTrade}>{text ? <><span data-side={trade.side ?? undefined}>{text}</span> </> : null}{trade.age}</span>;
 }
 
 /** What pressing `First buy` does: the card's own ⚡ press, with its spoken name. */
@@ -63,10 +78,11 @@ export function FirstBuyCue({ press, className }: Readonly<{ press?: FirstBuyPre
  * false), else the volume; an unknown volume is spoken only, never a bar that never fills.
  * `hideEmpty` (the grid's picture card) leaves out a zero volume as well.
  */
-function VolumeLine({ volume, firstBuy, onFirstBuy, cue, hideEmpty, notable }: Readonly<{
-  volume: CoinActivityView["volume"]; firstBuy?: boolean; onFirstBuy?: FirstBuyPress; cue: boolean; hideEmpty: boolean; notable: boolean;
+function VolumeLine({ volume, lastTrade, firstBuy, onFirstBuy, cue, hideEmpty, notable }: Readonly<{
+  volume: CoinActivityView["volume"]; lastTrade?: CoinActivityView["lastTrade"]; firstBuy?: boolean; onFirstBuy?: FirstBuyPress; cue: boolean; hideEmpty: boolean; notable: boolean;
 }>) {
   if (firstBuy) return cue ? <FirstBuyCue press={onFirstBuy} /> : <span className="vh">Nobody has bought it yet</span>;
+  if (lastTrade) return <Figure label={lastTrade.label}><LastTrade trade={lastTrade} /></Figure>;
   if (hideEmpty && !hasVolume(volume)) return null;
   if (volume.text === null) return <span className="vh">{volume.label}</span>;
   return <Figure label={volume.label}>Vol {volume.window} <span className={notable ? standoutStyles.emphasis : undefined}><LiveRollText key={volume.window} text={volume.text} /></span></Figure>;
@@ -86,7 +102,7 @@ export function CoinActivity({ activity, holderChange, onFirstBuy, counts = true
   const period = activity?.volume.window;
   return <span className={clsx(styles.activity, className)}>
     <HolderChange change={holderChange} />
-    {activity ? <VolumeLine cue={firstBuyCue} firstBuy={activity.firstBuy} hideEmpty={hideEmpty} onFirstBuy={onFirstBuy} notable={notableVolume} volume={activity.volume} /> : null}
+    {activity ? <VolumeLine cue={firstBuyCue} firstBuy={activity.firstBuy} hideEmpty={hideEmpty} onFirstBuy={onFirstBuy} lastTrade={activity.lastTrade} notable={notableVolume} volume={activity.volume} /> : null}
     {activity?.recentVolume ? <RecentVolume volume={activity.recentVolume} /> : null}
     {counts && activity?.trades ? <Figure label={activity.trades.label}><LiveRollText key={`trades-${period}`} text={activity.trades.text} /> {countNoun(activity.trades.text, "trade", "trades")}</Figure> : null}
     {counts && activity?.tradeSides ? <Figure label={activity.tradeSides.label}>

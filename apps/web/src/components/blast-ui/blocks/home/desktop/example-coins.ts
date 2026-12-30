@@ -66,6 +66,9 @@ export const EDGE_COINS: readonly DesktopCoin[] = [
   coin("FRESH", "Fresh Launch", { progress: 0, age: "now", young: true }),
   coin("DORMANT", "Dormant", { progress: 38, priceUsd: "0.0000210", marketCap: "$21K", age: "3d" }),
   coin("SUPERLONGTICKER", "The Extremely Long Coin Name That Keeps Going", { progress: 57, priceUsd: "0.0001234", marketCap: "$123.4K", change: { text: "+1284%", dir: "up" }, age: "12h", links: { x: "#x", web: "#web", telegram: "#tg" }, hot: true, verified: true }),
+  // A day without a trade, and a market cap with almost no money behind it.
+  coin("STILL", "Still", { progress: 2, priceUsd: "0.0030400", marketCap: "$3M", thinCap: "Only $144 is behind this market cap", age: "3d", holders: 2, activity: {
+    volume: { window: "24h", text: null, label: "No trades in 24 hours" }, lastTrade: { side: "sell", usd: "$31.40", age: "2d", label: "Last trade: a sell of $31.40 2d ago" } } }),
   coin("QUIET", "Quiet", { progress: 41, priceUsd: "0.0000410", marketCap: "$41K", change: { text: "0.0%", dir: "flat" }, age: "1d" }),
 ];
 

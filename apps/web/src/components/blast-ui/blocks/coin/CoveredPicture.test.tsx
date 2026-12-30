@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
+
+const { document } = installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { CoinMark } = await import("../../CoinMark.tsx");
+const { Tile } = await import("../../kit/Tile.tsx");
+const { PostArt } = await import("../home/posts/PostArt.tsx");
+const { MetadataIcon } = await import("../../../launchpad/primitives/MetadataIcon.tsx");
+const { CoveredPictureButton } = await import("./CoveredPicture.tsx");
+
+const surfaces = (src: string) => <div data-blast-ui="">
+  <CoinMark coin={{ key: "nova", iconUrl: src }} size={55} /><CoveredPictureButton src={src} />
+  <Tile symbol="NOVA" src={src} toneKey="nova" />
+  <PostArt symbol="NOVA" toneKey="nova" logo={src} />
+  <MetadataIcon src={src} identity="nova" />
+</div>;
+
+async function mounted(t: test.TestContext, src: string) {
+  const parent = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(parent);
+  t.after(async () => { await act(async () => root.unmount()); parent.remove(); });
+  await act(async () => root.render(surfaces(src)));
+  return {
+    pictures: () => parent.querySelectorAll("img").length,
+    blurred: () => parent.querySelectorAll("img[data-covered]").length,
+    button: () => parent.querySelector("button"),
+  };
+}
+
+test("a covered picture is blurred on every surface until someone asks, and can be covered again", async (t) => {
+  const { pictures, blurred, button } = await mounted(t, "https://h4swpwiztxadr5wd.public.blob.vercel-storage.com/create-logos/f30097331d60b2724794c82b3b8579b4b44c55fb0c492b0724154fb54b8c41a5.webp");
+  assert.equal(pictures(), 4);
+  assert.equal(blurred(), 4);
+  const press = button()!;
+  assert.equal(press.getAttribute("aria-label"), "Show picture. It may show nudity or gore");
+  await act(async () => press.click());
+  assert.equal(blurred(), 0);
+  assert.equal(button(), press, "the control and its focus stay");
+  assert.equal(press.getAttribute("aria-label"), "Blur picture");
+  await act(async () => press.click());
+  assert.equal(blurred(), 4);
+});
+
+test("any other picture shows at once, with no control over it", async (t) => {
+  const { pictures, blurred, button } = await mounted(t, "https://pictures.public.blob.vercel-storage.com/create-logos/nova.webp");
+  assert.deepEqual([pictures(), blurred(), button()], [4, 0, null]);
+});

@@ -76,7 +76,7 @@ export function trackedLiquidityOf(market: TrackedPoolMarket | undefined, poolKe
 const onCurve = (row: FactsRow) => row.curve_lifecycle === "live" || row.curve_lifecycle === "migration_ready";
 
 /** What buyers have paid into a curve and not taken out, in dollars. Its virtual reserve only sets the price: nobody can sell into it. */
-function curveLiquidityOf(coin: HomeCoin, facts: FactsRow | undefined, row: ReserveRow | undefined, endMs: number) {
+export function curveLiquidityOf(coin: Pick<HomeCoin, "quote">, facts: FactsRow | undefined, row: ReserveRow | undefined, endMs: number) {
   const quote = row && observedHomePrice(row.quote_usd, row.quote_as_of_ms, endMs);
   const usd = quote && facts ? usdOfSides([[facts.quote_reserve, quote.price, coin.quote.decimals]]) : null;
   return usd === null ? undefined : { usd };

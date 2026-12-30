@@ -21,6 +21,7 @@ import { verifiedText } from "../../../verified-text.ts";
 import { splitCents } from "../desktop/DesktopPortfolio.tsx";
 import { BalancesEye } from "./BalancesEye.tsx";
 import { SellAllButton, type SellAllOffer } from "./SellAll.tsx";
+import { FoldedBalances, useFoldedBalances } from "./FoldedBalances.tsx";
 import styles from "./PortfolioWallet.module.css";
 
 /**
@@ -47,6 +48,8 @@ export type PortfolioWalletBalance = Readonly<{
   gain?: Readonly<{ pct: string; dir: DeltaDir }>;
   /** A word in the gain's place, for coins that have none to measure: never beside a `gain`. */
   note?: string;
+  /** Worth less than ten cents, so it folds with the others like it. */
+  dust?: true;
 }>;
 
 export type PortfolioWalletProps = Readonly<{
@@ -64,6 +67,8 @@ export type PortfolioWalletProps = Readonly<{
   /** Nothing is read yet: every line is a stand-in. */
   loading?: boolean;
   balances: readonly PortfolioWalletBalance[];
+  /** What the `dust` balances add up to ("$0.17"). */
+  smallTotal?: string;
   /** No destination when the wallet is already over this coin. */
   onOpenCoin?: (href: string | null, position?: Position) => void;
   returnPosition?: Position;
@@ -169,10 +174,28 @@ function BalanceRow({ balance, onOpenCoin }: Readonly<{ balance: PortfolioWallet
   );
 }
 
+/** Every balance in order: Sell all before the first coin (or before the line they all fold behind), and the ones under ten cents behind one line. */
+function BalanceRows({ balances, onOpenCoin, onSellAll, openAt, sellAll, smallTotal }: Pick<PortfolioWalletProps, "balances" | "onOpenCoin" | "sellAll" | "smallTotal"> & Readonly<{
+  onSellAll?: () => void; openAt?: string | null;
+}>) {
+  const { shown, opened, fold } = useFoldedBalances(balances, openAt);
+  const firstHeld = shown.findIndex((balance) => !balance.pay);
+  const clear = sellAll && onSellAll ? <SellAllButton {...sellAll} onOpen={onSellAll} phone /> : null;
+  return <>
+    {shown.map((balance, index) => <Fragment key={balance.key}>
+      {index === firstHeld ? clear : null}
+      <BalanceRow balance={balance} onOpenCoin={onOpenCoin} />
+    </Fragment>)}
+    {fold && firstHeld < 0 ? clear : null}
+    {fold && smallTotal !== undefined ? <FoldedBalances {...fold} total={smallTotal} /> : null}
+    {opened.map((balance) => <BalanceRow balance={balance} key={balance.key} onOpenCoin={onOpenCoin} />)}
+  </>;
+}
+
 /**
  * The phone wallet sheet's total, 24-hour move, and balances.
  */
-export function PortfolioWallet({ total, hasUnpricedAssets, outdated = false, activeWallet, today, presaleFunds, balances, onOpenCoin, returnPosition, sellAll, holdingsPending, loading = false, orders, children, onSellAll }: PortfolioWalletProps & Readonly<{ onSellAll?: () => void }>) {
+export function PortfolioWallet({ total, hasUnpricedAssets, outdated = false, activeWallet, today, presaleFunds, balances, smallTotal, onOpenCoin, returnPosition, sellAll, holdingsPending, loading = false, orders, children, onSellAll }: PortfolioWalletProps & Readonly<{ onSellAll?: () => void }>) {
   // Reserve the pending rows for this opening only. A known small wallet still opens compact.
   const [reserveRows] = useState(Boolean(holdingsPending));
   const list = useRef<HTMLDivElement>(null);
@@ -183,7 +206,6 @@ export function PortfolioWallet({ total, hasUnpricedAssets, outdated = false, ac
     const frame = requestAnimationFrame(() => restorePosition(root, returnPosition, root));
     return () => cancelAnimationFrame(frame);
   }, [returnPosition, pending]);
-  const firstHeld = balances.findIndex((balance) => !balance.pay);
   const note = loading ? null : total === null ? UNAVAILABLE_NOTE : hasUnpricedAssets ? UNPRICED_NOTE : null;
   return (
     <>
@@ -200,10 +222,7 @@ export function PortfolioWallet({ total, hasUnpricedAssets, outdated = false, ac
       {presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{presaleFunds}</p> : null}
       <div ref={list} className={clsx("wl-bals", styles.balances, reserveRows && styles.reserved)}>
         {orders}
-        {balances.map((balance, index) => <Fragment key={balance.key}>
-          {sellAll && onSellAll && index === firstHeld ? <SellAllButton {...sellAll} onOpen={onSellAll} phone /> : null}
-          <BalanceRow balance={balance} onOpenCoin={onOpenCoin} />
-        </Fragment>)}
+        <BalanceRows balances={balances} onOpenCoin={onOpenCoin} onSellAll={onSellAll} openAt={returnPosition?.row} sellAll={sellAll} smallTotal={smallTotal} />
         {holdingsPending ? <PendingRows rows={loading ? CASH_AND_COINS : COINS} /> : null}
       </div>
       {children}

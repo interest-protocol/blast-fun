@@ -91,7 +91,7 @@ export const SELL_ALL_MAX_IMPACT_BPS = 1_000;
  * Under it a coin is only in the way, and Sell all is there to clear it (Jose, 2026-12-25): it sells at any loss.
  * Its price is asked once the list opens, never for the button.
  */
-const DUST_USD = 0.1;
+export const DUST_USD = 0.1;
 /** The part of the button's figure that dust may be worth and still go unsaid. */
 const DUST_UNSAID = 0.05;
 

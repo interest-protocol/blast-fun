@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import { SellReturn } from "../../SellReturn.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
-import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "./CoinActivity.tsx";
+import { FirstBuyCue, LastTrade, type CoinActivityView, type FirstBuyPress } from "./CoinActivity.tsx";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { fastHolderGrowth, holdersLabel, holdersText, type RecentHolderChange } from "./holder-count-text.ts";
 import { popView, type TradePop, countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
@@ -122,9 +122,10 @@ function activityParts(activity: CoinActivityView | undefined, standout: Standou
   if (!activity) return [];
   // Nobody has bought it yet: the line's activity is the First buy cue (a press where the row has a ⚡).
   if (activity.firstBuy) return [{ key: "first", node: <FirstBuyCue press={onFirstBuy} /> }];
-  const { volume, liquidity } = activity;
+  const { lastTrade, volume, liquidity } = activity;
   const parts: (Part | null)[] = [
-    shownCount(volume.text) ? { key: "volume", speak: volume.label, node: <Fact label={volume.label}>Vol <span className={standout.volume ? styles.standout : styles.strong}><LiveRollText key={volume.window} text={volume.text} /></span></Fact> } : null,
+    shownCount(volume.text) ? { key: "volume", speak: volume.label, node: <Fact label={volume.label}>Vol <span className={standout.volume ? styles.standout : styles.strong}><LiveRollText key={volume.window} text={volume.text} /></span></Fact> }
+      : lastTrade ? { key: "volume", speak: lastTrade.label, node: <Fact label={lastTrade.label}><LastTrade trade={lastTrade} /></Fact> } : null,
     sidesPart(activity, standout.buys),
     shownCount(liquidity?.text) ? { key: "liq", speak: liquidity!.label, node: <Fact label={liquidity!.label}>Liq <span className={standout.liquidity ? styles.standout : undefined}>{liquidity!.text}</span></Fact> } : null,
   ];
@@ -152,18 +153,21 @@ function still(parts: readonly (Part | null | undefined)[]): FigurePlan {
  * Which figures the line shows. A wide line shows every one. A narrow one shows the two a list is
  * compared by, volume and holders: side by side where the lane shows no age, and in turns where the
  * age leaves room for one. Which of the two is up is the clock's answer and never the coin's, so the
- * whole list can be read down. A Sell button in a lane with no age keeps the volume, which every row
+ * whole list can be read down. A quiet coin's last trade is its volume here, turn included. A Sell button in a lane with no age keeps the volume, which every row
  * around it leads with.
  */
-function planFigures({ age, backers, compact, holderCount, tight, traded }: Readonly<{
+function planFigures({ age, backers, compact, holderCount, quiet, tight, traded }: Readonly<{
   age?: string | null;
   backers?: number;
   compact: boolean;
   holderCount: Part | null;
+  /** Its last trade stands where volume would. */
+  quiet: boolean;
   tight?: boolean;
   traded: readonly Part[];
 }>): FigurePlan {
-  if (!compact) return still([holderCount, ...traded]);
+  // A quiet coin's last trade comes first, so a narrow column drops the holders and keeps it.
+  if (!compact) return still(quiet ? [traded[0], holderCount, ...traded.slice(1)] : [holderCount, ...traded]);
   // A First buy cue, pressable or not, is a call to action rather than a figure. It stays put:
   // rotating a press would move a 44px target out from under a thumb (floor 3), and a cue that
   // comes and goes is an invitation nobody can rely on.
@@ -290,7 +294,7 @@ export function CoinMeta({ board, pop, lead, trail, age, holders, backers, holde
   const firstBuy = Boolean(activity?.firstBuy && onFirstBuy);
   const press = compact && firstBuy;
   const holderCount = peoplePart({ backers, board, compact, holderChange, holders, standout });
-  const plan = planFigures({ age, backers, compact, holderCount, tight, traded: board && !compact ? traded.filter((part) => part.key !== "sides") : traded });
+  const plan = planFigures({ age, backers, compact, holderCount, quiet: Boolean(activity?.lastTrade), tight, traded: board && !compact ? traded.filter((part) => part.key !== "sides") : traded });
   // A row with nothing to rotate never joins the clock, so it neither re-renders on a tick nor
   // keeps the timer alive for a lane that is standing still.
   const turn = useFigureTurn(!plan.rotating || !feedLive);

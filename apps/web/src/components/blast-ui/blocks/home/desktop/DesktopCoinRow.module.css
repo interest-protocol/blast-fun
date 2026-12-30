@@ -280,3 +280,5 @@
 .details > div { display:flex; justify-content:space-between; gap:.5rem; }
 .details .risk { flex:none; white-space:nowrap; }
 [data-blast-ui] .details > svg { width:100%; height:3rem; margin-block-end:.25rem; }
+/* The caution mark hangs in front of the market cap. */
+[data-blast-ui] .cap { position: relative; }

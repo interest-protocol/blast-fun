@@ -88,6 +88,8 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 
 [CoinMedia.tsx](CoinMedia.tsx) · examples [CoinMedia.example.tsx](CoinMedia.example.tsx) · `/dev/ui#CoinMedia`
 
+Every coin picture on the site.
+
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-media-poster` | Static poster | both |
@@ -1041,6 +1043,7 @@ The board's small pill (`k-tag`), 22 px tall: `default` is neutral, `live` is pi
 | `tag-verified-desktop` | Verified, desktop rich row | desktop |
 | `tag-verified-sizes` | Verified, small, default, large, unlabelled | both |
 | `tag-blast` | Launched on Blast helmet and the verified check, with tips (icon only) | desktop |
+| `tag-caution-mark` | Caution mark on a market cap: before the figure, and inline | both |
 | `tag-pills` | Pills: default and live | both |
 | `tag-button-caution` | Caution tag that explains | both |
 
@@ -1601,6 +1604,14 @@ The one Buy/Sell card on every coin page, whatever trades the coin underneath (i
 | `trade-card-long-route` | A long route, opened | both |
 | `trade-card-review` | The price changed: a second press | both |
 | `trade-card-failed` | A press that failed | both |
+
+### CoveredPicture
+
+[blocks/coin/CoveredPicture.tsx](blocks/coin/CoveredPicture.tsx) · examples [blocks/coin/CoveredPicture.example.tsx](blocks/coin/CoveredPicture.example.tsx) · `/dev/ui#blocks/coin/CoveredPicture`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `covered-picture` | Blurred until asked | both |
 
 ### DevSignals
 
@@ -2740,6 +2751,17 @@ Hides and shows the trader's own amounts on the whole site, remembered on this d
 | Example | Title | Frame |
 | --- | --- | --- |
 | `balances-eye` | Hides and shows every own amount | both |
+
+### FoldedBalances
+
+[blocks/home/portfolio/FoldedBalances.tsx](blocks/home/portfolio/FoldedBalances.tsx) · examples [blocks/home/portfolio/FoldedBalances.example.tsx](blocks/home/portfolio/FoldedBalances.example.tsx) · `/dev/ui#blocks/home/portfolio/FoldedBalances`
+
+The fold's line: "6 small balances" and what they add up to.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `small-balances` | Coins worth less than 10 cents | both |
+| `small-balances-open` | Open | both |
 
 ### PortfolioSell
 

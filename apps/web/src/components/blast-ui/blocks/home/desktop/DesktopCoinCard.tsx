@@ -21,13 +21,13 @@ import { LiveRollText } from "../../../kit/LiveRollText.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
-import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
+import { CautionMark, HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { Ticker } from "../../../Ticker.tsx";
 import { coinInitial } from "../../../coin-artwork-identity.ts";
 import { bondingPercent, tileFace } from "../../../kit/Tile.tsx";
 import { useBefore } from "../use-before.ts";
-import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "../CoinActivity.tsx";
-import { changeTrend } from "../card-figures.ts";
+import { FirstBuyCue, LastTrade, type CoinActivityView, type FirstBuyPress } from "../CoinActivity.tsx";
+import { changeTrend, lastTradeLabel } from "../card-figures.ts";
 import { CoinLinks } from "./CoinLinks.tsx";
 import { HolderChange, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, holdersText } from "../holder-count-text.ts";
@@ -148,7 +148,8 @@ export function cardLabel(coin: DesktopCoin): string {
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   if (coin.creator) parts.push(coin.creator.say ?? `by ${coin.creator.name}`);
   if (coin.hot) parts.push("hot");
-  if (coin.activity?.volume.text) parts.push(coin.activity.volume.label);
+  if (coin.activity?.lastTrade) parts.push(coin.activity.lastTrade.label);
+  else if (coin.activity?.volume.text) parts.push(coin.activity.volume.label);
   if (coin.activity?.trades) parts.push(coin.activity.trades.label);
   return parts.join(", ");
 }
@@ -236,7 +237,10 @@ function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: ReturnTy
   return (
     <span className={clsx("gc-mc num", styles.cap)}>
       {lead
-        ? <b aria-hidden="true" className={styles.capValue} data-standout={coin.standout?.marketCap || undefined}><RollText before={before.marketCap} text={lead.text} tick={before.tick} /></b>
+        ? <b className={styles.capValue} data-standout={coin.standout?.marketCap || undefined}>
+          <span aria-hidden="true"><RollText before={before.marketCap} text={lead.text} tick={before.tick} /></span>
+          {coin.thinCap ? <CautionMark inline href={coin.href} say={coin.thinCap} /> : null}
+        </b>
         : <NoFigure className={styles.capValue} explain text={DASH} {...missingMarketCap(coin)} />}
       {coin.change ? (
         <span aria-hidden="true" className={styles.pill} data-dir={coin.change.dir} data-standout={notableChange || undefined}>
@@ -318,6 +322,12 @@ function statFigure(stat: CoinStat | undefined, pending: boolean | undefined, mi
  * (`volume.text` null) leaves the cell empty with its reason. `shownVolume` stays the rule for the
  * inline lines, where a zero simply goes.
  */
+function volumeCell(activity: CoinActivityView | undefined, pending: boolean | undefined, onFirstBuy: FirstBuyPress | undefined): Pick<Cell, "label" | "value" | "say" | "empty"> {
+  const last = activity?.lastTrade;
+  if (last) return { label: lastTradeLabel(last), value: <LastTrade labelled trade={last} />, say: last.label };
+  return { label: `Vol ${activity?.volume.window ?? "24h"}`, ...volumeFigure(activity, pending, onFirstBuy) };
+}
+
 function volumeFigure(activity: CoinActivityView | undefined, pending: boolean | undefined, onFirstBuy: FirstBuyPress | undefined): Pick<Cell, "value" | "say" | "empty"> {
   if (activity?.firstBuy) return { value: <FirstBuyCue className={styles.firstBuy} press={onFirstBuy} /> };
   const counted = activity?.volume.text ?? null;
@@ -376,7 +386,7 @@ function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFir
   // is unknown unless the coin has never traded (`firstBuy`), so only that case says "No trades yet".
   const noTrades = activity?.firstBuy ? `No ${window} trades yet` : `${window} trades: no reading yet`;
   const cells: Cell[] = [
-    { key: "vol", label: `Vol ${window}`, ...volumeFigure(activity, statsPending, onFirstBuy), notable: coin.standout?.volume },
+    { key: "vol", ...volumeCell(activity, statsPending, onFirstBuy), notable: coin.standout?.volume },
     // A complete 5m count of nothing reads $0; stale or unpriced alike stay unknown.
     ...(window === "5m" ? [] : [{ key: "vol5", label: "Vol 5m", ...lineFigure(activity?.recentVolume, statsPending && !activity, activity?.recentVolume?.label, activity?.firstBuy ? "No 5m volume yet" : "Vol 5m: no reading yet") }]),
     { key: "txns", label: `Txns ${window}`, ...lineFigure(trades, statsPending && !trades, tradesSaid, noTrades) },
@@ -393,7 +403,7 @@ function GraduatingFigures({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; o
   const { activity, stats, statsPending } = coin;
   const cells: Cell[] = [
     { key: "holders", label: "Holders", ...holdersFigure(coin), notable: coin.standout?.holders },
-    { key: "vol", label: `Vol ${activity?.volume.window ?? "24h"}`, ...volumeFigure(activity, statsPending, onFirstBuy), notable: coin.standout?.volume },
+    { key: "vol", ...volumeCell(activity, statsPending, onFirstBuy), notable: coin.standout?.volume },
     { key: "dev", label: "Dev holds", ...statFigure(stats?.dev, statsPending, "Dev holdings: no reading yet") },
   ];
   return (

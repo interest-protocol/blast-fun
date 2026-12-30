@@ -83,6 +83,12 @@ export const FIRST_BUY_ACTIVITY: CoinActivityView = {
   firstBuy: true,
 };
 
+/** Nobody traded it for a day: its last trade stands where the volume would. */
+export const QUIET_ACTIVITY: CoinActivityView = {
+  volume: { window: "24h", text: null, label: "No trades in 24 hours" },
+  lastTrade: { side: "buy", usd: "$12.40", age: "3d", label: "Last trade: a buy of $12.40 3d ago" },
+};
+
 /** Holders arriving fast enough to draw the count pink (`fastHolderGrowth`), far in the future so it never expires mid-capture. */
 export const BUSY_HOLDER_CHANGE = { count: 24, expiresAtMs: 4_102_444_800_000 } as const;
 

@@ -21,7 +21,7 @@ import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "../../../kit/Kit
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
 import { RowSignals } from "../RowSignals.tsx";
-import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
+import { CautionMark, HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { Ticker } from "../../../Ticker.tsx";
@@ -181,10 +181,13 @@ function RowFigures({ coin, before }: Readonly<{ coin: DesktopCoin; before: Befo
   if (coin.presale && !coin.marketCap) return <SaleRaiseFigures presale={coin.presale} />;
   const lead = leadFigure(coin);
   return (
-    <span aria-hidden="true" className="num lr-end" data-cap={lead?.text} data-change={Boolean(coin.change)}>
+    <span className="num lr-end" data-cap={lead?.text} data-change={Boolean(coin.change)}>
       {/* A figure nobody knows yet shows nothing: a dash or "New" in a number column reads as broken. */}
-      {lead ? <span className={clsx("lr-mc", coin.standout?.marketCap && standout.emphasis)}><RollText before={before.marketCap} text={lead.text} tick={before.tick} /></span> : null}
-      {coin.change ? <Delta before={before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.emphasis)} digits dir={coin.change.dir} flash period={coin.change.period} text={coin.change.text} tick={before.tick} /> : null}
+      {lead ? <span className={clsx("lr-mc", styles.cap, coin.standout?.marketCap && standout.emphasis)}>
+        {coin.thinCap ? <CautionMark href={coin.href} say={coin.thinCap} /> : null}
+        <span aria-hidden="true"><RollText before={before.marketCap} text={lead.text} tick={before.tick} /></span>
+      </span> : null}
+      {coin.change ? <Delta before={before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.emphasis)} digits dir={coin.change.dir} flash hidden period={coin.change.period} text={coin.change.text} tick={before.tick} /> : null}
     </span>
   );
 }

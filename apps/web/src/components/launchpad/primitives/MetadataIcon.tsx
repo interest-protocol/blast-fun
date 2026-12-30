@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
 import { CoinFace } from "#web/components/blast-ui/CoinFace.tsx";
 import { coinHue } from "#web/components/blast-ui/coin-artwork-identity.ts";
 import { validMetadataIconUrl } from "./metadata-icon";
@@ -26,8 +27,7 @@ export function MetadataIcon({
   if (url && failedUrl !== url) {
     return (
       // Creator icons live on arbitrary hosts, so Next's image optimizer does not apply.
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
+      <CoinMedia
         ref={(image) => {
           // An image that failed before hydration never fires onError.
           if (image?.complete && image.naturalWidth === 0) setFailedUrl(url);

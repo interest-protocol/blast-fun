@@ -7,6 +7,7 @@ import { NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
+import { CoveredPictureButton } from "#web/components/blast-ui/blocks/coin/CoveredPicture.tsx";
 import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
@@ -49,7 +50,7 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
 }>) {
   return (
     <div className={styles.identity} data-coin-identity="" ref={node => { if (node && coin.coinType) detailCoins.set(node, coin.coinType); }} data-compact={compact || undefined}>
-      <span className={styles.heroMark}><CoinMark detail coin={{ ...coin, symbol: symbol ?? undefined }} size={55} /></span>
+      <span className={styles.heroMark}><CoinMark detail coin={{ ...coin, symbol: symbol ?? undefined }} size={55} /><CoveredPictureButton src={coin.iconUrl} /></span>
       <PageHeader
         title={<CoinIdentityTitle name={name} symbol={symbol} mark={mark} />}
         sub={<span className={styles.byline}>

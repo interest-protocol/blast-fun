@@ -34,6 +34,8 @@ export type DesktopCoin = Readonly<{
   marketCap: string | null;
   /** The price of a coin with no market cap here (SUI, for one), shown where others show the cap; null while it has none. */
   soloPrice?: string | null;
+  /** Why its market cap is marked: almost no money is behind it. */
+  thinCap?: string;
   holders?: number | null;
   holderChange?: RecentHolderChange;
   change: Move | null;
@@ -209,10 +211,10 @@ export function countNoun(text: string, one: string, many: string): string {
 
 /** Every activity figure the row's gray line shows, in its words. */
 function activityWords(activity: NonNullable<DesktopCoin["activity"]>): string[] {
-  const { volume, tradeSides, liquidity } = activity;
+  const { lastTrade, volume, tradeSides, liquidity } = activity;
   const sides = tradeSides && (shownCount(tradeSides.buys) || shownCount(tradeSides.sells)) ? tradeSides : null;
   return [
-    shownCount(volume.text) ? volume.label : null,
+    shownCount(volume.text) ? volume.label : lastTrade?.label,
     sides?.label,
     shownCount(liquidity?.text) ? liquidity!.label : null,
   ].filter((label): label is string => Boolean(label));
@@ -231,6 +233,7 @@ export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
     parts.push(`price ${readableUsdPrice(coin.priceUsd)}`);
   }
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
+  if (coin.thinCap) parts.push(coin.thinCap);
   if (coin.holders) parts.push(holdersLabel(coin.holders));
   if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
   if (!coin.presale) parts.push(...missingFigureWords(coin));
