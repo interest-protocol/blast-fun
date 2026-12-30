@@ -274,8 +274,8 @@ function SaleHead({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now: 
       <div className={coinStyles.headerMetadata}>
         <SaleAddresses detail={detail} />
         <SaleProjectLinks sale={sale} details={details} />
-        <SaleActions sale={sale} details={details} />
         <CoinPromoteLink coin={promotedSale(sale)} />
+        <SaleActions sale={sale} details={details} />
       </div>
     </div>
   );

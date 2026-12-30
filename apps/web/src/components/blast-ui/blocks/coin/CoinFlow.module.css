@@ -3,15 +3,17 @@
 .move { white-space: nowrap; font-size: .875rem; }
 .move[data-direction="up"], .side[data-side="up"] b { color: var(--up); }
 .move[data-direction="down"], .side[data-side="down"] b { color: var(--down); }
-/* One line at every width, and one height with or without its figures. The whole line opens what it counts. */
+/* The two sides over their bar: one height, and a bar of one width, with or without the figures. All of it opens what it counts. */
 .sides {
-  display: grid; grid-template-columns: auto minmax(2rem, 1fr) auto; align-items: center; gap: .75rem;
+  display: grid; grid-template-columns: auto auto; align-content: center; justify-content: space-between; gap: .25rem .75rem;
   inline-size: 100%; min-block-size: 2rem; padding: 0 .5rem; border: 0; border-radius: var(--rd-m);
   background: transparent; color: var(--muted); font: inherit; font-size: .75rem; line-height: 1rem; white-space: nowrap; cursor: help;
 }
 .sides:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
+.side { display: flex; gap: .25rem; min-inline-size: 0; }
+.side[data-side="down"] { flex-direction: row-reverse; }
 .side b { font-weight: 600; }
-.bar { display: block; inline-size: 100%; block-size: .25rem; border-radius: var(--rd-f); background: var(--track); overflow: hidden; }
+.bar { grid-column: 1 / -1; display: block; inline-size: 100%; block-size: .25rem; border-radius: var(--rd-f); background: var(--track); overflow: hidden; }
 .buy { fill: var(--up); }
 .sell { fill: var(--down); }
 @media (pointer: coarse) {

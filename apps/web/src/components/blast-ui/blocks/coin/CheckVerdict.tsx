@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { useRef, useState } from "react";
 
+import { NO_VALUE } from "@blast/core/lib/format.ts";
 import { BundleIcon, ChevronIcon, DevIcon, PeopleIcon } from "../../Icons.tsx";
 import { BoardAction } from "../../kit/BoardAction.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
@@ -38,12 +39,12 @@ const HEADER_CHECKS = [{ label: "Dev", Icon: DevIcon }, { label: "Top 10", Icon:
 /** A check's share alone: "Holds 34.8% · sold 56% of buy" is 34.8% here, and "None found" stays in words. */
 const shareOnly = (value: string) => /[<\d][\d.,]*%/.exec(value)?.[0] ?? value;
 
-/** Those of the three the coin has an answer for; one it cannot have is left out, as in the Checks card. */
+/** The three keep their places: a skeleton while they are read, and a dash for one with no answer, so the links after them never move. */
 function HeaderChecks({ facts, waiting }: Readonly<{ facts: readonly CoinRiskFact[]; waiting: boolean }>) {
   return HEADER_CHECKS.map(({ label, Icon }) => {
     const fact = facts.find((candidate) => candidate.label === label);
-    if (!fact && !waiting) return null;
-    return <span key={label} className={styles.headerCheck} data-state={fact?.state ?? "none"}><Icon />{label} <b>{fact ? shareOnly(fact.value) : <SkeletonText>00%</SkeletonText>}</b></span>;
+    const missing = waiting ? <SkeletonText>00%</SkeletonText> : NO_VALUE;
+    return <span key={label} className={styles.headerCheck} data-state={fact?.state ?? "none"}><Icon />{label} <b>{fact ? shareOnly(fact.value) : missing}</b></span>;
   });
 }
 
@@ -77,8 +78,6 @@ const IN_DOCK = { mark: "", side: "top", className: clsx(styles.verdict, styles.
 const levelWords = ({ state }: CheckVerdictView): Readonly<{ word: string; why?: string }> =>
   state === "checking" || state === "unrated" ? NO_LEVEL[state] : { word: RISK_WORD[state] };
 
-const inHeaderChecks = (fact: CoinRiskFact) => HEADER_CHECKS.some(({ label }) => label === fact.label);
-
 /**
  * The risk level beside Buy: "Risk" over Low, Medium or High, in the Checks card's own badge
  * (`.verdict`). A tap lists each check with its figure in that check's colour; Bundle
@@ -101,7 +100,6 @@ export function CheckVerdict({ verdict, linked, inHeader = false }: Readonly<{
   const facts = [...verdict.checks, ...(bundle ? [bundle] : [])].sort(worstFirst);
   const said = [`Risk ${word.toLowerCase()}`, ...(why ? [why.slice(0, -1)] : []), ...facts.map(factSaid)].join(". ") + ".";
   const checking = verdict.state === "checking";
-  if (inHeader && !checking && !facts.some(inHeaderChecks)) return null;
   const place = inHeader ? IN_HEADER : IN_DOCK;
   const shown = checking ? <SkeletonText>Medium</SkeletonText> : word;
   // The map outlives the popover it is opened from, so it sits beside it.

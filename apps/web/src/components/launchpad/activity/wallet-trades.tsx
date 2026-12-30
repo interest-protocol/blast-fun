@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect, useState, type Dispatch, type Rea
 
 const EMPTY: readonly ActivityRow[] = [];
 const LaunchWallet = createContext<string | null>(null);
-const WalletTrades = createContext(EMPTY);
+export const WalletTrades = createContext(EMPTY);
 const NewestTrades = createContext(EMPTY);
 const TradesListed = createContext(true);
 const TradesPending = createContext(false);

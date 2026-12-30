@@ -30,16 +30,16 @@ test("the bar weighs trades until the page knows their dollars, and the words sa
   const dollars = paint({ move: 0, trades: { buys: 30, sells: 10 }, dollars: { bought: 100, sold: 300, boughtText: "$100", soldText: "$300" } });
   assert.deepEqual(dollars.rects, [25, 75]);
   assert.equal(dollars.said, "Last 24 hours: 30 buys, $100, 10 sells, $300");
-  assert.equal(dollars.sides.textContent, "Buys 30 / $100Sells 10 / $300");
+  assert.equal(dollars.sides.textContent, "Buys30$100Sells10$300");
 });
 
 test("no answer is a dash, no trades is a zero, and neither draws a side of the bar", () => {
   const unknown = paint(UNKNOWN);
-  assert.equal(unknown.sides.textContent, "Buys —Sells —");
+  assert.equal(unknown.sides.textContent, "Buys—Sells—");
   assert.equal(unknown.said, "Buys and sells not known");
   assert.deepEqual(unknown.rects, []);
   const none = paint({ move: 0, trades: { buys: 0, sells: 0 } });
-  assert.equal(none.sides.textContent, "Buys 0Sells 0");
+  assert.equal(none.sides.textContent, "Buys0Sells0");
   assert.deepEqual(none.rects, []);
   // The bar's own box stays in both, so the block keeps its height.
   assert.ok(unknown.block.querySelector("[data-flow-bar]") && none.block.querySelector("[data-flow-bar]"));
@@ -47,7 +47,7 @@ test("no answer is a dash, no trades is a zero, and neither draws a side of the 
 
 test("a long count is shortened in sight and whole in words", () => {
   const { sides, said } = paint({ move: 0, trades: { buys: 123_456, sells: 9_999 } });
-  assert.equal(sides.textContent, "Buys 123KSells 9,999");
+  assert.equal(sides.textContent, "Buys123KSells9,999");
   assert.equal(said, "Last 24 hours: 123,456 buys, 9,999 sells");
 });
 
