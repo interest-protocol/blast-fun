@@ -5,7 +5,7 @@ bridge and token picker are both behind the bridge flag in PR #116.
 
 Update 2026-11-28: the card prices and sends Fast MCTP, MCTP and Blink routes
 from these chains to Sui, the same wherever Bridge is on. Jose approved this
-"Mayan's way". Production keeps Bridge off. See [Routes](#routes). The 2026-11-26
+"Mayan's way". Each site turns Bridge on with its flag. See [Routes](#routes). The 2026-11-26
 findings below were made with Blink only.
 
 ## Goal
@@ -147,7 +147,7 @@ make the card taller.
    explorer has yet to list
    ([Pending state](#pending-state-across-reloads)).
 
-Bridge opens with Sui as the destination. On dev, the direction button keeps the selected chain and makes Sui the source. Every transfer pairs Sui with one other chain. The reverse direction uses Blast gas sponsorship. Bridge switches a connected EVM wallet to the selected destination network before asking it to sign the recipient proof. The Sui wallet then signs the transaction.
+Bridge opens with Sui as the destination. Where Bridge from Sui is on, the direction button keeps the selected chain and makes Sui the source. Every transfer pairs Sui with one other chain. The reverse direction uses Blast gas sponsorship. Bridge switches a connected EVM wallet to the selected destination network before asking it to sign the recipient proof. The Sui wallet then signs the transaction.
 
 | State | Shown |
 | --- | --- |
@@ -307,8 +307,10 @@ until its blockhash expires.
 Read on the server (`lib/web-config.ts`) and passed to the client as a
 boolean:
 
-- `NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED=1` shows the Bridge buttons off production
-  (ship dark). Production keeps them off ([Routes](#routes)).
+- `NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED=1` shows the Bridge buttons, in production too.
+  Unset it and redeploy to hide them. `NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV=1` adds
+  the direction from Sui on www.blast.fun and dev.blast.fun, once the API has
+  `BLAST_MAYAN_BRIDGE_OUT_DEV=1`.
 - RPCs: Mayan's own, `https://front-rpc.mayan.finance/<chain>`, the one its
   widget uses when `rpcs` is not set (read in the widget 1.8.0 bundle on
   2026-11-26; open CORS, no key). Jose's ruling 2026-11-26: no custom RPCs and
@@ -524,11 +526,15 @@ wherever Bridge is on.
   (unmeasured). Status polling follows Mayan's docs: every 2 s per pending
   bridge, so 0.5 rps (calculated). We send no API key: Mayan recommends
   starting without one and asking when rate limits are hit.
-- **Production is off (our hold).** `lib/web-config.ts` keeps Bridge off when
-  the deployment is production, even with the flag set. Before it goes on: one
-  small real bridge per call shape, signed by Jose, then a code change that
-  lifts the hold. Jose kept Blink on 2026-11-28. It gave no quote that day, so
-  whether production can open without a real Blink send is still to be decided.
+- **Production hold lifted (Jose, 2026-12-30).** Production was off in code until
+  one small real bridge per call shape had arrived. Jose said the checks were
+  done and asked for Bridge on blast.fun. No receipt for a transfer into Sui
+  is recorded here, and no Blink one is known. From Sui, two sends to HyperEVM
+  (110 USDC to USDC, 10 USDC to HYPE) completed on Mayan that day from dev.
+  The flags above now decide, for each site.
+- **From Sui, Blast pays the gas.** `rate-limits.ts` allows 10 sends per account
+  and 100 for the whole platform each day, blast.fun and dev together. After
+  that the card says "Bridge limit reached. Try again later."
 
 ### Where we differ from Mayan's docs
 
@@ -593,13 +599,11 @@ Node test runner (`npm test -w apps/web`), as the coin sheet tests do:
   check.
 - Live (team access): use a team-funded wallet to verify Base ETH, USDC and
   USDT, and Solana SOL and USDC, each into both SUI and USDC. Record the signed
-  source transaction and the destination receipt for all ten routes. Keep the
-  public Bridge off and the release out of the merge queue until all ten pass.
-  Backup-route activation is a separate decision.
+  source transaction and the destination receipt for all ten routes.
 
 ## Out of scope for v1
 
-BSC, transfers between two networks other than Sui, inbound destinations other than SUI and USDC, permits and gasless Mayan orders, slippage editing, gas drop, and a referrer fee. The dev-only reverse direction offers native coins and USDC on Base, Ethereum, Arbitrum, Optimism, Polygon, Solana, Avalanche, Linea, Unichain, HyperEVM and Monad.
+BSC, transfers between two networks other than Sui, inbound destinations other than SUI and USDC, permits and gasless Mayan orders, slippage editing, gas drop, and a referrer fee. The reverse direction offers native coins and USDC on Base, Ethereum, Arbitrum, Optimism, Polygon, Solana, Avalanche, Linea, Unichain, HyperEVM and Monad.
 
 ## PR shape
 
