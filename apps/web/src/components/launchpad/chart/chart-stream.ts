@@ -579,6 +579,10 @@ export class ChartStream {
     else if (price?.price != null && ((price.provenance.checkpoint ?? -1) < reach + (price.cursor === null ? 0 : 1) || passedBy(pool, pricePoint(price)))) publishChartPrice(key, { ...price, behindFence: true });
   }
 
+  private recordTradePrice(frame: Extract<ChartFrame, { type: "trade" }>): void {
+    if (!frame.historical && frame.trade.price) this.options.onTradePrice?.(frame.trade.price, frame.timestampMs);
+  }
+
   private frame(frame: ChartFrame, chars: number): void {
     const pool = this.pools.get(frame.poolKey);
     if (this.stopped || !pool) return;
@@ -596,7 +600,7 @@ export class ChartStream {
         this.invalidatePrice(frame.poolKey);
       } else {
         pool.pricedAt = later(pool.pricedAt, point);
-        if (!frame.historical && frame.trade.price) this.options.onTradePrice?.(frame.trade.price, frame.timestampMs);
+        this.recordTradePrice(frame);
         // The trade waits for the history it goes on top of, and the price on screen is from before it.
         if (pool.cutoff === null) this.markBehind(frame.poolKey, frame.checkpoint);
       }
