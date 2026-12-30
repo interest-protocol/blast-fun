@@ -6,6 +6,7 @@ import { followTrade, LOST_ANSWER_MS } from "#web/components/social/trade/trade-
 import type { TradeLook, TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
 
 import type { TradeDirection } from "./curve-adapter";
+import type { LastTrade } from "./use-open-trade";
 
 /** A trade that was signed and that nobody has said the end of yet. */
 export type OpenTrade = Readonly<{
@@ -16,6 +17,12 @@ export type OpenTrade = Readonly<{
   /** A one-tap trade: its own coin says the end, also after a reload (`sent-trades.ts`), so a form stays quiet. */
   tapped?: boolean;
 }>;
+
+/** A trade of this side may still go through, so another one could be the second. */
+export const mayRepeat = (last: LastTrade | null, side: TradeDirection) => last?.now === "unsure" && (last.both === true || last.side === side);
+
+/** The side a form of `side` warns about: its own first. The homepage's server code reads it, so it stays out of the hooks' file. */
+export const openSide = (last: LastTrade, side: TradeDirection): TradeDirection => mayRepeat(last, side) ? side : last.side;
 
 type Place = Readonly<{ launchId: string; address: string }>;
 
