@@ -135,23 +135,26 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
   const caughtUp = { ...activity(later + 10, "300", "100"), latest_ms: later + 2 };
   const current = { ...migrated, checkpoint: 702, asOfMs: later + 2,
     windows: { "24h": { ...day, boughtUsd: "300", soldUsd: "100" } } } as LiveCoinStats;
-  for (const retained of [migrated, current]) {
-    for (const through of [701, undefined]) {
-      await show(id, { ...waiting, to_ms: later + 5, latest_ms: later + 2 }, retained, { through, covered: 701 });
-      assert.equal(buyerCell(), "waiting", "Home has not confirmed the returning buyer yet");
+  const checkBuyerCoverage = async () => {
+    for (const retained of [migrated, current]) {
+      for (const through of [701, undefined]) {
+        await show(id, { ...waiting, to_ms: later + 5, latest_ms: later + 2 }, retained, { through, covered: 701 });
+        assert.equal(buyerCell(), "waiting", "Home has not confirmed the returning buyer yet");
+        assert.equal(share(), "75");
+      }
+    }
+    for (const retained of [migrated, current]) {
+      for (const through of [702, undefined]) {
+        await show(id, caughtUp, retained, { through, covered: through === undefined ? 702 : 700 });
+        assert.equal(buyerCell(), "3", "Home confirms all buyers even with the dollar frame mounted");
+        assert.equal(share(), "75");
+      }
+      await show(id, caughtUp, retained, { missing: true, covered: 702 });
+      assert.equal(buyerCell(), "waiting", "the curve count alone cannot describe all venues");
       assert.equal(share(), "75");
     }
-  }
-  for (const retained of [migrated, current]) {
-    for (const through of [702, undefined]) {
-      await show(id, caughtUp, retained, { through, covered: through === undefined ? 702 : 700 });
-      assert.equal(buyerCell(), "3", "Home confirms all buyers even with the dollar frame mounted");
-      assert.equal(share(), "75");
-    }
-    await show(id, caughtUp, retained, { missing: true, covered: 702 });
-    assert.equal(buyerCell(), "waiting", "the curve count alone cannot describe all venues");
-    assert.equal(share(), "75");
-  }
+  };
+  await checkBuyerCoverage();
   await show(id, caughtUp, undefined, { covered: 702 });
   assert.equal(share(), "75");
   assert.equal(wallets()[0], "3 wallets");
