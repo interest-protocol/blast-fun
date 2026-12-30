@@ -20,7 +20,7 @@ export const PRICE_ALERT_PATH = "/api/social/me/price-alerts/:alert_id" satisfie
 
 /** Alerts one account can have waiting at a time. */
 export const PRICE_ALERT_LIMIT = 50;
-/** Reached alerts are listed this long, the newest `PRICE_ALERT_REACHED_MAX` of them. */
+/** Reached alerts are listed until a page showed them and at least this long, the newest `PRICE_ALERT_REACHED_MAX` of them. */
 export const PRICE_ALERT_REACHED_DAYS = 30;
 export const PRICE_ALERT_REACHED_MAX = 50;
 
@@ -56,7 +56,7 @@ export const priceAlertSchema = z.object({
   level: priceAlertLevelSchema,
   /** When it was set or last moved. Only prices from then on count. */
   armed_ms: socialCountSchema,
-  /** When the price reached the level, to the minute; null while it waits. */
+  /** When the price reached the level, to the minute or closer; null while it waits. */
   reached_ms: socialCountSchema.nullable(),
   /** A page showed that it was reached (`PRICE_ALERTS_SEEN_PATH`), so no other tab or device announces it again. */
   seen: z.boolean(),
@@ -71,7 +71,14 @@ export const priceAlertsSchema = z.object({
 });
 export type PriceAlerts = Readonly<z.infer<typeof priceAlertsSchema>>;
 
-export const priceAlertsSeenSchema = z.strictObject({ alert_ids: z.array(socialRequestIdSchema).min(1).max(PRICE_ALERT_REACHED_MAX) });
+/**
+ * The crossings a page showed, each with its `reached_ms`: an alert that was moved and reached again since is another
+ * crossing, which this leaves unseen.
+ */
+export const priceAlertsSeenSchema = z.strictObject({
+  alerts: z.array(z.strictObject({ alert_id: socialRequestIdSchema, reached_ms: socialCountSchema })).min(1).max(PRICE_ALERT_REACHED_MAX),
+});
+export type PriceAlertsSeen = Readonly<z.infer<typeof priceAlertsSeenSchema>>;
 
 export function priceAlertPath(alertId: string): string {
   return `${PRICE_ALERT_PREFIX}${alertId}`;

@@ -11,11 +11,19 @@ import { createPriceAlertRoutes } from "./route.ts";
 
 const COIN_SHARED_MS = 10_000;
 
+/** Coins one request looks up at a time. */
+const COINS_AT_ONCE = 6;
+
 /** Each coin is its own shared read, so accounts that watch the same coin share it whatever else they watch. */
+const coinOf = (coinType: string) => publicReadCache("market")(`price-alerts.coin:${coinType}`, async () =>
+  (await readListedCoinMarkets(socialFeedDatabase(), [coinType], { nowMs: Date.now(), trackedPoolMarket: readTrackedPoolMarket })).get(coinType) ?? null, COIN_SHARED_MS);
+
 async function coinsOf(coinTypes: readonly string[]): Promise<ReadonlyMap<string, ListedCoinMarket>> {
-  const coins = await Promise.all(coinTypes.map((coinType) => publicReadCache("market")(`price-alerts.coin:${coinType}`, async () =>
-    (await readListedCoinMarkets(socialFeedDatabase(), [coinType], { nowMs: Date.now(), trackedPoolMarket: readTrackedPoolMarket })).get(coinType) ?? null, COIN_SHARED_MS)));
-  return new Map(coins.flatMap((coin) => coin ? [[coin.card.coin_type, coin] as const] : []));
+  const coins = new Map<string, ListedCoinMarket>();
+  for (let index = 0; index < coinTypes.length; index += COINS_AT_ONCE) {
+    for (const coin of await Promise.all(coinTypes.slice(index, index + COINS_AT_ONCE).map(coinOf))) if (coin) coins.set(coin.card.coin_type, coin);
+  }
+  return coins;
 }
 
 export function priceAlertRoutes(): ReturnType<typeof createPriceAlertRoutes> {

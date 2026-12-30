@@ -55,29 +55,32 @@ export function createPriceAlertRoutes({ kit, database, coinsOf, history, now = 
     ({ name, auth: "account", account: "required", bucket, cache: "private" }) as const;
   const alertIdOf = (request: Request) => followPathParameter(request, PRICE_ALERT_PREFIX, ALERT_ID, "alert_id");
 
-  /** The waiting alerts after a check, those it found reached with their time, and whether every one was checked until now. */
-  async function checked(context: SocialRequestContext, waiting: readonly StoredAlert[], coins: ReadonlyMap<string, ListedCoinMarket>) {
-    if (waiting.length === 0) return { alerts: waiting, upToDate: true };
+  /** Checks the waiting alerts and saves what it found. */
+  async function check(context: SocialRequestContext, waiting: readonly StoredAlert[], coins: ReadonlyMap<string, ListedCoinMarket>) {
     const started = performance.now();
     const { checks, upToDate } = await checkAlerts(waiting, coins, now(), history);
     const saving = checks.filter(worthSaving);
     const saved = saving.length
       ? await context.transaction((social) => saveChecks(social, context.account!.account_id, saving), { label: "social.price_alert_check" })
-      : new Set<string>();
-    const reached = new Map(saving.flatMap(({ alert, reachedMs }) => reachedMs !== null && saved.has(alert.alertId) ? [[alert.alertId, reachedMs]] : []));
-    recordMetric("social.price_alerts", { waiting: waiting.length, reached: reached.size, upToDate, ms: Math.round(performance.now() - started) });
-    return { alerts: waiting.map((alert) => ({ ...alert, reachedMs: reached.get(alert.alertId) ?? null })), upToDate };
+      : 0;
+    const reached = saving.filter(({ reachedMs }) => reachedMs !== null).length;
+    recordMetric("social.price_alerts", { waiting: waiting.length, reached, upToDate, ms: Math.round(performance.now() - started) });
+    // An alert that was not saved was moved, removed or reached in another tab, and a moved one is not checked yet.
+    const overtaken = saved < saving.length;
+    return { changed: reached > 0 || overtaken, upToDate: upToDate && !overtaken };
   }
 
   return Object.freeze({
     list: kit.route(spec(`GET ${PRICE_ALERTS_PATH}`, "social_read"), async (context) => {
-      const stored = await readAlerts(database(), context.account!.account_id, now());
+      const read = () => readAlerts(database(), context.account!.account_id, now());
+      const stored = await read();
       const waiting = stored.filter(({ reachedMs }) => reachedMs === null);
       const coins = stored.length
         ? await optionalSource("price_alert_coins", () => coinsOf([...new Set(stored.map((alert) => alert.coin_type))]), new Map<string, ListedCoinMarket>())
         : new Map<string, ListedCoinMarket>();
-      const { alerts, upToDate } = await checked(context, waiting, coins);
-      const all = [...alerts, ...stored.filter(({ reachedMs }) => reachedMs !== null)].sort(newestFirst);
+      const { changed, upToDate } = waiting.length ? await check(context, waiting, coins) : { changed: false, upToDate: true };
+      // Read again after a change, so every tab answers what is stored, whichever of them saved it.
+      const all = (changed ? await read() : stored).toSorted(newestFirst);
       return context.json({ alerts: all.map((alert) => answerOf(alert, coins.get(alert.coin_type))), up_to_date: upToDate } satisfies PriceAlerts);
     }),
     put: kit.route(spec(`PUT ${PRICE_ALERT_PATH}`, "social_price_alert"), async (context) => {
@@ -95,7 +98,7 @@ export function createPriceAlertRoutes({ kit, database, coinsOf, history, now = 
     }),
     seen: kit.route(spec(`POST ${PRICE_ALERTS_SEEN_PATH}`, "social_price_alert"), async (context) => {
       const body = await readSocialJsonWithSchema(context.request, priceAlertsSeenSchema);
-      await context.transaction((social) => markAlertsSeen(social, context.account!.account_id, body.alert_ids, now()), { label: "social.price_alert_seen" });
+      await context.transaction((social) => markAlertsSeen(social, context.account!.account_id, body.alerts, now()), { label: "social.price_alert_seen" });
       return noContent(context);
     }),
   });
