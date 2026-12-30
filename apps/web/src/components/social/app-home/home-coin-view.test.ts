@@ -961,10 +961,13 @@ test("a later read's money replaces what the feed last saw in the curve, and an 
   assert.equal(marked(NOW, "5000.00"), undefined, "money came in after the feed's zero");
   assert.equal(marked(NOW - 120_000, "5000.00"), "Almost no money is behind this market cap", "the feed saw it leave after the read");
   // An update that only carries the market keeps the zero, and the zero keeps its own time.
-  const market = { ...homeLaneCoinOf(base, 0, "24h", NOW).s!, l: "live" as const, k: 5, t: NOW - 60_000 };
+  const market = { ...homeLaneCoinOf(base, 0, "24h", NOW).s!, l: "live" as const, k: 5, t: NOW - 60_000, m: null };
   const zero = { ...market, lq: "0", lqt: NOW - 60_000 };
-  const later = laneStat(mergeHomeLaneStat(zero, { ...market, k: 6, t: NOW - 1_000 }));
-  assert.equal(marked(NOW - 30_000, "5000.00", later), undefined, "the read saw the money after the zero did");
-  // A feed that does not date its amount never outranks a read that has one.
-  assert.equal(marked(NOW - 120_000, "5000.00", laneStat({ ...market, lq: "0" })), undefined);
+  // A feed that does not date the amount sent it in the update itself, so it is as old as that update.
+  for (const amount of [zero, { ...market, lq: "0" }]) {
+    assert.equal(marked(NOW - 120_000, "5000.00", laneStat(amount)), "Almost no money is behind this market cap", "a live drop shows at once");
+    const later = laneStat(mergeHomeLaneStat(amount, { ...market, k: 6, t: NOW - 1_000 }));
+    assert.equal(marked(NOW - 30_000, "5000.00", later), undefined, "the read saw the money after the zero did");
+    assert.equal(marked(NOW - 120_000, "5000.00", later), "Almost no money is behind this market cap");
+  }
 });

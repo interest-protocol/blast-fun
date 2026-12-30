@@ -129,7 +129,10 @@ export const homeLaneStatSchema = z.object({
   bb: share.nullable().optional(),
   /** The launch curve's liquidity, USD; null off a curve or when the frame has no quote price. */
   lq: usd.nullable().optional(),
-  /** When `lq` was read off the curve (ms): a newer stat that does not carry the amount keeps it with this time. */
+  /**
+   * When `lq` was read off the curve (ms): a newer stat that does not carry the amount keeps it with this time.
+   * Absent, the amount is as old as its own stat, `t`.
+   */
   lqt: ms.optional(),
   /** Fees paid on the launch curve, USD; null without a curve or when the frame has no quote price. */
   fe: usd.nullable().optional(),
@@ -655,17 +658,18 @@ function mergedWindows(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLane
 }
 
 const TRADER_KEYS = ["t10", "sn", "ib", "bb", "lq", "lqt", "fe", "fl", "flt"] as const;
-/** A time belongs to its figure, so the two always come from the same stat. */
-const DATED_BY: Readonly<Partial<Record<string, "lq" | "fl">>> = { lqt: "lq", flt: "fl" };
 type TraderKey = (typeof TRADER_KEYS)[number];
 
 /** Each trader stat from the newer frame when it carries one, else the last known. */
 function latestTraderStats(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLaneStat, TraderKey> {
   const out: Partial<Record<TraderKey, unknown>> = {};
   for (const key of TRADER_KEYS) {
-    const value = (next[DATED_BY[key] ?? key] !== undefined ? next : current)[key];
+    const value = next[key] !== undefined ? next[key] : current[key];
     if (value !== undefined) out[key] = value;
   }
+  // An amount its stat did not date is dated here, before a later stat moves `t` past it.
+  const read = next.lq !== undefined ? next : current;
+  if (read.lq !== undefined) out.lqt = read.lqt ?? read.t;
   return out as Pick<HomeLaneStat, TraderKey>;
 }
 

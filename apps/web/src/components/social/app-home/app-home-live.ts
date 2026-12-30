@@ -152,7 +152,7 @@ export type LiveTrader = Readonly<{
   insiderBps?: number | null;
   bundledBps?: number | null;
   liquidityUsd?: string | null;
-  /** When `liquidityUsd` itself was read, never the time of a later update without it. Undefined from a feed that does not say. */
+  /** When `liquidityUsd` itself was read, never the time of a later update without it. */
   liquidityAtMs?: number;
   feesUsd?: string | null;
   flow?: Readonly<Partial<Record<HomeTrendingWindow, LiveFlow>>>;
@@ -166,7 +166,7 @@ export function laneTrader(stat: Pick<HomeLaneStat, "t" | "t10" | "sn" | "ib" | 
     ...(stat.sn !== undefined && { sniperBps: stat.sn }),
     ...(stat.ib !== undefined && { insiderBps: stat.ib }),
     ...(stat.bb !== undefined && { bundledBps: stat.bb }),
-    ...(stat.lq !== undefined && { liquidityUsd: stat.lq, liquidityAtMs: stat.lqt }),
+    ...(stat.lq !== undefined && { liquidityUsd: stat.lq, liquidityAtMs: stat.lqt ?? stat.t }),
     ...(stat.fe !== undefined && { feesUsd: stat.fe }),
     ...(stat.fl !== undefined && { flow: stat.fl, ...(stat.flt !== undefined && { flowAtMs: stat.flt }) }),
   };
