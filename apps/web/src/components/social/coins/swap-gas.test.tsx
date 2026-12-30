@@ -80,3 +80,67 @@ test("a yes to the network fee is for one amount and one attempt", async (t) => 
   await screen.press();
   assert.deepEqual(asks.map(({ maxFeeMist }) => maxFeeMist), [null, null, "2820419", null], "a no in the wallet spends the yes");
 });
+
+/** A pool form whose quotes and trades end as each test says, one after the other. */
+async function feeForm(t: test.TestContext, ends: Awaited<ReturnType<CoinSheetTrading["trade"]>>[]) {
+  const asks: Parameters<CoinSheetTrading["trade"]>[0][] = [];
+  const market = { minOut: 100_000_000n, sealed: true };
+  const kit = trading(async (ask) => { asks.push(ask); return ends[asks.length - 1] ?? { status: "traded" }; });
+  let quotes = 0;
+  const screen = await mountSwap(t, { ...kit, requestQuote: async (request, signal) => {
+    if (!market.sealed) return { status: "error" };
+    const answer = await kit.requestQuote(request, signal);
+    return "body" in answer && answer.body ? { ...answer, body: { ...answer.body, quote_id: `quote-${quotes += 1}`, min_out: `${market.minOut}` } } as typeof answer : answer;
+  } }, { inCoin: TSUI });
+  await screen.type("100000"); await screen.settle();
+  return { asks, market, screen, minimums: () => asks.map(({ quote }) => quote.min_out), fees: () => asks.map(({ maxFeeMist }) => maxFeeMist) };
+}
+const FEE = { status: "fee_required", feeMist: "2350349" } as const;
+
+test("a price that falls while the network fee is asked about is asked about too, before anything is sent", async (t) => {
+  const { asks, market, screen, minimums, fees } = await feeForm(t, [FEE]);
+  await screen.press();
+  assert.equal(asks.length, 1);
+  market.minOut = 90_000_000n;
+  await screen.press();
+  assert.equal(asks.length, 1, "90 is less than the 100 agreed to");
+  assert.match(screen.trade().textContent!, /^Price changed\. Confirm/);
+  assert.match(screen.container.textContent!, /Up to 0\.002820419/, "the fee this press agrees to is still on screen");
+  await screen.press();
+  assert.deepEqual([minimums(), fees()], [["100000000", "90000000"], [null, "2820419"]]);
+});
+
+test("a fee asked about after a lower price was agreed to keeps that lower price", async (t) => {
+  const { market, screen, minimums, fees } = await feeForm(t, [FEE]);
+  market.minOut = 90_000_000n;
+  await screen.press();
+  await screen.press();
+  assert.deepEqual(minimums(), ["90000000"]);
+  await screen.press();
+  assert.deepEqual([minimums(), fees()], [["90000000", "90000000"], [null, "2820419"]], "one press answers it");
+});
+
+for (const code of ["price_moved", "quote_expired", "not_sent", "insufficient_balance"]) {
+  test(`a yes to the network fee ends with its attempt (${code}), and the same amount can be pressed again`, async (t) => {
+    const { screen, fees } = await feeForm(t, [FEE, { status: "failed", code, message: "No trade was made." }]);
+    await screen.press();
+    await screen.press();
+    await screen.settle();
+    assert.doesNotMatch(screen.container.textContent!, /Up to 0\.002820419/);
+    assert.equal(isOff(screen.trade()), false);
+    await screen.press();
+    assert.deepEqual(fees(), [null, "2820419", null]);
+  });
+}
+
+test("a yes to the network fee ends when its price cannot be read", async (t) => {
+  const { market, screen, fees } = await feeForm(t, [FEE]);
+  await screen.press();
+  market.sealed = false;
+  await screen.press();
+  assert.match(screen.container.textContent!, /Nothing was sent\. Press to try again/);
+  assert.doesNotMatch(screen.container.textContent!, /Up to 0\.002820419/);
+  market.sealed = true;
+  await screen.press();
+  assert.deepEqual(fees(), [null, null]);
+});

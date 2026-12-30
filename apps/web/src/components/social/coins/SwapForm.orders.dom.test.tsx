@@ -1291,3 +1291,25 @@ test("Limit and back takes back the network fee a pool trade asked about", async
   await waitFor(() => asks.length === 3, "the yes", 5_000);
   assert.equal(asks[2]!.maxFeeMist, "2820419");
 });
+
+test("a network fee asked about once the trader is on Limit is not waiting for them on Market", async (t) => {
+  const asks: TradeAsk[] = [];
+  const answer = Promise.withResolvers<{ status: "fee_required"; feeMist: string }>();
+  const { choose, container, settle } = await openTicket(t, { tab: "Limit", side: "buy", market: { amount: "10", trade: async (ask) => { asks.push(ask); return asks.length === 1 ? answer.promise : { status: "failed", code: "rejected", message: "No trade was made." }; } } });
+  const button = () => container.querySelector<HTMLButtonElement>("[data-trade]")!;
+  const press = async () => {
+    await waitFor(() => button().getAttribute("aria-disabled") !== "true", "Buy", 5_000);
+    await act(async () => button().click());
+  };
+  await choose("Market");
+  await press();
+  await waitFor(() => asks.length === 1, "the first press", 5_000);
+  await choose("Limit");
+  await act(async () => answer.resolve({ status: "fee_required", feeMist: "2350349" }));
+  await settle();
+  await choose("Market");
+  assert.doesNotMatch(container.textContent!, /Press again to pay|Up to 0\.0028/);
+  await press();
+  await waitFor(() => asks.length === 2, "the next press", 5_000);
+  assert.deepEqual(asks.map(({ maxFeeMist }) => maxFeeMist), [null, null]);
+});
