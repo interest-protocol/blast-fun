@@ -1229,7 +1229,7 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   const daily = container.querySelector('[data-return-window="24h"]');
   assert.equal(daily?.textContent, "1D" + change()?.textContent?.split(" ")[0]);
   assert.deepEqual([...container.querySelectorAll("[data-return-window]")].map((tile) => tile.textContent),
-    [daily?.textContent, "1W+100%", "1M−50%", "3M", "1Y", "All+300%"], "a listed coin has every period too");
+    [daily?.textContent, "1W+100%", "1M−50%", "3M—", "1Y—", "All+300%"], "a listed coin has every period too");
   // What the data has: the launch date and the type. The creator is not in any read: nothing drawn for it.
   // A pool coin's date is its package's publish time: when the coin was created.
   assert.match(container.querySelector('[class*="createdDate"]')?.textContent ?? "", /^Created .*Mar.*24/);

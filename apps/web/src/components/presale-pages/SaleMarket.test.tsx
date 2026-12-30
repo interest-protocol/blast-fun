@@ -723,7 +723,7 @@ test("a graduated pool waits for proof of its price and names its move as the la
   await waitFor(() => /\+100\.00% 24h/.test(container.textContent ?? ""), "the move follows the next trade", 5_000);
   assert.equal(daily(), "1D+100%");
   // Every period follows the same trade ($0.798), and a sale without a month of prices keeps its shortcut.
-  assert.deepEqual([...container.querySelectorAll("[data-return-window]")].map((tile) => tile.textContent), ["1D+100%", "1W+698%", "1M", "3M", "1Y", "All−50%"]);
+  assert.deepEqual([...container.querySelectorAll("[data-return-window]")].map((tile) => tile.textContent), ["1D+100%", "1W+698%", "1M", "3M—", "1Y—", "All−50%"]);
   // The price line in the quote coin: the move still follows the live price in dollars, as the market cap above it does.
   const currency = container.querySelector<HTMLSelectElement>('select[aria-label="Price currency"]');
   assert.ok(currency);

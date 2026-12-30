@@ -354,8 +354,8 @@ test("a short coin type opens an ordinary coin and an unknown type returns 404",
       ? Promise.resolve(Response.json({ year: now.getUTCFullYear(), month: now.getUTCMonth() + 1, circulatingSupplyValue: 4_000_000_000, circulatingSupplyPercentage: .4 }))
       : original(input, init));
   const element = await CoinPage(params("0x2::sui::SUI"));
-  assert.ok(isValidElement<{ suiCirculation: string }>(element));
-  assert.equal(element.props.suiCirculation, "4000000000000000000");
+  assert.ok(isValidElement<{ suiCirculation: { atoms: string } }>(element));
+  assert.equal(element.props.suiCirculation.atoms, "4000000000000000000");
   const dom = JSDOM.fragment(renderToStaticMarkup(element));
   assert.equal(dom.querySelector("h1")?.textContent, "$SUI");
   assert.equal(dom.querySelector('h1 [aria-label="Verified"]'), null);

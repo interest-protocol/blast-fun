@@ -19,7 +19,7 @@ type RecordedHigh = NonNullable<HomeCoin["recorded_high"]>;
 function useChartHigh(coinType: string | null): string | null | undefined {
   const usd = useSharedLifetimeUsd(coinType, "usd");
   const supply = useContext(ChartMarketCapSupply);
-  if (coinType === null || supply === null) return null;
+  if (coinType === null || supply === null || (supply && !(Number(supply.atoms) > 0))) return null;
   if (usd === undefined || supply === undefined) return undefined;
   return usd && supply ? (usd * Number(supply.atoms)).toFixed(2) : null;
 }
@@ -48,9 +48,9 @@ function RecordedHighFigure({ high }: Readonly<{ high: RecordedHigh }>) {
 function ChartHighFigure({ cap, listed }: Readonly<{ cap: string; listed: boolean }>) {
   const figure = <CoinCapFigure cap={cap} tradeId={null} />;
   if (!listed) return figure;
-  const note = "Highest USD price recorded since Blast started tracking this pool, multiplied by today’s circulating supply.";
+  const note = "Estimated high since Blast started tracking this pool. We multiply the highest USD price by current circulating supply. Prices can use average candle rates or $1 per stablecoin when a rate is missing.";
   return <KitPopover>
-    <KitPopoverTrigger className={styles.high} openOnHover aria-description={note}>{figure}</KitPopoverTrigger>
+    <KitPopoverTrigger className={styles.high} openOnHover aria-description={note}>≈{figure}</KitPopoverTrigger>
     <KitPopoverNote side="bottom">{note}</KitPopoverNote>
   </KitPopover>;
 }

@@ -121,7 +121,7 @@ test("chart shortcuts keep zero distinct from a missing return", () => {
   const doc = paint({}, "migrated", { "1h": 120, "6h": -340, "24h": 500, "7d": 810, "30d": -1250, all: 0 });
   const shown = chips(doc);
   assert.ok(shown[0]?.startsWith("1D"));
-  assert.equal(shown.slice(1).join(" "), "1W+8.10% 1M−12.5% 3M 1Y Launch0.00%");
+  assert.equal(shown.slice(1).join(" "), "1W+8.10% 1M−12.5% 3M— 1Y— Launch0.00%");
   assert.match(doc.querySelector('[data-return-window="24h"]')!.getAttribute("aria-label")!, /1h [+]1.20%.*6h −3.40%/);
   assert.equal(doc.querySelector("[data-coin-chart-header] [class*='priceChange']"), null);
 });
@@ -153,7 +153,7 @@ test("a missing return is a dash, a return still being read is blank, and both k
 test("a period before the first price stays reachable without inventing a return", () => {
   const doc = paint({}, "migrated", { "1h": 120, "6h": -340, "24h": 500, "7d": null, "30d": null, all: 6200 });
   assert.deepEqual([...doc.querySelectorAll("[data-return-window]")].map((tile) => tile.getAttribute("data-return-window")), ["24h", "7d", "30d", "90d", "365d", "all"]);
-  assert.deepEqual(chips(doc).slice(1), ["1W", "1M", "3M", "1Y", "Launch+62%"]);
+  assert.deepEqual(chips(doc).slice(1), ["1W", "1M", "3M—", "1Y—", "Launch+62%"]);
 });
 
 // Breakage 4: Liquidity drawn from the FDV. Both are dollars and both shorten to "$NNK", so only a

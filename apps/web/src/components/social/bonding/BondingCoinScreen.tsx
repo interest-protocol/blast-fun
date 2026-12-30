@@ -40,6 +40,7 @@ import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/lau
 import { useQuery } from "@tanstack/react-query";
 import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/coins/use-indexed-pool-solid.ts";
 import { latestCoinTapeCue, newestStretch, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
@@ -1697,15 +1698,49 @@ function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps, major: bo
 /** A coin whose holders are not counted reads back none, which would say nobody holds it. Its vestings keep their own tab. */
 const NO_HOLDERS = { holders: null, holderSummary: undefined };
 
+type SuiCirculation = Readonly<{ atoms: string; expiresAt: number }>;
+
+/** Re-read the server source at UTC month-end, or after a failed read. A suspended tab checks on return. */
+function RefreshCirculation({ expiresAt, expire }: Readonly<{ expiresAt?: number; expire: (at: number) => void }>) {
+  const router = useRouter();
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule() {
+      const remaining = expiresAt ? expiresAt - Date.now() : 0;
+      timer = setTimeout(check, remaining > 0 ? Math.min(remaining, 86_400_000) : 60_000);
+    }
+    function check() {
+      clearTimeout(timer);
+      if (document.visibilityState === "hidden") return;
+      if (!expiresAt || Date.now() >= expiresAt) {
+        if (expiresAt) expire(expiresAt);
+        router.refresh();
+      }
+      schedule();
+    }
+    if (expiresAt && Date.now() >= expiresAt) check();
+    else schedule();
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [router, expiresAt, expire]);
+  return null;
+}
+
 /** SUI has no Home listing. Its official circulation uses the same atomic units as a listed coin. */
-function listedSupply(coinType: string, decimals: number, market: ListedMarket["homeMarket"], suiCirculation?: string | null) {
-  if (coinType !== SUI_COIN_TYPE) return market.supply;
-  return suiCirculation ? { atoms: suiCirculation, decimals } : null;
+function useListedSupply(coinType: string, decimals: number, market: ListedMarket["homeMarket"], circulation?: SuiCirculation | null) {
+  const [expired, expire] = useState<number>();
+  if (coinType !== SUI_COIN_TYPE || circulation === undefined) return { supply: market.supply, refresh: null };
+  const supply = circulation && expired !== circulation.expiresAt ? { atoms: circulation.atoms, decimals } : null;
+  const refresh = <ClientOnly><RefreshCirculation expiresAt={circulation?.expiresAt} expire={expire} /></ClientOnly>;
+  return { supply, refresh };
 }
 
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chartLoading, decimals, poolKey, poolKeys = [poolKey], quote = suiPoolQuote(), trade, legacy = true, major = false, suiCirculation, postQuantum, dev = null }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; chartLoading?: ReactNode; decimals: number;
-  poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; suiCirculation?: string | null; postQuantum?: string; dev?: string | null;
+  poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; suiCirculation?: SuiCirculation | null; postQuantum?: string; dev?: string | null;
 }>) {
   const graduated = legacy && !major;
   const venue = major ? undefined : poolKey.split(":")[0];
@@ -1720,7 +1755,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   const activity = usePoolActivity(coinType, symbol, { trades, units, dev });
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
-  const supply = listedSupply(coinType, decimals, homeMarket, suiCirculation);
+  const { supply, refresh } = useListedSupply(coinType, decimals, homeMarket, suiCirculation);
   const promoted: PromotedCoin = { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true, offHome: major };
   const link = coinLink(useBoughtName(promoted), coinPagePath(coinType));
   const metadata = <PoolMetadata coinType={coinType} graduated={graduated} promote={<CoinPromoteLink coin={promoted} />} dev={dev} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending}
@@ -1734,6 +1769,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   const poolDay = useListedPoolDay(poolKeys, major && !homeMarket.hasVolumeSource);
   const listed = { untracked: !holderMap, homeMarket, major, venue, poolDay };
   return <CoinOpenedAtProvider key={coinType}><CoinLink value={link}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
+    {refresh}
     <PageBack header />
     <TradeInspection key={coinType} coin={null} dev={null}><CoinPositionProvider>
     <div className={styles.layout} data-no-trade={trade == null || undefined}>

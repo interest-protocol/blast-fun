@@ -244,3 +244,11 @@ test("a coin without a chart history has no figures' card when nothing but its D
   assert.equal(shown("header", "Holders*", "FDV"), true);
   assert.equal(shown("tablet", "Holders*", "DEX"), false);
 });
+
+test("the cap explanation covers the visible phone label even when its text is abbreviated", () => {
+  const targets: string[] = [];
+  css.walkRules(/\.quoteLabel\[data-cap-label\] \.explained$/, rule => {
+    rule.walkDecls("min-inline-size", ({ value }) => { targets.push(value); });
+  });
+  assert.ok(targets.includes("2.75rem"));
+});

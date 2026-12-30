@@ -30,7 +30,7 @@ export function CoinReturnStrip({ active, interval, onRange, onRepick, external 
     {periods.map(period => {
       const { range, label } = period;
       // Navigation stays available before a coin has a full period of prices.
-      const bps = range === "90d" || range === "365d" || before?.has(range) ? undefined : returns[range];
+      const bps = range === "90d" || range === "365d" ? null : before?.has(range) ? undefined : returns[range];
       const full = bps == null ? NO_VALUE : formatChange(bps);
       const selected = active === range && !interval?.endsWith("s");
       const reset = selected && (!("interval" in period) || !interval || interval === period.interval);

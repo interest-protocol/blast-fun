@@ -34,8 +34,13 @@ test("SUI shows only its two listed pools' completed day, with trade counts and 
   const container = document.createElement("div");
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
-  const render = (suiCirculation: string | null) => act(async () => root.render(withQueryClient(client,
-    <LegacyCoinScreen {...sui} legacy={false} suiCirculation={suiCirculation} chart={<div>Chart</div>} trade={null} />)));
+  const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+  let refreshes = 0;
+  const router = { refresh() { refreshes++; } };
+  const render = (atoms: string | null, expiresAt = now + 86_400_000) => act(async () => root.render(withQueryClient(client,
+    <AppRouterContext value={router as never}>
+      <LegacyCoinScreen {...sui} legacy={false} suiCirculation={atoms ? { atoms, expiresAt } : null} chart={<div>Chart</div>} trade={null} />
+    </AppRouterContext>)));
   await render("4000000000000000000");
   await act(async () => settleQueries(client));
   assert.equal(new Set(reads).size, 2);
@@ -44,11 +49,25 @@ test("SUI shows only its two listed pools' completed day, with trade counts and 
   const facts = () => [...container.querySelectorAll("[data-header-facts] dt")].map(cell => cell.textContent);
   assert.deepEqual(facts(), ["24h volume", "Holders", "USD high"]);
   const high = container.querySelector('[data-market-fact="USD high"] button');
-  assert.equal(high?.textContent, "$8B");
+  assert.equal(high?.textContent, "≈$8B");
   assert.match(high?.getAttribute("aria-description") ?? "", /since Blast started tracking this pool/);
+  await render("0");
+  assert.equal(container.querySelector('[data-market-fact="USD high"] dd')?.textContent, "—No figure");
   await render(null);
   assert.deepEqual(facts(), ["24h volume", "Holders", "USD high"]);
   assert.equal(container.querySelector('[data-market-fact="USD high"] dd')?.textContent, "—No figure");
+  const resume = () => act(async () => { document.dispatchEvent(new window.Event("visibilitychange")); });
+  await resume();
+  assert.equal(refreshes, 1, "an unavailable supply retries when the tab becomes visible");
+  await render("4000000000000000000", now + 60_000);
+  assert.equal(container.querySelector('[data-market-fact="USD high"] dd')?.textContent, "≈$8B");
+  const clock = t.mock.method(Date, "now", () => now + 60_001);
+  await resume();
+  assert.equal(refreshes, 2, "month-end invalidates the displayed supply and requests the new month");
+  assert.equal(container.querySelector('[data-market-fact="USD high"] dd')?.textContent, "—No figure");
+  await render("4500000000000000000");
+  assert.equal(container.querySelector('[data-market-fact="USD high"] dd')?.textContent, "≈$9B");
+  clock.mock.restore();
   const volume = container.querySelector('[data-market-fact="24h volume"] button');
   assert.equal(volume?.textContent, "$125");
   assert.ok(volume?.getAttribute("aria-label")?.includes(`Tracked pools over 24 hours ending at ${new Date(close).toISOString().slice(11, 16)} UTC`));

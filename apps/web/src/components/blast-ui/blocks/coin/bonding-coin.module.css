@@ -1406,7 +1406,11 @@
   }
   /* The small label, then the figure on the edge. Room for a usual figure is kept, so the name beside it stays put. */
   .page[data-coin-page] .headerPrice .quoteLead:has(> [data-cap-label]) { min-inline-size: 9.75rem; }
-  .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel[data-cap-label] { order: -2; font-weight: 400; }
+  .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel[data-cap-label] { position: relative; order: -2; font-weight: 400; }
+  .page[data-coin-page] .headerPrice .quoteLabel[data-cap-label] .explained {
+    position: absolute; inset: 50% 0 auto auto; transform: translateY(-50%);
+    inline-size: 100%; min-inline-size: 2.75rem; block-size: 2.75rem; margin: 0;
+  }
   .page[data-coin-page] .headerPrice .quoteLabel[data-cap-label]::after { content: "Market cap"; font-size: .75rem; }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice:not(:empty) {
     /* One fixed line: the move is set in another size on its baseline, which would push the chart down. */

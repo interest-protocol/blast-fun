@@ -234,6 +234,27 @@ test("a trade above the high counts at the quote coin's price now, and the price
   await unmount();
 });
 
+for (const source of ["chart", "header"] as const) test(`the ${source} keeps an early spike through a fall before history arrives`, async () => {
+  const client = new QueryClient();
+  const { act, render, unmount } = await mount(client);
+  function Chart({ price, at }: Readonly<{ price: string; at: number }>) {
+    const { data } = useQuery<LifetimeHigh>({ queryKey: key, queryFn: skipToken });
+    const trade = { poolKey: "cetus:0x1", receivedAt: at, trade: { cursor: String(at), price, timestampMs: at } } as unknown as CandleTrade;
+    useRaiseHighByTrade(source === "chart" ? "0x1::a::A" : null, trade, "1", 0, !!data);
+    useRaiseAllTimeHigh(source === "header" ? "0x1::a::A" : null, price, 1);
+    return null;
+  }
+  try {
+    await render(<Chart price="2" at={1} />);
+    await render(<Chart price="3" at={2} />);
+    await render(<Chart price="2" at={3} />);
+    assert.equal(client.getQueryData(key), undefined);
+    await act(async () => { client.setQueryData(key, { price: "2", usd: 2 }); });
+    await waitFor(() => client.getQueryData<LifetimeHigh>(key)?.usd === 3, "the peak before history arrived");
+    assert.equal(client.getQueryData<LifetimeHigh>(key)?.price, "3");
+  } finally { await unmount(); client.clear(); }
+});
+
 test("each live trade raises the high at the quote coin's price of its arrival, and the fall after it does not lower it", async () => {
   const client = new QueryClient();
   const { act, render, unmount } = await mount(client);

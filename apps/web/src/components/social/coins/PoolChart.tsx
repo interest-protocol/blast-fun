@@ -362,6 +362,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     onRefresh={() => { retrying.current = true; void stream.current?.refresh(); }}
   /></div>;
   // A legacy coin's screen names the coin around its chart; a sale's live pool chart names it here.
-  const content = live && coinType ? <ChartCoin.Provider value={coinType}><AllTimeHigh value={allTimeHigh}>{view}</AllTimeHigh></ChartCoin.Provider> : view;
+  const withHigh = <AllTimeHigh value={allTimeHigh}>{view}</AllTimeHigh>;
+  const content = live && coinType ? <ChartCoin.Provider value={coinType}>{withHigh}</ChartCoin.Provider> : withHigh;
   return frame(<AutomaticChartRange value={automatic}><ChartTouchInspection value={inspectTouch}>{content}</ChartTouchInspection></AutomaticChartRange>);
 }
