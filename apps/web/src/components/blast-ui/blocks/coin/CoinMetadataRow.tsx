@@ -129,7 +129,9 @@ export function CoinHeaderRow({ meta, narrow }: Readonly<{ meta: CoinHeaderMeta;
   return <>
     {!narrow && <div className={styles.headerMetadata} data-coin-addresses="">{meta.addresses}</div>}
     <div className={styles.headerChips} data-coin-chips="">{meta.chips}</div>
-    {(meta.actions || meta.promote) && <div className={styles.headerActions} data-coin-actions=""><span className={styles.headerStatus}>{meta.status}</span>{!narrow && meta.promote}{meta.actions}</div>}
+    {/* Its own place beside the icons, so they and their box stand still when it goes. */}
+    {!narrow && <div className={styles.headerPromote}>{meta.promote}</div>}
+    {meta.actions && <div className={styles.headerActions} data-coin-actions="">{meta.status}{meta.actions}</div>}
   </>;
 }
 
