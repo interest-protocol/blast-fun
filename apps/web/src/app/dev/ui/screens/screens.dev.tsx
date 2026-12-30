@@ -35,7 +35,6 @@ export const screenExamples: readonly CatalogExample[] = [
     { id: "markets-graduated-rows", title: "Graduated rows with links", frame: "desktop", render: () => <Markets.MarketsGraduatedRows /> },
     { id: "markets-untraded-row", title: "Untraded row", frame: "desktop", render: () => <Markets.MarketsUntradedRow /> },
     { id: "markets-home-phone", title: "Home on a phone", frame: "phone", height: 844, render: () => <Markets.MarketsHomePhone /> },
-    { id: "markets-coin", title: "Coin header", frame: "desktop", render: () => <Markets.MarketsCoin /> },
     { id: "markets-coin-price-refreshing", title: "Coin price refreshing", frame: "desktop", render: () => <Markets.MarketsCoinPrice state="refreshing" /> },
     { id: "markets-coin-price-delayed", title: "Coin price delayed", frame: "desktop", render: () => <Markets.MarketsCoinPrice state="delayed" /> },
     { id: "markets-coin-price-ready", title: "Coin price ready", frame: "desktop", render: () => <Markets.MarketsCoinPrice state="ready" /> },

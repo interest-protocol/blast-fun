@@ -183,7 +183,8 @@ before(async () => {
     const { children, fallback } = page.props as { children: Promise<typeof page>; fallback: ReactElement };
     const pending = JSDOM.fragment(renderToStaticMarkup(fallback));
     assert.ok(pending.querySelector('[aria-label="Opening coin"][aria-busy="true"]'));
-    assert.equal(pending.querySelector("a, button, input"), null);
+    // The way back works while the coin opens. Nothing else can be pressed: the figures on their way are inert.
+    assert.equal(pending.querySelector(":is(a, button, input):not([data-coin-back] *, [inert] *)"), null);
     return children;
   };
   ({ GET: shareImage } = await import("#web/app/(app)/(social)/coin/[coinKey]/share-image/route.ts"));
@@ -471,7 +472,7 @@ test("a coin of the first Blast renders the inline swap with no open sheet befor
     const pending = await settledMarkup(page);
     const placeholder = pending.querySelector('#coin-trade [aria-label="Loading trading"][aria-busy="true"]');
     assert.ok(placeholder);
-    assert.equal(pending.querySelector('#coin-trade :is(button, input), [role="dialog"]'), null);
+    assert.equal(pending.querySelector('#coin-trade :is(button, input):not([inert] *), [role="dialog"]'), null);
     // Inspect the same page with the ticket passed through its client boundary, before any quote.
     assert.ok(isValidElement<{ trade: ReactNode }>(page));
     const { trade } = page.props;
@@ -481,7 +482,7 @@ test("a coin of the first Blast renders the inline swap with no open sheet befor
     assert.equal(dom.querySelector("h1 .ticker")?.textContent, "$Visor");
     // How Blast built the coin is not something a trader decides on: no version badge.
     assert.doesNotMatch(dom.querySelector("h1")?.textContent ?? "", /V1/);
-    assert.deepEqual([...dom.querySelectorAll(".stage")].map(label => label.textContent), ["Graduated"], "said once, in the row the loading picture has too");
+    assert.equal((dom.querySelector("[data-coin-chart-header]")?.textContent ?? "").match(/Graduated/g)?.length, 1, "said once, in the venue's chip");
     assert.equal(dom.querySelector('.status[data-tone="live"]'), null);
     assert.match(dom.querySelector('aside[id="coin-trade"]')?.textContent ?? "", /Buy \$Visor.*You pay.*You get/);
     assert.match(dom.querySelector('[aria-label="Market overview"]')?.textContent ?? "", /DEXCetus/);

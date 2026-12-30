@@ -102,7 +102,7 @@ export function linkedState(links: CoinLinks): LinkedState {
  */
 export function linkedCheckState(read: LinksRead): LinkedState | "loading" | "failed" | "none" | undefined {
   // No holder history or no holders: nothing to band, so no row and the verdict ignores it.
-  if (read.links) return bundleAnswered(read) ? linkedState(read.links) : "none";
+  if (read.links) return bundleAnswered(read) ? linkedState(read.links) : bundleShown(read) && lapsed(read) ? "failed" : "none";
   // A coin the read does not cover never gets this check: the level stands on the rest. A failed
   // read might still answer, so the level waits for it unless another check is already High.
   if (read.uncovered) return "none";
@@ -149,7 +149,7 @@ function settled(links: CoinLinks): boolean {
   return !unfinished(links) || linkedState(links) !== "ok";
 }
 
-type BundleRead = Pick<LinksRead, "links" | "fewHolders">;
+type BundleRead = Pick<LinksRead, "links" | "fewHolders"> & Partial<Pick<LinksRead, "failed">>;
 
 /**
  * Whether the Bundle check has anything to say: holder history, and enough holders. A handful can prove a
@@ -161,9 +161,14 @@ export function bundleShown({ links, fewHolders }: BundleRead): boolean {
   return (!fewHolders && links.holders.length >= FEW_HOLDERS) || linkedState(links) !== "ok";
 }
 
+/** An answer whose refresh failed still names the group it found. It no longer says that there is none. */
+function lapsed({ links, failed }: BundleRead): boolean {
+  return Boolean(failed && links) && linkedState(links!) === "ok";
+}
+
 /** Whether the Bundle check has a verdict. */
 export function bundleAnswered(read: BundleRead): boolean {
-  return read.links !== null && bundleShown(read) && settled(read.links);
+  return read.links !== null && bundleShown(read) && settled(read.links) && !lapsed(read);
 }
 
 /** The read beside the coin's own holder count, which is newer: this one is kept for a minute. */

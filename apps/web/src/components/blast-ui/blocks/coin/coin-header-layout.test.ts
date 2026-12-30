@@ -122,11 +122,11 @@ test("on a phone the header's figures hold their reserved lines and full press a
     rule.walkDecls(/^(--phone-facts-height|block-size|inset)$/, ({ prop, value }) => { found.push(`${prop}: ${value}`); });
   });
   assert.deepEqual(found, [
-    // Two pairs of lines (4.25rem), the gap between them (.125rem) and the padding under them (.25rem).
-    "--phone-facts-height: 4.625rem",
-    "block-size: 1.125rem",
-    // Its label above and the gap below: 1.25rem + 1.125rem + .375rem is 44px.
-    "inset: -1.25rem -.5rem -.375rem",
+    // Two pairs of lines (4rem), the gap between them (.25rem) and the padding under them (.25rem).
+    "--phone-facts-height: 4.5rem",
+    "block-size: 1rem",
+    // Its label above and the gap below: 1.25rem + 1rem + .5rem is 44px.
+    "inset: -1.25rem -.5rem -.5rem",
     // The kit's own size for a finger's area is taken back, or that inset would be shifted.
     "block-size: auto",
   ]);
@@ -161,9 +161,9 @@ test("a presale's picture and name stand where a coin's do", () => {
   assert.match(value(css, ".page[data-coin-page] .marketChart", "padding", wide), /^0 1rem /);
   assert.equal(value(sale, ":global([data-blast-ui]) .sale-page", "padding-inline", "not all and (max-width: 760px)"), "1rem");
   // From the top: the same padding, one row of recent coins, the same gap under it.
-  assert.match(value(css, header, "padding", wide), /^\.125rem 0 /);
+  assert.match(value(css, header, "padding", wide), /^0 0 /);
   assert.equal(value(css, `${header} > [data-recent-coins]:not(:empty)`, "margin-block-end", wide), ".5rem");
-  assert.equal(value(sale, ":global([data-blast-ui]) .sale-top", "padding-block", ""), ".125rem .5rem");
+  assert.equal(value(sale, ":global([data-blast-ui]) .sale-top", "padding-block", ""), "0 .5rem");
   // One size of picture and name, at every width.
   assert.equal(value(css, `${header} .heroMark > span`, "width", ""), value(css, ".presaleHead .identity .heroMark > span", "inline-size", ""));
   assert.equal(value(css, `${header} .identity h1`, "font-size", ""), value(css, ".presaleHead .identity h1", "font-size", ""));
@@ -194,9 +194,9 @@ test("a tablet's plot leaves room for what stands around it, and no more", () =>
   css.walkRules(".marketChart", (rule) => {
     if (mediaOf(rule) === "(761px <= width <= 1024px)") rule.walkDecls("--coin-plot-estimate", ({ value }) => { estimates.push(value); });
   });
-  // The header 8.625rem (its two rows, the figures and their padding), the price status 1.5rem, the returns 2rem, the actions 3rem, Buy and Sell 2.75rem with .25rem under them, and .5rem.
+  // The header 8.5rem (its two rows, the figures and their padding), the price status 1.5rem, the returns 2rem, the actions 3rem, Buy and Sell 2.75rem with .25rem under them, and .5rem.
   assert.equal(estimates.length, 1);
-  assert.match(estimates[0]!, new RegExp(` - ${8.625 + 1.5 + 2 + 3 + 2.75 + .25 + .5}rem - `));
+  assert.match(estimates[0]!, new RegExp(` - ${8.5 + 1.5 + 2 + 3 + 2.75 + .25 + .5}rem - `));
 });
 
 test("the header keeps every market fact at phone and tablet widths without repeating it below", () => {

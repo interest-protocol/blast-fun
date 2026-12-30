@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { NO_VALUE, qty, shortQty } from "@blast/core/lib/format.ts";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { MetricButton } from "../../kit/MetricButton.tsx";
 import { SkeletonText } from "../../Skeleton.tsx";
-import { FLOW_WINDOWS, type CoinFlowModel, type FlowReading, type FlowWindow } from "./flow-windows.ts";
+import { FLOW_WINDOWS, type CoinFlowModel, type FlowDollars, type FlowReading, type FlowWindow } from "./flow-windows.ts";
 import { formatChange, priceDirection } from "./price-change.ts";
 import styles from "./CoinFlow.module.css";
 
@@ -22,22 +22,38 @@ function Move({ move }: Readonly<{ move: FlowReading["move"] }>) {
 
 /** Buys' share of the window: of its dollars when they are known, of its trades otherwise. Null with nothing to weigh. */
 function buyShare({ trades, dollars }: FlowReading): number | null {
-  if (!trades) return null;
-  const [buy, sell] = dollars ? [dollars.bought, dollars.sold] : [trades.buys, trades.sells];
+  const [buy, sell] = dollars ? [dollars.bought, dollars.sold] : [trades?.buys ?? 0, trades?.sells ?? 0];
   return buy + sell > 0 ? (buy / (buy + sell)) * 100 : null;
 }
 
+/** The two sides mirror each other: each label stands at its own edge, and what is known of it is added toward the middle: a dash when that is nothing. */
 function Side({ label, trades, dollars, side }: Readonly<{ label: string; trades: number | null | undefined; dollars?: string; side: "up" | "down" }>) {
-  return <span className={styles.side} data-side={side}>{label} {trades === undefined ? <SkeletonText>000</SkeletonText>
-    : <b>{trades === null ? NO_VALUE : count(trades)}{dollars && ` / ${dollars}`}</b>}</span>;
+  return <span className={styles.side} data-side={side}>
+    <span>{label}</span>
+    {trades === undefined ? <SkeletonText>000</SkeletonText> : (trades !== null || !dollars) && <b>{trades === null ? NO_VALUE : count(trades)}</b>}
+    {dollars && <span>{dollars}</span>}
+  </span>;
 }
 
+const span = (window: FlowWindow, lastTrades?: number) => lastTrades === undefined ? `Last ${WINDOW_WORDS[window]}` : lastTrades === 1 ? "Last trade" : `Last ${qty(lastTrades)} trades`;
+
 /** What the line counts, in a sentence each. */
-function flowNote(window: FlowWindow, { trades, dollars }: FlowReading, tracked: boolean): string {
-  if (!trades) return `Buys and sells over the last ${WINDOW_WORDS[window]} are not known for this coin.`;
-  const where = tracked ? " in the pools Blast tracks" : "";
+function flowNote(window: FlowWindow, { trades, dollars, lastTrades }: FlowReading, tracked: boolean): string {
+  if (!trades && !dollars) return `Buys and sells over the last ${WINDOW_WORDS[window]} are not known right now.`;
   const share = dollars ? "The bar compares dollars bought with dollars sold." : "The bar compares the number of trades.";
-  return `Buys and sells over the last ${WINDOW_WORDS[window]}${where}. ${share}${dollars?.partial ? " Trades without a price are left out of the dollars." : ""}`;
+  if (lastTrades !== undefined) return `${span(window, lastTrades)}. Nobody has counted this coin's last ${WINDOW_WORDS[window]}. ${share}`;
+  return `Buys and sells over the last ${WINDOW_WORDS[window]}${tracked ? " in the pools Blast tracks" : ""}. ${share}${trades ? "" : " How many trades they were is not known right now."}`;
+}
+
+const wallets = (count: number, did: string) => `${qty(count)} ${count === 1 ? "wallet" : "wallets"} ${did}`;
+
+/** What stands behind the dollars: their net, the wallets on each side, and the trades nobody priced. */
+function dollarFacts({ netText, buyers, sellers, unpriced }: FlowDollars): readonly string[] {
+  return [
+    netText,
+    [buyers !== null && wallets(buyers, "bought"), sellers !== null && wallets(sellers, "sold")].filter(Boolean).join(", "),
+    unpriced === true ? "Some trades left out: no price" : unpriced ? `${qty(unpriced)} ${unpriced === 1 ? "trade" : "trades"} left out: no price` : "",
+  ].filter(Boolean);
 }
 
 /** Two rects on a 100-unit box, not a styled span: the server's CSP drops a style attribute, and a rect's width arrives with the first paint. */
@@ -53,28 +69,37 @@ function Bar({ share }: Readonly<{ share: number | null }>) {
 /**
  * How the coin moved over 5 minutes, an hour, 6 and 24 hours, and the picked window's buys against its sells. Every
  * figure keeps its place while it is read and shows a dash when it is not known, so nothing around the block moves.
- * `tracked`: the coin trades in pools Blast does not follow, so the counts are of the ones it does.
+ * `tracked`: the coin trades in pools Blast does not follow, so the counts are of the ones it does. `lastTrade`: when the
+ * newest of them was made, for figures that are of the last trades and not of a window.
  */
-export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowModel; tracked?: boolean }>) {
+export function CoinFlow({ model, tracked = false, lastTrade }: Readonly<{ model: CoinFlowModel; tracked?: boolean; lastTrade?: ReactNode }>) {
   const [picked, pick] = useState<FlowWindow>("24h");
   const reading = model[picked];
-  const { trades, dollars } = reading;
+  const { trades, dollars, lastTrades } = reading;
   const share = buyShare(reading);
-  const sides = trades && ["buys", "sells"].map((side) => {
-    const own = side === "buys" ? [trades.buys, dollars?.boughtText] : [trades.sells, dollars?.soldText];
-    return `${qty(own[0] as number)} ${side}${own[1] ? `, ${own[1]}` : ""}`;
+  const said = (["buys", "sells"] as const).flatMap((side) => {
+    const text = side === "buys" ? dollars?.boughtText : dollars?.soldText;
+    const counted = trades ? `${qty(trades[side])} ${side}` : text && side;
+    return counted ? [text ? `${counted}, ${text}` : counted] : [];
   });
   return <section className={styles.flow} aria-label="Price change and trades" data-coin-surface="" data-coin-flow="">
     <div className={styles.windows} role="group" aria-label="Window">
-      {FLOW_WINDOWS.map((window) => <MetricButton key={window} label={window} aria-pressed={window === picked} onClick={() => pick(window)}><Move move={model[window].move} /></MetricButton>)}
+      {FLOW_WINDOWS.map((window) => <MetricButton key={window} label={model[window].moveIn ? `${window} in ${model[window].moveIn}` : window} aria-pressed={window === picked} onClick={() => pick(window)}><Move move={model[window].move} /></MetricButton>)}
     </div>
     <KitPopover>
-      <KitPopoverTrigger className={styles.sides} openOnHover aria-label={sides ? `Last ${WINDOW_WORDS[picked]}: ${sides.join(", ")}` : trades === undefined ? "Reading buys and sells" : "Buys and sells not known"}>
+      <KitPopoverTrigger className={styles.sides} openOnHover aria-label={said.length ? `${span(picked, lastTrades)}: ${[...said, ...dollars ? [dollars.netText] : []].join(", ")}` : trades === undefined ? "Reading buys and sells" : "Buys and sells not known"}>
         <Side label="Buys" side="up" trades={trades && trades.buys} dollars={dollars?.boughtText} />
-        <Bar share={share} />
+        {lastTrades === undefined ? <span className={styles.net}>{dollars?.netText}</span> : <span className={styles.last}>{span(picked, lastTrades)}</span>}
         <Side label="Sells" side="down" trades={trades && trades.sells} dollars={dollars?.soldText} />
+        <Bar share={share} />
       </KitPopoverTrigger>
-      <KitPopoverNote side="bottom">{flowNote(picked, reading, tracked)}</KitPopoverNote>
+      <KitPopoverNote side="bottom" label={flowNote(picked, reading, tracked)}>
+        <div className={styles.note}>
+          <p>{flowNote(picked, reading, tracked)}</p>
+          {dollars && dollarFacts(dollars).map((fact) => <p key={fact}>{fact}</p>)}
+          {lastTrades !== undefined && lastTrade}
+        </div>
+      </KitPopoverNote>
     </KitPopover>
   </section>;
 }

@@ -170,9 +170,7 @@ function DockButton({ side, onPress }: Readonly<{ side: TradeSideRequest["side"]
   }} size="lg" className={buy ? undefined : toolbar.action} variant={buy ? "primary" : "default"}>{buy ? "Buy" : "Sell"}</KitButton>;
 }
 
-export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, resumeWallet = false, sheet: TradeSheet, onSignIn }: Readonly<{
-  /** For a guest. A phone's Buy and Sell open it instead of a ticket they cannot send; it answers false where no sign-in can open. */
-  onSignIn?: () => boolean;
+export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, resumeWallet = false, sheet: TradeSheet }: Readonly<{
   /** What the coin owes the viewer, right under the ticket: it arrives after the page and must not move the ticket. */
   claim?: ReactNode;
   execution: ReactNode; checks?: ReactNode; resumeWallet?: boolean; symbol: string | null; sheet: ComponentType<CoinSheetProps>;
@@ -202,7 +200,6 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
   const holdTable = useContext(CoinTableDock)?.hold;
   const { panel, column } = useSidePanel(!docked && hydrated);
   const trade = (side: TradeSideRequest["side"]) => {
-    if (phone && onSignIn?.()) return;
     setRequest({ side });
     setOpen(true);
   };

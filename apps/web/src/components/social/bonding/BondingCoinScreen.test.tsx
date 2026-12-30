@@ -214,6 +214,8 @@ test("Dev and Coin open tooltips on focus and copy the full wallet and coin type
   await act(async () => tag.focus());
   assert.ok(tag.hasAttribute("data-popup-open"));
   assert.equal(tag.title, "");
+  // "Copied" goes away by a timer, which a slow machine would reach before the line that reads it.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   await act(async () => byline.click());
   assert.deepEqual(copies, [page.coin.data.creator]);
   assert.equal(button.getAttribute("aria-label"), "Copied");
@@ -292,8 +294,11 @@ for (const symbol of ["OLDIE", "BROOK"]) test(`on the pool coin ${symbol} Promot
     });
     const shown = JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} />))).querySelector("[data-coin-chart-header]")!;
     client.clear();
-    const link = shown.querySelector('[data-coin-actions] > :last-child [href="#promote"], [data-coin-actions] > [href="#promote"]:last-child');
-    return { promote: link && (link.closest("[inert]") ? "held" : "shown"), dev: shown.querySelector(".addresses > .creator:last-child")?.textContent, age: shown.querySelector('[data-chip="age"]')?.textContent };
+    // It stands before the icons in a place of its own, so they stay at the row's end whether it comes or goes.
+    const before = shown.querySelector("[data-coin-actions]")?.previousElementSibling;
+    assert.equal(before?.className, "headerPromote");
+    const link = before?.matches('[href="#promote"]') ? before : before?.querySelector('[href="#promote"]');
+    return { promote: link ? (link.closest("[inert]") ? "held" : "shown") : null, dev: shown.querySelector(".addresses > .creator:last-child")?.textContent, age: shown.querySelector('[data-chip="age"]')?.textContent };
   };
   const offer = { price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null };
   assert.deepEqual([header("pending").promote, header(offer).promote, header(null).promote], ["held", "shown", null]);

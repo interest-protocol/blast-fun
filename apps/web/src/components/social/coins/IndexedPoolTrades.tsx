@@ -24,7 +24,7 @@ import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { retryDelay, shouldRetry } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
-import { commonPoolCursor, throughPoolCursor, followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, POOL_TRADES_LOOKBACK, withConfirmedPoolFees, withLiveRows, type PoolTradesRead } from "./indexed-pool-live.ts";
+import { confirmedPoolSample, commonPoolCursor, throughPoolCursor, followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, POOL_TRADES_LOOKBACK, withConfirmedPoolFees, withLiveRows, type PoolTradesRead } from "./indexed-pool-live.ts";
 
 import { coinSwapRow, coinSwapUnits, coveredCheckpoint, type SharedCoinTape } from "./use-shared-coin-tape.ts";
 
@@ -192,6 +192,23 @@ function missingHistoryThrough(tape: SharedCoinTape): number | null {
   return !oldest || cursorCheckpoint(oldest.cursor)! < from ? from - 1 : null;
 }
 
+/** A shorter shared snapshot may need a pinned page from every pool.
+ * A poll from before the gap cannot prove that the older trades are consecutive. */
+function pressureHistory(
+  tape: SharedCoinTape, rankable: readonly ActivityRow[], through: number | null,
+  query: ReturnType<typeof useHistoricalPoolTrades>, history: ReturnType<typeof useSharedHistoryBackfill>,
+) {
+  if (!tape.live && !query.isPending && !query.unavailable) {
+    const confirmed = confirmedPoolSample(rankable, query.through, query.caughtUp);
+    if (!tape.data || query.caughtUp) return confirmed;
+    if (confirmed.length === rankable.length && query.through >= (through ?? -1)) return confirmed;
+  }
+  if (!tape.data || through === null || history.pending || history.unavailable) return null;
+  // Until then use just the confirmed coin snapshot and its pinned history.
+  const prior = outsideSharedTape(history.rows, tape.data, true);
+  return throughPoolCursor(withLiveRows(tape.data.swaps.map(coinSwapRow), prior), history.boundary);
+}
+
 export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], chartPoolKey: VenuePoolKey, tape: SharedCoinTape) {
   const { live: sharedLive, data } = tape;
   const swaps = data?.swaps;
@@ -228,6 +245,7 @@ export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], chart
     recent,
     poolKeys,
     rankable,
+    pressureRows: pressureHistory(tape, rankable, through, query, history),
     full: recent.rows.length >= POOL_TRADES_LOOKBACK || !!boundary,
     chartRows,
     historyHead: pinned[0] ?? null,

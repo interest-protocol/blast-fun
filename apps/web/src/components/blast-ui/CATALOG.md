@@ -1443,6 +1443,7 @@ How the coin moved over 5 minutes, an hour, 6 and 24 hours, and the picked windo
 | --- | --- | --- |
 | `coin-flow` | Moves, with buys against sells in dollars | both |
 | `coin-flow-counted` | A listed coin: nobody splits its dollars, so the bar weighs trades | both |
+| `coin-flow-last-trades` | Nobody counted the day: the coin's last trades, by name | both |
 | `coin-flow-quiet` | No trades in the window | both |
 | `coin-flow-unknown` | Nothing known: dashes hold every place | both |
 | `coin-flow-waiting` | Still reading | both |
@@ -1636,7 +1637,7 @@ Give the plot and trade controls the same space regardless of the coin's data so
 | --- | --- | --- |
 | `coin-price-chart` | Price history pending | both |
 | `coin-terminal` | Listed coin with responsive trade ticket | both |
-| `coin-terminal-verdict` | Docked trade bar: the risk level beside Buy on a tablet, Menu on a phone | both |
+| `coin-terminal-verdict` | Docked trade bar: the risk level beside Buy on a tablet, Buy and Sell alone on a phone | both |
 | `coin-terminal-compact-header` | Coin page header: who the coin is, then its figures | both |
 | `coin-terminal-compact-header-graduated` | Graduated coin header: its venue and links | both |
 | `coin-terminal-compact-header-waiting` | Coin page header while figures arrive: each keeps its place | both |

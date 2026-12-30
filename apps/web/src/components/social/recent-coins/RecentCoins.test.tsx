@@ -437,8 +437,8 @@ test("guest cleanup respects queued visits, clears and ordinary missing markets"
   assert.deepEqual(await read(), []);
 });
 
-// Fails if a rule cuts a tab's name under 8 characters again (jsdom lays nothing out).
-test("an 8-letter name has room in a coin tab", () => {
+// Fails if a rule cuts a tab's name under 8 characters again, resting or while editing (jsdom lays nothing out).
+test("an 8-letter name has room in a coin tab, resting and while editing", () => {
   const limits = new Map<string, string[]>();
   postcss.parse(readFileSync(new URL("./RecentCoins.module.css", import.meta.url), "utf8")).walkDecls(/^(max-inline-size|grid-template-columns)$/, ({ prop, value, parent }) => {
     const { selector } = parent as postcss.Rule;
@@ -447,5 +447,22 @@ test("an 8-letter name has room in a coin tab", () => {
   assert.deepEqual(Object.fromEntries(limits), {
     "max-inline-size .chip b": ["8ch"],
     "grid-template-columns .chip a": ["1.125rem minmax(7ch, auto)"],
+    "grid-template-columns .recent [data-browsing] .chip a": ["1.125rem minmax(0, 1fr)"],
+    "max-inline-size .recent [data-browsing] .chip b": ["100%"],
   });
+});
+
+test("a phone's coin page has no recent coins row, and a presale still raising keeps it", async (t) => {
+  t.mock.method(window, "matchMedia", (query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener() {}, removeEventListener() {} }));
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const guest = { status: "signed_out", sessionStatus: "signed_out", account: null, refresh: () => undefined } as UseSocialAccount;
+  const client = createTestQueryClient();
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); window.localStorage.removeItem(historyKey(guest)!); });
+  const show = (raising: boolean) => act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={guest}><RecentCoins raising={raising} {...first} /></SocialAccountContext></QueryProvider>));
+  await show(false);
+  assert.equal(container.querySelector("nav"), null);
+  await show(true);
+  assert.ok(container.querySelector('nav[aria-label="Recent coins"]'));
 });
