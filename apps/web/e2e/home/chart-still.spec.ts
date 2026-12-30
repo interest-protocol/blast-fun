@@ -337,6 +337,7 @@ test("desktop: measuring the candle menu keeps the bottom of the plot in place",
   await page.goto(`/coin/${encodeURIComponent(COINS.MOON!.coinType)}`);
   const chart = page.locator('[data-compact-chart][style*="--coin-plot-top"]:visible');
   await chart.locator("[data-interval-menu]").waitFor();
+  await chart.locator("[data-kline-plot][data-timing-state=settled] canvas").first().waitFor({ timeout: 30_000 });
   // Compare the loading estimate and the measured plot on the same frame.
   const shift = await chart.evaluate((node: HTMLElement) => {
     const plot = node.querySelector("[data-kline-plot]")!;

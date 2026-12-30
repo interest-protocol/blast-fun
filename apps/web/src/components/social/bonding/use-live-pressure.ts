@@ -17,6 +17,7 @@ function landedTrades() {
   const held = new Map<string, PressureTrade>();
   let base: PressureBase | null = null;
   let landed = NOTHING_LANDED;
+  let latestBuy = -1;
   const count = (trade: PressureTrade) => {
     const side = landed[trade.side];
     landed = {
@@ -45,6 +46,7 @@ function landedTrades() {
         recount(base);
       }
       held.set(cursor, trade);
+      if (trade.side === "buy") latestBuy = Math.max(latestBuy, trade.checkpoint);
       if (base?.missed(trade)) count(trade);
       return true;
     },
@@ -56,6 +58,7 @@ function landedTrades() {
       }
       return false;
     },
+    buyCheckpoint: () => latestBuy,
     counted: (): Counted => ({ base, landed }),
     /** What landed since `next`: each trade is counted when it lands, and all of them anew only for another base. */
     since(next: PressureBase | null): Landed {
@@ -123,7 +126,8 @@ export function useLivePressure({ coinType, coin, stats, listed = false, covered
   useEffect(() => { if (home) trades.forget(framed ? [home, framed] : [home]); }, [trades, home, framed]);
   const since = counted.base === base ? counted.landed : trades.since(base);
   const pressure = useMemo(() => pressureSince(base, since, now), [base, since, now]);
-  const buyers = windowBuyers(home, base, since, stats, checkpoint, now);
+  const required = base === home ? null : Math.max(stats?.checkpoint ?? -1, trades.buyCheckpoint());
+  const buyers = windowBuyers(home === candidate ? home : null, since, required, checkpoint ?? covered, now);
   return { pressure, buyers };
 }
 
@@ -150,11 +154,11 @@ function windowActivity(coin: HomeCoin | null, listed: boolean) {
   return activity;
 }
 
-// The adjacent Buyers cell and the bar must agree even if a side is unpriced.
-// A migrated frame counts only curve wallets. Wait until Home covers it.
-function windowBuyers(home: PressureBase | null, base: PressureBase | null, since: Landed,
-  stats: LiveCoinStats | null, checkpoint: number | undefined, now: number | null) {
-  if (!home?.serves(now) || since.buy.priced || since.buy.unpriced) return null;
-  if (base !== home && (checkpoint === undefined || !stats || checkpoint < stats.checkpoint)) return null;
-  return home.buy.wallets;
+// A migrated frame only counts curve wallets. Its dollar split may still need
+// live trades that the all-venue Home buyer count already includes.
+function windowBuyers(home: PressureBase | null, since: Landed, required: number | null,
+  through: number | undefined, now: number | null) {
+  if (!home?.serves(now)) return null;
+  if (required !== null) return through !== undefined && through >= required ? home.buy.wallets : null;
+  return since.buy.priced || since.buy.unpriced ? null : home.buy.wallets;
 }
