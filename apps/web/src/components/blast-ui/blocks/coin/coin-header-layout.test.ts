@@ -92,7 +92,7 @@ test("every coin's desktop figures stand in the same five places, sized without 
     if (/\.marketPrice$/.test(rule.selector)) rule.walkDecls("grid-template-columns", ({ value }) => { columns.push(value); });
   });
   assert.deepEqual(places, ["quote 1 / 1", "capPrice 1 / 2", '[data-market-fact="24h volume"] 1 / 3', '[data-market-fact="Holders"] 1 / 4', '[data-market-fact="USD high"] 1 / 5']);
-  // A tablet keeps two of them, beside the name.
+  // A tablet groups the last three under the first two, beside the name.
   css.walkRules(/\.headerPrice \.marketPrice$/, (rule) => {
     if ((rule.parent as postcss.AtRule).params === "(761px <= width <= 1024px)") rule.walkDecls(/^(display|grid-template-columns)$/, ({ value }) => { columns.push(value); });
   });
@@ -117,8 +117,7 @@ test("on a phone the header's facts hold one reserved line and full press areas"
     "(max-width: 760px) inset: -.75rem -.5rem -.75rem -3.5rem",
     // The kit's own size for a finger's area is taken back, or that inset would be shifted.
     "(max-width: 760px) block-size: auto",
-    // Under the narrowest iPhone the high goes: the chart draws it too.
-    "(width < 23.4375rem) display: none",
+
   ]);
 });
 
@@ -196,16 +195,21 @@ test("a tablet's plot leaves room for what stands around it, and no more", () =>
   css.walkRules(".marketChart", (rule) => {
     if (mediaOf(rule) === "(761px <= width <= 1024px)") rule.walkDecls("--coin-plot-estimate", ({ value }) => { estimates.push(value); });
   });
-  // The header 3.25rem, the price status 1.5rem, the returns 2rem, the actions 3rem, Buy and Sell 2.75rem with .25rem under them, and .5rem.
+  // The header 3.25rem plus 2.75rem for the facts, the price status 1.5rem, the returns 2rem, the actions 3rem, Buy and Sell 2.75rem with .25rem under them, and .5rem.
   assert.equal(estimates.length, 1);
-  assert.match(estimates[0]!, new RegExp(` - ${3.25 + 1.5 + 2 + 3 + 2.75 + .25 + .5}rem - `));
+  assert.match(estimates[0]!, new RegExp(` - ${3.25 + 2.75 + 1.5 + 2 + 3 + 2.75 + .25 + .5}rem - `));
 });
 
-/** Only a stylesheet knows the width on the first frame, so it is what hides the figures the header shows. */
-test("the row under the chart hides the header's figures everywhere but on a tablet", () => {
+test("the header keeps every market fact at phone and tablet widths without repeating it below", () => {
+  css.walkRules(/headerFacts/, (rule) => rule.walkDecls("display", ({ value }) => {
+    assert.notEqual(value, "none", rule.selector);
+  }));
   const hidden: string[] = [];
-  css.walkRules(/\[data-in-header\]$/, (rule) => rule.walkDecls("display", ({ value }) => { hidden.push(`${mediaOf(rule)} ${value}`); }));
-  assert.deepEqual(hidden, ["(width > 1024px), (max-width: 760px) none"]);
+  css.walkRules(/\[data-in-header\]$/, (rule) => rule.walkDecls("display", ({ value }) => {
+    assert.equal(rule.parent?.type, "root");
+    hidden.push(value);
+  }));
+  assert.deepEqual(hidden, ["none"]);
 });
 
 /** On 2026-12-25 the Risk card outgrew its place by 20px while a check was on its way, and pushed Holders and Trades down and back. */
@@ -238,5 +242,5 @@ test("a coin without a chart history has no figures' card when nothing but its D
   for (const inHeader of [["Holders*"], ["24h volume*"], ["24h volume*", "Holders*"]]) assert.equal(shown("header", ...inHeader, "DEX"), false, inHeader.join());
   assert.equal(shown("header", "Holders*", "FDV", "DEX"), true);
   assert.equal(shown("header", "Holders*", "FDV"), true);
-  assert.equal(shown("tablet", "Holders*", "DEX"), true, "a tablet's row shows them");
+  assert.equal(shown("tablet", "Holders*", "DEX"), false);
 });

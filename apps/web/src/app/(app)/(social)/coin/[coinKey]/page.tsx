@@ -1,3 +1,5 @@
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { readSuiCirculation } from "./sui-circulation.ts";
 import { CANDLE_PAGE } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { contextImproves } from "#web/components/launchpad/chart/chart-context.ts";
 import { burstInterval } from "#web/components/launchpad/chart/chart-overview.ts";
@@ -257,14 +259,17 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   if (!poolCoin) return <UntrackedCoinScreen coinType={coin.coinType} name={coin.name} symbol={coin.symbol} iconUrl={coin.iconUrl} postQuantum={coin.postQuantum} trading={trading} />;
 
   const { coinType, name, symbol, decimals, logoUrl, poolKey, poolKeys, quote, major } = poolCoin;
-  const [search, requestHeaders, requestCookies, postQuantum] = await Promise.all([searchParams, headers(), cookies(), major ? undefined : readPostQuantumMark(coinType)]);
+  const [search, requestHeaders, requestCookies, postQuantum, suiCirculation] = await Promise.all([
+    searchParams, headers(), cookies(), major ? undefined : readPostQuantumMark(coinType),
+    coinType === SUI_COIN_TYPE ? readSuiCirculation() : undefined,
+  ]);
   const controls = preferredChartControls(requestCookies.get(CHART_CONTROLS_COOKIE)?.value ?? "", chartSearchOf(search).toString(), DEFAULT_CHART_CONTROLS, poolKey, false, true);
   const config = webConfig();
   const signing = config.signingChain ? { network: config.signingChain.network, privyAppId: config.privyAppId, nonce: requestHeaders.get("x-nonce") ?? "" } : undefined;
   const chartLoading = <CompactChartLoading external controls={controls} />;
   return (
     <LegacyCoinScreen
-      coinType={coinType} name={name} symbol={symbol} logoUrl={logoUrl} decimals={decimals} poolKey={poolKey} poolKeys={poolKeys} quote={quote} major={major}
+      coinType={coinType} name={name} symbol={symbol} logoUrl={logoUrl} decimals={decimals} poolKey={poolKey} poolKeys={poolKeys} quote={quote} major={major} suiCirculation={suiCirculation}
       chartLoading={chartLoading}
       chart={<Suspense fallback={chartLoading}><PoolChart poolKey={poolKey} symbol={symbol} decimals={decimals} quote={quote} initialControls={controls} /></Suspense>}
       trade={trading ? <TradeBoundary>

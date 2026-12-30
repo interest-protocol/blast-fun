@@ -464,7 +464,7 @@ test("venue outage retains graduation and recovery without curve-price fallback 
   // that have not arrived. Pinned whole, so a figure cannot reappear here under another name.
   // The desktop header carries the day's volume and Holders beside the cap; the row keeps the rest.
   // The high stays empty without an indexed USD observation.
-  assert.equal(doc.querySelector("[data-header-facts]")!.textContent, "24h volume\u2014No figureHolders212USD high00.0K");
+  assert.equal(doc.querySelector("[data-header-facts]")!.textContent, "24h volume\u2014No figureHolders212USD high\u2014No figure");
   assert.equal(desktopRow(overview), "Buyers\u2014No figureTop 10\u2014No figure");
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelectorAll('[aria-label="Trade"] button:not([disabled])').length, 0);
@@ -510,15 +510,16 @@ test("missing USD conversion omits FDV without relabeling quote amounts as dolla
   const page = coinScreenFixture();
   assert.ok(page.venue?.state === "available");
   assert.ok(page.curve.state === "available");
-  // The dollar rate's read has answered with no price: the wait is over, so the pool price leads in the quote coin.
+  // Without a dollar rate the cap has no value. The price still shows the quote coin.
   const client = createTestQueryClient();
   client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(page.curve.data.launch.quoteType), window: "1h" }).queryKey, { price_usd: null, price_as_of_ms: Date.now() } as never);
   const doc = new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen({ ...page, venue: { ...page.venue, data: { ...page.venue.data, fdvUsd: null } } })))).window.document;
   client.clear();
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   assert.doesNotMatch(overview.textContent!, /FDV/);
-  assert.match(doc.body.textContent!, /Current pool price.*24h volume.*SUI.*Chart fixture/);
-  assert.doesNotMatch(doc.body.textContent!, /Market cap/);
+  assert.equal(doc.querySelector("[data-cap-label]")?.textContent, "Market cap");
+  assert.match(doc.querySelector("[data-cap-price]")?.textContent ?? "", /^Price /);
+  assert.match(doc.body.textContent!, /Market cap—.*Price .*24h volume.*SUI.*Chart fixture/);
 });
 
 test("stale venue data says it is reconnecting without losing the graduated view", () => {

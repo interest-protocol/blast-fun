@@ -132,7 +132,7 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
   assert.doesNotMatch(container.textContent ?? "", /\$24K/);
 
   await act(async () => { market.resolve(); await settleQueries(client); });
-  assert.match(container.textContent ?? "", /Current pool price00\.0K.*FDV\$24K/);
+  assert.match(container.textContent ?? "", /Market cap—.*Price 00\.0K.*FDV\$24K/);
   const marketOverview = () => container.querySelector('[aria-label="Market overview"]');
   const fdvFact = () => [...(marketOverview()?.querySelectorAll("dt") ?? [])].find((dt) => dt.textContent === "FDV")?.parentElement;
   assert.equal(marketOverview()?.getAttribute("data-timing-state"), "settled");
@@ -155,7 +155,7 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
   price = "0.000017";
   fdv = "34000.00";
   await refresh();
-  assert.match(container.textContent ?? "", /Current pool price00\.0K.*FDV\$34K/);
+  assert.match(container.textContent ?? "", /Market cap—.*Price 00\.0K.*FDV\$34K/);
   assert.equal(fdvFact()?.getAttribute("data-timing-state"), "settled");
   assert.equal(fdvFact()?.getAttribute("data-timing-as-of"), String(fdvAsOfMs));
 });
@@ -184,7 +184,7 @@ test("a pool coin shows its on-chain description and project links with the shar
   )));
   await act(async () => settleQueries(client));
   assert.equal(container.querySelectorAll('button[aria-label^="Follow $"]').length, 1);
-  assert.match(container.textContent ?? "", /Current pool price00\.0K.*FDV\$240K/);
+  assert.match(container.textContent ?? "", /Market cap—.*Price 00\.0K.*FDV\$240K/);
   const about = container.querySelector('section[aria-label="Coin details"]');
   assert.equal(about?.querySelector("p")?.textContent, "Just One Coin, the community coin of Sui");
   assert.deepEqual([...about?.querySelectorAll("a") ?? []].map((link) => [link.textContent, link.href]), [
@@ -940,9 +940,9 @@ test("a listed coin's desktop header names its volume and holders once, and no h
     assert.doesNotMatch(container.textContent!, /Asks for own trades/, "the server keeps none for a coin nobody launched here");
     const labels = (where: string) => [...container.querySelectorAll(`${where} dt`)].map((cell) => cell.textContent);
     const header = labels("[data-header-facts]");
-    assert.deepEqual(header, ["24h volume", "Holders"]);
+    assert.deepEqual(header, ["24h volume", "Holders", "USD high"]);
     assert.match(container.querySelector("[data-header-facts]")!.textContent!, /24h volume\$443.*Holders3,263/);
-    assert.deepEqual(labels('[aria-label="Market overview"] [data-in-header]'), header, "the row under the chart hides them on a desktop");
+    assert.deepEqual(labels('[aria-label="Market overview"] [data-in-header]'), header.slice(0, 2), "the row under the chart hides them on a desktop");
     await act(async () => root.unmount());
     client.clear();
   }
@@ -961,12 +961,12 @@ test("a listed coin with no volume and no holder count names both with a dash", 
     const root = createRoot(container);
     const header = () => container.querySelector("[data-header-facts]")?.textContent;
     await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={<p>Chart</p>} trade={null} legacy={legacy} />)));
-    assert.equal(header(), "24h volume00.0KHolders00.0K", "both wait for the read");
+    assert.equal(header(), "24h volume00.0KHolders00.0KUSD high00.0K", "both wait for the read");
     await act(async () => client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
       coins: [{ ...fixtureMarket(0), lifecycle: "migrated", presale_id: null, coin_type: coin.coinType, holders: null, fdv_usd: "260000.00" }],
       missing: [], clock_ms: Date.now(), window: "24h", as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
     }));
-    await waitFor(() => header() === "24h volume\u2014No figureHolders\u2014No figure", "both named with a dash");
+    await waitFor(() => header() === "24h volume\u2014No figureHolders\u2014No figureUSD high00.0K", "both named with a dash");
     await act(async () => root.unmount());
     client.clear();
   }
@@ -983,7 +983,7 @@ test("a graduated coin's desktop header keeps the holder count's place while it 
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); window.localStorage.clear(); });
   await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...poolCoin("Visor")} chart={<p>Chart</p>} trade={null} />)));
-  assert.deepEqual([...container.querySelectorAll("[data-header-facts] dt")].map((cell) => cell.textContent), ["24h volume", "Holders"]);
+  assert.deepEqual([...container.querySelectorAll("[data-header-facts] dt")].map((cell) => cell.textContent), ["24h volume", "Holders", "USD high"]);
 });
 
 test("coins with counted holders have a list and a map, and the others no Holders tab", async (t) => {

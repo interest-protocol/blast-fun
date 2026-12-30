@@ -50,6 +50,7 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
   const client = createTestQueryClient({ queries: { retry, gcTime } });
   await before?.(client);
   const container = document.createElement("div");
+  if (onCoinPage) container.setAttribute("data-blast-ui", "");
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => {
@@ -1372,9 +1373,9 @@ test("Live is read once for a chart that leaves it and comes back to it", async 
   const chart = await mount(t, (path, url) => path === CANDLE_PATH ? Response.json({ ...CANDLES, interval: url.searchParams.get("interval"), migration: null, provenance })
     : path.endsWith("/trades") ? (countLive(url), Response.json({ ...trades, provenance })) : Response.json({}, { status: 404 }), { kind: "legacy", onCoinPage: true, gcTime: 60_000 });
   const press = async (name: string) => {
-    const button = name === "Live"
-      ? chart.container.querySelector<HTMLButtonElement>('[aria-label="1s Live, each trade as it lands"]')
-      : Array.from(chart.container.querySelectorAll("button")).find(one => one.textContent === name);
+    await act(async () => chart.container.querySelector<HTMLButtonElement>("[data-interval-menu]")!.click());
+    const button = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button"))
+      .find(one => one.textContent === (name === "Live" ? "1s" : name));
     assert.ok(button, name);
     await act(async () => button.click());
     await waitFor(() => chart.container.querySelector("[data-kline-plot]"), `the plot after ${name}`, 3_000);

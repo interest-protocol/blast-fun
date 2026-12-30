@@ -56,7 +56,11 @@ function FiguresLoading() {
   return <div className={styles.marketPrice} aria-hidden="true">
     <div className={styles.quote}><div className={styles.quoteLead}><span className={styles.quoteLabel} data-cap-label="" />{figure}</div></div>
     <span className={styles.capPrice}><span>Price </span>{figure}</span>
-    <HeaderFacts waiting facts={[{ label: "24h volume", value: undefined }, { label: "Holders", value: undefined }]} />
+    <HeaderFacts waiting facts={[
+      { label: "24h volume", value: undefined },
+      { label: "Holders", value: undefined },
+      { label: "USD high", value: undefined },
+    ]} />
   </div>;
 }
 

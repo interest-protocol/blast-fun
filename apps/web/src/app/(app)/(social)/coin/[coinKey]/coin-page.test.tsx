@@ -346,8 +346,16 @@ test("a coin outside the catalog keeps its own picture and quantum mark, and off
   assert.equal(dom.querySelector('button[aria-label^="Buy"]'), null);
 });
 
-test("a short coin type opens an ordinary coin and an unknown type returns 404", async () => {
+test("a short coin type opens an ordinary coin and an unknown type returns 404", async (t) => {
+  const now = new Date();
+  const original = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input) === "https://sui-circulation.suiexplorer.com/api/current_month_sui_circulation"
+      ? Promise.resolve(Response.json({ year: now.getUTCFullYear(), month: now.getUTCMonth() + 1, circulatingSupplyValue: 4_000_000_000, circulatingSupplyPercentage: .4 }))
+      : original(input, init));
   const element = await CoinPage(params("0x2::sui::SUI"));
+  assert.ok(isValidElement<{ suiCirculation: string }>(element));
+  assert.equal(element.props.suiCirculation, "4000000000000000000");
   const dom = JSDOM.fragment(renderToStaticMarkup(element));
   assert.equal(dom.querySelector("h1")?.textContent, "$SUI");
   assert.equal(dom.querySelector('h1 [aria-label="Verified"]'), null);
@@ -522,8 +530,8 @@ test("every legacy coin page show the verified check, shared chart and their DEX
     const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
     assert.ok(dom.querySelector(`[data-coin-chart-header] .addresses > .coinAddress + .creator button[aria-label="Dev ${dev.slice(0, 6)}…${dev.slice(-4)}. Copy dev wallet address"]`), name);
     const chart = dom.querySelector('section[aria-label="Price chart"]');
-    // Desktop markup: the interval is one of the toolbar's buttons and the range is the return tile under the plot.
-    assert.equal(chart?.querySelector('[aria-label="Candle interval"] [aria-checked="true"]')?.textContent, "15m");
+    // Desktop markup: one menu shows the selected interval and the range is the return tile under the plot.
+    assert.equal(chart?.querySelector("[data-interval-menu]")?.textContent, "15m");
     assert.equal(chart?.querySelector('[data-coin-returns] [aria-pressed="true"]')?.getAttribute("data-return-window"), "all");
     assert.ok(chart?.querySelector("[data-coin-returns]"));
     assert.match(dom.querySelector("[data-coin-type-tag] code")?.textContent ?? "", /^0x[\da-f]{4}…[\da-f]{4}::\w+(?:::\w+)?$/);

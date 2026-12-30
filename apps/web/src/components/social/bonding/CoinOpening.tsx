@@ -2,7 +2,6 @@
 
 import { useLayoutEffect, useRef } from "react";
 
-import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { PRICE_DELAY_NOTICE } from "#web/components/launchpad/coin/price-delay.ts";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
@@ -86,13 +85,12 @@ function Price({ coin, late }: Readonly<{ coin: OpeningCoin; late: boolean }>) {
   const delayed = late || Object.values(coin.stats ?? {}).some((stat) => stat?.old);
   useServiceNotice(delayed ? PRICE_DELAY_NOTICE : null);
   const { marketCap, priceUsd, holders, activity } = coin;
-  return <MarketPriceRow coinHeader delayed={delayed} showCurrency={false} priceLabel="Current pool price"
+  return <MarketPriceRow coinHeader delayed={delayed} showCurrency={false}
     price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : undefined}
     cap={{ figure: marketCap ?? undefined }} change={dayMove(coin)}
     facts={<HeaderFacts waiting facts={[
       { label: "24h volume", value: dayVolumeText(activity) },
       { label: "Holders", value: holders?.toLocaleString("en-US") },
-      // A listed coin's page has no high: its chart starts when we began to follow it.
-      { label: "USD high", value: coin.address && indexedPoolCoin(coin.address) ? null : undefined },
+      { label: "USD high", value: undefined },
     ]} />} />;
 }

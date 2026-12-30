@@ -15,7 +15,7 @@ test("a reload draws the header's figures in the page's own places", () => {
   const html = renderToStaticMarkup(<CoinLoading />);
   const figures = /<div class="headerPrice">(.*?)<div aria-hidden="true" data-chart-skeleton/.exec(html)![1]!;
   assert.match(figures, /^<div class="marketPrice" aria-hidden="true"><div class="quote"><div class="quoteLead"><span class="quoteLabel" data-cap-label="">/);
-  assert.match(figures, /<span class="capPrice"><span>Price <\/span><strong>.*data-market-fact="24h volume".*data-market-fact="Holders"/);
+  assert.match(figures, /<span class="capPrice"><span>Price <\/span><strong>.*data-market-fact="24h volume".*data-market-fact="Holders".*data-market-fact="USD high"/);
   // A row pressed on Home brings its own figures to the same place.
   assert.match(renderToStaticMarkup(<CoinLoading price={<b>$1</b>} />), /<div class="headerPrice"><b>\$1<\/b><\/div>/);
 });

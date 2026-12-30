@@ -147,13 +147,10 @@ export function coinMarketFacts({ liquidity, volume, buyers, holders, top, topEx
   ];
 }
 
-/** The facts a coin header shows, except on a tablet, beside the cap and the price; the row under the chart hides them there. */
+/** Facts shared with the header beside market cap and price. */
 export const HEADER_FACT_LABELS: ReadonlySet<string> = new Set(["24h volume", "Holders"]);
 
-/**
- * The cells of the row under the chart: every figure this coin can have. `inHeader` marks the ones the header
- * shows, for the stylesheet to hide where it does: the server cannot know the width, and a tablet has them from its first frame.
- */
+/** Keep the overview from repeating facts already in the chart header. */
 export function rowFacts(facts: readonly MarketFact[], inHeader: boolean): readonly MarketFact[] {
   return facts.filter(({ value }) => value !== null).map((fact) => inHeader && HEADER_FACT_LABELS.has(fact.label) ? { ...fact, inHeader } : fact);
 }

@@ -518,12 +518,13 @@ async function checkTraderHelp(panel: Element, phone: boolean) {
   }
 }
 
-/** The phone's time sheet holds no trader layers; desktop has no time menu at all, only the row's intervals and the tiles. */
+/** The phone's time sheet holds no trader layers; desktop keeps the range tiles and one candle menu. */
 async function checkTimeControl(container: HTMLElement, time: HTMLButtonElement | null, phone: boolean) {
   const indicators = container.querySelector('[aria-label="Indicators"]');
   if (!phone) {
     assert.equal(time, null);
-    assert.equal(container.querySelectorAll('[aria-label="Candle interval"] button').length, 7);
+    assert.equal(container.querySelectorAll("[data-interval-menu]").length, 1);
+    assert.equal(container.querySelector("[data-interval-choices]"), null);
     assert.ok(indicators, "a desktop coin chart offers Indicators");
     return;
   }
@@ -1076,7 +1077,7 @@ test("phone time control separates history from candle size in a sheet", async (
   }
 });
 
-test("a desktop chart can switch to seconds and out of a preset in one action", async (t) => {
+test("one desktop menu shows the selected interval and switches between live and history", async (t) => {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: false }));
   const { CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
@@ -1093,32 +1094,31 @@ test("a desktop chart can switch to seconds and out of a preset in one action", 
         onControls={(choice, exact) => picked.push([choice, exact])} onToggle={() => {}} onRefresh={() => {}} />
     </CoinPageRanges>
   </AppRouterContext>));
-  const intervals = () => [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Candle interval"] button')];
-  const live = () => container.querySelector<HTMLButtonElement>('[aria-label="1s Live, each trade as it lands"]')!;
+  const trigger = () => container.querySelector<HTMLButtonElement>("[data-interval-menu]")!;
+  const pick = async (size: string) => {
+    await act(async () => trigger().click());
+    const menu = document.querySelector('[role="dialog"][aria-label="Candle interval"]')!;
+    const items = [...menu.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")];
+    assert.deepEqual(items.map(item => item.textContent), ["1s", "15s", "30s", "1m", "5m", "15m", "30m", "1h", "4h", "12h", "1d", "1w"]);
+    assert.equal(items.find(item => item.getAttribute("aria-pressed") === "true")?.textContent, trigger().textContent);
+    await act(async () => items.find(item => item.textContent === size)!.click());
+  };
   try {
     await render({ range: "1h", interval: "1m" });
-    assert.equal(container.querySelector('[aria-label^="Chart range and interval"]'), null, "no range menu on desktop");
-    // The same intervals as a native menu, for a chart too narrow for the buttons (CSS shows one or the other).
-    const menu = () => [...container.querySelectorAll<HTMLOptionElement>('select[aria-label="Candle interval"] option')].map(o => o.value + (o.disabled ? " off" : ""));
-    const sizes = ["1s", "15s", "30s", "1m", "5m", "15m", "30m", "1h", "4h", "12h", "1d", "1w"];
-    assert.deepEqual(menu(), sizes);
-    assert.deepEqual(intervals().map(b => b.textContent), ["1m", "5m", "15m", "1h", "4h", "1d", "1w"]);
-    await act(async () => intervals()[3]!.click());
+    assert.equal(container.querySelectorAll("[data-interval-menu]").length, 1);
+    assert.equal(container.querySelectorAll('[data-interval-choices], [aria-label^="1s Live"], [aria-label^="Chart range and interval"]').length, 0);
+    assert.equal(trigger().textContent, "1m");
+    const toolbar = [...container.querySelectorAll("[data-range-tools] button")];
+    assert.deepEqual(toolbar.slice(0, 3).map(item => item.getAttribute("aria-label")?.split(":")[0]), ["Candle interval", "Chart style", "Indicators"]);
+    await pick("1h");
     assert.deepEqual(picked.pop(), [{ range: "all", interval: "1h" }, true]);
-    assert.match(live().textContent ?? "", /1s/);
-    await act(async () => live().click());
+    await pick("1s");
     assert.deepEqual(picked.pop(), [{ interval: "1s", range: "live" }, true]);
     await render({ range: "live", interval: "1s" });
-    assert.equal(live().getAttribute("aria-pressed"), "true");
-    assert.deepEqual(menu(), sizes);
-    const select = container.querySelector<HTMLSelectElement>('select[aria-label="Candle interval"]')!;
-    assert.equal(select.value, "1s");
-    await act(async () => {
-      select.value = "30s";
-      select.dispatchEvent(new window.Event("change", { bubbles: true }));
-    });
+    assert.equal(trigger().textContent, "1s");
+    await pick("30s");
     assert.deepEqual(picked.pop(), [{ range: "all", interval: "30s" }, true]);
-    await act(async () => intervals()[1]!.click());
+    await pick("5m");
     assert.deepEqual(picked.pop(), [{ range: "all", interval: "5m" }, true]);
     const day = container.querySelector<HTMLButtonElement>('[data-return-window="24h"]')!;
     assert.match(day.getAttribute("aria-label")!, /1 day.*5-minute candles/);

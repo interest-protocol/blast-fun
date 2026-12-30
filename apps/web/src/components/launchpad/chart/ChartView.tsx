@@ -1,5 +1,4 @@
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { HoverTip } from "#web/components/blast-ui/kit/HoverTip.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
 import { TradersMenu, type KeyLine } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
@@ -75,7 +74,7 @@ import { useLastTradeWait } from "./last-trade-wait";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
 import { CandlesOnly, ChartCoin, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartPicture, ChartReset, ChartStyle, CoinPageRanges, CreatorMarks, DrawnOnChart, FirstFullDay, type ChartDrawingChoice, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
-import { CHART_INTERVALS, CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, fitControls, chooseCandle, LIVE_CHART_INTERVALS, OVERVIEW_INTERVALS, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, liveWindowStart, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
+import { CHART_INTERVALS, CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, fitControls, chooseCandle, LIVE_CHART_INTERVALS, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, liveWindowStart, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
 import { useFollowedTraders } from "#web/components/charts/kline/followed-traders.ts";
@@ -503,7 +502,6 @@ function PhoneChartFilters({ view, indicators, chartStyle, picture }: Readonly<{
   const compact = useContext(CoinChartToolsOpen) !== null;
   const page = useContext(CoinPageRanges);
   const moves = page && intradayMoves(page).join(" · ");
-  const sizes = view.livePreset ? LIVE_CHART_INTERVALS : CHART_INTERVALS;
   return <>
     <DisclosureButton className={clsx(styles.timeframe, toolbar.action)} variant="ghost" leadingIcon={<ChartCandlesIcon />} size="md" aria-haspopup="dialog" aria-expanded={open} data-interval-menu=""
       aria-label={`Chart range and interval: ${RANGE_WORDS[range]} · ${interval} candles`} onClick={() => setOpen(true)}>
@@ -526,10 +524,7 @@ function PhoneChartFilters({ view, indicators, chartStyle, picture }: Readonly<{
         </fieldset>
         <fieldset>
           <legend>Candle size</legend>
-          <div className={styles.choices} data-interval-choices="">
-            {sizes.map(choice => <KitButton key={choice} size="lg" className={toolbar.filter} aria-pressed={interval === choice}
-              onClick={() => view.onControls(chooseCandle(controls, choice), true)}>{choice}</KitButton>)}
-          </div>
+          <IntervalChoices controls={controls} livePreset={!!view.livePreset} onControls={view.onControls} phone />
         </fieldset>
         {unitChoice && <fieldset>
           <legend>Show</legend>
@@ -1042,7 +1037,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
       <CompactChartTitle view={view} />
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
         <CompactFilters view={{ ...view, onControls: choose }} ranges={ranges} phone={phone} indicators={indicators} chartStyle={chartStyle} picture={picture} />
-        <PageChartTools page={pageRanges} phone={phone} indicators={indicators}
+        <PageChartTools page={pageRanges} phone={phone}
           draw={<DrawMenu drawing={drawing} />}
           picture={<ChartPictureMenu download={picture.download} copy={picture.copy} disabled={!plotted.geometry} className={styles.phoneTraders} />}
           expand={<ExpandChartButton phone={phone} expanded={!!expanded} trigger={trigger} toggle={toggle} />}>
@@ -1065,14 +1060,14 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
 
 /**
  * The coin page's end of the chart row. Phone: unit, full screen, then Overlays (`children`). Desktop: unit, then what
- * draws on the chart side by side (Draw, Indicators, Overlays), then a picture of it and full screen at the row's end. Elsewhere only Overlays.
+ * draws on the chart (Draw and Overlays), then a picture of it and full screen at the row's end. Elsewhere only Overlays.
  */
-function PageChartTools({ page, phone, indicators, draw, picture, expand, children }: Readonly<{ draw: ReactNode; picture: ReactNode; page: boolean; phone: boolean; indicators: IndicatorChoice; expand: ReactNode; children: ReactNode }>) {
+function PageChartTools({ page, phone, draw, picture, expand, children }: Readonly<{ draw: ReactNode; picture: ReactNode; page: boolean; phone: boolean; expand: ReactNode; children: ReactNode }>) {
   const compact = useContext(CoinChartToolsOpen) !== null;
   if (!page) return children;
   if (compact) return <><PriceCurrencySelect />{expand}{children}</>;
   if (phone) return <><PriceCurrencySelect size="sm" mark />{expand}{children}</>;
-  return <><PriceCurrencySelect size="sm" mark="plain" />{draw}<ChartIndicatorsMenu choice={indicators} className={styles.phoneTraders} />{children}{picture}{expand}</>;
+  return <><PriceCurrencySelect size="sm" mark="plain" />{draw}{children}{picture}{expand}</>;
 }
 
 /** What the chart draws besides the candles, as the toolbar's menus set it. */
@@ -1093,15 +1088,10 @@ function CompactFilters({ view, ranges, phone, indicators, chartStyle, picture }
 }>) {
   const { unitChoice } = view;
   if (ranges && phone) return <PhoneChartFilters view={view} indicators={indicators} chartStyle={chartStyle} picture={picture} />;
-  // Keep the 1s shortcut in reach beside the complete menu, even when the other shortcuts fold away.
   if (ranges) return <>
-    {view.livePreset && <HoverTip say="Each trade as it lands" hint="1-second candles">
-      <KitButton size="sm" variant="text" className={styles.livePreset} aria-pressed={view.controls.range === "live"}
-        aria-label="1s Live, each trade as it lands" onClick={() => view.onControls(LIVE_CHART_CONTROLS, true)}>1s</KitButton>
-    </HoverTip>}
-    <IntervalButtons controls={view.controls} onControls={view.onControls} every />
     <IntervalSelect controls={view.controls} onControls={view.onControls} livePreset={!!view.livePreset} />
     <ChartStyleMenu choice={chartStyle} className={styles.phoneTraders} />
+    <ChartIndicatorsMenu choice={indicators} className={styles.phoneTraders} />
     {unitChoice && <Seg aria-label="Chart unit" className={styles.unitChoice} size="sm"
       items={[{ value: "market-cap", label: "MCap" }, { value: "price", label: "Price" }]} value={unitChoice.value} onValueChange={unitChoice.onChange} />}
   </>;
@@ -1287,9 +1277,7 @@ export function CompactChartLoading({ controls, external }: Readonly<{ controls:
   const phone = usePhoneLayout();
   const thin = coinPage && !phone;
   const head = <div className={styles.compactTools} aria-hidden="true" data-range-tools={thin || undefined} data-phone-tools={(coinPage && phone) || undefined}>
-    {thin && <KitButton size="sm" variant="text" className={styles.livePreset} aria-pressed={controls.range === "live"} disabled>1s</KitButton>}
-    <IntervalButtons controls={controls} every={thin} />
-    {thin && <IntervalSelect controls={controls} livePreset />}
+    {thin ? <IntervalSelect controls={controls} livePreset /> : !coinPage && <IntervalButtons controls={controls} />}
   </div>;
   return <CompactChartFrame head={head} timing={{ "data-timing-state": "pending" }}
     footer={coinPage && <CoinReturnStrip active={controls.range} external={external} />}>
@@ -1314,30 +1302,48 @@ function CompactPlotLoading() {
   </SkeletonRegion>;
 }
 
-/** Common sizes stay in place as presets change. Other sizes remain visible in the picker. */
-function IntervalButtons({ controls, onControls, every = false }: Readonly<{ controls: ChartControls; onControls?: (next: ChartControls, exact?: boolean) => void; every?: boolean }>) {
-  const offered = every ? OVERVIEW_INTERVALS : rangeIntervals(controls.range);
+/** Embedded charts without the return strip keep their range-specific choices. */
+function IntervalButtons({ controls, onControls }: Readonly<{ controls: ChartControls; onControls?: (next: ChartControls, exact?: boolean) => void }>) {
+  const offered = rangeIntervals(controls.range);
   const items = offered.map(value => ({ value, label: value }));
-  return <span className={styles.intervalPicker} data-interval-choices="" data-every={every || undefined}
+  return <span className={styles.intervalPicker} data-interval-choices=""
     data-unset={!items.some(item => item.value === controls.interval) || undefined}>
-    <Seg aria-label="Candle interval" size={every ? "sm" : "md"} items={items} value={controls.interval}
+    <Seg aria-label="Candle interval" size="md" items={items} value={controls.interval}
       onRepick={() => onControls?.(controls)}
       onValueChange={(interval) => onControls?.(chooseCandle(controls, interval), true)} disabled={!onControls} />
   </span>;
 }
 
-function IntervalSelect({ controls, onControls, livePreset }: Readonly<{
+type IntervalChoiceProps = Readonly<{
   controls: ChartControls; livePreset: boolean; onControls?: (next: ChartControls, exact?: boolean) => void;
+}>;
+
+/** The same ordered sizes in the phone sheet and the desktop popup. Repeating a size resets the view. */
+function IntervalChoices({ controls, onControls, livePreset, phone, current }: IntervalChoiceProps & Readonly<{
+  phone?: boolean; current?: RefObject<HTMLButtonElement | null>;
 }>) {
   const sizes = livePreset ? LIVE_CHART_INTERVALS : CHART_INTERVALS;
-  return <SelectField aria-label="Candle interval" data-interval-menu="" className={styles.intervalSelect} size="sm" variant="inline"
-    disabled={!onControls} value={controls.interval}
-    onChange={(event) => {
-      const interval = sizes.find(choice => choice === event.currentTarget.value);
-      if (interval) onControls?.(chooseCandle(controls, interval), true);
-    }}>
-    {sizes.map(choice => <option key={choice} value={choice}>{choice}</option>)}
-  </SelectField>;
+  return <div className={styles.choices} data-interval-choices="">
+    {sizes.map(choice => <KitButton key={choice} ref={choice === controls.interval ? current : undefined} size={phone ? "lg" : "sm"} className={toolbar.filter}
+      aria-pressed={controls.interval === choice}
+      onClick={() => onControls?.(choice === controls.interval ? controls : chooseCandle(controls, choice), true)}>{choice}</KitButton>)}
+  </div>;
+}
+
+function IntervalSelect({ controls, onControls, livePreset }: IntervalChoiceProps) {
+  const current = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  return <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Trigger disabled={!onControls} render={<DisclosureButton data-interval-menu="" className={styles.intervalSelect}
+      variant="ghost" size="chip" aria-label={`Candle interval: ${controls.interval}`}>{controls.interval}</DisclosureButton>} />
+    <PopoverSurface positioner={{ align: "start", sideOffset: 4, collisionPadding: 8, className: styles.filterLayer }}
+      popup={{ className: styles.intervalMenu, "aria-label": "Candle interval", initialFocus: current }}>
+      <IntervalChoices current={current} controls={controls} livePreset={livePreset} onControls={(next, exact) => {
+        setOpen(false);
+        onControls?.(next, exact);
+      }} />
+    </PopoverSurface>
+  </Popover.Root>;
 }
 
 function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {

@@ -237,7 +237,7 @@
 .tradersLabel small { font-size: .8125rem; font-weight: 500; }
 /* One-tap intervals once the chart is wider than about 800 px, where all seven of the All range's fit
    beside the unit, currency, full screen and Overlays; the range button then names only the range. */
-.intervalPicker, .intervalSelect { display: none; }
+.intervalPicker { display: none; }
 @container (width >= 50rem) {
   .intervalPicker { display: inline-flex; }
   .compactTools .filterInterval { display: none; }
@@ -394,7 +394,6 @@
 @media (min-width: 761px) {
   /* The controls sit on their own line right above the plot, under the header band. */
   :global([data-coin-page]) .compactHead:has([data-range-tools]) { justify-content: flex-start; }
-  :global([data-coin-page]) .compactTools[data-range-tools] .intervalPicker { flex: none; }
   /* If the controls ever outgrow the line, the row wraps rather than clip its start. */
   :global([data-coin-page]) .compactTools[data-range-tools] {
     flex: 1 1 100%;
@@ -402,35 +401,32 @@
     align-items: center;
     flex-wrap: wrap;
   }
+  /* Keep the currency and drawing tools at the end even before market cap is available. */
+  .compactTools[data-range-tools]:not([data-phone-tools], :has(.unitChoice)) > [data-currency-mark] { margin-inline-start: auto; }
   .compactTools[data-range-tools] .tradersLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .compactTools[data-range-tools] .tradersIcon { display: inline-flex; }
   .compactTools[data-range-tools] .tradersIcon svg { width: 1.125rem; height: 1.125rem; }
   .compactTools[data-range-tools] .tradersToggle { gap: .25rem; }
 }
 
-/*
- * Keep 1s and the full interval menu within reach. When the current size already has a
- * visible shortcut, label the menu once without repeating the selected size.
- */
+/* The selected size and its chevron occupy the same space from 1s through 30m. */
+.compactTools[data-range-tools] .intervalSelect[data-ui-disclosure] {
+  inline-size: 4.25rem;
+  flex: none;
+  padding-inline: .5rem;
+  font-variant-numeric: tabular-nums;
+}
+.intervalMenu {
+  inline-size: min(17rem, 100vw - 1rem);
+  padding: .5rem;
+  border-radius: var(--rd-l);
+  max-block-size: var(--available-height, 70dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.intervalMenu .choices { gap: .25rem; }
+.intervalMenu .choices button { font-variant-numeric: tabular-nums; }
 @media (min-width: 761px) {
-  .compactTools[data-range-tools] .intervalPicker[data-every] { display: inline-flex; }
-  :global([data-coin-page]) .compactTools[data-range-tools]:has(.intervalPicker[data-every]) { flex-wrap: nowrap; }
-  .compactTools[data-range-tools] .intervalSelect { display: inline-flex; inline-size: 4.25rem; position: relative; }
-  .livePreset[aria-pressed="true"] ~ .intervalSelect { --interval-menu-label: "More"; --interval-menu-text: transparent; }
-  @container (width >= 58rem) {
-    .intervalPicker[data-every]:not([data-unset]) + .intervalSelect { --interval-menu-label: "More"; --interval-menu-text: transparent; }
-  }
-  .compactTools .intervalSelect select[data-ui-input][data-ui-size] { color: var(--interval-menu-text, var(--ink-2)); }
-  .compactTools .intervalSelect::before {
-    content: var(--interval-menu-label, none);
-    position: absolute;
-    inset-inline-start: .5rem;
-    align-self: center;
-    font-size: .8125rem;
-    font-weight: 600;
-    color: var(--ink-2);
-    pointer-events: none;
-  }
   @container (width < 57.5rem) {
     .compactTools[data-range-tools]:not([data-phone-tools]) .phoneTraders[data-ui-disclosure] [data-ui-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
@@ -438,22 +434,12 @@
   @container (width < 59.5rem) {
     .compactTools[data-range-tools]:not([data-phone-tools]) .phoneTraders[data-overlays-off] [data-ui-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
-  @container (width < 58rem) {
-    .compactTools[data-range-tools] .intervalPicker[data-every] { display: none; }
-  }
 }
 /* On desktop the chart is the toolbar surface. Keep the kit's sliding selection and hit areas. */
 .compactTools[data-range-tools]:not([data-phone-tools]) :is([role="radiogroup"], :global(.k-thumb)) {
   background: transparent;
   box-shadow: none;
 }
-.compactTools[data-range-tools] .livePreset:not(:hover, [aria-pressed="true"]) { color: var(--muted); }
-.compactHead .compactTools[data-range-tools] .livePreset[aria-pressed="true"] {
-  color: var(--ink);
-  background: transparent;
-  box-shadow: none;
-}
-.compactTools[data-range-tools] .livePreset[aria-pressed="true"]::before,
 .compactTools[data-range-tools]:not([data-phone-tools]) :global(.k-thumb)::after {
   content: "";
   position: absolute;
@@ -465,18 +451,13 @@
   border-radius: var(--rd-m);
   background: var(--pink-text);
 }
-.compactTools[data-range-tools] .livePreset[aria-pressed="true"]::before {
-  inset-block: auto .25rem;
-  opacity: 1;
-}
 .intervalPicker[data-unset] :global(.k-thumb) { visibility: hidden; }
 /* Seven even steps, so the mark under the picked one slides. The kit's 12 px sides would outgrow the row. */
 :global([data-blast-ui]) .intervalPicker [role="radiogroup"] > button { padding-inline: .5rem; }
 @media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (pointer: none) {
   .compactHead:has([data-range-tools]) { min-block-size: 2rem; }
   /* Every control 36 px, the kit's small segment (28 px plus its 4 px track). */
-  .compactTools[data-range-tools] .intervalSelect select[data-ui-input][data-ui-size] { --control-height: 2.25rem; block-size: 2.25rem; }
-  .compactTools[data-range-tools] .unitChoice { padding-block: .25rem; margin-inline-start: auto; }
+  .compactTools[data-range-tools] .unitChoice { padding-block: .25rem; }
   .compactTools[data-range-tools] .phoneTraders { --control-height: 2.25rem; }
   :global([data-blast-ui]) .compactTools[data-range-tools] .phoneTraders { --s: 2.25rem; }
 }

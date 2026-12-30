@@ -137,8 +137,8 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode; expla
 
 /**
  * `cap`: the market cap leads, the price small beside it in the chosen currency; while the rate is
- * read its figure is a skeleton. Null once the rate read ends with no rate: the price leads. Left out on
- * a page with no supply, or none in circulation: the price alone.
+ * read its figure is a skeleton. A coin header reserves its cap column even without a rate or supply.
+ * Embedded prices without a cap still lead with the price.
  * `change`: the move; undefined while it is on its way (beside a market cap its space is held unseen), null when there is none.
  * `coinHeader`: group the headline, put the move beside the price it is about, and the holder on its own line. A sale chart also accepts a
  * holder but keeps the price and holder together beside its independent currency controls.
@@ -155,10 +155,11 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   const currency = showCurrency ? displayCurrency : null;
   const quoteSymbol = currency?.quoteSymbol ?? reserveCurrency;
   const hasPrice = price !== null;
+  const headline = cap ?? (coinHeader ? { figure: NO_VALUE } : cap);
   if (!hasPrice && quoteSymbol == null && !activity) return null;
   return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null)}>
     {hasPrice || activity ? <div className={styles.marketPrice} {...numberTiming(timing)}>
-      {hasPrice && <MarketFigures coinHeader={coinHeader} price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} facts={facts} />}
+      {hasPrice && <MarketFigures coinHeader={coinHeader} price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={headline} holder={holder} facts={facts} />}
       {activity}
       {coinHeader && <span className="sr-only" role="status">{delayed ? "Prices delayed" : ""}</span>}
     </div> : null}

@@ -334,7 +334,7 @@ test("a check with no figure draws no row, and the level stands on the rest", ()
 test("USD high is the chart's own high at the supply in circulation, and a coin without one has no figure", () => {
   const figure = (usd: number | null) => paint({}, "migrated", undefined, { highUsd: usd }).querySelector('[data-market-fact="USD high"] dd')?.textContent;
   assert.match(figure(1e-6) ?? "", /^\$/);
-  assert.equal(figure(null), undefined);
+  assert.equal(figure(null), "—No figure");
 });
 
 test("USD high keeps the historical cap for a chart without dollars, and explains gaps", () => {

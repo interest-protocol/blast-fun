@@ -1165,6 +1165,7 @@ async function chartPage(t: TestContext, automatic = false) {
   const { CoinPageRanges } = await import("./kline/chart-coin.ts");
   await loadCoinRenderer();
   const { container, root } = mount(t);
+  container.setAttribute("data-blast-ui", "");
   const poolKey = "blast_curve:0x1";
   const controls = { range: "all", interval: "15m" } as const;
   const at = 1_795_000_500_000;
@@ -1191,11 +1192,19 @@ async function chartPage(t: TestContext, automatic = false) {
   return { container, chart, plot, change, refresh, inspect };
 }
 
+async function repick(control: HTMLButtonElement) {
+  await act(async () => { control.focus(); control.click(); await frames(); });
+  if (control.hasAttribute("data-interval-menu")) {
+    const item = document.querySelector<HTMLButtonElement>('[data-interval-choices] button[aria-pressed="true"]')!;
+    await act(async () => { item.click(); await frames(); });
+  }
+}
+
 test("choosing the active interval before moving the plot stops later automatic interval changes", async t => {
   const { container, change, refresh, inspect } = await chartPage(t);
-  const control = container.querySelector<HTMLButtonElement>('[aria-label="Candle interval"] button[aria-checked="true"]')!;
+  const control = container.querySelector<HTMLButtonElement>('[data-interval-menu]')!;
   assert.equal(inspect.mock.callCount(), 0);
-  await act(async () => { control.click(); await frames(); });
+  await repick(control);
   assert.equal(inspect.mock.callCount(), 1);
   assert.equal(change.mock.callCount(), 0);
   assert.equal(refresh.mock.callCount(), 0);
@@ -1204,7 +1213,7 @@ test("choosing the active interval before moving the plot stops later automatic 
 for (const button of ["range", "interval"]) test(`pressing the active ${button} resets the mounted chart without a request or navigation`, async t => {
   const { container, chart, plot, change, refresh } = await chartPage(t);
   const control = container.querySelector<HTMLButtonElement>(button === "range"
-    ? '[data-return-window][aria-pressed="true"]' : '[aria-label="Candle interval"] button[aria-checked="true"]')!;
+    ? '[data-return-window][aria-pressed="true"]' : '[data-interval-menu]')!;
   assert.ok(control);
   const view = () => [chart.getBarSpace().bar, chart.getVisibleRange(), chart.getYAxes(pane)[0]!.getRange()];
   const url = window.location.href;
@@ -1212,7 +1221,7 @@ for (const button of ["range", "interval"]) test(`pressing the active ${button} 
   await zoom(plot, -100);
   await drag(plot, 70, 40);
   assert.notDeepEqual(view(), initial);
-  await act(async () => { control.focus(); control.click(); await frames(); });
+  await repick(control);
   assert.equal(change.mock.callCount(), 0);
   assert.equal(refresh.mock.callCount(), 0);
   assert.equal(window.location.href, url);
@@ -1361,9 +1370,9 @@ for (const button of ["range", "interval"]) test(`repeating the active ${button}
   const { container, chart, plot, change, refresh } = await chartPage(t, true);
   assert.ok(chart.getVisibleRange().realFrom > 4);
   const control = container.querySelector<HTMLButtonElement>(button === "range"
-    ? '[data-return-window][aria-pressed="true"]' : '[aria-label="Candle interval"] button[aria-checked="true"]')!;
+    ? '[data-return-window][aria-pressed="true"]' : '[data-interval-menu]')!;
   const url = window.location.href;
-  await act(async () => { control.click(); await frames(); });
+  await repick(control);
   const full = () => chart.getVisibleRange().realFrom <= 0 && chart.getYAxes(pane)[0]!.getRange().to >= 5800;
   assert.ok(full());
   await zoom(plot, -100);

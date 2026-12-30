@@ -350,4 +350,19 @@ test("desktop: measuring the candle menu keeps the bottom of the plot in place",
     }
   });
   assert.ok(shift <= 1, `the plot moved ${shift}px after measurement`);
+  const trigger = chart.locator("[data-interval-menu]");
+  const plot = chart.locator("[data-kline-plot]");
+  const before = await plot.boundingBox();
+  await trigger.click();
+  const picker = page.getByRole("dialog", { name: "Candle interval" });
+  await picker.waitFor();
+  assert.equal(await picker.getByRole("button", { pressed: true }).count(), 1);
+  await picker.locator('[aria-pressed="true"]:focus').waitFor();
+  assert.equal(await picker.getByRole("button").count(), 12);
+  assert.ok(await picker.evaluate(node => node.scrollHeight <= node.clientHeight && node.clientHeight < 160),
+    "all intervals fit in three compact rows without scrolling");
+  assert.deepEqual(await plot.boundingBox(), before);
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+  assert.deepEqual(await plot.boundingBox(), before);
 });

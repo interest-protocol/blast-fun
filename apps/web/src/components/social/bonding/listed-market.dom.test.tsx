@@ -29,13 +29,26 @@ test("SUI shows only its two listed pools' completed day, with trade counts and 
       interval: "5m", migration: null, candles: [candle(close - 86_400_000, cetus ? "100" : "25"), candle(close, "999")],
     });
   });
-  const client = createTestQueryClient();
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  client.setQueryData(["coin-all-time-high", sui.coinType], { price: "0.002", usd: 2e-9, firstUsd: null });
   const container = document.createElement("div");
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
-  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...sui} legacy={false} chart={<div>Chart</div>} trade={null} />)));
+  const render = (suiCirculation: string | null) => act(async () => root.render(withQueryClient(client,
+    <LegacyCoinScreen {...sui} legacy={false} suiCirculation={suiCirculation} chart={<div>Chart</div>} trade={null} />)));
+  await render("4000000000000000000");
   await act(async () => settleQueries(client));
   assert.equal(new Set(reads).size, 2);
+  assert.equal(container.querySelector("[data-cap-label]")?.textContent, "Market cap");
+  assert.match(container.querySelector("[data-cap-price]")?.textContent ?? "", /^Price /);
+  const facts = () => [...container.querySelectorAll("[data-header-facts] dt")].map(cell => cell.textContent);
+  assert.deepEqual(facts(), ["24h volume", "Holders", "USD high"]);
+  const high = container.querySelector('[data-market-fact="USD high"] button');
+  assert.equal(high?.textContent, "$8B");
+  assert.match(high?.getAttribute("aria-description") ?? "", /since Blast started tracking this pool/);
+  await render(null);
+  assert.deepEqual(facts(), ["24h volume", "Holders", "USD high"]);
+  assert.equal(container.querySelector('[data-market-fact="USD high"] dd')?.textContent, "—No figure");
   const volume = container.querySelector('[data-market-fact="24h volume"] button');
   assert.equal(volume?.textContent, "$125");
   assert.ok(volume?.getAttribute("aria-label")?.includes(`Tracked pools over 24 hours ending at ${new Date(close).toISOString().slice(11, 16)} UTC`));
