@@ -11,7 +11,7 @@ const DWELL_MS = 150;
 /** The intervals beside the shown one, the two a trader is most likely to pick from a menu. */
 export function neighbourControls(controls: ChartControls): ChartControls[] {
   if (controls.range === "live") return [];
-  const intervals = CHART_INTERVALS.filter(size => OVERVIEW_INTERVALS.some(native => size === native));
+  const intervals: readonly ChartInterval[] = CHART_INTERVALS.filter(size => OVERVIEW_INTERVALS.some(native => size === native));
   const at = intervals.indexOf(controls.interval);
   if (at < 0) return [];
   return [intervals[at - 1], intervals[at + 1]]

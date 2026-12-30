@@ -1323,7 +1323,7 @@ function IntervalButtons({ controls, onControls }: Readonly<{ controls: ChartCon
     data-unset={!items.some(item => item.value === controls.interval) || undefined}>
     <Seg aria-label="Candle interval" size="md" items={items} value={controls.interval}
       onRepick={() => onControls?.(controls)}
-      onValueChange={(interval) => onControls?.(interval === "1s" ? LIVE_CHART_CONTROLS : { ...controls, interval }, true)} disabled={!onControls} />
+      onValueChange={(interval) => onControls?.({ ...controls, interval }, true)} disabled={!onControls} />
   </span>;
 }
 
