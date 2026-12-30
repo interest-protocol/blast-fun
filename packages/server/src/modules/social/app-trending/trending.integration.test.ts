@@ -48,7 +48,7 @@ test("two servers make one order over a real Redis, read on in each other's list
   assert.equal(seen.length, 50);
 });
 
-test("preloaded coin rows outlive a slow ranking read across two API processes", async () => {
+test("a phone joining the first slow preload can page across two API processes", async () => {
   const namespace = `test-${randomUUID()}`;
   let rankings = 0;
   const servers = processes.map(redis => createTrendingLists({
@@ -63,8 +63,8 @@ test("preloaded coin rows outlive a slow ranking read across two API processes",
     perps: () => null,
     store: { redis, namespace }, signingKey: "k", shared: createPublicReadCache(redis, namespace, "s".repeat(32), { waitMs: 3_000 }),
   }));
-  await Promise.all(servers.map(server => server.keepReady()));
-  const first = await servers[0]!.first(null);
+  const warming = servers.map(server => server.keepReady());
+  const first = await servers[0]!.first(null).finally(async () => { await Promise.all(warming); });
   const next = await servers[1]!.at(first.next_cursor!);
   const again = await servers[1]!.at(first.cursor);
   assert.equal(rankings, 1);

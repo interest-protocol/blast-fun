@@ -55,6 +55,8 @@ const ROWS_WAIT_MS = 500;
 const ANSWER_MS = 2_500;
 /** With no perps there is no other market to show. Allow a cold coin read more of the same request budget. */
 const COINS_ONLY_WAIT_MS = 1_800;
+/** A phone joining the first preload can use the rows from that ranking. Leave time to publish its cursor. */
+const COLD_RANK_MS = ANSWER_MS - 150;
 /** While new figures of the coins are read, the ones before serve this much longer, so nobody waits on a page that people look at. */
 const ROWS_STALE_MS = 10 * SECOND;
 /** When new figures of the coins are late or can't be read, the last ones that this process saw serve this long. */
@@ -262,9 +264,9 @@ export function createTrendingLists({ readCoins, readListed, firstTypes, perps, 
     if (!open) return NO_PERPS;
     return within(ORDER_WAIT_MS, marketsOf(open)).catch(async () => await open.heldList() ?? NO_PERPS);
   }
-  async function make(name: string): Promise<Order> {
+  async function make(name: string, coinsWaitMs = COINS_ONLY_WAIT_MS): Promise<Order> {
     const [coins, { markets, missing: venues }, large] = await Promise.all([
-      within(perps() ? ORDER_WAIT_MS : COINS_ONLY_WAIT_MS, rankedCoins(name)).catch((error: unknown) => { observeMetric("app_trending.coins", { step: "order", cause: errorLabel(error) }); return null; }),
+      within(perps() ? ORDER_WAIT_MS : coinsWaitMs, rankedCoins(name)).catch((error: unknown) => { observeMetric("app_trending.coins", { step: "order", cause: errorLabel(error) }); return null; }),
       allPerps(),
       listedCoins(ORDER_WAIT_MS),
     ]);
@@ -279,12 +281,15 @@ export function createTrendingLists({ readCoins, readListed, firstTypes, perps, 
     if (isWhole(order)) await publish(`${minute}.${name}`, order);
   }).catch(() => undefined));
   /** This minute's order. While it would lack something, a whole one of the minute before is better. */
-  async function newest(name: string): Promise<Named> {
+  async function newest(name: string, startedMs: number): Promise<Named> {
     const minute = Math.floor(now() / ORDER_MS);
     const first = await look(minute, name);
     if (first.whole) return first.whole;
     if (first.part) return first.before ?? first.part;
-    const made = await make(name).then((order) => publish(`${minute}.${name}`, order), (error: unknown) => error as Error);
+    const waitMs = store && name === "all" && !first.before
+      ? Math.max(0, COLD_RANK_MS - (performance.now() - startedMs))
+      : COINS_ONLY_WAIT_MS;
+    const made = await make(name, waitMs).then((order) => publish(`${minute}.${name}`, order), (error: unknown) => error as Error);
     if (made instanceof Error || made.order.missing.includes("coins")) void finishLate(minute, name);
     // Another server may have been faster, or luckier.
     const { whole, before, part } = await look(minute, name);
@@ -401,7 +406,7 @@ export function createTrendingLists({ readCoins, readListed, firstTypes, perps, 
     async first(pads: Pads | null) {
       const startedMs = performance.now();
       const name = nameOf(pads);
-      const named = await orders.read(name, () => outlivingRequest(() => rest(`order:${name}`, () => newest(name))()));
+      const named = await orders.read(name, () => outlivingRequest(() => rest(`order:${name}`, () => newest(name, startedMs))()));
       lastOrders.set(name, named);
       const cold = !perps() && knownCoins(named.order.places.slice(0, APP_TRENDING_ROWS)).length === 0;
       const left = Math.max(0, ANSWER_MS - (performance.now() - startedMs));
