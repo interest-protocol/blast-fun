@@ -532,9 +532,10 @@ wherever Bridge is on.
   is recorded here, and no Blink one is known. From Sui, two sends to HyperEVM
   (110 USDC to USDC, 10 USDC to HYPE) completed on Mayan that day from dev.
   The flags above now decide, for each site.
-- **From Sui, Blast pays the gas.** `rate-limits.ts` allows 10 sends per account
-  and 100 for the whole platform each day, blast.fun and dev together. After
-  that the card says "Bridge limit reached. Try again later."
+- **From Sui, Blast pays the gas.** Jose removed the daily limits (10 sends per
+  account, 100 for the platform) on 2026-12-30, so nothing caps a day's gas.
+  One send is capped at 0.15 SUI, an account holds at most two unsigned sends,
+  and one IP may prepare 30 in ten minutes.
 
 ### Where we differ from Mayan's docs
 

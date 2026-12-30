@@ -78,8 +78,6 @@ export const PRESALE_RATE_BUCKETS = [
   "presale_allowlist_read",
   "presale_sponsor_ip",
   "presale_sponsor_global",
-  "mayan_bridge_out_account_daily",
-  "mayan_bridge_out_global_daily",
   "presale_sponsor_exec_ip",
   "presale_sponsor_exec_global",
   "presale_sponsor_account_daily",
@@ -528,9 +526,6 @@ const PRESALE_RATE_POLICIES: Readonly<Record<PresaleRateBucket, RatePolicy>> = O
   presale_api_key_ip: presalePolicy("presale_api_key_ip", "ip", 300, 60),
   // The platform-wide daily caps are set in createRatePolicyRegistry (configurable).
   presale_sponsor_global: presalePolicy("presale_sponsor_global", "global", DEFAULT_PRESALE_SPONSOR_DAILY_CAP, 86_400),
-  // Dev-only reverse bridges have independent gas budgets.
-  mayan_bridge_out_account_daily: presalePolicy("mayan_bridge_out_account_daily", "account", 10, 86_400),
-  mayan_bridge_out_global_daily: presalePolicy("mayan_bridge_out_global_daily", "global", 100, 86_400),
   presale_sponsor_exec_global: presalePolicy("presale_sponsor_exec_global", "global", DEFAULT_PRESALE_SPONSOR_EXEC_DAILY_CAP, 86_400),
 });
 
