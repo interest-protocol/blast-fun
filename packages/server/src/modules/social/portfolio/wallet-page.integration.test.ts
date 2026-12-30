@@ -291,10 +291,34 @@ test("public fills show both directions for exactly one address, without a profi
       ["trade_buy", String(NOW - 50_000), "1000000000000"],
     ]);
     assert.equal(page.next, null);
+    assert.equal(page.summary, undefined);
+    const one = walletTradesSchema.parse(await (await trades(TRADER, "?coin=" + encodeURIComponent(AGED_COIN))).json());
+    assert.equal(one.next, null);
+    assert.deepEqual(one.summary?.map(s => [s.kind, s.count, s.coin_atoms]), [
+      ["trade_buy", 1, "1000000000000"], ["trade_sell", 1, "500000000000"],
+    ]);
     assert.deepEqual(walletTradesSchema.parse(await (await trades(QUIET)).json()).trades, []);
     assert.equal((await trades("0x1")).status, 400);
     assert.equal((await trades(STRANGER, "?before=no")).status, 400);
     assert.equal((await trades(TRADER, "?wallet=someone")).status, 400);
+  }));
+
+test("exactly 50 trades need no continuation and their totals use the execution quote", { skip }, () =>
+  withRoute(async (_, admin, trades) => {
+    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata(coin_type,symbol,decimals) VALUES ($1,'USDC',6) ON CONFLICT (coin_type) DO UPDATE SET decimals=6", [PORTFOLIO_COIN_TYPES.usdc]);
+    await seedChainRead(admin, {
+      activity: Array.from({ length: WALLET_TRADE_LIMIT }, (_, part) => ({
+        checkpoint: 85_001, tx_slot: 0, event_slot: 2, part, timestamp_ms: NOW - 1000, digest: "Wb4".padEnd(44, "1"),
+        kind: "trade_buy", product: "market", actor: QUIET, tx_sender: STRANGER, presale_id: FEED_STORY_PRESALES.migratedLongAgo,
+        coin_type: AGED_COIN, quote_type: PORTFOLIO_COIN_TYPES.usdc, quote_amount: "250000", coin_amount: "1000000", quote_refund: null,
+        usd_value: null, usd_price_as_of_ms: null, venue: "cetus", participants_after: null, total_commitments_after: null,
+      })),
+    });
+    const page = walletTradesSchema.parse(await (await trades(QUIET, "?coin=" + encodeURIComponent(AGED_COIN))).json());
+    assert.equal(page.trades.length, 50);
+    assert.equal(page.next, null);
+    assert.equal(page.summary?.[0]?.count, 50);
+    assert.equal(page.summary?.[0]?.usd_value, "12.5");
   }));
 
 test("public fills page tied times, pin the initial cut and reject cross-wallet cursors", { skip }, () =>
@@ -303,12 +327,33 @@ test("public fills page tied times, pin the initial cut and reject cross-wallet 
     await seedChainRead(admin, {
       activity: Array.from({ length: WALLET_TRADE_LIMIT * 20 + 2 }, (_, part) => ({
         checkpoint: 85_001, tx_slot: 0, event_slot: 2, part, timestamp_ms: at, digest: "Wb4".padEnd(44, "1"),
-        kind: "trade_buy", product: "market", actor: QUIET, tx_sender: STRANGER, presale_id: FEED_STORY_PRESALES.migratedLongAgo,
-        coin_type: AGED_COIN, quote_type: PORTFOLIO_COIN_TYPES.usdc, quote_amount: "1", coin_amount: "1", quote_refund: null,
+        kind: "trade_buy", product: "market", actor: QUIET, tx_sender: STRANGER, presale_id: part >= WALLET_TRADE_LIMIT * 18 ? FEED_STORY_PRESALES.migratedRecently : FEED_STORY_PRESALES.migratedLongAgo,
+        coin_type: part >= WALLET_TRADE_LIMIT * 18 ? FEED_STORY_PRESALES.migratedRecently + "::coin::MIGR" : AGED_COIN,
+        quote_type: PORTFOLIO_COIN_TYPES.usdc, quote_amount: "1", coin_amount: "1", quote_refund: null,
         usd_value: null, usd_price_as_of_ms: null, venue: "cetus", participants_after: null, total_commitments_after: null,
       })),
     });
     const first = walletTradesSchema.parse(await (await trades(QUIET)).json());
+    const scoped = "?coin=" + encodeURIComponent(AGED_COIN);
+    const filtered = walletTradesSchema.parse(await (await trades(QUIET, scoped)).json());
+    assert.ok(first.trades.every(row => row.coin_type !== AGED_COIN));
+    assert.equal(filtered.trades.length, WALLET_TRADE_LIMIT);
+    assert.ok(filtered.trades.every(row => row.coin_type === AGED_COIN));
+    assert.ok(filtered.next);
+    assert.equal(filtered.summary?.length, 1);
+    assert.equal(filtered.summary?.[0]?.count, WALLET_TRADE_LIMIT * 18);
+    assert.equal(filtered.summary?.[0]?.coin_atoms, String(WALLET_TRADE_LIMIT * 18));
+    assert.equal(filtered.summary?.[0]?.quote_atoms, String(WALLET_TRADE_LIMIT * 18));
+    const continuation = "&before=" + encodeURIComponent(filtered.next);
+    const unrelated = "?coin=" + encodeURIComponent(PORTFOLIO_COIN_TYPES.usdc);
+    assert.deepEqual(walletTradesSchema.parse(await (await trades(QUIET, unrelated)).json()).trades, []);
+    const older = walletTradesSchema.parse(await (await trades(QUIET, scoped + continuation)).json());
+    assert.equal(older.trades.length, WALLET_TRADE_LIMIT);
+    assert.equal(older.summary, undefined);
+    assert.ok(older.trades.every(row => row.coin_type === AGED_COIN));
+    assert.equal(new Set([...filtered.trades, ...older.trades].map(row => row.id)).size, WALLET_TRADE_LIMIT * 2);
+    assert.equal((await trades(QUIET, unrelated + continuation)).status, 400);
+    assert.equal((await trades(QUIET, scoped + "&coin=bad")).status, 400);
     assert.equal(first.trades.length, WALLET_TRADE_LIMIT);
     assert.equal(first.trades[0]?.usd_value, null);
     assert.equal(first.trades[0]?.settlement, "gross");
@@ -334,6 +379,7 @@ test("public fills page tied times, pin the initial cut and reject cross-wallet 
     }
     const second = walletTradesSchema.parse(await (await trades(QUIET, "?before=" + encodeURIComponent(cursor))).json());
     assert.equal(second.market_through, first.market_through);
+    assert.deepEqual([...filtered.trades, ...older.trades].map(row => row.id), ids.slice(WALLET_TRADE_LIMIT * 2 + 2, WALLET_TRADE_LIMIT * 4 + 2));
     assert.equal(second.trades.length, 2);
     assert.equal(second.next, null);
     assert.equal(new Set([...ids, ...second.trades.map((t) => t.id)]).size, WALLET_TRADE_LIMIT * 20 + 2);

@@ -22,6 +22,16 @@ const walletTrade = z.strictObject({
   venue: z.string().nullable(),
 });
 
+/** All indexed fills of one coin at the first page's cut. Null amounts are incomplete. */
+const walletTradeTotal = walletTrade.pick({
+  kind: true, decimals: true, coin_atoms: true, quote_symbol: true, quote_atoms: true,
+  quote_decimals: true, usd_value: true,
+}).extend({
+  count: z.number().int().positive(),
+  gross: z.boolean(),
+  quote_type: z.string().nullable(),
+});
+
 /** Public fills for one address. Unresolved trades and other markets are outside this feed. */
 export const walletTradesSchema = z.strictObject({
   address: socialAddressSchema,
@@ -29,6 +39,7 @@ export const walletTradesSchema = z.strictObject({
   market_through: atoms,
   receipts_through: atoms,
   trades: z.array(walletTrade).max(WALLET_TRADE_LIMIT),
+  summary: z.array(walletTradeTotal).max(2).optional(),
   next: z.string().max(200).nullable(),
 });
 export type WalletTrades = z.infer<typeof walletTradesSchema>;
