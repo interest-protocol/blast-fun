@@ -92,6 +92,31 @@ function visibleAnchor(current: Chart, preserve: boolean) {
   return { anchor, anchorX };
 }
 
+function needsInitialFit(fitted: boolean, joined: boolean, hasPriceRange: boolean, barCount: number, moved: boolean) {
+  return (!fitted || (joined && !hasPriceRange)) && barCount > 0 && !moved;
+}
+
+function sameHistoricalWindow(interval: CandleInterval, shown: readonly Bar[], bars: readonly Bar[]) {
+  return interval !== "1s" && desktopChartInput()
+    && shown[0]?.timestamp === bars[0]?.timestamp && shown.at(-1)?.timestamp === bars.at(-1)?.timestamp;
+}
+
+function correctionAnchor(chart: Chart, preserve: boolean, restoreFit: boolean, manual: boolean, bars: readonly Bar[]) {
+  const saved = visibleAnchor(chart, preserve || restoreFit);
+  // A plain wheel zoom follows the newest bar. Only a reader inspecting history keeps the old timestamp.
+  if (preserve && !manual && saved.anchor && newestInView(chart)) {
+    return { anchor: bars.at(-1), anchorX: saved.anchorX };
+  }
+  return saved;
+}
+
+function correctedHistory(shown: readonly Bar[], bars: readonly Bar[], inspecting: boolean) {
+  // A correction can reset the series before compaction. Retain the inspected prefix until Latest.
+  const cut = inspecting && bars.length ? shown.findIndex(bar => bar.timestamp === bars[0]!.timestamp) : -1;
+  const passed = cut > 0 ? shown.slice(0, cut) : [];
+  return { passed, plotted: passed.length ? [...passed, ...bars] : bars };
+}
+
 function keepAnchor(chart: Chart, anchor: KLineData | undefined, anchorX: number) {
   if (!anchor) return;
   const { timestamp } = anchor;
@@ -495,7 +520,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const periodChanged = current.getPeriod()?.type !== period.type || current.getPeriod()?.span !== period.span;
     const inspecting = interval === "1s" && moved.current && !newestInView(current)
       && !periodChanged && drawnFrom.current === from;
-    const changes = symbolChanged || periodChanged ? null : barChanges(stillPlotted(shown.current, drawnFrom.current, from), bars, inspecting);
+    const resetSeries = symbolChanged || periodChanged;
+    const changes = resetSeries ? null : barChanges(stillPlotted(shown.current, drawnFrom.current, from), bars, inspecting);
     const joined = from.length > drawnFrom.current.length;
     drawnFrom.current = from;
     if (changes?.kind === "update" && push.current) {
@@ -512,7 +538,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       // A quote or history update can arrive before the first layout microtask.
       // Keep that first fit even when the new publication only replaces the head.
       // A source that joins, as a pool's candles after its curve's, brings a range the first fit never saw.
-      if ((!fitted.current || (joined && !view.priceRange.get())) && bars.length > 0 && !moved.current) {
+      if (needsInitialFit(fitted.current, joined, !!view.priceRange.get(), bars.length, moved.current)) {
         fit(current);
         fitted.current = true;
       } else if (resumed) {
@@ -523,18 +549,13 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     }
     glide.current?.stop();
     const preserve = moved.current && !periodChanged;
-    // Preserve the historical opening zoom on corrections. Live still resumes after a quiet spell.
-    const keepFit = fitted.current && !periodChanged && interval !== "1s" && desktopChartInput()
-      && shown.current[0]?.timestamp === bars[0]?.timestamp && shown.current.at(-1)?.timestamp === bars.at(-1)?.timestamp;
+    const restoreFit = fitted.current && !periodChanged && sameHistoricalWindow(interval, shown.current, bars);
     fitted.current = false;
-    const { anchor, anchorX } = visibleAnchor(current, preserve || keepFit);
+    const { anchor, anchorX } = correctionAnchor(current, preserve, restoreFit, manual.current, bars);
     const spacing = current.getBarSpace().bar;
-    // A correction to the new first bar can also cause a reset before compaction. Keep the inspected
-    // history in that case, too. The next update following Latest can discard it normally.
-    const cut = inspecting && bars.length ? shown.current.findIndex(bar => bar.timestamp === bars[0]!.timestamp) : -1;
-    const passed = cut > 0 ? shown.current.slice(0, cut) : [];
-    shown.current = passed.length ? [...passed, ...bars] : bars;
-    view.passed.set(passed);
+    const history = correctedHistory(shown.current, bars, inspecting);
+    shown.current = history.plotted;
+    view.passed.set(history.passed);
     if (symbolChanged) current.setSymbol({ ticker: "coin", pricePrecision: precision, volumePrecision: 2 });
     if (periodChanged) {
       // The zone goes with the period (set here on the first load too): see `chartZone`.

@@ -27,8 +27,8 @@ function mount(t: TestContext) {
 }
 
 async function candles(t: TestContext, peak = false, size = 80, {
-  memeDecimals = 9, automatic = true, high, named = true,
-}: { memeDecimals?: number | null; automatic?: boolean; high?: string; named?: boolean } = {}) {
+  memeDecimals = 9, automatic = true, high, named = true, interval = "15m",
+}: { memeDecimals?: number | null; automatic?: boolean; high?: string; named?: boolean; interval?: "15m" | "1s" } = {}) {
   const { AutomaticChartRange, CoinPageRanges } = await import("./kline/chart-coin.ts");
   const { ChartTouchInspection, useChartInspection } = await import("./kline/chart-inspection.ts");
   let inspected: ReturnType<typeof useChartInspection>["inspectedRef"];
@@ -40,16 +40,16 @@ async function candles(t: TestContext, peak = false, size = 80, {
   const { KeyLevels, NameChartHigh } = await import("./kline/key-levels.ts");
   const { ChartMarketCapSupply } = await import("../launchpad/chart/chart-market-cap.ts");
   const { container, root } = mount(t);
-  const show = async (count: number, corrected = false, volumeUsd?: string) => {
+  const show = async (count: number, corrected = false, volumeUsd?: string, start = 0) => {
     const sources: DrawnSeries[] = [{ source: "venue", page: {
-      poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "15m", migration: null,
+      poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval, migration: null,
       candles: Array.from({ length: count }, (_, i) => ({
-        bucketStart: 1_795_000_500_000 + i * 900_000, open: "1010", close: "1050", low: "1000",
+        bucketStart: 1_795_000_500_000 + (start + i) * (interval === "1s" ? 1_000 : 900_000), open: "1010", close: "1050", low: "1000",
         high: peak && i === 4 ? "5800" : corrected && i === 9 ? "1065" : "1060", volumeQuote: 1_000_000_000n, volumeUsd, trades: 1,
       })),
     } }];
     await act(async () => root.render(<Page><NameChartHigh value={named}><KeyLevels value={high ? [{ id: "ath", price: high }] : []}><AutomaticChartRange value={automatic}><CoinPageRanges value={{}}><ChartMarketCapSupply value={{ atoms: 1n, decimals: 0 }}>
-      <KLineCoinChart sources={sources} interval="15m" memeDecimals={memeDecimals} quoteDecimals={9} quoteUsd={memeDecimals === null ? null : "1"} marketCap={memeDecimals !== null}
+      <KLineCoinChart sources={sources} interval={interval} memeDecimals={memeDecimals} quoteDecimals={9} quoteUsd={memeDecimals === null ? null : "1"} marketCap={memeDecimals !== null}
         quoteSymbol="SUI" latestAvailable label="test" traders={false} />
     </ChartMarketCapSupply></CoinPageRanges></AutomaticChartRange></KeyLevels></NameChartHigh></Page>));
     await act(frames);
@@ -476,6 +476,23 @@ test("a plain wheel zooms from the latest bar without a prior hover and stays on
   control.dataset.chartLegend = "";
   assert.equal(await wheel(control, 120), true, "scrolling over the legend zooms the same plot");
   assert.ok(Math.abs(space() - start) < .001);
+});
+
+for (const interval of ["15m", "1s"] as const) test(`plain wheel at the latest bar keeps following through a history correction (${interval})`, async t => {
+  let now = 1_795_000_500_000 + 79_000;
+  if (interval === "1s") t.mock.method(Date, "now", () => now);
+  const { chart, plot, show } = await candles(t, false, 80, { interval });
+  await zoom(plot, -110, 3, false);
+  const x = (dataIndex: number) => (chart.convertToPixel({ dataIndex }, pane) as { x: number }).x;
+  const right = x(79);
+  const zoomed = chart.getBarSpace().bar;
+  const start = interval === "1s" ? 4 : 0;
+  now += 4_000;
+  await show(84 - start, true, undefined, start);
+  const latest = chart.getDataList().length - 1;
+  assert.equal(chart.getDataList()[latest]?.timestamp, 1_795_000_500_000 + 83 * (interval === "1s" ? 1_000 : 900_000));
+  assert.equal(chart.getBarSpace().bar, zoomed);
+  assert.ok(Math.abs(x(latest) - right) <= 1, `newest bar moved from ${right} to ${x(latest)}`);
 });
 
 test("KLine plain wheel keeps following new bars until the reader pans into history", async t => {

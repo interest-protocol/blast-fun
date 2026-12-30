@@ -381,6 +381,12 @@ function earlierContext(reads: ReturnType<typeof chartSources>, hidden: readonly
   return needsEarlierCandles(visible.flatMap(({ candles }) => candles), from) ? from : undefined;
 }
 
+// Live crops to traded seconds after reading the tape. Its first visible trade can still be the launch trade.
+function openingRequest(request: ChartRequest, liveStart: number | null, full: ChartCandlePage, page: ChartCandlePage) {
+  const wholeStart = liveStart !== null && page.candles[0] === full.candles[0] && full.truncated === false;
+  return wholeStart ? { ...request, from: undefined } : request;
+}
+
 function priceSource(
   { name, section: read }: ReturnType<typeof chartSources>[number],
   request: ChartRequest,
@@ -403,9 +409,7 @@ function priceSource(
   if (!candles.length && !carriedClose && read.state === "available") {
     return { name, section: { ...read, state: "empty" as const, data: page }, opening: undefined };
   }
-  // Live crops to traded seconds after reading the tape. Its first visible trade can still be the launch trade.
-  const wholeStart = liveStart !== null && candles[0] === read.data.candles[0] && read.data.truncated === false;
-  const opening = chartOpening(page, wholeStart ? { ...request, from: undefined } : request, launch);
+  const opening = chartOpening(page, openingRequest(request, liveStart, read.data, page), launch);
   const first = candles[0];
   if (!opening || !first) return { name, section: { ...read, data: page }, opening, carriedClose };
 
