@@ -13,6 +13,7 @@ import type { PadHomeTrending } from "../../launchpad-market/pad-home.ts";
 import type { PerpsMarkets } from "../app-orders/perps/markets.ts";
 import { atMost, isResting, restAfterFailure, sharedVenueRead, VenueRestingError, within } from "../app-orders/perps/venue-limits.ts";
 import { createReadCache, SHARED_READ_TTL_MS, type SharedPublicRead } from "../read-cache.ts";
+import { trendingPreloadKey } from "./preload.ts";
 import type { ListedRow } from "./listed.ts";
 import { MOST_PLACES, placeSchema, rankedCoinsSchema, trendingOrder, type Place, type RankedCoin } from "./order.ts";
 
@@ -245,7 +246,7 @@ export function createTrendingLists({ readCoins, readHome, readListed, firstType
         // The shared cache releases its writer lock on error. Keep one scheduled attempt per interval
         // across the fleet even then. Ordinary requests do not need a preload lease.
         if (preload && store) {
-          const key = `${store.namespace}:app-trending:v1:preload:all`;
+          const key = trendingPreloadKey(store.namespace);
           const acquired = await store.redis.execute(["SET", key, "1", "NX", "PX", String(SHARED_READ_TTL_MS)]).catch(() => null);
           if (acquired !== "OK") throw new PreloadSkipped("Another process has the preload turn.");
         }

@@ -11,7 +11,8 @@ import {
   type PadHome, type PadHomeCoin, type PadHomeList, type PadHomePage, type PadHomeScope,
 } from "@blast/core/modules/launchpad-contract/pad-home.ts";
 
-import { createReadCache } from "../social/read-cache.ts";
+import { trendingPreloadKey } from "../social/app-trending/preload.ts";
+import { createReadCache, SHARED_READ_TTL_MS } from "../social/read-cache.ts";
 
 /**
  * Keeps the first page of every list of every launchpad's coins, for the app's first screen. Every page stands alone in
@@ -31,6 +32,10 @@ const START_GAP_MS = 400;
 // Allow the reader's six-second snapshot plus checkout and transfer. A crashed owner loses its turn automatically.
 const SCHEDULED_READ_MS = 7_000;
 const GLOBAL_LEASE_MS = SCHEDULED_READ_MS + 500;
+// The median ranking without a competing volume or graduated read was 740 ms.
+// Leave one second for it on both sides of the lease boundary. Never delay
+// a ranking or wait on a missing lease.
+const RANK_HEAD_START_MS = 1_000;
 const RETRY_STORE_MS = 1_000;
 /** What the app opens with is read more often than one launchpad's own lists. */
 const everyMs = (scope: PadHomeScope) => (scope === "all" ? 1 : 3) * PAD_HOME_READ_MS;
@@ -110,25 +115,28 @@ return 1`);
 
 /** Take at most one scheduled turn across all servers, even if the last read already failed.
  * KEYS[1] spaces starts. KEYS[2] protects the four market-wide lists from running on top of each other.
- * A busy market-wide read leaves individual pads eligible. The remaining keys are each page's normal turn. */
+ * KEYS[3] is Trending's read-only preload lease. Individual pads remain eligible throughout.
+ * Each remaining key is a page turn, with the corresponding interval in ARGV one place earlier. */
 const scheduledTurn = redisScript(`
 if redis.call("EXISTS", KEYS[1]) == 1 then return {} end
 local busy = redis.call("GET", KEYS[2])
+local rank = redis.call("PTTL", KEYS[3])
+local reserve = rank >= 0 and (rank <= ${RANK_HEAD_START_MS} or rank >= ${SHARED_READ_TTL_MS - RANK_HEAD_START_MS})
 local result = {0}
-for i = 3, #KEYS do
-  local every = tonumber(ARGV[i])
+for i = 4, #KEYS do
+  local every = tonumber(ARGV[i - 1])
   local global = every == ${PAD_HOME_READ_MS}
   local left = redis.call("PTTL", KEYS[i])
-  if left == -2 and result[1] == 0 and not (global and busy) then
+  if left == -2 and result[1] == 0 and not (global and (busy or reserve)) then
     if global then redis.call("SET", KEYS[2], ARGV[2], "PX", ${GLOBAL_LEASE_MS}) end
     redis.call("SET", KEYS[i], ARGV[2], "PX", global and ${GLOBAL_LEASE_MS} or every)
     redis.call("SET", KEYS[1], "1", "PX", ARGV[1])
-    result[1] = i - 2
+    result[1] = i - 3
     left = every
   elseif global and busy and left > 0 and redis.call("GET", KEYS[i]) == busy then
     left = left - ${GLOBAL_LEASE_MS - PAD_HOME_READ_MS}
   end
-  result[i - 1] = left
+  result[i - 2] = left
 end
 return result`);
 
@@ -173,7 +181,7 @@ function listOf({ scope, name }: Turn, { readMs, page }: Page, coins: ReadonlyMa
 
 export type PadHomeOptions = Readonly<{
   /** The read cache's connection, and the names and the key of its entries. Null: every process reads for itself. */
-  store: Readonly<{ redis: RedisCommands; namespace: string; signingKey: string }> | null;
+  store: Readonly<{ redis: RedisCommands; namespace: string; trendingNamespace?: string; signingKey: string }> | null;
   read: PadHomeRead;
   now?: () => number;
   /** How long an answer waits for lists that aren't there, and for ones that are old. */
@@ -363,7 +371,7 @@ export function createPadHome({ store, read, now = Date.now, waits = { first: FI
     const owner = randomUUID();
     let chosen: Turn | undefined;
     try {
-      const result = await scheduledTurn(store.redis, [`${store.namespace}:pad-home:v1:pace`, globalKey, ...due.map(turn => keyOf(turn, "turn"))],
+      const result = await scheduledTurn(store.redis, [`${store.namespace}:pad-home:v1:pace`, globalKey, trendingPreloadKey(store.trendingNamespace ?? store.namespace), ...due.map(turn => keyOf(turn, "turn"))],
         [String(START_GAP_MS), owner, ...due.map(turn => String(everyMs(turn.scope)))]);
       const [winner, ...leases] = z.array(z.number().int()).parse(result);
       const at = now();
