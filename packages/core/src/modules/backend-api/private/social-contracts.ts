@@ -1,3 +1,4 @@
+import { CHART_DRAWINGS_PATH, CHART_LAYOUT_PATH, CHART_SETUP_BODY_BYTES, CHART_SETUP_PATH } from "../../social/contracts/chart-setup.ts";
 import type { PrivateRouteContract } from "../private-routes.ts";
 
 /** Account data slice: original business auth remains in each canonical handler. */
@@ -15,6 +16,11 @@ const SOCIAL_METHODS: readonly PrivateRouteContract[] = [
   { id: "social.watchlist.keys", method: "GET", path: "/api/social/me/watchlist/keys", maxBodyBytes: 0 },
   { id: "social.watchlist.put", method: "PUT", path: "/api/social/me/watchlist/:presale_id", maxBodyBytes: 4096 },
   { id: "social.watchlist.delete", method: "DELETE", path: "/api/social/me/watchlist/:presale_id", maxBodyBytes: 4096 },
+  { id: "social.chart-setup.read", method: "GET", path: CHART_SETUP_PATH, maxBodyBytes: 0 },
+  { id: "social.chart-setup.save", method: "PUT", path: CHART_SETUP_PATH, maxBodyBytes: CHART_SETUP_BODY_BYTES },
+  { id: "social.chart-setup.drawings", method: "PUT", path: CHART_DRAWINGS_PATH, maxBodyBytes: CHART_SETUP_BODY_BYTES },
+  { id: "social.chart-setup.layout.put", method: "PUT", path: CHART_LAYOUT_PATH, maxBodyBytes: CHART_SETUP_BODY_BYTES },
+  { id: "social.chart-setup.layout.delete", method: "DELETE", path: CHART_LAYOUT_PATH, maxBodyBytes: 0 },
   { id: "social.notifications.page", method: "GET", path: "/api/social/me/notifications", maxBodyBytes: 0 },
   { id: "social.signals.page", method: "GET", path: "/api/social/me/signals", maxBodyBytes: 0 },
   { id: "social.notifications.unread", method: "GET", path: "/api/social/me/notifications/unread", maxBodyBytes: 0 },

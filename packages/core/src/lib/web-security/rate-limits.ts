@@ -109,6 +109,7 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_create_logo",
   "social_watchlist",
   "social_message",
+  "social_chart_setup",
   "social_transfer",
   "social_trade_quote",
   "social_claim",
@@ -573,6 +574,8 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   social_watchlist: socialPolicy("social_watchlist", "account", 120, 60),
   // Direct messages and blocks. Sends have their own daily limits in the store.
   social_message: socialPolicy("social_message", "account", 120, 60),
+  // The coin chart saves by itself: one write per setting pressed or drawing dropped.
+  social_chart_setup: socialPolicy("social_chart_setup", "account", 120, 60),
   // Coins (UI-14): recording and settling withdrawals, per account. One
   // withdrawal is two calls (record, then its digest) plus a few settle
   // retries; settling reads a fullnode, so a few dozen per ten minutes.

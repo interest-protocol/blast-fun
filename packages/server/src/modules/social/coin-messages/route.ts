@@ -24,13 +24,13 @@ import {
   type AccountReported,
   type CoinMessageSent,
 } from "@blast/core/modules/social/contracts/coin-messages.ts";
-import { socialRequestIdSchema } from "@blast/core/modules/social/contracts/primitives.ts";
+import { SOCIAL_REQUEST_ID_PATTERN, socialRequestIdSchema } from "@blast/core/modules/social/contracts/primitives.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { validateWhy } from "@blast/core/modules/social/whys/validate.ts";
 import { accountIdOf } from "../accounts/lookup.ts";
-import { followPathParameter } from "../follows/route.ts";
+import { followPathParameter, noContent } from "../follows/route.ts";
 import { followableAccountIdOf } from "../follows/store.ts";
-import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKit } from "../route-kit/route.ts";
+import { readSocialJsonWithSchema, type SocialRouteKit } from "../route-kit/route.ts";
 import { socialParameter, socialSingle } from "../route-kit/validation.ts";
 import {
   acceptCoinMessages,
@@ -48,7 +48,6 @@ import {
   type SentCoin,
 } from "./store.ts";
 
-const MESSAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const cursorSchema = z.tuple([z.string().regex(/^(0|[1-9][0-9]{0,15})$/), socialRequestIdSchema]);
 const limitSchema = z.string().regex(/^[1-9][0-9]?$/).transform(Number).pipe(z.number().max(COIN_MESSAGES_PAGE_MAX));
 
@@ -72,10 +71,6 @@ function queryOf(request: Request): CoinMessageQuery {
     limit: limit === null ? COIN_MESSAGES_PAGE_DEFAULT : socialParameter(limitSchema, limit, "limit"),
     cursor: cursor === null ? null : cursorOf(cursor),
   };
-}
-
-function noContent(context: SocialRequestContext): Response {
-  return new Response(null, { status: 204, headers: { "Cache-Control": "no-store", "X-Request-ID": context.requestId } });
 }
 
 /**
@@ -136,7 +131,7 @@ export function createCoinMessageRoutes(dependencies: Readonly<{
       return noContent(context);
     }),
     dismiss: kit.route(write("DELETE", COIN_MESSAGE_PATH), async (context) => {
-      const messageId = followPathParameter(context.request, COIN_MESSAGE_PREFIX, MESSAGE_ID, "message_id");
+      const messageId = followPathParameter(context.request, COIN_MESSAGE_PREFIX, SOCIAL_REQUEST_ID_PATTERN, "message_id");
       await context.transaction((social) => dismissCoinMessage(social, context.account!.account_id, messageId), { label: "social.message_dismiss" });
       return noContent(context);
     }),

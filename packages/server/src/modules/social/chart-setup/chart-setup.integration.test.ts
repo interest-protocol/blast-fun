@@ -1,0 +1,204 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import test from "node:test";
+
+import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
+import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
+import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
+import {
+  CHART_DRAWING_CHARS,
+  CHART_DRAWINGS_MAX_BYTES,
+  CHART_DRAWINGS_PER_COIN,
+  CHART_LAYOUTS_MAX,
+  CHART_SETTINGS_MAX,
+  CHART_SETUP_PATH,
+  chartSetupSchema,
+} from "@blast/core/modules/social/contracts/chart-setup.ts";
+import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
+import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
+import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
+import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
+import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
+import { uuid } from "../../../../../core/test/kit.ts";
+import { createChartSetupRoutes } from "./route.ts";
+
+/** The chart's setup over the web migrations, as the web runtime role `blast_web`. */
+
+const skip = process.env.MISSION_CONTROL_TEST_DATABASE_URL ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set";
+const ORIGIN = "https://blast.fun";
+const COIN = `0x${"ab".repeat(32)}::lofi::LOFI`;
+const POOL_SETTINGS = { connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 4_000, max: 8, statementTimeoutMs: 10_000 };
+const PEOPLE = { kai: uuid(0xa01), nova: uuid(0xa02) };
+type Person = keyof typeof PEOPLE;
+type Answer = Readonly<{ status: number; code: string | undefined; body: unknown }>;
+
+async function withChart(run: (chart: ReturnType<typeof chartOf>) => Promise<void>): Promise<void> {
+  const database = await freshTestDatabase();
+  const admin = createPool(database.url, { max: 2 });
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), POOL_SETTINGS, "chart-setup-test");
+  try {
+    for (const [callsign, id] of Object.entries(PEOPLE)) {
+      await admin.query(
+        `INSERT INTO social_accounts (account_id, privy_did, callsign, onboarding_shown_at, onboarded_at, privacy, sharing_since)
+         VALUES ($1, $2, $3, now(), now(), 'public', now())`, [id, `did:privy:${callsign}`, callsign]);
+    }
+    const routes = createChartSetupRoutes({
+      kit: createSocialRouteKit({
+        tradingVisible: () => true,
+        expectedOrigin: ORIGIN,
+        // The bearer token is the callsign: the real verifier has its own tests.
+        verifyAccessToken: async (token) => ({ appId: "test", expiration: 0, issuedAt: 0, issuer: "privy.io", sessionId: "s-1", userId: `did:privy:${token}` }),
+        limiter: new PostgresRateLimitEnforcer({ pool: web, subjectPepper: "chart-setup-fixture-pepper-0123456789" }),
+        accounts: new PostgresSocialAccounts(() => web),
+        primary: () => web,
+      }),
+      database: () => autocommitReader(web, "social", { label: "test" }),
+    });
+    await run(chartOf(routes));
+  } finally {
+    await web.end();
+    await admin.end();
+    await database.drop();
+  }
+}
+
+function chartOf(routes: ReturnType<typeof createChartSetupRoutes>) {
+  const call = async (handler: typeof routes.read, as: Person, method: string, path: string, body?: object): Promise<Answer> => {
+    const response = await handler(new Request(`${ORIGIN}${CHART_SETUP_PATH}${path}`, {
+      method,
+      headers: { authorization: `Bearer ${as}`, ...(body ? { "content-type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify({ owner: PEOPLE[as], ...body }) } : {}),
+    }), testClient());
+    const text = await response.text();
+    const parsed = text ? JSON.parse(text) as { error?: { code: string } } : null;
+    return { status: response.status, code: parsed?.error?.code, body: parsed };
+  };
+  return {
+    read: async (as: Person, coin?: string) => {
+      const answer = await call(routes.read, as, "GET", coin === undefined ? "" : `?coin=${encodeURIComponent(coin)}`);
+      assert.equal(answer.status, 200, JSON.stringify(answer.body));
+      return chartSetupSchema.parse(answer.body);
+    },
+    save: (as: Person, body: object) => call(routes.save, as, "PUT", "", body),
+    saveLayout: (as: Person, id: string, body: object) => call(routes.saveLayout, as, "PUT", `/layouts/${id}`, body),
+    removeLayout: (as: Person, id: string) => call(routes.removeLayout, as, "DELETE", `/layouts/${id}`),
+    draw: (as: Person, body: object) => call(routes.saveDrawings, as, "PUT", "/drawings", { coin: COIN, ...body }),
+  };
+}
+
+const line = (id: string, more: object = {}) =>
+  ({ id, tool: "line", points: [{ at: 1_767_000_000_000, price: 0.004725, unit: "usd", quote: "0x2::sui::SUI" }], ...more });
+const ids = (setup: Readonly<{ drawings?: readonly { id: string }[] }>) => setup.drawings?.map(({ id }) => id);
+
+test("settings follow the account, one change at a time, and nobody else's", { skip }, () => withChart(async ({ read, save }) => {
+  assert.deepEqual(await read("kai"), { owner: PEOPLE.kai, saved: false, layout_id: null, settings: {}, layouts: [] });
+  assert.equal((await save("kai", { layout_id: null, settings: { style: "heikin-ashi", indicators: "MA,RSI" } })).status, 204);
+  // Two devices changing different settings at once both keep theirs.
+  const both = await Promise.all([
+    save("kai", { layout_id: null, settings: { style: "line" } }),
+    save("kai", { layout_id: null, settings: { "min-trade": "100", indicators: null } }),
+  ]);
+  assert.deepEqual(both.map(({ status }) => status), [204, 204]);
+  const kai = await read("kai");
+  assert.deepEqual([kai.saved, kai.settings], [true, { style: "line", "min-trade": "100" }]);
+  assert.equal((await read("nova")).saved, false);
+}));
+
+test("a named layout keeps its own settings, and the one that is on follows the account", { skip }, () => withChart(async ({ read, save, saveLayout, removeLayout }) => {
+  const [scalping, swing] = [randomUUID(), randomUUID()];
+  await save("kai", { layout_id: null, settings: { style: "candles" } });
+  assert.equal((await saveLayout("kai", scalping, { name: " Scalping ", settings: { indicators: "MA" } })).status, 204);
+  assert.equal((await saveLayout("kai", swing, { name: "Swing", settings: { indicators: "RSI" } })).status, 204);
+  // A lost answer: the same save makes no second layout.
+  assert.equal((await saveLayout("kai", swing, { name: "Swing", settings: { indicators: "RSI" } })).status, 204);
+  assert.equal((await read("kai")).layout_id, swing, "a new layout is on");
+
+  assert.equal((await save("kai", { layout_id: scalping, settings: { style: "bars" } })).status, 204);
+  assert.equal((await saveLayout("kai", swing, { name: "Swing 4h" })).status, 204, "renamed");
+  const kai = await read("kai");
+  assert.deepEqual(kai, {
+    owner: PEOPLE.kai, saved: true, layout_id: scalping, settings: { style: "candles" },
+    layouts: [
+      { layout_id: scalping, name: "Scalping", settings: { indicators: "MA", style: "bars" } },
+      { layout_id: swing, name: "Swing 4h", settings: { indicators: "RSI" } },
+    ],
+  });
+
+  // Another account's layout is not there to turn on, rename or remove.
+  assert.equal((await save("nova", { layout_id: scalping })).code, "not_found");
+  assert.equal((await saveLayout("nova", scalping, { name: "Mine" })).code, "not_found");
+  assert.equal((await removeLayout("nova", scalping)).status, 204);
+  assert.deepEqual(await read("kai"), kai);
+
+  assert.equal((await removeLayout("kai", scalping)).status, 204);
+  assert.equal((await removeLayout("kai", scalping)).status, 204, "once more changes nothing");
+  const after = await read("kai");
+  assert.deepEqual([after.layout_id, after.settings, after.layouts.map(({ name }) => name)], [null, { style: "candles" }, ["Swing 4h"]]);
+  // A device that still shows it is told, and does not bring it back.
+  assert.equal((await save("kai", { layout_id: scalping, settings: { style: "line" } })).code, "not_found");
+  assert.equal((await read("kai")).layouts.length, 1);
+}));
+
+test("drawings are kept by coin, and two devices never write over each other's", { skip }, () => withChart(async ({ read, draw }) => {
+  assert.deepEqual((await read("kai", COIN)).drawings, []);
+  assert.equal((await read("kai")).drawings, undefined);
+  // The page's own fields come back as they were sent, for a tool the server has never heard of too.
+  const channel = line("b", { tool: "channel", color: "#ff4d9d", text: "Top 🚀", locked: true });
+  await draw("kai", { put: [line("a"), channel] });
+  assert.deepEqual((await read("kai", COIN)).drawings, [line("a"), channel]);
+
+  await Promise.all([draw("kai", { put: [line("phone")] }), draw("kai", { put: [line("desk")], remove: ["b"] })]);
+  assert.deepEqual(ids(await read("kai", COIN))?.toSorted(), ["a", "desk", "phone"]);
+  // A moved line keeps its place in the order.
+  const moved = line("a", { points: [{ at: 1, price: 2, unit: "quote", quote: "q" }] });
+  await draw("kai", { put: [moved] });
+  assert.deepEqual((await read("kai", COIN)).drawings?.[0], moved);
+
+  await draw("kai", { coin: "other", put: [line("a")] });
+  assert.deepEqual(ids(await read("kai", "other")), ["a"]);
+  assert.equal((await read("kai", COIN)).drawings?.length, 3);
+  assert.deepEqual((await read("nova", COIN)).drawings, []);
+}));
+
+test("full is refused whole, and removing makes room", { skip }, () => withChart(async ({ read, save, saveLayout, draw }) => {
+  const full = Array.from({ length: CHART_DRAWINGS_PER_COIN }, (_, n) => line(`d${n}`));
+  assert.equal((await draw("kai", { put: full })).status, 204);
+  assert.deepEqual(ids(await read("kai", COIN)), full.map(({ id }) => id), "in the order they were sent");
+  assert.equal((await draw("kai", { put: [line("more")] })).code, "chart_drawing_limit");
+  assert.equal((await draw("kai", { put: [line("d0"), line("more")], remove: ["d1"] })).status, 204);
+
+  const wide = (id: string) => line(id, { text: "x".repeat(15_000) });
+  const statuses: number[] = [];
+  for (let coin = 0; coin * 60_000 < CHART_DRAWINGS_MAX_BYTES + 60_000; coin++) statuses.push((await draw("nova", { coin: `c${coin}`, put: ["1", "2", "3", "4"].map(wide) })).status);
+  assert.deepEqual([statuses[0], statuses.at(-1)], [204, 409]);
+  assert.equal((await draw("nova", { coin: "c0", remove: ["1", "2", "3", "4"] })).status, 204);
+
+  for (let n = 0; n < CHART_LAYOUTS_MAX; n++) assert.equal((await saveLayout("kai", randomUUID(), { name: `L${n}`, settings: {} })).status, 204);
+  const before = await read("kai");
+  assert.equal((await saveLayout("kai", randomUUID(), { name: "One more", settings: {} })).code, "chart_layout_limit");
+  assert.deepEqual(await read("kai"), before);
+
+  const many = (from: number) => Object.fromEntries(Array.from({ length: CHART_SETTINGS_MAX }, (_, n) => [`s${from + n}`, "1"]));
+  assert.equal((await save("kai", { layout_id: null, settings: many(0) })).status, 204);
+  assert.equal((await save("kai", { layout_id: null, settings: many(CHART_SETTINGS_MAX) })).code, "invalid_request", "changes cannot add up past the limit");
+}));
+
+test("what cannot be stored, or belongs to another account, is refused before anything is written", { skip }, () => withChart(async ({ read, save, saveLayout, draw }) => {
+  const refused = [
+    save("kai", { owner: PEOPLE.nova, layout_id: null, settings: { style: "line" } }),
+    save("kai", { layout_id: null, settings: { "Not A Name": "1" } }),
+    save("kai", { layout_id: null, settings: { style: "nul \0" } }),
+    save("kai", { settings: { style: "line" } }),
+    saveLayout("kai", randomUUID(), { name: "   ", settings: {} }),
+    saveLayout("kai", randomUUID(), { name: "two\nlines", settings: {} }),
+    saveLayout("kai", randomUUID(), { owner: PEOPLE.nova, name: "Theirs", settings: {} }),
+    draw("kai", { owner: PEOPLE.nova, put: [line("a")] }),
+    draw("kai", { put: [line("a"), line("a")] }),
+    draw("kai", { put: [line("a", { text: "\ud800" })] }),
+    draw("kai", { put: [line("a", { text: "x".repeat(CHART_DRAWING_CHARS) })] }),
+  ];
+  for (const answer of await Promise.all(refused)) assert.deepEqual([answer.status, answer.code], [400, "invalid_request"]);
+  assert.equal((await saveLayout("kai", "not-an-id", { name: "A", settings: {} })).code, "invalid_parameter");
+  const kai = await read("kai", COIN);
+  assert.deepEqual([kai.saved, kai.layouts, kai.drawings], [false, [], []]);
+}));

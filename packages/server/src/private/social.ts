@@ -5,6 +5,7 @@ import { socialHomeRoutes } from "../modules/social/home/runtime.ts";
 import { socialBuyAlertRoutes } from "../modules/social/buy-alerts/runtime.ts";
 import { socialFollowRoutes } from "../modules/social/follows/runtime.ts";
 import { socialHistoryRoutes } from "../modules/social/history/route.ts";
+import { chartSetupRoutes } from "../modules/social/chart-setup/runtime.ts";
 import { socialWatchlistRoutes } from "../modules/social/watchlist/runtime.ts";
 import { socialNotificationRoutes } from "../modules/social/notifications/runtime.ts";
 import { socialOnboardingRoutes } from "../modules/social/onboarding/runtime.ts";
@@ -33,6 +34,11 @@ export const SOCIAL_HANDLERS = {
   "social.watchlist.keys": (request, { client }) => socialWatchlistRoutes().keys.GET(request, client),
   "social.watchlist.put": (request, { client }) => socialWatchlistRoutes().item.PUT(request, client),
   "social.watchlist.delete": (request, { client }) => socialWatchlistRoutes().item.DELETE(request, client),
+  "social.chart-setup.read": (request, { client }) => chartSetupRoutes().read(request, client),
+  "social.chart-setup.save": (request, { client }) => chartSetupRoutes().save(request, client),
+  "social.chart-setup.drawings": (request, { client }) => chartSetupRoutes().saveDrawings(request, client),
+  "social.chart-setup.layout.put": (request, { client }) => chartSetupRoutes().saveLayout(request, client),
+  "social.chart-setup.layout.delete": (request, { client }) => chartSetupRoutes().removeLayout(request, client),
   "social.notifications.page": (request, { client }) => socialNotificationRoutes().page.GET(request, client),
   "social.signals.page": (request, { client }) => socialNotificationRoutes().signals.GET(request, client),
   "social.notifications.unread": (request, { client }) => socialNotificationRoutes().unread.GET(request, client),

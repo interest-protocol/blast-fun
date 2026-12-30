@@ -82,6 +82,9 @@ export const SOCIAL_ERRORS = {
   // The iPhone app's Trending: the order that a cursor belongs to is gone.
   list_expired: { status: 409, retryAfter: false },
   message_limit: { status: 429, retryAfter: false },
+  // The coin chart: named layouts, and drawings on one coin or on all of them.
+  chart_layout_limit: { status: 409, retryAfter: false },
+  chart_drawing_limit: { status: 409, retryAfter: false },
   // Whys (T-021): the text rules, the author and window checks, the per-item limits.
   why_empty: { status: 422, retryAfter: false },
   why_too_long: { status: 422, retryAfter: false },
@@ -227,6 +230,8 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   message_conflict: "This message was already sent differently. Write it again.",
   list_expired: "This list is too old. Load it again.",
   message_limit: "That’s all the messages you can send for now. Try again tomorrow.",
+  chart_layout_limit: "You have saved the most layouts you can. Delete one first.",
+  chart_drawing_limit: "This chart has all the drawings it can keep. Delete one first.",
   why_empty: "Write your why first.",
   why_too_long: "Keep it to 280 characters.",
   why_invalid: "Keep your why to one line.",
