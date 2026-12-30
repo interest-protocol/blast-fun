@@ -394,6 +394,25 @@ test("a better hourly read replaces a preliminary daily estimate without discard
   } finally { await unmount(); client.clear(); }
 });
 
+test("a confirmed close prices only itself when a 1s candle also has an unpriced wick", async () => {
+  const client = new QueryClient();
+  const { render, unmount } = await mount(client);
+  const lastTrade = { quoteAmount: 100n, volumeUsd: "98" };
+  const mixed = { ...candle(2, "200", null), open: "120", low: "100", close: "100", trades: 2, lastTrade };
+  const drawn = [{ source: "venue", page: { source: "venue", interval: "1s", candles: [mixed] } }] as unknown as DrawnSeries[];
+  function Chart() {
+    useRaiseDollarHigh("0x1::a::A", drawn, 15, true);
+    return null;
+  }
+  try {
+    for (const par of [undefined, 1]) {
+      client.setQueryData(key, { price: "15", usd: 15, par });
+      await render(<Chart key={String(par)} />);
+      assert.equal(client.getQueryData<LifetimeHigh>(key)?.usd, 98);
+    }
+  } finally { await unmount(); client.clear(); }
+});
+
 test("a new listed wick does not restore an older broad candle’s corrected dollar estimate", async () => {
   const client = new QueryClient();
   const { render, unmount } = await mount(client);

@@ -381,8 +381,12 @@ function candidatePeak(bars: readonly Bar[], opening: boolean, above: number): D
   const highs = dollarHighs(bars, opening);
   let peak: DollarPeak = { usd: 0 };
   for (const [index, bar] of bars.entries()) {
-    if (!bar.rate || bar.high <= above) continue;
-    const usd = highs[index] ?? 0;
+    if (!bar.volume || bar.high <= above) continue;
+    // The last trade can have a conversion even if another trade left the whole candle
+    // unpriced. It proves its own close, never the rate of an earlier wick.
+    const close = bar.closing ? bar.close * bar.closing : 0;
+    const wick = bar.rate && !(bar.closing && bar.high === bar.close) ? highs[index] ?? 0 : 0;
+    const usd = Math.max(close, wick);
     if (usd > peak.usd) peak = { usd, at: bar.timestamp };
   }
   return peak;
@@ -393,10 +397,12 @@ function fromDrawnHigh(high: LifetimeHigh, drawn: readonly DrawnSeries[], listed
   if (!precise && !listed) return undefined;
   const bars = readAtoms(drawn);
   const above = precise ? 0 : Number(high.price);
-  const raised = reaching(high, candidatePeak(barsAtPar(bars, high.par), opensAtTrade(drawn), above));
+  const priced = bars.some(bar => bar.rate || bar.closing);
+  const candidates = priced ? bars : barsAtPar(bars, high.par);
+  const raised = reaching(high, candidatePeak(candidates, opensAtTrade(drawn), above));
   const { par, ...atRates } = raised;
   // A recorded price ends the count at par, so a later range without dollars cannot pass it.
-  if (par && bars.some((bar) => bar.rate)) return atRates;
+  if (par && priced) return atRates;
   return raised === high ? undefined : raised;
 }
 
