@@ -12,7 +12,7 @@ const priced = [
 const dollars = { bought: 30, sold: 10, buyers: 1, sellers: 1, unpriced: 0, window: "recent" };
 
 test("the DEX's count of the day stands until it is old, empty or behind a trade", () => {
-  assert.deepEqual(listedDayCounts(day, [], 105), { buys: 30, sells: 10 });
+  assert.deepEqual(listedDayCounts(day, [], 105), { buys: 30, sells: 10, atMs: 100 });
   assert.equal(listedDayCounts(day, [], 101 + PRESSURE_SERVES_MS), null);
   assert.equal(listedDayCounts({ ...day, sides: undefined }, [], 105), null);
   assert.equal(listedDayCounts({ ...day, count: 0, sides: { buys: 0, sells: 0 } }, [], 105), null);
@@ -20,7 +20,7 @@ test("the DEX's count of the day stands until it is old, empty or behind a trade
   // The same millisecond, one checkpoint on.
   const swaps = [{ ...priced[0], cursor: "8:0:1:0", timestamp_ms: 100 }];
   assert.equal(listedDayCounts(day, swaps, 105), null);
-  assert.deepEqual(listedDayCounts({ ...day, market_checkpoint: 8 }, swaps, 105), { buys: 30, sells: 10 });
+  assert.deepEqual(listedDayCounts({ ...day, market_checkpoint: 8 }, swaps, 105), { buys: 30, sells: 10, atMs: 100 });
   const pool = poolPressureSwaps([{ kind: "venue_sell", actor: "0x1", timestampMs: 100, checkpoint: 8, volumeUsd: "10" }]);
   assert.equal(listedDayCounts(day, pool, 105), null);
 });

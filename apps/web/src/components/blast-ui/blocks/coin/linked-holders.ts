@@ -27,6 +27,8 @@ export type LinksRead = Readonly<{
   links: CoinLinks | null; updatedAt: number | null; pending: boolean; failed: boolean; retry: () => void;
   /** The engine does not cover this coin (a presale coin with no Blast launch): nothing to retry. */
   uncovered?: boolean;
+  /** The answer is too old to say that there is no bundle: one may have formed since. */
+  expired?: boolean;
   /** Asked again after a failure, with no answer yet. */
   retrying?: boolean;
   /** Fewer than `FEW_HOLDERS` hold the coin now (`withFewHolders`), whatever this read listed a minute ago. */
@@ -114,10 +116,10 @@ export function linkedCheckState(read: LinksRead): LinkedState | "loading" | "fa
 /**
  * The Bundle check's words: "Yes" with the largest group's share once that reaches the first band, "No" when every
  * group found is smaller, "None found" with no group. An answer that cannot rule one out says "so far", and one whose
- * supply is unknown counts the wallets, since no share exists. The map lists smaller groups.
+ * supply is unknown counts the wallets, since no share exists. The map lists smaller groups. `takenBack`: `lapsed`.
  */
-export function linkedFigure(links: CoinLinks): string {
-  if (!bundleJudged(links)) return NO_VALUE;
+export function linkedFigure(links: CoinLinks, takenBack = false): string {
+  if (takenBack || !bundleJudged(links)) return NO_VALUE;
   const [top] = bundles(links);
   if (top && links.liveSupply === 0n) return countWords(top.wallets, "wallet", "wallets");
   const held = top && bundleShare(top.balance, links.liveSupply);
@@ -149,7 +151,7 @@ function settled(links: CoinLinks): boolean {
   return !unfinished(links) || linkedState(links) !== "ok";
 }
 
-type BundleRead = Pick<LinksRead, "links" | "fewHolders"> & Partial<Pick<LinksRead, "failed">>;
+type BundleRead = Pick<LinksRead, "links" | "fewHolders"> & Partial<Pick<LinksRead, "failed" | "expired">>;
 
 /**
  * Whether the Bundle check has anything to say: holder history, and enough holders. A handful can prove a
@@ -161,9 +163,9 @@ export function bundleShown({ links, fewHolders }: BundleRead): boolean {
   return (!fewHolders && links.holders.length >= FEW_HOLDERS) || linkedState(links) !== "ok";
 }
 
-/** An answer whose refresh failed still names the group it found. It no longer says that there is none. */
-function lapsed({ links, failed }: BundleRead): boolean {
-  return Boolean(failed && links) && linkedState(links!) === "ok";
+/** An answer that is old, or whose refresh failed, still names the group it found. It no longer says that there is none. */
+export function lapsed({ links, failed, expired }: BundleRead): boolean {
+  return links !== null && Boolean(failed || expired) && linkedState(links) === "ok";
 }
 
 /** Whether the Bundle check has a verdict. */
@@ -213,7 +215,8 @@ function howFar({ history }: CoinLinks): string {
 
 /** Under the figure: what it is ("largest of 3 groups"), what a group too small for a "Yes" holds, or how much was read when that is not all.
  * The map's largest group also counts one-off transfers, so a smaller figure here never calls itself that. */
-export function linkedDetail(links: CoinLinks): string {
+export function linkedDetail(links: CoinLinks, takenBack = false): string {
+  if (takenBack) return "last check is out of date";
   if (links.balanceHistory === "snapshot") return WALLET_EVIDENCE;
   if (links.balanceHistory === "none") return "no history";
   const found = bundles(links);

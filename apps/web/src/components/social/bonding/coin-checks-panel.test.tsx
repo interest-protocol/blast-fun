@@ -240,6 +240,18 @@ test("the Bundle row stays with a neutral answer while wallets are read only in 
   assert.equal(drawn(presaleNoHistoryFixture()), null);
 });
 
+test("the Bundle row takes None found back once its refresh failed or the answer is old, and keeps a group it found", () => {
+  const drawn = (read: Partial<LinksRead>) => new JSDOM(renderToStaticMarkup(<LinkedCheckRow read={{ ...LINKED_READS.none, ...read }} units={LINKED_UNITS} />)).window.document.querySelector("[data-state]")!;
+  assert.match(drawn({}).textContent!, /None found/);
+  for (const old of [{ failed: true }, { expired: true }]) {
+    const row = drawn(old);
+    assert.equal(row.getAttribute("data-state"), "none");
+    assert.equal(row.textContent, "Bundle—last check is out of date");
+    assert.equal(row.querySelector("button")!.getAttribute("aria-label"), "No answer yet. last check is out of date. Open the map");
+    assert.match(drawn({ ...old, links: LINKED_READS.small.links }).textContent!, /Yes · 5\.7%/);
+  }
+});
+
 // Top 10 that leaves out service wallets says so in its label, and the label explains which; without
 // the read's flag the row reads exactly as before.
 test("Top 10's label states that service wallets are left out only when the read says so", () => {

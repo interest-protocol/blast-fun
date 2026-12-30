@@ -4,8 +4,16 @@ import { FLOW_WINDOWS, type FlowWindow } from "#web/components/blast-ui/blocks/c
 import { sumUsd } from "#web/components/launchpad/chart/chart-live-model.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import type { Pressure } from "./CoinPageParts.tsx";
-import { PRESSURE_SERVES_MS } from "./coin-market-facts.ts";
-import type { RecentTrades, TradeCounts } from "./listed-pressure.ts";
+import type { PressureTrade } from "./coin-market-facts.ts";
+import type { Heard } from "./heard-trades.ts";
+import type { DayCounts, RecentTrades } from "./listed-pressure.ts";
+
+/**
+ * One rule for every figure of the block: its counts, its dollars and its bar are of one set of trades with a known
+ * start and end. A read is such a set, up to its checkpoint. It goes on to now only with every trade since, which the
+ * stream must have said it gave (`Heard.from`). Without them it ends where it was counted, and the block says when.
+ * Two sets never stand together, and a window without a whole one shows no figure.
+ */
 
 const MINUTE = 60_000;
 const WINDOW_MS: Readonly<Record<FlowWindow, number>> = { "5m": 5 * MINUTE, "1h": 60 * MINUTE, "6h": 360 * MINUTE, "24h": 1_440 * MINUTE };
@@ -18,7 +26,7 @@ export const FLOW_PAGES = {
 export type FlowPageName = keyof typeof FLOW_PAGES;
 const PAGE_OF: Readonly<Record<FlowWindow, FlowPageName>> = { "5m": "short", "1h": "short", "6h": "long", "24h": "long" };
 
-/** A page this old no longer stands for a window that ends now: the trades on the stream may have gaps since. */
+/** A set that ended this long ago no longer stands for any window. */
 export const FLOW_SERVES_MS = 10 * MINUTE;
 
 export type FlowPage = Readonly<{
@@ -26,111 +34,142 @@ export type FlowPage = Readonly<{
   timestampMs: number;
   candles: readonly Pick<Candle, "bucketStart" | "close" | "buys" | "sells" | "volumeUsd">[];
 }>;
-export type FlowTrade = Readonly<{ checkpoint: number; timestampMs: number; side: "buy" | "sell" }>;
-/** Times this device could not hear the coin's trades. `to` is null while it still cannot; `from` is null for before it first could. */
-export type Unheard = Readonly<{ from: number | null; to: number | null }>;
-/** What a window's page and the trades since come to. `usd` and `partial` are of the page alone. */
-export type FlowCounts = Readonly<{ buys: number; sells: number; usd: string | null; partial: boolean }>;
+type Following = Pick<Heard, "from"> & Readonly<{ trades: Iterable<readonly [string, PressureTrade]> }>;
+type Sides = Readonly<{ buys: number; sells: number }>;
+/** `upTo`: the set ended then, and what was traded since is not in it. */
+export type FlowCounts = Sides & Readonly<{ upTo?: number }>;
 
-const serves = (page: FlowPage | null | undefined, now: number): page is FlowPage => page != null && now - page.timestampMs <= FLOW_SERVES_MS;
+/** Both edges of a window are known to half a bucket of its candles. */
+export const edgeMs = (window: FlowWindow) => FLOW_PAGES[PAGE_OF[window]].stepMs / 2;
 
-/** How long after `sinceMs` the trades went unheard, up to `now`. */
-export function unheardMs(unheard: readonly Unheard[], sinceMs: number, now: number): number {
-  return unheard.reduce((sum, { from, to }) => sum + Math.max(0, Math.min(to ?? now, now) - Math.max(from ?? sinceMs, sinceMs)), 0);
+/** Whether every trade after `checkpoint` was heard. */
+export const goesOn = ({ from }: Pick<Heard, "from">, checkpoint: number) => from !== null && from <= checkpoint;
+
+type End = Readonly<{ endMs: number; since: readonly PressureTrade[]; upTo?: number }>;
+/** Where a set counted at `checkpoint` ends, and the trades that bring it there. Null when that is too long ago for the window. */
+function setEnd(window: FlowWindow, { checkpoint, timestampMs }: Pick<FlowPage, "checkpoint" | "timestampMs">, heard: Following, now: number): End | null {
+  if (goesOn(heard, checkpoint)) {
+    const since: PressureTrade[] = [];
+    for (const [, trade] of heard.trades) if (trade.checkpoint > checkpoint) since.push(trade);
+    return { endMs: now, since };
+  }
+  const age = now - timestampMs;
+  if (age > Math.min(FLOW_SERVES_MS, WINDOW_MS[window] / 2)) return null;
+  return { endMs: timestampMs, since: [], ...(age > edgeMs(window) && { upTo: timestampMs }) };
 }
 
-/** The most of a window that may be missing before its count is no longer known: a tenth of it, never more than a page serves. */
-const missable = (window: FlowWindow) => Math.min(WINDOW_MS[window] / 10, FLOW_SERVES_MS);
-
-/** Whether the page and what was heard since still make up the window. A gap that is too long would read as trades that never happened. */
-export function flowCovers(window: FlowWindow, page: FlowPage | null | undefined, unheard: readonly Unheard[], now: number): page is FlowPage {
-  return serves(page, now) && page.candles.length > 0 && unheardMs(unheard, page.timestampMs, now) <= missable(window);
+/** The bucket a window opens with, by whichever side of its start most of that bucket is on. Candles and trades alike begin there. */
+export function windowStart(window: FlowWindow, endMs: number): number {
+  const { stepMs } = FLOW_PAGES[PAGE_OF[window]];
+  return (Math.floor((endMs - WINDOW_MS[window] - stepMs / 2) / stepMs) + 1) * stepMs;
 }
 
 /**
- * One window's buys and sells: the page's buckets inside it, then every streamed trade the page had not counted yet.
- * The clock moves the window, so a bucket leaves it without a read. A bucket on the left edge belongs to the side most
- * of it is on. `whole`: the page is all the coin ever traded (a launch); a listed coin's record starts when we began to
- * follow its pool, so a page that does not reach the window's start cannot stand for it. A page with no trade at all is one that could not
- * be filled, not a coin that never traded: the coin's own frame says that.
+ * The page's buckets from `start`. `whole`: a page that is not full holds all the coin ever traded (a launch). Any other
+ * record starts where we began to follow the pool, or where the page ends, so it must reach `start`. A page with no trade
+ * at all is one that could not be filled, not a coin that never traded: the coin's own frame says that.
  */
-export function flowCounts(window: FlowWindow, page: FlowPage | null | undefined, trades: Iterable<FlowTrade>, now: number, whole: boolean, unheard: readonly Unheard[] = []): FlowCounts | null {
-  if (!flowCovers(window, page, unheard, now)) return null;
-  const from = now - WINDOW_MS[window];
-  const { stepMs } = FLOW_PAGES[PAGE_OF[window]];
-  if (!whole && page.candles[0]!.bucketStart > from) return null;
-  let buys = 0;
-  let sells = 0;
-  let usd: string | null = null;
-  let partial = false;
-  for (const candle of page.candles) {
-    if (candle.bucketStart <= from - stepMs / 2) continue;
-    buys += candle.buys;
-    sells += candle.sells;
-    if (candle.volumeUsd === null) partial = true;
-    else usd = sumUsd(usd ?? "0", candle.volumeUsd);
-  }
-  for (const trade of trades) {
-    if (trade.checkpoint <= page.checkpoint || trade.timestampMs < from) continue;
-    if (trade.side === "buy") buys += 1;
-    else sells += 1;
-  }
-  return { buys, sells, usd, partial };
+function bucketsFrom(name: FlowPageName, { candles }: FlowPage, start: number, whole: boolean): FlowPage["candles"] | null {
+  const [first] = candles;
+  if (!first || (first.bucketStart > start && !(whole && candles.length < FLOW_PAGES[name].limit))) return null;
+  return candles.filter(({ bucketStart }) => bucketStart >= start);
+}
+
+/** One window's buys and sells: the page's buckets inside it, then every trade the page had not counted yet. */
+export function flowCounts(window: FlowWindow, page: FlowPage | null, heard: Following, now: number, whole: boolean): FlowCounts | null {
+  const end = page && setEnd(window, page, heard, now);
+  if (!end) return null;
+  const start = windowStart(window, end.endMs);
+  const buckets = bucketsFrom(PAGE_OF[window], page, start, whole);
+  if (!buckets) return null;
+  const added = end.since.filter(({ timestampMs }) => timestampMs >= start);
+  const count = (side: "buy" | "sell") => added.filter((trade) => trade.side === side).length;
+  return {
+    buys: buckets.reduce((sum, { buys }) => sum + buys, count("buy")),
+    sells: buckets.reduce((sum, { sells }) => sum + sells, count("sell")),
+    ...(end.upTo !== undefined && { upTo: end.upTo }),
+  };
+}
+
+/** Every window's counts from the two pages. */
+export function flowOf(pages: Readonly<Record<FlowPageName, FlowPage | null | undefined>>, heard: Following, now: number, whole: boolean): Readonly<Record<FlowWindow, FlowCounts | null | undefined>> {
+  return Object.fromEntries(FLOW_WINDOWS.map((window) => {
+    const page = pages[PAGE_OF[window]];
+    return [window, page === undefined ? undefined : flowCounts(window, page, heard, now, whole)];
+  })) as Record<FlowWindow, FlowCounts | null | undefined>;
+}
+
+/** The day's volume up to the page's own time. Null for a page that does not reach a day back, or is too old. */
+export function pageDay(page: FlowPage, now: number): Readonly<{ usd: string | null; partial: boolean }> | null {
+  if (now - page.timestampMs > FLOW_SERVES_MS) return null;
+  const buckets = bucketsFrom("long", page, windowStart("24h", page.timestampMs), false);
+  if (!buckets) return null;
+  const priced = buckets.flatMap(({ volumeUsd }) => volumeUsd ?? []);
+  return { usd: priced.reduce<string | null>((sum, usd) => sum === null ? usd : sumUsd(sum, usd), null), partial: priced.length < buckets.length };
 }
 
 /**
  * The price's move over five minutes, against the last close from before them. The candles and the price are in the
- * pool's own coin, so a move of that coin's dollars is not in it. Null for a coin with no price that long ago, and while
- * trades go unheard: the last close would then read as a price that did not move.
+ * pool's own coin, so a move of that coin's dollars is not in it. `shown` counts only from the page's checkpoint on.
+ * Null for a coin with no price that long ago, and where the last price is not known.
  */
-export function fiveMinuteMove(page: FlowPage | null | undefined, price: string | null, now: number, unheard: readonly Unheard[] = []): number | null {
-  if (!flowCovers("5m", page, unheard, now)) return null;
-  const from = now - WINDOW_MS["5m"];
-  const before = page.candles.findLast(({ bucketStart }) => bucketStart + FLOW_PAGES.short.stepMs <= from);
-  return before ? changeBps(price ?? page.candles.at(-1)!.close, before.close) : null;
+export function fiveMinuteMove(page: FlowPage | null, shown: Readonly<{ price: string; checkpoint: number }> | null, heard: Following, now: number): number | null {
+  const end = page && setEnd("5m", page, heard, now);
+  if (!end || end.upTo !== undefined) return null;
+  const start = windowStart("5m", end.endMs);
+  const before = page.candles.findLast(({ bucketStart }) => bucketStart < start);
+  // A later trade from before the window would have left another close there.
+  if (!before || end.since.some(({ timestampMs }) => timestampMs < start)) return null;
+  const last = shown && shown.checkpoint >= page.checkpoint ? shown.price : end.since.length ? null : page.candles.at(-1)!.close;
+  return last === null ? null : changeBps(last, before.close);
 }
 
-/** Every window's counts from the two pages. */
-export function flowOf(pages: Readonly<Record<FlowPageName, FlowPage | null | undefined>>, trades: Iterable<FlowTrade>, now: number, whole: boolean, unheard: readonly Unheard[] = []): Readonly<Record<FlowWindow, FlowCounts | null | undefined>> {
-  const held = [...trades];
-  return Object.fromEntries(FLOW_WINDOWS.map((window) => {
-    const page = pages[PAGE_OF[window]];
-    return [window, page === undefined ? undefined : flowCounts(window, page, held, now, whole, unheard)];
-  })) as Record<FlowWindow, FlowCounts | null | undefined>;
+/** Whether a frame's five-minute move is still the last one: no trade was missed since, and a price from after those that were made moves it on. */
+export function frameMoves(stats: LiveCoinStats, shown: Readonly<{ checkpoint: number }> | null, heard: Following, now: number): boolean {
+  const end = setEnd("5m", { checkpoint: stats.checkpoint, timestampMs: stats.asOfMs }, heard, now);
+  return end !== null && end.upTo === undefined && (end.since.length === 0 || (shown !== null && shown.checkpoint > stats.checkpoint));
 }
 
-type Sides = Readonly<{ buys: number; sells: number }>;
+/** The day's dollars, up to now or to when they were counted. */
+export type DayPressure = Pressure & Readonly<{ upTo?: number }>;
+export type FlowSides = Readonly<{ trades: Sides | null | undefined; pressure: Pressure | null; lastTrades?: number; upTo?: number }>;
 
-/** Dollars from one place may stand beside counts from another only while both say the same sides traded. */
-export function sidesAgree(trades: Sides, dollars: Pick<Pressure, "bought" | "sold">): boolean {
-  return (trades.buys > 0) === (dollars.bought > 0) && (trades.sells > 0) === (dollars.sold > 0);
-}
-
-export type FlowSides = Readonly<{ trades: Sides | null | undefined; pressure: Pressure | null; lastTrades?: number }>;
-
-/** A frame's own window: its counts, dollars and wallets are of one moment. Only a curve's frame counts every trade, and only while it is fresh for the window. */
-function frameSides(window: FlowWindow, stats: LiveCoinStats | null, now: number): FlowSides | null {
-  if (stats?.lifecycle !== "live" || now - stats.asOfMs > Math.min(missable(window), PRESSURE_SERVES_MS)) return null;
+/**
+ * A frame's own window and the trades since. Only a curve's frame counts every trade, and only while what left the
+ * window since is less than its edge is known to. Its dollars go when the two sides they say were traded are not the
+ * counts' (trades without a price), and its wallets once a trade was added, which may be of a wallet it had.
+ */
+function frameSides(window: FlowWindow, stats: LiveCoinStats | null, heard: Following, now: number): FlowSides | null {
+  if (stats?.lifecycle !== "live" || now - stats.asOfMs > edgeMs(window)) return null;
   const { buys, sells, boughtUsd, soldUsd, buyers, sellers } = stats.windows[window];
   if (buys === null || sells === null) return null;
-  const dollars = boughtUsd === null || soldUsd === null ? null : { bought: Number(boughtUsd), sold: Number(soldUsd), buyers, sellers, unpriced: 0, window };
-  return { trades: { buys, sells }, pressure: dollars && sidesAgree({ buys, sells }, dollars) ? dollars : null };
+  const since = setEnd(window, { checkpoint: stats.checkpoint, timestampMs: stats.asOfMs }, heard, now)!.since;
+  const [bought, sold] = (["buy", "sell"] as const).map((side) => since.filter((trade) => trade.side === side)) as [PressureTrade[], PressureTrade[]];
+  const trades = { buys: buys + bought.length, sells: sells + sold.length };
+  if (boughtUsd === null || soldUsd === null || since.some(({ usd }) => usd === null)) return { trades, pressure: null };
+  const add = (sum: string, side: readonly PressureTrade[]) => side.reduce((total, { usd }) => total + usd!, Number(sum));
+  const dollars = { bought: add(boughtUsd, bought), sold: add(soldUsd, sold) };
+  const agree = (trades.buys > 0) === (dollars.bought > 0) && (trades.sells > 0) === (dollars.sold > 0);
+  return { trades, pressure: agree ? { ...dollars, buyers: bought.length ? null : buyers, sellers: sold.length ? null : sellers, unpriced: 0, window } : null };
 }
 
 /**
- * What stands on the two sides of a window. A fresh frame says all of it at once. Otherwise the counts are the candles',
- * and only the day has dollars (`day`, from the page's own reads and trades). Without counts, those dollars stand alone,
- * and a listed coin nobody counted shows its last trades, by their own name.
+ * What stands on the two sides of a window, from the first of these that has a whole set: a fresh frame, which says all
+ * of it at once; for the day, the dollars Home or a graduated coin's frame split (`day`); the candles' counts; the DEX's
+ * own count of the day; and by their own name, a listed coin's last trades.
  */
-export function flowSides({ window, counts, stats, day, listed, now }: Readonly<{
-  window: FlowWindow; counts: FlowCounts | null | undefined; stats: LiveCoinStats | null; day: Pressure | null;
-  listed: Readonly<{ day: TradeCounts | null; recent: RecentTrades | null }> | null; now: number;
+export function flowSides({ window, counts, stats, heard, day, listed, now }: Readonly<{
+  window: FlowWindow; counts: FlowCounts | null | undefined; stats: LiveCoinStats | null; heard: Following; day: DayPressure | null;
+  listed: Readonly<{ day: DayCounts | null; recent: RecentTrades | null }> | null; now: number;
 }>): FlowSides {
-  const framed = frameSides(window, stats, now);
+  const framed = frameSides(window, stats, heard, now);
   if (framed) return framed;
-  if (window !== "24h") return { trades: counts, pressure: null };
-  const trades = counts ?? listed?.day ?? counts;
-  if (trades) return { trades, pressure: day && sidesAgree(trades, day) ? day : null };
-  if (day || trades === undefined || !listed?.recent) return { trades, pressure: day };
+  if (window === "24h" && day) return { trades: null, pressure: day, upTo: day.upTo };
+  if (counts || window !== "24h" || !listed) return { trades: counts, pressure: null, upTo: counts?.upTo };
+  if (listed.day) {
+    const { atMs, ...trades } = listed.day;
+    return { trades, pressure: null, ...(now - atMs > edgeMs(window) && { upTo: atMs }) };
+  }
+  if (counts === undefined || !listed.recent) return { trades: counts, pressure: null };
   return { trades: listed.recent.trades, pressure: listed.recent.pressure, lastTrades: listed.recent.count };
 }

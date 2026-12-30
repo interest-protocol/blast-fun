@@ -44,6 +44,15 @@ test("dollars without a count still weigh the bar, and the last trades never pas
   assert.match(last.said!, /^Last 20 trades: 3 buys/);
 });
 
+test("a window that ended before now says when, in the middle and in words", () => {
+  for (const dollars of [DOLLARS, undefined]) {
+    const { sides, said, rects } = paint({ move: 0, trades: { buys: 3, sells: 1 }, dollars, upTo: "09:05" });
+    assert.equal(sides.textContent, dollars ? "Buys3$100Up to 09:05Sells1$300" : "Buys3Up to 09:05Sells1");
+    assert.match(said!, /^Last 24 hours up to 09:05: 3 buys/);
+    assert.equal(rects.length, 2);
+  }
+});
+
 test("a move that is not in dollars names its coin", () => {
   const { block } = paint(UNKNOWN, { move: 0, moveIn: "SUI", trades: null });
   assert.equal(block.querySelector('[role="group"] button')!.textContent, "5m in SUI0.00%");

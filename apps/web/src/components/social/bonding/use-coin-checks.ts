@@ -22,8 +22,8 @@ export function useCheckLinks(coinType: string, expected: ExpectedDeployment | n
 
 /**
  * The risk level beside Buy and the checks behind it, from the card's figures. On a phone the card sits far below the
- * docked bar, so the bar starts the linked-wallets read itself: once, sharing the card's cache entry,
- * and without polling (the card polls while it is on screen, and the map while it is open). Until that answer is in it shows only
+ * docked bar, so the bar starts the linked-wallets read itself, sharing the card's cache entry,
+ * and asks again only before the answer gets too old (the card polls while it is on screen, and the map while it is open). Until that answer is in it shows only
  * High (`dockVerdict`) and otherwise "pending", a skeleton in the chip's room. The read starts with the coin, not with
  * the card's figures. Once both have answered the chip always says something (`dockVerdictState`).
  */

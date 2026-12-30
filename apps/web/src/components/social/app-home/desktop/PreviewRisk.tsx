@@ -82,7 +82,7 @@ function usePreviewDetail(preview: Preview, enabled: boolean) {
   return { match, pending: needed && detail.isFetching && !failed, missing: needed && (!match || failed || detail.isPaused) };
 }
 
-/** Mount only in the open preview. Skip pointer flyovers and share the coin page's cached reads without polling. */
+/** Mount only in the open preview. Skip pointer flyovers and share the coin page's cached reads, asked again only before one gets too old to stand. */
 function usePreviewEvidence(props: Preview) {
   const { coin } = props;
   const [settled, setSettled] = useState(false);
