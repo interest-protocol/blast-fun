@@ -2,7 +2,7 @@ import { useContext } from "react";
 import { NO_VALUE } from "@blast/core/lib/format.ts";
 import { HoverTip } from "#web/components/blast-ui/kit/HoverTip.tsx";
 import { MetricButton } from "#web/components/blast-ui/kit/MetricButton.tsx";
-import { CoinPageRanges } from "./coin-returns.ts";
+import { CoinPageRanges, intradayMoves } from "./coin-returns.ts";
 import { CHART_PERIODS, type ChartPeriod } from "./chart-periods.ts";
 import { formatChange, priceDirection } from "./price-change.ts";
 import styles from "./CoinReturnStrip.module.css";
@@ -24,10 +24,7 @@ export function CoinReturnStrip({ active, interval, onRange, onRepick, external 
   const returns = useContext(CoinPageRanges);
   if (!returns) return null;
   const before = returns.before && new Set(returns.before);
-  const intraday = (["1h", "6h"] as const).flatMap(window => {
-    const move = returns[window];
-    return move == null || before?.has(window) ? [] : [window + " " + formatChange(move)];
-  });
+  const intraday = intradayMoves(returns, before);
   const periods = [...CHART_PERIODS, { range: "all", label: external ? "All" : "Launch" } as const];
   return <div role="group" aria-label="Chart history" data-coin-returns="" data-layout-inset="" className={styles.returns}>
     {periods.map(period => {

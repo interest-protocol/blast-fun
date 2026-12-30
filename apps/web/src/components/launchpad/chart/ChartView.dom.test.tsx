@@ -1022,7 +1022,7 @@ test("phone time control separates history from candle size in a sheet", async (
   const root = createRoot(container);
   try {
     const render = (controls: import("./chart-model.ts").ChartControls) => act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
-      <CoinPageRanges value={{}}>
+      <CoinPageRanges value={{ "1h": 310, "6h": -720 }}>
         <ChartView compact
           source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
           state={{ key: chartKey(controls), curve: { state: "loading" }, venue: null, migration: null }}
@@ -1045,6 +1045,7 @@ test("phone time control separates history from candle size in a sheet", async (
     await act(async () => trigger.click());
     const sheet = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "chart settings");
     assert.equal(trigger.getAttribute("aria-expanded"), "true");
+    assert.match(sheet.textContent ?? "", /1h \+3\.10%.*6h −7\.20%/);
     const groups = [...sheet.querySelectorAll("fieldset")];
     assert.deepEqual(groups.map(group => group.querySelector("legend")?.textContent), ["Time range", "Candle size", "Chart style", "Indicators"]);
     window.localStorage.setItem("blast.coin-chart.indicators", "RSI");

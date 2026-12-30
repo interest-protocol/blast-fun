@@ -1600,7 +1600,7 @@ function poolVolumeFact(day: NonNullable<ListedMarket["poolDay"]>): MarketFact |
   const text = day.usd && usdVolumeText({ usd: day.usd, usd_complete: !day.partial });
   if (!text) return null;
   const until = new Date(day.to).toISOString().slice(11, 16);
-  const note = `Tracked pools over 24 hours ending at ${until} UTC.${day.partial ? " Only priced trades are included in volume." : ""}`;
+  const note = `Tracked pools over 24 hours ending at ${until} UTC. ${day.buys.toLocaleString("en-US")} buys and ${day.sells.toLocaleString("en-US")} sells.${day.partial ? " Only priced trades are included in volume." : ""}`;
   return {
     label: "24h volume", value: <Explained note={note}>{text}</Explained>,
     timing: { pending: false, asOf: day.to, maxAgeMs: POOL_DAY_MAX_AGE },
@@ -1635,9 +1635,7 @@ function LegacyOverview({ inHeader, coinType, streamed, tape, ...listed }: Liste
   const { coin } = useHomeCoin(major ? null : coinType, streamed);
   const { pressure: ofWindow, buyers } = useLivePressure({ coinType: major ? null : coinType, coin, stats: major ? null : streamed, listed: true });
   const now = useServingClock(!ofWindow);
-  const day = listed.poolDay;
-  const pressure = ofWindow ?? (day ? { buys: day.buys, sells: day.sells, window: "24h · tracked pools" }
-    : listedPressure(coin?.dex_swaps, tape.swaps, tape.live, now));
+  const pressure = ofWindow ?? listedPressure(coin?.dex_swaps, tape.swaps, tape.live, now, listed.poolDay);
   const facts = listedFacts({ ...listed, homeMarket: { ...homeMarket, buyers } });
   return <>
     <MarketOverview facts={venue ? [...facts, { label: "DEX", value: <DexIdentity venue={venue} iconOnly size={18} /> }] : facts} inHeader={inHeader} timing={homeMarket} />

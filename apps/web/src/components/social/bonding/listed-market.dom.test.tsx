@@ -39,5 +39,6 @@ test("SUI shows only its two listed pools' completed day, with trade counts and 
   const volume = container.querySelector('[data-market-fact="24h volume"] button');
   assert.equal(volume?.textContent, "$125");
   assert.ok(volume?.getAttribute("aria-label")?.includes(`Tracked pools over 24 hours ending at ${new Date(close).toISOString().slice(11, 16)} UTC`));
+  assert.match(volume?.getAttribute("aria-label") ?? "", /8 buys and 5 sells/);
   assert.match(container.textContent ?? "", /8 buys.*24h · tracked pools.*5 sells/);
 });
