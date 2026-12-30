@@ -88,7 +88,7 @@ function useTabsRowFilters(start: TabsRowStart, tab: DesktopHomeTab, view: Deskt
   const [laneFilter, setLaneFilter] = useState<DesktopLaneFilter>({});
   if (tab === "posts" || (tab === "launches" && view === "list")) return null;
   if (tab === "launches") {
-    return <LaneFiltersPopover filter={laneFilter} lane="new" onFilterChange={setLaneFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" title="New" />;
+    return <LaneFiltersPopover filter={laneFilter} lane="new" onFilterChange={setLaneFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" />;
   }
   const reset = () => {
     setRanges({});

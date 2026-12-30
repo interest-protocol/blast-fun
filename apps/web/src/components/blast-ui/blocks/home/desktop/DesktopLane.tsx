@@ -8,12 +8,14 @@ import { Children, useId, useState, type ChangeEvent, type ReactNode } from "rea
 import { Chip } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
-import { SlidersIcon } from "../../../Icons.tsx";
+import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
+import { FollowingIcon, PeopleIcon, PieIcon, SlidersIcon, TrendIcon } from "../../../Icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
+import { KitMenu, KitMenuItem, KitMenuPopup, KitMenuRadioGroup, KitMenuRadioItem, KitMenuSeparator, KitMenuTrigger, KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
 import { HomeEmpty } from "../BlastGirlDance.tsx";
+import { COLUMN_WORD, isStage, LAUNCH_COLUMNS, type ColumnList, type LaunchColumn } from "../launch-columns.ts";
 import { StageIcon } from "../StageIcon.tsx";
 import { boxText, capRangeError } from "../dollar-text.ts";
 import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
@@ -78,33 +80,54 @@ const MARKET_CAP_HINT: Record<DesktopLaneKey, readonly [string, string]> = {
 };
 
 export type DesktopLaneProps = Readonly<{
-  lane: DesktopLaneKey;
-  /** The lane's one-word title: "New", "Bonding", "Graduated". */
-  title: string;
-  filter: DesktopLaneFilter;
-  /** The lane's whole filter after a change, and which of its fields the trader changed. */
-  onFilterChange: (next: DesktopLaneFilter, changed: readonly (keyof DesktopLaneFilter)[]) => void;
-  /** The Filters popover, when the screen controls it (one lane popover open at a time). */
-  filtersOpen?: boolean;
-  onFiltersOpenChange?: (open: boolean) => void;
+  lane: LaunchColumn;
+  /** Puts another list in this column, from its name. Left out, the name is only a title. */
+  pick?: ColumnPick;
+  /** The Filters button and popover of one of Blast's stages (`LaneFiltersPopover`). */
+  filters?: ReactNode;
   /** Counts coins landing in this lane; each new count glows the title once. */
   arrival?: number;
   /** More rows are on their way: the spinner row closes the lane. */
   loading?: boolean;
-  /** Filter rows the screen cannot apply: left out of the popover. */
-  hidden?: readonly ChipField[];
   empty: ReactNode;
   notice?: ReactNode;
   /** The rows (`DesktopCoinRow`). None, and not loading, shows the stage’s empty state. */
   children?: ReactNode;
 }>;
 
+export type ColumnPick = Readonly<{
+  onPick: (column: LaunchColumn) => void;
+  /** Back to New, Bonding and Graduated; left out while the columns are those. */
+  onReset?: () => void;
+}>;
+
+const LIST_ICON: Readonly<Record<ColumnList, ReactNode>> = {
+  movers: <TrendIcon size={18} />, holders: <PeopleIcon size={18} />, following: <FollowingIcon size={18} />, positions: <PieIcon size={18} />,
+};
+
+/** The column's name, which opens the lists that can take its place. */
+function ColumnName({ lane, pick: { onPick, onReset } }: Readonly<{ lane: LaunchColumn; pick: ColumnPick }>) {
+  const title = COLUMN_WORD[lane];
+  return <KitMenu>
+    <KitMenuTrigger render={<DisclosureButton aria-label={`${title}, change this column`} size="sm" variant="heading">{title}</DisclosureButton>} />
+    <KitMenuPopup aria-label={`Change ${title}`} className={kitSlots.accountMenu} placement="below-start">
+      <KitMenuRadioGroup label="Show in this column" onValueChange={(column) => onPick(column as LaunchColumn)} value={lane}>
+        {LAUNCH_COLUMNS.map((column) => <KitMenuRadioItem key={column} value={column}>{COLUMN_WORD[column]}</KitMenuRadioItem>)}
+      </KitMenuRadioGroup>
+      {onReset && <>
+        <KitMenuSeparator />
+        <KitMenuItem onClick={onReset}>Back to Blast’s order</KitMenuItem>
+      </>}
+    </KitMenuPopup>
+  </KitMenu>;
+}
 
 /**
- * One desktop Home lane: the stage heading with its Filters button, then the rows. The title
+ * One desktop Home lane: the heading, whose name can put another list here, with its Filters button, then the rows. The title
  * glows once when a coin lands; the filters apply as they change, and the dot marks any on.
  */
-export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, hidden = [], empty: emptyLine, notice, children }: DesktopLaneProps) {
+export function DesktopLane({ lane, pick, filters, arrival, loading = false, empty: emptyLine, notice, children }: DesktopLaneProps) {
+  const title = COLUMN_WORD[lane];
   const empty = Children.toArray(children).length === 0;
   return (
     // `lane-col` makes the lane the container its rows read their width from: a row gives the
@@ -114,14 +137,14 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
     <div className={clsx("lane-col k-card m list", styles.lane)}>
       <div className={clsx("lane-hd", styles.header)} data-stage={lane}>
         <h3 className={clsx("lane-h", styles.title)} data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""}>
-          <StageIcon stage={lane} />
-          {title}
+          {isStage(lane) ? <StageIcon stage={lane} /> : LIST_ICON[lane]}
+          {pick ? <ColumnName lane={lane} pick={pick} /> : title}
         </h3>
         {/* What the two figures at the end of every row are. Hidden from a reader who listens: every
             row already speaks "market cap" and "24 hours" in its own label, so saying it again here
             would only be heard between the lane's name and its filter button. */}
         <span aria-hidden="true" className={clsx("lane-tf", styles.metrics)}>MCap · 24h</span>
-        <LaneFiltersPopover filter={filter} hidden={hidden} lane={lane} onFilterChange={onFilterChange} onOpenChange={onFiltersOpenChange} open={filtersOpen} place="lane" title={title} />
+        {filters}
       </div>
       {notice}
       {empty && !loading ? (typeof emptyLine === "string" ? <HomeEmpty title={emptyLine} /> : emptyLine) : null}
@@ -133,7 +156,14 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
   );
 }
 
-export type LaneFiltersPopoverProps = Pick<DesktopLaneProps, "lane" | "title" | "filter" | "onFilterChange" | "hidden"> & Readonly<{
+export type LaneFiltersPopoverProps = Readonly<{
+  lane: DesktopLaneKey;
+  filter: DesktopLaneFilter;
+  /** The lane's whole filter after a change, and which of its fields the trader changed. */
+  onFilterChange: (next: DesktopLaneFilter, changed: readonly (keyof DesktopLaneFilter)[]) => void;
+  /** Filter rows the screen cannot apply: left out of the popover. */
+  hidden?: readonly ChipField[];
+  /** Controlled, so one lane's popover is open at a time. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   /**
@@ -144,7 +174,8 @@ export type LaneFiltersPopoverProps = Pick<DesktopLaneProps, "lane" | "title" | 
 }>;
 
 /** A lane's Filters button and popover: the same filters from the lane's title or the tabs row. */
-export function LaneFiltersPopover({ lane, title, filter, onFilterChange, hidden = [], open, onOpenChange, place }: LaneFiltersPopoverProps) {
+export function LaneFiltersPopover({ lane, filter, onFilterChange, hidden = [], open, onOpenChange, place }: LaneFiltersPopoverProps) {
+  const title = COLUMN_WORD[lane];
   const on = isFilterOn(filter);
   const label = `Filters for ${title}${on ? ", on" : ""}`;
   return (
@@ -166,7 +197,7 @@ export function isFilterOn(filter: DesktopLaneFilter): boolean {
   return Object.values(filter).some((value) => value !== undefined && value !== "" && value !== false);
 }
 
-type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilter; hidden: readonly ChipField[]; on: boolean; onChange: DesktopLaneProps["onFilterChange"] }>;
+type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilter; hidden: readonly ChipField[]; on: boolean; onChange: LaneFiltersPopoverProps["onFilterChange"] }>;
 
 /** Input that puts outside text in the box at once. An IME's commit ("insertFromComposition") is typing. */
 const PASTE_INPUT = new Set(["insertFromPaste", "insertFromPasteAsQuotation", "insertFromDrop", "insertFromYank"]);

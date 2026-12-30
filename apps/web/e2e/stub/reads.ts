@@ -371,7 +371,10 @@ export function readRoutes(): Route[] {
         if (!isHomeV1Window(window)) return bad("window");
         const limit = Number(r.url.searchParams.get("limit") ?? HOME_PAGE_DEFAULT);
         if (!Number.isInteger(limit) || limit < 1 || limit > HOME_PAGE_MAX) return bad("limit");
-        const all = boardOrder(r.live.board);
+        // `held`: the most held first, and no curve still filling, as the server's holder order has it.
+        const { board } = r.live;
+        const all = r.url.searchParams.get("sort") !== "held" ? boardOrder(board)
+          : boardOrder(board).filter((coin) => coin.lane === "graduated").toSorted((a, b) => board.stats.get(b.n)!.holders - board.stats.get(a.n)!.holders);
         const pages = Math.max(1, Math.ceil(all.length / limit));
         const page = Math.min(pages, Math.max(1, Number(r.url.searchParams.get("page")) || 1));
         return json(checked(homeCoinsPageReadSchema, {

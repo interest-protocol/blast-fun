@@ -59,6 +59,8 @@ const PERSONAL = {
   held: false, followed: false, members: null, readIds: new Set<string>(), clear: noop, key: "", notice: null, waiting: false, failed: false, filter: (lanes: unknown) => lanes,
 } as unknown as ComponentProps<typeof LaunchesPanel>["personal"];
 
+const PORTFOLIO = {} as ComponentProps<typeof LaunchesPanel>["portfolio"];
+
 type Tab = "launches" | "trending";
 type Shown = Readonly<{ coins: readonly AppHomeCoin[]; tab: Tab; tap?: QuickBuyTap; view: "list" | "grid"; following?: boolean; nowMs?: number; buyMode?: string | null }>;
 
@@ -70,7 +72,7 @@ function Desktop({ coins, tab, tap = noop, view, following = false, nowMs = NOW,
   };
   const shared = { ...ctx, onMore: noop, presses: 0, tradeHistory: HISTORY, view };
   if (tab === "trending") return <TrendingPanel {...shared} board={null} filter={{ ranges: {} }} following={following} live={false} myCoins={false} onAll={noop} onFollowing={noop} onMyCoins={noop} onWindow={noop} signedOut window="24h" />;
-  return <LaunchesPanel {...shared} board={{ new: coins.map((row) => ({ ...row })), graduating: [], graduated: [] }} figuresOf={(row) => liveFigures(row, { nowMs })}
+  return <LaunchesPanel {...shared} portfolio={PORTFOLIO} signIn={noop} streaming={false} board={{ new: coins.map((row) => ({ ...row })), graduating: [], graduated: [] }} figuresOf={(row) => liveFigures(row, { nowMs })}
     live={{ arrivals: { seq: 0, items: [] }, trails: new Map(), health: "live" } as unknown as ComponentProps<typeof LaunchesPanel>["live"]}
     paid={{ coins: [], until: new Map(), clockMs: NOW }} personal={PERSONAL} pops={new Map()}
     read={{ data: {}, isError: false, isPending: false } as unknown as ComponentProps<typeof LaunchesPanel>["read"]} staleLaneBoard={false} stats={new Map()} />;

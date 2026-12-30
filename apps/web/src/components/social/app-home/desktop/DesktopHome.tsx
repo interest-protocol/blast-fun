@@ -40,7 +40,7 @@ import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { ShellHeaderMoney } from "../../shell-header-money.tsx";
-import { LANE_WORD, NO_TAB_FILTER, type FilterTab, type TabFilter, type TrendingWindow } from "../app-home-model";
+import { NO_TAB_FILTER, type FilterTab, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
 import { tickerTrade } from "../phone-home-model";
 import { usePortfolio } from "../portfolio";
@@ -143,7 +143,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   const portfolio = usePortfolio({
     quick: home.quick, quickBuys: home.quickBuys, tap, board: { board, figuresOf, nowMs }, balances, trading, open: sheetOpen, onOpenChange: setSheetOpen,
     rowTrades: trading,
-    filterPositions: switches.onlyHeld,
+    filterPositions: switches.onlyHeld || (launches && home.view === "list" && home.columns.includes("positions")),
   });
   const personal = useLaunchFilters(switches, portfolio, signIn);
   const onPortfolio = walletReady && portfolio.state.status !== "loading" && portfolio.desktop ? portfolio.toggle : undefined;
@@ -229,7 +229,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
     const lane = home.lane;
     return <LaneFiltersPopover filter={laneFilterOf(lane, home.choice(lane))} hidden={UNBACKED_FIELDS[lane]} key={lane} lane={lane}
       onFilterChange={(next, changed) => home.setChoice(lane, nextLaneChoice(lane, home.choice(lane), next, changed))}
-      onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" title={LANE_WORD[lane]} />;
+      onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" />;
   };
   const pickTimeframe = (next: TrendingWindow) => {
     home.setTrendingWindow(next);
@@ -277,7 +277,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
                     * that collapses to a single lane under the threshold reads as its own list instead of the one above continuing.
                     */}
                   <div className={clsx("k-card list", home.view === "grid" || tab === "launches" ? "bare" : fadeCard.surface)}>
-                  {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} paid={paid} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} tradeHistory={tradeHistory} view={home.view} />
+                  {tab === "launches" ? <LaunchesPanel personal={personal} portfolio={portfolio} signIn={signIn} streaming={streaming} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} paid={paid} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} tradeHistory={tradeHistory} view={home.view} />
                     : <TrendingPanel {...ctx} {...listing("trending")} board={board} {...chips} live={streaming}
                       onWindow={pickTimeframe} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
                   </div>

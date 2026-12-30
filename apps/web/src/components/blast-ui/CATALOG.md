@@ -667,6 +667,7 @@ Popup/collapsible adapters supply aria-expanded; the shared control owns its che
 | `disclosure-collapsed` | Collapsed | both |
 | `disclosure-field` | Pick a coin in a form | both |
 | `disclosure-field-invalid` | No coin picked yet | both |
+| `disclosure-heading` | A heading that picks its list | both |
 | `disclosure-native` | Opens a details element | both |
 
 ### Field
@@ -2458,7 +2459,7 @@ Desktop Home's Hotkeys: every key Home answers to, each one changeable in place 
 
 [blocks/home/desktop/DesktopLane.tsx](blocks/home/desktop/DesktopLane.tsx) · examples [blocks/home/desktop/DesktopLane.example.tsx](blocks/home/desktop/DesktopLane.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopLane`
 
-One desktop Home lane: the stage heading with its Filters button, then the rows.
+One desktop Home lane: the heading, whose name can put another list here, with its Filters button, then the rows.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2474,7 +2475,7 @@ One desktop Home lane: the stage heading with its Filters button, then the rows.
 | `desktop-lane-graduating-applied` | Graduating lane filters Home applies | desktop |
 | `desktop-lane-worst-one` | Worst case: a lane holding one row, with nothing read yet | desktop |
 | `desktop-lane-worst-many` | Worst case: 400 rows in one lane, unpaginated | desktop |
-| `desktop-lane-worst-title` | Worst case: a lane whose title is far longer than the board's | desktop |
+| `desktop-lane-pick` | New lane, its name puts another list here | desktop |
 
 ### DesktopPortfolio
 

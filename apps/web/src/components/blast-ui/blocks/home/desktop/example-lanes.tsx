@@ -10,7 +10,7 @@ import { KitDefs } from "../../../kit/icons-coin.tsx";
 import type { DesktopCoin, QuickBuySetting, TradePop } from "./coin.ts";
 import { DesktopCoinRow, type DesktopLaneKey } from "./DesktopCoinRow.tsx";
 import { DesktopCoinCard, DesktopCoinGrid, type DesktopCoinCardVariant } from "./DesktopCoinCard.tsx";
-import { DesktopLane, type ChipField, type DesktopLaneFilter } from "./DesktopLane.tsx";
+import { DesktopLane, LaneFiltersPopover, type ChipField, type ColumnPick, type DesktopLaneFilter } from "./DesktopLane.tsx";
 import styles from "./example-home.module.css";
 import { QUICK_BUY_2_SUI } from "./example-coins.ts";
 
@@ -84,15 +84,15 @@ const LANE_EMPTY: Readonly<Record<DesktopLaneKey, string>> = {
 };
 
 /** A lane with its rows, filters held here, buying on press like `RowsExample`. */
-export function LaneExample({ lane, title, coins, initialFilter = {}, open = false, loading = false, arrival, hidden }: Readonly<{
+export function LaneExample({ lane, coins, pick, initialFilter = {}, open = false, loading = false, arrival, hidden }: Readonly<{
   lane: DesktopLaneKey;
-  title: string;
   coins: readonly DesktopCoin[];
   initialFilter?: DesktopLaneFilter;
   open?: boolean;
   loading?: boolean;
   arrival?: number;
   hidden?: readonly ChipField[];
+  pick?: ColumnPick;
 }>) {
   const [filter, setFilter] = useState<DesktopLaneFilter>(initialFilter);
   const [filtersOpen, setFiltersOpen] = useState(open);
@@ -100,9 +100,8 @@ export function LaneExample({ lane, title, coins, initialFilter = {}, open = fal
   return (
     <div className={styles.lane}>
       <KitDefs />
-      <DesktopLane arrival={arrival} empty={LANE_EMPTY[lane]} filter={filter} hidden={hidden} filtersOpen={filtersOpen} lane={lane} loading={loading} title={title}
-
-        onFilterChange={setFilter} onFiltersOpenChange={setFiltersOpen}>
+      <DesktopLane arrival={arrival} empty={LANE_EMPTY[lane]} lane={lane} loading={loading} pick={pick}
+        filters={<LaneFiltersPopover filter={filter} hidden={hidden} lane={lane} onFilterChange={setFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="lane" />}>
         {coins.map((coin) => (
           <DesktopCoinRow busy={buying === coin.key} coin={coin} key={coin.key} lane={lane} quickBuy={QUICK_BUY_2_SUI}
             onQuickBuy={(picked) => {

@@ -21,7 +21,10 @@ import type { DesktopCoin, Standouts, TradePop } from "#web/components/blast-ui/
 import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
 import { PreviewRisk } from "./PreviewRisk.tsx";
 import { DesktopCoinRow } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
-import { DesktopLane } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
+import { DesktopLane, LaneFiltersPopover, type ColumnPick } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
+import { HomeEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
+import { COLUMN_WORD, isStage, type ColumnList, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { trendingShape, type TrendingWait } from "#web/components/blast-ui/blocks/home/desktop/trending-shape.ts";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
@@ -54,10 +57,12 @@ import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { quickBuyPill, type HomeBuyPress } from "../use-quick-buy";
 import { useRowFigures } from "../use-home-rows";
 import { MyCoinsChip, PersonalListEmpty, PersonalListNotice } from "../MyCoins";
-import { useFollowingRows } from "../use-following-rows";
-import { FollowingFailed, LaunchEmpty, TrendingEmpty } from "../FollowingEmpty";
+import { useFollowingRows, useSignedOut } from "../use-following-rows";
+import type { Portfolio } from "../portfolio/use-portfolio";
+import { FollowingEmpty, FollowingFailed, LaunchEmpty, TrendingEmpty } from "../FollowingEmpty";
 import type { LaunchSelection } from "../LaunchFilters";
 import { useFilteredLaunches } from "../use-filtered-launches";
+import { useFollowingColumn, useMostHeld, useMovers, usePositionsColumn, type ColumnListRead } from "./use-column-list.ts";
 import styles from "./DesktopHome.module.css";
 
 /** A tab's Filters and how many times it has grown, which DesktopHome keeps per tab. */
@@ -215,7 +220,6 @@ function revealBelowPinnedBar(panel: HTMLElement, target: EventTarget) {
 
 // Two 72px rows of local data are enough lead time without mounting a second batch on entry.
 const LANE_LOOKAHEAD_PX = 144;
-const LANE_ITEMS = APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }));
 
 // Launches reveals rows already in memory. A loading ring would jump down the page on each reveal.
 function LaunchesEnd({ className, more, onMore, shown, marginPx }: Pick<ListEndProps, "more" | "onMore" | "shown" | "marginPx"> & { className?: string }) {
@@ -223,10 +227,11 @@ function LaunchesEnd({ className, more, onMore, shown, marginPx }: Pick<ListEndP
   return more ? <div aria-hidden="true" className={clsx(styles.launchesEnd, className)} ref={end} /> : null;
 }
 
-/** Show a wallet or Following result once, keeping the filters for each stage accessible. */
-function showSharedEmpty(personal: LaunchSelection, filtered: ReturnType<typeof useFilteredLaunches>, visible: (column: AppHomeColumn) => readonly AppHomeCoin[]) {
+/** Show a wallet or Following result once, keeping the filters for each stage accessible. A list among the columns has its own. */
+function showSharedEmpty(columns: readonly LaunchColumn[], personal: LaunchSelection, filtered: ReturnType<typeof useFilteredLaunches>, visible: (column: AppHomeColumn) => readonly AppHomeCoin[]) {
   if (!personal.reason || personal.waiting) return false;
-  return APP_HOME_COLUMNS.every(column => {
+  return columns.every(column => {
+    if (!isStage(column)) return false;
     const status = filtered.status(column);
     return status.current && !status.failed && visible(column).length === 0;
   });
@@ -244,8 +249,94 @@ function LaneEmpty({ column, home, personal, shared, status }: Readonly<{
   return <LaunchEmpty column={column} filtered={status.active} home={home} personal={personal} />;
 }
 
-/** Launches: live New, Bonding and Graduated lanes, shown together where they fit. */
-export function LaunchesPanel({ personal: selection, read, board, live, stats, staleLaneBoard, figuresOf: boardFigures, pops: boardPops, paid, tradeHistory, view, observe: observeBoard, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
+/** The board's coins name their X, site and Telegram. The public lists leave them out. */
+function useBoardLinks(board: Board["board"]) {
+  return useMemo(() => new Map(
+    board ? APP_HOME_COLUMNS.flatMap((column) => board[column].map((row) => [statKey(row.coin_type), row.links] as const)) : [],
+  ), [board]);
+}
+
+const NONE_PAID: ReadonlySet<string> = new Set();
+
+type ListLaneProps = Readonly<{
+  ctx: DesktopListContext;
+  pick: ColumnPick;
+  /** The Positions and Following switches over the board, which narrow these lists too. */
+  selection: LaunchSelection;
+  /** What the lists read from: the board on screen, and whether live feeds may open. */
+  feed: Readonly<{ nowMs: number; tradeHistory: HomeTradeHistory; live: boolean; trading: boolean; board: Board["board"] }>;
+  portfolio: Portfolio;
+  signIn: () => void;
+}>;
+
+/** A list in one of the columns: a stage's rows and card, in the list's own order. */
+function ListLane({ lane, list, empty, notice, pick, selection, ctx, feed: { board } }: Pick<ListLaneProps, "ctx" | "pick" | "selection" | "feed"> & Readonly<{
+  lane: ColumnList;
+  list: ColumnListRead;
+  empty: ReactNode;
+  notice?: ReactNode;
+}>) {
+  const [presses, setPresses] = useState(0);
+  const limit = shownRows("launches", presses);
+  const kept = selection.filter({ new: list.rows, graduating: null, graduated: null }).new ?? [];
+  const group = JSON.stringify(["launches", lane, limit, selection.key]);
+  const held = useRankHold(kept.slice(0, limit), homeCoinKey, group);
+  const { figuresOf } = list;
+  const standouts = listStandouts(kept, figuresOf);
+  const links = useBoardLinks(board);
+  const name = COLUMN_WORD[lane];
+  return <PaidPlaces keys={NONE_PAID}><NewestRows value={{ rows: kept, figuresOf }}>
+    <DesktopLane empty={list.failed ? <EmptyState compact role="alert" title={`${name} did not load`} action={list.retry && <HomeRetry failed fetching={list.fetching} name={name} onRetry={list.retry} />} />
+      : list.rows.length > 0 ? <HomeEmpty title="No coins fit these filters" /> : empty}
+    lane={lane} loading={!held.rows.length && !list.failed && (list.loading || selection.waiting)} notice={notice} pick={pick}>
+      {held.rows.length ? <><HeldNews news={held.news} /><RankMotion anchor={held.anchor} group={group} order={JSON.stringify(held.rows.map(homeCoinKey))} {...held.controls}>
+        {held.rows.map((row) => {
+          const key = homeCoinKey(row);
+          const inactive = held.inactive.has(key);
+          return <div data-list-row={key} data-stat={statKey(row.coin_type)} inert={inactive} key={key} ref={inactive ? undefined : list.observe}>
+            {coinNode({ ...row, links: links.get(statKey(row.coin_type)) ?? row.links }, "list", { ...ctx, column: followingColumn(row), figures: figuresOf(row), pop: list.pops.get(key) ?? null, inactive, pinned: held.anchor?.key === key, observe: list.observe, standout: standouts.get(key) })}
+          </div>;
+        })}
+      </RankMotion></> : null}
+      <LaunchesEnd marginPx={LANE_LOOKAHEAD_PX} more={kept.length > limit} onMore={() => setPresses((now) => now + 1)} shown={limit} />
+    </DesktopLane>
+  </NewestRows></PaidPlaces>;
+}
+
+function MoversLane(props: ListLaneProps) {
+  return <ListLane {...props} empty={<HomeEmpty title="Nothing is up today" />} lane="movers" list={useMovers(props.feed)} />;
+}
+
+function HoldersLane(props: ListLaneProps) {
+  return <ListLane {...props} empty={<HomeEmpty title="No holder counts yet" />} lane="holders" list={useMostHeld(props.feed)} />;
+}
+
+function FollowingLane(props: ListLaneProps) {
+  const { list, gap, missing, why } = useFollowingColumn(props.feed);
+  return <ListLane {...props} empty={<FollowingEmpty why={why} />} lane="following" list={list} notice={<PersonalListNotice gap={gap} missing={missing} />} />;
+}
+
+function PositionsLane(props: ListLaneProps) {
+  return <ListLane {...props} empty={<HomeEmpty title="No positions in this wallet" />} lane="positions" list={usePositionsColumn({ ...props.feed, portfolio: props.portfolio })} />;
+}
+
+/** A visitor has no coins of their own: the column says how to see them, and keeps its name to pick another. */
+function SignInLane({ lane, pick, signIn }: Pick<ListLaneProps, "pick" | "signIn"> & Readonly<{ lane: "following" | "positions" }>) {
+  return <DesktopLane empty={<HomeEmpty title={lane === "following" ? "See the coins you follow" : "See the coins you hold"}
+    action={<KitButton onClick={signIn} size="lg" variant="primary">Sign in</KitButton>} />} lane={lane} pick={pick} />;
+}
+
+/** The list a column shows. Only the ones on the board are mounted, so only they read. */
+function ColumnListLane({ lane, ...props }: ListLaneProps & Readonly<{ lane: ColumnList }>) {
+  const signedOut = useSignedOut();
+  if (lane === "movers") return <MoversLane {...props} />;
+  if (lane === "holders") return <HoldersLane {...props} />;
+  if (signedOut) return <SignInLane lane={lane} pick={props.pick} signIn={props.signIn} />;
+  return lane === "following" ? <FollowingLane {...props} /> : <PositionsLane {...props} />;
+}
+
+/** Launches: New, Bonding and Graduated, or the lists picked in their place, shown together where they fit. */
+export function LaunchesPanel({ streaming, portfolio, signIn, personal: selection, read, board, live, stats, staleLaneBoard, figuresOf: boardFigures, pops: boardPops, paid, tradeHistory, view, observe: observeBoard, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
   personal: LaunchSelection;
   read: Board["read"];
   board: Board["board"];
@@ -258,10 +349,16 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
   tradeHistory: HomeTradeHistory;
   view: DesktopView;
   observe?: Board["observe"];
-}>) {
+  /** The live feeds may open. */
+  streaming: boolean;
+}> & Pick<ListLaneProps, "portfolio" | "signIn">) {
   const ctx: DesktopListContext = rest;
   const { home } = ctx;
-  const { choices, lane } = home;
+  const { choices, lane, columns } = home;
+  // The column to show where one fits: the one last opened here, else the stage kept from the last visit.
+  const [opened, setOpened] = useState<LaunchColumn | null>(null);
+  const open = [opened, lane].find((column) => column !== null && columns.includes(column)) ?? columns[0]!;
+  const openStage = isStage(open) ? open : null;
   const lanePanel = useRef<HTMLDivElement>(null);
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices, selection.key, ctx.nowMs);
@@ -297,10 +394,14 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
 
   if (personal.failed) return <div role="tabpanel" aria-label="Launches">{personal.notice}</div>;
 
-  const laneSelector = <Seg aria-label="Lane" fit onValueChange={(next) => {
-    pickPinnedLane(lanePanel.current, () => home.pickLane(next));
+  const openColumn = (next: LaunchColumn) => {
+    if (isStage(next)) home.pickLane(next);
+    setOpened(next);
+  };
+  const laneSelector = (value: LaunchColumn, shownColumns: readonly LaunchColumn[]) => <Seg aria-label="Lane" fit onValueChange={(next) => {
+    pickPinnedLane(lanePanel.current, () => openColumn(next));
     setFiltersOpen(null);
-  }} size="sm" value={lane} items={LANE_ITEMS} />;
+  }} size="sm" value={value} items={shownColumns.map((column) => ({ value: column, label: COLUMN_WORD[column] }))} />;
 
   if (view === "grid") {
     const rows = visible(lane);
@@ -308,7 +409,7 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
     const status = filtered.status(lane);
     const state = gridState(cards.length > 0, status.current && !personal.waiting, status.failed);
     return <div aria-label="Launches" className={styles.lanePanel} onFocus={(event) => revealBelowPinnedBar(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
-      <div className={clsx("gc-tabs", styles.laneSwitch)}>{laneSelector}</div>
+      <div className={clsx("gc-tabs", styles.laneSwitch)}>{laneSelector(lane, APP_HOME_COLUMNS)}</div>
       {personal.notice}
       <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
         hasRows={state === "rows"} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
@@ -324,33 +425,44 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
     </div>;
   }
 
-  const boardEmpty = showSharedEmpty(personal, filtered, visible);
+  const stages = columns.filter(isStage);
+  const boardEmpty = showSharedEmpty(columns, personal, filtered, visible);
   return <div aria-label="Launches" className={clsx(styles.lanePanel, styles.laneList)}
     onFocus={(event) => revealBelowPinnedBar(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
-    <div className={clsx(styles.laneSwitch, styles.compactSwitch)}>{laneSelector}</div>
+    <div className={clsx(styles.laneSwitch, styles.compactSwitch)}>{laneSelector(open, columns)}</div>
     {personal.notice}
-    <PaidPlaces keys={paidKeys}><NewestRows value={{ rows: APP_HOME_COLUMNS.flatMap(visible), figuresOf }}><div className={styles.lanes}>
-      {APP_HOME_COLUMNS.map((column) => {
+    <PaidPlaces keys={paidKeys}><NewestRows value={{ rows: stages.flatMap(visible), figuresOf }}><div className={styles.lanes}>
+      {columns.map((column, at) => {
+        const pick: ColumnPick = {
+          onPick: (next) => {
+            home.pickColumn(at, next);
+            // The column just changed is the one to see where only one fits.
+            setOpened(next);
+          },
+          onReset: home.ownColumns ? home.resetColumns : undefined,
+        };
+        if (!isStage(column)) return <div className={styles.lane} data-current={column === open} key={column}>
+          <ColumnListLane ctx={ctx} feed={{ nowMs: ctx.nowMs, tradeHistory, live: streaming, trading: ctx.trading, board }} lane={column} pick={pick} portfolio={portfolio} selection={selection} signIn={signIn} />
+        </div>;
         const rows = visible(column);
         const status = filtered.status(column);
         return (
-          <div className={styles.lane} data-current={column === lane} key={column}>
+          <div className={styles.lane} data-current={column === open} key={column}>
             <DesktopLane
               loading={personal.waiting || (!rows.length && !status.current && !status.failed)}
               empty={<LaneEmpty column={column} home={home} personal={personal} shared={boardEmpty} status={status} />}
-              filter={laneFilterOf(column, home.choice(column))}
-              filtersOpen={filtersOpen === column}
-              hidden={UNBACKED_FIELDS[column]}
+              filters={<LaneFiltersPopover filter={laneFilterOf(column, home.choice(column))} hidden={UNBACKED_FIELDS[column]} lane={column}
+                onFilterChange={(next, changed) => home.setChoice(column, nextLaneChoice(column, home.choice(column), next, changed))}
+                onOpenChange={(opens) => {
+                  // Keep the filter trigger visible if the board switches to one lane while it is open.
+                  if (opens && column !== open) openColumn(column);
+                  setFiltersOpen(opens ? column : null);
+                }}
+                open={filtersOpen === column} place="lane" />}
               lane={column}
+              pick={pick}
               notice={<LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
                 hasRows={rows.length > 0} lane={LANE_WORD[column]} onRetry={status.retry} stale={status.stale} />}
-              onFilterChange={(next, changed) => home.setChoice(column, nextLaneChoice(column, home.choice(column), next, changed))}
-              onFiltersOpenChange={(open) => {
-                // Keep the filter trigger visible if the board switches to one lane while it is open.
-                if (open && column !== lane) home.pickLane(column);
-                setFiltersOpen(open ? column : null);
-              }}
-              title={LANE_WORD[column]}
             >
               {rows.length ? <><HeldNews news={ranks[column].news} /><RankMotion {...rank(column, rows)} {...ranks[column].controls}>
                 {rowsOf(column, "list", rows).map((node, index) => {
@@ -367,9 +479,9 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
       })}
     </div></NewestRows></PaidPlaces>
     {boardEmpty ? <LaunchEmpty column={lane} filtered={false} home={home} personal={personal} /> : null}
-    <LaunchesEnd className={styles.wideEnd} marginPx={LANE_LOOKAHEAD_PX} more={APP_HOME_COLUMNS.some(hasMore)} onMore={onMore} shown={limit} />
-    <LaunchesEnd className={styles.compactEnd} key={lane} marginPx={LANE_LOOKAHEAD_PX} more={hasMore(lane)} onMore={onMore} shown={limit} />
-    <Retry failed={canRetryLaunches(read.isError, APP_HOME_COLUMNS.every(hasLane), staleLaneBoard)} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
+    <LaunchesEnd className={styles.wideEnd} marginPx={LANE_LOOKAHEAD_PX} more={stages.some(hasMore)} onMore={onMore} shown={limit} />
+    <LaunchesEnd className={styles.compactEnd} key={open} marginPx={LANE_LOOKAHEAD_PX} more={openStage !== null && hasMore(openStage)} onMore={onMore} shown={limit} />
+    <Retry failed={stages.length > 0 && canRetryLaunches(read.isError, stages.every(hasLane), staleLaneBoard)} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
   </div>;
 }
 
@@ -558,9 +670,7 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
   const activity = useQuickBuyState(ctx.home.quickBuys, view === "list");
   const other = OTHER_WINDOW[window];
   const sortedHeader = headerOfSort(sort);
-  const boardLinks = useMemo(() => new Map(
-    board ? APP_HOME_COLUMNS.flatMap((column) => board[column].map((row) => [statKey(row.coin_type), row.links] as const)) : [],
-  ), [board]);
+  const boardLinks = useBoardLinks(board);
   const cards = view === "grid" ? ordered.map((row) => {
     if (!("activity" in row)) return row;
     const links = boardLinks.get(statKey(row.coin_type));

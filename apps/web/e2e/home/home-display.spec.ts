@@ -397,7 +397,7 @@ for (const [frame, view] of [["desktop", "list"], ["desktop", "grid"], ["phone",
     await stub.boost("HALO");
     const [html] = await Promise.all([page.waitForResponse((response) => response.request().isNavigationRequest()).then((response) => response.text()),
       page.reload({ waitUntil: "domcontentloaded" })]);
-    assert.deepEqual([...new Set(html.slice(html.indexOf("<main")).match(/>(?:RAD|QUILL|HALO)</g))], [">RAD<", ">HALO<", ">QUILL<"], "the first answer already has the place");
+    assert.deepEqual([...new Set(html.slice(html.indexOf("data-list-row=")).match(/>(?:RAD|QUILL|HALO)</g))], [">RAD<", ">HALO<", ">QUILL<"], "the first answer already has the place");
     await row("HALO").getByRole("button", { name: /^Boosted/ }).waitFor();
     assert.deepEqual(await order(), ["RAD", "HALO", "QUILL"]);
     await live({ scope: "home_lanes" });
@@ -479,5 +479,65 @@ test("desktop: a visitor's side is Live alone, and Following asks them to sign i
   await trades.getByRole("listitem").nth(7).waitFor();
   assert.equal(await page.getByRole("region", { name: "Your coins" }).count(), 0);
   await trades.getByRole("radio", { name: "Following" }).or(trades.getByRole("tab", { name: "Following" })).first().click();
+  await page.getByRole("heading", { name: "Join Blast" }).waitFor({ timeout: 30_000 });
+});
+
+test("desktop: a column's name puts another list there, which is kept until Blast's order comes back", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await waitForDesktopToolbar(page);
+  const lanes = page.getByRole("tabpanel", { name: "Launches" });
+  const names = async () => (await lanes.getByRole("heading", { level: 3 }).allInnerTexts()).map((name) => name.trim());
+  const pick = async (from: string, to: string) => {
+    await lanes.getByRole("button", { name: `${from}, change this column` }).click();
+    await page.getByRole("menuitemradio", { name: to }).click();
+    await lanes.getByRole("button", { name: `${to}, change this column` }).waitFor();
+  };
+  /** Each row of the column at `at`, top to bottom. */
+  const rows = (at: number) => lanes.locator(".lane-col").nth(at).locator("[data-list-row]");
+
+  assert.deepEqual(await names(), ["New", "Bonding", "Graduated"]);
+  await pick("Bonding", "Movers");
+  await rows(1).nth(2).waitFor();
+  const moves = (await rows(1).allInnerTexts()).map((text) => Number(/\+([\d,.]+)%/.exec(text)?.[1]?.replace(",", "")));
+  assert.ok(moves.length > 2 && moves.every((move) => move > 0), `only coins that rose: ${moves}`);
+  assert.deepEqual(moves, moves.toSorted((a, b) => b - a));
+
+  await pick("Graduated", "Positions");
+  await rows(2).getByText("AUG", { exact: true }).first().waitFor();
+  await pick("New", "Most holders");
+  await rows(0).nth(2).waitFor();
+  await page.reload();
+  await waitForDesktopToolbar(page);
+  await rows(0).nth(2).waitFor();
+  assert.deepEqual(await names(), ["Most holders", "Movers", "Positions"]);
+
+  // A list that is already on the board trades places instead of showing twice.
+  await pick("Most holders", "Positions");
+  assert.deepEqual(await names(), ["Positions", "Movers", "Most holders"]);
+
+  // Where one column fits, the switch offers the picked ones.
+  await page.setViewportSize({ width: 800, height: 900 });
+  await lanes.getByRole("radiogroup", { name: "Lane" }).or(lanes.getByRole("tablist", { name: "Lane" })).getByText("Movers").click();
+  await rows(1).first().waitFor();
+  assert.equal(await rows(0).first().isVisible(), false);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await lanes.getByRole("button", { name: "Movers, change this column" }).click();
+  await page.getByRole("menuitem", { name: "Back to Blast’s order" }).click();
+  await lanes.getByRole("button", { name: "New, change this column" }).waitFor();
+  assert.deepEqual(await names(), ["New", "Bonding", "Graduated"]);
+  await page.reload();
+  await waitForDesktopToolbar(page);
+  assert.deepEqual(await names(), ["New", "Bonding", "Graduated"]);
+});
+
+test("desktop: a visitor's Following column asks them to sign in and can be changed back", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: false, reducedMotion: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await waitForDesktopToolbar(page);
+  await page.getByRole("button", { name: "New, change this column" }).click();
+  await page.getByRole("menuitemradio", { name: "Following" }).click();
+  await page.getByRole("tabpanel", { name: "Launches" }).getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("heading", { name: "Join Blast" }).waitFor({ timeout: 30_000 });
 });

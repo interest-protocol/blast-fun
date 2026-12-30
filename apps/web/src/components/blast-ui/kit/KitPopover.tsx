@@ -224,9 +224,13 @@ export function KitMenuItem({ onClick, disabled, "aria-keyshortcuts": shortcut, 
   );
 }
 
-/** Rows of which one is chosen (`KitMenuRadioItem`), named by the menu around them. */
-export function KitMenuRadioGroup<Value extends string>({ value, onValueChange, children }: Readonly<{ value: Value; onValueChange: (value: Value) => void; children: ReactNode }>) {
-  return <Menu.RadioGroup value={value} onValueChange={onValueChange}>{children}</Menu.RadioGroup>;
+/** Rows of which one is chosen (`KitMenuRadioItem`), under their own heading (`label`) or named by the menu around them. */
+export function KitMenuRadioGroup<Value extends string>({ label, value, onValueChange, children }: Readonly<{ label?: string; value: Value; onValueChange: (value: Value) => void; children: ReactNode }>) {
+  const id = useId();
+  return <Menu.RadioGroup aria-labelledby={label ? id : undefined} value={value} onValueChange={onValueChange}>
+    {label ? <span className={clsx("k-flabel", styles.menuLabel)} id={id}>{label}</span> : null}
+    {children}
+  </Menu.RadioGroup>;
 }
 
 /** One of a group's rows: a check at its end while it is the chosen one. Closes the menu on click. */

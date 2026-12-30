@@ -89,7 +89,7 @@ function lanes(places: Places, on: boolean) {
   const coins = [NEW_LANE[0]!, NEW_LANE[1]!, EDGE_COINS[2]!, GRADUATING_LANE[0]!, GRADUATED_LANE[0]!].flatMap((coin) => [false, true].map((held) =>
     ({ held, coin: { ...coin, key: `${coin.key}-${held}`, address: `0x${coin.key}`, verified: true, spark, holders: 18_412, activity: held ? HEAVY_ACTIVITY : BUSY_ACTIVITY } })));
   return <Boosts keys={coins.map(({ coin }) => coin.key)} on={on} places={places}><div className={density.history} data-density="standard"><div data-desktop-home="" style={{ display: "flex", gap: 16 }}>
-    {[320, 420].map((width) => <div key={width} style={{ flex: "none", width }}><DesktopLane empty="" filter={{}} lane="new" onFilterChange={noop} title="New">
+    {[320, 420].map((width) => <div key={width} style={{ flex: "none", width }}><DesktopLane empty="" lane="new">
       {coins.map(({ coin, held }) => <DesktopCoinRow coin={coin} key={coin.key} lane={coin.kind === "bonding" ? "new" : coin.kind === "graduated" ? "graduated" : "graduating"} onQuickBuy={noop}
         quickBuy={QUICK_BUY_2_SUI} quickSell={held ? { held: true, onSell: noop } : undefined} />)}
     </DesktopLane></div>)}
