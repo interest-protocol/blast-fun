@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { createPublicReadCache } from "@blast/core/lib/public-read-cache.ts";
 import { createRedisConnection } from "@blast/core/lib/redis.ts";
+import { PUBLIC_READ_OPTIONS } from "../../public-reads/shared-runtime.ts";
 
 import { createPadHome } from "../../launchpad-market/pad-home.ts";
 import type { ListedRow } from "./listed.ts";
@@ -105,4 +106,28 @@ test("a cold Trending process reads signed Home lines from Redis, then drops the
   assert.equal(named, 1);
   assert.equal(later?.items.length, 20);
   assert.ok(later?.items.every(item => !("price_usd_line" in item)));
+});
+
+test("a cold phone keeps its own deadline while a slower shared ranking finishes once", async () => {
+  const namespace = `test-${randomUUID()}`;
+  const started = Promise.withResolvers<void>();
+  let rankings = 0;
+  const servers = processes.map(redis => createTrendingLists({
+    firstTypes, readListed: async () => listed, perps: () => null,
+    readCoins: async path => {
+      if (path.includes("coin_types=")) throw new Error("lines unavailable");
+      rankings += 1;
+      started.resolve();
+      await delay(3_500);
+      return JSON.stringify({ coins });
+    },
+    store: { redis, namespace }, signingKey: "k", shared: createPublicReadCache(redis, namespace, "s".repeat(32), PUBLIC_READ_OPTIONS.social),
+  }));
+  const preload = servers[0]!.keepReady();
+  await started.promise;
+  await assert.rejects(servers[1]!.first(null), /Neither coins nor perps/);
+  // The failed first page rests for two seconds before the next request.
+  await Promise.all([preload, delay(2_100)]);
+  assert.equal((await servers[1]!.first(null)).items.length, 20);
+  assert.equal(rankings, 1);
 });

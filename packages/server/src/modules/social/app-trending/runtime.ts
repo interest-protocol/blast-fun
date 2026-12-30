@@ -21,9 +21,9 @@ const LISTED_START_MS = 500;
 /** A hundred coins without their lines are under 300 KB. */
 const COINS_BYTES = 1_024 * 1_024;
 
-async function readCoins(path: string): Promise<string> {
+async function readCoins(path: string, timeoutMs = COINS_MS): Promise<string> {
   const { infra } = runtimeConfig();
-  const response = await blastInfraFetch({ infra })(new URL(path, infra.origin), { cache: "no-store", headers: { accept: "application/json" }, signal: AbortSignal.timeout(COINS_MS) });
+  const response = await blastInfraFetch({ infra })(new URL(path, infra.origin), { cache: "no-store", headers: { accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) });
   if (response.status !== 200) {
     await response.body?.cancel();
     throw new Error(`The coin list answered ${response.status}.`);

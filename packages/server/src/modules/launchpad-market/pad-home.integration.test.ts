@@ -43,3 +43,34 @@ test("Redis keeps the page that was read last, whichever process stores it last,
   const left = Number(await redis.execute(["PTTL", key]));
   assert.ok(left > 500_000 && left <= 560_000, `${left}`);
 });
+
+test("four publishers spread Home starts across the fleet and keep the interactive path independent", { skip: !url }, async (t) => {
+  assert.ok(url && ["127.0.0.1", "localhost"].includes(new URL(url).hostname));
+  const redis = createRedisConnection(url, "cache");
+  t.after(() => redis.close());
+  await redis.warm();
+  const store = { redis, namespace: `test:${randomUUID()}`, signingKey: "synthetic" };
+  const starts: string[] = [];
+  const waits: (number | undefined)[] = [];
+  const servers = Array.from({ length: 4 }, () => createPadHome({ store, read: async (path, timeoutMs) => {
+    waits.push(timeoutMs);
+    starts.push(path);
+    throw new Error("reader delayed");
+  } }));
+  const tick = async () => {
+    await Promise.all(servers.map(server => server.keepReady()));
+    await new Promise(resolve => setTimeout(resolve, 45));
+  };
+  await tick();
+  assert.equal(starts.length, 1, "one grant survives even a fast failure");
+  await tick();
+  assert.equal(starts.length, 1);
+  await new Promise(resolve => setTimeout(resolve, 400));
+  await tick();
+  assert.equal(starts.length, 2);
+  assert.notEqual(starts[0], starts[1]);
+  assert.deepEqual(waits, [4_750, 4_750]);
+  const interactive = createPadHome({ store, read: async () => answer(1) });
+  assert.ok(await interactive.read("suipump"), "on-demand first reads do not queue behind scheduled grants");
+  servers.forEach(server => server.stop());
+});

@@ -95,7 +95,7 @@ const padsOf = (name: string): string | null => (name === "all" ? null : [...nam
 
 export type TrendingListsDependencies = Readonly<{
   /** The text of one answer of blast-infra, or an error. It has its own deadline. */
-  readCoins: (path: string) => Promise<string>;
+  readCoins: (path: string, timeoutMs?: number) => Promise<string>;
   readHome?: PadHomeTrending | undefined;
   firstTypes: readonly string[];
   /** The coins of Blast's own list that have a price now. */
@@ -249,7 +249,8 @@ export function createTrendingLists({ readCoins, readHome, readListed, firstType
           const acquired = await store.redis.execute(["SET", key, "1", "NX", "PX", String(SHARED_READ_TTL_MS)]).catch(() => null);
           if (acquired !== "OK") throw new PreloadSkipped("Another process has the preload turn.");
         }
-        const page = coinRowsSchema.parse(JSON.parse(await readCoins(path)));
+        // A scheduled snapshot can take six seconds. Keep it inside the ten-second lease.
+        const page = coinRowsSchema.parse(JSON.parse(await readCoins(path, preload ? 7_000 : undefined)));
         rankedCoinsSchema.parse(page);
         return page;
       }, preload ? preloadRest : rest);

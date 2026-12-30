@@ -741,3 +741,16 @@ test("a busy follower can replay Home lines without waiting or resetting their a
   later(10_000);
   assert.deepEqual((await follower.atNow(first.cursor))?.items, []);
 });
+
+test("a scheduled ranking has time for the reader while ordinary requests keep their deadline", async () => {
+  const { server, state, readCoins } = world();
+  state.coins = [coin(1, 9, "5")];
+  const waits: number[] = [];
+  const source = async (path: string, timeoutMs = 3_000) => {
+    waits.push(timeoutMs);
+    return readCoins(path);
+  };
+  await server(true, source, undefined, null).keepReady();
+  await server(true, source, undefined, null)();
+  assert.deepEqual(waits, [7_000, 3_000, 3_000]);
+});

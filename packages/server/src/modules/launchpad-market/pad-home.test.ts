@@ -6,7 +6,7 @@ import { PAD_HOME_LIST_NAMES, PAD_HOME_READ_MS, PAD_HOME_SCOPES, padHomeListPath
 import { padCoinsPath } from "@blast/core/modules/launchpad-contract/pads.ts";
 
 import { testClient } from "../../../../core/test/fixtures/lib/web-security/client-address.ts";
-import { createPadHome, type PadHomeRead } from "./pad-home.ts";
+import { createPadHome, PAD_HOME_TICK_MS, type PadHomeRead } from "./pad-home.ts";
 import { createMarketRoutes, PAD_HOME_CACHE_CONTROL } from "./routes.ts";
 
 const NOW = 1_798_488_000_000;
@@ -52,6 +52,18 @@ function fleet(change: Partial<Record<ListName, Answer>> = {}) {
       commands.push(command!);
       if (down) throw new Error("away");
       if (command === "MGET") return rest.map(get);
+      if (command === "EVALSHA" && rest[2]?.endsWith(":pace")) {
+        const size = Number(rest[1]);
+        const [pace, ...turns] = rest.slice(2, 2 + size);
+        const [spacing, ...intervals] = rest.slice(2 + size).map(Number);
+        if (get(pace!) !== null) return [];
+        const winner = turns.findIndex(key => get(key) === null);
+        if (winner !== -1) {
+          values.set(turns[winner]!, { value: "1", untilMs: ms + intervals[winner]! });
+          values.set(pace!, { value: "1", untilMs: ms + spacing! });
+        }
+        return [winner + 1, ...turns.map(key => get(key) === null ? -2 : values.get(key)!.untilMs - ms)];
+      }
       if (command === "EVALSHA") {
         // The same as the script does: `pad-home.integration.test.ts` runs that one.
         const [, , key, mine, value, px, apart] = rest as [string, string, string, string, string, string, string];
@@ -105,15 +117,18 @@ test("a list goes on only from a place that its next page takes", async () => {
 });
 
 test("the processes share one read of each list, however many people ask, and any of them has the answer", async () => {
-  const { server, asked, later, most } = fleet();
+  const { server, asked, later, most, readTimes } = fleet();
   const servers = Array.from({ length: 4 }, () => server({ waits: { first: 2_000, old: 1_000 } }));
   await Promise.all(servers.flatMap((each) => [each.get(), each.get()]));
   assert.equal(asked.length, 4);
-  for (let second = 0; second < 30; second += 1) {
-    later(SECOND);
-    for (const each of servers) void each.keepReady();
-    await settle();
+  for (let ms = 0; ms < 30 * SECOND; ms += PAD_HOME_TICK_MS) {
+    later(PAD_HOME_TICK_MS);
+    await Promise.all(servers.map(each => each.keepReady()));
+    await new Promise(resolve => setTimeout(resolve, 5));
   }
+  await settle();
+  const starts = [...readTimes.values()].flat().filter(ms => ms > NOW).sort((a, b) => a - b);
+  assert.ok(starts.slice(1).every((ms, index) => ms - starts[index]! >= 400));
   const count = (scope: PadHomeScope) => asked.filter((path) => (new URL(path, "https://infra.test").searchParams.get("pad") ?? "all") === scope).length;
   assert.deepEqual(PAD_HOME_SCOPES.map(count).map((reads, place) => (place === 0 ? reads >= 20 && reads <= 28 : reads === 8)), [true, true, true, true, true], "every 5 and every 15 seconds");
   assert.ok(most() <= 8, "two at a time for each process");
@@ -286,8 +301,8 @@ test("while nothing can be read, Redis is asked no more often than once a second
 test("every launchpad gets its turns when reads are slow, and nothing is read after the end", async () => {
   const { server, asked, later } = fleet({ trending: () => settle().then(() => JSON.stringify(page([1]))) });
   const home = server();
-  for (let second = 0; second < 40; second += 1) {
-    later(3 * SECOND);
+  for (let second = 0; second < 120; second += 1) {
+    later(SECOND);
     void home.keepReady();
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
@@ -324,7 +339,7 @@ test("a page that can't be kept leaves the last one where it is", async () => {
 
 test("Trending shares only the five signed volume pages without asking for another market read", async () => {
   const { server, asked, commands, later } = fleet({ trending: page([4], "bonding", { coin: { price_usd_line: ["1.234567890", null] } }) });
-  await server().keepReady();
+  await server().read("all");
   await settle();
   const before = asked.length;
   const follower = server();
@@ -338,4 +353,21 @@ test("Trending shares only the five signed volume pages without asking for anoth
   assert.equal((await follower.trendingCoins()).get(id(4))?.readMs, NOW);
   assert.deepEqual(commands, ["MGET", "MGET"]);
   assert.equal(asked.length, before);
+});
+
+test("a fast cold page on this server can still start while scheduled reads hang", async () => {
+  const never = () => new Promise<string>(() => undefined);
+  const { server, answers, later, most } = fleet({ trending: never, new: never });
+  const home = server({ waits: { first: 500, old: 100 } });
+  await home.keepReady();
+  later(500);
+  await home.keepReady();
+  await settle();
+  answers.trending = page([1]);
+  answers.new = page([2]);
+  const shown = await home.get("popular");
+  assert.ok(shown.lists.trending);
+  assert.ok(shown.lists.new);
+  assert.ok(most() <= 2);
+  home.stop();
 });
