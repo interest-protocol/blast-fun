@@ -125,5 +125,13 @@ test("a second the connection was lost in is read by itself, and nothing else th
   // Or Live itself told the second whole, and a page read before that comes late.
   const told = followLive(followLive(held, page([{ ...candle(120), close: "7", trades: 9 }, candle(121)])), page(candles(121, 123)));
   assert.equal(addSecond(told, 120_000, answer([full], 123)), told);
+  // The other way round, too: Live's word is the newer one, also once the second rolls on.
+  const corrected = followLive(read, page([{ ...candle(120), close: "7", trades: 9 }, candle(121)]));
+  assert.deepEqual(whole(corrected).candles.map(({ close }) => close).slice(-2), ["7", candle(121).close]);
+  assert.equal(followLive(corrected, page(candles(121, 123))).older.at(-1)!.close, "7");
+  // Two lost in one minute take one read.
+  const two = { ...held, older: held.older.map((each) => each.bucketStart === 119_000 ? { ...each, unseen: true as const } : each) };
+  assert.deepEqual(missingSeconds(two), [119_000, 120_000]);
+  assert.deepEqual(missingSeconds(addSecond(two, 119_000, answer([candle(119), full], 121))!), []);
   assert.deepEqual(whole(addSecond(later, 120_000, answer([full], 123))!).candles.map(({ bucketStart, trades }) => [bucketStart / 1_000, trades > 1]), [[118, false], [119, false], [120, true], [121, false], [122, false]]);
 });

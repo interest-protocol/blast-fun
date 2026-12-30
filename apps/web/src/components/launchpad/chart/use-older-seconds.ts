@@ -41,8 +41,6 @@ type Missing = Readonly<{ target: string; poolKey: string; second: number }>;
 const missingOf = (held: ReadonlyMap<string, HeldSeconds>): readonly Missing[] =>
   [...held].flatMap(([poolKey, seconds]) => missingSeconds(seconds).map((second) => ({ target: `${poolKey}:${second}`, poolKey, second })));
 
-/** What going back starts from. A chart that starts again inside a second it has only the last price of is a new one. */
-const startOf = (pool: string, held: HeldSeconds | undefined) => held?.live[0]?.unseen && !held.older.length ? `${pool}:${held.live[0].bucketStart}` : pool;
 
 const withOlder = (section: SourceState | null, held: HeldSeconds | undefined): SourceState | null =>
   section && held && "data" in section ? { ...section, data: wholePage(section.data, held) } : section;
@@ -95,7 +93,7 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
     // While one try waits, going further back is still ahead of the next.
     if (busy.current || pool === null) return;
     const seconds = held.get(pool);
-    const start = startOf(pool, seconds);
+    const start = `${pool}:${seconds?.began}`;
     if (going.current.start !== start) going.current = { start, missed: 0, at: Infinity };
     const further = at < going.current.at;
     going.current.at = at;
@@ -107,6 +105,7 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
   // A second the connection was lost in is read wherever the viewer is.
   const missing = useMemo(() => on ? missingOf(held) : [], [on, held]);
   const fill = useEffectEvent(() => {
+    if (!on) return;
     // Each second has its own count for as long as it is missing. The one asked for least goes first, so none waits for good.
     const counts = filling.current = new Map(missing.map(({ target }) => [target, filling.current.get(target) ?? { missed: 0 }]));
     const next = missing.toSorted((a, b) => counts.get(a.target)!.missed - counts.get(b.target)!.missed)[0];

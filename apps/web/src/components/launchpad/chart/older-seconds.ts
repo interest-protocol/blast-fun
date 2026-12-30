@@ -7,6 +7,8 @@ import type { ChartCandle, ChartCandlePage } from "./chart-model.ts";
 export type HeldSeconds = Readonly<{
   live: readonly ChartCandle[];
   older: readonly ChartCandle[];
+  /** The second it began at. A page that starts after everything held begins it again. */
+  began?: number;
   /** They reach the pool's first trade. */
   complete: boolean;
   /** How many of `older` it keeps, once some were read: those and what rolls on after them. */
@@ -18,11 +20,12 @@ const ROLLED_SECONDS = 2_000;
 
 /**
  * Both, once each. A live page cut inside its first second knows only that second's last price. `older` can hold it whole,
- * read once it was over, and then stands for it.
+ * read once it was over, and then stands for it. Once Live tells it whole, Live's word is the newer one.
  */
 function joined({ older, live }: Pick<HeldSeconds, "older" | "live">): readonly ChartCandle[] {
   if (!older.length) return live;
-  return [...older, ...(older.at(-1)!.bucketStart === live[0]?.bucketStart ? live.slice(1) : live)];
+  if (older.at(-1)!.bucketStart !== live[0]?.bucketStart) return [...older, ...live];
+  return live[0].unseen ? [...older, ...live.slice(1)] : [...older.slice(0, -1), ...live];
 }
 
 /** Where what is held begins: everything before it can still be read. */
@@ -43,14 +46,14 @@ export function followLive(held: HeldSeconds | undefined, page: Pick<ChartCandle
   const live = page.candles;
   const whole = page.truncated === false;
   const first = live[0]?.bucketStart;
-  if (!held || first === undefined) return held ?? { live, older: [], complete: whole };
+  if (!held || first === undefined) return held ?? { live, older: [], complete: whole, began: first };
   // It holds every trade there is, also where it corrects what was held.
   if (whole) return live === held.live && held.complete && !held.older.length ? held : { ...held, live, older: [], complete: true };
   if (first === held.live[0]?.bucketStart) return live === held.live ? held : { ...held, live };
   const known = joined(held);
   const last = known.at(-1);
   // The page starts after everything held: trades between the two were never read.
-  if (!last || last.bucketStart < first) return { live, older: [], complete: false };
+  if (!last || last.bucketStart < first) return { live, older: [], complete: false, began: first };
   const older = known.filter(({ bucketStart }) => bucketStart < first);
   const room = held.room ?? ROLLED_SECONDS;
   if (older.length <= room) return { ...held, live, older };
@@ -93,7 +96,10 @@ export function addSecond(held: HeldSeconds, second: number, page: OlderPage): H
   // Live can have told it whole while the page was on its way.
   if (!missingSeconds(held).includes(second)) return held;
   const older = held.older.filter(({ bucketStart }) => bucketStart < second);
-  return { ...held, older: [...older, whole, ...held.older.slice(older.length + 1)] };
+  const filled = { ...held, older: [...older, whole, ...held.older.slice(older.length + 1)] };
+  // Another one lost in the same minute is on this page too, and needs no read of its own.
+  const next = missingSeconds(filled).find((other) => page.candles.some(({ bucketStart }) => bucketStart === other));
+  return next === undefined ? filled : addSecond(filled, next, page) ?? filled;
 }
 
 /** The live page with everything held before it. */

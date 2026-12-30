@@ -1403,6 +1403,8 @@ for (const kind of ["legacy", "pool"] as const) test(`a ${kind === "legacy" ? "l
 
 // This fails if going back to Live reads the trades again while none landed.
 test("Live is read once for a chart that leaves it and comes back to it", async (t) => {
+  t.after(() => window.localStorage.removeItem("blast.coin-chart.controls"));
+  t.after(() => window.history.replaceState(null, "", window.location.pathname));
   const trades = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-trades-cetus.json", import.meta.url), "utf8"));
   const provenance = { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 };
   const { checkpoint } = CANDLES.provenance;
@@ -1472,6 +1474,7 @@ for (const [name, visit] of Object.entries(FIRST_VISITS)) test(`on a first visit
 });
 
 test("1 second candles pressed while the chart still decides are the viewer's pick, also on a quiet pool", async (t) => {
+  t.after(() => window.history.replaceState(null, "", window.location.pathname));
   t.after(() => window.localStorage.removeItem("blast.coin-chart.controls"));
   const provenance = { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 };
   let answer = () => {};

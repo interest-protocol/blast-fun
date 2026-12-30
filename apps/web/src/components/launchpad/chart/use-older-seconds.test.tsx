@@ -54,15 +54,15 @@ async function losing(t: import("node:test").TestContext, answer: () => readonly
   const requests: number[] = [];
   const read = async (_pool: string, request: { to: number }) => { requests.push(request.to); return { candles: answer() as never, through: 1_000_000 }; };
   let shown: ReturnType<typeof useOlderSeconds> | null = null;
-  function Chart({ state }: { state: never }) {
-    shown = useOlderSeconds(state, true, read);
+  function Chart({ state, live = true }: { state: never; live?: boolean }) {
+    shown = useOlderSeconds(state, live, read);
     return null;
   }
   const root = createRoot(dom.document.body.appendChild(dom.document.createElement("div")));
   t.after(async () => { await act(async () => root.unmount()); });
   await act(async () => root.render(<Chart state={chart([second(119), second(120)], false)} />));
   assert.deepEqual([requests.length, shown!.older], [0, null]);
-  const render = (candles: readonly object[]) => act(async () => root.render(<Chart state={chart(candles, true)} />));
+  const render = (candles: readonly object[], live = true) => act(async () => root.render(<Chart live={live} state={chart(candles, true)} />));
   return {
     requests,
     render,
@@ -97,6 +97,10 @@ test("a second given up on stays so while others come and go, and none of them w
   await lose(120);
   await wait();
   assert.equal(requests.length, 5);
+  await render([{ ...second(120, 0), unseen: true }], false);
+  await render([{ ...second(120, 0), unseen: true }]);
+  await wait();
+  assert.equal(requests.length, 5, "leaving Live and coming back is no reason to start over");
   await render([{ ...second(120, 0), unseen: true }, second(260)]);
   await render([{ ...second(260, 0), unseen: true }]);
   await wait();
