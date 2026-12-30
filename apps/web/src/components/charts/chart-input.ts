@@ -2,8 +2,8 @@ import { trackpadGestures, wheelAction, wheelPixels } from "./tradingview-model.
 
 type WheelControls = {
   pan: (pixels: number) => void;
-  zoom: (pixels: number, clientX: number) => void;
-  page?: () => void;
+  /** A null clientX keeps the right edge in place. */
+  zoom: (pixels: number, clientX: number | null) => void;
   capture?: boolean;
   accepts?: (event: Event) => boolean;
 };
@@ -11,16 +11,18 @@ type WheelControls = {
 /** Safari reports a trackpad pinch as successive scales instead of Ctrl + wheel. */
 type Gesture = Event & { scale: number; clientX: number };
 
-export function bindChartWheel(node: HTMLElement, { pan, zoom, page, capture = false, accepts }: WheelControls) {
+export function bindChartWheel(node: HTMLElement, { pan, zoom, capture = false, accepts }: WheelControls) {
   function wheel(event: WheelEvent) {
     if (accepts && !accepts(event)) return;
-    // KLineCharts claims even a vertical wheel on its inner canvas. Leave the browser's default intact.
+    // Stop the inner KLineCharts listener from applying a second zoom.
     if (capture) event.stopPropagation();
-    const action = wheelAction(event);
-    if (action === "page") return page?.();
     event.preventDefault();
-    if (action === "pan") pan(wheelPixels(event.deltaX, event.deltaMode));
-    else zoom(wheelPixels(event.deltaY, event.deltaMode), event.clientX);
+    const action = wheelAction(event);
+    if (action === "pan") return pan(wheelPixels(event.deltaX, event.deltaMode));
+    const pixels = wheelPixels(event.deltaY, event.deltaMode);
+    if (action === "pointerZoom") return zoom(pixels, event.clientX);
+    // Keep fine trackpad steps proportional and a full wheel notch near a 10% change.
+    zoom(Math.max(-50, Math.min(50, pixels / 2)), null);
   }
   let pinch = 1;
   function start(event: Event) {

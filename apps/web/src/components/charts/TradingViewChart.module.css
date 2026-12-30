@@ -31,35 +31,6 @@
 }
 .credit:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { .credit:active { transform: none; opacity: .7; } }
-.zoomHint {
-  position: absolute;
-  top: 0.5rem;
-  left: 50%;
-  translate: -50% 0;
-  /* Above the library's canvases, which stack themselves. */
-  z-index: 3;
-  padding: 0.25rem 0.5rem;
-  border-radius: var(--r-sm);
-  background: var(--card);
-  color: var(--muted);
-  font-size: 0.75rem;
-  line-height: 1.4;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity var(--t2) var(--ease-std);
-}
-.zoomHint[data-visible] {
-  opacity: 1;
-}
-@media (max-width: 760px), (pointer: coarse) {
-  .zoomHint { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .zoomHint {
-    transition: none;
-  }
-}
 .failure {
   position: absolute;
   inset: 0.5rem;

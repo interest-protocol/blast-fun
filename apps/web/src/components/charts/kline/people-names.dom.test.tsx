@@ -288,7 +288,9 @@ for (const input of ["wheel", "drag"]) test(`a trader mark passes a ${input} to 
     node.dispatchEvent(new dom.window.WheelEvent("wheel", { bubbles: true, cancelable: true, ...init }));
   if (input === "wheel") {
     await act(async () => {
-      assert.equal(wheel(mark, { deltaY: 40 }), true);
+      assert.equal(wheel(mark, { deltaY: -40 }), false);
+      assert.notEqual(x(), start);
+      assert.equal(wheel(mark, { deltaY: 40 }), false);
       assert.equal(wheel(mark, { deltaX: -16 }), false);
     });
     assert.equal(x(), start + 16);

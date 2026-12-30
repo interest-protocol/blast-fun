@@ -3,7 +3,7 @@
 import { shortUtcDate } from "#web/components/blast-ui/date-label.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
-import { useContext, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { useContext, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import clsx from "clsx";
 import type {
   IChartApi,
@@ -46,7 +46,6 @@ import { desktopChartInput } from "./use-mobile-chart-layout.ts";
 import { chartProjectionQueue } from "./chart-projection.ts";
 import { seriesChange } from "./series-change.ts";
 import styles from "./TradingViewChart.module.css";
-import { useZoomHint } from "./zoom-hint";
 
 const dayTick = new Intl.DateTimeFormat("en-GB", { month: "short", day: "numeric", timeZone: "UTC" });
 const DEFAULT_MARGINS = { top: 0.12, bottom: 0.12 };
@@ -135,7 +134,7 @@ export function TradingViewChart({
   ...plot
 }: Props) {
   const coinViewport = liveViewport && interactive;
-  const { host, returnLive, failed, browsing, firstFramePainted, showZoomHint } = useTradingViewPlot({
+  const { host, returnLive, failed, browsing, firstFramePainted } = useTradingViewPlot({
     ...plot, preview, compact, interactive, coinAxes, liveViewport,
   });
   return <ChartSurface
@@ -148,8 +147,6 @@ export function TradingViewChart({
     showFooter={coinAxes || coinViewport}
     showLiveButton={coinViewport && browsing && !failed}
     onReturnLive={() => returnLive.current?.()}
-    interactive={interactive}
-    showZoomHint={showZoomHint}
     failed={failed}
   />;
 }
@@ -184,7 +181,6 @@ function useTradingViewPlot({
   const [failed, setFailed] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [firstFramePainted, setFirstFramePainted] = useState(false);
-  const zoomHint = useZoomHint();
   const theme = usePageTheme();
   const coinViewport = liveViewport && interactive;
   const ready = useEffectEvent((handle: ChartHandle) => onReady?.(handle));
@@ -193,8 +189,6 @@ function useTradingViewPlot({
     : 0);
   const project = useEffectEvent((handle: ChartHandle, settled: boolean) => onProject?.(handle, settled));
   const select = useEffectEvent((at: number) => onSelect?.(at));
-  const showHint = useEffectEvent(() => zoomHint.show());
-  const hideHint = useEffectEvent(() => zoomHint.hide());
 
   const model = useMemo(() => ({ series, timeline, priceFormatter, latestPrice }), [series, timeline, priceFormatter, latestPrice]);
   const mountKey = livePool || coinViewport ? series.map((s) => `${s.type}:${s.pane ?? 0}`).join("|") : model;
@@ -281,8 +275,10 @@ function useTradingViewPlot({
         manual = true;
         if (coinViewport) scale.applyOptions({ fixLeftEdge: false });
       }
-      unbindWheel = bindChartWheel(node!, {
-        page: () => showHint(),
+      const wheelArea = node!.closest<HTMLElement>("[data-pool-plot]") ?? node!;
+      unbindWheel = bindChartWheel(wheelArea, {
+        accepts: event => node!.contains(event.target as Node)
+          || (event.target instanceof Element && !!event.target.closest("[data-wallet-marker]")),
         pan(delta) {
           const range = viewport.read();
           if (!range) return;
@@ -291,14 +287,16 @@ function useTradingViewPlot({
           else scale.scrollToPosition(pannedPosition(scale.scrollPosition(), delta, scale.width() / Math.max(range.to - range.from, 1)), false);
         },
         zoom(delta, clientX) {
-          hideHint();
           const range = viewport.read();
           if (!range) return;
-          const x = pointerX(clientX, node!.getBoundingClientRect().left);
-          const next = zoomChartRangeAtPixel(range, x, scale.width(), delta, fitCount(scale.width()));
+          const width = scale.width();
+          const x = clientX === null ? width - 1 : pointerX(clientX, node!.getBoundingClientRect().left);
+          const next = zoomChartRangeAtPixel(range, x, width, delta, fitCount(width));
           if (next === range) return;
-          startManual();
-          viewport.write(next);
+          // A manual view holds its timestamps when a new candle arrives. Plain live zoom should still follow it.
+          const following = clientX === null && coinViewport && !manual && atLiveEdge(range, times.length, width);
+          if (!following) startManual();
+          viewport.write(following ? liveChartRange(next, times.length, width) : next);
         },
       });
       if (!desktop) return;
@@ -403,7 +401,7 @@ function useTradingViewPlot({
             return `${shortUtcDate(date)} · ${date.toISOString().slice(11, 19)} UTC`;
           },
         },
-        // A vertical wheel scrolls the page; the listeners below pan on a sideways swipe and zoom on Ctrl/⌘ + wheel or a pinch (audit F41).
+        // Both chart libraries use bindChartWheel for mouse and trackpad input.
         handleScroll: interactive ? { vertTouchDrag: false, mouseWheel: false, pressedMouseMove: !desktop } : false,
         handleScale: interactive ? { mouseWheel: false } : false,
         kineticScroll: { mouse: false, touch: false },
@@ -607,10 +605,10 @@ function useTradingViewPlot({
     if (active.current) project(active.current, false);
   }, [projectionKey]);
 
-  return { host, returnLive, failed, browsing, firstFramePainted, showZoomHint: zoomHint.visible };
+  return { host, returnLive, failed, browsing, firstFramePainted };
 }
 
-function ChartSurface({ host, className, compact, label, preview, coinViewport, showFooter, showLiveButton, onReturnLive, interactive, showZoomHint, failed }: Readonly<{
+function ChartSurface({ host, className, compact, label, preview, coinViewport, showFooter, showLiveButton, onReturnLive, failed }: Readonly<{
   host: Ref<HTMLDivElement>;
   className?: string;
   compact: boolean;
@@ -620,11 +618,8 @@ function ChartSurface({ host, className, compact, label, preview, coinViewport, 
   showFooter: boolean;
   showLiveButton: boolean;
   onReturnLive: () => void;
-  interactive: boolean;
-  showZoomHint: boolean;
   failed: boolean;
 }>) {
-  const zoomKey = useSyncExternalStore(noSubscribe, platformZoomKey, () => "Ctrl");
   const accessibility = chartSurfaceAccessibility(label, coinViewport, Boolean(preview));
   const credit = !compact && (
     <a
@@ -650,11 +645,6 @@ function ChartSurface({ host, className, compact, label, preview, coinViewport, 
         {showLiveButton && <KitButton size="xs" onClick={onReturnLive}>Back to live</KitButton>}
         {credit}
       </div> : credit}
-      {interactive ? (
-        <span className={styles.zoomHint} data-visible={showZoomHint || undefined} aria-hidden="true">
-          {zoomKey} + scroll to zoom
-        </span>
-      ) : null}
       {failed ? (
         <span className={styles.failure} role="status">
           Chart unavailable. Refresh to retry.
@@ -955,9 +945,6 @@ function bindPlotMouse(node: HTMLElement, chart: IChartApi, drawn: ChartHandle["
     pricesChanged();
   });
 }
-
-const noSubscribe = () => () => {};
-const platformZoomKey = () => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl");
 
 /** The price axis keeps 4.75rem, the width of the TradingView credit beneath it, at the reader's font size. */
 function priceAxisWidth(): number {
