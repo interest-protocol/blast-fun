@@ -12,7 +12,7 @@ import { bindEndpoints } from "./route-handlers.ts";
 import { apiRouter } from "./routing-request.ts";
 
 export function createEffectHttp(
-  dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">,
+  dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs" | "padHome">,
 ) {
   const handle = marketHandler(createMarketRead(dependencies, "public-reads"));
   const routes = Object.values(MarketApi.endpoints).map((endpoint) => ({ endpoint }));

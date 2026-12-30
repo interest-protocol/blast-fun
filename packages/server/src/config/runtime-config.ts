@@ -9,6 +9,8 @@ import { trialInvites } from "@blast/server/modules/social/telegram/trial-store.
 import { z } from "zod";
 
 import { parseBlastTradeFee, type BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
 import { boundedInteger } from "@blast/core/lib/config/bounded-integer.ts";
 import {
   PROMOTION_DEFAULT_HOURS,
@@ -123,6 +125,10 @@ export type RuntimeConfig = Readonly<{
   infra: BlastInfraSettings & Readonly<{ apiKey: string }>;
   /** `BLAST_MAYAN_BRIDGE_OUT_DEV=1` permits reverse Bridge on dev's verified relay. */
   mayanBridgeOutDev: boolean;
+  /** `BLAST_APP_PERPS_READS=1`: the iPhone app may look at the perps markets. It trades none of them. */
+  appPerpsReads: boolean;
+  /** Listed coin types to place before quiet launches, in display order. */
+  appTrendingFirst: readonly string[];
   /** `BLAST_TRADE_FEE_BPS` + `BLAST_TRADE_FEE_RECEIVER`; null for no fee. */
   tradeFee: BlastTradeFee | null;
   /** Null while `PRESALE_SPONSOR_ADDRESS` is unset (sponsoring answers service_unavailable). */
@@ -285,6 +291,13 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     tradeBatchConcurrency: concurrencyFromEnvironment(environment, "BLAST_TRADE_BATCH_CONCURRENCY", 12, 64),
     infra: infraSettings(environment),
     mayanBridgeOutDev: environment.BLAST_MAYAN_BRIDGE_OUT_DEV === "1",
+    appPerpsReads: environment.BLAST_APP_PERPS_READS === "1",
+    appTrendingFirst: parsed("BLAST_APP_TRENDING_FIRST must list distinct canonical coin types.", () => {
+      const value = environment.BLAST_APP_TRENDING_FIRST?.trim();
+      if (!value) return [SUI_COIN_TYPE];
+      return z.array(z.string().trim().regex(COIN_TYPE)).max(100)
+        .refine((types) => new Set(types).size === types.length).parse(value.split(","));
+    }),
     tradeFee,
     sponsor: sponsorConfigFromEnvironment(environment, tradeFee),
     gasPool: gasPoolSettings(environment),
