@@ -71,11 +71,11 @@ function world() {
     list, heldList: async () => null,
     lines: async () => { if (state.linesAway) throw new Error("away"); return { from_ms: NOW, step_ms: 900_000, lines: [{ market_id: perpId(902), prices_usd: Array.from({ length: APP_PERP_LINE_POINTS }, (_, point) => (point < 3 ? null : String(point))) }] }; },
   };
-  const server = (stored = true, read = readCoins, shared: SharedPublicRead = (_key, load) => load(), venues: ReturnType<TrendingListsDependencies["perps"]> = perps) => {
-    const lists = createTrendingLists({ firstTypes, readCoins: read, readListed, perps: () => venues, store: stored ? { redis, namespace: "t" } : null, signingKey: "k", shared, now: () => ms });
+  const server = (stored = true, read = readCoins, shared: SharedPublicRead = (_key, load) => load(), venues: ReturnType<TrendingListsDependencies["perps"]> = perps, readHome?: TrendingListsDependencies["readHome"]) => {
+    const lists = createTrendingLists({ firstTypes, readHome, readCoins: read, readListed, perps: () => venues, store: stored ? { redis, namespace: "t" } : null, signingKey: "k", shared, now: () => ms });
     const route = createTrendingRoute({ kit, lists: () => lists }) as unknown as (request: Request) => Promise<Response>;
     const get = async (query = ""): Promise<AppTrending> => appTrendingSchema.parse(await (await route(new Request(`https://blast.fun/api/social/app/trending${query}`))).json());
-    return Object.assign(get, { keepReady: () => lists.keepReady() });
+    return Object.assign(get, { keepReady: () => lists.keepReady(), firstNow: lists.firstNow, atNow: lists.atNow });
   };
   return { state, asked, perps, perpsAsked: () => listed, values, readCoins, server, later: (by: number) => { ms += by; } };
 }
@@ -662,4 +662,82 @@ test("a phone joining a skipped preload can immediately use the reader", async (
   const [, page] = await Promise.all([get.keepReady(), get()]);
   assert.equal(names(page)[0], "C1");
   assert.equal(asked.filter(path => !path.includes("coin_types=")).length, 2);
+});
+
+const homeCoin = (row: Coin, readMs = NOW) => ({
+  readMs, checkpoint: 3,
+  coin: { ...row, pad: "blast", status: "bonding", price_usd_line: ["0.75", ...Array<null>(32).fill(null)], past_line: { closes_bps: [10000] } },
+});
+
+test("signed-in pages reuse Home lines across servers without re-reading launchpads or losing newer prices", async () => {
+  const { server, state, asked, later } = world();
+  state.coins = Array.from({ length: 42 }, (_, i) => coin(i + 1, 60 - i, "5"));
+  const home = new Map(state.coins.map(row => [row.launch_id, homeCoin(row)]));
+  later(2_000);
+  state.coins = state.coins.map(row => ({ ...row, price_usd: "0.91" }));
+  state.rowsAway = true;
+  const phone = () => server(true, undefined, undefined, null, async () => home);
+  const first = await phone()();
+  const next = await phone()(`?cursor=${first.next_cursor}`);
+  later(5_000);
+  const again = await phone()(`?cursor=${first.cursor}`);
+  assert.equal(first.cursor, again.cursor);
+  assert.deepEqual(names(first), names(again));
+  assert.equal(new Set([...names(first), ...names(next)]).size, 40);
+  for (const page of [first, next, again]) {
+    assert.deepEqual(page.missing, ["perps"]);
+    for (const item of page.items) {
+      assert.ok(item.kind === "coin");
+      assert.deepEqual(item["price_usd_line"], home.get(item.launch_id)?.coin.price_usd_line);
+      assert.deepEqual(item["past_line"], { closes_bps: [10000] });
+    }
+  }
+  assert.equal(first.items[0]?.kind === "coin" && first.items[0]["price_usd"], "0.91");
+  assert.equal(asked.length, 1);
+});
+
+test("late, mismatched and incomplete Home lines leave only uncovered launches for the named read", async () => {
+  const { server, state, asked } = world();
+  const rows = [1, 2, 3, 4].map(n => coin(n, 10, "7"));
+  state.coins = rows;
+  const home = new Map(rows.map(row => [row.launch_id, homeCoin(row)]));
+  home.get(id(2))!.coin.coin_type = rows[0]!.coin_type;
+  home.get(id(3))!.coin.price_usd_line.pop();
+  home.get(id(4))!.readMs -= MINUTE;
+  const first = await server(true, undefined, undefined, null, async () => home)();
+  assert.equal(first.items.length, 9);
+  assert.deepEqual(new URL(asked[1]!, "https://infra.test").searchParams.get("coin_types")?.split(","), rows.slice(1).map(row => row.coin_type));
+  assert.ok(first.items[0]?.kind === "coin" && first.items[0]["price_usd_line"]);
+});
+
+test("an unavailable Home cache still allows the ordinary line read", async () => {
+  const { server, state, asked } = world();
+  state.coins = [coin(1, 10, "7")];
+  const first = await server(true, undefined, undefined, null, async () => { throw new Error("away"); })();
+  assert.equal(names(first)[0], "C1");
+  assert.match(asked[1]!, /coin_types=.*line=1/);
+});
+
+test("a busy follower can replay Home lines without waiting or resetting their age", async () => {
+  const { server, state, later } = world();
+  state.coins = Array.from({ length: 42 }, (_, i) => coin(i + 1, 60 - i, "5"));
+  const home = new Map(state.coins.map(row => [row.launch_id, homeCoin(row)]));
+  const owner = await server(true, undefined, undefined, null)();
+  state.coinsAway = true;
+  let pulls = 0;
+  const follower = server(true, undefined, undefined, null, async () => {
+    pulls += 1;
+    if (pulls > 1) throw new Error("away");
+    return home;
+  });
+  const first = await follower();
+  assert.equal(first.cursor, owner.cursor);
+  state.storeHangs = true;
+  later(5_000);
+  assert.deepEqual((await follower.firstNow(null))?.items, first.items);
+  assert.deepEqual((await follower.atNow(first.cursor))?.items, first.items);
+  assert.equal(pulls, 1);
+  assert.deepEqual((await follower(`?cursor=${first.cursor}`)).items, first.items);
+  later(10_000);
+  assert.deepEqual((await follower.atNow(first.cursor))?.items, []);
 });

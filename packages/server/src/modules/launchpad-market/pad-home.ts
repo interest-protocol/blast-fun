@@ -57,6 +57,7 @@ const idOf = ({ scope, name }: Turn) => `${scope}:${name}`;
 const turnsOf = (scope: PadHomeScope): readonly Turn[] => PAD_HOME_LIST_NAMES.map((name) => ({ scope, name }));
 /** Everything together first. */
 const TURNS = PAD_HOME_SCOPES.flatMap(turnsOf);
+const VOLUME = TURNS.filter(({ name }) => name === "trending");
 
 /** A chart of a few points needs six digits, and the line is most of a coin's size. */
 function shortPrice(price: string): string {
@@ -139,6 +140,7 @@ export type PadHomeOptions = Readonly<{
 }>;
 
 export function createPadHome({ store, read, now = Date.now, waits = { first: FIRST_WAIT_MS, old: OLD_WAIT_MS } }: PadHomeOptions) {
+  const volume = createReadCache<ReadonlyMap<string, Seen>>(PAD_HOME_READ_MS, 1, now);
   const codec = store && pageCodec(store.signingKey);
   const pages = new Map<string, Page>();
   const keyOf = (turn: Turn, what: "page" | "turn") => `${store?.namespace}:pad-home:v1:${idOf(turn)}:${what}`;
@@ -290,6 +292,11 @@ export function createPadHome({ store, read, now = Date.now, waits = { first: FI
   return {
     /** The answer as JSON text, or null when there is none. */
     read: (scope: PadHomeScope): Promise<string | null> => held.read(scope, () => load(scope)),
+    /** Signed-in Trending can borrow these signed pages. A miss never starts a Home refresh. */
+    trendingCoins: () => volume.read("volume", async () => {
+      await pull(VOLUME);
+      return newestCoins(VOLUME.flatMap(turn => kept(turn) ?? []));
+    }),
     /** Reads every page whose time has come. Asked once a second, it keeps all answers ready. */
     async keepReady(): Promise<void> {
       if (store && !met && now() - bornMs < START_MS) {
@@ -305,4 +312,5 @@ export function createPadHome({ store, read, now = Date.now, waits = { first: FI
     },
   };
 }
+export type PadHomeTrending = ReturnType<typeof createPadHome>["trendingCoins"];
 export type PadHomeReader = ReturnType<typeof createPadHome>["read"];

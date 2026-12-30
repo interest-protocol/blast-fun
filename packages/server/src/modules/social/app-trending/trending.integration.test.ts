@@ -7,6 +7,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { createPublicReadCache } from "@blast/core/lib/public-read-cache.ts";
 import { createRedisConnection } from "@blast/core/lib/redis.ts";
 
+import { createPadHome } from "../../launchpad-market/pad-home.ts";
 import type { ListedRow } from "./listed.ts";
 import { createTrendingLists } from "./lists.ts";
 
@@ -72,4 +73,36 @@ test("a phone joining the first slow preload can page across two API processes",
   assert.deepEqual(next?.missing, ["perps"]);
   assert.deepEqual(again?.items, first.items);
   assert.equal(new Set([...first.items, ...next!.items].map(row => "coin_type" in row ? row.coin_type : row.market_id)).size, 40);
+});
+
+test("a cold Trending process reads signed Home lines from Redis, then drops them by their original age", async () => {
+  const namespace = `test-${randomUUID()}`;
+  let ms = Date.now();
+  const now = () => ms;
+  const store = (redis: typeof processes[number]) => ({ redis, namespace, signingKey: "synthetic" });
+  const line = ["0.175", ...Array<null>(32).fill(null)];
+  const source = createPadHome({ store: store(processes[0]), now, read: async () => JSON.stringify({
+    coins: coins.slice(0, 20).map(row => ({ ...row, status: "bonding", pad: "blast", price_usd_line: line })),
+    next_offset: 20, pads_checkpoint: 1, pads_timestamp_ms: ms, provenance: { checkpoint: 1, timestamp_ms: ms },
+  }) });
+  await source.read("all");
+  const home = createPadHome({ store: store(processes[1]), now, read: async () => { throw new Error("no market reads"); } });
+  let named = 0;
+  const list = createTrendingLists({
+    firstTypes, now, readHome: home.trendingCoins, readListed: async () => listed, perps: () => null,
+    readCoins: async path => {
+      if (path.includes("coin_types=")) { named += 1; throw new Error("lines unavailable"); }
+      return JSON.stringify({ coins });
+    },
+    store: { redis: processes[1], namespace }, signingKey: "k", shared: createPublicReadCache(processes[1], namespace, "s".repeat(32)),
+  });
+  const first = await list.first(null);
+  assert.equal(first.items.length, 20);
+  assert.ok(first.items.every(item => item.kind === "coin" && Array.isArray(item["price_usd_line"]) && item["price_usd_line"].length === 33));
+  assert.equal(named, 0);
+  ms += 31_000;
+  const later = await list.at(first.cursor);
+  assert.equal(named, 1);
+  assert.equal(later?.items.length, 20);
+  assert.ok(later?.items.every(item => !("price_usd_line" in item)));
 });

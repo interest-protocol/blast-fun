@@ -5,6 +5,7 @@ import { blastInfraFetch } from "@blast/core/modules/read-routing/blast-infra.ts
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 import { boundedTransactionRead } from "@blast/server/modules/social/home/bounded-read.ts";
+import { appPadHome } from "@blast/server/modules/launchpad-market/shared-runtime.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { sharedSocialRouteKit } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 
@@ -37,7 +38,9 @@ function lists() {
     const redis = configuredRedis("cache");
     const { publicReadNamespaces, subjectPepper, appTrendingFirst } = runtimeConfig();
     const store = redis && publicReadNamespaces ? { redis, namespace: publicReadNamespaces.social } : null;
-    return createTrendingLists({ firstTypes: appTrendingFirst, readCoins, readListed: () => boundedTransactionRead(replicaPool, "social.app-trending-listed")(LISTED_STATEMENT_MS, (database) => readListedRows(database, Date.now(), appTrendingFirst), AbortSignal.timeout(LISTED_START_MS)), perps: appPerpsMarkets, store, signingKey: subjectPepper, shared: publicReadCache("social") });
+    // A read-only view of the market namespace. Only the Home publisher schedules market reads.
+    const readHome = store ? appPadHome().trendingCoins : undefined;
+    return createTrendingLists({ readHome, firstTypes: appTrendingFirst, readCoins, readListed: () => boundedTransactionRead(replicaPool, "social.app-trending-listed")(LISTED_STATEMENT_MS, (database) => readListedRows(database, Date.now(), appTrendingFirst), AbortSignal.timeout(LISTED_START_MS)), perps: appPerpsMarkets, store, signingKey: subjectPepper, shared: publicReadCache("social") });
   });
 }
 

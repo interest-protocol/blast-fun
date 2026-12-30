@@ -9,6 +9,7 @@ import { APP_PERP_VENUES, type AppPerpLines, type AppPerpMarket, type AppPerpVen
 import { APP_TRENDING_PADS, APP_TRENDING_ROWS, type AppTrending, type AppTrendingItem } from "@blast/core/modules/social/contracts/app-trending.ts";
 
 import { outlivingRequest } from "../../../lib/request-work.ts";
+import type { PadHomeTrending } from "../../launchpad-market/pad-home.ts";
 import type { PerpsMarkets } from "../app-orders/perps/markets.ts";
 import { atMost, isResting, restAfterFailure, sharedVenueRead, VenueRestingError, within } from "../app-orders/perps/venue-limits.ts";
 import { createReadCache, SHARED_READ_TTL_MS, type SharedPublicRead } from "../read-cache.ts";
@@ -59,6 +60,9 @@ const COINS_ONLY_WAIT_MS = 1_800;
 const COLD_RANK_MS = ANSWER_MS - 150;
 /** While new figures of the coins are read, the ones before serve this much longer, so nobody waits on a page that people look at. */
 const ROWS_STALE_MS = 10 * SECOND;
+/** Per-pad Home pages refresh every 15s. Allow one missed refresh for the 45-minute line slots only. */
+const HOME_LINE_MS = 30 * SECOND;
+const HOME_WAIT_MS = 100;
 /** When new figures of the coins are late or can't be read, the last ones that this process saw serve this long. */
 const LAST_ROWS_MS = 60 * SECOND;
 /** The prices of Blast's own list. */
@@ -92,6 +96,7 @@ const padsOf = (name: string): string | null => (name === "all" ? null : [...nam
 export type TrendingListsDependencies = Readonly<{
   /** The text of one answer of blast-infra, or an error. It has its own deadline. */
   readCoins: (path: string) => Promise<string>;
+  readHome?: PadHomeTrending | undefined;
   firstTypes: readonly string[];
   /** The coins of Blast's own list that have a price now. */
   readListed: () => Promise<readonly ListedRow[]>;
@@ -106,9 +111,11 @@ export type TrendingListsDependencies = Readonly<{
   now?: () => number;
 }>;
 
-const coinRowsSchema = z.object({ coins: z.array(z.looseObject({ launch_id: z.string(), coin_type: z.string(), windows: z.looseObject({ "24h": z.looseObject({ traders: z.number().int().nonnegative() }) }) })) });
+const coinRowSchema = z.looseObject({ launch_id: z.string(), coin_type: z.string(), windows: z.looseObject({ "24h": z.looseObject({ traders: z.number().int().nonnegative() }) }) });
+const coinRowsSchema = z.object({ coins: z.array(coinRowSchema) });
 type CoinRows = Readonly<z.infer<typeof coinRowsSchema>>;
 type CoinRow = CoinRows["coins"][number];
+type HomeRows = Awaited<ReturnType<PadHomeTrending>>;
 
 function perpRow(market: AppPerpMarket, lines: Omit<AppPerpLines, "next_read_ms"> | null): AppTrendingItem {
   const { market_id, venue, symbol, name, logo_url, price_usd, stale, change_24h_bps, min_leverage, max_leverage, can_open, refusal } = market;
@@ -119,12 +126,14 @@ function perpRow(market: AppPerpMarket, lines: Omit<AppPerpLines, "next_read_ms"
   return { kind: "perp", market_id, venue, symbol, name, logo_url, price_usd, stale, change_24h_bps, min_leverage, max_leverage, can_open, refusal, people_24h: null, line };
 }
 
-export function createTrendingLists({ readCoins, readListed, firstTypes, perps, store, signingKey, shared, now = Date.now }: TrendingListsDependencies) {
+export function createTrendingLists({ readCoins, readHome, readListed, firstTypes, perps, store, signingKey, shared, now = Date.now }: TrendingListsDependencies) {
   const orders = createReadCache<Named>(LOOK_MS, CHOICES, now, { ms: ORDER_STALE_MS, label: "app_trending.order", quiet: isResting });
   const ranks = createReadCache<readonly RankedCoin[]>(SHARED_READ_TTL_MS, CHOICES, now, { ms: SHARED_READ_TTL_MS, label: "app_trending.ranks", quiet: isResting });
   const rows = createReadCache<CoinRows>(PAGE_MS, PAGES, now, { ms: ROWS_STALE_MS, label: "app_trending.rows", quiet: isResting });
   const listed = createReadCache<readonly ListedRow[]>(LISTED_MS, 1, now, { ms: LAST_ROWS_MS - LISTED_MS, label: "app_trending.listed", quiet: isResting });
   const lastCoins = new Map<string, Readonly<{ ms: number; row: CoinRow }>>();
+  // A follower may have the order and Home pages without ever having read the ranking itself.
+  let lastHome: HomeRows = new Map();
   const lastOrders = new Map<string, Named>();
   /** What `found` has ready, for who can't wait. */
   const ready = new Map<string, Order>();
@@ -343,11 +352,40 @@ export function createTrendingLists({ readCoins, readListed, firstTypes, perps, 
     }));
     return coins;
   }
+  function homeRow(place: Extract<Place, { launch: string }>): CoinRow | null {
+    const seen = lastHome.get(place.launch);
+    if (!seen || seen.coin["coin_type"] !== place.coin || seen.coin.price_usd_line?.length !== 33 || now() - seen.readMs >= HOME_LINE_MS) return null;
+    // Keep newer figures from the ranking, and never re-date either snapshot when borrowing its lines.
+    const last = lastCoins.get(place.launch);
+    const newer = last && last.ms > seen.readMs && last.row.coin_type === place.coin ? last : null;
+    if (now() - (newer?.ms ?? seen.readMs) >= PAGE_MS + ROWS_STALE_MS) return null;
+    if (!newer) return coinRowSchema.safeParse(seen.coin).data ?? null;
+    const row = newer.row;
+    if (Array.isArray(row["price_usd_line"]) && row["price_usd_line"].length === 33) return row;
+    return { ...row, price_usd_line: seen.coin.price_usd_line, past_line: row["price"] === null ? null : seen.coin["past_line"] };
+  }
   async function coinRows(places: readonly Place[], waitMs: number): Promise<ReadonlyMap<string, AppTrendingItem>> {
-    const coins = waitMs === 0 ? knownCoins(places) : await newCoins(places, waitMs).catch((error: unknown) => {
-      if (!isResting(error)) observeMetric("app_trending.coins", { step: "rows", cause: errorLabel(error) });
-      return knownCoins(places);
-    });
+    const started = performance.now();
+    const useHome = readHome && !perps();
+    if (useHome && waitMs > 0 && places.some(place => "launch" in place)) {
+      lastHome = await within(Math.min(waitMs, HOME_WAIT_MS), outlivingRequest(readHome)).catch(() => lastHome);
+    }
+    const coins: CoinRow[] = [];
+    const missing: Place[] = [];
+    for (const place of places) {
+      if (!("launch" in place)) continue;
+      const row = useHome && homeRow(place);
+      if (row) coins.push(row);
+      else missing.push(place);
+    }
+    if (missing.length) {
+      const left = Math.max(0, waitMs - (performance.now() - started));
+      const other = left === 0 ? knownCoins(missing) : await newCoins(missing, left).catch((error: unknown) => {
+        if (!isResting(error)) observeMetric("app_trending.coins", { step: "rows", cause: errorLabel(error) });
+        return knownCoins(missing);
+      });
+      coins.push(...other);
+    }
     return new Map(coins.map((coin) => [coin.launch_id, { ...coin, kind: "coin", people_24h: coin.windows["24h"].traders }]));
   }
   async function perpRows(places: readonly Place[], waitMs: number): Promise<ReadonlyMap<string, AppTrendingItem>> {
