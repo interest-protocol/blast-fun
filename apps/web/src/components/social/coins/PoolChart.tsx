@@ -4,6 +4,7 @@ import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type 
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { useFirstVisit, useOpening } from "./FirstVisit.tsx";
 import { readIndexedPool } from "./indexed-pool-query.ts";
 import { candlesAge, candlesAt, currentPoolCandles, EARLY_CANDLES_MS, earlyCandlesKey, edgeCheckpoint, keepPoolCandles, leavePool, leftPool, POOL_REFRESH_MS, poolCandlesQuery, poolPolling, poolReadRefusal, pricesLeft, readOpeningCandles, readPoolCandles, refreshingRead, warmPoolCandles } from "./pool-candles.ts";
 import { atCheckpoint, browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
@@ -62,7 +63,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   /** Wrap the chart and its fallback in the page's card. */
   frame?: (chart: ReactNode) => ReactNode;
 }>) {
-  const { controls, ready, commit, chosen, automatic } = useCoinChartControls(true, poolKey, initialControls, false, true);
+  const { controls, ready, commit, chosen, automatic, first } = useCoinChartControls(true, poolKey, initialControls, false, true, false, undefined, useOpening());
   // A saved range this pool barely traded in opens on all history instead, once (`useEntryRange`).
   const entryRange = useEntryRange();
   const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });
@@ -80,6 +81,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   const own = useChartPrice(poolKey);
   const latest = price === undefined ? own : price;
   const client = useAppQueryClient();
+  const { waits, leaves } = useFirstVisit(client, poolKey, first, initialControls, holding);
   const { queryKey } = poolCandlesQuery(poolKey, controls);
   const query = useQuery({
     queryKey,
@@ -132,7 +134,9 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     opened.current = poolKey;
     stream.current?.stop();
     stream.current = null;
-    const next = commit(choice, true, displayed, exact);
+    show(commit(choice, true, displayed, exact));
+  };
+  const show = (next: ChartControls) => {
     const nextKey = chartKey(next);
     const held = heldCandles(next);
     if (!held) { handoff.current = undefined; return; }
@@ -155,6 +159,12 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     checked.current = history.fresh;
     fit(history.times, controls);
   };
+  const decide = useEffectEvent((section: Section<ChartCandlePage>) => {
+    if (!leaves(section)) return;
+    stream.current?.stop();
+    stream.current = null;
+    show(commit(initialControls, false));
+  });
   const fitContext = useEffectEvent(async (section: Section<ChartCandlePage>, currentSection: () => Section<ChartCandlePage> | null) => {
     if (inspectedRef.current) return;
     const now = Date.now();
@@ -254,7 +264,12 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     let earlyTimer: ReturnType<typeof setTimeout> | undefined;
     let lateTimer: ReturnType<typeof setTimeout> | undefined;
     let lastSection: Section<ChartCandlePage> | undefined;
-    const inspect = () => { if (lastSection) void fitContext(lastSection, () => stream.current === client ? lastSection ?? null : null); };
+    const inspect = () => {
+      if (!lastSection) return;
+      decide(lastSection);
+      if (stream.current !== client) return;
+      void fitContext(lastSection, () => stream.current === client ? lastSection ?? null : null);
+    };
     const client = new ChartStream({
       pools: [poolKey], ...(coinType ? { coin: coinType } : {}), expected: null, migration: () => null,
       request: () => chartTailRequest(controls, Date.now()),
@@ -294,6 +309,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
         }
         lastSection = retainChartHistory(lastSection, section);
         inspect();
+        if (stream.current !== client) return;
         setState((previous) => afterChartSourceRead(previous.key === key ? previous : initialChart(key, true), key, "venue", section, null));
       },
     });
@@ -305,6 +321,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
       const draw = (section?: Section<ChartCandlePage>) => {
         lastSection = section;
         inspect();
+        if (stream.current !== client) return;
         setState(section ? afterChartSourceRead(initialChart(key, true), key, "venue", section, null) : initialChart(key, true));
       };
       const { section } = refreshingRead(read);
@@ -348,7 +365,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     keepContext={coinPage}
     source={{ curvePoolKey: null, venuePoolKey: poolKey, migration: null, expected: null, symbol, memeDecimals: decimals, quoteDecimals: quote.decimals, quoteType: quote.coinType, quoteSymbol: quote.symbol }}
     // While the dollar rate is still being read, the chart holds its loading frame rather than plot in the quote coin first.
-    state={state.key === key && !holding ? state : initialChart(key, true)}
+    state={state.key === key && !waits ? state : initialChart(key, true)}
     currentPrice={latest?.price ?? null}
     controls={displayed}
     // The history read holds candles from before a chosen range: those are left out of early candles too.

@@ -4,7 +4,7 @@ import test from "node:test";
 import { candleBucketStart, type Candle, type MigratedChart, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 
-import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, choseAllInterval, coinChoice, coinChoices, fitControls, initialChart, intervalOffReason, keepCoinChoice, linkedInterval, linkedRange, LIVE_CHART_CONTROLS, parseChartControls, preferredChartControls, quietRange, rangeIntervals, sparseVenue } from "./chart-model.ts";
+import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, choseAllInterval, coinChoice, coinChoices, fitControls, initialChart, intervalOffReason, keepCoinChoice, linkedInterval, linkedRange, LIVE_CHART_CONTROLS, parseChartControls, preferredChartControls, quietRange, rangeIntervals, sparseVenue, busyTape, choseNothing, opensOnSeconds } from "./chart-model.ts";
 
 import { ContextRetry, openingHistory } from "./chart-context-read.ts";
 import { canWidenPool, chartPoolKeys, type ChartSnapshot } from "./chart-client.ts";
@@ -350,4 +350,28 @@ test("every chart shortcut selects the advertised candles and fits a single sour
   assert.deepEqual(chooseCandle(LIVE_CHART_CONTROLS, "30s"), { interval: "30s", range: "all" });
   assert.deepEqual(chooseCandle({ range: "24h", interval: "5m" }, "1m"), { range: "24h", interval: "1m" });
   assert.deepEqual(preferredChartControls("range=7d", "?interval=1s", parseChartControls({}), "pool", false, true), LIVE_CHART_CONTROLS);
+});
+
+test("a coin under a day old or with 200 trades in a day opens on one-second candles; a quieter one does not", () => {
+  const day = 86_400_000, now = 40 * day;
+  assert.equal(opensOnSeconds(now - day + 1, 0, now), true, "new, before anyone traded it");
+  assert.equal(opensOnSeconds(now - day, 199, now), false);
+  assert.equal(opensOnSeconds(now - day, 200, now), true);
+  assert.equal(opensOnSeconds(undefined, 0, now), false, "an unknown age is not new");
+  const tape = (count: number, span: number) => Array.from({ length: count }, (_, index) => ({ timestampMs: now - span + index }));
+  assert.equal(busyTape(tape(200, day - 1), now), true);
+  assert.equal(busyTape(tape(200, day), now), false, "its 200th newest trade is a day old");
+  assert.equal(busyTape(tape(199, 60_000), now), false);
+  assert.equal(busyTape([...tape(50, 9 * day), ...tape(200, day - 1)], now), true, "only the newest 200 count");
+});
+
+test("a first visit is one with no candles named by a link or picked on any coin", () => {
+  const coin = "cetus:0x1234567890abcdef";
+  assert.equal(choseNothing("", "", coin), true);
+  assert.equal(choseNothing("", "?activity=1", coin), true);
+  for (const search of ["?interval=5m", "?range=24h", "?range=live"]) assert.equal(choseNothing("", search, coin), false, search);
+  for (const saved of ["seconds=1s", "seconds=30s", "range=all", "range=24h&interval.24h=5m"]) assert.equal(choseNothing(saved, "", coin), false, saved);
+  const fields = new URLSearchParams();
+  keepCoinChoice(fields, coin, { range: "all", interval: "1h" });
+  assert.equal(choseNothing(fields.toString(), "", coin), false);
 });

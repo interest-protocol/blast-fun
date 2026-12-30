@@ -2,7 +2,7 @@ import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathn
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
-import { CHART_CONTROLS_COOKIE, COIN_CHOICES, CHART_RANGES, LIVE_CHART_INTERVALS, chartKey, chartSearch, choseAllInterval, coinChoice, coinChoices, fitControls, keepCoinChoice, linkedInterval, linkedRange, preferredChartControls, quietRange, rangeInterval, type ChartCandlePage, type ChartControls } from "./chart-model";
+import { CHART_CONTROLS_COOKIE, COIN_CHOICES, CHART_RANGES, LIVE_CHART_INTERVALS, LIVE_CHART_CONTROLS, chartKey, chartSearch, choseAllInterval, choseNothing, coinChoice, coinChoices, fitControls, keepCoinChoice, linkedInterval, linkedRange, preferredChartControls, quietRange, rangeInterval, type ChartCandlePage, type ChartControls } from "./chart-model";
 
 import { listOriginHistoryState } from "#web/components/blast-ui/list-restoration.ts";
 
@@ -100,11 +100,12 @@ function usePageSearch(): string {
 /** No link names a range, and the viewer pressed none, on this coin or another: the chart may open on a closer look. */
 const choseNoRange = (saved: string, search: string, coin: string) => !linkedRange(search) && !coinChoice(saved, coin) && !linkedRange(saved);
 
-/** What a listed coin's or a sale's pool chart will open on: this coin's saved choice, as `useCoinChartControls` reads it, else `initial`. `chosen`: the viewer set its candle size, so all history is not fitted. `automatic`: nor its range. */
-export function savedPoolControls(poolKey: string, initial: ChartControls): Readonly<{ controls: ChartControls; chosen: boolean; automatic: boolean }> {
+/** What a listed coin's or a sale's pool chart will open on: this coin's saved choice, as `useCoinChartControls` reads it, else `initial`. `chosen`: the viewer set its candle size, so all history is not fitted. `automatic`: nor its range. `first`: they picked nothing, so it tries 1 second candles, and `initial` where the pool is quiet. */
+export function savedPoolControls(poolKey: string, initial: ChartControls): Readonly<{ controls: ChartControls; chosen: boolean; automatic: boolean; first: boolean }> {
   const saved = savedPreference("controls");
+  if (choseNothing(saved, "", poolKey)) return { controls: LIVE_CHART_CONTROLS, chosen: false, automatic: true, first: true };
   const chosen = choseAllInterval(saved, "", poolKey);
-  return { controls: preferredChartControls(saved, "", initial, poolKey, false, true), chosen, automatic: !chosen && choseNoRange(saved, "", poolKey) };
+  return { controls: preferredChartControls(saved, "", initial, poolKey, false, true), chosen, automatic: !chosen && choseNoRange(saved, "", poolKey), first: false };
 }
 
 /**
@@ -118,7 +119,8 @@ export function useOutdatedChart(requested: ChartControls, coin: string, livePre
   return outdated;
 }
 
-export function useCoinChartControls(compact: boolean | undefined, coin: string, initialControls: ChartControls, live = true, livePreset = live, seeded = false, autoAll?: () => ChartControls["interval"]) {
+export function useCoinChartControls(compact: boolean | undefined, coin: string, initialControls: ChartControls, live = true, livePreset = live, seeded = false, autoAll?: () => ChartControls["interval"], opening?: Readonly<{ seconds: boolean }>) {
+  // `opening`: a pool's chart, which tries 1 second candles on a first visit. `seconds`: the server found it to be one.
   const saved = useChartPreference("controls");
   const pageSearch = usePageSearch();
   const [search] = useState(pageSearch);
@@ -129,8 +131,10 @@ export function useCoinChartControls(compact: boolean | undefined, coin: string,
   // A seeded chart keeps the controls it opened on: a later server render (a refresh reads no chart) cannot move it.
   const [entry] = useState(initialControls);
   const { interval: initialInterval, range: initialRange } = seeded ? entry : initialControls;
+  const first = opening !== undefined && (saved === null ? opening.seconds : choseNothing(saved, search, coin));
   const preferred = useMemo(
     () => {
+      if (first) return LIVE_CHART_CONTROLS;
       const initial = { interval: initialInterval, range: initialRange };
       // A legacy local-only choice is mirrored for the next entry. Keep the current server plot intact.
       // An empty store still leaves the link's own controls to honor.
@@ -138,7 +142,7 @@ export function useCoinChartControls(compact: boolean | undefined, coin: string,
         ? preferredChartControls(saved, search, initial, coin, live, livePreset)
         : initial;
     },
-    [seeded, compact, saved, search, coin, initialInterval, initialRange, live, livePreset],
+    [first, seeded, compact, saved, search, coin, initialInterval, initialRange, live, livePreset],
   );
   const [selected, setControls] = useState<ChartControls | null>(null);
   const controls = !livePreset && selected?.range === "live" ? preferred : selected ?? preferred;
@@ -183,7 +187,7 @@ export function useCoinChartControls(compact: boolean | undefined, coin: string,
   const chosen = choseAllInterval(saved ?? "", pageSearch, coin);
   // A manual commit puts both choices in the page query. Automatic changes leave it alone.
   const automatic = saved !== null && !chosen && choseNoRange(saved, pageSearch, coin);
-  return { controls, ready, commit, chosen, automatic, resolveAuto: (choice: ChartControls) => resolve(choice, false), applyAuto: setControls };
+  return { controls, ready, commit, chosen, automatic, first: ready && first && selected === null, resolveAuto: (choice: ChartControls) => resolve(choice, false), applyAuto: setControls };
 }
 
 type EntryRead = Section<Pick<ChartCandlePage, "candles">>;

@@ -21,7 +21,7 @@ const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { coinPageQuery } = await import("#web/components/social/coin-home/home-client.ts");
 const { chartPriceRead } = await import("#web/components/launchpad/chart/chart-live-price.ts");
-const { DEFAULT_CHART_CONTROLS, saleOpeningControls } = await import("#web/components/launchpad/chart/chart-model.ts");
+const { DEFAULT_CHART_CONTROLS, LIVE_CHART_CONTROLS, saleOpeningControls } = await import("#web/components/launchpad/chart/chart-model.ts");
 const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
@@ -39,6 +39,7 @@ const CANDLES = JSON.parse(readFileSync(
 )) as { provenance: { checkpoint: number; timestamp_ms: number }; candles: { close: string }[] };
 const NOW = CANDLES.provenance.timestamp_ms + 400;
 const coin = trackedPoolCoins()[0]!;
+const SALE_POOL = `bluefin:0x${"d".repeat(64)}`;
 
 /** Signed in: whom the viewer follows is a read the page makes, not the frame. */
 const VIEWER = { status: "ready", account: { account_id: "kai", callsign: "kai", wallets: [] } } as unknown as ComponentProps<typeof SocialAccountContext>["value"];
@@ -47,8 +48,15 @@ const STEP = 15 * 60_000;
 const answer = (ageMs: number, behind = 0) => ({ ...CANDLES, migration: null, interval: "15m", provenance: { ...CANDLES.provenance, checkpoint: CANDLES.provenance.checkpoint - behind, timestamp_ms: NOW - ageMs, observed_ms: NOW - ageMs + 400, lag_ms: 400 },
   candles: Array.from({ length: 12 }, (_, index) => ({ ...CANDLES.candles[0], open: CANDLES.candles[0]!.close, bucket_start: Math.floor(NOW / STEP) * STEP - (11 - index) * STEP, interval: "15m" })) });
 
+/** The pool's newest trades, one every ten seconds up to now. */
+function tape(count: number): ChartPoolRead {
+  const candles = Array.from({ length: count }, (_, index) => ({ bucketStart: Math.floor((NOW - (count - index) * 10_000) / 1_000) * 1_000, open: "0.1", high: "0.1", low: "0.1", close: "0.1", volumeQuote: 1_000_000n, volumeUsd: "1", trades: 1 }));
+  const page = { poolKey: coin.poolKey, venue: "cetus", source: "venue", interval: "1s", migration: null, truncated: count === 200, candles, liveTrades: candles.map(({ bucketStart }) => ({ timestampMs: bucketStart })) };
+  return { page, section: { state: count ? "available" : "empty", data: page, provenance: { checkpoint: CANDLES.provenance.checkpoint, timestampMs: NOW } } } as never;
+}
+
 /** The frame with the press's rate and figures, before any candles. */
-async function frame(t: TestContext, { rate = true, figures = true } = {}) {
+async function frame(t: TestContext, { rate = true, figures = true, trades = 0 }: { rate?: boolean; figures?: boolean; trades?: number | null } = {}) {
   t.mock.method(Date, "now", () => NOW);
   const fetch = t.mock.method(globalThis, "fetch", async (): Promise<Response> => Response.json(answer(400)));
   const read = async (ageMs: number, behind?: number): Promise<ChartPoolRead> => {
@@ -61,18 +69,39 @@ async function frame(t: TestContext, { rate = true, figures = true } = {}) {
   t.after(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); });
   const giveRate = () => client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(coin.quote.coinType), window: "1h" }).queryKey, { price_usd: "2", price_as_of_ms: NOW } as never);
   const giveFigures = () => client.setQueryData(coinPageQuery({ coinType: coin.coinType }).queryKey, { coins: [{ ...fixtureMarket(), coin_type: coin.coinType, live_inputs: { circulating_supply: "1000000000000000000" } }] } as never);
+  const giveTape = (count: number, pool: string = coin.poolKey) => client.setQueryData(poolCandlesKey(pool, LIVE_CHART_CONTROLS), tape(count));
+  // Quiet, unless a test says how many trades it had: a first visit then draws the candles of its history.
+  if (trades !== null) for (const pool of [coin.poolKey, SALE_POOL]) giveTape(trades, pool);
   if (rate) giveRate();
   if (figures) giveFigures();
   const give = (key: typeof poolCandlesKey | typeof earlyCandlesKey, candles: ChartPoolRead) => act(async () => {
     client.setQueryData(key(coin.poolKey, DEFAULT_CHART_CONTROLS), candles);
     await settleQueries(client);
   });
-  return { client, host, root, fetch, read, give, giveRate, giveFigures, render: () => act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "token"}><SocialAccountContext value={VIEWER}>
+  return { client, host, root, fetch, read, give, giveTape, giveRate, giveFigures, render: () => act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "token"}><SocialAccountContext value={VIEWER}>
     <OpeningPoolChart coinType={coin.coinType} waiting={<p>waiting</p>} />
   </SocialAccountContext></SocialViewerProvider>))) };
 }
 const plot = (host: HTMLElement) => host.querySelector("[data-kline-plot]");
 const chainTime = (host: HTMLElement) => Number(host.querySelector("[data-timing-as-of]")?.getAttribute("data-timing-as-of"));
+
+test("a first visit draws a busy coin's one-second candles, and nothing until its trades say whether it is busy", async (t) => {
+  const { host, read, give, giveTape, render } = await frame(t, { trades: null });
+  await render();
+  await give(poolCandlesKey, await read(400));
+  assert.equal(host.textContent, "waiting", "its history alone could be the wrong picture");
+  await act(async () => { giveTape(200); });
+  await waitFor(() => plot(host), "the candles", 3_000);
+  assert.equal(init(plot(host) as HTMLElement)!.getPeriod()!.type, "second");
+});
+
+test("a press on a first visit asks for the newest trades and the history at once", async (t) => {
+  const { client, fetch } = await frame(t, { trades: null });
+  fetch.mock.resetCalls();
+  await readPressedCandles(client, coin.coinType, null);
+  const asked = () => fetch.mock.calls.map((call) => new URL(String((call.arguments as unknown[])[0]), "https://blast.fun"));
+  await waitFor(() => asked().some(({ pathname }) => pathname.endsWith("/trades")) && asked().some(({ searchParams }) => searchParams.get("interval") === "15m"), "both reads", 3_000);
+});
 
 for (const [name, key, ageMs, drawn] of [
   ["the press's own read", poolCandlesKey, 400, true],
@@ -233,7 +262,6 @@ test("a saved range draws only its own candles in the frame, and at once however
 
 const SALE = `0x${"a".repeat(64)}`;
 const SALE_COIN = `0x${"0".repeat(62)}c9::moon::MOON`;
-const SALE_POOL = `bluefin:0x${"d".repeat(64)}`;
 /** Old enough that its candles are wider than a listed coin's. */
 const LAUNCHED = NOW - 60 * 86_400_000;
 const saleControls = saleOpeningControls(LAUNCHED, NOW);

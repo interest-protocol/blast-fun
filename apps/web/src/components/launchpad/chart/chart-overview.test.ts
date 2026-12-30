@@ -5,23 +5,22 @@ import { burstInterval, overviewInterval } from "./chart-overview.ts";
 const hour = 3_600_000;
 const hours = (count: number) => Array.from({ length: count }, (_, i) => i * hour);
 
-test("a 22-day launch and its tail fit at both widths without counting inactive hours or duplicate pools", () => {
+test("a long history opens on its last week of trading, not squeezed in whole, without counting inactive hours or duplicate pools", () => {
   const times = hours(22 * 24).filter((_, i) => i % 3 !== 2);
-  assert.equal(overviewInterval(times, "1h", 1100), "4h");
-  assert.equal(overviewInterval(times, "1h", 390), "1d");
-  assert.equal(overviewInterval(times, "1h", 320), "1d", "keep the launch visible when four-hour bars no longer fit");
-  assert.equal(overviewInterval(hours(40 * 24), "4h", 390), "1d");
+  assert.equal(overviewInterval(times, "1h", 1100), "1h");
+  for (const width of [390, 320]) assert.equal(overviewInterval(times, "1h", width), "4h", String(width));
+  assert.equal(overviewInterval(hours(40 * 24), "4h", 390), "4h");
+  assert.equal(overviewInterval([...times, 90 * 24 * hour], "1h", 390), "1d", "one trade in the last week shows no move: all of it does");
   const quiet = times.filter((_, i) => i % 10 === 0);
   assert.equal(overviewInterval([...quiet, ...quiet], "1h", 390), "1h");
 });
 
-test("JOEY uses four-hour swings as soon as the candle bodies are distinguishable", () => {
+test("a busy week uses four-hour swings at every width", () => {
   const times = hours(24 * 24);
-  for (const width of [374, 500, 501]) assert.equal(overviewInterval(times, "1h", width), "1d");
-  for (const width of [549, 628, 746, 914, 1100]) {
+  for (const width of [374, 500, 501, 549, 628, 746, 914]) {
     assert.equal(overviewInterval(times, "1h", width), "4h", String(width));
   }
-  assert.equal(overviewInterval(hours(60 * 24), "1h", 746), "1d");
+  assert.equal(overviewInterval(hours(60 * 24), "1h", 746), "4h");
 });
 
 test("do not flatten short bursts or alter explicit live mode", () => {

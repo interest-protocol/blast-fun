@@ -1,9 +1,19 @@
 import { CANDLE_PAGE, candleBucketStart, candleIntervalMs } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { OVERVIEW_INTERVALS, type ChartInterval } from "./chart-model.ts";
 
+const WEEK = 7 * 86_400_000;
+
+/** The last week of trading, once it has candles enough to show a move. Before that, all of it. */
+function recentTimes(times: readonly number[]): readonly number[] {
+  const end = times.reduce((latest, time) => Math.max(latest, time), 0);
+  const recent = times.filter(time => time > end - WEEK);
+  return new Set(recent).size >= 20 ? recent : times;
+}
+
 /** Leave room for the price scale and the newest bar. Count occupied buckets, not elapsed minutes. */
-export function overviewInterval(times: readonly number[], source: ChartInterval, width: number): ChartInterval {
+export function overviewInterval(history: readonly number[], source: ChartInterval, width: number): ChartInterval {
   if (source === "1s" || width <= 0) return source;
+  const times = recentTimes(history);
   // Match barFit's minimum readable spacing. On narrow plots an oversized
   // gutter can turn six hours of five-minute bars into just 24 candles.
   const capacity = Math.max(24, width <= 500 ? Math.floor((width - 84) / 4) : Math.floor((width - 120) / 5));

@@ -4,7 +4,7 @@
 // here makes a candle, fills a gap or moves the migration: missing intervals
 // stay missing, and the raw OHLC and volume are the engine's.
 
-import { CANDLE_PAGE, sourceCandleInterval, candleBucketStart, candleIntervalMs, type Candle, type CandleInterval, type CandleRequest, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CANDLE_PAGE, TRADE_PAGE, sourceCandleInterval, candleBucketStart, candleIntervalMs, type Candle, type CandleInterval, type CandleRequest, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { CHART_PERIODS_BY_RANGE } from "../../blast-ui/blocks/coin/chart-periods.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
@@ -83,6 +83,20 @@ export function allChartInterval(launchAt: number | undefined, now: number, curv
 /** What a graduated sale's chart opens on: its whole history, at the candle size its age asks for. */
 export function saleOpeningControls(launchedAt: number, now: number): ChartControls {
   return { range: "all", interval: allChartInterval(launchedAt, now) };
+}
+
+/** A coin with this many trades in a day is busy. One page of its newest trades is enough to tell. */
+const BUSY_DAY_TRADES = TRADE_PAGE.max;
+
+/** What a launch's chart opens on when the viewer has picked nothing: 1 second candles once it is new or busy. */
+export function opensOnSeconds(launchedAt: number | undefined, dayTrades: number, now: number): boolean {
+  return (launchedAt !== undefined && now - launchedAt < DAY) || dayTrades >= BUSY_DAY_TRADES;
+}
+
+/** The same rule for a pool whose day's trades nobody counted: its newest page of trades, oldest first, read at `asOf`. A read that names no time says nothing against it. */
+export function busyTape(trades: readonly Pick<PoolTrade, "timestampMs">[], asOf: number | null): boolean {
+  const first = trades.at(-BUSY_DAY_TRADES);
+  return first !== undefined && (asOf === null || asOf - first.timestampMs < DAY);
 }
 
 /** The bucket starts of candles that traded. */
@@ -213,6 +227,11 @@ function tradingSeconds(saved: string, search: string) {
   if (linkedRange(search) || linkedInterval(search)) return;
   const interval = linkedField(saved, "seconds");
   if (interval === "1s" || interval === "15s" || interval === "30s") return interval;
+}
+
+/** No link names a range or a candle size, and the viewer picked neither, on this coin or another: a first visit. */
+export function choseNothing(saved: string, search: string, coin: string): boolean {
+  return !linkedInterval(search) && !tradingSeconds(saved, search) && !linkedRange(search) && !linkedRange(saved) && !coinChoice(saved, coin);
 }
 
 /** Whether all history has a candle size the viewer set for this coin, by link or by choice. Otherwise its age sets it. */

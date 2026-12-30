@@ -49,6 +49,7 @@ import { formatChange, formatMove, liveDayMove, presaleHolderShare, priceDirecti
 import { CompactChartLoading } from "#web/components/launchpad/chart/ChartView.tsx";
 import { saleOpeningControls, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { OpeningPoolChart } from "#web/components/social/coins/OpeningPoolChart.tsx";
+import { FirstVisit } from "#web/components/social/coins/FirstVisit.tsx";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
 import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { ServiceTag } from "#web/components/blast-ui/blocks/coin/ServiceTag.tsx";
@@ -646,7 +647,7 @@ function PooledSaleChart({ sale, market, readAt, pool, extras, content, opening 
   };
   return <ChartCoin value={content ? market.coin_type : null}><CoinPriceCurrencyProvider quoteType={market.quote.type} quoteSymbol={market.quote.symbol}>
     <ChartMarketCapSupply value={market.supply && { atoms: market.supply.circulating, decimals: market.decimals }}>
-      {poolKey !== null ? <PoolChart
+      {poolKey !== null ? <FirstVisit launchedMs={sale.launched_ms ?? undefined}><PoolChart
         poolKey={poolKey}
         coinType={sale.sale_token}
         symbol={sale.symbol}
@@ -657,7 +658,7 @@ function PooledSaleChart({ sale, market, readAt, pool, extras, content, opening 
         price={read?.price != null ? read : null}
         uncovered={uncharted}
         frame={frame}
-      /> : frame(<EmptyState icon={<ChartLineIcon />} title="Price history isn’t tracked for this pool" />)}
+      /></FirstVisit> : frame(<EmptyState icon={<ChartLineIcon />} title="Price history isn’t tracked for this pool" />)}
     </ChartMarketCapSupply>
     {extras.note}
     <CoinSounds coinType={sale.sale_token} poolKey={poolKey} quoteDecimals={market.quote.decimals} />

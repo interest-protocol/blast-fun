@@ -452,7 +452,7 @@ test("a pending market holds the compact chart and waits to request history unti
 
 for (const sameSize of [true, false]) test(`on the coin page a pending market keeps the candles the press drew, as a picture, until the live chart takes them over${sameSize ? "" : " on another size, with no price from before them"}`, async (t) => {
   installNoopCanvas({ window: testWindow }, (text) => text.length * 8);
-  const { saleOpeningControls } = await import("#web/components/launchpad/chart/chart-model.ts");
+  const { LIVE_CHART_CONTROLS, saleOpeningControls } = await import("#web/components/launchpad/chart/chart-model.ts");
   const { poolCandlesKey, readPoolCandles } = await import("../social/coins/pool-candles.ts");
   const { chartPriceRead } = await import("#web/components/launchpad/chart/chart-live-price.ts");
   const { priceQuery } = await import("../social/prices/price-client.ts");
@@ -478,6 +478,8 @@ for (const sameSize of [true, false]) test(`on the coin page a pending market ke
     const { pathname, searchParams } = new URL(String(input), "https://blast.test");
     requests.push(pathname);
     if (pathname === "/api/social/home/market") return market.promise;
+    // A quiet pool: nobody traded it lately, so a first visit opens on its history.
+    if (pathname.endsWith("/trades")) return Response.json({ provenance: { ...answer.provenance, observed_ms: now, lag_ms: 400 }, trades: [] });
     if (sameSize || !pathname.endsWith("/candles") || searchParams.get("interval") !== "15m") return new Promise<Response>(() => {});
     asked.push(searchParams.get("at"));
     if (!searchParams.has("at")) return page("15m", seen - 5, "1");
@@ -490,6 +492,7 @@ for (const sameSize of [true, false]) test(`on the coin page a pending market ke
   const client = createTestQueryClient({ queries: { gcTime: 60_000, staleTime: 60_000 } });
   client.setQueryData(queryKeys.appHome("24h"), { as_of: { timestamp_ms: now }, columns: { new: [], graduating: [], graduated: [coin] } } as never);
   client.setQueryData(poolCandlesKey(poolKey, controls), await readPoolCandles(poolKey, controls, new AbortController().signal, null));
+  client.setQueryData(poolCandlesKey(poolKey, LIVE_CHART_CONTROLS), await readPoolCandles(poolKey, LIVE_CHART_CONTROLS, new AbortController().signal, null));
   client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(coin.quote.type), window: "1h" }).queryKey, { price_usd: "1", price_as_of_ms: now } as never);
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);

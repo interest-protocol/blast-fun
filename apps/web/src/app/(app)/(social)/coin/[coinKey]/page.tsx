@@ -16,12 +16,13 @@ import { launchFlagsFor, type LaunchFlags } from "@blast/core/lib/launch-flags.t
 
 import { BondingCoinScreen, LegacyCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
 import { CompactChartLoading } from "#web/components/launchpad/chart/CoinChart.tsx";
+import { FirstVisit } from "#web/components/social/coins/FirstVisit.tsx";
 import { PoolChart } from "#web/components/social/coins/PoolChartEntry.tsx";
 import { UntrackedCoinScreen } from "#web/components/social/coins/UntrackedCoinScreen.tsx";
-import { type ChartControls, allChartInterval, CHART_CONTROLS_COOKIE, choseAllInterval, DEFAULT_CHART_CONTROLS, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
+import { type ChartControls, allChartInterval, CHART_CONTROLS_COOKIE, choseAllInterval, choseNothing, DEFAULT_CHART_CONTROLS, LIVE_CHART_CONTROLS, opensOnSeconds, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
 import { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";
 import { LiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
-import { coinIdentity, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
+import { coinIdentity, sectionData, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
 import { coinChartOptions } from "#web/components/launchpad/coin/coin-chart-options.ts";
 import { coinScreenSlots, type CoinActionSlots, type ThesesSlot } from "#web/components/launchpad/coin/CoinSlots.tsx";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
@@ -107,6 +108,12 @@ function chartSearchOf(search: Awaited<SearchParams> = {}): URLSearchParams {
     for (const field of typeof value === "string" ? [value] : value ?? []) query.append(name, field);
   }
   return query;
+}
+
+/** When the coin launched, and its trades of the last day on the curve and on its pool. */
+function launchPace({ curve, venue }: LaunchCoinPage): [launchedAt: number | undefined, dayTrades: number] {
+  const [bonding, pool] = [sectionData(curve), venue && sectionData(venue)];
+  return [bonding?.launch.createdAtMs, (bonding?.stats.day.trades ?? 0) + (pool?.stats.day.trades ?? 0)];
 }
 
 function chartWithAllInterval(chart: ReturnType<typeof coinChartOptions>, chosen: boolean, page: LaunchCoinPage) {
@@ -263,15 +270,17 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
     searchParams, headers(), cookies(), major ? undefined : readPostQuantumMark(coinType),
     coinType === SUI_COIN_TYPE ? readSuiCirculation() : undefined,
   ]);
-  const controls = preferredChartControls(requestCookies.get(CHART_CONTROLS_COOKIE)?.value ?? "", chartSearchOf(search).toString(), DEFAULT_CHART_CONTROLS, poolKey, false, true);
+  const saved = requestCookies.get(CHART_CONTROLS_COOKIE)?.value ?? "", query = chartSearchOf(search).toString();
+  const controls = preferredChartControls(saved, query, DEFAULT_CHART_CONTROLS, poolKey, false, true);
+  const firstVisit = choseNothing(saved, query, poolKey);
   const config = webConfig();
   const signing = config.signingChain ? { network: config.signingChain.network, privyAppId: config.privyAppId, nonce: requestHeaders.get("x-nonce") ?? "" } : undefined;
-  const chartLoading = <CompactChartLoading external controls={controls} />;
+  const chartLoading = <CompactChartLoading external controls={firstVisit ? LIVE_CHART_CONTROLS : controls} />;
   return (
     <LegacyCoinScreen
       coinType={coinType} name={name} symbol={symbol} logoUrl={logoUrl} decimals={decimals} poolKey={poolKey} poolKeys={poolKeys} quote={quote} major={major} suiCirculation={suiCirculation}
       chartLoading={chartLoading}
-      chart={<Suspense fallback={chartLoading}><PoolChart poolKey={poolKey} symbol={symbol} decimals={decimals} quote={quote} initialControls={controls} /></Suspense>}
+      chart={<Suspense fallback={chartLoading}><FirstVisit firstVisit={firstVisit}><PoolChart poolKey={poolKey} symbol={symbol} decimals={decimals} quote={quote} initialControls={controls} /></FirstVisit></Suspense>}
       trade={trading ? <TradeBoundary>
         <GraduatedCoinTrade coinType={coinType} name={name} symbol={symbol} decimals={decimals} iconUrl={logoUrl} signing={signing} />
       </TradeBoundary> : null}
@@ -328,9 +337,10 @@ async function renderLaunchCoin(
   };
   const search = query ?? {};
   const identity = coinIdentity(page);
-  const urlControls = parseLiveChartControls(search, DEFAULT_CHART_CONTROLS);
   const savedControls = requestCookies.get(CHART_CONTROLS_COOKIE)?.value ?? "";
   const chartQuery = chartSearchOf(search);
+  const urlControls = choseNothing(savedControls, chartQuery.toString(), launchId) && opensOnSeconds(...launchPace(page), Date.now())
+    ? LIVE_CHART_CONTROLS : parseLiveChartControls(search, DEFAULT_CHART_CONTROLS);
   const requestedControls = preferredChartControls(savedControls, chartQuery.toString(), urlControls, launchId);
   const anchor = activityLink(launchId, search.activity);
   const market = browserMarket && page.confirmed && wantsInitialMarket(new Headers(requestHeaders), `/coin/${coinKey}`)
