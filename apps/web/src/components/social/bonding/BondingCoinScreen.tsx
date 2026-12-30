@@ -135,7 +135,7 @@ import { frameMeasuredWith } from "#web/components/social/prices/day-move.ts";
 import { liveUsdPrice, TILE_OPENS_MS, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
-import { CoinVesting } from "./PoolVestingPanel.tsx";
+import { CoinVesting, VestedHolders } from "./PoolVestingPanel.tsx";
 import { usePoolActivity } from "./PoolActivity.tsx";
 import { CoinTraders } from "./CoinPeople.tsx";
 import { useListVisit, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
@@ -1732,7 +1732,7 @@ function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps, major: bo
 }
 
 /** A coin whose holders are not counted reads back none, which would say nobody holds it. Its vestings keep their own tab. */
-const NO_HOLDERS = { holders: null, holderSummary: undefined };
+const NO_HOLDERS = { holders: null };
 
 type SuiCirculation = Readonly<{ atoms: string; expiresAt: number }>;
 
@@ -1892,10 +1892,9 @@ function TradingActivity({ page, coinType, symbol, iconUrl, decimals, expected, 
   anchored: boolean;
 }>) {
   return <CoinTradingActivity coin counted={{ coinType, older: { launch: page.launchId } }} key={page.launchId + ":" + anchored} visit={visit} visitKey={anchored ? null : "coin-activity:" + page.launchId}
-    holders={slot("holders")}
+    holders={coinType ? <VestedHolders coinType={coinType}>{slot("holders")}</VestedHolders> : slot("holders")}
     holderMap={coinType ? { coinType, expected, units: { symbol, decimals, iconUrl }, dev: devWallet(page) } : undefined}
-    holderSummary={coinType ? (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} /> : undefined}
-    vestings={coinType ? <CoinVesting coinType={coinType} source={{ symbol }} /> : null}
+    vestings={coinType ? <CoinVesting coinType={coinType} symbol={symbol} /> : null}
     top={coinType ? <CoinTraders coin={{ coinType, launchId: page.launchId, symbol, decimals }} /> : null}
     trades={slots.activity}
     posts={slot("theses")}

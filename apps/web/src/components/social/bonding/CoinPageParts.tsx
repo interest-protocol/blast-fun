@@ -316,7 +316,7 @@ function usePhoneTable(visitKey: string | null, map: object | null) {
  * Keep visited lists mounted so tab changes preserve filters and reading position.
  * Map links and a saved tab for this visit take precedence over the initial tab.
  */
-export function CoinTradingActivity({ trades, holders, holderMap, posts, top, vestings, holderSummary, counted, counts: given, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
+export function CoinTradingActivity({ trades, holders, holderMap, posts, top, vestings, counted, counts: given, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
   /** What the tabs count: the coin, and where its older theses are. */
   counted?: Readonly<{ coinType: string | null; older: OlderTheses }>;
   /** The numbers themselves, for a sample with no reads behind it. */
@@ -325,7 +325,6 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   visit?: ListVisit<ActivityTab>;
   vestings?: ReactNode;
   holderMap?: HolderMap;
-  holderSummary?: (open: () => void, holders: ReactNode) => ReactNode;
   trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean;
 }>) {
   const [tab, setTab] = useState<ActivityTab>(defaultTab);
@@ -362,10 +361,6 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
     if (holderMap) location.front(false);
     if (visitKey) saveListContent(visitKey, "trades");
   });
-  function showVestings() {
-    select("vestings");
-    document.getElementById(id + "-vestings")?.focus({ preventScroll: true });
-  }
   const panels = {
     holders: holderMap ? <HoldersWithMap {...holderMap} active={tab === "holders"} location={location}>{holders}</HoldersWithMap> : holders,
     posts, top, vestings,
@@ -384,11 +379,10 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   const mounted = (key: ActivityTab) => open === key || (coin && visited.has(key)) || !(lazy || opensOnRequest(key, coin));
   const tabRow = <UnderlineTabs<ActivityTab> label="Trading activity" className={clsx(styles.activityTabs, vestings && styles.vestingTabs)} instant panelGroup={id}
     tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES} tab={place && !up ? null : open ?? null} counts={counts} onTab={select} />;
-  const summary = (list: ReactNode) => holderSummary ? holderSummary(showVestings, list) : list;
   const lists = <>
     <TradeFilters active={open === "trades"} />
-    {tabs.map(([key]) => <ActivityPanel key={key} name={key} group={id} open={open === key} lead={!holders && key === "trades" ? summary(null) : null}>
-      {mounted(key) ? key === "holders" ? summary(panels.holders) : panels[key] : undefined}
+    {tabs.map(([key]) => <ActivityPanel key={key} name={key} group={id} open={open === key}>
+      {mounted(key) ? panels[key] : undefined}
     </ActivityPanel>)}
   </>;
   if (place) return createPortal(<PhoneTable tabs={tabRow} up={up} close={() => {
@@ -409,9 +403,8 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
 }
 
 /** One tab's list. Trades and Holders stay live behind another tab. */
-function ActivityPanel({ name, group, open, lead, children }: Readonly<{ name: ActivityTab; group: string; open: boolean; lead: ReactNode; children: ReactNode }>) {
+function ActivityPanel({ name, group, open, children }: Readonly<{ name: ActivityTab; group: string; open: boolean; children: ReactNode }>) {
   return <div className={styles.activityPanel} tabIndex={0} data-activity-panel={name} hidden={!open} id={`${group}-${name}-panel`} role="tabpanel" aria-labelledby={`${group}-${name}`}>
-    {open && lead}
     {children !== undefined && <Activity mode={open || name === "trades" || name === "holders" ? "visible" : "hidden"}><SectionBoundary subject={name}>{children}</SectionBoundary></Activity>}
   </div>;
 }

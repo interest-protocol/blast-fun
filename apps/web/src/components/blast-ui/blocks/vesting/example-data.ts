@@ -13,6 +13,15 @@ export const row: DirectoryRow = {
 };
 export const rows = [row, { ...row, schedule_id: address("5"), developer: row.beneficiary, refund_recipient: row.creator }];
 export const now = 1797292800000n;
+const month = 2_629_800_000;
+/** One coin's vestings of every kind: monthly after a wait, all on one day, streaming, one that can be canceled, and one that ended. */
+export const coinRows: DirectoryRow[] = [
+  { ...row, beneficiary: address("3"), total: "120000000000", released: "0", terms: { kind: "linear", start_ms: String(now - 5n * 86_400_000n), period_ms: String(month), cliff_ms: String(3 * month), periods: "24" } },
+  { ...row, schedule_id: address("6"), beneficiary: address("7"), total: "60000000000", released: "0", terms: { kind: "checkpoints", checkpoints: [{ timestamp_ms: String(now + 200n * 86_400_000n), cumulative_amount: "60000000000" }] } },
+  { ...row, schedule_id: address("8"), beneficiary: address("9"), total: "40000000000", released: "4000000000", terms: { kind: "linear", start_ms: String(now - 60n * 86_400_000n), period_ms: "1", cliff_ms: "0", periods: "31536000000" } },
+  { ...row, schedule_id: address("a"), beneficiary: address("b"), refund_recipient: row.creator, total: "20000000000", released: "0", terms: { kind: "linear", start_ms: String(now - 40n * 86_400_000n), period_ms: String(month), cliff_ms: "0", periods: "12" } },
+  { ...row, schedule_id: address("c"), beneficiary: address("d"), status: "closed", total: "5000000000", released: "5000000000" },
+];
 const A = `0x${"a".repeat(64)}`;
 export const coin = { key: "sui", coinType: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", decimals: 9, iconUrl: "/blast-ui/coins/sui.svg", round: true };
 export const review: CreationReviewState = {

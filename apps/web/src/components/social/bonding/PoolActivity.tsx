@@ -10,7 +10,7 @@ import { useListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
 import { holderPosts, holderThesesQuery } from "./holder-theses-query.ts";
 import { CoinHolders, CoinTraders } from "./CoinPeople.tsx";
-import { CoinVesting } from "./PoolVestingPanel.tsx";
+import { CoinVesting, VestedHolders } from "./PoolVestingPanel.tsx";
 import { TradingCoinTheses } from "../theses/CoinTheses.tsx";
 import { ThesesUnavailable } from "../theses/ThesisPages.tsx";
 import { HOLDS_NOW, holderFigures } from "./thesis-stamp.ts";
@@ -33,9 +33,8 @@ export function usePoolActivity(coinType: string, symbol: string, source: string
     counted: { coinType, older: presaleId ? { presale: presaleId } : { coin: coinType } },
     coin: true, lazy: !!presaleId, defaultTab: "trades",
     visit: useListVisit<ActivityTab>(), visitKey: "coin-activity:" + (presaleId ?? coinType),
-    holders: <CoinHolders coin={{ coinType, launchId: presaleId ?? null, symbol }} />,
-    holderSummary: (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} />,
-    vestings: <CoinVesting coinType={coinType} source={{ symbol }} />,
+    holders: <VestedHolders coinType={coinType}><CoinHolders coin={{ coinType, launchId: presaleId ?? null, symbol }} /></VestedHolders>,
+    vestings: <CoinVesting coinType={coinType} presaleId={presaleId} symbol={symbol} />,
     // Profit needs every trade a wallet made. A coin launched elsewhere has older ones than ours, so it has no ranking.
     top: presaleId ? <CoinTraders coin={{ coinType, launchId: presaleId, symbol }} /> : null,
     posts: typeof source === "string" ? <HolderTheses coinType={coinType} /> : <IndexedTheses key={coinType} coinType={coinType} symbol={symbol} dev={source.dev} />,

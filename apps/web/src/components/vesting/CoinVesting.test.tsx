@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CoinVestingSummary } from "#web/components/blast-ui/blocks/vesting/CoinVesting.tsx";
+import { figuresOf, VestingPanel } from "#web/components/blast-ui/blocks/vesting/CoinVesting.tsx";
 import { VestingCarousel } from "#web/components/blast-ui/blocks/vesting/VestingCarousel.tsx";
 import { VestingList } from "#web/components/blast-ui/blocks/vesting/VestingList.tsx";
 import { VestingCard } from "#web/components/blast-ui/blocks/vesting/VestingCard.tsx";
-import { row, now, single, unlock } from "#web/components/blast-ui/blocks/vesting/example-data.ts";
+import { coinRows, row, now, single, unlock } from "#web/components/blast-ui/blocks/vesting/example-data.ts";
 import { JSDOM } from "jsdom";
 
 test("pending vestings reserve schedule rows without exposing a false balance or an action", () => {
@@ -19,15 +20,6 @@ test("pending vestings reserve schedule rows without exposing a false balance or
     assert.equal(doc.querySelector("a, button, article"), null);
     assert.equal(doc.querySelector("div")?.hasAttribute("data-explore"), explore);
   }
-});
-
-test("the holder shortcut discloses partial tags and never treats unclaimed funds as locked", () => {
-  const panel = renderToStaticMarkup(<CoinVestingSummary rows={[row, row]} now={now} partial
-    aggregate={{ made: true, receives: false, remaining: "200000000000" }} open={() => undefined} />);
-  const text = JSDOM.fragment(panel).textContent!;
-  assert.match(text, /Tags cover 2 loaded schedules/);
-  assert.match(text, /200K unclaimed/);
-  assert.doesNotMatch(text, /locked|ready/);
 });
 
 test("the public snapshot shows the schedule ID and changes refund and unlock cues on cancellation", () => {
@@ -51,7 +43,7 @@ test("the public snapshot shows the schedule ID and changes refund and unlock cu
 test("coin rows keep the Home artwork and missing artwork uses the same initial as the share card", () => {
   const absent = { ...row, coin_icon_url: null };
   const list = (schedule: typeof row) => JSDOM.fragment(renderToStaticMarkup(
-    <VestingList rows={[schedule]} now={now} wallet={null} hidden={false} onCoin />,
+    <VestingList rows={[schedule]} now={now} wallet={null} hidden={false} explore />,
   ));
   assert.equal(list(row).querySelector("[data-coin-mark] img")?.getAttribute("src"), row.coin_icon_url);
   assert.equal(list(absent).querySelector("[data-generated] text")?.textContent, "N");
@@ -77,7 +69,7 @@ test("with amounts hidden, the reader's own schedules show none and everyone els
   const theirs = { ...row, schedule_id: "0x" + "7".repeat(64), beneficiary: "0x" + "8".repeat(64) };
   for (const wallet of [row.beneficiary, row.creator]) {
     const other = { ...theirs, creator: "0x" + "9".repeat(64) };
-    for (const view of [{ explore: true }, { onCoin: true }]) {
+    for (const view of [{ explore: true }, {}]) {
       const [own, stranger] = JSDOM.fragment(renderToStaticMarkup(<VestingList rows={[row, other]} now={now} wallet={wallet} hidden {...view} />)).querySelectorAll("article");
       assert.doesNotMatch(own!.outerHTML, /100K|100,000|5K/);
       assert.match(stranger!.outerHTML, /100K/);
@@ -108,4 +100,55 @@ test("one-time cards show the exact unlock, a single self address, and the publi
   const canceled = draw({ ...single, status: "canceled", refunded: single.total }, now);
   assert.doesNotMatch(canceled.textContent!, /100% unlock/);
   assert.match(canceled.textContent!, /Refund/);
+});
+
+const NOVA = { symbol: "NOVA", priceUsd: "0.42", marketCapUsd: "4200000" };
+const NAMED = new Map([[coinRows[0]!.beneficiary, { profile: { callsign: "novatrader", avatarUrl: null }, tags: ["deployer"] as const }]]);
+const coinPanel = (over: Partial<ComponentProps<typeof VestingPanel>> = {}) => JSDOM.fragment(renderToStaticMarkup(
+  <VestingPanel rows={coinRows} now={now} partial={false} people={NAMED} coin={NOVA} wallet={null} {...over} />,
+));
+
+test("a coin's vestings open with what they lock together, then each one, largest first", () => {
+  const doc = coinPanel();
+  const totals = [...doc.querySelectorAll("dl > div")].map(part => part.textContent);
+  assert.equal(totals.length, 4);
+  assert.match(totals[0]!, /^Locked now\$\d/);
+  assert.match(totals[1]!, /^Of supply2\.\d%$/);
+  assert.match(totals[2]!, /^Next release\$700 on \d+ \w+/, "a release on a day comes before coins that stream out");
+  assert.match(totals[3]!, /^Next 12 months\$/);
+  const rows = [...doc.querySelectorAll("li")];
+  assert.equal(rows.length, coinRows.length);
+  assert.match(rows[0]!.textContent!, /novatrader.*Locked \$50\.4K.*Of supply 1\.2%.*Released 0%/);
+  assert.ok(rows[0]!.querySelector(`a[href="/vesting/${coinRows[0]!.schedule_id}"]`));
+  assert.match(rows.at(-1)!.textContent!, /Paid out/);
+  assert.equal(doc.querySelectorAll('[data-state="risk"]').length, 1, "only the one that can be taken back says so");
+});
+
+test("without a price the coins are counted, and no share of the supply is made up", () => {
+  const doc = coinPanel({ coin: { symbol: "NOVA", priceUsd: null, marketCapUsd: null } });
+  assert.doesNotMatch(doc.textContent!, /\$/);
+  assert.match(doc.querySelector("dl")!.textContent!, /Locked now[\d.]+K NOVA/);
+  assert.doesNotMatch(doc.querySelector("dl")!.textContent!, /supply/);
+});
+
+test("while more are still to load, or one can't be read, nothing is said of all of them", () => {
+  for (const doc of [coinPanel({ partial: true }), coinPanel({ rows: [...coinRows, { ...row, coin_decimals: null }] })]) {
+    assert.equal(doc.querySelector("dl"), null);
+    assert.equal(doc.querySelector('[role="slider"]'), null);
+    assert.ok(doc.querySelectorAll("li").length >= coinRows.length);
+  }
+});
+
+test("nothing locked is one line and the way to lock some", () => {
+  const doc = coinPanel({ rows: [], vestCoin: { coinType: "0x2::nova::NOVA", symbol: "NOVA" } });
+  assert.match(doc.textContent!, /No \$NOVA is locked in a vesting/);
+  assert.equal(doc.querySelector("a")?.getAttribute("href"), "/vesting/new?coin=0x2%3A%3Anova%3A%3ANOVA");
+});
+
+test("the reader's own vesting offers what is ready, and hides its amounts with theirs", () => {
+  const mine = coinRows[2]!;
+  const own = [...coinPanel({ wallet: mine.beneficiary }).querySelectorAll("li")].find(item => item.dataset.stat === mine.schedule_id)!;
+  assert.match(own.textContent!, /You.*Claim/);
+  const facts = figuresOf(mine, { nowMs: Number(now), words: { say: coins => "$" + coins, share: () => "1%" }, wallet: mine.beneficiary, amountsHidden: true });
+  assert.doesNotMatch(facts.locked + facts.next?.amount + facts.share, /\d/);
 });

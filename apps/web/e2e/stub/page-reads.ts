@@ -42,6 +42,21 @@ const schedule = () => {
   });
 };
 
+/** A coin's own page has one of every kind: monthly after a wait, all on one day, streaming, one that can be canceled, and one that ended. */
+function coinSchedules(coinType: string) {
+  const base = schedule(), now = Date.now(), month = 30.4375 * DAY_MS;
+  const id = (digit: string) => `0x${digit.repeat(64)}`, atoms = (coins: number) => (BigInt(coins) * 1_000_000_000n).toString();
+  const linear = (days: number, period: number, periods: number, cliff = 0) => ({ kind: "linear" as const, start_ms: String(now - days * DAY_MS), period_ms: String(period), periods: String(periods), cliff_ms: String(cliff) });
+  const rows = [
+    { beneficiary: id("c"), total: atoms(12_000_000), released: "0", terms: linear(15, month, 24, 3 * month) },
+    { beneficiary: id("e"), total: atoms(6_000_000), released: "0", terms: { kind: "checkpoints" as const, checkpoints: [{ timestamp_ms: String(now + 200 * DAY_MS), cumulative_amount: atoms(6_000_000) }] } },
+    { beneficiary: VIEWER.address, total: atoms(4_000_000), released: atoms(400_000), terms: linear(60, 1, 365 * DAY_MS) },
+    { beneficiary: id("d"), total: atoms(2_000_000), released: "0", refund_recipient: id("c"), terms: linear(40, month, 12) },
+    { beneficiary: id("f"), total: atoms(500_000), released: atoms(500_000), status: "closed" as const, terms: linear(100, DAY_MS, 90) },
+  ];
+  return rows.map((row, at) => ({ ...checked(publicVestingSchema, { ...base, coin_type: coinType, schedule_id: id(String(at + 1)), ...row }), developer: id("c") }));
+}
+
 /** The fixture sales stand still in time. Their dates move with today's, so an open sale is open. */
 function today(value: unknown): unknown {
   if (typeof value === "number") return Math.abs(value - FIXTURE_NOW) < YEAR_MS ? value + Date.now() - FIXTURE_NOW : value;
@@ -72,7 +87,10 @@ function sale({ params }: RouteRequest) {
 }
 
 export const pageRoutes: Route[] = [
-  { method: "GET", path: "/api/vesting", handle: () => json({ schedules: [{ ...schedule(), developer: null }], next: null }) },
+  { method: "GET", path: "/api/vesting", handle: ({ url }) => {
+    const q = url.searchParams.get("q") ?? "";
+    return json({ schedules: q.includes("::") && q !== COINS.MOON!.coinType ? coinSchedules(q) : [{ ...schedule(), developer: null }], next: null });
+  } },
   {
     method: "GET", path: "/api/vesting/:scheduleId",
     handle: ({ params }) => params.scheduleId === SCHEDULE_ID ? json({ now_ms: Date.now(), schedule: schedule(), events: [] } satisfies VestingDetail) : missing(),

@@ -97,7 +97,7 @@ export function padTraderRow(row: PadTrader, units: Units): PersonRow {
   };
 }
 
-const UNKNOWN = {
+export const UNKNOWN_PERSON = {
   service: null, amount: null, valueUsd: null, shareBps: null, profitUsd: null, profitBps: null, received: false, partial: false, boughtUsd: null,
   soldUsd: null, buyCapUsd: null, sellCapUsd: null, heldSinceMs: null, heldBps: null, action: null, actionMs: null,
 } as const;
@@ -116,7 +116,7 @@ const heldUsd = (usd: string | null, balance: string) => usd !== null && Number(
 export function countedHolderRow(row: HomeHolderPosition, rank: number, supply: MarketCapSupply | null | undefined, units: Units): PersonRow {
   const profit = row.basis_complete ? row.pnl_usd : null;
   return {
-    ...UNKNOWN, ...actorOf(row.actor, row.holder_wallet ?? null), rank, service: row.service ?? null, amount: amountText(row.balance, units),
+    ...UNKNOWN_PERSON, ...actorOf(row.actor, row.holder_wallet ?? null), rank, service: row.service ?? null, amount: amountText(row.balance, units),
     valueUsd: heldUsd(row.value_usd, row.balance), shareBps: row.share_bps, profitUsd: profit,
     profitBps: profit !== null && row.pnl_multiple !== null ? Math.round((Number(row.pnl_multiple) - 1) * 10_000) : null,
     received: row.bought_usd != null && row.first_buy_ms === null, boughtUsd: row.bought_usd ?? null,
@@ -130,7 +130,7 @@ type RankedTrader = NonNullable<NonNullable<HomeHoldersPage["insights"]>["public
 export function rankedTraderRow(row: RankedTrader, rank: number): PersonRow {
   const bought = Number(row.bought_usd);
   return {
-    ...UNKNOWN, ...actorOf(row.actor, null), rank, valueUsd: row.holding_usd, profitUsd: row.pnl_usd,
+    ...UNKNOWN_PERSON, ...actorOf(row.actor, null), rank, valueUsd: row.holding_usd, profitUsd: row.pnl_usd,
     profitBps: bought > 0 ? Math.round(Number(row.pnl_usd) / bought * 10_000) : null, boughtUsd: row.bought_usd, soldUsd: row.sold_usd,
   };
 }

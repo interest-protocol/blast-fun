@@ -3483,9 +3483,10 @@ The chosen coin's facts in one row of equal boxes, always open: the exact balanc
 | --- | --- | --- |
 | `vesting-empty-panel` | No vestings | both |
 | `vesting-allocation-bar` | Paid, ready and locked | both |
-| `vesting-coin-vesting` | Coin supply | both |
-| `vesting-coin-partial` | Outstanding across pages | both |
-| `vesting-coin-tape` | Coin vestings | both |
+| `vesting-coin-tape` | A coin's vestings | both |
+| `vesting-coin-unpriced` | Before the price is known | both |
+| `vesting-coin-partial` | More to load | both |
+| `vesting-locked-curve` | What stays locked | both |
 
 ### CreationReview
 
@@ -3618,7 +3619,6 @@ Export only public facts.
 | `vesting-explore` | Explore schedules | both |
 | `vesting-explore-names` | Public names and self lock | both |
 | `vesting-explore-claim` | Explore as recipient | both |
-| `vesting-coin-claim` | Coin panel with claim and recipient | both |
 | `vesting-shield` | Irrevocable | both |
 | `vesting-receiving` | Available to claim | both |
 | `vesting-public` | Public schedules | both |
