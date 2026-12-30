@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { heikinAshi, axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, LIVE_AXIS_SHARE, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, liveBars, foldTrade, foldTrades, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
-import { barReader, dollarBars, poolStart } from "./candle-bars.ts";
+import { barReader, dollarBars, dollarPeak, provenHigh } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -381,39 +381,47 @@ test("the plot of a chart left open for hours is drawn again once it holds far m
 
 test("nothing carries from the curve to the pool, or over a trade without a price, into any candle", () => {
   const curve = bar(T0, 1, 1, 1, 1, 1);
-  const moved = T0 + 5_000;
-  const pool = bar(T0 + 9_000, 9, 9, 9, 9, 1);
-  const own = [curve, pool];
-  assert.deepEqual(liveBars(own, moved), own);
-  assert.deepEqual(heikinAshi(liveBars(own, moved), moved), own, "an averaged candle holds only the pool's prices");
-  // The curve's last buy can share its second with the migration.
-  assert.deepEqual(heikinAshi(liveBars([{ ...curve, timestamp: moved }, pool], pool.timestamp), moved)[1], pool);
-  assert.deepEqual(foldTrades([curve], "1s", [{ timestampMs: pool.timestamp, price: 9, volume: 1 }], moved), own);
-  assert.equal(liveBars([...own, bar(T0 + 20_000, 8, 8, 8, 8, 1)], moved)[2]!.open, 9, "the pool's own candles still connect");
+  const pool = { ...bar(T0 + 9_000, 9, 9, 9, 9, 1), starts: true as const };
   const next = bar(T0 + 20_000, 8, 8, 8, 8, 1);
-  assert.equal(liveBars([{ ...pool, timestamp: moved }, next], moved)[1]!.open, 9, "also from the bucket the pool's first trade was in");
-  assert.equal(foldTrade([{ ...pool, timestamp: moved }], "1s", { timestampMs: next.timestamp, price: 8, volume: 1 }, moved)!.open, 9);
+  const own = [curve, pool];
+  assert.deepEqual(liveBars(own), own);
+  assert.deepEqual(heikinAshi(liveBars(own)), own, "an averaged candle holds only the pool's prices");
+  assert.equal(liveBars([...own, next])[2]!.open, 9, "the pool's own candles still connect");
+  assert.equal(foldTrade(own, "1s", { timestampMs: next.timestamp, price: 8, volume: 1 })!.open, 9);
+  const moved = T0 + 5_000;
   const both = bar(moved, 1, 9, 1, 9, 2);
   assert.deepEqual(heikinAshi([curve, both, next], moved), [curve, both, next], "a candle of both pools is not averaged");
   assert.deepEqual(heikinAshi([next], moved, both), [next]);
   assert.equal(heikinAshi([both, next])[1]!.open, (5 + 5) / 2);
-  const lost = [{ ...curve, breaks: true as const }, pool];
+  const lost = [{ ...curve, breaks: true as const }, bar(T0 + 9_000, 9, 9, 9, 9, 1)];
   assert.deepEqual(heikinAshi(liveBars(lost)), lost);
-  assert.deepEqual(dollarBars([{ ...lost[0]!, rate: 2, trades: 1 }, { ...pool, rate: 2, trades: 1 }], 2, 1, "1s").map(({ open, close, breaks }) => [open, close, breaks]), [[2, 2, true], [18, 18, undefined]]);
+  assert.deepEqual(dollarBars([{ ...lost[0]!, rate: 2, trades: 1 }, { ...lost[1]!, rate: 2, trades: 1 }], 2, 1, "1s").map(({ open, close, breaks }) => [open, close, breaks]), [[2, 2, true], [18, 18, undefined]]);
   assert.equal(barChanges([curve], lost).kind, "update", "the newest candle learns it without a redraw");
 });
 
-test("the pool starts at its first trade, wherever that is known", () => {
+test("the pool starts at its own first trade, and a bucket it shares with the curve does not", () => {
+  const read = barReader(0, 0, "1m");
+  const starts = (sources: Parameters<typeof read>[0]) => read(sources).map((item) => item.starts ?? false);
   const curve = series("curve", [[T0, "1", "5", "1", "5", 1n]]);
-  const venue = series("venue", [[T0 + MINUTE, "5", "5", "3", "3", 1n]]);
-  assert.equal(poolStart([venue], "1m"), undefined, "a coin that never had a curve here has nothing to part");
-  assert.equal(poolStart([curve], "1m"), undefined);
-  assert.equal(poolStart([curve, venue], "1m"), T0 + MINUTE);
-  assert.equal(poolStart([curve, series("venue", [])], "1m", [T0 + 5_000]), T0, "a live trade history lacks");
-  assert.equal(poolStart([curve, { ...series("venue", []), carriedClose: { timestampMs: T0 + 90_000, price: "3" } }], "1m"), T0 + MINUTE);
-  const bars = [{ ...bar(T0, 1, 5, 1, 5), rate: 1, trades: 1 }, { ...bar(T0 + MINUTE, 5, 5, 3, 3), rate: 1.01, trades: 2 }];
-  assert.equal(dollarBars(bars, 1, 1, "1m", T0 + MINUTE)[1]!.high, 5.05, "the pool's open is its own trade");
-  assert.equal(dollarBars(bars, 1, 1, "1m")[1]!.high, 5);
+  const venue = series("venue", [[T0 + MINUTE, "5", "5", "3", "3", 1n], [T0 + 2 * MINUTE, "3", "3", "3", "3", 1n]]);
+  assert.deepEqual(starts([venue]), [false, false], "a coin that never had a curve here has nothing to part");
+  assert.deepEqual(starts([curve, venue]), [false, true, false]);
+  assert.deepEqual(starts([curve, { ...venue, carriedClose: { timestampMs: T0 + 30_000, price: "3" } }]), [false, true, false, false], "a close carried in already is the pool's");
+  assert.deepEqual(starts([curve, series("venue", [[T0, "5", "5", "3", "3", 1n]])]), [false], "the curve opened it");
+});
+
+test("a pool that opens at the curve's last price traded there, and an open the curve carried in did not", () => {
+  const rated = (at: number, open: number, high: number, low: number, close: number, rate: number) => ({ ...bar(at, open, high, low, close), rate, trades: 2 });
+  const curve = rated(T0, 1, 5, 1, 5, 1);
+  const opened = { ...rated(T0 + MINUTE, 5, 5, 3, 3, 1.01), starts: true as const };
+  const usd = (bars: Parameters<typeof dollarBars>[0]) => dollarBars(bars, 1, 1, "1m");
+  assert.equal(usd([curve, opened])[1]!.high, 5.05);
+  assert.equal(provenHigh(usd([curve, opened]), true, true, null), 5.05);
+  const shared = rated(T0 + MINUTE, 5, 5, 3, 3, 1.01);
+  assert.equal(usd([curve, shared])[1]!.high, 5);
+  assert.equal(provenHigh(usd([curve, shared]), true, true, null), 5, "both pools in one bucket: the open is the curve's close before it");
+  assert.equal(dollarPeak([curve, opened], true)!.usd, 5.05, "the lifetime high counts it too");
+  assert.equal(dollarPeak([curve, shared], true)!.usd, 5);
 });
 
 test("a live trade without a price draws nothing and parts the candles around it", () => {

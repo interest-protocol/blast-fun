@@ -329,6 +329,25 @@ test("the price tag shows the price now, in view, while an old candle keeps what
   assert.equal(read().now, undefined, "no tag while the newest price is not known");
 });
 
+test("a live trade on the curve opens at the curve's last price, and the pool's first candle does not", async t => {
+  t.mock.method(Date, "now", () => NOW);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const candle = (at: number, price: string) => ({ bucketStart: at, open: price, high: price, low: price, close: price, volumeQuote: 1_000_000_000n, trades: 1 });
+  const part = (source: "curve" | "venue", at: number, price: string) => ({ source, observedAt: at, page: { poolKey: `${source}:0x1`, source, venue: source === "curve" ? "blast_curve" : "cetus", interval: "1s", migration: null, candles: [candle(at, price)] } });
+  const draws = async (sources: readonly ReturnType<typeof part>[], expected: readonly number[][]) => {
+    const trade = { poolKey: "curve:0x1", trade: { cursor: "10:0:1:0", timestampMs: NOW, side: "buy", price: "8", quoteAmount: 1_000_000_000n, memeAmount: 125_000_000n } };
+    for (const live of [null, trade]) await act(async () => root.render(<KLineCoinChart sources={sources as unknown as DrawnSeries[]} trade={live as unknown as ComponentProps<typeof KLineCoinChart>["trade"]}
+      interval="1s" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />));
+    const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+    const drawn = () => JSON.stringify(chart.getDataList().map(({ open, high, low, close }) => [open, high, low, close]));
+    await waitFor(() => drawn() === JSON.stringify(expected), `${JSON.stringify(expected)} once the glide ends`, 2_000);
+  };
+  await draws([part("curve", NOW - 5_000, "5")], [[5, 5, 5, 5], [5, 8, 5, 8]]);
+  await draws([part("curve", NOW - 5_000, "5"), part("venue", NOW, "8")], [[5, 5, 5, 5], [8, 8, 8, 8]]);
+});
+
 test("a live trade on a coin quiet for weeks opens its candle at today's dollars at once, as a reload does, and moves no line", async t => {
   const { KeyLevels, entryPrice } = await import("./key-levels.ts");
   const HOUR = 3_600_000;

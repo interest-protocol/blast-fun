@@ -23,7 +23,7 @@ import {
   axisWith, heikinAshi, barChanges, chartBarFit, initialBarEnd, recentBarCount, barTone, shownTicks, capDecimals, capLabels, capTickLabels, chartDate, fewerTicks, liveBars, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, LIVE_AXIS_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar, type FoldedTrade,
 } from "./kline-model.ts";
-import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, poolStart, preciseDollars, provenHigh, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
+import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, preciseDollars, provenHigh, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, longCapText, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PHONE_BUBBLE_SIZE, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
@@ -136,7 +136,7 @@ function readsPast(chart: Chart, moved: boolean, held: number | null, bars: read
 
 function correctedHistory(shown: readonly Bar[], bars: readonly Bar[], inspecting: boolean) {
   // A correction can reset the series before compaction. Retain the inspected prefix until Latest.
-  const cut = inspecting && bars.length ? shown.findIndex(bar => bar.timestamp === bars[0]!.timestamp) : -1;
+  const cut = inspecting && bars.length ? shown.findIndex(bar => bar.timestamp >= bars[0]!.timestamp) : -1;
   return cut > 0 ? [...shown.slice(0, cut), ...bars] : bars;
 }
 
@@ -1212,7 +1212,9 @@ function ReadoutPrices({ bar, previous, precision, capPlaces, marketCap, dollar 
   // is not $1.3M twice, and a candle at $1.2298K is not $1.2K beside an axis that says 1.2298K.
   const caps = capLabels([bar.open, bar.high, bar.low, bar.close], capPlaces);
   // One very low candle gives the whole axis its decimals. A price needs no more than five digits of its own, which fit a phone.
-  const places = (value: number) => Math.min(precision, pricePrecision([{ ...bar, low: value }], 2, 5));
+  // A candle held after it left the range can be far under what the axis was made for: it keeps three digits.
+  const digits = (value: number, count: number) => pricePrecision([{ ...bar, low: value }], 2, count);
+  const places = (value: number) => Math.max(Math.min(precision, digits(value, 5)), digits(value, 3));
   return <span className={styles.readoutPrices} data-side={barTone(bar, previous)}>
     {(["O", "H", "L", "C"] as const).map((key, index) => {
       if (bar.unseen && key !== "C") return null;
@@ -1303,9 +1305,9 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
       return [...held.filter((item) => item !== again), { ...trade, rate: again ? again.rate : Number(tradeUsd) || undefined }].slice(-MAX_PENDING_TRADES);
     });
   }
-  const { bars, pool } = useMemo(() => {
-    const displayed = (known: readonly Bar[], pool?: number) => ({ bars: interval === "1s" ? liveBars(known, pool) : known, pool });
-    if (memeDecimals === null) return displayed(history, poolStart(sources, interval));
+  const bars = useMemo(() => {
+    const displayed = (known: readonly Bar[]) => interval === "1s" ? liveBars(known) : known;
+    if (memeDecimals === null) return displayed(history);
     const quote = poolPrices(memeDecimals, quoteDecimals);
     const unseen = pending.flatMap(({ poolKey, rate, trade: { timestampMs, price, memeAmount } }): FoldedTrade[] => {
       // Only Live builds its candles from trades: longer ones take the server's, which holds what it traded at.
@@ -1317,8 +1319,7 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
       const bought = Number(shiftDecimal(memeAmount.toString(), -memeDecimals));
       return [{ timestampMs, price: paid, volume: bought * paid, bought, rate }];
     });
-    const start = poolStart(sources, interval, unseen.filter(({ price }) => price !== null).map(({ timestampMs }) => timestampMs));
-    return displayed(foldTrades(history, interval, unseen, start), start);
+    return displayed(foldTrades(history, interval, unseen));
   }, [history, interval, memeDecimals, quoteDecimals, sources, pending]);
   const now = poolPrices(memeDecimals, quoteDecimals, quoteUsd).usd ? Number(quoteUsd) : null;
   const [kept, setKept] = useState<KeptClosings>(() => new Map());
@@ -1328,8 +1329,8 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
   if (keeps !== kept) setKept(keeps);
   const revalue = useCallback((input: readonly Bar[]) => {
     if (now === null) return input;
-    return atPeaks(dollarBars(input, now, coins, interval, pool), interval, plotPeaks(allTimeHigh, memeDecimals, coins));
-  }, [memeDecimals, now, coins, interval, allTimeHigh, pool]);
+    return atPeaks(dollarBars(input, now, coins, interval), interval, plotPeaks(allTimeHigh, memeDecimals, coins));
+  }, [memeDecimals, now, coins, interval, allTimeHigh]);
   const plotted = useMemo(() => {
     const paid = bars.at(-1)?.close ?? null;
     return { bars: revalue(closed), priceNow: now === null ? paid : paid && paid * now };
@@ -1342,7 +1343,7 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
     // What `withClosings` takes from the rate now, for a trade without dollars, says nothing about that trade.
     if (!shown || !(kept.size || bars.some(({ rate, closing }) => rate || closing))) return undefined;
     const quote = now ? closed : withClosings(bars, kept, { trades, interval, quoteDecimals, now: rate, running: bucket });
-    const dollars = atPeaks(dollarBars(quote, rate, 1, interval, pool), interval, plotPeaks(allTimeHigh, memeDecimals, 1));
+    const dollars = atPeaks(dollarBars(quote, rate, 1, interval), interval, plotPeaks(allTimeHigh, memeDecimals, 1));
     const near = (["close", "high", "low", "open"] as const).reduce((best, key) => Math.abs(shown[key] - value) < Math.abs(shown[best] - value) ? key : best);
     return dollars[index]![near] / quote[index]![near] || undefined;
   };

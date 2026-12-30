@@ -11,24 +11,14 @@ const HOUR_MS = 3_600_000;
  * One KLineCharts bar: a bucket's start (ms), its prices in the shown unit, its quote volume and, when its trades had a
  * dollar price, its `tradedRate` and their count. `turnover` is a dollar bar's volume in the shown unit, `bought` the coins its trades moved, when the read said. `closing` is the rate its last trade paid, when known. `inherited`
  * marks a dollar bar whose open is the close before it. `unseen`: it traded, and only its close is known.
- * `breaks`: a trade without a known price came after its close.
+ * `breaks`: a trade without a known price came after its close. `starts`: the pool's first here after its curve, opening
+ * at its own trade. A bar that also holds the curve's trades opens at one of those.
  */
-export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; turnover?: number; bought?: number; rate?: number; trades?: number; closing?: number; inherited?: true; unseen?: true; breaks?: true }>;
+export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; turnover?: number; bought?: number; rate?: number; trades?: number; closing?: number; inherited?: true; unseen?: true; breaks?: true; starts?: true }>;
 
-/**
- * Whether `after` starts from `before`. Nothing carries over a trade without a known price, or from the curve into the
- * pool, whose first trade was in the bucket `poolStart`: see `poolStart`.
- */
-export function connects(before: Pick<Bar, "timestamp" | "breaks">, after: number, poolStart?: number): boolean {
-  return !before.breaks && (poolStart === undefined || before.timestamp >= poolStart || after < poolStart);
-}
-
-/** The bucket of the pool's first trade, also among `trades` history lacks. Undefined with no curve before it. */
-export function poolStart(sources: readonly DrawnSeries[], interval: CandleInterval, trades: readonly number[] = []): number | undefined {
-  if (!sources.some(({ source }) => source === "curve")) return undefined;
-  const starts = sources.flatMap(({ source, page, carriedClose }) => source === "venue" ? [carriedClose?.timestampMs, page.candles[0]?.bucketStart] : []);
-  const first = Math.min(...starts.map((start) => start ?? Infinity), ...trades);
-  return Number.isFinite(first) ? candleBucketStart(interval, first) : undefined;
+/** Whether `after` starts from `before`. Nothing carries over a trade without a known price, or from the curve into the pool. */
+export function connects(before: Pick<Bar, "timestamp" | "breaks">, after: Pick<Bar, "timestamp" | "starts">): boolean {
+  return !before.breaks && !after.starts;
 }
 
 function displayBucket(start: number, source: CandleInterval, interval?: CandleInterval) {
@@ -68,19 +58,20 @@ export function barReader(memeDecimals: number | null, quoteDecimals: number | n
 
 function combineBars(sources: readonly DrawnSeries[], convert: (candle: ChartCandle, source: CandleInterval) => Bar, price: (value: string) => string) {
   const byStart = new Map<number, Bar>();
-  for (const { page, carriedClose } of sources) {
-    const first = page.candles[0]?.bucketStart ?? Infinity;
-    if (carriedClose && carriedClose.timestampMs < first) {
-      const close = Number(price(carriedClose.price));
-      const bar = { timestamp: carriedClose.timestampMs, open: close, high: close, low: close, close, volume: 0 };
-      const held = byStart.get(bar.timestamp);
-      byStart.set(bar.timestamp, held ? joinBars(held, bar) : bar);
-    }
-  }
-  for (const { page } of sources) for (const candle of page.candles) {
-    const bar = convert(candle, page.interval);
+  const place = (bar: Bar, starts?: boolean) => {
     const held = byStart.get(bar.timestamp);
-    byStart.set(bar.timestamp, held ? joinBars(held, bar) : bar);
+    const own = starts ? { ...bar, starts: true as const } : bar;
+    byStart.set(bar.timestamp, held ? joinBars(held, own) : own);
+  };
+  const curve = sources.some(({ source }) => source === "curve");
+  const carried = ({ page, carriedClose }: DrawnSeries) => carriedClose && carriedClose.timestampMs < (page.candles[0]?.bucketStart ?? Infinity) ? carriedClose : null;
+  for (const series of sources) {
+    const close = carried(series);
+    if (close) place(flatBar(close.timestampMs, Number(price(close.price))), curve && series.source === "venue");
+  }
+  for (const series of sources) {
+    const parts = curve && series.source === "venue" && !carried(series);
+    for (const [index, candle] of series.page.candles.entries()) place(convert(candle, series.page.interval), parts && index === 0);
   }
   return [...byStart.values()].sort((a, b) => a.timestamp - b.timestamp);
 }
@@ -90,7 +81,7 @@ export function flatBar(timestamp: number, close: number): Bar {
 }
 
 export function joinBars(earlier: Bar, later: Bar): Bar {
-  const breaks = (earlier.breaks || later.breaks) && { breaks: true as const };
+  const breaks = { ...((earlier.breaks || later.breaks) && { breaks: true as const }), ...(earlier.starts && { starts: true as const }) };
   // What one part lacks, the whole lacks.
   if (earlier.unseen || later.unseen) return { ...flatBar(earlier.timestamp, later.close), ...(later.closing && { closing: later.closing }), unseen: true, ...breaks };
   const volume = earlier.volume + later.volume;
@@ -210,16 +201,16 @@ function sameDollars(a: number, b: number): boolean {
   return Math.abs(a - b) <= b * 1e-9;
 }
 
-/** What a bar says of the trades it lacks. */
-function known({ unseen, breaks }: Bar): Pick<Bar, "unseen" | "breaks"> {
-  return { ...(unseen && { unseen }), ...(breaks && { breaks }) };
+/** What a bar says of the trades it lacks and of where it opens. */
+function known({ unseen, breaks, starts }: Bar): Pick<Bar, "unseen" | "breaks" | "starts"> {
+  return { ...(unseen && { unseen }), ...(breaks && { breaks }), ...(starts && { starts }) };
 }
 
 /**
  * Bars in the quote coin at what one quote coin was `worth` as each traded, and `closing` each. A bar at most `step` ms
- * after one that traded opens at that one's close. `pool`: see `poolStart`.
+ * after one that traded opens at that one's close.
  */
-function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonly number[], step: number, pool?: number): readonly Bar[] {
+function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonly number[], step: number): readonly Bar[] {
   const drawn: Bar[] = [];
   for (const [index, bar] of bars.entries()) {
     const { timestamp, volume } = bar;
@@ -230,7 +221,7 @@ function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonl
       continue;
     }
     // An inherited open is no trade of this bar. A high or low that only the open reached is worth what the open is.
-    const inherited = before !== undefined && connects(before, timestamp, pool) && bar.open === before.close;
+    const inherited = before !== undefined && connects(before, bar) && bar.open === before.close;
     const carried = inherited && before.volume > 0 && timestamp - before.timestamp <= step ? drawn[index - 1]!.close : null;
     const priced = (price: number) => carried !== null && price === bar.open ? carried : price * worth[index]!;
     const open = priced(bar.open);
@@ -252,11 +243,11 @@ function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonl
  * A bar right after another opens at its close in dollars, so its colour is the dollar move. After quiet time it opens
  * at its own time's price: what the quote coin did meanwhile is a gap, not a move of the coin.
  */
-export function dollarBars(bars: readonly Bar[], now: number, coins: number | null, interval: CandleInterval, pool?: number): readonly Bar[] {
+export function dollarBars(bars: readonly Bar[], now: number, coins: number | null, interval: CandleInterval): readonly Bar[] {
   const rates = coins ? barRates(bars, now / coins) : [];
   const worth = bars.map((_, index) => coins && rates.length ? rates[index]! * coins : now);
   const closing = bars.map((bar, index) => coins && bar.closing ? bar.closing * coins : worth[index]!);
-  return barsAt(bars, worth, closing, candleIntervalMs(interval), pool);
+  return barsAt(bars, worth, closing, candleIntervalMs(interval));
 }
 
 /** Whether the first bar opens at a trade. Live's does, as it builds its bars from trades, unless a close is carried into its window. */
@@ -274,9 +265,9 @@ export function preciseDollars(interval: CandleInterval): boolean {
 
 /** What each bar traded up to, 0 for a quiet one: see `tradedHigh`. */
 function tradedHighs(bars: readonly Bar[], openTraded: boolean): readonly number[] {
-  return bars.map(({ open, high, close, volume, inherited }, index) => {
+  return bars.map(({ open, high, close, volume, inherited, starts }, index) => {
     if (volume === 0) return 0;
-    const carried = index > 0 ? inherited ?? open === bars[index - 1]!.close : !openTraded;
+    const carried = !starts && (index > 0 ? inherited ?? open === bars[index - 1]!.close : !openTraded);
     return carried && high === open ? close : high;
   });
 }

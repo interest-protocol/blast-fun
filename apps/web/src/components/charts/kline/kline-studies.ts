@@ -75,7 +75,7 @@ export function registerStudies() {
       for (let i = Math.max(1, realFrom); i < Math.min(realTo, bars.length); i++) {
         const before = bars[i - 1];
         const after = bars[i];
-        if (!before || !after || before.timestamp === migration || !connects(before, after.timestamp, migration)) continue;
+        if (!before || !after || before.timestamp === migration || !connects(before, after)) continue;
         if (before.high >= after.low && before.low <= after.high && before.high !== before.low && after.high !== after.low) continue;
         if (!before.volume || !after.volume) continue;
         ctx.strokeStyle = after.open > before.close ? upColor : after.open < before.close ? downColor : noChangeColor;

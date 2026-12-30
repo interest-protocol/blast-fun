@@ -144,7 +144,7 @@ export async function peakUsd(lifetime: Lifetime | null, pools: ChartSnapshot["p
   const least = lifetime.usd * PEAK_SHARE;
   const days = poolBars(pools);
   const highs = dollarHighs(days, true);
-  const ranked = days.map(({ timestamp }, index) => ({ timestamp, high: highs[index]!, opened: index === 0 })).sort((a, b) => b.high - a.high);
+  const ranked = days.map(({ timestamp }, index) => ({ timestamp, high: highs[index]!, opened: index === 0 || days[index]!.starts === true })).sort((a, b) => b.high - a.high);
   const byTheHour = (some: typeof ranked) =>
     Promise.all(some.map(async ({ timestamp, high, opened }): Promise<DollarPeak> => await dayHigh(timestamp, pools, opened, read) ?? { usd: high }));
   const top = (peaks: readonly DollarPeak[]) => peaks.reduce((highest, peak) => peak.usd > highest.usd ? peak : highest);
