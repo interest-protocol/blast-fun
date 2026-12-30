@@ -137,7 +137,6 @@ test("a chart that conceals the migration, mixes sources or fills a gap is refus
   // A venue page naming another pool, and a page of another pool's chart.
   refuses(BLUEFIN_KEY, CETUS, /migration/);
   refuses(CURVE_KEY, BLUEFIN, /migration/);
-  refuses(CETUS_KEY, { ...CETUS, extra: 1 }, /extra/);
 });
 
 test("the pool reader accepts legacy candles and empty legacy pages without a migration", async () => {

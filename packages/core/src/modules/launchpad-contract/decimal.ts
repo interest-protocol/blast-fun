@@ -33,7 +33,11 @@ export function matchesSchema<Value>(schema: z.ZodType<Value>, value: unknown): 
 
 const objectSchemas = new Map<string, z.ZodObject>();
 
-/** Preserve the contract's field errors while Zod owns the closed object shape. */
+/**
+ * The fields of an answer this reader knows, each named in its own error when it is missing. A field the server added
+ * later is left out and never fails the answer: a backend is released before the pages that read it, and pages stay open
+ * (Jose, 2026-12-04: "schemas should not throw with unknown fields only wrong fields").
+ */
 export function contractObject(value: unknown, field: string, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
   contractValue(recordSchema, value, field, "must be an object");
   const cacheKey = JSON.stringify([keys, optional]);
@@ -43,13 +47,11 @@ export function contractObject(value: unknown, field: string, keys: readonly str
     const shape = Object.fromEntries([...new Set([...keys, ...optional])].map((key) => [key,
       optionalKeys.has(key) ? z.unknown().optional() : z.unknown().nonoptional(),
     ]));
-    schema = z.strictObject(shape);
+    schema = z.object(shape);
     objectSchemas.set(cacheKey, schema);
   }
   const parsed = schema.safeParse(value);
   if (parsed.success) return parsed.data;
-  const extra = parsed.error.issues.find((issue) => issue.code === "unrecognized_keys");
-  if (extra?.code === "unrecognized_keys") throw new ContractViolation(`${field}.${extra.keys[0]}`, "is not in the contract");
   const missing = parsed.error.issues[0]?.path[0];
   throw new ContractViolation(`${field}.${String(missing)}`, "is required");
 }
@@ -57,7 +59,7 @@ export function contractObject(value: unknown, field: string, keys: readonly str
 export function contractValue<Schema extends z.ZodType>(schema: Schema, value: unknown, field: string, message: string): z.output<Schema> {
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw new ContractViolation(field, message);
-  // Record guards must retain every own key for subsequent closed-shape checks.
+  // Record guards keep every own key for the checks that name the answer's own.
   // Zod drops __proto__ while cloning records, so preserve the checked input.
   return (Object.is(schema, recordSchema) ? value : parsed.data) as z.output<Schema>;
 }

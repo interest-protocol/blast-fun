@@ -96,11 +96,9 @@ const tolerantContracts = new WeakMap<object, SocialResponseBody<unknown>>();
  * still fail (Jose, 2026-12-04: "schemas should not throw with unknown fields
  * only wrong fields to allow additive features to be shipped fast").
  *
- * The **top level only**. A closed object nested inside the answer, a row
- * inside an array, and the members of a union still refuse a key they do not
- * name, and a new value for a field that names its values still fails the whole
- * answer. Loosening each of those is a wider change across every contract file,
- * and is not this one.
+ * The same holds inside the answer: `withoutNews` drops an unknown key from a
+ * nested object, a row or a union's member. A new value for a field that names
+ * its values still fails the whole answer.
  *
  * An answer the reader signs never reaches the tolerant path. A contract that
  * names one of `SIGNED_FIELDS` is refused by `isClosedObject` whatever its call
@@ -127,9 +125,67 @@ function tolerantContract<Body>(contract: SocialResponseBody<Body>): SocialRespo
   return tolerant;
 }
 
+type Issue = Readonly<{ code: string; path: readonly PropertyKey[]; keys?: readonly string[]; errors?: readonly (readonly Issue[])[] }>;
+type News = Readonly<{ path: readonly PropertyKey[]; key: string }>;
+type Part = Readonly<{ def: Readonly<{
+  shape?: Readonly<Record<PropertyKey, Part>>; element?: Part; valueType?: Part; items?: readonly Part[];
+  innerType?: Part; options?: readonly Part[]; in?: Part; getter?: () => Part;
+}> }>;
+
+/** The keys no contract names, when they are all that is wrong with an answer. Null when anything else is. */
+function newsIn(contract: Part, issues: readonly Issue[], path: readonly PropertyKey[] = []): readonly News[] | null {
+  const found = issues.map(issue => {
+    const place = [...path, ...issue.path];
+    if (issue.code === "unrecognized_keys") {
+      const news = issue.keys!.map(key => ({ path: place, key }));
+      return news.some(item => names(contract, item)) ? null : news;
+    }
+    if (issue.code !== "invalid_union") return null;
+    return issue.errors?.map(member => newsIn(contract, member, place)).find(news => news?.length) ?? null;
+  });
+  return found.every(news => news !== null) ? found.flat() : null;
+}
+
+/** What a contract can be, past its wrappers: every member of a union, or itself. */
+function membersOf(part: Part): readonly Part[] {
+  const { innerType, options, in: before, getter } = part.def;
+  const inside = options ?? [innerType ?? before ?? getter?.()].filter(inner => inner !== undefined);
+  return inside.length ? inside.flatMap(membersOf) : [part];
+}
+
+/** Whether a contract names this key at this place. One member of a union can call it unknown while another names it: that answer is wrong, not new. */
+function names(contract: Part, { path, key }: News): boolean {
+  let places = membersOf(contract);
+  for (const step of path) {
+    places = places.flatMap(({ def }) => def.shape?.[step] ?? def.element ?? def.valueType ?? def.items?.[Number(step)] ?? []).flatMap(membersOf);
+  }
+  return places.some(({ def }) => def.shape !== undefined && Object.hasOwn(def.shape, key));
+}
+
+const signs = (value: unknown): boolean => typeof value === "object" && value !== null
+  && (SIGNED_FIELDS.some(field => Object.hasOwn(value, field)) || Object.values(value).some(signs));
+
+/** The answer without the keys this bundle has never heard of, at any depth. Null when something else is wrong, or it is one to sign. */
+function withoutNews(contract: Part, value: unknown, issues: readonly Issue[]): unknown {
+  const news = newsIn(contract, issues);
+  if (!news?.length || signs(value)) return null;
+  const known = structuredClone(value);
+  for (const { path, key } of news) {
+    const holder = path.reduce((at, step) => (at as Record<PropertyKey, unknown>)[step], known);
+    delete (holder as Record<string, unknown>)[key];
+  }
+  return known;
+}
+
 export function parseSocialResponse<Body>(contract: SocialResponseBody<Body>, value: unknown): { data: Body } | null {
-  const parsed = tolerantContract(contract).safeParse(value);
-  return parsed.success ? parsed : null;
+  const reader = tolerantContract(contract);
+  const parsed = reader.safeParse(value);
+  if (parsed.success) return parsed;
+  // A contract wrapped by `exactSocialResponse` hides its shape, and stays exact.
+  const refused = "def" in contract && (parsed as Readonly<{ error?: Readonly<{ issues: readonly Issue[] }> }>).error;
+  const known = refused ? withoutNews(contract as unknown as Part, value, refused.issues) : null;
+  const again = known === null ? null : reader.safeParse(known);
+  return again?.success ? again : null;
 }
 
 function socialRequestBody(init: SocialApiInit): Readonly<{ headers: Record<string, string>; body?: Blob | FormData | string }> {
