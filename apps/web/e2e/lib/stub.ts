@@ -1,5 +1,6 @@
 /** The spec's handle on the loopback stub: its control routes under `/__e2e/` (see stub/server.ts). */
 import type { Lane } from "../stub/board.ts";
+import type { QuietCoin } from "../stub/home-read.ts";
 import type { StubLaneMode, StubLive } from "../stub/route.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 
@@ -36,6 +37,8 @@ export const stub = {
   addCoin: (input: { lane: Lane; symbol: string; name?: string; cap?: number }) => call<{ symbol: string; coinType: string; lane: Lane }>("coin", input),
   /** A paid boost: the next Home read carries the coin among its boosted ones. */
   boost: (symbol: string, forMs = 3_600_000) => call<{ ok: true }>("boost", { symbol, forMs }),
+  /** Nobody traded the coin for a day: the next Home read carries its last trade, and the money left in its curve. */
+  quiet: (symbol: string, coin: QuietCoin) => call<{ ok: true }>("quiet", { symbol, coin }),
   /** Change a launch's reserves with a purchase by another wallet on the stub chain. */
   advanceCurve: (symbol: string, quoteAmount: bigint) => call<{ moved: true }>("advance-curve", { symbol, quoteAmount: quoteAmount.toString() }),
   /** Two days of hourly candles with 120 trades by 25 wallets on a graduated coin's 1h chart, until the next reset. */
@@ -50,4 +53,6 @@ export const stub = {
   fullnodeUnanswered: () => call<{ unanswered: string[] }>("fullnode").then((r) => r.unanswered),
   /** The viewer's portfolio and wallet holdings empty (true) or the seed holdings (false; reset restores them). */
   portfolioEmpty: (empty: boolean) => call<{ empty: boolean }>("portfolio", { empty }),
+  /** Three more holdings, each worth a few cents (reset takes them away). */
+  portfolioDust: () => call<{ empty: boolean }>("portfolio", { dust: true }),
 };

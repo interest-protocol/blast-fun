@@ -386,3 +386,6 @@
   [data-phone-home] .wrap .row.row .tile { align-self:flex-start; }
   [data-phone-home] .wrap .row.row > [data-signals] { display:none; }
 }
+
+/* The caution mark hangs in front of the market cap. */
+.cap { position: relative; }

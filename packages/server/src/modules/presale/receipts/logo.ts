@@ -3,6 +3,7 @@ import { request as httpsRequest } from "node:https";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 import { LRUCache } from "lru-cache";
 
+import { pictureCovered } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { createSemaphore, SemaphoreTimeoutError, type Semaphore } from "@blast/server/lib/concurrency.ts";
 
 import { SingleFlight } from "@blast/server/modules/mission-control/card-images/single-flight.ts";
@@ -339,7 +340,8 @@ async function fetchLogo(
  * `logo: null` with a reason, and the receipt shows the monogram mark.
  */
 export async function fetchCoinLogo(url: string | null, options: CoinLogoOptions = {}): Promise<CoinLogoResult> {
-  if (!url) return { logo: null, reason: "absent", transient: false };
+  // A covered picture is never drawn into an image people share: there is nobody there to ask.
+  if (!url || pictureCovered(url)) return { logo: null, reason: "absent", transient: false };
   const timeoutMs = options.timeoutMs ?? COIN_LOGO_TIMEOUT_MS;
   const signal = AbortSignal.timeout(timeoutMs);
   try {

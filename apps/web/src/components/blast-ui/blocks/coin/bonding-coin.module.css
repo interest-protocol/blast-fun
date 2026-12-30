@@ -433,7 +433,7 @@
 }
 
 
-.heroMark { display: inline-flex; flex: none; padding: .25rem; background: var(--bg); border-radius: var(--rd-f); }
+.heroMark { position: relative; display: inline-flex; flex: none; padding: .25rem; background: var(--bg); border-radius: var(--rd-f); }
 .heroMark > span { width: 5.25rem; height: 5.25rem; }
 .heroMark img, .heroMark svg { width: 100%; height: 100%; }
 .detailPanel .facts { margin-top: 1rem; }

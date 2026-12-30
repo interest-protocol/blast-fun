@@ -1,0 +1,4 @@
+/* Fills the picture it lies on; a finger gets 44 px even where the picture is smaller. */
+.button.button { position: absolute; inset: 50% auto auto 50%; inline-size: max(100%, 44px); block-size: max(100%, 44px); translate: -50% -50%; border-radius: inherit; color: #fff; }
+/* Once shown, the way back stays out of the picture until someone reaches for it. */
+.button[data-shown]:not(:hover, :focus-visible) { opacity: 0; }

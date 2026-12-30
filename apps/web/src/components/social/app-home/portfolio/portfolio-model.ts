@@ -28,6 +28,7 @@ import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.
 import { boughtValue, neverBought, notableReceived } from "#web/lib/bought-part.ts";
 import { cashIdentity, coinGain, coinUnits, holdingIdentity, knownCost } from "../desktop/desktop-home-model.ts";
 import { buySigns, quickPayFacts, type RowBuy } from "../phone-home-model.ts";
+import { DUST_USD } from "./sell-all-model.ts";
 
 /** Live USD prices by normalized coin type. Null clears a value, absence keeps the snapshot. */
 export type LivePrices = ReadonlyMap<string, number | null>;
@@ -357,6 +358,19 @@ export function heldUsd(coin: PortfolioCoin): number | null {
   return coin.value_usd === null ? null : Number(coin.value_usd) || Number(coin.value_usd_exact ?? 0);
 }
 
+/** A coin only in the way: worth something, but less than the ten cents Sell all clears it at. An unknown worth is never small. */
+export function smallHolding(coin: PortfolioCoin): boolean {
+  const usd = heldUsd(coin);
+  return usd !== null && usd < DUST_USD;
+}
+
+/** What the small coins add up to, for the one line that stands for them: from their exact figures, since each is a cent or two. */
+export function smallTotal(coins: readonly PortfolioCoin[] | null, hidden: boolean): string | undefined {
+  const small = coins?.filter(smallHolding) ?? [];
+  if (small.length === 0) return undefined;
+  return hidden ? HIDDEN_AMOUNT : cents(small.reduce((sum, coin) => sum + Number(coin.value_usd_exact ?? coin.value_usd), 0));
+}
+
 /** One held coin as a wallet line; without its decimals the amount is unknown, so it shows nothing (never a dash). */
 function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBalance {
   const units = (atoms: bigint | string) => typeof coin.decimals === "number" ? coinUnits(atomsNumber(atoms.toString(), coin.decimals)) : "";
@@ -369,6 +383,7 @@ function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBal
     usd: hidden || usd === null ? null : cents(usd),
     ...(gain?.pct ? { gain: { pct: gain.pct, dir: gain.dir } } : {}),
     ...(!hidden && neverBought(coin) ? { note: RECEIVED } : {}),
+    ...(smallHolding(coin) ? { dust: true } : {}),
   };
 }
 

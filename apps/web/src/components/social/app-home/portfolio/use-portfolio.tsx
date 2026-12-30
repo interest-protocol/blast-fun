@@ -84,6 +84,8 @@ import {
   type HeldCoins,
   type LivePrices,
   type SellPlan,
+  smallHolding,
+  smallTotal,
   type Ticks,
   walletReadAt,
 } from "./portfolio-model";
@@ -382,6 +384,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     // With trading off or no amount set, QuickBuy's styled tip says the button's label.
     return {
       ...base,
+      ...(smallHolding(coin) ? { dust: true } : {}),
       gain: base.gain && mark ? { ...base.gain, tick: mark.tick, fx: mark.fx } : base.gain,
       buy: { ...bolt, busy: buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled, tip: trading ? bolt.tip : undefined },
       sellBusy: owner !== null && busy.has(saleKey(owner, coin.coin_type)),
@@ -413,6 +416,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     today: figures.today && todayMark && !hidden ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
     presaleFunds: presaleFundsNote(state, hidden),
     coins: coins ? [...cashCoins(state, hidden), ...coins.map(coinView)] : null,
+    smallTotal: smallTotal(coins, hidden),
     sellAll: offer,
     onSell,
     onBuy,
@@ -553,6 +557,7 @@ function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonl
     presaleFunds: presaleFundsNote(state, hidden),
     holdingsPending,
     balances: walletBalances(state.summary, coins, hidden),
+    smallTotal: smallTotal(coins, hidden),
   };
 }
 

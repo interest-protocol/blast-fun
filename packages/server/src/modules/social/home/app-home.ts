@@ -13,9 +13,10 @@ import { appHomeFilterParams, parseAppHomeFilters, type AppHomeFilters } from "@
 import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, isHomeWindow, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
-import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
+import { TINY_TRADE_USD } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { tinyTradeSql, tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { readStep } from "@blast/server/modules/social/read-steps.ts";
-import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
+import { optionalSource, optionalWithinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import {
   assembleCoins,
@@ -87,8 +88,8 @@ type ReplicaDetailsRow = LinkFields & {
   coin_type: string;
   launch_id: string | null;
   description: string | null;
-  last_trade_ms: string | null;
-};
+} & NewestTrade;
+type NewestTrade = Readonly<{ trade: NonNullable<AppHomeCoin["last_trade"]> | null; hidden: boolean }>;
 type DraftRow = LinkFields & { launch_id: string };
 
 /**
@@ -111,38 +112,66 @@ const DRAFT_LINKS_SQL: Readonly<Record<DraftLinksSource, string>> = {
 };
 
 /** A row's links and the coin's latest trade, whatever the window. */
-export type AppHomeDetails = Readonly<{ links: AppHomeLinks; lastTradeMs: number | null }>;
+export type AppHomeDetails = Readonly<{ links: AppHomeLinks; lastTradeMs: number | null; lastTrade?: AppHomeCoin["last_trade"] }>;
+
+const NO_SWAPS: ReadonlyMap<string, NewestTrade> = new Map();
 
 /** How many of a coin's newest trades the latest-trade probe reads before giving up on tiny ones (ours). */
 export const APP_HOME_LAST_TRADE_SCAN = 50;
 
 /**
- * The replica's half of the details read. With no visible trade kind the
- * latest-trade probe is left out. Otherwise it reads at most
- * `APP_HOME_LAST_TRADE_SCAN` of the coin's newest trades from the activity
- * `(coin_type, timestamp_ms DESC)` index and keeps the newest that is not
- * tiny, so a coin whose recent trades are all tiny never walks its history
- * (its `last_trade_ms` then falls back to the window's newest).
+ * A coin's newest trade that is not tiny, among its newest `APP_HOME_LAST_TRADE_SCAN`, so a coin whose recent trades
+ * are all tiny never walks its history. `hidden` when all of those are tiny and there may be older ones: the coin's
+ * last real trade is then unknown. No row without a trade.
  */
+const newestTradeSql = (recent: string, { side, usd, tiny }: Readonly<{ side: string; usd: string; tiny: string }>) => `LEFT JOIN LATERAL (
+      SELECT scanned.at_ms, scanned.tiny, jsonb_build_object('side', scanned.side, 'usd', scanned.usd, 'at_ms', scanned.at_ms) AS trade,
+             scanned.tiny AND scanned.trades = ${APP_HOME_LAST_TRADE_SCAN} AS hidden
+      FROM (
+        SELECT recent.timestamp_ms AS at_ms, ${side} AS side, round(${usd}, 2)::text AS usd, ${tiny} AS tiny, count(*) OVER () AS trades
+        FROM (${recent} LIMIT ${APP_HOME_LAST_TRADE_SCAN}) recent
+      ) scanned
+      ORDER BY scanned.tiny, scanned.at_ms DESC LIMIT 1
+    ) newest ON TRUE`;
+
+const NEWEST_TRADE = "CASE WHEN NOT newest.tiny THEN newest.trade END AS trade, coalesce(newest.hidden, false) AS hidden";
+
+/** The replica's half of the details read. With no visible trade kind the latest-trade probe is left out. */
 const detailsSql = (withTrades: boolean) => `
     SELECT requested.coin_type, requested.launch_id, sale.site, sale.x_handle, sale.telegram, meta.description,
-           ${withTrades ? "last_trade.timestamp_ms::text" : "NULL::text"} AS last_trade_ms
+           ${withTrades ? NEWEST_TRADE : "NULL::jsonb AS trade, false AS hidden"}
     FROM unnest($1::text[], $2::text[], $3::text[]) AS requested(coin_type, launch_id, presale_id)
     LEFT JOIN social_sale_metadata sale ON sale.presale_id = requested.presale_id
     LEFT JOIN chain_read_v1.coin_metadata meta ON meta.coin_type = requested.coin_type${withTrades ? `
-    LEFT JOIN LATERAL (
-      SELECT recent.timestamp_ms FROM (
-        SELECT a.* FROM chain_read_v1.activity a
+    ${newestTradeSql(`SELECT a.* FROM chain_read_v1.activity a
         WHERE a.coin_type = requested.coin_type AND a.kind = ANY($4::text[]) AND a.checkpoint <= $5::bigint
-        ORDER BY a.timestamp_ms DESC LIMIT ${APP_HOME_LAST_TRADE_SCAN}
-      ) recent
-      WHERE NOT ${tinyTradeSql("recent")}
-      ORDER BY recent.timestamp_ms DESC LIMIT 1
-    ) last_trade ON TRUE` : ""}`;
+        ORDER BY a.timestamp_ms DESC`, {
+      side: "CASE recent.kind WHEN 'trade_buy' THEN 'buy' ELSE 'sell' END", usd: tradeUsdSql("recent"), tiny: tinyTradeSql("recent"),
+    })}` : ""}`;
 const DETAILS_SQL = detailsSql(true);
 const DETAILS_NO_TRADES_SQL = detailsSql(false);
-assertChainReadThroughViews(DETAILS_SQL);
-assertChainReadThroughViews(DETAILS_NO_TRADES_SQL);
+
+/** The same coins' newest DEX swap, which the tape does not hold. */
+const lastSwapsSql = (sided: boolean) => `
+    SELECT requested.coin_type, ${NEWEST_TRADE}
+    FROM unnest($1::text[]) AS requested(coin_type)
+    ${newestTradeSql(`SELECT s.* FROM chain_read_v1.dex_swap_volume s
+        WHERE s.coin_type = requested.coin_type AND s.checkpoint <= $2::bigint AND s.venue IN ('cetus', 'bluefin')
+        ORDER BY s.timestamp_ms DESC`, {
+      side: sided ? "CASE WHEN recent.trade_side IN ('buy', 'sell') THEN recent.trade_side END" : "NULL::text",
+      usd: "recent.usd_value", tiny: `coalesce(recent.usd_value < ${TINY_TRADE_USD}, false)`,
+    })}`;
+const LAST_SWAPS_SQL = { sided: lastSwapsSql(true), unsided: lastSwapsSql(false) } as const;
+[DETAILS_SQL, DETAILS_NO_TRADES_SQL, ...Object.values(LAST_SWAPS_SQL)].forEach(assertChainReadThroughViews);
+
+/** The later of the tape's trade and the pools' swap; none when a newer real one may stand behind tiny ones. */
+function newestTrade(...found: readonly (NewestTrade | undefined)[]): AppHomeCoin["last_trade"] {
+  if (found.some((one) => one?.hidden)) return undefined;
+  return found.flatMap((one) => one?.trade ?? []).toSorted((a, b) => b.at_ms - a.at_ms)[0];
+}
+
+/** `swaps`: whether the DEX swaps can be read, and whether they carry their side. */
+type AppHomeDetailsRead = Readonly<{ kinds: readonly string[]; marketCheckpoint: number; swaps?: "sided" | "unsided" }>;
 
 /**
  * The page coins' links and latest trades (new SQL: no Discover stage carries
@@ -154,7 +183,8 @@ assertChainReadThroughViews(DETAILS_NO_TRADES_SQL);
  *   (`partner-api/v1/coin-metadata.ts`).
  * - Latest trade: the coin's newest visible buy or sell at or before the
  *   read's market checkpoint, tiny trades left out as the window counts do
- *   (`detailsSql`).
+ *   (`newestTradeSql`). `lastTrade` is that trade with its side and dollars, or a newer DEX swap: a quiet coin's
+ *   row shows it where its volume would be. `lastTradeMs` stays the tape's own, which every sort reads.
  *
  * Two rounds in parallel: the replica for everything but the launch drafts,
  * and the primary for those, by their unique published launch id. The
@@ -167,16 +197,23 @@ assertChainReadThroughViews(DETAILS_NO_TRADES_SQL);
 export async function readAppHomeDetails(
   db: AppHomeDatabases,
   coins: readonly Readonly<{ coin_type: string; launch_id: string | null; presale_id: string | null }>[],
-  read: Readonly<{ kinds: readonly string[]; marketCheckpoint: number }>,
+  read: AppHomeDetailsRead,
 ): Promise<ReadonlyMap<string, AppHomeDetails>> {
   if (coins.length === 0) return new Map();
   const tradeKinds = read.kinds.filter((kind) => kind === "trade_buy" || kind === "trade_sell");
   const launchIds = [...new Set(coins.flatMap((coin) => (coin.launch_id === null ? [] : [coin.launch_id])))];
   const keys = [coins.map((coin) => coin.coin_type), coins.map((coin) => coin.launch_id), coins.map((coin) => coin.presale_id)];
-  const [{ rows }, drafts] = await Promise.all([
+  // Swaps count both sides, so a reader shown one side alone gets the tape's trades only.
+  const swapsSql = read.swaps && tradeKinds.length === 2 ? LAST_SWAPS_SQL[read.swaps] : null;
+  const [{ rows }, swaps, drafts] = await Promise.all([
     tradeKinds.length === 0
       ? db.replica.read<ReplicaDetailsRow>(DETAILS_NO_TRADES_SQL, keys)
       : db.replica.read<ReplicaDetailsRow>(DETAILS_SQL, [...keys, tradeKinds, read.marketCheckpoint]),
+    // One figure on a quiet row: late or failed, the board goes without it.
+    swapsSql === null ? NO_SWAPS : optionalWithinBudget("app_home_last_swaps", async () => {
+      const { rows } = await db.replica.read<NewestTrade & { coin_type: string }>(swapsSql, [keys[0], read.marketCheckpoint]);
+      return new Map(rows.map((row) => [row.coin_type, row]));
+    }, 1_000, null),
     launchIds.length === 0 ? [] : optionalSource("app_home_launch_drafts", async () => {
       const source = db.draftLinks ?? "primary";
       return (await (source === "primary" ? db.primary : db.replica).read<DraftRow>(DRAFT_LINKS_SQL[source], [launchIds])).rows;
@@ -188,7 +225,8 @@ export async function readAppHomeDetails(
     const links = linksOf({
       site: draft?.site ?? row.site, x_handle: draft?.x_handle ?? row.x_handle, telegram: draft?.telegram ?? row.telegram, description: row.description,
     });
-    return [row.coin_type, { links, lastTradeMs: row.last_trade_ms === null ? null : Number(row.last_trade_ms) }];
+    const lastTrade = swaps === null ? undefined : newestTrade(row, swaps.get(row.coin_type));
+    return [row.coin_type, { links, lastTradeMs: row.trade?.at_ms ?? null, ...(lastTrade && { lastTrade }) }];
   }));
 }
 
@@ -218,6 +256,7 @@ export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: App
     volume_usd: usd(candidate.inputs.volume) ?? "0.00",
     // A trade the details read missed (newer than its checkpoint) is still the window's newest.
     last_trade_ms: Math.max(details?.lastTradeMs ?? 0, candidate.lastTradeMs ?? 0) || null,
+    ...(details?.lastTrade && { last_trade: details.lastTrade }),
     // A sale's progress is its fill (`raisingSales`); a curve's its own.
     progress_bps: curveOf(candidate.facts)?.progress_bps ?? (candidate.facts.presale_id !== null ? candidate.progressBps ?? null : null),
     known_deployer: isKnownDeployer(candidate.facts),
@@ -315,7 +354,9 @@ async function assembleBoards(
       const coins = await assemble(source, lanes.map(({ candidate }) => candidate), step);
       return [source, new Map(coins.map((coin) => [coin.presale_id ?? coin.coin_type, coin]))] as const;
     })).then((entries) => new Map(entries)),
-    readStep("app_home", "details", () => readAppHomeDetails(db, picked.map(({ facts }) => facts), { kinds: visible, marketCheckpoint }), { window }),
+    readStep("app_home", "details", () => readAppHomeDetails(db, picked.map(({ facts }) => facts), {
+      kinds: visible, marketCheckpoint, ...(newest.dexClockMs !== undefined && { swaps: newest.hasDexTradeSides ? "sided" : "unsided" }),
+    }), { window }),
     // The flame is decoration and the board is the product: if the heat read fails, no row is hot and the page still answers.
     readStep("app_home", "heat", () => optionalSource("app_home_heat", () => readAppHomeHeat(db.replica, pickedTypes, {
       clockMs: heatClockMs, marketCheckpoint, kinds: visible,

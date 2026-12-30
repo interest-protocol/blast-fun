@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { shortPeriod } from "#web/lib/home-window.ts";
 import { Delta, RollText } from "../../kit/Delta.tsx";
+import { CautionMark } from "../../kit/Tag.tsx";
 import { NoFigure } from "../../kit/Figures.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { bondingPercent, ringColor } from "../../kit/Tile.tsx";
@@ -109,8 +110,10 @@ type Change = Readonly<{ text: string; dir: "up" | "down" | "flat" }>;
  * figures: a missing read keeps its place with its explained dash. A figure at the top of its Home
  * list (`standout`) is bold; a change only when it is up.
  */
-export function CardHeadline({ marketCap, change, period, before, tick, missing, missingChange, explain = false, className, standout }: Readonly<{
+export function CardHeadline({ marketCap, thinCap, change, period, before, tick, missing, missingChange, explain = false, className, standout }: Readonly<{
   marketCap: string | null;
+  /** Why the market cap is marked: almost no money is behind it. */
+  thinCap?: string;
   change: Change | null;
   period: string | undefined;
   before: Readonly<{ marketCap?: string; change?: string }>;
@@ -127,7 +130,7 @@ export function CardHeadline({ marketCap, change, period, before, tick, missing,
   return (
     <span className={clsx("num", styles.headline, className)}>
       {marketCap
-        ? <b aria-hidden="true" className={clsx(styles.marketCap, standout?.marketCap && styles.emphasis)}><RollText before={before.marketCap} text={marketCap} tick={tick} /></b>
+        ? <b aria-hidden="true" className={clsx(styles.marketCap, standout?.marketCap && styles.emphasis)}><RollText before={before.marketCap} text={marketCap} tick={tick} />{thinCap ? <CautionMark inline say={thinCap} /> : null}</b>
         : <NoFigure className={styles.missing} explain={explain} {...missing} />}
       {change ? (
         <span aria-hidden="true" className={styles.change}>

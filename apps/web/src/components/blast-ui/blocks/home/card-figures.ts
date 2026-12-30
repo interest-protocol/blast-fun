@@ -12,6 +12,11 @@ export function hasVolume(volume: CoinActivityView["volume"] | undefined): boole
   return Boolean(volume?.text && /[1-9]/.test(volume.text));
 }
 
+export const LAST_TRADE_WORDS = { buy: { word: "Buy", label: "Last buy" }, sell: { word: "Sell", label: "Last sell" }, unknown: { word: "Traded", label: "Last trade" } } as const;
+
+/** The word over a card's last trade, which then needs no side of its own: `Last buy`. */
+export const lastTradeLabel = (trade: NonNullable<CoinActivityView["lastTrade"]>) => LAST_TRADE_WORDS[trade.side ?? "unknown"].label;
+
 /** The price line's colour: a move shown beside it leads; with none or a flat one, the line decides. */
 export function changeTrend(change: Readonly<{ dir: "up" | "down" | "flat" }> | null): SparkTrend | undefined {
   return change && change.dir !== "flat" ? (change.dir === "down" ? "down" : "up") : undefined;

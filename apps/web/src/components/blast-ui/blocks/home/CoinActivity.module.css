@@ -38,3 +38,8 @@
   font: inherit;
   font-weight: 600;
 }
+
+/* A quiet coin's last trade: its side in the trade colours, its age in the line's own gray. A card's capitals are for labels. */
+.lastTrade { text-transform: none; }
+[data-blast-ui] .lastTrade > [data-side="buy"] { color: var(--up); }
+[data-blast-ui] .lastTrade > [data-side="sell"] { color: var(--down); }

@@ -13,7 +13,7 @@ const { createRoot } = await import("react-dom/client");
 const { TileRing } = await import("../../kit/Tile.tsx");
 const { PhoneCoinRow } = await import("./phone/PhoneCoinRow.tsx");
 const { PhoneCoinCard } = await import("./phone/PhoneCoinCard.tsx");
-const { BOARD_NEW, BOARD_GRADUATED, BUSY_ACTIVITY, BUSY_HOLDER_CHANGE } = await import("./phone/example-phone-coins.ts");
+const { BOARD_NEW, BOARD_GRADUATED, BUSY_ACTIVITY, BUSY_HOLDER_CHANGE, QUIET_ACTIVITY } = await import("./phone/example-phone-coins.ts");
 const { DesktopCoinCard } = await import("./desktop/DesktopCoinCard.tsx");
 const { DesktopCoinRow } = await import("./desktop/DesktopCoinRow.tsx");
 const { DesktopTrending } = await import("./desktop/DesktopTrending.tsx");
@@ -678,7 +678,9 @@ test("every desktop card keeps the same stat cells, and a word only over a figur
       assert.equal(cells.length, names.length, `${variant} cells`);
       cells.forEach((cell, index) => {
         const value = shown(cell.querySelector(".value")!);
-        assert.equal(cell.querySelector(".label")!.textContent, value ? names[index] : "", `${variant} ${names[index]}`);
+        // A coin nobody traded for a day keeps the cell, which names its last trade instead.
+        const name = names[index] === "Vol 24h" && cell.querySelector(".lastTrade") ? "Last sell" : names[index];
+        assert.equal(cell.querySelector(".label")!.textContent, value ? name : "", `${variant} ${names[index]}`);
       });
     }
   }
@@ -1673,4 +1675,25 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   await settle();
   assert.equal(shown(), "High");
   assert.equal(coinReads(), 1);
+});
+
+test("a coin nobody traded for a day says its last trade first, wherever its volume would be", () => {
+  const phone = { ...BOARD_NEW[0]!, age: "3d", holders: 40, holderChange: BUSY_HOLDER_CHANGE, change: null, activity: QUIET_ACTIVITY };
+  const desktop = { ...priced, age: "3d", holders: 40, change: null, activity: QUIET_ACTIVITY };
+  const drawn = (markup: string) => {
+    const holder = document.createElement("div");
+    holder.innerHTML = markup;
+    return holder;
+  };
+  const parts = (markup: string) => [...drawn(markup).querySelectorAll("[data-part]")].map((node) => node.getAttribute("data-part")).filter((key) => key !== "lead" && key !== "trail");
+  const buy = { quickBuy: null, onQuickBuy: () => {} };
+  // The first part to go on a narrow line is the last, so the holders give way and the trade stays.
+  assert.deepEqual(parts(renderToStaticMarkup(<PhoneCoinRow coin={phone} lane="new" {...buy} />)), ["age", "last", "holders"]);
+  assert.deepEqual(parts(renderToStaticMarkup(<DesktopCoinRow coin={desktop} lane="new" {...buy} />)), ["age", "last", "holders"]);
+  // A card's word names the side, so its figure is the size and the time.
+  for (const markup of [renderToStaticMarkup(<PhoneCoinCard coin={phone} expanded {...buy} />), renderToStaticMarkup(<DesktopCoinCard coin={desktop} {...buy} />)]) {
+    const text = drawn(markup).textContent ?? "";
+    assert.match(text, /Last buy\s*\$12\.40 3d/);
+    assert.doesNotMatch(text, /Vol 24h/);
+  }
 });

@@ -19,14 +19,14 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { accountRoutes } from "./account-reads.ts";
 import { LANES, PRESALE, VIEWER, type Lane } from "./board.ts";
 import { advanceCurve } from "./chain.ts";
-import { Board } from "./home-read.ts";
+import { Board, type QuietCoin } from "./home-read.ts";
 import { coinMarketRoutes, nextPoolTrade, setBusyChart } from "./coin-market.ts";
 import { coinPageRoutes } from "./coin-page.ts";
 import { createRoutes } from "./create.ts";
 import { launchRoutes, resetLaunch } from "./launch.ts";
 import { socialRoutes } from "./social.ts";
 import { pageRoutes } from "./page-reads.ts";
-import { readRoutes, resetReads, setPortfolioEmpty } from "./reads.ts";
+import { readRoutes, resetReads, setPortfolioDust, setPortfolioEmpty } from "./reads.ts";
 import { fullnode, resetFullnode, unanswered } from "./fullnode.ts";
 import { resetTheses, thesisRoutes } from "./theses.ts";
 import { resetTrades, tradeLog, tradeRoutes } from "./trades.ts";
@@ -327,6 +327,10 @@ async function control(request: Request, path: string): Promise<Response> {
     case "rank": return stubRank(body);
     case "coin": { const coin = live.addCoin(body as never); return json({ symbol: coin.symbol, coinType: coin.coinType, lane: coin.lane }); }
     case "boost": board.boosts.set(board.bySymbol(String(body.symbol)).n, Date.now() + Number(body.forMs)); return json({ ok: true });
+    case "quiet": board.quiet.set(board.bySymbol(String(body.symbol)).n, body.coin as QuietCoin);
+      lanesRevision++;
+      lanesListener?.(lanesSnapshot());
+      return json({ ok: true });
     case "advance-curve": {
       const moved = advanceCurve(board, String(body.symbol), BigInt(String(body.quoteAmount)));
       return json({ moved }, moved ? 200 : 400);
@@ -335,7 +339,7 @@ async function control(request: Request, path: string): Promise<Response> {
     case "trades": return json({ trades: tradeLog });
     case "fullnode": return json({ unanswered });
     case "busy-chart": setBusyChart(String(body.symbol)); return json({ ok: true });
-    case "portfolio": setPortfolioEmpty(Boolean(body.empty)); return json({ empty: Boolean(body.empty) });
+    case "portfolio": setPortfolioEmpty(Boolean(body.empty)); setPortfolioDust(Boolean(body.dust)); return json({ empty: Boolean(body.empty) });
     default: return json({ error: "unknown control" }, 404);
   }
 }

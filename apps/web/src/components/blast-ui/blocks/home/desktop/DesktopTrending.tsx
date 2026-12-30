@@ -17,7 +17,7 @@ import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { SortButton } from "../../../kit/SortButton.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark, type SparkTrend } from "../../../kit/sparkline-data.ts";
-import { BlastTag, VerifiedMark } from "../../../kit/Tag.tsx";
+import { BlastTag, CautionMark, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { launchStage } from "../RowProgress.tsx";
@@ -275,7 +275,8 @@ const TrendingRow = memo(function TrendingRow({ row, liquidity, onQuickBuy, time
       <TrendingCoinCell boosted={paid} row={row} onQuickBuy={onQuickBuy} />
       <SparkCell row={row} usual={trendPeriod(timeframe)} />
       <Figure className="tr-cap" notable={notable?.marketCap} note={capNote(row)} pending={row.detailsPending}
-        say={coin.presale ? `${coin.presale.raised} raised of ${coin.presale.target}` : undefined} text={coin.presale?.raised ?? coin.marketCap}>
+        say={coin.presale ? `${coin.presale.raised} raised of ${coin.presale.target}` : undefined} text={coin.presale?.raised ?? coin.marketCap}
+        mark={coin.thinCap ? <CautionMark href={coin.href} say={coin.thinCap} /> : null}>
         {/* A launch keeps the line while its progress is still on the way, so the cap never moves when it lands. */}
         {row.blast ? <span className={styles.stage}>{launchStage(coin, true)}</span> : null}
       </Figure>
@@ -461,13 +462,13 @@ function missingReason(text: string | null | undefined, reason: string | undefin
   return text ? undefined : reason;
 }
 
-function Figure({ text, say, className, note, pending, notable, children }: Readonly<{ text: string | null | undefined; say?: string; className?: string; note?: string; pending?: boolean; notable?: boolean; children?: ReactNode }>): ReactNode {
+function Figure({ text, say, className, note, pending, notable, mark, children }: Readonly<{ text: string | null | undefined; mark?: ReactNode; say?: string; className?: string; note?: string; pending?: boolean; notable?: boolean; children?: ReactNode }>): ReactNode {
   return (
     // An empty cell carries its reason itself: the note inside it has no area for a pointer to rest on.
     <span className={clsx("tr-n", className, text && notable && standout.emphasis)} role="cell" title={text ? undefined : note}>
       {text ? (
         <>
-          <span aria-hidden="true" title={say}><LiveRollText text={text} /></span>
+          <span className={mark ? styles.marked : undefined}>{mark}<span aria-hidden="true" title={say}><LiveRollText text={text} /></span></span>
           <span className="vh">{say ?? text}</span>
         </>
       ) : pending || note ? <NoFigure note={note ?? "Loading"} pending={pending} /> : null}

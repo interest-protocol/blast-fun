@@ -4035,6 +4035,8 @@ test("App Home: Bonding is every curve at 50 % or more by fill, however many low
     assert.deepEqual(counts("T45"), { ...at, holders: 5, holders_at_start: 0, valid_until_ms: now + MINUTE });
     assert.equal(launchRows.find((coin) => coin.symbol === "T45")?.holders, 5, "a future checkpoint cannot override history");
     assert.deepEqual(counts("ORBIT"), { ...at, holders: 41, holders_at_start: 42, valid_until_ms: now + 4 * MINUTE });
+    const money = (symbol: string) => launchRows.find((coin) => coin.symbol === symbol)?.curve_liquidity;
+    assert.deepEqual([money("T45"), money("LOW0"), money("ORBIT")], [{ usd: "3600.00" }, { usd: "800.00" }, undefined], "a filling curve brings the money in it, a graduated coin its pool's");
     const observed = (symbol: string) => launchRows.find((coin) => coin.symbol === symbol)?.holder_observation;
     assert.deepEqual(observed("LOW0"), { ...at, holders: 1 });
     assert.deepEqual(observed("LOW1"), { ...at, holders: null });
@@ -4155,7 +4157,7 @@ test("filters that wait together share one build, and each board is the one it g
     await running;
     assert.ok(reads < apart * 0.7, `${reads} reads for the running build and one for all four, ${apart} apart`);
     // `live_metrics` reads these itself; everything else in a row is the same with and without it.
-    const observed = ["holders", "holders_as_of_ms", "holder_baseline_5m", "holder_observation", "pool_liquidity", "volume_5m"];
+    const observed = ["holders", "holders_as_of_ms", "holder_baseline_5m", "holder_observation", "pool_liquidity", "curve_liquidity", "volume_5m"];
     const lanes = (columns: AppHome["columns"]) => Object.values(columns).map((coins) =>
       coins.map((coin) => Object.fromEntries(Object.entries(coin).filter(([name]) => !observed.includes(name)))));
     assert.deepEqual(together.map(lanes), alone.map(lanes));

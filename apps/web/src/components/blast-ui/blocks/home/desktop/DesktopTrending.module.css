@@ -389,3 +389,6 @@
 .leadChange :global(.k-delta) { padding-inline: .25rem; border-radius: var(--rd-xs); background-color: var(--chip); }
 .leadChange :global(.k-delta[data-dir="up"]) { background-color: var(--up-tint-12); }
 .leadChange :global(.k-delta[data-dir="down"]) { background-color: var(--down-tint-12); }
+
+/* The caution mark hangs in front of the market cap. */
+[data-blast-ui] .marked { position: relative; }

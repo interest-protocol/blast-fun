@@ -29,6 +29,8 @@ export type PhoneCoin = Readonly<{
   marketCap: string | null;
   /** The price of a coin with no market cap here (SUI, for one), shown where others show the cap; null while it has none. */
   soloPrice?: string | null;
+  /** Why its market cap is marked: almost no money is behind it. */
+  thinCap?: string;
   holders?: number | null;
   holderChange?: RecentHolderChange;
   /** The 24-hour change as shown ("+1.8%", "−6.0%"). */
