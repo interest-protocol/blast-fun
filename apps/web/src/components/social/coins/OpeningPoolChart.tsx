@@ -71,6 +71,9 @@ function RatedOpening({ coin, atoms, waiting }: OpeningProps & Readonly<{ atoms:
   </RatedCurrencyProvider>;
 }
 
+/** The one that reaches further. */
+const newer = (own: ChartPoolRead | undefined, early: ChartPoolRead | undefined) => own && early && reach(own) < reach(early) ? early : own ?? early;
+
 /** Whether the pool's newest trades say its page will leave 1 second candles (`decide` there). */
 function isQuiet(tape: ChartPoolRead | undefined): boolean {
   return tape !== undefined && !busyTape(tape.page?.liveTrades ?? [], tape.section.provenance?.timestampMs ?? null);
@@ -90,13 +93,13 @@ function OpeningPlot({ coin, waiting }: OpeningProps) {
   });
   const tape = useSharedRead(poolCandlesKey(poolKey, LIVE_CHART_CONTROLS), answer);
   const earlyTape = useSharedRead(earlyCandlesKey(poolKey, LIVE_CHART_CONTROLS), answer);
-  const controls = quiet && isQuiet(tape ?? earlyTape) ? quiet : opens;
+  const controls = quiet && isQuiet(newer(tape, earlyTape)) ? quiet : opens;
   const key = chartKey(controls);
   const own = useSharedRead(poolCandlesKey(poolKey, controls), answer);
   const early = useSharedRead(earlyCandlesKey(poolKey, controls), answer);
   const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });
   // The press's own read may have come from a server behind the edge's: the newer candles stay.
-  const newest = own && early && reach(own) < reach(early) ? early : own ?? early;
+  const newest = newer(own, early);
   const { read, late } = useYoung(newest, newest !== currentPoolCandles(client, poolKey, controls));
   const state = useMemo(() => {
     if (!read) return;

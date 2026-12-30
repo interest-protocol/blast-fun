@@ -79,6 +79,9 @@ test("a pressed coin's 1D tile keeps the tiles' newer day until a newer price is
     t.after(() => client.clear());
     return client;
   };
+  // A chart of history, picked before: a first visit would try 1 second candles, which this test does not serve.
+  window.localStorage.setItem("blast.coin-chart.controls", "range=all");
+  t.after(() => window.localStorage.removeItem("blast.coin-chart.controls"));
   let client = reads();
   const container = document.body.appendChild(document.createElement("div"));
   container.setAttribute("data-blast-ui", "");

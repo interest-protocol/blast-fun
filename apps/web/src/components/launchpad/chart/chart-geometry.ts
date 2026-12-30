@@ -78,13 +78,14 @@ export function chartExtents(series: readonly DrawnSeries[], from: number | unde
   const all = drawn.flatMap(({ page }) => page.candles);
   const carries = drawn.flatMap(({ carriedClose }) => carriedClose ? [carriedClose] : []);
   const live = drawn.some(({ liveTrades }) => liveTrades !== undefined);
-  const start = live && from !== undefined ? from : Math.min(
-    from ?? Infinity,
-    ...all.map((candle) => candle.bucketStart),
+  // A long history is more candles than a call takes arguments.
+  const starts = all.map(({ bucketStart }) => bucketStart);
+  const earliest = [
     ...carries.map(({ timestampMs }) => timestampMs),
     ...drawn.flatMap(({ opening }) => opening ? [candleBucketStart(interval, opening.timestampMs)] : []),
-  );
-  const end = live && chainTime !== null ? chainTime : Math.max(chainTime ?? 0, ...all.map((candle) => candle.bucketStart + ms), start + 1);
+  ].reduce((first, at) => Math.min(first, at), starts.reduce((first, at) => Math.min(first, at), from ?? Infinity));
+  const start = live && from !== undefined ? from : earliest;
+  const end = live && chainTime !== null ? chainTime : starts.reduce((last, at) => Math.max(last, at + ms), Math.max(chainTime ?? 0, start + 1));
   const highPrices = [...all.map(({ high }) => high), ...carries.map(({ price }) => price)];
   const lowPrices = [...all.map(({ low }) => low), ...carries.map(({ price }) => price)];
   const highest = highPrices.reduce((top, price) => place(price) > place(top) ? price : top);

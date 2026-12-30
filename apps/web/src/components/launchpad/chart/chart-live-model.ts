@@ -100,17 +100,25 @@ function closeCandle(candles: Candle[], candle: Candle, request: ChartRequest): 
 const higher = (a: string, b: string) => comparePrices(a, b) > 0 ? a : b;
 const lower = (a: string, b: string) => comparePrices(a, b) < 0 ? a : b;
 
+/** What a candle's trades reached, as far as it says: apart from the open it took from the one before, when it knows that. */
+export const tradedRange = ({ traded, trades, close, high, low }: ChartCandle): Readonly<{ high: string; low: string }> =>
+  traded ?? (trades === 1 ? { high: close, low: close } : { high, low });
+
+/** Whether a candle must say what its trades reached: less than it is drawn over, or its open's own price, which could be the last candle's. */
+const tellsMore = (traded: Readonly<{ high: string; low: string }>, { open, high, low }: Pick<Candle, "open" | "high" | "low">) =>
+  traded.high !== high || traded.low !== low || (high !== low && (open === high || open === low));
+
 function tradedCandle(previous: ChartCandle & Candle | undefined, trade: PoolTrade & { price: string }, bucketStart: number): Candle & Pick<ChartCandle, "lastTrade" | "traded"> {
   const active = previous?.bucketStart === bucketStart ? previous : null;
   const open = active?.open ?? (previous?.breaks ? undefined : previous?.close) ?? trade.price;
-  const { traded: told, ...base }: ChartCandle & Candle = active ?? { bucketStart, open, high: open, low: open, close: open, volumeQuote: 0n, volumeMeme: 0n, volumeUsd: null, buys: 0, sells: 0, trades: 0 };
+  const base: ChartCandle & Candle = active ?? { bucketStart, open, high: open, low: open, close: open, volumeQuote: 0n, volumeMeme: 0n, volumeUsd: null, buys: 0, sells: 0, trades: 0 };
   // What its trades reached, apart from the open it took from before.
-  const known = told ?? (base.trades === 1 ? { high: base.close, low: base.close } : base);
-  const traded = active ? { high: higher(known.high, trade.price), low: lower(known.low, trade.price) } : { high: trade.price, low: trade.price };
+  const known = active && tradedRange(active);
+  const traded = known ? { high: higher(known.high, trade.price), low: lower(known.low, trade.price) } : { high: trade.price, low: trade.price };
   const high = higher(base.high, trade.price), low = lower(base.low, trade.price);
   return {
     ...base, close: trade.price, high, low,
-    ...((traded.high !== high || traded.low !== low) && { traded }),
+    traded: tellsMore(traded, { open, high, low }) ? traded : undefined,
     volumeQuote: base.volumeQuote + trade.quoteAmount,
     volumeMeme: base.volumeMeme + trade.memeAmount,
     volumeUsd: active ? sumUsd(active.volumeUsd, trade.volumeUsd) : trade.volumeUsd,
@@ -187,6 +195,10 @@ export function wholeSeconds(trades: readonly PoolTrade[], truncated: boolean): 
   return [priceOnly(first, first.close)];
 }
 
+/** Whether two reads tell of one trade alike, in all that its candle counts. */
+const sameExecution = (a: PoolTrade, b: PoolTrade) => a.cursor === b.cursor && a.price === b.price && a.side === b.side
+  && a.quoteAmount === b.quoteAmount && a.memeAmount === b.memeAmount && a.volumeUsd === b.volumeUsd;
+
 /**
  * A new read of Live's tape after the page it follows. Where the read reaches back to trades the page has, without a
  * difference, the page's candles stand and only what is newer is added: a read of a busy pool holds a few seconds.
@@ -197,7 +209,7 @@ export function continueLive(held: StreamChartPage | null, read: StreamChartPage
   const last = known.at(-1)!.cursor;
   const at = read.liveTrades.findIndex(({ cursor }) => cursor === last);
   const met = Math.min(at + 1, known.length);
-  const differs = ({ cursor, price }: PoolTrade, index: number) => cursor !== read.liveTrades![at + 1 - met + index]!.cursor || price !== read.liveTrades![at + 1 - met + index]!.price;
+  const differs = (trade: PoolTrade, index: number) => !sameExecution(trade, read.liveTrades![at + 1 - met + index]!);
   if (at < 0 || known.slice(-met).some(differs)) return read;
   const candles = [...held.candles];
   try {

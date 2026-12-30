@@ -50,16 +50,19 @@ function section(interval: ChartInterval, checkpoint: number, candles = built(in
 const all = (interval: ChartInterval) => ({ range: "all", interval }) as const;
 const drawn = (history: ChartHistory, interval: ChartInterval) => history.snapshot(all(interval), ["curve"], now)?.pools[0]![1].page;
 
+/** Candles without what their trades reached, which only the parts of one can say. */
+const untold = (candles: readonly Candle[]) => candles.map((candle) => ({ ...candle, traded: undefined }));
+
 test("every longer candle joined from shorter ones is the one the trades make", () => {
   for (const [index, finer] of CHART_INTERVALS.entries()) for (const interval of CHART_INTERVALS.slice(index)) {
-    assert.deepEqual(joinInterval(built(finer), interval), built(interval), `${finer} to ${interval}`);
+    assert.deepEqual(untold(joinInterval(built(finer), interval)), untold(built(interval)), `${finer} to ${interval}`);
   }
 });
 
 test("a whole page answers every longer candle, and none shorter", () => {
   const history = new ChartHistory();
   history.keep("curve", all("15m"), section("15m", 5), now);
-  assert.deepEqual(drawn(history, "4h")?.candles, built("4h"));
+  assert.deepEqual(untold(drawn(history, "4h")!.candles), untold(built("4h")));
   assert.equal(drawn(history, "4h")?.interval, "4h");
   assert.equal(drawn(history, "5m"), undefined);
   assert.equal(history.snapshot(all("4h"), ["curve", "venue"], now), null, "both pools or none");
@@ -133,4 +136,14 @@ test("a page the stream added to is drawn as one a read must confirm; a read as 
   assert.equal(read(), true);
   history.keep("curve", all("5m"), section("5m", 6), now);
   assert.equal(read(), undefined);
+});
+
+test("a candle joined from single trades says how far they went, not how far the open it took from before did", () => {
+  const second = (at: number, open: string, close: string): Candle => ({
+    bucketStart: start + at * 1_000, open, close, high: Number(open) > Number(close) ? open : close, low: Number(open) < Number(close) ? open : close,
+    volumeQuote: 1n, volumeMeme: 1n, volumeUsd: "1", buys: 1, sells: 0, trades: 1,
+  });
+  const [joined] = joinInterval([second(0, "10", "7"), second(1, "7", "8")], "15s");
+  assert.deepEqual([joined!.open, joined!.high, joined!.low, joined!.close, joined!.traded], ["10", "10", "7", "8", { high: "8", low: "7" }]);
+  assert.equal(joinInterval([second(0, "7", "7"), second(1, "7", "8")], "15s")[0]!.traded, undefined, "nothing to say where its trades reached both ends");
 });

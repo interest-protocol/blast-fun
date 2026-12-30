@@ -73,7 +73,7 @@ test("1s updates keep exact prices, u64 volumes, nullable USD sums and separate 
   const priced = { ...page(), candles: page().candles.map((held) => ({ ...held, volumeUsd: "1.5" })) };
   const first = applyChartFrame(priced, frame, request);
   assert.deepEqual(first.candles[0], { bucketStart: NOW, open: "1", high: "2", low: "1", close: "2", volumeQuote: 18446744073709551622n, volumeMeme: 12n, volumeUsd: "1.500000000000000001", buys: 2, sells: 0, trades: 2,
-    lastTrade: { volumeUsd: "0.000000000000000001", quoteAmount: 18446744073709551615n } });
+    traded: { high: "2", low: "1" }, lastTrade: { volumeUsd: "0.000000000000000001", quoteAmount: 18446744073709551615n } });
   const raw = wire(12, NOW + 200, "0.000000000000000000000000000000000001");
   raw.trade.side = "sell";
   const next = applyChartFrame(first, parseChartFrame(raw, POOL, expected, null), request);
@@ -251,6 +251,8 @@ test("a new read of Live goes on from the candles it meets, and stands alone whe
   assert.equal(continueLive(null, read), read);
   const corrected = { ...read, liveTrades: read.liveTrades!.map((trade, index) => index ? trade : { ...trade, price: null }) };
   assert.equal(continueLive(page(0, 3), corrected), corrected, "a price that was corrected");
+  const recounted = { ...read, liveTrades: read.liveTrades!.map((trade, index) => index ? trade : { ...trade, quoteAmount: trade.quoteAmount + 1n }) };
+  assert.equal(continueLive(page(0, 3), recounted), recounted, "or a volume");
 });
 
 test("Live compares consecutive execution prices, even for buys in the same candle", () => {

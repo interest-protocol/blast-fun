@@ -1469,3 +1469,24 @@ for (const [name, visit] of Object.entries(FIRST_VISITS)) test(`on a first visit
   assert.equal(window.location.search, "", "an automatic size stays out of the link");
   assert.equal(window.localStorage.getItem("blast.coin-chart.controls"), saved ?? null, "and is not remembered as the viewer's pick");
 });
+
+test("1 second candles pressed while the chart still decides are the viewer's pick, also on a quiet pool", async (t) => {
+  t.after(() => window.localStorage.removeItem("blast.coin-chart.controls"));
+  const provenance = { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 };
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  const chart = await mount(t, async (path, url) => {
+    if (path === CANDLE_PATH) return Response.json({ ...CANDLES, migration: null, interval: url.searchParams.get("interval"), provenance, candles: [] });
+    if (!path.endsWith("/trades")) return Response.json({}, { status: 404 });
+    await held;
+    return Response.json({ provenance, trades: [{ ...TRADES.trades[0]!, cursor: "30:1:0:0", checkpoint: 30, timestamp_ms: AT - 1_000, pool_key: POOL_KEY }] });
+  }, { initialControls: { range: "all", interval: "15m" }, wait: false, kind: "legacy", onCoinPage: true, tryLive: {} });
+  const second = () => [...document.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "1s")!;
+  await act(async () => chart.container.querySelector<HTMLButtonElement>("[data-interval-menu]")!.click());
+  await waitFor(second, "the sizes", 3_000);
+  await act(async () => second().click());
+  await act(async () => answer());
+  await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "the candles", 4_000);
+  assert.equal(init(chart.container.querySelector<HTMLElement>("[data-kline-plot]")!)!.getPeriod()!.type, "second");
+  assert.match(window.localStorage.getItem("blast.coin-chart.controls") ?? "", /seconds=1s/);
+});

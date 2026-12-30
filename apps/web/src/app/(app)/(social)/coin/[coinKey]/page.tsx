@@ -110,10 +110,11 @@ function chartSearchOf(search: Awaited<SearchParams> = {}): URLSearchParams {
   return query;
 }
 
-/** When the coin launched, and its trades of the last day on the curve and on its pool. */
-function launchPace({ curve, venue }: LaunchCoinPage): [launchedAt: number | undefined, dayTrades: number] {
-  const [bonding, pool] = [sectionData(curve), venue && sectionData(venue)];
-  return [bonding?.launch.createdAtMs, (bonding?.stats.day.trades ?? 0) + (pool?.stats.day.trades ?? 0)];
+/** When the coin launched, and its trades of the last day: the coin's own count, or its curve's and pool's where that is more or missing. */
+function launchPace({ curve, venue, coin }: LaunchCoinPage): [launchedAt: number | undefined, dayTrades: number] {
+  const [bonding, pool, whole] = [sectionData(curve), venue && sectionData(venue), sectionData(coin)];
+  const pools = (bonding?.stats.day.trades ?? 0) + (pool?.stats.day.trades ?? 0);
+  return [bonding?.launch.createdAtMs, Math.max(pools, whole?.stats.day.trades ?? 0)];
 }
 
 function chartWithAllInterval(chart: ReturnType<typeof coinChartOptions>, chosen: boolean, page: LaunchCoinPage) {

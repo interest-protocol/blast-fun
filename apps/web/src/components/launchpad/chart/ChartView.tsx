@@ -974,7 +974,8 @@ function useIntervalTransition(view: ChartViewControls) {
   const reset = useRef<(() => void) | null>(null);
   const choose = (next: ChartControls, exact?: boolean) => {
     const sameRange = next.range === view.controls.range;
-    if (sameRange && next.interval === view.controls.interval) return reset.current?.();
+    // Without a chart there is no view to reset. The size it waits on can be its own guess, which the press makes a choice.
+    if (sameRange && next.interval === view.controls.interval && (reset.current || view.geometry)) return reset.current?.();
     // While one switch still loads, the next keeps the same chart: the view between them was never on screen.
     const current = view.geometry && !view.sources.some(({ name, section }) => view.shown(name) && isBehind(section)) ? view : null;
     setPrevious(retained ?? current);

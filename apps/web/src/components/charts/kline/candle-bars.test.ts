@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { atPeaks, dollarBars, dollarPeak, joinBars, keepClosings, provenHigh, tradedHigh, withClosings, type Bar, type KeptClosings } from "./candle-bars.ts";
+import { atPeaks, barReader, dollarBars, dollarPeak, joinBars, keepClosings, provenHigh, tradedHigh, withClosings, type Bar, type KeptClosings } from "./candle-bars.ts";
 import { barChanges, barTone, liveBars, foldTrades } from "./kline-model.ts";
+import { candlesFromTrades } from "#web/components/launchpad/chart/chart-live-model.ts";
 
 const HOUR = 3_600_000;
 
@@ -231,4 +232,19 @@ test("the high on screen is a trade's or the price now, never a quiet bar repric
   assert.equal(provenHigh([priced(0, 12), priced(1, 7)], true, true, 7), 12, "a trade above the price now");
   assert.equal(tradedHigh([{ ...priced(0, 10), volume: 0 }], true), 0, "nothing traded");
   assert.equal(provenHigh([priced(0, 12), priced(1, 7)], true, false, 7), 7, "days: the price now, not a high at an average rate");
+});
+
+test("a trade at the last close's own price is a high in the dollars it paid, not in those of the candle before", () => {
+  const trade = (at: number, price: string, volumeUsd: string) => ({ cursor: `${at}:0:0:0`, checkpoint: at, timestampMs: at * 1_000, kind: "swap", side: "buy", price, quoteAmount: 1_000_000_000n, memeAmount: 1n, volumeUsd });
+  const candles = candlesFromTrades([trade(1, "10", "2"), trade(9, "10", "1"), trade(9, "8", "1")] as never);
+  const read = barReader(9, 9)([{ source: "venue", page: { interval: "1s", candles } }] as never);
+  const [, bar] = dollarBars(read, 1, 1);
+  assert.deepEqual([bar!.open, bar!.high, bar!.close, bar!.traded], [20, 20, 8, { high: 10, low: 8 }]);
+  assert.equal(tradedHigh([bar!], false), 10);
+});
+
+test("a correction of what a candle's trades reached is drawn", () => {
+  const bar: Bar = { timestamp: 0, open: 10, high: 10, low: 6, close: 8, volume: 1, traded: { high: 8, low: 6 } };
+  const change = barChanges([bar], [{ ...bar, traded: { high: 9, low: 6 } }]);
+  assert.deepEqual(change.kind === "update" && change.bars.map(({ traded }) => traded?.high), [9]);
 });

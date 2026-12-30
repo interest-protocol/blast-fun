@@ -132,9 +132,12 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     pendingRange.current = null;
     // The press's read may have been the first one, not the chart's own.
     opened.current = poolKey;
+    const next = commit(choice, true, displayed, exact);
+    // The size it already waits on: its stream goes on.
+    if (next === controls) return;
     stream.current?.stop();
     stream.current = null;
-    show(commit(choice, true, displayed, exact));
+    show(next);
   };
   const show = (next: ChartControls) => {
     const nextKey = chartKey(next);

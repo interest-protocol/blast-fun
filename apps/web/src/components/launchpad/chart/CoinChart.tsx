@@ -112,9 +112,11 @@ export function CoinChart({
     contextRetry.cancel();
     pendingRange.current = null;
     densityChecked.current = true;
+    const next = commit(choice, true, displayed, exact);
+    // The size it already waits on: its stream goes on.
+    if (next === controls) return;
     stream.current?.stop();
     stream.current = null;
-    const next = commit(choice, true, displayed, exact);
     const now = Date.now();
     // Candles already read answer at once; the stream's fence then says whether trades landed since.
     const held = history.snapshot(next, poolsFor(next, now), now) ?? undefined;

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { TestContext } from "node:test";
 import type { ComponentProps, ContextType } from "react";
 import { installCoinCatalog, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { LISTED_COIN_ROWS } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
@@ -884,7 +885,8 @@ test("a candle held with the arrows stays the one read after it leaves the range
   assert.equal(read(), first, "the unit changed");
 });
 
-test("a live chart asks for older seconds as the viewer nears them, and holds the view while they join", async (t) => {
+/** A live chart of the seconds from 0 to 60, whose older ones come when the test answers. */
+async function olderPlot(t: TestContext) {
   for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 840);
   for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
   const { useOlderSeconds } = await import("#web/components/launchpad/chart/use-older-seconds.ts");
@@ -903,12 +905,25 @@ test("a live chart asks for older seconds as the viewer nears them, and holds th
   const container = dom.document.body.appendChild(dom.document.createElement("div"));
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
-  const live = range(0, 60);
-  await act(async () => root.render(<Live live={live} />));
+  await act(async () => root.render(<Live live={range(0, 60)} />));
   const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
   const x = (second: number) => (chart.convertToPixel({ timestamp: at(second).bucketStart }, { paneId: "candle_pane" }) as { x: number }).x;
   await waitFor(() => asked.length === 1, "the first page, as the tape holds too few to fill the plot", 2_000);
   assert.deepEqual([asked[0]!.to, asked[0]!.limit], [at(0).bucketStart, 500]);
+  return { asked, chart, range, x };
+}
+
+test("a few older seconds, the pool's first, join without moving or widening the ones in view", async (t) => {
+  const { asked, chart, range, x } = await olderPlot(t);
+  const opened = [x(0), x(59), chart.getBarSpace().bar];
+  await act(async () => { asked[0]!.answer({ candles: range(-5, 0), through: NOW }); });
+  await waitFor(() => chart.getDataList().length === 65, "every second once", 2_000);
+  const joined = [x(0), x(59), chart.getBarSpace().bar];
+  joined.forEach((value, index) => assert.ok(Math.abs(value - opened[index]!) <= 1, `${opened} moved to ${joined}`));
+});
+
+test("a live chart asks for older seconds as the viewer nears them, and holds the view while they join", async (t) => {
+  const { asked, chart, range, x } = await olderPlot(t);
   const opened = [x(0), x(59), chart.getBarSpace().bar];
   assert.ok(opened[2]! <= 6.5, "as wide as they stay once the older ones are here");
   await act(async () => { asked[0]!.answer({ candles: range(-500, 0), through: NOW }); });

@@ -27,6 +27,12 @@ export function insideOf({ high, low }: PriceSpan, traded: PriceSpan): Pick<Bar,
   return traded.high < high || traded.low > low ? { traded: { high: Math.min(high, traded.high), low: Math.max(low, traded.low) } } : {};
 }
 
+/** `traded` for a bar whose trades are all known: kept also where one of them was at the open's own price, which its bar cannot tell. */
+function toldOf(bar: PriceSpan & Pick<Bar, "open">, traded: PriceSpan): Pick<Bar, "traded"> {
+  const atOpen = traded.high > traded.low && (traded.high === bar.open || traded.low === bar.open);
+  return atOpen ? { traded } : insideOf(bar, traded);
+}
+
 /** Whether `after` starts from `before`. Nothing carries over a trade without a known price, or from the curve into the pool. */
 export function connects(before: Pick<Bar, "timestamp" | "breaks">, after: Pick<Bar, "timestamp" | "starts">): boolean {
   return !before.breaks && !after.starts;
@@ -64,7 +70,7 @@ export function barReader(memeDecimals: number | null, quoteDecimals: number | n
     // One trade has one price, whatever its candle opened at.
     const traded = candle.trades === 1 ? { high: bar.close, low: bar.close }
       : candle.traded && { high: Number(price(candle.traded.high)), low: Number(price(candle.traded.low)) };
-    const told = traded ? { ...bar, ...insideOf(bar, traded) } : bar;
+    const told = traded ? { ...bar, ...toldOf(bar, traded) } : bar;
     cache.set(candle, told);
     return told;
   }
@@ -242,13 +248,21 @@ function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonl
     // An inherited open is no trade of this bar. A high or low that only the open reached is worth what the open is.
     const inherited = before !== undefined && connects(before, bar) && bar.open === before.close;
     const carried = joined && inherited && !before.unseen ? drawn[index - 1]!.close : null;
-    const priced = (price: number) => carried !== null && price === bar.open ? carried : price * worth[index]!;
-    const open = priced(bar.open);
+    // Where its trades are known, one at that same price in the quote coin still paid its own rate.
+    const priced = (price: number) => carried !== null && price === bar.open && !bar.traded ? carried : price * worth[index]!;
+    const open = carried ?? priced(bar.open);
     const close = sameDollars(value, open) ? open : value;
-    const span = { high: Math.max(priced(bar.high), open, close), low: Math.min(priced(bar.low), open, close) };
+    const reached = pastOpen(bar);
+    const span = { high: Math.max(priced(reached.high), open, close), low: Math.min(priced(reached.low), open, close) };
     drawn.push({ timestamp, open, ...span, close, volume, ...tradedAt(bar, span, close, (price) => price === bar.close ? close : priced(price)), turnover: volume * worth[index]!, ...(bar.bought !== undefined && { bought: bar.bought }), ...(inherited && { inherited }), ...known(bar) });
   }
   return drawn;
+}
+
+/** How far a bar goes for more than its open's sake: its trades say so where it ends at that open. */
+function pastOpen(bar: Bar): PriceSpan {
+  const { high, low } = tradedSpan(bar);
+  return { high: bar.high === bar.open ? high : bar.high, low: bar.low === bar.open ? low : bar.low };
 }
 
 /** `traded` of a bar drawn over `span`. An open can stand past every trade because the quote coin moved while nobody traded. */
@@ -294,7 +308,8 @@ function tradedHighs(bars: readonly Bar[], openTraded: boolean): readonly number
   return bars.map((bar, index) => {
     const { open, close, volume, inherited, starts } = bar;
     if (volume === 0) return 0;
-    const { high } = tradedSpan(bar);
+    if (bar.traded) return bar.traded.high;
+    const { high } = bar;
     const carried = !starts && (index > 0 ? inherited ?? open === bars[index - 1]!.close : !openTraded);
     return carried && high === open ? close : high;
   });

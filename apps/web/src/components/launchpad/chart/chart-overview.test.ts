@@ -39,8 +39,13 @@ test("two bursts months apart can recover their original move without fetching e
 
 test("a phone keeps the five-minute swings of a six-hour session when they fit", () => {
   const session = Array.from({ length: 72 }, (_, index) => index * 300_000);
-  assert.equal(overviewInterval(session, "5m", 374), "5m");
-  assert.equal(overviewInterval(session, "5m", 304), "15m");
+  assert.equal(overviewInterval(session, "5m", 460), "5m");
+  assert.equal(overviewInterval(session, "5m", 374), "15m", "narrower candles than 5 px would be needed");
+});
+
+test("a week chosen for its size is all in view, as no size opens on more than 130 candles", () => {
+  assert.equal(overviewInterval(hours(8 * 24), "15m", 1100), "4h", "168 hours do not fit");
+  assert.equal(overviewInterval(hours(125), "15m", 1100), "15m");
 });
 
 test("a dense opening burst cannot fall off the plot when the next interval has few bars", () => {

@@ -127,7 +127,7 @@ export function barChanges(shown: readonly Bar[], next: readonly Bar[], inspecti
 }
 
 function sameBar(a: Bar, b: Bar): boolean {
-  return a.unseen === b.unseen && a.breaks === b.breaks && a.starts === b.starts && a.timestamp === b.timestamp && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume && a.turnover === b.turnover && sameCount(a.bought, b.bought);
+  return a.unseen === b.unseen && a.breaks === b.breaks && a.starts === b.starts && a.timestamp === b.timestamp && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume && a.turnover === b.turnover && a.traded?.high === b.traded?.high && a.traded?.low === b.traded?.low && sameCount(a.bought, b.bought);
 }
 
 /** Coins summed here trade by trade differ from the server's sum in their last digits. That redraws nothing. */
@@ -291,8 +291,8 @@ export const onAxis = (range: Pick<AxisSpan, "from" | "to">, value: number) => v
 export const FEW_BARS_SPACE = 48;
 
 /** Every size opens this close: about 130 candles, or fewer where each would be under 5 px. Older ones are a drag or a zoom away. */
-const OPENING_BARS = 130;
-const OPENING_SPACE = 5;
+export const OPENING_BARS = 130;
+export const OPENING_SPACE = 5;
 
 /**
  * Bar spacing and right offset (px) that show `count` bars in a `plot` px wide price pane: at most `OPENING_BARS`, the

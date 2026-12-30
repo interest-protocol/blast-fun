@@ -2,8 +2,8 @@ import { CANDLE_PAGE, candleBucketStart, candleIntervalMs, comparePrices, type C
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
 import type { ChartPoolRead, ChartSnapshot, StreamChartPage } from "./chart-client.ts";
-import { sumUsd } from "./chart-live-model.ts";
-import { OVERVIEW_INTERVALS, chartKey, chartRequest, type ChartControls, type ChartInterval } from "./chart-model.ts";
+import { sumUsd, tradedRange } from "./chart-live-model.ts";
+import { OVERVIEW_INTERVALS, chartKey, chartRequest, type ChartCandle, type ChartControls, type ChartInterval } from "./chart-model.ts";
 
 type ChartSection = Section<StreamChartPage>;
 type Held = Readonly<{ interval: ChartInterval; section: Extract<ChartSection, { state: "available" | "empty" }>; whole: boolean; settled: boolean }>;
@@ -15,13 +15,27 @@ function joinUsd(earlier: Candle, later: Candle): string | null {
   return sumUsd(earlier.volumeUsd, later.volumeUsd);
 }
 
-function joinCandles(earlier: Candle, later: Candle): Candle {
+type StoredCandle = Candle & Pick<ChartCandle, "traded">;
+
+const higher = (a: string, b: string) => comparePrices(a, b) < 0 ? b : a;
+const lower = (a: string, b: string) => comparePrices(a, b) > 0 ? b : a;
+
+/** What the parts' trades reached, where they say it is less than the two are drawn over: an open can stand past them. */
+function joinTraded(earlier: StoredCandle, later: StoredCandle): StoredCandle["traded"] {
+  const [first = later, second = first] = [earlier, later].filter(({ trades }) => trades > 0).map(tradedRange);
+  const traded = { high: higher(first.high, second.high), low: lower(first.low, second.low) };
+  const drawn = { high: higher(earlier.high, later.high), low: lower(earlier.low, later.low) };
+  return traded.high === drawn.high && traded.low === drawn.low ? undefined : traded;
+}
+
+function joinCandles(earlier: StoredCandle, later: StoredCandle): StoredCandle {
   return {
     ...later,
+    traded: joinTraded(earlier, later),
     bucketStart: earlier.bucketStart,
     open: earlier.open,
-    high: comparePrices(later.high, earlier.high) > 0 ? later.high : earlier.high,
-    low: comparePrices(later.low, earlier.low) < 0 ? later.low : earlier.low,
+    high: higher(earlier.high, later.high),
+    low: lower(earlier.low, later.low),
     volumeQuote: earlier.volumeQuote + later.volumeQuote,
     volumeMeme: earlier.volumeMeme + later.volumeMeme,
     volumeUsd: joinUsd(earlier, later),
@@ -35,8 +49,8 @@ function joinCandles(earlier: Candle, later: Candle): Candle {
  * Longer candles from shorter ones, as blast-infra derives its own (`candles::derive`), except that a candle has dollars
  * only when all its parts do: a part of the sum over the whole volume would draw its price too low.
  */
-export function joinInterval(candles: readonly Candle[], interval: ChartInterval): Candle[] {
-  const joined: Candle[] = [];
+export function joinInterval(candles: readonly StoredCandle[], interval: ChartInterval): StoredCandle[] {
+  const joined: StoredCandle[] = [];
   for (const candle of candles) {
     const bucketStart = candleBucketStart(interval, candle.bucketStart);
     const last = joined.at(-1);

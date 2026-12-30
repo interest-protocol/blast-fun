@@ -53,17 +53,26 @@ test("a coin whose whole tape is here asks for nothing", () => {
   assert.equal(olderRequest(followLive(undefined, page([])), 130), null, "nor one that never traded");
 });
 
-test("a chart left open lets its oldest seconds go, but none the viewer went back for", () => {
+test("a chart left open lets its oldest seconds go, and those the viewer went back for only after as many more", () => {
   const roll = (from: ReturnType<typeof followLive>) => {
     let held = from;
     for (let at = 1_000; at <= 8_000; at += 1_000) held = followLive(held, page(candles(at, at + 1_800)));
     return held;
   };
   const left = roll(followLive(undefined, page(candles(0, 1_800))));
-  assert.ok(left.older.length <= 5_000 && !left.complete);
+  assert.ok(left.older.length <= 2_000 && !left.complete);
   assert.deepEqual(seconds([...left.older, ...left.live]), seconds(candles(left.older[0]!.bucketStart / 1_000, 9_800)), "what stays has no hole");
-  const read = roll({ ...followLive(undefined, page(candles(0, 1_800))), read: true });
-  assert.equal(read.older[0]!.bucketStart, 0);
+  const start = followLive(undefined, page(candles(9_000, 10_800)));
+  const read = addOlder(start, { to: 9_000_000, limit: 9_000 }, answer(candles(0, 9_000), 10_800))!;
+  const later = (from: HeldSeconds, first: number, last: number) => {
+    let held = from;
+    for (let at = first; at <= last; at += 1_000) held = followLive(held, page(candles(at, at + 1_800)));
+    return held;
+  };
+  const kept = later(read, 10_000, 11_000);
+  assert.equal(kept.older[0]!.bucketStart, 0);
+  const long = later(kept, 14_000, 60_000);
+  assert.ok(long.older.length <= 11_000 && !long.complete, "a tab left open for days does not grow without end");
 });
 
 test("Live starts at the pool's oldest candle, and at the curve's once the pool is all there", () => {
@@ -72,4 +81,25 @@ test("Live starts at the pool's oldest candle, and at the curve's once the pool 
   assert.equal(liveStartOf([curve, page(candles(100, 110), false)], 7), 0);
   assert.equal(liveStartOf([curve, page([], false)], 7), 0, "a pool nobody traded in yet");
   assert.equal(liveStartOf([], 7), 7);
+});
+
+test("a second the live page begins inside is read whole once it is over, and counts once", () => {
+  // Second 120 starts a minute: a page read up to it would leave it out.
+  const cut = { ...candle(120), volumeQuote: 0n, trades: 0, unseen: true as const };
+  const held = followLive(undefined, page([cut, ...candles(121, 125)]));
+  const request = olderRequest(held, 130)!;
+  assert.equal(request.to, 3 * MINUTE);
+  const full = { ...candle(120), volumeQuote: 201n, trades: 201 };
+  assert.equal(addOlder(held, request, answer([...candles(60, 120), full], 120.5)), null, "it was not over yet");
+  const read = addOlder(held, request, answer([...candles(60, 120), full, candle(121)], 122))!;
+  assert.deepEqual(seconds(whole(read).candles), seconds(candles(60, 125)));
+  assert.equal(whole(read).candles.find(({ bucketStart }) => bucketStart === 120_000), full);
+  const rolled = followLive(read, page(candles(122, 130)));
+  assert.deepEqual(seconds(whole(rolled).candles), seconds(candles(60, 130)), "nor twice once the live page has left it");
+  assert.equal(whole(rolled).candles.find(({ bucketStart }) => bucketStart === 120_000), full);
+});
+
+test("a live page from the first trade replaces what was held, also when it starts at the same second", () => {
+  const held = { ...followLive(undefined, page(candles(10, 20))), older: candles(5, 10) };
+  assert.deepEqual(seconds(whole(followLive(held, page(candles(10, 21), false))).candles), seconds(candles(10, 21)));
 });

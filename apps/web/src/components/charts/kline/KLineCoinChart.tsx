@@ -402,7 +402,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const moved = useRef(false);
   const fitted = useRef(false);
   const more = useRef(false);
-  useLayoutEffect(() => { more.current = !!older; }, [older]);
+  // Once older candles were on their way, the ones drawn keep their place and width, however few came.
+  useLayoutEffect(() => () => { more.current = false; }, [interval]);
+  useLayoutEffect(() => { if (older) more.current = true; }, [older, interval]);
   const manual = useRef(false);
   /** The sources in the bars drawn: a coin's curve can answer before its pool, or after it. */
   const drawnFrom = useRef("");
@@ -1387,7 +1389,8 @@ function useBucketStart(interval: CandleInterval): number {
 /** Within a screen of the oldest candle, the ones before it are asked for. */
 function askOlder(chart: Chart, older: OlderCandles | null | undefined, from: number) {
   const room = (chart.getSize("candle_pane", "main")?.width ?? 0) / chart.getBarSpace().bar;
-  if (older && room && from < room) older.ask(room);
+  const first = chart.getDataList()[Math.max(0, from)];
+  if (older && room && first && from < room) older.ask(room, first.timestamp);
 }
 
 const newestInView = (chart: Chart, { realTo }: VisibleRange = chart.getVisibleRange()) => realTo >= chart.getDataList().length - 1;

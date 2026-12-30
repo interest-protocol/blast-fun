@@ -657,6 +657,9 @@ test("the live coin's FDV, holders and day's volume replace the last read's", ()
 
 test("a graduated pool waits for proof of its price and names its move as the last 24 hours", async (t) => {
   const { publishChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
+  // A chart of history, picked before: a first visit would try 1 second candles, which this test does not serve.
+  window.localStorage.setItem("blast.coin-chart.controls", "range=all");
+  t.after(() => window.localStorage.removeItem("blast.coin-chart.controls"));
   const client = createTestQueryClient();
   const detail = fixtureDetail("kstl");
   const pool = { id: `0x${"9".repeat(64)}`, venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
