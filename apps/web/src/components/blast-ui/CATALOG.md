@@ -1626,7 +1626,7 @@ Give the plot and trade controls the same space regardless of the coin's data so
 | --- | --- | --- |
 | `coin-price-chart` | Price history pending | both |
 | `coin-terminal` | Listed coin with responsive trade ticket | both |
-| `coin-terminal-verdict` | Docked trade bar: the risk level beside Buy on a tablet, Menu on a phone | both |
+| `coin-terminal-verdict` | Docked trade bar: the risk level beside Buy on a tablet, Buy and Sell alone on a phone | both |
 | `coin-terminal-compact-header` | Coin page header: who the coin is, then its figures | both |
 | `coin-terminal-compact-header-graduated` | Graduated coin header: its venue and links | both |
 | `coin-terminal-compact-header-waiting` | Coin page header while figures arrive: each keeps its place | both |

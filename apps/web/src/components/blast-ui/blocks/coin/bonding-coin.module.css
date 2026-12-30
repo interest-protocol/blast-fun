@@ -1950,7 +1950,7 @@ button.headerChecks { cursor: pointer; }
 @media (max-width: 359px) {
   .page[data-coin-page] .terminalHeader .coinName[data-has-symbol] :is(.coinNameText, .secondaryCoinSymbol) { display: none; }
   .page[data-coin-page] .terminalHeader .mobileCoinSymbol { display: inline; }
-  .page[data-coin-page] .headerPrice .marketPrice { grid-template-columns: 5.25rem repeat(3, minmax(0, 1fr)); column-gap: .25rem; }
+  .page[data-coin-page] .headerPrice .marketPrice { grid-template-columns: 5.25rem minmax(0, 1fr) 4.5rem minmax(0, 1fr); column-gap: .25rem; }
   .headerPrice .quoteLead strong { font-size: 1.25rem; }
 }
 /* A short phone, by its screen and not its window, which grows as the browser's bars slide away: the figures are one
