@@ -238,6 +238,8 @@ test("the price chart adds the latest price after its history and ignores an old
   const updated = homeCoinView(row, liveFigures(row, { price: tick }), ctx);
   assert.deepEqual(updated.spark, [...read.spark!, 0.000022]);
   assert.equal(updated.sparkPeriod, "24h");
+  assert.ok(read.sparkSeries);
+  assert.equal(updated.sparkSeries, read.sparkSeries);
   assert.deepEqual(homeCoinView(row, liveFigures(row, { price: { ...tick, as_of_ms: NOW - 3_000 } }), ctx).spark, read.spark);
 });
 
@@ -848,6 +850,7 @@ test("a sparse history draws its observed prices, then its last trades, then its
   const bare = coin("a", { change_24h_bps: null });
   assert.deepEqual(draw(bare), [10_000, 10_000], "no prices, trades or move: level");
   const hour = homeCoinView(bare, { ...liveFigures(bare, { window: "1h" }), changeWindow: "1h", changeBps: -250 }, ctx);
+  assert.equal(hour.sparkSeries, undefined, "a percentage-only slope has no live endpoint");
   assert.deepEqual([hour.spark, hour.sparkPeriod, hour.sparkTrend], [[10_000, 9_750], "1h", "down"], "over the move's own window, in its colour");
   assert.deepEqual(draw(coin("a", { past_line: { from_ms: NOW - 3_600_000, closes_bps: [8_000, 10_000] } })), [8_000, 10_000, 10_000]);
   const sale = { start_ms: NOW - 3_600_000, end_ms: NOW + 3_600_000, raise_target: "100000000000", raised: "73000000000", participants: 41 };

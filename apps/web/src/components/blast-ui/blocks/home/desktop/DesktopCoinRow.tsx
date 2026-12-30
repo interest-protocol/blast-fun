@@ -230,7 +230,7 @@ function tradingFigures(activity: DesktopCoin["activity"]) {
 
 function TradingDetails({ coin }: { coin: DesktopCoin }) {
   const { spark, sparkTrend, sparkPeriod, sparkSpan = sparkPeriod } = coin;
-  const chart = hasSpark(spark) ? <Sparkline values={spark} trend={sparkTrend} form="table" /> : null;
+  const chart = hasSpark(spark) ? <Sparkline series={coin.sparkSeries} values={spark} trend={sparkTrend} form="table" /> : null;
   const figures = tradingFigures(coin.activity);
   // A short window can fall back to the day chart or a live trail. Keep that line outside the totals.
   const separate = chart && (!figures || sparkPeriod !== figures.volume.window);

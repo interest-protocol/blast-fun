@@ -784,6 +784,46 @@ for (const frame of FRAMES) {
     assert.equal(await mark("MOON").count(), 0);
   });
 
+  test(`${frame}: live digits roll and the chart settles without moving the row`, async t => {
+    const home = await openHome(t, { frame, signedIn: true });
+    await home.row("MOON").waitFor();
+    await showRow(home.page, frame, "AUG");
+    const row = home.row("AUG");
+    await row.waitFor();
+    await home.live({ scope: "home:graduated" });
+    await home.live({ scope: `pool:${poolOf(COINS.AUG!)}` });
+    // Start from a complete quote after the first snapshot, including the comparison price.
+    await stub.tick({ symbol: "AUG", cap: 151_000, change: 5.2, volume: 723 });
+    await eventually(async () => (await rowText(row)).includes("5.2%"), "starting percentage");
+    const resting = row.locator('[data-spark-tip][opacity="0"]');
+    await resting.waitFor({ state: "attached" });
+    const trace = await row.evaluateHandle(element => {
+      const heights: number[] = [];
+      const tip = element.querySelector("[data-spark-tip]")!;
+      const observer = new MutationObserver(() => {
+        if (Number(tip.getAttribute("opacity")) > 0) heights.push(element.getBoundingClientRect().height);
+      });
+      observer.observe(tip, { attributes: true });
+      return { heights, observer, height: element.getBoundingClientRect().height };
+    });
+    for (const reduced of [false, true]) {
+      await home.setReducedMotion(reduced);
+      const change = reduced ? 4.2 : 7.1;
+      await stub.tick({ symbol: "AUG", cap: reduced ? 148_000 : 178_000, change, volume: 724 });
+      await eventually(async () => (await rowText(row)).includes(`${change}%`), "latest percentage");
+      await resting.waitFor({ state: "attached" });
+      const rolling = await row.locator(".k-delta .rl > span").evaluateAll(digits => digits.map(digit => {
+        const { animationName, animationDuration } = getComputedStyle(digit);
+        return animationName !== "none" && parseFloat(animationDuration) > 0.01;
+      }));
+      assert.deepEqual(rolling, [!reduced, !reduced], "only the two changed percentage digits roll");
+      const samples = await trace.evaluate(({ heights, height }) => ({ heights: heights.splice(0), height }));
+      assert.equal(samples.heights.length > 0, !reduced, "only full motion draws the endpoint");
+      assert.ok(samples.heights.every(height => height === samples.height));
+    }
+    await trace.evaluate(({ observer }) => observer.disconnect());
+  });
+
   test(`${frame}: price, market cap, holders and covered volume tick live for each kind of coin`, async (t) => {
     const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();
