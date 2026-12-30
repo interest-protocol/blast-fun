@@ -89,3 +89,21 @@ test("a second that never comes is asked for five times, and the next one lost g
   await render([{ ...second(240, 0), unseen: true }]);
   assert.deepEqual(requests.slice(5), [300_000]);
 });
+
+test("a second given up on stays so while others come and go, and none of them waits for good", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { requests, lose, render } = await losing(t, () => [second(119), second(260)]);
+  const wait = async () => { for (let minute = 0; minute < 30; minute += 1) await act(async () => { t.mock.timers.tick(60_000); }); };
+  await lose(120);
+  await wait();
+  assert.equal(requests.length, 5);
+  await render([{ ...second(120, 0), unseen: true }, second(260)]);
+  await render([{ ...second(260, 0), unseen: true }]);
+  await wait();
+  assert.deepEqual(requests.slice(5), [300_000], "the new one came at once, and the old one is not asked for again");
+  await render([{ ...second(260, 0), unseen: true }, second(400)]);
+  await render([{ ...second(400, 0), unseen: true }, second(460)]);
+  await render([{ ...second(460, 0), unseen: true }]);
+  await act(async () => { t.mock.timers.tick(5_000); });
+  assert.deepEqual(requests.slice(6), [420_000, 480_000], "the second lost after it does not wait for all of its tries");
+});

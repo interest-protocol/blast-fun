@@ -97,9 +97,11 @@ const LazyPlot = dynamic(loadCoinRenderer, {
 const PlotPending = () => <div data-timing-state="pending"><CompactPlotLoading /></div>;
 
 export function KLineCoinChart(props: KLineCoinChartProps) {
+  // The server sends the pending plot, so a page that hydrates starts from it even when the import is already done.
+  const hydrated = useHydrated();
   // Pin the renderer for this mount. Finishing a cold import must not replace
   // a live plot, which would discard the visible range and user inspection.
-  const [Plot] = useState(() => loadedCoinRenderer() ?? LazyPlot);
+  const [Plot] = useState(() => (hydrated ? loadedCoinRenderer() : undefined) ?? LazyPlot);
   return <Plot {...props} />;
 }
 

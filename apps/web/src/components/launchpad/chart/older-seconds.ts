@@ -31,11 +31,11 @@ function heldFrom({ older, live }: HeldSeconds): number | undefined {
   return older[0]?.bucketStart ?? (first?.unseen ? first.bucketStart + 1_000 : first?.bucketStart);
 }
 
-/** The newest second known by its last price alone, with others held before it: the connection was lost inside it. */
-export function missingSecond({ older, live, complete }: HeldSeconds): number | null {
+/** The seconds known by their last price alone, with others held before them: the connection was lost inside each. */
+export function missingSeconds({ older, live, complete }: HeldSeconds): readonly number[] {
   const first = live[0];
-  if (first?.unseen && (older.length > 0 || complete) && older.at(-1)?.bucketStart !== first.bucketStart) return first.bucketStart;
-  return older.findLast(({ unseen }) => unseen)?.bucketStart ?? null;
+  const lost = first?.unseen && (older.length > 0 || complete) && older.at(-1)?.bucketStart !== first.bucketStart;
+  return [...older.filter(({ unseen }) => unseen), ...(lost ? [first] : [])].map(({ bucketStart }) => bucketStart);
 }
 
 /** `held` once the live page is `page`. The same object when nothing changed. */
@@ -86,14 +86,14 @@ export function addOlder(held: HeldSeconds, request: Pick<SecondsRequest, "to" |
   return { ...held, older, complete: page.candles.length < request.limit, room: older.length + ROLLED_SECONDS };
 }
 
-/** `held` with one second from `page` in the place of its last price. Null when the page has it not, or not yet whole. */
+/** `held` with one second from `page` in the place of its last price, if that is still all it has. Null when the page has it not, or not yet whole. */
 export function addSecond(held: HeldSeconds, second: number, page: OlderPage): HeldSeconds | null {
   const whole = page.candles.find(({ bucketStart }) => bucketStart === second);
   if (!whole || page.through < second + 1_000) return null;
-  if (held.older.some(({ bucketStart }) => bucketStart === second)) {
-    return { ...held, older: held.older.map((candle) => candle.bucketStart === second ? whole : candle) };
-  }
-  return held.live[0]?.bucketStart === second ? { ...held, older: [...held.older, whole] } : held;
+  // Live can have told it whole while the page was on its way.
+  if (!missingSeconds(held).includes(second)) return held;
+  const older = held.older.filter(({ bucketStart }) => bucketStart < second);
+  return { ...held, older: [...older, whole, ...held.older.slice(older.length + 1)] };
 }
 
 /** The live page with everything held before it. */

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { ChartCandle, ChartCandlePage } from "./chart-model.ts";
-import { addOlder, addSecond, missingSecond, secondRequest, followLive, liveStartOf, olderRequest, wholePage, type HeldSeconds } from "./older-seconds.ts";
+import { addOlder, addSecond, missingSeconds, secondRequest, followLive, liveStartOf, olderRequest, wholePage, type HeldSeconds } from "./older-seconds.ts";
 
 const MINUTE = 60_000;
 const candle = (second: number): ChartCandle => ({ bucketStart: second * 1_000, open: "1", high: "1", low: "1", close: "1", volumeQuote: 1n, trades: 1 });
@@ -107,9 +107,9 @@ test("a live page from the first trade replaces what was held, also when it star
 test("a second the connection was lost in is read by itself, and nothing else that is held changes", () => {
   const cut = { ...candle(120), volumeQuote: 0n, trades: 0, unseen: true as const };
   const first = followLive(undefined, page(candles(118, 121), false));
-  assert.equal(missingSecond(first), null);
+  assert.deepEqual(missingSeconds(first), []);
   const held = followLive(first, page([cut]));
-  assert.deepEqual([missingSecond(held), olderRequest(held, 130)], [120_000, null]);
+  assert.deepEqual([missingSeconds(held), olderRequest(held, 130)], [[120_000], null]);
   const { to, limit } = secondRequest(120_000);
   assert.deepEqual([to, limit], [3 * MINUTE, 60]);
   const full = { ...candle(120), volumeQuote: 201n, trades: 201 };
@@ -118,9 +118,12 @@ test("a second the connection was lost in is read by itself, and nothing else th
   const read = addSecond(held, 120_000, answer([{ ...candle(119) }, full], 121))!;
   assert.deepEqual(whole(read).candles, [candle(118), candle(119), full].map((each, index) => index < 2 ? held.older[index] : each));
   assert.equal(whole(read).candles[1], held.older[1], "a copy that says less does not replace what is held");
-  assert.deepEqual([missingSecond(read), read.room], [null, undefined], "nor does the chart keep more for it");
+  assert.deepEqual([missingSeconds(read), read.room], [[], undefined], "nor does the chart keep more for it");
   // The live page went on before the answer came.
   const later = followLive(followLive(held, page([cut, candle(121)])), page(candles(121, 123)));
-  assert.equal(missingSecond(later), 120_000);
+  assert.deepEqual(missingSeconds(later), [120_000]);
+  // Or Live itself told the second whole, and a page read before that comes late.
+  const told = followLive(followLive(held, page([{ ...candle(120), close: "7", trades: 9 }, candle(121)])), page(candles(121, 123)));
+  assert.equal(addSecond(told, 120_000, answer([full], 123)), told);
   assert.deepEqual(whole(addSecond(later, 120_000, answer([full], 123))!).candles.map(({ bucketStart, trades }) => [bucketStart / 1_000, trades > 1]), [[118, false], [119, false], [120, true], [121, false], [122, false]]);
 });

@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { PublicError } from "#web/lib/errors.ts";
 import type { ChartCandlePage, ChartState, SourceState } from "./chart-model.ts";
-import { addOlder, addSecond, followLive, missingSecond, olderRequest, secondRequest, wholePage, type HeldSeconds, type OlderPage, type SecondsRequest } from "./older-seconds.ts";
+import { addOlder, addSecond, followLive, missingSeconds, olderRequest, secondRequest, wholePage, type HeldSeconds, type OlderPage, type SecondsRequest } from "./older-seconds.ts";
 
 export type ReadOlder = (poolKey: string, request: SecondsRequest, signal: AbortSignal) => Promise<OlderPage | null>;
 
@@ -33,18 +33,16 @@ function unfinishedPool(sections: readonly (SourceState | null)[], held: Readonl
   return null;
 }
 
-/** Reads in a row that brought nothing for one target: a pool to go back in, or one second. */
-type Tries = { target: string | null; missed: number };
+/** Reads in a row that brought nothing for one target: what is before a pool's candles, or one second. */
+type Tries = { missed: number };
 
-const NOTHING_MISSING = [null, null] as const;
+type Missing = Readonly<{ target: string; poolKey: string; second: number }>;
 
-function firstMissing(held: ReadonlyMap<string, HeldSeconds>): readonly [poolKey: string, second: number] | typeof NOTHING_MISSING {
-  for (const [poolKey, seconds] of held) {
-    const second = missingSecond(seconds);
-    if (second !== null) return [poolKey, second];
-  }
-  return NOTHING_MISSING;
-}
+const missingOf = (held: ReadonlyMap<string, HeldSeconds>): readonly Missing[] =>
+  [...held].flatMap(([poolKey, seconds]) => missingSeconds(seconds).map((second) => ({ target: `${poolKey}:${second}`, poolKey, second })));
+
+/** What going back starts from. A chart that starts again inside a second it has only the last price of is a new one. */
+const startOf = (pool: string, held: HeldSeconds | undefined) => held?.live[0]?.unseen && !held.older.length ? `${pool}:${held.live[0].bucketStart}` : pool;
 
 const withOlder = (section: SourceState | null, held: HeldSeconds | undefined): SourceState | null =>
   section && held && "data" in section ? { ...section, data: wholePage(section.data, held) } : section;
@@ -65,15 +63,16 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
   const pool = on ? unfinishedPool([venue, curve], held) : null;
 
   const [tries, setTries] = useState(0);
-  const busy = useRef<AbortController | null>(null);
-  const going = useRef<Tries & { at: number }>({ target: null, missed: 0, at: Infinity });
-  const filling = useRef<Tries>({ target: null, missed: 0 });
+  const busy = useRef<Readonly<{ poolKey: string; controller: AbortController }> | null>(null);
+  const going = useRef<Tries & { start: string | null; at: number }>({ start: null, missed: 0, at: Infinity });
+  const filling = useRef<ReadonlyMap<string, Tries>>(new Map());
 
   // One read at a time. After one that brought nothing, `busy` also holds the wait before the next.
   const load = async (poolKey: string, request: SecondsRequest, count: Tries, place: (seconds: HeldSeconds, page: OlderPage) => HeldSeconds | null) => {
     const seconds = held.get(poolKey);
     if (!seconds || !read) return;
-    const controller = busy.current = new AbortController();
+    const controller = new AbortController();
+    const mine = busy.current = { poolKey, controller };
     let waitMs = 0;
     const answer = await read(poolKey, request, controller.signal).catch((error: unknown) => {
       if (error instanceof PublicError) waitMs = (error.retryAfterSeconds ?? 0) * 1_000;
@@ -87,7 +86,7 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
     });
     if (answer && place(seconds, answer)) count.missed = 0;
     else await new Promise((resolve) => setTimeout(resolve, Math.max(waitMs, RETRY_MS * 2 ** Math.min(count.missed++, 4))));
-    if (busy.current !== controller) return;
+    if (busy.current !== mine) return;
     busy.current = null;
     setTries((done) => done + 1);
   };
@@ -95,28 +94,34 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
   const ask = (visible: number, at: number) => {
     // While one try waits, going further back is still ahead of the next.
     if (busy.current || pool === null) return;
-    if (going.current.target !== pool) going.current = { target: pool, missed: 0, at: Infinity };
+    const seconds = held.get(pool);
+    const start = startOf(pool, seconds);
+    if (going.current.start !== start) going.current = { start, missed: 0, at: Infinity };
     const further = at < going.current.at;
     going.current.at = at;
     if (going.current.missed >= GIVE_UP && !further) return;
-    const seconds = held.get(pool);
     const request = seconds && olderRequest(seconds, visible);
     if (request) void load(pool, request, going.current, (before, page) => addOlder(before, request, page));
   };
 
   // A second the connection was lost in is read wherever the viewer is.
-  const [missingPool, missing] = on ? firstMissing(held) : NOTHING_MISSING;
-  const target = missing === null ? null : `${missingPool}:${missing}`;
+  const missing = useMemo(() => on ? missingOf(held) : [], [on, held]);
   const fill = useEffectEvent(() => {
-    if (busy.current || missingPool === null || missing === null) return;
-    if (filling.current.target !== target) filling.current = { target, missed: 0 };
-    if (filling.current.missed >= GIVE_UP) return;
-    void load(missingPool, secondRequest(missing), filling.current, (before, page) => addSecond(before, missing, page));
+    // Each second has its own count for as long as it is missing. The one asked for least goes first, so none waits for good.
+    const counts = filling.current = new Map(missing.map(({ target }) => [target, filling.current.get(target) ?? { missed: 0 }]));
+    const next = missing.toSorted((a, b) => counts.get(a.target)!.missed - counts.get(b.target)!.missed)[0];
+    if (busy.current || !next) return;
+    const count = counts.get(next.target)!;
+    if (count.missed < GIVE_UP) void load(next.poolKey, secondRequest(next.second), count, (before, page) => addSecond(before, next.second, page));
   });
+  const stop = () => { busy.current?.controller.abort(); busy.current = null; };
+  const dropped = useEffectEvent(() => { if (busy.current && !held.has(busy.current.poolKey)) stop(); });
   const pools = [...held.keys()].join();
-  useEffect(() => () => { busy.current?.abort(); busy.current = null; }, [pools, on]);
+  const targets = missing.map(({ target }) => target).join();
+  useEffect(() => stop, [on]);
+  useEffect(() => dropped(), [pools]);
   // react-doctor-disable-next-line react-doctor/no-pass-live-state-to-parent -- It starts a network read. No parent keeps any of this state.
-  useEffect(() => { if (target !== null) fill(); }, [target, tries, pools]);
+  useEffect(() => fill(), [targets, tries, pools]);
 
   return {
     state: useMemo(() => on ? { ...state, curve: withOlder(curve, heldCurve)!, venue: withOlder(venue, heldVenue) } : state, [on, state, curve, venue, heldCurve, heldVenue]),

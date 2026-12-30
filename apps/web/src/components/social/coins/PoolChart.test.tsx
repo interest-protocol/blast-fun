@@ -502,7 +502,8 @@ test("a legacy coin keeps the venue tail on an explicitly selected quiet range",
 });
 
 for (const [width, preference, expected] of [
-  [390, "auto", "4h"], [2012, "auto", "15m"], [390, "link", "15m"], [390, "saved", "15m"],
+  // 318 candles of 15 minutes are more than any width opens on.
+  [390, "auto", "4h"], [2012, "auto", "1h"], [390, "link", "15m"], [390, "saved", "15m"],
 ] as const) {
   test(`legacy chart opens at the expected candle size at ${width}px (${preference})`, async t => {
     const saved = window.location.href;
