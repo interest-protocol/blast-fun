@@ -169,12 +169,12 @@ function merged(...parts: readonly TraderHealth[]): TraderHealth {
 
 /**
  * The money in the curve as the feed has it. It leaves with graduation, which the feed says before the row's next
- * read: null then, so the read's older figure never stands in. Absent while the feed does not know it, and once a
- * later read has its own figure.
+ * read: null then, so the read's older figure never stands in. Absent while the feed does not know it, and wherever the
+ * read has its own figure, unless the feed's amount is known to be newer: an undated one may be long past.
  */
 function curveMoney(stat: LiveStat, row: ReadTraderStats | undefined): Pick<TraderHealth, "liquidityUsd"> {
   if (stat.lifecycle === "migrated") return { liquidityUsd: null };
-  if (row?.curve_liquidity && stat.liquidityAtMs !== undefined && row.activity.to_ms > stat.liquidityAtMs) return {};
+  if (row?.curve_liquidity && row.activity.to_ms > (stat.liquidityAtMs ?? 0)) return {};
   const liquidityUsd = usd(stat.liquidityUsd);
   return liquidityUsd === null ? {} : { liquidityUsd };
 }

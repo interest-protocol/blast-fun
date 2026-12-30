@@ -20,6 +20,7 @@ import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/Coin
 import type { CoinCreator, CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
+import { hasVolume } from "#web/components/blast-ui/blocks/home/card-figures.ts";
 import { sameCoin, writtenCoin } from "#web/components/blast-ui/blocks/home/same-coin.ts";
 
 import { homeCoinHref, homeCoinKey, raiseFigures, rankVolume, SPOKEN_WINDOW, usdText, usdVolumeText } from "../coin-home/home-model.ts";
@@ -560,10 +561,11 @@ function previewStats(row: AppHomeCoin, window: HomeTrendingWindow): Pick<CoinAc
 
 /**
  * A quiet coin's newest trade as its row writes it. A newer trade the read did not describe keeps its time alone, and a
- * coin whose read knows neither shows nothing.
+ * coin whose read knows neither shows nothing. It stands in for a volume, on every row and card, so a coin with any
+ * keeps its volume: trades too small for the trade time still add up to one.
  */
 function lastTradeView(row: AppHomeCoin, figures: LiveFigures, nowMs: number): CoinActivityView["lastTrade"] {
-  if (!figures.quiet) return undefined;
+  if (!figures.quiet || hasVolume(figures.volume)) return undefined;
   const { last_trade: last, last_trade_ms: tapeMs } = row;
   const known = last && last.at_ms >= (tapeMs ?? 0) ? last : undefined;
   const atMs = known?.at_ms ?? tapeMs;

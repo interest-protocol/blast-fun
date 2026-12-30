@@ -152,7 +152,7 @@ export type LiveTrader = Readonly<{
   insiderBps?: number | null;
   bundledBps?: number | null;
   liquidityUsd?: string | null;
-  /** When `liquidityUsd` was observed, so a newer read can replace it. */
+  /** When `liquidityUsd` itself was read, never the time of a later update without it. Undefined from a feed that does not say. */
   liquidityAtMs?: number;
   feesUsd?: string | null;
   flow?: Readonly<Partial<Record<HomeTrendingWindow, LiveFlow>>>;
@@ -160,13 +160,13 @@ export type LiveTrader = Readonly<{
 }>;
 
 /** The trader stats a lane stat carries, each only when its key is present. */
-export function laneTrader(stat: Pick<HomeLaneStat, "t" | "t10" | "sn" | "ib" | "bb" | "lq" | "fe" | "fl" | "flt">): LiveTrader {
+export function laneTrader(stat: Pick<HomeLaneStat, "t" | "t10" | "sn" | "ib" | "bb" | "lq" | "lqt" | "fe" | "fl" | "flt">): LiveTrader {
   return {
     ...(stat.t10 !== undefined && { top10Bps: stat.t10 }),
     ...(stat.sn !== undefined && { sniperBps: stat.sn }),
     ...(stat.ib !== undefined && { insiderBps: stat.ib }),
     ...(stat.bb !== undefined && { bundledBps: stat.bb }),
-    ...(stat.lq !== undefined && { liquidityUsd: stat.lq, liquidityAtMs: stat.t }),
+    ...(stat.lq !== undefined && { liquidityUsd: stat.lq, liquidityAtMs: stat.lqt }),
     ...(stat.fe !== undefined && { feesUsd: stat.fe }),
     ...(stat.fl !== undefined && { flow: stat.fl, ...(stat.flt !== undefined && { flowAtMs: stat.flt }) }),
   };

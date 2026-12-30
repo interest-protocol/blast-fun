@@ -129,6 +129,8 @@ export const homeLaneStatSchema = z.object({
   bb: share.nullable().optional(),
   /** The launch curve's liquidity, USD; null off a curve or when the frame has no quote price. */
   lq: usd.nullable().optional(),
+  /** When `lq` was read off the curve (ms): a newer stat that does not carry the amount keeps it with this time. */
+  lqt: ms.optional(),
   /** Fees paid on the launch curve, USD; null without a curve or when the frame has no quote price. */
   fe: usd.nullable().optional(),
   /**
@@ -393,7 +395,7 @@ function flowOf(frame: CoinStatsFrame): Partial<Record<HomeTrendingWindow, [numb
 }
 
 /** Holder health, liquidity, fees and flow, each only when the frame carries its block. */
-function traderStatsOf(frame: CoinStatsFrame): Pick<HomeLaneStat, "t10" | "sn" | "ib" | "bb" | "lq" | "fe" | "fl" | "flt"> {
+function traderStatsOf(frame: CoinStatsFrame): Pick<HomeLaneStat, "t10" | "sn" | "ib" | "bb" | "lq" | "lqt" | "fe" | "fl" | "flt"> {
   const health = frame.health;
   const fl = flowOf(frame);
   return {
@@ -402,7 +404,7 @@ function traderStatsOf(frame: CoinStatsFrame): Pick<HomeLaneStat, "t10" | "sn" |
     ...(health && health.insider_bps !== undefined ? { ib: health.insider_bps } : {}),
     ...(health && health.bundled_bps !== undefined ? { bb: health.bundled_bps } : {}),
     ...(health && health.fees_quote !== undefined ? { fe: quoteUsd(frame, health.fees_quote) } : {}),
-    ...(frame.liquidity_quote !== undefined ? { lq: quoteUsd(frame, frame.liquidity_quote) } : {}),
+    ...(frame.liquidity_quote !== undefined ? { lq: quoteUsd(frame, frame.liquidity_quote), lqt: frame.timestamp_ms } : {}),
     ...(Object.keys(fl).length ? { fl, flt: frame.timestamp_ms } : {}),
   };
 }
@@ -652,14 +654,16 @@ function mergedWindows(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLane
   return { w, wu };
 }
 
-const TRADER_KEYS = ["t10", "sn", "ib", "bb", "lq", "fe", "fl", "flt"] as const;
+const TRADER_KEYS = ["t10", "sn", "ib", "bb", "lq", "lqt", "fe", "fl", "flt"] as const;
+/** A time belongs to its figure, so the two always come from the same stat. */
+const DATED_BY: Readonly<Partial<Record<string, "lq" | "fl">>> = { lqt: "lq", flt: "fl" };
 type TraderKey = (typeof TRADER_KEYS)[number];
 
 /** Each trader stat from the newer frame when it carries one, else the last known. */
 function latestTraderStats(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLaneStat, TraderKey> {
   const out: Partial<Record<TraderKey, unknown>> = {};
   for (const key of TRADER_KEYS) {
-    const value = next[key] !== undefined ? next[key] : current[key];
+    const value = (next[DATED_BY[key] ?? key] !== undefined ? next : current)[key];
     if (value !== undefined) out[key] = value;
   }
   return out as Pick<HomeLaneStat, TraderKey>;
