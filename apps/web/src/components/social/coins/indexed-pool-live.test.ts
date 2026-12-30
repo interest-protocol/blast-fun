@@ -5,7 +5,7 @@ import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activit
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { MarketStreamHub, type MarketEventSource, type MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
-import { commonPoolCursor, throughPoolCursor, followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, withConfirmedPoolFees, type PoolTradesRead } from "./indexed-pool-live.ts";
+import { confirmedPoolSample, commonPoolCursor, throughPoolCursor, followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, withConfirmedPoolFees, type PoolTradesRead } from "./indexed-pool-live.ts";
 
 const FIRST = `cetus:0x${"22".repeat(32)}` as VenuePoolKey;
 const SECOND = `cetus:0x${"33".repeat(32)}` as VenuePoolKey;
@@ -158,4 +158,12 @@ test("an alternate at a busy venue's page boundary still limits the recent ranki
   const rows = ["104:0:0:0", "102:2:0:0", "102:0:0:0", "99:0:0:0"].map(position => ({ position }));
   assert.deepEqual(throughPoolCursor(rows, cut), rows.slice(0, 2));
   assert.deepEqual(throughPoolCursor(rows, commonPoolCursor([{ next: null }])), rows);
+});
+
+
+test("before the first coin snapshot a recovering pool keeps streamed rows out of the confirmed sample", () => {
+  const rows = [{ checkpoint: 110 }, { checkpoint: 100 }, { checkpoint: 98 }];
+  assert.deepEqual(confirmedPoolSample(rows, 100, false), rows.slice(1));
+  assert.deepEqual(confirmedPoolSample(rows, 100, true), rows);
+  assert.deepEqual(confirmedPoolSample(rows, 110, false), rows);
 });

@@ -814,22 +814,30 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   assert.equal(newestTime(), new Date(pinned.timestamp_ms).toISOString());
 
   // The socket becomes live before each pool's first-page read returns.
+  socket.emit("heartbeat");
   blockSecondary = true;
-  history = { checkpoint: 49, rows: [pinned, unfinished, gap, earlier] };
+  const missed = { ...markedAlternate, cursor: "49:1:0:0", coin_swap_alternate: false, volume_usd: "50" };
+  history = { checkpoint: 49, rows: [missed, pinned, unfinished, gap, earlier] };
   await act(async () => {
     socket.emit("status", { state: "unavailable", pool_key: secondary });
     socket.emit("status", { state: "live", pool_key: secondary, checkpoint: 49, cursor: "49:1:0:0", provenance: provenance(49) });
   });
   await waitFor(() => waitingForSecondary, "secondary recovery read started", 9_000);
+  socket.emit("heartbeat");
   const ahead = { ...pinned, cursor: "50:1:0:0", timestamp_ms: Date.now() };
   await act(async () => socket.emit("market", {
     type: "trade", cursor: ahead.cursor, checkpoint: 50, timestamp_ms: ahead.timestamp_ms,
     provenance: provenance(50), summary: { coin: bell.coinType }, trade: ahead,
   }));
   assert.notEqual(newestTime(), new Date(ahead.timestamp_ms).toISOString(), "wait for the missing pool even after both streams report live");
+  assert.match(container.querySelector('[aria-label="Chart trades"]')?.textContent ?? "", /50:1:0:0/, "the live event reached the chart before the delayed read");
   delayedPool.resolve();
   await act(async () => { await settleQueries(client); });
   await waitFor(() => newestTime() === new Date(ahead.timestamp_ms).toISOString(), "the recovered stream can advance again", 3_000);
+  assert.match(pressure(), /Net −\$82 · last 20 trades/, "the secondary fill counts even when the primary read is older");
+  await act(async () => socket.emit("status", { state: "stale" }));
+  await act(async () => socket.emit("status", { state: "fresh" }));
+  assert.equal(newestTime(), new Date(ahead.timestamp_ms).toISOString(), "recovery by cursor keeps both fences");
   const resumedFlashes = flashes().length;
 
   const matchMedia = window.matchMedia.bind(window);

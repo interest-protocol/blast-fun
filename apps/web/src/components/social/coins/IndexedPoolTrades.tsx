@@ -24,7 +24,7 @@ import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { retryDelay, shouldRetry } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
-import { commonPoolCursor, throughPoolCursor, followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, POOL_TRADES_LOOKBACK, withConfirmedPoolFees, withLiveRows, type PoolTradesRead } from "./indexed-pool-live.ts";
+import { confirmedPoolSample, commonPoolCursor, throughPoolCursor, followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, POOL_TRADES_LOOKBACK, withConfirmedPoolFees, withLiveRows, type PoolTradesRead } from "./indexed-pool-live.ts";
 
 import { coinSwapRow, coinSwapUnits, coveredCheckpoint, type SharedCoinTape } from "./use-shared-coin-tape.ts";
 
@@ -75,7 +75,7 @@ function useLiveTrades(client: QueryClient, poolKeys: readonly VenuePoolKey[], e
       }),
       onFence: (key, at) => setFences(held => new Map(held).set(key, at)),
       onState: (poolKey, state) => {
-        if (state !== "live") setFences(held => {
+        if (state !== "live" && state !== "stale") setFences(held => {
           const next = new Map(held);
           next.delete(poolKey);
           return next;
@@ -199,11 +199,9 @@ function pressureHistory(
   query: ReturnType<typeof useHistoricalPoolTrades>, history: ReturnType<typeof useSharedHistoryBackfill>,
 ) {
   if (!tape.live && !query.isPending && !query.unavailable) {
-    // All pools must have caught up to the newest polled trade. Once each
-    // pool has read through its reconnect checkpoint its next fills can advance beyond the last poll.
-    const head = query.caughtUp ? query.rows[0] : rankable[0];
-    const required = Math.max(through ?? -1, head?.checkpoint ?? -1);
-    if (!tape.data || query.through >= required) return rankable;
+    const confirmed = confirmedPoolSample(rankable, query.through, query.caughtUp);
+    if (!tape.data || query.caughtUp) return confirmed;
+    if (confirmed.length === rankable.length && query.through >= (through ?? -1)) return confirmed;
   }
   if (!tape.data || through === null || history.pending || history.unavailable) return null;
   // Until then use just the confirmed coin snapshot and its pinned history.
