@@ -572,7 +572,7 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
 
 .tradeIdentity [data-wallet-filter] { flex: none; }
 @container (min-width: 33rem) {
-  .tradeRow:has([data-wallet-filter]) .tradeIdentity { justify-content: end; }
+  .tradeRow[data-filterable] .tradeIdentity { justify-content: end; }
 }
 .receiptFilter { display: none; }
 @container (width < 33rem) {
@@ -583,7 +583,7 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
     inline-size: 44px;
     block-size: 44px;
   }
-  .tradeRow:has([data-wallet-filter]) > a:not(.tradeAge) { display: none; }
+  .tradeRow[data-filterable] > a:not(.tradeAge) { display: none; }
   .receiptFilter:has(button) { display: flex; align-items: center; justify-content: space-between; }
   .receiptFilter button { min-block-size: 44px; }
 }

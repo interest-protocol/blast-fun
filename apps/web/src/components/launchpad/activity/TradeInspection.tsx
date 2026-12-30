@@ -1,12 +1,12 @@
 "use client";
 
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { compareExact, exactAtoms, exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { KitMenu, KitMenuItem, KitMenuPopup, KitMenuTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { CheckIcon, FunnelIcon } from "#web/components/blast-ui/Icons.tsx";
-import { InspectWallet } from "#web/components/blast-ui/blocks/coin/WalletFilter.tsx";
+import { InspectWallet } from "#web/components/blast-ui/blocks/coin/inspect-wallet.ts";
 import { decimalText } from "#web/lib/decimal-input.ts";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
@@ -116,10 +116,17 @@ function TradeForm({ view }: Readonly<{ view: Inspection }>) {
   const { filters } = view;
   const supply = useContext(ChartMarketCapSupply);
   const [side, choose] = useState(filters.side);
+  const id = useId();
   const [error, setError] = useState("");
-  return <form className={styles.tradeForm} onSubmit={event => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const input = (name: string, initial = "", decimal = false) => ({
+    name, value: draft[name] ?? initial,
+    onChange(event: React.ChangeEvent<HTMLInputElement>) {
+      const value = decimal ? decimalText(event) : event.currentTarget.value;
+      setDraft(previous => ({ ...previous, [name]: value }));
+    },
+  });
+  return <form className={styles.tradeForm} action={data => {
     const field = (name: string) => String(data.get(name) ?? "").trim();
     const result = parseFilters(field, side, filters.cohort);
     if (typeof result === "string") return setError(result);
@@ -130,14 +137,14 @@ function TradeForm({ view }: Readonly<{ view: Inspection }>) {
       <Seg<Filters["side"]> aria-label="Side" touch className={toolbar.choice} value={side} onValueChange={choose}
         items={sideKeys.map(value => ({ value, label: sides[value] }))} />
     </div>
-    <label>Wallet<TextField name="address" placeholder="0x…" defaultValue={filters.address} autoComplete="off" /></label>
+    <label htmlFor={id + "wallet"}>Wallet<TextField id={id + "wallet"} {...input("address", filters.address)} placeholder="0x…" autoComplete="off" /></label>
     {ranges.filter(([key]) => key !== "Cap" || supply || filters.minCap || filters.maxCap).map(([key, name]) => <fieldset key={key}><legend>{name}</legend>
-      {(["min", "max"] as const).map(bound => <TextField key={bound} inputMode="decimal" onChange={event => { event.currentTarget.value = decimalText(event); }} maxLength={40}
+      {(["min", "max"] as const).map(bound => <TextField key={bound} inputMode="decimal" maxLength={40}
         pattern="(0|[1-9][0-9]*)([.][0-9]+)?" aria-label={name + " " + bound} placeholder={bound === "min" ? "Min" : "Max"}
-        name={bound + key} defaultValue={filters[`${bound}${key}`]} />)}
+        {...input(bound + key, filters[`${bound}${key}`], true)} />)}
     </fieldset>)}
-    <label>From · local time<TextField type="datetime-local" name="since" defaultValue={localTime(filters.since)} /></label>
-    <label>Through · local time<TextField type="datetime-local" name="until" defaultValue={localTime(filters.until)} /></label>
+    <label htmlFor={id + "since"}>From · local time<TextField type="datetime-local" id={id + "since"} {...input("since", localTime(filters.since))} /></label>
+    <label htmlFor={id + "until"}>Through · local time<TextField type="datetime-local" id={id + "until"} {...input("until", localTime(filters.until))} /></label>
     {error && <span role="alert">{error}</span>}
     <KitButton type="submit" variant="primary">Apply filters</KitButton>
   </form>;
@@ -156,7 +163,7 @@ export function TradeTools({ active }: Readonly<{ active: boolean }>) {
     ref.current?.scrollIntoView?.({ block: "nearest" });
   }, [active, request]);
   if (!view) return null;
-  const { filters, audience, archive } = view;
+  const { filters } = view;
   const narrow = filters !== CLEAR;
   const toggle = (patch: Partial<Filters>) => {
     const changed = { ...filters, ...patch };
@@ -164,13 +171,7 @@ export function TradeTools({ active }: Readonly<{ active: boolean }>) {
   };
   return <>
     <div ref={ref} tabIndex={-1} className={styles.tradeTools} hidden={!active}>
-    {(["mine", "following", "dev"] as const).map(cohort => (cohort === "dev" ? audience.dev : audience[cohort].size > 0) &&
-      <KitButton key={cohort} variant="text" size="xs" aria-pressed={filters.cohort === cohort} title={cohort === "mine" ? "All linked wallets" : cohort === "dev" ? "Developer wallet" : "Wallets you follow"}
-        onClick={() => toggle({ address: "", cohort: filters.cohort === cohort ? "all" : cohort })}>{cohort === "mine" ? "Mine" : cohort === "dev" ? "Dev" : "Following"}</KitButton>)}
-    {!archive && <KitButton className={styles.pause} size="xs" variant="text" data-active={view.frozen || undefined} aria-pressed={view.manual}
-      aria-label={view.manual ? "Resume trades" : "Pause trades"} onClick={() => view.pause(!view.manual)}>
-      {view.manual ? "Resume" : view.frozen ? "Paused" : "Pause"}
-    </KitButton>}
+    <TraderShortcuts view={view} toggle={toggle} />
     <KitSheet open={view.editing} onOpenChange={view.edit}>
       <KitSheetTrigger render={<KitButton className={toolbar.outline} size="xs" variant="text" data-active={narrow || undefined} icon={<FunnelIcon size={16} active={narrow} />} />}>Filters</KitSheetTrigger>
       <KitSheetPopup layout={phone ? undefined : "dialog"}><KitSheetHeader title="Filter trades" />
@@ -178,7 +179,28 @@ export function TradeTools({ active }: Readonly<{ active: boolean }>) {
       </KitSheetPopup>
     </KitSheet>
     </div>
-    {active && narrow && <div className={styles.scope}>
+    {active && narrow && <ActiveFilters view={view} toggle={toggle} />}
+  </>;
+}
+
+type FilterControl = Readonly<{ view: Inspection; toggle: (patch: Partial<Filters>) => void }>;
+
+function TraderShortcuts({ view, toggle }: FilterControl) {
+  const { filters, audience, archive } = view;
+  return <>
+    {(["mine", "following", "dev"] as const).map(cohort => (cohort === "dev" ? audience.dev : audience[cohort].size > 0) &&
+      <KitButton key={cohort} variant="text" size="xs" aria-pressed={filters.cohort === cohort} title={cohort === "mine" ? "All linked wallets" : cohort === "dev" ? "Developer wallet" : "Wallets you follow"}
+        onClick={() => toggle({ address: "", cohort: filters.cohort === cohort ? "all" : cohort })}>{cohort === "mine" ? "Mine" : cohort === "dev" ? "Dev" : "Following"}</KitButton>)}
+    {!archive && <KitButton className={styles.pause} size="xs" variant="text" data-active={view.frozen || undefined} aria-pressed={view.manual}
+      aria-label={view.manual ? "Resume trades" : "Pause trades"} onClick={() => view.pause(!view.manual)}>
+      {view.manual ? "Resume" : view.frozen ? "Paused" : "Pause"}
+    </KitButton>}
+  </>;
+}
+
+function ActiveFilters({ view, toggle }: FilterControl) {
+  const { filters, archive } = view;
+  return <div className={styles.scope}>
       {!archive && <span>Showing {view.shown} {tradeCountLabel(filters.side, view.shown)}{filters.address && " by"}</span>}
       {filters.address && <KitButton variant="text" size="xs" title={filters.address} aria-label={"Clear wallet " + filters.address}
         onClick={() => toggle({ address: "" })}>{view.walletName || shortAddress(filters.address)} ×</KitButton>}
@@ -186,8 +208,7 @@ export function TradeTools({ active }: Readonly<{ active: boolean }>) {
         <span>Loaded trades{filters.address && (view.frozen ? " · Paused snapshot" : " · Small trades included")}</span>}
       <span>{filterSummary(filters)}</span>
       <KitButton size="xs" variant="text" className={styles.reset} onClick={() => view.apply(CLEAR)}>Reset</KitButton>
-    </div>}
-  </>;
+    </div>;
 }
 
 function tradeCountLabel(side: Filters["side"], count: number) {

@@ -11,7 +11,7 @@ import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { RECENT_TRADES_LIMIT, traderProfileKey, type SellReturn, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { ActivityAmount, CompactTradeList, CompactTradeRow, TradeListSkeleton, Transaction, useTradeVisibility, type TradeExplorer, type TradeRowState, type TradeWorthUnit, type TransactionExplorer } from "./CompactTradeList";
+import { ActivityAmount, CompactTradeList, CompactTradeRow, TradeListSkeleton, Transaction, useTradeVisibility, type TradeExplorer, type TradeRowState, type TransactionExplorer } from "./CompactTradeList";
 import { WalletAddress } from "./WalletAddress";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
@@ -22,8 +22,9 @@ import { useLaunchWallet, usePublishWalletSellReturns } from "./wallet-trades";
 import { tradeWalletLabels } from "./wallet-labels";
 import { useTraderProfile, useTraderProfiles } from "./trader-profiles";
 import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
-import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact, type Exact } from "@blast/core/web/exact-amount.ts";
-import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
+import { exactAtoms, exactDecimal } from "@blast/core/web/exact-amount.ts";
+import { filledAt, tradeWorth } from "./trade-worth.ts";
+import { readableUsd } from "#web/lib/market-format.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
@@ -637,29 +638,6 @@ function executionFigures(row: ActivityRow, units: ActivityUnits, supply: Market
     worth: tradeWorth(supply),
     at: usd && amount ? filledAt(exactDecimal(usd)!, amount, supply) : null,
   };
-}
-
-/** The market cap a fill of `coins` for `usd` was made at, or its price for a coin with no supply to count. Null while the supply is read. */
-export function filledAt(usd: Exact, coins: Exact, supply: MarketCapSupply | null | undefined): string | null {
-  if (supply === undefined) return null;
-  // Same circulating supply as the chart. The feed has the fill, not a historical supply snapshot.
-  const circulating = coinsInCirculation(supply);
-  if (circulating) {
-    const cap = divideExact(multiplyExact(usd, circulating), coins);
-    return cap && readableUsd(exactText(cap));
-  }
-  const price = divideExact(usd, coins);
-  return price && readableUsdPrice(exactText(price));
-}
-
-function coinsInCirculation(supply: MarketCapSupply | null | undefined) {
-  const coins = supply && exactAtoms(supply.atoms, supply.decimals);
-  return coins?.n ? coins : null;
-}
-
-/** A trade shows its market cap, or its price once the page knows it has no supply to count (SUI). One word for the whole list. */
-export function tradeWorth(supply: MarketCapSupply | null | undefined): TradeWorthUnit {
-  return supply === undefined || coinsInCirculation(supply) ? "MC" : "Price";
 }
 
 const LaunchTradeRow = memo(function LaunchTradeRow({ launchId, row, units, explorer, profile: given, seen, observe, sellReturn, ...state }: TradeRowState & Readonly<{

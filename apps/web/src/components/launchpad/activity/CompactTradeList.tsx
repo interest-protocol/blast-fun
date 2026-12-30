@@ -1,3 +1,4 @@
+import { useWalletFilter } from "#web/components/blast-ui/blocks/coin/inspect-wallet.ts";
 import { WalletFilter } from "#web/components/blast-ui/blocks/coin/WalletFilter.tsx";
 import { SideFilter, TraderFilter, useInspection, type useFillFilter } from "./TradeInspection.tsx";
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
@@ -259,13 +260,8 @@ export function CompactTradeList<Row extends { position: string }>({
   const lastFailure = useHeldFailure(failure, switching);
   const empty = tradeListState(!!switching, failure, onlySmall, hideSmallTrades, !!allSmall, !!filteredRead);
   return <>
-    {marketSide && <div ref={controls} hidden />}
-    {marketSide ? <div className={styles.tradeColumns}>
-      <LatestTrades count={offset} show={showLatest} />
-      <span>{background ? "Side" : <SideFilter />}</span><span>Age</span><span><TraderFilter background={background} /></span><span>Value</span><span className={styles.tradeCap}>{worth}</span>
-      {visibleRows.length > 0 && <TradeCounts rows={shown} side={marketSide} />}
-      {!visibility.wallet && <SmallTradeSwitch compact ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />}
-    </div> : !visibility.wallet && <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />}
+    <TradeColumns marketSide={marketSide} controls={controls} offset={offset} showLatest={showLatest}
+      background={background} worth={worth} shown={shown} visibility={visibility} filterSwitch={filterSwitch} />
     {visibleRows.length ? (
       <TradeInspectContext value={onInspect}>
         <div className={styles.tradeViewport} data-market-table={marketSide ? "" : undefined}>
@@ -289,6 +285,25 @@ export function CompactTradeList<Row extends { position: string }>({
       </TradeInspectContext>
     ) : filtered && !switching && !failure ? <EmptyState compact title="No matching trades in these rows" /> : <NoVisibleTrades state={empty} filter={filterSwitch} onShow={() => changeFilter(false)} failure={lastFailure} emptyTitle={emptyTitle} />}
     {page?.footer(visibleRows.length - offset)}
+  </>;
+}
+
+function TradeColumns<Row extends { position: string }>({ marketSide, controls, offset, showLatest, background, worth, shown, visibility, filterSwitch }: Readonly<{
+  marketSide: ((row: Row) => "buy" | "sell") | undefined; controls: RefObject<HTMLDivElement | null>;
+  offset: number; showLatest: () => void; background: boolean; worth: TradeWorthUnit; shown: readonly Row[];
+  visibility: ReturnType<typeof useTradeVisibility<Row>>; filterSwitch: RefObject<HTMLButtonElement | null>;
+}>) {
+  const small = !visibility.wallet && <SmallTradeSwitch compact={!!marketSide} ref={filterSwitch}
+    checked={visibility.hideSmallTrades} onCheckedChange={visibility.changeFilter} />;
+  if (!marketSide) return small;
+  return <>
+    <div ref={controls} hidden />
+    <div className={styles.tradeColumns}>
+      <LatestTrades count={offset} show={showLatest} />
+      <span>{background ? "Side" : <SideFilter />}</span><span>Age</span><span><TraderFilter background={background} /></span><span>Value</span><span className={styles.tradeCap}>{worth}</span>
+      {visibility.rows.length > 0 && <TradeCounts rows={shown} side={marketSide} />}
+      {small}
+    </div>
   </>;
 }
 
@@ -406,21 +421,39 @@ export function CompactTradeRow({ figures, ...props }: RowProps & Readonly<{ fig
   return figures ? <MarketTradeRow {...props} figures={figures} /> : <InlineTradeRow {...props} />;
 }
 
+function ExecutionDetails({ figures, side, tokens, quote, sellReturn }: Pick<RowProps, "side" | "tokens" | "quote"> & Readonly<{
+  figures: TradeFigures; sellReturn: SellResult | undefined;
+}>) {
+  return <>
+    <dl className={styles.execution}>
+      <div><dt>{figures.gross ? "Gross tokens" : side === "sell" ? "Sold" : "Bought"}</dt><dd>{tokens}</dd></div>
+      <div><dt>{figures.gross ? "Gross quote" : side === "sell" ? "Received" : "Paid"}</dt><dd>{quote}</dd></div>
+      <div title={WORTH_WORDS[figures.worth].explain}><dt>{WORTH_WORDS[figures.worth].label}</dt>
+        <dd>{figures.at ?? "—"}</dd>
+      </div>
+    </dl>
+    {sellReturn && <div><span>Return</span><SellReturn value={sellReturn} /></div>}
+  </>;
+}
+
 function MarketTradeRow({ observe, position, side, tags, trader, profile, figures, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving }: RowProps & Readonly<{
   figures: TradeFigures;
 }>) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const filterable = !!useWalletFilter(wallet);
+  const name = profile ? "@" + profile.callsign : "";
+  const transaction = digest && explorer && <Transaction digest={digest} explorer={explorer} iconOnly />;
   const onInspect = useTradeInspector();
   useEffect(() => {
     if (!open) return;
     onInspect(true);
     return () => onInspect(false);
   }, [open, onInspect]);
-  return <li ref={observe} data-stat={position} className={styles.tradeRow} data-live-trade={entering ? side : undefined} data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
+  return <li ref={observe} data-stat={position} data-filterable={filterable || undefined} className={styles.tradeRow} data-live-trade={entering ? side : undefined} data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
     <KitButton variant="text" className={styles.tradeSummary} aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}>
       <b data-side={side}>{side === "sell" ? "Sell" : "Buy"}</b>
-      <span className="sr">{profile ? `@${profile.callsign}` : wallet ? `Wallet ending ${wallet.slice(-4)}` : "Unknown"}</span>
+      <span className="sr">{name || (wallet ? `Wallet ending ${wallet.slice(-4)}` : "Unknown")}</span>
       <TradeWorth {...figures} />
       <ControlChevron />
     </KitButton>
@@ -430,24 +463,17 @@ function MarketTradeRow({ observe, position, side, tags, trader, profile, figure
     <span className={styles.tradeIdentity}>
       <TraderAvatar profile={profile} wallet={wallet} tags={tags} compact />
       {trader}
-      <WalletFilter address={wallet} name={profile ? "@" + profile.callsign : ""} />
+      <WalletFilter address={wallet} name={name} />
     </span>
-    {digest && explorer && <Transaction digest={digest} explorer={explorer} iconOnly />}
+    {transaction}
     <div id={id} aria-hidden={!open} inert={!open} className={styles.reveal}>
       <div className={styles.receiptClip}>
         <div className={styles.receipt}>
-          <dl className={styles.execution}>
-            <div><dt>{figures.gross ? "Gross tokens" : side === "sell" ? "Sold" : "Bought"}</dt><dd>{tokens}</dd></div>
-            <div><dt>{figures.gross ? "Gross quote" : side === "sell" ? "Received" : "Paid"}</dt><dd>{quote}</dd></div>
-            <div title={WORTH_WORDS[figures.worth].explain}><dt>{WORTH_WORDS[figures.worth].label}</dt>
-              <dd>{figures.at ?? "—"}</dd>
-            </div>
-          </dl>
-          {sellReturn && <div><span>Return</span><SellReturn value={sellReturn} /></div>}
-          <span className={styles.receiptFilter}>
-            <WalletFilter address={wallet} name={profile ? "@" + profile.callsign : ""} label />
-            {open && digest && explorer && <Transaction digest={digest} explorer={explorer} iconOnly />}
-          </span>
+          <ExecutionDetails {...{ figures, side, tokens, quote, sellReturn }} />
+          {filterable && <span className={styles.receiptFilter}>
+            <WalletFilter address={wallet} name={name} label />
+            {open && transaction}
+          </span>}
           <TraderPageRow profile={profile} wallet={wallet} />
         </div>
       </div>

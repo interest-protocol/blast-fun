@@ -13,7 +13,7 @@ import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { fetchWalletTrades } from "#web/components/social/profile/wallet-trades.ts";
 import { ChartMarketCapSupply } from "../chart/chart-market-cap.ts";
 import { executionUsd } from "../chart/last-trade-usd.ts";
-import { filledAt, tradeWorth } from "./ActivityView.tsx";
+import { filledAt, tradeWorth } from "./trade-worth.ts";
 import { ActivityAmount, CompactTradeList, CompactTradeRow, TradeListSkeleton, useTradeVisibility } from "./CompactTradeList.tsx";
 import { useFillFilter } from "./TradeInspection.tsx";
 import { HistoryWallet } from "./WalletAddress.tsx";
