@@ -1,76 +1,70 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkable, priceMarks, reachedAt, type AlertCandle, type WaitingLevel } from "./reach.ts";
+import { createReach, type AlertTrade, type CoinScale, type QuoteRate, type WaitingAlert } from "./reach.ts";
 
-const MINUTE = 60_000;
-const candle = (minute: number, high: number, low = high, close = low): AlertCandle => ({ start: minute * MINUTE, ms: MINUTE, high, low, close });
-/** Prices in atoms, both coins with nine decimals, and a million coins in circulation. */
-const COIN = { scale: 1, circulating: 1_000_000 };
-const level = (unit: WaitingLevel["unit"], direction: WaitingLevel["direction"], value: number, checkedMinute = 0): WaitingLevel =>
-  ({ unit, direction, level: value, checkedMs: checkedMinute * MINUTE });
+const SUI = 10n ** 9n;
+const SCALE: CoinScale = { decimals: 6, quoteDecimals: 9, circulating: String(1_000n * 10n ** 6n) };
 
-/** Long after the last candle and price of a test. */
-const LATER = 120 * MINUTE;
+/** One SUI at a price in SUI atoms per coin atom, and what a SUI was worth. */
+const trade = (timestampMs: number, price: string, volumeUsd: string | null = "2", quoteAmount = SUI): AlertTrade => ({ timestampMs, price, volumeUsd, quoteAmount });
 
-test("a spike inside one candle reaches the level, in every unit and both directions", () => {
-  const marks = priceMarks([candle(1, 2, 2), candle(2, 5, 1, 2), candle(3, 2)], [[0, 3]], LATER);
-  assert.equal(reachedAt(level("price_quote", "above", 5), marks, COIN), 2 * MINUTE);
-  assert.equal(reachedAt(level("price_usd", "above", 15), marks, COIN), 2 * MINUTE);
-  assert.equal(reachedAt(level("market_cap_usd", "above", 15_000_000), marks, COIN), 2 * MINUTE);
-  assert.equal(reachedAt(level("market_cap_usd", "below", 3_000_000), marks, COIN), 2 * MINUTE);
-  assert.equal(reachedAt(level("price_quote", "above", 5.01), marks, COIN), null);
-  assert.equal(reachedAt(level("price_quote", "below", 0.99), marks, COIN), null);
-});
+/** When one alert was reached by trades listed oldest first. */
+function reachedAt(alert: Partial<WaitingAlert>, trades: readonly AlertTrade[], rates: readonly QuoteRate[] = [], scale = SCALE, through = 1_000) {
+  const reach = createReach([{ alertId: "a", unit: "price_quote", direction: "above", level: "1", checkedMs: 0, ...alert }], rates, scale, through);
+  trades.toReversed().forEach(reach.trade);
+  return reach.reached.get("a") ?? null;
+}
 
-test("prices from before the last check do not count", () => {
-  const marks = priceMarks([candle(1, 9, 2), candle(2, 2)], [], LATER);
-  assert.equal(reachedAt(level("price_quote", "above", 9, 2), marks, COIN), null);
-  assert.equal(reachedAt(level("price_quote", "above", 9, 1), marks, COIN), MINUTE);
-});
-
-test("a peak is never worth what the quote coin became later", () => {
-  // The coin peaks at 5 with SUI at $1. SUI doubles at the very end of that minute, when the coin is back at 2.
-  for (const doubles of [2 * MINUTE, 2 * MINUTE + 1, 8 * MINUTE]) {
-    const marks = priceMarks([candle(1, 5, 2, 2), candle(9, 2)], [[0, 1], [doubles, 2]], LATER);
-    assert.equal(reachedAt(level("price_usd", "above", 6), marks, COIN), null, `${doubles}`);
-    assert.equal(reachedAt(level("price_usd", "above", 5), marks, COIN), MINUTE, `${doubles}`);
+test("a price is told in whole coins, dollars and market cap", () => {
+  // 1,000 SUI atoms per coin atom is one SUI per coin: $2, and $2,000 for the thousand coins there are.
+  const trades = [trade(5, "1000")];
+  for (const [unit, level] of [["price_quote", "1"], ["price_usd", "2"], ["market_cap_usd", "2000"]] as const) {
+    assert.equal(reachedAt({ unit, level }, trades), 5);
+    assert.equal(reachedAt({ unit, level: `${level}.000000000000000000000001` }, trades), null);
+    assert.equal(reachedAt({ unit, level, direction: "below" }, trades), 5);
+    assert.equal(reachedAt({ unit, level: `${Number(level) - 1}.999999999999999999999999`, direction: "below" }, trades), null);
   }
 });
 
-test("when the quote coin moves inside a candle only a value the coin surely had counts", () => {
-  // Nothing tells whether the coin was at 5 before or after SUI went from $1 to $2.
-  const marks = priceMarks([candle(1, 5, 2, 2), candle(2, 2)], [[0, 1], [1.5 * MINUTE, 2]], LATER);
-  assert.equal(reachedAt(level("price_usd", "above", 6), marks, COIN), null);
-  assert.equal(reachedAt(level("price_usd", "above", 5), marks, COIN), MINUTE);
-  assert.equal(reachedAt(level("price_usd", "below", 2), marks, COIN), null);
-  // Its close after both is known, at the end of the candle.
-  assert.equal(reachedAt(level("price_usd", "above", 4), priceMarks([candle(1, 2)], [[0, 1], [1.5 * MINUTE, 2]], LATER), COIN), 2 * MINUTE);
+test("a level a hair from the price is not reached", () => {
+  assert.equal(reachedAt({ level: "1.000000000000005" }, [trade(5, "1000")]), null);
+  assert.equal(reachedAt({ level: "1" }, [trade(5, "1000.000000000005")]), 5);
+  assert.equal(reachedAt({ level: "1", direction: "below" }, [trade(5, "1000.000000000005")]), null);
+  // The rate of a trade that does not divide evenly: $1 for 3 SUI.
+  const third = [trade(5, "1000", "1", 3n * SUI)];
+  assert.equal(reachedAt({ unit: "price_usd", level: "0.333333333333333333333333" }, third), 5);
+  assert.equal(reachedAt({ unit: "price_usd", level: "0.333333333333333333333334" }, third), null);
 });
 
-test("the quote coin alone can carry a quiet coin to a dollar level, never to one in the quote", () => {
-  const marks = priceMarks([candle(1, 2)], [[0, 1], [30 * MINUTE, 3], [60 * MINUTE, 1]], LATER);
-  assert.equal(reachedAt(level("price_usd", "above", 6, 10), marks, COIN), 30 * MINUTE);
-  assert.equal(reachedAt(level("price_quote", "above", 6, 10), marks, COIN), null);
-  // A price recorded after the trades were read waits for the next check.
-  assert.equal(reachedAt(level("price_usd", "above", 6, 10), priceMarks([candle(1, 2)], [[0, 1], [30 * MINUTE, 3]], 29 * MINUTE), COIN), null);
+test("the first crossing counts, from the time the alert was last checked", () => {
+  const trades = [trade(1, "3000"), trade(3, "500"), trade(5, "2000"), trade(7, "4000")];
+  assert.equal(reachedAt({ level: "2", checkedMs: 2 }, trades), 5);
+  assert.equal(reachedAt({ level: "2", checkedMs: 6 }, trades), 7);
+  assert.equal(reachedAt({ level: "2", checkedMs: 8 }, trades), null);
 });
 
-test("a level at the very price counts despite rounding, and one just past it does not", () => {
-  const marks = priceMarks([candle(1, 0.1)], [[0, 3]], LATER);
-  assert.equal(reachedAt(level("price_usd", "above", 0.3), marks, COIN), MINUTE);
-  assert.equal(reachedAt(level("price_usd", "below", 0.3), marks, COIN), MINUTE);
-  const one = priceMarks([candle(1, 1)], [[0, 1]], LATER);
-  assert.equal(reachedAt(level("price_usd", "above", 1.0000000005), one, COIN), null);
-  assert.equal(reachedAt(level("price_usd", "below", 0.9999999995), one, COIN), null);
+test("each trade has its own dollar rate, and a rate the last trade before it", () => {
+  const peak = [trade(4, "3000", "1"), trade(6, "1000", "1")];
+  // $3 at most. SUI doubled only after the coin had fallen.
+  assert.equal(reachedAt({ unit: "price_usd", level: "4" }, peak, [{ at: 6, usd: "2" }, { at: 9, usd: "2" }]), null);
+  // Exactly at a trade's time, a new rate is that trade's price now.
+  assert.equal(reachedAt({ unit: "price_usd", level: "4" }, [trade(4, "3000", "1")], [{ at: 4, usd: "2" }]), 4);
+  assert.equal(reachedAt({ unit: "price_usd", level: "2" }, peak.slice(1), [{ at: 9, usd: "2" }, { at: 8, usd: "1" }]), 9);
+  assert.equal(reachedAt({ unit: "price_usd", level: "2" }, peak.slice(1), [{ at: 9, usd: "2" }], SCALE, 8), null, "the trades do not reach that far");
 });
 
-test("a dollar level needs dollars for the time it is checked over, and a market cap the coins in circulation", () => {
-  const priced = priceMarks([candle(1, 1)], [[0, 1]], LATER);
-  const unpriced = priceMarks([candle(1, 1), candle(5, 1)], [[4 * MINUTE, 1]], LATER);
-  assert.equal(checkable({ unit: "price_usd", checkedMs: MINUTE }, unpriced, COIN), false);
-  assert.equal(checkable({ unit: "price_usd", checkedMs: 4 * MINUTE }, unpriced, COIN), true);
-  assert.equal(checkable({ unit: "price_quote", checkedMs: MINUTE }, unpriced, COIN), true);
-  assert.equal(checkable({ unit: "market_cap_usd", checkedMs: MINUTE }, priced, { ...COIN, circulating: null }), false);
-  assert.equal(checkable({ unit: "market_cap_usd", checkedMs: MINUTE }, priced, COIN), true);
+test("what is not known in dollars is not judged in dollars", () => {
+  const trades = [trade(4, "3000", null), trade(5, "3000", "0.009"), trade(6, "3000", "0"), trade(7, "1000", "2")];
+  assert.equal(reachedAt({ unit: "price_usd", level: "2" }, trades), 7);
+  assert.equal(reachedAt({ unit: "price_usd", level: "1", direction: "below" }, trades), null);
+  assert.equal(reachedAt({ unit: "price_quote", level: "2" }, trades), 4);
+  assert.equal(reachedAt({ unit: "market_cap_usd", level: "1" }, trades, [{ at: 8, usd: "2" }], { ...SCALE, circulating: null }), null);
+});
+
+test("many levels on one coin are each reached at their own time", () => {
+  const alerts = Array.from({ length: 6 }, (_, index) => ({ alertId: String(index), unit: "price_quote" as const, direction: index % 2 ? "below" as const : "above" as const, level: String(index + 1), checkedMs: 0 }));
+  const reach = createReach(alerts, [], SCALE, 10);
+  [trade(1, "2500"), trade(2, "3500"), trade(3, "1500"), trade(4, "5500")].reverse().forEach(reach.trade);
+  assert.deepEqual(Object.fromEntries(reach.reached), { 0: 1, 1: 3, 2: 2, 3: 1, 4: 4, 5: 1 });
 });

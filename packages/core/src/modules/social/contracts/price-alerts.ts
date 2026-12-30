@@ -6,9 +6,10 @@ import { socialCoinTypeSchema, socialCountSchema, socialRequestIdSchema } from "
 /**
  * Price alerts: a line on a coin's chart that tells its owner when the price reaches it, inside Blast only (Jose, 2026-12-30).
  *
- * Nothing watches in the background. `GET` reads the candles recorded since each alert was last checked, so a spike between
- * two reads counts, and so does one from while Blast was closed. A page therefore reads once on load, polls only while
- * it is visible and an alert waits, and reads at once when its own chart sees the price cross a line.
+ * The API reads the trades of every coin with a waiting alert every few seconds, whether Blast is open or not. A single
+ * trade that touched the level counts, and one from while Blast was closed is in the list on the next visit. A page reads
+ * once on load and on return, then every 30 s while it is visible and an alert waits. When its own chart sees the price
+ * cross a line it reads again some 6 s later.
  *
  * The page makes the id, so `PUT` both creates and moves: other values restart the check from now, also for an alert
  * that was reached, and the same values again change nothing.
@@ -56,7 +57,7 @@ export const priceAlertSchema = z.object({
   level: priceAlertLevelSchema,
   /** When it was set or last moved. Only prices from then on count. */
   armed_ms: socialCountSchema,
-  /** When the price reached the level, to the minute or closer; null while it waits. */
+  /** When the price first reached the level; null while it waits. */
   reached_ms: socialCountSchema.nullable(),
   /** A page showed that it was reached (`PRICE_ALERTS_SEEN_PATH`), so no other tab or device announces it again. */
   seen: z.boolean(),
@@ -66,7 +67,7 @@ export type PriceAlert = Readonly<z.infer<typeof priceAlertSchema>>;
 export const priceAlertsSchema = z.object({
   /** Newest first, by when each was reached, else set. */
   alerts: z.array(priceAlertSchema),
-  /** False while a long absence is still being read, or when a price could not be read: read again soon. */
+  /** False while a waiting alert's coin was not checked for some minutes: a crossing shows later than usual. Read on at the usual pace. */
   up_to_date: z.boolean(),
 });
 export type PriceAlerts = Readonly<z.infer<typeof priceAlertsSchema>>;

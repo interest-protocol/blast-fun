@@ -1,7 +1,7 @@
 -- Price alerts: a level on a coin's chart, and when the price reached it.
 --
--- Private rows: the web runtime alone reads and writes them, on the primary, and the replica role gets nothing. No worker
--- watches them. The owner's next visit reads the recorded candles after `checked_ms`.
+-- Private rows: the web runtime alone reads and writes them, on the primary, and the replica role gets nothing. The API
+-- process that watches them (`price-alerts/watch.ts`) uses that role too.
 SET LOCAL lock_timeout = '3s';
 
 CREATE TABLE social_price_alerts (
@@ -14,7 +14,7 @@ CREATE TABLE social_price_alerts (
   level numeric NOT NULL CHECK (level > 0),
   -- When it was set or last moved. Only prices from then on count.
   armed_ms bigint NOT NULL,
-  -- The candles before this are checked.
+  -- Every trade before this is judged.
   checked_ms bigint NOT NULL,
   reached_ms bigint,
   seen_ms bigint,

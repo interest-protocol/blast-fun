@@ -24,6 +24,12 @@ const LISTED = `SELECT listed.alert_id FROM social_price_alerts listed
   WHERE listed.account_id = $1 AND listed.reached_ms IS NOT NULL AND (listed.seen_ms IS NULL OR listed.reached_ms > $2)
   ORDER BY listed.reached_ms DESC, listed.alert_id LIMIT ${PRICE_ALERT_REACHED_MAX}`;
 
+/** Everyone's waiting alerts, for the watch. */
+export async function readWaitingAlerts(db: ReadableDatabase): Promise<StoredAlert[]> {
+  // The whole table, in a few milliseconds: it holds a hundred short rows per account at most.
+  return (await db.read<AlertRow>(`SELECT ${COLUMNS} FROM social_price_alerts WHERE reached_ms IS NULL`)).rows.map(alertOf);
+}
+
 /** Every waiting alert, and the newest reached ones. */
 export async function readAlerts(db: ReadableDatabase, accountId: string, nowMs: number): Promise<StoredAlert[]> {
   const { rows } = await db.read<AlertRow>(
@@ -85,18 +91,17 @@ export async function markAlertsSeen(social: Social, accountId: string, shown: P
 export type CheckedAlert = Readonly<{ alert: StoredAlert; checkedMs: number; reachedMs: number | null }>;
 
 /**
- * Saves how far alerts were checked, and which were reached. Answers how many it saved: an alert that was moved, removed or
- * already reached meanwhile keeps what it has. Rows are locked in one order, so two tabs never wait on each other.
+ * Saves how far alerts were checked, and which were reached. One that was moved, removed or already reached meanwhile keeps
+ * what it has. Rows are locked in one order, so two processes never wait on each other.
  */
-export async function saveChecks(social: Social, accountId: string, checks: readonly CheckedAlert[]): Promise<number> {
-  const { rowCount } = await social.write("social_price_alerts",
+export async function saveChecks(social: Social, checks: readonly CheckedAlert[]): Promise<void> {
+  await social.write("social_price_alerts",
     `UPDATE social_price_alerts a SET checked_ms = greatest(a.checked_ms, held.checked_ms), reached_ms = held.reached_ms
      FROM (
        SELECT w.alert_id, c.checked_ms, c.reached_ms FROM social_price_alerts w
-       JOIN unnest($2::uuid[], $3::bigint[], $4::bigint[], $5::bigint[]) AS c(alert_id, armed_ms, checked_ms, reached_ms) USING (alert_id, armed_ms)
-       WHERE w.account_id = $1 AND w.reached_ms IS NULL ORDER BY w.alert_id FOR UPDATE OF w
+       JOIN unnest($1::uuid[], $2::bigint[], $3::bigint[], $4::bigint[]) AS c(alert_id, armed_ms, checked_ms, reached_ms) USING (alert_id, armed_ms)
+       WHERE w.reached_ms IS NULL ORDER BY w.alert_id FOR UPDATE OF w
      ) held
      WHERE a.alert_id = held.alert_id`,
-    [accountId, checks.map(({ alert }) => alert.alertId), checks.map(({ alert }) => alert.armedMs), checks.map(({ checkedMs }) => checkedMs), checks.map(({ reachedMs }) => reachedMs)]);
-  return rowCount ?? 0;
+    [checks.map(({ alert }) => alert.alertId), checks.map(({ alert }) => alert.armedMs), checks.map(({ checkedMs }) => checkedMs), checks.map(({ reachedMs }) => reachedMs)]);
 }

@@ -32,7 +32,12 @@ import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
-import { keepPadHomeReady, startHomePublisher, startTraderPnlPublisher } from "./home-publisher.ts";
+import {
+  keepPadHomeReady,
+  startHomePublisher,
+  startPriceAlertWatch,
+  startTraderPnlPublisher,
+} from "./home-publisher.ts";
 import { createBackendApi } from "./routing.ts";
 import { createEffectHttp } from "./effect-http.ts";
 import { createAnalyticsHttp } from "./analytics-http.ts";
@@ -123,6 +128,7 @@ export function startBackend() {
         Effect.andThen(
           startTraderPnlPublisher(redis, config.namespace, config.homeTraderPnlEnabled),
         ),
+        Effect.andThen(startPriceAlertWatch(redis, config.namespace, config.priceAlertCoinsAtOnce)),
         Effect.forkScoped,
       );
       if (config.padHomeEnabled) {
