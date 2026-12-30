@@ -300,6 +300,10 @@ for (const frame of ["phone", "desktop"] as const) {
     if (frame === "phone") {
       assert.equal(await activity.evaluate(e => getComputedStyle(e).backgroundImage), "none");
       assert.ok(await panel.evaluate(e => e.scrollWidth <= e.clientWidth), "trade controls stay within the phone");
+      const filter = panel.getByRole("switch", { name: /Hide under/ });
+      const edge = await filter.evaluate(e => e.getBoundingClientRect().right);
+      const listEdge = await rows.first().evaluate(e => e.getBoundingClientRect().right);
+      assert.ok(Math.abs(edge - listEdge) <= 1, `trade filter ends at ${edge}, rows at ${listEdge}`);
       assert.ok(await activity.getByRole("tablist").evaluate(e => e.scrollWidth <= e.clientWidth));
     }
     const box = await panel.boundingBox();
