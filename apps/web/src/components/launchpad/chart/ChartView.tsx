@@ -1339,7 +1339,7 @@ function IntervalChoices({ controls, onControls, livePreset, phone, current }: I
   return <div className={styles.choices} data-interval-choices="">
     {sizes.map(choice => <KitButton key={choice} ref={choice === controls.interval ? current : undefined} size={phone ? "lg" : "sm"} className={toolbar.filter}
       aria-pressed={controls.interval === choice}
-      onClick={() => onControls?.(choice === controls.interval ? controls : chooseCandle(choice), true)}>{choice}</KitButton>)}
+      onClick={() => onControls?.(chooseCandle(choice), true)}>{choice}</KitButton>)}
   </div>;
 }
 

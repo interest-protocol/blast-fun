@@ -61,6 +61,8 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
   const pool = on ? unfinishedPool([venue, curve], held) : null;
 
   const [tries, setTries] = useState(0);
+  const shown = useRef(held);
+  useEffect(() => { shown.current = held; }, [held]);
   const busy = useRef<Readonly<{ poolKey: string; controller: AbortController }> | null>(null);
   const going = useRef<Tries & { start: string | null; at: number }>({ start: null, missed: 0, at: Infinity });
   const filling = useRef<ReadonlyMap<string, Tries>>(new Map());
@@ -72,18 +74,19 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
     const controller = new AbortController();
     const mine = busy.current = { poolKey, controller };
     let waitMs = 0;
-    const answer = await read(poolKey, request, controller.signal).catch((error: unknown) => {
+    const page = await read(poolKey, request, controller.signal).catch((error: unknown) => {
       if (error instanceof PublicError) waitMs = (error.retryAfterSeconds ?? 0) * 1_000;
       return null;
     });
     if (controller.signal.aborted) return;
+    const answer = page && { ...page, asked: seconds.losses ?? 0 };
     setKept((now) => {
       const before = now.get(poolKey);
-      // Live lost a second since this was asked for: it is asked for again.
-      const after = answer && before?.lost === seconds.lost ? place(before!, answer) : null;
+      const after = answer && before && place(before, answer);
       return after && after !== before ? new Map(now).set(poolKey, after) : now;
     });
-    const brought = answer && place(seconds, answer);
+    const latest = shown.current.get(poolKey);
+    const brought = answer && latest && place(latest, answer);
     if (brought && done(brought)) count.missed = 0;
     else await new Promise((resolve) => setTimeout(resolve, Math.max(waitMs, RETRY_MS * 2 ** Math.min(count.missed++, 4))));
     if (busy.current !== mine) return;

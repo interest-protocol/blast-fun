@@ -79,6 +79,7 @@ test("a second the connection was lost in is asked for wherever the viewer is, o
 });
 
 test("an answer from before Live corrected a second and lost it again is asked for once more", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const early = Promise.withResolvers<readonly object[]>();
   const answers = [early.promise, [second(120, 7)]];
   const { requests, lose, render, trades } = await losing(t, () => answers.shift()!);
@@ -86,7 +87,21 @@ test("an answer from before Live corrected a second and lost it again is asked f
   await render([second(120, 7), second(121)]);
   await render([{ ...second(120, 0), unseen: true }, second(121)]);
   await act(async () => early.resolve([second(120, 5)]));
+  assert.deepEqual([requests.length, trades()], [1, [1, 0, 1]]);
+  await act(async () => { t.mock.timers.tick(5_000); });
   assert.deepEqual([requests.length, trades()], [2, [1, 7, 1]]);
+});
+
+test("seconds lost one after another keep no read from landing", async (t) => {
+  const answers: ((candles: readonly object[]) => void)[] = [];
+  const { requests, lose, render, trades } = await losing(t, () => new Promise((resolve) => answers.push(resolve)));
+  await lose(120);
+  await render([{ ...second(120, 0), unseen: true }, second(130)]);
+  await render([{ ...second(130, 0), unseen: true }]);
+  await act(async () => answers.shift()!([second(120, 9)]));
+  assert.deepEqual(trades(), [1, 9, 0]);
+  await act(async () => answers.shift()!([second(130, 8)]));
+  assert.deepEqual([requests.length, trades()], [2, [1, 9, 8]]);
 });
 
 test("a second that never comes is asked for five times, and the next one lost gets its own", async (t) => {

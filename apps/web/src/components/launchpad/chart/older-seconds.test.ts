@@ -133,7 +133,10 @@ test("a second the connection was lost in is read by itself, and nothing else th
   const again = followLive(corrected, page([{ ...cut, close: "7" }, candle(121)]));
   assert.deepEqual(missingSeconds(again), [120_000]);
   // Each loss is counted, so an answer from before it can be told apart. The page going on inside that second is no new one.
-  assert.deepEqual([held, read, corrected, again, followLive(again, page([{ ...cut, close: "8" }, candle(121)]))].map(({ lost }) => lost), [1, 1, 1, 2, 2]);
+  assert.deepEqual([held, read, corrected, again, followLive(again, page([{ ...cut, close: "8" }, candle(121)]))].map(({ losses }) => losses), [1, 1, 1, 2, 2]);
+  const late = { ...answer([full, candle(121)], 123), asked: 1 };
+  assert.equal(addSeconds(again, late), again);
+  assert.deepEqual(missingSeconds(addSeconds(again, { ...late, asked: 2 })), []);
   // Two lost in one minute take one read, also when Live tells one of them first.
   const lost = (at: number) => ({ ...candle(at), volumeQuote: 0n, trades: 0, unseen: true as const });
   const two = followLive({ ...followLive(undefined, page(candles(128, 131), false)), older: [lost(127)] }, page([lost(130)]));
@@ -141,6 +144,7 @@ test("a second the connection was lost in is read by itself, and nothing else th
   const minute = answer([candle(127), candle(130)], 131);
   assert.deepEqual(missingSeconds(addSeconds(two, minute)), []);
   assert.deepEqual(missingSeconds(addSeconds(two, answer([candle(127), candle(130)], 130.5))), [130_000], "one that was not over yet does not hold up the other");
+  assert.deepEqual(missingSeconds(addSeconds(two, { ...minute, asked: 0 })), [130_000], "a second lost since keeps no other one waiting");
   assert.deepEqual(missingSeconds(addSeconds(followLive(two, page([candle(130), candle(131)])), minute)), []);
   assert.deepEqual(whole(addSeconds(two, minute)).candles.map(({ bucketStart }) => bucketStart / 1_000), [127, 128, 129, 130]);
   assert.deepEqual(whole(addSeconds(later, answer([full], 123))).candles.map(({ bucketStart, trades }) => [bucketStart / 1_000, trades > 1]), [[118, false], [119, false], [120, true], [121, false], [122, false]]);

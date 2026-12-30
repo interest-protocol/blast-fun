@@ -25,8 +25,8 @@ class History {
   readonly #trades: { at: number; price: string }[];
   #first: number;
   #last: number;
-  /** Reads on their way, with what the server knew when each was asked for. */
-  #waiting: { lost: number | undefined; place: (now: HeldSeconds) => HeldSeconds | null }[] = [];
+  /** Reads on their way, each with what the server knew when it was asked for. */
+  #waiting: { place: (now: HeldSeconds) => HeldSeconds | null }[] = [];
   #corrections = 0;
   held: HeldSeconds;
 
@@ -61,7 +61,7 @@ class History {
   }
 
   #answer(to: number, limit: number, through = this.#trades[this.#last]!.at): OlderPage {
-    return { candles: this.drawn().filter(({ bucketStart }) => bucketStart < to).slice(-limit), through };
+    return { candles: this.drawn().filter(({ bucketStart }) => bucketStart < to).slice(-limit), through, asked: this.held?.losses ?? 0 };
   }
 
   #trade() {
@@ -88,23 +88,22 @@ class History {
   }
 
   #ask() {
-    const { lost } = this.held;
     const [missing] = missingSeconds(this.held);
     if (missing !== undefined && this.#dice.chance(0.7)) {
       const { to, limit } = secondRequest(missing);
       const page = this.#answer(to, limit);
-      this.#waiting.push({ lost, place: (now) => addSeconds(now, page) });
+      this.#waiting.push({ place: (now) => addSeconds(now, page) });
       return;
     }
     const older = olderRequest(this.held, 1);
     if (!older) return;
     const page = this.#answer(older.to, LIMIT);
-    this.#waiting.push({ lost, place: (now) => addOlder(now, { to: older.to, limit: LIMIT }, page) });
+    this.#waiting.push({ place: (now) => addOlder(now, { to: older.to, limit: LIMIT }, page) });
   }
 
   #hear() {
     const [read] = this.#waiting.splice(this.#dice.upTo(this.#waiting.length - 1), 1);
-    if (read?.lost === this.held.lost) this.held = read?.place(this.held) ?? this.held;
+    this.held = read?.place(this.held) ?? this.held;
   }
 
   step() {
