@@ -377,7 +377,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       quote: ask.quote,
       coins: { in: ask.inCoin, out: ask.outCoin },
       walletAddress: read.wallet.address,
-      acceptFee: ask.acceptFee,
+      agreedFeeMist: ask.agreedFeeMist,
       idempotencyKey: ask.idempotencyKey,
       trackPending: inline,
     });

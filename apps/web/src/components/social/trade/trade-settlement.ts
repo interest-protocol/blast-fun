@@ -10,6 +10,9 @@ export const LOST_ANSWER_MS = 30_000;
 export const checkingLast = (side: "buy" | "sell") => `Checking your last ${side}`;
 export const lastMayLand = (side: "buy" | "sell") => `Your last ${side} may still go through. Check your activity before you ${side} again.`;
 
+/** Blast's gas cannot pay this trade: the form asks, and the next press agrees to `fee`. */
+export const walletFeeAsk = (fee: string) => `Blast can’t pay this trade’s network fee right now. Nothing was sent. Press again to pay ${fee}.`;
+
 /** The end of a one-tap trade nobody can speak for. It never says "not bought": a second try could pay twice. */
 export const NOBODY_KNOWS = { kind: "failed", message: "Couldn’t check the trade. See your activity before trying again.", unsure: true } as const satisfies PressEnd;
 

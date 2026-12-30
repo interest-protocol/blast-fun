@@ -49,6 +49,8 @@ export type PreflightBlockCode =
   | "stale-route"
   | "insufficient-balance"
   | "ineligible"
+  /** Blast cannot pay the network fee, and the wallet has not agreed to. */
+  | "wallet-pays-fee"
   | "preview-unavailable"
   | "simulation-unavailable"
   | "simulation-failed";

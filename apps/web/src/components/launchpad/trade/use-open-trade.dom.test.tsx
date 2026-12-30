@@ -241,7 +241,7 @@ test("a later trade of the coin does not hide an open one: each is told, and the
   await wait(1_000);
   assert.deepEqual(page.last(), { side: "sell", now: "checking" });
   await wait(35_000);
-  assert.deepEqual(page.last(), { side: "buy", now: "unsure" }, "the oldest one");
+  assert.deepEqual(page.last(), { side: "buy", now: "unsure", both: true }, "the oldest one");
   keepOpenTrade(place, { digest: "newest", side: "sell", sponsored: true });
   assert.equal(dropOpenTrade(place, "newest"), true);
   assert.equal(leftOpen(place).length, 2);

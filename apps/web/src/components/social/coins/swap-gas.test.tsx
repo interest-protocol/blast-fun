@@ -58,7 +58,9 @@ test("paying an affordable fee requires a second press with the same attempt key
   assert.equal(screen.trade().textContent, "Swap", "the fee is a row; the button keeps its verb");
   assert.match(screen.container.textContent!, /Network fee≈ 0\.00235\u00a0SUI/);
   assert.doesNotMatch(screen.container.textContent!, /Free/);
+  assert.match(screen.container.querySelector('[role="status"]:not(.vh)')!.textContent!, /^Blast can’t pay this trade’s network fee right now\. Nothing was sent\. Press again to pay ≈ 0\.00235\u00a0SUI\./);
+  assert.equal(screen.container.querySelector('[role="alert"]'), null, "a question, not a failure");
   await screen.press();
-  assert.equal(asks[1]?.acceptFee, true);
+  assert.equal(asks[1]?.agreedFeeMist, "2350349");
   assert.equal(asks[1]?.idempotencyKey, asks[0]?.idempotencyKey);
 });

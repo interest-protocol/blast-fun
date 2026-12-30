@@ -6,7 +6,7 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress } from "@mysten/sui/utils";
 
-import type { SocialTrade } from "@blast/core/web/contracts/trades.ts";
+import { walletTradeGasBudget, type SocialTrade, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 
 import {
   executeOnFullnode,
@@ -19,7 +19,6 @@ import {
 } from "#web/components/social/sponsored-transaction.ts";
 import type { ApiResult, SocialApiOptions } from "#web/components/social/social-api.ts";
 import { tradeBalanceMessage } from "../trade/trade-balance";
-import type { TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 import { createTrade, settleTrade } from "./trades-client";
 
 /**
@@ -49,8 +48,8 @@ export type TradeRequest = Readonly<{
   minOut: string;
   /** A UUID v4 per trade the person asked for; resent on a retry of the same trade. */
   idempotencyKey: string;
-  /** Pay the network fee from the wallet's SUI, after `fee_required` was shown and accepted. */
-  acceptFee?: boolean;
+  /** The network fee the person agreed to pay from the wallet's SUI: the `feeMist` that `fee_required` showed. */
+  agreedFeeMist?: string | null;
   trackPending?: boolean;
   /** The input coin's symbol, for the gate's `Not enough ${symbol}`. */
   inSymbol: string;
@@ -69,7 +68,7 @@ export type TradeDependencies = Readonly<{
 
 export type TradeResult =
   | Readonly<{ status: "traded"; trade: SocialTrade }>
-  /** Blast will not pay the fee today: show `feeMist` and run again with `acceptFee` and the same key. */
+  /** Blast will not pay the fee today: show `feeMist` and run again with it as `agreedFeeMist`. */
   | TradeFeeRequired
   /** Nothing filled. `code` lets a surface re-quote on `price_moved` or `quote_expired`. `undecided`: it was sent, and only the chain can say for certain. */
   | Readonly<{ status: "failed"; message: string; code: string | null; trade: SocialTrade | null; undecided?: true }>
@@ -111,6 +110,18 @@ export function readBuiltBytes(encoded: string, trade: Pick<SocialTrade, "digest
   } catch {
     return null;
   }
+}
+
+/**
+ * The person agreed to one network fee, and each new quote is built with its own. Its gas budget is the most it can
+ * cost, so one above the budget of the agreed fee is asked about again before anything is signed.
+ */
+function feeAbove(agreedFeeMist: string | null | undefined, trade: SocialTrade, bytes: Uint8Array): TradeFeeRequired | null {
+  if (!agreedFeeMist || trade.network_fee?.payer !== "wallet") return null;
+  const budget = BigInt(bcs.TransactionData.parse(bytes).V1!.gasData.budget);
+  if (budget <= walletTradeGasBudget(BigInt(agreedFeeMist))) return null;
+  // The budget is the fee and a fifth (`walletTradeGasBudget`).
+  return { status: "fee_required", feeMist: (budget * 5n / 6n).toString(), requiredMist: budget.toString() };
 }
 
 /** Reads the trade until the chain shows it or the waits run out; a read that fails keeps the trade last read and waits again. */
@@ -170,7 +181,7 @@ export async function runTrade(deps: TradeDependencies, request: TradeRequest): 
     amount_in: request.amountIn,
     min_out: request.minOut,
     idempotency_key: request.idempotencyKey,
-    ...(request.acceptFee ? { accept_fee: true } : {}),
+    ...(request.agreedFeeMist ? { accept_fee: true } : {}),
   });
   if (created.status === "fee_required") return created;
   if (created.status === "error") return failure(created.code ?? "network_unavailable", request.inSymbol, null, created);
@@ -186,6 +197,8 @@ async function executeBuiltTrade(deps: TradeDependencies, request: TradeRequest,
   const bytes = readBuiltBytes(transactionBytes, trade, deps.signer.address);
   if (bytes === null) return { status: "failed", message: diagnosticMessage(TRADE_BYTES_UNEXPECTED, { code: "invalid_response" }), code: null, trade };
 
+  const higherFee = feeAbove(request.agreedFeeMist, trade, bytes);
+  if (higherFee) return higherFee;
   if (!canSend(deps)) return changedAccount(trade);
   if (!await beforeTransaction("Swap", deps.api.signal)) return unsignedFailure({ status: "unsigned", reason: "rejected" }, trade);
   if (!canSend(deps)) return changedAccount(trade);
