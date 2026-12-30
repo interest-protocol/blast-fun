@@ -74,7 +74,8 @@ function world() {
   const server = (stored = true, read = readCoins, shared: SharedPublicRead = (_key, load) => load(), venues: ReturnType<TrendingListsDependencies["perps"]> = perps) => {
     const lists = createTrendingLists({ firstTypes, readCoins: read, readListed, perps: () => venues, store: stored ? { redis, namespace: "t" } : null, signingKey: "k", shared, now: () => ms });
     const route = createTrendingRoute({ kit, lists: () => lists }) as unknown as (request: Request) => Promise<Response>;
-    return async (query = ""): Promise<AppTrending> => appTrendingSchema.parse(await (await route(new Request(`https://blast.fun/api/social/app/trending${query}`))).json());
+    const get = async (query = ""): Promise<AppTrending> => appTrendingSchema.parse(await (await route(new Request(`https://blast.fun/api/social/app/trending${query}`))).json());
+    return Object.assign(get, { keepReady: () => lists.keepReady() });
   };
   return { state, asked, perps, perpsAsked: () => listed, values, readCoins, server, later: (by: number) => { ms += by; } };
 }
@@ -565,4 +566,57 @@ test("without the store a server reads on in its own lists, and a perp shows wit
 test("a wrong question is refused", async () => {
   const get = world().server();
   for (const bad of ["?cursor=1", `?cursor=29973584.9.${"a".repeat(24)}-0`, `?cursor=29973584.all.${"a".repeat(24)}-7`, "?cursor=29973584.all-0", "?ungraduated=", "?ungraduated=other", "?cursor=a&cursor=b"]) await assert.rejects(get(bad), fails("invalid_parameter"));
+});
+
+test("a cold phone can page across servers after a long idle with only the shared ranking ready", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const { state, server, asked, later } = world();
+  const cache = sharedCache();
+  state.coins = Array.from({ length: 46 }, (_, i) => coin(i + 1, 60 - i, "5"));
+  state.rowsAway = true;
+  const [owner, follower] = [server(true, undefined, cache(), null), server(true, undefined, cache(), null)];
+  const pass = (ms: number) => { later(ms); context.mock.timers.tick(ms); };
+  pass(11 * MINUTE + 55_000);
+  await owner.keepReady();
+  pass(4_000);
+  await follower.keepReady();
+  state.coinsAway = true;
+  const first = await follower();
+  assert.deepEqual(names(first), state.coins.slice(0, 20).map(row => row.symbol));
+  assert.deepEqual(first.missing, ["perps"]);
+  assert.ok(first.next_cursor);
+  pass(6_000);
+  const second = await owner(`?cursor=${first.next_cursor}`);
+  const refresh = await follower(`?cursor=${first.cursor}`);
+  assert.deepEqual(names(second), state.coins.slice(20, 40).map(row => row.symbol));
+  assert.deepEqual(names(refresh), names(first));
+  assert.equal(asked.filter(path => !path.includes("coin_types=")).length, 1);
+  pass(50_001);
+  assert.ok((await follower(`?cursor=${first.cursor}`)).missing.includes("coins"), "followers keep the original read time");
+});
+
+test("coin-only preloading never reads filtered lists, perps or a fleet without storage", async () => {
+  const { server, asked, perpsAsked } = world();
+  await server().keepReady();
+  await server(false, undefined, undefined, null).keepReady();
+  assert.equal(asked.length, 0);
+  assert.equal(perpsAsked(), 0);
+  const ready = server(true, undefined, undefined, null);
+  await Promise.all([ready.keepReady(), ready.keepReady()]);
+  assert.deepEqual(asked, ["/v1/pads/coins?sort=volume&limit=100"]);
+});
+
+test("coin-only orders survive a minute change when the ranking fails and perps stay disabled", async () => {
+  const { state, server, later } = world();
+  state.coins = [coin(1, 9, "5")];
+  const first = await server(true, undefined, undefined, null)();
+  later(MINUTE);
+  const next = await server(true, async path => {
+    if (!path.includes("coin_types=")) throw new Error("ranking away");
+    return JSON.stringify({ coins: state.coins });
+  }, undefined, null)();
+  assert.equal(next.cursor, first.cursor);
+  assert.deepEqual(next.missing, ["perps"]);
+  assert.deepEqual(names(next), names(first));
+  assert.ok((await server()()).items.some(row => row.kind === "perp"));
 });

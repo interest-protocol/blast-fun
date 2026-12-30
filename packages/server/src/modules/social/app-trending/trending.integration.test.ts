@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { createPublicReadCache } from "@blast/core/lib/public-read-cache.ts";
@@ -45,4 +46,30 @@ test("two servers make one order over a real Redis, read on in each other's list
   }
   assert.equal(new Set(seen.map((item) => ("coin_type" in item ? item.coin_type : item.market_id))).size, 50);
   assert.equal(seen.length, 50);
+});
+
+test("a phone joining the first slow preload can page across two API processes", async () => {
+  const namespace = `test-${randomUUID()}`;
+  let rankings = 0;
+  const servers = processes.map(redis => createTrendingLists({
+    firstTypes,
+    readCoins: async path => {
+      if (path.includes("coin_types=")) throw new Error("lines unavailable");
+      rankings += 1;
+      await delay(2_050);
+      return JSON.stringify({ coins });
+    },
+    readListed: async () => listed,
+    perps: () => null,
+    store: { redis, namespace }, signingKey: "k", shared: createPublicReadCache(redis, namespace, "s".repeat(32), { waitMs: 3_000 }),
+  }));
+  const warming = servers.map(server => server.keepReady());
+  const first = await servers[0]!.first(null).finally(async () => { await Promise.all(warming); });
+  const next = await servers[1]!.at(first.next_cursor!);
+  const again = await servers[1]!.at(first.cursor);
+  assert.equal(rankings, 1);
+  assert.deepEqual(first.missing, ["perps"]);
+  assert.deepEqual(next?.missing, ["perps"]);
+  assert.deepEqual(again?.items, first.items);
+  assert.equal(new Set([...first.items, ...next!.items].map(row => "coin_type" in row ? row.coin_type : row.market_id)).size, 40);
 });

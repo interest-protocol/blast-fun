@@ -25,6 +25,7 @@ import { createPartnerV1Handlers } from "@blast/server/modules/partner-api/v1/ha
 import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
 import { settleUnansweredBuys } from "@blast/server/modules/social/commit/settle-unanswered-buys.ts";
 import { settleUnansweredPayments } from "@blast/server/modules/social/promotions/settle-unanswered.ts";
+import { keepAppTrendingReady } from "@blast/server/modules/social/app-trending/runtime.ts";
 import { startApiListedCoins } from "@blast/server/modules/social/coins/runtime.ts";
 import { walletRefreshPass } from "@blast/server/modules/social/telegram/runtime.ts";
 import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
@@ -126,6 +127,11 @@ export function startBackend() {
       );
       if (config.padHomeEnabled) {
         yield* keepPadHomeReady(padHome);
+        yield* Effect.promise(keepAppTrendingReady).pipe(
+          Effect.andThen(Effect.sleep("5 seconds")),
+          Effect.forever,
+          Effect.forkScoped,
+        );
       }
       const refresh = walletRefreshPass(config.runtime);
       if (refresh) {

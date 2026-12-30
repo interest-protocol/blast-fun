@@ -41,4 +41,6 @@ function lists() {
   });
 }
 
+export const keepAppTrendingReady = () => lists().keepReady();
+
 export const appTrendingRoute = () => processSingleton("social.app-trending", () => createTrendingRoute({ kit: sharedSocialRouteKit(), lists }));
