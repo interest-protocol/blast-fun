@@ -1320,7 +1320,7 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
 
 /** The coin's dollar highs of this visit on the plot's scale, oldest first. None when they are not known there. */
 function plotPeaks(high: LifetimeHigh | null, memeDecimals: number | null, coins: number | null): readonly DollarPeak[] {
-  if (!high?.usd || memeDecimals === null || !coins) return [];
+  if (!high?.usd || high.listed || memeDecimals === null || !coins) return [];
   const scale = 10 ** memeDecimals * coins;
   return [...high.before ?? [], { usd: high.usd, at: high.usdAt }].map(({ usd, at }) => ({ usd: usd * scale, at }));
 }

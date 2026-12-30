@@ -52,6 +52,10 @@ export type LifetimeHigh = Required<Pick<KeyLevel, "price" | "usd">> & Readonly<
   usdAt?: number;
   /** The dollars per quote atom the whole history counts at, when no trade in it recorded its dollars. */
   par?: number;
+  /** Independent live evidence survives a history refresh. Estimates from earlier candles do not. */
+  observed?: Readonly<{ price: string; peak?: DollarPeak; hasRate: boolean }>;
+  /** Listed pool estimates must never reshape the underlying candles. */
+  listed?: boolean;
   /** The dollar highs the visit saw before this one, oldest first: the first read's, then the last of each hour. */
   before?: readonly DollarPeak[];
 }>;
@@ -162,14 +166,11 @@ const hourOf = (at: number | undefined) => at === undefined ? null : candleBucke
 /** The lifetime now, with the highs it has passed since the visit's first read: a finished candle stays drawn to those. */
 function withHighsBefore(known: Lifetime | null | undefined, now: Lifetime | null): Lifetime | null {
   if (!known?.usd || !now?.usd) return now;
-  // The daily request may have started before a live peak. Preserve both units independently
-  // while still taking the new history's opening price and conversion metadata.
-  const price = highestPrice([known.price, now.price]) ?? now.price;
-  const prior = { usd: known.usd, at: known.usdAt };
-  const merged = reaching({ ...now, price }, prior);
+  const merged = includeTrades(now, now.observed ?? known.observed);
+  if (!merged.usd || merged.usd < known.usd) return merged;
   let { before } = known;
-  const replaced = before !== undefined && hourOf(known.usdAt) === hourOf(now.usdAt);
-  if (now.usd > known.usd && !replaced) before = [...before ?? [], { usd: known.usd, at: known.usdAt }];
+  const replaced = before !== undefined && hourOf(known.usdAt) === hourOf(merged.usdAt);
+  if (merged.usd > known.usd && !replaced) before = [...before ?? [], { usd: known.usd, at: known.usdAt }];
   return replaceEqualDeep(known, before ? { ...merged, before } : merged);
 }
 
@@ -242,11 +243,27 @@ export function useSharedLifetimeUsd(coinType: string | null, figure: "usd" | "f
   });
 }
 
-/** The high after a trade at `price` and time `at`, with the quote atom worth `rate` dollars then. Undefined, which saves nothing, where the trade is no higher. */
-function raisedBy(known: LifetimeHigh, price: string, rate: number | null, at: number): LifetimeHigh | undefined {
-  const highest = highestPrice([known.price, price]) ?? known.price;
-  const raised = known.usd && rate ? reaching(known, { usd: Number(price) * rate, at }) : known;
-  return highest === known.price && raised === known ? undefined : { ...raised, price: highest };
+function includeTrades<T extends LifetimeHigh>(history: T, observed: LifetimeHigh["observed"]): T {
+  if (!observed) return history;
+  const price = highestPrice([history.price, observed.price]) ?? history.price;
+  const combined = { ...history, price, observed };
+  if (observed.hasRate) delete combined.par;
+  return history.usd && observed.peak ? reaching(combined, observed.peak) : combined;
+}
+
+function raisedBy(high: LifetimeHigh, point: HighSample): LifetimeHigh {
+  if (!point.traded) {
+    const price = highestPrice([high.price, point.price]) ?? high.price;
+    return price === high.price ? high : { ...high, price };
+  }
+  const last = high.observed;
+  const price = highestPrice([last?.price ?? point.price, point.price]) ?? point.price;
+  const rate = point.rate ?? high.par;
+  const usd = rate ? Number(point.price) * rate : 0;
+  const peak = usd > (last?.peak?.usd ?? 0) ? { usd, at: point.at } : last?.peak;
+  const hasRate = !!point.rate || !!last?.hasRate;
+  if (last && price === last.price && peak === last.peak && hasRate === last.hasRate) return high;
+  return includeTrades(high, { price, peak, hasRate });
 }
 
 type HighSample = Readonly<{ price: string; rate: number | null; at: number; traded: boolean }>;
@@ -283,10 +300,7 @@ function useLiveHigh(coinType: string | null, known: boolean) {
     pending.current = null;
     client.setQueryData<LifetimeHigh | null>(key, high => {
       if (!high) return undefined;
-      const next = samples.reduce((peak, point) => {
-        const rate = point.traded ? point.rate ?? peak.par ?? null : null;
-        return raisedBy(peak, point.price, rate, point.at) ?? peak;
-      }, high);
+      const next = samples.reduce(raisedBy, high);
       return next === high ? undefined : next;
     });
   }, [client, coinType]);
@@ -346,25 +360,34 @@ export function useRaiseHighByTrade(coinType: string | null, trade: CandleTrade 
  * The same for the high in dollars, from the candles on the chart, each at its own time's quote rate: a new high stays
  * after its candle leaves the range, and a tick of the quote coin raises nothing. A candle that opened above all its
  * trades hides which of them was highest, so its close stands in and the line can read low, never too high. For the same
- * reason candles longer than an hour raise nothing (`preciseDollars`): there each live trade does, in `useRaiseHighByTrade`.
+ * reason only a new listed pool wick can raise the estimate from candles longer than an hour.
  *
  * `known` is the high now. It can arrive after the candles, so they are held against it whenever either changes.
  */
-export function useRaiseDollarHigh(coinType: string | null, drawn: readonly DrawnSeries[], known: number | null) {
+export function useRaiseDollarHigh(coinType: string | null, drawn: readonly DrawnSeries[], known: number | null, listed = false) {
   const client = useAppQueryClient();
   useEffect(() => {
     if (!coinType || !known) return;
     // Held against the saved high as it is now, which can be newer than the one drawn. An undefined answer saves nothing.
     client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (high) => {
       if (!high?.usd) return undefined;
-      const bars = drawn.every(({ page }) => preciseDollars(page.interval)) ? readAtoms(drawn) : [];
-      const raised = reaching(high, dollarPeak(barsAtPar(bars, high.par), opensAtTrade(drawn)) ?? { usd: 0 });
-      const { par, ...atRates } = raised;
-      // A recorded price ends the count at par, so a later range without dollars cannot pass it.
-      if (par && bars.some((bar) => bar.rate)) return atRates;
-      return raised === high ? undefined : raised;
+      return fromDrawnHigh(high, drawn, listed);
     });
-  }, [client, coinType, drawn, known]);
+  }, [client, coinType, drawn, known, listed]);
+}
+
+function fromDrawnHigh(high: LifetimeHigh, drawn: readonly DrawnSeries[], listed: boolean) {
+  const precise = drawn.every(({ page }) => preciseDollars(page.interval));
+  if (!precise && !listed) return undefined;
+  const bars = readAtoms(drawn);
+  // A new quote high in a wider listed candle can predate this visit. A known high
+  // already has a better conversion from the lifetime read or an actual trade.
+  if (!precise && !bars.some(bar => bar.high > Number(high.price))) return undefined;
+  const raised = reaching(high, dollarPeak(barsAtPar(bars, high.par), opensAtTrade(drawn)) ?? { usd: 0 });
+  const { par, ...atRates } = raised;
+  // A recorded price ends the count at par, so a later range without dollars cannot pass it.
+  if (par && bars.some((bar) => bar.rate)) return atRates;
+  return raised === high ? undefined : raised;
 }
 
 /** The lifetime high CoinChart read, for the chart's ATH line and the candle it was reached in. */

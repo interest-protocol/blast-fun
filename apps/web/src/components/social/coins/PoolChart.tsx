@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
@@ -103,6 +103,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     chart: (choice, signal) => readPoolCandles(poolKey, choice, signal, null),
     candles: (request, signal) => readIndexedPool(PRICE_HISTORY_UNAVAILABLE, signal, (market) => readCandlePage(poolKey, request, market)),
   });
+  const high = useMemo(() => pageCoin && allTimeHigh ? { ...allTimeHigh, listed: true } : allTimeHigh, [pageCoin, allTimeHigh]);
   const recordHigh = usePoolTradeHigh(pageCoin, tradeUsd, quote.decimals, allTimeHigh !== null);
   const tradePrice = useEffectEvent((price: string, at: number) => recordHigh(price, at));
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
@@ -365,7 +366,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     onRefresh={() => { retrying.current = true; void stream.current?.refresh(); }}
   /></div>;
   // A legacy coin's screen names the coin around its chart; a sale's live pool chart names it here.
-  const withHigh = <AllTimeHigh value={allTimeHigh}>{view}</AllTimeHigh>;
+  const withHigh = <AllTimeHigh value={high}>{view}</AllTimeHigh>;
   const content = live && coinType ? <ChartCoin.Provider value={coinType}>{withHigh}</ChartCoin.Provider> : withHigh;
   return frame(<AutomaticChartRange value={automatic}><ChartTouchInspection value={inspectTouch}>{content}</ChartTouchInspection></AutomaticChartRange>);
 }

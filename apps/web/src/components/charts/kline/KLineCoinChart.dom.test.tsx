@@ -433,12 +433,12 @@ test("on a dollar chart of days, a trade or a tick of the quote coin draws no li
   const DAY = 86_400_000;
   const today = NOW - NOW % DAY;
   const read = { usd: 8e-9, at: today - 2 * 3_600_000 };
-  const show = async (close: string, quoteUsd: string, usd: number, on = true) => {
+  const show = async (close: string, quoteUsd: string, usd: number, on = true, listed = false) => {
     const high = usd === read.usd ? { usdAt: read.at } : { usdAt: today + 3_600_000, before: [read] };
     const candles = [today - DAY, today].map((bucketStart, index) => ({
       bucketStart, open: "2", high: "3", low: "1", close: index ? close : "2", volumeQuote: 1_000_000_000n, volumeUsd: "2", trades: 1,
     }));
-    await act(async () => root.render(<AllTimeHigh value={{ price: "3", usd, ...high }}><KeyLevels value={on ? [{ id: "ath", price: "3", usd }] : []}>
+    await act(async () => root.render(<AllTimeHigh value={{ price: "3", usd, listed, ...high }}><KeyLevels value={on ? [{ id: "ath", price: "3", usd }] : []}>
       <KLineCoinChart sources={[{ source: "venue", page: { poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1d", migration: null, candles } }] as DrawnSeries[]}
         interval="1d" memeDecimals={9} quoteDecimals={9} quoteUsd={quoteUsd} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
     </KeyLevels></AllTimeHigh>));
@@ -461,6 +461,7 @@ test("on a dollar chart of days, a trade or a tick of the quote coin draws no li
   assert.notEqual(higher.id, again.id, "a new high moves the line");
   assert.deepEqual([higher.value, ...higher.tops].map((value) => Number(value!.toFixed(6))), [9, 8, 9], "and today's candle, not the old high's");
   assert.equal(reloads.mock.callCount(), 0, "nothing reloads the chart");
+  assert.deepEqual((await show("2", "2", 4e-9, true, true)).tops, [6, 6], "a cached estimate never flattens a listed wick");
 });
 
 test("each open limit has its own line, named by its side, at the price it waits for", async t => {

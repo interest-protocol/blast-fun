@@ -830,7 +830,7 @@ function useKeyLevels(view: ChartViewControls) {
   const allTimeHigh = useContext(AllTimeHigh);
   const ath = allTimeHigh?.price ?? null;
   const athUsd = allTimeHigh?.usd ?? null;
-  useRaiseDollarHigh(coin, view.drawn, athUsd);
+  useRaiseDollarHigh(coin, view.drawn, athUsd, allTimeHigh?.listed);
   const trade = useCandleTrade();
   const charted = view.drawn.some(({ page }) => page.poolKey === trade?.poolKey);
   useRaiseHighByTrade(coin, charted ? trade : null, view.tradeUsd, view.source.quoteDecimals, allTimeHigh !== null);
