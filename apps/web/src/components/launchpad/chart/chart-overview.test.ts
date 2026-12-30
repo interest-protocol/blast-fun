@@ -48,6 +48,11 @@ test("a week chosen for its size is all in view, as no size opens on more than 1
   assert.equal(overviewInterval(hours(125), "15m", 1100), "15m");
 });
 
+test("on a phone a week in two bursts is all in view", () => {
+  const bursts = [...hours(28), ...hours(28).map((time) => time + 140 * hour)];
+  assert.equal(overviewInterval(bursts, "15m", 320), "4h");
+});
+
 test("a dense opening burst cannot fall off the plot when the next interval has few bars", () => {
   const minutes = Array.from({ length: 92 }, (_, index) => index * 60_000);
   assert.equal(overviewInterval(minutes, "1m", 542), "5m");

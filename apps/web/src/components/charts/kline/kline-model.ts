@@ -103,17 +103,19 @@ export function capTickLabels(values: readonly number[]): string[] {
 
 /** Bars that left the series and may still stand on the plot. Past this it is drawn again from the series, once. */
 const PASSED_BARS = 900;
+/** The same while the viewer looks at older ones: a chart left there for hours keeps its place this long, and not every bar since. */
+export const INSPECTED_BARS = 5_000;
 
 /**
  * How the chart moves from `shown` to `next` without losing the viewer's zoom and scroll:
  * `update` when only the newest bars changed or were added (each is pushed in order; a
- * rolling window that dropped its oldest bars keeps them on screen, up to `PASSED_BARS`), `reset` when history
+ * rolling window that dropped its oldest bars keeps them on screen, up to `PASSED_BARS`, or `INSPECTED_BARS`), `reset` when history
  * itself changed (another interval, another unit, or an older bar the server filled in).
  */
 export function barChanges(shown: readonly Bar[], next: readonly Bar[], inspecting = false): Readonly<{ kind: "reset" }> | Readonly<{ kind: "update"; bars: readonly Bar[]; kept: readonly Bar[] }> {
   const offset = next.length ? shown.findIndex((bar) => bar.timestamp === next[0]!.timestamp) : -1;
   // Compact on the first update back at Latest. During inspection the anchor can be in the expired prefix.
-  if (offset < 0 || (!inspecting && offset > PASSED_BARS)) return { kind: "reset" };
+  if (offset < 0 || offset > (inspecting ? INSPECTED_BARS : PASSED_BARS)) return { kind: "reset" };
   const overlap = shown.length - offset;
   if (next.length < overlap) return { kind: "reset" };
   for (let index = 0; index < overlap - 1; index++) {

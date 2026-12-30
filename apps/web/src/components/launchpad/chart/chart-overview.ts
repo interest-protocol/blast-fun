@@ -3,6 +3,7 @@ import { OPENING_BARS, OPENING_SPACE } from "#web/components/charts/kline/kline-
 import { OVERVIEW_INTERVALS, type ChartInterval } from "./chart-model.ts";
 
 const WEEK = 7 * 86_400_000;
+const BURST = 2 * 86_400_000;
 
 /** The last week of trading, once it has candles enough to show a move. Before that, all of it. */
 function recentTimes(times: readonly number[]): readonly number[] {
@@ -17,8 +18,9 @@ export function overviewInterval(history: readonly number[], source: ChartInterv
   const times = recentTimes(history);
   // What `barFit` shows on opening. On narrow plots an oversized gutter would leave too few candles.
   const capacity = Math.min(OPENING_BARS, Math.max(24, Math.floor((width - (width <= 500 ? 88 : 120)) / OPENING_SPACE)));
-  // On a phone a burst may start just off the plot rather than flatten into a few bars.
-  const burstCapacity = width <= 500 ? capacity * 1.3 : capacity;
+  // On a phone two days or less may start just off the plot rather than flatten into a few bars. A longer time is all in view.
+  const brief = Math.max(...times.slice(-1)) - Math.min(...times.slice(0, 1)) <= BURST;
+  const burstCapacity = width <= 500 && brief ? capacity * 1.3 : capacity;
   let previous = source;
   let previousCount = 0;
   for (const interval of OVERVIEW_INTERVALS) {

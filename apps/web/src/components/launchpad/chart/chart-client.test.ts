@@ -5,7 +5,7 @@ import test from "node:test";
 import { sameOriginFetch, testMarketRoutes } from "../../../../test/fixtures/modules/launchpad-market/testing.ts";
 import { browserMarketDependencies } from "../blast-infra-browser.ts";
 import { PublicError } from "#web/lib/errors.ts";
-import { chartFromSnapshot, canWidenPool, readChart, readChartPool, readNewestTrade, type ChartSource } from "./chart-client.ts";
+import { chartFromSnapshot, canWidenPool, readChart, readChartPool, readNewestTrade, readOlderCandles, type ChartSource } from "./chart-client.ts";
 
 const ORIGIN = "https://infra.test";
 const captured = (name: string) =>
@@ -137,7 +137,10 @@ test("the pool's newest trade keeps its missing price, and a refusal the server'
   const read = (reply: () => Response) => readNewestTrade(key, infra(reply, []));
   assert.equal((await read(() => Response.json(fresh({ ...trades, trades: [{ ...first, price: undefined }, ...rest] })))).trade?.price, null);
   const busy = (status: number) => browserMarketDependencies(null, async () => Response.json({ error: { code: "rate_limited" } }, { status, headers: { "retry-after": "60" } }), () => AT);
-  for (const status of [429, 503]) await assert.rejects(readNewestTrade(key, busy(status)), (error) => error instanceof PublicError && error.retryAfterSeconds === 60);
+  const older = (status: number) => readOlderCandles(key, { interval: "1s", to: AT, limit: 500 }, busy(status));
+  for (const status of [429, 503]) for (const asked of [readNewestTrade(key, busy(status)), older(status)]) {
+    await assert.rejects(asked, (error) => error instanceof PublicError && error.retryAfterSeconds === 60);
+  }
 });
 
 test("an automatic range needs a fresh answer at least as current as each plotted pool", () => {

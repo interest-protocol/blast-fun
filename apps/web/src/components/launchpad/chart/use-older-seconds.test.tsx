@@ -39,4 +39,29 @@ test("older seconds that never come are asked for a few times, then only when th
   assert.equal(asked, 5, "an open tab stops asking");
   await ask(90_000);
   assert.equal(asked, 6, "the viewer went back");
+  await ask(80_000);
+  assert.equal(asked, 6, "one at a time");
+  await pass(80_000);
+  await ask(80_000);
+  assert.equal(asked, 7, "going back during the wait still counts after it");
+});
+
+test("a second the connection was lost in is asked for wherever the viewer is, on a chart that holds the rest", async (t) => {
+  const second = (at: number, trades = 1) => ({ bucketStart: at * 1_000, open: "1", high: "1", low: "1", close: "1", volumeQuote: BigInt(trades), trades });
+  const chart = (candles: readonly object[], truncated: boolean) => ({ key: "1s|live", curve: { state: "loading" }, migration: null, venue: { state: "available", provenance: {}, data: { poolKey: "cetus:0x1", interval: "1s", candles, truncated } } }) as never;
+  const requests: number[] = [];
+  const read = async (_pool: string, request: { to: number }) => { requests.push(request.to); return { candles: [second(119), second(120, 201)] as never, through: 121_000 }; };
+  let shown: ReturnType<typeof useOlderSeconds> | null = null;
+  function Chart({ state }: { state: never }) {
+    shown = useOlderSeconds(state, true, read);
+    return null;
+  }
+  const root = createRoot(dom.document.body.appendChild(dom.document.createElement("div")));
+  t.after(async () => { await act(async () => root.unmount()); });
+  await act(async () => root.render(<Chart state={chart([second(119), second(120)], false)} />));
+  assert.deepEqual([requests.length, shown!.older], [0, null]);
+  await act(async () => root.render(<Chart state={chart([{ ...second(120, 0), unseen: true }], true)} />));
+  assert.deepEqual(requests, [180_000]);
+  const { venue } = shown!.state as unknown as { venue: { data: { candles: { trades: number }[] } } };
+  assert.deepEqual(venue.data.candles.map(({ trades }) => trades), [1, 201]);
 });

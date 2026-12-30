@@ -21,7 +21,7 @@ import { usePageTheme } from "../use-page-theme.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  axisWith, heikinAshi, barChanges, chartBarFit, initialBarEnd, recentBarCount, barTone, shownTicks, capDecimals, capLabels, capTickLabels, chartDate, fewerTicks, liveBars, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, LIVE_AXIS_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  axisWith, heikinAshi, INSPECTED_BARS, barChanges, chartBarFit, initialBarEnd, recentBarCount, barTone, shownTicks, capDecimals, capLabels, capTickLabels, chartDate, fewerTicks, liveBars, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, LIVE_AXIS_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar, type FoldedTrade,
 } from "./kline-model.ts";
 import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, preciseDollars, provenHigh, tradedSpan, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
@@ -142,7 +142,7 @@ function readsPast(chart: Chart, moved: boolean, held: number | null, bars: read
 function correctedHistory(shown: readonly Bar[], bars: readonly Bar[], inspecting: boolean) {
   // A correction can reset the series before compaction. Retain the inspected prefix until Latest.
   const cut = inspecting && bars.length ? shown.findIndex(bar => bar.timestamp >= bars[0]!.timestamp) : -1;
-  return cut > 0 ? [...shown.slice(0, cut), ...bars] : bars;
+  return cut > 0 && cut <= INSPECTED_BARS ? [...shown.slice(0, cut), ...bars] : bars;
 }
 
 function keepAnchor(chart: Chart, anchor: KLineData | undefined, anchorX: number) {

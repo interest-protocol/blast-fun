@@ -145,5 +145,7 @@ test("a candle joined from single trades says how far they went, not how far the
   });
   const [joined] = joinInterval([second(0, "10", "7"), second(1, "7", "8")], "15s");
   assert.deepEqual([joined!.open, joined!.high, joined!.low, joined!.close, joined!.traded], ["10", "10", "7", "8", { high: "8", low: "7" }]);
-  assert.equal(joinInterval([second(0, "7", "7"), second(1, "7", "8")], "15s")[0]!.traded, undefined, "nothing to say where its trades reached both ends");
+  assert.deepEqual(joinInterval([second(0, "7", "7"), second(1, "7", "8")], "15s")[0]!.traded, { high: "8", low: "7" }, "the first trade paid the open's price");
+  const several = { ...second(0, "10", "7"), trades: 2 };
+  assert.equal(joinInterval([several, second(1, "7", "6")], "15s")[0]!.traded, undefined, "nobody knows whether a stored candle's open was traded");
 });

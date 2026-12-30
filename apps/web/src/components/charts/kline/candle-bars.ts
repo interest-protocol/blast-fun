@@ -1,7 +1,7 @@
 import { isActivityTrade, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
-import type { ChartCandle } from "#web/components/launchpad/chart/chart-model.ts";
+import { tradedAtPrice, type ChartCandle } from "#web/components/launchpad/chart/chart-model.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { poolPrices } from "../candle-data.ts";
 
@@ -108,14 +108,16 @@ export function joinBars(earlier: Bar, later: Bar): Bar {
   const volume = earlier.volume + later.volume;
   const rate = earlier.rate && later.rate ? (earlier.rate * earlier.volume + later.rate * later.volume) / volume : earlier.rate ?? later.rate;
   const drawn = widest([earlier, later]);
-  const spans = [earlier, later].filter((bar) => bar.volume > 0).map(tradedSpan);
+  const parts = [earlier, later].filter((bar) => bar.volume > 0);
+  const traded = parts.length > 0 && widest(parts.map(tradedSpan));
+  const { open } = earlier;
   return {
     timestamp: earlier.timestamp,
-    open: earlier.open,
+    open,
     ...drawn,
     close: later.close,
     volume,
-    ...(spans.length > 0 && insideOf(drawn, widest(spans))),
+    ...(traded && (parts.some((part) => tradedAtPrice(part, open)) ? toldOf({ ...drawn, open }, traded) : insideOf(drawn, traded))),
     ...joinBought(earlier, later),
     ...(rate && { rate, trades: (earlier.trades ?? 0) + (later.trades ?? 0) }),
     ...(later.closing && { closing: later.closing }),
@@ -247,7 +249,7 @@ function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonl
     }
     // An inherited open is no trade of this bar. A high or low that only the open reached is worth what the open is.
     const inherited = before !== undefined && connects(before, bar) && bar.open === before.close;
-    const carried = joined && inherited && !before.unseen ? drawn[index - 1]!.close : null;
+    const carried = joined && inherited ? drawn[index - 1]!.close : null;
     // Where its trades are known, one at that same price in the quote coin still paid its own rate.
     const priced = (price: number) => carried !== null && price === bar.open && !bar.traded ? carried : price * worth[index]!;
     const open = carried ?? priced(bar.open);
@@ -268,7 +270,8 @@ function pastOpen(bar: Bar): PriceSpan {
 /** `traded` of a bar drawn over `span`. An open can stand past every trade because the quote coin moved while nobody traded. */
 function tradedAt(bar: Bar, span: PriceSpan, close: number, value: (price: number) => number): Pick<Bar, "traded"> {
   const { high, low } = tradedSpan(bar);
-  return insideOf(span, { high: Math.max(value(high), close), low: Math.min(value(low), close) });
+  const traded = { high: Math.max(value(high), close), low: Math.min(value(low), close) };
+  return bar.traded ? toldOf({ ...span, open: value(bar.open) }, traded) : insideOf(span, traded);
 }
 
 /**

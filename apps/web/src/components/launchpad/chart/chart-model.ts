@@ -421,3 +421,9 @@ export function afterChartSourceRead(state: ChartState, key: string, name: "curv
   const migration = committed ?? ((next.state === "available" || next.state === "stale") ? next.data.migration : null) ?? state.migration;
   return { ...state, migration, [name]: retainChartHistory(state[name], onRoute(next, migration)) };
 }
+
+type TradedPrices<Price> = Readonly<{ open: Price; high: Price; low: Price; close: Price; traded?: Readonly<{ high: Price; low: Price }> }>;
+
+/** Whether a candle that traded is known to have a trade at `price`, one of its ends. An end at its open can be the last candle's price alone. */
+export const tradedAtPrice = <Price extends string | number>({ traded, open, high, low, close }: TradedPrices<Price>, price: Price): boolean =>
+  traded ? traded.high === price || traded.low === price : close === price || (price !== open && (high === price || low === price));

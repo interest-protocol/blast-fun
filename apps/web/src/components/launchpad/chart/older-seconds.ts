@@ -25,11 +25,18 @@ function joined({ older, live }: Pick<HeldSeconds, "older" | "live">): readonly 
   return [...older, ...(older.at(-1)!.bucketStart === live[0]?.bucketStart ? live.slice(1) : live)];
 }
 
-/** Where what is held in full begins: everything before it can still be read. */
-function heldFrom({ older, live }: HeldSeconds): number | undefined {
-  if (older.length) return older[0]!.bucketStart;
-  const first = live[0];
-  return first?.unseen ? first.bucketStart + 1_000 : first?.bucketStart;
+/** Whether the live page's first second is known by its last price alone, and no read has filled it in yet. */
+export const missesSecond = ({ older, live }: Pick<HeldSeconds, "older" | "live">): boolean =>
+  live[0]?.unseen === true && older.at(-1)?.bucketStart !== live[0].bucketStart;
+
+/** Whether a read can add to what is held. */
+export const unfinished = (held: HeldSeconds): boolean => !held.complete || missesSecond(held);
+
+/** The end of what the next read is for: a second that is missing, or else everything before what is held. */
+function heldFrom(held: HeldSeconds): number | undefined {
+  const first = held.live[0]?.bucketStart;
+  if (first !== undefined && missesSecond(held)) return first + 1_000;
+  return held.older[0]?.bucketStart ?? first;
 }
 
 /** `held` once the live page is `page`. The same object when nothing changed. */
@@ -54,7 +61,7 @@ export function followLive(held: HeldSeconds | undefined, page: Pick<ChartCandle
 /** The read that carries `held` further back, for a plot showing `visible` candles. Null when nothing is older. */
 export function olderRequest(held: HeldSeconds, visible: number): Readonly<{ interval: "1s"; to: number; limit: number }> | null {
   const from = heldFrom(held);
-  if (held.complete || from === undefined) return null;
+  if (!unfinished(held) || from === undefined) return null;
   // Rounded up to the minute, so viewers of one coin ask for the same page. What it repeats is dropped below.
   return { interval: "1s", to: Math.ceil(from / 60_000) * 60_000, limit: Math.min(2_000, Math.max(500, Math.ceil(visible) * 2)) };
 }
@@ -69,8 +76,14 @@ export type OlderPage = Readonly<{ candles: readonly ChartCandle[]; through: num
 export function addOlder(held: HeldSeconds, request: Readonly<{ to: number; limit: number }>, page: OlderPage): HeldSeconds | null {
   const from = heldFrom(held);
   if (from === undefined || request.to < from || page.through < from) return null;
-  const older = [...page.candles.filter(({ bucketStart }) => bucketStart < from), ...held.older];
-  return { ...held, older, complete: page.candles.length < request.limit, room: older.length + ROLLED_SECONDS };
+  // A page read for a missing second repeats some of what is held before it.
+  const start = page.candles[0]?.bucketStart ?? from;
+  const older = [
+    ...held.older.filter(({ bucketStart }) => bucketStart < start),
+    ...page.candles.filter(({ bucketStart }) => bucketStart < from),
+    ...held.older.filter(({ bucketStart }) => bucketStart >= from),
+  ];
+  return { ...held, older, complete: held.complete || page.candles.length < request.limit, room: older.length + ROLLED_SECONDS };
 }
 
 /** The live page with everything held before it. */

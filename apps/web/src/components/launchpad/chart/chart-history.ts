@@ -3,7 +3,7 @@ import type { Section } from "@blast/core/modules/launchpad-contract/section.ts"
 
 import type { ChartPoolRead, ChartSnapshot, StreamChartPage } from "./chart-client.ts";
 import { sumUsd, tradedRange } from "./chart-live-model.ts";
-import { OVERVIEW_INTERVALS, chartKey, chartRequest, type ChartCandle, type ChartControls, type ChartInterval } from "./chart-model.ts";
+import { OVERVIEW_INTERVALS, chartKey, chartRequest, tradedAtPrice, type ChartCandle, type ChartControls, type ChartInterval } from "./chart-model.ts";
 
 type ChartSection = Section<StreamChartPage>;
 type Held = Readonly<{ interval: ChartInterval; section: Extract<ChartSection, { state: "available" | "empty" }>; whole: boolean; settled: boolean }>;
@@ -20,12 +20,15 @@ type StoredCandle = Candle & Pick<ChartCandle, "traded">;
 const higher = (a: string, b: string) => comparePrices(a, b) < 0 ? b : a;
 const lower = (a: string, b: string) => comparePrices(a, b) > 0 ? b : a;
 
-/** What the parts' trades reached, where they say it is less than the two are drawn over: an open can stand past them. */
+/** What the parts' trades reached, where they say it is less than the two are drawn over, or that one paid the open's price. */
 function joinTraded(earlier: StoredCandle, later: StoredCandle): StoredCandle["traded"] {
-  const [first = later, second = first] = [earlier, later].filter(({ trades }) => trades > 0).map(tradedRange);
+  const parts = [earlier, later].filter(({ trades }) => trades > 0);
+  const [first = later, second = first] = parts.map(tradedRange);
   const traded = { high: higher(first.high, second.high), low: lower(first.low, second.low) };
   const drawn = { high: higher(earlier.high, later.high), low: lower(earlier.low, later.low) };
-  return traded.high === drawn.high && traded.low === drawn.low ? undefined : traded;
+  const { open } = earlier;
+  const paidOpen = drawn.high !== drawn.low && (drawn.high === open || drawn.low === open) && parts.some((part) => tradedAtPrice(part, open));
+  return !paidOpen && traded.high === drawn.high && traded.low === drawn.low ? undefined : traded;
 }
 
 function joinCandles(earlier: StoredCandle, later: StoredCandle): StoredCandle {

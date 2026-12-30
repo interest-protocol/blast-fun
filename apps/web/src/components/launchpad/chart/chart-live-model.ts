@@ -7,7 +7,7 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 import { CANDLE_INTERVALS, TRADE_PAGE, candleBucketStart, candleIntervalMs, comparePrices, parsePoolCandlePage, parsePoolTradesPage, type Candle, type CandleInterval, type NativeCandleInterval, type MigrationMarker, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 
 import type { StreamChartPage } from "./chart-client.ts";
-import type { ChartCandle, ChartRequest } from "./chart-model.ts";
+import { tradedAtPrice, type ChartCandle, type ChartRequest } from "./chart-model.ts";
 
 /** Source progress expires independently of transport liveness or the age of the last swap. */
 export function chartPriceRemaining(provenance: Provenance, now: number): number {
@@ -104,9 +104,9 @@ const lower = (a: string, b: string) => comparePrices(a, b) < 0 ? a : b;
 export const tradedRange = ({ traded, trades, close, high, low }: ChartCandle): Readonly<{ high: string; low: string }> =>
   traded ?? (trades === 1 ? { high: close, low: close } : { high, low });
 
-/** Whether a candle must say what its trades reached: less than it is drawn over, or its open's own price, which could be the last candle's. */
-const tellsMore = (traded: Readonly<{ high: string; low: string }>, { open, high, low }: Pick<Candle, "open" | "high" | "low">) =>
-  traded.high !== high || traded.low !== low || (high !== low && (open === high || open === low));
+/** Whether a candle must say what its trades reached: less than it is drawn over, or as far as its open, when one is known to have paid that price. */
+const tellsMore = (traded: Readonly<{ high: string; low: string }>, { open, high, low }: Pick<Candle, "open" | "high" | "low">, paidOpen: boolean) =>
+  traded.high !== high || traded.low !== low || (paidOpen && high !== low && (open === high || open === low));
 
 function tradedCandle(previous: ChartCandle & Candle | undefined, trade: PoolTrade & { price: string }, bucketStart: number): Candle & Pick<ChartCandle, "lastTrade" | "traded"> {
   const active = previous?.bucketStart === bucketStart ? previous : null;
@@ -118,7 +118,7 @@ function tradedCandle(previous: ChartCandle & Candle | undefined, trade: PoolTra
   const high = higher(base.high, trade.price), low = lower(base.low, trade.price);
   return {
     ...base, close: trade.price, high, low,
-    traded: tellsMore(traded, { open, high, low }) ? traded : undefined,
+    traded: tellsMore(traded, { open, high, low }, trade.price === open || (active !== null && tradedAtPrice(active, open))) ? traded : undefined,
     volumeQuote: base.volumeQuote + trade.quoteAmount,
     volumeMeme: base.volumeMeme + trade.memeAmount,
     volumeUsd: active ? sumUsd(active.volumeUsd, trade.volumeUsd) : trade.volumeUsd,
@@ -196,7 +196,7 @@ export function wholeSeconds(trades: readonly PoolTrade[], truncated: boolean): 
 }
 
 /** Whether two reads tell of one trade alike, in all that its candle counts. */
-const sameExecution = (a: PoolTrade, b: PoolTrade) => a.cursor === b.cursor && a.price === b.price && a.side === b.side
+const sameExecution = (a: PoolTrade, b: PoolTrade) => a.cursor === b.cursor && a.timestampMs === b.timestampMs && a.kind === b.kind && a.price === b.price && a.side === b.side
   && a.quoteAmount === b.quoteAmount && a.memeAmount === b.memeAmount && a.volumeUsd === b.volumeUsd;
 
 /**
@@ -205,7 +205,8 @@ const sameExecution = (a: PoolTrade, b: PoolTrade) => a.cursor === b.cursor && a
  */
 export function continueLive(held: StreamChartPage | null, read: StreamChartPage): StreamChartPage {
   const known = held?.liveTrades;
-  if (!held || !known?.length || !read.liveTrades || held.poolKey !== read.poolKey) return read;
+  // A read of every trade there is stands by itself, also where it corrects what was held.
+  if (!held || !known?.length || !read.liveTrades || read.truncated === false || held.poolKey !== read.poolKey) return read;
   const last = known.at(-1)!.cursor;
   const at = read.liveTrades.findIndex(({ cursor }) => cursor === last);
   const met = Math.min(at + 1, known.length);

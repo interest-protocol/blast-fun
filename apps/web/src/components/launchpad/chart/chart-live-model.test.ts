@@ -253,6 +253,10 @@ test("a new read of Live goes on from the candles it meets, and stands alone whe
   assert.equal(continueLive(page(0, 3), corrected), corrected, "a price that was corrected");
   const recounted = { ...read, liveTrades: read.liveTrades!.map((trade, index) => index ? trade : { ...trade, quoteAmount: trade.quoteAmount + 1n }) };
   assert.equal(continueLive(page(0, 3), recounted), recounted, "or a volume");
+  const moved = { ...read, liveTrades: read.liveTrades!.map((trade, index) => index ? trade : { ...trade, timestampMs: trade.timestampMs - 1 }) };
+  assert.equal(continueLive(page(0, 3), moved), moved, "or a time");
+  const whole = { ...page(0, 3), truncated: false };
+  assert.equal(continueLive(page(1, 3, true), whole), whole, "every trade there is, with one the page had missed");
 });
 
 test("Live compares consecutive execution prices, even for buys in the same candle", () => {

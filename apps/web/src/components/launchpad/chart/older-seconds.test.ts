@@ -71,7 +71,7 @@ test("a chart left open lets its oldest seconds go, and those the viewer went ba
   };
   const kept = later(read, 10_000, 11_000);
   assert.equal(kept.older[0]!.bucketStart, 0);
-  const long = later(kept, 14_000, 60_000);
+  const long = later(kept, 12_000, 60_000);
   assert.ok(long.older.length <= 11_000 && !long.complete, "a tab left open for days does not grow without end");
 });
 
@@ -102,4 +102,21 @@ test("a second the live page begins inside is read whole once it is over, and co
 test("a live page from the first trade replaces what was held, also when it starts at the same second", () => {
   const held = { ...followLive(undefined, page(candles(10, 20))), older: candles(5, 10) };
   assert.deepEqual(seconds(whole(followLive(held, page(candles(10, 21), false))).candles), seconds(candles(10, 21)));
+});
+
+test("a second the connection was lost in is read again, also when everything before it is held", () => {
+  const first = followLive(undefined, page(candles(119, 121), false));
+  assert.equal(olderRequest(first, 130), null, "every trade there is");
+  const cut = { ...candle(120), volumeQuote: 0n, trades: 0, unseen: true as const };
+  const held = followLive(first, page([cut]));
+  assert.deepEqual(seconds(whole(held).candles), seconds(candles(119, 121)));
+  const request = olderRequest(held, 130)!;
+  assert.equal(request.to, 3 * MINUTE);
+  const full = { ...candle(120), volumeQuote: 201n, trades: 201 };
+  const read = addOlder(held, request, answer([candle(119), full], 121))!;
+  assert.deepEqual(whole(read).candles.map(({ bucketStart, trades }) => [bucketStart, trades]), [[119_000, candle(119).trades], [120_000, 201]]);
+  assert.equal(olderRequest(read, 130), null, "nothing is missing any more");
+  const far = { ...followLive(undefined, page([cut])), older: candles(50, 120) };
+  const joined = addOlder(far, olderRequest(far, 130)!, answer([...candles(100, 120), full], 121))!;
+  assert.deepEqual(seconds(whole(joined).candles), seconds(candles(50, 121)), "what was held before the page stays, once");
 });

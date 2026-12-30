@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { heikinAshi, axisWith, barChanges, barFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, LIVE_AXIS_SHARE, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, liveBars, foldTrade, foldTrades, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { heikinAshi, INSPECTED_BARS, axisWith, barChanges, barFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, LIVE_AXIS_SHARE, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, liveBars, foldTrade, foldTrades, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 import { barReader, dollarBars, dollarPeak, provenHigh } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
@@ -444,4 +444,10 @@ test("a joined open is never told as a traded high or low, in either unit or on 
   assert.equal(heikinAshi([before, live!])[1]!.traded, undefined, "an average is nobody's trade");
   const more = foldTrade([before, live!], "1s", { timestampMs: after.timestamp + 5, price: 2, volume: 1 })!;
   assert.deepEqual([more.high, more.low, more.traded], [3, 1, { high: 2, low: 1 }]);
+});
+
+test("a chart left on older candles keeps its place for a long time, but not every bar since", () => {
+  const bars = Array.from({ length: INSPECTED_BARS + 300 }, (_, i) => bar(T0 + i * 1_000, 1, 1, 1, 1, 1));
+  const after = (passed: number) => barChanges(bars, bars.slice(passed), true).kind;
+  assert.deepEqual([after(1_000), after(INSPECTED_BARS), after(INSPECTED_BARS + 1)], ["update", "update", "reset"]);
 });

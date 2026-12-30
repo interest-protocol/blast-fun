@@ -124,7 +124,7 @@ function OpeningPlot({ coin, waiting }: OpeningProps) {
     state={state}
     currentPrice={null}
     keepContext
-    controls={overview ?? controls}
+    controls={controls.range === "live" ? controls : overview ?? controls}
     request={chartRequest(controls, candlesAt(read))}
     quoteUsd={quoteUsd}
     tradeUsd={tradeUsd}

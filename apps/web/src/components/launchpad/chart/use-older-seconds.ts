@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { PublicError } from "#web/lib/errors.ts";
 import type { ChartCandlePage, ChartState, SourceState } from "./chart-model.ts";
-import { addOlder, followLive, olderRequest, wholePage, type HeldSeconds, type OlderPage } from "./older-seconds.ts";
+import { addOlder, followLive, missesSecond, olderRequest, unfinished, wholePage, type HeldSeconds, type OlderPage } from "./older-seconds.ts";
 
 export type ReadOlder = (poolKey: string, request: Readonly<{ interval: "1s"; to: number; limit: number }>, signal: AbortSignal) => Promise<OlderPage | null>;
 
@@ -28,7 +28,8 @@ function unfinishedPool(sections: readonly (SourceState | null)[], held: Readonl
     const page = pageOf(section);
     // Nothing is asked for until this pool has answered.
     if (!page) return null;
-    if (page.candles.length && !held.get(page.poolKey)?.complete) return page.poolKey;
+    const seconds = held.get(page.poolKey);
+    if (page.candles.length && (!seconds || unfinished(seconds))) return page.poolKey;
   }
   return null;
 }
@@ -56,12 +57,14 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
   const missed = useRef(0);
   const lastAt = useRef(Infinity);
   const ask = async (visible: number, at: number) => {
+    // While one try waits, going further back is still ahead of the next.
+    if (busy.current) return;
     const further = at < lastAt.current;
     lastAt.current = at;
     if (missed.current >= GIVE_UP && !further) return;
     const seconds = pool === null ? undefined : held.get(pool);
     const request = seconds && olderRequest(seconds, visible);
-    if (busy.current || !request || !read || pool === null) return;
+    if (!request || !read || pool === null) return;
     const controller = busy.current = new AbortController();
     let waitMs = 0;
     const answer = await read(pool, request, controller.signal).catch((error: unknown) => {
@@ -80,10 +83,22 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
     busy.current = null;
     setTries((count) => count + 1);
   };
-  useEffect(() => () => { busy.current?.abort(); busy.current = null; }, [pool]);
+  useEffect(() => () => {
+    busy.current?.abort();
+    busy.current = null;
+    missed.current = 0;
+    lastAt.current = Infinity;
+  }, [pool]);
+
+  const seconds = pool === null ? undefined : held.get(pool);
+  // A second the connection was lost in is read wherever the viewer is.
+  const missing = seconds && missesSecond(seconds) ? seconds.live[0]!.bucketStart : null;
+  const fill = useEffectEvent(() => void ask(0, lastAt.current));
+  // react-doctor-disable-next-line react-doctor/no-pass-live-state-to-parent -- It starts a network read. No parent keeps any of this state.
+  useEffect(() => { if (missing !== null) fill(); }, [missing, tries]);
 
   return {
     state: useMemo(() => on ? { ...state, curve: withOlder(curve, heldCurve)!, venue: withOlder(venue, heldVenue) } : state, [on, state, curve, venue, heldCurve, heldVenue]),
-    older: pool === null ? null : { ask: (visible, at) => void ask(visible, at), tries },
+    older: pool === null || seconds?.complete ? null : { ask: (visible, at) => void ask(visible, at), tries },
   };
 }

@@ -155,10 +155,26 @@ export async function readChartPool(poolKey: string, controls: ChartControls, de
   return { section: sectionFromRead({ ...read, data: page }, (data) => data.candles.length === 0), page };
 }
 
-/** One-second candles from before `to`, for a live chart going further back. Null when the pool did not answer. */
+/** `dependencies` that remember the first refusal. A read keeps none of its headers, and a busy server's wait is one of them. */
+function hearRefusal(dependencies: MarketDataDependencies) {
+  let refusal: Response | undefined;
+  const fetch: typeof dependencies.fetch = async (input, init) => {
+    const response = await dependencies.fetch(input, init);
+    if (!response.ok) refusal ??= response;
+    return response;
+  };
+  return { dependencies: { ...dependencies, fetch }, refusal: () => refusal };
+}
+
+/** One-second candles from before `to`, for a live chart going further back. Null when the pool did not answer; throws a refusal, which can say how long to wait. */
 export async function readOlderCandles(poolKey: string, request: CandleRequest, dependencies: MarketDataDependencies): Promise<OlderPage | null> {
-  const read = await readPoolCandles(poolKey, request, dependencies);
-  if (read.status === "unavailable" || read.data.kind === "refused") return null;
+  const heard = hearRefusal(dependencies);
+  const read = await readPoolCandles(poolKey, request, heard.dependencies);
+  if (read.status === "unavailable" || read.data.kind === "refused") {
+    const refusal = heard.refusal();
+    if (refusal) throw responseError(null, refusal);
+    return null;
+  }
   return { candles: read.data.value.candles, through: read.provenance.timestampMs ?? 0 };
 }
 
@@ -186,15 +202,12 @@ export type NewestTrade = Readonly<{ trade: Pick<PoolTrade, "cursor" | "price"> 
 const NEWEST_TRADES = 20;
 
 export async function readNewestTrade(poolKey: string, dependencies: MarketDataDependencies): Promise<NewestTrade> {
-  // The read keeps none of a refusal's headers, and a busy server's wait is one of them.
-  let refusal: Response | undefined;
-  const fetch: typeof dependencies.fetch = async (input, init) => {
-    const response = await dependencies.fetch(input, init);
-    if (!response.ok) refusal ??= response;
-    return response;
-  };
-  const read = await readPoolTrades(poolKey, { limit: NEWEST_TRADES }, { ...dependencies, fetch });
-  if (read.status === "unavailable" || read.data.kind === "refused" || read.provenance.checkpoint === null) throw refusal ? responseError(null, refusal) : new Error("The pool's newest trade is unavailable");
+  const heard = hearRefusal(dependencies);
+  const read = await readPoolTrades(poolKey, { limit: NEWEST_TRADES }, heard.dependencies);
+  if (read.status === "unavailable" || read.data.kind === "refused" || read.provenance.checkpoint === null) {
+    const refusal = heard.refusal();
+    throw refusal ? responseError(null, refusal) : new Error("The pool's newest trade is unavailable");
+  }
   return { trade: read.data.value.trades.find(({ kind }) => kind !== "opening_round_fill") ?? null, checkpoint: read.provenance.checkpoint };
 }
 

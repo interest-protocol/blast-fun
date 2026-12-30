@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { atPeaks, barReader, dollarBars, dollarPeak, joinBars, keepClosings, provenHigh, tradedHigh, withClosings, type Bar, type KeptClosings } from "./candle-bars.ts";
+import { atPeaks, barReader, dollarBars, dollarHighs, dollarPeak, joinBars, keepClosings, provenHigh, tradedHigh, withClosings, type Bar, type KeptClosings } from "./candle-bars.ts";
 import { barChanges, barTone, liveBars, foldTrades } from "./kline-model.ts";
-import { candlesFromTrades } from "#web/components/launchpad/chart/chart-live-model.ts";
+import { joinInterval } from "#web/components/launchpad/chart/chart-history.ts";
+import { applyChartFrame, candlesFromTrades } from "#web/components/launchpad/chart/chart-live-model.ts";
 
 const HOUR = 3_600_000;
 
@@ -247,4 +248,33 @@ test("a correction of what a candle's trades reached is drawn", () => {
   const bar: Bar = { timestamp: 0, open: 10, high: 10, low: 6, close: 8, volume: 1, traded: { high: 8, low: 6 } };
   const change = barChanges([bar], [{ ...bar, traded: { high: 9, low: 6 } }]);
   assert.deepEqual(change.kind === "update" && change.bars.map(({ traded }) => traded?.high), [9]);
+});
+
+/** Candles after a close of 10 while the quote coin was worth $1. Every later trade paid $2 for one. */
+const swap = (at: number, price: string, volumeUsd = "2") => ({ cursor: `${at}:${price}:0:0`, checkpoint: at, timestampMs: at * 1_000, kind: "swap", side: "buy", price, quoteAmount: 1_000_000_000n, memeAmount: 1n, volumeUsd });
+
+test("a stored candle does not say that its open was traded, and a live trade below it proves nothing", () => {
+  const before = candlesFromTrades([swap(1, "10", "1")] as never);
+  const stored = { ...before[0]!, bucketStart: 9_000, open: "10", high: "10", low: "7", close: "7", volumeQuote: 2_000_000_000n, volumeUsd: "4", trades: 2 };
+  const provenance = { source: "blast-infra", network: "mainnet" } as const;
+  const page = { poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1s", migration: null, candles: [...before, stored] } as const;
+  const { candles } = applyChartFrame(page as never, { type: "trade", poolKey: page.poolKey, cursor: "9:9:0:0", provenance, trade: { ...swap(9, "6"), poolKey: page.poolKey } } as never, { interval: "1s", capped: false } as never);
+  assert.deepEqual([candles[1]!.trades, (candles[1] as { traded?: object }).traded], [3, undefined]);
+  const [, bar] = dollarBars(barReader(9, 9)([{ source: "venue", page: { ...page, candles } }] as never), 1, 1);
+  assert.equal(bar!.high, 12, "not the $20 nobody paid");
+});
+
+test("a trade at the open's own price stays a high through longer candles, joined bars and the coin's high in dollars", () => {
+  const candles = candlesFromTrades([swap(1, "10", "1"), swap(15, "10"), swap(16, "8")] as never);
+  const drawn = (interval: "1s" | "15s", shown: typeof candles, as?: "15s") => barReader(9, 9, as)([{ source: "venue", page: { interval, candles: shown } }] as never);
+  for (const bars of [drawn("15s", joinInterval(candles, "15s")), drawn("1s", candles, "15s")]) {
+    assert.deepEqual(dollarBars(bars, 1, 1).map(({ high }) => high), [10, 20]);
+    assert.deepEqual(dollarHighs(bars, true), [10, 20]);
+  }
+});
+
+test("a candle opens at the dollars an unseen second closed at", () => {
+  const unseen: Bar = { timestamp: 0, open: 10, high: 10, low: 10, close: 10, volume: 0, closing: 2, unseen: true };
+  const [first, second] = openBars([unseen, { ...priced(1_000, 8, 1, 10), traded: { high: 8, low: 8 } }], 1);
+  assert.deepEqual([first!.close, second!.open], [20, 20]);
 });
