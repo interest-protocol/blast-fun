@@ -645,12 +645,19 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   const poolReads: string[] = [];
   const busyPage = Array.from({ length: 20 }, (_, i) => ({ ...earlier, cursor: `46:${20 - i}:0:0` }));
   let behindGapReads = 0;
+  const delayedPool = Promise.withResolvers<void>();
+  let blockSecondary = false;
+  let waitingForSecondary = false;
   let refuseGapRead = true;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     if (String(input) === LIVE_TICKET_PATH) return liveTicket();
     const url = new URL(String(input), window.location.origin);
     if (!url.pathname.endsWith("/trades")) return new Response(null, { status: 404 });
     poolReads.push(url.pathname);
+    if (blockSecondary && url.pathname.endsWith("/" + secondary.split(":")[1] + "/trades")) {
+      waitingForSecondary = true;
+      await delayedPool.promise;
+    }
     if (url.pathname.endsWith("/" + primary.split(":")[1] + "/trades") && url.searchParams.get("at") === "45" && behindGapReads < 2) {
       behindGapReads++;
       return Response.json({ trades: [earlier], provenance: provenance(39) });
@@ -806,6 +813,25 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   assert.match(pressure(), /Net −\$168 · last 20 trades/);
   assert.equal(newestTime(), new Date(pinned.timestamp_ms).toISOString());
 
+  // The socket becomes live before each pool's first-page read returns.
+  blockSecondary = true;
+  history = { checkpoint: 49, rows: [pinned, unfinished, gap, earlier] };
+  await act(async () => {
+    socket.emit("status", { state: "unavailable", pool_key: secondary });
+    socket.emit("status", { state: "live", pool_key: secondary, checkpoint: 49, cursor: "49:1:0:0", provenance: provenance(49) });
+  });
+  await waitFor(() => waitingForSecondary, "secondary recovery read started", 9_000);
+  const ahead = { ...pinned, cursor: "50:1:0:0", timestamp_ms: Date.now() };
+  await act(async () => socket.emit("market", {
+    type: "trade", cursor: ahead.cursor, checkpoint: 50, timestamp_ms: ahead.timestamp_ms,
+    provenance: provenance(50), summary: { coin: bell.coinType }, trade: ahead,
+  }));
+  assert.notEqual(newestTime(), new Date(ahead.timestamp_ms).toISOString(), "wait for the missing pool even after both streams report live");
+  delayedPool.resolve();
+  await act(async () => { await settleQueries(client); });
+  await waitFor(() => newestTime() === new Date(ahead.timestamp_ms).toISOString(), "the recovered stream can advance again", 3_000);
+  const resumedFlashes = flashes().length;
+
   const matchMedia = window.matchMedia.bind(window);
   t.mock.method(window, "matchMedia", (query: string) => ({
     ...matchMedia(query), matches: query === "(pointer: coarse)" || matchMedia(query).matches,
@@ -818,7 +844,7 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await snapshot(48, secondaryWindow, 48);
   assert.match(container.querySelector('[aria-label="Chart trades"]')?.textContent ?? "", /48:1:0:0/,
     "a full secondary-pool window leaves the primary pool's latest chart marker visible");
-  assert.equal(flashes().length, 3);
+  assert.equal(flashes().length, resumedFlashes);
   await emit({ kind: "swap", swap: { ...shared(49, "4000000"), side: "buy", usd_value: "1200" } });
   assert.equal(pill()?.hasAttribute("data-large"), true, "a large buy is public, also while the viewer hides their balances");
   container.setAttribute("data-amounts", "shown");
