@@ -1,4 +1,3 @@
-import { CoinReturnStrip } from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import type { CoinTradeListener, MarketStreamListener, MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
@@ -11,6 +10,7 @@ import type { OpensRead } from "#web/components/social/prices/use-coin-returns.t
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 
 installTestDom();
+const { CoinReturnStrip } = await import("#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx");
 const { PriceCurrencySelect } = await import("#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx");
 
 function priceCurrency(container: HTMLElement) {
