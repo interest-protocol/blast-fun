@@ -2,6 +2,7 @@ import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/da
 import { PRICE_ALERT_LIMIT, PRICE_ALERT_REACHED_DAYS, PRICE_ALERT_REACHED_MAX, type PriceAlertPut, type PriceAlertsSeen } from "@blast/core/modules/social/contracts/price-alerts.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { lockSocialAccount } from "../accounts/lookup.ts";
+import type { Judged } from "./reach.ts";
 
 type Social = ModuleTransaction<"social">;
 
@@ -88,20 +89,22 @@ export async function markAlertsSeen(social: Social, accountId: string, shown: P
     [accountId, shown.map(({ alert_id }) => alert_id), shown.map(({ reached_ms }) => reached_ms), nowMs]);
 }
 
-export type CheckedAlert = Readonly<{ alert: StoredAlert; checkedMs: number; reachedMs: number | null }>;
+export type CheckedAlert = Judged<StoredAlert>;
 
 /**
  * Saves how far alerts were checked, and which were reached. One that was moved, removed or already reached meanwhile keeps
- * what it has. Rows are locked in one order, so two processes never wait on each other.
+ * what it has: it is known by all it asks for, because it can be moved within the millisecond it was set in. Rows are locked in one order, so two processes never wait on each other.
  */
 export async function saveChecks(social: Social, checks: readonly CheckedAlert[]): Promise<void> {
   await social.write("social_price_alerts",
     `UPDATE social_price_alerts a SET checked_ms = greatest(a.checked_ms, held.checked_ms), reached_ms = held.reached_ms
      FROM (
        SELECT w.alert_id, c.checked_ms, c.reached_ms FROM social_price_alerts w
-       JOIN unnest($1::uuid[], $2::bigint[], $3::bigint[], $4::bigint[]) AS c(alert_id, armed_ms, checked_ms, reached_ms) USING (alert_id, armed_ms)
+       JOIN unnest($1::uuid[], $2::bigint[], $3::text[], $4::text[], $5::numeric[], $6::bigint[], $7::bigint[])
+         AS c(alert_id, armed_ms, unit, direction, level, checked_ms, reached_ms) USING (alert_id, armed_ms, unit, direction, level)
        WHERE w.reached_ms IS NULL ORDER BY w.alert_id FOR UPDATE OF w
      ) held
      WHERE a.alert_id = held.alert_id`,
-    [checks.map(({ alert }) => alert.alertId), checks.map(({ alert }) => alert.armedMs), checks.map(({ checkedMs }) => checkedMs), checks.map(({ reachedMs }) => reachedMs)]);
+    [...(["alertId", "armedMs", "unit", "direction", "level"] as const).map((column) => checks.map(({ alert }) => alert[column])),
+      checks.map(({ checkedMs }) => checkedMs), checks.map(({ reachedMs }) => reachedMs)]);
 }

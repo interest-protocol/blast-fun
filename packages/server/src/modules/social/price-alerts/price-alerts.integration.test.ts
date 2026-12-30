@@ -4,7 +4,8 @@ import test from "node:test";
 
 import type { Pool } from "pg";
 
-import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { exactText } from "@blast/core/lib/exact-amount.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
@@ -38,8 +39,8 @@ const LEAF = listedType("LEAF");
 const LEAF_SUPPLY = 1_000_000_000n;
 const PEOPLE = ["kai", "nova"];
 
-/** One SUI changes hands in each. `unpriced` when the engine had no dollar value for it. */
-type Trade = Readonly<{ at: number; price: number; unpriced?: true }>;
+/** One SUI changes hands in each, unless `atoms` says otherwise. `unpriced` when the engine had no dollar value for it. */
+type Trade = Readonly<{ at: number; price: number; atoms?: number; unpriced?: true; quote?: string }>;
 type Answer = Readonly<{ status: number; body: unknown; code: string | undefined }>;
 
 class World {
@@ -51,6 +52,12 @@ class World {
   down: RegExp | null = null;
   /** How far blast-infra's trades are behind the dollar prices. */
   behind = 0;
+  /** How long ago the newest dollar price was published. */
+  rateAge = 0;
+  /** The coins in circulation, unless they are not known. */
+  supplyKnown = true;
+  /** Whether the engine archived what came before its trades. */
+  archived = false;
   /** The trade pages asked for. */
   pages = 0;
   /** Runs before each trade answer. */
@@ -83,7 +90,7 @@ class World {
   #database = () => autocommitReader(this.web, "social", { label: "test" });
 
   #coinsOf = (coinTypes: readonly string[]) => readListedCoinMarkets(this.#database(), coinTypes, {
-    nowMs: this.now, trackedPoolMarket: async () => ({ [LEAF]: { circulatingSupplyAtoms: String(LEAF_SUPPLY * 10n ** 9n) } }),
+    nowMs: this.now, trackedPoolMarket: async () => (this.supplyKnown ? { [LEAF]: { circulatingSupplyAtoms: String(LEAF_SUPPLY * 10n ** 9n) } } : {}),
   });
 
   /** Another process takes the watch over, which knows only what was saved. */
@@ -101,15 +108,15 @@ class World {
   #suiAt = (time: number) => this.sui.findLast(([at]) => at <= time)?.[1];
 
   /** One check of everything that waits, at a time. */
-  async tick(at = this.now) {
+  async tick(at = this.now, held = () => true) {
     this.now = at;
     this.pages = 0;
     await this.admin.query(`UPDATE watermarks SET timestamp_ms_hi_inclusive = ${at}`);
     await this.admin.query(`UPDATE fixture_clock SET now_ms = ${at}`);
     await this.admin.query("DELETE FROM blast_infra_fixture.prices WHERE coin_type = $1", [SUI_COIN_TYPE]);
-    const usd = this.#suiAt(at);
-    if (usd !== undefined) await seedChainRead(this.admin, { prices: [{ coin_type: SUI_COIN_TYPE, usd_price: String(usd), as_of_ms: at, source: "pyth" }] });
-    await this.watch.tick(new AbortController().signal);
+    const usd = this.#suiAt(at - this.rateAge);
+    if (usd !== undefined) await seedChainRead(this.admin, { prices: [{ coin_type: SUI_COIN_TYPE, usd_price: String(usd), as_of_ms: at - this.rateAge, source: "pyth" }] });
+    await this.watch.tick(new AbortController().signal, held);
     await this.watch.settled();
   }
 
@@ -121,17 +128,17 @@ class World {
     const poolKey = kind === "pools" ? `${venue}:${id}` : `cetus:0x${"c".repeat(64)}`;
     const through = this.now - this.behind;
     const before = Number(url.searchParams.get("before")?.split(":")[0] ?? Infinity);
-    const trades = this.trades.filter(({ at }) => at <= through).sort((left, right) => left.at - right.at)
+    const trades = this.trades.filter(({ at }) => at <= through)
       .map((trade, index) => [index + 1, trade] as const).filter(([checkpoint]) => checkpoint < before).reverse()
       .slice(0, Number(url.searchParams.get("limit")))
-      .map(([checkpoint, { at, price, unpriced }]) => ({
+      .map(([checkpoint, { at, price, atoms = 1e9, unpriced, quote = SUI_COIN_TYPE }]) => ({
         cursor: `${checkpoint}:0:0:0`, checkpoint, timestamp_ms: at, digest: "1".repeat(44), pool_key: poolKey, venue: poolKey.split(":")[0],
-        trader: null, side: "buy", kind: "swap", quote_amount: "1000000000", meme_amount: "1", price: String(price), market_cap: null, inputs: null, usd: null,
-        volume_usd: unpriced ? null : this.#suiAt(at)?.toString() ?? null, labels: [],
+        trader: null, side: "buy", kind: "swap", quote, quote_amount: String(atoms), meme_amount: "1", price: String(price), market_cap: null, inputs: null, usd: null,
+        volume_usd: unpriced ? null : this.#suiAt(at) === undefined ? null : exactText({ n: BigInt(this.#suiAt(at)! * 10) * BigInt(atoms), scale: 10 }), labels: [],
         venue_swap: { amount_in: "1", amount_out: "1", ref_amount: poolKey.startsWith("cetus") ? "0" : null, before_sqrt_price: "1", after_sqrt_price: "1", a_to_b: true },
       }));
     return Response.json({
-      trades, provenance: { network: "mainnet", deployment_fingerprint: "a".repeat(64), checkpoint: 70_000, timestamp_ms: through, observed_ms: this.now, lag_ms: this.behind },
+      trades, ...(this.archived && trades.length === 0 ? { archived_before: "1:0:0:0" } : {}), provenance: { network: "mainnet", deployment_fingerprint: "a".repeat(64), checkpoint: 70_000, timestamp_ms: through, observed_ms: this.now, lag_ms: this.behind },
     });
   }
 
@@ -324,23 +331,126 @@ test("every trade is judged however many came since, in the first minute and aft
   world.trades.push({ at: START + SECOND, price: 0.003 }, ...quiet(START + 2 * SECOND, 1_500, 20));
   await world.tick(START + 40 * SECOND);
   assert.deepEqual(await world.reached(), { 4800000: START + SECOND });
-  assert.equal(world.pages, 9);
+  assert.equal(world.pages, 10);
 
   // The watch was off for days. The first dip counts, and what was reached is saved once.
   world.now = START + HOUR;
   await world.set({ direction: "below", level: "3000000" });
   const [first, second] = [START + 2 * DAY, START + 4 * DAY];
   world.trades.push(...quiet(START + 2 * HOUR, 900, 10 * MINUTE), { at: first, price: 0.0014 }, { at: second, price: 0.0013 });
+  world.trades.sort((left, right) => left.at - right.at);
   world.restart();
   await world.tick(START + 7 * DAY);
   assert.equal((await world.reached())[3000000], first);
+}));
+
+test("a new dollar rate does not reach a level in the quote coin", { skip }, () => withWorld(async (world) => {
+  // The last trade, from before the alert, is past the level already.
+  await world.set({ unit: "price_quote", level: "0.0015" });
+  world.sui.push([START + 30 * SECOND, 3]);
+  await world.tick(START + 2 * MINUTE);
+  assert.deepEqual(await world.reached(), { "0.0015": null });
+  world.trades.push({ at: START + 3 * MINUTE, price: 0.002 });
+  await world.tick(START + 4 * MINUTE);
+  assert.deepEqual(await world.reached(), { "0.0015": START + 3 * MINUTE });
+}));
+
+test("a dollar rate counts from the time it was published", { skip }, () => withWorld(async (world) => {
+  await world.set();
+  world.rateAge = 20 * SECOND;
+  world.sui.push([START + 40 * SECOND, 3]);
+  await world.tick(START + MINUTE);
+  assert.deepEqual(await world.reached(), { 4800000: START + 40 * SECOND });
+}));
+
+test("a dollar rate that arrives late still reaches the level it reached", { skip }, () => withWorld(async (world) => {
+  await world.set();
+  world.rateAge = 30 * SECOND;
+  // SUI rose while the coin was at $4M. By the time that is known the coin has fallen, and the check went past it.
+  world.trades.push({ at: START + 45 * SECOND, price: 0.002 }, { at: START + 55 * SECOND, price: 0.0005 });
+  world.sui.push([START + 50 * SECOND, 3]);
+  await world.tick(START + 70 * SECOND);
+  assert.deepEqual(await world.reached(), { 4800000: null });
+  await world.tick(START + 80 * SECOND);
+  assert.deepEqual(await world.reached(), { 4800000: START + 50 * SECOND });
+}));
+
+test("a market cap level waits for the coins in circulation", { skip }, () => withWorld(async (world) => {
+  await world.set();
+  const price = await world.set({ unit: "price_usd", level: "9" });
+  world.trades.push({ at: START + 30 * SECOND, price: 0.003 }, { at: START + 31 * SECOND, price: 0.002 });
+  world.supplyKnown = false;
+  await world.tick(START + 70 * SECOND);
+  assert.equal(await world.checkedMs(price.alert_id), world.now, "the other goes on");
+  world.supplyKnown = true;
+  await world.tick(START + 80 * SECOND);
+  assert.equal((await world.reached())[4800000], START + 30 * SECOND);
+}));
+
+test("a trade paid in another coin than the chart's is not on the chart", { skip }, () => withWorld(async (world) => {
+  await world.set({ unit: "price_quote", level: "0.0025" });
+  await world.set();
+  world.trades.push({ at: START + 30 * SECOND, price: 0.003, quote: USDC_COIN_TYPE });
+  await world.tick(START + 70 * SECOND);
+  assert.deepEqual(await world.reached(), { "0.0025": null, 4800000: null });
+}));
+
+test("a check that cannot see far enough back does not move on", { skip }, () => withWorld(async (world) => {
+  const set = await world.set();
+  const trades = world.trades;
+  world.trades = [];
+  world.archived = true;
+  await world.tick(START + 2 * MINUTE);
+  assert.equal(await world.checkedMs(set.alert_id), START);
+  world.archived = false;
+  world.trades = trades;
+  await world.tick();
+  assert.equal(await world.checkedMs(set.alert_id), world.now);
+}));
+
+test("a check of trades whose times run backwards does not move on", { skip }, () => withWorld(async (world) => {
+  const set = await world.set();
+  // Which was the last one before a dollar rate is not known.
+  world.trades.push({ at: START + 30 * SECOND, price: 0.002 }, { at: START + 20 * SECOND, price: 0.002 }, { at: START + 40 * SECOND, price: 0.002 });
+  await world.tick(START + 2 * MINUTE);
+  assert.equal(await world.checkedMs(set.alert_id), START);
+}));
+
+test("a trade of a fraction of a cent counts", { skip }, () => withWorld(async (world) => {
+  await world.set();
+  world.trades.push({ at: START + 30 * SECOND, price: 0.003, atoms: 1_000 }, { at: START + 31 * SECOND, price: 0.002 });
+  await world.tick(START + MINUTE);
+  assert.deepEqual(await world.reached(), { 4800000: START + 30 * SECOND });
+}));
+
+test("an alert moved within the millisecond it was set in is not reached by its old level", { skip }, () => withWorld(async (world) => {
+  const { alert_id } = await world.set();
+  world.trades.push({ at: START + SECOND, price: 0.003 }, { at: START + 2 * SECOND, price: 0.002 });
+  world.before = async () => {
+    world.before = async () => undefined;
+    const { now } = world;
+    world.now = START;
+    assert.equal((await world.set({ level: "9000000" }, alert_id)).armed_ms, START);
+    world.now = now;
+  };
+  await world.tick(START + 10 * SECOND);
+  assert.deepEqual(await world.reached(), { 9000000: null });
+}));
+
+test("a check that outlived its lease saves nothing", { skip }, () => withWorld(async (world) => {
+  const set = await world.set();
+  world.trades.push({ at: START + SECOND, price: 0.003 });
+  await world.tick(START + 2 * MINUTE, () => false);
+  assert.deepEqual([(await world.read()).alerts, await world.checkedMs(set.alert_id)], [[set], START]);
+  await world.tick();
+  assert.deepEqual(await world.reached(), { 4800000: START + SECOND });
 }));
 
 test("a failed page saves nothing, and the next check goes over the same time again", { skip }, () => withWorld(async (world) => {
   const set = await world.set();
   world.trades.push({ at: START + SECOND, price: 0.003 }, ...Array.from({ length: 300 }, (_, index) => ({ at: START + MINUTE + index, price: 0.002 })));
   world.before = async () => { if (world.pages === 2) world.down = /./; };
-  await world.tick(START + 5 * MINUTE);
+  await world.tick(START + 6 * MINUTE);
   assert.equal(world.pages, 3);
   assert.deepEqual([await world.read(), await world.checkedMs(set.alert_id)], [{ alerts: [set], up_to_date: false }, START]);
   world.before = async () => undefined;
@@ -350,16 +460,19 @@ test("a failed page saves nothing, and the next check goes over the same time ag
   assert.deepEqual(await world.reached(), { 4800000: START + SECOND });
 }));
 
-test("a trade without a dollar value holds nothing up", { skip }, () => withWorld(async (world) => {
+test("a price waits for its first dollar rate, and a trade the engine had no dollar value for holds nothing up", { skip }, () => withWorld(async (world) => {
   const set = await world.set();
+  const quote = await world.set({ unit: "price_quote", level: "9" });
   world.sui = [];
   world.trades.push({ at: START + SECOND, price: 0.0024, unpriced: true });
   await world.tick(START + 2 * MINUTE);
-  assert.deepEqual(await world.read(), { alerts: [set], up_to_date: true });
-  assert.equal(await world.checkedMs(set.alert_id), world.now, "it is not read again for ever");
-  world.sui = [[world.now + SECOND, 2]];
+  assert.deepEqual([await world.checkedMs(set.alert_id), await world.checkedMs(quote.alert_id)], [START, world.now]);
+  world.sui = [[world.now + SECOND, 1]];
   await world.tick(world.now + MINUTE);
-  assert.deepEqual(await world.reached(), { 4800000: world.now }, "the first dollar rate after it judges its price");
+  assert.deepEqual([(await world.reached())[4800000], await world.checkedMs(set.alert_id)], [null, world.now]);
+  world.sui.push([world.now + SECOND, 2]);
+  await world.tick(world.now + MINUTE);
+  assert.equal((await world.reached())[4800000], world.now, "the first rate after it that reaches the level");
 }));
 
 test("a sale's coin is read from its own pool", { skip }, () => withWorld(async (world) => {
@@ -396,7 +509,7 @@ test("two watches at once find the same crossing", { skip }, () => withWorld(asy
   world.now = START + 5 * MINUTE;
   const one = world.watch;
   world.restart();
-  await Promise.all([one, world.watch].map(async (watch) => { await watch.tick(new AbortController().signal); await watch.settled(); }));
+  await Promise.all([one, world.watch].map(async (watch) => { await watch.tick(new AbortController().signal, () => true); await watch.settled(); }));
   const answers = await Promise.all([1, 2, 3].map(() => world.read()));
   for (const answer of answers) assert.deepEqual([answer.up_to_date, answer.alerts[0]!.reached_ms], [true, START + 2 * MINUTE]);
 }));
@@ -437,7 +550,7 @@ test("when nothing checks for a while the list says so", { skip }, () => withWor
   const set = await world.set();
   world.now += 2 * MINUTE;
   assert.equal((await world.read()).up_to_date, true);
-  world.now += 2 * MINUTE;
+  world.now += 4 * MINUTE;
   assert.deepEqual(await world.read(), { alerts: [set], up_to_date: false });
   await world.tick();
   assert.equal((await world.read()).up_to_date, true);

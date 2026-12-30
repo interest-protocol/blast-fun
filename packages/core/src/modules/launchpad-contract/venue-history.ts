@@ -159,9 +159,9 @@ export type TradeSource = Readonly<{ coinType: string } | { poolKey: string }>;
 
 /**
  * A source's newest trades of at least the size asked for, and how far back that list is complete: no such trade since
- * `reachMs` is missing. Null when it goes back to the source's first trade.
+ * `reachMs` is missing. Null when it goes back to the source's first trade. `quote` is the coin type a trade was priced in, which the live stream does not say.
  */
-export type SizedTradesPage = Readonly<{ trades: readonly (PoolTrade & Readonly<{ poolKey: string }>)[]; reachMs: number | null }>;
+export type SizedTradesPage = Readonly<{ trades: readonly (PoolTrade & Readonly<{ poolKey: string; quote?: string | null }>)[]; reachMs: number | null }>;
 
 export type CandleRequest = Readonly<{ interval: CandleInterval; from?: number; to?: number; limit?: number }>;
 export type TradeRequest = Readonly<{ before?: string; limit?: number; minUsd?: TradeMinUsd }>;
@@ -502,9 +502,10 @@ export function parseSizedTradesPage(source: TradeSource, request: TradeRequest,
   const answer = record(body, "body");
   exactKeys(answer, ["trades"], "body", ["provenance", "archived_before", "searched_to"]);
   const trades = parseTradeRows(answer.trades, (row, field) => {
-    const named = contractValue(poolKeySchema, record(row, field).pool_key, `${field}.pool_key`, "must be a pool key");
+    const { pool_key, quote } = record(row, field);
+    const named = contractValue(poolKeySchema, pool_key, `${field}.pool_key`, "must be a pool key");
     const poolKey = "poolKey" in source ? source.poolKey : named;
-    return { ...parseTrade(row, poolKey, splitKey(poolKey)[0], field), poolKey };
+    return { ...parseTrade(row, poolKey, splitKey(poolKey)[0], field), poolKey, quote: typeof quote === "string" ? quote : null };
   });
   return { trades, reachMs: tradesReach(answer, trades, boundedLimit(request.limit, TRADE_PAGE)) };
 }

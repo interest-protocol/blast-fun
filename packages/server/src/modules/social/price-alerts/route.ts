@@ -18,8 +18,8 @@ import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKi
 import { markAlertsSeen, putAlert, readAlerts, removeAlert, type StoredAlert } from "./store.ts";
 import { PRICE_ALERT_SAVE_MS, tradeSourceOf } from "./watch.ts";
 
-/** A check is written down once a minute, so it is late from a few minutes on. */
-const LATE_MS = 3 * PRICE_ALERT_SAVE_MS;
+/** A check is written down once a minute and is up to two minutes behind in dollars (`reach.ts`), so it is late from then on. */
+const LATE_MS = 5 * PRICE_ALERT_SAVE_MS;
 
 const ALERT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
