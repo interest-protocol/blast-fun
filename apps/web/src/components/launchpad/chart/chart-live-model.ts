@@ -191,7 +191,8 @@ export function continueLive(held: StreamChartPage | null, read: StreamChartPage
   const last = known.at(-1)!.cursor;
   const at = read.liveTrades.findIndex(({ cursor }) => cursor === last);
   const met = Math.min(at + 1, known.length);
-  if (at < 0 || known.slice(-met).some(({ cursor }, index) => cursor !== read.liveTrades![at + 1 - met + index]!.cursor)) return read;
+  const differs = ({ cursor, price }: PoolTrade, index: number) => cursor !== read.liveTrades![at + 1 - met + index]!.cursor || price !== read.liveTrades![at + 1 - met + index]!.price;
+  if (at < 0 || known.slice(-met).some(differs)) return read;
   const candles = [...held.candles];
   try {
     for (const trade of read.liveTrades.slice(at + 1)) addTrade(candles, trade, "1s", { interval: "1s", capped: false });

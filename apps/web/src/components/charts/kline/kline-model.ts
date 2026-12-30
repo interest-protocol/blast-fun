@@ -1,27 +1,22 @@
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { chartNumber } from "../chart-price.ts";
-import { barReader, dollarBars, flatBar, joinBars, type Bar } from "./candle-bars.ts";
+import { barReader, connects, dollarBars, flatBar, joinBars, poolStart, type Bar } from "./candle-bars.ts";
 
 export type { Bar } from "./candle-bars.ts";
 
 /**
- * Whether `after` starts from `before`. Nothing carries over the migration, whose own bucket can hold trades of both
- * pools, or over a trade without a known price. `migration`: the start of the bucket it was in.
+ * Display only. The optional seed is the preceding plotted candle when replacing or appending live bars. The candle at
+ * `migration` can hold trades of both the curve and the pool, so it is not averaged and nothing is averaged from it.
  */
-export function connects(before: Pick<Bar, "timestamp" | "breaks">, after: number, migration?: number): boolean {
-  return !before.breaks && (migration === undefined || before.timestamp > migration || after < migration);
-}
-
-/** Display only. The optional seed is the preceding plotted candle when replacing or appending live bars. */
 export function heikinAshi(bars: readonly Bar[], migration?: number, seed?: Bar): readonly Bar[] {
   let prior = seed;
   return bars.map(bar => {
-    if (bar.unseen || !bar.volume) {
+    if (bar.unseen || !bar.volume || bar.timestamp === migration) {
       prior = undefined;
       return bar;
     }
-    const base = prior?.volume && !prior.unseen && connects(prior, bar.timestamp, migration) ? prior : bar;
+    const base = prior?.volume && !prior.unseen && prior.timestamp !== migration && connects(prior, bar.timestamp, migration) ? prior : bar;
     const open = (base.open + base.close) / 2;
     const close = (bar.open + bar.high + bar.low + bar.close) / 4;
     prior = { ...bar, open, close, high: Math.max(bar.high, open, close), low: Math.min(bar.low, open, close) };
@@ -38,11 +33,11 @@ export function heikinAshi(bars: readonly Bar[], migration?: number, seed?: Bar)
  */
 export function klineBars(sources: readonly DrawnSeries[], memeDecimals: number | null, quoteDecimals: number | null, quoteUsd: string | null, interval?: CandleInterval): readonly Bar[] {
   const bars = barReader(memeDecimals, quoteDecimals, interval)(sources);
-  return quoteUsd ? dollarBars(bars, Number(quoteUsd), 1, interval ?? "1m") : bars;
+  return quoteUsd ? dollarBars(bars, Number(quoteUsd), 1, interval ?? "1m", poolStart(sources, interval ?? "1m")) : bars;
 }
 
 /** One slot per observed second. Preserve actual timestamps, even across a long pause. */
-export function liveBars(bars: readonly Bar[], migration?: number): readonly Bar[] {
+export function liveBars(bars: readonly Bar[], pool?: number): readonly Bar[] {
   const traded: Bar[] = [];
   for (const bar of bars) {
     const at = candleBucketStart("1s", bar.timestamp);
@@ -52,7 +47,7 @@ export function liveBars(bars: readonly Bar[], migration?: number): readonly Bar
       continue;
     }
     // Only a close is known of an `unseen` bar: it takes no open from before it.
-    const open = previous && !bar.unseen && connects(previous, at, migration) ? previous.close : bar.open;
+    const open = previous && !bar.unseen && connects(previous, at, pool) ? previous.close : bar.open;
     traded.push({ ...bar, timestamp: at, open, high: Math.max(bar.high, open), low: Math.min(bar.low, open) });
   }
   return traded;
@@ -139,31 +134,32 @@ function sameCount(a = 0, b = 0): boolean {
   return Math.abs(a - b) <= b * 1e-9;
 }
 
-/** A live trade in the quote coin, with the coin's USD rate as it arrived when that was known. */
-type FoldedTrade = Readonly<{ timestampMs: number; price: number; volume: number; bought?: number; rate?: number }>;
+/** A live trade in the quote coin, with the coin's USD rate as it arrived when that was known. Null: its price is not known. */
+export type FoldedTrade = Readonly<{ timestampMs: number; price: number | null; volume: number; bought?: number; rate?: number }>;
 
 /**
  * The open bar after one trade, built in the browser: the trade's bucket extends the newest
  * bar, or opens a new one at the previous close, unless that one does not connect to it. A trade older than the newest bar is
  * already in history and changes nothing.
  */
-export function foldTrade(bars: readonly Bar[], interval: CandleInterval, { timestampMs, price, volume, bought, rate }: FoldedTrade, migration?: number): Bar | null {
-  if (!(price > 0)) return null;
+export function foldTrade(bars: readonly Bar[], interval: CandleInterval, { timestampMs, price, volume, bought, rate }: FoldedTrade, pool?: number): Bar | null {
+  if (price !== null && !(price > 0)) return null;
   const start = candleBucketStart(interval, timestampMs);
   const last = bars.at(-1);
   if (last && start < last.timestamp) return null;
+  if (price === null) return last ? { ...last, breaks: true } : null;
   const told = { ...(bought !== undefined && { bought }), ...(rate && { rate, trades: 1, closing: rate }) };
   if (last && start === last.timestamp) return joinBars(last, { ...flatBar(start, price), volume, ...told });
-  const open = last && connects(last, start, migration) ? last.close : price;
+  const open = last && connects(last, start, pool) ? last.close : price;
   return { timestamp: start, open, high: Math.max(open, price), low: Math.min(open, price), close: price, volume, ...told };
 }
 
 /** History with every live trade it has not seen yet folded in, oldest trade first. */
-export function foldTrades(history: readonly Bar[], interval: CandleInterval, trades: readonly FoldedTrade[], migration?: number): readonly Bar[] {
+export function foldTrades(history: readonly Bar[], interval: CandleInterval, trades: readonly FoldedTrade[], pool?: number): readonly Bar[] {
   if (!trades.length) return history;
   const bars = [...history];
   for (const trade of [...trades].sort((a, b) => a.timestampMs - b.timestampMs)) {
-    const open = foldTrade(bars, interval, trade, migration);
+    const open = foldTrade(bars, interval, trade, pool);
     if (!open) continue;
     if (bars.at(-1)?.timestamp === open.timestamp) bars[bars.length - 1] = open;
     else bars.push(open);

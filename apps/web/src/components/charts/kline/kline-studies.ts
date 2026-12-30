@@ -2,7 +2,8 @@ import { BLAST_PRICE_NOW, KEY_CHIP_PAD, KEY_CHIP_TEXT, drawnNameBox, keyChipRows
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
-import { capText, connects, graduationLabelX, floorBarHeight, FLOOR_VOLUME_SHARE } from "./kline-model.ts";
+import { connects } from "./candle-bars.ts";
+import { capText, graduationLabelX, floorBarHeight, FLOOR_VOLUME_SHARE } from "./kline-model.ts";
 
 export const BLAST_CONTINUITY = "blastContinuity";
 export const BLAST_GRADUATION = "blastGraduation";
@@ -74,7 +75,7 @@ export function registerStudies() {
       for (let i = Math.max(1, realFrom); i < Math.min(realTo, bars.length); i++) {
         const before = bars[i - 1];
         const after = bars[i];
-        if (!before || !after || !connects(before, after.timestamp, migration)) continue;
+        if (!before || !after || before.timestamp === migration || !connects(before, after.timestamp, migration)) continue;
         if (before.high >= after.low && before.low <= after.high && before.high !== before.low && after.high !== after.low) continue;
         if (!before.volume || !after.volume) continue;
         ctx.strokeStyle = after.open > before.close ? upColor : after.open < before.close ? downColor : noChangeColor;

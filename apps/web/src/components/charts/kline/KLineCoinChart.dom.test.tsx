@@ -836,3 +836,31 @@ test("an inspected candle stays in place past 900 expired seconds until the view
   assert.equal(chart.getDataList().at(-1)?.timestamp, NOW);
   assert.ok(chart.getVisibleRange().to >= chart.getDataList().length - 1);
 });
+
+test("a candle held with the arrows stays the one read after it leaves the range, also when history or the unit changes", async (t) => {
+  t.mock.method(Date, "now", () => NOW);
+  for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 840);
+  for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const page = history()[0]!.page;
+  const candles = Array.from({ length: 32 }, (_, i) => ({ ...page.candles[0]!, bucketStart: NOW - (31 - i) * 1_000 }));
+  const show = (shown: typeof candles, quoteUsd: string | null = null) => act(async () => root.render(
+    <KLineCoinChart sources={[{ source: "venue", page: { ...page, interval: "1s", candles: shown } }]}
+      interval="1s" memeDecimals={9} quoteDecimals={9} quoteUsd={quoteUsd} quoteSymbol="SUI" latestAvailable label="test" traders={false} />,
+  ));
+  await show(candles.slice(0, 30));
+  const plot = container.querySelector<HTMLElement>("[data-kline-plot]")!;
+  await waitFor(() => init(plot)!.getDataList().length === 30, "history", 2_000);
+  await act(async () => { plot.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Home", bubbles: true })); });
+  const read = () => container.querySelector("[data-kline-spoken] time")?.getAttribute("datetime");
+  const first = new Date(candles[0]!.bucketStart).toISOString();
+  assert.equal(read(), first);
+  await show(candles.slice(1, 31));
+  assert.equal(read(), first, "it left the range");
+  await show(candles.slice(1, 31).map((candle, i) => i === 3 ? { ...candle, high: "7", close: "7" } : candle));
+  assert.equal(read(), first, "an older candle was corrected");
+  await show(candles.slice(1, 31), "2");
+  assert.equal(read(), first, "the unit changed");
+});

@@ -249,6 +249,8 @@ test("a new read of Live goes on from the candles it meets, and stands alone whe
   const read = page(1, 5, true);
   assert.equal(continueLive(other, read), read, "the page had missed a trade the read has");
   assert.equal(continueLive(null, read), read);
+  const corrected = { ...read, liveTrades: read.liveTrades!.map((trade, index) => index ? trade : { ...trade, price: null }) };
+  assert.equal(continueLive(page(0, 3), corrected), corrected, "a price that was corrected");
 });
 
 test("Live compares consecutive execution prices, even for buys in the same candle", () => {

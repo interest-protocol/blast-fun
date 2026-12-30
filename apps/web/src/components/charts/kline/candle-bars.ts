@@ -15,6 +15,22 @@ const HOUR_MS = 3_600_000;
  */
 export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; turnover?: number; bought?: number; rate?: number; trades?: number; closing?: number; inherited?: true; unseen?: true; breaks?: true }>;
 
+/**
+ * Whether `after` starts from `before`. Nothing carries over a trade without a known price, or from the curve into the
+ * pool, whose first trade was in the bucket `poolStart`: see `poolStart`.
+ */
+export function connects(before: Pick<Bar, "timestamp" | "breaks">, after: number, poolStart?: number): boolean {
+  return !before.breaks && (poolStart === undefined || before.timestamp >= poolStart || after < poolStart);
+}
+
+/** The bucket of the pool's first trade, also among `trades` history lacks. Undefined with no curve before it. */
+export function poolStart(sources: readonly DrawnSeries[], interval: CandleInterval, trades: readonly number[] = []): number | undefined {
+  if (!sources.some(({ source }) => source === "curve")) return undefined;
+  const starts = sources.flatMap(({ source, page, carriedClose }) => source === "venue" ? [carriedClose?.timestampMs, page.candles[0]?.bucketStart] : []);
+  const first = Math.min(...starts.map((start) => start ?? Infinity), ...trades);
+  return Number.isFinite(first) ? candleBucketStart(interval, first) : undefined;
+}
+
 function displayBucket(start: number, source: CandleInterval, interval?: CandleInterval) {
   return interval && interval !== source ? candleBucketStart(interval, start) : start;
 }
@@ -201,9 +217,9 @@ function known({ unseen, breaks }: Bar): Pick<Bar, "unseen" | "breaks"> {
 
 /**
  * Bars in the quote coin at what one quote coin was `worth` as each traded, and `closing` each. A bar at most `step` ms
- * after one that traded opens at that one's close.
+ * after one that traded opens at that one's close. `pool`: see `poolStart`.
  */
-function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonly number[], step: number): readonly Bar[] {
+function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonly number[], step: number, pool?: number): readonly Bar[] {
   const drawn: Bar[] = [];
   for (const [index, bar] of bars.entries()) {
     const { timestamp, volume } = bar;
@@ -214,7 +230,7 @@ function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonl
       continue;
     }
     // An inherited open is no trade of this bar. A high or low that only the open reached is worth what the open is.
-    const inherited = before !== undefined && !before.breaks && bar.open === before.close;
+    const inherited = before !== undefined && connects(before, timestamp, pool) && bar.open === before.close;
     const carried = inherited && before.volume > 0 && timestamp - before.timestamp <= step ? drawn[index - 1]!.close : null;
     const priced = (price: number) => carried !== null && price === bar.open ? carried : price * worth[index]!;
     const open = priced(bar.open);
@@ -236,11 +252,11 @@ function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonl
  * A bar right after another opens at its close in dollars, so its colour is the dollar move. After quiet time it opens
  * at its own time's price: what the quote coin did meanwhile is a gap, not a move of the coin.
  */
-export function dollarBars(bars: readonly Bar[], now: number, coins: number | null, interval: CandleInterval): readonly Bar[] {
+export function dollarBars(bars: readonly Bar[], now: number, coins: number | null, interval: CandleInterval, pool?: number): readonly Bar[] {
   const rates = coins ? barRates(bars, now / coins) : [];
   const worth = bars.map((_, index) => coins && rates.length ? rates[index]! * coins : now);
   const closing = bars.map((bar, index) => coins && bar.closing ? bar.closing * coins : worth[index]!);
-  return barsAt(bars, worth, closing, candleIntervalMs(interval));
+  return barsAt(bars, worth, closing, candleIntervalMs(interval), pool);
 }
 
 /** Whether the first bar opens at a trade. Live's does, as it builds its bars from trades, unless a close is carried into its window. */

@@ -21,9 +21,9 @@ import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
   axisWith, heikinAshi, barChanges, chartBarFit, initialBarEnd, recentBarCount, barTone, shownTicks, capDecimals, capLabels, capTickLabels, chartDate, fewerTicks, liveBars, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, LIVE_AXIS_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
-  type Bar,
+  type Bar, type FoldedTrade,
 } from "./kline-model.ts";
-import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, preciseDollars, provenHigh, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
+import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, poolStart, preciseDollars, provenHigh, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, longCapText, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PHONE_BUBBLE_SIZE, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
@@ -127,6 +127,11 @@ function chartHistory(original: OriginalBars, basis: string, raw: readonly Bar[]
       return { basis, bars: passed > 0 ? [...original.bars.slice(0, passed), ...raw] : raw };
     },
   };
+}
+
+/** Whether the viewer moved off the newest candles, or holds one that left the range. The arrows can do that with the newest in view. */
+function readsPast(chart: Chart, moved: boolean, held: number | null, bars: readonly Bar[]) {
+  return (moved && !newestInView(chart)) || (held !== null && bars.length > 0 && held < bars[0]!.timestamp);
 }
 
 function correctedHistory(shown: readonly Bar[], bars: readonly Bar[], inspecting: boolean) {
@@ -288,7 +293,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const coinTrades = useContext(ChartPeopleTrades);
   const circulating = useCirculating();
   const coins = marketCap ? circulating : 1;
-  const { bars, priceNow, rateAt, raw, revalue } = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade, tradeUsd, boundary);
+  const { bars, priceNow, rateAt, raw, revalue } = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade, tradeUsd);
   const { people, signals, hidden: hiddenPeople, unsized, sinceMs, held, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
   const units = useMarkerUnits({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd, circulating });
   const minTrade = useContext(MinTrade);
@@ -556,8 +561,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const period = PERIODS[interval];
     const symbolChanged = current.getSymbol()?.pricePrecision !== precision;
     const periodChanged = current.getPeriod()?.type !== period.type || current.getPeriod()?.span !== period.span;
-    const inspecting = interval === "1s" && moved.current && !newestInView(current)
-      && !periodChanged && drawnFrom.current === from;
+    const inspecting = interval === "1s" && !periodChanged && drawnFrom.current === from
+      && readsPast(current, moved.current, view.hovered.get(), bars);
     const resetSeries = symbolChanged || periodChanged;
     const stored = chartHistory(original.current, basis, raw, applied.current !== display);
     applied.current = display;
@@ -1206,15 +1211,15 @@ function ReadoutPrices({ bar, previous, precision, capPlaces, marketCap, dollar 
   // A candle's four market caps take the axis's decimals, or more where they need them to read apart: $1.25M to $1.251M
   // is not $1.3M twice, and a candle at $1.2298K is not $1.2K beside an axis that says 1.2298K.
   const caps = capLabels([bar.open, bar.high, bar.low, bar.close], capPlaces);
-  // One very low candle gives the whole axis its decimals. This candle needs no more than five digits of its own, which fit a phone.
-  const places = Math.min(precision, pricePrecision([bar], 2, 5));
+  // One very low candle gives the whole axis its decimals. A price needs no more than five digits of its own, which fit a phone.
+  const places = (value: number) => Math.min(precision, pricePrecision([{ ...bar, low: value }], 2, 5));
   return <span className={styles.readoutPrices} data-side={barTone(bar, previous)}>
     {(["O", "H", "L", "C"] as const).map((key, index) => {
       if (bar.unseen && key !== "C") return null;
       const value = bar[({ O: "open", H: "high", L: "low", C: "close" } as const)[key]];
       return <span key={key}>
         <abbr title={{ O: "Open", H: "High", L: "Low", C: "Close" }[key]}>{key}</abbr>{" "}
-        {marketCap ? <span className={styles.price}>${caps[index]}</span> : <PriceText value={value} precision={places} prefix={dollar ? "$" : ""} />}
+        {marketCap ? <span className={styles.price}>${caps[index]}</span> : <PriceText value={value} precision={places(value)} prefix={dollar ? "$" : ""} />}
       </span>;
     })}
   </span>;
@@ -1282,7 +1287,7 @@ type PendingTrade = CandleTrade & Readonly<{ rate?: number }>;
  * History bars with every live trade it has not seen yet folded into the open bars, and the price now: the last trade's,
  * at what the quote coin is worth now. `tradeUsd` is the quote coin's rate, which a trade keeps from when it arrived.
  */
-function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, { memeDecimals, quoteDecimals, quoteUsd, coins }: PlotUnits, trade?: CandleTrade | null, tradeUsd?: string | null, migration?: number) {
+function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, { memeDecimals, quoteDecimals, quoteUsd, coins }: PlotUnits, trade?: CandleTrade | null, tradeUsd?: string | null) {
   const convert = useMemo(() => barReader(memeDecimals, quoteDecimals, interval), [memeDecimals, quoteDecimals, interval]);
   const history = useMemo(() => convert(sources), [convert, sources]);
   const trades = useNewestTrades();
@@ -1293,25 +1298,28 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
   const [seen, setSeen] = useState(trade);
   if (trade !== seen) {
     setSeen(trade);
-    if (trade?.trade.price) setPending((held) => {
+    if (trade) setPending((held) => {
       const again = held.find((item) => item.trade.cursor === trade.trade.cursor);
       return [...held.filter((item) => item !== again), { ...trade, rate: again ? again.rate : Number(tradeUsd) || undefined }].slice(-MAX_PENDING_TRADES);
     });
   }
-  const bars = useMemo(() => {
-    const displayed = (known: readonly Bar[]) => interval === "1s" ? liveBars(known, migration) : known;
-    if (memeDecimals === null) return displayed(history);
+  const { bars, pool } = useMemo(() => {
+    const displayed = (known: readonly Bar[], pool?: number) => ({ bars: interval === "1s" ? liveBars(known, pool) : known, pool });
+    if (memeDecimals === null) return displayed(history, poolStart(sources, interval));
     const quote = poolPrices(memeDecimals, quoteDecimals);
-    const unseen = pending.flatMap(({ poolKey, rate, trade: { timestampMs, price, memeAmount } }) => {
-      if (!price) return [];
+    const unseen = pending.flatMap(({ poolKey, rate, trade: { timestampMs, price, memeAmount } }): FoldedTrade[] => {
+      // Only Live builds its candles from trades: longer ones take the server's, which holds what it traded at.
+      if (!price && interval !== "1s") return [];
       const pool = sources.find(({ page }) => page.poolKey === poolKey);
       if (!pool || (pool.observedAt != null && timestampMs <= pool.observedAt)) return [];
+      if (!price) return [{ timestampMs, price: null, volume: 0 }];
       const paid = Number(quote.price(price));
       const bought = Number(shiftDecimal(memeAmount.toString(), -memeDecimals));
       return [{ timestampMs, price: paid, volume: bought * paid, bought, rate }];
     });
-    return displayed(foldTrades(history, interval, unseen, migration));
-  }, [history, interval, memeDecimals, quoteDecimals, sources, pending, migration]);
+    const start = poolStart(sources, interval, unseen.filter(({ price }) => price !== null).map(({ timestampMs }) => timestampMs));
+    return displayed(foldTrades(history, interval, unseen, start), start);
+  }, [history, interval, memeDecimals, quoteDecimals, sources, pending]);
   const now = poolPrices(memeDecimals, quoteDecimals, quoteUsd).usd ? Number(quoteUsd) : null;
   const [kept, setKept] = useState<KeptClosings>(() => new Map());
   const closed = useMemo(() => now && coins ? withClosings(bars, kept, { trades, interval, quoteDecimals, now: now / coins, running: bucket }) : bars,
@@ -1320,8 +1328,8 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
   if (keeps !== kept) setKept(keeps);
   const revalue = useCallback((input: readonly Bar[]) => {
     if (now === null) return input;
-    return atPeaks(dollarBars(input, now, coins, interval), interval, plotPeaks(allTimeHigh, memeDecimals, coins));
-  }, [memeDecimals, now, coins, interval, allTimeHigh]);
+    return atPeaks(dollarBars(input, now, coins, interval, pool), interval, plotPeaks(allTimeHigh, memeDecimals, coins));
+  }, [memeDecimals, now, coins, interval, allTimeHigh, pool]);
   const plotted = useMemo(() => {
     const paid = bars.at(-1)?.close ?? null;
     return { bars: revalue(closed), priceNow: now === null ? paid : paid && paid * now };
@@ -1334,7 +1342,7 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
     // What `withClosings` takes from the rate now, for a trade without dollars, says nothing about that trade.
     if (!shown || !(kept.size || bars.some(({ rate, closing }) => rate || closing))) return undefined;
     const quote = now ? closed : withClosings(bars, kept, { trades, interval, quoteDecimals, now: rate, running: bucket });
-    const dollars = atPeaks(dollarBars(quote, rate, 1, interval), interval, plotPeaks(allTimeHigh, memeDecimals, 1));
+    const dollars = atPeaks(dollarBars(quote, rate, 1, interval, pool), interval, plotPeaks(allTimeHigh, memeDecimals, 1));
     const near = (["close", "high", "low", "open"] as const).reduce((best, key) => Math.abs(shown[key] - value) < Math.abs(shown[best] - value) ? key : best);
     return dollars[index]![near] / quote[index]![near] || undefined;
   };

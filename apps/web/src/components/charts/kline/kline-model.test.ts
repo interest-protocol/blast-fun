@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { heikinAshi, axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, LIVE_AXIS_SHARE, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, liveBars, foldTrade, foldTrades, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
-import { barReader, dollarBars } from "./candle-bars.ts";
+import { barReader, dollarBars, poolStart } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -387,13 +387,42 @@ test("nothing carries from the curve to the pool, or over a trade without a pric
   assert.deepEqual(liveBars(own, moved), own);
   assert.deepEqual(heikinAshi(liveBars(own, moved), moved), own, "an averaged candle holds only the pool's prices");
   // The curve's last buy can share its second with the migration.
-  assert.deepEqual(heikinAshi(liveBars([{ ...curve, timestamp: moved }, pool], moved), moved)[1], pool);
+  assert.deepEqual(heikinAshi(liveBars([{ ...curve, timestamp: moved }, pool], pool.timestamp), moved)[1], pool);
   assert.deepEqual(foldTrades([curve], "1s", [{ timestampMs: pool.timestamp, price: 9, volume: 1 }], moved), own);
   assert.equal(liveBars([...own, bar(T0 + 20_000, 8, 8, 8, 8, 1)], moved)[2]!.open, 9, "the pool's own candles still connect");
+  const next = bar(T0 + 20_000, 8, 8, 8, 8, 1);
+  assert.equal(liveBars([{ ...pool, timestamp: moved }, next], moved)[1]!.open, 9, "also from the bucket the pool's first trade was in");
+  assert.equal(foldTrade([{ ...pool, timestamp: moved }], "1s", { timestampMs: next.timestamp, price: 8, volume: 1 }, moved)!.open, 9);
+  const both = bar(moved, 1, 9, 1, 9, 2);
+  assert.deepEqual(heikinAshi([curve, both, next], moved), [curve, both, next], "a candle of both pools is not averaged");
+  assert.deepEqual(heikinAshi([next], moved, both), [next]);
+  assert.equal(heikinAshi([both, next])[1]!.open, (5 + 5) / 2);
   const lost = [{ ...curve, breaks: true as const }, pool];
   assert.deepEqual(heikinAshi(liveBars(lost)), lost);
   assert.deepEqual(dollarBars([{ ...lost[0]!, rate: 2, trades: 1 }, { ...pool, rate: 2, trades: 1 }], 2, 1, "1s").map(({ open, close, breaks }) => [open, close, breaks]), [[2, 2, true], [18, 18, undefined]]);
   assert.equal(barChanges([curve], lost).kind, "update", "the newest candle learns it without a redraw");
+});
+
+test("the pool starts at its first trade, wherever that is known", () => {
+  const curve = series("curve", [[T0, "1", "5", "1", "5", 1n]]);
+  const venue = series("venue", [[T0 + MINUTE, "5", "5", "3", "3", 1n]]);
+  assert.equal(poolStart([venue], "1m"), undefined, "a coin that never had a curve here has nothing to part");
+  assert.equal(poolStart([curve], "1m"), undefined);
+  assert.equal(poolStart([curve, venue], "1m"), T0 + MINUTE);
+  assert.equal(poolStart([curve, series("venue", [])], "1m", [T0 + 5_000]), T0, "a live trade history lacks");
+  assert.equal(poolStart([curve, { ...series("venue", []), carriedClose: { timestampMs: T0 + 90_000, price: "3" } }], "1m"), T0 + MINUTE);
+  const bars = [{ ...bar(T0, 1, 5, 1, 5), rate: 1, trades: 1 }, { ...bar(T0 + MINUTE, 5, 5, 3, 3), rate: 1.01, trades: 2 }];
+  assert.equal(dollarBars(bars, 1, 1, "1m", T0 + MINUTE)[1]!.high, 5.05, "the pool's open is its own trade");
+  assert.equal(dollarBars(bars, 1, 1, "1m")[1]!.high, 5);
+});
+
+test("a live trade without a price draws nothing and parts the candles around it", () => {
+  const first = bar(T0, 1, 1, 1, 1);
+  const at = (seconds: number, price: number | null) => ({ timestampMs: T0 + seconds * 1_000, price, volume: price ? 1 : 0 });
+  assert.deepEqual(foldTrades([first], "1s", [at(2, null)]), [{ ...first, breaks: true }]);
+  assert.deepEqual(foldTrades([first], "1s", [at(5, 9), at(2, null)]), [{ ...first, breaks: true }, bar(T0 + 5_000, 9, 9, 9, 9)]);
+  assert.deepEqual(foldTrades([], "1s", [at(2, null)]), []);
+  assert.deepEqual(foldTrades([first], "1s", [at(-2, null)]), [first], "one before the newest candle is history");
 });
 
 test("Heikin Ashi carries the prior average across quiet seconds, never across missing data or migration", () => {
