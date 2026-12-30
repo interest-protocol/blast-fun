@@ -39,6 +39,20 @@ test("Live links select one-second candles and share one cache key across openin
   assert.equal(parseChartControls({ range: "live", interval: "1s" }).range, "all");
 });
 
+test("a Live trade without a price adds no candle, and the next one starts at its own price", () => {
+  const at = (checkpoint: number, seconds: number, price: string | null) => {
+    const frame = parseChartFrame(wire(checkpoint, NOW + seconds * 1_000, price ?? "1"), POOL, expected, null);
+    assert.ok(frame.type === "trade");
+    return { ...frame.trade, price };
+  };
+  const [first, next] = candlesFromTrades([at(11, 0, "1"), at(12, 1, null), at(13, 2, "9")]) as ChartCandle[];
+  assert.deepEqual([first!.close, first!.trades, first!.breaks], ["1", 1, true]);
+  assert.deepEqual([next!.open, next!.high, next!.low, next!.close, next!.breaks], ["9", "9", "9", "9", undefined]);
+  const joined = candlesFromTrades([at(11, 0, "1"), at(12, 0, null), at(13, 0, "9")]) as ChartCandle[];
+  assert.deepEqual(joined.map(({ open, close, trades, breaks }) => [open, close, trades, breaks]), [["1", "9", 2, true]], "one second stays one candle");
+  assert.deepEqual(candlesFromTrades([at(11, 0, null)]), []);
+});
+
 test("live trades update the displayed candle until its boundary, then open the next at its close", () => {
   for (const [interval, width] of [["15s", 15_000], ["30s", 30_000], ["30m", 1_800_000], ["12h", 43_200_000]] as const) {
     const at = NOW - NOW % width;

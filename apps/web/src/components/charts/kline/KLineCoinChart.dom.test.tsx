@@ -54,6 +54,39 @@ test("on phones nothing follows the plot, and the last trade is read out without
   assert.match(spoken[0]!.textContent, /^Last tradeBuy 1/);
 });
 
+test("the price marker keeps its own candle's direction in any style, and the first arrow is read out", async t => {
+  const { ChartStyle } = await import("./chart-coin.ts");
+  t.mock.method(Date, "now", () => NOW);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const page = history()[0]!.page;
+  const candles = [["1", "1"], ["1", "9"], ["9", "8"]].map(([open, close], i) => ({
+    ...page.candles[0]!, bucketStart: NOW - (2 - i) * 60_000, open: open!, close: close!, low: i === 2 ? "8" : "1", high: i ? "9" : "1",
+  }));
+  const chart = () => init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  for (const style of ["candles", "heikin-ashi"] as const) {
+    await act(async () => root.render(<ChartStyle value={style}>
+      <KLineCoinChart sources={[{ source: "venue", page: { ...page, candles } }]} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+    </ChartStyle>));
+    await waitFor(() => chart().getDataList().length === 3, "three candles", 2_000);
+    const marker = chart().getOverlays({ name: "blastPriceNow" })[0]!;
+    assert.equal(marker.points[0]!.value, 8);
+    assert.deepEqual(marker.extendData, { move: undefined, open: 9 }, style);
+  }
+  assert.ok(chart().getDataList().at(-1)!.open < 8, "the averaged candle opens lower");
+  const plot = container.querySelector<HTMLElement>("[data-kline-plot]")!;
+  const spoken = container.querySelector('[aria-live="polite"][data-kline-spoken]')!;
+  assert.equal(spoken.textContent, "");
+  const press = () => act(async () => { plot.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })); });
+  await press();
+  const first = spoken.textContent;
+  assert.match(first, /O.*H.*L.*C.*8.*Heikin Ashi/);
+  await press();
+  assert.notEqual(spoken.textContent, first);
+  assert.equal(container.querySelectorAll("[data-kline-readout]").length, 1);
+});
+
 test("one-second candles connect across quiet time without changing either trade's dollar price", async t => {
   const { BLAST_CONTINUITY } = await import("./kline-studies.ts");
   t.mock.method(Date, "now", () => NOW);

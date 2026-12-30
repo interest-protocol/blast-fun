@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { heikinAshi, axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, LIVE_AXIS_SHARE, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, liveBars, foldTrade, foldTrades, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
-import { barReader } from "./candle-bars.ts";
+import { barReader, dollarBars } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -377,6 +377,23 @@ test("the plot of a chart left open for hours is drawn again once it holds far m
   }
   assert.ok(longest <= 1_200, `${longest} bars held`);
   assert.ok(redrawn <= 4, `${redrawn} redraws in an hour`);
+});
+
+test("nothing carries from the curve to the pool, or over a trade without a price, into any candle", () => {
+  const curve = bar(T0, 1, 1, 1, 1, 1);
+  const moved = T0 + 5_000;
+  const pool = bar(T0 + 9_000, 9, 9, 9, 9, 1);
+  const own = [curve, pool];
+  assert.deepEqual(liveBars(own, moved), own);
+  assert.deepEqual(heikinAshi(liveBars(own, moved), moved), own, "an averaged candle holds only the pool's prices");
+  // The curve's last buy can share its second with the migration.
+  assert.deepEqual(heikinAshi(liveBars([{ ...curve, timestamp: moved }, pool], moved), moved)[1], pool);
+  assert.deepEqual(foldTrades([curve], "1s", [{ timestampMs: pool.timestamp, price: 9, volume: 1 }], moved), own);
+  assert.equal(liveBars([...own, bar(T0 + 20_000, 8, 8, 8, 8, 1)], moved)[2]!.open, 9, "the pool's own candles still connect");
+  const lost = [{ ...curve, breaks: true as const }, pool];
+  assert.deepEqual(heikinAshi(liveBars(lost)), lost);
+  assert.deepEqual(dollarBars([{ ...lost[0]!, rate: 2, trades: 1 }, { ...pool, rate: 2, trades: 1 }], 2, 1, "1s").map(({ open, close, breaks }) => [open, close, breaks]), [[2, 2, true], [18, 18, undefined]]);
+  assert.equal(barChanges([curve], lost).kind, "update", "the newest candle learns it without a redraw");
 });
 
 test("Heikin Ashi carries the prior average across quiet seconds, never across missing data or migration", () => {

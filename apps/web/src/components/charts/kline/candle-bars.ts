@@ -11,8 +11,9 @@ const HOUR_MS = 3_600_000;
  * One KLineCharts bar: a bucket's start (ms), its prices in the shown unit, its quote volume and, when its trades had a
  * dollar price, its `tradedRate` and their count. `turnover` is a dollar bar's volume in the shown unit, `bought` the coins its trades moved, when the read said. `closing` is the rate its last trade paid, when known. `inherited`
  * marks a dollar bar whose open is the close before it. `unseen`: it traded, and only its close is known.
+ * `breaks`: a trade without a known price came after its close.
  */
-export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; turnover?: number; bought?: number; rate?: number; trades?: number; closing?: number; inherited?: true; unseen?: true }>;
+export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; turnover?: number; bought?: number; rate?: number; trades?: number; closing?: number; inherited?: true; unseen?: true; breaks?: true }>;
 
 function displayBucket(start: number, source: CandleInterval, interval?: CandleInterval) {
   return interval && interval !== source ? candleBucketStart(interval, start) : start;
@@ -41,6 +42,7 @@ export function barReader(memeDecimals: number | null, quoteDecimals: number | n
       ...(rate && { rate, trades: candle.trades }),
       ...(closing && { closing }),
       ...(candle.unseen && { unseen: candle.unseen }),
+      ...(candle.breaks && { breaks: candle.breaks }),
     };
     cache.set(candle, bar);
     return bar;
@@ -72,8 +74,9 @@ export function flatBar(timestamp: number, close: number): Bar {
 }
 
 export function joinBars(earlier: Bar, later: Bar): Bar {
+  const breaks = (earlier.breaks || later.breaks) && { breaks: true as const };
   // What one part lacks, the whole lacks.
-  if (earlier.unseen || later.unseen) return { ...flatBar(earlier.timestamp, later.close), ...(later.closing && { closing: later.closing }), unseen: true };
+  if (earlier.unseen || later.unseen) return { ...flatBar(earlier.timestamp, later.close), ...(later.closing && { closing: later.closing }), unseen: true, ...breaks };
   const volume = earlier.volume + later.volume;
   const rate = earlier.rate && later.rate ? (earlier.rate * earlier.volume + later.rate * later.volume) / volume : earlier.rate ?? later.rate;
   return {
@@ -86,6 +89,7 @@ export function joinBars(earlier: Bar, later: Bar): Bar {
     ...joinBought(earlier, later),
     ...(rate && { rate, trades: (earlier.trades ?? 0) + (later.trades ?? 0) }),
     ...(later.closing && { closing: later.closing }),
+    ...breaks,
   };
 }
 
@@ -190,6 +194,11 @@ function sameDollars(a: number, b: number): boolean {
   return Math.abs(a - b) <= b * 1e-9;
 }
 
+/** What a bar says of the trades it lacks. */
+function known({ unseen, breaks }: Bar): Pick<Bar, "unseen" | "breaks"> {
+  return { ...(unseen && { unseen }), ...(breaks && { breaks }) };
+}
+
 /**
  * Bars in the quote coin at what one quote coin was `worth` as each traded, and `closing` each. A bar at most `step` ms
  * after one that traded opens at that one's close.
@@ -201,16 +210,16 @@ function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonl
     const before = bars[index - 1];
     const value = bar.close * closing[index]!;
     if (volume === 0) {
-      drawn.push({ ...flatBar(timestamp, before?.close === bar.close ? drawn[index - 1]!.close : value), ...(bar.unseen && { unseen: bar.unseen }) });
+      drawn.push({ ...flatBar(timestamp, before?.close === bar.close ? drawn[index - 1]!.close : value), ...known(bar) });
       continue;
     }
     // An inherited open is no trade of this bar. A high or low that only the open reached is worth what the open is.
-    const inherited = before !== undefined && bar.open === before.close;
+    const inherited = before !== undefined && !before.breaks && bar.open === before.close;
     const carried = inherited && before.volume > 0 && timestamp - before.timestamp <= step ? drawn[index - 1]!.close : null;
     const priced = (price: number) => carried !== null && price === bar.open ? carried : price * worth[index]!;
     const open = priced(bar.open);
     const close = sameDollars(value, open) ? open : value;
-    drawn.push({ timestamp, open, high: Math.max(priced(bar.high), open, close), low: Math.min(priced(bar.low), open, close), close, volume, turnover: volume * worth[index]!, ...(bar.bought !== undefined && { bought: bar.bought }), ...(inherited && { inherited }) });
+    drawn.push({ timestamp, open, high: Math.max(priced(bar.high), open, close), low: Math.min(priced(bar.low), open, close), close, volume, turnover: volume * worth[index]!, ...(bar.bought !== undefined && { bought: bar.bought }), ...(inherited && { inherited }), ...known(bar) });
   }
   return drawn;
 }

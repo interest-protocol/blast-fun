@@ -97,9 +97,9 @@ function closeCandle(candles: Candle[], candle: Candle, request: ChartRequest): 
   else if (request.from === undefined || candle.bucketStart >= request.from) throw new ChartBackfillRequired("closed candle is missing from the loaded history");
 }
 
-function tradedCandle(previous: Candle | undefined, trade: PoolTrade & { price: string }, bucketStart: number): Candle & Pick<ChartCandle, "lastTrade"> {
+function tradedCandle(previous: ChartCandle & Candle | undefined, trade: PoolTrade & { price: string }, bucketStart: number): Candle & Pick<ChartCandle, "lastTrade"> {
   const active = previous?.bucketStart === bucketStart ? previous : null;
-  const open = active?.open ?? previous?.close ?? trade.price;
+  const open = active?.open ?? (previous?.breaks ? undefined : previous?.close) ?? trade.price;
   const base = active ?? { bucketStart, open, high: open, low: open, close: open, volumeQuote: 0n, volumeMeme: 0n, volumeUsd: null, buys: 0, sells: 0, trades: 0 };
   return {
     ...base, close: trade.price,
@@ -139,14 +139,24 @@ export function livePriceMove(tape: readonly Pick<PoolTrade, "kind" | "price">[]
 const priceOnly = (candle: Candle, price: string): ChartCandle & Candle =>
   ({ ...candle, open: price, high: price, low: price, close: price, volumeQuote: 0n, volumeMeme: 0n, volumeUsd: null, buys: 0, sells: 0, trades: 0, unseen: true });
 
+/** Live is built from its trades alone: what one without a price did to it is not known, so the next candle starts anew. */
+function breakAfter(candles: ChartCandle[], bucketStart: number): void {
+  const last = candles.at(-1);
+  if (last && bucketStart >= last.bucketStart) candles[candles.length - 1] = { ...last, breaks: true };
+}
+
 function addTrade(candles: Candle[], trade: PoolTrade, interval: CandleInterval, request: ChartRequest): void {
-  if (!isExecution(trade) || trade.price === null) return;
+  if (!isExecution(trade)) return;
   const bucketStart = candleBucketStart(interval, trade.timestampMs);
   if (request.from !== undefined && bucketStart < request.from) return;
-  const previous = candles.at(-1);
+  const previous: ChartCandle & Candle | undefined = candles.at(-1);
+  if (trade.price === null) {
+    if (interval === "1s") breakAfter(candles, bucketStart);
+    return;
+  }
   if (previous && bucketStart < previous.bucketStart) throw new ChartBackfillRequired("trade precedes the loaded head");
   if (!previous && request.from !== undefined) throw new ChartBackfillRequired("bounded empty history has no previous-close anchor");
-  const candle = previous?.bucketStart === bucketStart && (previous as ChartCandle).unseen
+  const candle = previous?.bucketStart === bucketStart && previous.unseen
     ? { ...priceOnly(previous, trade.price), lastTrade: { volumeUsd: trade.volumeUsd, quoteAmount: trade.quoteAmount } }
     : tradedCandle(previous, { ...trade, price: trade.price }, bucketStart);
   if (previous?.bucketStart === bucketStart) candles[candles.length - 1] = candle;

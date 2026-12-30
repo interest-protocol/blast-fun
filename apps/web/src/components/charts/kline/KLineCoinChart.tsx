@@ -288,7 +288,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const coinTrades = useContext(ChartPeopleTrades);
   const circulating = useCirculating();
   const coins = marketCap ? circulating : 1;
-  const { bars, priceNow, rateAt, raw, revalue } = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade, tradeUsd);
+  const { bars, priceNow, rateAt, raw, revalue } = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade, tradeUsd, boundary);
   const { people, signals, hidden: hiddenPeople, unsized, sinceMs, held, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
   const units = useMarkerUnits({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd, circulating });
   const minTrade = useContext(MinTrade);
@@ -725,7 +725,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const left = follows && tagAt !== null && built.range !== null && !onAxis(built.range, tagAt);
     if (left || coveredTicks(built.ticks, built.height).join() !== built.covered) built.build();
   }, [tagAt, view]);
-  const priceMove = usePriceTag(chart, tagAt, bars[0]?.timestamp, interval, sources.at(-1), theme);
+  const priceMove = usePriceTag(chart, tagAt, bars[0]?.timestamp, interval, sources.at(-1), bars.at(-1)?.open, theme);
 
   useLayoutEffect(() => {
     const current = chart.current;
@@ -823,15 +823,15 @@ function paneLayout(floorVolume: boolean, mobile: boolean) {
 }
 
 /** Place the last price and its direction together so a new trade updates them in the same frame. */
-function usePriceTag(chart: RefObject<Chart | null>, tagAt: number | null, anchor: number | undefined, interval: CandleInterval, latest: DrawnSeries | undefined, theme: string) {
+function usePriceTag(chart: RefObject<Chart | null>, tagAt: number | null, anchor: number | undefined, interval: CandleInterval, latest: DrawnSeries | undefined, open: number | undefined, theme: string) {
   const priceMove = interval === "1s" && tagAt !== null ? livePriceMove(latest?.page.liveTrades) : undefined;
   useLayoutEffect(() => {
     const current = chart.current;
     if (!current) return;
     current.removeOverlay({ id: BLAST_PRICE_NOW });
     // Under the key levels, whose names keep clear of the tag.
-    if (tagAt !== null && anchor !== undefined) current.createOverlay({ name: BLAST_PRICE_NOW, id: BLAST_PRICE_NOW, extendData: priceMove, zLevel: -1, lock: true, points: [{ timestamp: anchor, value: tagAt }] });
-  }, [chart, tagAt, anchor, theme, priceMove]);
+    if (tagAt !== null && anchor !== undefined) current.createOverlay({ name: BLAST_PRICE_NOW, id: BLAST_PRICE_NOW, extendData: { move: priceMove, open }, zLevel: -1, lock: true, points: [{ timestamp: anchor, value: tagAt }] });
+  }, [chart, tagAt, anchor, open, theme, priceMove]);
   return priceMove;
 }
 
@@ -1150,9 +1150,12 @@ function Readout({ plotted, latestAvailable, smoothed, hovered, interval, precis
   const index = selected < 0 ? bars.length - 1 : selected;
   const bar = bars[index];
   const units = { precision, capPlaces: useSignal(capPlaces), marketCap, dollar, quoteSymbol };
-  return <div className={styles.readoutRegion} aria-live={spoken ? "polite" : "off"}>
-    {bar && <CandleReadout bar={bar} interval={interval} previous={bars[index - 1]?.close} inspecting={selected >= 0} latestAvailable={latestAvailable} smoothed={smoothed} {...units} />}
-  </div>;
+  const candle = bar && { bar, interval, previous: bars[index - 1]?.close, inspecting: selected >= 0, latestAvailable, smoothed, ...units };
+  return <>
+    <div className={styles.readoutRegion} aria-hidden={spoken || undefined}>{candle && <CandleReadout {...candle} />}</div>
+    {/* The row above already holds the newest candle, so the first arrow would change nothing there and say nothing. */}
+    <div className="sr-only" aria-live="polite" aria-atomic="true" data-kline-spoken="">{spoken && candle && <CandleReadout {...candle} announced />}</div>
+  </>;
 }
 
 /** A source taken off the chart takes its candles along. Only what a rolling range left behind stays. */
@@ -1162,13 +1165,15 @@ function stillPlotted(shown: readonly Bar[], before: string, from: string) {
   return before.split(" ").every((source) => current.has(source)) ? shown : [];
 }
 
-function CandleReadout({ bar, interval, previous, inspecting, latestAvailable, smoothed, precision, capPlaces, marketCap, dollar, quoteSymbol }: Readonly<{
+function CandleReadout({ bar, interval, previous, inspecting, latestAvailable, smoothed, announced, precision, capPlaces, marketCap, dollar, quoteSymbol }: Readonly<{
   bar: Bar; interval: CandleInterval; previous: number | undefined; inspecting: boolean; latestAvailable: boolean; smoothed: boolean;
+  /** The copy a screen reader hears, not the row on the chart. */
+  announced?: boolean;
   precision: number; capPlaces: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
 }>) {
   const dateTime = useMemo(() => readoutDate(interval), [interval]);
   const stale = !inspecting && !latestAvailable;
-  return <p className={styles.readout} data-kline-readout={inspecting ? "" : undefined} data-latest-bar={(!inspecting && latestAvailable) || undefined} data-last-known={stale || undefined}>
+  return <p className={styles.readout} {...(!announced && { "data-kline-readout": inspecting ? "" : undefined, "data-latest-bar": (!inspecting && latestAvailable) || undefined, "data-last-known": stale || undefined })}>
     <ReadoutPrices bar={bar} previous={previous} precision={precision} capPlaces={capPlaces} marketCap={marketCap} dollar={dollar} />
     <span className={styles.readoutStats}>
       <ReadoutStats bar={bar} previous={previous} quoteSymbol={quoteSymbol} />
@@ -1201,13 +1206,15 @@ function ReadoutPrices({ bar, previous, precision, capPlaces, marketCap, dollar 
   // A candle's four market caps take the axis's decimals, or more where they need them to read apart: $1.25M to $1.251M
   // is not $1.3M twice, and a candle at $1.2298K is not $1.2K beside an axis that says 1.2298K.
   const caps = capLabels([bar.open, bar.high, bar.low, bar.close], capPlaces);
+  // One very low candle gives the whole axis its decimals. This candle needs no more than five digits of its own, which fit a phone.
+  const places = Math.min(precision, pricePrecision([bar], 2, 5));
   return <span className={styles.readoutPrices} data-side={barTone(bar, previous)}>
     {(["O", "H", "L", "C"] as const).map((key, index) => {
       if (bar.unseen && key !== "C") return null;
       const value = bar[({ O: "open", H: "high", L: "low", C: "close" } as const)[key]];
       return <span key={key}>
         <abbr title={{ O: "Open", H: "High", L: "Low", C: "Close" }[key]}>{key}</abbr>{" "}
-        {marketCap ? <span className={styles.price}>${caps[index]}</span> : <PriceText value={value} precision={precision} prefix={dollar ? "$" : ""} />}
+        {marketCap ? <span className={styles.price}>${caps[index]}</span> : <PriceText value={value} precision={places} prefix={dollar ? "$" : ""} />}
       </span>;
     })}
   </span>;
@@ -1275,7 +1282,7 @@ type PendingTrade = CandleTrade & Readonly<{ rate?: number }>;
  * History bars with every live trade it has not seen yet folded into the open bars, and the price now: the last trade's,
  * at what the quote coin is worth now. `tradeUsd` is the quote coin's rate, which a trade keeps from when it arrived.
  */
-function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, { memeDecimals, quoteDecimals, quoteUsd, coins }: PlotUnits, trade?: CandleTrade | null, tradeUsd?: string | null) {
+function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, { memeDecimals, quoteDecimals, quoteUsd, coins }: PlotUnits, trade?: CandleTrade | null, tradeUsd?: string | null, migration?: number) {
   const convert = useMemo(() => barReader(memeDecimals, quoteDecimals, interval), [memeDecimals, quoteDecimals, interval]);
   const history = useMemo(() => convert(sources), [convert, sources]);
   const trades = useNewestTrades();
@@ -1292,7 +1299,7 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
     });
   }
   const bars = useMemo(() => {
-    const displayed = (known: readonly Bar[]) => interval === "1s" ? liveBars(known) : known;
+    const displayed = (known: readonly Bar[]) => interval === "1s" ? liveBars(known, migration) : known;
     if (memeDecimals === null) return displayed(history);
     const quote = poolPrices(memeDecimals, quoteDecimals);
     const unseen = pending.flatMap(({ poolKey, rate, trade: { timestampMs, price, memeAmount } }) => {
@@ -1303,8 +1310,8 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
       const bought = Number(shiftDecimal(memeAmount.toString(), -memeDecimals));
       return [{ timestampMs, price: paid, volume: bought * paid, bought, rate }];
     });
-    return displayed(foldTrades(history, interval, unseen));
-  }, [history, interval, memeDecimals, quoteDecimals, sources, pending]);
+    return displayed(foldTrades(history, interval, unseen, migration));
+  }, [history, interval, memeDecimals, quoteDecimals, sources, pending, migration]);
   const now = poolPrices(memeDecimals, quoteDecimals, quoteUsd).usd ? Number(quoteUsd) : null;
   const [kept, setKept] = useState<KeptClosings>(() => new Map());
   const closed = useMemo(() => now && coins ? withClosings(bars, kept, { trades, interval, quoteDecimals, now: now / coins, running: bucket }) : bars,

@@ -2,7 +2,7 @@ import { BLAST_PRICE_NOW, KEY_CHIP_PAD, KEY_CHIP_TEXT, drawnNameBox, keyChipRows
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
-import { capText, graduationLabelX, floorBarHeight, FLOOR_VOLUME_SHARE } from "./kline-model.ts";
+import { capText, connects, graduationLabelX, floorBarHeight, FLOOR_VOLUME_SHARE } from "./kline-model.ts";
 
 export const BLAST_CONTINUITY = "blastContinuity";
 export const BLAST_GRADUATION = "blastGraduation";
@@ -34,13 +34,12 @@ function keyLevelChip(chart: Chart, y: number, height: number, text: KeyLevelTex
   return keyLevelName(y, height, text, rows?.[text.index]);
 }
 
-/** Live follows the last execution. Other intervals compare with the candle open. */
-type PriceMove = "up" | "down" | "flat" | null;
+/** Live follows the last execution (`move`). Other intervals compare with the newest candle's own `open`, never an averaged one. */
+export type PriceNow = Readonly<{ move?: "up" | "down" | "flat" | null; open?: number }>;
 
-function priceNowColor(chart: Chart, now: number, move?: PriceMove) {
+function priceNowColor(chart: Chart, now: number, { move, open = now }: PriceNow) {
   const { upColor, downColor, noChangeColor } = chart.getStyles().candle.priceMark.last;
   if (move !== undefined) return move === "up" ? upColor : move === "down" ? downColor : noChangeColor;
-  const open = chart.getDataList().at(-1)?.open ?? now;
   if (now === open) return noChangeColor;
   return now > open ? upColor : downColor;
 }
@@ -75,7 +74,7 @@ export function registerStudies() {
       for (let i = Math.max(1, realFrom); i < Math.min(realTo, bars.length); i++) {
         const before = bars[i - 1];
         const after = bars[i];
-        if (!before || !after || (migration !== undefined && before.timestamp < migration && after.timestamp >= migration)) continue;
+        if (!before || !after || !connects(before, after.timestamp, migration)) continue;
         if (before.high >= after.low && before.low <= after.high && before.high !== before.low && after.high !== after.low) continue;
         if (!before.volume || !after.volume) continue;
         ctx.strokeStyle = after.open > before.close ? upColor : after.open < before.close ? downColor : noChangeColor;
@@ -129,7 +128,7 @@ export function registerStudies() {
 
   // The price now: the library's own last-price line and tag, but at the overlay's value. The library can only mark the
   // last candle's close, and a candle that closed days ago keeps what it traded at.
-  registerOverlay<PriceMove>({
+  registerOverlay<PriceNow>({
     name: BLAST_PRICE_NOW,
     totalStep: 2,
     needDefaultPointFigure: false,
@@ -139,8 +138,8 @@ export function registerStudies() {
       const now = overlay.points[0]?.value;
       if (now === undefined || !yAxis) return [];
       const y = yAxis.convertToNicePixel(now);
-      const move = overlay.extendData;
-      const color = priceNowColor(chart, now, move);
+      const { move } = overlay.extendData;
+      const color = priceNowColor(chart, now, overlay.extendData);
       const line = { type: "line", attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: { ...chart.getStyles().candle.priceMark.last.line, color }, ignoreEvent: true };
       if (move !== "up" && move !== "down") return [line];
       return [line, { type: "text", attrs: { x: bounding.width - 2, y, text: move === "up" ? "▲" : "▼", align: "right", baseline: "middle" },
