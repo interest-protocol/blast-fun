@@ -145,6 +145,14 @@ const walletsText = (count: number | null) => count === null ? "\u00a0" : `${cou
 
 const tradesText = (count: number, side: "buy" | "sell") => `${count.toLocaleString("en-US")} ${side}${count === 1 ? "" : "s"}`;
 
+/** A dollar split excludes unpriced swaps. The count split includes them. */
+function UnpricedTrades({ pressure }: Readonly<{ pressure: Pressure }>) {
+  if (pressure.partial) return <p className={styles.pressureNote}>Some trades left out: no price</p>;
+  const count = pressure.unpriced;
+  if (!count) return null;
+  return <p className={styles.pressureNote}>{count.toLocaleString("en-US")} {count === 1 ? "trade" : "trades"} left out: no price</p>;
+}
+
 export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | TradeCounts | null }>) {
   // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
   // cannot read as "balanced") and a blank row of the same shape, so the two states measure alike
@@ -197,11 +205,7 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | TradeC
         {counts ? <b>{tradesText(sell, "sell")}</b> : <><b>{readableUsd(numberDecimal(sell))}</b> Selling</>}
       </span>
     </p>
-    {/* A trade the read could not price is left out of the split rather than counted as nothing, and
-        the reader is told how many, where that is known, so the percentages are a statement about a known sum. */}
-    {counts ? null : pressure.partial ? <p className={styles.pressureNote}>Some trades left out: no price</p> : pressure.unpriced > 0
-      ? <p className={styles.pressureNote}>{pressure.unpriced.toLocaleString("en-US")} {pressure.unpriced === 1 ? "trade" : "trades"} left out: no price</p>
-      : null}
+    {!counts && <UnpricedTrades pressure={pressure} />}
   </div>;
 }
 

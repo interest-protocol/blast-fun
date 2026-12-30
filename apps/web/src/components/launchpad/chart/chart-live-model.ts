@@ -256,6 +256,10 @@ export function applyChartFrame(page: StreamChartPage, frame: ChartFrame, reques
   for (let index = 1; index < candles.length; index++) {
     if (candles[index].open !== candles[index - 1].close) throw new ChartBackfillRequired("authoritative close changed the next open");
   }
+  return trimChartPage(page, candles, request);
+}
+
+function trimChartPage(page: StreamChartPage, candles: readonly Candle[], request: ChartRequest): StreamChartPage {
   const kept = candles.filter((candle) => request.from === undefined || candle.bucketStart >= request.from).slice(-(request.limit ?? 2000));
   return { ...page, candles: kept, ...(request.capped && kept.length < candles.length && { truncated: true }) };
 }
