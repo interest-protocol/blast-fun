@@ -207,6 +207,21 @@ test("without a level the chip draws a skeleton or says Unrated, and speaks why 
   assert.equal(unrated?.getAttribute("aria-label"), "Risk unrated. Not enough data to rate this coin yet.");
 });
 
+test("the header names the level beside the three checks, so a High that none of them sets is still said", () => {
+  // Reviewed at bd8da8378: a $500 pool is High, and Dev, Top 10 and Bundle alone were all green.
+  const { checks, level } = judgedChecks({
+    top10: { text: "15%", value: 1_500, say: "" }, dev: { text: "Holds 1.2%", value: 120, say: "" }, liq: { text: "$500", value: 500, say: "" },
+  }, "ok");
+  const header = (state: CheckVerdictView["state"], facts: CheckVerdictView["checks"]) => {
+    const row = new JSDOM(renderToStaticMarkup(<CheckVerdict inHeader verdict={{ state, checks: facts }} linked={{ read: LINKED_READS.none, units: LINKED_UNITS, open: false, onOpenChange: () => undefined }} />)).window.document.querySelector("button[data-check-verdict]")!;
+    return { said: row.getAttribute("aria-label"), marks: [...row.children].map((mark) => [mark.textContent, mark.getAttribute("data-state")]) };
+  };
+  const { marks, said } = header(level!, riskFacts(checks));
+  assert.deepEqual(marks, [["Risk High", "risk"], ["Dev 1.2%", "ok"], ["Top 10 15%", "ok"], ["Bundle None", "ok"]]);
+  assert.match(said!, /^Risk high\. Liq(uidity)? \$500, high\./, "the check that set it comes first");
+  assert.deepEqual(header("unrated", []).marks[0], ["Risk —", "none"]);
+});
+
 test("Bundle answers Yes with its share or None found; a read that failed or has not answered is left out, never No", () => {
   assert.deepEqual(bundleFact(LINKED_READS.small), { label: "Bundle", value: "Yes · 5.7%", state: "watch" });
   assert.deepEqual(bundleFact(LINKED_READS.none), { label: "Bundle", value: "None found", state: "ok" });

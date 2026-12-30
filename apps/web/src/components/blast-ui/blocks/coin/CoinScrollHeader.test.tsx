@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { useRef, useState, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
@@ -8,6 +10,8 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { CoinHeadline, CoinScrollHeader } = await import("./CoinScrollHeader.tsx");
 const { CoinTradePlacement } = await import("./CoinTerminal.tsx");
+const { useTradeSideRequest } = await import("./coin-trade-visibility.ts");
+const { CoinHeaderRow } = await import("./CoinMetadataRow.tsx");
 
 type Seen = Readonly<{ isIntersecting: boolean; boundingClientRect: { top: number } }>;
 let see: (seen: readonly Seen[]) => void = () => {};
@@ -55,21 +59,32 @@ test("the arrow says where it goes, and goes Home when the visitor came from now
   await act(async () => root.unmount());
 });
 
-test("on a phone Buy and Sell open sign-in for a guest, and the ticket where none can open", async (t) => {
+test("on a phone Buy and Sell open the ticket on the side that was pressed, for a guest too", async (t) => {
   t.mock.method(window, "matchMedia", (media: string) => ({ media, matches: media.includes("max-width: 760px"), addEventListener() {}, removeEventListener() {} }));
   const { container, root } = mount();
-  let asked = 0;
-  let opens = true;
-  const Ticket = ({ open }: { open: boolean }) => <output>{open ? "ticket" : "closed"}</output>;
-  await act(async () => root.render(<CoinTradePlacement execution="Trade" symbol="LOFI" sheet={Ticket} onSignIn={() => { asked++; return opens; }} />));
+  const Ticket = ({ open, children }: { open: boolean; children: ReactNode }) => <>{open && <output>ticket</output>}{children}</>;
+  const Form = () => {
+    const [side, setSide] = useState("none");
+    useTradeSideRequest(setSide, useRef(null));
+    return <i>{side}</i>;
+  };
+  await act(async () => root.render(<CoinTradePlacement execution={<Form />} symbol="LOFI" sheet={Ticket} />));
   const press = async (side: string) => act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent === side)!.click());
-  await press("Buy");
-  await press("Sell");
-  assert.deepEqual([asked, container.querySelector("output")!.textContent], [2, "closed"]);
-  opens = false;
-  await press("Buy");
-  assert.equal(container.querySelector("output")!.textContent, "ticket");
+  for (const [label, side] of [["Sell", "sell"], ["Buy", "buy"]] as const) {
+    await press(label);
+    assert.ok(container.querySelector("output"), "the ticket is open");
+    assert.equal(container.querySelector("i")!.textContent, side);
+  }
   await act(async () => root.unmount());
+});
+
+test("a phone's header keeps its service warning, and no copy of it draws a move that is only held space", () => {
+  const css = readFileSync(new URL("./bonding-coin.module.css", import.meta.url), "utf8");
+  assert.match(css, /^\.priceChange\[data-held\] \{ visibility: hidden; \}$/m, "held wherever it is drawn, so in the small header too");
+  assert.match(css, /\.headerActions > :not\(\.coinActions, \.headerStatus\) \{ display: none; \}/);
+  const row = renderToStaticMarkup(<CoinHeaderRow narrow meta={{ addresses: null, chips: null, status: <em>late</em>, actions: <b>share</b>, promote: <u>promote</u> }} />);
+  assert.match(row, /headerStatus"><em>late<\/em><\/span><b>share/);
+  assert.doesNotMatch(row, /promote/);
 });
 
 test("a phone's coin page leaves out the top bar and the recent coins, never the bottom bar", () => {

@@ -1,11 +1,11 @@
-.flow { display: grid; gap: .25rem; padding: .5rem; border-radius: var(--rd-l); background: var(--card); font-variant-numeric: tabular-nums; }
+.flow { container-type: inline-size; display: grid; gap: .25rem; padding: .5rem; border-radius: var(--rd-l); background: var(--card); font-variant-numeric: tabular-nums; }
 .windows { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; }
 .move { white-space: nowrap; font-size: .875rem; }
 .move[data-direction="up"], .side[data-side="up"] b { color: var(--up); }
 .move[data-direction="down"], .side[data-side="down"] b { color: var(--down); }
 /* The two sides over their bar: one height, and a bar of one width, with or without the figures. All of it opens what it counts. */
 .sides {
-  display: grid; grid-template-columns: auto auto; align-content: center; justify-content: space-between; gap: .25rem .75rem;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-content: center; gap: .25rem .75rem;
   inline-size: 100%; min-block-size: 2rem; padding: 0 .5rem; border: 0; border-radius: var(--rd-m);
   background: transparent; color: var(--muted); font: inherit; font-size: .75rem; line-height: 1rem; white-space: nowrap; cursor: help;
 }
@@ -13,9 +13,17 @@
 .side { display: flex; gap: .25rem; min-inline-size: 0; }
 .side[data-side="down"] { flex-direction: row-reverse; }
 .side b { font-weight: 600; }
+/* The middle is free: the net, once both sides leave it room, or the name of a sample that is no window. */
+.net, .last { text-align: center; }
+.net { visibility: hidden; }
+.note { display: grid; gap: .5rem; }
+.note p { margin: 0; }
 .bar { grid-column: 1 / -1; display: block; inline-size: 100%; block-size: .25rem; border-radius: var(--rd-f); background: var(--track); overflow: hidden; }
 .buy { fill: var(--up); }
 .sell { fill: var(--down); }
+@container (min-width: 20rem) {
+  .net { visibility: visible; }
+}
 @media (pointer: coarse) {
   .sides { min-block-size: 2.75rem; }
 }
