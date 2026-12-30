@@ -355,15 +355,9 @@ function Top25({ stat }: Readonly<{ stat: CoinStat }>) {
   </p>;
 }
 
-export type ActivityTab = "holders" | "trades" | "posts" | "top" | "vestings";
-/*
- * Holders leads and is the default at both widths (Jose, 2026-12-11, from a Fomo coin page): "who
- * else is in this, and why" is what a trader opens a coin to find out, and a tape that opens on
- * anonymous trades answers it last.
- *
- * The optional ranking comes from the full coin ledger, including complete exits.
- */
-const ACTIVITY_NAMES: Record<ActivityTab, string> = { holders: "Holders", trades: "Trades", top: "Top traders", posts: "Theses", vestings: "Vestings" };
+// The same order drives the tab strip, keyboard navigation and panels. Omit unavailable sections.
+const ACTIVITY_NAMES = { trades: "Trades", top: "Top traders", holders: "Holders", posts: "Theses", vestings: "Vestings" };
+export type ActivityTab = keyof typeof ACTIVITY_NAMES;
 const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => [key, ACTIVITY_NAMES[key]] as const);
 
 type HolderMap = Readonly<{
@@ -395,18 +389,10 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
 }
 
 /**
- * Theses waits to be asked, always. Its slot reads the theses list *and* mounts the wallet-signing
- * provider on mount, so a hidden mounted tab costs every visitor a request and a signing provider
- * for a tab they did not open. Before Holders led it sat in a closed disclosure and never mounted
- * its contents, so this is not a saving: it is keeping what the page already had.
- *
- * The coin chart reads its latest trade, wallet markers and sell returns from the Trades feed.
- * Keep that feed running behind Holders. Mount the list rows on first visit, then keep the list
- * mounted to preserve its filters and reading position.
- *
- * `defaultTab` has no default on purpose: which destination a screen opens on is a product decision
- * for that screen, and a silent default is how one route drifts from another. The coin page opens
- * on Holders, including graduated presales.
+ * Keep the Trades feed running for the chart while other tabs are visible.
+ * Defer holder lookups, rankings and the Theses signing provider until requested.
+ * Keep visited lists mounted so tab changes preserve filters and reading position.
+ * Map links and a saved tab for this visit take precedence over the initial tab.
  */
 export function CoinTradingActivity({ trades, holders, holderMap, posts, top, vestings, holderSummary, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
   visitKey?: string | null;
@@ -484,8 +470,7 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
     <div className={styles.activityHead}>
     <div className={styles.activityNavigation}>
     <UnderlineTabs<ActivityTab> label="Trading activity" className={clsx(styles.activityTabs, vestings && styles.vestingTabs)} instant panelGroup={id}
-      tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES}
-      shortNames={{ top: "Traders" }} tab={tab} onTab={select} />
+      tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES} tab={tab} onTab={select} />
     </div>
     <TradeTools active={tab === "trades"} />
     </div>

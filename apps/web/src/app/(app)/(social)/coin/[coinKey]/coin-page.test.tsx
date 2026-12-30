@@ -487,8 +487,8 @@ test("a coin of the first Blast renders the inline swap with no open sheet befor
     assert.match(dom.querySelector('[aria-label="Market overview"]')?.textContent ?? "", /DEXCetus/);
     assert.equal(dom.querySelector('[role="dialog"]'), null);
     const tabs = dom.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]');
-    assert.deepEqual([...tabs].map(tab => tab.textContent), ["Holders", "Trades", "Top traders", "Theses", "Vestings"]);
-    assert.equal(tabs[1]?.getAttribute("aria-selected"), "true");
+    assert.deepEqual([...tabs].map(tab => tab.textContent), ["Trades", "Top traders", "Holders", "Theses", "Vestings"]);
+    assert.equal(tabs[0]?.getAttribute("aria-selected"), "true");
     const tradeDetails = [...dom.querySelectorAll("#coin-trade button")].find((button) => button.textContent === "Details");
     assert.equal(tradeDetails?.getAttribute("aria-expanded"), "false", "details start collapsed before the first quote");
     const costs = dom.querySelector('#coin-trade [aria-label="Costs and terms"]');

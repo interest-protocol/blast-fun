@@ -1825,17 +1825,7 @@ function CoinCreatorFees({ launchId, view, details, expected, setup }: Readonly<
   );
 }
 
-/**
- * A launch's permanent page, preserving chart, execution and migration contracts. `expected`: the
- * deployment the chart streams for (null without a stream), so the live screen joins the same stream.
- */
-/**
- * The tape beside the chart: Holders, Trades, Theses.
- *
- * Its own component because the screen was over the complexity the react-doctor gate allows once it
- * had to choose a default tab as well as place everything else, and a card that is already three
- * named panels and three rules about them is the obvious thing to lift out.
- */
+/** A trade permalink skips the saved tab so the named trade is visible. */
 function TradingActivity({ page, coinType, symbol, iconUrl, decimals, expected, slots, slot, anchored, visit }: Readonly<{
   visit: ListVisit<ActivityTab>;
   coinType: string | null;
@@ -1855,24 +1845,17 @@ function TradingActivity({ page, coinType, symbol, iconUrl, decimals, expected, 
     vestings={coinType ? <CoinVesting coinType={coinType} source={{ symbol }} /> : null}
     top={coinType ? <CoinTopTraders coinType={coinType} /> : null}
     trades={slots.activity}
-    /*
-     * Theses is the tape's third tab, not a disclosure at the foot of the page: down there nobody
-     * scrolled to it (Jose, 2026-12-11). What holders say about the coin belongs beside who holds
-     * it and what they traded.
-     */
     posts={slot("theses")}
-    /*
-     * Holders leads, unless the reader followed a link to one trade. `?activity=` puts that trade
-     * at the top of the Trades list and scrolls it into view -- and used to do both inside a hidden
-     * panel, so the link landed on Holders and the trade it named was nowhere on screen. A
-     * permalink opens where the thing it names is.
-     */
-    defaultTab={anchored ? "trades" : "holders"}
+    defaultTab="trades"
     />;
 }
 
 const NO_MARKS: CoinMarks = { verified: false };
 
+/**
+ * A launch's permanent page, preserving chart, execution and migration contracts. `expected`: the
+ * deployment the chart streams for (null without a stream), so the live screen joins the same stream.
+ */
 export function BondingCoinScreen({ page, details, creator = null, marks = NO_MARKS, slots, expected = null, activityAnchored = false }: Readonly<{
   page: CoinPage; details: LaunchPageDetails | null; marks?: CoinMarks; slots: CoinScreenSlots; expected?: ExpectedDeployment | null;
   creator?: PoolFeeSetup | null;

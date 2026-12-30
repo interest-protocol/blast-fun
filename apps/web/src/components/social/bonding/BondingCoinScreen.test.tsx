@@ -362,17 +362,14 @@ test("fresh graduation wins over a lagging curve lifecycle and source", () => {
   assert.match(doc.body.textContent!, /Live data is catching up/);
 });
 
-test("graduated reading order puts market stats between the chart and the holders tape", () => {
+test("graduated reading order puts market stats between the chart and the trades tape", () => {
   const text = render(coinScreenFixture()).body.textContent!;
   assert.ok(text.indexOf("Chart fixture") < text.indexOf("FDV"));
-  assert.ok(text.indexOf("FDV") < text.indexOf("Top holders fixture"));
-  // Holders leads the tape and Trades follows it: who holds the coin is the question the board
-  // puts first (Jose, 2026-12-12), so the panels sit in that order in the document too.
-  assert.ok(text.indexOf("Top holders fixture") < text.indexOf("Recent trades fixture"));
+  assert.ok(text.indexOf("FDV") < text.indexOf("Recent trades fixture"));
   assert.ok(text.indexOf("Recent trades fixture") < text.indexOf("A permanent coin"));
-  assert.ok(text.indexOf("Top holders fixture") < text.indexOf("Tokenomics"));
+  assert.ok(text.indexOf("Recent trades fixture") < text.indexOf("Tokenomics"));
   assert.equal(text.split("Recent trades fixture").length - 1, 1);
-  assert.equal(text.split("Top holders fixture").length - 1, 1);
+  assert.doesNotMatch(text, /Top holders fixture/);
   assert.match(text, /Pool fees.*Pool trading fee/);
   assert.match(text, /Blast’s current share couldn’t be verified/);
   assert.match(text, /Pool fees after Blast’s share at launch/);
@@ -637,15 +634,15 @@ test("a bonding page's 24h volume is Home's figure for the coin on first load, a
 });
 
 
-test("active curve puts activity before tokenomics and opens on Holders beside Trades and Theses", () => {
+test("active curve puts activity before tokenomics and opens on Trades before Top traders and Holders", () => {
   const doc = render(coinScreenFixture("live"));
   const words = doc.body.textContent!;
-  assert.ok(words.indexOf("Chart fixture") < words.indexOf("Top holders fixture"));
-  assert.ok(words.indexOf("Top holders fixture") < words.indexOf("Tokenomics"));
+  assert.ok(words.indexOf("Chart fixture") < words.indexOf("Recent trades fixture"));
+  assert.ok(words.indexOf("Recent trades fixture") < words.indexOf("Tokenomics"));
   const card = doc.querySelector('section[aria-label="Trading activity"]')!;
   assert.equal(doc.querySelectorAll('[role="tablist"][aria-label="Trading activity"]').length, 1);
-  assert.deepEqual([...card.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ["Holders", "Trades", "Top traders", "Theses", "Vestings"]);
-  assert.equal(card.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Holders");
+  assert.deepEqual([...card.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ["Trades", "Top traders", "Holders", "Theses", "Vestings"]);
+  assert.equal(card.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Trades");
   // One panel on show, the rest still in the document at the same reserved height, so switching
   // tabs moves nothing under the card.
   const panels = [...card.querySelectorAll('[role="tabpanel"]')];
@@ -655,9 +652,8 @@ test("active curve puts activity before tokenomics and opens on Holders beside T
     assert.equal(tab?.getAttribute("aria-controls"), panel.id);
   }
   const shown = panels.filter((panel) => !panel.hasAttribute("hidden"));
-  assert.deepEqual(shown.map((panel) => panel.textContent), ["ListMapTop holders fixture"]);
-  // Holders opens on the list; the List/Map switch reads linked wallets only once Map is chosen.
-  assert.equal(shown[0]!.querySelector('[aria-label="Holders view"] [aria-pressed="true"], [aria-label="Holders view"] [aria-checked="true"]')?.textContent, "List");
+  assert.deepEqual(shown.map((panel) => panel.textContent), ["Recent trades fixture"]);
+  assert.deepEqual(panels.map(panel => panel.getAttribute("data-activity-panel")), ["trades", "top", "holders", "posts", "vestings"]);
 });
 
 test("bonding progress labels both amounts with the listed ticker", () => {
@@ -754,19 +750,10 @@ function panels(doc: Document) {
   }));
 }
 
-/*
- * Theses reads the theses list AND mounts the wallet-signing provider when it mounts. Before Holders
- * led, it sat in a closed disclosure and never mounted its contents; as a hidden mounted tab it cost
- * every visitor a request and a signing provider for a tab they did not open.
- */
-test("Theses is not mounted until it is asked for, and the other two are", () => {
+test("only Trades mounts on a fresh coin visit", () => {
   const drawn = panels(render(coinScreenFixture()));
-  assert.equal(drawn.length, 5);
-  assert.equal(drawn[4]!.text, "", "Vestings only mounts its full list on selection");
-  assert.equal(drawn[2]!.text, "", "Top traders does not request the ledger before selection");
-  assert.match(drawn[0]!.text!, /Top holders fixture/, "Holders leads and is mounted");
-  assert.match(drawn[1]!.text!, /Recent trades fixture/, "Trades is mounted behind hidden: it publishes the last trade");
-  assert.equal(drawn[3]!.text, "", "Theses is an empty panel until selected");
+  assert.match(drawn[0]!.text!, /Recent trades fixture/);
+  assert.deepEqual(drawn.slice(1).map(panel => panel.text), ["", "", "", ""]);
 });
 
 test("activity panels are focusable and have no fixed row reserve", () => {
@@ -780,14 +767,12 @@ test("activity panels are focusable and have no fixed row reserve", () => {
  * used to do both inside a hidden panel, so the link landed on Holders and the trade it named was
  * nowhere on screen. A permalink opens where the thing it names is.
  */
-test("a trade permalink opens Trades, and without one Holders still leads", () => {
+test("a trade permalink opens Trades without starting holder name lookups", () => {
   const linked = panels(new JSDOM(renderToStaticMarkup(coinScreen(coinScreenFixture(), false, true, undefined, true))).window.document);
-  assert.equal(linked[1]!.shown, true, "Trades is the open tab");
-  assert.equal(linked[0]!.shown, false);
-  assert.equal(linked[0]!.text, "", "a trade link does not start holder name lookups");
-  const plain = panels(render(coinScreenFixture()));
-  assert.equal(plain[0]!.shown, true, "and Holders leads for everyone else");
-  assert.equal(plain[1]!.shown, false);
+  assert.equal(linked[0]!.shown, true);
+  assert.match(linked[0]!.text!, /Recent trades fixture/);
+  assert.equal(linked[2]!.shown, false);
+  assert.equal(linked[2]!.text, "");
 });
 
 test("details offer supply, lifecycle, fees and metadata on both sides of graduation", () => {

@@ -1528,7 +1528,7 @@
   .page[data-coin-page] .activityTabs.activityTabs[role="tablist"] {
     min-block-size: 3.25rem;
     margin: 0;
-    gap: .75rem;
+    gap: .25rem;
     overflow-x: auto;
     scrollbar-width: none;
     justify-content: space-between;
@@ -1552,8 +1552,10 @@
   .page[data-coin-page] .activityTabs.activityTabs [role="tab"] { font-size: .875rem; }
 }
 @media (max-width: 359px) {
-  .page[data-coin-page] .activityTabs.activityTabs[role="tablist"] { gap: .25rem; }
   .page[data-coin-page] .activityTabs.activityTabs [role="tab"] { font-size: .8125rem; }
+}
+@media (max-width: 350px) {
+  .page[data-coin-page] .activityTabs.vestingTabs [role="tab"] { font-size: .75rem; }
 }
 .page[data-coin-page] .checkRows {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2095,15 +2097,20 @@
 }
 @container coin-activity (width < 34rem) {
   .holderGrid .holderName > :first-child { display: inline-flex; }
-  .holderGrid .holderCopy { order: 1; margin-inline-start: 0; }
+  /* Keep the wallet actions aligned even when a badge appears beside the name. */
+  .holderGrid .who :is([data-wallet-filter], .holderCopy) {
+    order: 1;
+    flex: none;
+    min-block-size: 2.75rem;
+    margin-inline-start: auto;
+  }
+  .holderGrid .who [data-wallet-filter] + .holderCopy { margin-inline-start: 0; }
   .holderGrid .who[data-tagged] { gap: .25rem; }
   .holderGrid .walletTags { padding: 0; touch-action: manipulation; }
   .holderGrid .walletTags > :not(:first-child) { display: none; }
   .holderGrid .walletTags:active { opacity: .72; }
 }
 @container coin-activity (width < 21rem) {
-  .holderGrid .who[data-tagged] { gap: 0; }
-  .holderGrid .who[data-tagged] .walletTags { margin-inline-start: -.25rem; }
   .holderGrid .holderName { gap: .25rem; }
 }
 .vested { display: inline-flex; gap: .125rem; align-items: center; flex: none; color: var(--ink-2); font-size: .75rem; }

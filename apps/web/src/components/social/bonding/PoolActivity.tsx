@@ -57,7 +57,7 @@ function IndexedPoolTraders({ trades, units }: IndexedActivityProps) {
 export function usePoolActivity(coinType: string, symbol: string, source: string | IndexedActivityProps): Omit<ComponentProps<typeof CoinTradingActivity>, "trades"> {
   const presaleId = typeof source === "string" ? source : undefined;
   return {
-    coin: true, lazy: !!presaleId, defaultTab: presaleId ? "holders" : "trades",
+    coin: true, lazy: !!presaleId, defaultTab: "trades",
     visit: useListVisit<ActivityTab>(), visitKey: "coin-activity:" + (presaleId ?? coinType),
     holders: <CoinHoldersTape coinType={coinType} source={{ symbol }} />,
     holderSummary: (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} />,

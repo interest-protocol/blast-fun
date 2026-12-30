@@ -290,9 +290,9 @@ for (const frame of ["phone", "desktop"] as const) {
     const trades = activity.getByRole("tab", { name: /^Trades/ });
     const panel = activity.locator('[data-activity-panel="trades"]');
     const rows = panel.locator('[aria-label="Recent trades"] > li');
-    await activity.getByRole("tab", { name: /^Holders/, selected: true }).waitFor();
-    assert.equal(await rows.count(), 0, "hidden trades wait for the first visit");
-    await trades.click();
+    await activity.getByRole("tab", { name: "Trades", selected: true }).waitFor();
+    assert.deepEqual(await activity.getByRole("tab").allInnerTexts(), ["Trades", "Top traders", "Holders", "Theses", "Vestings"]);
+    assert.equal(await activity.locator('[data-activity-panel="holders"] tr').count(), 0, "holders wait for the first visit");
     await rows.nth(24).waitFor({ state: "attached", timeout: 30_000 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     const chart = page.locator('[class*="marketChart"]').first();
@@ -321,8 +321,8 @@ for (const frame of ["phone", "desktop"] as const) {
     const scroll = await panel.evaluate(e => e.scrollTop);
     assert.ok(scroll > 0);
     const first = await trades.boundingBox();
-    await activity.getByRole("tab", { name: /^Theses/ }).click();
-    await activity.getByText("No theses yet").first().waitFor();
+    await activity.getByRole("tab", { name: "Top traders" }).click();
+    await activity.getByText("No ranked traders yet").waitFor();
     const after = await trades.boundingBox();
     assert.ok(first && after && Math.abs(first.y - after.y) < 2);
     assert.equal((await activity.getByRole("tabpanel").boundingBox())!.height, box.height, "empty and populated panels share one height");
@@ -337,19 +337,22 @@ for (const frame of ["phone", "desktop"] as const) {
     const panel = page.getByRole("region", { name: "Trading activity" });
     const tab = (name: string) => panel.getByRole("tab", { name, exact: true });
     const selected = (name: string) => panel.getByRole("tab", { name, exact: true, selected: true }).waitFor();
-    await selected("Holders");
-    await tab("Trades").click();
     await selected("Trades");
+    await tab("Holders").click();
+    await selected("Holders");
     const link = page.url();
     await page.reload({ waitUntil: "domcontentloaded" });
-    await selected("Trades");
+    await selected("Holders");
+    const view = panel.locator('[aria-label="Holders view"] :is([aria-pressed="true"], [aria-checked="true"])');
+    assert.equal(await view.textContent(), "List");
+    await tab("Trades").click();
     await panel.getByRole("list", { name: "Recent trades" }).waitFor();
     await tab("Theses").click();
     await page.reload({ waitUntil: "domcontentloaded" });
     await selected("Theses");
     await page.goto("about:blank");
     await page.goto(link, { waitUntil: "domcontentloaded" });
-    await selected("Holders");
+    await selected("Trades");
   });
 }
 
@@ -360,7 +363,7 @@ test("holders page to the last rank on demand, keep position and copy the full a
   const rows = holders.locator("tr[data-stat]");
   await rows.nth(49).waitFor({ state: "attached" });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  const copy = rows.first().getByRole("button", { name: /Copy address/ });
+  const copy = rows.first().getByRole("button", { name: /^Copy wallet address for/ });
   assert.ok((await copy.boundingBox())!.height >= 44);
   await copy.click();
   await rows.first().getByRole("button", { name: "Copied" }).waitFor();
@@ -402,7 +405,7 @@ for (const frame of ["desktop", "phone"] as const) test("holder thesis expands o
     const data = older ? { items: items.slice(1), nextCursor: null } : { items: items.slice(0, 1), nextCursor: "older" };
     await route.fulfill({ response, json: { launchId, theses: { ...json.theses, state: "available", data } } });
   });
-  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("tab", { name: "Holders", exact: true }).click();
   await rows.first().waitFor();
   await holders.scrollIntoViewIfNeeded();
   const first = rows.first().getByRole("button", { name: "Holder 1 thesis" });
@@ -485,8 +488,7 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
     if (frame === "phone") url.searchParams.set("limit", "3");
     await route.fallback({ url: url.href });
   });
-  // Holders is the initial tab, so install the legacy response before the first read.
-  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("tab", { name: "Holders", exact: true }).click();
   const holders = page.locator('[data-activity-panel="holders"]');
   const rows = holders.locator("tr[data-stat]");
   const more = holders.getByRole("button", { name: "Show more", exact: true });
@@ -504,30 +506,36 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   const firstRank = rows.first().getByRole("button", { name: "Holder 1 details" });
   assert.equal(await firstRank.count(), 0, "balances need no disclosure");
   if (frame === "phone") {
-    const geometry = await rows.evaluateAll(items => items.slice(0, 3).map(item => {
-      const row = item.getBoundingClientRect();
-      const copy = item.querySelector("td:nth-child(2) button")!.getBoundingClientRect();
-      return [row.height, copy.top - row.top, copy.left - row.left];
-    }));
-    assert.deepEqual(geometry[0], geometry[1], "a Smart Money tag never shifts the wallet or stretches its row");
-    assert.deepEqual(geometry[1], geometry[2]);
-    const position = rows.first().getByRole("button", { name: /Inspect full Balance/ });
+    const viewport = page.viewportSize()!;
+    for (const width of [320, viewport.width]) {
+      await page.setViewportSize({ ...viewport, width });
+      const geometry = await rows.evaluateAll(items => items.slice(0, 3).map(item => {
+        const row = item.getBoundingClientRect();
+        const filter = item.querySelector("[data-wallet-filter]")!.getBoundingClientRect();
+        const copy = item.querySelector('button[aria-label^="Copy wallet address for"]')!.getBoundingClientRect();
+        return [row.height, filter.left - row.left, copy.top - row.top, copy.left - row.left];
+      }));
+      assert.deepEqual(geometry[0], geometry[1], "a Smart Money tag never shifts wallet actions or stretches its row");
+      assert.deepEqual(geometry[1], geometry[2]);
+    }
+    const position = rows.first().getByRole("button", { name: /^Copy full balance:/ });
     assert.match(await position.innerText(), /≈0/);
     await position.click();
-    const exact = page.getByRole("dialog", { name: "Balance", exact: true });
-    await exact.waitFor();
-    assert.match(await exact.innerText(), /0\.000001/);
-    await page.keyboard.press("Escape");
+    await page.getByText("Copied balance", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "0.000001");
     assert.equal(await holders.getByText("One row per wallet.").count(), 0);
+    // On narrow screens the wallet name links to the wallet instead of a separate explorer icon.
+    const wallet = rows.first().getByRole("link", { name: /0x1/ });
+    assert.ok((await wallet.boundingBox())!.height >= 44);
   } else {
     await holders.getByRole("columnheader", { name: "Balance" }).waitFor();
+    const explorer = rows.first().getByRole("link", { name: /View wallet/ });
+    const explorerBox = (await explorer.boundingBox())!;
+    const row = (await rows.first().boundingBox())!;
+    assert.equal((await explorer.innerText()).trim(), "", "the explorer is icon-only");
+    assert.ok(row.y + row.height - explorerBox.y - explorerBox.height >= 7.5, "details sit inside the row highlight");
+    assert.ok(explorerBox.height >= 31.5, "the explorer link has a usable target");
   }
-  const explorer = rows.first().getByRole("link", { name: /View wallet/ });
-  const explorerBox = (await explorer.boundingBox())!;
-  const row = (await rows.first().boundingBox())!;
-  assert.equal((await explorer.innerText()).trim(), "", "the explorer is icon-only");
-  assert.ok(row.y + row.height - explorerBox.y - explorerBox.height >= 7.5, "details sit inside the row highlight");
-  assert.ok(explorerBox.height >= (frame === "phone" ? 43.5 : 31.5), "the explorer link has a usable target");
   await more.click();
   const retry = holders.getByRole("button", { name: "Retry" });
   await retry.waitFor();
