@@ -1,5 +1,6 @@
 "use client";
 
+import { cubicBezier } from "motion";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { prefersReducedMotion } from "../../ui-libraries/browser-prefs.ts";
 import { motionMode } from "../../ui-libraries/motion-mode.ts";
@@ -94,6 +95,9 @@ export function Sparkline({ values, form, series, trend: shown }: SparklineProps
   );
 }
 
+/** Match --ease-std for the SVG geometry and the digit strip. */
+const ease = cubicBezier(0.23, 1, 0.32, 1);
+
 type Points = ReturnType<typeof sparkPoints>;
 type Plot = Pick<SparklineProps, "series" | "values"> & { points: Points; stop?: () => void };
 
@@ -104,7 +108,7 @@ function animatePrice(from: Points, to: Points, plot: Plot, line: SVGPathElement
   function draw(now: number) {
     const elapsed = Math.max(0, now - start);
     const t = Math.min(1, elapsed / MOTION.smooth);
-    plot.points = t === 1 ? to : blendPoints(from, to, 1 - (1 - t) ** 3);
+    plot.points = t === 1 ? to : blendPoints(from, to, ease(t));
     const shape = sparkShape(plot.points);
     line.setAttribute("d", shape.line);
     area.setAttribute("d", shape.area);

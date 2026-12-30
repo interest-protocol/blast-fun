@@ -41,15 +41,14 @@ export function RollText({ text, before, tick = 0 }: Readonly<{ text: string; be
   const roll = prior && current && prior.format === current.format && current.amount !== prior.amount;
   const down = roll && current.amount < prior.amount;
   return [...text].map((char, index) => {
-    const old = roll && before?.[index];
-    // Keep place identity aligned from the units end as a quote grows or shrinks.
     const place = text.length - index;
-    if (!old || old === char || !/\d/.test(old) || !/\d/.test(char)) {
-      return <span key={place}><span>{char}</span></span>;
-    }
+    const old = before?.at(-place);
+    // Keep the board's changed-place markers even when a new format needs an instant replacement.
+    const changed = before !== undefined && old !== char && /\d/.test(char);
+    const outgoing = changed && roll && old && /\d/.test(old) ? old : undefined;
     return (
-      <span className={clsx("rl", tick % 2 ? "a" : "b", styles.digit, down && styles.down)} key={place}>
-        <span key={char}>{char}<span aria-hidden="true" data-before={old} /></span>
+      <span className={changed ? `rl ${tick % 2 ? "a" : "b"}` : ""} data-roll={outgoing ? (down ? "down" : "up") : undefined} key={place}>
+        <span key={char}>{char}{outgoing && <span aria-hidden="true" data-before={outgoing} />}</span>
       </span>
     );
   });
