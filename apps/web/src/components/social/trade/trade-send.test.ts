@@ -203,7 +203,7 @@ test("Blast not paying today: no sound, no toast, nothing recorded; the next sen
   });
   assert.deepEqual(await sendTrade(h.deps, { quote, coins: COINS_BUY }), { status: "fee_required", feeMist: "3120000" });
   assert.deepEqual([h.played, h.toasts, h.moved()], [[], [], 0]);
-  const paid = await sendTrade(h.deps, { quote, coins: COINS_BUY, acceptFee: true });
+  const paid = await sendTrade(h.deps, { quote, coins: COINS_BUY, agreedFeeMist: "3120000" });
   assert.equal(paid.status, "traded");
   assert.equal((h.calls.filter((call) => call.url === SOCIAL_TRADES_PATH).at(-1)?.body as Record<string, unknown>).accept_fee, true);
 });
@@ -271,7 +271,7 @@ test("a trade that pays its own fee waits for the wallet's SUI, not only for the
   const h = setup({ fee: "wallet", session: true, create: () => ({ status: 201, body: built(quote, "wallet", bytesFor(ADDRESS, ADDRESS)) }) });
   const suiBuy = Promise.withResolvers<void>();
   const before = inTurn(ADDRESS, ["0x2::sui::SUI"], () => suiBuy.promise);
-  const paying = sendTrade(h.deps, { quote, coins: COINS_BUY, acceptFee: true });
+  const paying = sendTrade(h.deps, { quote, coins: COINS_BUY, agreedFeeMist: "3120000" });
   for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(h.calls, []);
   suiBuy.resolve();
@@ -289,7 +289,7 @@ test("the coins sheet's own key (one per quote, R3-33) is the trade's idempotenc
   });
   const key = "9d6c1b2a-3e4f-4a5b-8c7d-0e1f2a3b4c5d";
   await sendTrade(h.deps, { quote, coins: COINS_BUY, idempotencyKey: key });
-  await sendTrade(h.deps, { quote, coins: COINS_BUY, acceptFee: true, idempotencyKey: key });
+  await sendTrade(h.deps, { quote, coins: COINS_BUY, agreedFeeMist: "3120000", idempotencyKey: key });
   const keys = h.calls.filter((call) => call.url === SOCIAL_TRADES_PATH).map((call) => (call.body as Record<string, unknown>).idempotency_key);
   assert.deepEqual(keys, [key, key]);
 });
@@ -525,7 +525,7 @@ for (const detailed of [false, true]) {
     assert.equal(prompt.status, "fee_required");
     if (prompt.status === "fee_required") assert.equal(prompt.payable, false);
     for (let i = 0; i < 2; i += 1) {
-      const result = await sendTrade(deps, { ...input, acceptFee: true });
+      const result = await sendTrade(deps, { ...input, agreedFeeMist: "3120000" });
       assert.equal(result.status, "refused");
       if (result.status === "refused") {
         assert.match(result.message, /native SUI/);

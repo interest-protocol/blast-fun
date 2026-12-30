@@ -230,7 +230,7 @@ test("a real trade blocks controls while pending and asks approval for an unspon
   let calls = 0;
   const screen = await mountSwap(t, trading({
     requestQuote: async () => ({ status: "ok", body: sample(), httpStatus: 200 }),
-    trade: async (ask) => { calls += 1; if (calls === 1) return pending.promise; assert.equal(ask.acceptFee, true); return { status: "failed", message: "Wallet refused", code: null }; },
+    trade: async (ask) => { calls += 1; if (calls === 1) return pending.promise; assert.equal(ask.agreedFeeMist, "2565136"); return { status: "failed", message: "Wallet refused", code: null }; },
   }));
   await screen.type("500");
   assert.equal(screen.trade().textContent, "Not enough SUI", "the off button says why itself");

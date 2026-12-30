@@ -93,7 +93,7 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   const wallet = await deps.wallet();
   const signer = signerForTrade(wallet, deps, input.walletAddress);
   if (signer === null) return refuse("signer-unavailable", diagnosticMessage(WALLET_NOT_READY, { code: "signer-unavailable" }));
-  const spends = input.acceptFee ? [input.quote.in_coin, SOCIAL_TRADE_BASE_COINS.sui] : [input.quote.in_coin];
+  const spends = input.agreedFeeMist ? [input.quote.in_coin, SOCIAL_TRADE_BASE_COINS.sui] : [input.quote.in_coin];
   try {
     return await inTurn(signer.address, spends, () => sendInTurn(deps, input, signer, refuse));
   } catch (error) {
@@ -117,7 +117,7 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
       amountIn: quote.amount_in,
       minOut: quote.min_out,
       idempotencyKey: input.idempotencyKey ?? deps.key(),
-      acceptFee: input.acceptFee,
+      agreedFeeMist: input.agreedFeeMist,
       inSymbol: coins.in.symbol,
       inDecimals: coins.in.decimals,
     },

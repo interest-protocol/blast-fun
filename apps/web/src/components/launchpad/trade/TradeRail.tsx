@@ -36,11 +36,11 @@ import swapStyles from "#web/components/social/coins/coins.module.css";
 import { parseFormattedAtomic, parseTradeAmount } from "./amount";
 import type { TradeDirection } from "./curve-adapter";
 import { unresolvedTrade } from "./curve-trade-provider-model";
-import type { LastTrade } from "./use-open-trade";
+import { openSide, useRepeatedTrade, type LastTrade } from "./use-open-trade";
 import { useConfirmedBondPreview, usePublishBondPreview } from "./BondPreview.tsx";
 import type { IndicativeEstimate } from "./curve-trade-rail-model";
 import type { QuoteAsset } from "./quote-asset";
-import { curveQuoteRows, curveRate, quoteSymbol } from "./curve-quote-rows.ts";
+import { asksWalletFee, curveQuoteRows, curveRate, quoteSymbol, walletCoversFee } from "./curve-quote-rows.ts";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import { useOpenSignIn } from "#web/components/social/SignInGate.tsx";
 import type { CurvePayment } from "./CurvePayment";
@@ -53,6 +53,7 @@ type TradeInput = Readonly<{
   slippageBps: bigint;
   direction: TradeDirection;
   minimumOut?: bigint;
+  walletPaysFee?: boolean;
 }>;
 /** The traded coin: its picture comes from `iconUrl`, or its generated mark from `coinType`. */
 type Asset = Readonly<{ symbol: string; decimals: number; quote: QuoteAsset; coinType?: string; iconUrl?: string | null }>;
@@ -238,14 +239,14 @@ export function TradeRail<Input extends TradeInput>({
   const figures = useMarketFigures(asset?.coinType ?? coin?.coinType);
   const action = useCurveAction({
     state, controller,
-    side: direction, unresolved,
+    side: direction, unresolved, lastTrade: session.lastTrade ?? null,
     conditions: { reading, problem, open: ready, payment: payment.block, amount, unpriced: payable && !tradable },
     paths: { toAmount: () => amountRef.current?.focus(), refresh: session.refresh, rereadBalances: () => { session.rereadBalances(); payment.reread?.(); } },
     label: curveLabel(direction, state.input.amount, asset, received, traded?.symbol),
     ready: tradable, waitsFor: waitsFor(reading, payment), minimumOut: preview?.minimumAtomic,
   });
   const rows = curveQuoteRows({
-    estimate: shownEstimate, asset, direction, rate, slippageBps: state.input.slippageBps, signers: useLaunchpadSigners(),
+    estimate: shownEstimate, asset, direction, rate, slippageBps: state.input.slippageBps, signers: useLaunchpadSigners(), walletCovers: walletCoversFee(state),
     priceChanged: state.phase === "review", bonded, payment: payment.details,
   });
   const usd = railUsd(figures, asset, direction, state.input.amount, received, amountAsset);
@@ -441,12 +442,13 @@ function waitsFor(reading: boolean, { payBalance }: CurvePayment): string {
 }
 
 /** The one button of a curve trade: it stays in place through every step. */
-function useCurveAction<Input extends TradeInput>({ state, controller, side, unresolved, conditions, paths, label, ready, waitsFor, minimumOut }: Readonly<{
+function useCurveAction<Input extends TradeInput>({ state, controller, side, unresolved, lastTrade, conditions, paths, label, ready, waitsFor, minimumOut }: Readonly<{
   state: ActionState<Input>;
   controller: ActionController<Input>;
   side: TradeDirection;
   /** The side of a sent trade with no known result yet. */
   unresolved: TradeDirection | null;
+  lastTrade: LastTrade | null;
   conditions: Omit<Parameters<typeof curveBlock>[0], "wallet">;
   paths: Parameters<typeof curveBlock>[1];
   label: string;
@@ -458,17 +460,19 @@ function useCurveAction<Input extends TradeInput>({ state, controller, side, unr
 }>): Readonly<{ action: MainActionProps | Readonly<{ link: ReactNode }>; second?: ReactNode }> {
   const wallet = useCoinTradeWallet();
   const openSignIn = useOpenSignIn();
+  const repeated = useRepeatedTrade(lastTrade, side, state.input.amount);
   const choosing = state.phase === "choosing-signer";
   // A sent trade with no known result stops both sides, so the button that says so takes the place of the wallets.
   if (choosing && unresolved === null) return { action: { link: <SignerChoice controller={controller} /> } };
   const reviewing = state.phase === "review";
   const trade = () => {
     if (state.phase === "review") return controller.approve(state.review.id);
-    controller.edit({ ...state.input, minimumOut });
+    if (repeated.asks()) return;
+    controller.edit({ ...state.input, minimumOut, walletPaysFee: asksWalletFee(state) });
     controller.submit({ confirmInWallet: true });
   };
   const visitor = wallet !== null && !wallet.signedIn && !wallet.pending;
-  const verb = reviewing ? `Trade updated. Confirm ${side}` : label;
+  const verb = reviewing ? `Trade updated. Confirm ${side}` : repeated.question ?? label;
   return {
     action: {
       verb: visitor ? "Sign in" : verb, onPress: visitor ? openSignIn : trade, buys: !visitor && side === "buy",
@@ -492,12 +496,14 @@ function curveMessage<Input extends TradeInput>(state: ActionState<Input>, direc
     // A no in the wallet is a cancel, not a failure.
     case "rejected":
       return { notice: state.message };
+    case "blocked":
+      return asksWalletFee(state) ? { notice: state.block.message } : { error: state.block.message };
     case "editing": {
       const error = formNotice(state.notice, lastTrade) ?? problem;
-      return error === null && lastTrade?.now === "unsure" ? { notice: lastMayLand(lastTrade.side) } : { error };
+      return error === null && lastTrade?.now === "unsure" ? { notice: lastMayLand(openSide(lastTrade, direction)) } : { error };
     }
     default:
-      return { error: entryMessage(state) ?? problem };
+      return { error: state.phase === "failed" ? state.message : problem };
   }
 }
 
@@ -509,9 +515,4 @@ function SignerChoice<Input>({ controller }: Readonly<{ controller: ActionContro
     </KitButton>)}
     <KitButton variant="text" onClick={controller.cancel}>Cancel</KitButton>
   </div>;
-}
-
-function entryMessage<Input>(state: ActionState<Input>): string | undefined {
-  if (state.phase === "blocked") return state.block.message;
-  return state.phase === "failed" ? state.message : undefined;
 }

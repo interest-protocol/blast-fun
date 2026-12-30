@@ -51,7 +51,7 @@ export type Eligibility =
   | Readonly<{ eligible: true }>
   | Readonly<{
       eligible: false;
-      code: Extract<PreflightBlockCode, "stale-lifecycle" | "stale-route" | "insufficient-balance" | "ineligible">;
+      code: Extract<PreflightBlockCode, "stale-lifecycle" | "stale-route" | "insufficient-balance" | "ineligible" | "wallet-pays-fee">;
       message: string;
       /** The input field the refusal concerns, carried onto the block. */
       field?: string;
@@ -68,6 +68,8 @@ export type ActionContext<Input> = Readonly<{
   signer: LaunchpadSigner;
   input: Input;
 }>;
+
+export type PreparedTransaction = Readonly<{ transaction: Transaction; reservationId?: string; expiresAtMs?: number }>;
 
 /** The simulated transaction, with its events, as `checkSimulation` receives it. */
 export type SimulatedTransaction = Pick<SuiClientTypes.Transaction<{ events: true }>, "digest" | "status" | "events">;
@@ -98,8 +100,8 @@ export type LaunchpadActionAdapter<Input, Fresh> = Readonly<{
   preview(fresh: Fresh, context: ActionContext<Input>): readonly MaterialFact[];
   /** The SDK-built transaction. The preflight sets its sender to the signer. */
   build(fresh: Fresh, context: ActionContext<Input>): Transaction;
-  /** Optional: prepares exact sponsored bytes before simulation. */
-  prepare?(transaction: Transaction, fresh: Fresh, context: ActionContext<Input>): Promise<Readonly<{ transaction: Transaction; reservationId?: string; expiresAtMs?: number }>>;
+  /** Optional: prepares exact sponsored bytes before simulation, or says why the signer has to be asked first. */
+  prepare?(transaction: Transaction, fresh: Fresh, context: ActionContext<Input>): Promise<PreparedTransaction | Extract<Eligibility, { eligible: false }>>;
   /** Optional: refuses a simulation that succeeded but is not the reviewed action (it throws with the reason). */
   checkSimulation?(simulated: SimulatedTransaction, fresh: Fresh, context: ActionContext<Input>): void;
   /** Optional: when the reviewed quote stops being signable, in ms since the Unix epoch. */
@@ -310,8 +312,9 @@ export async function runFreshPreflight<Input, Fresh>({
       "Blast could not build this transaction. Nothing was signed. Try again shortly.",
       () => adapter.build(value, context),
     );
-    const prepared: { transaction: Transaction; reservationId?: string; expiresAtMs?: number } = await guarded("simulation", "simulation-unavailable", "Blast could not prepare gas sponsorship. Nothing was signed. Try again shortly.",
+    const prepared: PreparedTransaction | Extract<Eligibility, { eligible: false }> = await guarded("simulation", "simulation-unavailable", "Blast could not prepare gas sponsorship. Nothing was signed. Try again shortly.",
       () => adapter.prepare?.(transaction, value, context) ?? { transaction });
+    if ("eligible" in prepared) throw new Blocked("simulation", prepared.code, prepared.message);
     const { bytes: transactionBytes, simulated } = await simulate(chain.client, prepared.transaction, signer.address, deployment);
     if (adapter.checkSimulation) {
       const check = adapter.checkSimulation;

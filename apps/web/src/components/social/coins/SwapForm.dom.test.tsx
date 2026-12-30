@@ -73,7 +73,7 @@ for (const ending of ["reset", "dismiss", "unmount", "pending"] as const) {
         assert.equal(button.textContent, "Swap");
         assert.match(container.textContent!, /Network fee/);
         await pressTrade(button, client);
-        assert.equal(asks[1]!.acceptFee, true);
+        assert.equal(asks[1]!.agreedFeeMist, "1000");
       }
       assert.equal(resets, 0);
       if (ending === "pending") {
@@ -127,7 +127,7 @@ for (const ending of ["reset", "dismiss", "unmount", "pending"] as const) {
         assert.equal(trades, 3, "the open form can submit another swap");
         assert.notEqual(asks[2]!.quote.quote_id, asks[1]!.quote.quote_id, "a new swap fetches a fresh quote even for the same amount");
         assert.notEqual(asks[2]!.idempotencyKey, asks[1]!.idempotencyKey);
-        assert.equal(asks[2]!.acceptFee, false, "fee approval does not carry into the next swap");
+        assert.equal(asks[2]!.agreedFeeMist, null, "fee approval does not carry into the next swap");
       }
     } finally {
       if (!unmounted) await act(async () => root.unmount());

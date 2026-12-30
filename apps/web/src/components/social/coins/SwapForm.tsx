@@ -1,5 +1,6 @@
 "use client";
 import type { TradeSettlement } from "../trade/trade-kit.ts";
+import { walletFeeAsk } from "../trade/trade-settlement.ts";
 import { useTradeSideRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { quoteRows, type QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -32,7 +33,7 @@ import { CoinChip } from "./CoinChip";
 import { FlipIcon } from "#web/components/blast-ui/Icons.tsx";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { sideInFocus, flipLabel, sideWords } from "./swap-side-words.ts";
-import { quoteDiagnostic, canTrade, coinQuoteFacts, flippedField, HIGH_IMPACT, payoutRows, progressVerb, quoteWithUsd, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradeAction, tradeTitle, type Review, type SwapWalletFee } from "./swap-model";
+import { quoteDiagnostic, canTrade, coinQuoteFacts, flippedField, HIGH_IMPACT, networkFeeText, payoutRows, progressVerb, quoteWithUsd, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradeAction, tradeTitle, type Review, type SwapWalletFee } from "./swap-model";
 import { useQuoteUsd } from "../prices/use-quote-usd.ts";
 import { useTradeQuoteQuery } from "../trade/trade-quote-query.ts";
 import { tradeQuoteReader, type TradeQuoteRequester } from "../trades/trades-client.ts";
@@ -57,8 +58,8 @@ export type TradeAsk = Readonly<{
   outCoin: WalletCoinView;
   /** One per quote the person pressed for; the same again when they accept the fee. */
   idempotencyKey: string;
-  /** Pay the network fee from the wallet's SUI (after `fee_required`). */
-  acceptFee: boolean;
+  /** The network fee the person agreed to pay from the wallet's SUI (`feeMist` of `fee_required`), or null. */
+  agreedFeeMist: string | null;
 }>;
 
 /**
@@ -128,7 +129,7 @@ function activeQuoteRequest(active: boolean, inCoin: WalletCoinView, outCoin: Wa
 /** Ends of a trade after which the same amount may be pressed again: not enough coin, a wallet that declined or could not sign, or a wait in line that was given up. */
 const NOTHING_SENT: ReadonlySet<string | null> = new Set(["insufficient_balance", "rejected", "sign_failed", "not_sent"]);
 
-/** A failure kept for its amount. A retryable failure allows a fresh press. `cancelled`: a no in the wallet, a calm status. */
+/** A failure kept for its amount. A retryable failure allows a fresh press. `cancelled`: a no in the wallet or a fee to agree to, a calm status. */
 type Failure = Readonly<{ key: string | null; message: string; retry?: boolean; cancelled?: boolean }>;
 function useSheetSwapFunding({ trading, inCoin, outCoin, atoms, enabled, locked, waiting, surface }: Readonly<{
   trading: CoinSheetTrading;
@@ -572,11 +573,11 @@ export function useSwapFormControls({
   const trade = async (confirmedPress: Seal, quote: SocialTradeQuote) => {
     if (quote.quote_id === null || sentPress.current === confirmedPress.press) return;
     sentPress.current = confirmedPress.press;
-    const acceptFee = fee !== null && fee.key === key;
+    const agreedFeeMist = fee?.key === key ? fee.mist : null;
     const idempotencyKey = keys.current.get(quote.quote_id) ?? newKey();
     keys.current.set(quote.quote_id, idempotencyKey);
     setBusy(true);
-    const outcome = await trading.trade({ quote, inCoin, outCoin, idempotencyKey, acceptFee }).catch((error): TradeOutcome => ({ status: "failed", code: "execution_unconfirmed", message: publicErrorMessage(error, "This trade could not be confirmed. Check your wallet before retrying.", "execution_unconfirmed") })).finally(() => {
+    const outcome = await trading.trade({ quote, inCoin, outCoin, idempotencyKey, agreedFeeMist }).catch((error): TradeOutcome => ({ status: "failed", code: "execution_unconfirmed", message: publicErrorMessage(error, "This trade could not be confirmed. Check your wallet before retrying.", "execution_unconfirmed") })).finally(() => {
       if (mounted.current) {
         setBusy(false);
         setPressed(null);
@@ -595,7 +596,9 @@ export function useSwapFormControls({
     }
     if (outcome.status === "fee_required") {
       setFee({ key, mist: outcome.feeMist });
-      if (outcome.payable === false) setFailure({ key, message: outcome.message ?? "Add native SUI to pay the network fee." });
+      setFailure(outcome.payable === false
+        ? { key, message: outcome.message ?? "Add native SUI to pay the network fee." }
+        : { key, message: walletFeeAsk(networkFeeText(outcome.feeMist)), retry: true, cancelled: true });
       return;
     }
     if (outcome.status !== "failed") return;

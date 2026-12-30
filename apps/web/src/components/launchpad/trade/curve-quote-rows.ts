@@ -12,18 +12,21 @@ import type { QuoteAsset } from "./quote-asset.ts";
 import { compactTradeText } from "./trade-display.ts";
 import { blastPaysGas } from "../transaction/signer.ts";
 import type { SignerSource } from "../transaction/controller.ts";
+import type { ActionState } from "../transaction/action-machine.ts";
 
 /** The traded coin and its curve's quote coin. */
 type Asset = Readonly<{ symbol: string; decimals: number; quote: QuoteAsset }>;
 
 /** A curve trade as a form's rows, from its estimate or the reviewed trade: the same on the coin page and in the Swap dialog. */
-export function curveQuoteRows({ estimate, asset, direction, rate, slippageBps, signers, priceChanged, bonded = null, payment = [] }: Readonly<{
+export function curveQuoteRows({ estimate, asset, direction, rate, slippageBps, signers, walletCovers = false, priceChanged, bonded = null, payment = [] }: Readonly<{
   estimate: IndicativeEstimate | null | undefined;
   asset: Asset | null;
   direction: TradeDirection;
   rate: string | null;
   slippageBps: bigint | null;
   signers: SignerSource;
+  /** Blast cannot pay this trade's network fee (`walletCoversFee`). */
+  walletCovers?: boolean;
   priceChanged: boolean;
   bonded?: string | null;
   /** What paying with another coin adds. */
@@ -38,7 +41,7 @@ export function curveQuoteRows({ estimate, asset, direction, rate, slippageBps, 
     facts: {
       minimum: minimum && short ? { text: displayUnits(short, asset), exact: displayUnits(minimum, asset) } : null,
       blastFee: estimate?.detail ? displayUnits(compactTradeText(estimate.detail, asset), asset) : null,
-      network: curveNetworkFee(signers),
+      network: walletCovers ? WALLET_PAYS : curveNetworkFee(signers),
       rate: rate && unit ? displayUnits(rate, asset) : null,
       slippage: slippageBps === null ? null : bpsPercent(slippageBps),
       route: "Blast curve",
@@ -52,8 +55,19 @@ function curveNetworkFee(signers: SignerSource): string | null {
   const signer = signers.current();
   // Before a wallet is chosen, a Blast account's own wallet is the default, and Blast pays for it.
   if (!signer) return signers.kinds.includes("privy") ? "Paid by Blast" : null;
-  return blastPaysGas(signer) ? "Paid by Blast" : "Paid from your SUI";
+  return blastPaysGas(signer) ? "Paid by Blast" : WALLET_PAYS;
 }
+
+const WALLET_PAYS = "Paid from your SUI";
+
+/** The last press stopped because Blast could not pay the network fee. The next one pays it from the wallet. */
+export const asksWalletFee = (state: ActionState<unknown>): boolean => state.phase === "blocked" && state.block.code === "wallet-pays-fee";
+
+const RUNNING: ReadonlySet<string> = new Set(["preflighting", "signing", "reconciling", "ambiguous"]);
+
+/** Whether the wallet pays a fee that Blast pays as a rule: it is asked to, or it agreed for the trade under way. */
+export const walletCoversFee = (state: ActionState<Readonly<{ walletPaysFee?: boolean }>>): boolean =>
+  asksWalletFee(state) || (RUNNING.has(state.phase) && state.input.walletPaysFee === true);
 
 /** The facts only a curve trade has, under Details. */
 function curveExtras(preview: IndicativeEstimate | null | undefined, bonded: string | null | undefined, asset: Asset | null): FormFact[] {

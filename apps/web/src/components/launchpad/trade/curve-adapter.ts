@@ -23,6 +23,7 @@ import { curveFeeValue, quoteAmount } from "./quote-asset.ts";
 import { readCurve, type Curve } from "./curve-read.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
 import { bpsPercent, isSlippageBps, minimumOut } from "@blast/core/lib/bps.ts";
+import { walletFeeAsk } from "#web/components/social/trade/trade-settlement.ts";
 import { NotSent, PRICE_MOVED } from "#web/components/social/trade/trade-turns.ts";
 
 export type TradeDirection = "buy" | "sell";
@@ -36,6 +37,8 @@ export type CurveTradeInput = Readonly<{
   slippageBps: bigint;
   /** Minimum shown when Buy/Sell was clicked; fresh reads must never lower it. */
   minimumOut?: bigint;
+  /** The trader was told that Blast cannot pay the network fee, and pressed again. */
+  walletPaysFee?: boolean;
   /** A sealed, wallet-bound swap funds this buy in the same transaction. */
   payment?: Readonly<{ coinType: string; symbol: string; decimals: number; quoteId: string; quoteAmount: string; expiresAtMs: number }>;
 }>;
@@ -263,6 +266,8 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
       } catch (error) {
         // Only an outside wallet can cover an unavailable sponsor with its own gas.
         if (signer.kind !== "wallet" || !(error instanceof CurveSponsorshipUnavailable)) throw error;
+        // The form said that Blast pays, so the trader agrees first.
+        if (!input.walletPaysFee) return { eligible: false, code: "wallet-pays-fee", message: walletFeeAsk("it from your SUI") };
         if (input.payment && fresh.routed?.payment_type === SUI_COIN_TYPE) {
           const walletPaid = await readRoutedPayment(context, fresh.curve, input.payment, true);
           return { transaction: Transaction.fromKind(walletPaid.transaction_kind_bytes) };

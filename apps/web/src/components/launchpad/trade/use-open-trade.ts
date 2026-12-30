@@ -1,10 +1,37 @@
-import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 
 import type { TradeDirection } from "./curve-adapter";
 import { leftOpen, lookIsUnsure, onOpenTrade, type OpenTrade } from "./open-trade";
 
-/** The wallet's last trade of this coin, while its end is not known. `checking`: Sui is asked, and the form waits. `unsure`: it may still go through. */
-export type LastTrade = Readonly<{ side: TradeDirection; now: "checking" | "unsure" }>;
+/** The wallet's last trade of this coin, while its end is not known. `checking`: Sui is asked, and the form waits. `unsure`: it may still go through. `both`: a buy and a sell may. */
+export type LastTrade = Readonly<{ side: TradeDirection; now: "checking" | "unsure"; both?: true }>;
+
+/** A trade of this side may still go through, so another one could be the second. */
+const mayRepeat = (last: LastTrade | null, side: TradeDirection) => last?.now === "unsure" && (last.both === true || last.side === side);
+
+/** The side a form of `side` warns about: its own first. */
+export const openSide = (last: LastTrade, side: TradeDirection): TradeDirection => mayRepeat(last, side) ? side : last.side;
+
+/**
+ * While the last buy may still go through, a second one could pay twice: the first press only asks, on the button, and
+ * the next one buys. Another amount or side asks again. The same for a sell.
+ */
+export function useRepeatedTrade(last: LastTrade | null, side: TradeDirection, amount: string) {
+  const [asked, setAsked] = useState<string | null>(null);
+  const terms = `${side} ${amount}`;
+  const open = mayRepeat(last, side);
+  const asking = open && asked === terms;
+  return {
+    /** What the button asks, or null. */
+    question: asking ? `You may ${side} twice. Confirm ${side}` : null,
+    /** Whether this press only asks. */
+    asks: () => {
+      const asks = open && !asking;
+      setAsked(asks ? terms : null);
+      return asks;
+    },
+  };
+}
 
 const NONE = "[]";
 
@@ -34,5 +61,7 @@ export function useOpenTrade({ launchId, wallet, here, look, onOver }: Readonly<
     return () => over();
   }, [digests, address]);
   if (checking) return { side: checking, now: "checking" };
-  return trades[0] ? { side: trades[0].side, now: "unsure" } : null;
+  if (!trades[0]) return null;
+  const { side } = trades[0];
+  return { side, now: "unsure", ...(trades.some((trade) => trade.side !== side) ? { both: true } : {}) };
 }
