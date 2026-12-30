@@ -105,7 +105,9 @@ export function useLivePressure({ coinType, coin, stats }: Readonly<{
   const now = useServingClock(true);
   const activity = coin?.activity ?? null;
   const framed = useMemo(() => framePressure(stats, activity), [stats, activity]);
-  const home = useMemo(() => homePressure(activity), [activity]);
+  // A retained quote belongs to an earlier read and cannot describe this window's coverage.
+  const checkpoint = coin && !("retainedMarketCheckpoint" in coin) ? coin.live_inputs?.price_checkpoint : undefined;
+  const home = useMemo(() => homePressure(activity, checkpoint), [activity, checkpoint]);
   const base = framed?.serves(now) ? framed : home;
   // The frame can stop saying it, and Home's read, which is behind, then needs what the frame had counted.
   useEffect(() => { if (home) trades.forget(framed ? [home, framed] : [home]); }, [trades, home, framed]);

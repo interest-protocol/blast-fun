@@ -229,6 +229,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<Chart | null>(null);
   const shown = useRef<readonly Bar[]>([]);
+  const original = useRef<{ basis: string; bars: readonly Bar[] }>({ basis: "", bars: [] });
   const push = useRef<((bar: KLineData) => void) | null>(null);
   const glide = useRef<CandleGlide | null>(null);
   const [pointer] = useState(drawingPointer);
@@ -255,11 +256,12 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const coinTrades = useContext(ChartPeopleTrades);
   const circulating = useCirculating();
   const coins = marketCap ? circulating : 1;
-  const { bars, priceNow, rateAt } = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade, tradeUsd);
+  const { bars, priceNow, rateAt, raw, revalue } = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade, tradeUsd);
   const { people, signals, hidden: hiddenPeople, unsized, sinceMs, held, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
   const units = useMarkerUnits({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd, circulating });
   const minTrade = useContext(MinTrade);
   const dollar = Boolean(quoteUsd);
+  const basis = JSON.stringify([quoteSymbol, dollar, marketCap, coins]);
   const { precision, axisName } = chartScale(bars, marketCap, dollar);
   const floorVolume = useFloorVolume(mobile);
   const layout = paneLayout(floorVolume, mobile);
@@ -521,7 +523,16 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const inspecting = interval === "1s" && moved.current && !newestInView(current)
       && !periodChanged && drawnFrom.current === from;
     const resetSeries = symbolChanged || periodChanged;
-    const changes = resetSeries ? null : barChanges(stillPlotted(shown.current, drawnFrom.current, from), bars, inspecting);
+    const changedUnits = basis !== original.current.basis;
+    const previous = original.current.bars;
+    const changes = resetSeries ? null : barChanges(changedUnits ? [] : stillPlotted(shown.current, drawnFrom.current, from), bars, inspecting);
+    // Keep the original quote prices alongside the plotted bars. Once a candle leaves the rolling
+    // window these are the only prices from which we can draw it in a different unit.
+    const remember = (plotted: readonly Bar[]) => {
+      shown.current = plotted;
+      const passed = plotted.length - raw.length;
+      original.current = { basis, bars: passed > 0 ? [...previous.slice(0, passed), ...raw] : raw };
+    };
     const joined = from.length > drawnFrom.current.length;
     drawnFrom.current = from;
     if (changes?.kind === "update" && push.current) {
@@ -531,7 +542,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       // The library follows new bars while the newest bar is visible, even after a manual drag.
       const hold = manual.current && changes.kept.length > shown.current.length;
       const { anchor, anchorX } = visibleAnchor(current, hold);
-      shown.current = changes.kept;
+      remember(changes.kept);
       keepPassed(view.passed, changes.kept, bars.length);
       drawBars(changes.bars, before, push.current, glide.current);
       keepAnchor(current, anchor, anchorX);
@@ -553,8 +564,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     fitted.current = false;
     const { anchor, anchorX } = correctionAnchor(current, preserve, restoreFit, manual.current, bars);
     const spacing = current.getBarSpace().bar;
-    const history = correctedHistory(shown.current, bars, inspecting);
-    shown.current = history.plotted;
+    const prior = inspecting && changedUnits ? revalue(previous) : shown.current;
+    const history = correctedHistory(prior, bars, inspecting);
+    remember(history.plotted);
     view.passed.set(history.passed);
     if (symbolChanged) current.setSymbol({ ticker: "coin", pricePrecision: precision, volumePrecision: 2 });
     if (periodChanged) {
@@ -584,7 +596,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       moved.current = preserve;
     });
     return () => { active = false; };
-  }, [bars, from, precision, interval, view, fit]);
+  }, [bars, from, precision, interval, view, fit, basis, raw, revalue]);
 
   useEffect(() => { readMarksAfterLayout(); }, [tagAt, bars, priceHeight]);
   // Suspense can dispose and recreate the canvas without restarting passive effects.
@@ -1269,12 +1281,14 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
     [bars, kept, trades, interval, quoteDecimals, now, coins, bucket]);
   const keeps = keepClosings(kept, closed);
   if (keeps !== kept) setKept(keeps);
+  const revalue = useCallback((input: readonly Bar[]) => {
+    if (now === null) return input;
+    return atPeaks(dollarBars(input, now, coins, interval), interval, plotPeaks(allTimeHigh, memeDecimals, coins));
+  }, [memeDecimals, now, coins, interval, allTimeHigh]);
   const plotted = useMemo(() => {
     const paid = bars.at(-1)?.close ?? null;
-    if (now === null) return { bars, priceNow: paid };
-    const drawn = dollarBars(closed, now, coins, interval);
-    return { bars: atPeaks(drawn, interval, plotPeaks(allTimeHigh, memeDecimals, coins)), priceNow: paid && paid * now };
-  }, [bars, closed, memeDecimals, now, coins, interval, allTimeHigh]);
+    return { bars: revalue(closed), priceNow: now === null ? paid : paid && paid * now };
+  }, [bars, closed, now, revalue]);
   /** USD per quote coin where `value` stands on the candle at `at`: a candle's prices are drawn at its trades' rates, its close at the last one's, a high at the coin's dollar high. None past the newest candle, or while no trade on the plot has a dollar price. */
   const rateAt = (at: number, value: number) => {
     const rate = Number(tradeUsd);
@@ -1287,7 +1301,7 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
     const near = (["close", "high", "low", "open"] as const).reduce((best, key) => Math.abs(shown[key] - value) < Math.abs(shown[best] - value) ? key : best);
     return dollars[index]![near] / quote[index]![near] || undefined;
   };
-  return { ...plotted, rateAt };
+  return { ...plotted, rateAt, raw: closed, revalue };
 }
 
 /** The coin's dollar highs of this visit on the plot's scale, oldest first. None when they are not known there. */

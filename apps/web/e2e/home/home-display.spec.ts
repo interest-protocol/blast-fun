@@ -447,7 +447,8 @@ test("desktop: the first Boosted click after scrolling opens the disclosure", as
   await page.getByText("Someone paid for this place", { exact: false }).waitFor();
 });
 
-for (const [frame, view] of [["desktop", "list"], ["desktop", "grid"], ["phone", "list"], ["phone", "grid"]] as const) {
+// A distinct tick per view keeps the shared relay from coalescing a repeat after the stub resets.
+for (const [frame, view, cap] of [["desktop", "list", 99], ["desktop", "grid", 98], ["phone", "list", 96], ["phone", "grid", 97]] as const) {
   test(`${frame} ${view}: a boosted coin holds second place in its Launches column, and keeps it once live`, async (t) => {
     const { page, row, live } = await openHome(t, { frame, reducedMotion: true, cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ view })) } });
     /** New's first coins, as they are read: row by row, left to right. */
@@ -465,8 +466,8 @@ for (const [frame, view] of [["desktop", "list"], ["desktop", "grid"], ["phone",
     await row("HALO").getByRole("button", { name: /^Boosted/ }).waitFor();
     assert.deepEqual(await order(), ["RAD", "HALO", "QUILL"]);
     await live({ scope: "home_lanes" });
-    await stub.tick({ symbol: "HALO", cap: 99_000 });
-    await row("HALO").getByRole("link", { name: /market cap \$99K/i }).first().waitFor();
+    await stub.tick({ symbol: "HALO", cap: cap * 1_000 });
+    await row("HALO").getByRole("link", { name: new RegExp(`market cap [$]${cap}K`, "i") }).first().waitFor();
     assert.deepEqual(await order(), ["RAD", "HALO", "QUILL"]);
     assert.equal(await page.getByRole("button", { name: /^Boosted/ }).filter({ visible: true }).count(), 1);
   });

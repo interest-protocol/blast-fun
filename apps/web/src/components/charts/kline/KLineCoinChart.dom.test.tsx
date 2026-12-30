@@ -681,9 +681,12 @@ test("an inspected candle stays in place past 900 expired seconds until the view
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const page = history()[0]!.page;
   const candles = Array.from({ length: 1_201 }, (_, i) => ({ ...page.candles[0]!, bucketStart: NOW - (1_200 - i) * 1_000 }));
-  const show = (from: number) => act(async () => root.render(
-    <KLineCoinChart sources={[{ source: "venue", page: { ...page, interval: "1s", candles: candles.slice(from) } }]}
-      interval="1s" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />,
+  const { ChartMarketCapSupply } = await import("#web/components/launchpad/chart/chart-market-cap.ts");
+  const show = (from: number, quoteUsd: string | null = null, marketCap = false) => act(async () => root.render(
+    <ChartMarketCapSupply value={{ atoms: "1000000000000000000", decimals: 9 }}>
+      <KLineCoinChart sources={[{ source: "venue", page: { ...page, interval: "1s", candles: candles.slice(from) } }]}
+        interval="1s" memeDecimals={9} quoteDecimals={9} marketCap={marketCap} quoteUsd={quoteUsd} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+    </ChartMarketCapSupply>,
   ));
   await show(0);
   const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
@@ -695,6 +698,16 @@ test("an inspected candle stays in place past 900 expired seconds until the view
   for (const from of [900, 901]) {
     await show(from);
     assert.deepEqual(chart.getDataList().find(item => item.timestamp === bar.timestamp), bar);
+    assert.ok(Math.abs(x() - before) <= 1);
+    assert.equal(chart.getBarSpace().bar, 18);
+  }
+  for (const [rate, cap, multiple] of [["2000000000", true, 2e9], ["2", false, 2], ["2000000000", true, 2e9], [null, false, 1]] as const) {
+    await show(901, rate, cap);
+    const held = chart.getDataList().find(item => item.timestamp === bar.timestamp)!;
+    for (const key of ["open", "high", "low", "close"] as const) {
+      assert.equal(held[key], bar[key] * multiple, key);
+      assert.equal(held[key], chart.getDataList().at(-1)![key], "one unit throughout");
+    }
     assert.ok(Math.abs(x() - before) <= 1);
     assert.equal(chart.getBarSpace().bar, 18);
   }

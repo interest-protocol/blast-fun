@@ -49,19 +49,26 @@ test("trades since Home's read are added to it, and only those surely not in it"
   assert.equal(some?.partial, true, "a sum that lacks trades says so");
 });
 
+test("Home counts same-time trades through the market checkpoint and sums tiny trades", () => {
+  const base = homePressure({ ...activity(120, "1", "1"), latest_ms: 110 }, 50)!;
+  assert.equal(base.missed({ timestampMs: 110, checkpoint: 51 }), true);
+  assert.equal(base.missed({ timestampMs: 110, checkpoint: 50 }), false);
+  assert.equal(base.missed({ timestampMs: 115, checkpoint: 50, usd: 0.001 }), false);
+});
+
 test("a read from long before the newest trade no longer stands", () => {
   assert.notEqual(home("1", "1", landed(100 + PRESSURE_SERVES_MS)), null);
   assert.equal(home("1", "1", landed(101 + PRESSURE_SERVES_MS)), null);
   assert.equal(home("1", "1", NOTHING_LANDED, 101 + PRESSURE_SERVES_MS), null, "nor with no trade since");
 });
 
-test("a coin's own frame says its pressure through its checkpoint, with Home's wallets once it left the curve", () => {
+test("a coin's own frame says its pressure through its checkpoint, with no curve wallet counts after migration", () => {
   const day = { buyers: 4, sellers: 1, buys: 9, sells: 1, trades: 10, volumeUsd: "300", boughtUsd: "200", soldUsd: "100", changeBps: null };
   const stats = (window: object = {}, more: object = {}) => ({ checkpoint: 50, asOfMs: 1_000, lifecycle: "live", windows: { "24h": { ...day, ...window } }, ...more }) as unknown as LiveCoinStats;
   const shown = (...from: Parameters<typeof framePressure>) => pressureSince(framePressure(...from), NOTHING_LANDED, null);
   assert.deepEqual(shown(stats(), activity(900, "1", "1")), { bought: 200, sold: 100, buyers: 4, sellers: 1, unpriced: 0, window: "24h" });
-  assert.equal(shown(stats({}, { lifecycle: "migrated" }), activity(900, "1", "1"))?.buyers, 2);
-  assert.equal(shown(stats({}, { lifecycle: "migrated" }), null)?.buyers, 4);
+  assert.equal(shown(stats({}, { lifecycle: "migrated" }), activity(900, "1", "1"))?.buyers, null);
+  assert.equal(shown(stats({}, { lifecycle: "migrated" }), null)?.buyers, null);
   assert.equal(framePressure(stats({ soldUsd: null }), null), null, "it does not say");
   assert.equal(shown(stats({ buyers: null }), null)?.buyers, null);
   assert.equal(pressureSince(framePressure(stats({ soldUsd: "0" }), null), landed(1_001, {}, { unpriced: 1 }), null), null, "the only sell has no price: not 100% buying");
