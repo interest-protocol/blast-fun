@@ -251,3 +251,12 @@ test("the cap explanation covers the visible phone label even when its text is a
   });
   assert.ok(targets.includes("2.75rem"));
 });
+
+test("a short phone's swiped figures hold what they place off screen, so the page never grows sideways", () => {
+  let held = false;
+  css.walkRules(/\.headerPrice \.marketPrice$/, (rule) => {
+    const declared = new Map(rule.nodes.flatMap((node) => node.type === "decl" ? [[node.prop, node.value] as const] : []));
+    if (declared.get("overflow") === "auto hidden") held = declared.get("position") === "relative";
+  });
+  assert.ok(held);
+});

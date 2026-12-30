@@ -1961,6 +1961,7 @@ button.headerChecks { cursor: pointer; }
     grid-template-rows: 1rem 1.5rem; column-gap: .5rem;
     grid-template-columns: 6.25rem 5.25rem 4.5rem 4.25rem repeat(4, 4rem);
     margin-inline-end: calc(-1 * var(--coin-chart-heading-inset, .5rem)); padding-inline-end: var(--coin-chart-heading-inset, .5rem);
+    position: relative; /* Holds what is placed off screen for a screen reader, which would widen the page. */
     overflow: auto hidden; overscroll-behavior-inline: contain; scrollbar-width: none;
   }
   .page[data-coin-page] .headerPrice .quoteLead > :is(strong, .priceHold) { grid-area: 2 / 1; }

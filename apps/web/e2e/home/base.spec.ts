@@ -302,7 +302,7 @@ test("phone: opening a coin clears the sticky header and Back restores the Home 
     await identity.waitFor();
     const coin = await identity.boundingBox();
     assert.ok(coin && coin.y >= 0, `${symbol} opens at the top of its page`);
-    assert.equal(await page.locator("[data-shell-topbar]:visible").count(), 0);
+    await eventually(async () => await page.locator("[data-shell-topbar]:visible").count() === 0, "a phone coin page has no top bar");
     await page.goBack({ waitUntil: "commit" });
     await link.waitFor();
     await eventually(() => page.evaluate(y => window.scrollY === y, top), `Back restores ${symbol}`);
