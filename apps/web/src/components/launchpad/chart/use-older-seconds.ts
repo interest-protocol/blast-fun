@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { PublicError } from "#web/lib/errors.ts";
 import type { ChartCandlePage, ChartState, SourceState } from "./chart-model.ts";
@@ -33,8 +33,8 @@ function unfinishedPool(sections: readonly (SourceState | null)[], held: Readonl
   return null;
 }
 
-/** Reads in a row that brought nothing for one target: what is before a pool's candles, or one second. */
-type Tries = { missed: number };
+/** Reads in a row that brought nothing for one target: what is before a pool's candles, or one second. Seconds take turns. */
+type Tries = { missed: number; turn: number };
 
 type Missing = Readonly<{ target: string; poolKey: string; second: number }>;
 
@@ -62,10 +62,12 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
 
   const [tries, setTries] = useState(0);
   const shown = useRef(held);
-  useEffect(() => { shown.current = held; }, [held]);
+  // Before anything else can run: an answer is judged by what the chart holds when it lands.
+  useLayoutEffect(() => { shown.current = held; }, [held]);
   const busy = useRef<Readonly<{ poolKey: string; controller: AbortController }> | null>(null);
-  const going = useRef<Tries & { start: string | null; at: number }>({ start: null, missed: 0, at: Infinity });
+  const going = useRef<Tries & { start: string | null; at: number }>({ start: null, missed: 0, turn: 0, at: Infinity });
   const filling = useRef<ReadonlyMap<string, Tries>>(new Map());
+  const turns = useRef(0);
 
   // One read at a time. After one that brought nothing, `busy` also holds the wait before the next.
   const load = async (poolKey: string, request: SecondsRequest, count: Tries, place: (seconds: HeldSeconds, page: OlderPage) => HeldSeconds | null, done: (seconds: HeldSeconds) => boolean = () => true) => {
@@ -91,6 +93,7 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
     else await new Promise((resolve) => setTimeout(resolve, Math.max(waitMs, RETRY_MS * 2 ** Math.min(count.missed++, 4))));
     if (busy.current !== mine) return;
     busy.current = null;
+    count.turn = turns.current++;
     setTries((done) => done + 1);
   };
 
@@ -99,7 +102,7 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
     if (busy.current || pool === null) return;
     const seconds = held.get(pool);
     const start = `${pool}:${seconds?.began}`;
-    if (going.current.start !== start) going.current = { start, missed: 0, at: Infinity };
+    if (going.current.start !== start) going.current = { start, missed: 0, turn: 0, at: Infinity };
     const further = at < going.current.at;
     going.current.at = at;
     if (going.current.missed >= GIVE_UP && !further) return;
@@ -111,12 +114,13 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
   const missing = useMemo(() => on ? missingOf(held) : [], [on, held]);
   const fill = useEffectEvent(() => {
     if (!on) return;
-    // Each second has its own count for as long as it is missing. The one asked for least goes first, so none waits for good.
-    const counts = filling.current = new Map(missing.map(({ target }) => [target, filling.current.get(target) ?? { missed: 0 }]));
-    const next = missing.toSorted((a, b) => counts.get(a.target)!.missed - counts.get(b.target)!.missed)[0];
+    // Each second has its own count for as long as it is missing. After a try it goes behind those already waiting, and before
+    // those lost later, so none waits for good.
+    const counts = filling.current = new Map(missing.map(({ target }) => [target, filling.current.get(target) ?? { missed: 0, turn: turns.current++ }]));
+    const next = missing.map((each) => ({ ...each, count: counts.get(each.target)! }))
+      .filter(({ count }) => count.missed < GIVE_UP).toSorted((a, b) => a.count.turn - b.count.turn)[0];
     if (busy.current || !next) return;
-    const count = counts.get(next.target)!;
-    if (count.missed < GIVE_UP) void load(next.poolKey, secondRequest(next.second), count, addSeconds, (after) => !missingSeconds(after).includes(next.second));
+    void load(next.poolKey, secondRequest(next.second), next.count, addSeconds, (after) => !missingSeconds(after).includes(next.second));
   });
   const stop = () => { busy.current?.controller.abort(); busy.current = null; };
   const dropped = useEffectEvent(() => { if (busy.current && !held.has(busy.current.poolKey)) stop(); });
