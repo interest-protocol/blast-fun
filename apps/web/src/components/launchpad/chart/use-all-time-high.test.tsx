@@ -217,7 +217,8 @@ async function mount(client: QueryClient) {
 function visibleHigh(client: QueryClient) {
   const high = client.getQueryData<LifetimeHigh>(key);
   if (!high) return undefined;
-  const { observed: _observed, ...visible } = high;
+  const visible = { ...high };
+  delete visible.observed;
   return visible;
 }
 

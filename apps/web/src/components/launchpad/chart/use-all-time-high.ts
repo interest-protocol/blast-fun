@@ -246,8 +246,7 @@ export function useSharedLifetimeUsd(coinType: string | null, figure: "usd" | "f
 function includeTrades<T extends LifetimeHigh>(history: T, observed: LifetimeHigh["observed"]): T {
   if (!observed) return history;
   const price = highestPrice([history.price, observed.price]) ?? history.price;
-  const combined = { ...history, price, observed };
-  if (observed.hasRate) delete combined.par;
+  const combined = { ...history, price, observed, ...(observed.hasRate && history.par ? { par: undefined } : {}) };
   return history.usd && observed.peak ? reaching(combined, observed.peak) : combined;
 }
 
