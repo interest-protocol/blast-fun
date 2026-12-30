@@ -690,6 +690,10 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await snapshot(41, []);
   await act(async () => { await settleQueries(client); });
   await waitFor(() => rows().length === 1, "the older pinned trade survives an empty shared window", 2_000);
+  const pressure = () => container.querySelector('[class*="pressureRow"]')?.textContent ?? "";
+  const newestTime = () => container.querySelector('[class*="pressureRow"] time')?.getAttribute("datetime");
+  assert.match(pressure(), /Net \+\$12 · Last trade/);
+  assert.equal(newestTime(), new Date(earlier.timestamp_ms).toISOString());
   assert.match(pill()?.textContent ?? "", /Buy 2\.50\sSUI/);
   assert.equal(onChart(), "true", "the trade was in the pool whose candles the chart draws");
   const startedReads = poolReads.length;
@@ -736,6 +740,7 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await waitFor(() => [...container.querySelectorAll("button")].find(button => button.textContent === "Try again"),
     "an insufficient pinned response leaves the older-history retry available", 3_000);
   assert.ok(rows().length > 0, "confirmed trades remain on screen while the gap needs a retry");
+  assert.doesNotMatch(pressure(), /last 20 trades/, "never span a known gap");
   const activityTab = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === name)!;
   await act(async () => activityTab("Top traders").click());
   const ranking = container.querySelector('[data-activity-panel="top"]');
@@ -749,6 +754,8 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   const recent = () => rows().map((row) => row.textContent).join(" ");
   assert.equal(highlighted().length, 1, "pinned gap recovery is quiet");
   assert.equal(rows().length, 22, "the gap fill and previously visible canonical fills stay visible");
+  assert.match(pressure(), /Net −\$216 · last 20 trades/);
+  assert.equal(newestTime(), new Date(gap.timestamp_ms).toISOString());
   assert.match(recent(), /4\.25\sSUI/);
   assert.match(recent(), /2\.5\sBROOK/);
   assert.doesNotMatch(recent(), /9\.5\sSUI/, "an alternate cursor from previously covered history stays out");
@@ -781,6 +788,8 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await act(async () => { await settleQueries(client); });
   assert.match(recent(), /3\.5\sBROOK/, "the received fill from that checkpoint stays visible");
   assert.match(recent(), /4\.4\sSUI/, "the distinct missed fill is recovered");
+  assert.match(pressure(), /Net −\$192 · last 20 trades · Last known trade/);
+  assert.equal(newestTime(), new Date(unfinished.timestamp_ms).toISOString());
   assert.doesNotMatch(recent(), /9\.75\sSUI/, "the alternate in the partial checkpoint is excluded by its writer marker");
   assert.equal(flashes().length, 2);
 
@@ -794,6 +803,8 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   assert.match(pill()?.textContent ?? "", /Buy 4\.50\sSUI/);
   assert.match(rows().map((row) => row.textContent).join(" "), /3\.5\sBROOK/);
   assert.equal(flashes().length, 3, "a genuinely new live pinned fill can flash during fallback");
+  assert.match(pressure(), /Net −\$168 · last 20 trades/);
+  assert.equal(newestTime(), new Date(pinned.timestamp_ms).toISOString());
 
   const matchMedia = window.matchMedia.bind(window);
   t.mock.method(window, "matchMedia", (query: string) => ({

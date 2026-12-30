@@ -27,7 +27,7 @@ import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
 import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import { rowFacts } from "./coin-market-facts.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
-import { formatTime } from "#web/components/launchpad/coin/coin-format.ts";
+import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 import type { LastTrade, TradeCounts } from "./listed-pressure.ts";
 import { SERVICES_RULE, STAT_WORD, TOP10_NOTE, TOP10_SERVICES_WORD, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
@@ -162,9 +162,8 @@ function PressureAge({ at, live }: LastTrade) {
   const now = useCommitClock(at !== null);
   if (at === null) return <>Time unavailable</>;
   const age = now ? bxAgo(at, now) : null;
-  return <>{live ? "Last trade" : "Last known trade"} <time dateTime={new Date(at).toISOString()} title={formatTime(at)}>
-    {age === "now" ? "just now" : age ? `${age} ago` : "—"}
-  </time></>;
+  const displayText = age === "now" ? "just now" : age ? `${age} ago` : "—";
+  return <>{live ? "Last trade" : "Last known trade"} <DateStamp at={at} label="last trade time" displayText={displayText} /></>;
 }
 
 /** The net and the period it covers stay independent of the selected chart range. */

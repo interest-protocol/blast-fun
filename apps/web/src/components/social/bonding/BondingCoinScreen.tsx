@@ -1592,8 +1592,7 @@ function useLegacyCoinActivity(coinType: string, poolKey: VenuePoolKey, poolKeys
   const trades = useIndexedPoolTradeView(poolKeys, poolKey, tape);
   const solid = useIndexedPoolSolid(coinType, poolKeys, quote, liveScreen && !tape.live);
   const cue = latestCoinTapeCue(tape, indexedHistoryCue(trades.historyHead, quote), solid);
-  // Never reach across a known gap in a coin's shared tape to fill the bar.
-  const swaps = tape.data ? newestStretch(tape) : poolPressureSwaps(trades.pending || trades.unavailable ? [] : trades.rankable);
+  const swaps = trades.pressureRows ? poolPressureSwaps(trades.pressureRows) : newestStretch(tape);
   return { live, discovery, trades, cue, tape: { swaps, live: tape.live } };
 }
 

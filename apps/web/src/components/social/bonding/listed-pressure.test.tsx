@@ -64,6 +64,7 @@ test("a quiet reload shows the newest 20 trades with their own time, even with a
     assert.deepEqual(sample, { bought: 300, sold: 100, buyers: 1, sellers: 1, unpriced: 0, window: "last 20 trades", lastTrade: { at, live: false } });
     const doc = new JSDOM(renderToStaticMarkup(<PressureBar pressure={sample} />)).window.document;
     assert.equal(doc.querySelector("time")?.dateTime, new Date(at).toISOString());
+    assert.match(doc.querySelector("time")?.closest("button")?.getAttribute("aria-label") ?? "", /last trade time.*08:00:00 UTC/i);
     assert.match(doc.body.textContent ?? "", /Net \+\$200 · last 20 trades/);
   }
   assert.equal(listedPressure(day, [], false, at), null);
