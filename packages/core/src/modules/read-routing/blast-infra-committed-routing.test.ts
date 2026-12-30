@@ -58,6 +58,8 @@ const paths = [
   `/v1/creator-claims?recipient=${id}`,
   "/v1/pads/coins?sort=new",
   `/v1/pads/coins/${id}/candles?interval=1m`,
+  `/v1/pads/coins/${id}/traders?period=7d`,
+  `/v1/pads/coins/${id}/wallets/${id}`,
   `/v1/creator-claims?account=${"a".repeat(64)}`,
 ];
 

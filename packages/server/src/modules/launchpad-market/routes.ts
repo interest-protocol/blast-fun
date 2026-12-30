@@ -26,7 +26,7 @@ import {
   walletLaunchRewardsPath,
 } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import { PAD_COINS_QUERY, PAD_PAGE_QUERY, padCandlesPath, padCoinPath, padCoinsPath, padHoldersPath, padTradesPath } from "@blast/core/modules/launchpad-contract/pads.ts";
+import { PAD_COINS_QUERY, PAD_HOLDERS_QUERY, PAD_TRADERS_QUERY, PAD_TRADES_QUERY, padCandlesPath, padCoinPath, padCoinsPath, padHoldersPath, padTradersPath, padTradesPath, padWalletPath } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { PAD_HOME_PADS, type PadHomeScope } from "@blast/core/modules/launchpad-contract/pad-home.ts";
 import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venues.ts";
 
@@ -64,6 +64,7 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * | `GET /pads/coins` and `/pads/coins/{launch_id}` (the iPhone app) | `/v1/pads/coins…`       | `launchpad_market_coin`     |
  * | `GET /pads/home` or `?pad=` (the iPhone app)  | kept ready from `/v1/pads/coins` (pad-home.ts) | `launchpad_market_coin` |
  * | `GET /pads/coins/{launch_id}/{candles, trades or holders}` | the same under `/v1`          | that read's own, as above   |
+ * | `GET /pads/coins/{launch_id}/traders` and `/pads/coins/{launch_id}/wallets/{address}` | the same under `/v1` | `launchpad_market_holders` |
  *
  * A visible tab re-reads each destination every 15 s (`useMarketPoll`): one
  * holder page, Activity's pages and flow, and the fees; the chart takes trades
@@ -539,9 +540,9 @@ function poolRoute(venue: string, poolId: string, sub: string | undefined, param
   }
 }
 
-/** Every launchpad's coins, for the iPhone app: the list, a coin, and its candles, trades and holders. */
-function padRoute([list, launchId, sub, ...rest]: readonly string[], params: URLSearchParams): Matched | null {
-  if (list !== "coins" || rest.length > 0) return null;
+/** Every launchpad's coins: the list, a coin, and its candles, trades, holders, top traders and one wallet's part in it. */
+function padRoute([list, launchId, sub, address, ...rest]: readonly string[], params: URLSearchParams): Matched | null {
+  if (list !== "coins" || rest.length > 0 || (address === undefined) === (sub === "wallets")) return null;
   if (launchId === undefined) return { route: "coin", path: () => padCoinsPath(query(params, PAD_COINS_QUERY)), cache: shortCache };
   switch (sub) {
   case undefined:
@@ -549,9 +550,13 @@ function padRoute([list, launchId, sub, ...rest]: readonly string[], params: URL
   case "candles":
     return candleRoute(params, (request) => padCandlesPath(launchId, request), padsCommitted);
   case "trades":
-    return { route: "trades", path: () => padTradesPath(launchId, query(params, PAD_PAGE_QUERY)), cache: shortCache };
+    return { route: "trades", path: () => padTradesPath(launchId, query(params, PAD_TRADES_QUERY)), cache: params.has("trader") ? privateCache : shortCache };
   case "holders":
-    return { route: "holders", path: () => padHoldersPath(launchId, query(params, ["limit"])), cache: shortCache };
+    return { route: "holders", path: () => padHoldersPath(launchId, query(params, PAD_HOLDERS_QUERY)), cache: shortCache };
+  case "traders":
+    return { route: "holders", path: () => padTradersPath(launchId, query(params, PAD_TRADERS_QUERY)), cache: params.has("wallet") ? privateCache : shortCache };
+  case "wallets":
+    return { route: "holders", path: () => (query(params, []), padWalletPath(launchId, address)), cache: privateCache };
   default:
     return null;
   }

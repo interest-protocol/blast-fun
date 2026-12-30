@@ -122,7 +122,7 @@ const COMMITTED_READ_PATHS = [
   ),
   new RegExp(`^/v1/vaults/${ID_SEGMENT}(?:/rewards)?$`),
   new RegExp(`^/v1/partners/${ID_SEGMENT}$`),
-  new RegExp(`^/v1/pads/coins(?:/${ID_SEGMENT}(?:/(?:trades|candles|holders))?)?$`),
+  new RegExp(`^/v1/pads/coins(?:/${ID_SEGMENT}(?:/(?:trades|candles|holders|traders|wallets/${ID_SEGMENT}))?)?$`),
 ];
 
 /** A read whose list of wallets is too long for a query. */
