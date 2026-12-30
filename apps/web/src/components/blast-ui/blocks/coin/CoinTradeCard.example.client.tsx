@@ -5,13 +5,13 @@ import { useState } from "react";
 import { quoteRows, type QuoteFacts } from "./quote-rows.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
-import { TransactionForm } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { AmountPresets } from "./AmountPresets.tsx";
-import { CoinTradeCard, SlippageChoices, TradeBalance, TradeCoin, TradeDock, TradePair, TradePanel, type TradeSide } from "./CoinTradeCard.tsx";
+import { CoinTradeCard, SlippageChoices, TradeBalance, TradeCoin, type TradeSide } from "./CoinTradeCard.tsx";
+import { TicketForm } from "./TicketForm.tsx";
 import styles from "./coin-trade-card.module.css";
 
 type Story = "graduated" | "curve" | "curve-sell" | "quote-coin" | "signed-out" | "reading" | "over" | "docked" | "long-route" | "review" | "failed";
@@ -36,6 +36,8 @@ const FILLED: QuoteFacts = {
   route: "Cetus",
 };
 const EMPTY: QuoteFacts = { minimum: null, blastFee: null, network: "Paid by Blast", rate: null, impact: null, slippage: "1%", route: null };
+
+const FEES = [{ label: "Blast fee", said: "0.3%", usd: 0.003 }, { label: "Pool fee", said: "0.25%", usd: 0.0025 }, { label: "Network fee", said: "network fee", usd: 0 }];
 
 /** Each story's coins and figures: what a trader sees on that kind of coin. */
 type Setup = Readonly<{ side: TradeSide; pay: Coin; get: Coin; amount: string; out: string; payFixed: boolean; getFixed: boolean; payBalance: string; getBalance: string }>;
@@ -110,25 +112,28 @@ export function CoinTradeCardExample({ story }: Readonly<{ story: Story }>) {
   const filled = setup.amount !== "";
   const verb = `${side === "buy" ? "Buy" : "Sell"} ${side === "buy" ? setup.get.symbol : setup.pay.symbol}`;
   return (
-    <CoinTradeCard id="story-trade" side={side} onSide={setSide} data-trade-dock={story === "docked" || undefined}
+    <CoinTradeCard id="story-trade" side={side} onSide={setSide} 
       modes={<UnderlineTabs label="Order type" tabs={MODES} tab={mode} names={NAMES} onTab={setMode} />}>
       <div id={`story-trade-panel-${side}`} role="tabpanel" aria-labelledby={`story-trade-tab-${side}`} className={styles.card}>
-        <TransactionForm aria-label={verb} inputs={<TradePair>
-          <TradePanel kind="pay" label={side === "buy" ? "You pay" : "You sell"} labelFor="story-amount"
-            balance={<PayBalance story={story} setup={setup} />}
-            value={amount}
-            amount={<TextField line id="story-amount" value={amount} placeholder="0" inputMode="decimal" autoComplete="off" aria-invalid={story === "over"} {...decimalFieldProps(setAmount)} />}
-            coin={setup.payFixed ? <TradeCoin coin={setup.pay} /> : <Picker coin={setup.pay} />}
-            usd={filled ? "$1.00" : null}
-            presets={<AmountPresets onPick={() => undefined} />} />
-          <TradePanel kind="receive" label="You get" balance={<GetBalance story={story} setup={setup} />}
-            value={setup.out} muted={!filled}
-            coin={setup.getFixed ? <TradeCoin coin={setup.get} /> : <Picker coin={setup.get} />}
-            usd={filled ? "$0.99" : null} />
-        </TradePair>}
+        <TicketForm aria-label={verb} side={side}
+          pay={{
+            label: side === "buy" ? "You pay" : "You sell", labelFor: "story-amount", symbol: setup.pay.symbol, dollar: setup.pay === USDC,
+            balance: <PayBalance story={story} setup={setup} />,
+            value: amount,
+            amount: <TextField line id="story-amount" value={amount} placeholder="0" inputMode="decimal" autoComplete="off" aria-invalid={story === "over"} {...decimalFieldProps(setAmount)} />,
+            coin: setup.payFixed ? <TradeCoin coin={setup.pay} /> : <Picker coin={setup.pay} />,
+            usd: filled ? "$1.00" : null,
+            presets: <AmountPresets onPick={() => undefined} />,
+          }}
+          get={{
+            label: "You get", balance: <GetBalance story={story} setup={setup} />, value: setup.out, muted: !filled, symbol: setup.get.symbol,
+            coin: setup.getFixed ? <TradeCoin coin={setup.get} /> : <Picker coin={setup.get} />,
+            usd: filled ? "$0.99" : null,
+          }}
+          fees={filled ? FEES : null}
           {...quoteRows(storyRows(story, filled), <SlippageChoices bps={slippage} onChange={setSlippage} />)} detailsOpen={open} onDetailsOpen={setOpen}
           waiting={story === "reading"} error={story === "failed" ? "The price moved before the trade landed. Nothing was sent." : null}
-          action={storyAction(story, filled, verb)} dock={(end) => <TradeDock docked={story === "docked"}>{end}</TradeDock>} />
+          action={storyAction(story, filled, verb)} />
       </div>
     </CoinTradeCard>
   );

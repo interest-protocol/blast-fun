@@ -27,8 +27,8 @@ const SENDER = `0x${"7a3f".repeat(16)}`;
 
 /**
  * Every page the phone's Profile menu opens, windows with a line under their title, one with an action on the right,
- * a step that draws its own head, the coin page's trade sheet, which is the older `Sheet`, and Withdraw from an empty
- * form to one ready to send. On a desktop the same Withdraw stands in the portfolio drawer and in the wallet dialog.
+ * a step that draws its own head, and Withdraw from an empty form to one ready to send. The coin page's trade sheet is
+ * not here: it gives its head's room to the trade, and has its own test below. On a desktop the same Withdraw stands in the portfolio drawer and in the wallet dialog.
  */
 async function loadSheets() {
   const [appearance, audio, controls, display, quickBuy, status, sheet, kitWindow, health, swap, review, button, bridge, trade, wallet, flow, portfolio] = await Promise.all([
@@ -83,7 +83,6 @@ async function loadSheets() {
     "Bridge coins": <flow.PhoneWalletFlowSheet activeWallet={null} onOpenChange={noop} open tab="bridge">
       <bridge.BridgeDemoExample frame="bare" start={{ pick: "ext" }} />
     </flow.PhoneWalletFlowSheet>,
-    Trade: <trade.TradeSheet onClose={noop} open title="Trade">Amount</trade.TradeSheet>,
     "Withdraw empty": <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="form" />,
     "Withdraw cut address": <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="address" />,
     "Withdraw lookup": <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="lookup" />,
@@ -91,7 +90,8 @@ async function loadSheets() {
     Withdraw: <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="ready" />,
   };
   const bridging = (frame: "desktop" | "phone", amount: string) => <bridge.BridgeDemoExample frame={frame} start={{ amount, wallet: { name: "MetaMask", family: "evm", net: "base" } }} />;
-  return { phones, desktop, bridging };
+  const tradeSheet = <trade.TradeSheet onClose={noop} open title="Trade">Amount</trade.TradeSheet>;
+  return { phones, desktop, bridging, tradeSheet };
 }
 
 const load = () => withStyles(loadSheets);
@@ -102,7 +102,7 @@ const styledSheets = () => (loaded ??= load());
 /** What each head offers: Close, one way back, or both on a step inside a window. */
 const BUTTONS: Readonly<Record<string, readonly string[]>> = {
   "Quick buy": ["Back", "Close"], Theme: ["Back", "Close"], Sound: ["Back", "Close"], Status: ["Back", "Close"],
-  Display: ["Close"], Swap: ["Close"], Review: ["Close"], Overlays: ["Close"], Trade: ["Close"],
+  Display: ["Close"], Swap: ["Close"], Review: ["Close"], Overlays: ["Close"],
   "Bridge coins": ["Back"], Withdraw: ["Back"],
   "Withdraw empty": ["Back"], "Withdraw cut address": ["Back"], "Withdraw lookup": ["Back"], "Withdraw name": ["Back"],
 };
@@ -153,6 +153,36 @@ test("every phone sheet has its handle, title and buttons in one place, and With
       const { field, dock, button } = await readWithdraw(page);
       assert.ok(field <= dock, `the address stays above Withdraw at ${width} px: ${field} over ${dock}`);
       assert.ok(button < keyboard, `Withdraw stays above the keyboard at ${width} px: ${button} of ${keyboard}`);
+    }
+  }
+});
+
+/** Jose, 2026-12-30: pulling it down closes it, so its title and Close take no room; a keyboard and a screen reader keep both. */
+test("a phone's trade sheet stands on the bottom edge, and its Close shows while a keyboard is on it", async (t) => {
+  const browser = await openChrome(t);
+  if (!browser) return;
+  const { parts: { tradeSheet }, styles } = await styledSheets();
+  const page = await browser.newPage({ hasTouch: true, isMobile: true });
+  const html = await draw(tradeSheet);
+  for (const [width, height] of [[390, 844], [390, 659], [320, 568]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const css of cssOrders(styles)) {
+      await showMarkup(page, html, css);
+      const sheet = page.getByRole("dialog", { name: "Trade" });
+      const box = (await sheet.boundingBox())!;
+      assert.deepEqual([box.x, box.width, box.y + box.height], [0, width, height], `it meets the screen's edges at ${width} px`);
+      assert.ok(box.y >= 44, `there is room to press above it at ${height} px: ${box.y} px`);
+      const close = sheet.getByRole("button", { name: "Close" });
+      const shown = () => close.evaluate((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return document.elementFromPoint(x + width / 2, y + height / 2)?.closest("button") === button;
+      });
+      assert.equal(await shown(), false, "no Close over the trade");
+      await page.keyboard.press("Tab");
+      // A key first, so the focus shows as a keyboard's does.
+      await page.keyboard.press("Tab");
+      await close.focus();
+      assert.equal(await shown(), true, "a keyboard on it brings it up");
     }
   }
 });

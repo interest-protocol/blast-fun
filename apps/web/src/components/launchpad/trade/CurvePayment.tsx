@@ -22,6 +22,8 @@ import { useSettledPayDefault } from "#web/components/social/coins/use-settled-p
 import { coinTypeName } from "#web/components/social/coins/coin-model.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import type { TicketFee } from "#web/components/blast-ui/blocks/coin/ticket-fees.ts";
+import { routeFees } from "#web/components/social/coins/swap-model.ts";
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import type { CurveTradeInput } from "./curve-adapter";
@@ -43,6 +45,8 @@ export type CurvePayment = Readonly<{
   control: ReactNode;
   /** The route, its fee and what comes back, under Details. */
   details: readonly FormFact[];
+  /** What the route itself costs, for the trade's total. */
+  fees: readonly TicketFee[];
   /** The line above the button: Home's pay coin is gone from the wallet. */
   notice: string | null;
   /** Why this payment cannot go through, on the button. */
@@ -118,6 +122,7 @@ export function useCurvePayment(
       },
     }),
     details: route && ready && quote ? routeRows({ ...route, quote, symbol: curve?.symbol }) : [],
+    fees: route && ready && quote ? routeFees(quote, "Routing fee") : [],
     ...prefillSaid(
       buy ? prefilled.notice : null,
       route && paymentBlock({ status, quote, selected: route.selected, balance: payBalance, needed: neededAtoms(body) }, paths),

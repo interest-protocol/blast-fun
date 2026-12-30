@@ -768,6 +768,17 @@ The board's keyboard hint (`.k-key`), desktop only: the kit hides it under 761 p
 | `keychip-inline` | Hotkey, inline | desktop |
 | `keychip-on-action` | Hotkey on a pink action | desktop |
 
+### Keypad
+
+[kit/Keypad.tsx](kit/Keypad.tsx) · examples [kit/Keypad.example.tsx](kit/Keypad.example.tsx) · `/dev/ui#kit/Keypad`
+
+A number pad of the app's own, for a form that must keep the rest of the page in view: the phone's keyboard would cover it.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `keypad` | Keypad: hold Delete to clear | phone |
+| `keypad-off` | While the wallet is asked | phone |
+
 ### KitButton
 
 [kit/KitButton.tsx](kit/KitButton.tsx) · examples [kit/KitButton.example.tsx](kit/KitButton.example.tsx) · `/dev/ui#kit/KitButton`

@@ -1,3 +1,4 @@
+import type { TicketFee } from "#web/components/blast-ui/blocks/coin/ticket-fees.ts";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { balanceFigure } from "#web/lib/market-format.ts";
 import type { TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
@@ -172,6 +173,9 @@ export function dollarCoin(coinType: string): boolean {
   return coreCoin(coinType)?.category === "Stablecoin";
 }
 
+/** What a trade spends, as a phone's button says it: "$50" of a dollar coin, else "5 SUI". */
+export const spentText = (amount: string, symbol: string, coinType: string) => (dollarCoin(coinType) ? `$${amount}` : amountWith(amount, symbol));
+
 /** `≈ $342.00`, or the bare `—` when the dollar value is unknown. */
 const approx = (usd: string) => (usd === NO_VALUE ? NO_VALUE : `≈ ${usd}`);
 
@@ -272,6 +276,31 @@ function networkFee(quote: SocialTradeQuote | null, walletFee: SwapWalletFee): R
   const fee = quote?.network_fee;
   if (fee?.payer === "wallet" && fee.estimate_mist != null) return { network: `≈ ${sui(fee.estimate_mist)}` };
   return { network: fee?.label ?? feePayer(walletFee) };
+}
+
+/** Dollars for `atoms` of a side the quote has in dollars; null where it has none. */
+function shareUsd(atoms: string | null, whole: string | null, usd: string | null): number | null {
+  if (atoms === null || whole === null || usd === null || whole === "0") return null;
+  return Number(atoms) / Number(whole) * Number(usd);
+}
+
+/** The fees inside a routed trade: the pools' own, from what goes in, and Blast's, from what comes out before it is `amount_out`. */
+export function routeFees(quote: SocialTradeQuote, blastLabel = "Blast fee"): readonly TicketFee[] {
+  const { blast_fee_bps: blast, fee_bps: pool, amount_in_usd: paid, amount_out_usd: got } = quote;
+  return [
+    ...(blast ? [{ label: blastLabel, said: bpsPercent(blast), usd: got === null ? null : Number(got) * blast / (10_000 - blast) }] : []),
+    // A route whose pools name no fee still has one, so the total says that it is not in it.
+    ...(pool === 0 ? [] : [{ label: "Pool fee", said: pool === null ? "pool fee" : bpsPercent(pool), usd: pool === null || paid === null ? null : Number(paid) * pool / 10_000 }]),
+  ];
+}
+
+/** Every fee of a coin trade, for its total; null before a quote prices it. */
+export function coinQuoteFees(quote: SocialTradeQuote | null, inCoin: WalletCoinView, outCoin: WalletCoinView, walletFee: SwapWalletFee): readonly TicketFee[] | null {
+  if (quote === null || quote.unavailable_reason !== null || quote.in_coin !== inCoin.coinType || quote.out_coin !== outCoin.coinType) return null;
+  const mist = quote.network_fee?.payer === "wallet" ? quote.network_fee.estimate_mist : null;
+  const suiUsd = inCoin.key === "sui" ? shareUsd(mist, quote.amount_in, quote.amount_in_usd) : outCoin.key === "sui" ? shareUsd(mist, quote.amount_out, quote.amount_out_usd) : null;
+  const paid = quote.network_fee ? quote.network_fee.payer === "blast" : walletFee === "sponsored";
+  return [...routeFees(quote), { label: "Network fee", said: mist == null ? "network fee" : amountWith(suiText(mist), "SUI"), usd: paid ? 0 : suiUsd }];
 }
 
 /** Why a quote shows no price impact (OA-29), in the screen's words; nothing stands in for the figure. */

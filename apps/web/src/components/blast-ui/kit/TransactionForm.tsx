@@ -26,6 +26,8 @@ export type FormFact = Readonly<{
   wide?: true;
   /** The sum the button asks for. */
   total?: true;
+  /** Stays in view where a form keeps its other rows behind a tap. A row with a `tone` always does. */
+  pin?: true;
 }>;
 
 type DataProps = Readonly<Record<`data-${string}`, string | boolean | undefined>>;
@@ -158,7 +160,7 @@ export function TransactionForm({ inputs, settings, facts, details, detailsOpen,
       {settings ? <div className={styles.settings}>{settings}</div> : null}
     </fieldset> : null}
     <div className={styles.rows}>
-      <SmoothHeight><FactRows aria-label="Costs and terms" id={costs} rows={facts} waiting={waiting} /></SmoothHeight>
+      {facts.length > 0 ? <SmoothHeight><FactRows aria-label="Costs and terms" id={costs} rows={facts} waiting={waiting} /></SmoothHeight> : null}
       {details ? <Details onOpen={onDetailsOpen} open={detailsOpen} rows={details} waiting={waiting} /> : null}
     </div>
     {dock ? dock(end) : end}

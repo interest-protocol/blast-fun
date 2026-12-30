@@ -12,7 +12,7 @@ import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx"
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Seg, SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
@@ -24,8 +24,8 @@ export type TradeSide = "buy" | "sell";
 /**
  * The one Buy/Sell card on every coin page, whatever trades the coin underneath (its bonding curve,
  * a graduated pool, a listed coin's routes). Read in order: the side, the order type, what you pay,
- * what you get, its costs, the action. Both tab rows always render, so a coin without orders still
- * puts its pay box at the same height as one with them.
+ * what you get, its costs, the action. The room of both tab rows is always kept, so a coin without orders still
+ * puts its pay box at the same height as one with them. A phone has them side by side.
  */
 export function CoinTradeCard({ id, side, onSide, sideLocked = false, modes, className, children, ...data }: Readonly<{
   /** Prefix for the side tabs and their panels: `${id}-tab-buy`, `${id}-panel-buy`. */
@@ -39,12 +39,14 @@ export function CoinTradeCard({ id, side, onSide, sideLocked = false, modes, cla
   className?: string;
   children: ReactNode;
 } & Record<`data-${string}`, string | boolean | undefined>>) {
+  const phone = usePhoneLayout();
   return (
     <div {...data} className={clsx(styles.card, className)} data-trade-card="">
+      <div className={styles.tabs}>
       <SegTabs<TradeSide>
         aria-label="Trade direction"
         className={toolbar.control}
-        size="lg"
+        size={phone ? "md" : "lg"}
         value={side}
         onValueChange={onSide}
         items={(["buy", "sell"] as const).map((value) => ({
@@ -56,6 +58,7 @@ export function CoinTradeCard({ id, side, onSide, sideLocked = false, modes, cla
         }))}
       />
       <div className={styles.modes}>{modes}</div>
+      </div>
       {children}
     </div>
   );

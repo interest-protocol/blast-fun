@@ -139,7 +139,7 @@ async function openTicket(t: test.TestContext, { tab, side, phone = false, signe
   t.after(close);
   const form = host === "rail" ? <Rail first={side} quote={quote} /> : <Swap first={side} listed={listed} outside={outside} quote={suiPool ? { ...sui, atoms: 0n } : usd} />;
   await act(async () => root.render(withQueryClient(client, <ToastRoute show={(title, options) => { toasts.push(title); tones.push(options?.tone); }}><SocialViewerProvider signedIn getAccessToken={async () => null}>{signedBy(form, signers, coinPage)}</SocialViewerProvider></ToastRoute>)));
-  const tabOf = (name: string) => container.querySelector<HTMLElement>(`[role="tab"]:is([aria-label^="${name}"], [id$="-tab-${name}"])`)!;
+  const tabOf = (name: string) => [...container.querySelectorAll<HTMLElement>('[role="tab"]')].find((one) => one.textContent!.toLowerCase() === name.toLowerCase())!;
   const choose = (name: string) => act(async () => tabOf(name).click());
   await choose(tab);
   // The ticket reads the header's wallet when it opens, and what belongs to a wallet (a recipient) starts over with it.
@@ -1139,7 +1139,7 @@ test("another wallet is chosen for one DCA, and never carried into the next", as
 /** The signed-in order action's text inside the sheet's dock, and anywhere on the ticket. */
 async function orderAction(t: test.TestContext, phone: boolean, tab: "Limit" | "DCA", side: "buy" | "sell") {
   const { text, close } = await openTicket(t, { tab, side, phone });
-  const found = { docked: text(".dock > * [data-trade]"), shown: text("[data-trade]") };
+  const found = { docked: text(".foot [data-trade]"), shown: text("[data-trade]") };
   await close();
   return found;
 }

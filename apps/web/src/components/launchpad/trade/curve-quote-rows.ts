@@ -1,6 +1,7 @@
 import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
 import { sameCoinType } from "#web/components/social/coins/pay-route.ts";
 import { ratioText } from "#web/components/social/coins/swap-model.ts";
+import type { TicketFee } from "#web/components/blast-ui/blocks/coin/ticket-fees.ts";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
@@ -45,6 +46,32 @@ export function curveQuoteRows({ estimate, asset, direction, rate, slippageBps, 
     },
     extra: [...curveExtras(estimate, bonded, asset), ...payment],
   };
+}
+
+/**
+ * What a curve trade costs, fee by fee, for its total. The estimate and the reviewed trade both say the curve's own fee
+ * in words ("0.05 SUI and 120 JOEY"), so it is read back from them: display only. `each`: dollars a coin.
+ */
+export function curveFees(
+  estimate: IndicativeEstimate | null | undefined, asset: Asset | null, each: Readonly<{ quote: number; coin: number }> | null,
+  network: string | null, route: readonly TicketFee[],
+): readonly TicketFee[] | null {
+  if (!estimate || !asset) return null;
+  const priced = (text: string): TicketFee => {
+    const cost = (symbol: string, decimals: number, usd: number | undefined) => {
+      const atoms = text.endsWith(` ${symbol}`) ? parseFormattedAtomic(text.slice(0, -symbol.length - 1), decimals) : null;
+      return atoms === null || usd === undefined ? null : Number(atoms) / 10 ** decimals * usd;
+    };
+    return {
+      label: "Curve fee", said: displayUnits(compactTradeText(text, asset), asset),
+      usd: cost(asset.quote.symbol, asset.quote.decimals, each?.quote) ?? cost(asset.symbol, asset.decimals, each?.coin),
+    };
+  };
+  return [
+    ...(estimate.detail?.split(" and ").map(priced) ?? []),
+    ...route,
+    { label: "Network fee", said: "network fee", usd: network === "Paid by Blast" ? 0 : null },
+  ];
 }
 
 /** Who pays the network fee for the wallet this card signs with: Blast for its own wallet, else the wallet's SUI. */

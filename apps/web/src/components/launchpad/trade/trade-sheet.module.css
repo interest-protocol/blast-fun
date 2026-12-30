@@ -1,5 +1,7 @@
 /* A long ticker in the title breaks inside itself instead of pushing the close button off the sheet (rule 25). */
-.sheet > :first-child > h2 { min-width: 0; overflow-wrap: anywhere; }
+.head h2 { min-width: 0; overflow-wrap: anywhere; }
+/* A wide sheet has them as every sheet does, straight on the sheet. */
+.head { display: contents; }
 @media (width > 760px) {
   /* Held at its top, where its usual height and a message put it in the middle: a message or an open row grows it
      downward, and the button stays under the pointer. */
@@ -16,38 +18,45 @@
 .sheet.sheet > :last-child:has([data-trade-dock]) { margin-block-end: 0; }
 
 /*
- * On a phone the sheet keeps one height for Buy, Sell and every result, so switching sides never moves
- * the tabs, and the action sits on its bottom edge, so it never moves either (Jose, 2026-11-28: no layout
- * shift on state changes). The height is the sheet's full one, capped near Buy's own on a tall phone, so
- * no screen opens on a wide gap; a side taller than that scrolls under its docked action. Every box from the sheet down
- * to the form fills it, and the free space goes above the action (TransactionForm). Without `:has()` none of this applies and the sheet sizes to its content, as before.
+ * On a phone the sheet stands on the screen's bottom edge at one height for every coin, side and order, so neither the
+ * tabs nor the keys nor the button ever move, and the live chart keeps the room above it (Jose, 2026-12-30). A taller
+ * phone gives the chart most of its extra room and the keys the rest. Every box from the sheet down to the form fills
+ * it (ticket-form.module.css), so what does not fit scrolls between the tabs and the keys.
  */
-@supports selector(:has(*)) {
-  @media (max-width: 760px) {
-    .sheet:has([data-trade-card]) { block-size: min(calc(var(--sheet-viewport-height, 100dvh) * .92), 38rem); }
-    /* The rail itself identifies the trade sheet. Keep the existing specificity
-       without invalidating every child when unrelated DOM changes. */
-    .sheet div:has([data-trade-card]),
-    .sheet.sheet [data-trade-card] { display: flex; flex-direction: column; flex: 1 0 auto; }
-    .sheet.sheet [data-trade-card] > * { min-width: 0; }
-    .sheet.sheet [data-trade-card] > [role="tabpanel"] { flex: 1 0 auto; }
-    /* The form fills the sheet on every tab, so the button stays put between them. */
-    .sheet.sheet [data-trade-card] > [role="tabpanel"]:has(> [data-transaction-form]) { display: grid; }
+@media (max-width: 760px) {
+  .sheet.sheet {
+    --sheet-foot: max(.75rem, env(safe-area-inset-bottom, 0px));
+    --ticket-keys: clamp(11rem, 100dvh * .5 - 9.5rem, 15rem);
+    align-self: end;
+    block-size: min(calc(var(--ticket-keys) + 20rem + var(--sheet-foot)), calc(var(--sheet-viewport-height, 100dvh) - 2.75rem));
+    max-block-size: none;
+    margin-inline: -.5rem;
+    margin-block-end: calc(-1 * max(.5rem, env(safe-area-inset-bottom, 0px)));
+    inline-size: calc(100% + 1rem);
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    padding-block: 1.25rem var(--sheet-foot);
+    gap: 0;
+    overflow: hidden;
+  }
+  /* Pulled down to close, so neither takes a row. A keyboard's focus brings the button up. */
+  .head { display: block; position: absolute; z-index: 4; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .head:has(:focus-visible) { inset: 0 0 auto; inline-size: auto; block-size: 4.25rem; clip-path: none; background: var(--card); }
+  .sheet > div:last-child, .sheet > div:last-child div:has([data-trade-card]),
+  .sheet.sheet [data-trade-card], .sheet.sheet [data-trade-card] > [role="tabpanel"] {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 0;
+    min-block-size: 0;
+    min-inline-size: 0;
   }
 }
 
-/* Only the Coin page has this execution slot. Leave Home's quick trade sheet unchanged. */
+/* The chart above the sheet is part of the trade: the page behind keeps its light. */
+:global([data-sheet-scrim]):has(> .overChart) > :global(.k-scrim.k-scrim.k-scrim) { -webkit-backdrop-filter: none; backdrop-filter: none; background: none; }
+
+/* A message over the sheet would cover its keys, so it stands at the top while the sheet is open. */
 @media (max-width: 760px) {
-  .sheet:has([data-coin-execution]) { gap: 1.125rem; }
-  /* One height for every coin's card: the same parts, so Buy and Sell on any coin open the same sheet. */
-  .sheet:has([data-coin-execution] [data-trade-card]) {
-    block-size: min(calc(var(--sheet-viewport-height, 100dvh) * .92), 42.5rem);
-  }
-  @media (max-height: 680px) {
-    .sheet:has([data-coin-execution] [data-trade-card]) {
-      block-size: calc(var(--sheet-viewport-height, 100dvh) - 2rem);
-      max-height: calc(var(--sheet-viewport-height, 100dvh) - 2rem);
-      gap: 1rem;
-    }
-  }
+  :global(body):has(.sheet) :global(ol[data-sonner-toaster][data-sonner-toaster]) { inset-block: calc(env(safe-area-inset-top, 0px) + .5rem) auto; }
 }

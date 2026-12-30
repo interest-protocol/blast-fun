@@ -39,6 +39,3 @@
 [data-blast-ui] .count.count { flex: none; inline-size: 4.5rem; font-weight: 600; }
 [data-blast-ui] .cap.cap { flex: 99 1 8.5rem; min-inline-size: 0; font-weight: 600; }
 [data-blast-ui] .count.count input, [data-blast-ui] .cap.cap input { font-size: 1rem; }
-
-/* Catalog example only: the phone sheet's dock, a sticky band on the card. */
-.dock { position: sticky; inset-block-end: 0; padding-block: .75rem 1rem; background: var(--card); }

@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+
+const { window } = installTestDom();
+Object.assign(globalThis, { InputEvent: window.InputEvent });
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { KeypadExample } = await import("./Keypad.example.client.tsx");
+
+/** The pad under a field that starts at 50, and the ways to press a key. */
+async function pad(t: import("node:test").TestContext, disabled = false) {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  await act(async () => root.render(<KeypadExample disabled={disabled} />));
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const field = container.querySelector("input")!;
+  const key = (name: string) => [...container.querySelectorAll<HTMLButtonElement>("[data-keypad-keys] button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent) === name)!;
+  const point = (name: string, type: string, at: Partial<PointerEventInit> = {}) => act(async () => {
+    key(name).dispatchEvent(new window.PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: 20, clientY: 20, ...at }));
+  });
+  const click = (name: string, detail = 0) => act(async () => { key(name).dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, detail })); });
+  /** A finger's whole press, with the click a browser sends after it. */
+  const tap = async (...names: string[]) => {
+    for (const name of names) { await point(name, "pointerdown"); await point(name, "pointerup"); await click(name, 1); }
+  };
+  return { field, key, point, click, tap };
+}
+
+test("each key types once, through the field's own rules, and the phone's keyboard stays down", async (t) => {
+  const { field, tap } = await pad(t);
+  assert.equal(field.inputMode, "none");
+  await tap("1", "Decimal point", "5", "Decimal point", "0");
+  assert.equal(field.value, "501.50", "one decimal mark");
+  await tap("Delete", "Delete", "Delete");
+  assert.equal(field.value, "501");
+  assert.notEqual(document.activeElement, field, "a key never takes the focus");
+});
+
+test("an empty amount takes a decimal mark as 0., and a leading 0 gives way", async (t) => {
+  const { field, tap } = await pad(t);
+  await tap("Delete", "Delete", "Decimal point", "2");
+  assert.equal(field.value, "0.2");
+  await tap("Delete", "Delete", "7");
+  assert.equal(field.value, "7");
+});
+
+test("a field in use is typed at its caret", async (t) => {
+  const { field, tap } = await pad(t);
+  await act(async () => { field.focus(); field.setSelectionRange(1, 1); });
+  await tap("3");
+  assert.equal(field.value, "530");
+  await act(async () => field.setSelectionRange(0, 3));
+  await tap("8");
+  assert.equal(field.value, "8", "what is picked is written over");
+});
+
+test("two thumbs down at once both count, and a finger that slides pulls the sheet instead", async (t) => {
+  const { field, point, tap } = await pad(t);
+  await point("1", "pointerdown", { pointerId: 1 });
+  await point("2", "pointerdown", { pointerId: 2 });
+  await point("1", "pointerup", { pointerId: 1 });
+  await point("2", "pointerup", { pointerId: 2 });
+  assert.equal(field.value, "5012");
+  await point("3", "pointerdown");
+  await point("3", "pointermove", { clientY: 60 });
+  await point("3", "pointerup", { clientY: 60 });
+  assert.equal(field.value, "5012");
+  await tap("3");
+  assert.equal(field.value, "50123");
+});
+
+test("a keyboard and a screen reader press keys by a click", async (t) => {
+  const { field, click } = await pad(t);
+  await click("4");
+  await click("4");
+  assert.equal(field.value, "5044");
+});
+
+test("Delete held clears the amount once", async (t) => {
+  const { field, point, click } = await pad(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await point("Delete", "pointerdown");
+  await act(async () => t.mock.timers.tick(500));
+  assert.equal(field.value, "");
+  await point("Delete", "pointerup");
+  await click("Delete", 1);
+  assert.equal(field.value, "");
+});
+
+test("no key types while the wallet is asked", async (t) => {
+  const { field, tap, click } = await pad(t, true);
+  await tap("4", "Delete");
+  await click("4");
+  assert.equal(field.value, "50");
+});

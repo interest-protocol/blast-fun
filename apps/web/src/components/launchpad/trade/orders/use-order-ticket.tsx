@@ -8,8 +8,10 @@ import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { TradeBalance, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
-import { usdText } from "#web/components/social/coins/swap-model.ts";
+import { TradeBalance } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
+import type { TicketPay } from "#web/components/blast-ui/blocks/coin/TicketForm.tsx";
+import type { TicketFee } from "#web/components/blast-ui/blocks/coin/ticket-fees.ts";
+import { dollarCoin, usdText } from "#web/components/social/coins/swap-model.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
@@ -450,14 +452,18 @@ export function useOrderTicket({ id, mode, side, market, placing, balances: list
   const action = useOrderAction(actionVerb(mode, side), form, pay, phase, workingText(phase, mode, pay.symbol, market.quoteSymbol), () => void submit());
   const signing = phase.kind === "signing";
   const refused = action.block?.field === "amount" && action.block.wrong === true;
+  // Dollars per paid coin, for the dollar line and the fees; null leaves both without.
+  const usdEach = form.funds.swapping ? pay.price ?? null : spentCoinUsd(market, side);
   return {
     id,
-    amount: <OrderAmount id={id} invalid={refused} short={action.block?.short === true} label={amountLabel(mode, side)} form={form} decimals={pay.decimals} symbol={pay.symbol} locked={signing}
-      unit={payChoice.picker ? <PaymentCoinSelector id={`${id}-order-coin`} coins={[]} busy={signing} {...payChoice.picker} onPick={(coin) => { payChoice.picker?.onPick(coin); form.setAmount(""); }} /> : payUnit}
-      usdEach={form.funds.swapping ? pay.price ?? null : spentCoinUsd(market, side)} />,
+    side,
+    amount: orderPay({ id, invalid: refused, short: action.block?.short === true, label: amountLabel(mode, side), form, pay, locked: signing, usdEach,
+      unit: payChoice.picker ? <PaymentCoinSelector id={`${id}-order-coin`} coins={[]} busy={signing} {...payChoice.picker} onPick={(coin) => { payChoice.picker?.onPick(coin); form.setAmount(""); }} /> : payUnit }),
     limit: mode === "limit" ? limitTicket(side, market, form.limit, form.setLimit) : null,
     dca: mode === "dca" ? dcaTicket(side, market, form.dca, form.setDca) : null,
-    facts: [...(mode === "limit" ? limitFacts(side, market, form, iconUrl) : dcaFacts(side, market, form, iconUrl)), ...orderCosts(mode, market, form, pay)],
+    facts: mode === "limit" ? limitFacts(side, market, form, iconUrl) : dcaFacts(side, market, form, iconUrl),
+    costs: orderCosts(mode, market, form, pay),
+    fees: orderFees(mode, market, form, pay, usdEach),
     failure: phase.kind === "failed" && !phase.declined ? phase.message : null,
     cancelled: phase.kind === "failed" && phase.declined ? phase.message : null,
     action,
@@ -482,6 +488,19 @@ function orderCosts(mode: OrderMode, market: OrderMarket, { funds }: OrderForm, 
     { label: "Swap first", value: <SwapPair pay={pay} market={market} /> },
     ...(fee ? [{ label: "Swap fee", value: fee }, { label: "Order fee", value: fee }] : []),
     ...network,
+  ];
+}
+
+/** The same fees as `orderCosts`, for their total. Gas that comes back is no fee; before an amount there is none to add up. */
+function orderFees(mode: OrderMode, market: OrderMarket, { funds, limitDraft }: OrderForm, pay: PayCoin, usdEach: number | null): readonly TicketFee[] | null {
+  if (limitDraft.amount <= 0n) return null;
+  const spent = usdEach === null ? null : Number(limitDraft.amount) / 10 ** pay.decimals * usdEach;
+  const share = (label: string): TicketFee => ({ label, said: bpsPercent(funds.feeBps), usd: spent === null ? null : spent * funds.feeBps / 10_000 });
+  const sui = suiFigure(mode === "dca" ? ORDER_NETWORK_FEE_ATOMS : orderGas(funds.keeper));
+  const suiUsd = sameCoin(market.quoteType, SUI_TYPE) ? market.quoteUsd : sameCoin(pay.type, SUI_TYPE) ? pay.price ?? null : null;
+  return [
+    ...(funds.feeBps > 0 ? (funds.swapping ? ["Swap fee", "Order fee"] : ["Blast fee"]).map(share) : []),
+    { label: "Network fee", said: `${sui} SUI`, usd: suiUsd === null ? null : sui * suiUsd },
   ];
 }
 
@@ -614,23 +633,24 @@ function actionBlock(form: OrderForm, pay: PayCoin, phase: Phase): OrderTicketAc
   return { ...block, fix: fix === undefined ? undefined : () => setAmount(atomsGrouped(fix, pay.decimals)) };
 }
 
-function OrderAmount({ id, invalid, short, label, form, decimals, symbol, unit, locked, usdEach }: Readonly<{
+/** The pay side, as Market has it. */
+function orderPay({ id, invalid, short, label, form, pay: { type, decimals, symbol }, unit, locked, usdEach }: Readonly<{
   id: string;
   /** The amount cannot go through; `short` when that is for want of balance. */
   invalid: boolean; short: boolean;
-  label: string; form: OrderForm; decimals: number; symbol: string; unit: ReactNode; locked: boolean;
-  /** Dollars per paid coin, for the dollar line; null leaves the line blank. */
+  label: string; form: OrderForm; pay: PayCoin; unit: ReactNode; locked: boolean;
   usdEach: number | null;
-}>) {
+}>): TicketPay {
   const { amount, setAmount, funds: { balance, spendable } } = form;
-  return <TradePanel kind="pay" label={label} labelFor={`${id}-order-amount`} value={amount}
-      balance={balance === null ? null : <TradeBalance tone={short ? "down" : null} figure={balanceFigure(balance, decimals)} unit={symbol} />}
-      amount={<TextField line aria-invalid={invalid} id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
-        disabled={locked} {...decimalFieldProps(setAmount)} />}
-      coin={unit}
-      usd={dollarLine(amount, usdEach)}
-      presets={<AmountPresets disabled={spendable === null || locked} off={() => !spendable} selected={(percents) => pickedTradePreset(amount, spendable, decimals, percents)}
-        onPick={(preset) => spendable !== null && setAmount(tradePresetAmount(preset, spendable, decimals))} />} />;
+  return {
+    label, labelFor: `${id}-order-amount`, value: amount, symbol, dollar: dollarCoin(type), coin: unit,
+    balance: balance === null ? null : <TradeBalance tone={short ? "down" : null} figure={balanceFigure(balance, decimals)} unit={symbol} />,
+    amount: <TextField line aria-invalid={invalid} id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
+      disabled={locked} {...decimalFieldProps(setAmount)} />,
+    usd: dollarLine(amount, usdEach),
+    presets: <AmountPresets disabled={spendable === null || locked} off={() => !spendable} selected={(percents) => pickedTradePreset(amount, spendable, decimals, percents)}
+      onPick={(preset) => spendable !== null && setAmount(tradePresetAmount(preset, spendable, decimals))} />,
+  };
 }
 
 /** "≈ $12.00" for a typed amount, as the market ticket shows it; nothing for no amount or no price. */
