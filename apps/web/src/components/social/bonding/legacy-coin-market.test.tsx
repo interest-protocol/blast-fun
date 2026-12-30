@@ -795,7 +795,8 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await act(async () => { await settleQueries(client); });
   assert.match(recent(), /3\.5\sBROOK/, "the received fill from that checkpoint stays visible");
   assert.match(recent(), /4\.4\sSUI/, "the distinct missed fill is recovered");
-  assert.match(pressure(), /Net −\$192 · last 20 trades · Last known trade/);
+  // The pill needs one pool's read. The split waits for both, and each starts after its own random delay.
+  await waitFor(() => /Net −\$192 · last 20 trades · Last known trade/.test(pressure()), "the split counts the missed fill once both pools catch up", 5_000);
   assert.equal(newestTime(), new Date(unfinished.timestamp_ms).toISOString());
   assert.doesNotMatch(recent(), /9\.75\sSUI/, "the alternate in the partial checkpoint is excluded by its writer marker");
   assert.equal(flashes().length, 2);
@@ -827,7 +828,7 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   const ahead = { ...pinned, cursor: "50:1:0:0", timestamp_ms: Date.now() };
   await act(async () => socket.emit("market", {
     type: "trade", cursor: ahead.cursor, checkpoint: 50, timestamp_ms: ahead.timestamp_ms,
-    provenance: provenance(50), summary: { coin: bell.coinType }, trade: ahead,
+    provenance: { ...provenance(50), timestamp_ms: ahead.timestamp_ms }, summary: { coin: bell.coinType }, trade: ahead,
   }));
   assert.notEqual(newestTime(), new Date(ahead.timestamp_ms).toISOString(), "wait for the missing pool even after both streams report live");
   assert.match(container.querySelector('[aria-label="Chart trades"]')?.textContent ?? "", /50:1:0:0/, "the live event reached the chart before the delayed read");
