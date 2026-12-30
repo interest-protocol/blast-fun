@@ -203,7 +203,7 @@ test("an erasure leaves nothing personal, keeps money records, and the same sign
   assert.equal(await count("SELECT 1 FROM social_account_wallets"), 0);
   // Only that it was erased, so that a save from before is refused if the person comes back.
   assert.deepEqual((await admin.query("SELECT * FROM social_chart_setups")).rows,
-    [{ account_id: ada, generation: 1, revision: 0, settings: {}, layout_id: null }]);
+    [{ account_id: ada, generation: 1, revision: "0", settings: {}, layout_id: null }]);
   assert.equal(await count("SELECT 1 FROM social_chart_drawings"), 0);
   assert.deepEqual((await admin.query("SELECT account_id FROM social_chart_layouts")).rows, [{ account_id: friend }]);
   assert.deepEqual((await admin.query("SELECT blocker_account_id FROM social_account_blocks")).rows, [{ blocker_account_id: friend }]);

@@ -18,7 +18,7 @@ CREATE TABLE social_chart_setups (
   -- How often the account was erased. Its id is the same if the person comes back, so this tells the two setups apart.
   generation integer NOT NULL DEFAULT 0,
   -- How many writes were accepted. A write names the one it follows, so a late or repeated copy never applies.
-  revision integer NOT NULL DEFAULT 0,
+  revision bigint NOT NULL DEFAULT 0,
   -- The chart's settings while no named layout is on.
   settings jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(settings) = 'object'),
   -- The named layout that is on.

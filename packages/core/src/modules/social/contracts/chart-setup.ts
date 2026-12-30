@@ -21,7 +21,9 @@ import { socialCountSchema, socialRequestIdSchema, socialUuidSchema } from "./pr
  * other number is refused with `chart_setup_changed`, and a refused write saved nothing. So a write takes effect at most
  * once, however often or late its copies arrive, and never on top of a change the page has not seen.
  *
- * - The page sends one write at a time, and repeats it as it was until it is answered.
+ * - The page sends one write at a time, and repeats it as it was until it is answered with 204 or a refusal. 429, 503 and
+ *   the like are no answer. Nor does a read settle it: while the revision is still the one the write names, a delayed copy
+ *   can yet be accepted.
  * - On `chart_setup_changed` it reads the setup again. If that was the answer to every copy it sent, the change was not
  *   saved, and the page may make it again on what it read. It never puts back a drawing or layout removed meanwhile.
  * - If an earlier copy got no answer and the change is not in what it read, the page drops the change. It was never saved,

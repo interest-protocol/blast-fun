@@ -78,7 +78,7 @@ async function withChart(run: (chart: ReturnType<typeof chartOf>, admin: ReturnT
 function chartOf(routes: ReturnType<typeof createChartSetupRoutes>, admin: ReturnType<typeof createPool>) {
   /** The account's own numbers, as a page that has just read them, unless the body names others. */
   const numbers = async (as: Person): Promise<Numbers> =>
-    (await admin.query<Numbers>("SELECT generation, revision FROM social_chart_setups WHERE account_id = $1", [PEOPLE[as]])).rows[0] ?? { generation: 0, revision: 0 };
+    (await admin.query<Numbers>("SELECT generation, revision::int FROM social_chart_setups WHERE account_id = $1", [PEOPLE[as]])).rows[0] ?? { generation: 0, revision: 0 };
   const call = async (handler: typeof routes.read, as: Person, method: string, path: string, body?: object): Promise<Answer> => {
     const response = await handler(new Request(`${ORIGIN}${CHART_SETUP_PATH}${path}`, {
       method,
@@ -258,6 +258,39 @@ test("of two devices that change the same revision one is accepted, and the othe
   assert.equal((await draw("kai", { remove: ["x"] })).status, 204);
   assert.equal((await add()).code, "chart_setup_changed");
   assert.deepEqual((await read("kai", COIN)).drawings, []);
+}));
+
+test("the first save of a new account is accepted from one of two tabs", { skip }, () => withChart(async ({ read, save, draw }) => {
+  const first = { generation: 0, revision: 0 };
+  const answers = await Promise.all([
+    save("kai", { ...first, layout_id: null, settings: { style: "line" } }),
+    draw("kai", { ...first, put: [line("a")] }),
+  ]);
+  assert.deepEqual(answers.map(({ status }) => status).toSorted(), [204, 409]);
+  assert.equal(answers.find(({ status }) => status === 409)?.code, "chart_setup_changed");
+  const kai = await read("kai", COIN);
+  assert.deepEqual([kai.revision, kai.settings, ids(kai)], answers[0]!.status === 204 ? [1, { style: "line" }, []] : [1, {}, ["a"]]);
+}));
+
+test("a write that waited while the account was closed is refused", { skip }, () => withChart(async ({ draw }, admin) => {
+  const closing = await admin.connect();
+  try {
+    await closing.query("BEGIN");
+    await closing.query("UPDATE social_accounts SET deleted_at = now(), privacy = 'private', sharing_since = NULL, portfolio_public = false WHERE account_id = $1", [PEOPLE.kai]);
+    const waiting = draw("kai", { put: [line("a")] });
+    // Let in while the account was open, it now waits for the closing to end.
+    const blocked = "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
+    for (let tries = 0; !(await admin.query(blocked)).rowCount; tries++) {
+      assert.ok(tries < 100, "the write never waited");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    await closing.query("COMMIT");
+    const { status, code } = await waiting;
+    assert.deepEqual([status, code], [409, "account_required"]);
+  } finally {
+    closing.release();
+  }
+  assert.equal((await admin.query("SELECT 1 FROM social_chart_setups UNION ALL SELECT 1 FROM social_chart_drawings")).rowCount, 0);
 }));
 
 test("a late selection never turns on a layout after the one that was on is deleted", { skip }, () => withChart(async ({ read, save, saveLayout, removeLayout }) => {

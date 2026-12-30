@@ -29,13 +29,14 @@ const READ_SETUP = `
   FROM (SELECT $1::uuid AS account_id) a LEFT JOIN social_chart_setups s USING (account_id)`;
 
 export async function readChartSetup(db: ReadableDatabase, accountId: string, coin: string | null): Promise<ChartSetup> {
-  const { drawings, ...setup } = (await db.read<Required<Omit<ChartSetup, "owner">>>(READ_SETUP, [accountId, coin])).rows[0]!;
-  return { owner: accountId, ...setup, ...(coin === null ? {} : { drawings }) };
+  const { drawings, revision, ...setup } = (await db.read<Required<Omit<ChartSetup, "owner" | "revision">> & { revision: string }>(
+    READ_SETUP, [accountId, coin])).rows[0]!;
+  return { owner: accountId, revision: Number(revision), ...setup, ...(coin === null ? {} : { drawings }) };
 }
 
 /** Takes the write's place after the revision it names, or refuses it. The rest of the transaction may still give it back. */
 export async function startChartWrite(social: Social, accountId: string, { generation, revision }: ChartWrite): Promise<void> {
-  await lockSocialAccount(social, accountId);
+  if (!await lockSocialAccount(social, accountId)) throw new SocialRouteError("account_required");
   await social.write("social_chart_setups", "INSERT INTO social_chart_setups (account_id) VALUES ($1) ON CONFLICT DO NOTHING", [accountId]);
   const { rowCount } = await social.write("social_chart_setups",
     "UPDATE social_chart_setups SET revision = revision + 1 WHERE account_id = $1 AND generation = $2::bigint AND revision = $3::bigint", [accountId, generation, revision]);
