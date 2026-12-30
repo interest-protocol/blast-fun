@@ -1,5 +1,5 @@
 import { CANDLE_PAGE, candleBucketStart, candleIntervalMs } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { CHART_INTERVALS, type ChartInterval } from "./chart-model.ts";
+import { OVERVIEW_INTERVALS, type ChartInterval } from "./chart-model.ts";
 
 /** Leave room for the price scale and the newest bar. Count occupied buckets, not elapsed minutes. */
 export function overviewInterval(times: readonly number[], source: ChartInterval, width: number): ChartInterval {
@@ -13,7 +13,7 @@ export function overviewInterval(times: readonly number[], source: ChartInterval
   const burstCapacity = width <= 500 ? readable : capacity;
   let previous = source;
   let previousCount = 0;
-  for (const interval of CHART_INTERVALS) {
+  for (const interval of OVERVIEW_INTERVALS) {
     if (candleIntervalMs(interval) < candleIntervalMs(source)) continue;
     const count = new Set(times.map(time => candleBucketStart(interval, time))).size;
     // Keep intraday swings when they fit before falling back to whole days.
@@ -33,6 +33,6 @@ export function burstInterval(times: readonly number[], source: ChartInterval): 
   const count = new Set(times).size;
   if (!count || count >= 20 || source === "1s") return;
   const occupied = count * candleIntervalMs(source);
-  return CHART_INTERVALS.find(interval => candleIntervalMs(interval) < candleIntervalMs(source)
+  return OVERVIEW_INTERVALS.find(interval => candleIntervalMs(interval) < candleIntervalMs(source)
     && occupied / candleIntervalMs(interval) < CANDLE_PAGE.max);
 }

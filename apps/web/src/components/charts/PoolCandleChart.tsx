@@ -677,9 +677,11 @@ function poolChartModel({
     ...volumes.map((point) => point.volume),
   ]);
   const intervalMs = candleIntervalMs(sources[0]?.page.interval ?? "1m");
-  const timeline = rollingWindow && from !== undefined && to !== undefined
-    ? liveTimeline(sources, from, to, migrationAt)
-    : poolTimeline(sources, intervalMs, from, to, migrationAt);
+  // The trade series already carries its timestamps. Extra time slots would separate adjacent trades on a quiet coin.
+  const timeline = mode === "candles" && intervalMs < 60_000 ? []
+    : rollingWindow && from !== undefined && to !== undefined
+      ? liveTimeline(sources, from, to, migrationAt)
+      : poolTimeline(sources, intervalMs, from, to, migrationAt);
   const { series, pointPrices, markers, tagged, up, down } = poolPriceSeries({
     sources, lines, compact, mode, migrationAt, walletTrades, price, quantity, scale, autoscaleInfoProvider,
     pointsOnly: !rollingWindow && Boolean(discontinuous), stepped: Boolean(rollingWindow),

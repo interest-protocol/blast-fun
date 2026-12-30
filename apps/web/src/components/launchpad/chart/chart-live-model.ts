@@ -4,7 +4,7 @@ import { ContractViolation, parseCount } from "@blast/core/modules/launchpad-con
 import { EVENT_CURSOR, compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { deploymentMismatch, parseInfraProvenance, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
-import { CANDLE_INTERVALS, TRADE_PAGE, candleBucketStart, candleIntervalMs, comparePrices, parsePoolCandlePage, parsePoolTradesPage, type Candle, type CandleInterval, type MigrationMarker, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CANDLE_INTERVALS, TRADE_PAGE, candleBucketStart, candleIntervalMs, comparePrices, parsePoolCandlePage, parsePoolTradesPage, type Candle, type CandleInterval, type NativeCandleInterval, type MigrationMarker, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 
 import type { StreamChartPage } from "./chart-client.ts";
 import type { ChartCandle, ChartRequest } from "./chart-model.ts";
@@ -59,10 +59,10 @@ export function parseChartFrame(value: unknown, poolKey: string, expected: Expec
   if (frame.pool_key !== poolKey) throw new ContractViolation("pool_key", "must be the subscribed pool");
   if (frame.type === "lifecycle") return { ...envelope, type: "lifecycle" };
   if (frame.type === "opening_round") return { ...envelope, type: "opening_round", openingRound: parseOpeningRound(frame.opening_round, "opening_round") };
-  if (frame.type !== "candle_closed" || !CANDLE_INTERVALS.includes(frame.interval as CandleInterval) || frame.interval === "1s") {
+  if (frame.type !== "candle_closed" || !CANDLE_INTERVALS.includes(frame.interval as NativeCandleInterval) || frame.interval === "1s") {
     throw new ContractViolation("type", "must be a supported pool log frame");
   }
-  const interval = frame.interval as CandleInterval;
+  const interval = frame.interval as NativeCandleInterval;
   const page = parsePoolCandlePage(poolKey, interval, { interval, candles: [frame.candle], migration: wireMarker(migration) });
   if (page.candles[0].bucketStart + candleIntervalMs(interval) > timestampMs) throw new ContractViolation("candle", "must be closed at this checkpoint");
   return { ...envelope, type: "candle_closed", interval, candle: page.candles[0] };
@@ -256,5 +256,6 @@ export function applyChartFrame(page: StreamChartPage, frame: ChartFrame, reques
   for (let index = 1; index < candles.length; index++) {
     if (candles[index].open !== candles[index - 1].close) throw new ChartBackfillRequired("authoritative close changed the next open");
   }
-  return { ...page, candles: candles.filter((candle) => request.from === undefined || candle.bucketStart >= request.from).slice(-(request.limit ?? 2000)) };
+  const kept = candles.filter((candle) => request.from === undefined || candle.bucketStart >= request.from).slice(-(request.limit ?? 2000));
+  return { ...page, candles: kept, ...(request.capped && kept.length < candles.length && { truncated: true }) };
 }

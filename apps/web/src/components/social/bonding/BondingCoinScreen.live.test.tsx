@@ -607,8 +607,8 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
     }
   });
   await waitFor(() => /Holders1,204/.test(progress()), "the stream's holder count", 5_000);
-  assert.match(container.querySelector('[data-return-window="1h"]')?.textContent ?? "", /\+3\.10%/);
-  assert.match(container.querySelector('[data-return-window="6h"]')?.textContent ?? "", /[−-]7\.20%/);
+  assert.match(move("24h"), /1h \+3\.10%/);
+  assert.match(move("24h"), /6h [−-]7\.20%/);
   assert.match(progress(), /24h volume\$42K/);
   await waitFor(() => rate() === "USD 3.42", "the stream's quote price", 5_000);
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });

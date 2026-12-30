@@ -296,7 +296,7 @@ test("only settled empty coin history collapses the returns, and the next real c
   assert.doesNotMatch(start, /data-coin-returns|first trade/);
   const opened = screen({ ...external, venue: ready(page(VENUE_KEY, [candle(1, "1", "1")])) }, pool);
   assert.match(opened, /data-coin-returns/);
-  assert.match(opened, /aria-label="Show All · price change unavailable"/);
+  assert.match(opened, /aria-label="Show All · Since the first price on this chart"/);
   assert.doesNotMatch(opened, /data-empty-history/);
   const launch = screen({ ...external, curve: empty, venue: null }, curve);
   assert.match(text(launch), /Opening price 0\.000002 SUI/);

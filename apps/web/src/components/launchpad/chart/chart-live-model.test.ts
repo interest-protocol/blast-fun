@@ -39,6 +39,19 @@ test("Live links select one-second candles and share one cache key across openin
   assert.equal(parseChartControls({ range: "live", interval: "1s" }).range, "all");
 });
 
+test("live trades update the displayed candle until its boundary, then open the next at its close", () => {
+  for (const [interval, width] of [["15s", 15_000], ["30s", 30_000], ["30m", 1_800_000], ["12h", 43_200_000]] as const) {
+    const at = NOW - NOW % width;
+    const settings = { interval, capped: true, limit: 2 };
+    const first = applyChartFrame({ ...page([candle(at)]), interval }, parseChartFrame(wire(11, at + width - 1, "3"), POOL, expected, null), settings);
+    const next = applyChartFrame(first, parseChartFrame(wire(12, at + width, "2"), POOL, expected, null), settings);
+    assert.deepEqual(next.candles.map(c => [c.bucketStart, c.open, c.close, c.trades]), [[at, "1", "3", 2], [at + width, "3", "2", 1]]);
+    const trimmed = applyChartFrame(next, parseChartFrame(wire(13, at + 2 * width, "2"), POOL, expected, null), settings);
+    assert.equal(trimmed.truncated, true);
+    assert.equal(trimmed.candles.length, 2);
+  }
+});
+
 test("1s updates keep exact prices, u64 volumes, nullable USD sums and separate outer/inner cursors", () => {
   const frame = parseChartFrame(wire(), POOL, expected, null);
   assert.equal(frame.cursor, "11:1:0:2");

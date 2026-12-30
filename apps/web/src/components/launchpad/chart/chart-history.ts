@@ -3,7 +3,7 @@ import type { Section } from "@blast/core/modules/launchpad-contract/section.ts"
 
 import type { ChartPoolRead, ChartSnapshot, StreamChartPage } from "./chart-client.ts";
 import { sumUsd } from "./chart-live-model.ts";
-import { CHART_INTERVALS, chartKey, chartRequest, type ChartControls, type ChartInterval } from "./chart-model.ts";
+import { OVERVIEW_INTERVALS, chartKey, chartRequest, type ChartControls, type ChartInterval } from "./chart-model.ts";
 
 type ChartSection = Section<StreamChartPage>;
 type Held = Readonly<{ interval: ChartInterval; section: Extract<ChartSection, { state: "available" | "empty" }>; whole: boolean; settled: boolean }>;
@@ -84,7 +84,7 @@ export class ChartHistory {
     const known = held.get(key)?.section.provenance.checkpoint ?? -1;
     if ((section.provenance.checkpoint ?? -1) < known) return;
     const { limit = 0 } = chartRequest(controls, now);
-    const whole = controls.range !== "live" && (section.state === "empty" || section.data.candles.length < limit - PAGE_SLACK);
+    const whole = controls.range !== "live" && (section.state === "empty" || (!section.data.truncated && section.data.candles.length < limit - PAGE_SLACK));
     held.set(key, { interval: controls.interval, section, whole, settled });
   }
 
@@ -122,7 +122,7 @@ export class ChartHistory {
    */
   finest(pools: readonly string[], now: number): ChartControls | null {
     const known = pools.map((pool) => [...this.pools.get(pool)?.values() ?? []].find((held) => held.whole)?.section);
-    for (const interval of CHART_INTERVALS) {
+    for (const interval of OVERVIEW_INTERVALS) {
       const next = { range: "all", interval } as const;
       if (this.snapshot(next, pools, now)) return null;
       if (known.every((section) => section?.state === "available" && fitsPage(section.data.candles, interval, now))) return next;

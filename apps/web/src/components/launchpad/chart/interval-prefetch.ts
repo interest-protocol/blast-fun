@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DOMAttributes } from "react";
 import type { ChartPoolRead } from "./chart-client";
 import { splitsInto, type ChartHistory } from "./chart-history.ts";
-import { CHART_INTERVALS, chartKey, rangeIntervals, type ChartControls, type ChartInterval } from "./chart-model";
+import { chooseCandle, CHART_INTERVALS, OVERVIEW_INTERVALS, chartKey, rangeIntervals, type ChartControls, type ChartInterval } from "./chart-model";
 
 /** How long an early read may stand in for the one a press would start. The stream's fence still reloads it when trades landed since. */
 export const PREFETCH_FRESH_MS = 10_000;
@@ -11,7 +11,7 @@ const DWELL_MS = 150;
 /** The intervals beside the shown one in its range's list, the two a trader is most likely to pick from a menu. */
 export function neighbourControls(controls: ChartControls): ChartControls[] {
   if (controls.range === "live") return [];
-  const intervals = rangeIntervals(controls.range);
+  const intervals = rangeIntervals(controls.range).filter(size => OVERVIEW_INTERVALS.some(native => size === native));
   const at = intervals.indexOf(controls.interval);
   if (at < 0) return [];
   return [intervals[at - 1], intervals[at + 1]]
@@ -80,8 +80,8 @@ function intended(target: EventTarget, controls: ChartControls, pressed: boolean
   const button = target.closest("[data-interval-choices] button");
   const interval: ChartInterval | undefined = CHART_INTERVALS.find((choice) => choice === button?.textContent);
   if (!interval || button?.matches(":disabled, [aria-disabled=true], [data-disabled]")) return [];
-  if (controls.range === "live") return [{ range: "all", interval }];
-  return interval === controls.interval ? [] : [{ ...controls, interval }];
+  if (interval === controls.interval || interval.endsWith("s")) return [];
+  return [chooseCandle(controls, interval)];
 }
 
 /**

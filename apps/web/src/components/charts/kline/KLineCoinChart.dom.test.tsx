@@ -52,6 +52,34 @@ test("on phones nothing follows the plot, and the last trade is read out without
   assert.match(spoken[0]!.textContent, /^Last tradeBuy 1/);
 });
 
+test("seconds charts fit tight SUI moves and show the price to the fifth decimal", async t => {
+  t.mock.method(Date, "now", () => NOW);
+  for (const [side, size] of [["clientWidth", 840], ["offsetWidth", 840], ["clientHeight", 420], ["offsetHeight", 420]] as const) t.mock.getter(dom.window.HTMLElement.prototype, side, () => size);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const page = history()[0]!.page;
+  for (const [interval, step] of [["1s", 1_000], ["15s", 15_000], ["30s", 30_000]] as const) {
+    const candles = Array.from({ length: 60 }, (_, i) => ({
+      ...page.candles[0]!, bucketStart: NOW - (59 - i) * step, volumeUsd: "1",
+      open: "0.55047", low: "0.55045", high: "0.5511", close: "0.55048",
+    }));
+    await act(async () => root.render(
+      <KLineCoinChart sources={[{ source: "venue", page: { ...page, interval: "1s", candles } }]}
+        interval={interval} memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="USDC" latestAvailable label="SUI" traders={false} />,
+    ));
+    const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+    await waitFor(() => chart.getDataList().length === candles.length, "SUI candles", 2_000);
+    const axis = chart.getYAxes({ paneId: "candle_pane" })[0]!;
+    const height = chart.getSize("candle_pane", "main")!.height;
+    const occupied = Math.abs(axis.convertToPixel(.5511) - axis.convertToPixel(.55045));
+    assert.ok(occupied > height * .30, `${interval} prices span ${occupied}px of ${height}px`);
+    const precision = chart.getSymbol()?.pricePrecision ?? 2;
+    assert.equal(axis.displayValueToText(.55047, precision), "$0.55047");
+    assert.equal(axis.displayValueToText(.55048, precision), "$0.55048");
+  }
+});
+
 test("quiet history opens on actual activity and corrections preserve an inspected timestamp and zoom", async (t) => {
   t.mock.method(Date, "now", () => NOW);
   for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 840);
@@ -139,7 +167,9 @@ for (const appended of [false, true]) for (const manual of [false, true]) {
     };
     await show(history());
     const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
-    await waitFor(() => chart.getDataList().length > 400, "loaded quiet history", 2_000);
+    await waitFor(() => chart.getDataList().length > 0, "loaded quiet history", 2_000);
+    assert.deepEqual(chart.getDataList().map(bar => bar.timestamp), history()[0]!.page.candles.map(candle => candle.bucketStart),
+      "idle seconds occupy no slots between or after trades");
     if (manual) await act(async () => { chart.setBarSpace(18); chart.scrollToDataIndex(240); });
     const spacing = chart.getBarSpace().bar;
     const timestamp = chart.getDataList()[240]!.timestamp;
@@ -147,7 +177,7 @@ for (const appended of [false, true]) for (const manual of [false, true]) {
     const before = x();
     await show(withTail(NOW, false));
     if (manual) assert.ok(chart.getVisibleRange().to < chart.getDataList().length - 1, "held-only data does not move the chart");
-    else assert.ok(chart.getVisibleRange().to >= chart.getDataList().length - 1, "a silence is a few bars long, so the newest one stays in view");
+    else assert.ok(chart.getVisibleRange().to >= chart.getDataList().length - 1, "the latest price stays in view during silence");
     await show(withTail(NOW + (appended ? 60_000 : 0), true));
     assert.equal(chart.getBarSpace().bar, spacing, "resuming preserves candle width");
     if (manual) assert.ok(Math.abs(x() - before) <= 1, "a trade preserves the inspected timestamp");

@@ -1,6 +1,6 @@
 import { createContext } from "react";
 
-/** The chart's ranges, as tiles under the plot. */
+/** Price windows returned by the market data service. */
 export const RETURN_WINDOWS = ["1h", "6h", "24h", "7d", "30d", "all"] as const;
 /** `before`: the periods that began before the coin had a price, which are left out. */
 export type CoinReturns = Readonly<Partial<Record<(typeof RETURN_WINDOWS)[number], number | null>> & { before?: readonly (typeof RETURN_WINDOWS)[number][] }>;

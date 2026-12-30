@@ -6,7 +6,7 @@ import { applyHomeLaneFrame, EMPTY_HOME_LANE, homeLaneFrameSchema, type HomeLane
 import { COIN_SWAP_TAPE_LIMIT, coinStatsFrameSchema, displayPriceCoinSchema, displayPriceClockSchema, displayPriceFrameSchema, marketTradeCueSchema, marketCoinTapeFrameSchema, MARKET_STREAM_BUDGET, MARKET_STREAM_PATH, type CoinStatsFrame, type DisplayPriceFrame, type MarketCoinSwap, type MarketCoinTapeFrame, type MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { parsePriceString } from "@blast/core/modules/launchpad-contract/decimal.ts";
 import { deploymentMismatch, parseInfraProvenance, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
-import { CANDLE_INTERVALS, type CandleInterval, type MigrationMarker, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CANDLE_INTERVALS, type NativeCandleInterval, type MigrationMarker, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { poolDevHealth, type PoolDevHealth } from "@blast/core/modules/launchpad-contract/pool-dev-health.ts";
 import { parseOpeningRound } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { parseDiscoveryResponse, type DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -467,7 +467,7 @@ function parseFrames(wire: Record<string, unknown>, key: string, expected: Expec
     return { frames: charts.map((subscriber) => [subscriber, update] as const), frame: null };
   }
   // The relay forwards candle intervals no chart reads (`1s`): skipped, not a bad frame.
-  if (wire.type === "candle_closed" && (wire.interval === "1s" || !CANDLE_INTERVALS.includes(wire.interval as CandleInterval))) return { frames: [], frame: undefined };
+  if (wire.type === "candle_closed" && (wire.interval === "1s" || !CANDLE_INTERVALS.includes(wire.interval as NativeCandleInterval))) return { frames: [], frame: undefined };
   const shared = wire.type === "candle_closed" ? null : parseChartFrame(wire, key, expected, null);
   const frames = charts.map((subscriber) => [subscriber, shared ?? parseChartFrame(wire, key, expected, subscriber.request.migration!())] as const);
   return { frames, frame: shared ?? frames[0]?.[1] };
