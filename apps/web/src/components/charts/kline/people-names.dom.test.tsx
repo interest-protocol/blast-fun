@@ -33,7 +33,7 @@ const { ShowFollowedTrades } = await import("./chart-coin.ts");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
-const viewer = (own?: string) => ({ status: "ready", account: { account_id: "viewer", callsign: "maralin", avatar_url: null, wallets: own ? [{ address: own }] : [] }, refresh() {} }) as never;
+const viewer = (own?: string | null) => own === null ? { status: "loading", account: null, refresh() {} } as never : ({ status: "ready", account: { account_id: "viewer", callsign: "maralin", avatar_url: null, wallets: own ? [{ address: own }] : [] }, refresh() {} }) as never;
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 
 type Asked = readonly { address: string; timestampMs: number }[];
@@ -61,7 +61,7 @@ function openChart(t: TestContext, answer: (traders: Asked) => Response | Promis
   container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  const show = (rows: readonly ActivityRow[], { traders = true, coin = "a", follows, own }: { traders?: boolean; coin?: string; follows?: readonly string[]; own?: string } = {}) => act(async () => {
+  const show = (rows: readonly ActivityRow[], { traders = true, coin = "a", follows, own }: { traders?: boolean; coin?: string; follows?: readonly string[]; own?: string | null } = {}) => act(async () => {
     client.setQueryData(queryKeys.me.followingWallets("viewer"), { wallets: follows ?? [], people: [] });
     root.render(withQueryClient(client, <SocialViewerProvider signedIn={!!follows} getAccessToken={async () => "token"}><SocialAccountContext value={viewer(own)}><ShowFollowedTrades value={!!follows}>
     <WalletTradesProvider key={coin} deployer={null}><Published rows={rows} /><MinTrade value={{ value: 100, set() {} }}>
@@ -121,6 +121,8 @@ test("hidden balances hide the viewer's own amounts on the chart, and nobody els
   assert.match(words, /••••/);
   assert.doesNotMatch(words, /\$[257]00/);
   assert.doesNotMatch(words, /\d SUI/, "nor in the coin paid");
+  await show([row(1, 1, 4), row(3, 2, 22)], { own: null });
+  assert.deepEqual(labels(), [undefined, undefined], "nor anybody's while the account is not read: it may be theirs");
 });
 
 test("no read while the chart pans, and one when it rests", async (t) => {

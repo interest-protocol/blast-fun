@@ -35,6 +35,7 @@ import { candleGlide, type CandleGlide } from "./candle-glide.ts";
 import { chipPlace, chipRows, chipStart } from "./last-trade-chip.ts";
 import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
+import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { BLAST_LEVELS, BLAST_PRICE_NOW, drawnNameBoxes, namesFrom, ticksUnderTags, type KeyName } from "./level-study.ts";
 import { prefersReducedMotion, stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
@@ -934,7 +935,9 @@ function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
   const inspect = useContext(ChartTouchInspection);
   const marks = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const place = useContext(LevelControls)?.place;
-  return marks.length ? <TraderSignals marks={marks} Count={TradeCount} onInspect={inspect ?? undefined} wallet={traderWallet} place={place} /> : null;
+  const hidesOwn = useHidesOwn();
+  const said = marks.map((mark) => ({ ...mark, fills: mark.fills.map((fill) => ({ ...fill, hidden: hidesOwn(fill.trader ?? null) })) }));
+  return marks.length ? <TraderSignals marks={said} Count={TradeCount} onInspect={inspect ?? undefined} wallet={traderWallet} place={place} /> : null;
 }
 
 /**

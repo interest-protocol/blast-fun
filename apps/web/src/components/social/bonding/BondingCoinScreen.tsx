@@ -1702,26 +1702,26 @@ type SuiCirculation = Readonly<{ atoms: string; expiresAt: number }>;
 /** Re-read the server source at UTC month-end, or after a failed read, a minute apart at least. A suspended tab checks on return. */
 function RefreshCirculation({ expiresAt, expire }: Readonly<{ expiresAt?: number; expire: (at: number) => void }>) {
   const router = useRouter();
+  const asked = useRef(0);
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
     // Without a figure the page has just asked for one.
-    let asked = expiresAt ? 0 : Date.now();
-    const wait = () => Math.max(expiresAt ?? 0, asked + 60_000) - Date.now();
+    if (!expiresAt && !asked.current) asked.current = Date.now();
+    let timer: ReturnType<typeof setTimeout>;
+    const due = () => expiresAt && Date.now() < expiresAt ? expiresAt : asked.current + 60_000;
     function schedule() {
-      timer = setTimeout(check, Math.min(Math.max(0, wait()), 86_400_000));
+      timer = setTimeout(check, Math.min(Math.max(0, due() - Date.now()), 86_400_000));
     }
     function check() {
       clearTimeout(timer);
       if (document.visibilityState === "hidden") return;
-      if (wait() <= 0) {
-        if (expiresAt) expire(expiresAt);
-        asked = Date.now();
+      if (expiresAt && Date.now() >= expiresAt) expire(expiresAt);
+      if (Date.now() >= due()) {
+        asked.current = Date.now();
         router.refresh();
       }
       schedule();
     }
-    if (wait() <= 0) check();
-    else schedule();
+    check();
     document.addEventListener("visibilitychange", check);
     return () => {
       clearTimeout(timer);

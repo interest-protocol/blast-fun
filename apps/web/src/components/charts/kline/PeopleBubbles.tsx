@@ -20,7 +20,7 @@ import { SellReturn } from "#web/components/blast-ui/SellReturn.tsx";
 import { Avatar } from "#web/components/blast-ui/Avatar.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { UserIcon } from "#web/components/blast-ui/Icons.tsx";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
@@ -511,10 +511,10 @@ function sideWord(people: readonly Person[], side: Person["side"]) {
   return side === "buy" ? "Buy" : "Sell";
 }
 
-/** Whether a total stays unsaid: the viewer hides their balances and it holds a trade of theirs. */
+/** Whether a total stays unsaid: the viewer hides their balances and it holds a trade that is or may be theirs. */
 function useHidesSize() {
-  const { amountsHidden } = useShellPrefs();
-  return (people: readonly Person[]) => amountsHidden && people.some((person) => person.own);
+  const hidesOwn = useHidesOwn();
+  return (people: readonly Person[]) => people.some((person) => hidesOwn(traderKey(person)));
 }
 
 /** Known dollars, and how many trades have a size nobody knows. */

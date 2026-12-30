@@ -65,9 +65,14 @@ test("SUI shows only its two listed pools' completed day, with trade counts and 
   await resume();
   assert.equal(refreshes, 1, "once a minute, however often the tab comes back");
   clock.mock.restore();
-  await render("4000000000000000000", now + 60_000);
+  await render("4000000000000000000", now + 150_000);
   assert.equal(container.querySelector('[data-market-fact="USD high"] dd')?.textContent, "≈$8B");
-  clock = t.mock.method(Date, "now", () => now + 60_001);
+  clock = t.mock.method(Date, "now", () => now + 150_001);
+  await resume();
+  assert.equal(refreshes, 1, "the month's end is no reason to ask twice within a minute");
+  assert.equal(container.querySelector('[data-market-fact="USD high"] dd')?.textContent, "—No figure", "last month's figure goes at once");
+  clock.mock.restore();
+  clock = t.mock.method(Date, "now", () => now + 180_001);
   await resume();
   assert.equal(refreshes, 2, "month-end invalidates the displayed supply and requests the new month");
   assert.equal(container.querySelector('[data-market-fact="USD high"] dd')?.textContent, "—No figure");

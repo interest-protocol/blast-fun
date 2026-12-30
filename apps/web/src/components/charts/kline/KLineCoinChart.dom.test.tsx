@@ -681,6 +681,8 @@ test("the card over a mark says the side in its colour, keeps its explanation be
   await act(async () => root.render(<TraderSignals Count={TradeCount} marks={[{ x: 48, y: 48, bucket: 120000, side: "sell", fills: [
     { group: "Smart Money", side: "sell", timestampMs: 120001, detail: { usd: 78.93, quote, cap: "$20.1K" } },
     { group: "Whale", side: "buy", timestampMs: 120002, detail: { usd: null, quote: { ...quote, symbol: "NOLOGO", coinType: null }, cap: null } },
+    { group: "Whale", side: "sell", timestampMs: 120003, hidden: true, detail: { usd: 1_234, quote: { ...quote, amount: "567" }, cap: null } },
+    { group: "Whale", side: "sell", timestampMs: 120004, detail: { usd: 1_000, quote: null, cap: null } },
   ] }]} />));
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label^="Smart Money"]')!.click());
   const [sold, bought] = [...dom.document.querySelectorAll('[aria-label="Trades on this candle"] section')];
@@ -693,6 +695,10 @@ test("the card over a mark says the side in its colour, keeps its explanation be
   assert.match(sold!.textContent!, /\$78\.93 302,464 SUI/, "and still says its name to a screen reader");
   assert.match(bought!.textContent!, /302,464\u00a0NOLOGO/, "a coin without one keeps its ticker");
   assert.equal(bought!.querySelector("dd [data-side]"), null, "a size nobody knows takes no side's colour");
+  const whales = [...dom.document.querySelectorAll('[aria-label="Trades on this candle"] section')].at(-1)!.textContent!;
+  assert.match(whales, /••••/, "the viewer hides their balances, and this trade is theirs");
+  assert.doesNotMatch(whales, /1,234|567/);
+  assert.doesNotMatch(whales, /2 trades ·/, "nor a total it could be worked out from");
   const rule = /Top 50 by net realized profit/;
   assert.doesNotMatch(dom.document.body.textContent!, rule);
   await act(async () => sold!.querySelector<HTMLButtonElement>('[aria-label="What Smart Money means"]')!.click());
