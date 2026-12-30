@@ -81,6 +81,26 @@ const walletTrade = (at: number, symbol: string) => ({
   quote_atoms: "1250000000", usd_value: at % 2 ? "1234567.89" : "4.00", settlement: "wallet", venue: "blast_curve",
 });
 
+/** One wallet's trades of one coin: three buys and a sell, the newest first. */
+function coinTrades(coinType: string) {
+  const symbol = coinType.split("::").at(-1)!;
+  const rows = [[2, "trade_sell", 60, "2400.00"], [5, "trade_buy", 90, "3310.00"], [9, "trade_buy", 120, "2980.50"], [12, "trade_buy", 150, "2105.25"]] as const;
+  const trades = rows.map(([days, kind, millions, usd]) => ({ ...walletTrade(days, symbol), coin_type: coinType, kind, decimals: 6, coin_atoms: `${millions}000000000000`, quote_atoms: String(Math.round(Number(usd) / 3.2 * 1e9)), usd_value: usd }));
+  const total = (kind: "trade_buy" | "trade_sell") => {
+    const side = trades.filter(trade => trade.kind === kind);
+    const sum = (key: "coin_atoms" | "quote_atoms") => side.reduce((all, trade) => all + BigInt(trade[key]), 0n).toString();
+    return { kind, decimals: 6, coin_atoms: sum("coin_atoms"), quote_symbol: "SUI", quote_type: SUI_COIN_TYPE, quote_decimals: 9, quote_atoms: sum("quote_atoms"), usd_value: side.reduce((all, trade) => all + Number(trade.usd_value), 0).toFixed(2), count: side.length, gross: false };
+  };
+  return { trades, summary: [total("trade_buy"), total("trade_sell")] };
+}
+
+/** What the viewer holds of the coin above, and made on it. */
+function ownCoin() {
+  const { coinType, name } = COINS.AUG!, balance = "300000000000000";
+  const asset = { presale_id: null, launch_id: `0x${"a".repeat(64)}`, coin_type: coinType, symbol: "AUG", icon_url: null, tracked_balance: balance, basis_usd: "6996.46", realized_usd: "1000.71", unrealized_usd: "8933.54", total_usd: "9934.25" };
+  return { pnl: { ...PNL, assets: [asset] }, coins: [{ coin_type: coinType, symbol: "AUG", name, decimals: 6, balance, value_usd: "15930.00", basis_usd: "6996.46", basis_complete: true, pnl_usd: "8933.54", pnl_multiple: null }] };
+}
+
 function sale({ params }: RouteRequest) {
   const detail = SALES.get(params.presaleId!);
   return detail ? json(today(detail)) : missing();
@@ -105,13 +125,13 @@ export const pageRoutes: Route[] = [
   { method: "GET", path: "/internal/public-read/api/v1/market/coins/:coinType/links", handle: ({ params }) => json(rewrite(LINKS, [[LINKS.coin, params.coinType!]])) },
   {
     method: "GET", path: "/api/social/wallets/:address",
-    handle: ({ params }) => json(checked(socialWalletPageSchema, { address: params.address, callsign: null, pnl: checked(socialPnlSchema, PNL), coins: [] })),
+    handle: ({ params }) => json(checked(socialWalletPageSchema, { address: params.address, callsign: null, ...(params.address === VIEWER.address ? ownCoin() : { pnl: checked(socialPnlSchema, PNL), coins: [] }) })),
   },
   {
     method: "GET", path: "/api/social/wallets/:address/trades", handle: ({ params, url }) => json(checked(walletTradesSchema, {
       address: params.address, scope: "indexed_blast_trades", next: null,
       market_through: url.searchParams.get("through") ?? "100", receipts_through: url.searchParams.get("through") ?? "100",
-      trades: ["MOON", "SUPERLONGTICKER", "PICO"].map((symbol, at) => walletTrade(at, symbol)),
+      ...(url.searchParams.get("coin") ? coinTrades(url.searchParams.get("coin")!) : { trades: ["MOON", "SUPERLONGTICKER", "PICO"].map((symbol, at) => walletTrade(at, symbol)) }),
     })),
   },
   {

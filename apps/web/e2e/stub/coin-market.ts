@@ -366,11 +366,38 @@ function padWallet(request: RouteRequest): Response {
   const coin = coinByLaunch(request, request.params.launchId ?? "");
   if (!coin) return json({ error: { code: "not_found", message: "Unknown coin" } }, 404);
   const { holders: count, cap } = request.live.board.stats.get(coin.n)!;
+  // The dev kept a little and sold none.
+  if (request.params.address === COIN_FIXTURE.creator) return json(stamped({ wallet: { ...padPeople(coin, 1, cap, Date.now())[0]!, address: COIN_FIXTURE.creator, balance: "400000000000", share_bps: "4", sold_usd: "0", labels: ["dev"] } }));
   return json(stamped({ wallet: padPeople(coin, Math.min(count, 400), cap, Date.now()).find(({ address }) => address === request.params.address) ?? null }));
+}
+
+/** The busy coin's dev made four others. Each later one is older, and got less far. */
+const PAD_DEV_COINS = [
+  { symbol: "NAP", days: 34, status: "graduated", cap: 412_000, high: 1_100_000, dev: { status: "holds", sold_bps: "0", sellAfter: null } },
+  { symbol: "FROGE", days: 61, status: "bonding", cap: 3_100, high: 18_000, dev: { status: "sold_all", sold_bps: "10000", sellAfter: .4 } },
+  { symbol: "BEANS", days: 95, status: "bonding", cap: 2_400, high: 9_600, dev: { status: "sold_all", sold_bps: "10000", sellAfter: 1.5 } },
+  { symbol: "SOCKS", days: 210, status: "bonding", cap: 1_900, high: 4_200, dev: { status: "sold_part", sold_bps: "4444", sellAfter: 9 } },
+] as const;
+
+/** Every coin a wallet launched: this board's own busy coin and the four above, for its dev alone. */
+function padCoins(request: RouteRequest): Response {
+  const now = Date.now(), busy = [...request.live.board.coins.values()].find(coin => coin.symbol === "AUG");
+  if (!busy || request.url.searchParams.get("creator") !== COIN_FIXTURE.creator) return json(stamped({ coins: [], next_offset: null }));
+  const cap = request.live.board.stats.get(busy.n)!.cap;
+  const others = PAD_DEV_COINS.map(({ symbol, days, status, cap, high, dev: { sellAfter, ...dev } }, i) => ({
+    pad: "blast", launch_id: "0x" + String(70 + i).padStart(64, "0"), coin_type: `0x${String(70 + i).padStart(64, "0")}::${symbol.toLowerCase()}::${symbol}`, symbol, name: symbol, icon_url: null, status,
+    launched_ms: now - days * 24 * HOUR, market_cap_usd: cap.toFixed(2), ath_market_cap_usd: high.toFixed(2),
+    dev: { ...dev, share_bps: dev.status === "sold_all" ? "0" : "120", last_sell_ms: sellAfter === null ? null : Math.round(now - (days - sellAfter) * 24 * HOUR) },
+  }));
+  return json(stamped({ next_offset: null, coins: [{
+    pad: "blast", launch_id: launchIdOf(busy.n), coin_type: busy.coinType, symbol: busy.symbol, name: busy.name, icon_url: null, status: "graduated", launched_ms: now - 15 * 24 * HOUR,
+    market_cap_usd: cap.toFixed(2), ath_market_cap_usd: (cap * 2).toFixed(2), dev: { status: "holds", sold_bps: "0", share_bps: "4", last_sell_ms: null },
+  }, ...others] }));
 }
 
 export function coinMarketRoutes(): Route[] {
   return [
+    { method: "GET", path: "/internal/public-read/api/v1/market/pads/coins", handle: padCoins },
     { method: "GET", path: "/internal/public-read/api/v1/market/pads/coins/:launchId/holders", handle: padList("holders") },
     { method: "GET", path: "/internal/public-read/api/v1/market/pads/coins/:launchId/traders", handle: padList("traders") },
     { method: "GET", path: "/internal/public-read/api/v1/market/pads/coins/:launchId/wallets/:address", handle: padWallet },

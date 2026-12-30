@@ -97,6 +97,8 @@ import { useCurveRecovery } from "./use-curve-recovery.ts";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { CoinPositionProvider, CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { HolderLine } from "./HolderLine.tsx";
+import { DevTab } from "#web/components/launchpad/activity/DevTab.tsx";
+import { YouTab } from "#web/components/launchpad/activity/YouTab.tsx";
 import { useCoinOrdersLink } from "#web/components/launchpad/trade/orders/coin-orders.tsx";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { useCreatorWithdrawal } from "./creator-rewards.ts";
@@ -361,7 +363,7 @@ function useCapFigure(units: PriceUnits | null, price: string | null | undefined
   };
 }
 
-/** Open Limit and DCA orders under the position, fed the live cap. */
+/** Open Limit and DCA orders in the You tab, fed the live cap. */
 function CoinOrdersLink({ currency, price, ...props }: Omit<Parameters<typeof useCoinOrdersLink>[0], "quoteUsd" | "quotePerToken"> & Readonly<{
   currency: ReturnType<typeof useCoinPriceCurrency>;
   price: Parameters<ReturnType<typeof poolPrices>["price"]>[0] | null | undefined;
@@ -1797,7 +1799,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   };
   const price = useChartPriceRead(poolKey);
   const { live, discovery, trades, cue } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
-  const activity = usePoolActivity(coinType, symbol, { dev });
+  const activity = usePoolActivity(coinType, symbol, null, dev);
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const { supply, refresh } = useListedSupply(coinType, decimals, homeMarket, suiCirculation);
@@ -1891,11 +1893,14 @@ function TradingActivity({ page, coinType, symbol, iconUrl, decimals, expected, 
   slot: (name: keyof TerminalSlots) => ReactNode;
   anchored: boolean;
 }>) {
+  const launcher = launchWallet(page), maker = devWallet(page) ?? launcher;
   return <CoinTradingActivity coin counted={{ coinType, older: { launch: page.launchId } }} key={page.launchId + ":" + anchored} visit={visit} visitKey={anchored ? null : "coin-activity:" + page.launchId}
     holders={coinType ? <VestedHolders coinType={coinType}>{slot("holders")}</VestedHolders> : slot("holders")}
     holderMap={coinType ? { coinType, expected, units: { symbol, decimals, iconUrl }, dev: devWallet(page) } : undefined}
     vestings={coinType ? <CoinVesting coinType={coinType} symbol={symbol} /> : null}
     top={coinType ? <CoinTraders coin={{ coinType, launchId: page.launchId, symbol, decimals }} /> : null}
+    dev={coinType && maker ? <DevTab dev={maker} coinType={coinType} launchId={page.launchId} launchedByOther={launcher !== null && launcher !== maker} /> : null}
+    you={coinType ? <YouTab /> : null}
     trades={slots.activity}
     posts={slot("theses")}
     defaultTab="trades"

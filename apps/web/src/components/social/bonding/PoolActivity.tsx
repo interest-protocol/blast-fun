@@ -7,6 +7,8 @@ import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useListVisit } from "#web/components/blast-ui/list-restoration.ts";
+import { DevTab } from "#web/components/launchpad/activity/DevTab.tsx";
+import { YouTab } from "#web/components/launchpad/activity/YouTab.tsx";
 import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
 import { holderPosts, holderThesesQuery } from "./holder-theses-query.ts";
 import { CoinHolders, CoinTraders } from "./CoinPeople.tsx";
@@ -22,22 +24,19 @@ import { holderRows } from "#web/components/blast-ui/blocks/coin/holders-tape.ts
 import { bxAgo } from "@blast/core/lib/format.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
-type ListedCoin = Readonly<{
-  /** The coin's dev wallet, once known. */
-  dev?: string | null;
-}>;
-
-export function usePoolActivity(coinType: string, symbol: string, source: string | ListedCoin): Omit<ComponentProps<typeof CoinTradingActivity>, "trades"> {
-  const presaleId = typeof source === "string" ? source : undefined;
+/** `presaleId`: the sale behind the coin, null for one launched elsewhere. `dev`: the wallet that made it, once known. */
+export function usePoolActivity(coinType: string, symbol: string, presaleId: string | null, dev: string | null): Omit<ComponentProps<typeof CoinTradingActivity>, "trades"> {
   return {
     counted: { coinType, older: presaleId ? { presale: presaleId } : { coin: coinType } },
     coin: true, lazy: !!presaleId, defaultTab: "trades",
     visit: useListVisit<ActivityTab>(), visitKey: "coin-activity:" + (presaleId ?? coinType),
-    holders: <VestedHolders coinType={coinType}><CoinHolders coin={{ coinType, launchId: presaleId ?? null, symbol }} /></VestedHolders>,
+    holders: <VestedHolders coinType={coinType}><CoinHolders coin={{ coinType, launchId: presaleId, symbol }} /></VestedHolders>,
     vestings: <CoinVesting coinType={coinType} presaleId={presaleId} symbol={symbol} />,
     // Profit needs every trade a wallet made. A coin launched elsewhere has older ones than ours, so it has no ranking.
     top: presaleId ? <CoinTraders coin={{ coinType, launchId: presaleId, symbol }} /> : null,
-    posts: typeof source === "string" ? <HolderTheses coinType={coinType} /> : <IndexedTheses key={coinType} coinType={coinType} symbol={symbol} dev={source.dev} />,
+    dev: dev ? <DevTab dev={dev} coinType={coinType} launchId={presaleId} /> : null,
+    you: <YouTab />,
+    posts: presaleId ? <HolderTheses coinType={coinType} /> : <IndexedTheses key={coinType} coinType={coinType} symbol={symbol} dev={dev} />,
   };
 }
 

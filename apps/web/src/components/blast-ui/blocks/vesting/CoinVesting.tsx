@@ -17,6 +17,7 @@ import { KitButton, KitButtonLink } from "../../kit/KitButton.tsx";
 import { usePhoneLayout, useShellPrefs } from "../../use-shell-prefs.ts";
 import { PersonCell, type Person } from "../coin/PersonCell.tsx";
 import { dollars, supplyText } from "../coin/people.ts";
+import { TabFigures } from "../coin/TabFigures.tsx";
 import { LockedCurve } from "./LockedCurve.tsx";
 import { RiskBadge } from "./VestingList.tsx";
 import table from "../coin/PeopleTable.module.css";
@@ -58,12 +59,12 @@ function Totals({ rows, nowMs, words: { say, share } }: Readonly<{ rows: readonl
   const next = nextRelease(rows, nowMs);
   const part = share(locked);
   return <>
-    <dl className={styles.totals}>
-      <div><dt>Locked now</dt><dd>{say(locked)}</dd></div>
-      {part && <div><dt>Of supply</dt><dd>{part}</dd></div>}
-      {next && <div><dt>{next.at === null ? "Released each day" : "Next release"}</dt><dd>{say(next.amount)}{next.at !== null && <small> {onDate(next.at, nowMs)}</small>}</dd></div>}
-      <div><dt>Next 12 months</dt><dd>{say(locked - lockedAt(rows, nowMs + YEAR))}</dd></div>
-    </dl>
+    <TabFigures figures={[
+      { label: "Locked now", value: say(locked) },
+      ...(part ? [{ label: "Of supply", value: part }] : []),
+      ...(next ? [{ label: next.at === null ? "Released each day" : "Next release", value: <>{say(next.amount)}{next.at !== null && <small> {onDate(next.at, nowMs)}</small>}</> }] : []),
+      { label: "Next 12 months", value: say(locked - lockedAt(rows, nowMs + YEAR)) },
+    ]} />
     <LockedCurve rows={rows} nowMs={nowMs} say={say} share={share} ticks={ticks} />
   </>;
 }

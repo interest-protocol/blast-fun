@@ -174,7 +174,7 @@ function useNamed(kind: "holders" | "traders", { coinType, launchId, symbol, dec
     queryKey: [...queryKeys.home.all, "coin-people", coinType, "named", kind, launchId, address, ...(kind === "traders" ? [sorting, period] : [])],
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       if (kind === "holders") {
-        const holder = await readHolder(launchId!, address, signal);
+        const holder = (await readHolder(launchId!, address, signal))?.wallet;
         return holder && holder.balance !== "0" ? padHolderRow(holder, null, units) : null;
       }
       const page = await readTraders(tradersPath(launchId!, sorting, period, 0, 1, address), signal);

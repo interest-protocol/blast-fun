@@ -9,7 +9,7 @@ const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { OrdersCard } = await import("./OrdersCard.tsx");
 
-const row = (id: number): OrderRowView => ({ id: String(id), side: "buy", verb: "Limit buy", title: "at $10K", status: "6d left", amount: "1 SUI", facts: [], refund: "1 SUI", name: "limit buy" });
+const row = (id: number): OrderRowView => ({ id: String(id), side: "buy", kind: "Limit", title: "at $10K", status: "6d left", amount: "1 SUI", facts: [], refund: "1 SUI", name: "limit buy" });
 
 test("a long list of orders shows three, and the rest on a press", async (t) => {
   const container = document.createElement("div");

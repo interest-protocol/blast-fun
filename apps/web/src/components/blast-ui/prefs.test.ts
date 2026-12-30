@@ -268,8 +268,8 @@ test("the coin table opens beside the chart and as large as it was left, before 
   assert.deepEqual(readShellPrefs(memory({ "blast.tradesWidth": "24.5", "blast.tableHeight": "900" })), { ...DEFAULT_SHELL_PREFS, tradesWidth: 24.5 });
 });
 
-test("only a fresh same-width coin reload reserves the previous card heights, once", () => {
-  const saved = { at: Date.now(), width: 390, position: 87.125, orders: 128 };
+test("only a fresh same-width coin reload reserves the position card's height, once", () => {
+  const saved = { at: Date.now(), width: 390, position: 87.125 };
   function reload(hint: unknown, type = "reload", pathname = "/coin/test") {
     const styles = new Map<string, string>();
     const root = {
@@ -285,10 +285,11 @@ test("only a fresh same-width coin reload reserves the previous card heights, on
     assert.equal(storage.data.size, 0);
     return Object.fromEntries(styles);
   }
-  assert.deepEqual(reload(saved), { "--coin-position-height": "87.125px", "--coin-orders-height": "128px" });
+  assert.deepEqual(reload(saved), { "--coin-position-height": "87.125px" });
   assert.deepEqual(reload(saved, "navigate"), {});
   assert.deepEqual(reload(saved, "reload", "/"), {});
   assert.deepEqual(reload({ ...saved, width: 1440 }), {});
   assert.deepEqual(reload({ ...saved, at: 1 }), {});
-  assert.deepEqual(reload({ ...saved, position: "100", orders: -1 }), {});
+  assert.deepEqual(reload({ ...saved, position: "100" }), {});
+  assert.deepEqual(reload({ ...saved, position: -1 }), {});
 });

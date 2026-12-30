@@ -127,6 +127,7 @@ import blocksCoinCoinScrollHeader from "#web/components/blast-ui/blocks/coin/Coi
 import blocksCoinCoinShareCard from "#web/components/blast-ui/blocks/coin/CoinShareCard.example.tsx";
 import blocksCoinCoinTerminal from "#web/components/blast-ui/blocks/coin/CoinTerminal.example.tsx";
 import blocksCoinCoinTradeCard from "#web/components/blast-ui/blocks/coin/CoinTradeCard.example.tsx";
+import blocksCoinDevCoins from "#web/components/blast-ui/blocks/coin/DevCoins.example.tsx";
 import blocksCoinDevSignals from "#web/components/blast-ui/blocks/coin/DevSignals.example.tsx";
 import blocksCoinDistributionMap from "#web/components/blast-ui/blocks/coin/DistributionMap.example.tsx";
 import blocksCoinFeeDestinations from "#web/components/blast-ui/blocks/coin/FeeDestinations.example.tsx";
@@ -159,6 +160,7 @@ import blocksCoinSellBurnTag from "#web/components/blast-ui/blocks/coin/SellBurn
 import blocksCoinServiceTag from "#web/components/blast-ui/blocks/coin/ServiceTag.example.tsx";
 import blocksCoinSupplyBar from "#web/components/blast-ui/blocks/coin/SupplyBar.example.tsx";
 import blocksCoinSupplySplit from "#web/components/blast-ui/blocks/coin/SupplySplit.example.tsx";
+import blocksCoinTabFigures from "#web/components/blast-ui/blocks/coin/TabFigures.example.tsx";
 import blocksCoinThesisActions from "#web/components/blast-ui/blocks/coin/ThesisActions.example.tsx";
 import blocksCoinThesisPost from "#web/components/blast-ui/blocks/coin/ThesisPost.example.tsx";
 import blocksCoinTradeLevelSettings from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.example.tsx";
@@ -403,6 +405,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinCoinShareCard, { component: "CoinShareCard", path: "src/components/blast-ui/blocks/coin/CoinShareCard.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinTerminal, { component: "CoinTerminal", path: "src/components/blast-ui/blocks/coin/CoinTerminal.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinTradeCard, { component: "CoinTradeCard", path: "src/components/blast-ui/blocks/coin/CoinTradeCard.tsx", layer: 3 }),
+  ...withSource(blocksCoinDevCoins, { component: "DevCoins", path: "src/components/blast-ui/blocks/coin/DevCoins.tsx", layer: 3 }),
   ...withSource(blocksCoinDevSignals, { component: "DevSignals", path: "src/components/blast-ui/blocks/coin/DevSignals.tsx", layer: 3 }),
   ...withSource(blocksCoinDistributionMap, { component: "DistributionMap", path: "src/components/blast-ui/blocks/coin/DistributionMap.tsx", layer: 3 }),
   ...withSource(blocksCoinFeeDestinations, { component: "FeeDestinations", path: "src/components/blast-ui/blocks/coin/FeeDestinations.tsx", layer: 3 }),
@@ -435,6 +438,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinServiceTag, { component: "ServiceTag", path: "src/components/blast-ui/blocks/coin/ServiceTag.tsx", layer: 3 }),
   ...withSource(blocksCoinSupplyBar, { component: "SupplyBar", path: "src/components/blast-ui/blocks/coin/SupplyBar.tsx", layer: 3 }),
   ...withSource(blocksCoinSupplySplit, { component: "SupplySplit", path: "src/components/blast-ui/blocks/coin/SupplySplit.tsx", layer: 3 }),
+  ...withSource(blocksCoinTabFigures, { component: "TabFigures", path: "src/components/blast-ui/blocks/coin/TabFigures.tsx", layer: 3 }),
   ...withSource(blocksCoinThesisActions, { component: "ThesisActions", path: "src/components/blast-ui/blocks/coin/ThesisActions.tsx", layer: 3 }),
   ...withSource(blocksCoinThesisPost, { component: "ThesisPost", path: "src/components/blast-ui/blocks/coin/ThesisPost.tsx", layer: 3 }),
   ...withSource(blocksCoinTradeLevelSettings, { component: "TradeLevelSettings", path: "src/components/blast-ui/blocks/coin/TradeLevelSettings.tsx", layer: 3 }),

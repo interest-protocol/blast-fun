@@ -246,7 +246,7 @@ function bootShellPrefs(
   dragged("trades-width", read("blast.tradesWidth"), 36);
   dragged("table-height", read("blast.tableHeight"), 60);
 
-  // A reload can paint the market before React knows whether the account has cards.
+  // A reload can paint the market before React knows whether the account has a position.
   // Consume the tab's last measurements once, never on a new visit or after a resize.
   const restoreCoinLayout = () => {
     try {
@@ -258,12 +258,10 @@ function bootShellPrefs(
       const saved = JSON.parse(raw);
       const age = Date.now() - saved.at;
       if (saved.width !== width || !Number.isFinite(age) || age < 0 || age > 30_000) return;
-      for (const card of ["position", "orders"]) {
-        const height = saved[card];
-        if (!Number.isFinite(height) || height <= 0 || height > 4096) continue;
-        root.style.setProperty("--coin-" + card + "-height", height + "px");
-        root.setAttribute("data-restore-" + card, "");
-      }
+      const height = saved.position;
+      if (!Number.isFinite(height) || height <= 0 || height > 4096) return;
+      root.style.setProperty("--coin-position-height", height + "px");
+      root.setAttribute("data-restore-position", "");
     } catch { /* Storage can be unavailable or malformed. */ }
   };
   restoreCoinLayout();

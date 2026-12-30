@@ -89,7 +89,7 @@ a.age:focus-visible { outline: .125rem solid var(--focus-color); outline-offset:
 }
 
 /* The names stay over the rows, and so does the way back to the newest trade. */
-.head { position: sticky; inset-block-start: 0; z-index: 3; container: coin-list / inline-size; }
+.head { position: var(--trade-names-position, sticky); inset-block-start: 0; z-index: 3; container: coin-list / inline-size; }
 .names { display: none; }
 
 /* --- Columns --- */
@@ -106,7 +106,7 @@ a.age:focus-visible { outline: .125rem solid var(--focus-color); outline-offset:
     align-items: center;
     column-gap: 1rem;
     min-block-size: 2.5rem;
-    background: var(--card);
+    background: var(--trade-names-fill, var(--card));
     color: var(--muted);
     font-size: .8125rem;
     white-space: nowrap;
@@ -152,6 +152,7 @@ a.age:focus-visible { outline: .125rem solid var(--focus-color); outline-offset:
     font-size: .8125rem;
   }
   .names:not([data-trader]) { padding-inline: 0; color: var(--muted); }
+  .names:not([data-trader]) > .worth { color: inherit; }
   :is(.table, .names):not([data-trader]) :is(.type, .value, .amount, .worth, .age) {
     display: block;
     grid-area: auto;
@@ -160,6 +161,7 @@ a.age:focus-visible { outline: .125rem solid var(--focus-color); outline-offset:
     line-height: 1.25rem;
   }
   :is(.table, .names):not([data-trader]) .type { justify-self: start; }
+  .table:not([data-trader]) a.age { display: grid; place-items: center end; }
   .table:not([data-trader]) .did { display: none; }
 }
 @media (pointer: coarse) {

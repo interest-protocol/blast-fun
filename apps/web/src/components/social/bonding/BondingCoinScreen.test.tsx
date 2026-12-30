@@ -640,19 +640,19 @@ test("active curve puts activity before tokenomics and opens on Trades before To
   assert.ok(words.indexOf("Recent trades fixture") < words.indexOf("Tokenomics"));
   const card = doc.querySelector('section[aria-label="Trading activity"]')!;
   assert.equal(doc.querySelectorAll('[role="tablist"][aria-label="Trading activity"]').length, 1);
-  assert.deepEqual([...card.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ["Trades", "Top traders", "Holders184", "Theses", "Vestings"]);
+  assert.deepEqual([...card.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ["Trades", "Top traders", "Holders184", "Theses", "Vestings", "Dev", "You"]);
   assert.equal(card.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Trades");
   // One panel on show, the rest still in the document at the same reserved height, so switching
   // tabs moves nothing under the card.
   const panels = [...card.querySelectorAll('[role="tabpanel"]')];
-  assert.equal(panels.length, 5);
+  assert.equal(panels.length, 7);
   for (const panel of panels) {
     const tab = doc.getElementById(panel.getAttribute("aria-labelledby")!);
     assert.equal(tab?.getAttribute("aria-controls"), panel.id);
   }
   const shown = panels.filter((panel) => !panel.hasAttribute("hidden"));
   assert.deepEqual(shown.map((panel) => panel.textContent), ["Recent trades fixture"]);
-  assert.deepEqual(panels.map(panel => panel.getAttribute("data-activity-panel")), ["trades", "top", "holders", "posts", "vestings"]);
+  assert.deepEqual(panels.map(panel => panel.getAttribute("data-activity-panel")), ["trades", "top", "holders", "posts", "vestings", "dev", "you"]);
 });
 
 test("bonding progress labels both amounts with the listed ticker", () => {
@@ -752,13 +752,13 @@ function panels(doc: Document) {
 test("only Trades mounts on a fresh coin visit", () => {
   const drawn = panels(render(coinScreenFixture()));
   assert.match(drawn[0]!.text!, /Recent trades fixture/);
-  assert.deepEqual(drawn.slice(1).map(panel => panel.text), ["", "", "", ""]);
+  assert.deepEqual(drawn.slice(1).map(panel => panel.text), ["", "", "", "", "", ""]);
 });
 
 test("activity panels are focusable and have no fixed row reserve", () => {
   const doc = render(coinScreenFixture());
   for (const panel of panels(doc)) assert.equal(panel.reserved, false);
-  assert.equal(doc.querySelectorAll('[data-activity-panel][tabindex="0"]').length, 5);
+  assert.equal(doc.querySelectorAll('[data-activity-panel][tabindex="0"]').length, 7);
 });
 
 /*

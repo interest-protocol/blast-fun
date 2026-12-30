@@ -1325,7 +1325,7 @@ function TradingSale(props: TradingProps) {
   const [underTicket, underChart] = besideChart ? [due, null] : [null, due];
   const phoneChecks = phone && supported;
   const ticker = sale.symbol.replace(/^\$/, "");
-  const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id);
+  const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id, detail.creator?.wallet ?? null);
   const link = useSaleLink(sale, details.metadata);
   const guestSignIn = useGuestSignIn();
   return <CoinLink value={link}><div className={coinStyles.page} data-coin-page="" data-keep-top-bar={supported ? undefined : ""} data-graduated-presale="" data-timed-page="coin" data-sale-content="">

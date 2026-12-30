@@ -1541,7 +1541,6 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | --- | --- | --- |
 | `coin-held` | Open gain | both |
 | `coin-loss` | Open loss | both |
-| `coin-with-orders` | Position with open orders | both |
 | `coin-untracked` | Unknown cost basis | both |
 | `coin-transfer` | Every token received | both |
 | `coin-received-part` | Part of the tokens received | both |
@@ -1661,6 +1660,17 @@ The one Buy/Sell card on every coin page, whatever trades the coin underneath (i
 | `trade-card-long-route` | A long route, opened | both |
 | `trade-card-review` | The price changed: a second press | both |
 | `trade-card-failed` | A press that failed | both |
+
+### DevCoins
+
+[blocks/coin/DevCoins.tsx](blocks/coin/DevCoins.tsx) · examples [blocks/coin/DevCoins.example.tsx](blocks/coin/DevCoins.example.tsx) · `/dev/ui#blocks/coin/DevCoins`
+
+Every other coin a dev made: how far each got, and whether they stayed in it.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `dev-coins` | A dev’s other coins: how far each got, and whether they stayed | both |
+| `dev-coins-pending` | On their way | both |
 
 ### DevSignals
 
@@ -1878,7 +1888,7 @@ Limit and DCA under Buy and Sell: what you pay, then what sets the order off at 
 
 [blocks/coin/OrdersCard.tsx](blocks/coin/OrdersCard.tsx) · examples [blocks/coin/OrdersCard.example.tsx](blocks/coin/OrdersCard.example.tsx) · `/dev/ui#blocks/coin/OrdersCard`
 
-The coin's open limit and DCA orders, under the position.
+The coin's open limit and DCA orders, in the You tab.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2066,6 +2076,17 @@ The whole supply on one line: who holds which part of it, in the map's own colou
 | `supply-split-groups` | Supply: five groups, services, other top holders and the rest | both |
 | `supply-split-sliver` | Supply: a group too small to measure still shows | both |
 | `supply-key` | Supply key: all groups together, and services | both |
+
+### TabFigures
+
+[blocks/coin/TabFigures.tsx](blocks/coin/TabFigures.tsx) · examples [blocks/coin/TabFigures.example.tsx](blocks/coin/TabFigures.example.tsx) · `/dev/ui#blocks/coin/TabFigures`
+
+What a tab of the coin's table comes to, over its list: a few figures, each under its name.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `tab-figures` | What a dev did, one figure on its way and one not known | both |
+| `tab-figures-led` | Two that lead: what the viewer holds and made | both |
 
 ### ThesisActions
 

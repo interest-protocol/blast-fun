@@ -804,7 +804,7 @@ function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, 
 
 /**
  * The holder's line, and the live cap handed to the trade card's Limit and DCA with the wallet's open
- * orders placed under the position, as on every coin page.
+ * orders placed in the You tab, as on every coin page.
  */
 function SaleHolder({ market, symbol, capUsd, price, poolKey, behind }: Readonly<{ market: HomeCoinMarket; symbol: string; capUsd: string | null; price: string | undefined; poolKey: string | undefined; behind?: boolean }>) {
   const units = { symbol, memeDecimals: market.decimals, quoteDecimals: market.quote.decimals, quoteSymbol: market.quote.symbol };

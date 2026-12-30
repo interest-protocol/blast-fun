@@ -74,11 +74,9 @@ async function readFollowed<Page>(path: string, schema: SocialResponseBody<Page>
 export const readFollowedHolders = (path: string, signal: AbortSignal, getAccessToken: TokenSource) => readFollowed(path, padHoldersSchema, signal, getAccessToken);
 export const readFollowedTraders = (path: string, signal: AbortSignal, getAccessToken: TokenSource) => readFollowed(path, padTradersSchema, signal, getAccessToken);
 
-/** One wallet as a holder of the coin, or null when it never was one. */
-export async function readHolder(launchId: string, address: string, signal: AbortSignal, request: typeof fetch = gatedFetch): Promise<PadHolder | null> {
-  const page = await readPeople(`${MARKET_ROUTE_PREFIX}/pads/coins/${launchId}/wallets/${address}`, padWalletSchema, signal, request);
-  return page?.wallet ?? null;
-}
+/** One wallet as a holder of the coin: `wallet` is null when it never was one. */
+export const readHolder = (launchId: string, address: string, signal: AbortSignal, request: typeof fetch = gatedFetch) =>
+  readPeople(`${MARKET_ROUTE_PREFIX}/pads/coins/${launchId}/wallets/${address}`, padWalletSchema, signal, request);
 
 export const readHolders = (path: string, signal: AbortSignal, request: typeof fetch = gatedFetch) => readPeople(path, padHoldersSchema, signal, request);
 export const readTraders = (path: string, signal: AbortSignal, request: typeof fetch = gatedFetch) => readPeople(path, padTradersSchema, signal, request);

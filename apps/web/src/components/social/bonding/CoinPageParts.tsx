@@ -249,7 +249,7 @@ function Top25({ stat }: Readonly<{ stat: CoinStat }>) {
 }
 
 // The same order drives the tab strip, keyboard navigation and panels. Omit unavailable sections.
-const ACTIVITY_NAMES = { trades: "Trades", top: "Top traders", holders: "Holders", posts: "Theses", vestings: "Vestings" };
+const ACTIVITY_NAMES = { trades: "Trades", top: "Top traders", holders: "Holders", posts: "Theses", vestings: "Vestings", dev: "Dev", you: "You" };
 export type ActivityTab = keyof typeof ACTIVITY_NAMES;
 const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => [key, ACTIVITY_NAMES[key]] as const);
 
@@ -282,7 +282,7 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
 }
 
 /** The lists that ask for their data only once their tab is opened. */
-const opensOnRequest = (key: ActivityTab, coin: boolean) => key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders");
+const opensOnRequest = (key: ActivityTab, coin: boolean) => key === "vestings" || key === "posts" || key === "top" || key === "dev" || key === "you" || (coin && key === "holders");
 
 /** Another part of the page asked for the trades: `open` draws them at once, `after` runs once per request. */
 function useTradesRequest(open: () => void, after: () => void) {
@@ -317,7 +317,7 @@ function usePhoneTable(visitKey: string | null, map: object | null) {
  * Keep visited lists mounted so tab changes preserve filters and reading position.
  * Map links and a saved tab for this visit take precedence over the initial tab.
  */
-export function CoinTradingActivity({ trades, holders, holderMap, posts, top, vestings, counted, counts: given, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
+export function CoinTradingActivity({ trades, holders, holderMap, posts, top, vestings, dev, you, counted, counts: given, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
   /** What the tabs count: the coin, and where its older theses are. */
   counted?: Readonly<{ coinType: string | null; older: OlderTheses }>;
   /** The numbers themselves, for a sample with no reads behind it. */
@@ -325,6 +325,10 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   visitKey?: string | null;
   visit?: ListVisit<ActivityTab>;
   vestings?: ReactNode;
+  /** What the dev holds, and the other coins they made. Left out while nobody is known to have made the coin. */
+  dev?: ReactNode;
+  /** The viewer's own position, open orders and trades. */
+  you?: ReactNode;
   holderMap?: HolderMap;
   trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean;
 }>) {
@@ -364,7 +368,7 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   });
   const panels = {
     holders: holderMap ? <HoldersWithMap {...holderMap} active={tab === "holders"} location={location}>{holders}</HoldersWithMap> : holders,
-    posts, top, vestings,
+    posts, top, vestings, dev, you,
     trades: <TradeListRequested value={!coin || visited.has("trades")}>{trades}</TradeListRequested>,
   };
   const tabs = ACTIVITY_TABS.filter(([key]) => key === "trades" ? !beside : panels[key] != null);

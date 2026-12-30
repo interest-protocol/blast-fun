@@ -79,24 +79,24 @@ for (const frame of ["phone", "desktop"] as const) {
 }
 
 async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, pool: boolean, trade: string) {
-  // The stub has no position in a pool coin. Stand in for the same two cards on both
+  // The stub has no position in a pool coin. Stand in for the same card on both
   // visits so the fallback for a closed position cannot expire mid-test.
   const slot = frame === "phone" ? '[aria-label="Price chart"]' : "#coin-trade";
-  const showCards = async () => {
+  const showCard = async () => {
     const hosts = page.locator(slot + " [data-coin-slot]:not([data-phone-preview])");
-    await hosts.nth(1).waitFor({ state: "attached" });
+    await hosts.first().waitFor({ state: "attached" });
     await hosts.evaluateAll(slots => {
       for (const host of slots) {
         const card = document.createElement("section");
         card.dataset.coinSurface = "";
-        card.style.height = host.getAttribute("data-coin-slot") === "position" ? "87.125px" : "128px";
+        card.style.height = "87.125px";
         host.append(card);
       }
     });
   };
   if (pool) {
     await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
-    await showCards();
+    await showCard();
   }
   // Paint the phone risk skeleton even if the market response would arrive in one frame.
   const market = Promise.withResolvers<void>();
@@ -125,7 +125,7 @@ async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, poo
       await loading.waitFor({ state: "hidden", timeout: 30_000 });
     }
     await page.locator(trade + " > button").first().waitFor({ timeout: 30_000 });
-    if (pool) await showCards();
+    if (pool) await showCard();
   };
   return { slot, resume };
 }
@@ -202,7 +202,6 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     }
     if (pool) {
       assert.equal((await box(slot + ' [data-coin-slot="position"] > span')).height, 87.125);
-      assert.equal((await box(slot + ' [data-coin-slot="orders"] > span')).height, 128);
     }
     const preview = docked ? "[data-trade-placeholder]" : '#coin-trade [aria-label="Loading trading"]';
     const placeholders = docked

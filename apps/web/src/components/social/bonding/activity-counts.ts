@@ -7,6 +7,9 @@ import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { launchThesesQuery } from "#web/components/launchpad/theses/launch-theses-query.ts";
 import { discussionQuery } from "#web/components/social/coin-home/home-client.ts";
 import { useThesisFeed } from "#web/components/social/theses/use-theses.ts";
+import { useCoinOrders } from "#web/components/launchpad/trade/orders/use-orders.ts";
+import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useDirectory } from "#web/components/vesting/use-directory.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { holderPosts, holderThesesQuery } from "./holder-theses-query.ts";
@@ -48,6 +51,14 @@ function useOlderTheses(older: OlderTheses | undefined, enabled: boolean): Page 
   return holders.data ? { items: holderPosts(holders.data.holders).length, more: false } : null;
 }
 
+/** The viewer's open orders in this coin. The limit orders of a wallet that never signed for them are not known: `2+`. */
+function useOpenOrders(coinType: string | null): Page | null {
+  const { amountsHidden } = useShellPrefs();
+  const { wallet } = useActiveWallet(!amountsHidden);
+  const { orders } = useCoinOrders(wallet?.address ?? null, coinType);
+  return orders ? { items: orders.dca.length + (orders.limit?.length ?? 0), more: orders.limit === null } : null;
+}
+
 /**
  * How many each list holds, for its tab. The theses and vestings are the tabs' own reads made once the page is quiet,
  * so a tab with a number also opens at once.
@@ -60,7 +71,9 @@ export function useActivityCounts(coinType: string | null, older: OlderTheses | 
   // The tab opens on Top, so that is here too once there is anything to put in it.
   useThesisFeed("top", { coin: coinType ?? "" }, enabled && !!theses?.length);
   const before = useOlderTheses(older, enabled);
+  const orders = useOpenOrders(coinType);
   return {
+    you: countText([orders]),
     holders: countText([{ items: holders ?? 0, more: false }]),
     posts: countText([theses ? { items: theses.length, more: read.hasNextPage } : null, before]),
     vestings: countText([vestings.data ? { items: vestings.data.pages.flatMap(page => page.schedules).length, more: vestings.hasNextPage } : null]),
