@@ -167,6 +167,20 @@ function PressureAge({ at, live }: LastTrade) {
   </time></>;
 }
 
+/** The net and the period it covers stay independent of the selected chart range. */
+function PressureSummary({ pressure }: Readonly<{ pressure: Pressure | TradeCounts }>) {
+  const { lastTrade, window } = pressure;
+  const showWindow = !lastTrade || window !== "last trade" || lastTrade.at === null;
+  return <span className={styles.pressureNet}>
+    {"bought" in pressure && <span className={styles.pressureAmount}>{netText(pressure)}<span className={styles.pressureDivider}> · </span></span>}
+    <span className={styles.pressureWindow}>
+      {showWindow && window}
+      {showWindow && lastTrade && " · "}
+      {lastTrade && <PressureAge {...lastTrade} />}
+    </span>
+  </span>;
+}
+
 export function PressureBar({ pressure, listed = false }: Readonly<{ pressure: Pressure | TradeCounts | null; listed?: boolean }>) {
   // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
   // cannot read as "balanced") and a blank row of the same shape, so the two states measure alike
@@ -210,18 +224,7 @@ export function PressureBar({ pressure, listed = false }: Readonly<{ pressure: P
         {counts ? <b>{tradesText(buy, "buy")}</b> : <>Buying <b>{readableUsd(numberDecimal(buy))}</b></>}
         <span className={styles.pressureWallets}>{walletsText(counts ? null : pressure.buyers)}</span>
       </span>
-      {/* The board's middle figure: which way the window leaned, in dollars, and which window it is.
-          The amounts either side say how the window split; this says how much it was, and a
-          window named here cannot be mistaken for the range the chart happens to be showing. */}
-      <span className={styles.pressureNet}>
-        {!counts && <span className={styles.pressureAmount}>{netText(pressure)}<span className={styles.pressureDivider}> · </span></span>}
-        <span className={styles.pressureWindow}>
-          {pressure.lastTrade ? <>
-            {(pressure.window !== "last trade" || pressure.lastTrade.at === null) && `${pressure.window} · `}
-            <PressureAge {...pressure.lastTrade} />
-          </> : pressure.window}
-        </span>
-      </span>
+      <PressureSummary pressure={pressure} />
       <span className={styles.pressureSellSide}>
         <span className={styles.pressureWallets}>{walletsText(counts ? null : pressure.sellers)}</span>
         {counts ? <b>{tradesText(sell, "sell")}</b> : <><b>{readableUsd(numberDecimal(sell))}</b> Selling</>}
