@@ -241,6 +241,8 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   // 0072: each account's starred presales, the web runtime's alone (private, never on the replica).
   social_history: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
   social_watchlist: ["blast_watcher:SELECT", "blast_web:DELETE,INSERT,SELECT"],
+  // 0246: price alerts, the web runtime's alone (private, never on the replica).
+  social_price_alerts: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
   // 0240: private messages and blocks, the web runtime's alone. A message's text is written once (column grants, below).
   social_coin_messages: ["blast_web:INSERT,SELECT"],
   social_account_blocks: ["blast_web:DELETE,INSERT,SELECT"],
@@ -803,6 +805,10 @@ test("each role performs only its named table operations and cross-owner writes 
       "SELECT count(*) FROM social_watchlist": ["blast_web", "blast_watcher"],
       "DELETE FROM social_watchlist WHERE FALSE": ["blast_web"],
       "UPDATE social_watchlist SET created_at = created_at WHERE FALSE": [],
+      // 0246: price alerts are the web runtime's alone.
+      "SELECT count(*) FROM social_price_alerts": ["blast_web"],
+      "DELETE FROM social_price_alerts WHERE FALSE": ["blast_web"],
+      "TRUNCATE social_price_alerts": [],
       "SELECT callsign, display_name, avatar_url, verified FROM social_account_search WHERE haystack LIKE '%a%'": ["blast_web", "blast_replica"],
       // 0168: the replica reads the savers counts, never the watchlist rows behind them.
       "SELECT presale_id, savers, gained_1h, gained_24h FROM social_presale_savers": ["blast_web", "blast_replica"],

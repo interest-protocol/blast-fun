@@ -8,6 +8,7 @@ import { socialHistoryRoutes } from "../modules/social/history/route.ts";
 import { socialWatchlistRoutes } from "../modules/social/watchlist/runtime.ts";
 import { socialNotificationRoutes } from "../modules/social/notifications/runtime.ts";
 import { socialOnboardingRoutes } from "../modules/social/onboarding/runtime.ts";
+import { priceAlertRoutes } from "../modules/social/price-alerts/runtime.ts";
 import { socialTelegramRoute } from "../modules/social/telegram/runtime.ts";
 import { socialViewerStateRoute } from "../modules/social/viewer-state/runtime.ts";
 import type { PrivateHandlers } from "./handler.ts";
@@ -33,6 +34,10 @@ export const SOCIAL_HANDLERS = {
   "social.watchlist.keys": (request, { client }) => socialWatchlistRoutes().keys.GET(request, client),
   "social.watchlist.put": (request, { client }) => socialWatchlistRoutes().item.PUT(request, client),
   "social.watchlist.delete": (request, { client }) => socialWatchlistRoutes().item.DELETE(request, client),
+  "social.price-alerts.list": (request, { client }) => priceAlertRoutes().list(request, client),
+  "social.price-alerts.seen": (request, { client }) => priceAlertRoutes().seen(request, client),
+  "social.price-alerts.put": (request, { client }) => priceAlertRoutes().put(request, client),
+  "social.price-alerts.delete": (request, { client }) => priceAlertRoutes().remove(request, client),
   "social.notifications.page": (request, { client }) => socialNotificationRoutes().page.GET(request, client),
   "social.signals.page": (request, { client }) => socialNotificationRoutes().signals.GET(request, client),
   "social.notifications.unread": (request, { client }) => socialNotificationRoutes().unread.GET(request, client),

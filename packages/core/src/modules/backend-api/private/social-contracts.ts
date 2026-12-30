@@ -1,3 +1,4 @@
+import { PRICE_ALERT_PATH, PRICE_ALERTS_PATH, PRICE_ALERTS_SEEN_PATH } from "../../social/contracts/price-alerts.ts";
 import type { PrivateRouteContract } from "../private-routes.ts";
 
 /** Account data slice: original business auth remains in each canonical handler. */
@@ -15,6 +16,11 @@ const SOCIAL_METHODS: readonly PrivateRouteContract[] = [
   { id: "social.watchlist.keys", method: "GET", path: "/api/social/me/watchlist/keys", maxBodyBytes: 0 },
   { id: "social.watchlist.put", method: "PUT", path: "/api/social/me/watchlist/:presale_id", maxBodyBytes: 4096 },
   { id: "social.watchlist.delete", method: "DELETE", path: "/api/social/me/watchlist/:presale_id", maxBodyBytes: 4096 },
+  { id: "social.price-alerts.list", method: "GET", path: PRICE_ALERTS_PATH, maxBodyBytes: 0 },
+  // Before the path of one alert, which would take it for an alert's id.
+  { id: "social.price-alerts.seen", method: "POST", path: PRICE_ALERTS_SEEN_PATH, maxBodyBytes: 4096 },
+  { id: "social.price-alerts.put", method: "PUT", path: PRICE_ALERT_PATH, maxBodyBytes: 4096 },
+  { id: "social.price-alerts.delete", method: "DELETE", path: PRICE_ALERT_PATH, maxBodyBytes: 0 },
   { id: "social.notifications.page", method: "GET", path: "/api/social/me/notifications", maxBodyBytes: 0 },
   { id: "social.signals.page", method: "GET", path: "/api/social/me/signals", maxBodyBytes: 0 },
   { id: "social.notifications.unread", method: "GET", path: "/api/social/me/notifications/unread", maxBodyBytes: 0 },

@@ -16,11 +16,16 @@ export type ThesisCoin = ThesisCard["coin"];
 type ThesisCoinRow = Readonly<{
   coin_type: string; presale_id: string | null; symbol: string; name: string; icon_url: string | null; decimals: number;
   tracked_pool_only: boolean; price_usd: string | null; price_as_of_ms: string | null; supply: string | null; total_supply: string | null; escrowed: string | null;
+  venue: string; pool_id: string | null; quote_type: string; quote_decimals: number;
 }>;
+
+/** A listed coin as a card shows it, and what its candles need: the pool it trades in, its quote and the coins in circulation. */
+export type ListedCoinMarket = Readonly<{ card: ThesisCoin; circulating: string | null; venue: string; poolId: string | null; quote: Readonly<{ coinType: string; decimals: number }> }>;
 
 /** $1 coin types: the ones with a market (`readListedCoinRow`'s rule), with what a card shows of each. */
 export const thesisCoinsSql = fromCatalog(() => throughViews(`SELECT c.sale_token AS coin_type, c.presale_id, c.sale_symbol AS symbol, c.sale_name AS name,
     c.sale_icon_url AS icon_url, c.sale_decimals::int AS decimals, c.tracked_pool_only,
+    c.venue, c.pool_id, c.quote_type, c.quote_decimals::int AS quote_decimals,
     trim_scale(pr.usd_price)::text AS price_usd, pr.as_of_ms::text AS price_as_of_ms,
     cs.supply::text AS supply, ps.total_supply::text AS total_supply, escrow.escrowed
   FROM ${homeExactCoinSources()} c
@@ -36,11 +41,16 @@ export const thesisCoinsSql = fromCatalog(() => throughViews(`SELECT c.sale_toke
  * The coins' names and figures now, as Home shows them: the last observed price, and the market cap over the
  * coins in circulation. A coin only known by its pool takes both from the shared cached pool read.
  */
-export async function readThesisCoins(
+export async function readThesisCoins(...read: Parameters<typeof readListedCoinMarkets>): Promise<ReadonlyMap<string, ThesisCoin>> {
+  return new Map([...await readListedCoinMarkets(...read)].map(([coinType, { card }]) => [coinType, card]));
+}
+
+/** The same coins with where they trade. */
+export async function readListedCoinMarkets(
   db: ReadableDatabase,
   coinTypes: readonly string[],
   context: Readonly<{ nowMs: number }> & Pick<HoldersReadContext, "trackedPoolMarket">,
-): Promise<ReadonlyMap<string, ThesisCoin>> {
+): Promise<ReadonlyMap<string, ListedCoinMarket>> {
   const asked = [...new Set(coinTypes)];
   if (asked.length === 0) return new Map();
   const { rows } = await db.read<ThesisCoinRow>(thesisCoinsSql(), [asked]);
@@ -53,7 +63,7 @@ export async function readThesisCoins(
     const supply = row.presale_id === null
       ? row.supply ?? market?.circulatingSupplyAtoms ?? null
       : supplyOf(row.total_supply, row.escrowed)?.circulating ?? null;
-    return [row.coin_type, {
+    const card = {
       coin_type: row.coin_type,
       presale_id: row.presale_id,
       ...coinLabel({ coinType: row.coin_type, symbol: row.symbol, name: row.name }),
@@ -61,6 +71,7 @@ export async function readThesisCoins(
       decimals: row.decimals,
       price_usd: price,
       market_cap_usd: fdvOf(price, supply, row.decimals),
-    }];
+    };
+    return [row.coin_type, { card, circulating: supply, venue: row.venue, poolId: row.pool_id, quote: { coinType: row.quote_type, decimals: row.quote_decimals } }];
   }));
 }

@@ -376,6 +376,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       social_create: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       social_create_logo: { scope: "account", version: 1, windows: [{ limit: 20, windowSeconds: 600 }] },
       social_watchlist: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
+      social_price_alert: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       social_message: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       social_mayan_bridge_out_ip: { scope: "ip", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
       social_transfer: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 600 }] },
