@@ -18,12 +18,6 @@ export type OpenTrade = Readonly<{
   tapped?: boolean;
 }>;
 
-/** A trade of this side may still go through, so another one could be the second. */
-export const mayRepeat = (last: LastTrade | null, side: TradeDirection) => last?.now === "unsure" && (last.both === true || last.side === side);
-
-/** The side a form of `side` warns about: its own first. The homepage's server code reads it, so it stays out of the hooks' file. */
-export const openSide = (last: LastTrade, side: TradeDirection): TradeDirection => mayRepeat(last, side) ? side : last.side;
-
 type Place = Readonly<{ launchId: string; address: string }>;
 
 /**
@@ -157,3 +151,9 @@ async function settleOpenTrade(ask: () => Promise<TradeSettlement>, { atMs, unti
   onUnsure();
   return followTrade(look, wanted);
 }
+
+/** A trade of this side may still go through, so another one could be the second. */
+export const mayRepeat = (last: LastTrade | null, side: TradeDirection) => last?.now === "unsure" && (last.both === true || last.side === side);
+
+/** The side a form of `side` warns about: its own first. */
+export const openSide = (last: LastTrade, side: TradeDirection): TradeDirection => mayRepeat(last, side) ? side : last.side;
