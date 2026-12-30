@@ -57,6 +57,8 @@ export function useActivityCounts(coinType: string | null, older: OlderTheses | 
   const holders = useContext(CoinHolderCount);
   const vestings = useDirectory(enabled ? coinType : "");
   const { read, theses } = useThesisFeed("new", { coin: coinType ?? "" }, enabled);
+  // The tab opens on Top, so that is here too once there is anything to put in it.
+  useThesisFeed("top", { coin: coinType ?? "" }, enabled && !!theses?.length);
   const before = useOlderTheses(older, enabled);
   return {
     holders: countText([{ items: holders ?? 0, more: false }]),

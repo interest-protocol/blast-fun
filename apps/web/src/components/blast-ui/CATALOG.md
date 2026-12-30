@@ -1960,7 +1960,7 @@ A thesis's well: what the position or coin is on the left, up to three figures i
 
 [blocks/coin/PostedThesis.tsx](blocks/coin/PostedThesis.tsx) · examples [blocks/coin/PostedThesis.example.tsx](blocks/coin/PostedThesis.example.tsx) · `/dev/ui#blocks/coin/PostedThesis`
 
-A person's words about a coin: who and when, what became of their position, what the price did since on the right edge, then the words, first and large.
+A person's words about a coin.
 
 | Example | Title | Frame |
 | --- | --- | --- |

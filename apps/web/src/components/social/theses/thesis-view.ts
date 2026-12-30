@@ -1,7 +1,9 @@
-import { ago, multiple, px, short } from "@blast/core/lib/format.ts";
+import { ago, atomsValue, multiple, px, short } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { ThesisCard, ThesisPosition } from "@blast/core/web/contracts/coin-theses.ts";
-import type { PostedThesisView, ThesisHold, ThesisResult } from "#web/components/blast-ui/blocks/coin/PostedThesis.tsx";
+import type { PostedThesisView, ThesisBag, ThesisHold, ThesisResult } from "#web/components/blast-ui/blocks/coin/PostedThesis.tsx";
+import { dollars, profitText } from "#web/components/blast-ui/blocks/coin/people.ts";
+import { numberDecimal } from "#web/lib/market-format.ts";
 import { changeText } from "../app-home/app-home-model.ts";
 import { presaleHref } from "../feed-ui/shell-bridge-model.ts";
 
@@ -40,12 +42,27 @@ export function holdOf(card: ThesisCard): ThesisHold | null {
   switch (position?.state) {
     case "holds": return { text: "still holds", tone: "up" };
     case "added": return { text: `added ${position.pct}%`, tone: "up" };
-    case "sold_part": return { text: `sold ${position.pct}%` };
-    case "sold": return { text: soldWords(position, card) };
+    case "sold_part": return { text: `sold ${position.pct}%`, tone: "sold" };
+    case "sold": return { text: soldWords(position, card), tone: "sold" };
     case "moved": return { text: "moved the coins" };
     case "left": return { text: "no longer holds" };
     default: return null;
   }
+}
+
+/** Whether the author still has any of it, as far as they share. */
+export const stillIn = ({ position }: ThesisCard) => position?.state === "holds" || position?.state === "added" || position?.state === "sold_part";
+
+/** What the author has in the coin at its live price, and what they made on it; null when private or when the coins went somewhere unknown. */
+function bagOf(card: ThesisCard, priceUsd: string | null): ThesisBag | null {
+  const { holding, position } = card;
+  const closed = position?.state === "sold";
+  if (!holding || !(closed || stillIn(card))) return null;
+  const held = atomsValue(holding.balance_atoms, card.coin.decimals);
+  const profit = profitText({ profitUsd: holding.profit_usd, profitBps: holding.profit_bps });
+  const value = closed || held === null || !priceUsd ? null : dollars(numberDecimal(held * Number(priceUsd)));
+  if (!closed && value === null) return null;
+  return { value, profit: profit && { text: profit.share ?? profit.text, tone: profit.tone } };
 }
 
 /**
@@ -75,6 +92,7 @@ export function postedThesisView(card: ThesisCard, live: CoinFigures | undefined
     text: card.text,
     ago: ago(card.created_at_ms, nowMs),
     hold: holdOf(card),
+    bag: bagOf(card, now.priceUsd),
     result: resultOf(card.posted.price_usd, now.priceUsd),
     ...valuesOf(card, now),
   };

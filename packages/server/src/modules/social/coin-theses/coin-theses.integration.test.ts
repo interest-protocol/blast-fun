@@ -86,6 +86,8 @@ function trade(actor: string, coinType: string, timestampMs: number, kind = "tra
 }
 
 type Fixture = Readonly<{
+  /** The wallets each read of the authors' profits named. */
+  profitsAsked: readonly (readonly string[])[];
   admin: Pool;
   web: Pool;
   post(callsign: string, body: unknown, options?: Readonly<{ perCoinHour?: number }>): Promise<Response>;
@@ -96,7 +98,7 @@ type Fixture = Readonly<{
   /** Six hours pass: every thesis is that much older, so its author may post again. */
   later(): Promise<void>;
   feed(query: Parameters<typeof socialThesisFeedPath>[1] & Readonly<{ feed?: "top" | "new" }>): Promise<ThesisFeed>;
-  following(callsign: string): Promise<ThesisFeed>;
+  following(callsign: string, coin?: string): Promise<ThesisFeed>;
   like(method: "PUT" | "DELETE", callsign: string, thesisId: string): Promise<number>;
   remove(callsign: string, thesisId: string): Promise<number>;
   sync(owner: string): Promise<void>;
@@ -145,13 +147,16 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
     wallets: accounts,
     authorWallets: new PostgresSocialAccounts(() => replicaPool),
     findBlockedTerm: async () => null,
+    profits: async (_coin, wallets) => { asked.push([...wallets].sort()); return new Map(wallets.map((wallet) => [wallet, { boughtUsd: "10", profitUsd: "5" }])); },
     perCoinHour: options.perCoinHour ?? 60,
     rowsPerWallet: options.rowsPerWallet,
   });
+  const asked: string[][] = [];
   const standard = routes();
   const posts = createSocialPostRoutes({ kit, database: () => autocommitReader(replicaPool, "social"), config: async () => SOCIAL_CONFIG_DEFAULTS });
   try {
     await run({
+      profitsAsked: asked,
       admin,
       web: webPool,
       account,
@@ -164,8 +169,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
         assert.equal(response.headers.get("cache-control"), "public, s-maxage=10", await response.clone().text());
         return thesisFeedSchema.parse(await response.json());
       },
-      following: async (callsign) => {
-        const response = await standard.FOLLOWING(new Request(`${ORIGIN}${socialThesesFollowingPath()}`, { headers: { authorization: bearer(did(callsign)) } }), testClient());
+      following: async (callsign, coin) => {
+        const response = await standard.FOLLOWING(new Request(`${ORIGIN}${socialThesesFollowingPath({ coin })}`, { headers: { authorization: bearer(did(callsign)) } }), testClient());
         assert.equal(response.headers.get("cache-control"), "private, no-store");
         return thesisFeedSchema.parse(await response.json());
       },
@@ -590,7 +595,7 @@ const priceAt = async (admin: Pool, usd: string) => {
 };
 
 test("a card keeps the price at the post, and says sold, moved or neither only from what the shared wallets show", { skip }, () =>
-  withFixture(async ({ admin, post, feed, hold }) => {
+  withFixture(async ({ admin, post, feed, hold, profitsAsked }) => {
     await priceAt(admin, "0.5");
     const card = async (callsign: string) => {
       const response = await post(callsign, { coin_type: COIN, text: `From ${callsign}`, card: true });
@@ -602,6 +607,13 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     const posted = [await card("maya"), await card("nova"), await card("kai"), await card("leo")];
     assert.deepEqual(posted.map((thesis) => [thesis.author.callsign, thesis.posted.price_usd, thesis.position]), [
       ["maya", "0.5", { state: "holds" }], ["nova", "0.5", { state: "holds" }], ["kai", "0.5", { state: "holds" }], ["leo", "0.5", null]]);
+
+    // One coin's list says what each author has and made; a private one's wallet is not even asked about.
+    const holding = { balance_atoms: "1000", profit_usd: "5.00", profit_bps: 5_000 };
+    assert.deepEqual(Object.fromEntries((await feed({ coin: COIN })).theses.map((thesis) => [thesis.author.callsign, thesis.holding])), { maya: holding, nova: holding, kai: holding, leo: null });
+    assert.deepEqual(profitsAsked, [[W.maya, W.nova, W.kai].sort()]);
+    assert.ok((await feed({})).theses.every((thesis) => thesis.holding === undefined), "a list over every coin asks for none");
+    assert.equal(profitsAsked.length, 1);
 
     await priceAt(admin, "2");
     for (const wallet of Object.values(W)) await hold(wallet, "0");
@@ -666,10 +678,15 @@ test("Top is the others' likes plus how many times the price multiplied, ten at 
     await admin.query("DELETE FROM social_coin_theses WHERE thesis_id = $1", [pumped]);
 
     assert.deepEqual((await feed({ coin: COIN })).theses.map((row) => row.thesis_id), [ids.three, ids.liked, ids.both, ids.old], "newest first");
+    await admin.query("UPDATE social_coin_theses SET created_at = created_at - interval '40 days'");
+    assert.deepEqual([(await feed({ feed: "top" })).theses.length, (await feed({ feed: "top", coin: COIN })).theses.length], [0, 3], "a quiet coin's own Top is of any age");
+    await admin.query("UPDATE social_coin_theses SET created_at = created_at + interval '40 days'");
 
     assert.deepEqual((await following("leo")).theses, []);
     await admin.query("INSERT INTO social_follows (follower_account_id, target_kind, target_id, source) VALUES ($1, 'account', $2, 'user')", [A.leo, A.nova]);
     assert.deepEqual((await following("leo")).theses.map((row) => row.thesis_id), [ids.liked]);
+    assert.deepEqual((await following("leo", COIN)).theses.map((row) => row.thesis_id), [ids.liked]);
+    assert.deepEqual((await following("leo", `${hex("0ff")}::other::OTHER`)).theses, [], "only the coin asked about");
 
     assert.equal(await remove("maya", ids.three), 204);
     assert.equal(await like("PUT", fans[0]!, ids.three), 404);

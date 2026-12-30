@@ -101,6 +101,7 @@ test("a coin's buys by followed people and known traders, with the cap then and 
     });
     const pads: PadReader = {
       coin: async (coinType) => (coinType === PAD_COIN ? { pad: "popular", launch_id: PAD_LAUNCH, coin_type: PAD_COIN, market_cap_usd: "900" } : null),
+      profits: async () => null,
       buys: async (launchIds, wallets) => {
         if (padsDown) throw new Error("down");
         return [

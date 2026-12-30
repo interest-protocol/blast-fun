@@ -1,20 +1,29 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { FilterChoices, FilterRow, FilterRule } from "#web/components/blast-ui/blocks/coin/FilterRow.tsx";
+import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 
+import { useSocialViewer } from "../SignInGate.tsx";
 import { useDevProfile } from "../bonding/use-dev-profile.ts";
 import { LiveTheses } from "./LiveTheses.tsx";
 import { ThesesUnavailable, type OlderPlace } from "./ThesisPages.tsx";
 import { ThesisWriter } from "./ThesisWriter.tsx";
-import { useThesisFeed } from "./use-theses.ts";
+import { stillIn } from "./thesis-view.ts";
+import { useThesisFeed, type ThesisOrder } from "./use-theses.ts";
 import styles from "./theses.module.css";
 
+const ORDERS: readonly Readonly<{ value: ThesisOrder; label: string }>[] = [{ value: "top", label: "Top" }, { value: "new", label: "Newest" }];
+const FOLLOWING = { value: "following", label: "Following" } as const;
+
 /**
- * A trading coin's theses: the box, what people wrote on the coin newest first, then the older theses, written on
+ * A trading coin's theses: which ones, the box, what people wrote on the coin, then the older theses, written on
  * trades. When the list can't be read the older ones stand alone; with none of those either, it says so beside Retry.
+ * An older one says neither who follows whom nor what its author still has, so a filter leaves them out.
  */
 export function TradingCoinTheses({ coinType, symbol, dev = null, hasOlder, older }: Readonly<{
   coinType: string;
@@ -26,15 +35,40 @@ export function TradingCoinTheses({ coinType, symbol, dev = null, hasOlder, olde
   /** The older theses as the whole tab, or under the box; `after` theses, only their own rows show. */
   older: (under?: OlderPlace) => ReactNode;
 }>) {
-  const { read, theses } = useThesisFeed("new", { coin: coinType });
+  const { signedIn } = useSocialViewer();
+  const [picked, pick] = useState<ThesisOrder>("top");
+  const [holding, setHolding] = useState(false);
+  const order = picked === "following" && !signedIn ? "top" : picked;
+  const { read, theses } = useThesisFeed(order, { coin: coinType });
   const author = useDevProfile(dev);
-  if (!theses) {
+  if (!theses && order === "top") {
     if (!hasFailed(read)) return <PendingPanel label="Loading theses" />;
     return hasOlder ? older() : <ThesesUnavailable read={read} />;
   }
+  const filtered = holding || order === "following";
+  // Nothing to choose from: the box and one line say it all.
+  const none = theses?.length === 0 && !filtered;
+  const shown = holding ? theses?.filter(stillIn) : theses;
+  const list = shown ? <LiveTheses devCallsign={author?.callsign} read={read} theses={shown} empty={emptyWords(order, symbol)} />
+    : hasFailed(read) ? <ThesesUnavailable read={read} /> : <PendingPanel label="Loading theses" />;
   return <>
+    {!none && <ThesesFilter order={order} onOrder={pick} following={signedIn} holding={holding} onHolding={setHolding} />}
     <ThesisWriter coinType={coinType} symbol={symbol} />
-    {theses.length > 0 ? <LiveTheses devCallsign={author?.callsign} read={read} theses={theses} /> : null}
-    {theses.length > 0 ? <div className={styles.after}>{older({ after: true })}</div> : older({ after: false })}
+    {!none && list}
+    {theses && !filtered && <div className={none ? undefined : styles.after}>{older({ after: !none })}</div>}
   </>;
 }
+
+/** Whose theses and in which order, then only those whose author still holds. `following`: the viewer is signed in, so there can be people they follow. */
+function ThesesFilter({ order, onOrder, following, holding, onHolding }: Readonly<{
+  order: ThesisOrder; onOrder: (order: ThesisOrder) => void; following: boolean; holding: boolean; onHolding: (holding: boolean) => void;
+}>) {
+  return <FilterRow label="Filter theses" narrow={usePhoneLayout()}>
+    <FilterChoices label="Order" options={following ? [...ORDERS, FOLLOWING] : ORDERS} value={order} onPick={onOrder} />
+    <FilterRule />
+    <Chip pressed={holding} onClick={() => onHolding(!holding)}>Still holding</Chip>
+  </FilterRow>;
+}
+
+const emptyWords = (order: ThesisOrder, symbol: string) =>
+  order === "following" ? `No theses on $${symbol} from people you follow` : "No author here still holds";

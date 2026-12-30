@@ -39,7 +39,7 @@ export function ThesisRow({ card, figures, nowMs, coin, dev, press, buy }: Reado
   const mine = viewer.callsign === author.callsign;
   const others = gate.signedIn ? { onReport: () => report(id) } : { signInHref: gate.signInHref, onSignIn: gate.openSignIn };
   return (
-    <PostedThesis thesis={postedThesisView(card, figures ?? (live ? NO_FIGURES : undefined), nowMs)} {...thesisAuthor(author)} role={dev ? "Dev" : undefined} coin={coin && { href: coin.href ?? thesisCoinHref(card.coin), mark: <WellMark coin={{ logo, symbol, toneKey }} frame={coin.frame} /> }} press={press} buy={buy}
+    <PostedThesis thesis={postedThesisView(card, figures ?? (live ? NO_FIGURES : undefined), nowMs)} {...thesisAuthor(author, !coin)} role={dev ? "Dev" : undefined} coin={coin && { href: coin.href ?? thesisCoinHref(card.coin), mark: <WellMark coin={{ logo, symbol, toneKey }} frame={coin.frame} /> }} press={press} buy={buy}
       actions={<>
         <RocketButton count={likes} entryId={thesisEntryId(id)} />
         <ThesisActions onCopyLink={() => share(card.coin, thesisCoinHref(card.coin))} {...(mine ? { onDelete: () => remove(id) } : { report: others })} />

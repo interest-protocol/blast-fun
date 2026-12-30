@@ -16,9 +16,9 @@ import { socialUuidSchema } from "./primitives.ts";
  *   cached 10 s at origin and edge. `new`: newest first, 20 a page, `before` as below. `top`: one page of at most
  *   `THESES_TOP_SIZE`, by likes (never the author's own) plus how many times the coin's price has multiplied since the
  *   post, at most `THESES_TOP_MAX_MULTIPLE` (5 likes and 3x make 8): each author's best one, over the newest
- *   `THESES_TOP_POOL` of the last 30 days. With `author` and no `coin`, `record`.
- * - `GET /api/social/me/home/theses?before=`: account required, bucket `social_read`, private: `new` from the
- *   accounts the caller follows.
+ *   `THESES_TOP_POOL` of the last 30 days, or of any age on one coin. With `author` and no `coin`, `record`.
+ * - `GET /api/social/me/home/theses?coin=&before=`: account required, bucket `social_read`, private: `new` from the
+ *   accounts the caller follows, over every coin or one.
  * - `DELETE /api/social/me/home/theses/{thesis_id}`: the author takes the words down (`204`). They are never
  *   edited, and the result stays on the record.
  * - `POST /api/social/home/theses/{thesis_id}/reports { reason? }`: as a why's report (`contracts/whys.ts`).
@@ -183,6 +183,18 @@ export const thesisPositionSchema = z.object({
 export type ThesisPosition = Readonly<z.infer<typeof thesisPositionSchema>>;
 
 /**
+ * What the author has in the coin now, on one coin's list only and only beside a `position`: a private one says nothing
+ * here either. The browser values the balance at its live price. The profit is over all their trades of the coin, sold
+ * and still held together; null while any of it is unknown.
+ */
+export const thesisHoldingSchema = z.object({
+  balance_atoms: atoms,
+  profit_usd: z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/).nullable(),
+  profit_bps: z.number().int().nullable(),
+});
+export type ThesisHolding = Readonly<z.infer<typeof thesisHoldingSchema>>;
+
+/**
  * A thesis as every page shows it. `posted` is the coin's price and market cap at the post, for a private position
  * too: the browser divides its live price by `posted.price_usd`. `coin`'s own figures are for the first paint.
  */
@@ -204,6 +216,7 @@ export const thesisCardSchema = z.object({
   posted: z.object({ price_usd: decimal.nullable(), market_cap_usd: decimal.nullable() }),
   likes: millis,
   position: thesisPositionSchema.nullable(),
+  holding: thesisHoldingSchema.nullable().optional(),
 });
 export type ThesisCard = Readonly<z.infer<typeof thesisCardSchema>>;
 
@@ -239,8 +252,10 @@ export function socialThesisFeedPath(feed: ThesisFeedOrder, options: Readonly<{ 
   return `${SOCIAL_COIN_THESES_PATH}?${params.toString()}`;
 }
 
-export const socialThesesFollowingPath = (before?: string) =>
-  before ? `${SOCIAL_COIN_THESIS_CREATE_PATH}?${new URLSearchParams({ before }).toString()}` : SOCIAL_COIN_THESIS_CREATE_PATH;
+export function socialThesesFollowingPath({ coin, before }: Readonly<{ coin?: string; before?: string }> = {}): string {
+  const params = new URLSearchParams({ ...(coin && { coin }), ...(before && { before }) });
+  return params.size ? `${SOCIAL_COIN_THESIS_CREATE_PATH}?${params.toString()}` : SOCIAL_COIN_THESIS_CREATE_PATH;
+}
 
 export function socialCoinThesesPath(coin: string, options: Readonly<{ before?: string; author?: string }> = {}): string {
   const params = new URLSearchParams({ coin });

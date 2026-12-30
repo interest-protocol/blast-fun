@@ -47,17 +47,18 @@ type About = Readonly<{ coin: string } | { author: string }>;
 const isAbout = (about: About | undefined, card: ThesisCard) =>
   !about || ("coin" in about ? card.coin.coin_type === about.coin : card.author.callsign === about.author);
 
-/** The theses over every coin, on one, or by one author with their record, a page at a time; Following is the signed-in viewer's own. */
+/** The theses over every coin, on one, or by one author with their record, a page at a time; Following is the signed-in viewer's own, over every coin or on one. */
 export function useThesisFeed(order: ThesisOrder, about?: About, wanted = true) {
   const client = useAppQueryClient();
   const viewer = useSocialViewer();
   const scope = scopeOf(viewer);
   const mine = order === "following";
+  const coin = about && "coin" in about ? about.coin : undefined;
   const read = useInfiniteQuery({
-    queryKey: mine ? queryKeys.me.thesesFollowing.list(scope) : queryKeys.home.theses(order, about),
+    queryKey: mine ? queryKeys.me.thesesFollowing.list(scope, coin) : queryKeys.home.theses(order, about),
     queryFn: async ({ pageParam, signal }): Promise<Page> => {
       const page = mine
-        ? await fetchThesesFollowing(viewer.getAccessToken ?? signedOut, pageParam ?? undefined, signal)
+        ? await fetchThesesFollowing(viewer.getAccessToken ?? signedOut, { coin, before: pageParam ?? undefined }, signal)
         : await fetchThesisFeed(order, { ...about, before: pageParam ?? undefined }, signal);
       return { ...page, readAtMs: Date.now() };
     },
@@ -75,7 +76,8 @@ export function useThesisFeed(order: ThesisOrder, about?: About, wanted = true) 
     retryOnMount: (query) => healsByItself(query.state.error),
   }, client);
   const own = useOwnTheses(scope);
-  const stands = order === "new" && own.posted !== undefined && isAbout(about, own.posted.card);
+  // On one coin Top has it too: whoever just wrote looks for it there.
+  const stands = (order === "new" || (order === "top" && coin !== undefined)) && own.posted !== undefined && isAbout(about, own.posted.card);
   const theses = useMemo(() => read.data && withOwn(read.data.theses, stands ? own : { deleted: own.deleted }, read.data.readAtMs), [read.data, stands, own]);
   // A post the list does not have yet is not in its count either.
   const record = read.data?.record;
