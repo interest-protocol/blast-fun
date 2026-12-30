@@ -4,6 +4,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 
+import { PressureBar } from "./CoinPageParts.tsx";
 import { BondingCoinScreen } from "./BondingCoinScreen.tsx";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
@@ -274,14 +275,26 @@ test("a side the read could not price is not a side that sold nothing", () => {
   assert.equal(band.querySelectorAll('[class*="pressureBuySide"], [class*="pressureNet"], [class*="pressureSellSide"]').length, 3);
 });
 
-// A window with some unpriced trades states its split over what it could price, and says how many
-// it left out rather than folding them in at zero.
-test("a partly unpriced window counts what it can and says what it left out", () => {
-  const doc = paint({ activity: { ...fixtureMarket().activity, buyers: 2, sellers: 2, bought: [trade("900"), trade(null)], sold: [trade("100")] } });
-  assert.equal(doc.querySelector('[class*="pressureBuySide"]')?.textContent, "Buying $9002 wallets");
-  assert.match(doc.body.textContent ?? "", /1 trade left out: no price/);
+// Home groups trades by quote coin. A missing or incomplete sum cannot tell us how many trades it covers.
+test("a partly priced window shows the priced subtotal without guessing how many trades were omitted", () => {
+  for (const bought of [
+    [trade("900"), { ...trade(null), quote_type: "0x3::usdc::USDC", quote_symbol: "USDC", quote_decimals: 6, usd_complete: false }],
+    [{ ...trade("900"), usd_complete: false }],
+  ]) {
+    const doc = paint({ activity: { ...fixtureMarket().activity, buyers: 2, sellers: 2, bought, sold: [trade("100")] } });
+    assert.equal(doc.querySelector('[class*="pressureBuySide"]')?.textContent, "Buying $9002 wallets");
+    assert.equal(doc.querySelector('[class*="pressureNote"]')?.textContent, "Some trades left out: no price");
+    assert.doesNotMatch(doc.body.textContent ?? "", /\d+ trades? left out/);
+  }
 });
 
+test("a pressure window with individual trades gives the exact number it could not price", () => {
+  for (const unpriced of [1, 2]) {
+    const pressure = { bought: 900, sold: 100, buyers: 2, sellers: 2, unpriced, window: "last 5 trades" };
+    const doc = new JSDOM(renderToStaticMarkup(<PressureBar pressure={pressure} />)).window.document;
+    assert.equal(doc.querySelector('[class*="pressureNote"]')?.textContent, unpriced === 1 ? "1 trade left out: no price" : "2 trades left out: no price");
+  }
+});
 
 // Breakages 6 and 7: the bands moved, and the verdict words swapped between states. Each case sits
 // on an edge, so a band that shifts by one basis point in either direction changes a word here.
