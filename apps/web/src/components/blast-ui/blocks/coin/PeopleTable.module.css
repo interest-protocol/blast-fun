@@ -143,6 +143,10 @@
   .people[data-kind="traders"] .profit b + span { grid-area: second; justify-self: end; font-size: .8125rem; line-height: 1rem; }
   .profit .none { display: none; }
 }
+/* The smallest phones: the name needs the room that the joint share takes, and the open rows show it. */
+@container coin-list (width < 20rem) {
+  .group > span { display: none; }
+}
 
 .sort {
   display: inline-flex;

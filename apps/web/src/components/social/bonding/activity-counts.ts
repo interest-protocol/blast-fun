@@ -73,7 +73,7 @@ export function useActivityCounts(coinType: string | null, older: OlderTheses | 
   const orders = useOpenOrders(coinType);
   return {
     // None is no number here: the tab is the viewer's own, open orders or not.
-    you: orders?.items || orders?.more ? countText([orders]) : undefined,
+    you: orders?.items ? countText([orders]) : undefined,
     holders: countText([holders === null ? null : { items: holders, more: false }]),
     posts: countText([theses ? { items: theses.length, more: read.hasNextPage } : null, before]),
     vestings: countText([vestings.data ? { items: vestings.data.pages.flatMap(page => page.schedules).length, more: vestings.hasNextPage } : null]),

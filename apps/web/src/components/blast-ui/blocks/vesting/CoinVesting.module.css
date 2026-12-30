@@ -4,6 +4,9 @@ svg.bar { inline-size: 100%; block-size: .375rem; border-radius: var(--rd-s); }
 .open { position: absolute; inset: 0; border-radius: var(--rd-m); }
 .open:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
 [data-blast-ui] .row > .open { position: absolute; pointer-events: auto; z-index: 0; }
+/* A grid child stacks by its order alone, so the face still finds its place in the row. */
+.row > .who { z-index: 1; pointer-events: none; }
+.who > * { pointer-events: auto; }
 .row > :is(.next, .share, .released, .ends) { position: relative; }
 .row .claim { position: relative; z-index: 1; pointer-events: auto; }
 .row[data-over] { color: var(--muted); }
@@ -11,7 +14,9 @@ svg.bar { inline-size: 100%; block-size: .375rem; border-radius: var(--rd-s); }
 .ends { color: var(--muted); }
 
 @container coin-list (min-width: 44rem) {
-  .table .row { grid-template-columns: 1.75rem minmax(9rem, 1.8fr) minmax(4.5rem, .8fr) minmax(3.5rem, .6fr) minmax(4.5rem, .6fr) minmax(8.5rem, 1.2fr) minmax(6.25rem, .8fr); }
+  .table .row { grid-template-columns: 1.75rem minmax(9rem, 4fr) minmax(4.25rem, .6fr) minmax(3.25rem, .5fr) minmax(4.5rem, .5fr) minmax(8.5rem, 1fr) minmax(6.25rem, .6fr); }
+  /* The names scroll with this list: it starts halfway down the tab, where the card has no single fill to sit on. */
+  .table .head { position: static; background: none; }
 }
 @container coin-list (width < 44rem) {
   .row > :is(.released, .ends) { display: none; }

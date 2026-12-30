@@ -267,7 +267,7 @@
   /* Lists bleed .5rem into the gutter for row hovers; the scrollport bleeds with them so it never scrolls sideways. */
   margin-inline: -.5rem;
   padding-inline: .5rem;
-  overflow-y: auto;
+  overflow: hidden auto;
   overflow-anchor: none;
   scrollbar-width: thin;
   scroll-padding-block-start: 3rem;

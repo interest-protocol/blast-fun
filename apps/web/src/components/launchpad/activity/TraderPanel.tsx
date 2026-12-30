@@ -72,13 +72,13 @@ function Identity({ address, callsign, tagged }: Readonly<{ address: string; cal
   </div>;
 }
 
-/** What they hold now and what they made. Neither is guessed: a part that is not known is left out with its words. */
+/** What they hold now and what they made. Neither is guessed: a holding that is not known is a dash, and a profit is left out. */
 function Holds({ address, coin, bought }: Readonly<{ address: string; coin: string | null; bought: string | null | undefined }>) {
   const { hidden, pending, page } = useWalletPage(address);
   const { value, profit, tone } = holdingOf(page, coin, bought);
-  if (!hidden && !pending && !value) return null;
+  if (!coin) return null;
   return <div className={styles.position}>
-    <strong>{hidden ? HIDDEN_AMOUNT : pending ? <SkeletonText>$794</SkeletonText> : value}<small>holds now</small></strong>
+    <strong>{hidden ? HIDDEN_AMOUNT : pending ? <SkeletonText>$794</SkeletonText> : value ?? "—"}<small>holds now</small></strong>
     {(hidden || profit) && <b data-tone={tone}><span className="sr-only">Profit </span>{hidden ? HIDDEN_AMOUNT : profit}</b>}
   </div>;
 }
@@ -108,6 +108,8 @@ export function TraderBody({ trader }: Readonly<{ trader: OpenTrader }>) {
   const bought = totals?.find(total => total.kind === "trade_buy");
   const rows = coin ? fills.map(fill => fillFacts(fill, address, supply, explorer)) : onPage;
   const reading = coin !== null && read.isPending;
+  const { refetch } = useWalletPage(address);
+  const retry = () => { if (read.data) return void read.fetchNextPage(); void read.refetch(); if (!hidden) void refetch(); };
   useTraderMarks(trader, rows, averageUsd(bought)?.price ?? null);
   return <ChartMarketCapSupply value={supply}><div className={styles.body}>
     <Identity address={address} callsign={callsign} tagged={tagged} />
@@ -116,7 +118,7 @@ export function TraderBody({ trader }: Readonly<{ trader: OpenTrader }>) {
     {reading ? <TradeListSkeleton count={4} /> : <WalletTradeRows rows={rows} label={`Trades by ${callsign ?? trader.name}`} supply={supply} partial={coin === null} />}
     {read.isError && <p className={styles.note} role="alert">Their trades couldn’t load.</p>}
     <HistoryMore label="Loading trades" loading={!reading && read.isFetching} retry={read.isError ? "Try again" : undefined}
-      load={read.isError ? () => void (read.data ? read.fetchNextPage() : read.refetch()) : read.hasNextPage ? () => void read.fetchNextPage() : undefined} />
+      load={read.isError ? retry : read.hasNextPage ? () => void read.fetchNextPage() : undefined} />
     <KitButtonLink className={styles.profile} href={callsign ? profilePagePath(callsign) : walletPagePath(address)} size="sm" variant="text">See the full profile</KitButtonLink>
   </div></ChartMarketCapSupply>;
 }

@@ -10,6 +10,10 @@
 .figures[data-led] > div { grid-column: span 2; }
 .figures[data-led] > [data-lead] { grid-column: span 3; }
 .figures > [data-lead] dd { font-size: 1.25rem; }
+/* The smallest phones: a long profit takes a second line rather than leave the page. */
+@container (width < 20rem) {
+  .figures > [data-lead] dd { font-size: 1.125rem; white-space: normal; }
+}
 @container (min-width: 40rem) {
   .figures[data-led] { grid-template-columns: repeat(2, minmax(0, 1.4fr)) repeat(3, minmax(0, 1fr)); }
   .figures[data-led] > div, .figures[data-led] > [data-lead] { grid-column: auto; }

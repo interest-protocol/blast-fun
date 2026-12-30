@@ -316,7 +316,7 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   await act(async () => root.render(withQueryClient(client,
     <LegacyCoinScreen {...coin} chart={<ChartTrades />} trade={null} legacy={false} />,
   )));
-  assert.deepEqual([...container.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]')].map(tab => tab.textContent),
+  assert.deepEqual([...container.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]')].map(tab => tab.getAttribute("aria-label")),
     ["Trades", "Holders", "Theses", "Vestings", "You"]);
   assert.match(container.textContent ?? "", /Reading trades/);
   assert.doesNotMatch(container.textContent ?? "", /No recent trades|Launch activity/);

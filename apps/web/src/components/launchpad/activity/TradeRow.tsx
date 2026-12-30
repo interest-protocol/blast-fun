@@ -12,7 +12,9 @@ import { PersonCell, PersonSkeleton } from "#web/components/blast-ui/blocks/coin
 import type { WalletConcept } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
 import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { explorerTransactionUrl } from "../transaction/explorer";
 import { tradeAge } from "./trade-age.ts";
@@ -96,8 +98,9 @@ function exactAmount({ atoms, decimals, symbol, fee }: TradeAmount): string {
 }
 
 /** The whole trade in one sentence: the row's tooltip and what it is called to assistive tech. */
-function tradeSentence({ side, coins, paid, gross }: Pick<TradeRowProps, "side" | "coins" | "paid" | "gross">): string {
+function tradeSentence({ side, coins, paid, gross }: Pick<TradeRowProps, "side" | "coins" | "paid" | "gross">, hidden: boolean): string {
   const sold = side === "sell";
+  if (hidden) return (sold ? "Sold " : "Bought ") + coins.symbol + ", amount hidden";
   const amount = exactAmount(coins);
   const quote = paid ? exactAmount(paid) : "";
   return (sold ? "Sold " : "Bought ") + (amount || "an unknown amount") + (quote && " for " + quote) + (gross ? ", before wallet fees" : "");
@@ -106,14 +109,15 @@ function tradeSentence({ side, coins, paid, gross }: Pick<TradeRowProps, "side" 
 /**
  * One trade, in every place that lists them: who, buy or sell, the dollars, what it was to them, the coins, the market
  * cap and the age. A narrow list folds the same facts into two lines. Pressing the trader opens them; pressing
- * anywhere else shows the trade on the chart.
+ * anywhere else shows the trade on the chart. The viewer's own amounts hide with their balances.
  */
 export function TradeRow(props: TradeRowProps) {
-  const { observe, position, side, value, at, did, coins, wallet, timestampMs, digest, explorer, entering, leaving, big } = props;
+  const { observe, position, side, value, at, did, coins, wallet, timestampMs, digest, explorer, entering, leaving } = props;
+  const hidden = useHidesOwn()(wallet), big = props.big && !hidden, note = hidden ? null : did?.note;
   const columns = useContext(TradeColumns);
   const show = useContext(ShowOnChart);
   const open = useWalletFilter(wallet);
-  const sentence = tradeSentence(props);
+  const sentence = tradeSentence(props, hidden);
   return <li ref={observe} data-stat={position} data-side={side} title={show ? undefined : sentence} className={styles.row} data-live-trade={entering ? side : undefined}
     data-selected={(wallet && open?.address === wallet.toLowerCase() && columns.trader) || undefined}
     data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
@@ -123,11 +127,11 @@ export function TradeRow(props: TradeRowProps) {
       {props.gross && <small title="Swap amounts before wallet fees">Gross</small>}
     </PersonCell></span>}
     <b className={styles.type} data-folded={(columns.did && did !== null) || undefined}>{side === "sell" ? "Sell" : "Buy"}</b>
-    <span className={styles.value} data-big={big || undefined}><span>{value}</span>{big && <span className="sr-only"> Big trade</span>}</span>
-    {columns.did && <span className={styles.did} title={did ? [did.word, did.note].filter(Boolean).join(" ") : undefined}>
-      {did && <><b>{did.word}</b>{did.note && <> <span data-tone={did.tone}>{did.note}</span></>}</>}
+    <span className={styles.value} data-big={big || undefined}><span>{hidden ? HIDDEN_AMOUNT : value}</span>{big && <span className="sr-only"> Big trade</span>}</span>
+    {columns.did && <span className={styles.did} title={did ? [did.word, note].filter(Boolean).join(" ") : undefined}>
+      {did && <><b>{did.word}</b>{note && <> <span data-tone={did.tone}>{note}</span></>}</>}
     </span>}
-    <span className={styles.amount}>{shortAmount(coins)}<span className="sr-only"> {coins.symbol}</span></span>
+    <span className={styles.amount}>{hidden ? HIDDEN_AMOUNT : shortAmount(coins)}<span className="sr-only"> {coins.symbol}</span></span>
     <span className={styles.worth}>{at ?? "—"}<span className="sr-only"> {WORTH_NAMES[columns.worth].label.toLowerCase()}</span></span>
     <Age at={timestampMs} href={digest} explorer={explorer} />
   </li>;

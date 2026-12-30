@@ -44,24 +44,23 @@ function You({ address }: Readonly<{ address: string }>) {
   const view = useInspection();
   const coin = view?.coin ?? null, supply = view?.supply;
   const wallet = useWalletPage(address), history = useWalletFills(address, coin);
-  useOwnTrades([wallet.refetch, history.read.refetch]);
+  useOwnTrades(wallet.refetch);
   return <ChartMarketCapSupply value={supply}><div className={styles.you}>
     <Position coin={coin} supply={supply} wallet={wallet} history={history} />
     <CoinOrdersSlot />
-    <Trades address={address} supply={supply} {...history} />
+    <Trades address={address} supply={supply} again={wallet.refetch} {...history} />
     <OneWallet address={address} />
   </div></ChartMarketCapSupply>;
 }
 
 /** After a trade of the viewer's own, reads again once the index can have it. */
-function useOwnTrades(reads: readonly (() => unknown)[]) {
+function useOwnTrades(read: () => unknown) {
   const revision = useWalletBalanceRevision();
-  const [page, fills] = reads;
   useEffect(() => {
     if (!revision) return;
-    const timers = INDEXED_MS.map(ms => setTimeout(() => { page?.(); fills?.(); }, ms));
+    const timers = INDEXED_MS.map(ms => setTimeout(read, ms));
     return () => timers.forEach(clearTimeout);
-  }, [revision, page, fills]);
+  }, [revision, read]);
 }
 
 function Position({ coin, supply, wallet, history: { read, totals } }: Readonly<{
@@ -80,7 +79,7 @@ function Position({ coin, supply, wallet, history: { read, totals } }: Readonly<
   ]} />;
 }
 
-function Trades({ address, supply, read, fills, totals }: Readonly<{ address: string; supply: MarketCapSupply | null | undefined }> & ReturnType<typeof useWalletFills>) {
+function Trades({ address, supply, again, read, fills, totals }: Readonly<{ address: string; supply: MarketCapSupply | null | undefined; again: () => unknown }> & ReturnType<typeof useWalletFills>) {
   const { explorer } = useDevicePrefs();
   const count = totals?.reduce((sum, side) => sum + side.count, 0) ?? 0;
   const none = read.isSuccess && !fills.length;
@@ -89,7 +88,7 @@ function Trades({ address, supply, read, fills, totals }: Readonly<{ address: st
     {read.isPending ? <TradeListSkeleton count={4} /> : <WalletTradeRows label="Your trades" supply={supply} rows={fills.map(fill => fillFacts(fill, address, supply, explorer))} />}
     {read.isError && <p className={styles.note} role="alert">Your trades couldn’t load.</p>}
     <HistoryMore label="Loading trades" loading={!read.isPending && read.isFetchingNextPage} retry={read.isError ? "Try again" : undefined}
-      load={read.isError ? () => void (read.data ? read.fetchNextPage() : read.refetch()) : read.hasNextPage ? () => void read.fetchNextPage() : undefined} />
+      load={read.isError ? () => { if (read.data) return void read.fetchNextPage(); void read.refetch(); again(); } : read.hasNextPage ? () => void read.fetchNextPage() : undefined} />
   </section>;
 }
 

@@ -307,7 +307,7 @@ for (const frame of ["phone", "desktop"] as const) {
     await activity.locator('[data-activity-panel="top"] li[data-stat]').first().waitFor();
     const after = await trades.boundingBox();
     assert.ok(first && after && Math.abs(first.y - after.y) < 2);
-    const end = (panel: typeof box) => panel!.y + panel!.height;
+    const end = (panel: Readonly<{ y: number; height: number }> | null) => panel!.y + panel!.height;
     assert.equal(end(await activity.getByRole("tabpanel").boundingBox()), end(at), "every tab's list ends in the same place");
     await trades.click();
     assert.equal(await panel.evaluate(e => e.scrollTop), scroll);

@@ -110,6 +110,15 @@ test("a read that failed says so and can be tried again", async t => {
   assert.equal(rows().length, 1);
 });
 
+test("a busy server is asked once more before anybody sees an error", async t => {
+  let reads = 0;
+  const { rows, text } = await open(t, <CoinTraders coin={coin} />, () => ++reads < 2 ? Response.json({ error: { code: "not_ready" } }, { status: 503 })
+    : Response.json({ traders: [person(1, { rank: 1 })], total: 1, next_offset: null }));
+  assert.equal(rows().length, 1);
+  assert.equal(reads, 2);
+  assert.doesNotMatch(text(), /could not load/);
+});
+
 // Fails if a filter only looks at the rows already on the page: the one Smart Money holder here is on the third.
 test("Smart Money is looked for down the whole list, and taken off again", async t => {
   t.after(() => { smart.list = []; });

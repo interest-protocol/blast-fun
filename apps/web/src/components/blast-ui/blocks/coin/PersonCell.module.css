@@ -37,6 +37,8 @@
 }
 @container coin-list (width < 44rem) {
   .face { position: absolute; inset-inline-start: .5rem; inset-block-start: 50%; translate: 0 -50%; }
+  /* Its press takes both lines too, so a finger never has only the name to hit. */
+  .person:not(.whole)::before { position: absolute; inset: 0 auto 0 0; inline-size: 3.5rem; content: ""; }
   .face > :global(.k-av.xs) { --k-s: 2.25rem; font-size: .875rem; }
   .ball { inline-size: 2.25rem; block-size: 2.25rem; }
   .name { font-size: .9375rem; line-height: 1.25rem; }

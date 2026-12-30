@@ -102,7 +102,7 @@ function Row({ row, rank, person, ...shared }: Shared & Readonly<{ row: Director
   const over = row.status !== "active" || row.total === row.released;
   return <li className={clsx(table.row, styles.row)} data-stat={row.schedule_id} data-over={over || undefined}>
     <span className={table.rank}>{rank}</span>
-    <span className={table.who}>
+    <span className={clsx(table.who, styles.who)}>
       <PersonCell profile={null} {...person} wallet={row.beneficiary} name={row.beneficiary === wallet ? "You" : person?.name} />
       {/* Most can't be taken back. One that can, or that ended, says so. */}
       {lockState(row) !== "Irrevocable" && <RiskBadge row={row} />}
@@ -123,7 +123,7 @@ const HEADS = [["who", "Belongs to"], ["value", "Locked"], ["share", "Supply"], 
 function Rows({ rows, people, ...shared }: Omit<Shared, "amountsHidden"> & Readonly<{ rows: readonly DirectoryRow[]; people: Beneficiaries }>) {
   const { amountsHidden } = useShellPrefs();
   return <div className={clsx(table.people, styles.table)}>
-    <div className={clsx(table.head, styles.row)} aria-hidden="true">
+    <div className={clsx(table.head, styles.row, styles.head)} aria-hidden="true">
       <span className={table.rank}>#</span>
       {HEADS.map(([key, label]) => <span key={key} className={key === "who" ? table.who : clsx(styles[key as keyof typeof styles], table.end)}>{label}</span>)}
     </div>

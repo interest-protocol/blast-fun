@@ -14,7 +14,9 @@ const { publishMarket } = await import("../trade/orders/order-store.ts");
 const { TradeInspection } = await import("./TradeInspection.tsx");
 const { useInspection } = await import("./trade-view.ts");
 const { YouTab } = await import("./YouTab.tsx");
-const { holdingOf } = await import("./wallet-in-coin.ts");
+const { holdingOf, withNewest } = await import("./wallet-in-coin.ts");
+const { walletPageQuery } = await import("#web/components/social/profile/wallet-page-client.ts");
+const { onlineManager } = await import("@tanstack/react-query");
 
 const coin = "0x" + "1".repeat(64) + "::pico::PICO", me = "0x" + "2".repeat(64);
 const figures = { realized_usd: "0.00", unrealized_usd: "10.00", total_usd: "10.00" };
@@ -41,11 +43,13 @@ function Supply() {
   return null;
 }
 
-async function open(t: TestContext, signedIn: boolean) {
+async function open(t: TestContext, signedIn: boolean, answer: (path: string, params: URLSearchParams) => object | Response | null = () => null) {
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
-    const { pathname } = new URL(String(input), "https://blast.test");
+    const { pathname, searchParams } = new URL(String(input), "https://blast.test");
     asked.push(pathname);
+    const own = answer(pathname, searchParams);
+    if (own) return own instanceof Response ? own : Response.json(own);
     if (pathname.endsWith("/trades")) return Response.json(history);
     return pathname.includes("/wallets/") ? Response.json(wallet()) : Response.json({}, { status: 404 });
   });
@@ -63,7 +67,7 @@ async function open(t: TestContext, signedIn: boolean) {
     </SocialViewerProvider>));
   });
   await act(async () => settleQueries(client));
-  return { asked, page, figure: (name: string) => [...page.querySelectorAll("dl > div")].find(item => item.querySelector("dt")!.textContent === name)?.querySelector("dd")?.textContent };
+  return { asked, page, client, figure: (name: string) => [...page.querySelectorAll("dl > div")].find(item => item.querySelector("dt")!.textContent === name)?.querySelector("dd")?.textContent };
 }
 
 test("the You tab says what the viewer holds and made, their orders, and their own trades", async t => {
@@ -87,4 +91,59 @@ test("the holding is worth the page's own price, and the profit moves with it", 
   assert.deepEqual(live("800"), { value: "$80", profit: "+$40 (+66.6%)", tone: "up" });
   assert.deepEqual(live("300"), { value: "$30", profit: "−$10 (−16.6%)", tone: "down" });
   assert.equal(holdingOf(wallet({ tracked_balance: "90" }) as never, coin, "60", { usd: "800", atoms: "1000" }).profit, null, "a balance the index has not caught up with has no profit yet");
+});
+
+test("a coin the wallet's page leaves out is not known, and zero only when the index saw it sold", () => {
+  const without = (pnl: object) => holdingOf({ ...wallet(pnl), coins: [] } as never, coin, "60");
+  assert.deepEqual(without({}), { value: null, profit: null, tone: undefined });
+  assert.deepEqual(without({ tracked_balance: "0" }), { value: "$0", profit: "+$10 (+16.6%)", tone: "up" });
+});
+
+test("the newest trades join the ones already read, and a gap starts the list again", () => {
+  const page = (ids: string[], next: string | null) => ({ ...history, next, trades: ids.map(id => fill(id, "trade_buy", "1", "1.00")) }) as never;
+  const ids = (kept: ReturnType<typeof withNewest>) => kept.pages.map(({ trades, next }) => [trades.map(trade => trade.id).join(""), next]);
+  const kept = { pages: [page(["d", "c"], "coin_1"), page(["b", "a"], null)], pageParams: [null, "coin_1"] };
+  assert.deepEqual(ids(withNewest(kept, page(["e", "d"], "coin_2"))), [["edc", "coin_1"], ["ba", null]]);
+  assert.deepEqual(ids(withNewest(kept, page(["g", "f"], "coin_3"))), [["gf", "coin_3"]]);
+  assert.deepEqual(ids(withNewest({ pages: [page([], null)], pageParams: [null] }, page(["a"], null))), [["a", null]]);
+});
+
+test("the trades are read again with the wallet, one page of them, so a full sale shows its sale", async t => {
+  let sold = false;
+  const { page, client, asked, figure } = await open(t, true, (path: string) => !sold ? null
+    : path.endsWith("/trades") ? { ...history, trades: [fill("c", "trade_sell", "100", "90.00"), ...history.trades], summary: [history.summary[0], total("trade_sell", "150", "120.00", 2)] }
+    : path.includes("/wallets/") ? { ...wallet({ tracked_balance: "0" }), coins: [] } : null);
+  assert.equal(figure("Sold"), "$30");
+  sold = true;
+  asked.length = 0;
+  await act(async () => { await client.refetchQueries({ queryKey: walletPageQuery(me).queryKey }); });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); await settleQueries(client); });
+  assert.deepEqual(["You hold", "Sold"].map(figure), ["$0", "$120"]);
+  assert.equal(page.querySelectorAll("ol li").length, 3);
+  assert.equal(asked.filter(path => path.endsWith("/trades")).length, 1);
+});
+
+test("a failed page of trades waits for a press, and is the only one read again", async t => {
+  let fails = true;
+  const { page, asked } = await open(t, true, (path: string, params) => !path.endsWith("/trades") ? null
+    : !params.has("before") ? { ...history, next: "coin_1" } : fails ? Response.json({}, { status: 503 }) : { ...history, trades: [fill("0", "trade_buy", "1", "1.00")] });
+  const button = (name: string) => [...page.querySelectorAll("button")].find(node => node.textContent === name);
+  const press = async (name: string) => { await act(async () => button(name)!.click()); await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); }); };
+  if (!button("Try again")) await press("Show more");
+  assert.ok(button("Try again"));
+  asked.length = 0;
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
+  assert.equal(asked.length, 0);
+  fails = false;
+  await press("Try again");
+  assert.deepEqual(asked.filter(path => path.endsWith("/trades")).length, 1);
+  assert.equal(page.querySelectorAll("ol li").length, 3);
+});
+
+test("opened offline, it says so with a way to try again", async t => {
+  onlineManager.setOnline(false);
+  t.after(() => onlineManager.setOnline(true));
+  const { page } = await open(t, true, () => { throw new TypeError("Failed to fetch"); });
+  assert.match(page.textContent!, /Your trades couldn’t load/);
+  assert.equal(page.querySelector('[role="status"][aria-label*="Reading"]'), null);
 });

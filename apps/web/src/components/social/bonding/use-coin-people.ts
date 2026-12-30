@@ -23,6 +23,7 @@ import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx"
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
+import { retryOnce } from "#web/lib/query/client.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -88,7 +89,7 @@ export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: 
     },
     getNextPageParam: (last) => last.next === null ? null : { offset: last.next, counted: last.counted !== undefined },
     // Whose wallet an account shows can change between visits: nothing of an earlier one is drawn first.
-    staleTime: 0, gcTime: 0, retry: false, placeholderData: keepPreviousData, refetchInterval: peoplePoll(listening, seen),
+    staleTime: 0, gcTime: 0, retry: retryOnce, placeholderData: keepPreviousData, refetchInterval: peoplePoll(listening, seen),
   }, useAppQueryClient());
   const pages = read.data?.pages;
   const counted = pages?.flatMap(page => page.counted ? [{ data: page.counted, dataUpdatedAt: page.at }] : []) ?? [];
@@ -125,7 +126,7 @@ export function useTraderRows(coin: PeopleCoin & Readonly<{ launchId: string }>,
       return { rows: insights.public_traders.map((row, i) => rankedTraderRow(row, i + 1)), next: null, total: null, at: Date.now(), ranked: true };
     },
     getNextPageParam: last => last.next,
-    staleTime: 15_000, gcTime: 60_000, retry: false, placeholderData: keepPreviousData, refetchInterval: peoplePoll(listening, seen),
+    staleTime: 15_000, gcTime: 60_000, retry: retryOnce, placeholderData: keepPreviousData, refetchInterval: peoplePoll(listening, seen),
   }, useAppQueryClient());
   const pages = read.data?.pages;
   const ranked = pages?.[0]?.ranked === true;
