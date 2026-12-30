@@ -29,13 +29,22 @@ CREATE TABLE social_chart_drawings (
   -- The order they were drawn in.
   drawn bigint GENERATED ALWAYS AS IDENTITY,
   drawing jsonb NOT NULL CHECK (jsonb_typeof(drawing) = 'object'),
-  -- Counted against the account's limit.
+  -- Counted against the limits of the coin and the account.
   bytes integer GENERATED ALWAYS AS (octet_length(drawing::text)) STORED,
   PRIMARY KEY (account_id, coin_key, drawing_id)
 );
 
-REVOKE ALL ON social_chart_layouts, social_chart_setups, social_chart_drawings FROM PUBLIC;
-GRANT SELECT, INSERT, UPDATE, DELETE ON social_chart_layouts, social_chart_drawings TO blast_web;
+-- The last write taken from each open page, so a late copy of an earlier one changes nothing.
+CREATE TABLE social_chart_writers (
+  account_id uuid NOT NULL REFERENCES social_accounts (account_id),
+  writer_id uuid NOT NULL,
+  sequence bigint NOT NULL CHECK (sequence > 0),
+  saved_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (account_id, writer_id)
+);
+
+REVOKE ALL ON social_chart_layouts, social_chart_setups, social_chart_drawings, social_chart_writers FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON social_chart_layouts, social_chart_drawings, social_chart_writers TO blast_web;
 GRANT SELECT, INSERT, UPDATE ON social_chart_setups TO blast_web;
 
 -- An erased account keeps none of it. A trigger rather than another copy of `social_erase_account` (0241): it runs inside
@@ -46,6 +55,7 @@ BEGIN
   DELETE FROM social_chart_drawings WHERE account_id = NEW.account_id;
   DELETE FROM social_chart_setups WHERE account_id = NEW.account_id;
   DELETE FROM social_chart_layouts WHERE account_id = NEW.account_id;
+  DELETE FROM social_chart_writers WHERE account_id = NEW.account_id;
   RETURN NULL;
 END
 $$;

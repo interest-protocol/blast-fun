@@ -20,7 +20,7 @@ const SOCIAL_METHODS: readonly PrivateRouteContract[] = [
   { id: "social.chart-setup.save", method: "PUT", path: CHART_SETUP_PATH, maxBodyBytes: CHART_SETUP_BODY_BYTES },
   { id: "social.chart-setup.drawings", method: "PUT", path: CHART_DRAWINGS_PATH, maxBodyBytes: CHART_SETUP_BODY_BYTES },
   { id: "social.chart-setup.layout.put", method: "PUT", path: CHART_LAYOUT_PATH, maxBodyBytes: CHART_SETUP_BODY_BYTES },
-  { id: "social.chart-setup.layout.delete", method: "DELETE", path: CHART_LAYOUT_PATH, maxBodyBytes: 0 },
+  { id: "social.chart-setup.layout.delete", method: "DELETE", path: CHART_LAYOUT_PATH, maxBodyBytes: 4096 },
   { id: "social.notifications.page", method: "GET", path: "/api/social/me/notifications", maxBodyBytes: 0 },
   { id: "social.signals.page", method: "GET", path: "/api/social/me/signals", maxBodyBytes: 0 },
   { id: "social.notifications.unread", method: "GET", path: "/api/social/me/notifications/unread", maxBodyBytes: 0 },

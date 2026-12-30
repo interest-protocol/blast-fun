@@ -184,6 +184,7 @@ test("an erasure leaves nothing personal, keeps money records, and the same sign
   await admin.query("INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $2)", [ada, hex("1")]);
   await admin.query("INSERT INTO social_chart_layouts (account_id, layout_id, name, settings) VALUES ($1, $2, $3, '{}'), ($4, $2, 'Swing', '{}')", [ada, reported, MARK, friend]);
   await admin.query("INSERT INTO social_chart_setups (account_id, layout_id) VALUES ($1, $2)", [ada, reported]);
+  await admin.query("INSERT INTO social_chart_writers (account_id, writer_id, sequence) VALUES ($1, $2, 1)", [ada, reported]);
   await admin.query("INSERT INTO social_chart_drawings (account_id, coin_key, drawing_id, drawing) VALUES ($1, 'coin', 'd1', jsonb_build_object('text', $2::text))", [ada, MARK]);
   await admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($2, $1, 'slush', now())", [ada, hex("51")]);
   await admin.query("INSERT INTO social_creator_commitments (account_id, commitment) VALUES ($1, decode(repeat('ab', 32), 'hex'))", [ada]);
@@ -203,6 +204,7 @@ test("an erasure leaves nothing personal, keeps money records, and the same sign
   assert.equal(await count("SELECT 1 FROM social_account_wallets"), 0);
   assert.equal(await count("SELECT 1 FROM social_chart_setups"), 0);
   assert.equal(await count("SELECT 1 FROM social_chart_drawings"), 0);
+  assert.equal(await count("SELECT 1 FROM social_chart_writers"), 0);
   assert.deepEqual((await admin.query("SELECT account_id FROM social_chart_layouts")).rows, [{ account_id: friend }]);
   assert.deepEqual((await admin.query("SELECT blocker_account_id FROM social_account_blocks")).rows, [{ blocker_account_id: friend }]);
   assert.deepEqual((await admin.query("SELECT message_id, dismissed_at IS NOT NULL AS hidden FROM social_coin_messages")).rows, [{ message_id: reported, hidden: true }]);

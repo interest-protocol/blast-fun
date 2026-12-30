@@ -255,6 +255,7 @@ export const TABLE_OWNERSHIP = {
     "social_chart_setups",
     "social_chart_layouts",
     "social_chart_drawings",
+    "social_chart_writers",
     // 0075 (UI-14 coins): the audit record of each withdrawal from a Blast wallet.
     "social_coin_transfers",
     // 0084 (R3-27): the per-account transaction log, written by every money path.

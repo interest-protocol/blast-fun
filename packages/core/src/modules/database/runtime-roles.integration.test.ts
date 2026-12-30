@@ -252,6 +252,7 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_chart_setups: ["blast_web:INSERT,SELECT,UPDATE"],
   social_chart_layouts: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
   social_chart_drawings: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
+  social_chart_writers: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
   // 0072: who search may find, read by the public search route on the replica.
   social_account_search: ["blast_replica:SELECT", "blast_web:SELECT"],
   // 0168: savers per presale (counts only), read by Home Trending on the primary and the replica.
