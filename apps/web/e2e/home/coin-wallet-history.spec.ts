@@ -28,13 +28,7 @@ for (const frame of ["phone", "desktop"] as const) {
         summary: [{ ...common, count: 2, coin_atoms: "2000000", quote_atoms: "10000000000", usd_value: "6.5", gross: false }], next: null,
       } });
     });
-    await activity.getByRole("tab", { name: /^Holders/, selected: true }).waitFor();
-    const trades = activity.getByRole("tab", { name: /^Trades/ });
-    if (frame === "phone") await trades.tap();
-    else {
-      await trades.click();
-      await page.mouse.move(0, 0);
-    }
+    await activity.getByRole("tab", { name: "Trades", selected: true }).waitFor();
     const more = panel.getByRole("button", { name: "Show more", exact: true });
     const funnel = panel.locator("[data-wallet-filter]:visible").first();
     await funnel.waitFor().catch(async error => {
@@ -42,6 +36,8 @@ for (const frame of ["phone", "desktop"] as const) {
       throw error;
     });
     const rows = panel.locator("ol:visible > li");
+    // Wait for the default $1 filter to price AUG's 0.25 SUI trades before taking a snapshot.
+    await rows.filter({ hasText: "0.25 SUI" }).first().waitFor({ state: "hidden" });
     await more.waitFor();
     // The feed can append an older page while filling the viewport.
     const positions = () => rows.evaluateAll(items => items.map(item => item.getAttribute("data-stat")));
@@ -58,7 +54,12 @@ for (const frame of ["phone", "desktop"] as const) {
       t.diagnostic((await activity.innerText()).slice(0, 400));
       throw error;
     });
-    assert.match(await totals.innerText(), /2 buys/i);
+    assert.deepEqual(await totals.locator("dt").allTextContents(), ["2 buys", "0 sells", "Holding", "Total P&L"]);
+    assert.match(await totals.innerText(), /Avg MC/);
+    const summaryBox = await totals.boundingBox();
+    const firstTrade = await rows.first().boundingBox();
+    assert.ok(summaryBox && firstTrade && summaryBox.y + summaryBox.height <= firstTrade.y,
+      "The pinned wallet summary sits above the first trade");
     assert.equal(requests.length, 1);
     assert.equal(requests[0]!.searchParams.get("coin"), normalizeStructTag(coin));
     assert.equal(await rows.count(), 2);

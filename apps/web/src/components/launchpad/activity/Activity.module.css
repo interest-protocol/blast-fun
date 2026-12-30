@@ -492,7 +492,7 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
 /* On the coin page group who traded and when above the fill amount and cap. */
 @container coin-activity (width < 33rem) {
   .tradeViewport[data-market-table] .tradeList { margin-inline: 0; }
-  .tradeColumns { background: var(--bg); padding-inline: 0 .25rem; }
+  .tradeColumns { background: var(--bg); padding-inline: 0; }
   .tradeViewport[data-market-table] .tradeRow {
     grid-template-columns: 2.75rem minmax(0, 1fr) 2.875rem 2.75rem 1.25rem 2.75rem;
     grid-template-rows: 2.75rem 1.75rem auto;
