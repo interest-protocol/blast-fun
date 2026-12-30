@@ -1,6 +1,6 @@
 /* A long ticker in the title breaks inside itself instead of pushing the close button off the sheet (rule 25). */
 .head h2 { min-width: 0; overflow-wrap: anywhere; }
-/* A wide sheet has them as every sheet does, straight on the sheet. */
+/* Both stand straight on the sheet, as every sheet's do. */
 .head { display: contents; }
 @media (width > 760px) {
   /* Held at its top, where its usual height and a message put it in the middle: a message or an open row grows it
@@ -39,9 +39,12 @@
     gap: 0;
     overflow: hidden;
   }
-  /* Pulled down to close, so neither takes a row. A keyboard's focus brings the button up. */
-  .head { display: block; position: absolute; z-index: 4; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-  .head:has(:focus-visible) { inset: 0 0 auto; inline-size: auto; block-size: 4.25rem; clip-path: none; background: var(--card); }
+  /* Close keeps the corner it has in every sheet, and the tabs make room for it, so the two take one row (Jose,
+     2026-12-30: how a sheet closes must be plain to see). The title is the coin's small header, right above. */
+  .sheet:has([data-trade-card]) { --ticket-close: 2.75rem; }
+  .sheet:has([data-trade-card], [data-sheet-step]) .head > :first-child { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* Choosing a coin has its own title, with Back in that corner. */
+  [data-blast-ui] .sheet:has([data-sheet-step]):not(:has([data-trade-card])) .head > button { inset-block-start: 1rem; inset-inline: auto var(--sheet-px); }
   .sheet > div:last-child, .sheet > div:last-child div:has([data-trade-card]),
   .sheet.sheet [data-trade-card], .sheet.sheet [data-trade-card] > [role="tabpanel"] {
     display: flex;

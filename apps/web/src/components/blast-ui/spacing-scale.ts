@@ -32,8 +32,8 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--(rail|rail-track|aside|page-max|shell-dock-clearance|shell-gutter|shell-measure|dock-clear|toast-foot|toast-beside|coin-plot-(top|estimate)|home-measure|home-gutter-(left|right)|header-gutter)$/, "layout"],
   // The pin measures the header stack above a card. Its fade stops measure distances down the card.
   [/^--(card-pin|fade-start|fade-end|home-board-fill|tabs-min|search-min)$/, "layout"],
-  // The phone trade sheet's keypad, and what stands under its button.
-  [/^--ticket-keys$/, "size"],
+  // The phone trade sheet's keypad, the room its tabs leave for Close, and what stands under its button.
+  [/^--ticket-(keys|close)$/, "size"],
   [/^--sheet-foot$/, "spacing"],
   // Where a window is held: half its usual height over the middle.
   [/^--dialog-top$/, "layout"],

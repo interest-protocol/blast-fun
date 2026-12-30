@@ -33,6 +33,21 @@ test("the live chart stands whole between the coin's header and the trade sheet,
   assert.deepEqual(await plot.evaluate((element: HTMLElement) => ({ height: element.offsetHeight, room: element.offsetHeight + parseFloat(getComputedStyle(element).marginBottom), scroll: scrollY })), before);
 });
 
+for (const way of ["Close", "a pull down", "a press above"] as const) test(`${way} closes the sheet`, async (t) => {
+  const { page, sheet } = await openSheet(t, "AUG");
+  const { x, y, width } = (await sheet.boundingBox())!;
+  if (way === "Close") await sheet.getByRole("button", { name: "Close", exact: true }).tap();
+  else if (way === "a press above") await page.touchscreen.tap(x + width / 2, y - 20);
+  else {
+    const touch = await page.context().newCDPSession(page);
+    const at = (type: string, down: number) => touch.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints: type === "touchEnd" ? [] : [{ x: x + width / 2, y: y + 12 + down }] });
+    await at("touchStart", 0);
+    for (let down = 20; down <= 260; down += 20) await at("touchMove", down);
+    await at("touchEnd", 0);
+  }
+  await sheet.waitFor({ state: "hidden" });
+});
+
 test("the amount is typed on the sheet's own keys, and the button says what it spends", async (t) => {
   const { sheet, type } = await openSheet(t, "AUG");
   const field = sheet.locator("input[data-keypad]").first();
@@ -95,15 +110,20 @@ for (const [width, height] of [[320, 568], [375, 553], [390, 659], [430, 932], [
   await type("5");
   const found = await sheet.evaluate((element) => {
     const edge = element.getBoundingClientRect();
-    const buttons = [...element.querySelectorAll<HTMLElement>("[data-transaction-form] button, [data-transaction-form] input")].filter((one) => one.getClientRects().length > 0);
+    // A passing message stands over the top of the page for a few seconds, where a short phone's sheet begins.
+    const under = (x: number, y: number) => document.elementsFromPoint(x, y).find((one) => one.closest("[data-sonner-toaster]") === null) ?? null;
+    const buttons = [...element.querySelectorAll<HTMLElement>('[aria-label="Close"], [role="tab"], [data-transaction-form] button, [data-transaction-form] input')].filter((one) => one.getClientRects().length > 0);
     return {
       sides: [edge.left, edge.right, edge.bottom].map(Math.round),
       wrong: buttons.flatMap((one) => {
         const { x, y, width, height, right, bottom } = one.getBoundingClientRect();
-        const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+        const hit = under(x + width / 2, y + height / 2);
         const reached = hit !== null && (one.contains(hit) || hit.contains(one));
+        // Close and the tabs look smaller than what answers a finger.
+        const middle = y + height / 2;
+        const tall = height >= 43.5 || [-21, 21].every((off) => one.contains(under(x + width / 2, middle + off)));
         // A balance is text that also copies its exact figure.
-        return one.matches('[aria-label^="Copy full"]') || reached && x >= 0 && right <= innerWidth && bottom <= innerHeight && height >= 43.5 ? [] : [`${one.getAttribute("aria-label") ?? one.textContent}: ${Math.round(width)} x ${Math.round(height)} at ${Math.round(x)}, ${Math.round(y)}`];
+        return one.matches('[aria-label^="Copy full"]') || reached && x >= 0 && right <= innerWidth && bottom <= innerHeight && tall ? [] : [`${one.getAttribute("aria-label") ?? one.textContent}: ${Math.round(width)} x ${Math.round(height)} at ${Math.round(x)}, ${Math.round(y)}`];
       }),
       across: [...element.querySelectorAll("*")].some((one) => one.scrollLeft > 0),
     };

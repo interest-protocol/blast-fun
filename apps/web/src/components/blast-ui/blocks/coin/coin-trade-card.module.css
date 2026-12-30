@@ -19,11 +19,16 @@
 /* Market · Limit · DCA keeps its row on every coin, so the amounts start at one height everywhere; each tab fills it for a thumb. */
 .tabs { display: contents; }
 .modes { display: grid; min-block-size: 2.75rem; }
-/* On a phone both choices share one line, each as wide as its words need. */
+/* On a phone both choices share one line, each as wide as its words need, after the sheet's Close. */
 @media (max-width: 760px) {
-  .tabs { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--blast-space-2); }
+  .tabs { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3.5fr); gap: var(--blast-space-2); margin-inline-start: var(--ticket-close, 0px); }
   [data-blast-ui] .tabs [role="tablist"] { --h: 2.25rem; }
   [data-blast-ui] .tabs [role="tab"] { padding-inline: var(--blast-space-1); }
+}
+/* The narrowest phones: "Market" stays inside its own segment. */
+@media (max-width: 350px) {
+  .tabs { grid-template-columns: minmax(0, 2fr) minmax(0, 3.75fr); }
+  [data-blast-ui] .tabs [role="tab"] { font-size: .75rem; }
 }
 /* On the desktop the row starts on the same edge as the words under it; a phone spreads it across the sheet. */
 @media (width > 760px) {

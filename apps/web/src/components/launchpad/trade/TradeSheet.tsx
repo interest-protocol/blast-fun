@@ -11,8 +11,8 @@ import styles from "./trade-sheet.module.css";
 
 /**
  * A coin's trade rail in a sheet (the coin page's Trade, Home's Buy). On a phone the page's chart stays in view above
- * it, and pulling it down closes it, so its room goes to the trade: the title and the close button are there for a
- * screen reader and a keyboard, and the button shows while it has the focus.
+ * it, so its title, which the coin's small header already says, is there for a screen reader only, and Close shares the
+ * tabs' row.
  */
 export function TradeSheet({ open, title, onClose, onClosed, children }: Readonly<{
   open: boolean;
