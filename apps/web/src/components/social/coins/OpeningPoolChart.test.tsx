@@ -197,12 +197,13 @@ for (const pressed of [false, true]) test(`the frame opens ${pressed ? "whole on
   for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 840);
   for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
   const { client, host, fetch, render } = await frame(t);
-  const controls = pressed ? { ...DEFAULT_CHART_CONTROLS, range: "24h" as const } : DEFAULT_CHART_CONTROLS;
+  const controls = pressed ? { interval: "5m" as const, range: "24h" as const } : DEFAULT_CHART_CONTROLS;
   t.after(() => window.localStorage.clear());
   if (pressed) saveChartControls(DEFAULT_CHART_CONTROLS, controls, coin.poolKey);
   const base = answer(400), price = (times: number) => (Number(CANDLES.candles[0]!.close) * times).toFixed(18);
-  const candles = Array.from({ length: 80 }, (_, index) => ({ ...base.candles[0], open: price(index % 2 ? 1.04 : 1), close: price(index % 2 ? 1 : 1.04), low: price(.99), high: price(index === 4 ? 6 : 1.05), bucket_start: Math.floor(NOW / STEP) * STEP - (79 - index) * STEP }));
-  fetch.mock.mockImplementation(async () => Response.json({ ...base, candles }));
+  const step = pressed ? 5 * 60_000 : STEP;
+  const candles = Array.from({ length: 80 }, (_, index) => ({ ...base.candles[0], interval: controls.interval, open: price(index % 2 ? 1.04 : 1), close: price(index % 2 ? 1 : 1.04), low: price(.99), high: price(index === 4 ? 6 : 1.05), bucket_start: Math.floor(NOW / step) * step - (79 - index) * step }));
+  fetch.mock.mockImplementation(async () => Response.json({ ...base, interval: controls.interval, candles }));
   client.setQueryData(poolCandlesKey(coin.poolKey, controls), await readPoolCandles(coin.poolKey, controls, new AbortController().signal, null));
   await render();
   const chart = init(await waitFor(() => host.querySelector<HTMLElement>("[data-kline-plot]"), "the candles", 3_000) as HTMLElement)!;
@@ -215,7 +216,7 @@ test("a saved range draws only its own candles in the frame, and at once however
   const { client, host, fetch, render } = await frame(t);
   const day = { range: "24h", interval: "15m" } as const;
   t.after(() => window.localStorage.clear());
-  saveChartControls(DEFAULT_CHART_CONTROLS, day, coin.poolKey);
+  saveChartControls(DEFAULT_CHART_CONTROLS, day, coin.poolKey, true);
   const { candles, ...rest } = answer(400);
   const old = candles.slice(0, 3).map((candle, index) => ({ ...candle, bucket_start: candle.bucket_start - (300 - index) * STEP }));
   fetch.mock.mockImplementation(async () => Response.json({ ...rest, candles: [...old, ...candles] }));

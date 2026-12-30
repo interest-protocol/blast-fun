@@ -1372,7 +1372,11 @@ test("Live is read once for a chart that leaves it and comes back to it", async 
   const chart = await mount(t, (path, url) => path === CANDLE_PATH ? Response.json({ ...CANDLES, interval: url.searchParams.get("interval"), migration: null, provenance })
     : path.endsWith("/trades") ? (countLive(url), Response.json({ ...trades, provenance })) : Response.json({}, { status: 404 }), { kind: "legacy", onCoinPage: true, gcTime: 60_000 });
   const press = async (name: string) => {
-    await act(async () => Array.from(chart.container.querySelectorAll("button")).find((one) => one.textContent === name)!.click());
+    const button = name === "Live"
+      ? chart.container.querySelector<HTMLButtonElement>('[aria-label="1s Live, each trade as it lands"]')
+      : Array.from(chart.container.querySelectorAll("button")).find(one => one.textContent === name);
+    assert.ok(button, name);
+    await act(async () => button.click());
     await waitFor(() => chart.container.querySelector("[data-kline-plot]"), `the plot after ${name}`, 3_000);
     await act(async () => settleQueries(chart.client));
   };

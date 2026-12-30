@@ -97,19 +97,30 @@ function useLandedTrades(coinType: string | null) {
  * checkpoint. Where it does not (a listed coin), Home's read gives the window. Either way the trades it has not counted
  * are added. Both come on the stream the page already has (`observe` never opens or widens one), so this adds no request.
  */
-export function useLivePressure({ coinType, coin, stats }: Readonly<{
-  coinType: string | null; coin: HomeCoin | null; stats: LiveCoinStats | null;
-}>): Pressure | null {
+export function useLivePressure({ coinType, coin, stats, listed = false }: Readonly<{
+  coinType: string | null; coin: HomeCoin | null; stats: LiveCoinStats | null; listed?: boolean;
+}>): Readonly<{ pressure: Pressure | null; buyers: number | null }> {
   const { trades, counted } = useLandedTrades(coinType);
   // Also what a page left in the background is held to when it is back.
   const now = useServingClock(true);
-  const activity = coin?.activity ?? null;
+  // Listed markets can report volume without classifying a single dollar. A first
+  // streamed swap cannot turn that missing split into a full day of trading.
+  const read = coin?.activity;
+  const activity = listed && !read?.bought.length && !read?.sold.length ? null : read ?? null;
   const framed = useMemo(() => framePressure(stats, activity), [stats, activity]);
-  // A retained quote belongs to an earlier read and cannot describe this window's coverage.
-  const checkpoint = coin && !("retainedMarketCheckpoint" in coin) ? coin.live_inputs?.price_checkpoint : undefined;
+  // Price and activity are read independently. The swap scan shares the activity bound.
+  const checkpoint = coin?.dex_swaps?.market_checkpoint;
   const home = useMemo(() => homePressure(activity, checkpoint), [activity, checkpoint]);
-  const base = framed?.serves(now) ? framed : home;
+  const hasSplit = !listed || (framed && framed.buy.usd + framed.sell.usd > 0);
+  const base = hasSplit && framed?.serves(now) ? framed : home;
   // The frame can stop saying it, and Home's read, which is behind, then needs what the frame had counted.
   useEffect(() => { if (home) trades.forget(framed ? [home, framed] : [home]); }, [trades, home, framed]);
-  return useMemo(() => pressureSince(base, counted.base === base ? counted.landed : trades.since(base), now), [base, trades, counted, now]);
+  const since = counted.base === base ? counted.landed : trades.since(base);
+  const pressure = useMemo(() => pressureSince(base, since, now), [base, since, now]);
+  // The adjacent Buyers cell and the bar must agree even if a side is unpriced.
+  // A migrated frame counts only curve wallets. Wait until Home covers it.
+  const pending = since.buy.priced + since.buy.unpriced > 0;
+  const covered = base === home || (checkpoint !== undefined && stats && checkpoint >= stats.checkpoint);
+  const buyers = !pending && covered && home?.serves(now) ? home.buy.wallets : null;
+  return { pressure, buyers };
 }

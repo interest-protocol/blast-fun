@@ -337,11 +337,13 @@ function PoolOverview({ claim, coinType, coin, stats, facts, inHeader, timing, t
   claim: ReactNode; coinType: string | null; coin: HomeCoin | null; stats: LiveCoinStats | null; facts: readonly MarketFact[]; inHeader: boolean; timing: ReturnType<typeof overviewTiming>; tradeId: string | null;
 }>) {
   const phone = usePhoneLayout();
+  const { pressure, buyers } = useLivePressure({ coinType, coin, stats });
+  const current = coin && buyers === null ? facts.map(fact => fact.label === "Buyers" ? { ...fact, value: undefined } : fact) : facts;
   return <>
-    <MarketOverview timing={timing} tradeId={tradeId} facts={facts} inHeader={inHeader} />
+    <MarketOverview timing={timing} tradeId={tradeId} facts={current} inHeader={inHeader} />
     {claim}
     {phone && <CoinPositionSlot />}
-    <PressureBar pressure={useLivePressure({ coinType, coin, stats })} />
+    <PressureBar pressure={pressure} />
   </>;
 }
 
