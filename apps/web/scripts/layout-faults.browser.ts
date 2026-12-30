@@ -10,11 +10,14 @@ const PICTURES = "img, svg, canvas, video";
 /** `data-layout-cut` says that content is meant to run past its edge, as in a rolling ticker. */
 const NOT_READ = "[data-layout-cut], [aria-hidden='true'], [inert], canvas, svg, textarea, input, select";
 
+/** The narrowest place, in letter heights, in which a name cut short still says which one it is. */
+const LEAST_ROOM = 2.5;
+
 type Words = Readonly<{ holder: HTMLElement; lines: readonly DOMRect[]; box: DOMRect; text: string }>;
 
 export function nameOf(node: HTMLElement): string {
   // A built module class is its file's hash and its own name: `cyBfFW_checkDot`.
-  const own = (node.classList[0] ?? "").replace(/^_?[\w-]{6}_(?=\w)/, "").replace(/^.*module__\w+__/, "");
+  const own = (node.classList[0] ?? "").replace(/^_?[\w-]{6}_(?=\w)/, "").replace(/^.*module__[\w-]+?__/, "");
   const words = (node.ariaLabel || node.innerText || "").replace(/\s+/g, " ").trim().slice(0, 48);
   return node.localName + (own && `.${own}`) + (words && ` "${words}"`);
 }
@@ -72,6 +75,14 @@ function sidewaysScroll(): string[] {
   return [`the page scrolls sideways: ${wide ? nameOf(wide) : "nothing visible"}`];
 }
 
+/** A list that slides a few pixels sideways under the finger: something in it is a little too wide. */
+function looseSideways(): string[] {
+  return [...document.body.querySelectorAll<HTMLElement>("*")].flatMap((node) => {
+    const past = node.scrollWidth - node.clientWidth;
+    return past > 1 && past <= 16 && scrolls(getComputedStyle(node).overflowX) && isRead(node) ? [`a list slides a little sideways: ${nameOf(node)}`] : [];
+  });
+}
+
 /** The nearest box that hides what runs past its left or right edge; null when the reader can scroll to it. */
 function edgeThatCuts({ holder, box }: Words): Element | null {
   for (const edge of [holder, ...parentsOf(holder)]) {
@@ -89,19 +100,38 @@ function edgeThatCuts({ holder, box }: Words): Element | null {
 
 /** Words that end with no mark, and a figure that ends anywhere but at its last digit: "$12.4…" is another amount. */
 function cutWords(words: Words): string[] {
+  const { holder, text } = words;
+  // A list may slide under the finger, a figure in a box of its own may not.
+  const slides = FIGURE.test(text) && [holder, ...parentsOf(holder)].find((node) => scrolls(getComputedStyle(node).overflowX)) as HTMLElement | undefined;
+  if (slides && slides.innerText.trim() === text && slides.scrollWidth > slides.clientWidth + 1) return [`a figure is cut: ${nameOf(holder)}`];
   const edge = edgeThatCuts(words);
   if (!edge) return [];
-  const { textOverflow, webkitLineClamp } = getComputedStyle(edge);
+  const { paddingLeft, paddingRight, textOverflow, webkitLineClamp } = getComputedStyle(edge);
   if (textOverflow !== "ellipsis" && webkitLineClamp === "none") return [`words are cut: ${nameOf(words.holder)}`];
+  // Three letters and a mark tell nobody which coin it is.
+  const room = edge.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+  if (room < LEAST_ROOM * parseFloat(getComputedStyle(words.holder).fontSize)) return [`words have no room: ${nameOf(words.holder)}`];
   return FIGURE.test(words.text) ? [`a figure is cut: ${nameOf(words.holder)}`] : [];
 }
 
-/** A figure, or the word on a button, reads as one thing: it stays on one line. */
+/** A figure, a short label or the word on a button reads as one thing: it stays on one line. */
 function brokenLines({ holder, lines, text }: Words): string[] {
   if (new Set(lines.map(({ top }) => Math.round(top / 4))).size < 2) return [];
   if (FIGURE.test(text)) return [`a figure breaks over two lines: ${nameOf(holder)}`];
   const button = holder.closest<HTMLElement>("button, [role=tab], [role=radio]");
   return button && text.length <= 16 && button.innerText.trim() === text ? [`a button's words break over two lines: ${nameOf(button)}`] : [];
+}
+
+/** The words of one label, in one element or in several. A label written as two lines (`innerText` has the break) may have them. */
+function brokenLabels(words: readonly Words[]): string[] {
+  const labels = Map.groupBy(words, ({ holder }) => holder.closest<HTMLElement>("dt"));
+  return [...labels].flatMap(([label, parts]) => {
+    const text = label?.innerText.trim();
+    if (!label || !text || text.length > 24 || text.includes("\n")) return [];
+    const [first, ...rest] = parts.flatMap(({ lines }) => lines).sort((a, b) => a.top - b.top);
+    // Smaller letters start lower on the same line, but never under its middle.
+    return first && rest.some(({ top }) => top > first.top + first.height / 2) ? [`a label breaks over two lines: ${nameOf(parts.length === 1 ? parts[0]!.holder : label)}`] : [];
+  });
 }
 
 /** A box a reader sees: filled, outlined or shadowed. */
@@ -127,22 +157,23 @@ function overlap(one: DOMRect, other: DOMRect): boolean {
   return across > 3 && down > .45 * Math.min(one.height, other.height);
 }
 
-/** What a reader sees of a line: less what a box around it cuts off, as an ellipsis does. */
-function seenOf(line: DOMRect, holder: Element): DOMRect {
-  let [left, right] = [line.left, line.right];
-  for (const edge of [holder, ...parentsOf(holder)]) {
-    if (getComputedStyle(edge).overflowX === "visible") continue;
+/** What a reader sees of a box: less what the boxes around it cut off, as an ellipsis or the end of a list does. */
+function seenOf(box: DOMRect, around: readonly Element[]): DOMRect {
+  let { left, right, top, bottom } = box;
+  for (const edge of around) {
+    const { overflowX, overflowY } = getComputedStyle(edge);
     const frame = edge.getBoundingClientRect();
-    [left, right] = [Math.max(left, frame.left), Math.min(right, frame.right)];
+    if (overflowX !== "visible") [left, right] = [Math.max(left, frame.left), Math.min(right, frame.right)];
+    if (overflowY !== "visible") [top, bottom] = [Math.max(top, frame.top), Math.min(bottom, frame.bottom)];
   }
-  return new DOMRect(left, line.top, Math.max(0, right - left), line.height);
+  return new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
 }
 
 /** Words that lie over other words. */
 function wordsOverWords(all: readonly Words[]): string[] {
-  const lines = all.flatMap(({ holder, lines }) => lines.map((line) => ({ holder, line: seenOf(line, holder) })))
+  const lines = all.flatMap(({ holder, lines }) => lines.map((line) => ({ holder, line: seenOf(line, [holder, ...parentsOf(holder)]) })))
     .filter(({ holder, line }) => {
-      if (!line.width) return false;
+      if (!line.width || !line.height) return false;
       const hit = document.elementFromPoint(line.left + line.width / 2, line.top + line.height / 2);
       return hit !== null && !inLayerOver(hit, holder, line);
     })
@@ -159,16 +190,17 @@ function wordsOverWords(all: readonly Words[]): string[] {
 
 /** Words with a picture on top of them. */
 function wordsUnderPicture({ holder, lines }: Words): string[] {
-  const line = seenOf(lines[0]!, holder);
+  const line = seenOf(lines[0]!, [holder, ...parentsOf(holder)]);
   const under = [.15, .5, .85].map((part) => document.elementFromPoint(line.left + line.width * part, line.top + line.height / 2))
-    .find((hit) => line.width > 0 && hit?.closest(PICTURES) && !hit.contains(holder) && !inLayerOver(hit, holder, line));
+    .find((hit) => line.width > 0 && line.height > 0 && hit?.closest(PICTURES) && !hit.contains(holder) && !inLayerOver(hit, holder, line));
   return under ? [`a picture lies over words: ${nameOf(holder)}`] : [];
 }
 
 function coveredControl(control: HTMLElement): string[] {
   if (!isRead(control) || control.matches(":disabled") || getComputedStyle(control).pointerEvents === "none") return [];
   const box = control.getBoundingClientRect();
-  const hit = box.width > 2 && box.height > 2 ? document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) as HTMLElement | null : null;
+  const seen = seenOf(box, parentsOf(control));
+  const hit = seen.width > 2 && seen.height > 2 ? document.elementFromPoint(seen.left + seen.width / 2, seen.top + seen.height / 2) as HTMLElement | null : null;
   if (!hit || control.contains(hit) || hit.contains(control) || inLayerOver(hit, control, box)) return [];
   // A whole row that is a link has smaller controls standing on it.
   const over = hit.closest(CONTROLS)?.getBoundingClientRect();
@@ -186,6 +218,18 @@ function blankFigures(): string[] {
     .map((cell) => `a labelled figure is blank: ${nameOf(cell.parentElement ?? cell)}`);
 }
 
+/** Choices side by side whose words stand as close as the letters in a word. */
+function choicesThatMeet(words: readonly Words[]): string[] {
+  const choices = words.flatMap(({ holder, box }) => {
+    const choice = holder.closest<HTMLElement>("[role=tab], [role=radio]");
+    return choice && !isDrawn(choice) ? [{ choice, box }] : [];
+  });
+  return choices.flatMap(({ choice, box }) => choices
+    .filter((next) => next.choice !== choice && next.choice.parentElement === choice.parentElement
+      && next.box.left > box.left && next.box.left - box.right < 4 && next.box.top < box.bottom && next.box.bottom > box.top)
+    .map((next) => `two choices read as one word: ${nameOf(choice)} and ${nameOf(next.choice)}`));
+}
+
 export function layoutFaults(): string[] {
   // A line that rolls through its window is cut at every moment.
   const rolling = new Set(document.getAnimations().flatMap(({ effect }) =>
@@ -193,9 +237,12 @@ export function layoutFaults(): string[] {
   const words = wordsOnScreen().filter(({ holder }) => ![...rolling].some((target) => target.contains(holder) && target !== document.body));
   return [...new Set([
     ...sidewaysScroll(),
+    ...looseSideways(),
     ...words.flatMap((each) => [...cutWords(each), ...brokenLines(each), ...wordsAgainstEdge(each), ...wordsUnderPicture(each), ...nonsense(each)]),
     ...wordsOverWords(words),
     ...blankFigures(),
+    ...choicesThatMeet(words),
+    ...brokenLabels(words),
     ...[...document.querySelectorAll<HTMLElement>(CONTROLS)].flatMap(coveredControl),
   ])];
 }
@@ -208,7 +255,53 @@ export function motionThatStays(): string[] {
     if (playState !== "running" || !(effect instanceof KeyframeEffect) || effect.getTiming().iterations !== Infinity) return [];
     const frames = effect.getKeyframes();
     const isMotion = MOTION.some((property) => new Set(frames.map((frame) => frame[property])).size > 1);
-    return isMotion && effect.target instanceof HTMLElement && shown(effect.target) ? [`it goes on moving under Reduce Motion: ${nameOf(effect.target)}`] : [];
+    return isMotion && effect.target && shown(effect.target) ? [`it goes on moving under Reduce Motion: ${nameOf(effect.target as HTMLElement)}`] : [];
   });
   return [...new Set(moving)];
+}
+
+/** The browser's own thin blue line, where every other stop of the Tab key shows ours. */
+export function strangeFocusRing(): string[] {
+  const node = document.activeElement;
+  if (!node || node === document.body || !node.matches(":focus-visible")) return [];
+  return getComputedStyle(node).outlineStyle === "auto" ? [`the browser's own focus ring: ${nameOf(node as HTMLElement)}`] : [];
+}
+
+/** The least a finger hits: the kit draws 36 px high and pads it to 44, and a row of choices may stand closer side by side. */
+const FINGER = { down: 40, across: 32 };
+
+/**
+ * How far a press lands on the control, from its middle out: a pad around it counts, a neighbour's pad over it does not.
+ * A dock over it, or the end of the screen, is there for now: the reader scrolls it free.
+ */
+function reach(control: Element, box: DOMRect, across: 0 | 1): number {
+  const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+  const lands = (step: number) => {
+    const hit = document.elementFromPoint(x + step * across, y + step * (1 - across));
+    return !hit || control.contains(hit) || inLayerOver(hit, control, box);
+  };
+  // Something stands on its middle: `coveredControl` says so when that is a fault.
+  if (!lands(0)) return Infinity;
+  let size = 1;
+  for (const way of [-1, 1]) for (let step = 1; step <= 22 && lands(way * step); step++) size++;
+  return size;
+}
+
+/** A box that is whole on the screen: no list or window cuts a part of it off. */
+function isWhole(node: Element, box: DOMRect): boolean {
+  const seen = seenOf(box, parentsOf(node));
+  return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth
+    && seen.width > box.width - 1 && seen.height > box.height - 1;
+}
+
+/** Controls a thumb misses. Links inside a sentence are as high as their line, and a big one may hold smaller ones. */
+export function smallTargets(): string[] {
+  const faults = [...document.querySelectorAll<HTMLElement>(CONTROLS)].flatMap((control) => {
+    if (!isRead(control) || control.matches(":disabled") || getComputedStyle(control).display === "inline") return [];
+    const box = control.getBoundingClientRect();
+    if (box.width < 2 || !isWhole(control, box)) return [];
+    const isSmall = (box.height < FINGER.down && reach(control, box, 0) < FINGER.down) || (box.width < FINGER.across && reach(control, box, 1) < FINGER.across);
+    return isSmall ? [`a control is too small for a finger: ${nameOf(control)}`] : [];
+  });
+  return [...new Set(faults)];
 }

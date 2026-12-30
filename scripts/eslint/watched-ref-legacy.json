@@ -1,0 +1,10 @@
+{
+  "apps/web/src/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx": 1,
+  "apps/web/src/components/blast-ui/blocks/leaderboard/trades.tsx": 1,
+  "apps/web/src/components/blast-ui/kit/Field.tsx": 1,
+  "apps/web/src/components/blast-ui/list-restoration.ts": 1,
+  "apps/web/src/components/charts/TradingViewChart.tsx": 1,
+  "apps/web/src/components/charts/kline/PeopleBubbles.tsx": 1,
+  "apps/web/src/components/launchpad/chart/ChartView.tsx": 2,
+  "apps/web/src/components/launchpad/chart/use-chart-overview.ts": 1
+}

@@ -8,7 +8,7 @@ import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-d
 installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { AfterBuy } = await import("./AfterBuy.tsx");
 const { closeThesisWindow, thesisWindow } = await import("./thesis-window.ts");
@@ -41,9 +41,9 @@ async function message(t: TestContext, nextAtMs: number | null = null) {
     </SocialViewerProvider>)));
   await render(false);
   assert.equal(container.textContent, "", "a buy still on its way offers nothing");
-  await waitFor(() => client.isFetching() === 0, "the turn");
+  await act(async () => settleQueries(client));
   await render(true);
-  return { container, dismiss, render, read: () => waitFor(() => client.isFetching() === 0, "the turn") };
+  return { container, dismiss, render, read: () => act(async () => settleQueries(client)) };
 }
 
 test("nobody has to write: a confirmed buy has one link, and only a press on it opens the window", async (t) => {

@@ -28,6 +28,8 @@ export function migrationFaults({ head, base, main, dev }) {
   const added = [...names(head)].filter((name) => !others.has(name) && !EARLIER_ON_DEV.has(name));
   for (const name of added) {
     if (numberOf(name) <= last) faults.push(`${name}: another branch already holds ${String(last).padStart(4, "0")}, so give it a number after that`);
+    const same = [...others, ...added.slice(0, added.indexOf(name))].find((other) => other.slice(5) === name.slice(5));
+    if (same) faults.push(`${name}: ${same} is there already, and a change under two numbers runs twice, so name this one for what it adds`);
     if (added.some((twin) => twin !== name && numberOf(twin) === numberOf(name))) faults.push(`${name}: two new migrations share its number`);
   }
   for (const [file, content] of Object.entries(main)) {

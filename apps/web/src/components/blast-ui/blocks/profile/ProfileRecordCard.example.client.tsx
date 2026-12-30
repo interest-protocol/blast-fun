@@ -26,3 +26,5 @@ export function ExampleRecord({ missingPeriod = false, unpriced = false, loading
   return <SampleDialog><ProfileRecordCard callsign="kai" claimable={claimable} hidden={false} worth={loading ? null : "$184.20"}
     period={{ range, setRange, result: missingPeriod ? { status: "none" } : result, retry: () => setRange("all") }} pnl={loading ? { status: "loading" } : { status: "ready", value: unpriced ? unvalued : record }} /></SampleDialog>;
 }
+
+export const UnlinkedRecord = () => <ProfileRecordCard hidden={false} onLink={() => {}} pnl={{ status: "ready", value: pnl }} />;

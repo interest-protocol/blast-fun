@@ -33,11 +33,13 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   let impactBps = 10;
   let wallet: "read" | "failed" | "no coins" = "read";
   const quotes: SocialTradeQuoteRequest[] = [];
+  let quoteGate: Promise<void> | undefined;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "https://blast.fun");
     if (url.pathname.endsWith("/trades/quote")) {
       const body = JSON.parse(String(init?.body)) as SocialTradeQuoteRequest;
       quotes.push(body);
+      await quoteGate;
       // SUI at $2.50: 400 SUI atoms per USDC atom.
       return Response.json(fixtureRoutedQuote(body, { num: 1n, den: 400n }, { nowMs: Date.now(), impactBps }));
     }
@@ -108,6 +110,18 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   assert.equal(quotes[0]!.in_coin, SUI_COIN_TYPE);
   assert.equal(quotes[0]!.out_coin, USDC_COIN_TYPE);
   assert.ok(quotes[0]!.amount_out !== undefined && BigInt(quotes[0]!.amount_out) >= 50_000_000n, "asked exact-out for at least the first buy");
+
+  // "Review again" clears the plan while its quote is on its way: the answer still lands.
+  const slow = Promise.withResolvers<void>();
+  quoteGate = slow.promise;
+  client.clear();
+  await show({ walletSigner: "privy" });
+  await waitFor(() => quotes.length === 2, "the second quote");
+  launchStore.set({ payRoute: undefined });
+  slow.resolve();
+  await planned();
+  assert.equal(launchStore.get().payRoute?.status, "ready");
+  quoteGate = undefined;
 
   // Too little SUI beside gas: the refusal names the figures, and adding funds stays the way on.
   sui = 5_000_000_000n;
