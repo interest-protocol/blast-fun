@@ -208,7 +208,7 @@ test("only a migrated sale mounts market data, with a separate query key from Ho
   const page = document.createElement("div");
   page.innerHTML = html;
   const tabs = page.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]');
-  assert.deepEqual([...tabs].map(tab => tab.textContent), ["Trades", "Top traders", "Holders", "Theses", "Vestings"]);
+  assert.deepEqual([...tabs].map(tab => tab.textContent), ["Trades", "Top traders", "Holders102", "Theses", "Vestings"]);
   assert.equal(tabs[0]?.getAttribute("aria-selected"), "true");
   assert.doesNotMatch(html, /presaleHistory|Pool allocation at launch/);
   // The Holders tab holds the top holders with the pool's allocation at launch.

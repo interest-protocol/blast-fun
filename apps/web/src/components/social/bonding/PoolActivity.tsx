@@ -2,7 +2,6 @@
 
 import { useContext, type ComponentProps } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { HOME_HOLDERS_MAX } from "@blast/core/web/contracts/coin-market.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { fetchHomeThread } from "../coin-home/home-client.ts";
@@ -13,13 +12,13 @@ import type { useIndexedPoolTradeView } from "../coins/IndexedPoolTrades.tsx";
 import { POOL_TRADES_LOOKBACK } from "../coins/indexed-pool-live.ts";
 import { rankPoolSwaps, rankPoolTraders } from "#web/components/blast-ui/blocks/coin/pool-traders.ts";
 import { PoolTraders } from "#web/components/blast-ui/blocks/coin/PoolTraders.tsx";
-import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { CoinHoldersTape } from "./CoinHoldersTape.tsx";
 import { useListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
+import { holderPosts, holderThesesQuery } from "./holder-theses-query.ts";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
 import { TradingCoinTheses } from "../theses/CoinTheses.tsx";
 import { ThesesUnavailable } from "../theses/ThesisPages.tsx";
@@ -57,6 +56,7 @@ function IndexedPoolTraders({ trades, units }: IndexedActivityProps) {
 export function usePoolActivity(coinType: string, symbol: string, source: string | IndexedActivityProps): Omit<ComponentProps<typeof CoinTradingActivity>, "trades"> {
   const presaleId = typeof source === "string" ? source : undefined;
   return {
+    counted: { coinType, older: presaleId ? { presale: presaleId } : { coin: coinType } },
     coin: true, lazy: !!presaleId, defaultTab: "trades",
     visit: useListVisit<ActivityTab>(), visitKey: "coin-activity:" + (presaleId ?? coinType),
     holders: <CoinHoldersTape coinType={coinType} source={{ symbol }} />,
@@ -74,15 +74,8 @@ function IndexedTheses({ coinType, symbol, dev }: Readonly<{ coinType: string; s
 }
 
 function useHolderTheses(coinType: string) {
-  return useQuery({
-    queryKey: [...queryKeys.home.all, "holder-theses", coinType],
-    queryFn: ({ signal }) => fetchCoinHolders(coinType, signal, { why: true, limit: HOME_HOLDERS_MAX }),
-    staleTime: 30_000,
-  }, useAppQueryClient());
+  return useQuery(holderThesesQuery(coinType), useAppQueryClient());
 }
-
-/** The holders who wrote a thesis on a trade. */
-const holderPosts = (holders: readonly HomeHolderPosition[]) => holders.filter(holder => holder.why && holder.why_entry_id);
 
 function HolderTheses({ coinType }: Readonly<{ coinType: string }>) {
   return <HolderThesesView coinType={coinType} read={useHolderTheses(coinType)} />;

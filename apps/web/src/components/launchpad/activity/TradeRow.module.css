@@ -1,0 +1,190 @@
+/*
+ * One trade row for every list of trades. Wide lists line the facts up in columns; under 44rem the same facts fold
+ * into two lines, the trader and the dollars first. The list's own width decides, not the window's.
+ */
+.table { container: trades / inline-size; overflow: clip; overflow-clip-margin: .75rem; overflow-anchor: none; }
+.list { position: relative; display: grid; margin: 0 -.5rem; padding: 0; list-style: none; }
+.loading { animation: wait var(--t4) step-end; }
+@keyframes wait { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .loading { animation: wait var(--t4) step-end !important; }
+}
+
+.row {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  column-gap: 1rem;
+  min-inline-size: 0;
+  padding-inline: .5rem;
+  border-radius: var(--rd-m);
+  color: var(--ink);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+  --side: var(--up);
+  --side-soft: var(--up-soft);
+}
+.row[data-side="sell"] { --side: var(--down); --side-soft: var(--down-soft); }
+.row[data-leaving] { position: absolute; inset: 100% 0 auto; }
+.row[data-selected] { background: var(--raised); }
+.row > * { min-inline-size: 0; white-space: nowrap; }
+
+/* The whole row is one button under its facts; the trader and the age keep their own. */
+.spot {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.row > :not(.spot, .trader, .age) { position: relative; z-index: 1; pointer-events: none; }
+.row > :is(.trader, .age) { position: relative; z-index: 1; }
+.row > :is(span.trader, span.age) { pointer-events: none; }
+.spot:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
+.spot:active { background: var(--track); }
+@media (hover: hover) and (pointer: fine) {
+  .spot:hover:not(:active) { background: var(--row-hover); }
+}
+
+.trader {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: .5rem;
+  max-inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: none;
+}
+:is(button, a).trader { cursor: pointer; }
+.trader small { flex: none; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.trader:focus-visible, a.age:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
+.face { position: relative; display: grid; flex: none; place-items: center; }
+.ball { inline-size: 1.5rem; block-size: 1.5rem; }
+.name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (hover: hover) and (pointer: fine) {
+  :is(button, a).trader:hover .name { text-decoration: underline; text-underline-offset: .2em; }
+  a.age:hover { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
+}
+
+.row .type, .row .value { color: var(--side); font-weight: 600; }
+/* A big trade says so on its dollars alone. The tint hangs outside the figure, so every value still ends on one edge. */
+.value > span:first-child { border-radius: var(--rd-s); }
+.row .value[data-big] > span:first-child { padding: .25rem .5rem; margin-inline-end: -.5rem; background: var(--side-soft); }
+.row[data-live-trade] .value[data-big] > span:first-child { animation: glow 1.2s var(--ease-std) both; }
+@keyframes glow { 30% { box-shadow: 0 0 .75rem .125rem var(--side); } }
+
+.did { overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.row .did b { color: var(--ink); font-weight: 600; }
+.did [data-tone="up"] { color: var(--up); }
+.did [data-tone="down"] { color: var(--down); }
+.age { color: var(--muted); text-decoration: none; }
+
+.row[data-live-trade]::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--side);
+  opacity: 0;
+  pointer-events: none;
+  content: "";
+  animation: tint var(--t3) var(--ease-std);
+}
+@keyframes tint { from { opacity: .06; } }
+@media (prefers-reduced-motion: reduce) {
+  .row[data-live-trade]::before, .row[data-live-trade] .value[data-big] > span:first-child { animation: none; }
+}
+
+/* The names stay over the rows, and so does the way back to the newest trade. */
+.head { position: sticky; inset-block-start: 0; z-index: 3; container: trades / inline-size; }
+.names { display: none; }
+
+/* --- Columns --- */
+@container trades (min-width: 44rem) {
+  .row, .names {
+    --did: ;
+    --who: minmax(8rem, 1.4fr);
+    grid-template-columns: var(--who) 2.25rem minmax(4.5rem, .7fr) var(--did) minmax(4rem, .8fr) minmax(4.75rem, .9fr) minmax(2.75rem, .4fr);
+    min-block-size: 2.75rem;
+  }
+  [data-did] > .list > .row, .names[data-did] { --did: minmax(8rem, 1.7fr); }
+  .names {
+    display: grid;
+    align-items: center;
+    column-gap: 1rem;
+    min-block-size: 2.5rem;
+    background: var(--card);
+    color: var(--muted);
+    font-size: .8125rem;
+    white-space: nowrap;
+  }
+  .names > * { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+  .trader { min-block-size: 2rem; }
+  .value, .amount, .worth, .age { justify-self: end; text-align: end; max-inline-size: 100%; }
+  .did { padding-inline-start: 1rem; }
+  a.age { display: grid; place-items: center end; min-block-size: 2rem; min-inline-size: 2rem; }
+}
+/* --- Two lines --- */
+@container trades (width < 44rem) {
+  .row {
+    grid-template: "who value value" auto "did worth age" auto / minmax(0, 1fr) auto auto;
+    gap: .25rem .5rem;
+    align-content: center;
+    min-block-size: 3.75rem;
+    padding-inline-start: 3.25rem;
+  }
+  /* The face takes both lines and widens the trader's own target to them. */
+  .row > .trader { grid-area: who; position: static; }
+  .trader > :is(.name, small) { position: relative; }
+  .trader::before { position: absolute; inset: 0 auto 0 0; inline-size: 3.25rem; content: ""; }
+  .face { position: absolute; inset-inline-start: .5rem; inset-block-start: 50%; translate: 0 -50%; }
+  .face > :global(.k-av.xs) { --k-s: 2.25rem; font-size: .875rem; }
+  .ball { inline-size: 2.25rem; block-size: 2.25rem; }
+  .name, .value { font-size: .9375rem; line-height: 1.25rem; }
+  .value { grid-area: value; justify-self: end; }
+  .type, .did { grid-area: did; justify-self: start; max-inline-size: 100%; }
+  .type[data-folded], .amount { display: none; }
+  .row .did b { color: var(--side); font-weight: 500; }
+  .type, .did, .worth, .age { font-size: .8125rem; line-height: 1.125rem; }
+  .row .type { font-weight: 500; }
+  .worth { grid-area: worth; color: var(--ink-2); }
+  .age { grid-area: age; justify-self: end; min-inline-size: 1.75rem; text-align: end; pointer-events: none; }
+}
+
+/* --- One trader's own trades: who is above the list, so five short facts keep one line at any width. --- */
+@container trades (width > 0) {
+  .table:not([data-trader]) > .list > .row, .names:not([data-trader]) {
+    display: grid;
+    grid-template: auto / 2.25rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) 2.25rem;
+    align-items: center;
+    column-gap: .5rem;
+    min-block-size: 2.5rem;
+    padding-inline: .5rem;
+    font-size: .8125rem;
+  }
+  .names:not([data-trader]) { padding-inline: 0; color: var(--muted); }
+  :is(.table, .names):not([data-trader]) :is(.type, .value, .amount, .worth, .age) {
+    display: block;
+    grid-area: auto;
+    justify-self: end;
+    font-size: inherit;
+    line-height: 1.25rem;
+  }
+  :is(.table, .names):not([data-trader]) .type { justify-self: start; }
+  .table:not([data-trader]) .did { display: none; }
+}
+@media (pointer: coarse) {
+  .table:not([data-trader]) > .list > .row { min-block-size: 44px; }
+}

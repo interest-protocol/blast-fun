@@ -160,6 +160,7 @@ import blocksCoinThesisPost from "#web/components/blast-ui/blocks/coin/ThesisPos
 import blocksCoinTradeLevelSettings from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.example.tsx";
 import blocksCoinTradeSide from "#web/components/blast-ui/blocks/coin/TradeSide.example.tsx";
 import blocksCoinTradeUnavailableNotice from "#web/components/blast-ui/blocks/coin/TradeUnavailableNotice.example.tsx";
+import blocksCoinTraderLink from "#web/components/blast-ui/blocks/coin/TraderLink.example.tsx";
 import blocksCoinTraderResults from "#web/components/blast-ui/blocks/coin/TraderResults.example.tsx";
 import blocksCoinTraderSignals from "#web/components/blast-ui/blocks/coin/TraderSignals.example.tsx";
 import blocksCoinVaultRewards from "#web/components/blast-ui/blocks/coin/VaultRewards.example.tsx";
@@ -432,6 +433,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinTradeLevelSettings, { component: "TradeLevelSettings", path: "src/components/blast-ui/blocks/coin/TradeLevelSettings.tsx", layer: 3 }),
   ...withSource(blocksCoinTradeSide, { component: "TradeSide", path: "src/components/blast-ui/blocks/coin/TradeSide.tsx", layer: 3 }),
   ...withSource(blocksCoinTradeUnavailableNotice, { component: "TradeUnavailableNotice", path: "src/components/blast-ui/blocks/coin/TradeUnavailableNotice.tsx", layer: 3 }),
+  ...withSource(blocksCoinTraderLink, { component: "TraderLink", path: "src/components/blast-ui/blocks/coin/TraderLink.tsx", layer: 3 }),
   ...withSource(blocksCoinTraderResults, { component: "TraderResults", path: "src/components/blast-ui/blocks/coin/TraderResults.tsx", layer: 3 }),
   ...withSource(blocksCoinTraderSignals, { component: "TraderSignals", path: "src/components/blast-ui/blocks/coin/TraderSignals.tsx", layer: 3 }),
   ...withSource(blocksCoinVaultRewards, { component: "VaultRewards", path: "src/components/blast-ui/blocks/coin/VaultRewards.tsx", layer: 3 }),

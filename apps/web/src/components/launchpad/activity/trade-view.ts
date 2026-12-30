@@ -1,0 +1,93 @@
+"use client";
+
+import { createContext, useContext, useEffect } from "react";
+import { exactAtoms } from "@blast/core/web/exact-amount.ts";
+import type { WalletConcept } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
+import { tagSentence } from "#web/components/blast-ui/blocks/coin/wallet-tags.ts";
+import { ChartMarketCapSupply, type MarketCapSupply } from "../chart/chart-market-cap.ts";
+import type { ChartTraderMarks } from "../chart/chart-focus.ts";
+import { CLEAR, matchesFill, type Audience, type Fill, type Filters } from "./inspection.ts";
+import { DEFAULT_TRADE_SIZE, type TradeSize } from "./trade-size.ts";
+import type { TradeRowFacts } from "./TradeRow.tsx";
+
+export type OpenTrader = Readonly<{ address: string; name: string }>;
+/** What the page's own list already says about the open trader. */
+export type LoadedTrader = Readonly<{ address: string; tags: readonly WalletConcept[]; /** Why they carry them. */ tagged: string; rows: readonly TradeRowFacts[] }>;
+export type TraderCohortLabel = "whale" | "sniper";
+
+export type TradeView = Readonly<{
+  /** The coin whose whole wallet history Blast has; null where only the loaded trades are known. */
+  coin: string | null;
+  filters: Filters;
+  audience: Audience;
+  /** `jump`: also bring the Trades tab forward. */
+  apply: (next: Filters, jump?: boolean) => void;
+  reset: () => void;
+  /** Counts the jumps, so the tabs can answer each one once. */
+  request: number;
+  size: TradeSize;
+  setSize: (size: TradeSize) => void;
+  /** Labels some listed trader carries: only those become filters. */
+  labels: ReadonlySet<TraderCohortLabel>;
+  seeLabels: (seen: readonly TraderCohortLabel[]) => void;
+  trader: OpenTrader | null;
+  closeTrader: () => void;
+  loaded: LoadedTrader | null;
+  publishLoaded: (trader: LoadedTrader | null) => void;
+  mark: (marks: ChartTraderMarks | null) => void;
+  /** The coin's circulating supply, told by its list: the open trader sits outside the chart's own provider. */
+  supply: MarketCapSupply | null | undefined;
+  seeSupply: (supply: MarketCapSupply | null | undefined) => void;
+}>;
+
+export const TradeViewContext = createContext<TradeView | null>(null);
+export const useInspection = () => useContext(TradeViewContext);
+
+const FIXED_SIZE = { size: DEFAULT_TRADE_SIZE, setSize: () => {} };
+
+const NO_WALLETS: ReadonlySet<string> = new Set();
+/** The wallets on the site's Smart Money list, in lower case. */
+export const useSmartWallets = () => useInspection()?.audience.smart ?? NO_WALLETS;
+
+/** The smallest trade the coin's lists show: one setting for the page. */
+export function useTradeSize(): Pick<TradeView, "size" | "setSize"> {
+  return useInspection() ?? FIXED_SIZE;
+}
+
+/** The trades the page's filters keep, or null while none is on. A size over $1 is one of them: it needs known dollars. */
+export function useFillFilter<Row>(describe: (row: Row) => Fill, following?: ReadonlySet<string>) {
+  const view = useInspection();
+  const supply = useContext(ChartMarketCapSupply);
+  if (!view || (view.filters === CLEAR && view.size <= 1)) return null;
+  const units = supply && exactAtoms(supply.atoms, supply.decimals);
+  const audience = following ? { ...view.audience, following } : view.audience;
+  const least = view.size > 1 ? { ...CLEAR, minUsd: String(view.size) } : CLEAR;
+  return { view, matches(row: Row) {
+    const fill = describe(row);
+    return matchesFill(fill, view.filters, audience, units) && matchesFill(fill, least, audience);
+  } };
+}
+
+/** Tells the open trader's panel what the list already holds about them, and the filters which labels there are. */
+export function usePublishTrades<Row extends { position: string }>(rows: readonly Row[],
+  facts: (row: Row) => TradeRowFacts) {
+  const view = useInspection();
+  const supply = useContext(ChartMarketCapSupply);
+  const address = view?.trader?.address;
+  const seeSupply = view?.seeSupply;
+  useEffect(() => { seeSupply?.(supply); }, [seeSupply, supply]);
+  const publish = view?.publishLoaded, see = view?.seeLabels;
+  useEffect(() => {
+    const seen = new Set(rows.flatMap(row => facts(row).tags ?? []));
+    see?.((["whale", "sniper"] as const).filter(label => seen.has(label)));
+    // `facts` reads the same page figures as the rows and is new each render; the rows say when there is something to tell.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, see]);
+  useEffect(() => {
+    if (!address) return;
+    const own = rows.map(facts).filter(row => row.wallet?.toLowerCase() === address);
+    const labelled = own.find(row => row.tags?.length), tags = labelled?.tags ?? [];
+    publish?.({ address, tags, tagged: labelled?.tagged ?? tagSentence(tags), rows: own });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, address, publish]);
+}

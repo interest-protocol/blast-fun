@@ -1,6 +1,6 @@
 "use client";
 
-import { WalletFilter } from "./WalletFilter.tsx";
+import { TraderLink } from "./TraderLink.tsx";
 import { NEVER_BOUGHT } from "./holder-line.ts";
 import { IconButtonLink } from "../../kit/IconButton.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
@@ -19,7 +19,6 @@ import { useCallback, useContext, useState } from "react";
 import { atomsGrouped, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import clsx from "clsx";
-import Link from "next/link";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
@@ -264,17 +263,15 @@ function EntryAndProfit({ row: { averageEntry, neverBought, profit } }: Readonly
 const dash = <><span aria-hidden="true">&mdash;</span><span className="sr">No figure</span></>;
 
 /**
- * The holder, by the name they chose or the wallet they traded from. Both open a Blast page: the
- * account's profile, or the wallet's own page. The full address copies from the button beside it.
+ * The holder, by the name they chose or the wallet they traded from. The full address copies from the button beside it.
  */
 function HolderName({ row }: Readonly<{ row: HolderRow }>) {
   const name = <><AvatarBall name={row.key} src={row.avatar} tone={buyerTone(row.key)} size="xs" decorative /><span>{row.name}</span>{row.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</>;
   const address = row.address;
   const href = row.path ?? (address ? walletPagePath(address) : null);
   return <>
-    {href === null ? <span className={styles.holderName}>{name}</span>
-      : <Link className={styles.holderName} href={href} title={row.path ? `@${row.key}` : address ?? undefined}>{name}</Link>}
-    <WalletFilter address={address} name={row.name} />
+    <TraderLink className={styles.holderName} address={address} name={row.name} href={href}
+      title={row.path ? `@${row.key}` : address ?? undefined}>{name}</TraderLink>
     {address && <CopyButton className={styles.holderCopy} label={`Copy wallet address for ${row.name}`} title="Copy wallet address"
       onCopy={async () => { await navigator.clipboard.writeText(address); return true; }} />}
   </>;

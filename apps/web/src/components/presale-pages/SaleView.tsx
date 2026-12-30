@@ -100,7 +100,7 @@ import { useCheckLinks, useCheckVerdict } from "#web/components/social/bonding/u
 import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import { SaleTradeFeed, SaleTrades } from "./SaleTrades";
 import type { HomeCoinMarket } from "@blast/core/web/contracts/coin-market.ts";
-import { TradeListSkeleton } from "#web/components/launchpad/activity/CompactTradeList.tsx";
+import { TradeListSkeleton } from "#web/components/launchpad/activity/TradeRow.tsx";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { coinMarketQuery } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/social/coins/IndexedPoolTrades.tsx";

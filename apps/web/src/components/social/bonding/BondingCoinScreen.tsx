@@ -141,6 +141,7 @@ import { coinMarketFacts, rowFacts } from "./coin-market-facts.ts";
 import { listedPressure, poolPressureSwaps } from "./listed-pressure.ts";
 import { POOL_DAY_MAX_AGE, useListedPoolDay } from "./listed-volume.ts";
 import { useLivePressure } from "./use-live-pressure.ts";
+import { CoinHolderCount } from "./activity-counts.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
 import { bundleFact, linkedCheckState, withFewHolders, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { ChecksLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
@@ -922,6 +923,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const boughtName = useBoughtName(promotedLaunch({ page, view, details }));
   const share = currency?.reading ? null : shareModel(page, view, details, sharePrice, currency?.late ? null : currency?.rate, boughtName);
   const risk = useCoinRisk(share, page, view, live, graduated, expected);
+  const holders = usePageHolders(view, live.stats);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = Boolean(chart);
   return <LiveCurveView value={view}><CoinLink value={launchLink(boughtName, page.launchId, view.identity.coinType)}>
@@ -933,7 +935,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
               tape (Popular gap plan, item 3), and the creator's fees follow the tabs. */}
           {phone ? <BondingChecks view={view} page={page} poolKey={poolKey} expected={expected} />
             : view.identity.coinType && <SkeletonBox className={styles.phoneChecksPreview} />}
-          {activity}
+          <CoinHolderCount value={holders}>{activity}</CoinHolderCount>
           {phone && <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />}
         </>}
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
@@ -1791,8 +1793,8 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
                 overview={<LegacyOverview {...listed} inHeader={inHeader} coinType={coinType} streamed={live.stats} tape={tape} />}
                 activity={<>
                   <LegacyPhoneChecks show={graduated} {...checkProps} />
-                  <CoinTradingActivity key={coinType} {...activity} {...(holderMap ? { holderMap } : NO_HOLDERS)}
-                    trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} cue={cue} />} />
+                  <CoinHolderCount value={homeMarket.holders ?? null}><CoinTradingActivity key={coinType} {...activity} {...(holderMap ? { holderMap } : NO_HOLDERS)}
+                    trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} cue={cue} />} /></CoinHolderCount>
                 </>}
               />
             </ChartMarketCapSupply>
@@ -1838,7 +1840,7 @@ function TradingActivity({ page, coinType, symbol, iconUrl, decimals, expected, 
   slot: (name: keyof TerminalSlots) => ReactNode;
   anchored: boolean;
 }>) {
-  return <CoinTradingActivity coin key={page.launchId + ":" + anchored} visit={visit} visitKey={anchored ? null : "coin-activity:" + page.launchId}
+  return <CoinTradingActivity coin counted={{ coinType, older: { launch: page.launchId } }} key={page.launchId + ":" + anchored} visit={visit} visitKey={anchored ? null : "coin-activity:" + page.launchId}
     holders={slot("holders")}
     holderMap={coinType ? { coinType, expected, units: { symbol, decimals, iconUrl }, dev: devWallet(page) } : undefined}
     holderSummary={coinType ? (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} /> : undefined}

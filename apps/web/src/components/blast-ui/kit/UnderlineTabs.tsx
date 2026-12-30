@@ -31,6 +31,8 @@ type Props<T extends string> = Readonly<{
   names: Readonly<Record<T, string>>;
   keys?: Readonly<Record<T, string>>;
   unread?: Readonly<Partial<Record<T, boolean>>>;
+  /** How many each tab holds, beside its name. A tab without one says nothing. */
+  counts?: Readonly<Partial<Record<T, string>>>;
   onTab: (tab: T) => void;
   className?: string;
   motion?: TabMotion;
@@ -79,7 +81,7 @@ function useUnderline(tab: string, motion?: TabMotion, instant?: boolean) {
 }
 
 /** Text tabs with a sliding underline, keyboard navigation and optional unread dots. */
-export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, onTab, className, motion, instant, panelGroup, shortNames, locked = false }: Props<T>) {
+export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, counts, onTab, className, motion, instant, panelGroup, shortNames, locked = false }: Props<T>) {
   const underline = useUnderline(tab, motion, instant);
 
   return (
@@ -90,10 +92,11 @@ export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys,
           return (
             <Tabs.Tab id={panelGroup ? `${panelGroup}-${id}` : undefined}
               aria-controls={panelGroup ? `${panelGroup}-${id}-panel` : undefined}
-              aria-keyshortcuts={keys?.[id]} aria-label={names[id] + (dot ? ", new" : "")}
+              aria-keyshortcuts={keys?.[id]} aria-label={names[id] + (counts?.[id] ? ", " + counts[id] : "") + (dot ? ", new" : "")}
               className={styles.tab} disabled={locked && id !== tab} key={id} value={id}>
               <span className={styles.label} data-short-name={shortNames?.[id]}>
                 {shortNames?.[id] ? <span className={styles.fullName}>{names[id]}</span> : names[id]}
+                {counts?.[id] && <span className={styles.count}>{counts[id]}</span>}
                 {dot && <span aria-hidden="true" className={styles.dot} />}
                 {id === tab && <span aria-hidden="true" className={styles.line} ref={underline} />}
               </span>

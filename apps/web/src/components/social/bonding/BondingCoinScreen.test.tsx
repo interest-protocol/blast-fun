@@ -641,7 +641,7 @@ test("active curve puts activity before tokenomics and opens on Trades before To
   assert.ok(words.indexOf("Recent trades fixture") < words.indexOf("Tokenomics"));
   const card = doc.querySelector('section[aria-label="Trading activity"]')!;
   assert.equal(doc.querySelectorAll('[role="tablist"][aria-label="Trading activity"]').length, 1);
-  assert.deepEqual([...card.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ["Trades", "Top traders", "Holders", "Theses", "Vestings"]);
+  assert.deepEqual([...card.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ["Trades", "Top traders", "Holders184", "Theses", "Vestings"]);
   assert.equal(card.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Trades");
   // One panel on show, the rest still in the document at the same reserved height, so switching
   // tabs moves nothing under the card.

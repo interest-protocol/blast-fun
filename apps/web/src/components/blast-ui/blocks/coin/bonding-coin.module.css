@@ -2330,4 +2330,5 @@
   .activityNavigation { inline-size: 100%; }
 }
 
-.liveTrades:not([hidden]) { display: contents; }
+/* One trader in the trade box's place: its cards wait underneath, with whatever was typed in them. */
+.pinZone[data-panel] > :not([data-side-panel]) { display: none; }

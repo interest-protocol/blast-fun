@@ -48,7 +48,7 @@ const isAbout = (about: About | undefined, card: ThesisCard) =>
   !about || ("coin" in about ? card.coin.coin_type === about.coin : card.author.callsign === about.author);
 
 /** The theses over every coin, on one, or by one author with their record, a page at a time; Following is the signed-in viewer's own. */
-export function useThesisFeed(order: ThesisOrder, about?: About) {
+export function useThesisFeed(order: ThesisOrder, about?: About, wanted = true) {
   const client = useAppQueryClient();
   const viewer = useSocialViewer();
   const scope = scopeOf(viewer);
@@ -64,7 +64,7 @@ export function useThesisFeed(order: ThesisOrder, about?: About) {
     select: listOf,
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor,
-    enabled: !mine || viewer.signedIn,
+    enabled: wanted && (!mine || viewer.signedIn),
     // Between Home's two public orders the list stays until the new one is here, so the page under it does not jump
     // twice. Following is one viewer's own: it never stands in for another list, nor another for it.
     placeholderData: (previous, query) => mine || about || query?.queryKey[1] === "me" ? undefined : previous,

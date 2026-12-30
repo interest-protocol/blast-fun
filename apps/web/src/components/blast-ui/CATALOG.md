@@ -2086,6 +2086,16 @@ Which way a trade went, in every card over a chart mark: an arrow and the word, 
 | `coin-trade-unavailable` | Trading unavailable | both |
 | `coin-trade-diagnostic` | Trading unavailable with an error code | both |
 
+### TraderLink
+
+[blocks/coin/TraderLink.tsx](blocks/coin/TraderLink.tsx) · examples [blocks/coin/TraderLink.example.tsx](blocks/coin/TraderLink.example.tsx) · `/dev/ui#blocks/coin/TraderLink`
+
+A trader's name, wherever a coin page lists people.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `trader-link` | A trader's name | both |
+
 ### TraderResults
 
 [blocks/coin/TraderResults.tsx](blocks/coin/TraderResults.tsx) · examples [blocks/coin/TraderResults.example.tsx](blocks/coin/TraderResults.example.tsx) · `/dev/ui#blocks/coin/TraderResults`

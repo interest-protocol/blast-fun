@@ -1,7 +1,6 @@
 "use client";
 
-import { WalletFilter } from "./WalletFilter.tsx";
-import Link from "next/link";
+import { TraderLink } from "./TraderLink.tsx";
 import { EmptyState } from "../../EmptyState.tsx";
 import { ChartLineIcon } from "../../Icons.tsx";
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
@@ -101,7 +100,8 @@ function TraderRow({ trader, rank, hidden, names }: Readonly<{ trader: Trader; r
   const direction = sign === "−" ? "down" : "up";
   const amount = (usd: string) => hidden ? HIDDEN_AMOUNT : readableUsd(usd);
   return <li>
-    <Link data-ui-row="" className={styles.row} href={person.path} prefetch={false}>
+    <TraderLink className={styles.row} name={person.name} href={person.path}
+      address={trader.actor.type === "address" && !hidden ? trader.actor.address : null}>
       <span className={styles.rank}>{rank}</span>
       <span className={styles.person}>
         <span className={styles.avatar}><AvatarBall name={person.name} src={person.avatar} tone={buyerTone(person.key)} size="xs" decorative /></span>
@@ -118,7 +118,6 @@ function TraderRow({ trader, rank, hidden, names }: Readonly<{ trader: Trader; r
         </strong>
         <span className={styles.multiple}>{hidden ? HIDDEN_AMOUNT : multiple(trader)}</span>
       </span>
-    </Link>
-    <WalletFilter name={person.name} address={trader.actor.type === "address" && !hidden ? trader.actor.address : null} />
+    </TraderLink>
   </li>;
 }

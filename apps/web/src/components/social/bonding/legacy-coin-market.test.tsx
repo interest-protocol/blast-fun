@@ -12,7 +12,7 @@ import { DEFAULT_CHART_CONTROLS } from "#web/components/launchpad/chart/chart-mo
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
-import { installNoopCanvas, installTestDom, recordAnimations, recordClipboardWrites, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installNoopCanvas, installTestDom, recordAnimations, waitFor, recordClipboardWrites } from "../../../../test/fixtures/social/test-dom.ts";
 import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
@@ -334,37 +334,16 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   assert.equal(container.querySelector('[aria-label="Chart trades"]')?.textContent, swap.cursor);
   const row = container.querySelector('ol[aria-label="Recent trades"] li');
   assert.match(row?.textContent ?? "", /Sell/);
-  const summary = row?.querySelector<HTMLButtonElement>('button[aria-expanded]');
-  assert.ok(summary);
-  const writes = recordClipboardWrites(t);
-  const copy = row?.querySelector<HTMLButtonElement>('button[aria-label$=". Copy wallet address"]');
-  assert.ok(copy);
-  await act(async () => copy.click());
-  assert.deepEqual(writes, [trader]);
-  assert.equal(summary.getAttribute("aria-expanded"), "false");
-  assert.equal(document.querySelector('[role="dialog"]'), null);
-  await act(async () => summary.click());
-  assert.equal(summary.getAttribute("aria-expanded"), "true");
-  assert.ok(row?.querySelector('[aria-label="Copy full SOLO amount: 1.234567 SOLO"]'));
-  assert.ok(row?.querySelector('[aria-label="Copy full SUI amount: 2.5 SUI"]'));
-  // The trader's face opens the wallet on the explorer; the trade opens its transaction.
-  assert.ok(row?.querySelector(`a[href="https://suiscan.xyz/mainnet/account/${trader}"]`));
+  assert.ok(row?.querySelector('[aria-label="Sold 1.234567 SOLO for 2.5 SUI. Show on chart"]'), "the row carries both exact amounts");
+  // The age opens the trade's transaction.
   const link = row?.querySelector<HTMLAnchorElement>(`a[href="https://suiscan.xyz/mainnet/tx/${digest}"]`);
   assert.ok(link);
   reply = Response.json({}, { status: 503 });
   await refresh();
   assert.equal(container.querySelector('ol[aria-label="Recent trades"] li'), row);
   assert.doesNotMatch(container.textContent ?? "", /Trade updates delayed|Trades couldn’t load/);
-  t.mock.method(link, "matches", (selector: string) => selector === ":focus-visible");
-  await act(async () => link.focus());
-  assert.equal(document.activeElement, link);
   reply = Response.json({ trades: [], provenance });
   await refresh();
-  assert.equal(document.activeElement, link);
-  assert.equal(container.querySelector('[aria-label="Chart trades"]')?.textContent, "", "holding the tape does not freeze chart trades");
-  await act(async () => link.blur());
-  assert.equal(summary.getAttribute("aria-expanded"), "true", "the open receipt holds its trade");
-  await act(async () => summary.click());
   assert.match(container.textContent ?? "", /No recent trades/);
   paging = true;
   await refresh();
@@ -393,7 +372,7 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   // Same newest cursor. Nine late swaps appear in the new head, but swap
   // 90 is outside its 20 rows and requires a fresh read below cursor 116.
   const identities = () => [...panel.querySelectorAll('ol[aria-label="Recent trades"] li')]
-    .map(row => row.textContent?.match(/Wallet ending ([0-9a-f]{4})/)?.[1]);
+    .map(row => row.querySelector(".name")?.textContent?.slice(-4));
   const expected = () => history.filter(row => row.volume_usd === "12").map(row => row.trader.slice(-4));
   const loaded = expected();
   assert.deepEqual(identities(), loaded);
@@ -758,7 +737,7 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await act(async () => { retryTraders.click(); await settleQueries(client); });
   await act(async () => activityTab("Trades").click());
   await waitFor(() => /Buy 4\.25\sSUI/.test(pill()?.textContent ?? ""), "the newest pinned gap fill reaches the pill quietly", 5_000);
-  const recent = () => rows().map((row) => row.textContent).join(" ");
+  const recent = () => rows().map((row) => row.querySelector('[aria-label$="Show on chart"]')!.getAttribute("aria-label")).join(" ");
   assert.equal(highlighted().length, 1, "pinned gap recovery is quiet");
   assert.equal(rows().length, 22, "the gap fill and previously visible canonical fills stay visible");
   assert.match(pressure(), /Net −\$216 · last 20 trades/);
@@ -809,7 +788,7 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
     });
   });
   assert.match(pill()?.textContent ?? "", /Buy 4\.50\sSUI/);
-  assert.match(rows().map((row) => row.textContent).join(" "), /3\.5\sBROOK/);
+  assert.match(recent(), /3\.5\sBROOK/);
   assert.equal(flashes().length, 3, "a genuinely new live pinned fill can flash during fallback");
   assert.match(pressure(), /Net −\$168 · last 20 trades/);
   assert.equal(newestTime(), new Date(pinned.timestamp_ms).toISOString());

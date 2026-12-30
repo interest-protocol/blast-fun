@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
@@ -10,6 +10,7 @@ import { TradeDockLoading } from "./CoinLoading.tsx";
 import { CoinMetadataRow } from "./CoinMetadataRow.tsx";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 import { CoinChartToolsOpen, CoinPageRanges, type CoinReturns } from "./coin-returns.ts";
+import { CoinSidePanel } from "./side-panel.ts";
 import { CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { createPortal } from "react-dom";
 import { CoinTradeRequest, CoinTradeResume, CoinTradeVisibility, onTradeModeRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
@@ -17,6 +18,22 @@ import { mediaStore, stackedCoinTicket } from "#web/components/ui-libraries/brow
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import fade from "../../FadeCard.module.css";
 import styles from "./bonding-coin.module.css";
+
+/** What the page opened in the trade box's place. The cards under it stay mounted, so a typed amount waits there. */
+function useSidePanel(beside: boolean) {
+  const side = useContext(CoinSidePanel);
+  const place = side?.place;
+  const column = useRef<HTMLDivElement>(null);
+  const panel = beside ? side?.panel ?? null : null;
+  const shown = panel !== null;
+  useEffect(() => {
+    if (!beside) return;
+    place?.(true);
+    return () => place?.(false);
+  }, [beside, place]);
+  useLayoutEffect(() => { if (column.current) column.current.scrollTop = 0; }, [shown]);
+  return { panel, column };
+}
 
 /** One terminal header: identity, live figures and market facts, with copyable metadata below. */
 function CoinChartHeader({ identity, price, stats, pressure, metadata, recentCoins, showCurrency = true }: Readonly<{
@@ -156,6 +173,7 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
     setOpen(true);
   }), [docked]);
   const visible = !docked || open;
+  const { panel, column } = useSidePanel(!docked && hydrated);
   const action = (side: TradeSideRequest["side"]) => <KitButton aria-haspopup="dialog" onClick={event => {
     event.currentTarget.focus({ preventScroll: true });
     setRequest({ side });
@@ -177,7 +195,8 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
     )}
     {!phone && (
       <aside className={styles.aside} id="coin-trade" tabIndex={-1}>
-        <div className={styles.pinZone}>
+        <div className={styles.pinZone} ref={column} data-panel={panel ? "" : undefined}>
+          {panel && <div data-side-panel="" data-coin-surface="" className={clsx(styles.card, fade.solid)}>{panel}</div>}
           {!docked && <section aria-label="Trade" data-coin-surface="" className={clsx(styles.card, fade.solid)} ref={hydrated ? placeExecution : undefined}>
             {hydrated ? null : execution}
           </section>}

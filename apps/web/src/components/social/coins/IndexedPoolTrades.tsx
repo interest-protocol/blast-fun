@@ -331,9 +331,7 @@ export function IndexedPoolTrades({ trades, units, cue }: Readonly<{
   const { explorer } = useDevicePrefs();
   const entering = cue !== null && cue.receivedAt !== null ? cue.trade.cursor : null;
   usePublishWalletTrades(trades.chartRows, null, true, !trades.pending);
-  const [held, setHeld] = useState<TradeView | null>(null);
-  const { history, onReading, scanned, view: live } = useTradeHistory(trades);
-  const view = held ?? live;
+  const { history, onReading, scanned, view } = useTradeHistory(trades);
   const { rows, quotes } = view;
   const failure = trades.unavailable && <EmptyState title={rows.length ? "Trade history couldn’t load" : UNAVAILABLE} role="alert"
     action={<KitButton size="xs" onClick={trades.retry}>Try again</KitButton>}>
@@ -346,5 +344,5 @@ export function IndexedPoolTrades({ trades, units, cue }: Readonly<{
   return <><TradeList rows={rows} entering={entering}
     history={{ onReading, scanned, pending: history.isFetching, failed: history.isError,
       load: history.hasNextPage || history.isError ? () => void (history.data ? history.fetchNextPage() : history.refetch()) : undefined }}
-    units={units} explorer={explorer} next={null} quotes={quotes} hold={(keep) => setHeld(keep ? view : null)} />{failure}</>;
+    units={units} explorer={explorer} next={null} quotes={quotes} />{failure}</>;
 }
