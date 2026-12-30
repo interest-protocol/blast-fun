@@ -72,6 +72,29 @@ test("the amount is typed on the sheet's own keys, and the button says what it s
   assert.equal(await field.inputValue(), "12.5");
 });
 
+test("two thumbs over each other type in the order they landed, and a percent keeps its decimal mark", async (t) => {
+  const { page, sheet, type } = await openSheet(t, "MOON");
+  const field = sheet.locator("input[data-keypad]").first();
+  const middle = async (key: string, id: number) => { const box = (await sheet.getByRole("button", { name: key, exact: true }).boundingBox())!; return { x: box.x + box.width / 2, y: box.y + box.height / 2, id }; };
+  const [one, two] = [await middle("1", 0), await middle("2", 1)];
+  const touch = await page.context().newCDPSession(page);
+  const send = (kind: "touchStart" | "touchEnd", touchPoints: (typeof one)[]) => touch.send("Input.dispatchTouchEvent", { type: kind, touchPoints });
+  await send("touchStart", [one]);
+  await send("touchStart", [one, two]);
+  // The second thumb lifts first.
+  await send("touchEnd", [one]);
+  await send("touchEnd", []);
+  assert.equal(await field.inputValue(), "12");
+  await sheet.getByRole("button", { name: "Edit percents" }).tap();
+  const percent = sheet.getByRole("textbox", { name: "First percent" });
+  await percent.waitFor();
+  await type("1.5");
+  assert.equal(await percent.inputValue(), "1.5");
+  await sheet.getByText("Use a whole number, 1 to 100").waitFor();
+  const [amount, held] = [Number(await field.inputValue()), 140.1];
+  assert.ok(amount < held * .02, `1.5 never fills 15%: ${amount}`);
+});
+
 test("a finger that holds Buy freezes the amount: another on the keys types nothing", async (t) => {
   const { page, sheet, type } = await openSheet(t, "AUG");
   await type("5");
@@ -192,7 +215,7 @@ test("while the last buy may still go through, the first press only asks, and no
   assert.equal(await page.getByRole("dialog").count(), 1, "no wallet was asked");
 });
 
-for (const [width, height] of [[320, 553], [320, 568], [375, 553], [390, 659], [430, 932], [760, 1024]] as const) test(`the whole trade fits ${width} by ${height}: no part is cut, hidden or too small to press`, async (t) => {
+for (const [width, height] of [[320, 553], [320, 568], [360, 640], [375, 553], [390, 659], [430, 932], [760, 1024]] as const) test(`the whole trade fits ${width} by ${height}: no part is cut, hidden or too small to press`, async (t) => {
   const { page, sheet, type } = await openSheet(t, "MOON", { width, height });
   await type("5");
   const found = await sheet.evaluate((element) => {
@@ -209,8 +232,9 @@ for (const [width, height] of [[320, 553], [320, 568], [375, 553], [390, 659], [
         // Close and the tabs look smaller than what answers a finger.
         const middle = y + height / 2;
         const tall = height >= 43.5 || [-21, 21].every((off) => one.contains(under(x + width / 2, middle + off)));
+        const wide = !one.matches('[aria-label="Close"], [role="tab"]') || width >= 43.5 || [-21, 21].every((off) => one.contains(under(x + width / 2 + off, middle)));
         // A balance is text that also copies its exact figure.
-        return one.matches('[aria-label^="Copy full"]') || reached && x >= 0 && right <= innerWidth && bottom <= innerHeight && tall ? [] : [`${one.getAttribute("aria-label") ?? one.textContent}: ${Math.round(width)} x ${Math.round(height)} at ${Math.round(x)}, ${Math.round(y)}`];
+        return one.matches('[aria-label^="Copy full"]') || reached && x >= 0 && right <= innerWidth && bottom <= innerHeight && tall && wide ? [] : [`${one.getAttribute("aria-label") ?? one.textContent}: ${Math.round(width)} x ${Math.round(height)} at ${Math.round(x)}, ${Math.round(y)}`];
       }),
       across: [...element.querySelectorAll("*")].some((one) => one.scrollLeft > 0),
     };

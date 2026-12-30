@@ -25,9 +25,13 @@
   [data-blast-ui] .tabs [role="tablist"] { --h: 2.25rem; }
   [data-blast-ui] .tabs [role="tab"] { padding-inline: var(--blast-space-1); }
 }
-/* The narrowest phones: "Market" stays inside its own segment. */
+/* Under 375px the room between the tabs goes to the tabs, so each is a thumb's width. */
+@media (max-width: 374px) {
+  [data-blast-ui] .tabs [role="tablist"][role="tablist"] { --gap: 0px; }
+}
+/* The narrowest phones: all five are as wide as each other, a thumb's width, with "Market" inside its own. */
 @media (max-width: 350px) {
-  .tabs { grid-template-columns: minmax(0, 2fr) minmax(0, 3.75fr); }
+  .tabs { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--blast-space-1); }
   [data-blast-ui] .tabs [role="tab"] { font-size: .75rem; }
 }
 /* On the desktop the row starts on the same edge as the words under it; a phone spreads it across the sheet. */

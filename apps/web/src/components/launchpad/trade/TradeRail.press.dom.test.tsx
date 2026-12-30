@@ -293,6 +293,17 @@ test("on a phone, a network fee that Blast cannot pay stands under the amount an
   assert.deepEqual(rail.calls(), traded("buy", 2_820_419n));
 });
 
+test("on a phone every description of the amount and of the button is there to be read, a message on screen or not", async (t) => {
+  for (const lastTrade of [null, { side: "buy", now: "unsure" }] as const) {
+    const { host } = await phonePanel(t, "buy", lastTrade);
+    const described = [...host.querySelectorAll("[aria-describedby]")].flatMap((one) => one.getAttribute("aria-describedby")!.split(" "));
+    assert.ok(described.length >= 3);
+    assert.deepEqual(described.filter((id) => !document.getElementById(id)), []);
+    const field = host.querySelector("input[data-keypad]")!;
+    assert.match(field.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)!.textContent).join(" "), /100/, "the balance");
+  }
+});
+
 test("the wait for the coin that pays is read out as its balance, not as the price", async (t) => {
   const rail = await panel(t, "buy");
   await rail.show(FULL, { ready: false, payBalance: { status: "loading" } });

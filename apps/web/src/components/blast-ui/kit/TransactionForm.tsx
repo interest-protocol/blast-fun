@@ -149,7 +149,7 @@ export function TransactionForm({ inputs, settings, facts, details, detailsOpen,
     <SmoothHeight><Message error={error} id={message} notice={notice} /></SmoothHeight>
     <SmoothHeight>
       <div className={clsx(styles.actions, second && styles.pair)}>
-        <div>{link}{button ? <MainAction data-trade="" {...button} aria-describedby={clsx(button["aria-describedby"], costs, message)} /> : null}</div>
+        <div>{link}{button ? <MainAction data-trade="" {...button} aria-describedby={clsx(button["aria-describedby"], facts.length > 0 && costs, message)} /> : null}</div>
         {second}
       </div>
     </SmoothHeight>
