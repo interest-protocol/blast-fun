@@ -103,10 +103,7 @@ export function useLivePressure({ coinType, coin, stats, listed = false }: Reado
   const { trades, counted } = useLandedTrades(coinType);
   // Also what a page left in the background is held to when it is back.
   const now = useServingClock(true);
-  // Listed markets can report volume without classifying a single dollar. A first
-  // streamed swap cannot turn that missing split into a full day of trading.
-  const read = coin?.activity;
-  const activity = listed && !read?.bought.length && !read?.sold.length ? null : read ?? null;
+  const activity = windowActivity(coin, listed);
   const framed = useMemo(() => framePressure(stats, activity), [stats, activity]);
   // Price and activity are read independently. The swap scan shares the activity bound.
   const checkpoint = coin?.dex_swaps?.market_checkpoint;
@@ -117,10 +114,24 @@ export function useLivePressure({ coinType, coin, stats, listed = false }: Reado
   useEffect(() => { if (home) trades.forget(framed ? [home, framed] : [home]); }, [trades, home, framed]);
   const since = counted.base === base ? counted.landed : trades.since(base);
   const pressure = useMemo(() => pressureSince(base, since, now), [base, since, now]);
-  // The adjacent Buyers cell and the bar must agree even if a side is unpriced.
-  // A migrated frame counts only curve wallets. Wait until Home covers it.
-  const pending = since.buy.priced + since.buy.unpriced > 0;
-  const covered = base === home || (checkpoint !== undefined && stats && checkpoint >= stats.checkpoint);
-  const buyers = !pending && covered && home?.serves(now) ? home.buy.wallets : null;
+  const buyers = windowBuyers(home, base, since, stats, checkpoint, now);
   return { pressure, buyers };
+}
+
+// A listed market can report volume with no allocation to either side. Its
+// first streamed swap cannot stand for a full day. A new launch can start at zero.
+function windowActivity(coin: HomeCoin | null, listed: boolean) {
+  const activity = coin?.activity;
+  if (!activity) return null;
+  if (listed && !activity.bought.length && !activity.sold.length) return null;
+  return activity;
+}
+
+// The adjacent Buyers cell and the bar must agree even if a side is unpriced.
+// A migrated frame counts only curve wallets. Wait until Home covers it.
+function windowBuyers(home: PressureBase | null, base: PressureBase | null, since: Landed,
+  stats: LiveCoinStats | null, checkpoint: number | undefined, now: number | null) {
+  if (!home?.serves(now) || since.buy.priced || since.buy.unpriced) return null;
+  if (base !== home && (checkpoint === undefined || !stats || checkpoint < stats.checkpoint)) return null;
+  return home.buy.wallets;
 }

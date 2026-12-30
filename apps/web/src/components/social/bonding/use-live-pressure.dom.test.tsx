@@ -37,7 +37,7 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
     if (original) Object.defineProperty(globalThis, "WebSocket", original);
     else Reflect.deleteProperty(globalThis, "WebSocket");
   });
-  type Source = { coin: string; read: HomeCoin["activity"]; stats?: LiveCoinStats; listed?: boolean; through?: number; missing?: boolean };
+  type Source = { coin: string; read: HomeCoin["activity"]; stats?: LiveCoinStats | null; listed?: boolean; through?: number; missing?: boolean };
   const Bar = ({ coin, read, stats = null, listed, through, missing }: Readonly<Source>) => {
     const row = useMemo(() => ({
       activity: read, live_inputs: { price_checkpoint: 900 },
