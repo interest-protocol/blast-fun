@@ -17,7 +17,9 @@ import {
   MarketStatus,
   PadCoinsQuery,
   PadHoldersQuery,
+  PadTradersQuery,
   PadTradesQuery,
+  PadWalletParams,
   PageQuery,
   PartnerParams,
   PoolParams,
@@ -93,6 +95,8 @@ export const MarketApi = HttpApiGroup.make("market")
     read("padCandles", "/pads/coins/:launchId/candles", CandleQuery, LaunchParams),
     read("padTrades", "/pads/coins/:launchId/trades", PadTradesQuery, LaunchParams),
     read("padHolders", "/pads/coins/:launchId/holders", PadHoldersQuery, LaunchParams),
+    read("padTraders", "/pads/coins/:launchId/traders", PadTradersQuery, LaunchParams),
+    read("padWallet", "/pads/coins/:launchId/wallets/:address", CheckpointQuery, PadWalletParams),
   )
   .prefix("/api/launchpad/market")
   .middleware(MarketDecodeErrors);
