@@ -32,8 +32,11 @@ test("each live SUI swap moves its pressure, and a gap starts it anew", async (t
   t.after(async () => { await act(async () => root.unmount()); container.remove(); socket.restore(); });
   function Probe() {
     const tape = useSharedCoinTape(SUI_COIN_TYPE, `cetus:0x${"1".repeat(64)}`, true);
-    const pressure = listedPressure(undefined, newestStretch(tape), tape.live, Date.now(), { buys: 8, sells: 5 });
-    return <output>{pressure && ("bought" in pressure ? `${pressure.bought}/${pressure.sold}` : pressure.window)}</output>;
+    const swaps = newestStretch(tape);
+    const day = { scope: "cetus_bluefin", count: 40, sides: { buys: 30, sells: 10 }, to_ms: Date.now(), market_checkpoint: 100 } as const;
+    const listed = listedPressure(day, swaps, tape.live, Date.now());
+    const pressure = listedPressure(undefined, swaps, tape.live, Date.now(), { buys: 8, sells: 5 });
+    return <output data-listed={listed && "bought" in listed ? `${listed.bought}/${listed.sold}` : listed?.window}>{pressure && ("bought" in pressure ? `${pressure.bought}/${pressure.sold}` : pressure.window)}</output>;
   }
   await act(async () => root.render(<Probe />));
   const tell = (swaps: readonly MarketCoinSwap[], fresh: MarketCoinSwap | null, fromCheckpoint: number, throughCheckpoint: number) =>
@@ -42,18 +45,23 @@ test("each live SUI swap moves its pressure, and a gap starts it anew", async (t
   await act(async () => listener!.state("live"));
   const first = [swap(100, "buy", "10"), swap(95, "sell", "10")];
   await tell(first, null, 90, 100);
+  const classified = () => container.firstElementChild?.getAttribute("data-listed");
+  assert.equal(classified(), "24h");
   assert.equal(container.textContent, "10/10");
   let swaps = [swap(101, "buy", "30"), ...first];
   await tell(swaps, swaps[0]!, 90, 100);
   assert.equal(container.textContent, "40/10");
+  assert.equal(classified(), "40/10");
   const sell = { ...swap(102, "sell", "200"), venue: "bluefin" as const };
   swaps = [sell, ...swaps];
   await tell(swaps, sell, 90, 100);
   await tell(swaps, sell, 90, 100);
+  assert.equal(classified(), "40/210");
   assert.equal(container.textContent, "40/210", "both pools count and a replay adds nothing");
   await act(async () => listener!.state("reconnecting"));
   await act(async () => listener!.state("live"));
   await tell(swaps, null, 90, 102);
+  assert.equal(classified(), "40/210");
   assert.equal(container.textContent, "40/210");
   swaps = Array.from({ length: 20 }, (_, index) => swap(140 - index, "sell", "1"));
   await tell(swaps, swaps[0]!, 90, 100);
