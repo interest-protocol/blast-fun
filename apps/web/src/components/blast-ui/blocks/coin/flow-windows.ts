@@ -22,5 +22,7 @@ export type FlowReading = Readonly<{
   dollars?: FlowDollars | null;
   /** The figures are of the coin's last trades, this many, and not of the window. */
   lastTrades?: number;
+  /** The time the window ended, "09:05": later trades may have been missed, so none is counted. */
+  upTo?: string;
 }>;
 export type CoinFlowModel = Readonly<Record<FlowWindow, FlowReading>>;

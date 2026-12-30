@@ -3,8 +3,9 @@ import test from "node:test";
 
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import type { Pressure } from "./CoinPageParts.tsx";
-import type { CoinTradeListener, MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
+import type { DayPressure } from "./coin-flow.ts";
+import type { MarketCoinSwap } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import type { CoinTradeListener, MarketStreamRequest, MarketStreamSubscription, MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
 installTestDom();
@@ -13,9 +14,11 @@ const { createRoot } = await import("react-dom/client");
 const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
 const { useLivePressure } = await import("./use-live-pressure.ts");
 
+const POOLS = ["cetus:0x1"];
+
 /** What the trade block and the Buyers cell are given: dollars on each side and the wallets behind them. */
-const Reading = ({ pressure }: Readonly<{ pressure: Pressure | null }>) => pressure && <output data-share={pressure.bought / (pressure.bought + pressure.sold) * 100}
-  data-buyers={pressure.buyers ?? ""} data-sellers={pressure.sellers ?? ""}>Buying ${pressure.bought}, ${pressure.sold} Selling</output>;
+const Reading = ({ pressure }: Readonly<{ pressure: DayPressure | null }>) => pressure && <output data-share={pressure.bought / (pressure.bought + pressure.sold) * 100}
+  data-up-to={pressure.upTo} data-buyers={pressure.buyers ?? ""} data-sellers={pressure.sellers ?? ""}>Buying ${pressure.bought}, ${pressure.sold} Selling</output>;
 
 const activity = (to_ms: number, bought: string, sold: string) =>
   ({ bought: [{ usd: bought }], sold: [{ usd: sold }], buyers: 3, sellers: 2, window: "24h", to_ms }) as unknown as HomeCoin["activity"];
@@ -26,9 +29,19 @@ test("the split moves with each trade the stream brings, and opens no stream of 
   const observed = new Map<string, CoinTradeListener>();
   t.mock.method(MarketStreamHub.prototype, "observe", (coin: string, listener: CoinTradeListener) => {
     observed.set(coin, listener);
+    listener.live(true, new Map(), false, -1);
     return () => observed.delete(coin);
   });
-  const subscribe = t.mock.method(MarketStreamHub.prototype, "subscribe", () => assert.fail("no stream of its own"));
+  // A listed coin's trades come from the tape the page holds already.
+  const subscribe = t.mock.method(MarketStreamHub.prototype, "subscribe", ({ pools, swapCoin, listener }: MarketStreamRequest) => {
+    assert.deepEqual([pools.length, typeof swapCoin], [0, "string"], "no stream of its own");
+    listener.coinTape!([], null, { fromCheckpoint: 0, throughCheckpoint: 0 });
+    listener.state("live");
+    observed.set(swapCoin!, { live: () => {}, trade: ({ trade }) => listener.coinTape!([
+      { cursor: trade.cursor, venue: "cetus", pool_id: "0x1", side: trade.side, usd_value: trade.volumeUsd, timestamp_ms: trade.timestampMs } as unknown as MarketCoinSwap,
+    ], null, { fromCheckpoint: 0, throughCheckpoint: 0 }) });
+    return { stop: () => observed.delete(swapCoin!) } as unknown as MarketStreamSubscription;
+  });
   // The chain clock of these reads, which the page holds them against.
   let now = 100;
   t.mock.method(Date, "now", () => now);
@@ -42,12 +55,12 @@ test("the split moves with each trade the stream brings, and opens no stream of 
     else Reflect.deleteProperty(globalThis, "WebSocket");
   });
   type Source = { coin: string; read: HomeCoin["activity"]; stats?: LiveCoinStats | null; listed?: boolean; through?: number; covered?: number; missing?: boolean };
-  const Bar = ({ coin, read, stats = null, listed, through, covered, missing }: Readonly<Source>) => {
+  const Bar = ({ coin, read, stats = null, listed, through, covered = 0, missing }: Readonly<Source>) => {
     const row = useMemo(() => ({
       activity: read, live_inputs: { price_checkpoint: 900 },
       dex_swaps: through === undefined ? undefined : { market_checkpoint: through, to_ms: read.to_ms, count: 40 },
     }) as unknown as HomeCoin, [read, through]);
-    const { pressure, buyers } = useLivePressure({ coinType: coin, coin: missing ? null : row, stats, listed, covered });
+    const { pressure, buyers } = useLivePressure({ coinType: coin, coin: missing ? null : row, stats, pools: listed ? POOLS : null, covered });
     return <div data-buyers={buyers ?? "waiting"}><Reading pressure={pressure} /></div>;
   };
   const show = (coin: string, read: HomeCoin["activity"], stats?: LiveCoinStats, options?: Partial<Source>) =>
@@ -192,7 +205,7 @@ test("the split moves with each trade the stream brings, and opens no stream of 
   const listedId = "0x1::listed::L";
   const unsplit = { ...read, to_ms: later, bought: [], sold: [], buyers: 0, sellers: 0 };
   await show(listedId, unsplit, undefined, { listed: true });
-  await land(listedId, "first", later + 1, "buy", "0.55", 801);
+  await land(listedId, "801:0:0:0", later + 1, "buy", "0.55", 801);
   const unsupported = container.querySelector("output")?.getAttribute("data-share");
   await show(listedId, unsplit, { ...migrated, windows: { ...migrated.windows,
     "24h": { ...migrated.windows["24h"]!, boughtUsd: "0", soldUsd: "0" } } }, { listed: true });
@@ -202,7 +215,7 @@ test("the split moves with each trade the stream brings, and opens no stream of 
       const coin = `listed-${side}-${usd}`;
       const partial = { ...unsplit, [side === "buy" ? "bought" : "sold"]: [{ usd, usd_complete: false }] };
       await show(coin, partial, undefined, { listed: true });
-      await land(coin, "new", later + 1, side, "0.55", 801);
+      await land(coin, "801:0:0:0", later + 1, side, "0.55", 801);
       assert.equal(container.querySelectorAll("output").length, 0, "unpriced activity cannot anchor a day of dollars");
     }
   }
@@ -242,5 +255,20 @@ test("the split moves with each trade the stream brings, and opens no stream of 
   const empty = { ...day, boughtUsd: "0", soldUsd: "0" };
   await show("0x1::b::B", read, frame(502, empty));
   assert.equal(container.querySelector("output"), null, "a window the frame says is empty is not filled from an older read");
-  assert.equal(subscribe.mock.callCount(), 0);
+  // The stream begins again after the read: what lies between was not heard, so the read ends where it was counted.
+  const gap = "0x1::gap::G";
+  now = later + 1;
+  await show(gap, activity(later, "50", "50"), undefined, { covered: 700 });
+  await land(gap, "a", later + 1, "buy", "100", 701);
+  assert.equal(share(), "75");
+  const bar = () => { const { share: at, upTo } = container.querySelector("output")!.dataset; return [at, upTo]; };
+  await act(async () => observed.get(gap)!.live(true, new Map(), false, 705));
+  await land(gap, "b", later + 2, "sell", "900", 706);
+  assert.deepEqual(bar(), ["50", undefined]);
+  now = later + 170_000;
+  await show(gap, activity(later, "50", "50"), undefined, { covered: 700 });
+  assert.deepEqual(bar(), ["50", String(later)], "and says when, once that is some time ago");
+  await show(gap, activity(later + 160_000, "150", "50"), undefined, { covered: 706 });
+  assert.deepEqual(bar(), ["75", undefined], "the next read reaches the stream again");
+  assert.equal(subscribe.mock.callCount(), 5, "the five listed coins alone");
 });

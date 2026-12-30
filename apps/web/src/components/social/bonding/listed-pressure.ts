@@ -7,6 +7,8 @@ import { PRESSURE_SERVES_MS, tapePressure } from "./coin-market-facts.ts";
 
 type Swap = Parameters<typeof tapePressure>[0][number] & { cursor?: string; checkpoint?: number };
 export type TradeCounts = Readonly<{ buys: number; sells: number }>;
+/** The day's counts, and when it was counted to. */
+export type DayCounts = TradeCounts & Readonly<{ atMs: number }>;
 /** The newest trades with none missing between them. `live`: the stream still adds to them. */
 export type RecentTape = Readonly<{ swaps: readonly Swap[]; live: boolean }>;
 
@@ -21,10 +23,10 @@ export function poolPressureSwaps(rows: readonly Pick<ActivityRow, "kind" | "tim
 }
 
 /** The DEX's own count of a listed coin's day, while no trade has landed that it does not hold. */
-export function listedDayCounts(day: HomeCoin["dex_swaps"], [newest]: readonly Swap[], now: number | null): TradeCounts | null {
+export function listedDayCounts(day: HomeCoin["dex_swaps"], [newest]: readonly Swap[], now: number | null): DayCounts | null {
   if (!day?.sides || !day.count || (now !== null && now - day.to_ms > PRESSURE_SERVES_MS)) return null;
   const checkpoint = newest?.checkpoint ?? cursorCheckpoint(newest?.cursor);
-  return !newest || (newest.timestamp_ms <= day.to_ms && (checkpoint === null || checkpoint <= day.market_checkpoint)) ? day.sides : null;
+  return !newest || (newest.timestamp_ms <= day.to_ms && (checkpoint === null || checkpoint <= day.market_checkpoint)) ? { ...day.sides, atMs: day.to_ms } : null;
 }
 
 export type RecentTrades = Readonly<{ trades: TradeCounts; pressure: Pressure | null; count: number; at: number | null; live: boolean }>;

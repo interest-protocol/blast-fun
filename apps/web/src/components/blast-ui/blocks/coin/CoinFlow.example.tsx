@@ -20,6 +20,8 @@ const examples: KitExample[] = [
   { id: "coin-flow-last-trades", title: "Nobody counted the day: the coin's last trades, by name", frame: "both",
     render: () => <CoinFlow tracked lastTrade={<p>Last trade 8m ago</p>} model={{ ...counted, "24h": { move: 35, lastTrades: 20, trades: { buys: 12, sells: 8 },
       dollars: { bought: 1_240, sold: 906, boughtText: "$1.2K", soldText: "$906", netText: "Net +$334", buyers: 9, sellers: 6, unpriced: 2 } } }} /> },
+  { id: "coin-flow-ended", title: "The stream was away: the figures end where they were counted", frame: "both",
+    render: () => <CoinFlow model={{ ...priced, "24h": { ...priced["24h"], trades: null, upTo: "09:05" } }} /> },
   { id: "coin-flow-quiet", title: "No trades in the window", frame: "both",
     render: () => <CoinFlow model={{ ...counted, "24h": { move: 0, trades: { buys: 0, sells: 0 } } }} /> },
   { id: "coin-flow-unknown", title: "Nothing known: dashes hold every place", frame: "both",
