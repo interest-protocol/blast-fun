@@ -17,7 +17,7 @@ import { usdText } from "../../coins/swap-model.ts";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import { openSide } from "#web/components/launchpad/trade/open-trade.ts";
 import type { LastTrade } from "#web/components/launchpad/trade/use-open-trade.ts";
-import { asksWalletFee } from "#web/components/launchpad/trade/curve-quote-rows.ts";
+import { askedMaxFee } from "#web/components/launchpad/trade/curve-quote-rows.ts";
 import { checkingLast, formNotice, lastMayLand } from "../../trade/trade-settlement.ts";
 import { isBaseCoin, OPEN_AMOUNT, suiCoin, usdcCoin, type ControlsState, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
 
@@ -187,7 +187,7 @@ export function curveControls(input: CurveControlsInput): ControlsState & Readon
     review: secondLook(input, cta.enabled),
     // The new price is on the button and in the rows, so what stopped the press has nothing left to say.
     quoteError: priceChanged ? null : problem ?? mayLand,
-    cancelled: state.phase === "rejected" || asksWalletFee(state) || mayLand !== null,
+    cancelled: state.phase === "rejected" || askedMaxFee(state) !== undefined || mayLand !== null,
     rows: { ...input.rows, priceChanged },
     reading: input.curve.status === "reading",
     locked,

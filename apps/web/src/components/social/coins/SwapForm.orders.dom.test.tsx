@@ -216,7 +216,7 @@ test("on a phone, a network fee the wallet is asked for stands under the amount 
   const view = await openTicket(t, { tab: "Limit", side: "buy", phone: true, market: {
     amount: "5",
     requestQuote: async (body) => ({ status: "ok", body: fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()), httpStatus: 200 }),
-    trade: async (ask) => { asks.push(ask.agreedFeeMist); return asks.length === 1 ? { status: "fee_required", feeMist: "2350349" } : { status: "failed", code: "rejected", message: "No" }; },
+    trade: async (ask) => { asks.push(ask.maxFeeMist); return asks.length === 1 ? { status: "fee_required", feeMist: "2350349" } : { status: "failed", code: "rejected", message: "No" }; },
   } });
   await view.choose("Market");
   const form = view.tabOf("Market").closest("[data-blast-ui]")!;
@@ -227,12 +227,12 @@ test("on a phone, a network fee the wallet is asked for stands under the amount 
   await act(async () => button().click());
   await waitFor(() => asks.length === 1, "the first press", 3_000);
   await view.settle();
-  assert.match(form.querySelector('[data-trade-panel="pay"] [role="status"]')!.textContent!, /Press again to pay ≈ 0\.00235\u00a0SUI/);
+  assert.match(form.querySelector('[data-trade-panel="pay"] [role="status"]')!.textContent!, /Press again to pay up to 0\.002820419\u00a0SUI/);
   assert.notEqual(fees(), before, "the total counts it");
-  assert.match(form.querySelector("[data-sheet-dock]")!.textContent!, /Network fee.{0,3}0\.00235\u00a0SUI/);
+  assert.match(form.querySelector("[data-sheet-dock]")!.textContent!, /Network feeUp to 0\.002820419\u00a0SUI/);
   await act(async () => button().click());
   await waitFor(() => asks.length === 2, "the second press", 3_000);
-  assert.deepEqual(asks, [null, "2350349"], "only the second press agrees, to the fee it showed");
+  assert.deepEqual(asks, [null, "2820419"], "only the second press agrees, to the fee it showed");
 });
 
 /** A Market buy of 5 whose price is whatever `price` says when it is asked for. */

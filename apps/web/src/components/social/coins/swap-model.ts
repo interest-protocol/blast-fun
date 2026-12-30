@@ -272,16 +272,13 @@ function feePayer(walletFee: SwapWalletFee): string | null {
   return walletFee === "sponsored" ? "Paid by Blast" : "Paid from your SUI";
 }
 
-/** A network fee the wallet pays: "≈ 0.00235 SUI". */
-export const networkFeeText = (mist: string) => `≈ ${amountWith(suiText(mist), "SUI")}`;
-
 /** The network fee, or what it needs and what the wallet holds when that is not enough SUI for it. */
 function networkFee(quote: SocialTradeQuote | null, walletFee: SwapWalletFee): Readonly<{ network: string | null; networkHeld?: string }> {
   const sui = (mist: string) => amountWith(suiText(mist), "SUI");
   const short = quote?.offer_refused === "insufficient_balance" && quote.balance_failure?.reason === "gas" ? quote.balance_failure : null;
   if (short) return { network: `Needs ${sui(short.required_atoms)}`, networkHeld: amountWith(balanceFigure(BigInt(short.available_atoms), 9), "SUI") };
   const fee = quote?.network_fee;
-  if (fee?.payer === "wallet" && fee.estimate_mist != null) return { network: networkFeeText(fee.estimate_mist) };
+  if (fee?.payer === "wallet" && fee.estimate_mist != null) return { network: `≈ ${sui(fee.estimate_mist)}` };
   return { network: fee?.label ?? feePayer(walletFee) };
 }
 
@@ -311,14 +308,14 @@ export function routeFees(quote: SocialTradeQuote, blastLabel = "Blast fee", pri
   ];
 }
 
-/** Every fee of a coin trade, for its total; null before a quote prices it. */
-export function coinQuoteFees(quote: SocialTradeQuote | null, inCoin: WalletCoinView, outCoin: WalletCoinView, walletFee: SwapWalletFee, prices?: QuotePrices): readonly TicketFee[] | null {
+/** Every fee of a coin trade, for its total; null before a quote prices it. `maxFeeMist`: the most the wallet was asked to pay the network, in place of the quote's own. */
+export function coinQuoteFees(quote: SocialTradeQuote | null, inCoin: WalletCoinView, outCoin: WalletCoinView, walletFee: SwapWalletFee, prices?: QuotePrices, maxFeeMist: string | null = null): readonly TicketFee[] | null {
   if (quote === null || quote.unavailable_reason !== null || quote.in_coin !== inCoin.coinType || quote.out_coin !== outCoin.coinType) return null;
-  const mist = quote.network_fee?.payer === "wallet" ? quote.network_fee.estimate_mist : null;
+  const mist = maxFeeMist ?? (quote.network_fee?.payer === "wallet" ? quote.network_fee.estimate_mist : null);
   const [suiAtoms, suiWorth] = inCoin.key === "sui" ? [quote.amount_in, sideUsd(quote.amount_in, quote.amount_in_usd, prices?.in)]
     : outCoin.key === "sui" ? [quote.amount_out, sideUsd(quote.amount_out, quote.amount_out_usd, prices?.out)] : [null, null];
   const networkUsd = mist == null || !Number(suiAtoms) || suiWorth === null ? null : Number(mist) / Number(suiAtoms) * suiWorth;
-  const paid = quote.network_fee ? quote.network_fee.payer === "blast" : walletFee === "sponsored";
+  const paid = maxFeeMist !== null ? false : quote.network_fee ? quote.network_fee.payer === "blast" : walletFee === "sponsored";
   return [...routeFees(quote, undefined, prices), { label: "Network fee", said: mist == null ? "network fee" : amountWith(suiText(mist), "SUI"), usd: paid ? 0 : networkUsd }];
 }
 

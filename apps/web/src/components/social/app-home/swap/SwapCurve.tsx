@@ -21,7 +21,7 @@ import { useRepeatedTrade } from "#web/components/launchpad/trade/use-open-trade
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
-import { asksWalletFee, curveQuoteRows, curveRate, walletCoversFee } from "#web/components/launchpad/trade/curve-quote-rows.ts";
+import { askedMaxFee, curveQuoteRows, curveRate, walletMaxFee } from "#web/components/launchpad/trade/curve-quote-rows.ts";
 import { indicativeEstimate } from "#web/components/launchpad/trade/curve-trade-rail-model.ts";
 import type { CurveTradeInput } from "#web/components/launchpad/trade/curve-adapter.ts";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
@@ -143,7 +143,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
     refusal: parsed.ok ? null : parsed.reason, amountAtoms, balance, walletPending,
     curve: curveStatus(read),
     estimate, unpriced: isUnpriced(settled, amountAtoms, bps, estimate), state, lastTrade: session.lastTrade ?? null, repeatQuestion: repeated.question, moved: moved || updated,
-    rows: estimatedRows({ curve, input: { ...state.input, direction, amount }, slippageBps: bps, estimate, signers, walletCovers: walletCoversFee(state), pays: curvePays(field, amount, direction, pair.pay.symbol) }),
+    rows: estimatedRows({ curve, input: { ...state.input, direction, amount }, slippageBps: bps, estimate, signers, maxFeeMist: walletMaxFee(state), pays: curvePays(field, amount, direction, pair.pay.symbol) }),
   });
   const usd = curve === null ? null : curveUsd(direction === "buy" ? amountAtoms : estimate?.out ?? null, curve.quote.decimals, rate);
   const outDecimals = pair.get?.decimals ?? 0;
@@ -172,7 +172,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
         amount,
         slippageBps: bps,
         minimumOut: acceptedMinimumOut,
-        walletPaysFee: asksWalletFee(current),
+        maxFeeMist: askedMaxFee(current),
       });
       controller.submit({ confirmInWallet: true });
     },
@@ -286,9 +286,9 @@ function curveStatus(read: SelectedCurveRead): CurveControlsInput["curve"] {
 }
 
 /** What the trade gives and costs. Without an estimate there is nothing to give, so nothing it pays either. */
-function estimatedRows({ curve, input, slippageBps, estimate, signers, walletCovers, pays }: Readonly<{
+function estimatedRows({ curve, input, slippageBps, estimate, signers, maxFeeMist, pays }: Readonly<{
   curve: Curve | null; input: CurveTradeInput; slippageBps: bigint | null; estimate: CurveEstimate | null;
-  signers: ReturnType<typeof useLaunchpadSigners>; walletCovers: boolean; pays: QuoteRows["pays"];
+  signers: ReturnType<typeof useLaunchpadSigners>; maxFeeMist: bigint | undefined; pays: QuoteRows["pays"];
 }>): QuoteRows {
   const { amount, direction } = input;
   const priced = estimate !== null && curve !== null && slippageBps !== null;
@@ -296,7 +296,7 @@ function estimatedRows({ curve, input, slippageBps, estimate, signers, walletCov
   return {
     ...curveQuoteRows({
       estimate: indicative, asset: curve, direction,
-      rate: curveRate(amount, curve, curve, direction, estimate?.out ?? null, indicative?.refund), slippageBps, signers, walletCovers, priceChanged: false,
+      rate: curveRate(amount, curve, curve, direction, estimate?.out ?? null, indicative?.refund), slippageBps, signers, maxFeeMist, priceChanged: false,
     }),
     pays: priced ? pays : null,
   };

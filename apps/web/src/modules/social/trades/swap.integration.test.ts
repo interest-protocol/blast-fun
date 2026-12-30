@@ -540,7 +540,11 @@ test("the wallet can explicitly cover a fee when the sponsor is unavailable", { 
     assert.equal(answer.error.fee_mist, "1500000");
     assert.equal((await logRows(admin)).length, 0, "a prompt records nothing");
 
-    const paid = await tradeOf(await create({ ...body, accept_fee: true }), 201);
+    const higher = await create({ ...body, accept_fee: true, max_fee_mist: "1999999" });
+    assert.deepEqual([higher.status, (await higher.json()).error.required_mist], [409, "2000000"], "a fee above the agreed one is asked about again");
+    assert.equal((await logRows(admin)).length, 0, "and records nothing, so the next press starts clean");
+
+    const paid = await tradeOf(await create({ ...body, accept_fee: true, max_fee_mist: "2000000" }), 201);
     assert.deepEqual([paid.status, paid.network_fee?.payer, paid.reservation_id], ["built", "wallet", null]);
     const data = bcs.TransactionData.parse(fromBase64(paid.transaction_bytes!)).V1!;
     assert.equal(normalizeSuiAddress(data.gasData.owner!), EMBEDDED);

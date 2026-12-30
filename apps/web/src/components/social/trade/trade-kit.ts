@@ -33,8 +33,8 @@ export type TradeSendInput = Readonly<{
   coins: TradeCoins;
   /** The signer whose exact input balance the form checked. */
   walletAddress?: string;
-  /** The network fee the person agreed to pay from the wallet's SUI: the `feeMist` that `fee_required` showed. */
-  agreedFeeMist?: string | null;
+  /** The most the person agreed to pay from the wallet's SUI for the network fee (`tradeMaxFee` of `fee_required`). */
+  maxFeeMist?: string | null;
   /** The surface's own key for this trade (the coins sheet keeps one per quote, so a second press is the same trade); a fresh one by default. */
   idempotencyKey?: string;
   onPhase?: (phase: TradePhase) => void;
@@ -53,7 +53,7 @@ export type TradeSendResult =
   | Readonly<{ status: "traded"; title: string; digest: string | null; /** What came in, in atoms, once the chain said so. */ filled?: string | null }>
   /** Sent, and the chain does not show it yet: the transaction log settles it. */
   | Readonly<{ status: "pending"; title: string; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
-  /** Blast will not pay this fee today: show it, and send again with it as `agreedFeeMist`. Nothing was recorded. */
+  /** Blast will not pay this fee today: show the most it can cost, and send again with it as `maxFeeMist`. Nothing was recorded. */
   | TradeFeeRequired
   /** Nothing filled. `code` is the published one (`insufficient_balance`, `price_moved`, …) or null. */
   | Readonly<{ status: "refused"; code: string | null; message: string }>;

@@ -1,5 +1,6 @@
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 
+import { atomsGrouped } from "@blast/core/web/format.ts";
 import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import type { TradeSettlement } from "./trade-kit.ts";
 import type { PressEnd } from "./trade-rounds.ts";
@@ -10,8 +11,11 @@ export const LOST_ANSWER_MS = 30_000;
 export const checkingLast = (side: "buy" | "sell") => `Checking your last ${side}`;
 export const lastMayLand = (side: "buy" | "sell") => `Your last ${side} may still go through. Check your activity before you ${side} again.`;
 
-/** Blast's gas cannot pay this trade: the form asks, and the next press agrees to `fee`. */
-export const walletFeeAsk = (fee: string) => `Blast can’t pay this trade’s network fee right now. Nothing was sent. Press again to pay ${fee}.`;
+const feeText = (mist: string) => `${atomsGrouped(mist, 9)}\u00a0SUI`;
+/** The most a network fee paid by the wallet can cost, with every digit: the next press agrees to exactly this. */
+export const maxFeeText = (mist: string) => `Up to ${feeText(mist)}`;
+/** Blast's gas cannot pay this trade: the form asks, and the next press agrees to `maxFeeText`. */
+export const walletFeeAsk = (mist: string) => `Blast can’t pay the network fee right now. Nothing was sent. Press again to pay up to ${feeText(mist)}.`;
 
 /** The end of a one-tap trade nobody can speak for. It never says "not bought": a second try could pay twice. */
 export const NOBODY_KNOWS = { kind: "failed", message: "Couldn’t check the trade. See your activity before trying again.", unsure: true } as const satisfies PressEnd;
