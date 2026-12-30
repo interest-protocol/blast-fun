@@ -5,7 +5,7 @@
 .move[data-direction="down"], .side[data-side="down"] b { color: var(--down); }
 /* One line at every width, and one height with or without its figures. The whole line opens what it counts. */
 .sides {
-  display: grid; grid-template-columns: auto minmax(2rem, 1fr) auto; align-items: center; gap: .625rem;
+  display: grid; grid-template-columns: auto minmax(2rem, 1fr) auto; align-items: center; gap: .75rem;
   inline-size: 100%; min-block-size: 2rem; padding: 0 .5rem; border: 0; border-radius: var(--rd-m);
   background: transparent; color: var(--muted); font: inherit; font-size: .75rem; line-height: 1rem; white-space: nowrap; cursor: help;
 }
