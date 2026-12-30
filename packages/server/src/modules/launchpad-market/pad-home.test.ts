@@ -321,3 +321,21 @@ test("a page that can't be kept leaves the last one where it is", async () => {
   const { lists } = await home.get("suipump");
   assert.deepEqual([lists.new!.read_ms, lists.trending!.read_ms, lists.bonding!.read_ms], [NOW, NOW, NOW + 16 * SECOND]);
 });
+
+test("Trending shares only the five signed volume pages without asking for another market read", async () => {
+  const { server, asked, commands, later } = fleet({ trending: page([4], "bonding", { coin: { price_usd_line: ["1.234567890", null] } }) });
+  await server().keepReady();
+  await settle();
+  const before = asked.length;
+  const follower = server();
+  commands.length = 0;
+  const [lines] = await Promise.all([follower.trendingCoins(), follower.trendingCoins()]);
+  assert.deepEqual([...lines.keys()], [id(4)]);
+  assert.deepEqual(lines.get(id(4))?.coin.price_usd_line, ["1.234567", null]);
+  assert.equal(lines.get(id(4))?.readMs, NOW);
+  assert.deepEqual(commands, ["MGET"]);
+  later(PAD_HOME_READ_MS);
+  assert.equal((await follower.trendingCoins()).get(id(4))?.readMs, NOW);
+  assert.deepEqual(commands, ["MGET", "MGET"]);
+  assert.equal(asked.length, before);
+});
