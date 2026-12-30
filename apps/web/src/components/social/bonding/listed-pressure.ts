@@ -1,4 +1,5 @@
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
+import { COIN_SWAP_TAPE_LIMIT } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { cursorCheckpoint } from "#web/components/launchpad/market-stream-hub.ts";
 import type { Pressure } from "./CoinPageParts.tsx";
@@ -19,7 +20,8 @@ export function poolPressureSwaps(rows: readonly Pick<ActivityRow, "kind" | "tim
 
 const recentWindow = (count: number) => count === 1 ? "last trade" : `last ${count} trades`;
 
-export type TradeCounts = Readonly<{ buys: number; sells: number; window: string }>;
+export type LastTrade = Readonly<{ at: number | null; live: boolean }>;
+export type TradeCounts = Readonly<{ buys: number; sells: number; window: string; lastTrade?: LastTrade }>;
 
 /** A listed coin without a dollar window. DEX counts include unpriced swaps, so never turn them into dollar shares. */
 export function listedPressure(day: HomeCoin["dex_swaps"], swaps: readonly Swap[], live: boolean, now: number | null, tracked?: Pick<TradeCounts, "buys" | "sells"> | null): Pressure | TradeCounts | null {
@@ -30,13 +32,17 @@ export function listedPressure(day: HomeCoin["dex_swaps"], swaps: readonly Swap[
       return { ...day.sides, window: "24h" };
     }
   }
-  // The completed pool day ends at the previous five-minute close. A usable
-  // tape reflects the latest swap immediately, with its own shorter label.
-  if (!newest || (!live && !fresh(newest.timestamp_ms, now))) {
-    return tracked ? { buys: tracked.buys, sells: tracked.sells, window: "24h · tracked pools" } : null;
+  if (!newest) {
+    return tracked && tracked.buys + tracked.sells > 0 ? { buys: tracked.buys, sells: tracked.sells, window: "24h · tracked pools" } : null;
   }
-  const priced = tapePressure(swaps, live, now);
-  if (priced) return swaps.length === 1 ? { ...priced, window: recentWindow(1) } : priced;
-  const buys = swaps.filter((swap) => swap.side === "buy").length;
-  return { buys, sells: swaps.length - buys, window: recentWindow(swaps.length) };
+
+  // The same uninterrupted sample supplies the amounts, label and timestamp, even while reconnecting.
+  const recent = swaps.slice(0, COIN_SWAP_TAPE_LIMIT);
+  const at = newest.timestamp_ms;
+  const lastTrade = { at: Number.isSafeInteger(at) && at > 0 && Number.isFinite(new Date(at).getTime()) ? at : null, live };
+  const window = recentWindow(recent.length);
+  const priced = tapePressure(recent, window);
+  if (priced) return { ...priced, lastTrade };
+  const buys = recent.filter((swap) => swap.side === "buy").length;
+  return { buys, sells: recent.length - buys, window, lastTrade };
 }

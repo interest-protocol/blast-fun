@@ -26,7 +26,10 @@ export { ChartCard } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
 import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import { rowFacts } from "./coin-market-facts.ts";
-import type { TradeCounts } from "./listed-pressure.ts";
+import { bxAgo } from "@blast/core/lib/format.ts";
+import { formatTime } from "#web/components/launchpad/coin/coin-format.ts";
+import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
+import type { LastTrade, TradeCounts } from "./listed-pressure.ts";
 import { SERVICES_RULE, STAT_WORD, TOP10_NOTE, TOP10_SERVICES_WORD, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
@@ -114,7 +117,7 @@ export function MarketOverview({
 }
 
 /** The window's buying against its selling, as the board draws it under the plot. Wallets are null where nobody counted them. */
-export type Pressure = Readonly<{ bought: number; sold: number; buyers: number | null; sellers: number | null; unpriced: number; partial?: boolean; window: string }>;
+export type Pressure = Readonly<{ bought: number; sold: number; buyers: number | null; sellers: number | null; unpriced: number; partial?: boolean; window: string; lastTrade?: LastTrade }>;
 
 /**
  * Which way the window leaned, in one line a trader can read without arithmetic.
@@ -155,7 +158,16 @@ function UnpricedTrades({ pressure }: Readonly<{ pressure: Pressure }>) {
   return <p className={styles.pressureNote}>{count.toLocaleString("en-US")} {count === 1 ? "trade" : "trades"} left out: no price</p>;
 }
 
-export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | TradeCounts | null }>) {
+function PressureAge({ at, live }: LastTrade) {
+  const now = useCommitClock(at !== null);
+  if (at === null) return <>Time unavailable</>;
+  const age = now ? bxAgo(at, now) : null;
+  return <>{live ? "Last trade" : "Last known trade"} <time dateTime={new Date(at).toISOString()} title={formatTime(at)}>
+    {age === "now" ? "just now" : age ? `${age} ago` : "—"}
+  </time></>;
+}
+
+export function PressureBar({ pressure, listed = false }: Readonly<{ pressure: Pressure | TradeCounts | null; listed?: boolean }>) {
   // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
   // cannot read as "balanced") and a blank row of the same shape, so the two states measure alike
   // whatever the font does.
@@ -165,7 +177,7 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | TradeC
   // filled row ran to two and the band grew by 17px when a late read landed. The cells are here and
   // the CSS lays the row out in a fixed number of lines at each width, so neither state can wrap
   // into a height the other does not have.
-  if (!pressure) return <div aria-hidden="true" className={styles.pressure} data-empty="">
+  if (!pressure) return <div aria-hidden="true" className={styles.pressure} data-listed={listed || undefined} data-empty="">
     <div className={styles.pressureTrack} />
     <p className={styles.pressureRow}>
       {/* Three cells, because the filled row has three and a band at two shapes is a band that
@@ -182,7 +194,7 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | TradeC
   const sell = counts ? pressure.sells : pressure.sold;
   const bought = (buy / (buy + sell)) * 100;
   const buyShare = Math.round(bought);
-  return <div className={styles.pressure}>
+  return <div className={styles.pressure} data-listed={listed || undefined}>
     {/*
       * Drawn as two rects on a 100-unit viewBox, not a styled span: the CSP drops a style attribute
       * in the server's HTML, so an inline width would leave the bar empty until hydration and then
@@ -201,7 +213,15 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | TradeC
       {/* The board's middle figure: which way the window leaned, in dollars, and which window it is.
           The amounts either side say how the window split; this says how much it was, and a
           window named here cannot be mistaken for the range the chart happens to be showing. */}
-      <span className={styles.pressureNet}>{!counts && `${netText(pressure)} · `}{pressure.window}</span>
+      <span className={styles.pressureNet}>
+        {!counts && <span className={styles.pressureAmount}>{netText(pressure)}<span className={styles.pressureDivider}> · </span></span>}
+        <span className={styles.pressureWindow}>
+          {pressure.lastTrade ? <>
+            {(pressure.window !== "last trade" || pressure.lastTrade.at === null) && `${pressure.window} · `}
+            <PressureAge {...pressure.lastTrade} />
+          </> : pressure.window}
+        </span>
+      </span>
       <span className={styles.pressureSellSide}>
         <span className={styles.pressureWallets}>{walletsText(counts ? null : pressure.sellers)}</span>
         {counts ? <b>{tradesText(sell, "sell")}</b> : <><b>{readableUsd(numberDecimal(sell))}</b> Selling</>}

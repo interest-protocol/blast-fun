@@ -9,7 +9,7 @@ import type { MarketFact, Pressure } from "./CoinPageParts.tsx";
 export type PressureTrade = Readonly<{ checkpoint: number; timestampMs: number; side: "buy" | "sell"; usd: number | null }>;
 export type PressureWindow = Pick<HomeCoin["activity"], "bought" | "sold" | "buyers" | "sellers" | "window" | "to_ms"> & Partial<Pick<HomeCoin["activity"], "latest_ms">>;
 
-/** A figure this old no longer stands, whether trades followed it or the page was away: what left its window since is not known. */
+/** A rolling window this old no longer stands, whether trades followed it or the page was away: what left its window since is not known. */
 export const PRESSURE_SERVES_MS = 5 * 60_000;
 
 /** Home's read may lack a trade from just before its clock, and none from longer before. */
@@ -47,13 +47,8 @@ function pressureOf(bought: Side, sold: Side, window: string, partial = false): 
 
 type Swap = Readonly<{ side: "buy" | "sell"; usd_value: string | null; sender: string; timestamp_ms: number }>;
 
-/**
- * The pressure of a coin Home does not list (SUI): its newest trades in a row, newest first, so each new one moves it.
- * While the stream is away nobody knows what traded since, so they stand no longer than any other figure here.
- */
-export function tapePressure(swaps: readonly Swap[], live: boolean, now: number | null): Pressure | null {
-  const [newest] = swaps;
-  if (!newest || (!live && !servedFrom(newest.timestamp_ms)(now))) return null;
+/** A fixed sample keeps its value as it ages. Its newest trade dates the result. */
+export function tapePressure(swaps: readonly Swap[], window: string): Pressure | null {
   const side = (which: Swap["side"]): Side => {
     const traded = swaps.filter((swap) => swap.side === which);
     const priced = traded.filter(({ usd_value }) => usd_value !== null);
@@ -62,7 +57,7 @@ export function tapePressure(swaps: readonly Swap[], live: boolean, now: number 
       wallets: new Set(traded.map(({ sender }) => sender)).size,
     };
   };
-  return pressureOf(side("buy"), side("sell"), `last ${swaps.length} trades`);
+  return pressureOf(side("buy"), side("sell"), window);
 }
 
 /**

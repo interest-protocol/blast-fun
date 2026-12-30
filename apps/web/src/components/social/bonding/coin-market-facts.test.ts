@@ -84,13 +84,8 @@ test("a coin's own frame says its pressure through its checkpoint, with no curve
 
 test("SUI's pressure is its newest trades, and leaves out one without a price", () => {
   const swap = (side: "buy" | "sell", usd_value: string | null, sender: string) => ({ side, usd_value, sender, timestamp_ms: 100 });
-  assert.deepEqual(tapePressure([swap("buy", "30", "0x1"), swap("buy", "20", "0x1"), swap("sell", "10", "0x2"), swap("sell", null, "0x3")], true, null),
+  assert.deepEqual(tapePressure([swap("buy", "30", "0x1"), swap("buy", "20", "0x1"), swap("sell", "10", "0x2"), swap("sell", null, "0x3")], "last 4 trades"),
     { bought: 50, sold: 10, buyers: 1, sellers: 2, unpriced: 1, window: "last 4 trades" });
-  assert.equal(tapePressure([swap("buy", "30", "0x1"), swap("sell", null, "0x3")], true, null), null, "a side with no price at all is not nothing sold");
-  assert.equal(tapePressure([], true, null), null);
-  const known = [swap("buy", "30", "0x1")];
-  const later = 101 + PRESSURE_SERVES_MS;
-  assert.notEqual(tapePressure(known, true, later), null, "a quiet stream still says the last trades");
-  assert.equal(tapePressure(known, false, later), null, "one long away does not");
-  assert.notEqual(tapePressure(known, false, later - 1), null);
+  assert.equal(tapePressure([swap("buy", "30", "0x1"), swap("sell", null, "0x3")], "last 2 trades"), null, "a side with no price at all is not nothing sold");
+  assert.equal(tapePressure([], ""), null);
 });

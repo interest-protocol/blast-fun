@@ -1884,6 +1884,19 @@
   .page[data-coin-page] .pressureRow { grid-template-columns: 1fr 1fr; grid-template-areas: "buy sell" "net net"; }
 }
 
+/* Keep the sample and its age together on a second line when the trade rail leaves little space. */
+@container (width < 50rem) {
+  .page[data-coin-page] .pressure[data-listed] .pressureRow {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas: "buy net sell" "sample sample sample";
+    grid-template-rows: auto 1lh;
+  }
+  .pressure[data-listed] .pressureNet { display: contents; }
+  .pressure[data-listed] .pressureAmount { grid-area: net; }
+  .pressure[data-listed] .pressureDivider { display: none; }
+  .pressure[data-listed] .pressureWindow { grid-area: sample; text-align: center; color: var(--muted); }
+}
+
 @media (max-width: 760px) {
   .page[data-coin-page] .bondTop { flex-wrap: wrap; gap: .25rem .5rem; align-items: center; }
   .page[data-coin-page] .bondLeft { max-inline-size: 100%; text-align: start; }

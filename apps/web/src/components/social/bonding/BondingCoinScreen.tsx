@@ -1650,7 +1650,7 @@ function LegacyOverview({ inHeader, coinType, streamed, tape, ...listed }: Liste
     <MarketOverview facts={venue ? [...facts, { label: "DEX", value: <DexIdentity venue={venue} iconOnly size={18} /> }] : facts} inHeader={inHeader} timing={homeMarket} />
     <CoinPositionSlot preview={!phone} />
     {/* A pool nobody lists has no figure to wait for. */}
-    {(pressure || major || !listed.untracked) && <PressureBar pressure={pressure} />}
+    {(pressure || major || !listed.untracked) && <PressureBar pressure={pressure} listed />}
   </>;
 }
 
