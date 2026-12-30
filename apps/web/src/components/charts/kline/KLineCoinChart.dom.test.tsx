@@ -52,6 +52,28 @@ test("on phones nothing follows the plot, and the last trade is read out without
   assert.match(spoken[0]!.textContent, /^Last tradeBuy 1/);
 });
 
+test("one-second candles connect across quiet time without changing either trade's dollar price", async t => {
+  const { BLAST_CONTINUITY } = await import("./kline-studies.ts");
+  t.mock.method(Date, "now", () => NOW);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const page = history()[0]!.page;
+  const candles = ["1", "1.25"].map((volumeUsd, i) => ({
+    ...page.candles[0]!, bucketStart: NOW - (1 - i) * 60_000, volumeUsd,
+    open: "1", low: "1", high: "1", close: "1",
+  }));
+  await act(async () => root.render(
+    <KLineCoinChart sources={[{ source: "venue", page: { ...page, interval: "1s", candles } }]}
+      interval="1s" marketCap={false} memeDecimals={9} quoteDecimals={9} quoteUsd="1.25" quoteSymbol="SUI" latestAvailable label="test" traders={false} />,
+  ));
+  const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  await waitFor(() => chart.getDataList().length === 2, "two traded seconds", 2_000);
+  assert.deepEqual(chart.getDataList().map(({ timestamp, open, close, volume }) => [timestamp, open, close, volume]),
+    [[NOW - 60_000, 1, 1, 1], [NOW, 1.25, 1.25, 1]]);
+  assert.equal(chart.getIndicators({ name: BLAST_CONTINUITY }).length, 1);
+});
+
 test("seconds charts fit tight SUI moves and show the price to the fifth decimal", async t => {
   t.mock.method(Date, "now", () => NOW);
   for (const [side, size] of [["clientWidth", 840], ["offsetWidth", 840], ["clientHeight", 420], ["offsetHeight", 420]] as const) t.mock.getter(dom.window.HTMLElement.prototype, side, () => size);

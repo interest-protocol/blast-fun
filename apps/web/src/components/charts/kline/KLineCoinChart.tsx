@@ -721,7 +721,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
 
   useLayoutEffect(() => {
     const current = chart.current;
-    if (!current || interval === "1s" || !joinsCandles) return;
+    // Even on Live, the quote coin's dollar rate can change between traded seconds.
+    if (!current || !joinsCandles) return;
     const boundary = migrationAt === undefined ? undefined : candleBucketStart(interval, migrationAt);
     current.createIndicator({ name: BLAST_CONTINUITY, id: BLAST_CONTINUITY, paneId: "candle_pane", extendData: boundary }, true);
     return () => { current.removeIndicator({ id: BLAST_CONTINUITY }); };
