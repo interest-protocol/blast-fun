@@ -50,15 +50,21 @@ function landedTrades() {
       if (base?.missed(trade)) count(trade);
       return true;
     },
-    // A page checkpoint covers every pipeline. A trade past it might already
-    // be in the market totals, so neither add it twice nor drop it on a guess.
-    unconfirmed(previous: PressureBase, covered: number | undefined): boolean {
+    // A trade beyond the page floor is ambiguous only if the new window
+    // could include it. Trades after the cutoff are added to the new read.
+    unconfirmed(previous: PressureBase, next: PressureBase, covered: number | undefined): boolean {
       for (const trade of held.values()) {
-        if (trade.checkpoint > (covered ?? -1) && previous.missed(trade)) return true;
+        if (trade.checkpoint > (covered ?? -1) && previous.missed(trade) && !next.missed(trade)) return true;
       }
       return false;
     },
     buyCheckpoint: () => latestBuy,
+    coveredAt(through: number, cutoff: number): boolean {
+      for (const trade of held.values()) {
+        if (trade.timestampMs <= cutoff && trade.checkpoint > through) return false;
+      }
+      return true;
+    },
     counted: (): Counted => ({ base, landed }),
     /** What landed since `next`: each trade is counted when it lands, and all of them anew only for another base. */
     since(next: PressureBase | null): Landed {
@@ -121,14 +127,27 @@ export function useLivePressure({ coinType, coin, stats, listed = false, covered
   const candidate = useMemo(() => homePressure(activity, checkpoint), [activity, checkpoint]);
   const home = useCoveredHome(trades, candidate, checkpoint, covered, now);
   const hasSplit = !listed || (framed && framed.buy.usd + framed.sell.usd > 0);
-  const base = hasSplit && framed?.serves(now) ? framed : home;
+  const through = checkpoint ?? covered;
+  // Check only trades known when the read arrives. Later arrivals are
+  // deltas, and must not switch us back to a frame with expired trades.
+  const confirmed = useMemo(() => activity && through !== undefined
+    && trades.coveredAt(through, activity.to_ms) ? through : null, [trades, through, activity]);
+  const refreshed = home === candidate && newerWindow(home, confirmed, activity?.to_ms, stats, now);
+  const base = !refreshed && hasSplit && framed?.serves(now) ? framed : home;
   // The frame can stop saying it, and Home's read, which is behind, then needs what the frame had counted.
   useEffect(() => { if (home) trades.forget(framed ? [home, framed] : [home]); }, [trades, home, framed]);
   const since = counted.base === base ? counted.landed : trades.since(base);
   const pressure = useMemo(() => pressureSince(base, since, now), [base, since, now]);
-  const required = base === home ? null : Math.max(stats?.checkpoint ?? -1, trades.buyCheckpoint());
-  const buyers = windowBuyers(home === candidate ? home : null, since, required, checkpoint ?? covered, now);
+  const frameCheckpoint = base === framed ? stats?.checkpoint : undefined;
+  const required = base === candidate ? null : Math.max(frameCheckpoint ?? -1, trades.buyCheckpoint());
+  const buyers = windowBuyers(candidate, since, required, through, now);
   return { pressure, buyers };
+}
+
+function newerWindow(home: PressureBase | null, confirmed: number | null, cutoff: number | undefined,
+  stats: LiveCoinStats | null, now: number | null) {
+  return home && stats && confirmed !== null && confirmed >= stats.checkpoint
+    && cutoff !== undefined && cutoff > stats.asOfMs && home.serves(now);
 }
 
 // Without a precise market checkpoint, keep the last defensible split plus
@@ -138,7 +157,7 @@ function useCoveredHome(trades: ReturnType<typeof landedTrades>, candidate: Pres
   const [last, setLast] = useState({ trades, home: candidate });
   const prior = last.trades === trades ? last.home : null;
   if (candidate && prior && prior !== candidate && checkpoint === undefined
-    && prior.serves(now) && trades.unconfirmed(prior, covered)) return prior;
+    && prior.serves(now) && trades.unconfirmed(prior, candidate, covered)) return prior;
   if (last.trades !== trades || last.home !== candidate) setLast({ trades, home: candidate });
   return candidate;
 }
