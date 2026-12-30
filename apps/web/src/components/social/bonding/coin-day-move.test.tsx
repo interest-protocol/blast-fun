@@ -81,6 +81,7 @@ test("a pressed coin's 1D tile keeps the tiles' newer day until a newer price is
   };
   let client = reads();
   const container = document.body.appendChild(document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const tile = () => container.querySelector('[data-return-window="24h"]')?.textContent;
@@ -115,7 +116,11 @@ test("a pressed coin's 1D tile keeps the tiles' newer day until a newer price is
   history = [105, 1.1];
   const announced = "121:0:0:0";
   await act(async () => { stream().pool!(coin.poolKey, "reconnecting"); stream().fence!(coin.poolKey, 120, { lastEvent: 120, last: announced, announced }); });
-  const other = [...container.querySelectorAll("button")].find(({ textContent }) => textContent === "1h")!;
+  const interval = container.querySelector<HTMLButtonElement>("[data-interval-menu]");
+  assert.ok(interval, "the current candle size opens the menu");
+  await act(async () => interval.click());
+  const other = [...document.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "1h");
+  assert.ok(other, "the interval menu offers one-hour candles");
   sizes.length = 0;
   await act(async () => other.click());
   assert.deepEqual(await says(plot, "another candle size"), ["1D−5.00%"]);
