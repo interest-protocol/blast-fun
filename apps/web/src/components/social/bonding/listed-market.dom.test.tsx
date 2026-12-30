@@ -58,10 +58,16 @@ test("SUI shows only its two listed pools' completed day, with trade counts and 
   assert.equal(container.querySelector('[data-market-fact="USD high"] dd')?.textContent, "—No figure");
   const resume = () => act(async () => { document.dispatchEvent(new window.Event("visibilitychange")); });
   await resume();
+  assert.equal(refreshes, 0, "the page has only just asked");
+  let clock = t.mock.method(Date, "now", () => now + 120_000);
+  await resume();
   assert.equal(refreshes, 1, "an unavailable supply retries when the tab becomes visible");
+  await resume();
+  assert.equal(refreshes, 1, "once a minute, however often the tab comes back");
+  clock.mock.restore();
   await render("4000000000000000000", now + 60_000);
   assert.equal(container.querySelector('[data-market-fact="USD high"] dd')?.textContent, "≈$8B");
-  const clock = t.mock.method(Date, "now", () => now + 60_001);
+  clock = t.mock.method(Date, "now", () => now + 60_001);
   await resume();
   assert.equal(refreshes, 2, "month-end invalidates the displayed supply and requests the new month");
   assert.equal(container.querySelector('[data-market-fact="USD high"] dd')?.textContent, "—No figure");

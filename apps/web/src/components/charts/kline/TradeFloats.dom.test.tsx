@@ -47,6 +47,8 @@ test("while the viewer hides their balances, a trade that is or may be theirs do
   // A sell, as a second buy this soon joins the first one's row.
   await trade("13:0:1:0", mine, "700", "sell");
   assert.match(page.textContent, /\$700/);
+  await act(async () => setShellPref("amountsHidden", true));
+  assert.equal(page.textContent, "", "what already shows goes with the setting");
 });
 
 // Fails if a reconnect's old trades float as new ones, one told twice counts twice, or a candle takes another pool's trade.

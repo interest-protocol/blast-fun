@@ -1699,25 +1699,28 @@ const NO_HOLDERS = { holders: null, holderSummary: undefined };
 
 type SuiCirculation = Readonly<{ atoms: string; expiresAt: number }>;
 
-/** Re-read the server source at UTC month-end, or after a failed read. A suspended tab checks on return. */
+/** Re-read the server source at UTC month-end, or after a failed read, a minute apart at least. A suspended tab checks on return. */
 function RefreshCirculation({ expiresAt, expire }: Readonly<{ expiresAt?: number; expire: (at: number) => void }>) {
   const router = useRouter();
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
+    // Without a figure the page has just asked for one.
+    let asked = expiresAt ? 0 : Date.now();
+    const wait = () => Math.max(expiresAt ?? 0, asked + 60_000) - Date.now();
     function schedule() {
-      const remaining = expiresAt ? expiresAt - Date.now() : 0;
-      timer = setTimeout(check, remaining > 0 ? Math.min(remaining, 86_400_000) : 60_000);
+      timer = setTimeout(check, Math.min(Math.max(0, wait()), 86_400_000));
     }
     function check() {
       clearTimeout(timer);
       if (document.visibilityState === "hidden") return;
-      if (!expiresAt || Date.now() >= expiresAt) {
+      if (wait() <= 0) {
         if (expiresAt) expire(expiresAt);
+        asked = Date.now();
         router.refresh();
       }
       schedule();
     }
-    if (expiresAt && Date.now() >= expiresAt) check();
+    if (wait() <= 0) check();
     else schedule();
     document.addEventListener("visibilitychange", check);
     return () => {

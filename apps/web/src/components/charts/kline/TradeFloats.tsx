@@ -4,6 +4,7 @@ import { useContext, useEffect, useEffectEvent, useMemo, useState, type ContextT
 import { isExecution } from "#web/components/launchpad/chart/chart-live-model.ts";
 import { tabMarketStream, type MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
 import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { compactUsdText } from "#web/components/social/coin-home/home-model.ts";
 import { ChartCoin, LandedFloats } from "./chart-coin.ts";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
@@ -77,6 +78,13 @@ function useTradeFloats(enabled: boolean, opening: HeldFloatState, pools?: reado
       setHeld((current) => ({ ...current, ...NOTHING_HELD }));
     };
   }, [coinType]);
+  // A row holds a sum and no names, so what already shows leaves when the viewer hides their balances.
+  const { amountsHidden } = useShellPrefs();
+  const [hid, setHid] = useState(amountsHidden);
+  if (hid !== amountsHidden) {
+    setHid(amountsHidden);
+    if (amountsHidden) setHeld((current) => ({ ...current, state: NO_FLOATS }));
+  }
   // Each row leaves when its fade ends. A timer may fire a little early, so it looks a moment ahead.
   const oldest = state.floats[0]?.bornAt;
   useEffect(() => {

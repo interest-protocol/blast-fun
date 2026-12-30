@@ -441,7 +441,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   }
   const reset = useEffectEvent(() => showWholeRange());
   const resetControl = useContext(ChartReset);
-  useImperativeHandle(resetControl, () => () => { if (desktopChartInput()) showWholeRange(); });
+  useImperativeHandle(resetControl, () => () => showWholeRange());
   useImperativeHandle(useContext(ChartPicture), () => () => host.current && chart.current ? chart.current.getConvertPictureUrl(true, "png", groundOf(host.current)) : null);
   useLayoutEffect(() => {
     const element = host.current;
