@@ -45,7 +45,9 @@ test("on phones nothing follows the plot, and the last trade is read out without
       <KLineCoinChart sources={history()} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
     </ChartTradeContext>,
   ));
-  assert.equal(container.querySelector("[data-kline-chart]")!.childElementCount, 1, "a line under the plot would change its height");
+  const chart = container.querySelector("[data-kline-chart]")!;
+  assert.ok(chart.firstElementChild?.querySelector("[data-latest-bar]"), "the candle sits above the plot");
+  assert.ok(chart.lastElementChild?.querySelector("[data-kline-plot]"), "a line under the plot would change its height");
   const spoken = container.querySelectorAll("[data-chart-last-trade]");
   assert.equal(spoken.length, 1);
   assert.ok(spoken[0]!.closest(".sr-only"), "a phone's plot has no room for the flag");
@@ -63,15 +65,46 @@ test("one-second candles connect across quiet time without changing either trade
     ...page.candles[0]!, bucketStart: NOW - (1 - i) * 60_000, volumeUsd,
     open: "1", low: "1", high: "1", close: "1",
   }));
-  await act(async () => root.render(
-    <KLineCoinChart sources={[{ source: "venue", page: { ...page, interval: "1s", candles } }]}
-      interval="1s" marketCap={false} memeDecimals={9} quoteDecimals={9} quoteUsd="1.25" quoteSymbol="SUI" latestAvailable label="test" traders={false} />,
+  const { ChartStyle } = await import("./chart-coin.ts");
+  const render = async (style: ContextType<typeof ChartStyle>, series = candles) => act(async () => root.render(
+    <ChartStyle value={style}>
+      <KLineCoinChart sources={[{ source: "venue", page: { ...page, interval: "1s", candles: series } }]}
+        interval="1s" marketCap={false} memeDecimals={9} quoteDecimals={9} quoteUsd="1.25" quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+    </ChartStyle>,
   ));
+  await render("candles");
   const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
   await waitFor(() => chart.getDataList().length === 2, "two traded seconds", 2_000);
   assert.deepEqual(chart.getDataList().map(({ timestamp, open, close, volume }) => [timestamp, open, close, volume]),
     [[NOW - 60_000, 1, 1, 1], [NOW, 1.25, 1.25, 1]]);
   assert.equal(chart.getIndicators({ name: BLAST_CONTINUITY }).length, 1);
+  const latest = () => container.querySelector("[data-latest-bar]")?.textContent ?? "";
+  assert.match(latest(), /O.*H.*L.*C.*[+]25.*%.*Vol.*SUI/);
+  await render("heikin-ashi");
+  assert.match(latest(), /Heikin Ashi/);
+  assert.equal(chart.getDataList().at(-1)?.open, 1);
+  assert.equal(chart.getDataList().at(-1)?.close, 1.25);
+  const updated = [candles[0]!, { ...candles[1]!, high: "1.4", close: "1.4" }];
+  await render("heikin-ashi", updated);
+  await waitFor(() => chart.getDataList().at(-1)?.close === 1.5, "the current average updates", 2_000);
+  assert.equal(chart.getOverlays({ name: "blastPriceNow" })[0]?.points[0]?.value, 1.75, "the price line stays at the actual close");
+  assert.match(latest(), /C.*1\.5/);
+  await render("candles");
+  assert.doesNotMatch(latest(), /Heikin Ashi/);
+  assert.equal(chart.getDataList().at(-1)?.open, 1.25);
+  const { ChartMarketCapSupply } = await import("#web/components/launchpad/chart/chart-market-cap.ts");
+  await act(async () => root.render(
+    <ChartMarketCapSupply value={{ atoms: "1000000000000000", decimals: 9 }}>
+      <ChartStyle value="heikin-ashi">
+        <KLineCoinChart sources={[{ source: "venue", page: { ...page, interval: "1s", candles: updated } }]}
+          interval="1s" marketCap memeDecimals={9} quoteDecimals={9} quoteUsd="1250000" quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+      </ChartStyle>
+    </ChartMarketCapSupply>,
+  ));
+  const cap = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  await waitFor(() => cap.getDataList().at(-1)?.close === 1_500_000, "smoothed market cap", 2_000);
+  assert.equal(cap.getOverlays({ name: "blastPriceNow" })[0]?.points[0]?.value, 1_750_000);
+  assert.equal(cap.getIndicators({ name: BLAST_CONTINUITY }).length, 0);
 });
 
 test("seconds charts fit tight SUI moves and show the price to the fifth decimal", async t => {

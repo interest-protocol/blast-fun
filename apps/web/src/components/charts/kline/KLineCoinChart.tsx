@@ -20,7 +20,7 @@ import { usePageTheme } from "../use-page-theme.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  axisWith, barChanges, chartBarFit, initialBarEnd, recentBarCount, barTone, shownTicks, capDecimals, capLabels, capTickLabels, chartDate, fewerTicks, liveBars, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, LIVE_AXIS_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  axisWith, heikinAshi, barChanges, chartBarFit, initialBarEnd, recentBarCount, barTone, shownTicks, capDecimals, capLabels, capTickLabels, chartDate, fewerTicks, liveBars, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, LIVE_AXIS_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, preciseDollars, provenHigh, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
@@ -116,10 +116,10 @@ type OriginalBars = Readonly<{ basis: string; bars: readonly Bar[] }>;
 
 /** Keep quote prices for inspected candles after they leave the rolling window. A change of
  * units redraws those candles from the originals, even when the axis precision stays the same. */
-function chartHistory(original: OriginalBars, basis: string, raw: readonly Bar[]) {
+function chartHistory(original: OriginalBars, basis: string, raw: readonly Bar[], styleChanged: boolean) {
   const changed = basis !== original.basis;
   return {
-    comparable: (shown: readonly Bar[], before: string, from: string) => changed ? [] : stillPlotted(shown, before, from),
+    comparable: (shown: readonly Bar[], before: string, from: string) => changed || styleChanged ? [] : stillPlotted(shown, before, from),
     previous: (shown: readonly Bar[], inspecting: boolean, revalue: (bars: readonly Bar[]) => readonly Bar[]) =>
       inspecting && changed ? revalue(original.bars) : shown,
     keep(plotted: readonly Bar[]): OriginalBars {
@@ -132,8 +132,7 @@ function chartHistory(original: OriginalBars, basis: string, raw: readonly Bar[]
 function correctedHistory(shown: readonly Bar[], bars: readonly Bar[], inspecting: boolean) {
   // A correction can reset the series before compaction. Retain the inspected prefix until Latest.
   const cut = inspecting && bars.length ? shown.findIndex(bar => bar.timestamp === bars[0]!.timestamp) : -1;
-  const passed = cut > 0 ? shown.slice(0, cut) : [];
-  return { passed, plotted: passed.length ? [...passed, ...bars] : bars };
+  return cut > 0 ? [...shown.slice(0, cut), ...bars] : bars;
 }
 
 function keepAnchor(chart: Chart, anchor: KLineData | undefined, anchorX: number) {
@@ -166,17 +165,6 @@ export type KLineCoinChartProps = Readonly<{
 }>;
 
 /**
- * Coin charts keep one row over the candles for the bar under the pointer, so reading a candle never covers one.
- * Low, high and last are on the price axis, so no summary sits on the plot.
- */
-function readoutLayout(showReadout: boolean, showPrint: boolean) {
-  // Clear the graduation label and the trade pill before placing trader bubbles.
-  if (showPrint) return { bubbleInset: 56, readoutSpace: 56 };
-  if (!showReadout) return { readoutSpace: 12, bubbleInset: 0 };
-  return { bubbleInset: 28, readoutSpace: 32 };
-}
-
-/**
  * Volume sits on the price pane's floor, so price, volume and the time axis fit a short window together. Charts off
  * the coin page keep their own pane unless they are on a phone or above a stacked ticket.
  */
@@ -199,19 +187,21 @@ function chartScale(bars: readonly Bar[], marketCap: boolean, dollar: boolean, s
   return { precision, axisName };
 }
 
-function chartSpacing({ phone, touch, volumePane, priceHeight, showReadout, showPrint }: Readonly<{
-  phone: boolean; touch: boolean; volumePane: boolean; priceHeight: number; showReadout: boolean; showPrint: boolean;
+function chartSpacing({ phone, touch, volumePane, priceHeight, showPrint }: Readonly<{
+  phone: boolean; touch: boolean; volumePane: boolean; priceHeight: number; showPrint: boolean;
 }>) {
   // Room at both ends of the prices for a trader's bubble and its gap, held whether or not one is drawn: turning an
   // overlay on, or a trade arriving, never moves a candle (Jose, 2026-12-23). So a sell stands over its candle and a buy
   // under it; only a dragged or zoomed price axis leaves a bubble its candle's other side (`layoutBubbles`).
   // A phone's floor volume bars keep their own room under the lowest price, and its buys stand in it.
   const floor = volumePane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
-  const { readoutSpace, bubbleInset } = readoutLayout(showReadout, showPrint);
+  // OHLC has its own row outside the canvas. Only the last trade and graduation sit over the plot.
+  const bubbleInset = showPrint ? 56 : 0;
+  const top = Math.max(12, bubbleInset);
   const face = phone ? PHONE_BUBBLE_SIZE : BUBBLE_SIZE;
   const traderRoom = bubbleHeadroom(face, touch ? 44 : face);
   const under = phone ? Math.max(floor + 10, bubbleFootroom(face, touch ? 44 : face)) : floor + traderRoom;
-  return { floor, under, readoutSpace, bubbleInset, traderRoom };
+  return { floor, under, top, bubbleInset, traderRoom };
 }
 
 /** Where the last trade's chip points: the newest traded bar in view. A flat gap candle has no execution. */
@@ -240,9 +230,32 @@ function drawBars(changed: readonly Bar[], before: Bar | undefined, push: (bar: 
   if (newest) glide?.to(newest, changed.at(-2) ?? before);
 }
 
+/** Only the plotted values change with candle style. Keep the unmodified bars for corrections and price marks. */
+function candleDisplay(smoothed: boolean, boundary?: number) {
+  return {
+    plot: (bars: readonly Bar[]) => smoothed ? heikinAshi(bars, boundary) : bars,
+    update(display: Signal<readonly Bar[]>, { bars, kept }: Extract<ReturnType<typeof barChanges>, { kind: "update" }>) {
+      if (!bars.length) return bars;
+      if (!smoothed) {
+        display.set(kept);
+        return bars;
+      }
+      const previous = display.get();
+      const start = kept.length - bars.length;
+      const tail = heikinAshi(bars, boundary, previous[start - 1]);
+      display.set([...previous.slice(0, start), ...tail]);
+      return tail;
+    },
+  };
+}
+
 /** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
 export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
   const { phone, showPrint } = useChartReadout();
+  const smoothed = useContext(ChartStyle) === "heikin-ashi";
+  const boundary = migrationAt === undefined ? undefined : candleBucketStart(interval, migrationAt);
+  const display = useMemo(() => candleDisplay(smoothed, boundary), [smoothed, boundary]);
+  const applied = useRef(display);
   const onInspect = useContext(ChartTouchInspection);
   const inspect = useEffectEvent(() => onInspect?.());
   const host = useRef<HTMLDivElement>(null);
@@ -261,8 +274,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     /** Px in a rem, which the chip's CSS is written in. */
     rem: signal(16),
     away: signal<number | null>(null),
-    /** Bars older than the range that still stand on the plot. */
-    passed: signal<readonly Bar[]>([]),
+    /** The chart and readout share the plotted series. Trades and price marks use the original bars. */
+    display: signal<readonly Bar[]>([]),
     /** Where Live's newest candle ends: its right side and the price now. */
     head: signal<FloatAnchor | null>(null),
     priceRange: signal<ManualPriceAxis | null>(null),
@@ -303,7 +316,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const priceHeight = pricePane ?? layout.price;
   // Arrow keys step the readout through the bars, Home and End jump to either end; a screen reader hears each one.
   const step = (event: React.KeyboardEvent) => {
-    const plotted = [...view.passed.get(), ...bars];
+    const plotted = view.display.get();
     // Modified arrows stay the browser's (Back) and the library's (Shift scrolls).
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const move = ({ ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity } as Record<string, number>)[event.key];
@@ -435,7 +448,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     glide.current = candleGlide(bar => push.current?.({ ...bar }), () => readMarksAfterLayout(), () => behindModal(element));
     created.setDataLoader({
       getBars: ({ callback }) => {
-        callback([...shown.current], false);
+        callback([...view.display.get()], false);
         if (shown.current.length > 0) element.dataset.timingState = "settled";
       },
       subscribeBar: ({ callback }) => { push.current = callback; },
@@ -546,21 +559,21 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const inspecting = interval === "1s" && moved.current && !newestInView(current)
       && !periodChanged && drawnFrom.current === from;
     const resetSeries = symbolChanged || periodChanged;
-    const stored = chartHistory(original.current, basis, raw);
+    const stored = chartHistory(original.current, basis, raw, applied.current !== display);
+    applied.current = display;
     const changes = resetSeries ? null : barChanges(stored.comparable(shown.current, drawnFrom.current, from), bars, inspecting);
     const joined = from.length > drawnFrom.current.length;
     drawnFrom.current = from;
     if (changes?.kind === "update" && push.current) {
       const resumed = !moved.current && !view.priceRange.get() && view.away.get() !== null
         && changes.bars.some((bar) => bar.volume > 0);
-      const before = shown.current.at(-1);
+      const before = view.display.get().at(-1);
       // The library follows new bars while the newest bar is visible, even after a manual drag.
       const hold = manual.current && changes.kept.length > shown.current.length;
       const { anchor, anchorX } = visibleAnchor(current, hold);
       shown.current = changes.kept;
       original.current = stored.keep(changes.kept);
-      keepPassed(view.passed, changes.kept, bars.length);
-      drawBars(changes.bars, before, push.current, glide.current);
+      drawBars(display.update(view.display, changes), before, push.current, glide.current);
       keepAnchor(current, anchor, anchorX);
       // A quote or history update can arrive before the first layout microtask.
       // Keep that first fit even when the new publication only replaces the head.
@@ -581,9 +594,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const { anchor, anchorX } = correctionAnchor(current, preserve, restoreFit, manual.current, bars);
     const spacing = current.getBarSpace().bar;
     const history = correctedHistory(stored.previous(shown.current, inspecting, revalue), bars, inspecting);
-    shown.current = history.plotted;
-    original.current = stored.keep(history.plotted);
-    view.passed.set(history.passed);
+    shown.current = history;
+    original.current = stored.keep(history);
+    view.display.set(display.plot(history));
     if (symbolChanged) current.setSymbol({ ticker: "coin", pricePrecision: precision, volumePrecision: 2 });
     if (periodChanged) {
       // The zone goes with the period (set here on the first load too): see `chartZone`.
@@ -612,7 +625,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       moved.current = preserve;
     });
     return () => { active = false; };
-  }, [bars, from, precision, interval, view, fit, basis, raw, revalue]);
+  }, [bars, from, precision, interval, view, fit, basis, raw, revalue, display]);
 
   useEffect(() => { readMarksAfterLayout(); }, [tagAt, bars, priceHeight]);
   // Suspense can dispose and recreate the canvas without restarting passive effects.
@@ -649,9 +662,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     return () => { unsubscribe(); chart.current?.resize(); };
   }, [stepping, indicators, view]);
 
-  const showReadout = coinTrades === null;
-  const { floor, under, readoutSpace, bubbleInset, traderRoom } = chartSpacing({
-    phone, touch: mobile, volumePane: Boolean(layout.pane), priceHeight, showReadout, showPrint,
+  const { floor, under, top, bubbleInset, traderRoom } = chartSpacing({
+    phone, touch: mobile, volumePane: Boolean(layout.pane), priceHeight, showPrint,
   });
   const coveredTicks = useEffectEvent((ticks: Parameters<typeof ticksUnderTags>[0], height: number) =>
     ticksUnderTags(ticks, tag.current, keyNamesRef.current.map(({ value }) => value), height));
@@ -659,7 +671,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     // Manual bounds already include the margins from the axis the gesture began on.
     if (view.priceRange.get()) return { top: 0, bottom: 0 };
     // Buys sit under their candle and sells over it: room for a marker at both ends.
-    return paneGaps(readoutSpace + traderRoom, under, priceHeight);
+    return paneGaps(top + traderRoom, under, priceHeight);
   });
   useLayoutEffect(() => {
     const current = chart.current;
@@ -688,26 +700,22 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         built.covered = covered.join();
         const texts = marketCap ? capTickLabels(ticks.map((tick) => Number(tick.value))) : null;
         if (texts) view.capPlaces.set(Math.min(6, Math.max(1, capDecimals(texts))));
-        // On a phone the readout can extend across the axis: no number and no line under it.
-        if (mobile && showReadout) ticks.forEach((tick, index) => {
-          if (tick.coord < 34) covered.push(index);
-        });
         return shownTicks(texts ? ticks.map((tick, index) => ({ ...tick, text: texts[index]! })) : ticks, covered);
       },
     });
     axis.current = built;
     built.build();
-  }, [priceHeight, floor, marketCap, axisName, interval, seconds, view, mobile, showReadout, arriving]);
+  }, [priceHeight, floor, marketCap, axisName, interval, seconds, view, arriving]);
   useLayoutEffect(() => {
     const current = chart.current;
     if (!current) return;
     // Updating the existing axis preserves any range set by dragging it with a mouse.
     current.getYAxes({ paneId: "candle_pane" })[0]?.override({ gap: axisGap() });
     current.resize();
-  }, [readoutSpace, traderRoom]);
+  }, [top, traderRoom]);
   useLayoutEffect(() => {
     readMarksAfterLayout();
-  }, [readoutSpace, traderRoom]);
+  }, [top, traderRoom]);
   // The library makes the axis only when a bar changes: it is built again when the price now leaves it or moves onto another label.
   useLayoutEffect(() => {
     const built = axis.current;
@@ -786,13 +794,13 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const note = marksNote({ hidden: hiddenPeople || hidden, unsized }, minTrade.value, marksSince(sinceMs, bars, interval));
   return (
     <MarkerUnitsContext value={units}>
-    <div className={styles.chart} data-kline-chart="" data-price-move={priceMove ?? undefined}>
+    <div className={styles.chart} data-kline-chart="" {...dyn({ "--kline-base": plotBase } as CSSProperties)} data-price-move={priceMove ?? undefined}>
+      <Readout plotted={view.display} latestAvailable={latestAvailable} smoothed={smoothed} hovered={view.hovered} interval={interval} precision={precision} capPlaces={view.capPlaces} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
       <BubbleStage>
-        <Readout passed={view.passed} newest={bars} hovered={view.hovered} interval={interval} precision={precision} capPlaces={view.capPlaces} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
         <ChartTradeLabels live={live} phone={phone} sources={sources} view={view} />
         {showPrint && <CandlePrint interval={interval} anchor={view.print} end={view.printEnd} rem={view.rem} hovered={view.hovered} away={view.away} />}
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
-          onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": plotBase } as CSSProperties)} />
+          onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} />
         {!held && <SignalLayer store={signalStore} />}
         {hasMarkers && <PeopleBubbles held={held} signalStore={signalStore} signals={signals} keyNames={keyNames} tagAt={tagAt} priceHeight={priceHeight} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} arriving={arriving} />}
         {legendFoot !== null && <ChartLegend held={held} signals={signals} note={note} onShowAll={() => minTrade.set(0)}
@@ -931,7 +939,7 @@ function useCandleStyle(chart: RefObject<Chart | null>, host: RefObject<HTMLDivE
   useLayoutEffect(() => {
     if (host.current) chart.current?.setStyles({ candle: candleStyle(style, palette(host.current)) });
   }, [chart, host, style, layout, theme]);
-  return !isLine;
+  return !isLine && picked !== "heikin-ashi";
 }
 
 const indicatorLine = (color: string, size = 1) => ({ color, size, smooth: false, style: "solid" as const, dashedValue: [4, 3] });
@@ -1129,22 +1137,21 @@ function barAt(chart: Chart, x: number): number | null {
  * zone, open, high, low, close, the change from the bar before, and its volume. The region stays so keyboard steps
  * are heard; with nothing inspected it is empty, and the price axis carries last, high and low.
  */
-function Readout({ passed, newest, hovered, interval, precision, capPlaces, marketCap, dollar, quoteSymbol, spoken }: Readonly<{
-  /** What left the range and still stands on the plot, then what the range holds. */
-  passed: Signal<readonly Bar[]>; newest: readonly Bar[];
+function Readout({ plotted, latestAvailable, smoothed, hovered, interval, precision, capPlaces, marketCap, dollar, quoteSymbol, spoken }: Readonly<{
+  plotted: Signal<readonly Bar[]>; latestAvailable: boolean; smoothed: boolean;
   hovered: Signal<number | null>; interval: CandleInterval; precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
   capPlaces: Signal<number>;
   /** Read out each change, while the keyboard steps through the bars. */
   spoken: boolean;
 }>) {
   const at = useSignal(hovered);
-  const before = useSignal(passed);
-  const bars = [...before, ...newest];
-  const index = at === null ? -1 : bars.findIndex((bar) => bar.timestamp === at);
-  const bar = index < 0 ? undefined : bars[index];
+  const bars = useSignal(plotted);
+  const selected = at === null ? -1 : bars.findIndex(bar => bar.timestamp === at);
+  const index = selected < 0 ? bars.length - 1 : selected;
+  const bar = bars[index];
   const units = { precision, capPlaces: useSignal(capPlaces), marketCap, dollar, quoteSymbol };
   return <div className={styles.readoutRegion} aria-live={spoken ? "polite" : "off"}>
-    {bar && <CandleReadout bar={bar} interval={interval} previous={bars[index - 1]?.close} latest={false} {...units} />}
+    {bar && <CandleReadout bar={bar} interval={interval} previous={bars[index - 1]?.close} inspecting={selected >= 0} latestAvailable={latestAvailable} smoothed={smoothed} {...units} />}
   </div>;
 }
 
@@ -1155,40 +1162,45 @@ function stillPlotted(shown: readonly Bar[], before: string, from: string) {
   return before.split(" ").every((source) => current.has(source)) ? shown : [];
 }
 
-/** Older bars only ever join: their number says whether they changed. */
-function keepPassed(passed: Signal<readonly Bar[]>, plotted: readonly Bar[], inRange: number) {
-  const count = plotted.length - inRange;
-  if (count !== passed.get().length) passed.set(plotted.slice(0, count));
-}
-
-function CandleReadout({ bar, interval, previous, latest, precision, capPlaces, marketCap, dollar, quoteSymbol }: Readonly<{
-  bar: Bar; interval: CandleInterval; previous: number | undefined; latest: boolean;
+function CandleReadout({ bar, interval, previous, inspecting, latestAvailable, smoothed, precision, capPlaces, marketCap, dollar, quoteSymbol }: Readonly<{
+  bar: Bar; interval: CandleInterval; previous: number | undefined; inspecting: boolean; latestAvailable: boolean; smoothed: boolean;
   precision: number; capPlaces: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
 }>) {
   const dateTime = useMemo(() => readoutDate(interval), [interval]);
-  return <p className={styles.readout} data-kline-readout={latest ? undefined : ""} data-latest-bar={latest || undefined} data-no-trades={(bar.volume === 0 && !bar.unseen) || undefined}>
-    <span className={styles.readoutLine}>
-      <span className={styles.readoutTime}>
-        <time dateTime={new Date(bar.timestamp).toISOString()}>{dateTime.format(bar.timestamp)}</time>
-        {bar.volume === 0 && !bar.unseen && <span className={styles.readoutTag}>No trades</span>}
-      </span>
-      {!bar.unseen && <span className={styles.readoutVolume}><abbr title="Volume">Vol</abbr> {volumeText(bar.volume)} {quoteSymbol}</span>}
+  const stale = !inspecting && !latestAvailable;
+  return <p className={styles.readout} data-kline-readout={inspecting ? "" : undefined} data-latest-bar={(!inspecting && latestAvailable) || undefined} data-last-known={stale || undefined}>
+    <ReadoutPrices bar={bar} previous={previous} precision={precision} capPlaces={capPlaces} marketCap={marketCap} dollar={dollar} />
+    <span className={styles.readoutStats}>
+      <ReadoutStats bar={bar} previous={previous} quoteSymbol={quoteSymbol} />
     </span>
-    <ReadoutPrices bar={bar} previous={previous ?? bar.open} precision={precision} capPlaces={capPlaces} marketCap={marketCap} dollar={dollar} />
+    <span className={styles.readoutMeta}>
+      {smoothed && <span data-heikin-ashi="" title="Averaged candles. The price line uses the latest trade.">Heikin Ashi</span>}
+      {stale && <span>Last known</span>}
+      <time dateTime={new Date(bar.timestamp).toISOString()}>{dateTime.format(bar.timestamp)}</time>
+    </span>
     <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {dollar ? "USD" : quoteSymbol}.</span>
   </p>;
 }
 
+function ReadoutStats({ bar, previous, quoteSymbol }: Readonly<{ bar: Bar; previous: number | undefined; quoteSymbol: string }>) {
+  if (bar.unseen) return null;
+  if (!bar.volume) return <span>No trades</span>;
+  const base = previous ?? bar.open;
+  const change = base > 0 ? (bar.close - base) / base : 0;
+  return <>
+    <span data-side={direction(change)}>{readoutChange(change)}</span>
+    <span><abbr title="Volume">Vol</abbr> {volumeText(bar.volume)} {quoteSymbol}</span>
+  </>;
+}
+
 const direction = (delta: number) => delta > 0 ? "up" : delta < 0 ? "down" : undefined;
 
-/** Open, high, low and close, coloured by the bar's direction, then the change from the close before. */
-function ReadoutPrices({ bar, previous, precision, capPlaces, marketCap, dollar }: Readonly<{ bar: Bar; previous: number; precision: number; capPlaces: number; marketCap: boolean; dollar: boolean }>) {
-  const change = previous > 0 ? (bar.close - previous) / previous : 0;
+/** Open, high, low and close, coloured by direction. A single trade takes its direction from the preceding close. */
+function ReadoutPrices({ bar, previous, precision, capPlaces, marketCap, dollar }: Readonly<{ bar: Bar; previous: number | undefined; precision: number; capPlaces: number; marketCap: boolean; dollar: boolean }>) {
   // A candle's four market caps take the axis's decimals, or more where they need them to read apart: $1.25M to $1.251M
   // is not $1.3M twice, and a candle at $1.2298K is not $1.2K beside an axis that says 1.2298K.
   const caps = capLabels([bar.open, bar.high, bar.low, bar.close], capPlaces);
-  const long = marketCap && caps.some(({ length }) => length > 6);
-  return <span className={styles.readoutPrices} data-long={long || undefined} data-side={direction(bar.close - bar.open)}>
+  return <span className={styles.readoutPrices} data-side={barTone(bar, previous)}>
     {(["O", "H", "L", "C"] as const).map((key, index) => {
       if (bar.unseen && key !== "C") return null;
       const value = bar[({ O: "open", H: "high", L: "low", C: "close" } as const)[key]];
@@ -1197,7 +1209,6 @@ function ReadoutPrices({ bar, previous, precision, capPlaces, marketCap, dollar 
         {marketCap ? <span className={styles.price}>${caps[index]}</span> : <PriceText value={value} precision={precision} prefix={dollar ? "$" : ""} />}
       </span>;
     })}
-    {!bar.unseen && <span data-side={direction(change)}>{readoutChange(change)}</span>}
   </span>;
 }
 
@@ -1215,10 +1226,13 @@ function readoutDate(interval: CandleInterval) {
     : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: PERIODS[interval].type === "second" ? "2-digit" : undefined, hourCycle: "h23", timeZoneName: "short" });
 }
 
-/** The candle's move as a signed percent with a true minus; a move that rounds to nothing carries no sign. */
+/** The candle's move as a signed percent with a true minus; a small move keeps its direction. */
 function readoutChange(change: number) {
   const text = Math.abs(change * 100).toFixed(2);
-  return `${!/[1-9]/.test(text) ? "" : change > 0 ? "+" : MINUS}${text}%`;
+  if (!change) return "0.00%";
+  const sign = change > 0 ? "+" : MINUS;
+  if (text === "0.00") return change > 0 ? "<+0.01%" : `>${MINUS}0.01%`;
+  return `${sign}${text}%`;
 }
 
 /** The axis fold: 0.0₄812 for 0.0000812. */
@@ -1362,7 +1376,8 @@ function fitBars(chart: Chart, { width, scale }: { width: number; scale: number 
   const bars = chart.getDataList();
   const count = bars.length;
   const period = chart.getPeriod();
-  const normal = chartBarFit(width, scale, count, period);
+  const inset = period?.type === "second" && period.span === 1 ? Math.max(0, lane - 12) : 0;
+  const normal = chartBarFit(width, scale + inset, count, period);
   const plot = width - (chart.getSize("candle_pane", "yAxis")?.width ?? 72);
   const capacity = Math.max(1, Math.floor((plot - Math.max(lane, normal.offset)) / normal.space));
   const recent = opens === "recent" ? recentBarCount(bars, capacity, now) : null;
@@ -1447,7 +1462,7 @@ function themeStyles(colors: Palette): DeepPartial<Styles> {
     candle: {
       type: "candle_solid",
       // A bucket nothing traded in carries the last price and is drawn faint, never as a trade (`barTone`).
-      bar: ({ current }) => tones[barTone(current)],
+      bar: ({ current, prev }) => tones[barTone(current, prev?.close)],
       // `last` only styles our own line and tag at the price now (`BLAST_PRICE_NOW`).
       priceMark: { high: { color: muted, textFamily: family }, low: { color: muted, textFamily: family }, last: { show: false, upColor: up, downColor: down, noChangeColor: muted, text: label } },
       // The readout over the plot carries the bar's time, prices and volume.

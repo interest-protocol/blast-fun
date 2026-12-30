@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, LIVE_AXIS_SHARE, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, liveBars, foldTrade, foldTrades, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { heikinAshi, axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, LIVE_AXIS_SHARE, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, liveBars, foldTrade, foldTrades, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 import { barReader } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
@@ -266,6 +266,9 @@ test("the current-price tag covers no axis label and no high or low mark", () =>
 
 test("a held bar is faint only when nothing traded in it", () => {
   assert.equal(barTone({ open: 1, close: 1, volume: 0 }), "held", "a carried bucket");
+  assert.equal(barTone({ open: 1, close: 1, volume: 5 }, .99), "up");
+  assert.equal(barTone({ open: 1, close: 1, volume: 5 }, 1.01), "down");
+  assert.equal(barTone({ open: 1, close: 1, volume: 0 }, .99), "held");
   assert.equal(barTone({ open: 1, close: 1, volume: 5 }), "flat", "a trade at the last price is still a trade");
   assert.equal(barTone({ open: 1, close: 2, volume: 5 }), "up");
   assert.equal(barTone({ open: 2, close: 1, volume: 5 }), "down");
@@ -292,6 +295,10 @@ test("a four-hour overview retains the first trade when all bars fit on a split 
   assert.equal(chartBarFit(744, 72, 144, { type: "day", span: 4 }).space, 5);
   assert.equal(chartBarFit(744, 72, 144, { type: "hour", span: 1 }).space, 5);
   assert.equal(chartBarFit(744, 72, 500, period).space, 5);
+});
+
+test("a narrow one-second chart keeps a visible body even when 150 bars could fit at two pixels", () => {
+  assert.equal(chartBarFit(420, 72, 150, { type: "second", span: 1 }).space, 4);
 });
 
 test("narrow plots retain readable candles without stretching sparse histories", () => {
@@ -370,4 +377,17 @@ test("the plot of a chart left open for hours is drawn again once it holds far m
   }
   assert.ok(longest <= 1_200, `${longest} bars held`);
   assert.ok(redrawn <= 4, `${redrawn} redraws in an hour`);
+});
+
+test("Heikin Ashi carries the prior average across quiet seconds, never across missing data or migration", () => {
+  const first = { timestamp: T0, open: 1, high: 6, low: 1, close: 4, volume: 2 };
+  const last = { timestamp: T0 + MINUTE, open: 8, high: 8, low: 8, close: 8, volume: 1 };
+  const plotted = heikinAshi([first, last]);
+  assert.deepEqual(plotted, [{ ...first, open: 2.5, close: 3 }, { ...last, open: 2.75, low: 2.75 }]);
+  assert.deepEqual(heikinAshi([last], undefined, plotted[0]), plotted.slice(1));
+  assert.deepEqual(heikinAshi([first, last], last.timestamp)[1], last);
+  for (const gap of [{ ...first, volume: 0 }, { ...first, unseen: true as const }]) {
+    assert.deepEqual(heikinAshi([gap, last]), [gap, last]);
+    assert.deepEqual(heikinAshi([last], undefined, gap), [last]);
+  }
 });

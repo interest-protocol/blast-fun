@@ -42,14 +42,13 @@
   padding: 0 .25rem;
   transform-origin: left;
   word-spacing: -.25rem;
-  border-radius: var(--rd-s);
-  font-size: .8125rem;
-  font-weight: 700;
+  font-size: .75rem;
+  font-weight: 500;
   line-height: 1.25rem;
 }
-.beside .float[data-side="buy"] { background: var(--up-soft); transform: translateY(calc(-100% - .5rem - var(--slot) * 1.5rem)); }
-.beside .float[data-side="sell"] { background: var(--down-soft); transform: translateY(calc(.5rem + var(--slot) * 1.5rem)); }
-.beside .float[data-tier="huge"] { font-size: .8125rem; }
+.beside .float[data-side="buy"] { transform: translateY(calc(-100% - .5rem - var(--slot) * 1.5rem)); }
+.beside .float[data-side="sell"] { transform: translateY(calc(.5rem + var(--slot) * 1.5rem)); }
+.beside .float[data-tier="huge"] { font-size: .8125rem; font-weight: 600; text-shadow: none; }
 /* Three a side stay clear of the plot's ends. */
 .beside .float:is([data-slot="3"], [data-slot="4"]) { display: none; }
 

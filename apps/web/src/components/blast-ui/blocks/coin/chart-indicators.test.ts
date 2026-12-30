@@ -38,9 +38,12 @@ test("an indicator's length is a whole number of candles; a band's width goes in
 });
 
 test("an unknown chart style is candles", () => {
+  assert.equal(parseChartStyle("heikin-ashi"), "heikin-ashi");
   assert.equal(parseChartStyle("line"), "line");
   assert.equal(parseChartStyle("renko"), "candles");
   assert.equal(parseChartStyle(null), "candles");
+  assert.equal(parseChartStyle("renko", "heikin-ashi"), "heikin-ashi");
+  assert.equal(parseChartStyle("candles", "heikin-ashi"), "candles");
 });
 
 test("a phone draws only the indicators that stand on the price", () => {

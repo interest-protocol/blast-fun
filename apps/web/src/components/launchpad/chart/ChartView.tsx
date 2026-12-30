@@ -798,15 +798,15 @@ function useIndicatorChoice(phone: boolean): IndicatorChoice {
   };
 }
 
-/** Candles until the viewer picks another style, which every coin then opens with. A chart with no menu for it (`offered`) keeps candles. */
-function useChartStyleChoice(offered: boolean): ChartStyleChoice {
-  const saved = useChartPreference("style");
+/** Live and history remember independent choices across coins. */
+function useChartStyleChoice(name: "style" | "live-style"): ChartStyleChoice {
+  const saved = useChartPreference(name);
   const [chosen, setChosen] = useState<ChartStyleId>();
   return {
-    value: offered ? chosen ?? parseChartStyle(saved) : "candles",
+    value: chosen ?? parseChartStyle(saved, name === "live-style" ? "heikin-ashi" : "candles"),
     set(value) {
       setChosen(value);
-      saveChartPreference("style", value);
+      saveChartPreference(name, value);
     },
   };
 }
@@ -1024,19 +1024,22 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const keyLevels = useKeyLevels(view);
   // Indicators are a coin page's (and its full screen's); every other chart keeps the bare candles.
   const indicators = { ...useIndicatorChoice(phone), missing: { BLAST_VWAP: vwapMissing(view) } };
-  const chartStyle = useChartStyleChoice(ranges);
+  const liveStyle = useChartStyleChoice("live-style");
+  const historyStyle = useChartStyleChoice("style");
+  const styleFor = ({ range, interval }: ChartControls) => range === "live" && interval === "1s" ? liveStyle : historyStyle;
   const drawing = useDrawings(pageRanges);
   const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
   const { retained, plotted, choose, reset } = useIntervalTransition(view);
   // Of the chart on screen: while the next interval loads, that is still the last one.
-  const picture = useChartPicture(plotted);
+  const plottedStyle = ranges ? styleFor(plotted.controls).value : "candles";
+  const picture = useChartPicture({ ...plotted, smoothed: plottedStyle === "heikin-ashi" });
   const empty = emptyHistory(view, { pageRanges, retained });
   return <DrawnOnChart value={drawing}><CoinChartToolsOpen value={tools}><PortalHost value={expanded}><ChartStudies view={view} visible={visible}>
     <CompactChartFrame head={<>
       <CompactChartTitle view={view} />
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
-        <CompactFilters view={{ ...view, onControls: choose }} ranges={ranges} phone={phone} indicators={indicators} chartStyle={chartStyle} picture={picture} />
+        <CompactFilters view={{ ...view, onControls: choose }} ranges={ranges} phone={phone} indicators={indicators} chartStyle={styleFor(view.controls)} picture={picture} />
         <PageChartTools page={pageRanges} phone={phone}
           draw={<DrawMenu drawing={drawing} />}
           picture={<ChartPictureMenu download={picture.download} copy={picture.copy} disabled={!plotted.geometry} className={styles.phoneTraders} />}
@@ -1047,7 +1050,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
         </PageChartTools>
       </div>
     </>} footer={!empty && <CoinReturnStrip external={source.curvePoolKey === null} active={view.controls.range} onRepick={() => reset.current?.()} interval={view.controls.interval} onRange={range => choose({ range, interval: rangeInterval(range) }, range !== "all")} />} notices={plotted.geometry && <CompactSourceNotices view={plotted} />} timing={view.timing}>
-    <ChartLayers visible={drawn} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={pageRanges ? indicators.on : NO_INDICATORS} settings={indicators.settings} chartStyle={chartStyle.value}>
+    <ChartLayers visible={drawn} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={pageRanges ? indicators.on : NO_INDICATORS} settings={indicators.settings} chartStyle={plottedStyle}>
       <ChartReset value={reset}><ChartPicture value={picture.plot}><FirstFullDay value={plotted.firstFullDay}><CompactChartBody view={plotted} traders={drawn && traders.on} empty={empty} /></FirstFullDay></ChartPicture></ChartReset>
     </ChartLayers>
     {retained ? <ChartPriceStatus className={clsx(styles.note, styles.alertCard, styles.intervalStatus)}

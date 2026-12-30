@@ -502,7 +502,7 @@
 }
 
 .fullChart .chart[data-compact-chart] { --kline-grow: 0px; }
-.fullChart .plotStage :is([data-kline-plot], [data-chart-skeleton]) {
+.fullChart .plotStage :is([data-kline-chart], [data-chart-skeleton]) {
   block-size: max(12rem, 100dvh - var(--full-chart-chrome, 7rem) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
 .fullChart .plotStage:has(.alertSlot:not(:empty)) { --full-chart-chrome: 12rem; }

@@ -1110,12 +1110,15 @@ test("one desktop menu shows the selected interval and switches between live and
     assert.equal(trigger().textContent, "1m");
     const toolbar = [...container.querySelectorAll("[data-range-tools] button")];
     assert.deepEqual(toolbar.slice(0, 3).map(item => item.getAttribute("aria-label")?.split(":")[0]), ["Candle interval", "Chart style", "Indicators"]);
+    const style = () => container.querySelector('[aria-label^="Chart style:"]')?.getAttribute("aria-label");
+    assert.equal(style(), "Chart style: Candles");
     await pick("1h");
     assert.deepEqual(picked.pop(), [{ range: "all", interval: "1h" }, true]);
     await pick("1s");
     assert.deepEqual(picked.pop(), [{ interval: "1s", range: "live" }, true]);
     await render({ range: "live", interval: "1s" });
     assert.equal(trigger().textContent, "1s");
+    assert.equal(style(), "Chart style: Heikin Ashi");
     await pick("30s");
     assert.deepEqual(picked.pop(), [{ range: "all", interval: "30s" }, true]);
     await pick("5m");

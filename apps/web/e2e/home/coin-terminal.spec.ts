@@ -205,7 +205,7 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     }
     const docked = frame !== "desktop";
     const trade = docked ? "[data-coin-trade-dock]" : '[aria-label="Trade direction"]';
-    const plot = "[data-chart-skeleton], [data-kline-plot]";
+    const plot = "[data-chart-skeleton], [data-kline-chart]";
     const box = async (selector: string) => {
       // The server can replace the fallback between a visibility check and a separate measurement.
       const bounds = await page.waitForFunction(query => {
@@ -280,6 +280,60 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     for (const field of ["x", "y", "width", "height"] as const) {
       assert.ok(Math.abs(before[field] - settled[field]) <= 1, `plot ${field} changed from ${before[field]} to ${settled[field]}`);
     }
+  });
+}
+
+for (const frame of ["phone", "desktop"] as const) {
+  test(frame + " candle values stay above the canvas while inspecting and switching chart styles", async t => {
+    const { page } = await openHome(t, { frame, path: "/", reducedMotion: true,
+      storage: { "blast.coin-chart.style": "line" },
+    });
+    if (frame === "phone") await page.setViewportSize({ width: 320, height: 658 });
+    await stub.busyChart("AUG");
+    await page.goto(path + "?range=live&interval=1s", { waitUntil: "load", timeout: 60_000 });
+    const plot = page.locator("[data-kline-plot][data-timing-state=settled]").first();
+    await plot.waitFor();
+    const row = page.locator("[data-latest-bar], [data-kline-readout], [data-last-known]").first();
+    const check = async () => {
+      await row.waitFor();
+      const bounds = await row.evaluate(element => ({
+        bottom: element.getBoundingClientRect().bottom,
+        fits: element.scrollWidth <= element.clientWidth,
+        labels: [...element.querySelectorAll("abbr")].map(label => label.title),
+      }));
+      assert.deepEqual(bounds.labels, ["Open", "High", "Low", "Close", "Volume"]);
+      assert.ok(bounds.fits && bounds.bottom <= (await plot.boundingBox())!.y + 1);
+    };
+    await check();
+    const smoothed = row.locator("[data-heikin-ashi]");
+    await smoothed.waitFor();
+    const chooseStyle = async (label: string) => {
+      if (frame === "phone") {
+        await page.getByText("Chart tools", { exact: true }).first().click();
+        await page.locator('[aria-label^="Chart range and interval"]').first().click();
+      } else {
+        await page.locator('[aria-label^="Chart style:"]').first().click();
+      }
+      await page.getByText(label, { exact: true }).last().click();
+      if (frame === "phone") await page.getByRole("button", { name: "Done", exact: true }).last().click();
+    };
+    await chooseStyle("Candles");
+    await smoothed.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => localStorage.getItem("blast.coin-chart.style")), "line", "Live leaves history alone");
+    await page.reload();
+    await plot.waitFor();
+    await check();
+    assert.equal(await smoothed.count(), 0, "Live remembers regular candles");
+    await chooseStyle("Heikin Ashi");
+    await smoothed.waitFor();
+    await plot.focus();
+    await page.keyboard.press("Home");
+    await page.locator("[data-kline-readout]").first().waitFor();
+    await check();
+    const before = await plot.boundingBox();
+    await page.keyboard.press("End");
+    await check();
+    assert.deepEqual(await plot.boundingBox(), before, "inspecting other values keeps the canvas still");
   });
 }
 

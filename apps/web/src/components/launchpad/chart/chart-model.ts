@@ -91,7 +91,7 @@ export function tradedBuckets(candles: ChartCandlePage["candles"]): number[] {
 }
 
 /** A quiet coin's Live view reaches back past its five minutes until it holds this many seconds that traded. */
-export const LIVE_TRADED_SECONDS = 60;
+export const LIVE_TRADED_SECONDS = 150;
 
 /**
  * Where the Live view starts: five minutes back (`from`), or further where fewer than `LIVE_TRADED_SECONDS` traded since,

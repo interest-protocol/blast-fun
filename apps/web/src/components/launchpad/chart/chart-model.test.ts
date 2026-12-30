@@ -333,8 +333,9 @@ test("Live shows five minutes of a busy coin, and a quiet coin's latest trades i
   const from = NOW - LIVE_CHART_SPAN_MS;
   const busy = Array.from({ length: 200 }, (_, index) => traded(400 - index * 2));
   assert.equal(liveWindowStart(busy, from), from, "every trade in the window, and none before it");
-  const quiet = Array.from({ length: 100 }, (_, index) => traded(100_000 - index * 60));
-  assert.equal(liveWindowStart(quiet, from), quiet[100 - LIVE_TRADED_SECONDS]!.bucketStart);
+  assert.equal(LIVE_TRADED_SECONDS, 150);
+  const quiet = Array.from({ length: 220 }, (_, index) => traded(100_000 - index * 60));
+  assert.equal(liveWindowStart(quiet, from), quiet[220 - LIVE_TRADED_SECONDS]!.bucketStart);
   assert.equal(liveWindowStart([traded(9_000), traded(8_000, 0n)], from), NOW - 9_000_000, "a coin with one trade shows it");
   assert.equal(liveWindowStart([], from), from);
 });

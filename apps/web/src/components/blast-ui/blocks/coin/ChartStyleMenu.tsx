@@ -8,7 +8,7 @@ import { CHART_STYLES, type ChartStyleChoice, type ChartStyleId } from "./chart-
 import menu from "./ChartMenu.module.css";
 
 const STYLE_ICONS: Record<ChartStyleId, ReactNode> = {
-  candles: <ChartCandlesIcon />, hollow: <HollowCandlesIcon />, bars: <ChartBarsIcon />, line: <PriceTraceIcon />, area: <ChartAreaIcon />,
+  candles: <ChartCandlesIcon />, "heikin-ashi": <ChartCandlesIcon />, hollow: <HollowCandlesIcon />, bars: <ChartBarsIcon />, line: <PriceTraceIcon />, area: <ChartAreaIcon />,
 };
 
 /** The chart's candle style, beside the candle sizes as on Pump.fun, Fomo and Hyperliquid. The button shows the style in use. */

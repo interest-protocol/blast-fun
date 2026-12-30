@@ -69,19 +69,21 @@ export function registerStudies() {
       const { realFrom, realTo } = chart.getVisibleRange();
       const migration = indicator.extendData;
       ctx.save();
-      ctx.strokeStyle = chart.getStyles().yAxis.tickText.color;
-      ctx.globalAlpha = .65;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
+      const { upColor, downColor, noChangeColor } = chart.getStyles().candle.priceMark.last;
+      ctx.globalAlpha = .75;
+      ctx.lineWidth = chart.getBarSpace().bar >= 5 ? 1.5 : 1;
       for (let i = Math.max(1, realFrom); i < Math.min(realTo, bars.length); i++) {
         const before = bars[i - 1];
         const after = bars[i];
         if (!before || !after || (migration !== undefined && before.timestamp < migration && after.timestamp >= migration)) continue;
         if (before.high >= after.low && before.low <= after.high && before.high !== before.low && after.high !== after.low) continue;
+        if (!before.volume || !after.volume) continue;
+        ctx.strokeStyle = after.open > before.close ? upColor : after.open < before.close ? downColor : noChangeColor;
+        ctx.beginPath();
         ctx.moveTo(xAxis.convertToPixel(i - 1), yAxis.convertToPixel(before.close));
         ctx.lineTo(xAxis.convertToPixel(i), yAxis.convertToPixel(after.open));
+        ctx.stroke();
       }
-      ctx.stroke();
       ctx.restore();
       return true;
     },

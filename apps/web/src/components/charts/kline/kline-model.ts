@@ -5,6 +5,23 @@ import { barReader, dollarBars, flatBar, joinBars, type Bar } from "./candle-bar
 
 export type { Bar } from "./candle-bars.ts";
 
+/** Display only. The optional seed is the preceding plotted candle when replacing or appending live bars. */
+export function heikinAshi(bars: readonly Bar[], migration?: number, seed?: Bar): readonly Bar[] {
+  let prior = seed;
+  return bars.map(bar => {
+    if (bar.unseen || !bar.volume) {
+      prior = undefined;
+      return bar;
+    }
+    const reset = migration !== undefined && prior && prior.timestamp < migration && bar.timestamp >= migration;
+    const base = !reset && prior?.volume && !prior.unseen ? prior : bar;
+    const open = (base.open + base.close) / 2;
+    const close = (bar.open + bar.high + bar.low + bar.close) / 4;
+    prior = { ...bar, open, close, high: Math.max(bar.high, open, close), low: Math.min(bar.low, open, close) };
+    return prior;
+  });
+}
+
 /**
  * Every source's candles as one series, oldest first, priced per whole token in the shown
  * unit (USD when `quoteUsd` is known). A bucket both sources hold (the migration bucket)
@@ -107,7 +124,7 @@ export function barChanges(shown: readonly Bar[], next: readonly Bar[], inspecti
 }
 
 function sameBar(a: Bar, b: Bar): boolean {
-  return a.timestamp === b.timestamp && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume && a.turnover === b.turnover && sameCount(a.bought, b.bought);
+  return a.unseen === b.unseen && a.timestamp === b.timestamp && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume && a.turnover === b.turnover && sameCount(a.bought, b.bought);
 }
 
 /** Coins summed here trade by trade differ from the server's sum in their last digits. That redraws nothing. */
@@ -292,7 +309,9 @@ export function chartBarFit(width: number, scale: number, count: number, period?
     const space = Math.min(2, (plot - 12) / count);
     if (space >= 1.5) return { space, offset: (plot - space * count) / 2 };
   }
-  return barFit(plot - 12, count, fourHour);
+  const fit = barFit(plot - 12, count, fourHour);
+  // A single trade can be just a dash. Leave it at least four pixels of breathing room.
+  return period?.type === "second" && period.span === 1 && fit.space < 4 ? { ...fit, space: 4 } : fit;
 }
 
 /** Show the last trade when the normal window would contain only inactive buckets. */
@@ -377,12 +396,14 @@ export function fewerTicks<T extends AxisTick>(ticks: readonly T[]): readonly T[
 
 /**
  * How a bar is coloured. A bar with no volume is a held bucket carrying the last price, never a trade: it is drawn
- * faint. A traded bar is up or down on its own open, or flat when it closed where it opened.
+ * faint. A traded bar takes its direction from its open, then the prior close when the two prices match.
  */
-export function barTone(bar: Readonly<{ open: number; close: number; volume?: number }> | null): "up" | "down" | "flat" | "held" {
+export function barTone(bar: Readonly<{ open: number; close: number; volume?: number }> | null, previousClose?: number): "up" | "down" | "flat" | "held" {
   if (!bar || !bar.volume) return "held";
-  if (bar.close > bar.open) return "up";
-  if (bar.close < bar.open) return "down";
+  // A single-price bar still has a direction relative to the preceding trade.
+  const base = bar.open === bar.close ? previousClose ?? bar.open : bar.open;
+  if (bar.close > base) return "up";
+  if (bar.close < base) return "down";
   return "flat";
 }
 
