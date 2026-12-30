@@ -549,6 +549,7 @@
 .chartSettings + button { flex-shrink: 0; }
 .chartSettings fieldset { margin: 0; border: 0; padding: 0; min-inline-size: 0; }
 .chartSettings legend { padding: 0; margin-block-end: .625rem; font-size: .875rem; font-weight: 600; }
+.intraday { margin: 0 0 .5rem; color: var(--ink-2); font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .chartSettings .legend { gap: .75rem; }
 .choices { display: grid; gap: .5rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .choices:has(> :last-child:nth-child(6)), .choices:has(> :last-child:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }

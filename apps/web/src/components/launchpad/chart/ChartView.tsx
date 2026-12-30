@@ -40,7 +40,7 @@ import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { CoinHistoryEmpty } from "#web/components/blast-ui/blocks/coin/CoinHistoryEmpty.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { CHART_PERIODS } from "#web/components/blast-ui/blocks/coin/chart-periods.ts";
-import { CoinChartToolsOpen } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
+import { CoinChartToolsOpen, intradayMoves } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 import { CoinReturnStrip } from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx";
 import { ChartCandlesIcon, ExpandIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
@@ -502,6 +502,7 @@ function PhoneChartFilters({ view, indicators, chartStyle, picture }: Readonly<{
   const { range, interval } = controls;
   const compact = useContext(CoinChartToolsOpen) !== null;
   const page = useContext(CoinPageRanges);
+  const moves = page && intradayMoves(page).join(" · ");
   const sizes = view.livePreset ? LIVE_CHART_INTERVALS : CHART_INTERVALS;
   return <>
     <DisclosureButton className={clsx(styles.timeframe, toolbar.action)} variant="ghost" leadingIcon={<ChartCandlesIcon />} size="md" aria-haspopup="dialog" aria-expanded={open} data-interval-menu=""
@@ -513,6 +514,7 @@ function PhoneChartFilters({ view, indicators, chartStyle, picture }: Readonly<{
       <div className={styles.chartSettings}>
         <fieldset>
           <legend>Time range</legend>
+          {moves && <p className={styles.intraday}>Price change · {moves}</p>}
           <div className={styles.choices}>
             {CHART_PERIODS.map(period => <KitButton key={period.range} size="lg" className={toolbar.filter}
               aria-pressed={range === period.range}

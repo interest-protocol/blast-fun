@@ -1,4 +1,5 @@
 import { createContext } from "react";
+import { formatChange } from "./price-change.ts";
 
 /** Price windows returned by the market data service. */
 export const RETURN_WINDOWS = ["1h", "6h", "24h", "7d", "30d", "all"] as const;
@@ -12,3 +13,11 @@ export type ReturnWindow = (typeof RETURN_WINDOWS)[number];
 
 /** Outside a narrow coin terminal the chart always offers its own toolbar. */
 export const CoinChartToolsOpen = createContext<boolean | null>(null);
+
+/** The same intraday moves in the day hint and in the touch settings. */
+export function intradayMoves(returns: CoinReturns, before = returns.before && new Set(returns.before)) {
+  return (["1h", "6h"] as const).flatMap(period => {
+    const move = returns[period];
+    return move == null || before?.has(period) ? [] : [period + " " + formatChange(move)];
+  });
+}

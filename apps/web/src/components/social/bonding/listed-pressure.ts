@@ -21,10 +21,14 @@ const recentWindow = (count: number) => count === 1 ? "last trade" : `last ${cou
 export type TradeCounts = Readonly<{ buys: number; sells: number; window: string }>;
 
 /** A listed coin without a dollar window. DEX counts include unpriced swaps, so never turn them into dollar shares. */
-export function listedPressure(day: HomeCoin["dex_swaps"], swaps: readonly Swap[], live: boolean, now: number | null): Pressure | TradeCounts | null {
+export function listedPressure(day: HomeCoin["dex_swaps"], swaps: readonly Swap[], live: boolean, now: number | null, tracked?: Pick<TradeCounts, "buys" | "sells"> | null): Pressure | TradeCounts | null {
   if (day?.sides && day.count && fresh(day.to_ms, now)) return { ...day.sides, window: "24h" };
   const [newest] = swaps;
-  if (!newest || (!live && !fresh(newest.timestamp_ms, now))) return null;
+  // The completed pool day ends at the previous five-minute close. A usable
+  // tape reflects the latest swap immediately, with its own shorter label.
+  if (!newest || (!live && !fresh(newest.timestamp_ms, now))) {
+    return tracked ? { buys: tracked.buys, sells: tracked.sells, window: "24h · tracked pools" } : null;
+  }
   const priced = tapePressure(swaps, live, now);
   if (priced) return swaps.length === 1 ? { ...priced, window: recentWindow(1) } : priced;
   const buys = swaps.filter((swap) => swap.side === "buy").length;
