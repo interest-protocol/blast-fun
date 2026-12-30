@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
@@ -28,6 +28,9 @@ const AT_ONCE = 2;
 /** 4 lists every 5s and 16 every 15s need 28 starts in 15s. Leave room for a late tick. */
 export const PAD_HOME_TICK_MS = 200;
 const START_GAP_MS = 400;
+// Allow the reader's six-second snapshot plus checkout and transfer. A crashed owner loses its turn automatically.
+const SCHEDULED_READ_MS = 7_000;
+const GLOBAL_LEASE_MS = SCHEDULED_READ_MS + 500;
 const RETRY_STORE_MS = 1_000;
 /** What the app opens with is read more often than one launchpad's own lists. */
 const everyMs = (scope: PadHomeScope) => (scope === "all" ? 1 : 3) * PAD_HOME_READ_MS;
@@ -106,22 +109,38 @@ redis.call("SET", KEYS[1], ARGV[2], "PX", ARGV[3])
 return 1`);
 
 /** Take at most one scheduled turn across all servers, even if the last read already failed.
- * KEYS[1] spaces starts. The rest are the same page leases as interactive reads, most overdue first.
- * Return the winner and remaining lease times so followers also know when each page is due. */
+ * KEYS[1] spaces starts. KEYS[2] protects the four market-wide lists from running on top of each other.
+ * A busy market-wide read leaves individual pads eligible. The remaining keys are each page's normal turn. */
 const scheduledTurn = redisScript(`
 if redis.call("EXISTS", KEYS[1]) == 1 then return {} end
+local busy = redis.call("GET", KEYS[2])
 local result = {0}
-for i = 2, #KEYS do
+for i = 3, #KEYS do
+  local every = tonumber(ARGV[i])
+  local global = every == ${PAD_HOME_READ_MS}
   local left = redis.call("PTTL", KEYS[i])
-  if left == -2 and result[1] == 0 then
-    redis.call("SET", KEYS[i], "1", "PX", ARGV[i])
+  if left == -2 and result[1] == 0 and not (global and busy) then
+    if global then redis.call("SET", KEYS[2], ARGV[2], "PX", ${GLOBAL_LEASE_MS}) end
+    redis.call("SET", KEYS[i], ARGV[2], "PX", global and ${GLOBAL_LEASE_MS} or every)
     redis.call("SET", KEYS[1], "1", "PX", ARGV[1])
-    result[1] = i - 1
-    left = tonumber(ARGV[i])
+    result[1] = i - 2
+    left = every
+  elseif global and busy and left > 0 and redis.call("GET", KEYS[i]) == busy then
+    left = left - ${GLOBAL_LEASE_MS - PAD_HOME_READ_MS}
   end
-  result[i] = left
+  result[i - 1] = left
 end
 return result`);
+
+/** Keep the original five-second cadence on success and failure. PEXPIRE deletes the turn if already due.
+ * A delayed owner cannot release another process's read or shorten its cooldown. */
+const finishGlobal = redisScript(`
+if redis.call("GET", KEYS[1]) ~= ARGV[1] then return 0 end
+redis.call("DEL", KEYS[1])
+if redis.call("GET", KEYS[2]) == ARGV[1] then
+  redis.call("PEXPIRE", KEYS[2], redis.call("PTTL", KEYS[2]) - ${GLOBAL_LEASE_MS - PAD_HOME_READ_MS})
+end
+return 1`);
 
 type Seen = Readonly<{ coin: PadHomeCoin; checkpoint: number; readMs: number }>;
 /** Each coin once, as the furthest checkpoint knew it. */
@@ -165,6 +184,7 @@ export function createPadHome({ store, read, now = Date.now, waits = { first: FI
   const volume = createReadCache<ReadonlyMap<string, Seen>>(PAD_HOME_READ_MS, 1, now);
   const codec = store && pageCodec(store.signingKey);
   const pages = new Map<string, Page>();
+  const globalKey = `${store?.namespace}:pad-home:v1:global`;
   const keyOf = (turn: Turn, what: "page" | "turn") => `${store?.namespace}:pad-home:v1:${idOf(turn)}:${what}`;
   const held = createReadCache<string | null>(HELD_MS, PAD_HOME_SCOPES.length, now, { ms: HELD_STALE_MS, label: "launchpad.pad_home" });
 
@@ -229,16 +249,14 @@ export function createPadHome({ store, read, now = Date.now, waits = { first: FI
       return alone();
     }
   }
-  async function readPage(turn: Turn, scheduled = false): Promise<void> {
-    if (!scheduled && !await takeTurn(turn)) return;
+  async function readPage(turn: Turn, owner?: string): Promise<void> {
+    if (!owner && !await takeTurn(turn)) return;
     const { scope, name } = turn;
     const [readMs, began] = [now(), performance.now()];
     const observe = (outcome: string, more: Readonly<Record<string, string | number>>, sampleRate = 1) =>
       observeMetric("launchpad.pad_home_list", { scope, list: name, outcome, ms: Math.round(performance.now() - began), ...more }, { sampleRate });
     try {
-      // The reader can spend six seconds on the snapshot. Finish inside this page's lease.
-      const timeoutMs = scheduled ? Math.min(7_000, everyMs(scope) - 250) : undefined;
-      const text = await read(padHomeListPath(scope, name), timeoutMs);
+      const text = await read(padHomeListPath(scope, name), owner ? SCHEDULED_READ_MS : undefined);
       const { coins, ...rest } = padHomePageSchema.parse(JSON.parse(text));
       if (scope !== "all" && coins.some(({ pad }) => pad !== scope)) throw new TypeError("A launchpad's list has another one's coin.");
       const page: Page = { readMs, page: { ...rest, coins: coins.map(slim) } };
@@ -247,6 +265,14 @@ export function createPadHome({ store, read, now = Date.now, waits = { first: FI
       observe(await publish(turn, readMs, body), { bytes: body.length }, 0.05);
     } catch (error) {
       observe("failed", { cause: errorLabel(error) });
+    } finally {
+      if (owner && scope === "all" && store) {
+        try {
+          await finishGlobal(store.redis, [globalKey, keyOf(turn, "turn")], [owner]);
+        } catch (error) {
+          observeMetric("launchpad.pad_home_store", { step: "release", outcome: "failed", cause: errorLabel(error) });
+        }
+      }
     }
   }
   const done = () => { running -= 1; next(); };
@@ -301,8 +327,11 @@ export function createPadHome({ store, read, now = Date.now, waits = { first: FI
     const turns = turnsOf(scope);
     const began = performance.now();
     const due = () => turns.filter((turn) => ageOf(turn) >= everyMs(scope));
-    await inTime(pull(due()), began + waits.old);
-    want(due());
+    const shared = await inTime(pull(due()), began + waits.old);
+    // Warm visits must not start a second global refresh behind the publisher's back.
+    // Keep on-demand reads for missing or old pages and when publishing is unavailable.
+    const publishing = scope === "all" && shared && now() < publisherUntil;
+    want(publishing ? due().filter(turn => ageOf(turn) >= OLD_MS) : due());
     await waitForReads(scope, turns, (missing) => began + (missing ? waits.first : waits.old));
     const home = answerOf(scope);
     const text = home && JSON.stringify(home);
@@ -315,6 +344,7 @@ export function createPadHome({ store, read, now = Date.now, waits = { first: FI
   const bornMs = now();
   let met = false;
   let nextTick = 0;
+  let publisherUntil = 0;
   async function schedule(): Promise<void> {
     // Keep one slot free for a cold interactive page, including during Redis contention.
     if (stopped || running >= AT_ONCE - 1) return;
@@ -323,16 +353,18 @@ export function createPadHome({ store, read, now = Date.now, waits = { first: FI
     const due = TURNS.filter(turn => dueAt(turn) <= now()).sort((a, b) => dueAt(a) - dueAt(b));
     if (!due.length) return;
     const alone = () => {
+      publisherUntil = 0;
       nextTick = now() + RETRY_STORE_MS;
       if (!stopped) want([due[0]!]);
     };
     if (!store) return alone();
     // Reserve capacity before the Redis round trip. A foreground read can arrive in the meantime.
     running += 1;
+    const owner = randomUUID();
     let chosen: Turn | undefined;
     try {
-      const result = await scheduledTurn(store.redis, [`${store.namespace}:pad-home:v1:pace`, ...due.map(turn => keyOf(turn, "turn"))],
-        [String(START_GAP_MS), ...due.map(turn => String(everyMs(turn.scope)))]);
+      const result = await scheduledTurn(store.redis, [`${store.namespace}:pad-home:v1:pace`, globalKey, ...due.map(turn => keyOf(turn, "turn"))],
+        [String(START_GAP_MS), owner, ...due.map(turn => String(everyMs(turn.scope)))]);
       const [winner, ...leases] = z.array(z.number().int()).parse(result);
       const at = now();
       leases.forEach((left, i) => { if (left > 0) nextMs.set(idOf(due[i]!), at + left); });
@@ -341,7 +373,7 @@ export function createPadHome({ store, read, now = Date.now, waits = { first: FI
       observeMetric("launchpad.pad_home_store", { step: "schedule", outcome: "failed", cause: errorLabel(error) });
       alone();
     } finally {
-      if (chosen && !stopped) void readPage(chosen, true).catch(() => undefined).finally(done);
+      if (chosen && !stopped) void readPage(chosen, owner).catch(() => undefined).finally(done);
       else done();
     }
   }
@@ -360,6 +392,7 @@ export function createPadHome({ store, read, now = Date.now, waits = { first: FI
         met = await pull(TURNS);
         if (!met) { nextTick = now() + RETRY_STORE_MS; return; }
       }
+      publisherUntil = now() + RETRY_STORE_MS;
       await schedule();
     },
     /** The server is going away: no more reads begin. */

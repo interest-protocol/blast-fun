@@ -46,6 +46,28 @@ function fleet(change: Partial<Record<ListName, Answer>> = {}) {
     return JSON.stringify({ ...answer, coins: answer.coins.map((coin) => ({ pad: query.get("pad") ?? "suipump", ...coin })) });
   };
   const get = (key: string) => { const found = values.get(key); return found && found.untilMs > ms ? found.value : null; };
+  const schedule = (rest: string[]) => {
+    const size = Number(rest[1]);
+    const [pace, active, ...turns] = rest.slice(2, 2 + size);
+    const [spacing, owner, ...intervals] = rest.slice(2 + size);
+    if (get(pace!) !== null) return [];
+    const winner = turns.findIndex((key, i) => get(key) === null && (Number(intervals[i]) !== PAD_HOME_READ_MS || !get(active!)));
+    if (winner !== -1) {
+      const every = Number(intervals[winner]);
+      const lease = { value: owner!, untilMs: ms + Math.max(every, 7_500) };
+      if (every === PAD_HOME_READ_MS) values.set(active!, lease);
+      values.set(turns[winner]!, lease);
+      values.set(pace!, { value: "1", untilMs: ms + Number(spacing) });
+    }
+    return [winner + 1, ...turns.map(key => get(key) === null ? -2 : values.get(key)!.untilMs - ms - (get(key) === get(active!) ? 2_500 : 0))];
+  };
+  const finish = (rest: string[]) => {
+    const [, , active, key, owner] = rest;
+    if (get(active!) !== owner) return 0;
+    values.delete(active!);
+    if (get(key!) === owner) values.set(key!, { value: owner!, untilMs: values.get(key!)!.untilMs - 2_500 });
+    return 1;
+  };
   const commands: string[] = [];
   const redis: RedisCommands = {
     async execute([command, ...rest]) {
@@ -53,16 +75,10 @@ function fleet(change: Partial<Record<ListName, Answer>> = {}) {
       if (down) throw new Error("away");
       if (command === "MGET") return rest.map(get);
       if (command === "EVALSHA" && rest[2]?.endsWith(":pace")) {
-        const size = Number(rest[1]);
-        const [pace, ...turns] = rest.slice(2, 2 + size);
-        const [spacing, ...intervals] = rest.slice(2 + size).map(Number);
-        if (get(pace!) !== null) return [];
-        const winner = turns.findIndex(key => get(key) === null);
-        if (winner !== -1) {
-          values.set(turns[winner]!, { value: "1", untilMs: ms + intervals[winner]! });
-          values.set(pace!, { value: "1", untilMs: ms + spacing! });
-        }
-        return [winner + 1, ...turns.map(key => get(key) === null ? -2 : values.get(key)!.untilMs - ms)];
+        return schedule(rest);
+      }
+      if (command === "EVALSHA" && rest[2]?.endsWith(":global")) {
+        return finish(rest);
       }
       if (command === "EVALSHA") {
         // The same as the script does: `pad-home.integration.test.ts` runs that one.
@@ -369,5 +385,23 @@ test("a fast cold page on this server can still start while scheduled reads hang
   assert.ok(shown.lists.trending);
   assert.ok(shown.lists.new);
   assert.ok(most() <= 2);
+  home.stop();
+});
+
+test("a warm global request leaves due lists to the active publisher but still refreshes when it stops", async () => {
+  const { server, asked, later, answers } = fleet();
+  await server().get();
+  const home = server();
+  later(6 * SECOND);
+  answers.trending = () => new Promise<string>(() => undefined);
+  await home.keepReady();
+  assert.equal((await home.get()).lists.new!.read_ms, NOW);
+  await settle();
+  assert.equal(asked.length, 5, "a foreground hit must not launch other global refreshes alongside the slow one");
+  answers.trending = page([1]);
+  later(6 * SECOND);
+  await home.get();
+  await settle();
+  assert.ok(asked.includes(padHomeListPath("all", "new"), 5), "without a recent tick, on-demand refresh still works");
   home.stop();
 });

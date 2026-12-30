@@ -63,14 +63,92 @@ test("four publishers spread Home starts across the fleet and keep the interacti
   };
   await tick();
   assert.equal(starts.length, 1, "one grant survives even a fast failure");
+  const remaining = Number(await redis.execute(["PTTL", `${store.namespace}:pad-home:v1:all:trending:turn`]));
+  assert.ok(remaining > 4_000 && remaining <= 5_000, "a fast failure keeps the original five-second turn");
   await tick();
   assert.equal(starts.length, 1);
   await new Promise(resolve => setTimeout(resolve, 400));
   await tick();
   assert.equal(starts.length, 2);
   assert.notEqual(starts[0], starts[1]);
-  assert.deepEqual(waits, [4_750, 4_750]);
+  assert.deepEqual(waits, [7_000, 7_000]);
   const interactive = createPadHome({ store, read: async () => answer(1) });
   assert.ok(await interactive.read("suipump"), "on-demand first reads do not queue behind scheduled grants");
   servers.forEach(server => server.stop());
+});
+
+test("a slow global refresh gets its snapshot without a competing scheduled global read or a duplicate at five seconds", { skip: !url }, async (t) => {
+  assert.ok(url && ["127.0.0.1", "localhost"].includes(new URL(url).hostname));
+  const redis = createRedisConnection(url, "cache");
+  await redis.warm();
+  const store = { redis, namespace: `test:${randomUUID()}`, signingKey: "synthetic" };
+  const calls: string[] = [];
+  let budget: number | undefined;
+  const gate = Promise.withResolvers<void>();
+  const first = createPadHome({ store, read: async (path, timeoutMs) => {
+    calls.push(path);
+    budget = timeoutMs;
+    await gate.promise;
+    return answer(1);
+  } });
+  const other = createPadHome({ store, read: async path => {
+    calls.push(path);
+    throw new Error("away");
+  } });
+  t.after(async () => {
+    first.stop();
+    other.stop();
+    gate.resolve();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    await redis.close();
+  });
+  await first.keepReady();
+  await new Promise(resolve => setTimeout(resolve, 450));
+  await other.keepReady();
+  assert.equal(calls.length, 2);
+  assert.match(calls[1]!, /[?&]pad=/, "a different pad can refresh, another global list must wait");
+  assert.equal(budget, 7_000);
+  const turn = `${store.namespace}:pad-home:v1:all:trending:turn`;
+  assert.ok(Number(await redis.execute(["PTTL", turn])) > 5_000, "a direct lookup cannot duplicate the slow read at five seconds");
+  await new Promise(resolve => setTimeout(resolve, 4_700));
+  await other.keepReady();
+  assert.match(calls[2]!, /[?&]pad=/);
+  const peek = createPadHome({ store, read: async path => { calls.push(path); throw new Error("away"); }, waits: { first: 20, old: 10 } });
+  await peek.read("all");
+  assert.equal(calls.filter(path => path === calls[0]).length, 1);
+  gate.resolve();
+  for (let i = 0; i < 40 && await redis.execute(["EXISTS", turn]); i++) await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal(await redis.execute(["EXISTS", turn]), 0, "a completed slow read is immediately eligible after five seconds");
+  assert.ok(await redis.execute(["EXISTS", turn.replace(/:turn$/, ":page")]), "the original result is published");
+  peek.stop();
+});
+
+test("a late publisher cannot release its replacement's global read", { skip: !url }, async (t) => {
+  assert.ok(url && ["127.0.0.1", "localhost"].includes(new URL(url).hostname));
+  const redis = createRedisConnection(url, "cache");
+  await redis.warm();
+  let released = false;
+  const observed = {
+    async execute(args: string[]) {
+      const result = await redis.execute(args);
+      if (args[3]?.endsWith(":global")) released = true;
+      return result;
+    },
+  };
+  const store = { redis: observed, namespace: `test:${randomUUID()}`, signingKey: "synthetic" };
+  const gate = Promise.withResolvers<void>();
+  const server = createPadHome({ store, read: async () => { await gate.promise; return answer(1); } });
+  t.after(async () => { server.stop(); gate.resolve(); await new Promise(resolve => setTimeout(resolve, 100)); await redis.close(); });
+  await server.keepReady();
+  const active = `${store.namespace}:pad-home:v1:global`;
+  const turn = `${store.namespace}:pad-home:v1:all:trending:turn`;
+  const life = Number(await redis.execute(["PTTL", active]));
+  assert.ok(life > 6_000 && life <= 7_500, "a lost publisher has a bounded lease");
+  // A later process acquired the same turn after the first one's lease elapsed.
+  for (const key of [active, turn]) await redis.execute(["SET", key, "replacement", "PX", "7500"]);
+  gate.resolve();
+  for (let i = 0; i < 40 && !released; i++) await new Promise(resolve => setTimeout(resolve, 25));
+  assert.ok(released, "wait for the old owner to attempt release");
+  assert.equal(await redis.execute(["GET", active]), "replacement");
+  assert.ok(Number(await redis.execute(["PTTL", turn])) > 5_000);
 });
