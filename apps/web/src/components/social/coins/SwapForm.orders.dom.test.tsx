@@ -92,12 +92,13 @@ function stillController(direction: "buy" | "sell") {
 const railControllers = { buy: stillController("buy"), sell: stillController("sell") };
 const railAsset = { coinType: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, quote: { coinType: usd.coinType, symbol: usd.symbol, decimals: usd.decimals, iconUrl: null } };
 const PLENTY = 10n ** 18n;
+const RAIL_ESTIMATE = { receive: "1", minimum: "1", minimumAtomic: 1n };
 
 /** The coin page's own rail, the ticket's other host. */
 function Rail({ first, quote, market }: Readonly<{ first: "buy" | "sell"; quote: bigint; market?: Ticket["market"] }>) {
   const [direction, setDirection] = useState(first);
   return <AppRouterContext value={{} as never}><TradeRail session={{ controllers: market?.controllers ?? railControllers, lastTrade: market?.lastTrade, direction, setDirection, balances: { quote, meme: PLENTY }, refresh() {}, rereadBalances() {} }} asset={railAsset}
-    ready reading={false} problem={null} payment={NO_PAYMENT} estimate={() => market ? { receive: "1", minimum: "1", minimumAtomic: 1n } : null} /></AppRouterContext>;
+    ready reading={false} problem={null} payment={NO_PAYMENT} estimate={() => market ? RAIL_ESTIMATE : null} /></AppRouterContext>;
 }
 
 /** The pooled coin's page, whose Buy and Sell turn. */

@@ -46,8 +46,8 @@ export function useTradeQuestions({ last, side, terms, fee, forgetFee, changed =
     question: asking ? `You may ${side} twice. Confirm ${side}` : null,
     /** What this press agrees to, or null when it only asks. */
     press: (minimumOut: bigint | undefined) => {
-      const agreed = !changed && (asking || maxFeeMist !== undefined) && here?.minimumOut !== undefined ? here.minimumOut : 0n;
-      const least = minimumOut !== undefined && agreed > minimumOut ? agreed : minimumOut;
+      const agreed = !changed && (asking || maxFeeMist !== undefined) ? here?.minimumOut : undefined;
+      const least = minimumOut !== undefined && agreed !== undefined && agreed > minimumOut ? agreed : minimumOut;
       const asks = open && !asking;
       setAsked({ trade, minimumOut: least, asks });
       return asks ? null : { minimumOut: least, maxFeeMist };
