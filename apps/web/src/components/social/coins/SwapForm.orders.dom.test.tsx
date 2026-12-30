@@ -78,7 +78,10 @@ type Ticket = Readonly<{ tab: "Limit" | "DCA"; side: "buy" | "sell"; phone?: boo
   /** Its pool trades against SUI, which the page's list names with no balance: it asked for the wallet, not for its coins. */
   suiPool?: boolean;
   /** The wallet the account menu answers with. */
-  account?: () => string | null }>;
+  account?: () => string | null;
+  /** What Market pays, and who prices and sends it. */
+  market?: MarketSide }>;
+type MarketSide = Readonly<{ amount: string } & Pick<Parameters<typeof SwapForm>[0]["trading"], "requestQuote" | "trade">>;
 
 /** A Market side that stands still: these tests are about the tickets beside it. */
 function stillController(direction: "buy" | "sell") {
@@ -97,15 +100,15 @@ function Rail({ first, quote }: Readonly<{ first: "buy" | "sell"; quote: bigint 
 }
 
 /** The pooled coin's page, whose Buy and Sell turn. */
-function Swap({ first, listed, outside, quote }: Readonly<{ first: "buy" | "sell"; listed: bigint; outside: boolean; quote: typeof usd }>) {
+function Swap({ first, listed, outside, quote, market }: Readonly<{ first: "buy" | "sell"; listed: bigint; outside: boolean; quote: typeof usd; market?: MarketSide }>) {
   const [side, setSide] = useState(first);
   const traded = { ...coin, atoms: listed, ...(outside ? { key: coin.coinType, presale: null } : {}) };
   const [inCoin, outCoin] = side === "buy" ? [quote, traded] : [traded, quote];
-  return <SwapForm active persistent focus={traded.key} inCoin={inCoin} outCoin={outCoin} field={typedAmount("", inCoin.decimals)} onField={() => undefined}
+  return <SwapForm active persistent focus={traded.key} inCoin={inCoin} outCoin={outCoin} field={typedAmount(market?.amount ?? "", inCoin.decimals)} onField={() => undefined}
     detail={false} onDetail={() => undefined} onFlip={() => setSide((now) => now === "buy" ? "sell" : "buy")} onPick={() => undefined} hidden={false} walletFee="sponsored"
     trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [],
       requestQuote: async (body) => ({ status: "ok", body: fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()), httpStatus: 200 }),
-      trade: async () => assert.fail("an order must never trade at market") }} />;
+      trade: async () => assert.fail("an order must never trade at market"), ...market }} />;
 }
 
 /** What signs around `form`: `signers`, the coin page's own wallet, or none that a test needs. */
@@ -116,7 +119,7 @@ function signedBy(form: ReactNode, signers: SignerSource | undefined, coinPage: 
 }
 
 /** The real ticket on a coin worth $1.6M, open on `tab`, with what a person can do to it. */
-async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], tones = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms, outside = false, suiPool = false, account = () => ME }: Ticket) {
+async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], tones = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms, outside = false, suiPool = false, account = () => ME, market }: Ticket) {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: phone && query.includes("760px") }));
   marketAt(1_600_000, suiPool ? sui : usd);
@@ -137,7 +140,7 @@ async function openTicket(t: test.TestContext, { tab, side, phone = false, signe
     container.remove();
   };
   t.after(close);
-  const form = host === "rail" ? <Rail first={side} quote={quote} /> : <Swap first={side} listed={listed} outside={outside} quote={suiPool ? { ...sui, atoms: 0n } : usd} />;
+  const form = host === "rail" ? <Rail first={side} quote={quote} /> : <Swap first={side} listed={listed} outside={outside} quote={suiPool ? { ...sui, atoms: 0n } : usd} market={market} />;
   await act(async () => root.render(withQueryClient(client, <ToastRoute show={(title, options) => { toasts.push(title); tones.push(options?.tone); }}><SocialViewerProvider signedIn getAccessToken={async () => null}>{signedBy(form, signers, coinPage)}</SocialViewerProvider></ToastRoute>)));
   const tabOf = (name: string) => [...container.querySelectorAll<HTMLElement>('[role="tab"]')].find((one) => one.textContent!.toLowerCase() === name.toLowerCase())!;
   const choose = (name: string) => act(async () => tabOf(name).click());
@@ -178,6 +181,35 @@ const SPACE_UP = () => [key("keyup", " "), mouse("click")];
 
 const PERCENT = '[aria-label^="Percent"]';
 const PAY_COIN = '[aria-label^="Pay with"]';
+
+// Astra, 2026-12-30: the press waits for its own price, and that price could land after the trader had moved on to Limit.
+for (const tab of ["Limit", "DCA"] as const) test(`a Market buy that still waits for its price is not sent once ${tab} takes its place`, async (t) => {
+  let sent = 0;
+  let asked = 0;
+  let held = false;
+  const { promise: price, resolve: land } = Promise.withResolvers<void>();
+  const view = await openTicket(t, { tab, side: "buy", market: {
+    amount: "5",
+    requestQuote: async (body) => {
+      if (held) { asked += 1; await price; }
+      return { status: "ok", body: fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()), httpStatus: 200 };
+    },
+    trade: async () => { sent += 1; return { status: "failed", code: "rejected", message: "No" }; },
+  } });
+  await view.choose("Market");
+  const button = () => view.tabOf("Market").closest("[data-blast-ui]")!.querySelector<HTMLButtonElement>("[data-trade]")!;
+  await waitFor(() => button().getAttribute("aria-disabled") !== "true", "a price for the amount", 3_000);
+  held = true;
+  await act(async () => button().click());
+  await waitFor(() => asked === 1, "the press asks for its own price", 3_000);
+  await view.choose(tab);
+  await act(async () => land());
+  await view.settle();
+  await view.choose("Market");
+  await view.settle();
+  assert.equal(sent, 0);
+  assert.match(button().textContent!, /^Buy/, "Market is ready for a new press");
+});
 
 test("a limit's market cap and percent write each other, and a percent follows the live cap", async (t) => {
   const { field, type, row } = await openTicket(t, { tab: "Limit", side: "buy" });

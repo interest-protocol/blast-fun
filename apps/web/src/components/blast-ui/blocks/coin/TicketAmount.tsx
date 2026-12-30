@@ -20,7 +20,7 @@ export function TicketAmount({ id, pay, get, waiting, alerts, error, notice }: R
   const { value, dollar = false, symbol } = pay;
   const unit = dollar || !symbol ? "" : ` ${symbol}`;
   return <div className={styles.hero} data-trade-panel="pay">
-    <label className="vh" htmlFor={pay.labelFor}>{pay.label}</label>
+    <label className="vh" htmlFor={pay.labelFor}>{pay.label}{symbol ? `, in ${symbol}` : null}</label>
     <AmountFit value={`${dollar ? "$" : ""}${value || "0"}${unit}`}>
       <div className={styles.amount} data-empty={value === "" || undefined}>
         {dollar ? <span aria-hidden="true">$</span> : null}

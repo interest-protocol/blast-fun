@@ -70,7 +70,10 @@ function PhoneTicket({ side, pay, get, trigger, settings, facts, costs, details 
   const list = `${id}-fees`;
   const locked = form.locked ?? ("working" in action && Boolean(action.working));
   const coin = side === "buy" ? pay.coin : get?.coin;
-  const button = "link" in action ? action : { ...action, "aria-describedby": clsx(action["aria-describedby"], status, list) };
+  const held = useHeldAction(root);
+  // An order goes as it was when the press began (`asPressed`); a trade goes only if nothing it says has changed since.
+  const terms = order ? undefined : [side, pay.value, pay.symbol, get.symbol].join(" ");
+  const button = "link" in action ? action : { ...action, terms, "aria-describedby": clsx(action["aria-describedby"], status, list) };
 
   // A press on the amount asks for the keys.
   function onFocus({ target }: FocusEvent) {
@@ -86,12 +89,12 @@ function PhoneTicket({ side, pay, get, trigger, settings, facts, costs, details 
           {trigger}
         </>}
         dock={(end) => <div className={styles.foot} data-keys={keys || undefined} data-sheet-dock="">
-          {keys ? <Keypad className={styles.keys} disabled={locked} form={() => root.current} /> : null}
+          {keys ? <Keypad className={styles.keys} disabled={locked} form={() => (held.current ? null : root.current)} /> : null}
           <div className={styles.fees} hidden={!open} id={list}><FactRows aria-label="Fees and terms" rows={rows} waiting={form.waiting} /></div>
           {choosing ? null : <div className={styles.line}>
             {coin ? <div className={styles.coin}><span>{side === "buy" ? "Pay with" : "Get"}</span>{coin}</div> : null}
             <DisclosureButton aria-controls={list} aria-expanded={open} className={styles.total} onClick={() => setOpen(!open)} variant="ghost">
-              Fees{total === null ? null : <> <b className="num">{total}</b></>}
+              <span>Fees{total === null ? null : <> <b className="num">{total}</b></>}</span>
             </DisclosureButton>
           </div>}
           {end}
@@ -103,7 +106,36 @@ function PhoneTicket({ side, pay, get, trigger, settings, facts, costs, details 
 /** The fees that no row names yet, so the list always adds up to the total. */
 function feeRows(fees: readonly TicketFee[] | null, ...lists: readonly (readonly FormFact[])[]): readonly FormFact[] {
   const named = new Set(lists.flat().map(({ label }) => label));
-  return (fees ?? []).flatMap(({ label, said }) => (named.has(label) ? [] : [{ label, value: said }]));
+  return (fees ?? []).flatMap(({ label, said, row = said }) => (named.has(label) ? [] : [{ label, value: row }]));
+}
+
+/** Whether a finger is down on the form's main button: what it is about to send must not change under it. */
+function useHeldAction(root: { readonly current: HTMLElement | null }): { readonly current: boolean } {
+  const held = useRef(false);
+  useEffect(() => {
+    let finger: number | null = null;
+    const down = ({ target, pointerId, isPrimary }: PointerEvent) => {
+      // The first finger down: none can still be on the button, whatever the browser left unsaid.
+      if (isPrimary) up({ pointerId: finger });
+      if (finger !== null || !(target instanceof Element) || !root.current?.contains(target) || !target.closest("[data-trade]")) return;
+      finger = pointerId;
+      held.current = true;
+    };
+    const up = ({ pointerId }: Readonly<{ pointerId: number | null }>) => {
+      if (pointerId !== finger) return;
+      finger = null;
+      held.current = false;
+    };
+    document.addEventListener("pointerdown", down);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", up);
+    return () => {
+      document.removeEventListener("pointerdown", down);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", up);
+    };
+  }, [root]);
+  return held;
 }
 
 /** Whether an order's number field is in use. The keys stay until a press lands on something that is not typed in. */

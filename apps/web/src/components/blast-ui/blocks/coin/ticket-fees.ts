@@ -8,6 +8,8 @@ export type TicketFee = Readonly<{
   usd: number | null;
   /** What stands for it without dollars: "0.3%", "0.004 SUI", "network fee". */
   said: string;
+  /** What its own row says, where `said` is only its name: "Set by the pool". */
+  row?: string;
 }>;
 
 /**

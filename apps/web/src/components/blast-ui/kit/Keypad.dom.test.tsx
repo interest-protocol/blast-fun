@@ -10,10 +10,10 @@ const { createRoot } = await import("react-dom/client");
 const { KeypadExample } = await import("./Keypad.example.client.tsx");
 
 /** The pad under a field that starts at 50, and the ways to press a key. */
-async function pad(t: import("node:test").TestContext, disabled = false) {
+async function pad(t: import("node:test").TestContext, disabled = false, still?: () => boolean) {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
-  await act(async () => root.render(<KeypadExample disabled={disabled} />));
+  await act(async () => root.render(<KeypadExample disabled={disabled} still={still} />));
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const field = container.querySelector("input")!;
   const key = (name: string) => [...container.querySelectorAll<HTMLButtonElement>("[data-keypad-keys] button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent) === name)!;
@@ -94,4 +94,16 @@ test("no key types while the wallet is asked", async (t) => {
   await tap("4", "Delete");
   await click("4");
   assert.equal(field.value, "50");
+});
+
+test("a key that goes down while nothing may be typed does nothing, even when it lifts later", async (t) => {
+  let still = true;
+  const { field, point, click, tap } = await pad(t, false, () => still);
+  await point("4", "pointerdown");
+  still = false;
+  await point("4", "pointerup");
+  await click("4", 1);
+  assert.equal(field.value, "50");
+  await tap("4");
+  assert.equal(field.value, "504");
 });

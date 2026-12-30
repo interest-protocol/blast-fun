@@ -6,7 +6,8 @@ import { installTestDom, secondTap } from "../../../../test/fixtures/social/test
 import type { CurvePayment } from "./CurvePayment";
 import type { LastTrade } from "./use-open-trade";
 
-installTestDom();
+const { window: dom } = installTestDom();
+Object.assign(globalThis, { InputEvent: dom.InputEvent });
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
@@ -63,6 +64,56 @@ async function panel(t: TestContext, direction: Side) {
     }),
   };
 }
+
+/** The panel on a phone, with its keypad, and what a finger does to a key. */
+async function phonePanel(t: TestContext, direction: Side) {
+  const original = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
+  const rail = await panel(t, direction);
+  await rail.show(FULL);
+  const finger = (type: string, name: string, pointerId: number) => act(async () => {
+    const key = [...rail.host.querySelectorAll("[data-keypad-keys] button")].find((one) => one.textContent === name)!;
+    key.dispatchEvent(new window.PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId, isPrimary: pointerId === 1 }));
+  });
+  return { ...rail, finger };
+}
+const typed = (direction: Side, amount: string) => ({ ...editing(direction), input: { ...inputOf(direction), amount } }) as State;
+
+// Astra, 2026-12-30: 1 SUI could become 10 while Buy was held, and the release sent it.
+test("while a finger holds the button on a phone, the keys type nothing, and it sends the amount it was pressed on", async (t) => {
+  for (const direction of ["buy", "sell"] as const) {
+    const rail = await phonePanel(t, direction);
+    await rail.send(["pointerdown", { pointerId: 1 }]);
+    await rail.finger("pointerdown", "0", 2);
+    await rail.finger("pointerup", "0", 2);
+    assert.deepEqual(rail.calls(), [], "the amount stays");
+    await rail.finger("pointerdown", "0", 2);
+    await rail.send(["pointerup", { pointerId: 1 }], ["click", { pointerId: 1, detail: 1 }]);
+    assert.deepEqual(rail.calls(), traded(direction));
+    await rail.finger("pointerup", "0", 2);
+    assert.deepEqual(rail.calls(), [], "nor does a key that was already down");
+    await rail.finger("pointerdown", "0", 1);
+    await rail.finger("pointerup", "0", 1);
+    assert.deepEqual(rail.calls().map(([name]) => name), ["edit"], "they type again once it is let go");
+  }
+});
+
+test("a press on a phone sends nothing once the amount is another one, however it changed", async (t) => {
+  const rail = await phonePanel(t, "buy");
+  await rail.send(["pointerdown", { pointerId: 1 }]);
+  await rail.set("buy", typed("buy", "50"));
+  await rail.send(["pointerup", { pointerId: 1 }], ["click", { pointerId: 1, detail: 1 }]);
+  assert.deepEqual(rail.calls(), []);
+});
+
+test("a phone's button names what leaves the wallet to the last digit", async (t) => {
+  const buy = await phonePanel(t, "buy");
+  await buy.set("buy", typed("buy", "1.239"));
+  assert.equal(buy.button().textContent, "Buy 1.239\u00a0SUI of TOAD");
+  const sell = await phonePanel(t, "sell");
+  await sell.set("sell", typed("sell", "23.456789"));
+  assert.equal(sell.button().textContent, "Sell 23.456789 TOAD");
+});
 
 const traded = (direction: Side) => [["edit", { ...inputOf(direction), minimumOut: MINIMUM }], ["submit", { confirmInWallet: true }]];
 

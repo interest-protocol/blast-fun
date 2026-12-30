@@ -20,7 +20,7 @@ const HOLD_MS = 500;
  * handlers, and never takes the focus. Fields join it by standing inside a `KeypadContext`.
  */
 export function Keypad({ form, disabled = false, className }: Readonly<{
-  /** The box whose number fields it types in. */
+  /** The box whose number fields it types in. Null while nothing may be typed: a key that goes down then does nothing, whenever it lifts. */
   form: () => Element | null;
   disabled?: boolean;
   className?: string;
@@ -29,10 +29,11 @@ export function Keypad({ form, disabled = false, className }: Readonly<{
     const field = keypadTarget(form());
     if (field) act(field);
   };
+  const ready = () => form() !== null;
   // The keys leave the focus, and so the caret, in the field.
   return <div aria-label="Number pad" className={clsx(styles.keypad, className)} data-keypad-keys="" onMouseDown={(event) => event.preventDefault()} role="group">
-    {KEYS.map((key) => <Key disabled={disabled} key={key} label={key === "." ? "Decimal point" : undefined} onPress={() => type((field) => typeKey(field, key))}>{key}</Key>)}
-    <Key disabled={disabled} label="Delete" onHold={() => type(clearField)} onPress={() => type(eraseKey)}><BackspaceIcon /></Key>
+    {KEYS.map((key) => <Key disabled={disabled} key={key} ready={ready} label={key === "." ? "Decimal point" : undefined} onPress={() => type((field) => typeKey(field, key))}>{key}</Key>)}
+    <Key disabled={disabled} ready={ready} label="Delete" onHold={() => type(clearField)} onPress={() => type(eraseKey)}><BackspaceIcon /></Key>
   </div>;
 }
 
@@ -40,7 +41,7 @@ export function Keypad({ form, disabled = false, className }: Readonly<{
  * One key. Two thumbs can be down at once, and the browser only clicks for the first, so a key answers its own
  * finger as it lifts. A click counts where no finger was seen: a keyboard's or a screen reader's.
  */
-function Key({ label, disabled, onPress, onHold, children }: Readonly<{ label?: string; disabled: boolean; onPress: () => void; onHold?: () => void; children: ReactNode }>) {
+function Key({ label, disabled, ready, onPress, onHold, children }: Readonly<{ label?: string; disabled: boolean; ready: () => boolean; onPress: () => void; onHold?: () => void; children: ReactNode }>) {
   const press = useRef<Readonly<{ id: number; x: number; y: number }> | null>(null);
   const hold = useRef<ReturnType<typeof setTimeout>>(undefined);
   const answered = useRef(false);
@@ -52,8 +53,9 @@ function Key({ label, disabled, onPress, onHold, children }: Readonly<{ label?: 
 
   function onPointerDown({ pointerId, button, clientX, clientY }: PointerEvent) {
     if (disabled || button !== 0) return;
-    answered.current = false;
     clearTimeout(hold.current);
+    answered.current = !ready();
+    if (answered.current) return;
     press.current = { id: pointerId, x: clientX, y: clientY };
     if (onHold) hold.current = setTimeout(() => {
       if (press.current === null) return;

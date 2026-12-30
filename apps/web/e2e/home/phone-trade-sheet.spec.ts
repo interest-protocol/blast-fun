@@ -63,6 +63,49 @@ test("the amount is typed on the sheet's own keys, and the button says what it s
   assert.equal(await field.inputValue(), "12.5");
 });
 
+test("a finger that holds Buy freezes the amount: another on the keys types nothing", async (t) => {
+  const { page, sheet, type } = await openSheet(t, "AUG");
+  await type("5");
+  const buy = sheet.getByRole("button", { name: "Buy $5 of AUG" });
+  await buy.waitFor();
+  const middle = async (target: Locator, id: number) => { const box = (await target.boundingBox())!; return { x: box.x + box.width / 2, y: box.y + box.height / 2, id }; };
+  const [hold, key] = [await middle(buy, 0), await middle(sheet.getByRole("button", { name: "0", exact: true }), 1)];
+  const touch = await page.context().newCDPSession(page);
+  const send = (type: "touchStart" | "touchEnd" | "touchCancel", touchPoints: (typeof hold)[]) => touch.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await send("touchStart", [hold]);
+  await send("touchStart", [hold, key]);
+  await send("touchEnd", [hold]);
+  assert.equal(await sheet.locator("input[data-keypad]").first().inputValue(), "5");
+  // Never let go on the button: nothing is bought here.
+  await send("touchCancel", []);
+  await type("0");
+  assert.equal(await sheet.locator("input[data-keypad]").first().inputValue(), "50", "the keys are back once it is let go");
+});
+
+test("the amount says its coin to a screen reader, and Max says it is the whole balance", async (t) => {
+  const { sheet } = await openSheet(t, "AUG");
+  const field = sheet.getByLabel("You pay, in USDC");
+  await sheet.getByRole("button", { name: "Max", exact: true }).tap();
+  assert.match(await field.evaluate((input) => (input.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent ?? "").join(" ")), /Whole balance/);
+});
+
+test("a chart drawn anew stands over the sheet too, and a phone on its side gets its own heights back", async (t) => {
+  const { page, plot, sheet, close } = await openSheet(t, "AUG");
+  const { height } = (await plot.boundingBox())!;
+  const copy = await plot.evaluateHandle((element: HTMLElement) => { const next = element.cloneNode(false) as HTMLElement; element.after(next); return next; });
+  assert.equal(await copy.evaluate((element) => element.getBoundingClientRect().height), height);
+  await copy.evaluate((element) => element.remove());
+  await page.setViewportSize({ width: 659, height: 760 });
+  await page.waitForFunction(() => document.querySelector<HTMLElement>("[data-coin-page]")!.style.getPropertyValue("--chart-above") !== "");
+  const [chart, box] = [(await plot.boundingBox())!, (await sheet.boundingBox())!];
+  assert.ok(Math.abs(chart.y + chart.height - box.y) <= 1, `it ends at the sheet: ${chart.y + chart.height} and ${box.y}`);
+  await close();
+  const closed = await plot.evaluate((element: HTMLElement) => ({ height: element.offsetHeight, margin: getComputedStyle(element).marginBottom }));
+  await page.reload();
+  await plot.waitFor({ timeout: 60_000 });
+  assert.deepEqual(closed, await plot.evaluate((element: HTMLElement) => ({ height: element.offsetHeight, margin: getComputedStyle(element).marginBottom })), "as the page would be had it opened that way");
+});
+
 test("the fees' total stands by the button, and one tap lists each fee and the least you get", async (t) => {
   const { sheet, type } = await openSheet(t, "MOON");
   await type("5");
@@ -75,6 +118,26 @@ test("the fees' total stands by the button, and one tap lists each fee and the l
   assert.equal(await sheet.locator("[data-keypad-keys]").count(), 0);
   await total.tap();
   await sheet.locator("[data-keypad-keys]").waitFor();
+});
+
+test("on the narrowest phone a long fee total stands clear of the coin, and moves no key", async (t) => {
+  const { page, sheet, type } = await openSheet(t, "AUG", { width: 320, height: 568 });
+  await sheet.getByRole("tab", { name: "Limit" }).tap();
+  await sheet.getByRole("button", { name: /^Pay with/ }).tap();
+  const picker = page.getByRole("dialog", { name: "Select payment coin" });
+  await picker.getByRole("button", { name: "USDC", exact: true }).tap();
+  await picker.waitFor({ state: "hidden" });
+  await sheet.locator("input[data-keypad]").first().tap();
+  const zero = sheet.getByRole("button", { name: "0", exact: true });
+  await zero.waitFor();
+  const was = await top(zero);
+  await type("12");
+  // The order swaps first, and what the pools take is not known before the press.
+  const total = sheet.getByRole("button", { name: /^Fees .*pool fee$/ });
+  await total.waitFor();
+  assert.equal(await top(zero), was);
+  const [coin, fees] = [(await sheet.getByRole("button", { name: /^Pay with/ }).boundingBox())!, (await total.boundingBox())!];
+  assert.ok(coin.x + coin.width <= fees.x, `${coin.x + coin.width} and ${fees.x}`);
 });
 
 test("the tabs, the button and the sheet stay where they are for every side, order and amount", async (t) => {
@@ -106,7 +169,7 @@ test("an order's keys come with the field that is pressed, wherever the finger l
   await keys.waitFor({ state: "detached" });
 });
 
-for (const [width, height] of [[320, 568], [375, 553], [390, 659], [430, 932], [760, 1024]] as const) test(`the whole trade fits ${width} by ${height}: no part is cut, hidden or too small to press`, async (t) => {
+for (const [width, height] of [[320, 553], [320, 568], [375, 553], [390, 659], [430, 932], [760, 1024]] as const) test(`the whole trade fits ${width} by ${height}: no part is cut, hidden or too small to press`, async (t) => {
   const { page, sheet, type } = await openSheet(t, "MOON", { width, height });
   await type("5");
   const found = await sheet.evaluate((element) => {

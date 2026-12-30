@@ -10,7 +10,7 @@ import { TicketForm, type TicketFormProps } from "#web/components/blast-ui/block
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
-import { amtExact, exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
+import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
@@ -652,7 +652,7 @@ export function useSwapFormControls({
   };
   // The button already says the coin is short: the price server's own words about that amount add nothing.
   const payShort = isPayShort(action, funding);
-  return { inCoin, outCoin, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, quote, rows, reading: quote === null && snapshot.loading, rateState, hasQuote: quote?.amount_out != null, routeError, warning, review, cta: action, payShort, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? (payShort ? null : quoteError), cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, waitingFor: waitWords(trading.sessionPending, balancePending), balanceKnown, balancePending, inBalanceShown: balance.line.known, shownCoin: balance.line.coin, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
+  return { inCoin, outCoin, prices: { in: inPrice, out: outPrice }, forget: () => setPressed(null), field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, quote, rows, reading: quote === null && snapshot.loading, rateState, hasQuote: quote?.amount_out != null, routeError, warning, review, cta: action, payShort, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? (payShort ? null : quoteError), cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, waitingFor: waitWords(trading.sessionPending, balancePending), balanceKnown, balancePending, inBalanceShown: balance.line.known, shownCoin: balance.line.coin, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
 }
 
 type SwapFormProps = Parameters<typeof useSwapFormControls>[0];
@@ -701,10 +701,10 @@ export function SwapForm(props: SwapFormProps) {
   };
   if (direction !== null) {
     // A coin page's ticket: the same card as every other coin page (CoinTradeCard), side, then order type.
-    return <InlineOrders id={id} direction={direction} flip={flip} locked={locked} coin={direction === "sell" ? inCoin : outCoin}
+    return <InlineOrders id={id} direction={direction} flip={flip} locked={locked} onOrder={controls.forget} coin={direction === "sell" ? inCoin : outCoin}
       walletCoins={balanceKnown ? props.walletCoins ?? [inCoin, outCoin] : null}>
       <div ref={scope} data-inline-direction={direction} id={`${id}-panel-${direction}`} role="tabpanel" aria-labelledby={`${id}-tab-${direction}`}>
-        <TicketForm {...form} side={direction} {...coinPageSides(controls, payLabel, pickPreset)} fees={coinQuoteFees(quote, inCoin, outCoin, props.walletFee)} />
+        <TicketForm {...form} side={direction} {...coinPageSides(controls, payLabel, pickPreset)} fees={coinQuoteFees(quote, inCoin, outCoin, props.walletFee, controls.prices)} />
         {funding.sheet}
       </div>
     </InlineOrders>;
@@ -726,9 +726,9 @@ function coinPageSides(controls: SwapControls, payLabel: string, onPreset: (valu
     pay: {
       label: payLabel, labelFor: `${id}-amount`, value: field.typed, symbol: inCoin.symbol, dollar: dollarCoin(inCoin.coinType),
       balance: <TradeBalance id={`${id}-balance`} pending={balancePending && !inBalanceShown} tone={payShort ? "down" : null} {...balanceParts(panels.inBalance, inCoin.symbol)} />,
-      amount: <AmountInput id={id} field={field} inCoin={inCoin} inputRef={inputRef} invalid={payShort} locked={locked} onField={onField} />,
+      amount: <><AmountInput id={id} field={field} inCoin={inCoin} inputRef={inputRef} invalid={payShort} locked={locked} onField={onField} />{field.mode === "all" ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}</>,
       coin: <CoinChip coin={inCoin} disabled={locked} aria-label={`Change sell token (${inCoin.symbol})`} onClick={() => onPick("in")} side="in" />,
-      usd: <><UsdFigure text={panels.inUsd} />{(field.mode === "all") ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}</>,
+      usd: <span id={`${id}-in-usd`}><UsdFigure text={panels.inUsd} /></span>,
       presets: <AmountPresets selected={(percents) => selectedSellPreset(field, inCoin, percents)} disabled={locked || !balanceKnown} off={() => !inCoin.atoms} onPick={onPreset} />,
     },
     get: {
@@ -774,14 +774,14 @@ function AmountInput({ id, field, inCoin, inputRef, invalid, locked, onField }: 
  * page publishes the coin's live cap. Limit and DCA replace the market ticket (`children`) and trade
  * against the pool's quote coin (owner rule 2026-12-17), whatever coin Market pays with.
  */
-function InlineOrders({ id, direction, flip, locked, coin, walletCoins, children }: Readonly<{
-  id: string; direction: "buy" | "sell"; flip: () => void; locked: boolean; coin: WalletCoinView;
+function InlineOrders({ id, direction, flip, locked, onOrder, coin, walletCoins, children }: Readonly<{
+  id: string; direction: "buy" | "sell"; flip: () => void; locked: boolean; onOrder: () => void; coin: WalletCoinView;
   /** Null while the wallet's balances are read. */
   walletCoins: readonly WalletCoinView[] | null; children: ReactNode;
 }>) {
   const quote = useTicketMarket(coin.coinType)?.quote ?? null;
   const asset = quote ? { symbol: coin.symbol, decimals: coin.decimals, coinType: coin.coinType, quote } : null;
-  const orders = useOrderTabs(asset, null, direction, (side) => { if (side !== direction) flip(); });
+  const orders = useOrderTabs(asset, null, direction, (side) => { if (side !== direction) flip(); }, onOrder);
   const phone = usePhoneLayout();
   // The order's own pair coin, which outlasts the page's live one while the wallet signs.
   const balances = walletCoins && orders.market && listedBalances(walletCoins, orders.market.quoteType, coin.coinType);
@@ -879,7 +879,7 @@ function UsdFigure({ text }: Readonly<{ text: string }>) {
 
 function spendLabel({ field, inCoin, outCoin }: SwapControls): string {
   const atoms = tokenAmountAtoms(field, inCoin);
-  return atoms ? `Buy ${spentText(amtExact({ n: atoms, scale: inCoin.decimals }), inCoin.symbol, inCoin.coinType)} of ${outCoin.symbol}` : `Buy ${outCoin.symbol}`;
+  return atoms ? `Buy ${spentText(atoms, inCoin)} of ${outCoin.symbol}` : `Buy ${outCoin.symbol}`;
 }
 
 /** What the button says while the trade is off, and where a press then leads: a failed balance read is asked again. */

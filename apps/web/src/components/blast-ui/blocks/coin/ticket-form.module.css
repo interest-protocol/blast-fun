@@ -51,7 +51,8 @@
 /* Opened over a trade's keys, the list takes exactly their room and that of the shares over them. */
 .ticket[data-fees-open]:not(:has([data-order-mode])) .fees { block-size: calc(var(--ticket-keys, 11rem) + 44px + 2 * var(--blast-space-1)); max-block-size: none; }
 
-.line { display: flex; align-items: center; justify-content: space-between; gap: var(--blast-space-2); min-block-size: 2.75rem; margin-block-end: var(--blast-space-1); }
-.coin { display: flex; align-items: center; gap: var(--blast-space-2); min-inline-size: 0; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
-[data-blast-ui] .total.total.total { --control-pad-end: 0; margin-inline-start: auto; color: var(--muted); font-size: .8125rem; font-weight: 500; }
+/* One height, whatever the fees read: the keys over it never move under a finger. A long total takes a second line. */
+.line { display: flex; align-items: center; justify-content: space-between; gap: var(--blast-space-2); block-size: 2.75rem; margin-block-end: var(--blast-space-1); }
+.coin { display: flex; align-items: center; gap: var(--blast-space-2); flex: none; max-inline-size: 66%; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+[data-blast-ui] .total.total.total { --control-pad-end: 0; margin-inline-start: auto; flex-shrink: 1; min-inline-size: 0; color: var(--muted); font-size: .8125rem; font-weight: 500; line-height: 1rem; text-align: end; white-space: normal; overflow-wrap: normal; }
 .total b { color: var(--ink); font-weight: 600; }

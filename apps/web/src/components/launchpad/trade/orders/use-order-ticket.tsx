@@ -500,6 +500,8 @@ function orderFees(mode: OrderMode, market: OrderMarket, { funds, limitDraft }: 
   const suiUsd = sameCoin(market.quoteType, SUI_TYPE) ? market.quoteUsd : sameCoin(pay.type, SUI_TYPE) ? pay.price ?? null : null;
   return [
     ...(funds.feeBps > 0 ? (funds.swapping ? ["Swap fee", "Order fee"] : ["Blast fee"]).map(share) : []),
+    // The pools the swap goes through take their own, which nothing says before the press.
+    ...(funds.swapping ? [{ label: "Pool fee", said: "pool fee", row: "Set by the pool", usd: null }] : []),
     { label: "Network fee", said: `${sui} SUI`, usd: suiUsd === null ? null : sui * suiUsd },
   ];
 }

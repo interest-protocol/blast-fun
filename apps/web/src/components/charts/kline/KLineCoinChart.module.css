@@ -12,6 +12,8 @@
  * The library's own container is set the same way when the chart starts.
  */
 .plot { position: relative; inline-size: 100%; block-size: calc(var(--kline-base, var(--kline-plot-height)) + var(--kline-grow, 0rem)); overflow: hidden; touch-action: pan-y; }
+/* Over a phone's open trade sheet the plot takes the room above it, and leaves the rest of its own empty (chart-above.ts). */
+:global([data-chart-above]) .plot { block-size: var(--chart-above); margin-block-end: var(--chart-above-left); }
 .loading, .sized {
   /* The plot, as the chart sizes it in px: price 290 + volume 100 + 1 + axis 25 = 416, which 26rem matches at the default text size (phone: price 403, its volume on the floor, + axis 25 = 428). */
   --kline-plot-height: 26rem;

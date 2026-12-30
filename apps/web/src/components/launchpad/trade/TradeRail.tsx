@@ -232,7 +232,7 @@ export function TradeRail<Input extends TradeInput>({
   const tradable = payable && preview?.minimumAtomic !== undefined;
   usePublishBondPreview(shownEstimate?.bond, tradable, state.phase);
   const bonded = useConfirmedBondPreview(shownEstimate?.bond);
-  const orders = useOrderTabs(asset, coin, direction, session.setDirection);
+  const orders = useOrderTabs(asset, coin, direction, session.setDirection, controller.cancel);
   const figures = useMarketFigures(asset?.coinType ?? coin?.coinType);
   const action = useCurveAction({
     state, controller,
@@ -411,9 +411,12 @@ function receiveAmount(preview: IndicativeEstimate | null | undefined, asset: As
   return parseFormattedAtomic(preview.receive.slice(0, -(symbol.length + 1)), direction === "buy" ? asset.decimals : asset.quote.decimals);
 }
 
-/** The button of a trade that can be pressed: a phone's Buy names what it spends, every other what the coin's side moves. */
+/** The button of a trade that can be pressed: a phone's names what leaves the wallet, to the digit; a wide screen's what the coin's side moves. */
 function railLabel(phone: boolean, { direction, amount, amountAsset, asset, received, symbol }: Readonly<{ direction: TradeDirection; amount: string; amountAsset: Asset | null; asset: Asset | null; received: bigint | null; symbol?: string }>): string {
-  return phone && direction === "buy" ? spendLabel(amount, amountAsset, symbol) : curveLabel(direction, amount, asset, received, symbol);
+  if (phone && direction === "buy") return spendLabel(amount, amountAsset, symbol);
+  const sold = phone && asset ? parseTradeAmount(amount, asset.decimals) : null;
+  if (asset && sold?.ok && sold.atomic > 0n) return `Sell ${atomsGrouped(sold.atomic, asset.decimals)} ${asset.symbol}`;
+  return curveLabel(direction, amount, asset, received, symbol);
 }
 
 /** "Buy $50 of JOEY": on a phone the button repeats the amount that was typed, not the one it brings. */
@@ -421,7 +424,7 @@ function spendLabel(input: string, payment: Asset | null, symbol = ""): string {
   const paid = payment && parseTradeAmount(input, payment.quote.decimals);
   if (!payment || !paid?.ok || paid.atomic === 0n) return `Buy ${symbol}`.trim();
   const { coinType, decimals } = payment.quote;
-  return `Buy ${spentText(amtExact({ n: paid.atomic, scale: decimals }), quoteSymbol(payment.quote), coinType)} of ${symbol}`;
+  return `Buy ${spentText(paid.atomic, { coinType, decimals, symbol: quoteSymbol(payment.quote) })} of ${symbol}`;
 }
 
 function curveLabel(direction: TradeDirection, input: string, asset: Asset | null, received: bigint | null, symbol?: string): string {

@@ -12,7 +12,7 @@ import type { SocialTradeQuote } from "@blast/core/modules/social/contracts/trad
 import { priceText, type WalletCoinView } from "./coin-model";
 
 import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
-import { canTrade, curveBuyOf, coinQuoteFacts, coinQuoteFees, ecosystemCoinViews, decodeTradeAction, encodeTradeAction, flippedField, fullName, impactUnavailableText, noMatchText, pairFor, pickedPair, pickerFigures, pickerGroups, pxRatio, quoteWithUsd, ratioText, routeFees, salePair, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradableCoinView, tradeAction, tradeLabel, tradeOpening, tradeTitle, swapWalletFeeOf, usdText, type SwapWalletFee } from "./swap-model";
+import { canTrade, curveBuyOf, coinQuoteFacts, coinQuoteFees, ecosystemCoinViews, decodeTradeAction, encodeTradeAction, flippedField, fullName, impactUnavailableText, noMatchText, pairFor, pickedPair, pickerFigures, pickerGroups, pxRatio, quoteWithUsd, ratioText, routeFees, salePair, spentText, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradableCoinView, tradeAction, tradeLabel, tradeOpening, tradeTitle, swapWalletFeeOf, usdText, type SwapWalletFee } from "./swap-model";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 /**
@@ -630,9 +630,24 @@ test("the route is the coins it passes through, and a split step names each venu
 test("every fee of a swap is in its total: Blast's, the pool's and the network's", () => {
   const quote = quoteOf({ amount_in_usd: "350", amount_out_usd: "340", blast_fee_bps: 100, fee_bps: 25 });
   assert.deepEqual(routeFees(quote).map(({ label, usd }) => [label, Number(usd!.toFixed(4))]), [["Blast fee", 3.4343], ["Pool fee", 0.875]]);
-  assert.deepEqual(routeFees({ ...quote, fee_bps: null }).at(-1), { label: "Pool fee", said: "pool fee", usd: null }, "a pool that names no fee is still named");
+  assert.deepEqual(routeFees({ ...quote, fee_bps: null }).at(-1), { label: "Pool fee", said: "pool fee", row: "Set by the pool", usd: null }, "a pool that names no fee is still named");
   assert.deepEqual(routeFees({ ...quote, amount_in_usd: null, amount_out_usd: null }).map(({ usd, said }) => [usd, said]), [[null, "1%"], [null, "0.25%"]]);
   const wallet = quoteOf({ amount_in_usd: "350", amount_out_usd: "340", blast_fee_bps: 0, fee_bps: 0, network_fee: { payer: "wallet", label: "Paid from your SUI", estimate_mist: "4000000" } });
   assert.deepEqual(coinQuoteFees(wallet, SUI, USDC, "wallet"), [{ label: "Network fee", said: "0.004\u00a0SUI", usd: 0.014 }]);
   assert.equal(coinQuoteFees(wallet, USDC, SUI, "wallet"), null, "a quote for other coins");
+});
+
+test("a small trade's fees are worked out from the coin's price: dollars written to the cent would make them nothing", () => {
+  // 0.001 SUI at $3.50, a third of a cent, which the quote writes as 0.00.
+  const quote = quoteOf({ amount_in: "1000000", amount_in_usd: "0.00", amount_out: "3465", amount_out_usd: "0.00", blast_fee_bps: 100, fee_bps: 25, network_fee: { payer: "wallet", label: "Paid from your SUI", estimate_mist: "4000000" } });
+  const prices = { in: { ...SUI, usdPrice: "3.5" }, out: { ...USDC, usdPrice: "1" } };
+  assert.deepEqual(coinQuoteFees(quote, SUI, USDC, "wallet", prices)!.map(({ label, usd }) => [label, Number(usd!.toFixed(8))]), [["Blast fee", 0.000035], ["Pool fee", 0.00000875], ["Network fee", 0.014]]);
+  assert.deepEqual(coinQuoteFees(quote, SUI, USDC, "wallet")!.map(({ usd, said }) => [usd, said]), [[null, "1%"], [null, "0.25%"], [null, "0.004\u00a0SUI"]], "without a price each keeps its words, never $0");
+});
+
+test("the button's amount is every digit that leaves the wallet", () => {
+  assert.equal(spentText(1_239_000_000n, SUI), "1.239\u00a0SUI");
+  assert.equal(spentText(12_345_123_456_789n, SUI), "12,345.123456789\u00a0SUI");
+  assert.equal(spentText(1n, SUI), "0.000000001\u00a0SUI");
+  assert.deepEqual([5_000_000n, 5_500_000n, 5_129_000n].map((atoms) => spentText(atoms, USDC)), ["$5", "$5.50", "$5.129"]);
 });
