@@ -82,14 +82,17 @@ const TRADERS = {
 } as const;
 export const PAD_TRADERS_QUERY = Object.keys(TRADERS) as readonly (keyof typeof TRADERS)[];
 
-function queryPath(path: string, values: ReadonlyMap<string, string>, shapes: Readonly<Record<string, z.ZodType>>): string {
-  const params = new URLSearchParams();
-  for (const [name, shape] of Object.entries(shapes)) {
+function checked(values: ReadonlyMap<string, string>, shapes: Readonly<Record<string, z.ZodType>>): [string, string][] {
+  return Object.entries(shapes).flatMap(([name, shape]): [string, string][] => {
     const value = values.get(name);
-    if (value === undefined) continue;
+    if (value === undefined) return [];
     if (!shape.safeParse(value).success) throw new CursorError(`${name} is invalid`);
-    params.set(name, value);
-  }
+    return [[name, value]];
+  });
+}
+
+function queryPath(path: string, values: ReadonlyMap<string, string>, shapes: Readonly<Record<string, z.ZodType>>): string {
+  const params = new URLSearchParams(checked(values, shapes));
   return params.size > 0 ? `${path}?${params}` : path;
 }
 
@@ -130,8 +133,29 @@ export function padCandlesPath(launchId: string, request: CandleRequest): string
 /** The trades of some wallets, newest first: a `POST` of {@link PadWalletTrades}. */
 export const PAD_WALLET_TRADES_PATH = "/v1/pads/trades";
 export const PAD_WALLETS_MAX = 500;
+/** The most wallets a `POST` about named coins takes: as many as the accounts one person can follow. */
+export const PAD_COIN_WALLETS_MAX = 5_000;
 /** `limit` counts for each coin of `launch_ids`, at most 10. */
 export type PadWalletTrades = Readonly<{ wallets: readonly string[]; launch_ids: readonly string[]; side: "buy"; limit: number }>;
+
+/** The lists of one coin that can be read for some wallets alone, with the query keys of the same list for everybody. */
+export const PAD_AMONG = {
+  trades: TRADES,
+  holders: HOLDERS,
+  traders: TRADERS,
+} as const;
+export type PadAmong = keyof typeof PAD_AMONG;
+/** blast-infra reads these from a JSON body as numbers. */
+const NUMBERS = new Set(["limit", "offset", "from", "to"]);
+
+/** One coin's trades, holders or top traders among `wallets` alone, in the list's own shape: a `POST`, as so many wallets don't fit a query. */
+export function padAmongRead(list: PadAmong, launchId: string, wallets: readonly string[], values: ReadonlyMap<string, string>): Readonly<{ path: string; body: string }> {
+  const coin = padCoinPath(launchId);
+  const asked = Object.fromEntries(checked(values, PAD_AMONG[list]).map(([name, value]) => [name, NUMBERS.has(name) ? Number(value) : value]));
+  return list === "trades"
+    ? { path: PAD_WALLET_TRADES_PATH, body: JSON.stringify({ ...asked, wallets, launch_ids: [launchId] }) }
+    : { path: `${coin}/${list}`, body: JSON.stringify({ ...asked, wallets }) };
+}
 
 const dollarsSchema = z.string().regex(/^[0-9]+(\.[0-9]+)?$/).nullable();
 
