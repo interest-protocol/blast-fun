@@ -10,7 +10,7 @@ import { APP_TRENDING_PADS, APP_TRENDING_ROWS, type AppTrending, type AppTrendin
 
 import { outlivingRequest } from "../../../lib/request-work.ts";
 import type { PerpsMarkets } from "../app-orders/perps/markets.ts";
-import { atMost, isResting, restAfterFailure, sharedVenueRead, within } from "../app-orders/perps/venue-limits.ts";
+import { atMost, isResting, restAfterFailure, sharedVenueRead, VenueRestingError, within } from "../app-orders/perps/venue-limits.ts";
 import { createReadCache, SHARED_READ_TTL_MS, type SharedPublicRead } from "../read-cache.ts";
 import type { ListedRow } from "./listed.ts";
 import { MOST_PLACES, placeSchema, rankedCoinsSchema, trendingOrder, type Place, type RankedCoin } from "./order.ts";
@@ -79,6 +79,7 @@ type Named = Readonly<{ id: string; order: Order }>;
 const SIGNATURE = /^\.[0-9a-f]{24}$/;
 /** Nobody has this list any more. */
 class ListGone extends Error {}
+class PreloadSkipped extends VenueRestingError {}
 
 type Pads = readonly (typeof APP_TRENDING_PADS)[number][];
 type Perps = Readonly<{ markets: readonly AppPerpMarket[]; missing: readonly AppPerpVenue[] }>;
@@ -136,6 +137,7 @@ export function createTrendingLists({ readCoins, readListed, firstTypes, perps, 
   /** Whoever asks while the venues are read shares that read. The markets themselves are kept by the perps. */
   const venues = createReadCache<Perps>(0, 1, now);
   const rest = restAfterFailure(REST_MS, now);
+  const preloadRest = restAfterFailure(REST_MS, now);
   const found = createReadCache<Order>(KEEP_MS, REMEMBERED, now);
   const coinless = createReadCache<Named>(KEEP_MS, REMEMBERED, now);
   const inTurn = atMost(COIN_READS, { venue: "blast_infra", kind: "trending" });
@@ -223,23 +225,36 @@ export function createTrendingLists({ readCoins, readListed, firstTypes, perps, 
   }
 
   /** One read of blast-infra for all servers. After a failed one it rests, and an answer that comes late is kept. */
-  const coinsRead = <Value>(key: string, ttlMs: number, load: () => Promise<Value>) => sharedVenueRead({ rest, shared, key, ttlMs, now, load: () => outlivingRequest(() => inTurn(load)) });
+  const coinsRead = <Value>(key: string, ttlMs: number, load: () => Promise<Value>, backoff = rest) => sharedVenueRead({ rest: backoff, shared, key, ttlMs, now, load: () => outlivingRequest(() => inTurn(load)) });
   /** One page, because coins move between the pages of a list. Whoever would come after these has very few dollars. */
-  function rankedCoins(name: string): Promise<readonly RankedCoin[]> {
+  function rankedCoins(name: string, preload = false): Promise<readonly RankedCoin[]> {
     const ungraduated = padsOf(name);
     const path = padCoinsPath(new Map(Object.entries({ sort: "volume", ...(ungraduated === null ? {} : { ungraduated }), limit: String(COINS_PAGE) })));
     if (name === "all" && !perps()) {
       // The shared answer includes public rows so followers can also serve a page while its lines load.
       const read = coinsRead("app_trending.ranked_rows", SHARED_READ_TTL_MS, async () => {
+        // The shared cache releases its writer lock on error. Keep one scheduled attempt per interval
+        // across the fleet even then. Ordinary requests do not need a preload lease.
+        if (preload && store) {
+          const key = `${store.namespace}:app-trending:v1:preload:all`;
+          const acquired = await store.redis.execute(["SET", key, "1", "NX", "PX", String(SHARED_READ_TTL_MS)]).catch(() => null);
+          if (acquired !== "OK") throw new PreloadSkipped("Another process has the preload turn.");
+        }
         const page = coinRowsSchema.parse(JSON.parse(await readCoins(path)));
         rankedCoinsSchema.parse(page);
         return page;
-      });
-      return ranks.read(name, async (readAt) => {
+      }, preload ? preloadRest : rest);
+      const load = async (readAt: (ms: number) => void) => {
         let started = now();
         const page = await read((ms) => { started = Math.min(started, ms); readAt(started); });
         rememberCoins(page.coins, started);
         return rankedCoinsSchema.parse(page).coins;
+      };
+      const ranking = ranks.read(name, load);
+      // A phone can join the scheduled read before it learns there is no lease.
+      return preload ? ranking : ranking.catch((error: unknown) => {
+        if (error instanceof PreloadSkipped) return ranks.read(name, load);
+        throw error;
       });
     }
     return ranks.read(name, coinsRead(`app_trending.coins:${name}`, SHARED_READ_TTL_MS, async () => {
@@ -398,7 +413,7 @@ export function createTrendingLists({ readCoins, readListed, firstTypes, perps, 
     /** The existing shared ten-second cache coalesces these reads with ordinary requests. */
     async keepReady(): Promise<void> {
       if (!store || perps()) return;
-      await rankedCoins("all").catch((error: unknown) => {
+      await rankedCoins("all", true).catch((error: unknown) => {
         if (!isResting(error)) observeMetric("app_trending.coins", { step: "preload", cause: errorLabel(error) });
       });
     },

@@ -620,3 +620,46 @@ test("coin-only orders survive a minute change when the ranking fails and perps 
   assert.deepEqual(names(next), names(first));
   assert.ok((await server()()).items.some(row => row.kind === "perp"));
 });
+
+test("four servers retry a failed preload only once per shared interval and recover together", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const { state, server, asked, later } = world();
+  const cache = sharedCache();
+  const servers = Array.from({ length: 4 }, () => server(true, undefined, cache(), null));
+  const tick = async (ms: number) => {
+    later(ms);
+    context.mock.timers.tick(ms);
+    await Promise.all(servers.map(node => node.keepReady()));
+  };
+  state.coins = [coin(1, 9, "5")];
+  state.coinsAway = true;
+  await tick(0);
+  await tick(5_000);
+  assert.equal(asked.length, 1);
+  state.coinsAway = false;
+  await tick(5_000);
+  assert.equal(asked.length, 2);
+  state.coinsAway = true;
+  for (const get of servers) assert.equal(names(await get())[0], "C1");
+});
+
+test("an unavailable preload lease skips scheduled work and leaves the normal reader usable", async () => {
+  const { state, server, asked } = world();
+  state.coins = [coin(1, 9, "5")];
+  state.storeAway = true;
+  const get = server(true, undefined, undefined, null);
+  await get.keepReady();
+  assert.equal(asked.length, 0);
+  assert.equal(names(await get())[0], "C1");
+});
+
+test("a phone joining a skipped preload can immediately use the reader", async () => {
+  const { state, server, asked } = world();
+  state.coins = [coin(1, 9, "5")];
+  const get = server(true, undefined, undefined, null);
+  const acquire = server(true, undefined, undefined, null);
+  await acquire.keepReady();
+  const [, page] = await Promise.all([get.keepReady(), get()]);
+  assert.equal(names(page)[0], "C1");
+  assert.equal(asked.filter(path => !path.includes("coin_types=")).length, 2);
+});
