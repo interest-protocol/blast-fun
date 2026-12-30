@@ -73,6 +73,7 @@ import kitPasteChip from "#web/components/blast-ui/kit/PasteChip.example.tsx";
 import kitPrice from "#web/components/blast-ui/kit/Price.example.tsx";
 import kitQuickBuy from "#web/components/blast-ui/kit/QuickBuy.example.tsx";
 import kitRangeSlider from "#web/components/blast-ui/kit/RangeSlider.example.tsx";
+import kitResizeEdge from "#web/components/blast-ui/kit/ResizeEdge.example.tsx";
 import kitRetryButton from "#web/components/blast-ui/kit/RetryButton.example.tsx";
 import kitSeg from "#web/components/blast-ui/kit/Seg.example.tsx";
 import kitSelectMenu from "#web/components/blast-ui/kit/SelectMenu.example.tsx";
@@ -346,6 +347,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitPrice, { component: "Price", path: "src/components/blast-ui/kit/Price.tsx", layer: 2 }),
   ...withSource(kitQuickBuy, { component: "QuickBuy", path: "src/components/blast-ui/kit/QuickBuy.tsx", layer: 2 }),
   ...withSource(kitRangeSlider, { component: "RangeSlider", path: "src/components/blast-ui/kit/RangeSlider.tsx", layer: 2 }),
+  ...withSource(kitResizeEdge, { component: "ResizeEdge", path: "src/components/blast-ui/kit/ResizeEdge.tsx", layer: 2 }),
   ...withSource(kitRetryButton, { component: "RetryButton", path: "src/components/blast-ui/kit/RetryButton.tsx", layer: 2 }),
   ...withSource(kitSeg, { component: "Seg", path: "src/components/blast-ui/kit/Seg.tsx", layer: 2 }),
   ...withSource(kitSelectMenu, { component: "SelectMenu", path: "src/components/blast-ui/kit/SelectMenu.tsx", layer: 2 }),

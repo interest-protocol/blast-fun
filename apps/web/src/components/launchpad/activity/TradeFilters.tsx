@@ -37,9 +37,9 @@ const periodOptions = Object.entries(PERIODS).map(([value, label]) => ({ value: 
  * The one row of filters over the trades: buys or sells, whose, how large, and one trader by name. Everything else is
  * behind the funnel. Whatever is on shows in the row and comes off with one press.
  */
-export function TradeFilters({ active }: Readonly<{ active: boolean }>) {
+export function TradeFilters({ active, narrow = false }: Readonly<{ active: boolean; /** Beside the chart: a phone's row. */ narrow?: boolean }>) {
   const view = useInspection();
-  const phone = usePhoneLayout();
+  const phone = usePhoneLayout() || narrow;
   const row = useRef<HTMLDivElement>(null);
   const request = view?.request ?? 0;
   const last = useRef(0);
@@ -54,7 +54,7 @@ export function TradeFilters({ active }: Readonly<{ active: boolean }>) {
   const cohorts = cohortsOf(view);
   const inRow = phone ? cohorts.filter(who => who === "mine" || who === "following" || who === filters.cohort) : cohorts;
   const change = (patch: Partial<Filters>) => apply({ ...filters, ...patch });
-  return <div ref={row} tabIndex={-1} role="group" aria-label="Filter trades" className={styles.row} hidden={!active}>
+  return <div ref={row} tabIndex={-1} role="group" aria-label="Filter trades" className={styles.row} data-narrow={phone || undefined} hidden={!active}>
     <div className={styles.choices}>
       <ChipGroup aria-label="Buys or sells" className={styles.group} options={sideOptions} value={filters.side} onValueChange={side => change({ side })} />
       {inRow.length > 0 && <span className={styles.rule} aria-hidden="true" />}

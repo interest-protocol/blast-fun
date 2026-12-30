@@ -1,0 +1,9 @@
+/* A quiet grip on the edge itself, over the panel's gutter: it takes no room and moves nothing. */
+.edge { position: absolute; z-index: 2; touch-action: none; user-select: none; outline: none; }
+.edge[data-edge="start"] { inset-block: 0; inset-inline-start: -1rem; inline-size: .75rem; cursor: col-resize; }
+.edge[data-edge="bottom"] { inset-inline: 0; inset-block-end: -.375rem; block-size: .75rem; cursor: row-resize; }
+.edge::after { content: ""; position: absolute; inset: 0; margin: auto; border-radius: var(--rd-m); background: var(--hair-2); transition: background-color var(--t1) var(--ease-std); }
+.edge[data-edge="start"]::after { inline-size: .1875rem; block-size: 2rem; }
+.edge[data-edge="bottom"]::after { inline-size: 2rem; block-size: .1875rem; }
+.edge:is(:hover, :active)::after { background: var(--ink-2); }
+.edge:focus-visible::after { background: var(--focus-color); }

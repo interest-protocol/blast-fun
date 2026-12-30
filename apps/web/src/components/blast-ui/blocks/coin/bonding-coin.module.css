@@ -205,6 +205,23 @@
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   .historyEnd { background: var(--card); box-shadow: 0 -.5rem .75rem var(--card); }
 }
+/* The trades beside the chart are as tall as it is, and scroll on their own. */
+.plotRow { display: grid; grid-template-columns: minmax(0, 1fr); }
+@media (width >= 80rem) {
+  :global([data-trades-beside]) .plotRow { grid-template-columns: minmax(0, 1fr) clamp(16rem, var(--trades-width, 18rem), 50%); column-gap: 1.25rem; }
+  .tradesSlot { position: relative; min-inline-size: 0; }
+}
+.tradesSide { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.tradesSideHead { display: flex; align-items: center; justify-content: space-between; min-block-size: 2.25rem; }
+.tradesSideHead > h2 { margin: 0; font-size: .9375rem; font-weight: 600; }
+.tradesSide > .activityPanel.activityPanel { flex: 1; min-block-size: 0; max-block-size: none; margin-block-start: 0; }
+.tableEdge { display: none; }
+@media (width > 760px) {
+  .card[data-coin-surface]:has(> .activityPanel) { position: relative; }
+  .tableEdge { display: block; }
+  /* The Holders map is as tall as it needs. */
+  .card:has(> .activityPanel:not([hidden]) [data-holders-map]) > .tableEdge { display: none; }
+}
 /* The fade should not shorten when the active list has fewer rows. */
 .card[data-coin-surface]:has(> .activityPanel) { --fade-end: 35rem; }
 .activityPanel {
@@ -215,7 +232,7 @@
   /* Lists bleed .5rem into the gutter for row hovers; the scrollport bleeds with them so it never scrolls sideways. */
   margin-inline: -.5rem;
   padding-inline: .5rem;
-  --activity-block: min(30rem, 65svh);
+  --activity-block: var(--table-height, min(30rem, 65svh));
   max-block-size: var(--activity-block);
   overflow-y: auto;
   overflow-anchor: none;
@@ -2325,9 +2342,9 @@
   gap: 0 .75rem;
   min-inline-size: 0;
 }
-.activityNavigation { min-inline-size: 0; max-inline-size: 100%; flex: 0 0 auto; }
+.activityNavigation { min-inline-size: 0; max-inline-size: calc(100% - 3rem); flex: 0 1 auto; }
 @media (max-width: 760px) {
-  .activityNavigation { inline-size: 100%; }
+  .activityNavigation { inline-size: 100%; max-inline-size: 100%; }
 }
 
 /* One trader in the trade box's place: its cards wait underneath, with whatever was typed in them. */

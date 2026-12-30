@@ -11,6 +11,7 @@ import { CoinMetadataRow } from "./CoinMetadataRow.tsx";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 import { CoinChartToolsOpen, CoinPageRanges, type CoinReturns } from "./coin-returns.ts";
 import { CoinSidePanel } from "./side-panel.ts";
+import { CoinTradesSide, useTradesSide } from "./trades-side.ts";
 import { CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { createPortal } from "react-dom";
 import { CoinTradeRequest, CoinTradeResume, CoinTradeVisibility, onTradeModeRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
@@ -101,11 +102,15 @@ export function CoinTerminal({ identity, metadata, price, foot, chart, returns, 
   }, [narrow, panel, phone]);
   const history = <CoinPageRanges value={returns}>{recentCoins}</CoinPageRanges>;
   const historyBelow = narrow && !phone;
-  return <>
+  const { side, setSlot } = useTradesSide();
+  return <CoinTradesSide value={side}>
     <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={false}
       metadata={!narrow && metadata} recentCoins={!historyBelow && history} />} foot={foot}>
       <CoinChartToolsOpen value={narrow ? panel === "tools" : null}>
-        <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
+        <div className={styles.plotRow} data-coin-chart="">
+          <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
+          {side?.beside && <div ref={setSlot} className={styles.tradesSlot} />}
+        </div>
       </CoinChartToolsOpen>
       {narrow && <div className={styles.chartActions} data-coin-chart-actions="">
         <div data-coin-panel={panel === "details" ? "open" : "closed"} inert={panel !== "details"}>
@@ -122,7 +127,7 @@ export function CoinTerminal({ identity, metadata, price, foot, chart, returns, 
       {overview}
     </ChartCard>
     {activity}
-  </>;
+  </CoinTradesSide>;
 }
 
 export type CoinSheetProps = Readonly<{ open: boolean; title: string; onClose: () => void; children: ReactNode }>;

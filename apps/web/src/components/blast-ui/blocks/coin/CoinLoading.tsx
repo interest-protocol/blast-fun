@@ -33,7 +33,7 @@ export function CoinLoading({ identity, price, chart, cover = false }: Readonly<
                 <SkeletonBox className={pending.metadata} />
                 <div className={styles.headerPrice}>{price ?? <FiguresLoading />}</div>
               </div>
-              {chart ? chart(plot) : plot}
+              <div className={styles.plotRow}>{chart ? chart(plot) : plot}</div>
             </div>
             <SkeletonBox className={pending.activity} />
           </div>

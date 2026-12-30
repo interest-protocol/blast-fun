@@ -1,5 +1,5 @@
 /* One row over the list: what is shown on the left, how to change it on the right. It never wraps, so turning a filter on moves no row. */
-.row:not([hidden]) { display: flex; flex: 1 0 100%; align-items: center; gap: .75rem; min-inline-size: 0; padding-block: .5rem .25rem; outline: none; }
+.row:not([hidden]) { display: flex; flex: none; box-sizing: border-box; inline-size: 100%; align-items: center; gap: .75rem; min-inline-size: 0; padding-block: .5rem .25rem; outline: none; }
 .choices { display: flex; flex: 1; align-items: center; gap: .125rem; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .group { display: flex; gap: .125rem; }
 .rule { flex: none; inline-size: 1px; block-size: 1rem; margin-inline: .5rem; background: var(--hair-2); }
@@ -27,7 +27,5 @@
   [data-blast-ui] .row :global(.k-chip) { min-block-size: 44px; }
   .sheet :is(button, input), .tools button { min-block-size: 44px; }
 }
-@media (max-width: 760px) {
-  /* The last choice shows that there is more to the side. */
-  .choices { mask-image: linear-gradient(to left, transparent, black 1rem); }
-}
+/* The last choice shows that there is more to the side. */
+.row[data-narrow] > .choices { mask-image: linear-gradient(to left, transparent, black 1rem); }

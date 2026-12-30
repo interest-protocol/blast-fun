@@ -929,6 +929,16 @@ A native range input with the kit's track: ink fill up to the thumb, 44px tall h
 | --- | --- | --- |
 | `range-slider-replay` | Position in a video (40%) | both |
 
+### ResizeEdge
+
+[kit/ResizeEdge.tsx](kit/ResizeEdge.tsx) · examples [kit/ResizeEdge.example.tsx](kit/ResizeEdge.example.tsx) · `/dev/ui#kit/ResizeEdge`
+
+The edge of a panel, dragged to resize it; a double click gives it back its own size.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `resize-edge` | Edges that drag to resize a panel | desktop |
+
 ### RetryButton
 
 [kit/RetryButton.tsx](kit/RetryButton.tsx) · examples [kit/RetryButton.example.tsx](kit/RetryButton.example.tsx) · `/dev/ui#kit/RetryButton`

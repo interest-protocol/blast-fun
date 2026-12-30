@@ -3,6 +3,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 
 import {
+  applyShellPrefs,
   DEFAULT_SHELL_PREFS,
   HOME_PALETTES,
   homePalette,
@@ -26,12 +27,13 @@ function memory(entries: Record<string, string> = {}): PrefStorage & { data: Map
 }
 
 /** Runs the serialised boot script against a fake root, as the browser does before the first paint. */
-function boot(storage: PrefStorage | null, width: number, pathname = "", prefersDark = false): Map<string, string> {
+function boot(storage: PrefStorage | null, width: number, pathname = "", prefersDark = false, sizes = new Map<string, string>()): Map<string, string> {
   const attributes = new Map<string, string>([["data-theme", "stale"]]);
   const root = {
     ownerDocument: { location: { pathname } },
     setAttribute: (name: string, value: string) => void attributes.set(name, value),
     removeAttribute: (name: string) => void attributes.delete(name),
+    style: { setProperty: (name: string, value: string) => void sizes.set(name, value) },
   };
   const window = {
     innerWidth: width,
@@ -104,7 +106,7 @@ test("UI-01: the privacy eye is remembered; anything but true is off", () => {
   const storage = memory();
   writeShellPref(storage, "amountsHidden", true);
   assert.equal(storage.data.get(SHELL_PREF_KEYS.amountsHidden), "true");
-  assert.deepEqual(readShellPrefs(storage), { theme: "dark", amountsHidden: true, hideSmallBalances: true });
+  assert.deepEqual(readShellPrefs(storage), { theme: "dark", amountsHidden: true, hideSmallBalances: true, tradesBeside: false, tradesWidth: null, tableHeight: null });
   assert.equal(readShellPrefs(memory({ "blast.hideBal": '"true"' })).amountsHidden, false);
 });
 
@@ -127,8 +129,11 @@ test("UI-01: the root's attributes carry the preferences; system leaves data-the
     "data-theme-setting": "system",
     "data-amounts": "shown",
     "data-small-balances": "hidden",
+    "data-trades-beside": null,
+    "data-trades-width": null,
+    "data-table-height": null,
   });
-  const prefs = { theme: "dark", amountsHidden: true, hideSmallBalances: true } as const;
+  const prefs = { theme: "dark", amountsHidden: true, hideSmallBalances: true, tradesBeside: true, tradesWidth: 24.5, tableHeight: null } as const;
   const attributes = shellPrefAttributes(prefs);
   assert.equal(attributes["data-theme"], "dark");
   assert.deepEqual(shellPrefsFromAttributes((name) => attributes[name] ?? null), prefs);
@@ -240,6 +245,27 @@ test("small balances are hidden by default, can be shown, and survive boot and a
   assert.equal(boot(storage, 1440).get("data-small-balances"), "shown");
   const attributes = shellPrefAttributes(prefs);
   assert.equal(shellPrefsFromAttributes(name => attributes[name] ?? null).hideSmallBalances, false);
+});
+
+test("the coin table opens beside the chart and as large as it was left, before the first paint", () => {
+  for (const [beside, width, height] of [["true", "24.5", "40"], ["false", "9", "900"], [undefined, '"24"', undefined], ["1", "null", "16"]]) {
+    const storage = memory(Object.fromEntries([["blast.tradesBeside", beside], ["blast.tradesWidth", width], ["blast.tableHeight", height]]
+      .filter((entry): entry is [string, string] => entry[1] !== undefined)));
+    const prefs = readShellPrefs(storage);
+    const applied = { attributes: new Map<string, string>(), sizes: new Map<string, string>() };
+    applyShellPrefs({
+      setAttribute: (name: string, value: string) => void applied.attributes.set(name, value),
+      removeAttribute: (name: string) => void applied.attributes.delete(name),
+      style: { setProperty: (name: string, value: string) => void applied.sizes.set(name, value), removeProperty: (name: string) => void applied.sizes.delete(name) },
+    } as unknown as HTMLElement, prefs);
+    const sizes = new Map<string, string>();
+    const booted = boot(storage, 1440, "", false, sizes);
+    booted.delete("data-applied-palette");
+    assert.deepEqual(Object.fromEntries(booted), Object.fromEntries(applied.attributes));
+    assert.deepEqual(Object.fromEntries(sizes), Object.fromEntries(applied.sizes));
+    assert.deepEqual(shellPrefsFromAttributes(name => booted.get(name) ?? null), prefs);
+  }
+  assert.deepEqual(readShellPrefs(memory({ "blast.tradesWidth": "24.5", "blast.tableHeight": "900" })), { ...DEFAULT_SHELL_PREFS, tradesWidth: 24.5 });
 });
 
 test("only a fresh same-width coin reload reserves the previous card heights, once", () => {

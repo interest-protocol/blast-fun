@@ -4,8 +4,15 @@ import { useInspection } from "#web/components/launchpad/activity/trade-view.ts"
 import { useActivityCounts, type OlderTheses } from "./activity-counts.ts";
 import { TradeFilters } from "#web/components/launchpad/activity/TradeFilters.tsx";
 import clsx from "clsx";
+import { createPortal } from "react-dom";
+import { PanelRightIcon } from "#web/components/blast-ui/Icons.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { ResizeEdge } from "#web/components/blast-ui/kit/ResizeEdge.tsx";
+import { TABLE_LIMITS } from "#web/components/blast-ui/prefs.ts";
+import { CoinTradesSide } from "#web/components/blast-ui/blocks/coin/trades-side.ts";
+import { previewTableSize, setShellPref, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
-import { Activity, Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { Activity, Fragment, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { WHOLE_MAP } from "#web/components/blast-ui/blocks/coin/map-view.ts";
 import { useMapLocation } from "./map-location.ts";
 import { GroupVisits } from "./GroupVisits.tsx";
@@ -433,17 +440,21 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
     if (holderMap) location.front(key === "holders");
     if (visitKey) saveListContent(visitKey, key);
   }
+  // Beside the chart the trades are always in view, so the table keeps its own tab.
+  const side = useContext(CoinTradesSide);
+  const beside = side?.beside === true && side.slot !== null;
   if (request !== handled) {
     setHandled(request);
-    activate("trades");
+    if (!beside) activate("trades");
   }
   const lastJump = useRef(0);
   useEffect(() => {
     if (!request || lastJump.current === request) return;
     lastJump.current = request;
+    if (beside) return;
     if (holderMap) location.front(false);
     if (visitKey) saveListContent(visitKey, "trades");
-  }, [request, visitKey, holderMap, location]);
+  }, [request, visitKey, holderMap, location, beside]);
   function showVestings() {
     select("vestings");
     document.getElementById(id + "-vestings")?.focus({ preventScroll: true });
@@ -453,7 +464,8 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
     posts, top, vestings,
     trades: <TradeListRequested value={!coin || visited.has("trades")}>{trades}</TradeListRequested>,
   };
-  const tabs = ACTIVITY_TABS.filter(([key]) => key === "trades" || panels[key] != null);
+  const tabs = ACTIVITY_TABS.filter(([key]) => key === "trades" ? !beside : panels[key] != null);
+  const open = tabs.some(([key]) => key === tab) ? tab : tabs[0]?.[0];
   // The tab the address asked for is this visit's choice, saved before the last one or the route's default is put back.
   useLayoutEffect(() => {
     if (mapNamed && visitKey) saveListContent(visitKey, "holders");
@@ -462,21 +474,62 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   useListContent(visitKey, tab, saved => {
     if (tabs.some(([key]) => key === saved)) activate(saved);
   }, { visit });
-  return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
-    <div className={styles.activityHead}>
-    <div className={styles.activityNavigation}>
-    <UnderlineTabs<ActivityTab> label="Trading activity" className={clsx(styles.activityTabs, vestings && styles.vestingTabs)} instant panelGroup={id}
-      tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES} tab={tab} counts={counts} onTab={select} />
+  const mounted = (key: ActivityTab) => (coin ? visited.has(key) || open === key : open === key)
+    || !(lazy || key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders"));
+  return <>
+    {beside && createPortal(<TradesBeside>{panels.trades}</TradesBeside>, side.slot!)}
+    {open && <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
+      <div className={styles.activityHead}>
+        <div className={styles.activityNavigation}>
+          <UnderlineTabs<ActivityTab> label="Trading activity" className={clsx(styles.activityTabs, vestings && styles.vestingTabs)} instant panelGroup={id}
+            tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES} tab={open} counts={counts} onTab={select} />
+        </div>
+        {open === "trades" && <MoveTrades />}
+        <TradeFilters active={open === "trades"} />
+      </div>
+      {tabs.map(([key]) => <div className={styles.activityPanel} tabIndex={0} data-activity-panel={key} key={key} hidden={open !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
+        {open === "trades" && key === "trades" && !holders && holderSummary?.(showVestings, null)}
+        {mounted(key) && <Activity mode={open === key || key === "trades" || key === "holders" ? "visible" : "hidden"}><SectionBoundary subject={key}>
+          {key === "holders" && holderSummary ? holderSummary(showVestings, panels.holders) : panels[key]}
+        </SectionBoundary></Activity>}
+      </div>)}
+      {coin && <TableEdge />}
+    </section>}
+  </>;
+}
+
+/** Drags the table's lower edge; the height is the page's, for every tab. */
+function TableEdge() {
+  const { tableHeight } = useShellPrefs();
+  return <ResizeEdge className={styles.tableEdge} label="Resize the table" edge="bottom" size={tableHeight} limits={TABLE_LIMITS.tableHeight}
+    panel={() => document.querySelector("[data-activity-panel]:not([hidden], [data-beside])")}
+    onDrag={size => previewTableSize("tableHeight", size)} onSize={size => setShellPref("tableHeight", size)} />;
+}
+
+/** The trades in a list of their own beside the chart. */
+function TradesBeside({ children }: Readonly<{ children: ReactNode }>) {
+  const { tradesWidth } = useShellPrefs();
+  const list = useRef<HTMLElement>(null);
+  return <section ref={list} className={styles.tradesSide} aria-label="Trades">
+    <ResizeEdge label="Resize the trades" edge="start" size={tradesWidth} limits={TABLE_LIMITS.tradesWidth} panel={() => list.current}
+      onDrag={size => previewTableSize("tradesWidth", size)} onSize={size => setShellPref("tradesWidth", size)} />
+    <div className={styles.tradesSideHead}><h2>Trades</h2><MoveTrades /></div>
+    <TradeFilters active narrow />
+    <div className={styles.activityPanel} tabIndex={0} role="region" aria-label="Trades list" data-activity-panel="trades" data-beside="">
+      <SectionBoundary subject="trades">{children}</SectionBoundary>
     </div>
-    <TradeFilters active={tab === "trades"} />
-    </div>
-    {tabs.map(([key]) => <div className={styles.activityPanel} tabIndex={0} data-activity-panel={key} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
-      {tab === "trades" && key === "trades" && !holders && holderSummary?.(showVestings, null)}
-      {((coin ? visited.has(key) : tab === key) || !(lazy || key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders"))) && <Activity mode={tab === key || key === "trades" || key === "holders" ? "visible" : "hidden"}><SectionBoundary subject={key}>
-        {key === "holders" && holderSummary ? holderSummary(showVestings, panels.holders) : panels[key]}
-      </SectionBoundary></Activity>}
-    </div>)}
   </section>;
+}
+
+/** Moves the trades beside the chart or back under it. The list opens again in its new place, and so does the focus. */
+function MoveTrades() {
+  const side = useContext(CoinTradesSide);
+  if (!side) return null;
+  const label = side.beside ? "Move trades under the chart" : "Move trades beside the chart";
+  return <IconButton size="sm" data-move-trades="" aria-label={label} title={label} onClick={() => {
+    side.move(!side.beside);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-move-trades]")?.focus({ preventScroll: true }));
+  }}><PanelRightIcon /></IconButton>;
 }
 
 /** A check's name, explained when it states a rule (service wallets left out). */
