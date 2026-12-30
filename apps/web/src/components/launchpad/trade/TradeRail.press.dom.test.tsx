@@ -123,8 +123,6 @@ test("on a phone too, the first press after a buy with no known end only asks, a
     await tap();
     assert.deepEqual(rail.calls(), []);
     assert.equal(rail.button().textContent, `You may ${direction} twice. Confirm ${direction}`);
-    // The next tap of a person, not of a double tap.
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
     await tap();
     assert.deepEqual(rail.calls(), traded(direction));
   }
