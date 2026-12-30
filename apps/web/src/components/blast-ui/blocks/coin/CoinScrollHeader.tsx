@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { createContext, use, useCallback, useState, type ReactNode, type RefCallback } from "react";
+import { createContext, use, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode, type RefCallback } from "react";
 import { createPortal } from "react-dom";
 
 import { CoinMark } from "../../CoinMark.tsx";
@@ -25,27 +25,24 @@ export function CoinBack({ ref }: Readonly<{ ref?: RefCallback<HTMLElement> }>) 
 
 /** The page that holds the header, and whether its first row is out of sight: scrolled away, or under the open table (`data-coin-table="open"` on the page). */
 function useHeaderGone() {
-  const [page, setPage] = useState<HTMLElement | null>(null);
+  const [row, watch] = useState<HTMLElement | null>(null);
   const [past, setPast] = useState(false);
-  const [table, setTable] = useState(false);
-  const watch = useCallback<RefCallback<HTMLElement>>((row) => {
-    if (!row) return;
-    const owner = row.closest<HTMLElement>("[data-coin-page]");
-    setPage(owner);
-    if (!owner || typeof IntersectionObserver === "undefined") return;
-    const readTable = () => setTable(owner.dataset.coinTable === "open");
-    const tables = new MutationObserver(readTable);
-    tables.observe(owner, { attributeFilter: ["data-coin-table"] });
-    readTable();
+  const page = row?.closest<HTMLElement>("[data-coin-page]") ?? null;
+  const onTable = useCallback((changed: () => void) => {
+    if (!page) return () => {};
+    const tables = new MutationObserver(changed);
+    tables.observe(page, { attributeFilter: ["data-coin-table"] });
+    return () => tables.disconnect();
+  }, [page]);
+  const table = useSyncExternalStore(onTable, () => page?.dataset.coinTable === "open", () => false);
+  useEffect(() => {
+    if (!row || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(([seen]) => {
       if (seen) setPast(!seen.isIntersecting && seen.boundingClientRect.top < 0);
     });
     observer.observe(row);
-    return () => {
-      observer.disconnect();
-      tables.disconnect();
-    };
-  }, []);
+    return () => observer.disconnect();
+  }, [row]);
   return { page, gone: past || table, watch };
 }
 

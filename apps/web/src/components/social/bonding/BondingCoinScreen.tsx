@@ -905,12 +905,24 @@ function livePriceCursor(price: ReturnType<typeof useChartPriceRead>) {
 // Keep the chart, desktop checks and dock verdict on the same trade or gap repair.
 const LiveCurveView = createContext<View | null>(null);
 
+/** The activity card with what a phone has no side panel for: the Checks above it, read before the tape (Popular gap plan, item 3), and the creator's fees after it. */
+function LaunchActivity({ children, creator, page, view, details, poolKey, expected }: Readonly<{
+  children: ReactNode; creator: PoolFeeSetup | null; page: CoinPage; view: View; details: LaunchPageDetails | null; poolKey: string | null; expected: ExpectedDeployment | null;
+}>) {
+  const phone = usePhoneLayout();
+  if (!phone) return <>{view.identity.coinType && <SkeletonBox className={styles.phoneChecksPreview} />}{children}</>;
+  return <>
+    <BondingChecks view={view} page={page} poolKey={poolKey} expected={expected} />
+    {children}
+    <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />
+  </>;
+}
+
 function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKey, checkpoint, expected, creator, children }: Readonly<{
   children: ReactNode;
   creator: PoolFeeSetup | null;
   snapshot: View; page: CoinPage; details: LaunchPageDetails | null; identity: ReactNode; chart: ReactNode; activity: ReactNode; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
 }>) {
-  const phone = usePhoneLayout();
   const { tick, lastTrade, receivedAt, liveOn, live, stats, graduated, lifecycle, view } =
     useMarketFigures(page, snapshot, poolKey, checkpoint, expected);
   const tradeId = tick?.showCue ? tick.trade.cursor : null;
@@ -938,14 +950,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}><GraduationLevel value={graduation}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh initial={snapshot.lifecycle} lifecycle={lifecycle} /> : null}
-      <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} returns={returns} activity={<>
-          {/* A phone has no side panel: the Checks sit above the activity tabs, read before the
-              tape (Popular gap plan, item 3), and the creator's fees follow the tabs. */}
-          {phone ? <BondingChecks view={view} page={page} poolKey={poolKey} expected={expected} />
-            : view.identity.coinType && <SkeletonBox className={styles.phoneChecksPreview} />}
-          {activity}
-          {phone && <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />}
-        </>}
+      <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} returns={returns} activity={<LaunchActivity creator={creator} page={page} view={view} details={details} poolKey={poolKey} expected={expected}>{activity}</LaunchActivity>}
         identity={identity} meta={launchHeaderMeta({ expected, poolKey, page, view, details, share, sharePending: currency?.reading, risk })}
         livePrice={priceRead?.price ?? null}
         price={<MarketPrice priced={poolKey !== null} units={units} read={priceRead} tradeId={tradeId ? livePriceCursor(price) : null}
@@ -1767,6 +1772,15 @@ function useListedSupply(coinType: string, decimals: number, market: ListedMarke
   return { supply, refresh };
 }
 
+/** A listed coin's venue mark, for the two quotes Blast draws itself, or the quote's own picture. */
+const quoteKeyOf = ({ coinType }: PoolQuote) => coinType === SUI_COIN_TYPE ? "sui" : coinType === USDC_COIN_TYPE ? "usdc" : coinType;
+
+/** The marks beside a listed coin's name. The page's own post-quantum note leads Home's and the catalog's. */
+function ListedMarks({ coinType, name, homeMarket, postQuantum }: Readonly<{ coinType: string; name: string; homeMarket: ListedMarket["homeMarket"]; postQuantum?: string }>) {
+  const marks = coinMarks(coinType, homeMarket.verifiedTeam);
+  return <CoinIdentityMarks coinName={name} verified={marks.verified} community={marks.verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? marks.postQuantum} />;
+}
+
 export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chartLoading, decimals, poolKey, poolKeys = [poolKey], quote = suiPoolQuote(), trade, legacy = true, major = false, suiCirculation, postQuantum, dev = null }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; chartLoading?: ReactNode; decimals: number;
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; suiCirculation?: SuiCirculation | null; postQuantum?: string; dev?: string | null;
@@ -1774,11 +1788,10 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   const guestSignIn = useGuestSignIn();
   const graduated = legacy && !major;
   const venue = major ? undefined : poolKey.split(":")[0];
-  const quoteKey = quote.coinType === SUI_COIN_TYPE ? "sui" : quote.coinType === USDC_COIN_TYPE ? "usdc" : quote.coinType;
   const units = {
     coinType, symbol, iconUrl: logoUrl, memeDecimals: decimals,
     quoteType: quote.coinType, quoteSymbol: quote.symbol, quoteDecimals: quote.decimals,
-    quoteMark: <QuoteMark coinType={quote.coinType} coinKey={quoteKey} symbol={quote.symbol} />,
+    quoteMark: <QuoteMark coinType={quote.coinType} coinKey={quoteKeyOf(quote)} symbol={quote.symbol} />,
   };
   const price = useChartPriceRead(poolKey);
   const { live, discovery, trades, cue } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
@@ -1788,8 +1801,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   const { supply, refresh } = useListedSupply(coinType, decimals, homeMarket, suiCirculation);
   const promoted: PromotedCoin = { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true, offHome: major };
   const link = coinLink(useBoughtName(promoted), coinPagePath(coinType));
-  const marks = coinMarks(coinType, homeMarket.verifiedTeam);
-  const mark = <CoinIdentityMarks coinName={name} verified={marks.verified} community={marks.verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? marks.postQuantum} />;
+  const mark = <ListedMarks coinType={coinType} name={name} homeMarket={homeMarket} postQuantum={postQuantum} />;
   const checkProps = { coinType, live, units: { symbol, decimals, iconUrl: logoUrl, circulating: supply?.atoms } };
   const { holderMap, ...tradeChecks } = legacyCheckSlots(graduated, checkProps, major);
   const inHeader = Boolean(chart);
@@ -1912,6 +1924,10 @@ function TradingActivity({ page, coinType, symbol, iconUrl, decimals, expected, 
 
 const NO_MARKS: CoinMarks = { verified: false };
 
+/** A page without a chart keeps the app's top bar on a phone. One whose market is offline is not timed as opened. */
+const launchPageState = (charted: boolean, marketOffline: boolean) =>
+  ({ "data-keep-top-bar": charted ? undefined : "", "data-timing-state": marketOffline ? "pending" : undefined });
+
 export function BondingCoinScreen({ page, details, creator = null, marks = NO_MARKS, slots, expected = null, activityAnchored = false }: Readonly<{
   page: CoinPage; details: LaunchPageDetails | null; marks?: CoinMarks; slots: CoinScreenSlots; expected?: ExpectedDeployment | null;
   creator?: PoolFeeSetup | null;
@@ -1931,7 +1947,7 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
       <BondingChecks view={view} page={page} poolKey={poolKey} expected={expected} />
       {showMarket && fees}
     </>} />;
-  return <CoinOpenedAtProvider key={page.launchId}><div className={styles.page} data-bonding-coin="" data-coin-page="" data-keep-top-bar={charted ? undefined : ""} data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
+  return <CoinOpenedAtProvider key={page.launchId}><div className={styles.page} data-bonding-coin="" data-coin-page="" data-timed-page="coin" {...launchPageState(charted, marketOffline)}>
     <CoinPageHeader page={page} view={view} details={details} marks={marks} marketCatchingUp={marketCatchingUp} compact={charted} />
     <CurveSplitVisit>
     <BondPreview key={page.launchId}>

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { readCoinCandles } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { FLOW_WINDOWS, type CoinFlowModel, type FlowDollars, type FlowWindow } from "#web/components/blast-ui/blocks/coin/CoinFlow.tsx";
+import { FLOW_WINDOWS, type CoinFlowModel, type FlowDollars, type FlowWindow } from "#web/components/blast-ui/blocks/coin/flow-windows.ts";
 import type { CoinReturns } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 import { isExecution } from "#web/components/launchpad/chart/chart-live-model.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
@@ -59,9 +59,9 @@ function useStreamedTrades(coinType: string | null): ReadonlyMap<string, FlowTra
         if (!isExecution(trade) || landed.has(trade.cursor)) return;
         landed.set(trade.cursor, { checkpoint, timestampMs: trade.timestampMs, side: trade.side });
         // Every page that still serves has counted what is older.
-        for (const [cursor, { timestampMs }] of landed) {
-          if (trade.timestampMs - timestampMs <= FLOW_SERVES_MS) break;
-          landed.delete(cursor);
+        for (const held of landed) {
+          if (trade.timestampMs - held[1].timestampMs <= FLOW_SERVES_MS) break;
+          landed.delete(held[0]);
         }
         // However many trades land, the block is drawn once a frame.
         if (!atBatchEnd(changed) && !frame) frame = requestAnimationFrame(changed);

@@ -131,6 +131,22 @@ function useTicketHost(listen: boolean) {
   return { host, placeExecution, prepareTicket: listen ? prepareTicket : undefined };
 }
 
+/** Whether the ticket is a sheet behind a docked bar, which it always is on a phone. */
+function useTicketDocked() {
+  const phone = usePhoneLayout();
+  const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
+  return { phone, docked: phone || stacked };
+}
+
+/** Buy or Sell in the docked bar. It keeps the focus, for the sheet to give back. */
+function DockButton({ side, onPress }: Readonly<{ side: TradeSideRequest["side"]; onPress: (side: TradeSideRequest["side"]) => void }>) {
+  const buy = side === "buy";
+  return <KitButton aria-haspopup="dialog" onClick={(event) => {
+    event.currentTarget.focus({ preventScroll: true });
+    onPress(side);
+  }} size="lg" className={buy ? undefined : toolbar.action} variant={buy ? "primary" : "default"}>{buy ? "Buy" : "Sell"}</KitButton>;
+}
+
 export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, resumeWallet = false, sheet: TradeSheet, onSignIn }: Readonly<{
   /** For a guest. A phone's Buy and Sell open it instead of a ticket they cannot send; it answers false where no sign-in can open. */
   onSignIn?: () => boolean;
@@ -144,9 +160,7 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
    */
   verdict?: ReactNode;
 }>) {
-  const phone = usePhoneLayout();
-  const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
-  const docked = phone || stacked;
+  const { phone, docked } = useTicketDocked();
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const [request, setRequest] = useState<TradeSideRequest | null>(null);
@@ -162,20 +176,17 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
     setOpen(true);
   }), [docked]);
   const visible = !docked || open;
-  const action = (side: TradeSideRequest["side"]) => <KitButton aria-haspopup="dialog" onClick={event => {
-    event.currentTarget.focus({ preventScroll: true });
+  const trade = (side: TradeSideRequest["side"]) => {
     if (phone && onSignIn?.()) return;
     setRequest({ side });
     setOpen(true);
-  }} size="lg" className={side === "sell" ? toolbar.action : undefined} variant={side === "sell" ? "default" : "primary"}>
-    {side === "buy" ? "Buy" : "Sell"}
-  </KitButton>;
+  };
   return <>
     {!hydrated && <TradeDockLoading checks={Boolean(verdict)} />}
     {docked && (
       <>
         <div ref={prepareTicket} className={styles.tradeDock} data-coin-trade-dock="">
-          {!phone && verdict}{action("buy")}{action("sell")}
+          {!phone && verdict}<DockButton side="buy" onPress={trade} /><DockButton side="sell" onPress={trade} />
         </div>
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => { setOpen(false); setRequest(null); }}>
           <div ref={placeExecution} data-coin-execution="" />
@@ -185,10 +196,12 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
     {!phone && (
       <aside className={styles.aside} id="coin-trade" tabIndex={-1}>
         <div className={styles.pinZone}>
-          {!docked && <CoinFlowSlot />}
-          {!docked && <section aria-label="Trade" data-coin-surface="" className={clsx(styles.card, fade.solid)} ref={hydrated ? placeExecution : undefined}>
-            {hydrated ? null : execution}
-          </section>}
+          {!docked && <>
+            <CoinFlowSlot />
+            <section aria-label="Trade" data-coin-surface="" className={clsx(styles.card, fade.solid)} ref={hydrated ? placeExecution : undefined}>
+              {hydrated ? null : execution}
+            </section>
+          </>}
           {claim}
           <CoinPositionSlot />
           {checks}

@@ -3,7 +3,8 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { CoinFlow, CoinFlowSkeleton, type CoinFlowModel, type FlowReading } from "./CoinFlow.tsx";
+import { CoinFlow, CoinFlowSkeleton } from "./CoinFlow.tsx";
+import type { CoinFlowModel, FlowReading } from "./flow-windows.ts";
 
 const UNKNOWN: FlowReading = { move: null, trades: null };
 const paint = (day: FlowReading, rest: FlowReading = UNKNOWN) => {

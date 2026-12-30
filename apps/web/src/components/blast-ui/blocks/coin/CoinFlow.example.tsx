@@ -1,5 +1,6 @@
 import type { KitExample } from "../../kit/catalog/example.ts";
-import { CoinFlow, CoinFlowSkeleton, type CoinFlowModel } from "./CoinFlow.tsx";
+import { CoinFlow, CoinFlowSkeleton } from "./CoinFlow.tsx";
+import type { CoinFlowModel } from "./flow-windows.ts";
 
 const priced: CoinFlowModel = {
   "5m": { move: 42, trades: { buys: 9, sells: 4 }, dollars: { bought: 640, sold: 210, boughtText: "$640", soldText: "$210" } },

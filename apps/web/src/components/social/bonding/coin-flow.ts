@@ -1,6 +1,6 @@
 import type { Candle } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
-import { FLOW_WINDOWS, type FlowWindow } from "#web/components/blast-ui/blocks/coin/CoinFlow.tsx";
+import { FLOW_WINDOWS, type FlowWindow } from "#web/components/blast-ui/blocks/coin/flow-windows.ts";
 import { sumUsd } from "#web/components/launchpad/chart/chart-live-model.ts";
 
 const MINUTE = 60_000;

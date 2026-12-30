@@ -1322,6 +1322,8 @@ function TradingSale(props: TradingProps) {
   // What is still owed leads: beside the chart under the ticket, or under the chart without that column. Settled, it is the "Your" tab.
   const due = hasSaleDue(sale, viewerEntry?.mine ?? null) ? claims : null;
   const besideChart = supported && !narrow;
+  const [underTicket, underChart] = besideChart ? [due, null] : [null, due];
+  const phoneChecks = phone && supported;
   const ticker = sale.symbol.replace(/^\$/, "");
   const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id);
   const link = useSaleLink(sale, details.metadata);
@@ -1333,11 +1335,11 @@ function TradingSale(props: TradingProps) {
       <div className={coinStyles.market}>
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
           <SaleMarket sale={sale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS}
-            header={{ coin: { ...identityOf(sale).coin, symbol: sale.symbol }, identity: <SaleIdentity {...identityOf(sale)} />, claim: besideChart ? null : due, meta: saleHeaderMeta({ detail, details, ticker }),
+            header={{ coin: { ...identityOf(sale).coin, symbol: sale.symbol }, identity: <SaleIdentity {...identityOf(sale)} />, claim: underChart, meta: saleHeaderMeta({ detail, details, ticker }),
               recentCoins: <RecentCoins coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} /> }}
             activity={() => <>
               {/* A phone has no side panel: the Checks sit above the activity tabs, as on a bonding coin. */}
-              {phone && supported && <SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
+              {phoneChecks && <SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
               <CoinTradingActivity {...activity} trades={<SalePoolTrades sale={sale} />}
                 holderMap={{ coinType: sale.sale_token, expected: null, units: { symbol: ticker, decimals: sale.sale_decimals ?? null }, dev: detail.creator?.wallet ?? null }}
                 posts={<SaleTheses presaleId={sale.presale_id} coinType={sale.sale_token} symbol={ticker} nowMs={nowMs} />} />
@@ -1345,11 +1347,11 @@ function TradingSale(props: TradingProps) {
         </SaleTradeFeed>
         {!supported && <SaleTradePanel sale={sale} />}
       </div>
-      {supported && <CoinTradePlacement claim={besideChart ? due : null} resumeWallet sheet={TradeSheet} onSignIn={guestSignIn} verdict={<SaleCheckVerdict sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
+      {supported && <CoinTradePlacement claim={underTicket} resumeWallet sheet={TradeSheet} onSignIn={guestSignIn} verdict={<SaleCheckVerdict sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
         checks={<><SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} /><SaleRewards coinType={sale.sale_token} source={detail} /></>}
         execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
       <div className={coinStyles.details} id="coin-details" tabIndex={-1}>
-        {phone && supported && <SaleRewards coinType={sale.sale_token} source={detail} />}
+        {phoneChecks && <SaleRewards coinType={sale.sale_token} source={detail} />}
         <PresaleDetails {...props} claims={due ? null : claims} metadata={details.metadata} />
         <LiveCoinPromotions coin={promotedSale(sale)} />
       </div>

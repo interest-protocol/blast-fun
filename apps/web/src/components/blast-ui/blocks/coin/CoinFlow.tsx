@@ -6,22 +6,9 @@ import { NO_VALUE, qty, shortQty } from "@blast/core/lib/format.ts";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { MetricButton } from "../../kit/MetricButton.tsx";
 import { SkeletonText } from "../../Skeleton.tsx";
+import { FLOW_WINDOWS, type CoinFlowModel, type FlowReading, type FlowWindow } from "./flow-windows.ts";
 import { formatChange, priceDirection } from "./price-change.ts";
 import styles from "./CoinFlow.module.css";
-
-export const FLOW_WINDOWS = ["5m", "1h", "6h", "24h"] as const;
-export type FlowWindow = (typeof FLOW_WINDOWS)[number];
-
-/** Dollars on each side, where the page knows them: as they are written, and as they size the bar. */
-export type FlowDollars = Readonly<{ bought: number; sold: number; boughtText: string; soldText: string; partial?: boolean }>;
-/** One window. A reading is undefined on its way and null without an answer. */
-export type FlowReading = Readonly<{
-  /** The price's move, in basis points. */
-  move: number | null | undefined;
-  trades: Readonly<{ buys: number; sells: number }> | null | undefined;
-  dollars?: FlowDollars | null;
-}>;
-export type CoinFlowModel = Readonly<Record<FlowWindow, FlowReading>>;
 
 /** Five digits and more would push the bar out of the line. */
 const count = (trades: number) => trades < 10_000 ? qty(trades) : shortQty(trades);
