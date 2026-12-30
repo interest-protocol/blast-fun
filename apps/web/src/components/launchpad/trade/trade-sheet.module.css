@@ -39,12 +39,12 @@
     gap: 0;
     overflow: hidden;
   }
-  /* Close keeps the corner it has in every sheet, and the tabs make room for it, so the two take one row (Jose,
-     2026-12-30: how a sheet closes must be plain to see). The title is the coin's small header, right above. */
+  /* Close keeps the corner it has in every sheet, and the tabs make room for it, so the two take one row: how
+     the sheet closes is plain to see. The title is the coin's small header, right above. */
   .sheet:has([data-trade-card]) { --ticket-close: 2.75rem; }
-  .sheet:has([data-trade-card], [data-sheet-step]) .head > :first-child { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sheet:has([data-trade-card], [data-sheet-step]) .head h2[id] { position: absolute; inline-size: 1px; block-size: 1px; min-block-size: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
   /* Choosing a coin has its own title, with Back in that corner. */
-  [data-blast-ui] .sheet:has([data-sheet-step]):not(:has([data-trade-card])) .head > button { inset-block-start: 1rem; inset-inline: auto var(--sheet-px); }
+  [data-blast-ui] .sheet:has([data-sheet-step]):not(:has([data-trade-card])) .head > [aria-label="Close"] { inset-block-start: 1rem; inset-inline: auto var(--sheet-px); }
   .sheet > div:last-child, .sheet > div:last-child div:has([data-trade-card]),
   .sheet.sheet [data-trade-card], .sheet.sheet [data-trade-card] > [role="tabpanel"] {
     display: flex;
@@ -61,5 +61,5 @@
 
 /* A message over the sheet would cover its keys, so it stands at the top while the sheet is open. */
 @media (max-width: 760px) {
-  :global(body):has(.sheet) :global(ol[data-sonner-toaster][data-sonner-toaster]) { inset-block: calc(env(safe-area-inset-top, 0px) + .5rem) auto; }
+  :global(body):has(.sheet) { --toast-top: calc(env(safe-area-inset-top, 0px) + .5rem); }
 }

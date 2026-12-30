@@ -158,7 +158,7 @@ test("every phone sheet has its handle, title and buttons in one place, and With
   }
 });
 
-/** Jose, 2026-12-30: how a sheet closes must be plain to see. The title has no row, so Close shares the tabs'. */
+/** How the sheet closes must be plain to see. The title has no row, so Close shares the tabs'. */
 test("a phone's trade sheet stands on the bottom edge, with Close in its corner beside the tabs", async (t) => {
   const browser = await openChrome(t);
   if (!browser) return;
@@ -178,7 +178,7 @@ test("a phone's trade sheet stands on the bottom edge, with Close in its corner 
         const button = element.querySelector('[aria-label="Close"]')!;
         const at = of(button);
         return {
-          close: at, tabs: of(element.querySelector('[role="tablist"]')!), title: of(element.querySelector("h2")!.parentElement!).width,
+          close: at, tabs: of(element.querySelector('[role="tablist"]')!), title: Math.max(of(element.querySelector("h2")!).width, element.querySelector("h2")!.parentElement!.offsetHeight),
           answers: document.elementFromPoint(at.x + at.width / 2, at.middle)?.closest("button") === button,
         };
       });

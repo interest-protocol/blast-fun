@@ -35,14 +35,15 @@ test("the live chart stands whole between the coin's header and the trade sheet,
 
 for (const way of ["Close", "a pull down", "a press above"] as const) test(`${way} closes the sheet`, async (t) => {
   const { page, sheet } = await openSheet(t, "AUG");
-  const { x, y, width } = (await sheet.boundingBox())!;
+  const { x, y, width, height } = (await sheet.boundingBox())!;
   if (way === "Close") await sheet.getByRole("button", { name: "Close", exact: true }).tap();
   else if (way === "a press above") await page.touchscreen.tap(x + width / 2, y - 20);
   else {
     const touch = await page.context().newCDPSession(page);
     const at = (type: string, down: number) => touch.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints: type === "touchEnd" ? [] : [{ x: x + width / 2, y: y + 12 + down }] });
     await at("touchStart", 0);
-    for (let down = 20; down <= 260; down += 20) await at("touchMove", down);
+    // Past half its height it closes however slowly it was pulled; short of that, only a flick does.
+    for (let down = 20; down <= height * .7; down += 20) await at("touchMove", down);
     await at("touchEnd", 0);
   }
   await sheet.waitFor({ state: "hidden" });
