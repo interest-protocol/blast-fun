@@ -152,3 +152,34 @@ test("a late publisher cannot release its replacement's global read", { skip: !u
   assert.equal(await redis.execute(["GET", active]), "replacement");
   assert.ok(Number(await redis.execute(["PTTL", turn])) > 5_000);
 });
+
+test("the Trending preload window leaves per-pad work eligible and releases overdue global lists first", { skip: !url }, async (t) => {
+  assert.ok(url && ["127.0.0.1", "localhost"].includes(new URL(url).hostname));
+  const redis = createRedisConnection(url, "cache");
+  t.after(() => redis.close());
+  await redis.warm();
+  const store = { redis, namespace: `market:${randomUUID()}`, trendingNamespace: `social:${randomUUID()}`, signingKey: "synthetic" };
+  const ranking = `${store.trendingNamespace}:app-trending:v1:preload:all`;
+  const starts: string[] = [];
+  const servers = [0, 1].map(() => createPadHome({ store, read: async path => {
+    starts.push(path);
+    throw new Error("reader delayed");
+  } }));
+  t.after(() => servers.forEach(server => server.stop()));
+  const tick = async (ms: number) => {
+    await redis.execute(["SET", ranking, "1", "PX", String(ms)]);
+    await Promise.all(servers.map(server => server.keepReady()));
+    assert.equal(await redis.execute(["GET", ranking]), "1", "Home must leave the ranking lease untouched");
+  };
+  await tick(700);
+  assert.match(starts[0]!, /[?&]pad=/, "leave room before the next preload");
+  await new Promise(resolve => setTimeout(resolve, 450));
+  await tick(10_000);
+  assert.match(starts[1]!, /[?&]pad=/, "leave room for the ranking already in progress");
+  await new Promise(resolve => setTimeout(resolve, 450));
+  await tick(8_500);
+  assert.equal(starts.length, 3);
+  assert.match(starts[2]!, /[?&]sort=volume&limit=20/);
+  assert.doesNotMatch(starts[2]!, /[?&]pad=/);
+  await new Promise(resolve => setTimeout(resolve, 50));
+});

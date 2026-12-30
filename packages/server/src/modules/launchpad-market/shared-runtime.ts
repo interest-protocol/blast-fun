@@ -42,5 +42,5 @@ const readPadHomeList: PadHomeRead = async (path, timeoutMs = PAD_HOME_LIST_TIME
 export function appPadHome() {
   const { publicReadNamespaces, subjectPepper } = runtimeConfig();
   const redis = configuredRedis("cache");
-  return createPadHome({ store: redis && publicReadNamespaces ? { redis, namespace: publicReadNamespaces.market, signingKey: subjectPepper } : null, read: readPadHomeList });
+  return createPadHome({ store: redis && publicReadNamespaces ? { redis, namespace: publicReadNamespaces.market, trendingNamespace: publicReadNamespaces.social, signingKey: subjectPepper } : null, read: readPadHomeList });
 }

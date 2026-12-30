@@ -48,7 +48,7 @@ function fleet(change: Partial<Record<ListName, Answer>> = {}) {
   const get = (key: string) => { const found = values.get(key); return found && found.untilMs > ms ? found.value : null; };
   const schedule = (rest: string[]) => {
     const size = Number(rest[1]);
-    const [pace, active, ...turns] = rest.slice(2, 2 + size);
+    const [pace, active, , ...turns] = rest.slice(2, 2 + size);
     const [spacing, owner, ...intervals] = rest.slice(2 + size);
     if (get(pace!) !== null) return [];
     const winner = turns.findIndex((key, i) => get(key) === null && (Number(intervals[i]) !== PAD_HOME_READ_MS || !get(active!)));
