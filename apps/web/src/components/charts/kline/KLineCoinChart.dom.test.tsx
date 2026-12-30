@@ -9,7 +9,7 @@ import { installNoopCanvas, installTestDom, waitFor } from "#web/test/fixtures/s
 
 const dom = installTestDom();
 installNoopCanvas(dom, (text) => text.length * 8);
-const { act, Suspense } = await import("react");
+const { act, Suspense, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { dispose, init } = await import("klinecharts");
 const { default: KLineCoinChart } = await import("./KLineCoinChart.tsx");
@@ -882,4 +882,47 @@ test("a candle held with the arrows stays the one read after it leaves the range
   assert.equal(read(), first, "an older candle was corrected");
   await show(candles.slice(1, 31), "2");
   assert.equal(read(), first, "the unit changed");
+});
+
+test("a live chart asks for older seconds as the viewer nears them, and holds the view while they join", async (t) => {
+  for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 840);
+  for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
+  const { useOlderSeconds } = await import("#web/components/launchpad/chart/use-older-seconds.ts");
+  const { ChartOlder } = await import("./chart-coin.ts");
+  const [pool] = history();
+  const at = (second: number) => ({ ...pool!.page.candles[0]!, bucketStart: Math.floor(NOW / 60_000) * 60_000 + second * 1_000, open: "0.001", high: "0.001", low: "0.001", close: "0.001", trades: 1 });
+  const range = (from: number, to: number) => Array.from({ length: to - from }, (_, index) => at(from + index));
+  const asked: { to: number; limit: number; answer: (page: { candles: ReturnType<typeof at>[]; through: number } | null) => void }[] = [];
+  const read = (_: string, { to, limit }: { to: number; limit: number }) => new Promise<{ candles: ReturnType<typeof at>[]; through: number } | null>((answer) => { asked.push({ to, limit, answer }); });
+  function Live({ live }: Readonly<{ live: ReturnType<typeof at>[] }>) {
+    const [venue] = useState({ state: "available", provenance: { timestampMs: NOW }, data: { ...pool!.page, interval: "1s", source: "venue", candles: live, truncated: true } });
+    const { state, older } = useOlderSeconds({ key: "1s|live", curve: { state: "loading" }, venue, migration: null } as never, true, read);
+    const page = (state.venue as unknown as typeof venue).data;
+    return <ChartOlder value={older}><KLineCoinChart sources={[{ source: "venue", page: page as never }]} interval="1s" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} /></ChartOlder>;
+  }
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const live = range(0, 60);
+  await act(async () => root.render(<Live live={live} />));
+  const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  const x = (second: number) => (chart.convertToPixel({ timestamp: at(second).bucketStart }, { paneId: "candle_pane" }) as { x: number }).x;
+  await waitFor(() => asked.length === 1, "the first page, as the tape holds too few to fill the plot", 2_000);
+  assert.deepEqual([asked[0]!.to, asked[0]!.limit], [at(0).bucketStart, 500]);
+  const opened = [x(0), x(59), chart.getBarSpace().bar];
+  assert.ok(opened[2]! <= 6.5, "as wide as they stay once the older ones are here");
+  await act(async () => { asked[0]!.answer({ candles: range(-500, 0), through: NOW }); });
+  await waitFor(() => chart.getDataList().length === 560, "every second once", 2_000);
+  const joined = [x(0), x(59), chart.getBarSpace().bar];
+  joined.forEach((value, index) => assert.ok(Math.abs(value - opened[index]!) <= 1, `${opened} moved to ${joined}`));
+  assert.equal(asked.length, 1, "a screen of older ones is enough");
+  await act(async () => chart.scrollToDataIndex(130));
+  await waitFor(() => asked.length === 2, "the next page", 2_000);
+  const spot = x(-450);
+  await act(async () => { asked[1]!.answer({ candles: range(-700, -480), through: NOW }); });
+  await waitFor(() => chart.getDataList().length === 760, "the page's repeat drawn once", 2_000);
+  assert.ok(Math.abs(x(-450) - spot) <= 1, `the candle in view moved from ${spot} to ${x(-450)}`);
+  await act(async () => chart.scrollToDataIndex(60));
+  await waitFor(() => chart.getVisibleRange().realFrom === 0, "the first trade in view", 2_000);
+  assert.equal(asked.length, 2, "nothing before the first trade");
 });

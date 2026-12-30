@@ -8,7 +8,7 @@ import type { Section } from "@blast/core/modules/launchpad-contract/section.ts"
 
 import { CoinPageRanges } from "../../charts/kline/chart-coin.ts";
 import type { ChartSource } from "./chart-client";
-import { chartKey, chartRequest, LIVE_TRADED_SECONDS, type ChartControls, type ChartState } from "./chart-model";
+import { chartKey, chartRequest, type ChartControls, type ChartState } from "./chart-model";
 import { ChartView, CompactChartLoading, type ChartSourceName } from "./ChartView";
 
 const T0 = 1_790_337_600_000;
@@ -422,10 +422,10 @@ test("Live keeps a known launch price on the first traded second, but never inve
   assert.doesNotMatch(show(10_000, true), movement);
 });
 
-test("a hidden venue reaching the Live history threshold never replaces the selected curve", () => {
+test("a hidden venue with a longer Live history never replaces the selected curve", () => {
   const live = { interval: "1s", range: "live" } as const;
   const curve = ready({ ...CURVE_PAGE, interval: live.interval });
-  for (const length of [LIVE_TRADED_SECONDS - 1, LIVE_TRADED_SECONDS, LIVE_TRADED_SECONDS + 1]) {
+  for (const length of [1, 200]) {
     const candles = Array.from({ length }, (_, i) => ({ ...candle(10, "0.015", "0.016"), bucketStart: T0 + 10 * MINUTE + i * 1_000 }));
     const venue = ready({ ...VENUE_PAGE, interval: live.interval, candles });
     const output = text(render({ ...MIGRATED, key: chartKey(live), curve, venue }, ["venue"], SOURCE, live));

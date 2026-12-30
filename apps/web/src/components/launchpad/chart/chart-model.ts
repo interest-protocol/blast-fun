@@ -90,20 +90,6 @@ export function tradedBuckets(candles: ChartCandlePage["candles"]): number[] {
   return candles.filter((candle) => candle.volumeQuote > 0n).map((candle) => candle.bucketStart);
 }
 
-/** A quiet coin's Live view reaches back past its five minutes until it holds this many seconds that traded. */
-export const LIVE_TRADED_SECONDS = 150;
-
-/**
- * Where the Live view starts: five minutes back (`from`), or further where fewer than `LIVE_TRADED_SECONDS` traded since,
- * so a quiet coin shows its latest trades instead of an empty plot. It always starts on a trade, which a window that
- * rolls on still holds: the plot only loses its oldest candles and is never drawn again from scratch.
- */
-export function liveWindowStart(candles: ChartCandlePage["candles"], from: number): number {
-  const traded = [...new Set(tradedBuckets(candles))].sort((left, right) => left - right);
-  const recent = traded.filter(at => at >= from).length;
-  return traded.slice(-Math.max(LIVE_TRADED_SECONDS, recent))[0] ?? from;
-}
-
 /** A bounded range with fewer distinct traded candles than this reads as broken on entry, so the chart opens on all history. */
 const QUIET_RANGE_CANDLES = 3;
 

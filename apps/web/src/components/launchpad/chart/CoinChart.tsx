@@ -8,7 +8,7 @@ import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser"
 import { useIntervalPrefetch } from "./interval-prefetch";
 import { ChartHistory } from "./chart-history.ts";
 import type { KnownChartPrice } from "./chart-live-price.ts";
-import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartsVenue, chartTailRequest, readChartPool, readChartSnapshot, readNewestTrade, type ChartSnapshot, type ChartSource } from "./chart-client";
+import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartsVenue, chartTailRequest, readChartPool, readChartSnapshot, readOlderCandles, readNewestTrade, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, sparseVenue, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { useChartOverview } from "./use-chart-overview.ts";
 import { AllTimeHigh, useAllTimeHigh } from "./use-all-time-high.ts";
@@ -287,6 +287,7 @@ export function CoinChart({
       onControls={change}
       onToggle={(name, shown) => setHidden((current) => (shown ? current.filter((item) => item !== name) : [...current, name]))}
       onRefresh={() => void refresh()}
+      readOlder={(pool, request) => readOlderCandles(pool, request, dependencies)}
     />
     </AllTimeHigh>
     </div>

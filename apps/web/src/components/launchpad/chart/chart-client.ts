@@ -1,4 +1,4 @@
-import { CANDLE_PAGE, candleBucketStart, candleIntervalMs, readMigratedChart, readPoolCandles, readPoolTrades, sourceCandleInterval, TRADE_PAGE, type ChartRoute, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CANDLE_PAGE, candleBucketStart, candleIntervalMs, readMigratedChart, readPoolCandles, readPoolTrades, sourceCandleInterval, TRADE_PAGE, type CandleRequest, type ChartRoute, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { sectionFromRead, type Section } from "@blast/core/modules/launchpad-contract/section.ts";
@@ -6,6 +6,7 @@ import { sectionFromRead, type Section } from "@blast/core/modules/launchpad-con
 import { responseError } from "#web/lib/errors.ts";
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartCandlePage, type ChartControls, type ChartRequest } from "./chart-model";
 import { joinInterval } from "./chart-history.ts";
+import type { OlderPage } from "./older-seconds.ts";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { wholeSeconds, sameChartMigration } from "./chart-live-model";
 
@@ -152,6 +153,13 @@ export async function readChartPool(poolKey: string, controls: ChartControls, de
   if (read.data.kind === "refused") return { section: { state: "unavailable", reason: `refused:${read.data.error.code}`, provenance: read.provenance }, page: null };
   const page = displayPage(read.data.value, request);
   return { section: sectionFromRead({ ...read, data: page }, (data) => data.candles.length === 0), page };
+}
+
+/** One-second candles from before `to`, for a live chart going further back. Null when the pool did not answer. */
+export async function readOlderCandles(poolKey: string, request: CandleRequest, dependencies: MarketDataDependencies): Promise<OlderPage | null> {
+  const read = await readPoolCandles(poolKey, request, dependencies);
+  if (read.status === "unavailable" || read.data.kind === "refused") return null;
+  return { candles: read.data.value.candles, through: read.provenance.timestampMs ?? 0 };
 }
 
 /** The bounded tape gives Live real timestamps and the last observed trade even after a quiet spell. */

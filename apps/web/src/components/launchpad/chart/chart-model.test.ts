@@ -4,7 +4,7 @@ import test from "node:test";
 import { candleBucketStart, type Candle, type MigratedChart, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 
-import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, choseAllInterval, coinChoice, coinChoices, fitControls, initialChart, intervalOffReason, keepCoinChoice, linkedInterval, linkedRange, LIVE_CHART_CONTROLS, LIVE_CHART_SPAN_MS, LIVE_TRADED_SECONDS, liveWindowStart, parseChartControls, preferredChartControls, quietRange, rangeIntervals, sparseVenue } from "./chart-model.ts";
+import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, choseAllInterval, coinChoice, coinChoices, fitControls, initialChart, intervalOffReason, keepCoinChoice, linkedInterval, linkedRange, LIVE_CHART_CONTROLS, parseChartControls, preferredChartControls, quietRange, rangeIntervals, sparseVenue } from "./chart-model.ts";
 
 import { ContextRetry, openingHistory } from "./chart-context-read.ts";
 import { canWidenPool, chartPoolKeys, type ChartSnapshot } from "./chart-client.ts";
@@ -325,19 +325,6 @@ test("the oldest of more than 20 coins is forgotten, and a broken saved coin is 
   assert.equal(coinChoice(fields.toString(), coin(1)), undefined);
   assert.equal(coinChoice(fields.toString(), coin(0))?.range, "30d", "a new press on a coin makes it the newest");
   assert.equal(coinChoice(fields.toString(), "broken"), undefined);
-});
-
-test("Live shows five minutes of a busy coin, and a quiet coin's latest trades instead of an empty plot", () => {
-  const NOW = 1_800_000_000_000;
-  const traded = (secondsAgo: number, volumeQuote = 1n) => ({ bucketStart: NOW - secondsAgo * 1_000, volumeQuote }) as Parameters<typeof liveWindowStart>[0][number];
-  const from = NOW - LIVE_CHART_SPAN_MS;
-  const busy = Array.from({ length: 200 }, (_, index) => traded(400 - index * 2));
-  assert.equal(liveWindowStart(busy, from), from, "every trade in the window, and none before it");
-  assert.equal(LIVE_TRADED_SECONDS, 150);
-  const quiet = Array.from({ length: 220 }, (_, index) => traded(100_000 - index * 60));
-  assert.equal(liveWindowStart(quiet, from), quiet[220 - LIVE_TRADED_SECONDS]!.bucketStart);
-  assert.equal(liveWindowStart([traded(9_000), traded(8_000, 0n)], from), NOW - 9_000_000, "a coin with one trade shows it");
-  assert.equal(liveWindowStart([], from), from);
 });
 
 test("a link opens Live on every chart that offers it, a listed coin's included", () => {

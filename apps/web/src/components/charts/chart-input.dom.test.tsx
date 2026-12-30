@@ -1309,6 +1309,14 @@ test("phone opening, one-finger pan, pinch and hold keep the original coordinate
   assert.deepEqual(moved, [446, 186, 6.5125, 6807.272727272727]);
   assert.deepEqual(pinched, [569, 225, 9.76875, 4862.337662337663]);
   assert.equal(held, "2026-11-18T17:15:00.000Z");
+  const before = snapshot();
+  await act(async () => {
+    touch("touchstart", [12, 90]);
+    touch("touchmove", [160, 90]);
+    touch("touchend", [160, 90]);
+    await frames();
+  });
+  assert.deepEqual(snapshot(), before, "a swipe from the screen's left edge goes back a page and leaves the chart alone");
 });
 
 test("KLine's keyboard and time axis respect the same zoom limit", async t => {

@@ -10,7 +10,7 @@ import { atCheckpoint, browserMarketDependencies } from "#web/components/launchp
 import { ChartHistory } from "#web/components/launchpad/chart/chart-history.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartStream, OPENING_REFRESH_MS, type LastPrices } from "#web/components/launchpad/chart/chart-stream.ts";
-import { canWidenPool, chartReadAtLeast, chartTailRequest, readNewestTrade, type ChartPoolRead, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
+import { readOlderCandles, canWidenPool, chartReadAtLeast, chartTailRequest, readNewestTrade, type ChartPoolRead, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, PRICE_HISTORY_UNAVAILABLE, retainChartHistory, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { useChartOverview } from "#web/components/launchpad/chart/use-chart-overview.ts";
 import { useCoinChartControls, useEntryRange } from "#web/components/launchpad/chart/chart-preferences.ts";
@@ -364,6 +364,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     onControls={change}
     onToggle={() => {}}
     onRefresh={() => { retrying.current = true; void stream.current?.refresh(); }}
+    readOlder={(pool, request, signal) => readIndexedPool(PRICE_HISTORY_UNAVAILABLE, signal, (market) => readOlderCandles(pool, request, market))}
   /></div>;
   // A legacy coin's screen names the coin around its chart; a sale's live pool chart names it here.
   const withHigh = <AllTimeHigh value={high}>{view}</AllTimeHigh>;

@@ -7,6 +7,8 @@ import { ChartPriceStatus } from "#web/components/blast-ui/blocks/coin/ChartPric
 import { PlotSkeleton } from "#web/components/blast-ui/blocks/coin/PlotSkeleton.tsx";
 import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { useCandleTrade } from "./chart-trade-context.ts";
+import { liveStartOf } from "./older-seconds.ts";
+import { useOlderSeconds, type ReadOlder } from "./use-older-seconds.ts";
 import { PoolCandleChart } from "#web/components/charts/PoolCandleChart.tsx";
 import type { KLineCoinChartProps } from "#web/components/charts/kline/KLineCoinChart.tsx";
 import { loadCoinRenderer, loadedCoinRenderer } from "#web/components/charts/kline/coin-renderer.ts";
@@ -73,8 +75,8 @@ import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { useLastTradeWait } from "./last-trade-wait";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { CandlesOnly, ChartCoin, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartPicture, ChartReset, ChartStyle, CoinPageRanges, CreatorMarks, DrawnOnChart, FirstFullDay, type ChartDrawingChoice, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
-import { CHART_INTERVALS, CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, fitControls, chooseCandle, LIVE_CHART_INTERVALS, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, liveWindowStart, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
+import { CandlesOnly, ChartCoin, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartOlder, ChartPicture, ChartReset, ChartStyle, CoinPageRanges, CreatorMarks, DrawnOnChart, FirstFullDay, type ChartDrawingChoice, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
+import { CHART_INTERVALS, CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, fitControls, chooseCandle, LIVE_CHART_INTERVALS, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
 import { useFollowedTraders } from "#web/components/charts/kline/followed-traders.ts";
@@ -265,6 +267,7 @@ function useChartViewControls({
   onControls,
   onToggle,
   onRefresh,
+  readOlder,
 }: Readonly<{
   state: ChartState;
   source: ChartViewSource;
@@ -289,10 +292,13 @@ function useChartViewControls({
   onControls: (controls: ChartControls, exact?: boolean) => void;
   onToggle: (source: ChartSourceName, shown: boolean) => void;
   onRefresh: () => void;
+  /** Reads one-second candles from before the live trades; without it Live ends at its oldest trade. */
+  readOlder?: ReadOlder;
 }>) {
   const live = controls.range === "live";
   const now = useChartClock(1_000, live);
-  const drawing = chartDrawing({ keepContext, state, source, omitCurve, historyRequest, hidden, live, now, currentPrice });
+  const { state: held, older } = useOlderSeconds(state, live, readOlder);
+  const drawing = chartDrawing({ keepContext, state: held, source, omitCurve, historyRequest, hidden, live, now, currentPrice });
   const visible = drawing.sources.filter(({ name }) => drawing.shown(name));
   // A graduated coin's first view waits for its pool: the curve alone would end the chart at graduation, as if that were now.
   // The curve's own answer may be the first to name that pool, whose read then starts. A graduation with no pool to read waits
@@ -307,7 +313,7 @@ function useChartViewControls({
       ? "settled" : "pending",
     "data-timing-as-of": timestamps.length > 0 ? Math.min(...timestamps) : undefined,
   };
-  return { source, keepContext, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, ...drawing, waiting, geometry: waiting ? null : drawing.geometry };
+  return { source, keepContext, quoteUsd, tradeUsd, marketCap, unitChoice, controls, pending, emptyMessage, livePreset, diagnostic, onControls, onToggle, onRefresh, timing, older, ...drawing, waiting, geometry: waiting ? null : drawing.geometry };
 }
 
 const NOT_LIVE = { liveEnd: null, liveStart: null, quietLive: false };
@@ -317,7 +323,8 @@ function liveWindow(reads: ReturnType<typeof chartSources>, now: number) {
   const liveEnd = candleBucketStart("1s", now) + 1_000;
   const from = liveEnd - LIVE_CHART_SPAN_MS;
   const candles = reads.flatMap(({ section }) => hasData(section) ? section.data.candles : []);
-  return { liveEnd, liveStart: liveWindowStart(candles, from), quietLive: !candles.some(({ bucketStart }) => bucketStart >= from) };
+  const liveStart = liveStartOf(reads.flatMap(({ section }) => hasData(section) ? [section.data] : []), from);
+  return { liveEnd, liveStart, quietLive: !candles.some(({ bucketStart }) => bucketStart >= from) };
 }
 
 function chartDrawing({ keepContext, state, source, omitCurve, historyRequest, hidden, live, now, currentPrice }: Readonly<{
@@ -1395,7 +1402,7 @@ function CompactChartBody({ view, traders, empty }: Readonly<{ view: ChartViewCo
   const waits = useLastTradeWait({ coin: source.curvePoolKey ?? source.venuePoolKey, interval: controls.interval, drawn: geometry && drawn, quoteUsd, listed: view.keepContext });
   if (empty) return <EmptyHistory view={view} />;
   if (!geometry) return <CompactEmptyChart view={view} />;
-  return <ChartFigure compact waits={waits} contextFrom={view.contextFrom} candleTrade={candleTrade} traders={traders} quoteUsd={quoteUsd} tradeUsd={tradeUsd} marketCap={marketCap} drawn={drawn} migrationAt={migration?.timestampMs} venuePoolKey={venuePoolKey} geometry={geometry} latest={latest} latestAvailable={latestAvailable} source={source} controls={controls} />;
+  return <ChartOlder value={view.older}><ChartFigure compact waits={waits} contextFrom={view.contextFrom} candleTrade={candleTrade} traders={traders} quoteUsd={quoteUsd} tradeUsd={tradeUsd} marketCap={marketCap} drawn={drawn} migrationAt={migration?.timestampMs} venuePoolKey={venuePoolKey} geometry={geometry} latest={latest} latestAvailable={latestAvailable} source={source} controls={controls} /></ChartOlder>;
 }
 
 function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChartViewControls> }>) {

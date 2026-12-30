@@ -13,6 +13,7 @@ import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { livePriceMove } from "#web/components/launchpad/chart/chart-live-model.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
+import type { OlderCandles } from "#web/components/launchpad/chart/use-older-seconds.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { desktopChartInput, useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { channels, gridColor, groundOf, tokenColors } from "../chart-colors.ts";
@@ -36,7 +37,7 @@ import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignal
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { BLAST_LEVELS, BLAST_PRICE_NOW, drawnNameBoxes, namesFrom, ticksUnderTags, type KeyName } from "./level-study.ts";
 import { prefersReducedMotion, stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
-import { LandedFloats, AutomaticChartRange, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartPicture, ChartReset, ChartStyle, CoinPageRanges, FirstFullDay, QuoteCoinType, ShowGraduated } from "./chart-coin.ts";
+import { LandedFloats, AutomaticChartRange, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartOlder, ChartPicture, ChartReset, ChartStyle, CoinPageRanges, FirstFullDay, QuoteCoinType, ShowGraduated } from "./chart-coin.ts";
 import { CHART_INDICATORS, INDICATOR_PANE, indicatorParamsOf, indicatorRoom, type ChartIndicatorId, type IndicatorSettings } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import { STYLE_TYPES, type ChartStyleId } from "#web/components/blast-ui/blocks/coin/chart-styles.ts";
 import { KEY_LEVEL_LABELS, KeyLevels, NameChartHigh, type KeyLevel } from "./key-levels.ts";
@@ -348,6 +349,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // High and low marks only where they say something: not on one flat price, not under the current-price tag.
   // They mark the bars in view, where the axis draws them, so they are read from the chart once it lays out.
   const automatic = useContext(AutomaticChartRange);
+  const older = useContext(ChartOlder);
   const focused = useRef(false);
   const opens = useRef<OpeningView>("readable");
   const lane = useRef(0);
@@ -363,6 +365,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const current = chart.current;
     if (!current) return;
     const { realFrom, realTo } = current.getVisibleRange();
+    askOlder(current, older, realFrom);
     // The library's own high and low are over [realFrom, realTo): the same bars.
     const visible = current.getDataList().slice(Math.max(0, realFrom), realTo).map((bar) => ({ ...bar, volume: bar.volume ?? 0 }));
     const y = (value: number) => (current.convertToPixel({ value }, { paneId: "candle_pane" }) as Partial<{ y: number }>).y ?? null;
@@ -398,6 +401,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // Whether the viewer zoomed or scrolled since the bars were last fitted to the range.
   const moved = useRef(false);
   const fitted = useRef(false);
+  const more = useRef(false);
+  useLayoutEffect(() => { more.current = !!older; }, [older]);
   const manual = useRef(false);
   /** The sources in the bars drawn: a coin's curve can answer before its pool, or after it. */
   const drawnFrom = useRef("");
@@ -414,7 +419,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const axisWidth = () => current.getSize("candle_pane", "yAxis")?.width;
     const place = () => {
       if (!desktop || opening.current?.width !== width) opening.current = { width, scale: Math.max(48, axisWidth() || 72) };
-      focused.current = fitBars(current, opening.current, showActivity, desktop ? opens.current : "readable", tag.current, lane.current);
+      focused.current = fitBars(current, opening.current, showActivity, desktop ? opens.current : "readable", tag.current, { lane: lane.current, more: more.current });
       moved.current = false;
     };
     const before = axisWidth();
@@ -639,7 +644,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     return () => { active = false; };
   }, [bars, from, precision, interval, view, fit, basis, raw, revalue, display]);
 
-  useEffect(() => { readMarksAfterLayout(); }, [tagAt, bars, priceHeight]);
+  const asked = older?.tries;
+  useEffect(() => { readMarksAfterLayout(); }, [tagAt, bars, priceHeight, asked]);
   // Suspense can dispose and recreate the canvas without restarting passive effects.
   // Attach its axes, indicators and overlays in the same layout phase as init.
   useLayoutEffect(() => {
@@ -1378,6 +1384,12 @@ function useBucketStart(interval: CandleInterval): number {
   return start;
 }
 
+/** Within a screen of the oldest candle, the ones before it are asked for. */
+function askOlder(chart: Chart, older: OlderCandles | null | undefined, from: number) {
+  const room = (chart.getSize("candle_pane", "main")?.width ?? 0) / chart.getBarSpace().bar;
+  if (older && room && from < room) older.ask(room);
+}
+
 const newestInView = (chart: Chart, { realTo }: VisibleRange = chart.getVisibleRange()) => realTo >= chart.getDataList().length - 1;
 
 /** The highest price of all bars while the plot does not show it, else null. */
@@ -1399,12 +1411,13 @@ const MIN_BAR_SPACE = .1;
 type OpeningView = "readable" | "recent" | "whole";
 
 /** Sets the opening viewport from barFit; dense histories scroll from their newest bar. Says whether it leaves out bars on a desktop. */
-function fitBars(chart: Chart, { width, scale }: { width: number; scale: number }, showActivity: boolean, opens: OpeningView, now: number | null, lane = 0) {
+function fitBars(chart: Chart, { width, scale }: { width: number; scale: number }, showActivity: boolean, opens: OpeningView, now: number | null, { lane, more }: Readonly<{ lane: number; more: boolean }>) {
   const bars = chart.getDataList();
   const count = bars.length;
   const period = chart.getPeriod();
   const inset = period?.type === "second" && period.span === 1 ? Math.max(0, lane - 12) : 0;
-  const normal = chartBarFit(width, scale + inset, count);
+  // Older candles on their way take their place on the left: these do not move for them.
+  const normal = chartBarFit(width, scale + inset, more ? Infinity : count);
   const plot = width - (chart.getSize("candle_pane", "yAxis")?.width ?? 72);
   const capacity = Math.max(1, Math.floor((plot - Math.max(lane, normal.offset)) / normal.space));
   const recent = opens === "recent" ? recentBarCount(bars, capacity, now) : null;
