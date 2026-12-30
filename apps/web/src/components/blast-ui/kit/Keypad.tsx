@@ -30,11 +30,11 @@ export function Keypad({ form, disabled = false, className }: Readonly<{
     if (field) act(field);
   };
   const ready = () => form() !== null;
-  const down = useRef<Down | null>(null);
+  const downRef = useRef<Down | null>(null);
   // The keys leave the focus, and so the caret, in the field.
   return <div aria-label="Number pad" className={clsx(styles.keypad, className)} data-keypad-keys="" onMouseDown={(event) => event.preventDefault()} role="group">
-    {KEYS.map((key) => <Key disabled={disabled} down={down} key={key} ready={ready} label={key === "." ? "Decimal point" : undefined} onPress={() => type((field) => typeKey(field, key))}>{key}</Key>)}
-    <Key disabled={disabled} down={down} ready={ready} label="Delete" onHold={() => type(clearField)} onPress={() => type(eraseKey)}><BackspaceIcon /></Key>
+    {KEYS.map((key) => <Key disabled={disabled} downRef={downRef} key={key} ready={ready} label={key === "." ? "Decimal point" : undefined} onPress={() => type((field) => typeKey(field, key))}>{key}</Key>)}
+    <Key disabled={disabled} downRef={downRef} ready={ready} label="Delete" onHold={() => type(clearField)} onPress={() => type(eraseKey)}><BackspaceIcon /></Key>
   </div>;
 }
 
@@ -43,15 +43,15 @@ type Down = Readonly<{ id: number; type: () => void }>;
 
 /**
  * One key. Two thumbs can be down at once, and the browser only clicks for the first, so a key answers its own
- * finger as it lifts, or as the next finger lands (`down`): digits come in the order they were pressed. A click
+ * finger as it lifts, or as the next finger lands (`downRef`): digits come in the order they were pressed. A click
  * counts where no finger was seen: a keyboard's or a screen reader's.
  */
-function Key({ label, disabled, down, ready, onPress, onHold, children }: Readonly<{ label?: string; disabled: boolean; down: RefObject<Down | null>; ready: () => boolean; onPress: () => void; onHold?: () => void; children: ReactNode }>) {
+function Key({ label, disabled, downRef, ready, onPress, onHold, children }: Readonly<{ label?: string; disabled: boolean; downRef: RefObject<Down | null>; ready: () => boolean; onPress: () => void; onHold?: () => void; children: ReactNode }>) {
   const press = useRef<Readonly<{ id: number; x: number; y: number }> | null>(null);
   const hold = useRef<ReturnType<typeof setTimeout>>(undefined);
   const answered = useRef(false);
   const end = () => {
-    if (press.current !== null && down.current?.id === press.current.id) down.current = null;
+    if (press.current !== null && downRef.current?.id === press.current.id) downRef.current = null;
     press.current = null;
     clearTimeout(hold.current);
   };
@@ -67,9 +67,9 @@ function Key({ label, disabled, down, ready, onPress, onHold, children }: Readon
     clearTimeout(hold.current);
     answered.current = !ready();
     if (answered.current) return;
-    down.current?.type();
+    downRef.current?.type();
     press.current = { id: pointerId, x: clientX, y: clientY };
-    down.current = { id: pointerId, type: finish };
+    downRef.current = { id: pointerId, type: finish };
     if (onHold) hold.current = setTimeout(() => {
       if (press.current === null) return;
       end();
