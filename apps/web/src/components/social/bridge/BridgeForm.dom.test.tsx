@@ -13,18 +13,28 @@ import type { PressSignal } from "../sponsored-transaction.ts";
 import type { BridgeRow, BridgeSdk, EvmWallet, QuoteInput, SourceWallet } from "./bridge-sdk.ts";
 import type { BridgeWallets } from "./BridgeForm.tsx";
 import { recordingProvider } from "./evm-submission.ts";
+import { isSendRecordUnavailable } from "./send-record.ts";
 import { rememberSolanaSubmission, settleSolanaSubmission, withSolanaSubmissionLock } from "./solana-submission.ts";
 
 const dom = installTestDom();
-// jsdom has no Web Locks, and every send takes one. This browser has no other tab holding it.
+const held = new Set<string>();
+// jsdom has no Web Locks, and every send takes one. Who only asks for a free lock gets none while it is held.
 Object.defineProperty(navigator, "locks", { configurable: true, value: {
-  request: async (_name: string, _options: LockOptions, work: (lock: object | null) => unknown) => work({}),
+  async request(name: string, { ifAvailable }: LockOptions, work: (lock: object | null) => unknown) {
+    if (ifAvailable && held.has(name)) return work(null);
+    held.add(name);
+    try {
+      return await work({});
+    } finally {
+      held.delete(name);
+    }
+  },
 } });
 const { act } = await import("react");
 const { focusManager } = await import("@tanstack/react-query");
 const { createRoot } = await import("react-dom/client");
 const { GC_MS } = await import("#web/lib/query/client.ts");
-const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { BridgeSubmissions } = await import("./RecentBridges.tsx");
 const { BridgeForm } = await import("./BridgeForm.tsx");
 const { Sheet } = await import("#web/components/blast-ui/Sheet.tsx");
@@ -277,6 +287,7 @@ async function lostSolanaSend(shareSends: boolean) {
   const sdk = fakeSdk(calls, [QUOTES.solToSuiUsdc], {
     async send(_quote, _request, _wallet, onSigned) {
       calls.sends += 1;
+      await assert.rejects(withSolanaSubmissionLock(address, async () => assert.fail("a second send started")), isSendRecordUnavailable, "one send at a time for a wallet");
       rememberSolanaSubmission(address, "sol-hash", { slot: 200, blockhash: "blockhash", lastValidBlockHeight: 340 });
       onSigned("sol-hash");
       throw new Error("RPC disconnected after broadcasting");
@@ -673,7 +684,7 @@ test("closing Bridge while the fresh quote is on its way opens no wallet", async
     await waitFor(() => calls.quotes.length > asked, "the fresh quote is asked");
     await form.hide();
     await act(async () => release(QUOTE));
-    await waitFor(() => form.client.isMutating() === 0, "the stopped press settles");
+    await act(async () => settleQueries(form.client));
     assert.equal(calls.sends, 0);
   } finally {
     release(QUOTE);
@@ -870,7 +881,7 @@ test("nothing is sent when Bridge closes, the wallet changes or the quote runs o
       if (change === "quote ran out") time += 24 * 60 * 60 * 1000;
       await act(async () => allowance.resolve(true));
       // A closed card has no button to read: the press itself says when it is over.
-      await waitFor(() => form.client.isMutating() === 0, "the press settles");
+      await act(async () => settleQueries(form.client));
       assert.equal(calls.sends, 0, change);
       if (change === "quote ran out") assert.match(form.codes(), /Code: bridge_quote_failed/);
     } finally {
@@ -1604,7 +1615,7 @@ test("a press on the older send never clears a newer one that arrived under it",
       await act(async () => window.dispatchEvent(new window.StorageEvent("storage", { key: EVM_RECORD, newValue: newer })));
       await waitFor(() => /Arbitrum/.test(form.text()), "the card draws the newer send");
     });
-    await waitFor(() => form.client.isMutating() === 0, "the press settles");
+    await act(async () => settleQueries(form.client));
     assert.equal(window.localStorage.getItem(EVM_RECORD), newer);
     assert.equal(form.button().textContent, "I checked, start over");
   } finally {
@@ -1669,7 +1680,7 @@ test("the wallet stays locked until the send has its answer", async (t) => {
     await waitFor(() => calls.sends === 1, "the wallet is asked");
     assert.equal(locked, true);
     await act(async () => answer.resolve("0xhash"));
-    await waitFor(() => form.client.isMutating() === 0, "the send settles");
+    await act(async () => settleQueries(form.client));
     assert.equal(locked, false);
   } finally {
     answer.resolve("0xhash");

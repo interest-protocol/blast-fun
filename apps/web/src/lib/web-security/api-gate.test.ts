@@ -199,8 +199,9 @@ test("every /api request needs a valid gate cookie; pages are not gated", () => 
     { kind: "refuse" },
     "the plain-HTTP name is not read over HTTPS",
   );
-  // Tamper with the signature's last character (one that differs: it was "A" one run in sixteen).
-  const tampered = `${token.slice(0, -1)}${token.endsWith("A") ? "Q" : "A"}`;
+  // A letter within the signature: the last one can hold bits that say nothing.
+  const at = token.length - 9;
+  const tampered = `${token.slice(0, at)}${token[at] === "A" ? "Q" : "A"}${token.slice(at + 1)}`;
   assert.deepEqual(verdict(withCookie(api("/api/social/feed"), tampered)), {
     kind: "refuse",
   });

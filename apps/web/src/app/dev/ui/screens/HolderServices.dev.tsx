@@ -50,7 +50,7 @@ export function CoinHolderServices({ excluded, services }: Readonly<{ excluded: 
   return <div data-bonding-coin="" data-coin-page="" className={layout.page}>
     <div className={styles.activity}>
       <MarketOverview facts={facts} />
-      <ChecksPanel stats={checks(excluded, services)} />
+      <div className={layout.market}><ChecksPanel stats={checks(excluded, services)} /></div>
       <div className={layout.activityPanel} data-activity-panel="holders">
         <HoldersTape holders={positions(services)} decimals={9} symbol="NOVA" supply={{ atoms: "100000000000000000", decimals: 9 }} emptyNote="No holders reported." />
       </div>

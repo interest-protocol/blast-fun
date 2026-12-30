@@ -44,7 +44,7 @@ const examples: KitExample[] = [
     title: "Transaction toast of a coin's name",
     frame: "both",
     height: 300,
-    render: () => <LiveToast title="You own nova" options={{ sub: "blast.fun/coin/nova", transaction: { digest, status: "confirmed" }, also: { label: "Copy link", onClick: () => undefined } }} />,
+    render: () => <LiveToast title="You own nova" options={{ sub: "blast.fun/coin/nova", transaction: { digest, status: "confirmed" } }} also="Copy link" />,
   },
   {
     id: "toast-transaction-pending",

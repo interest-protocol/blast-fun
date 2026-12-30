@@ -206,7 +206,7 @@ test("only a complete quiet visit advances unseen history, and the button then o
 test("a report still loading when the reader turns to the last day never marks the visit as read", async t => {
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
-  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
   const { GroupVisits } = await import("#web/components/social/bonding/GroupVisits.tsx");
   const client = createTestQueryClient();
   const host = document.createElement("div");
@@ -238,7 +238,7 @@ test("a report still loading when the reader turns to the last day never marks t
   await waitFor(() => asked.length === 2, "the next page", 3000);
   await act(async () => button("Last 24 hours")!.click());
   await act(async () => later.resolve());
-  await waitFor(() => client.isFetching() === 0, "both reads", 3000);
+  await act(async () => settleQueries(client));
   assert.equal(window.localStorage.getItem(key), previous, "the reader was looking at the last day");
   await act(async () => button("Since last visit")!.click());
   await waitFor(() => JSON.parse(window.localStorage.getItem(key)!).checkpoint === "20", "read now", 2500);
