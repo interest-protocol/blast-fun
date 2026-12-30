@@ -15,7 +15,8 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { usdText } from "../../coins/swap-model.ts";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
-import { openSide, type LastTrade } from "#web/components/launchpad/trade/use-open-trade.ts";
+import { openSide } from "#web/components/launchpad/trade/open-trade.ts";
+import type { LastTrade } from "#web/components/launchpad/trade/use-open-trade.ts";
 import { asksWalletFee } from "#web/components/launchpad/trade/curve-quote-rows.ts";
 import { checkingLast, formNotice, lastMayLand } from "../../trade/trade-settlement.ts";
 import { isBaseCoin, OPEN_AMOUNT, suiCoin, usdcCoin, type ControlsState, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";

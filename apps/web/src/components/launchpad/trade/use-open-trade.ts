@@ -1,16 +1,10 @@
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 
 import type { TradeDirection } from "./curve-adapter";
-import { leftOpen, lookIsUnsure, onOpenTrade, type OpenTrade } from "./open-trade";
+import { leftOpen, lookIsUnsure, mayRepeat, onOpenTrade, type OpenTrade } from "./open-trade";
 
 /** The wallet's last trade of this coin, while its end is not known. `checking`: Sui is asked, and the form waits. `unsure`: it may still go through. `both`: a buy and a sell may. */
 export type LastTrade = Readonly<{ side: TradeDirection; now: "checking" | "unsure"; both?: true }>;
-
-/** A trade of this side may still go through, so another one could be the second. */
-const mayRepeat = (last: LastTrade | null, side: TradeDirection) => last?.now === "unsure" && (last.both === true || last.side === side);
-
-/** The side a form of `side` warns about: its own first. */
-export const openSide = (last: LastTrade, side: TradeDirection): TradeDirection => mayRepeat(last, side) ? side : last.side;
 
 /**
  * While the last buy may still go through, a second one could pay twice: the first press only asks, on the button, and
