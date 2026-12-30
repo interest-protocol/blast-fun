@@ -475,6 +475,7 @@
 @media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (pointer: none) {
   .compactHead:has([data-range-tools]) { min-block-size: 2rem; }
   /* Every control 36 px, the kit's small segment (28 px plus its 4 px track). */
+  .compactTools[data-range-tools] .intervalSelect select[data-ui-input][data-ui-size] { --control-height: 2.25rem; block-size: 2.25rem; }
   .compactTools[data-range-tools] .unitChoice { padding-block: .25rem; margin-inline-start: auto; }
   .compactTools[data-range-tools] .phoneTraders { --control-height: 2.25rem; }
   :global([data-blast-ui]) .compactTools[data-range-tools] .phoneTraders { --s: 2.25rem; }

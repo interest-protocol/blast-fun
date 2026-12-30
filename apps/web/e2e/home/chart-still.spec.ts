@@ -330,3 +330,23 @@ test("a drawing tool in hand takes a click on a mark, and the marks take theirs 
   await page.locator("[data-kline-plot] [data-drawing]").first().waitFor({ state: "detached" });
   assert.equal(await pressable(), before);
 });
+
+test("desktop: measuring the candle menu keeps the bottom of the plot in place", async t => {
+  const { page } = await openHome(t, { frame: "desktop", path: "/", signedIn: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/coin/${encodeURIComponent(COINS.MOON!.coinType)}`);
+  const chart = page.locator('[data-compact-chart][style*="--coin-plot-top"]:visible');
+  await chart.locator("[data-interval-menu]").waitFor();
+  // Compare the loading estimate and the measured plot on the same frame.
+  const shift = await chart.evaluate((node: HTMLElement) => {
+    const plot = node.querySelector("[data-kline-plot]")!;
+    const bottom = plot.getBoundingClientRect().bottom;
+    const top = node.style.removeProperty("--coin-plot-top");
+    try {
+      return Math.abs(plot.getBoundingClientRect().bottom - bottom);
+    } finally {
+      node.style.setProperty("--coin-plot-top", top);
+    }
+  });
+  assert.ok(shift <= 1, `the plot moved ${shift}px after measurement`);
+});

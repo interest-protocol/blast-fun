@@ -37,13 +37,13 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
     if (original) Object.defineProperty(globalThis, "WebSocket", original);
     else Reflect.deleteProperty(globalThis, "WebSocket");
   });
-  type Source = { coin: string; read: HomeCoin["activity"]; stats?: LiveCoinStats | null; listed?: boolean; through?: number; missing?: boolean };
-  const Bar = ({ coin, read, stats = null, listed, through, missing }: Readonly<Source>) => {
+  type Source = { coin: string; read: HomeCoin["activity"]; stats?: LiveCoinStats | null; listed?: boolean; through?: number; covered?: number; missing?: boolean };
+  const Bar = ({ coin, read, stats = null, listed, through, covered, missing }: Readonly<Source>) => {
     const row = useMemo(() => ({
       activity: read, live_inputs: { price_checkpoint: 900 },
       dex_swaps: through === undefined ? undefined : { market_checkpoint: through, to_ms: read.to_ms, count: 40 },
     }) as unknown as HomeCoin, [read, through]);
-    const { pressure, buyers } = useLivePressure({ coinType: coin, coin: missing ? null : row, stats, listed });
+    const { pressure, buyers } = useLivePressure({ coinType: coin, coin: missing ? null : row, stats, listed, covered });
     return <div data-buyers={buyers ?? "waiting"}><PressureBar pressure={pressure} /></div>;
   };
   const show = (coin: string, read: HomeCoin["activity"], stats?: LiveCoinStats, options?: Partial<Source>) =>
@@ -68,7 +68,7 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
   assert.equal(share(), "75", "a trade without a price adds none");
   await land("0x1::a::A", "3", 130, "sell", "100");
   assert.equal(share(), "50");
-  await show("0x1::a::A", activity(130, "150", "150"));
+  await show("0x1::a::A", activity(130, "150", "150"), undefined, { covered: 1 });
   assert.deepEqual(wallets(), ["3 wallets", "2 wallets"], "a fresh snapshot restores both counts");
   assert.match(container.textContent ?? "", /Buying \$150/, "the next read holds those trades already");
   await land("0x1::a::A", "4", 125, "buy", "300", 101);
@@ -133,7 +133,7 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
   assert.equal(share(), "75");
   assert.equal(buyerCell(), "waiting");
   const caughtUp = { ...activity(later + 10, "300", "100"), latest_ms: later + 2 };
-  await show(id, caughtUp);
+  await show(id, caughtUp, undefined, { covered: 702 });
   assert.equal(share(), "75");
   assert.equal(wallets()[0], "3 wallets");
   assert.equal(buyerCell(), "3");
@@ -145,6 +145,15 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
   await show(listedId, unsplit, { ...migrated, windows: { ...migrated.windows,
     "24h": { ...migrated.windows["24h"]!, boughtUsd: "0", soldUsd: "0" } } }, { listed: true });
   assert.equal(container.querySelector("rect"), null);
+  for (const side of ["buy", "sell"] as const) {
+    for (const usd of [null, "0.00"]) {
+      const coin = `listed-${side}-${usd}`;
+      const partial = { ...unsplit, [side === "buy" ? "bought" : "sold"]: [{ usd, usd_complete: false }] };
+      await show(coin, partial, undefined, { listed: true });
+      await land(coin, "new", later + 1, side, "0.55", 801);
+      assert.equal(container.querySelectorAll("rect").length, 0, "unpriced activity cannot anchor a day of dollars");
+    }
+  }
   const pool = "0x1::pool::P";
   await show(pool, waiting, undefined, { through: 800 });
   await land(pool, "new", later + 1, "buy", "100", 801);
@@ -159,6 +168,20 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
   readings.push(Math.round(Number(share())));
   assert.deepEqual({ unsupported, readings }, { unsupported: undefined, readings: [67, 67, 67] });
   assert.equal(wallets()[0], "3 wallets");
+  for (const through of [800, undefined]) {
+    const coin = "unbounded-" + through;
+    await show(coin, waiting, undefined, { through });
+    await land(coin, "C", later + 1, "buy", "100", 801);
+    for (const latest_ms of [later + 1, later + 3]) {
+      await show(coin, { ...waiting, to_ms: later + 4, latest_ms }, undefined, { covered: 800 });
+      await land(coin, "C", later + 1, "buy", "100", 801);
+      assert.equal(Math.round(Number(share())), 67);
+      assert.equal(buyerCell(), "waiting");
+    }
+    await show(coin, { ...activity(later + 5, "200", "100"), latest_ms: later + 3 }, undefined, { covered: 801 });
+    assert.equal(Math.round(Number(share())), 67);
+    assert.equal(buyerCell(), "3");
+  }
   await show(pool, waiting, migrated, { missing: true });
   assert.equal(buyerCell(), "waiting", "without Home a migrated frame cannot name pool buyers");
   await show("0x1::launch::C", unsplit);

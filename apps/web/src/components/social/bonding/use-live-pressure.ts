@@ -48,6 +48,14 @@ function landedTrades() {
       if (base?.missed(trade)) count(trade);
       return true;
     },
+    // A page checkpoint covers every pipeline. A trade past it might already
+    // be in the market totals, so neither add it twice nor drop it on a guess.
+    unconfirmed(previous: PressureBase, covered: number | undefined): boolean {
+      for (const trade of held.values()) {
+        if (trade.checkpoint > (covered ?? -1) && previous.missed(trade)) return true;
+      }
+      return false;
+    },
     counted: (): Counted => ({ base, landed }),
     /** What landed since `next`: each trade is counted when it lands, and all of them anew only for another base. */
     since(next: PressureBase | null): Landed {
@@ -97,8 +105,8 @@ function useLandedTrades(coinType: string | null) {
  * checkpoint. Where it does not (a listed coin), Home's read gives the window. Either way the trades it has not counted
  * are added. Both come on the stream the page already has (`observe` never opens or widens one), so this adds no request.
  */
-export function useLivePressure({ coinType, coin, stats, listed = false }: Readonly<{
-  coinType: string | null; coin: HomeCoin | null; stats: LiveCoinStats | null; listed?: boolean;
+export function useLivePressure({ coinType, coin, stats, listed = false, covered }: Readonly<{
+  coinType: string | null; coin: HomeCoin | null; stats: LiveCoinStats | null; listed?: boolean; covered?: number;
 }>): Readonly<{ pressure: Pressure | null; buyers: number | null }> {
   const { trades, counted } = useLandedTrades(coinType);
   // Also what a page left in the background is held to when it is back.
@@ -107,7 +115,8 @@ export function useLivePressure({ coinType, coin, stats, listed = false }: Reado
   const framed = useMemo(() => framePressure(stats, activity), [stats, activity]);
   // Price and activity are read independently. The swap scan shares the activity bound.
   const checkpoint = coin?.dex_swaps?.market_checkpoint;
-  const home = useMemo(() => homePressure(activity, checkpoint), [activity, checkpoint]);
+  const candidate = useMemo(() => homePressure(activity, checkpoint), [activity, checkpoint]);
+  const home = useCoveredHome(trades, candidate, checkpoint, covered, now);
   const hasSplit = !listed || (framed && framed.buy.usd + framed.sell.usd > 0);
   const base = hasSplit && framed?.serves(now) ? framed : home;
   // The frame can stop saying it, and Home's read, which is behind, then needs what the frame had counted.
@@ -118,12 +127,26 @@ export function useLivePressure({ coinType, coin, stats, listed = false }: Reado
   return { pressure, buyers };
 }
 
+// Without a precise market checkpoint, keep the last defensible split plus
+// its observed trades until the read covers them. The usual freshness cap applies.
+function useCoveredHome(trades: ReturnType<typeof landedTrades>, candidate: PressureBase | null,
+  checkpoint: number | undefined, covered: number | undefined, now: number | null) {
+  const [last, setLast] = useState({ trades, home: candidate });
+  const prior = last.trades === trades ? last.home : null;
+  if (candidate && prior && prior !== candidate && checkpoint === undefined
+    && prior.serves(now) && trades.unconfirmed(prior, covered)) return prior;
+  if (last.trades !== trades || last.home !== candidate) setLast({ trades, home: candidate });
+  return candidate;
+}
+
+const hasDollars = (side: HomeCoin["activity"]["bought"][number]) => Number(side.usd) > 0;
+
 // A listed market can report volume with no allocation to either side. Its
 // first streamed swap cannot stand for a full day. A new launch can start at zero.
 function windowActivity(coin: HomeCoin | null, listed: boolean) {
   const activity = coin?.activity;
   if (!activity) return null;
-  if (listed && !activity.bought.length && !activity.sold.length) return null;
+  if (listed && !activity.bought.some(hasDollars) && !activity.sold.some(hasDollars)) return null;
   return activity;
 }
 

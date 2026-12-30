@@ -119,6 +119,7 @@ import { usePriceDelay } from "#web/components/launchpad/coin/price-delay.ts";
 import { statsAfterRead, streamedMove, useLiveCoin, type LiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { dayVolume, usdVolumeText } from "#web/components/social/coin-home/home-model.ts";
 import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
+import { marketClock } from "#web/components/social/coin-home/market-batch.ts";
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { frameLeadsMove, marketValuesAt, marketValuesCheckpoint, valuesPageCheckpoint } from "#web/components/social/coin-home/market-refresh.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
@@ -1057,8 +1058,8 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
 }>) {
   const phone = usePhoneLayout();
   const coinType = view.identity.coinType;
-  const { coin } = useHomeCoin(coinType, streamed);
-  const { pressure: split, buyers } = useLivePressure({ coinType, coin, stats: streamed });
+  const { coin, covered } = useHomeCoin(coinType, streamed);
+  const { pressure: split, buyers } = useLivePressure({ coinType, coin, stats: streamed, covered });
   const pressure = <>
     <CoinPositionSlot preview={!phone} />
     {chart && <PressureBar pressure={split} />}
@@ -1111,7 +1112,8 @@ function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
   const stats = coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed;
   const pending = Boolean(coinType && (!data || isError || isPlaceholderData || isStale));
   const statsRetry = statsRetrying(data, answeredAt({ dataUpdatedAt, errorUpdatedAt }), openedAt);
-  return { coin, stats, ...leadingStats(data, coin, streamed), isLoading, firstLoading: isLoading && !isFetched, failed: isError, readAt: coin ? marketValuesAt(data, coin, dataUpdatedAt) : dataUpdatedAt, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
+  const covered = coin && data ? marketClock(data, coin.presale_id ?? coin.coin_type).as_of?.checkpoint : undefined;
+  return { coin, stats, covered, ...leadingStats(data, coin, streamed), isLoading, firstLoading: isLoading && !isFetched, failed: isError, readAt: coin ? marketValuesAt(data, coin, dataUpdatedAt) : dataUpdatedAt, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
 }
 
 /** Which figures the stream says for a coin beside Home's, whose answer is `page`. */
@@ -1633,8 +1635,8 @@ function LegacyOverview({ inHeader, coinType, streamed, tape, ...listed }: Liste
 }>) {
   const phone = usePhoneLayout();
   const { homeMarket, venue, major } = listed;
-  const { coin } = useHomeCoin(major ? null : coinType, streamed);
-  const { pressure: ofWindow, buyers } = useLivePressure({ coinType: major ? null : coinType, coin, stats: major ? null : streamed, listed: true });
+  const { coin, covered } = useHomeCoin(major ? null : coinType, streamed);
+  const { pressure: ofWindow, buyers } = useLivePressure({ coinType: major ? null : coinType, coin, stats: major ? null : streamed, listed: true, covered });
   const now = useServingClock(!ofWindow);
   const pressure = ofWindow ?? listedPressure(coin?.dex_swaps, tape.swaps, tape.live, now, listed.poolDay);
   const facts = listedFacts({ ...listed, homeMarket: { ...homeMarket, buyers } });

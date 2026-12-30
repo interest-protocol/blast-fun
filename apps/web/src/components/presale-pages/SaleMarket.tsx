@@ -333,11 +333,11 @@ function poolMarketFacts({ coin, market, live, holders, volume, loading, marketL
 }
 
 /** The pool's facts under the chart. When the header shows the day's volume and the holders, as on a coin page, this row hides them there. */
-function PoolOverview({ claim, coinType, coin, stats, facts, inHeader, timing, tradeId }: Readonly<{
-  claim: ReactNode; coinType: string | null; coin: HomeCoin | null; stats: LiveCoinStats | null; facts: readonly MarketFact[]; inHeader: boolean; timing: ReturnType<typeof overviewTiming>; tradeId: string | null;
+function PoolOverview({ claim, coinType, coin, stats, covered, facts, inHeader, timing, tradeId }: Readonly<{
+  claim: ReactNode; covered: number | undefined; coinType: string | null; coin: HomeCoin | null; stats: LiveCoinStats | null; facts: readonly MarketFact[]; inHeader: boolean; timing: ReturnType<typeof overviewTiming>; tradeId: string | null;
 }>) {
   const phone = usePhoneLayout();
-  const { pressure, buyers } = useLivePressure({ coinType, coin, stats });
+  const { pressure, buyers } = useLivePressure({ coinType, coin, stats, covered });
   const current = coin && buyers === null ? facts.map(fact => fact.label === "Buyers" ? { ...fact, value: undefined } : fact) : facts;
   return <>
     <MarketOverview timing={timing} tradeId={tradeId} facts={current} inHeader={inHeader} />
@@ -431,7 +431,7 @@ export function SaleMarketView({
   const poolFacts = poolMarketFacts({ coin, market, live, holders: holderCount, volume: volumeFigure(coin, live, volume, loading), loading, marketLoading });
   // As on a coin page, where there is a terminal header.
   const inHeader = useHeaderFactsShown(header && chart);
-  const overview = header ? <PoolOverview claim={header.claim} coinType={coin?.coin_type ?? market?.coin_type ?? liquidity?.coin_type ?? null} coin={coin} stats={latest} facts={poolFacts} inHeader={inHeader} timing={timing} tradeId={tradeId} />
+  const overview = header ? <PoolOverview claim={header.claim} covered={asOf?.checkpoint} coinType={coin?.coin_type ?? market?.coin_type ?? liquidity?.coin_type ?? null} coin={coin} stats={latest} facts={poolFacts} inHeader={inHeader} timing={timing} tradeId={tradeId} />
     : <SaleOverview coin={coin} holders={holderCount} market={market} marketLoading={marketLoading} live={live} loading={loading} volume={volume} venue={venue} timing={timing} tradeId={tradeId} />;
   const poolLiquidity = market?.liquidity_usd == null ? null
     : <PoolLiquidity usd={market.liquidity_usd} market={market} symbol={coin?.symbol ?? null} />;

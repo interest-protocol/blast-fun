@@ -4,6 +4,7 @@ import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-
 
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { openHome, stub, waitForDesktopToolbar } from "../lib/home.ts";
+import { COINS, poolOf } from "../stub/board.ts";
 
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: Home keeps one row height per mode, remembers Focus and loads Top 10 on demand`, async (t) => {
@@ -466,6 +467,8 @@ for (const [frame, view, cap] of [["desktop", "list", 99], ["desktop", "grid", 9
     await row("HALO").getByRole("button", { name: /^Boosted/ }).waitFor();
     assert.deepEqual(await order(), ["RAD", "HALO", "QUILL"]);
     await live({ scope: "home_lanes" });
+    // The lane connects before its visible pools. Deliver the tick once this row is listening.
+    await live({ scope: `pool:${poolOf(COINS.HALO!)}` });
     await stub.tick({ symbol: "HALO", cap: cap * 1_000 });
     await row("HALO").getByRole("link", { name: new RegExp(`market cap [$]${cap}K`, "i") }).first().waitFor();
     assert.deepEqual(await order(), ["RAD", "HALO", "QUILL"]);
