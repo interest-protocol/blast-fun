@@ -14,7 +14,7 @@ import type { TradeResult, runTrade as RunTrade } from "../trades/trade-flow";
 import type { TradeSendInput, TradeSendResult, TradeSettlement } from "./trade-kit";
 import { readTradeSettlement, tradeCheck } from "./trade-settlement";
 import { normalizeStructTag } from "@mysten/sui/utils";
-import { SOCIAL_TRADE_BASE_COINS, walletTradeGasBudget, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
+import { SOCIAL_TRADE_BASE_COINS, tradeMaxFee, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 import { tradeBalanceMessage } from "./trade-balance";
 import { dropOwnTrade, tradeToastId } from "../app-home/own-trades";
 import { tradeWords } from "../app-home/trade-receipt-toast";
@@ -76,11 +76,11 @@ function walletFeeOffer(result: TradeFeeRequired, available: bigint | null, inpu
   const { quote, coins } = input;
   if (available === null) return refuse("balance_unavailable", diagnosticMessage("Your native SUI balance could not be checked. Refresh your wallet and try again.", { code: "balance_unavailable" }));
   const sui = SOCIAL_TRADE_BASE_COINS.sui;
-  const budget = BigInt(result.requiredMist ?? walletTradeGasBudget(BigInt(result.feeMist)));
+  const budget = BigInt(tradeMaxFee(result));
   const required = budget + (normalizeStructTag(quote.in_coin) === sui ? BigInt(quote.amount_in!) : 0n);
   if (available >= required) return result;
   const message = tradeBalanceMessage({ reason: "gas", coin_type: sui, required_atoms: required.toString(), available_atoms: available.toString() }, coins.in.symbol, coins.in.decimals);
-  return { ...result, payable: false, message: `Blast can’t pay this trade’s network fee right now. ${message}` };
+  return { ...result, payable: false, message: `Blast can’t pay the network fee right now. ${message}` };
 }
 
 type Refuse = (code: string | null, message: string) => TradeSendResult;
@@ -93,7 +93,7 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   const wallet = await deps.wallet();
   const signer = signerForTrade(wallet, deps, input.walletAddress);
   if (signer === null) return refuse("signer-unavailable", diagnosticMessage(WALLET_NOT_READY, { code: "signer-unavailable" }));
-  const spends = input.agreedFeeMist ? [input.quote.in_coin, SOCIAL_TRADE_BASE_COINS.sui] : [input.quote.in_coin];
+  const spends = input.maxFeeMist ? [input.quote.in_coin, SOCIAL_TRADE_BASE_COINS.sui] : [input.quote.in_coin];
   try {
     return await inTurn(signer.address, spends, () => sendInTurn(deps, input, signer, refuse));
   } catch (error) {
@@ -117,7 +117,7 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
       amountIn: quote.amount_in,
       minOut: quote.min_out,
       idempotencyKey: input.idempotencyKey ?? deps.key(),
-      agreedFeeMist: input.agreedFeeMist,
+      maxFeeMist: input.maxFeeMist,
       inSymbol: coins.in.symbol,
       inDecimals: coins.in.decimals,
     },

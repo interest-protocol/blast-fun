@@ -1,6 +1,7 @@
 import { shortAddress } from "@blast/core/lib/format.ts";
 import { safeErrorCode, diagnosticMessage } from "#web/lib/errors.ts";
-import { isGasBalanceError } from "#web/lib/sui-signing.ts";
+import { walletFeeAsk } from "#web/components/social/trade/trade-settlement.ts";
+import { gasBudgetOf, isGasBalanceError } from "#web/lib/sui-signing.ts";
 import {
   defineBlastDeployment,
   evaluateProtocolAccess,
@@ -51,7 +52,7 @@ export type Eligibility =
   | Readonly<{ eligible: true }>
   | Readonly<{
       eligible: false;
-      code: Extract<PreflightBlockCode, "stale-lifecycle" | "stale-route" | "insufficient-balance" | "ineligible" | "wallet-pays-fee">;
+      code: Extract<PreflightBlockCode, "stale-lifecycle" | "stale-route" | "insufficient-balance" | "ineligible">;
       message: string;
       /** The input field the refusal concerns, carried onto the block. */
       field?: string;
@@ -69,7 +70,13 @@ export type ActionContext<Input> = Readonly<{
   input: Input;
 }>;
 
-export type PreparedTransaction = Readonly<{ transaction: Transaction; reservationId?: string; expiresAtMs?: number }>;
+export type PreparedTransaction = Readonly<{
+  transaction: Transaction;
+  reservationId?: string;
+  expiresAtMs?: number;
+  /** The wallet pays a fee that the form said Blast pays: the most its trader agreed to, 0 before they were asked. */
+  maxFeeMist?: bigint;
+}>;
 
 /** The simulated transaction, with its events, as `checkSimulation` receives it. */
 export type SimulatedTransaction = Pick<SuiClientTypes.Transaction<{ events: true }>, "digest" | "status" | "events">;
@@ -100,8 +107,8 @@ export type LaunchpadActionAdapter<Input, Fresh> = Readonly<{
   preview(fresh: Fresh, context: ActionContext<Input>): readonly MaterialFact[];
   /** The SDK-built transaction. The preflight sets its sender to the signer. */
   build(fresh: Fresh, context: ActionContext<Input>): Transaction;
-  /** Optional: prepares exact sponsored bytes before simulation, or says why the signer has to be asked first. */
-  prepare?(transaction: Transaction, fresh: Fresh, context: ActionContext<Input>): Promise<PreparedTransaction | Extract<Eligibility, { eligible: false }>>;
+  /** Optional: prepares exact sponsored bytes before simulation. */
+  prepare?(transaction: Transaction, fresh: Fresh, context: ActionContext<Input>): Promise<PreparedTransaction>;
   /** Optional: refuses a simulation that succeeded but is not the reviewed action (it throws with the reason). */
   checkSimulation?(simulated: SimulatedTransaction, fresh: Fresh, context: ActionContext<Input>): void;
   /** Optional: when the reviewed quote stops being signable, in ms since the Unix epoch. */
@@ -312,10 +319,14 @@ export async function runFreshPreflight<Input, Fresh>({
       "Blast could not build this transaction. Nothing was signed. Try again shortly.",
       () => adapter.build(value, context),
     );
-    const prepared: PreparedTransaction | Extract<Eligibility, { eligible: false }> = await guarded("simulation", "simulation-unavailable", "Blast could not prepare gas sponsorship. Nothing was signed. Try again shortly.",
+    const prepared: PreparedTransaction = await guarded("simulation", "simulation-unavailable", "Blast could not prepare gas sponsorship. Nothing was signed. Try again shortly.",
       () => adapter.prepare?.(transaction, value, context) ?? { transaction });
-    if ("eligible" in prepared) throw new Blocked("simulation", prepared.code, prepared.message);
     const { bytes: transactionBytes, simulated } = await simulate(chain.client, prepared.transaction, signer.address, deployment);
+    const budget = gasBudgetOf(transactionBytes);
+    if (prepared.maxFeeMist !== undefined && budget > prepared.maxFeeMist) {
+      const { block } = new Blocked("simulation", "wallet-pays-fee", walletFeeAsk(budget.toString()));
+      return { deployment, completion: null, outcome: { status: "blocked", block: { ...block, maxFeeMist: budget } } };
+    }
     if (adapter.checkSimulation) {
       const check = adapter.checkSimulation;
       await guarded(

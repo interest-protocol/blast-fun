@@ -8,13 +8,15 @@ export type LastTrade = Readonly<{ side: TradeDirection; now: "checking" | "unsu
 
 /**
  * While the last buy may still go through, a second one could pay twice: the first press only asks, on the button, and
- * the next one buys. Another amount or side asks again. The same for a sell.
+ * the next one buys. Another amount or side forgets the question, also when the trader comes back to the first. The same
+ * for a sell.
  */
 export function useRepeatedTrade(last: LastTrade | null, side: TradeDirection, amount: string) {
   const [asked, setAsked] = useState<string | null>(null);
   const terms = `${side} ${amount}`;
   const open = mayRepeat(last, side);
   const asking = open && asked === terms;
+  if (asked !== null && !asking) setAsked(null);
   return {
     /** What the button asks, or null. */
     question: asking ? `You may ${side} twice. Confirm ${side}` : null,

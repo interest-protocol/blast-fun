@@ -63,6 +63,8 @@ export type PreflightBlock = Readonly<{
   details: readonly string[];
   /** The input field the block concerns, when the adapter names one. */
   field?: string;
+  /** With `wallet-pays-fee`: the most the network fee can cost, in MIST. */
+  maxFeeMist?: bigint;
 }>;
 
 export type PreflightOutcome =

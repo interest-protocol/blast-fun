@@ -7,7 +7,7 @@ import { isOff } from "../../../../test/fixtures/social/test-dom.ts";
 import type { CoinSheetTrading } from "./SwapForm";
 
 const TSUI = { ...FIXTURE_COINS[1]!, key: "tsui", symbol: "TSUI", coinType: "0x963331df9a26c8674c33eb97655fe44807d5ff1aa4092bcbe2bdbe044b17b03d::test_sui::TEST_SUI", atoms: 9949790000000000n };
-const MESSAGE = "Blast can’t pay this trade’s network fee right now. Your wallet needs at least 0.002820419 native SUI. Add SUI and try again.";
+const MESSAGE = "Blast can’t pay the network fee right now. Your wallet needs at least 0.002820419 native SUI. Add SUI and try again.";
 
 function trading(trade: CoinSheetTrading["trade"]): CoinSheetTrading {
   return { signedIn: true, onSignIn: () => undefined, listCoins: async () => [], trade,
@@ -56,11 +56,11 @@ test("paying an affordable fee requires a second press with the same attempt key
   await screen.type("100000"); await screen.settle();
   await screen.press();
   assert.equal(screen.trade().textContent, "Swap", "the fee is a row; the button keeps its verb");
-  assert.match(screen.container.textContent!, /Network fee≈ 0\.00235\u00a0SUI/);
+  assert.match(screen.container.textContent!, /Network feeUp to 0\.002820419\u00a0SUI/);
   assert.doesNotMatch(screen.container.textContent!, /Free/);
-  assert.match(screen.container.querySelector('[role="status"]:not(.vh)')!.textContent!, /^Blast can’t pay this trade’s network fee right now\. Nothing was sent\. Press again to pay ≈ 0\.00235\u00a0SUI\./);
+  assert.match(screen.container.querySelector('[role="status"]:not(.vh)')!.textContent!, /^Blast can’t pay the network fee right now\. Nothing was sent\. Press again to pay up to 0\.002820419\u00a0SUI\./);
   assert.equal(screen.container.querySelector('[role="alert"]'), null, "a question, not a failure");
   await screen.press();
-  assert.equal(asks[1]?.agreedFeeMist, "2350349");
+  assert.equal(asks[1]?.maxFeeMist, "2820419");
   assert.equal(asks[1]?.idempotencyKey, asks[0]?.idempotencyKey);
 });

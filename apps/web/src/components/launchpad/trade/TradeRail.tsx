@@ -41,7 +41,7 @@ import { useRepeatedTrade, type LastTrade } from "./use-open-trade";
 import { useConfirmedBondPreview, usePublishBondPreview } from "./BondPreview.tsx";
 import type { IndicativeEstimate } from "./curve-trade-rail-model";
 import type { QuoteAsset } from "./quote-asset";
-import { asksWalletFee, curveQuoteRows, curveRate, quoteSymbol, walletCoversFee } from "./curve-quote-rows.ts";
+import { askedMaxFee, curveQuoteRows, curveRate, quoteSymbol, walletMaxFee } from "./curve-quote-rows.ts";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import { useOpenSignIn } from "#web/components/social/SignInGate.tsx";
 import type { CurvePayment } from "./CurvePayment";
@@ -54,7 +54,7 @@ type TradeInput = Readonly<{
   slippageBps: bigint;
   direction: TradeDirection;
   minimumOut?: bigint;
-  walletPaysFee?: boolean;
+  maxFeeMist?: bigint;
 }>;
 /** The traded coin: its picture comes from `iconUrl`, or its generated mark from `coinType`. */
 type Asset = Readonly<{ symbol: string; decimals: number; quote: QuoteAsset; coinType?: string; iconUrl?: string | null }>;
@@ -247,7 +247,7 @@ export function TradeRail<Input extends TradeInput>({
     ready: tradable, waitsFor: waitsFor(reading, payment), minimumOut: preview?.minimumAtomic,
   });
   const rows = curveQuoteRows({
-    estimate: shownEstimate, asset, direction, rate, slippageBps: state.input.slippageBps, signers: useLaunchpadSigners(), walletCovers: walletCoversFee(state),
+    estimate: shownEstimate, asset, direction, rate, slippageBps: state.input.slippageBps, signers: useLaunchpadSigners(), maxFeeMist: walletMaxFee(state),
     priceChanged: state.phase === "review", bonded, payment: payment.details,
   });
   const usd = railUsd(figures, asset, direction, state.input.amount, received, amountAsset);
@@ -469,7 +469,7 @@ function useCurveAction<Input extends TradeInput>({ state, controller, side, unr
   const trade = () => {
     if (state.phase === "review") return controller.approve(state.review.id);
     if (repeated.asks()) return;
-    controller.edit({ ...state.input, minimumOut, walletPaysFee: asksWalletFee(state) });
+    controller.edit({ ...state.input, minimumOut, maxFeeMist: askedMaxFee(state) });
     controller.submit({ confirmInWallet: true });
   };
   const visitor = wallet !== null && !wallet.signedIn && !wallet.pending;
@@ -498,7 +498,7 @@ function curveMessage<Input extends TradeInput>(state: ActionState<Input>, direc
     case "rejected":
       return { notice: state.message };
     case "blocked":
-      return asksWalletFee(state) ? { notice: state.block.message } : { error: state.block.message };
+      return askedMaxFee(state) !== undefined ? { notice: state.block.message } : { error: state.block.message };
     case "editing": {
       const error = formNotice(state.notice, lastTrade) ?? problem;
       return error === null && lastTrade?.now === "unsure" ? { notice: lastMayLand(openSide(lastTrade, direction)) } : { error };

@@ -230,7 +230,7 @@ test("a real trade blocks controls while pending and asks approval for an unspon
   let calls = 0;
   const screen = await mountSwap(t, trading({
     requestQuote: async () => ({ status: "ok", body: sample(), httpStatus: 200 }),
-    trade: async (ask) => { calls += 1; if (calls === 1) return pending.promise; assert.equal(ask.agreedFeeMist, "2565136"); return { status: "failed", message: "Wallet refused", code: null }; },
+    trade: async (ask) => { calls += 1; if (calls === 1) return pending.promise; assert.equal(ask.maxFeeMist, "3078164"); return { status: "failed", message: "Wallet refused", code: null }; },
   }));
   await screen.type("500");
   assert.equal(screen.trade().textContent, "Not enough SUI", "the off button says why itself");
@@ -242,7 +242,7 @@ test("a real trade blocks controls while pending and asks approval for an unspon
   assert.equal(screen.container.querySelector<HTMLInputElement>("input")!.disabled, true);
   await screen.act(async () => pending.resolve({ status: "fee_required", feeMist: "2565136" }));
   assert.equal(screen.trade().textContent, "Swap", "the fee is a row; the button keeps its verb");
-  assert.match(screen.container.textContent!, /Network fee≈ 0\.00257\u00a0SUI/);
+  assert.match(screen.container.textContent!, /Network feeUp to 0\.003078164\u00a0SUI/);
   await screen.act(async () => secondTap(screen.trade()));
   await screen.settle();
   assert.equal(calls, 1, "a double tap on Swap never accepts the fee");

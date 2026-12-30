@@ -191,7 +191,7 @@ test("a second buy while the last may still go through is asked about on the but
 });
 
 test("a network fee Blast cannot pay is a calm question, and Buy stays on", () => {
-  const state: ActionState<unknown> = { phase: "blocked", block: { stage: "simulation", code: "wallet-pays-fee", message: "Blast can’t pay.", details: [] }, input: {}, attempt: 1 };
+  const state: ActionState<unknown> = { phase: "blocked", block: { stage: "simulation", code: "wallet-pays-fee", message: "Blast can’t pay.", details: [], maxFeeMist: 1n }, input: {}, attempt: 1 };
   assert.deepEqual(actionView(pair, curveControls({ ...input, state })), { action: { verb: "Buy MOON", buys: true }, error: null, notice: "Blast can’t pay." });
 });
 

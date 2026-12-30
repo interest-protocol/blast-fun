@@ -1,12 +1,13 @@
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { accountSwitchPending } from "../account-selection.ts";
 import { diagnosticMessage, publicErrorMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
+import { gasBudgetOf } from "#web/lib/sui-signing.ts";
 import { bcs } from "@mysten/sui/bcs";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress } from "@mysten/sui/utils";
 
-import { walletTradeGasBudget, type SocialTrade, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
+import type { SocialTrade, TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 
 import {
   executeOnFullnode,
@@ -48,8 +49,8 @@ export type TradeRequest = Readonly<{
   minOut: string;
   /** A UUID v4 per trade the person asked for; resent on a retry of the same trade. */
   idempotencyKey: string;
-  /** The network fee the person agreed to pay from the wallet's SUI: the `feeMist` that `fee_required` showed. */
-  agreedFeeMist?: string | null;
+  /** The most the person agreed to pay from the wallet's SUI for the network fee (`tradeMaxFee` of `fee_required`). */
+  maxFeeMist?: string | null;
   trackPending?: boolean;
   /** The input coin's symbol, for the gate's `Not enough ${symbol}`. */
   inSymbol: string;
@@ -68,7 +69,7 @@ export type TradeDependencies = Readonly<{
 
 export type TradeResult =
   | Readonly<{ status: "traded"; trade: SocialTrade }>
-  /** Blast will not pay the fee today: show `feeMist` and run again with it as `agreedFeeMist`. */
+  /** Blast will not pay the fee today: show the most it can cost (`tradeMaxFee`) and run again with it as `maxFeeMist`. */
   | TradeFeeRequired
   /** Nothing filled. `code` lets a surface re-quote on `price_moved` or `quote_expired`. `undecided`: it was sent, and only the chain can say for certain. */
   | Readonly<{ status: "failed"; message: string; code: string | null; trade: SocialTrade | null; undecided?: true }>
@@ -112,14 +113,11 @@ export function readBuiltBytes(encoded: string, trade: Pick<SocialTrade, "digest
   }
 }
 
-/**
- * The person agreed to one network fee, and each new quote is built with its own. Its gas budget is the most it can
- * cost, so one above the budget of the agreed fee is asked about again before anything is signed.
- */
-function feeAbove(agreedFeeMist: string | null | undefined, trade: SocialTrade, bytes: Uint8Array): TradeFeeRequired | null {
-  if (!agreedFeeMist || trade.network_fee?.payer !== "wallet") return null;
-  const budget = BigInt(bcs.TransactionData.parse(bytes).V1!.gasData.budget);
-  if (budget <= walletTradeGasBudget(BigInt(agreedFeeMist))) return null;
+/** The server keeps to `max_fee_mist`. The bytes say so too: a gas budget above it is asked about, never signed. */
+function feeAbove(maxFeeMist: string | null | undefined, trade: SocialTrade, bytes: Uint8Array): TradeFeeRequired | null {
+  if (!maxFeeMist || trade.network_fee?.payer !== "wallet") return null;
+  const budget = gasBudgetOf(bytes);
+  if (budget <= BigInt(maxFeeMist)) return null;
   // The budget is the fee and a fifth (`walletTradeGasBudget`).
   return { status: "fee_required", feeMist: (budget * 5n / 6n).toString(), requiredMist: budget.toString() };
 }
@@ -176,13 +174,17 @@ function changedAccount(trade: SocialTrade | null): TradeResult {
 export async function runTrade(deps: TradeDependencies, request: TradeRequest): Promise<TradeResult> {
   if (!canSend(deps)) return changedAccount(null);
   deps.onPhase?.("preparing");
-  const created = await createTrade(deps.api, {
+  const body = {
     quote_id: request.quoteId,
     amount_in: request.amountIn,
     min_out: request.minOut,
     idempotency_key: request.idempotencyKey,
-    ...(request.agreedFeeMist ? { accept_fee: true } : {}),
-  });
+    ...(request.maxFeeMist ? { accept_fee: true } : {}),
+  };
+  let created = await createTrade(deps.api, request.maxFeeMist ? { ...body, max_fee_mist: request.maxFeeMist } : body);
+  // The website can be released minutes before the backend, which until then refuses the new field and records nothing.
+  // `feeAbove` holds the maximum either way. Delete this once the backend that knows `max_fee_mist` is live.
+  if (request.maxFeeMist && created.status === "refused" && created.code === "invalid_request") created = await createTrade(deps.api, body);
   if (created.status === "fee_required") return created;
   if (created.status === "error") return failure(created.code ?? "network_unavailable", request.inSymbol, null, created);
   if (created.status === "refused") return failure(created.code, request.inSymbol, null, created);
@@ -197,7 +199,7 @@ async function executeBuiltTrade(deps: TradeDependencies, request: TradeRequest,
   const bytes = readBuiltBytes(transactionBytes, trade, deps.signer.address);
   if (bytes === null) return { status: "failed", message: diagnosticMessage(TRADE_BYTES_UNEXPECTED, { code: "invalid_response" }), code: null, trade };
 
-  const higherFee = feeAbove(request.agreedFeeMist, trade, bytes);
+  const higherFee = feeAbove(request.maxFeeMist, trade, bytes);
   if (higherFee) return higherFee;
   if (!canSend(deps)) return changedAccount(trade);
   if (!await beforeTransaction("Swap", deps.api.signal)) return unsignedFailure({ status: "unsigned", reason: "rejected" }, trade);

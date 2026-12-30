@@ -157,7 +157,7 @@ test("a trade the wallet pays for executes on the fullnode", async () => {
   const own = trade({ network_fee: { payer: "wallet", label: "Paid from your SUI" }, reservation_id: null });
   const result = await runTrade(
     { api: api({ status: 201, body: own }, [{ ...own, status: "confirmed", amount_out_filled: own.amount_out, transaction_bytes: null }]), client: fullnode(executed), signer: signer() },
-    { ...request, agreedFeeMist: "1500000" },
+    { ...request, maxFeeMist: "2000000" },
   );
   assert.equal(result.status, "traded");
   assert.deepEqual(executed, [BYTES]);
@@ -172,18 +172,32 @@ test("a trade the wallet pays for executes on the fullnode", async () => {
 });
 
 test("a yes to one network fee never pays a higher one: the new fee is asked about, and nothing is signed", async () => {
-  const run = async (budget: bigint, agreedFeeMist: string) => {
+  const run = async (budget: bigint, maxFeeMist: string) => {
     const bytes = bytesFor(WALLET, WALLET, budget);
     const own = trade({ network_fee: { payer: "wallet", label: "Paid from your SUI" }, reservation_id: null, transaction_bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes) });
     const wallet = signer();
     const executed: Uint8Array[] = [];
-    const result = await runTrade({ api: api({ status: 201, body: own }, [{ ...own, status: "confirmed", amount_out_filled: own.amount_out, transaction_bytes: null }]), client: fullnode(executed), signer: wallet }, { ...request, agreedFeeMist });
+    const result = await runTrade({ api: api({ status: 201, body: own }, [{ ...own, status: "confirmed", amount_out_filled: own.amount_out, transaction_bytes: null }]), client: fullnode(executed), signer: wallet }, { ...request, maxFeeMist });
     return { result, signed: wallet.signed.length, sent: executed.length };
   };
-  // 0.0025 SUI was agreed, so up to 0.003 SUI of budget.
-  assert.deepEqual(await run(12_000_000n, "2500000"), { result: { status: "fee_required", feeMist: "10000000", requiredMist: "12000000" }, signed: 0, sent: 0 });
-  assert.equal((await run(3_000_001n, "2500000")).signed, 0);
-  assert.deepEqual([(await run(3_000_000n, "2500000")).sent, (await run(12_000_000n, "10000000")).sent], [1, 1], "the agreed fee is paid, and so is the new one once it is agreed to");
+  assert.deepEqual(await run(12_000_000n, "3000000"), { result: { status: "fee_required", feeMist: "10000000", requiredMist: "12000000" }, signed: 0, sent: 0 });
+  assert.equal((await run(3_000_001n, "3000000")).signed, 0);
+  assert.deepEqual([(await run(3_000_000n, "3000000")).sent, (await run(12_000_000n, "12000000")).sent], [1, 1], "the agreed fee is paid, and so is the new one once it is agreed to");
+});
+
+test("the agreed maximum goes to the server, and a server that does not know it yet is asked without it", async () => {
+  const own = trade({ network_fee: { payer: "wallet", label: "Paid from your SUI" }, reservation_id: null });
+  const calls: Call[] = [];
+  const knows = api({ status: 201, body: own }, [{ ...own, status: "confirmed", amount_out_filled: own.amount_out, transaction_bytes: null }], calls);
+  const old = { ...knows, fetch: (async (url: string, init?: RequestInit) =>
+    String(init?.body).includes("max_fee_mist") ? (calls.push({ url, body: "refused" }), Response.json({ error: { code: "invalid_request", message: "x" } }, { status: 400 })) : knows.fetch(url, init)) as typeof fetch };
+  assert.equal((await runTrade({ api: knows, client: fullnode(), signer: signer() }, { ...request, maxFeeMist: "2000000" })).status, "traded");
+  assert.deepEqual([(calls[0]!.body as { max_fee_mist?: string }).max_fee_mist, calls.filter(({ url }) => url === SOCIAL_TRADES_PATH).length], ["2000000", 1]);
+  calls.length = 0;
+  assert.equal((await runTrade({ api: old, client: fullnode(), signer: signer() }, { ...request, maxFeeMist: "2000000" })).status, "traded");
+  const [refused, retried] = calls.filter(({ url }) => url === SOCIAL_TRADES_PATH);
+  assert.equal(refused!.body, "refused");
+  assert.deepEqual([(retried!.body as { accept_fee?: boolean }).accept_fee, "max_fee_mist" in (retried!.body as object)], [true, false]);
 });
 
 test("nothing is executed unsigned, nothing signed that the server did not build, nothing sent that the wallet rebuilt (R3-31-AC-7)", async () => {
