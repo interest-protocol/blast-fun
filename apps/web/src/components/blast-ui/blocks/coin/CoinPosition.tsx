@@ -102,7 +102,7 @@ export function CoinPositionSlot({ preview = false }: Readonly<{ preview?: boole
 export function CoinFlowSlot() {
   const place = useContext(PlaceFlow);
   const placed = useContext(FlowHost) !== null;
-  return place && <div ref={place} className={styles.flowSlot} data-coin-slot="flow">{!placed && <CoinFlowSkeleton />}</div>;
+  return place && <div ref={place} className={styles.flowSlot} data-flow-slot="">{!placed && <CoinFlowSkeleton />}</div>;
 }
 
 /** The short windows above the trade panel, or here, under the chart, where the ticket is a sheet. The stylesheet picks one before the page wakes. */
