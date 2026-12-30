@@ -259,9 +259,9 @@ test("a stored candle does not say that its open was traded, and a live trade be
   const provenance = { source: "blast-infra", network: "mainnet" } as const;
   const page = { poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1s", migration: null, candles: [...before, stored] } as const;
   const { candles } = applyChartFrame(page as never, { type: "trade", poolKey: page.poolKey, cursor: "9:9:0:0", provenance, trade: { ...swap(9, "6"), poolKey: page.poolKey } } as never, { interval: "1s", capped: false } as never);
-  assert.deepEqual([candles[1]!.trades, (candles[1] as { traded?: object }).traded], [3, undefined]);
+  assert.deepEqual([candles[1]!.trades, (candles[1] as { traded?: object }).traded], [3, { high: "7", low: "6" }]);
   const [, bar] = dollarBars(barReader(9, 9)([{ source: "venue", page: { ...page, candles } }] as never), 1, 1);
-  assert.equal(bar!.high, 12, "not the $20 nobody paid");
+  assert.equal(bar!.high, 14, "its last stored trade, not the $20 nobody is known to have paid");
 });
 
 test("a trade at the open's own price stays a high through longer candles, joined bars and the coin's high in dollars", () => {

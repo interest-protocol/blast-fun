@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { ChartCandle, ChartCandlePage } from "./chart-model.ts";
-import { addOlder, followLive, liveStartOf, olderRequest, wholePage, type HeldSeconds } from "./older-seconds.ts";
+import { addOlder, addSecond, missingSecond, secondRequest, followLive, liveStartOf, olderRequest, wholePage, type HeldSeconds } from "./older-seconds.ts";
 
 const MINUTE = 60_000;
 const candle = (second: number): ChartCandle => ({ bucketStart: second * 1_000, open: "1", high: "1", low: "1", close: "1", volumeQuote: 1n, trades: 1 });
@@ -104,19 +104,23 @@ test("a live page from the first trade replaces what was held, also when it star
   assert.deepEqual(seconds(whole(followLive(held, page(candles(10, 21), false))).candles), seconds(candles(10, 21)));
 });
 
-test("a second the connection was lost in is read again, also when everything before it is held", () => {
-  const first = followLive(undefined, page(candles(119, 121), false));
-  assert.equal(olderRequest(first, 130), null, "every trade there is");
+test("a second the connection was lost in is read by itself, and nothing else that is held changes", () => {
   const cut = { ...candle(120), volumeQuote: 0n, trades: 0, unseen: true as const };
+  const first = followLive(undefined, page(candles(118, 121), false));
+  assert.equal(missingSecond(first), null);
   const held = followLive(first, page([cut]));
-  assert.deepEqual(seconds(whole(held).candles), seconds(candles(119, 121)));
-  const request = olderRequest(held, 130)!;
-  assert.equal(request.to, 3 * MINUTE);
+  assert.deepEqual([missingSecond(held), olderRequest(held, 130)], [120_000, null]);
+  const { to, limit } = secondRequest(120_000);
+  assert.deepEqual([to, limit], [3 * MINUTE, 60]);
   const full = { ...candle(120), volumeQuote: 201n, trades: 201 };
-  const read = addOlder(held, request, answer([candle(119), full], 121))!;
-  assert.deepEqual(whole(read).candles.map(({ bucketStart, trades }) => [bucketStart, trades]), [[119_000, candle(119).trades], [120_000, 201]]);
-  assert.equal(olderRequest(read, 130), null, "nothing is missing any more");
-  const far = { ...followLive(undefined, page([cut])), older: candles(50, 120) };
-  const joined = addOlder(far, olderRequest(far, 130)!, answer([...candles(100, 120), full], 121))!;
-  assert.deepEqual(seconds(whole(joined).candles), seconds(candles(50, 121)), "what was held before the page stays, once");
+  assert.equal(addSecond(held, 120_000, answer([candle(119)], 121)), null, "the page has it not");
+  assert.equal(addSecond(held, 120_000, answer([full], 120.5)), null, "it was not over yet");
+  const read = addSecond(held, 120_000, answer([{ ...candle(119) }, full], 121))!;
+  assert.deepEqual(whole(read).candles, [candle(118), candle(119), full].map((each, index) => index < 2 ? held.older[index] : each));
+  assert.equal(whole(read).candles[1], held.older[1], "a copy that says less does not replace what is held");
+  assert.deepEqual([missingSecond(read), read.room], [null, undefined], "nor does the chart keep more for it");
+  // The live page went on before the answer came.
+  const later = followLive(followLive(held, page([cut, candle(121)])), page(candles(121, 123)));
+  assert.equal(missingSecond(later), 120_000);
+  assert.deepEqual(whole(addSecond(later, 120_000, answer([full], 123))!).candles.map(({ bucketStart, trades }) => [bucketStart / 1_000, trades > 1]), [[118, false], [119, false], [120, true], [121, false], [122, false]]);
 });

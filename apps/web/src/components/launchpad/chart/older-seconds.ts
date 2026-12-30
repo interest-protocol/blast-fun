@@ -25,18 +25,17 @@ function joined({ older, live }: Pick<HeldSeconds, "older" | "live">): readonly 
   return [...older, ...(older.at(-1)!.bucketStart === live[0]?.bucketStart ? live.slice(1) : live)];
 }
 
-/** Whether the live page's first second is known by its last price alone, and no read has filled it in yet. */
-export const missesSecond = ({ older, live }: Pick<HeldSeconds, "older" | "live">): boolean =>
-  live[0]?.unseen === true && older.at(-1)?.bucketStart !== live[0].bucketStart;
+/** Where what is held begins: everything before it can still be read. */
+function heldFrom({ older, live }: HeldSeconds): number | undefined {
+  const first = live[0];
+  return older[0]?.bucketStart ?? (first?.unseen ? first.bucketStart + 1_000 : first?.bucketStart);
+}
 
-/** Whether a read can add to what is held. */
-export const unfinished = (held: HeldSeconds): boolean => !held.complete || missesSecond(held);
-
-/** The end of what the next read is for: a second that is missing, or else everything before what is held. */
-function heldFrom(held: HeldSeconds): number | undefined {
-  const first = held.live[0]?.bucketStart;
-  if (first !== undefined && missesSecond(held)) return first + 1_000;
-  return held.older[0]?.bucketStart ?? first;
+/** The newest second known by its last price alone, with others held before it: the connection was lost inside it. */
+export function missingSecond({ older, live, complete }: HeldSeconds): number | null {
+  const first = live[0];
+  if (first?.unseen && (older.length > 0 || complete) && older.at(-1)?.bucketStart !== first.bucketStart) return first.bucketStart;
+  return older.findLast(({ unseen }) => unseen)?.bucketStart ?? null;
 }
 
 /** `held` once the live page is `page`. The same object when nothing changed. */
@@ -58,32 +57,43 @@ export function followLive(held: HeldSeconds | undefined, page: Pick<ChartCandle
   return { ...held, live, older: older.slice(ROLLED_SECONDS / 2 - room), complete: false };
 }
 
+export type SecondsRequest = Readonly<{ interval: "1s"; to: number; limit: number }>;
+
+/** Rounded up to the minute, so viewers of one coin ask for the same page. */
+const minuteEnd = (at: number) => Math.ceil(at / 60_000) * 60_000;
+
 /** The read that carries `held` further back, for a plot showing `visible` candles. Null when nothing is older. */
-export function olderRequest(held: HeldSeconds, visible: number): Readonly<{ interval: "1s"; to: number; limit: number }> | null {
+export function olderRequest(held: HeldSeconds, visible: number): SecondsRequest | null {
   const from = heldFrom(held);
-  if (!unfinished(held) || from === undefined) return null;
-  // Rounded up to the minute, so viewers of one coin ask for the same page. What it repeats is dropped below.
-  return { interval: "1s", to: Math.ceil(from / 60_000) * 60_000, limit: Math.min(2_000, Math.max(500, Math.ceil(visible) * 2)) };
+  if (held.complete || from === undefined) return null;
+  return { interval: "1s", to: minuteEnd(from), limit: Math.min(2_000, Math.max(500, Math.ceil(visible) * 2)) };
 }
 
-/** A page of older candles, and the chain time its read had reached. */
+/** The read of one second, with the rest of its minute. */
+export const secondRequest = (second: number): SecondsRequest => ({ interval: "1s", to: minuteEnd(second + 1_000), limit: 60 });
+
+/** A page of candles, and the chain time its read had reached. */
 export type OlderPage = Readonly<{ candles: readonly ChartCandle[]; through: number }>;
 
 /**
  * `held` with the page `request` asked for. Null when the page cannot stand before it: read before the first held second
- * was over, or asked for before the chart started again from a later one.
+ * was over, or asked for before the chart started again from a later one. What the page repeats is left out.
  */
-export function addOlder(held: HeldSeconds, request: Readonly<{ to: number; limit: number }>, page: OlderPage): HeldSeconds | null {
+export function addOlder(held: HeldSeconds, request: Pick<SecondsRequest, "to" | "limit">, page: OlderPage): HeldSeconds | null {
   const from = heldFrom(held);
   if (from === undefined || request.to < from || page.through < from) return null;
-  // A page read for a missing second repeats some of what is held before it.
-  const start = page.candles[0]?.bucketStart ?? from;
-  const older = [
-    ...held.older.filter(({ bucketStart }) => bucketStart < start),
-    ...page.candles.filter(({ bucketStart }) => bucketStart < from),
-    ...held.older.filter(({ bucketStart }) => bucketStart >= from),
-  ];
-  return { ...held, older, complete: held.complete || page.candles.length < request.limit, room: older.length + ROLLED_SECONDS };
+  const older = [...page.candles.filter(({ bucketStart }) => bucketStart < from), ...held.older];
+  return { ...held, older, complete: page.candles.length < request.limit, room: older.length + ROLLED_SECONDS };
+}
+
+/** `held` with one second from `page` in the place of its last price. Null when the page has it not, or not yet whole. */
+export function addSecond(held: HeldSeconds, second: number, page: OlderPage): HeldSeconds | null {
+  const whole = page.candles.find(({ bucketStart }) => bucketStart === second);
+  if (!whole || page.through < second + 1_000) return null;
+  if (held.older.some(({ bucketStart }) => bucketStart === second)) {
+    return { ...held, older: held.older.map((candle) => candle.bucketStart === second ? whole : candle) };
+  }
+  return held.live[0]?.bucketStart === second ? { ...held, older: [...held.older, whole] } : held;
 }
 
 /** The live page with everything held before it. */

@@ -51,6 +51,7 @@ test("a week chosen for its size is all in view, as no size opens on more than 1
 test("on a phone a week in two bursts is all in view", () => {
   const bursts = [...hours(28), ...hours(28).map((time) => time + 140 * hour)];
   assert.equal(overviewInterval(bursts, "15m", 320), "4h");
+  assert.equal(overviewInterval([...bursts.slice(28), ...bursts.slice(0, 28)], "15m", 320), "4h", "also when the later pool answered first");
 });
 
 test("a dense opening burst cannot fall off the plot when the next interval has few bars", () => {

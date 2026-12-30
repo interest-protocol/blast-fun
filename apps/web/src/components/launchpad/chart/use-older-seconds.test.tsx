@@ -46,11 +46,13 @@ test("older seconds that never come are asked for a few times, then only when th
   assert.equal(asked, 7, "going back during the wait still counts after it");
 });
 
-test("a second the connection was lost in is asked for wherever the viewer is, on a chart that holds the rest", async (t) => {
-  const second = (at: number, trades = 1) => ({ bucketStart: at * 1_000, open: "1", high: "1", low: "1", close: "1", volumeQuote: BigInt(trades), trades });
-  const chart = (candles: readonly object[], truncated: boolean) => ({ key: "1s|live", curve: { state: "loading" }, migration: null, venue: { state: "available", provenance: {}, data: { poolKey: "cetus:0x1", interval: "1s", candles, truncated } } }) as never;
+const second = (at: number, trades = 1) => ({ bucketStart: at * 1_000, open: "1", high: "1", low: "1", close: "1", volumeQuote: BigInt(trades), trades });
+const chart = (candles: readonly object[], truncated: boolean) => ({ key: "1s|live", curve: { state: "loading" }, migration: null, venue: { state: "available", provenance: {}, data: { poolKey: "cetus:0x1", interval: "1s", candles, truncated } } }) as never;
+
+/** A chart whose connection was lost: `lose` a second, and see what it asked for. */
+async function losing(t: import("node:test").TestContext, answer: () => readonly object[]) {
   const requests: number[] = [];
-  const read = async (_pool: string, request: { to: number }) => { requests.push(request.to); return { candles: [second(119), second(120, 201)] as never, through: 121_000 }; };
+  const read = async (_pool: string, request: { to: number }) => { requests.push(request.to); return { candles: answer() as never, through: 1_000_000 }; };
   let shown: ReturnType<typeof useOlderSeconds> | null = null;
   function Chart({ state }: { state: never }) {
     shown = useOlderSeconds(state, true, read);
@@ -60,8 +62,30 @@ test("a second the connection was lost in is asked for wherever the viewer is, o
   t.after(async () => { await act(async () => root.unmount()); });
   await act(async () => root.render(<Chart state={chart([second(119), second(120)], false)} />));
   assert.deepEqual([requests.length, shown!.older], [0, null]);
-  await act(async () => root.render(<Chart state={chart([{ ...second(120, 0), unseen: true }], true)} />));
+  const render = (candles: readonly object[]) => act(async () => root.render(<Chart state={chart(candles, true)} />));
+  return {
+    requests,
+    render,
+    lose: (at: number) => render([{ ...second(at, 0), unseen: true }]),
+    trades: () => (shown!.state as unknown as { venue: { data: { candles: { trades: number }[] } } }).venue.data.candles.map(({ trades }) => trades),
+  };
+}
+
+test("a second the connection was lost in is asked for wherever the viewer is, on a chart that holds the rest", async (t) => {
+  const { requests, lose, trades } = await losing(t, () => [second(119), second(120, 201)]);
+  await lose(120);
   assert.deepEqual(requests, [180_000]);
-  const { venue } = shown!.state as unknown as { venue: { data: { candles: { trades: number }[] } } };
-  assert.deepEqual(venue.data.candles.map(({ trades }) => trades), [1, 201]);
+  assert.deepEqual(trades(), [1, 201]);
+});
+
+test("a second that never comes is asked for five times, and the next one lost gets its own", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { requests, lose, render } = await losing(t, () => [second(119)]);
+  await lose(120);
+  assert.equal(requests.length, 1, "an answer without it is no reason to ask at once");
+  for (let minute = 0; minute < 30; minute += 1) await act(async () => { t.mock.timers.tick(60_000); });
+  assert.equal(requests.length, 5);
+  await render([{ ...second(120, 0), unseen: true }, second(240)]);
+  await render([{ ...second(240, 0), unseen: true }]);
+  assert.deepEqual(requests.slice(5), [300_000]);
 });

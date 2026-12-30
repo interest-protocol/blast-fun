@@ -108,12 +108,19 @@ export const tradedRange = ({ traded, trades, close, high, low }: ChartCandle): 
 const tellsMore = (traded: Readonly<{ high: string; low: string }>, { open, high, low }: Pick<Candle, "open" | "high" | "low">, paidOpen: boolean) =>
   traded.high !== high || traded.low !== low || (paidOpen && high !== low && (open === high || open === low));
 
+/** What a candle's trades are known to have reached. An end at an open nobody is known to have paid says no more than the close. */
+function knownRange(candle: ChartCandle & Candle): Readonly<{ high: string; low: string }> {
+  const { high, low } = tradedRange(candle);
+  const paid = (price: string) => price !== candle.open || tradedAtPrice(candle, price) ? price : candle.close;
+  return { high: paid(high), low: paid(low) };
+}
+
 function tradedCandle(previous: ChartCandle & Candle | undefined, trade: PoolTrade & { price: string }, bucketStart: number): Candle & Pick<ChartCandle, "lastTrade" | "traded"> {
   const active = previous?.bucketStart === bucketStart ? previous : null;
   const open = active?.open ?? (previous?.breaks ? undefined : previous?.close) ?? trade.price;
   const base: ChartCandle & Candle = active ?? { bucketStart, open, high: open, low: open, close: open, volumeQuote: 0n, volumeMeme: 0n, volumeUsd: null, buys: 0, sells: 0, trades: 0 };
   // What its trades reached, apart from the open it took from before.
-  const known = active && tradedRange(active);
+  const known = active && knownRange(active);
   const traded = known ? { high: higher(known.high, trade.price), low: lower(known.low, trade.price) } : { high: trade.price, low: trade.price };
   const high = higher(base.high, trade.price), low = lower(base.low, trade.price);
   return {

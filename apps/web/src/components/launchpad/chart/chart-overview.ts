@@ -19,7 +19,9 @@ export function overviewInterval(history: readonly number[], source: ChartInterv
   // What `barFit` shows on opening. On narrow plots an oversized gutter would leave too few candles.
   const capacity = Math.min(OPENING_BARS, Math.max(24, Math.floor((width - (width <= 500 ? 88 : 120)) / OPENING_SPACE)));
   // On a phone two days or less may start just off the plot rather than flatten into a few bars. A longer time is all in view.
-  const brief = Math.max(...times.slice(-1)) - Math.min(...times.slice(0, 1)) <= BURST;
+  // Two pools' trades can come in either order.
+  const [first, last] = times.reduce(([from, to], time) => [Math.min(from, time), Math.max(to, time)], [Infinity, 0]);
+  const brief = last! - first! <= BURST;
   const burstCapacity = width <= 500 && brief ? capacity * 1.3 : capacity;
   let previous = source;
   let previousCount = 0;
