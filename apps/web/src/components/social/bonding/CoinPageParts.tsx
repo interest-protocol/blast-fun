@@ -1,5 +1,7 @@
 "use client";
 
+import { TradeTools, useInspection } from "#web/components/launchpad/activity/TradeInspection.tsx";
+import { WalletHistoryRows } from "#web/components/launchpad/activity/WalletHistoryRows.tsx";
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { Activity, Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
@@ -382,6 +384,9 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean;
 }>) {
   const [tab, setTab] = useState<ActivityTab>(defaultTab);
+  const inspection = useInspection();
+  const request = inspection?.request ?? 0;
+  const [handled, setHandled] = useState(0);
   const id = useId();
   const [visited, setVisited] = useState(() => new Set([defaultTab]));
   const location = useMapLocation();
@@ -402,6 +407,22 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
     if (holderMap) location.front(key === "holders");
     if (visitKey) saveListContent(visitKey, key);
   }
+  if (request !== handled) {
+    setHandled(request);
+    activate("trades");
+  }
+  const tradesPanel = useRef<HTMLDivElement>(null);
+  const inspected = inspection?.archive ? inspection.filters.address : null;
+  useLayoutEffect(() => {
+    if (inspected && tradesPanel.current) tradesPanel.current.scrollTop = 0;
+  }, [inspected]);
+  const lastJump = useRef(0);
+  useEffect(() => {
+    if (!request || lastJump.current === request) return;
+    lastJump.current = request;
+    if (holderMap) location.front(false);
+    if (visitKey) saveListContent(visitKey, "trades");
+  }, [request, visitKey, holderMap, location]);
   function showVestings() {
     select("vestings");
     document.getElementById(id + "-vestings")?.focus({ preventScroll: true });
@@ -409,7 +430,13 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   const panels = {
     holders: holderMap ? <HoldersWithMap {...holderMap} active={tab === "holders"} location={location}>{holders}</HoldersWithMap> : holders,
     posts, top, vestings,
-    trades: <TradeListRequested value={!coin || visited.has("trades")}>{trades}</TradeListRequested>,
+    trades: <>
+      <TradeListRequested value={!coin || visited.has("trades")}>
+        <div className={styles.liveTrades} hidden={inspection?.archive}>{trades}</div>
+      </TradeListRequested>
+      {inspection?.archive && inspection.coin && <WalletHistoryRows key={inspection.filters.address}
+        coin={inspection.coin} address={inspection.filters.address} />}
+    </>,
   };
   const tabs = ACTIVITY_TABS.filter(([key]) => key === "trades" || panels[key] != null);
   // The tab the address asked for is this visit's choice, saved before the last one or the route's default is put back.
@@ -421,10 +448,15 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
     if (tabs.some(([key]) => key === saved)) activate(saved);
   }, { visit });
   return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
+    <div className={styles.activityHead}>
+    <div className={styles.activityNavigation}>
     <UnderlineTabs<ActivityTab> label="Trading activity" className={clsx(styles.activityTabs, vestings && styles.vestingTabs)} instant panelGroup={id}
       tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES}
       shortNames={{ top: "Traders" }} tab={tab} onTab={select} />
-    {tabs.map(([key]) => <div className={styles.activityPanel} tabIndex={0} data-activity-panel={key} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
+    </div>
+    <TradeTools active={tab === "trades"} />
+    </div>
+    {tabs.map(([key]) => <div className={styles.activityPanel} ref={key === "trades" ? tradesPanel : undefined} tabIndex={0} data-activity-panel={key} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
       {tab === "trades" && key === "trades" && !holders && holderSummary?.(showVestings, null)}
       {((coin ? visited.has(key) : tab === key) || !(lazy || key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders"))) && <Activity mode={tab === key || key === "trades" || key === "holders" ? "visible" : "hidden"}><SectionBoundary subject={key}>
         {key === "holders" && holderSummary ? holderSummary(showVestings, panels.holders) : panels[key]}

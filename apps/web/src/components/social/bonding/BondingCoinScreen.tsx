@@ -1,5 +1,6 @@
 "use client";
 
+import { TradeInspection } from "#web/components/launchpad/activity/TradeInspection.tsx";
 import clsx from "clsx";
 import { SkeletonBox, SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
@@ -1702,7 +1703,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   const listed = { untracked: !holderMap, homeMarket, major, venue };
   return <CoinOpenedAtProvider key={coinType}><CoinLink value={link}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <PageBack header />
-    <CoinPositionProvider>
+    <TradeInspection key={coinType} coin={null} dev={null}><CoinPositionProvider>
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
       <WalletTradesProvider key={coinType} deployer={null}>
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
@@ -1735,7 +1736,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
         {...tradeChecks} />}
       <LegacyMarketDetails promotions={<LiveCoinPromotions coin={promoted} />} market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
     </div>
-    </CoinPositionProvider>
+    </CoinPositionProvider></TradeInspection>
   </div></CoinLink></CoinOpenedAtProvider>;
 }
 
@@ -1828,7 +1829,7 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
     <CurveSplitVisit>
     <BondPreview key={page.launchId}>
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.dev ?? null}>
-    <CoinPositionProvider>
+    <TradeInspection key={page.launchId} coin={view.identity.coinType} dev={view.coin?.dev ?? null}><CoinPositionProvider>
     <CoinPriceCurrencyProvider quoteType={quoteType} quoteSymbol={view.identity.quoteSymbol}>
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>
         {showMarket ? (
@@ -1846,7 +1847,7 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
         </div>
       </div>
     </CoinPriceCurrencyProvider>
-    </CoinPositionProvider>
+    </CoinPositionProvider></TradeInspection>
     </WalletTradesProvider>
     </BondPreview>
     </CurveSplitVisit>

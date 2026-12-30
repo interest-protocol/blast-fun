@@ -1,3 +1,4 @@
+import { useFillFilter } from "./TradeInspection.tsx";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { HistoryMore } from "#web/components/blast-ui/blocks/coin/HistoryMore.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -557,13 +558,21 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
   const worth = tradeWorth(useContext(ChartMarketCapSupply));
   const ownFilter = useState(true);
   const [limit, setLimit] = useState(25);
+  const inspect = useFillFilter((row: ActivityRow) => {
+    const quote = tradeUnits(units, quotes?.get(row.position));
+    return {
+      id: row.position, address: row.actor ?? null, side: tradeSide(row), timestampMs: row.timestampMs,
+      usd: executionUsd(row.volumeUsd, quote.quoteType, exactAtoms(row.amounts.quote, quote.quoteDecimals)),
+      atoms: row.amounts.meme?.toString() ?? null, decimals: units.memeDecimals,
+    };
+  });
   const visibility = useTradeVisibility(rows, availableRows,
     (row, floor) => {
       const quote = tradeUnits(units, quotes?.get(row.position));
       const quoteUsd = dustQuoteUsd(quote.quoteType, currency, quote.quoteUsd);
       return isTradeUnderDollar({ usd: recordedTradeUsd(row.volumeUsd), quote: row.amounts.quote, decimals: quote.quoteDecimals, quoteUsd }, floor);
     },
-    filter ?? ownFilter,
+    filter ?? ownFilter, inspect,
   );
   // The newest trades are read together and kept fresh. An older one is read once, when its row is seen.
   const newest = visibility.rows.slice(0, RECENT_TRADES_LIMIT);
@@ -631,7 +640,7 @@ function executionFigures(row: ActivityRow, units: ActivityUnits, supply: Market
 }
 
 /** The market cap a fill of `coins` for `usd` was made at, or its price for a coin with no supply to count. Null while the supply is read. */
-function filledAt(usd: Exact, coins: Exact, supply: MarketCapSupply | null | undefined): string | null {
+export function filledAt(usd: Exact, coins: Exact, supply: MarketCapSupply | null | undefined): string | null {
   if (supply === undefined) return null;
   // Same circulating supply as the chart. The feed has the fill, not a historical supply snapshot.
   const circulating = coinsInCirculation(supply);
@@ -649,7 +658,7 @@ function coinsInCirculation(supply: MarketCapSupply | null | undefined) {
 }
 
 /** A trade shows its market cap, or its price once the page knows it has no supply to count (SUI). One word for the whole list. */
-function tradeWorth(supply: MarketCapSupply | null | undefined): TradeWorthUnit {
+export function tradeWorth(supply: MarketCapSupply | null | undefined): TradeWorthUnit {
   return supply === undefined || coinsInCirculation(supply) ? "MC" : "Price";
 }
 

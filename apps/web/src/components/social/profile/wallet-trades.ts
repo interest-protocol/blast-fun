@@ -4,14 +4,16 @@ import { socialWalletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 
-export async function fetchWalletTrades(address: string, before: string | null, signal: AbortSignal, cut?: string) {
+export async function fetchWalletTrades(address: string, before: string | null, signal: AbortSignal, cut?: string, coin?: string) {
   const params = new URLSearchParams();
+  if (coin) params.set("coin", coin);
   if (cut) params.set("through", cut);
   if (before) params.set("before", before);
   const page = params.size ? "?" + params.toString() : "";
   const result = await callSocialApi({ getAccessToken: async () => null, signal },
     socialWalletPagePath(address) + "/trades" + page, { method: "GET" },
-    walletTradesSchema.refine((value) => value.address === address && (!cut || (value.market_through === cut && value.receipts_through === cut)) && (!value.next || value.next.startsWith(address + "."))));
+    walletTradesSchema.refine((value) => value.address === address && (!cut || (value.market_through === cut && value.receipts_through === cut)) && (!coin || ((before || value.summary) && value.trades.every(row => row.coin_type === coin)))
+      && (!value.next || (value.next !== before && value.next.startsWith(coin ? "coin_" : address + ".")))));
   return unwrapApiResult(result);
 }
 

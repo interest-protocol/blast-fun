@@ -78,3 +78,7 @@
   .board li.row .amount { color: var(--muted); }
   .sides { display: flex; gap: .5rem; font-size: .8125rem; font-weight: 550; }
 }
+
+.board:has([data-wallet-filter]) :is(.row, .columns) { padding-inline-end: 2.75rem; }
+.board li:has([data-wallet-filter]) { position: relative; }
+.board li > [data-wallet-filter] { position: absolute; inset-inline-end: 0; inset-block-start: calc(50% - 1.375rem); inline-size: 2.75rem; block-size: 2.75rem; }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useInspection } from "./TradeInspection.tsx";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { isActivityTrade, type ActivityRow, type WindowName } from "@blast/core/modules/launchpad-contract/activity.ts";
@@ -138,11 +139,14 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   // bot's burst cannot push the real trades off the list. Turning it off reads through the newest one skipped.
   // A tiny trade never takes a row, the switch on or off.
   const [hideSmallTrades, setHideSmallTrades] = useState(true);
+  const inspection = useInspection();
+  const inspecting = !!inspection?.filters.address && !inspection.archive;
   const following = useRef<ReturnType<typeof followLiveTrades> | null>(null);
   // Only the table filters small Dev trades. Keep the chart and its marks in sync.
   const launcher = useLaunchWallet();
   const hidesLive = useEffectEvent((row: ActivityRow) => showTape &&
-    isUnder(row, tradeFloor(hideSmallTrades && (!launcher || row.actor !== launcher))));
+    isUnder(row, tradeFloor(!inspecting && hideSmallTrades && (!launcher || row.actor !== launcher))));
+  useEffect(() => { if (inspecting) following.current?.showHidden(); }, [inspecting]);
   const smallTradeFilter = useMemo(() => [hideSmallTrades, (hide: boolean) => {
     setHideSmallTrades(hide);
     if (!hide) following.current?.showHidden();

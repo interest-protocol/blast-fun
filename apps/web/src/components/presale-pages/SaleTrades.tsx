@@ -1,5 +1,7 @@
 "use client";
 
+import { NOBODY, useFollowedNames } from "#web/components/charts/kline/followed-traders.ts";
+import { useFillFilter, useInspection } from "#web/components/launchpad/activity/TradeInspection.tsx";
 import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
 import { hashKey, keepPreviousData, replaceEqualDeep, useQuery, type QueryClient } from "@tanstack/react-query";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -292,7 +294,10 @@ const SaleTradeRead = createContext<(ReturnType<typeof useSaleTradeFeed> & Reado
 const NO_FILTER = [true, () => {}] as const;
 
 export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresaleDetail["presale"]; children: ReactNode }>) {
-  const [hideSmallTrades, setHideSmallTrades] = useState(true);
+  const [preference, setHideSmallTrades] = useState(true);
+  const inspection = useInspection();
+  const inspecting = !!inspection?.filters.address && !inspection.archive;
+  const hideSmallTrades = preference && !inspecting;
   const [touched, setTouched] = useState(false);
   const changeFilter = useCallback((hide: boolean) => {
     setTouched(true);
@@ -350,7 +355,15 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const { explorer } = useDevicePrefs();
   const data = read?.data;
   const rows = recent.length ? recent : data?.rows.slice(0, LIMIT) ?? [];
-  const visibility = useTradeVisibility(rows, data?.rows, (row, floor) => isHomeTradeUnderDollar(row.event.quote, floor), read?.filter ?? NO_FILTER);
+  const viewState = useInspection();
+  const following = useFollowedNames(viewState?.audience.following ?? NOBODY, useContext(ChartPeopleTrades) ?? [], viewState?.filters.cohort === "following");
+  const inspect = useFillFilter(({ actor, event, position }: TradeRead["rows"][number]) => ({
+    id: position, address: actor.type === "address" ? actor.address : null,
+    callsign: actor.type === "account" ? actor.callsign : undefined,
+    timestampMs: event.occurred_at_ms, side: event.kind === "trade_buy" ? "buy" : "sell",
+    usd: event.quote?.usd_complete ? event.quote.usd ?? null : null, atoms: event.tokens ?? null, decimals: sale.sale_decimals ?? null,
+  }), false, following);
+  const visibility = useTradeVisibility(rows, data?.rows, (row, floor) => isHomeTradeUnderDollar(row.event.quote, floor), read?.filter ?? NO_FILTER, inspect);
 
   if (!read) return null;
   const { error, failed, isPending, isPlaceholderData, retry, touched } = read;

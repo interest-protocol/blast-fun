@@ -1,5 +1,6 @@
 "use client";
 
+import { TradeInspection } from "#web/components/launchpad/activity/TradeInspection.tsx";
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -1299,7 +1300,7 @@ function TradingSale(props: TradingProps) {
   const link = useSaleLink(sale, details.metadata);
   return <CoinLink value={link}><div className={coinStyles.page} data-coin-page="" data-graduated-presale="" data-timed-page="coin" data-sale-content="">
     <PageBack header />
-    <CoinPositionProvider>
+    <TradeInspection key={sale.presale_id} coin={sale.sale_token} dev={detail.creator?.wallet ?? null}><CoinPositionProvider>
     <div className={coinStyles.layout} data-graduated="" data-no-trade={!supported || undefined}>
       <div className={coinStyles.market}>
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
@@ -1325,7 +1326,7 @@ function TradingSale(props: TradingProps) {
         <LiveCoinPromotions coin={promotedSale(sale)} />
       </div>
     </div>
-    </CoinPositionProvider>
+    </CoinPositionProvider></TradeInspection>
   </div></CoinLink>;
 }
 

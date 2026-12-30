@@ -197,6 +197,10 @@
   position: sticky; bottom: 0; z-index: 1; background: var(--bg); text-align: center;
   box-shadow: 0 -.5rem .75rem var(--bg);
 }
+[data-blast-ui] .historyEnd > button[type] { box-shadow: none; }
+@media (max-width: 760px), (pointer: coarse) {
+  .historyEnd > button { min-block-size: 44px; }
+}
 /* Here the card keeps one fill (FadeCard.module.css), and its footer with it. */
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   .historyEnd { background: var(--card); box-shadow: 0 -.5rem .75rem var(--card); }
@@ -2290,3 +2294,17 @@
 .checkParts > span { position: relative; padding-inline-start: var(--dot); }
 .checkDot { position: absolute; inset-inline-start: .25em; }
 .checkPart { white-space: nowrap; }
+.activityHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 .75rem;
+  min-inline-size: 0;
+}
+.activityNavigation { min-inline-size: 0; max-inline-size: 100%; flex: 0 0 auto; }
+@media (max-width: 760px) {
+  .activityNavigation { inline-size: 100%; }
+}
+
+.liveTrades:not([hidden]) { display: contents; }

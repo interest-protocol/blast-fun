@@ -1,5 +1,6 @@
 "use client";
 
+import { WalletFilter } from "./WalletFilter.tsx";
 import Link from "next/link";
 import { EmptyState } from "../../EmptyState.tsx";
 import { ChartLineIcon } from "../../Icons.tsx";
@@ -118,5 +119,6 @@ function TraderRow({ trader, rank, hidden, names }: Readonly<{ trader: Trader; r
         <span className={styles.multiple}>{hidden ? HIDDEN_AMOUNT : multiple(trader)}</span>
       </span>
     </Link>
+    <WalletFilter name={person.name} address={trader.actor.type === "address" && !hidden ? trader.actor.address : null} />
   </li>;
 }
