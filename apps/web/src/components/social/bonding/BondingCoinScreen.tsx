@@ -442,7 +442,7 @@ function useDisplayedFdv(view: View, close: ChartPriceUpdate | null) {
 }
 
 /** `streamed` is every live frame: the holders and 24h volume take the newest one over the reads. */
-function ProgressFacts({ view, tradeId, streamed, displayedFdv, inHeader = false }: Readonly<{ view: View; tradeId: string | null; streamed: LiveCoinStats | null; displayedFdv: string | null; inHeader?: boolean }>) {
+function ProgressFacts({ buyers, view, tradeId, streamed, displayedFdv, inHeader = false }: Readonly<{ buyers: number | null; view: View; tradeId: string | null; streamed: LiveCoinStats | null; displayedFdv: string | null; inHeader?: boolean }>) {
   const { venue, lifecycle } = view;
   const holders = useHoldersCell(view, streamed);
   const market = useHomeCoinMarket(view.identity.coinType, streamed);
@@ -454,7 +454,7 @@ function ProgressFacts({ view, tradeId, streamed, displayedFdv, inHeader = false
   // goes. `undefined` is a figure that has not arrived: that cell stays, holding its place with a
   // dash, because dropping it and putting it back when the read lands is what moved the chart 0.17
   // on a graduated coin whose liquidity was missing.
-  const cells = rowFacts(marketFacts(market, holders, poolFacts(view), displayedFdv ?? market.fdvUsd ?? null), inHeader);
+  const cells = rowFacts(marketFacts({ ...market, buyers }, holders, poolFacts(view), displayedFdv ?? market.fdvUsd ?? null), inHeader);
   if (cells.every((fact) => fact.inHeader) && !venue) return null;
   return <dl className={styles.stats} data-layout-inset="">
     {cells.map(({ value, ...fact }) => (
@@ -1056,16 +1056,19 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
   streamed: LiveCoinStats | null; identity: ReactNode; metadata: ReactNode; chart: ReactNode; activity: ReactNode; price: ReactNode; foot: ReactNode;
 }>) {
   const phone = usePhoneLayout();
+  const coinType = view.identity.coinType;
+  const { coin } = useHomeCoin(coinType, streamed);
+  const { pressure: split, buyers } = useLivePressure({ coinType, coin, stats: streamed });
   const pressure = <>
     <CoinPositionSlot preview={!phone} />
-    {chart && <CoinPressure view={view} streamed={streamed} />}
+    {chart && <PressureBar pressure={split} />}
   </>;
   // The header over a chart carries volume and holders (`CoinHeaderFacts`), except on a tablet; the row under the chart hides them there.
   const inHeader = useHeaderFactsShown(chart);
   const overview = graduated
-    ? <><GraduatedMarketOverview displayedFdv={displayedFdv} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} inHeader={inHeader} />{pressure}</>
+    ? <><GraduatedMarketOverview buyers={buyers} displayedFdv={displayedFdv} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} inHeader={inHeader} />{pressure}</>
     : view.curve && view.inputs ? <section className={styles.curveMetrics} aria-label="Launch progress">
-        <div className={styles.marketStats}><ProgressFacts displayedFdv={displayedFdv} view={view} tradeId={tradeId} streamed={streamed} inHeader={inHeader} /></div>
+        <div className={styles.marketStats}><ProgressFacts buyers={buyers} displayedFdv={displayedFdv} view={view} tradeId={tradeId} streamed={streamed} inHeader={inHeader} /></div>
         {pressure}
         <div className={styles.progressCard}><RaiseProgress view={view} tradeId={tradeId} /></div>
       </section> : pressure;
@@ -1368,15 +1371,8 @@ function poolFacts(view: View): Readonly<{ exists: boolean; dayVolumeUsd: string
   return { exists: view.pool !== null && view.pool !== undefined, dayVolumeUsd: view.coin?.stats.day.volumeUsd ?? null };
 }
 
-/** The window's pressure, from the row the facts above it already paid for and every trade since. */
-function CoinPressure({ view, streamed }: Readonly<{ view: View; streamed: LiveCoinStats | null }>) {
-  const { coinType } = view.identity;
-  const { coin } = useHomeCoin(coinType, streamed);
-  return <PressureBar pressure={useLivePressure({ coinType, coin, stats: streamed })} />;
-}
-
-function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed, displayedFdv, inHeader = false }: Readonly<{
-  displayedFdv: string | null; inHeader?: boolean;
+function GraduatedMarketOverview({ buyers, view, tick, tradeId, stats, streamed, displayedFdv, inHeader = false }: Readonly<{
+  buyers: number | null; displayedFdv: string | null; inHeader?: boolean;
   view: View; tick: ReturnType<typeof useCoinTrade>["tick"]; tradeId: string | null; stats: LiveCoinStats | null; streamed: LiveCoinStats | null;
 }>) {
   // Without the venue's read (an outage) the page shows no market figures, the day's volume among them.
@@ -1385,7 +1381,7 @@ function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed, display
   // Home's row is older than all three on a coin being traded, so it is the last resort, not the first.
   const fdv = displayedFdv ?? stats?.fdvUsd ?? (tick ? tick.trade.fdvUsd : view.pool?.fdvUsd) ?? market.fdvUsd ?? null;
   const holders = useHoldersCell(view, streamed);
-  return <MarketOverview facts={marketFacts(market, holders, poolFacts(view), fdv)} inHeader={inHeader}
+  return <MarketOverview facts={marketFacts({ ...market, buyers }, holders, poolFacts(view), fdv)} inHeader={inHeader}
     timing={market} tradeId={tradeId} />;
 }
 
@@ -1638,12 +1634,12 @@ function LegacyOverview({ inHeader, coinType, streamed, tape, ...listed }: Liste
   const phone = usePhoneLayout();
   const { homeMarket, venue, major } = listed;
   const { coin } = useHomeCoin(major ? null : coinType, streamed);
-  const ofWindow = useLivePressure({ coinType: major ? null : coinType, coin, stats: major ? null : streamed });
+  const { pressure: ofWindow, buyers } = useLivePressure({ coinType: major ? null : coinType, coin, stats: major ? null : streamed, listed: true });
   const now = useServingClock(!ofWindow);
   const day = listed.poolDay;
   const pressure = ofWindow ?? (day ? { buys: day.buys, sells: day.sells, window: "24h · tracked pools" }
     : listedPressure(coin?.dex_swaps, tape.swaps, tape.live, now));
-  const facts = listedFacts(listed);
+  const facts = listedFacts({ ...listed, homeMarket: { ...homeMarket, buyers } });
   return <>
     <MarketOverview facts={venue ? [...facts, { label: "DEX", value: <DexIdentity venue={venue} iconOnly size={18} /> }] : facts} inHeader={inHeader} timing={homeMarket} />
     <CoinPositionSlot preview={!phone} />

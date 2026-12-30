@@ -97,19 +97,41 @@ function useLandedTrades(coinType: string | null) {
  * checkpoint. Where it does not (a listed coin), Home's read gives the window. Either way the trades it has not counted
  * are added. Both come on the stream the page already has (`observe` never opens or widens one), so this adds no request.
  */
-export function useLivePressure({ coinType, coin, stats }: Readonly<{
-  coinType: string | null; coin: HomeCoin | null; stats: LiveCoinStats | null;
-}>): Pressure | null {
+export function useLivePressure({ coinType, coin, stats, listed = false }: Readonly<{
+  coinType: string | null; coin: HomeCoin | null; stats: LiveCoinStats | null; listed?: boolean;
+}>): Readonly<{ pressure: Pressure | null; buyers: number | null }> {
   const { trades, counted } = useLandedTrades(coinType);
   // Also what a page left in the background is held to when it is back.
   const now = useServingClock(true);
-  const activity = coin?.activity ?? null;
+  const activity = windowActivity(coin, listed);
   const framed = useMemo(() => framePressure(stats, activity), [stats, activity]);
-  // A retained quote belongs to an earlier read and cannot describe this window's coverage.
-  const checkpoint = coin && !("retainedMarketCheckpoint" in coin) ? coin.live_inputs?.price_checkpoint : undefined;
+  // Price and activity are read independently. The swap scan shares the activity bound.
+  const checkpoint = coin?.dex_swaps?.market_checkpoint;
   const home = useMemo(() => homePressure(activity, checkpoint), [activity, checkpoint]);
-  const base = framed?.serves(now) ? framed : home;
+  const hasSplit = !listed || (framed && framed.buy.usd + framed.sell.usd > 0);
+  const base = hasSplit && framed?.serves(now) ? framed : home;
   // The frame can stop saying it, and Home's read, which is behind, then needs what the frame had counted.
   useEffect(() => { if (home) trades.forget(framed ? [home, framed] : [home]); }, [trades, home, framed]);
-  return useMemo(() => pressureSince(base, counted.base === base ? counted.landed : trades.since(base), now), [base, trades, counted, now]);
+  const since = counted.base === base ? counted.landed : trades.since(base);
+  const pressure = useMemo(() => pressureSince(base, since, now), [base, since, now]);
+  const buyers = windowBuyers(home, base, since, stats, checkpoint, now);
+  return { pressure, buyers };
+}
+
+// A listed market can report volume with no allocation to either side. Its
+// first streamed swap cannot stand for a full day. A new launch can start at zero.
+function windowActivity(coin: HomeCoin | null, listed: boolean) {
+  const activity = coin?.activity;
+  if (!activity) return null;
+  if (listed && !activity.bought.length && !activity.sold.length) return null;
+  return activity;
+}
+
+// The adjacent Buyers cell and the bar must agree even if a side is unpriced.
+// A migrated frame counts only curve wallets. Wait until Home covers it.
+function windowBuyers(home: PressureBase | null, base: PressureBase | null, since: Landed,
+  stats: LiveCoinStats | null, checkpoint: number | undefined, now: number | null) {
+  if (!home?.serves(now) || since.buy.priced || since.buy.unpriced) return null;
+  if (base !== home && (checkpoint === undefined || !stats || checkpoint < stats.checkpoint)) return null;
+  return home.buy.wallets;
 }

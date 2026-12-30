@@ -513,7 +513,7 @@ test("a listed coin's first draw opens on the viewer's saved range", async (t) =
     return legacy.props.chartLoading.props.controls;
   };
   assert.deepEqual(await open(), { range: "7d", interval: "4h" });
-  assert.deepEqual(await open({ range: "24h" }), { range: "24h", interval: "15m" });
+  assert.deepEqual(await open({ range: "24h" }), { range: "24h", interval: "5m" });
 });
 
 test("every legacy coin page show the verified check, shared chart and their DEX", async () => {
@@ -763,7 +763,7 @@ test("fresh graduated entries start with an overview and a linked range stays", 
   };
   try {
     assert.deepEqual((await chart({})).props.controls, { interval: "1h", range: "all" }, "the unsaved default retains recent price structure");
-    assert.deepEqual((await chart({ range: "24h" })).props.controls, { interval: "15m", range: "24h" }, "a linked range is what the link asked for");
+    assert.deepEqual((await chart({ range: "24h" })).props.controls, { interval: "5m", range: "24h" }, "a linked range is what the link asked for");
   } finally {
     delete (globalThis as { coinPageMarket?: string }).coinPageMarket;
     Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok", venue: "ok" });

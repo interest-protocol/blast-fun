@@ -37,13 +37,22 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
     if (original) Object.defineProperty(globalThis, "WebSocket", original);
     else Reflect.deleteProperty(globalThis, "WebSocket");
   });
-  const Bar = ({ coin, read, stats = null }: Readonly<{ coin: string; read: HomeCoin["activity"]; stats?: LiveCoinStats | null }>) =>
-    <PressureBar pressure={useLivePressure({ coinType: coin, coin: useMemo(() => ({ activity: read }) as HomeCoin, [read]), stats })} />;
-  const show = (coin: string, read: HomeCoin["activity"], stats?: LiveCoinStats) => act(async () => root.render(<Bar coin={coin} read={read} stats={stats} />));
+  type Source = { coin: string; read: HomeCoin["activity"]; stats?: LiveCoinStats | null; listed?: boolean; through?: number; missing?: boolean };
+  const Bar = ({ coin, read, stats = null, listed, through, missing }: Readonly<Source>) => {
+    const row = useMemo(() => ({
+      activity: read, live_inputs: { price_checkpoint: 900 },
+      dex_swaps: through === undefined ? undefined : { market_checkpoint: through, to_ms: read.to_ms, count: 40 },
+    }) as unknown as HomeCoin, [read, through]);
+    const { pressure, buyers } = useLivePressure({ coinType: coin, coin: missing ? null : row, stats, listed });
+    return <div data-buyers={buyers ?? "waiting"}><PressureBar pressure={pressure} /></div>;
+  };
+  const show = (coin: string, read: HomeCoin["activity"], stats?: LiveCoinStats, options?: Partial<Source>) =>
+    act(async () => root.render(<Bar coin={coin} read={read} stats={stats} {...options} />));
   const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
   const tell = (coin: string, cursor: string, timestampMs: number, side: "buy" | "sell", volumeUsd: string | null, checkpoint = 1, kind = "buy") =>
     observed.get(coin)!.trade({ poolKey: "p", checkpoint, summary: null, trade: { kind, cursor, timestampMs, side, volumeUsd, trader: "0x1" } } as unknown as MarketTrade);
   const land = (...trade: Parameters<typeof tell>) => act(async () => { tell(...trade); await nextFrame(); });
+  const buyerCell = () => container.firstElementChild?.getAttribute("data-buyers");
   const wallets = () => [...container.querySelectorAll('[class*="pressureWallets"]')].map(node => node.textContent?.trim());
   const share = () => container.querySelector("rect")!.getAttribute("width");
 
@@ -110,19 +119,51 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
   const id = "0x1::e::E";
   const waiting = { ...activity(later, "100", "100"), latest_ms: later - 3, buyers: 2 };
   await show(id, waiting);
+  assert.equal(buyerCell(), "2");
   await land(id, "C", later + 1, "buy", "100", 701);
+  assert.equal(buyerCell(), "waiting");
   await show(id, { ...waiting, to_ms: later + 5 });
   assert.equal(Math.round(Number(share())), 67, "a newer clock with an older last trade cannot erase C");
   const migrated = { ...frame(701, { ...day, boughtUsd: "200", soldUsd: "100" }), lifecycle: "migrated", asOfMs: later + 1 } as LiveCoinStats;
   await show(id, waiting, migrated);
+  assert.equal(buyerCell(), "waiting");
   assert.equal(wallets()[0], "", "a newer pool frame cannot use stale Home or curve-only counts");
   await land(id, "A", later + 2, "buy", "100", 702);
   await land(id, "A", later + 2, "buy", "100", 702);
   assert.equal(share(), "75");
+  assert.equal(buyerCell(), "waiting");
   const caughtUp = { ...activity(later + 10, "300", "100"), latest_ms: later + 2 };
   await show(id, caughtUp);
   assert.equal(share(), "75");
   assert.equal(wallets()[0], "3 wallets");
+  assert.equal(buyerCell(), "3");
+  const listedId = "0x1::listed::L";
+  const unsplit = { ...read, to_ms: later, bought: [], sold: [], buyers: 0, sellers: 0 };
+  await show(listedId, unsplit, undefined, { listed: true });
+  await land(listedId, "first", later + 1, "buy", "0.55", 801);
+  const unsupported = container.querySelector("rect")?.getAttribute("width");
+  await show(listedId, unsplit, { ...migrated, windows: { ...migrated.windows,
+    "24h": { ...migrated.windows["24h"]!, boughtUsd: "0", soldUsd: "0" } } }, { listed: true });
+  assert.equal(container.querySelector("rect"), null);
+  const pool = "0x1::pool::P";
+  await show(pool, waiting, undefined, { through: 800 });
+  await land(pool, "new", later + 1, "buy", "100", 801);
+  const readings = [];
+  for (const latest_ms of [later + 1, later + 3]) {
+    await show(pool, { ...waiting, to_ms: later + 4, latest_ms }, undefined, { through: 800 });
+    await land(pool, "new", later + 1, "buy", "100", 801);
+    assert.equal(buyerCell(), "waiting");
+    readings.push(Math.round(Number(share())));
+  }
+  await show(pool, { ...activity(later + 5, "200", "100"), latest_ms: later + 3 }, undefined, { through: 801 });
+  readings.push(Math.round(Number(share())));
+  assert.deepEqual({ unsupported, readings }, { unsupported: undefined, readings: [67, 67, 67] });
+  assert.equal(wallets()[0], "3 wallets");
+  await show(pool, waiting, migrated, { missing: true });
+  assert.equal(buyerCell(), "waiting", "without Home a migrated frame cannot name pool buyers");
+  await show("0x1::launch::C", unsplit);
+  await land("0x1::launch::C", "first", later + 1, "buy", "0.55", 801);
+  assert.equal(share(), "100", "an empty launch can still receive its first buy");
   const empty = { ...day, boughtUsd: "0", soldUsd: "0" };
   await show("0x1::b::B", read, frame(502, empty));
   assert.equal(container.querySelector("rect"), null, "a window the frame says is empty is not filled from an older read");
