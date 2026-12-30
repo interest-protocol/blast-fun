@@ -28,7 +28,7 @@
 [data-blast-ui] .lr-rsvg[data-t] .fl, [data-blast-ui] [data-slot="bonding-ring"] svg * { animation: none !important; }
 [data-blast-ui] #lr-gold:not([data-shining]) stop { animation-play-state: paused; }
 [data-blast-ui] .num { font-variant-numeric: tabular-nums; }
-[data-blast-ui] .rl, [data-blast-ui] .rl > span { animation: none !important; }
+[data-blast-ui] .rl { animation: none !important; }
 [data-blast-ui] [data-list-row] .k-tile { transition: translate var(--t1) var(--ease-std); }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   html[data-blast-motion="Full"] [data-list-row]:hover .k-tile { translate: 0 -1px; }
@@ -59,3 +59,41 @@ html[data-blast-motion="Off"] [data-blast-ui] *::after {
   html[data-blast-motion="Full"] [data-coin-pin]:active svg,
   html[data-blast-motion="Full"] [data-coin-pin][aria-pressed="true"]:active svg { transform: none; opacity: .7; }
 }
+
+/* Clip without changing the inline baseline. Both faces travel on one strip. */
+[data-blast-ui] .rl[data-roll] {
+  --digit-step: 100%;
+  overflow: clip;
+}
+
+[data-blast-ui] .rl[data-roll="down"] { --digit-step: -100%; }
+
+[data-blast-ui] .rl[data-roll] > span {
+  position: relative;
+  display: inline-block;
+  animation: home-digit-roll 0s var(--ease-std);
+}
+
+[data-blast-ui] .rl[data-roll] [data-before] {
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(-1 * var(--digit-step));
+  pointer-events: none;
+}
+
+[data-blast-ui] .rl[data-roll] [data-before]::before { content: attr(data-before); }
+
+@keyframes home-digit-roll {
+  from { transform: translateY(var(--digit-step)); }
+  to { transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-blast-motion="Full"] :is([data-desktop-home], [data-phone-home]) .rl[data-roll] > span {
+    animation-duration: var(--t2);
+  }
+}
+
+[data-blast-ui] [data-spark-tip] { stroke: var(--c-muted); }
+[data-blast-ui] [data-trend="up"] > [data-spark-tip] { stroke: var(--c-up); }
+[data-blast-ui] [data-trend="down"] > [data-spark-tip] { stroke: var(--c-down); }

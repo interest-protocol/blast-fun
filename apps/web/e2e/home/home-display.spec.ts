@@ -4,6 +4,7 @@ import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-
 
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { openHome, stub, waitForDesktopToolbar } from "../lib/home.ts";
+import { COINS, poolOf } from "../stub/board.ts";
 
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: Home keeps one row height per mode, remembers Focus and loads Top 10 on demand`, async (t) => {
@@ -139,6 +140,66 @@ test("phone: wide Trending tiles keep their ring and grid progress stays with it
       progress.top >= art.bottom && progress.top - art.bottom <= 16;
   }));
   assert.ok(gaps.every(Boolean), "each progress bar sits directly below its artwork");
+});
+
+test("desktop: adjacent coins exchange previews and actions without delaying the new row", async t => {
+  const { page, row, setReducedMotion } = await openHome(t, { frame: "desktop", signedIn: true });
+  const first = row("AUG");
+  const next = row("NIGHT");
+  await page.locator("button[data-header-profile]:visible").first().waitFor();
+  await first.locator(".lr2-lnk").hover();
+  const preview = page.locator("[data-open]:has(> section [data-level])");
+  await preview.getByText("AUG", { exact: true }).waitFor();
+  const dock = next.locator(".lr-qbo");
+  const position = await dock.boundingBox();
+  await page.waitForFunction(() => {
+    const active = document.querySelector(".k-qb:hover > .lr-qbo");
+    const card = document.querySelector("[data-open]:has(> section [data-level])");
+    return active && card && getComputedStyle(active).opacity === "1" && getComputedStyle(card).opacity === "1";
+  });
+  const fades = await page.evaluateHandle(() => {
+    const started = new Set<string>();
+    const quote = document.querySelector('.k-qb[data-t="AUG"] .lr-end')!;
+    const top = quote.getBoundingClientRect().top;
+    document.addEventListener("transitionrun", event => {
+      const el = event.target;
+      if (!(el instanceof HTMLElement) || event.propertyName !== "opacity") return;
+      if (el.matches('.k-qb[data-t="AUG"] > .lr-qbo')) {
+        // A slow frame can deliver transitionrun after the entire fade has finished.
+        if (getComputedStyle(el).opacity === "0" || quote.getBoundingClientRect().top === top) started.add("actions exit");
+      }
+      if (el.matches("[data-ending-style]") && el.querySelector("strong")?.textContent === "AUG") started.add("preview exit");
+      if (el.matches('.k-qb[data-t="NIGHT"] > .lr-qbo')) started.add("actions");
+      if (el.matches("[data-open]:has(> section [data-level])") && el.querySelector("strong")?.textContent === "NIGHT") started.add("preview");
+    }, true);
+    return started;
+  });
+  await next.locator(".lr2-lnk").hover();
+  await preview.getByText("NIGHT", { exact: true }).waitFor();
+  await page.waitForFunction(started => started.size === 4, fades);
+  assert.equal(await preview.count(), 1);
+  assert.deepEqual(await dock.boundingBox(), position);
+  assert.equal(await dock.evaluate(el => getComputedStyle(el).transitionDelay), "0s");
+  const fade = await dock.evaluate(el => getComputedStyle(el).transitionDuration);
+  assert.equal(await preview.evaluate(el => getComputedStyle(el).transitionDuration), fade);
+  assert.equal(await next.locator(".lr-end").evaluate(el => getComputedStyle(el).animationName), "none");
+  const previous = first.locator(".lr-qbo");
+  assert.equal(await previous.evaluate(el => getComputedStyle(el).pointerEvents), "none");
+  const exit = await previous.evaluate(el => getComputedStyle(el).transitionDuration);
+  assert.equal(await first.locator(".lr-end").evaluate(el => getComputedStyle(el).transitionDelay), exit);
+  assert.ok(parseFloat(exit) < parseFloat(fade));
+  assert.equal(await first.locator(".lr2").evaluate(el => getComputedStyle(el).transitionDuration), exit);
+  await first.locator("[data-signals]").waitFor();
+  assert.equal(await previous.evaluate(el => getComputedStyle(el).opacity), "0");
+  await first.locator(".lr2-lnk").hover();
+  await next.locator(".lr2-lnk").hover();
+  await preview.getByText("NIGHT", { exact: true }).waitFor();
+  assert.deepEqual(await dock.boundingBox(), position);
+  await setReducedMotion(true);
+  await first.locator(".lr2-lnk").hover();
+  await preview.getByText("AUG", { exact: true }).waitFor();
+  assert.equal(await first.locator(".lr-qbo").evaluate(el => getComputedStyle(el).transitionDuration), "0s");
+  assert.equal(await preview.evaluate(el => getComputedStyle(el).transitionDuration), "0s");
 });
 
 test("desktop: a coin preview stays beside the row over Buy and the tabs hold still", async t => {
@@ -387,7 +448,8 @@ test("desktop: the first Boosted click after scrolling opens the disclosure", as
   await page.getByText("Someone paid for this place", { exact: false }).waitFor();
 });
 
-for (const [frame, view] of [["desktop", "list"], ["desktop", "grid"], ["phone", "list"], ["phone", "grid"]] as const) {
+// A distinct tick per view keeps the shared relay from coalescing a repeat after the stub resets.
+for (const [frame, view, cap] of [["desktop", "list", 99], ["desktop", "grid", 98], ["phone", "list", 96], ["phone", "grid", 97]] as const) {
   test(`${frame} ${view}: a boosted coin holds second place in its Launches column, and keeps it once live`, async (t) => {
     const { page, row, live } = await openHome(t, { frame, reducedMotion: true, cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ view })) } });
     /** New's first coins, as they are read: row by row, left to right. */
@@ -405,8 +467,10 @@ for (const [frame, view] of [["desktop", "list"], ["desktop", "grid"], ["phone",
     await row("HALO").getByRole("button", { name: /^Boosted/ }).waitFor();
     assert.deepEqual(await order(), ["RAD", "HALO", "QUILL"]);
     await live({ scope: "home_lanes" });
-    await stub.tick({ symbol: "HALO", cap: 99_000 });
-    await row("HALO").getByRole("link", { name: /market cap \$99K/i }).first().waitFor();
+    // The lane connects before its visible pools. Deliver the tick once this row is listening.
+    await live({ scope: `pool:${poolOf(COINS.HALO!)}` });
+    await stub.tick({ symbol: "HALO", cap: cap * 1_000 });
+    await row("HALO").getByRole("link", { name: new RegExp(`market cap [$]${cap}K`, "i") }).first().waitFor();
     assert.deepEqual(await order(), ["RAD", "HALO", "QUILL"]);
     assert.equal(await page.getByRole("button", { name: /^Boosted/ }).filter({ visible: true }).count(), 1);
   });

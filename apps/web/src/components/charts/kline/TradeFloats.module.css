@@ -30,10 +30,43 @@
 .float[data-tier="huge"] { font-size: 1rem; font-weight: 700; text-shadow: 0 0 .75rem var(--pink, currentColor); animation: pop var(--t2) var(--ease-std), beat 400ms 200ms var(--ease-std), fade 6s linear forwards; }
 .float small { font-size: inherit; opacity: .8; }
 
+/*
+ * Live: the rows stand in the gap kept between the newest candle and the price axis (`LIVE_LANE`), from the price now:
+ * buys up from it, sells down. The point follows the candle as it moves. Behind the plot, as the column is.
+ */
+.beside { position: absolute; inset-block-start: 0; inset-inline-start: 0; pointer-events: none; transition: transform var(--t2) var(--ease-std); }
+.beside[data-hidden] { visibility: hidden; }
+.beside .float {
+  inset-block-start: 0;
+  inset-inline-start: .25rem;
+  padding: 0 .25rem;
+  transform-origin: left;
+  word-spacing: -.25rem;
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+.beside .float[data-side="buy"] { transform: translateY(calc(-100% - .5rem - var(--slot) * 1.5rem)); }
+.beside .float[data-side="sell"] { transform: translateY(calc(.5rem + var(--slot) * 1.5rem)); }
+.beside .float[data-tier="huge"] { font-size: .8125rem; font-weight: 600; text-shadow: none; }
+/* No room left before the plot's end. Hidden and not taken out, so its fade goes on. */
+.beside .float[data-past] { visibility: hidden; }
+/* Three a side at most. */
+.beside .float:is([data-slot="3"], [data-slot="4"]) { display: none; }
+
 @keyframes pop { from { scale: .6; } }
 @keyframes beat { 50% { scale: 1.15; } }
 @keyframes fade { 0% { opacity: 0; } 3%, 25% { opacity: 1; } 100% { opacity: 0; } }
 
-@media (prefers-reduced-motion: reduce) {
-  .float, .float[data-tier="huge"] { transition: none; animation: fade 6s linear forwards; }
+/* A phone's lane holds one amount and its count, set close, and its plot two a side near an end. */
+@media (width < 48rem) {
+  .beside .float[data-slot="2"] { display: none; }
+  .beside .float, .beside .float[data-tier="huge"] { padding: 0 .125rem; font-size: .75rem; }
 }
+
+/* Still: a row stands until it is taken away. The shell cuts every animation to an instant, which would leave it at the fade's end. */
+@media (prefers-reduced-motion: reduce) {
+  .beside { transition: none; }
+  .float, .float[data-tier="huge"] { transition: none; animation: none; }
+}
+:global(html[data-blast-motion="Off"]) .float { animation: none; }

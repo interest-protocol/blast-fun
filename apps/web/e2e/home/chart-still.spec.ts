@@ -330,3 +330,39 @@ test("a drawing tool in hand takes a click on a mark, and the marks take theirs 
   await page.locator("[data-kline-plot] [data-drawing]").first().waitFor({ state: "detached" });
   assert.equal(await pressable(), before);
 });
+
+test("desktop: measuring the candle menu keeps the bottom of the plot in place", async t => {
+  const { page } = await openHome(t, { frame: "desktop", path: "/", signedIn: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/coin/${encodeURIComponent(COINS.MOON!.coinType)}`);
+  const chart = page.locator('[data-compact-chart][style*="--coin-plot-top"]:visible');
+  await chart.locator("[data-interval-menu]").waitFor();
+  await chart.locator("[data-kline-plot][data-timing-state=settled] canvas").first().waitFor({ timeout: 30_000 });
+  // Compare the loading estimate and the measured plot on the same frame.
+  const shift = await chart.evaluate((node: HTMLElement) => {
+    const plot = node.querySelector("[data-kline-plot]")!;
+    const bottom = plot.getBoundingClientRect().bottom;
+    const top = node.style.removeProperty("--coin-plot-top");
+    try {
+      return Math.abs(plot.getBoundingClientRect().bottom - bottom);
+    } finally {
+      node.style.setProperty("--coin-plot-top", top);
+    }
+  });
+  assert.ok(shift <= 1, `the plot moved ${shift}px after measurement`);
+  const trigger = chart.locator("[data-interval-menu]");
+  const plot = chart.locator("[data-kline-plot]");
+  const before = await plot.boundingBox();
+  await trigger.click();
+  const picker = page.getByRole("dialog", { name: "Candle interval" });
+  await picker.waitFor();
+  assert.equal(await picker.getByRole("button", { pressed: true }).count(), 1);
+  await picker.locator('[aria-pressed="true"]:focus').waitFor();
+  assert.equal(await picker.getByRole("button").count(), 12);
+  assert.ok(await picker.evaluate(node => node.scrollHeight <= node.clientHeight && node.clientHeight < 160),
+    "all intervals fit in three compact rows without scrolling");
+  assert.deepEqual(await plot.boundingBox(), before);
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+  assert.deepEqual(await plot.boundingBox(), before);
+});

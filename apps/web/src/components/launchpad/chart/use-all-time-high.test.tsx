@@ -214,6 +214,14 @@ async function mount(client: QueryClient) {
   };
 }
 
+function visibleHigh(client: QueryClient) {
+  const high = client.getQueryData<LifetimeHigh>(key);
+  if (!high) return undefined;
+  const visible = { ...high };
+  delete visible.observed;
+  return visible;
+}
+
 test("a trade above the high counts at the quote coin's price now, and the price the page opened with does not", async (t) => {
   t.mock.method(Date, "now", () => 5);
   const client = new QueryClient();
@@ -224,7 +232,7 @@ test("a trade above the high counts at the quote coin's price now, and the price
   }
   const at = async (price: string, quoteUsd: number | null) => {
     await render(<Header price={price} quoteUsd={quoteUsd} />);
-    return client.getQueryData(key);
+    return visibleHigh(client);
   };
   client.setQueryData(key, { price: "10", usd: .01 });
   assert.deepEqual(await at("12", .002), { price: "12", usd: .01 }, "its last trade can be hours old");
@@ -232,6 +240,27 @@ test("a trade above the high counts at the quote coin's price now, and the price
   assert.deepEqual(await at("11", .003), { price: "12", usd: 11 * .003, usdAt: 5 });
   assert.deepEqual(await at("13", null), { price: "13", usd: 11 * .003, usdAt: 5 }, "no rate");
   await unmount();
+});
+
+for (const source of ["chart", "header"] as const) test(`the ${source} keeps an early spike through a fall before history arrives`, async () => {
+  const client = new QueryClient();
+  const { act, render, unmount } = await mount(client);
+  function Chart({ price, at }: Readonly<{ price: string; at: number }>) {
+    const { data } = useQuery<LifetimeHigh>({ queryKey: key, queryFn: skipToken });
+    const trade = { poolKey: "cetus:0x1", receivedAt: at, trade: { cursor: String(at), price, timestampMs: at } } as unknown as CandleTrade;
+    useRaiseHighByTrade(source === "chart" ? "0x1::a::A" : null, trade, "1", 0, !!data);
+    useRaiseAllTimeHigh(source === "header" ? "0x1::a::A" : null, price, 1);
+    return null;
+  }
+  try {
+    await render(<Chart price="2" at={1} />);
+    await render(<Chart price="3" at={2} />);
+    await render(<Chart price="2" at={3} />);
+    assert.equal(client.getQueryData(key), undefined);
+    await act(async () => { client.setQueryData(key, { price: "2", usd: 2 }); });
+    await waitFor(() => client.getQueryData<LifetimeHigh>(key)?.usd === 3, "the peak before history arrived");
+    assert.equal(client.getQueryData<LifetimeHigh>(key)?.price, "3");
+  } finally { await unmount(); client.clear(); }
 });
 
 test("each live trade raises the high at the quote coin's price of its arrival, and the fall after it does not lower it", async () => {
@@ -245,7 +274,7 @@ test("each live trade raises the high at the quote coin's price of its arrival, 
   const trade = (cursor: string, price: string | null) => ({ poolKey: "cetus:0x1", receivedAt: 1, trade: { cursor, price, timestampMs: Number(cursor) } }) as unknown as CandleTrade;
   const at = async (sent: CandleTrade | null, quoteUsd: string | null) => {
     await render(<Chart trade={sent} quoteUsd={quoteUsd} />);
-    return client.getQueryData(key);
+    return visibleHigh(client);
   };
   const reached = (price: string, usd: number, usdAt: number) => ({ price, usd, usdAt });
   assert.equal(await at(trade("1", "11"), "1"), undefined, "a trade before the lifetime read answers");
@@ -257,6 +286,9 @@ test("each live trade raises the high at the quote coin's price of its arrival, 
   assert.deepEqual(await at(trade("4", "19"), "3"), reached("20", 19 * .003, 4), "a dollar high under the high in the quote coin");
   assert.deepEqual(await at(trade("5", "30"), null), reached("30", 19 * .003, 4), "no rate");
   assert.deepEqual(await at(trade("6", null), "9"), reached("30", 19 * .003, 4), "no price");
+  await act(async () => { client.setQueryData(key, { price: "30", usd: .03, par: .001 }); });
+  await at(trade("7", "100"), "0.98");
+  assert.equal(client.getQueryData<LifetimeHigh>(key)?.usd, 100 * (.98 / 1000), "a live USDC rate overrides historical parity");
   await unmount();
 });
 
@@ -273,7 +305,7 @@ test("a trade at an old rate raises no dollar high", async () => {
   const at = async (price: string, late: boolean) => {
     const trade = { poolKey: "cetus:0x1", receivedAt: 1, trade: { cursor: price, price, timestampMs: Number(price) } } as unknown as CandleTrade;
     await render(<CurrencyContext value={{ late } as never}><Page price={price} trade={trade} /></CurrencyContext>);
-    return client.getQueryData<LifetimeHigh>(key);
+    return visibleHigh(client);
   };
   client.setQueryData(key, { price: "10", usd: .01 });
   await at("9", true);
@@ -294,7 +326,7 @@ test("the first price after one kept from before the tab was away raises no doll
   }
   const at = async (price: string, behindFence?: true) => {
     await render(<Header price={price} behindFence={behindFence} />);
-    return client.getQueryData(key);
+    return visibleHigh(client);
   };
   client.setQueryData(key, { price: "10", usd: .01 });
   await at("9");
@@ -330,10 +362,92 @@ test("a visit keeps the highs it saw before the one now: the first read's, and t
   assert.deepEqual(await seen("9", 216.5 * HOUR), [first, [9, 216.5]], "the same hour");
   assert.deepEqual(await seen("8", 217 * HOUR), [first, [9, 216.5]], "no higher");
   assert.deepEqual(await seen("10", 218 * HOUR), [first, [9, 216.5], [10, 218]]);
+  read = 7;
+  await act(async () => { await client.refetchQueries({ queryKey: key }); });
+  assert.deepEqual(await seen(null), [first, [9, 216.5], [10, 218]], "a slow refresh cannot undo a live trade");
+  assert.equal(client.getQueryData<LifetimeHigh>(key)?.price, "10");
   read = 12;
   await act(async () => { await client.refetchQueries({ queryKey: key }); });
   assert.deepEqual(await seen(null), [first, [9, 216.5], [10, 218], [12, null]], "read again");
   await unmount();
+});
+
+test("a better hourly read replaces a preliminary daily estimate without discarding live trades", async () => {
+  const client = new QueryClient();
+  const { act, render, unmount } = await mount(client);
+  let answered = false;
+  function Chart() {
+    usePoolAllTimeHigh("0x1::a::A", "cetus:0x1", undefined, true, {
+      chart: async () => ({ ...pool("venue", [candle(1, "1", "1"), candle(3, "9.5", "2")])[1] as unknown as ChartPoolRead, readAt: 9 * DAY }),
+      candles: async request => answered && request.interval === "1h"
+        ? { source: "venue", interval: "1h", candles: [candle(2.9, "1", "1"), candle(3, "9.5", "1.5")] } as never : null,
+    });
+    return null;
+  }
+  try {
+    await render(<Chart />);
+    await waitFor(() => client.getQueryData(key) !== undefined, "daily high");
+    assert.equal(client.getQueryData<LifetimeHigh>(key)?.usd, 9.5 * .002);
+    answered = true;
+    await act(async () => { await client.refetchQueries({ queryKey: key }); });
+    assert.equal(client.getQueryData<LifetimeHigh>(key)?.usd, 9.5 * .0015);
+  } finally { await unmount(); client.clear(); }
+});
+
+test("a confirmed close prices only itself when a 1s candle also has an unpriced wick", async () => {
+  const client = new QueryClient();
+  const { render, unmount } = await mount(client);
+  const lastTrade = { quoteAmount: 100n, volumeUsd: "98" };
+  const mixed = { ...candle(2, "200", null), open: "120", low: "100", close: "100", trades: 2, lastTrade };
+  const drawn = [{ source: "venue", page: { source: "venue", interval: "1s", candles: [mixed] } }] as unknown as DrawnSeries[];
+  function Chart() {
+    useRaiseDollarHigh("0x1::a::A", drawn, 15, true);
+    return null;
+  }
+  try {
+    for (const par of [undefined, 1]) {
+      client.setQueryData(key, { price: "15", usd: 15, par });
+      await render(<Chart key={String(par)} />);
+      assert.equal(client.getQueryData<LifetimeHigh>(key)?.usd, 98);
+    }
+  } finally { await unmount(); client.clear(); }
+});
+
+test("a new listed wick does not restore an older broad candle’s corrected dollar estimate", async () => {
+  const client = new QueryClient();
+  const { render, unmount } = await mount(client);
+  const candles = [candle(1, "10", "2000"), candle(2, "11", "1300")].map(bar => ({ ...bar, open: "2", low: "2", close: "2" }));
+  const drawn = [{ source: "venue", page: { source: "venue", interval: "4h", candles } }] as unknown as DrawnSeries[];
+  function Chart() {
+    useRaiseDollarHigh("0x1::a::A", drawn, 15, true);
+    return null;
+  }
+  try {
+    client.setQueryData(key, { price: "10", usd: 15 });
+    await render(<Chart />);
+    assert.equal(client.getQueryData<LifetimeHigh>(key)?.usd, 15);
+  } finally { await unmount(); client.clear(); }
+});
+
+test("a listed pool keeps a new 4h wick and does not reprice a confirmed trade at par after reversal", async () => {
+  const client = new QueryClient();
+  const { act, render, unmount } = await mount(client);
+  function Chart({ minute }: Readonly<{ minute: boolean }>) {
+    const { data } = useQuery<LifetimeHigh>({ queryKey: key, queryFn: skipToken });
+    const trade = { trade: { price: "100", cursor: "1", timestampMs: 2 * DAY } } as unknown as CandleTrade;
+    useRaiseHighByTrade("0x1::a::A", minute ? trade : null, "0.98", 0, !!data);
+    const wick = { ...candle(minute ? 2 : 1, minute ? "100" : "3", null), open: "2", low: "2", close: "2", trades: 2 };
+    const drawn = [{ source: "venue", page: { source: "venue", interval: minute ? "1m" : "4h", candles: minute ? [candle(1, "2", "1000"), wick] : [wick] } }] as unknown as DrawnSeries[];
+    useRaiseDollarHigh("0x1::a::A", drawn, data?.usd ?? null, true);
+    return null;
+  }
+  try {
+    await act(async () => { client.setQueryData(key, { price: "2", usd: 2, par: 1 }); });
+    await render(<Chart minute={false} />);
+    assert.equal(client.getQueryData<LifetimeHigh>(key)?.usd, 3);
+    await render(<Chart minute />);
+    assert.equal(client.getQueryData<LifetimeHigh>(key)?.usd, 98);
+  } finally { await unmount(); client.clear(); }
 });
 
 test("a new dollar high in the chart's candles stays after its candle leaves the range", async () => {
@@ -362,7 +476,7 @@ test("a new dollar high in the chart's candles stays after its candle leaves the
   assert.deepEqual(await after(candle(4, "9", "2")), { price: "10", usd: 9 * .002, usdAt: 4 * DAY }, "a recorded price, even an equal one, ends the count at par");
   assert.deepEqual(await after(candle(4, "20", null)), { price: "10", usd: 9 * .002, usdAt: 4 * DAY });
   client.setQueryData(key, { price: "10", usd: .016 });
-  const fell = { ...candle(5, "9", "3"), low: "6", close: "6" };
+  const fell = { ...candle(5, "9", "3"), low: "6", close: "6", trades: 2 };
   assert.deepEqual(await draw("1s", { timestampMs: fell.bucketStart, price: "9" }, [fell]), { price: "10", usd: 6 * .003, usdAt: 5 * DAY }, "Live opened at a close carried in from before");
   assert.deepEqual(await draw("1s", undefined, [fell]), { price: "10", usd: 9 * .003, usdAt: 5 * DAY }, "Live's whole tape opens at a trade");
   assert.deepEqual(await draw("1m", undefined, [candle(6, "8", "2")], .01), { price: "10", usd: 9 * .003, usdAt: 5 * DAY }, "a higher one was saved after this chart rendered");

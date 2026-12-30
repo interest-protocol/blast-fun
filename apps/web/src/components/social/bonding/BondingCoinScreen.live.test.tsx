@@ -1,4 +1,3 @@
-import { CoinReturnStrip } from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import type { CoinTradeListener, MarketStreamListener, MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
@@ -11,6 +10,7 @@ import type { OpensRead } from "#web/components/social/prices/use-coin-returns.t
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 
 installTestDom();
+const { CoinReturnStrip } = await import("#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx");
 const { PriceCurrencySelect } = await import("#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx");
 
 function priceCurrency(container: HTMLElement) {
@@ -145,9 +145,9 @@ test("both coin price consumers show the best known close at once, and after the
   const publish = (at: number, price: string) => act(async () => publishChartPrice(CURVE_POOL_KEY, {
     provenance: { ...curve.provenance, checkpoint: at }, poolKey: CURVE_POOL_KEY, cursor: null, price,
   }));
-  const header = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("strong")?.textContent;
+  const header = () => container.querySelector('[aria-label="Price chart"] [data-cap-price] strong')?.textContent;
   // The waiting row keeps the last price's space, unseen, so the page below it does not move.
-  const held = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector('strong[aria-hidden="true"]')?.textContent;
+  const held = () => container.querySelector('[aria-label="Price chart"] [data-cap-price] strong[aria-hidden="true"]')?.textContent;
   const values = () => [header(), container.querySelector("output")?.textContent];
   const timing = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("[data-timing-state]");
   await render(checkpoint);
@@ -179,6 +179,7 @@ test("both coin price consumers show the best known close at once, and after the
   assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
   await publish(checkpoint + 2, "1.5");
   assert.match(header() ?? "", /[1-9]/);
+  assert.notEqual(header(), shown, "the header advances to the new close");
   assert.equal(values()[1], "1.5");
   assert.equal(held(), undefined);
 });
@@ -332,7 +333,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   const send = (position: number, data: unknown, poolKey = CURVE_POOL_KEY, quoteAmount = 1_000_000_000n, side: "buy" | "sell" = "buy") => act(async () => listener.trade({
     checkpoint, poolKey, summary: data, trade: { cursor: `${checkpoint}:0:${position}:0`, timestampMs: tradeTime, side, kind: side, price: "0.8", quoteAmount } as MarketTrade["trade"],
   }));
-  const price = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("strong")?.textContent;
+  const price = () => container.querySelector('[aria-label="Price chart"] [data-cap-price] strong')?.textContent;
   const figures = () => {
     const card = container.querySelector('[aria-label="Launch progress"]')!;
     // FDV by name, not the first `dd`: the facts row is the board's now, so which fact comes first is
@@ -607,8 +608,8 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
     }
   });
   await waitFor(() => /Holders1,204/.test(progress()), "the stream's holder count", 5_000);
-  assert.match(container.querySelector('[data-return-window="1h"]')?.textContent ?? "", /\+3\.10%/);
-  assert.match(container.querySelector('[data-return-window="6h"]')?.textContent ?? "", /[−-]7\.20%/);
+  assert.match(move("24h"), /1h \+3\.10%/);
+  assert.match(move("24h"), /6h [−-]7\.20%/);
   assert.match(progress(), /24h volume\$42K/);
   await waitFor(() => rate() === "USD 3.42", "the stream's quote price", 5_000);
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });

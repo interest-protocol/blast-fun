@@ -132,7 +132,7 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
   assert.doesNotMatch(container.textContent ?? "", /\$24K/);
 
   await act(async () => { market.resolve(); await settleQueries(client); });
-  assert.match(container.textContent ?? "", /Current pool price00\.0K.*FDV\$24K/);
+  assert.match(container.textContent ?? "", /Market cap—.*Price 00\.0K.*FDV\$24K/);
   const marketOverview = () => container.querySelector('[aria-label="Market overview"]');
   const fdvFact = () => [...(marketOverview()?.querySelectorAll("dt") ?? [])].find((dt) => dt.textContent === "FDV")?.parentElement;
   assert.equal(marketOverview()?.getAttribute("data-timing-state"), "settled");
@@ -155,7 +155,7 @@ test("V1 discovery reads refresh FDV and details while the price waits for its s
   price = "0.000017";
   fdv = "34000.00";
   await refresh();
-  assert.match(container.textContent ?? "", /Current pool price00\.0K.*FDV\$34K/);
+  assert.match(container.textContent ?? "", /Market cap—.*Price 00\.0K.*FDV\$34K/);
   assert.equal(fdvFact()?.getAttribute("data-timing-state"), "settled");
   assert.equal(fdvFact()?.getAttribute("data-timing-as-of"), String(fdvAsOfMs));
 });
@@ -184,7 +184,7 @@ test("a pool coin shows its on-chain description and project links with the shar
   )));
   await act(async () => settleQueries(client));
   assert.equal(container.querySelectorAll('button[aria-label^="Follow $"]').length, 1);
-  assert.match(container.textContent ?? "", /Current pool price00\.0K.*FDV\$240K/);
+  assert.match(container.textContent ?? "", /Market cap—.*Price 00\.0K.*FDV\$240K/);
   const about = container.querySelector('section[aria-label="Coin details"]');
   assert.equal(about?.querySelector("p")?.textContent, "Just One Coin, the community coin of Sui");
   assert.deepEqual([...about?.querySelectorAll("a") ?? []].map((link) => [link.textContent, link.href]), [
@@ -645,12 +645,19 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   const poolReads: string[] = [];
   const busyPage = Array.from({ length: 20 }, (_, i) => ({ ...earlier, cursor: `46:${20 - i}:0:0` }));
   let behindGapReads = 0;
+  const delayedPool = Promise.withResolvers<void>();
+  let blockSecondary = false;
+  let waitingForSecondary = false;
   let refuseGapRead = true;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     if (String(input) === LIVE_TICKET_PATH) return liveTicket();
     const url = new URL(String(input), window.location.origin);
     if (!url.pathname.endsWith("/trades")) return new Response(null, { status: 404 });
     poolReads.push(url.pathname);
+    if (blockSecondary && url.pathname.endsWith("/" + secondary.split(":")[1] + "/trades")) {
+      waitingForSecondary = true;
+      await delayedPool.promise;
+    }
     if (url.pathname.endsWith("/" + primary.split(":")[1] + "/trades") && url.searchParams.get("at") === "45" && behindGapReads < 2) {
       behindGapReads++;
       return Response.json({ trades: [earlier], provenance: provenance(39) });
@@ -690,6 +697,10 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await snapshot(41, []);
   await act(async () => { await settleQueries(client); });
   await waitFor(() => rows().length === 1, "the older pinned trade survives an empty shared window", 2_000);
+  const pressure = () => container.querySelector('[class*="pressureRow"]')?.textContent ?? "";
+  const newestTime = () => container.querySelector('[class*="pressureRow"] time')?.getAttribute("datetime");
+  assert.match(pressure(), /Net \+\$12 · Last trade/);
+  assert.equal(newestTime(), new Date(earlier.timestamp_ms).toISOString());
   assert.match(pill()?.textContent ?? "", /Buy 2\.50\sSUI/);
   assert.equal(onChart(), "true", "the trade was in the pool whose candles the chart draws");
   const startedReads = poolReads.length;
@@ -736,6 +747,7 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await waitFor(() => [...container.querySelectorAll("button")].find(button => button.textContent === "Try again"),
     "an insufficient pinned response leaves the older-history retry available", 3_000);
   assert.ok(rows().length > 0, "confirmed trades remain on screen while the gap needs a retry");
+  assert.doesNotMatch(pressure(), /last 20 trades/, "never span a known gap");
   const activityTab = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === name)!;
   await act(async () => activityTab("Top traders").click());
   const ranking = container.querySelector('[data-activity-panel="top"]');
@@ -749,6 +761,8 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   const recent = () => rows().map((row) => row.textContent).join(" ");
   assert.equal(highlighted().length, 1, "pinned gap recovery is quiet");
   assert.equal(rows().length, 22, "the gap fill and previously visible canonical fills stay visible");
+  assert.match(pressure(), /Net −\$216 · last 20 trades/);
+  assert.equal(newestTime(), new Date(gap.timestamp_ms).toISOString());
   assert.match(recent(), /4\.25\sSUI/);
   assert.match(recent(), /2\.5\sBROOK/);
   assert.doesNotMatch(recent(), /9\.5\sSUI/, "an alternate cursor from previously covered history stays out");
@@ -781,6 +795,9 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await act(async () => { await settleQueries(client); });
   assert.match(recent(), /3\.5\sBROOK/, "the received fill from that checkpoint stays visible");
   assert.match(recent(), /4\.4\sSUI/, "the distinct missed fill is recovered");
+  // The pill needs one pool's read. The split waits for both, and each starts after its own random delay.
+  await waitFor(() => /Net −\$192 · last 20 trades · Last known trade/.test(pressure()), "the split counts the missed fill once both pools catch up", 5_000);
+  assert.equal(newestTime(), new Date(unfinished.timestamp_ms).toISOString());
   assert.doesNotMatch(recent(), /9\.75\sSUI/, "the alternate in the partial checkpoint is excluded by its writer marker");
   assert.equal(flashes().length, 2);
 
@@ -794,6 +811,35 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   assert.match(pill()?.textContent ?? "", /Buy 4\.50\sSUI/);
   assert.match(rows().map((row) => row.textContent).join(" "), /3\.5\sBROOK/);
   assert.equal(flashes().length, 3, "a genuinely new live pinned fill can flash during fallback");
+  assert.match(pressure(), /Net −\$168 · last 20 trades/);
+  assert.equal(newestTime(), new Date(pinned.timestamp_ms).toISOString());
+
+  // The socket becomes live before each pool's first-page read returns.
+  socket.emit("heartbeat");
+  blockSecondary = true;
+  const missed = { ...markedAlternate, cursor: "49:1:0:0", coin_swap_alternate: false, volume_usd: "50" };
+  history = { checkpoint: 49, rows: [missed, pinned, unfinished, gap, earlier] };
+  await act(async () => {
+    socket.emit("status", { state: "unavailable", pool_key: secondary });
+    socket.emit("status", { state: "live", pool_key: secondary, checkpoint: 49, cursor: "49:1:0:0", provenance: provenance(49) });
+  });
+  await waitFor(() => waitingForSecondary, "secondary recovery read started", 9_000);
+  socket.emit("heartbeat");
+  const ahead = { ...pinned, cursor: "50:1:0:0", timestamp_ms: Date.now() };
+  await act(async () => socket.emit("market", {
+    type: "trade", cursor: ahead.cursor, checkpoint: 50, timestamp_ms: ahead.timestamp_ms,
+    provenance: { ...provenance(50), timestamp_ms: ahead.timestamp_ms }, summary: { coin: bell.coinType }, trade: ahead,
+  }));
+  assert.notEqual(newestTime(), new Date(ahead.timestamp_ms).toISOString(), "wait for the missing pool even after both streams report live");
+  assert.match(container.querySelector('[aria-label="Chart trades"]')?.textContent ?? "", /50:1:0:0/, "the live event reached the chart before the delayed read");
+  delayedPool.resolve();
+  await act(async () => { await settleQueries(client); });
+  await waitFor(() => newestTime() === new Date(ahead.timestamp_ms).toISOString(), "the recovered stream can advance again", 3_000);
+  assert.match(pressure(), /Net −\$82 · last 20 trades/, "the secondary fill counts even when the primary read is older");
+  await act(async () => socket.emit("status", { state: "stale" }));
+  await act(async () => socket.emit("status", { state: "fresh" }));
+  assert.equal(newestTime(), new Date(ahead.timestamp_ms).toISOString(), "recovery by cursor keeps both fences");
+  const resumedFlashes = flashes().length;
 
   const matchMedia = window.matchMedia.bind(window);
   t.mock.method(window, "matchMedia", (query: string) => ({
@@ -807,7 +853,7 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await snapshot(48, secondaryWindow, 48);
   assert.match(container.querySelector('[aria-label="Chart trades"]')?.textContent ?? "", /48:1:0:0/,
     "a full secondary-pool window leaves the primary pool's latest chart marker visible");
-  assert.equal(flashes().length, 3);
+  assert.equal(flashes().length, resumedFlashes);
   await emit({ kind: "swap", swap: { ...shared(49, "4000000"), side: "buy", usd_value: "1200" } });
   assert.equal(pill()?.hasAttribute("data-large"), true, "a large buy is public, also while the viewer hides their balances");
   container.setAttribute("data-amounts", "shown");
@@ -855,6 +901,20 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   window.reducedMotion = true;
   await emit({ kind: "swap", swap: shared(56, "4000000") });
   assert.equal(highlighted().length, count + 1, "reduced motion skips the tint");
+
+  await emit({ kind: "unavailable", coin: bell.coinType });
+  const recovering = new Date(Date.now() + 1000);
+  const primaryBuy = { ...cached.rows[0]!, checkpoint: 66, position: "66:1:0:0", timestampMs: recovering.getTime() };
+  const secondarySell = { ...primaryBuy, kind: "venue_sell" as const, checkpoint: 61, position: "61:1:0:0", volumeUsd: "50" };
+  const recover = (pool: typeof primary, row: typeof primaryBuy) => act(async () => {
+    client.setQueryData(poolTradesKey(pool), { ...cached, rows: [row], checkpoint: 66 });
+    await settleQueries(client);
+  });
+  await recover(primary, primaryBuy);
+  assert.match(pressure(), /Net −\$240 · last 20 trades/, "one pool cannot advance the confirmed sample across a reconnect gap");
+  await recover(secondary, secondarySell);
+  assert.match(pressure(), /Net −\$254 · last 20 trades/, "the recovered buy and the missed sell arrive together");
+  assert.equal(newestTime(), recovering.toISOString());
 });
 
 test("an ecosystem coin shows Home's 24h volume and FDV on first load, before any stats frame, and no holder count Home does not know", async (t) => {
@@ -940,9 +1000,9 @@ test("a listed coin's desktop header names its volume and holders once, and no h
     assert.doesNotMatch(container.textContent!, /Asks for own trades/, "the server keeps none for a coin nobody launched here");
     const labels = (where: string) => [...container.querySelectorAll(`${where} dt`)].map((cell) => cell.textContent);
     const header = labels("[data-header-facts]");
-    assert.deepEqual(header, ["24h volume", "Holders"]);
+    assert.deepEqual(header, ["24h volume", "Holders", "USD high"]);
     assert.match(container.querySelector("[data-header-facts]")!.textContent!, /24h volume\$443.*Holders3,263/);
-    assert.deepEqual(labels('[aria-label="Market overview"] [data-in-header]'), header, "the row under the chart hides them on a desktop");
+    assert.deepEqual(labels('[aria-label="Market overview"] [data-in-header]'), header.slice(0, 2), "the row under the chart hides them on a desktop");
     await act(async () => root.unmount());
     client.clear();
   }
@@ -961,12 +1021,12 @@ test("a listed coin with no volume and no holder count names both with a dash", 
     const root = createRoot(container);
     const header = () => container.querySelector("[data-header-facts]")?.textContent;
     await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={<p>Chart</p>} trade={null} legacy={legacy} />)));
-    assert.equal(header(), "24h volume00.0KHolders00.0K", "both wait for the read");
+    assert.equal(header(), "24h volume00.0KHolders00.0KUSD high00.0K", "both wait for the read");
     await act(async () => client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
       coins: [{ ...fixtureMarket(0), lifecycle: "migrated", presale_id: null, coin_type: coin.coinType, holders: null, fdv_usd: "260000.00" }],
       missing: [], clock_ms: Date.now(), window: "24h", as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
     }));
-    await waitFor(() => header() === "24h volume\u2014No figureHolders\u2014No figure", "both named with a dash");
+    await waitFor(() => header() === "24h volume\u2014No figureHolders\u2014No figureUSD high00.0K", "both named with a dash");
     await act(async () => root.unmount());
     client.clear();
   }
@@ -983,7 +1043,7 @@ test("a graduated coin's desktop header keeps the holder count's place while it 
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); window.localStorage.clear(); });
   await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...poolCoin("Visor")} chart={<p>Chart</p>} trade={null} />)));
-  assert.deepEqual([...container.querySelectorAll("[data-header-facts] dt")].map((cell) => cell.textContent), ["24h volume", "Holders"]);
+  assert.deepEqual([...container.querySelectorAll("[data-header-facts] dt")].map((cell) => cell.textContent), ["24h volume", "Holders", "USD high"]);
 });
 
 test("coins with counted holders have a list and a map, and the others no Holders tab", async (t) => {
@@ -1229,7 +1289,7 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   const daily = container.querySelector('[data-return-window="24h"]');
   assert.equal(daily?.textContent, "1D" + change()?.textContent?.split(" ")[0]);
   assert.deepEqual([...container.querySelectorAll("[data-return-window]")].map((tile) => tile.textContent),
-    ["1h0.00%", "6h+25%", daily?.textContent, "1W+100%", "1M−50%", "All+300%"], "a listed coin has every period too");
+    [daily?.textContent, "1W+100%", "1M−50%", "3M—", "1Y—", "All+300%"], "a listed coin has every period too");
   // What the data has: the launch date and the type. The creator is not in any read: nothing drawn for it.
   // A pool coin's date is its package's publish time: when the coin was created.
   assert.match(container.querySelector('[class*="createdDate"]')?.textContent ?? "", /^Created .*Mar.*24/);
@@ -1238,8 +1298,8 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   assert.equal(container.querySelector('a[aria-label="Open coin on Suiscan"]'), null);
   // "V1" is how Blast built the coin, not something a trader decides on.
   assert.doesNotMatch(container.textContent ?? "", /\bV1\b/);
-  // Only the day's volume, which this read has not, stands as a dash in its place.
-  assert.equal(container.textContent?.replace("24h volume—", "").includes("—"), false);
+  // The feed has neither daily volume nor 3M and 1Y opens. All other readings have figures.
+  assert.equal(container.textContent?.replace("24h volume—", "").replace("3M—", "").replace("1Y—", "").includes("—"), false);
   // An older coin we started to record today: the move stays, without a day it does not cover.
   const { queryKey } = coinsByIdsQuery([coin.coinType], "24h", undefined, "row");
   await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, change_24h_from_ms: now - 3 * 3_600_000 })) }); });

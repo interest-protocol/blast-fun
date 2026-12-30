@@ -5,7 +5,7 @@ import test from "node:test";
 import { sameOriginFetch, testMarketRoutes } from "../../../../test/fixtures/modules/launchpad-market/testing.ts";
 import { browserMarketDependencies } from "../blast-infra-browser.ts";
 import { PublicError } from "#web/lib/errors.ts";
-import { chartFromSnapshot, canWidenPool, readChart, readNewestTrade, type ChartSource } from "./chart-client.ts";
+import { chartFromSnapshot, canWidenPool, readChart, readChartPool, readNewestTrade, readOlderCandles, type ChartSource } from "./chart-client.ts";
 
 const ORIGIN = "https://infra.test";
 const captured = (name: string) =>
@@ -43,6 +43,49 @@ const SOURCE: ChartSource = {
   memeDecimals: 6,
   quoteDecimals: 9,
 };
+
+test("each extra interval reads a bounded native page, preserving its pool and volume", async () => {
+  const entries = CURVE.candles as Record<string, unknown>[];
+  for (const [interval, native, step] of [["15s", "1s", 1_000], ["30s", "1s", 1_000], ["30m", "15m", 900_000], ["12h", "4h", 14_400_000]] as const) {
+    const seen: string[] = [];
+    const candles = entries.slice(0, 2).map((row, i) => ({ ...row, interval: native, bucket_start: Date.UTC(2026, 8, 24) + i * step }));
+    const deps = infra(() => Response.json(fresh({ ...CURVE, candles, interval: native, migration: null })), seen);
+    const controls = { range: "all", interval } as const;
+    const { page } = await readChartPool(CURVE_KEY, controls, deps, AT);
+    assert.equal(page?.interval, interval);
+    assert.equal(page?.candles.length, 1);
+    assert.equal(page?.candles[0]?.volumeQuote, 5_500_000n);
+    assert.equal(page?.candles[0]?.open, entries[0]!.open);
+    assert.equal(page?.candles[0]?.close, entries[1]!.close);
+    const snapshot = await readChart(SOURCE, controls, deps, AT);
+    assert.equal(snapshot.curve.state, "available");
+    assert.deepEqual(snapshot.curve.data, page);
+    assert.ok(seen.length > 0 && seen.every(path => path.endsWith(`?interval=${native}&limit=2000`)));
+  }
+});
+
+test("the quarter shortcut reads just enough four-hour candles for its 12h bars", async () => {
+  const seen: string[] = [];
+  const deps = infra(() => Response.json(fresh({ ...CURVE, candles: [], interval: "4h", migration: null })), seen);
+  const { page, section } = await readChartPool(CURVE_KEY, { range: "90d", interval: "12h" }, deps, AT);
+  assert.equal(page?.interval, "12h");
+  assert.equal(section.state, "empty");
+  assert.deepEqual(seen, [`/v1/pools/blast_curve/${CURVE_KEY.slice(12)}/candles?interval=4h&limit=543`]);
+});
+
+test("a full second page never presents a partial first 30s candle as complete", async () => {
+  const start = Date.UTC(2026, 8, 24);
+  const [first] = CURVE.candles as Record<string, unknown>[];
+  const candles = Array.from({ length: 2000 }, (_, i) => ({
+    ...first, interval: "1s", bucket_start: start + (i + 1) * 1_000, open: first!.close,
+  }));
+  const deps = infra(() => Response.json(fresh({ ...CURVE, candles, interval: "1s", migration: null })), []);
+  const { page } = await readChartPool(CURVE_KEY, { range: "all", interval: "30s" }, deps, AT);
+  assert.equal(page?.truncated, true);
+  assert.equal(page?.candles[0]?.bucketStart, start + 30_000);
+  assert.equal(page?.candles[0]?.trades, 60);
+  assert.equal(page?.candles.at(-1)?.trades, 42);
+});
 
 test("the chart reads each source pool's own candles from blast-infra, never the coin's merged chart", async () => {
   const seen: string[] = [];
@@ -94,7 +137,10 @@ test("the pool's newest trade keeps its missing price, and a refusal the server'
   const read = (reply: () => Response) => readNewestTrade(key, infra(reply, []));
   assert.equal((await read(() => Response.json(fresh({ ...trades, trades: [{ ...first, price: undefined }, ...rest] })))).trade?.price, null);
   const busy = (status: number) => browserMarketDependencies(null, async () => Response.json({ error: { code: "rate_limited" } }, { status, headers: { "retry-after": "60" } }), () => AT);
-  for (const status of [429, 503]) await assert.rejects(readNewestTrade(key, busy(status)), (error) => error instanceof PublicError && error.retryAfterSeconds === 60);
+  const older = (status: number) => readOlderCandles(key, { interval: "1s", to: AT, limit: 500 }, busy(status));
+  for (const status of [429, 503]) for (const asked of [readNewestTrade(key, busy(status)), older(status)]) {
+    await assert.rejects(asked, (error) => error instanceof PublicError && error.retryAfterSeconds === 60);
+  }
 });
 
 test("an automatic range needs a fresh answer at least as current as each plotted pool", () => {

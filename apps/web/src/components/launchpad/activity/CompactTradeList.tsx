@@ -1,3 +1,6 @@
+import { useWalletFilter } from "#web/components/blast-ui/blocks/coin/inspect-wallet.ts";
+import { WalletFilter } from "#web/components/blast-ui/blocks/coin/WalletFilter.tsx";
+import { SideFilter, TraderFilter, useInspection, type useFillFilter } from "./TradeInspection.tsx";
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import Link from "next/link";
 import { ChartLineIcon, UserIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -5,7 +8,7 @@ import { tradeAge } from "./trade-age.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ControlChevron } from "#web/components/blast-ui/ControlChevron.tsx";
 import clsx from "clsx";
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { explorerTransactionUrl as socialTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { bxAgo, countWords } from "@blast/core/lib/format.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -106,24 +109,26 @@ export function useTradeVisibility<Row extends { position: string }>(
   availableRows: readonly Row[] | undefined,
   isUnder: (row: Row, floor: Exact) => boolean,
   [hideSmallTrades, setHideSmallTrades]: readonly [boolean, (hide: boolean) => void],
+  inspection: ReturnType<typeof useFillFilter<Row>> = null,
 ) {
-  const [heldRows, setHeldRows] = useState<readonly Row[] | null>(null);
-  const floor = tradeFloor(hideSmallTrades);
-  const hidden = (row: Row) => isUnder(row, floor);
-  const visibleRows = heldRows ?? filteredTrades(rows, availableRows, hidden);
+  const [heldRows, setHeldRows] = useState<{ head: readonly Row[]; tail?: readonly Row[]; under: typeof isUnder } | null>(null);
+  const wallet = !!inspection?.view.filters.address;
+  const floor = tradeFloor(hideSmallTrades && !wallet);
+  const under = heldRows?.under ?? isUnder;
+  const hidden = (row: Row) => under(row, floor) || !!inspection && !inspection.matches(row);
+  const visibleRows = filteredTrades(heldRows?.head ?? rows, heldRows ? heldRows.tail : availableRows, hidden);
   const holdRows = useCallback((active: boolean) => {
-    setHeldRows((previous) => active ? previous ?? visibleRows : null);
-  }, [visibleRows]);
+    setHeldRows((previous) => active ? previous ?? { head: rows, tail: availableRows, under: isUnder } : null);
+  }, [rows, availableRows, isUnder]);
   return {
-    rows: visibleRows,
+    rows: visibleRows, inspection, wallet,
     /** The switch hides every loaded trade: the list has trades, all of them under $1. */
     onlySmall: hideSmallTrades && visibleRows.length === 0 &&
       filteredTrades(rows, availableRows, (row) => isUnder(row, tradeFloor(false))).length > 0,
     held: heldRows !== null,
     holdRows,
-    hideSmallTrades,
+    hideSmallTrades: hideSmallTrades && !wallet,
     changeFilter(checked: boolean) {
-      setHeldRows(null);
       setHideSmallTrades(checked);
     },
     allows: (row: Row) => !hidden(row),
@@ -144,27 +149,56 @@ function withLeavingTrade<Row extends { position: string }>(shown: readonly Row[
   return leaving && allows(leaving) && !shown.some(row => row.position === leaving.position) ? [...shown, leaving] : shown;
 }
 
-function useReadingPosition(list: RefObject<HTMLOListElement | null>, visibleRows: readonly { position: string }[], enabled: boolean, onReading?: (reading: boolean) => void) {
-  const [readingFrom, setReadingFrom] = useState<string | null>(null);
-  const firstPosition = visibleRows[0]?.position;
-  const scrollport = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const panel = list.current?.closest<HTMLElement>("[data-activity-panel]");
-    if (!panel || !enabled || !firstPosition) return;
-    scrollport.current = panel;
-    function remember() {
-      const reading = panel!.scrollTop > 24;
-      onReading?.(reading);
-      setReadingFrom(previous => reading ? previous ?? firstPosition! : null);
+/** Keep a separate event anchor and scroll location for the market and the current search.
+ * Capture pixels on scroll, while the full list still exists. A shorter result can clamp scrollTop. */
+function useReadingPosition(controls: RefObject<HTMLDivElement | null>, rows: readonly { position: string }[],
+  enabled: boolean, selection: object | undefined, switching: boolean, onReading?: (reading: boolean) => void) {
+  const panel = useRef<HTMLElement | null>(null);
+  const [feed, setFeed] = useState<string | null>(null);
+  const [search, setSearch] = useState<{ key?: object; anchor: string | null }>({ anchor: null });
+  const first = rows[0]?.position;
+  const anchor = selection ? (search.key === selection ? search.anchor : null) : feed;
+  const offset = anchor ? Math.max(0, rows.findIndex(row => row.position === anchor)) : 0;
+  const feedTop = useRef(0);
+  const previous = useRef(selection);
+  const obscured = useRef(false);
+  useLayoutEffect(() => {
+    const port = controls.current?.closest<HTMLElement>("[data-activity-panel]");
+    if (!enabled) obscured.current = true;
+    if (!port || !enabled || switching) return;
+    panel.current = port;
+    if (obscured.current || previous.current !== selection) {
+      obscured.current = false;
+      previous.current = selection;
+      port.scrollTop = selection ? 0 : feedTop.current;
+      onReading?.(port.scrollTop > 24);
     }
-    panel.addEventListener("scroll", remember, { passive: true });
-    return () => panel.removeEventListener("scroll", remember);
-  }, [enabled, firstPosition, list, onReading]);
-  const offset = readingFrom ? Math.max(0, visibleRows.findIndex(row => row.position === readingFrom)) : 0;
+    function remember() {
+      const top = port!.scrollTop;
+      const reading = top > 24;
+      onReading?.(reading);
+      if (selection) {
+        setSearch(last => {
+          const start = last.key === selection ? last.anchor : null;
+          const next = reading ? start ?? first ?? null : null;
+          return last.key === selection && last.anchor === next ? last : { key: selection, anchor: next };
+        });
+      } else {
+        feedTop.current = top;
+        setFeed(last => reading ? last ?? first ?? null : null);
+      }
+    }
+    port.addEventListener("scroll", remember, { passive: true });
+    return () => port.removeEventListener("scroll", remember);
+  }, [enabled, first, controls, onReading, selection, switching]);
   function showLatest() {
-    if (scrollport.current) scrollport.current.scrollTop = 0;
+    if (panel.current) panel.current.scrollTop = 0;
     onReading?.(false);
-    setReadingFrom(null);
+    if (selection) setSearch({ key: selection, anchor: null });
+    else {
+      feedTop.current = 0;
+      setFeed(null);
+    }
   }
   return { offset, showLatest };
 }
@@ -208,42 +242,39 @@ export function CompactTradeList<Row extends { position: string }>({
   const { rows: visibleRows, onlySmall, held, holdRows, hideSmallTrades, changeFilter, allows } = visibility;
   const list = useRef<HTMLOListElement>(null);
   const filterSwitch = useRef<HTMLButtonElement>(null);
-  const keyboardFocus = useRef(false);
-  const openInspectors = useRef(0);
-  const updateHold = useCallback((active: boolean) => {
-    holdRows(active);
-    hold?.(active);
-  }, [hold, holdRows]);
-  const onInspect = useCallback((open: boolean) => {
-    openInspectors.current += open ? 1 : -1;
-    updateHold(keyboardFocus.current || openInspectors.current > 0);
-  }, [updateHold]);
-  const { offset, showLatest } = useReadingPosition(list, visibleRows, !!marketSide, page?.onReading);
+  const view = useInspection();
+  const archive = !!view?.archive;
+  const filtered = !!visibility.inspection;
+  const background = archive && !filtered;
+  const { setHover, setFocused, onInspect } = useTapeHold(view, background, visibleRows.length, held, holdRows, hold);
+  const controls = useRef<HTMLDivElement>(null);
+  const { offset, showLatest } = useReadingPosition(controls, visibleRows, !!marketSide && !background,
+    visibility.inspection?.view.filters, !!switching, page?.onReading);
   const animate = useTradeMotion(list, visibleRows[0], entering, held || offset > 0, slide, !!page, marketSide);
 
   const shown = visibleRows.slice(offset, page ? offset + page.limit : undefined);
+  const count = visibility.inspection?.view.count;
+  useLayoutEffect(() => { count?.(shown.length); }, [count, shown.length]);
+  useLayoutEffect(() => () => count?.(0), [count]);
   const rendered = withLeavingTrade(shown, animate ? leaving : null, allows);
   const lastFailure = useHeldFailure(failure, switching);
-  const empty = emptyTrades({ switching, failed: failure !== undefined, onlySmall: onlySmall || (hideSmallTrades && allSmall), hidden: hideSmallTrades && filteredRead });
+  const empty = tradeListState(!!switching, failure, onlySmall, hideSmallTrades, !!allSmall, !!filteredRead);
   return <>
-    {marketSide ? <div className={styles.tradeColumns}>
-      {offset > 0 && <KitButton className={styles.newTrades} size="sm" variant="default" onClick={showLatest}>↑ {offset} new {offset === 1 ? "trade" : "trades"}</KitButton>}
-      <span>Side</span><span>Age</span><span>Trader</span><span>Value</span><span className={styles.tradeCap}>{worth}</span>
-      {visibleRows.length > 0 && <TradeCounts rows={shown} side={marketSide} />}
-      <SmallTradeSwitch compact ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />
-    </div> : <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />}
+    <TradeColumns marketSide={marketSide} controls={controls} offset={offset} showLatest={showLatest}
+      background={background} worth={worth} shown={shown} visibility={visibility} filterSwitch={filterSwitch} />
     {visibleRows.length ? (
       <TradeInspectContext value={onInspect}>
         <div className={styles.tradeViewport} data-market-table={marketSide ? "" : undefined}>
           <ol ref={list} className={styles.tradeList} aria-label="Recent trades"
-            onFocusCapture={(event) => {
-              keyboardFocus.current = event.target.matches(":focus-visible");
-              updateHold(keyboardFocus.current || openInspectors.current > 0);
+            onPointerEnter={event => {
+              if (view && !view.archive && event.pointerType === "mouse") setHover(true);
             }}
+            onPointerLeave={() => setHover(false)}
+            onPointerCancel={() => setHover(false)}
+            onFocusCapture={event => setFocused(event.target.matches(":focus-visible"))}
             onBlurCapture={(event) => {
               if (event.currentTarget.contains(event.relatedTarget)) return;
-              keyboardFocus.current = false;
-              updateHold(openInspectors.current > 0);
+              setFocused(false);
             }}
           >
             {rendered.map((row) => children(row, {
@@ -252,8 +283,27 @@ export function CompactTradeList<Row extends { position: string }>({
           </ol>
         </div>
       </TradeInspectContext>
-    ) : <NoVisibleTrades state={empty} filter={filterSwitch} onShow={() => changeFilter(false)} failure={lastFailure} emptyTitle={emptyTitle} />}
+    ) : filtered && !switching && !failure ? <EmptyState compact title="No matching trades in these rows" /> : <NoVisibleTrades state={empty} filter={filterSwitch} onShow={() => changeFilter(false)} failure={lastFailure} emptyTitle={emptyTitle} />}
     {page?.footer(visibleRows.length - offset)}
+  </>;
+}
+
+function TradeColumns<Row extends { position: string }>({ marketSide, controls, offset, showLatest, background, worth, shown, visibility, filterSwitch }: Readonly<{
+  marketSide: ((row: Row) => "buy" | "sell") | undefined; controls: RefObject<HTMLDivElement | null>;
+  offset: number; showLatest: () => void; background: boolean; worth: TradeWorthUnit; shown: readonly Row[];
+  visibility: ReturnType<typeof useTradeVisibility<Row>>; filterSwitch: RefObject<HTMLButtonElement | null>;
+}>) {
+  const small = !visibility.wallet && <SmallTradeSwitch compact={!!marketSide} ref={filterSwitch}
+    checked={visibility.hideSmallTrades} onCheckedChange={visibility.changeFilter} />;
+  if (!marketSide) return small;
+  return <>
+    <div ref={controls} hidden />
+    <div className={styles.tradeColumns}>
+      <LatestTrades count={offset} show={showLatest} />
+      <span>{background ? "Side" : <SideFilter />}</span><span>Age</span><span><TraderFilter background={background} /></span><span>Value</span><span className={styles.tradeCap}>{worth}</span>
+      {visibility.rows.length > 0 && <TradeCounts rows={shown} side={marketSide} />}
+      {small}
+    </div>
   </>;
 }
 
@@ -268,6 +318,17 @@ function useHeldFailure(failure: TradeReadFailure | undefined, switching: boolea
 export type TradeReadFailure = Readonly<{ retry: () => void; error: unknown }>;
 
 const TRADES_UNAVAILABLE = "Trades couldn’t load";
+
+function LatestTrades({ count, show }: Readonly<{ count: number; show: () => void }>) {
+  return count > 0 ? <KitButton className={styles.newTrades} size="sm" variant="text" onClick={show}>
+    ↑ {count} new {count === 1 ? "trade" : "trades"}
+  </KitButton> : null;
+}
+
+function tradeListState(switching: boolean, failure: TradeReadFailure | undefined, onlySmall: boolean,
+  hideSmall: boolean, allSmall: boolean, filteredRead: boolean) {
+  return emptyTrades({ switching, failed: failure !== undefined, onlySmall: onlySmall || (hideSmall && allSmall), hidden: hideSmall && filteredRead });
+}
 
 type EmptyTrades = "switching" | "failed" | "onlySmall" | "hidden" | "none";
 
@@ -354,10 +415,25 @@ const WORTH_WORDS = {
   Price: { label: "Price", spoken: "price", explain: "Dollars paid for one coin" },
 } as const;
 
-type TradeFigures = Readonly<{ href?: string; value: string; worth: TradeWorthUnit; at: string | null }>;
+type TradeFigures = Readonly<{ gross?: boolean; href?: string; value: string; worth: TradeWorthUnit; at: string | null }>;
 
 export function CompactTradeRow({ figures, ...props }: RowProps & Readonly<{ figures?: TradeFigures }>) {
   return figures ? <MarketTradeRow {...props} figures={figures} /> : <InlineTradeRow {...props} />;
+}
+
+function ExecutionDetails({ figures, side, tokens, quote, sellReturn }: Pick<RowProps, "side" | "tokens" | "quote"> & Readonly<{
+  figures: TradeFigures; sellReturn: SellResult | undefined;
+}>) {
+  return <>
+    <dl className={styles.execution}>
+      <div><dt>{figures.gross ? "Gross tokens" : side === "sell" ? "Sold" : "Bought"}</dt><dd>{tokens}</dd></div>
+      <div><dt>{figures.gross ? "Gross quote" : side === "sell" ? "Received" : "Paid"}</dt><dd>{quote}</dd></div>
+      <div title={WORTH_WORDS[figures.worth].explain}><dt>{WORTH_WORDS[figures.worth].label}</dt>
+        <dd>{figures.at ?? "—"}</dd>
+      </div>
+    </dl>
+    {sellReturn && <div><span>Return</span><SellReturn value={sellReturn} /></div>}
+  </>;
 }
 
 function MarketTradeRow({ observe, position, side, tags, trader, profile, figures, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving }: RowProps & Readonly<{
@@ -365,16 +441,19 @@ function MarketTradeRow({ observe, position, side, tags, trader, profile, figure
 }>) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const filterable = !!useWalletFilter(wallet);
+  const name = profile ? "@" + profile.callsign : "";
+  const transaction = digest && explorer && <Transaction digest={digest} explorer={explorer} iconOnly />;
   const onInspect = useTradeInspector();
   useEffect(() => {
     if (!open) return;
     onInspect(true);
     return () => onInspect(false);
   }, [open, onInspect]);
-  return <li ref={observe} data-stat={position} className={styles.tradeRow} data-live-trade={entering ? side : undefined} data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
+  return <li ref={observe} data-stat={position} data-filterable={filterable || undefined} className={styles.tradeRow} data-live-trade={entering ? side : undefined} data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
     <KitButton variant="text" className={styles.tradeSummary} aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}>
       <b data-side={side}>{side === "sell" ? "Sell" : "Buy"}</b>
-      <span className="sr">{profile ? `@${profile.callsign}` : wallet ? `Wallet ending ${wallet.slice(-4)}` : "Unknown"}</span>
+      <span className="sr">{name || (wallet ? `Wallet ending ${wallet.slice(-4)}` : "Unknown")}</span>
       <TradeWorth {...figures} />
       <ControlChevron />
     </KitButton>
@@ -384,19 +463,17 @@ function MarketTradeRow({ observe, position, side, tags, trader, profile, figure
     <span className={styles.tradeIdentity}>
       <TraderAvatar profile={profile} wallet={wallet} tags={tags} compact />
       {trader}
+      <WalletFilter address={wallet} name={name} />
     </span>
-    {digest && explorer && <Transaction digest={digest} explorer={explorer} iconOnly />}
+    {transaction}
     <div id={id} aria-hidden={!open} inert={!open} className={styles.reveal}>
       <div className={styles.receiptClip}>
         <div className={styles.receipt}>
-          <dl className={styles.execution}>
-            <div><dt>{side === "sell" ? "Sold" : "Bought"}</dt><dd>{tokens}</dd></div>
-            <div><dt>{side === "sell" ? "Received" : "Paid"}</dt><dd>{quote}</dd></div>
-            <div title={WORTH_WORDS[figures.worth].explain}><dt>{WORTH_WORDS[figures.worth].label}</dt>
-              <dd>{figures.at ?? "—"}</dd>
-            </div>
-          </dl>
-          {sellReturn && <div><span>Return</span><SellReturn value={sellReturn} /></div>}
+          <ExecutionDetails {...{ figures, side, tokens, quote, sellReturn }} />
+          {filterable && <span className={styles.receiptFilter}>
+            <WalletFilter address={wallet} name={name} label />
+            {open && transaction}
+          </span>}
           <TraderPageRow profile={profile} wallet={wallet} />
         </div>
       </div>
@@ -437,7 +514,7 @@ function InlineTradeRow({
     </span>
     <span className={styles.trader}>
       <TraderAvatar profile={profile} wallet={wallet} />
-      <span className={styles.traderText}>{trader}</span>
+      <span className={styles.traderText}>{trader}</span><WalletFilter address={wallet} name={profile ? "@" + profile.callsign : ""} />
     </span>
     <span className={styles.tradeAmount}>
       <span className={styles.tradeLeg}>{tokens}</span>
@@ -493,4 +570,35 @@ export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUr
       )}
     </CopyValue>
   );
+}
+
+function useTapeHold(view: ReturnType<typeof useInspection>, background: boolean, length: number, held: boolean, holdRows: (active: boolean) => void, hold?: (active: boolean) => void) {
+  const archive = !!view?.archive;
+  const [hover, setHover] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [inspectors, setInspectors] = useState(0);
+  const onInspect = useCallback((open: boolean) => {
+    setInspectors(count => Math.max(0, count + (open ? 1 : -1)));
+  }, []);
+  const interactive = length > 0 && !archive;
+  // Opening history hides the feed. A manual pause still owns its snapshot until Resume.
+  const pinned = !!view?.manual && (!archive || background);
+  const paused = pinned || (interactive && (hover || focused || inspectors > 0)) || (!archive && (!!view?.editing || !!view?.sideOpen));
+  const report = view?.reportPause;
+  if (!interactive && hover) setHover(false);
+  if (!interactive && focused) setFocused(false);
+  useLayoutEffect(() => {
+    if (!archive) report?.(paused);
+  }, [report, paused, archive]);
+  useLayoutEffect(() => () => { if (!archive) report?.(false); }, [archive, report]);
+  const owner = useRef(hold);
+  useLayoutEffect(() => { owner.current = hold; }, [hold]);
+  useLayoutEffect(() => {
+    if (paused !== held) {
+      holdRows(paused);
+      owner.current?.(paused);
+    }
+  }, [paused, held, holdRows]);
+  useLayoutEffect(() => () => owner.current?.(false), []);
+  return { setHover, setFocused, onInspect };
 }

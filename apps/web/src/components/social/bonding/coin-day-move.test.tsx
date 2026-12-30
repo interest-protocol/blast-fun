@@ -79,8 +79,12 @@ test("a pressed coin's 1D tile keeps the tiles' newer day until a newer price is
     t.after(() => client.clear());
     return client;
   };
+  // A chart of history, picked before: a first visit would try 1 second candles, which this test does not serve.
+  window.localStorage.setItem("blast.coin-chart.controls", "range=all");
+  t.after(() => window.localStorage.removeItem("blast.coin-chart.controls"));
   let client = reads();
   const container = document.body.appendChild(document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const tile = () => container.querySelector('[data-return-window="24h"]')?.textContent;
@@ -105,7 +109,12 @@ test("a pressed coin's 1D tile keeps the tiles' newer day until a newer price is
   await act(async () => root.render(withQueryClient(client, <OpeningPoolChart coinType={coin.coinType} waiting={<p>waiting</p>} />)));
   await waitFor(plot, "the frame's candles", 3_000);
   assert.equal(chartPriceRead(coin.poolKey), null, "the frame names no price");
-  assert.doesNotMatch(container.textContent, /\d%/, "nor a move");
+  // The row above the plot gives the last candle's own change, which is no claim about the day.
+  const besideCandle = container.cloneNode(true) as HTMLElement;
+  const candle = besideCandle.querySelector("[data-last-known]");
+  assert.ok(candle, "the last candle is marked as last known");
+  candle.remove();
+  assert.doesNotMatch(besideCandle.textContent, /\d%/, "nor a move");
 
   await open();
   assert.deepEqual(await says(() => /\d%/.test(tile() ?? ""), "the page's day"), ["1D−5.00%"]);
@@ -115,7 +124,11 @@ test("a pressed coin's 1D tile keeps the tiles' newer day until a newer price is
   history = [105, 1.1];
   const announced = "121:0:0:0";
   await act(async () => { stream().pool!(coin.poolKey, "reconnecting"); stream().fence!(coin.poolKey, 120, { lastEvent: 120, last: announced, announced }); });
-  const other = [...container.querySelectorAll("button")].find(({ textContent }) => textContent === "1h")!;
+  const interval = container.querySelector<HTMLButtonElement>("[data-interval-menu]");
+  assert.ok(interval, "the current candle size opens the menu");
+  await act(async () => interval.click());
+  const other = [...document.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "1h");
+  assert.ok(other, "the interval menu offers one-hour candles");
   sizes.length = 0;
   await act(async () => other.click());
   assert.deepEqual(await says(plot, "another candle size"), ["1D−5.00%"]);

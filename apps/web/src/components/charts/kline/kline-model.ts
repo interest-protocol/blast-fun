@@ -1,9 +1,28 @@
-import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { chartNumber } from "../chart-price.ts";
-import { barReader, dollarBars, flatBar, joinBars, type Bar } from "./candle-bars.ts";
+import { barReader, connects, dollarBars, flatBar, insideOf, joinBars, tradedSpan, type Bar } from "./candle-bars.ts";
 
 export type { Bar } from "./candle-bars.ts";
+
+/**
+ * Display only. The optional seed is the preceding plotted candle when replacing or appending live bars. The candle at
+ * `migration` can hold trades of both the curve and the pool, so it is not averaged and nothing is averaged from it.
+ */
+export function heikinAshi(bars: readonly Bar[], migration?: number, seed?: Bar): readonly Bar[] {
+  let prior = seed;
+  return bars.map(({ traded, ...bar }) => {
+    if (bar.unseen || !bar.volume || bar.timestamp === migration) {
+      prior = undefined;
+      return traded ? { ...bar, traded } : bar;
+    }
+    const base = prior?.volume && !prior.unseen && prior.timestamp !== migration && connects(prior, bar) ? prior : bar;
+    const open = (base.open + base.close) / 2;
+    const close = (bar.open + bar.high + bar.low + bar.close) / 4;
+    prior = { ...bar, open, close, high: Math.max(bar.high, open, close), low: Math.min(bar.low, open, close) };
+    return prior;
+  });
+}
 
 /**
  * Every source's candles as one series, oldest first, priced per whole token in the shown
@@ -14,50 +33,36 @@ export type { Bar } from "./candle-bars.ts";
  */
 export function klineBars(sources: readonly DrawnSeries[], memeDecimals: number | null, quoteDecimals: number | null, quoteUsd: string | null, interval?: CandleInterval): readonly Bar[] {
   const bars = barReader(memeDecimals, quoteDecimals, interval)(sources);
-  return quoteUsd ? dollarBars(bars, Number(quoteUsd), 1, interval ?? "1m") : bars;
+  return quoteUsd ? dollarBars(bars, Number(quoteUsd), 1) : bars;
 }
 
-/** The chart fills at most this many of the newest buckets; older quiet buckets stay out. */
-export const MAX_FILLED_BARS = 2_000;
-
-/**
- * Explicit Live mode uses a continuous wall-clock series: each bar
- * snaps to its bucket and opens at the previous close (its range widened to match), and
- * a bucket without trades becomes a flat bar at the previous close with no volume, up to
- * the bucket holding `nowMs`. Only the newest `cap` buckets are filled, so a long quiet
- * history stays light; the time axis then keeps its pace on a quiet coin.
- */
-export function fillGaps(bars: readonly Bar[], interval: CandleInterval, nowMs: number, cap = MAX_FILLED_BARS): readonly Bar[] {
-  if (!bars.length) return bars;
-  const step = candleIntervalMs(interval);
-  const end = Math.max(candleBucketStart(interval, nowMs), candleBucketStart(interval, bars.at(-1)!.timestamp));
-  const from = end - (cap - 1) * step;
-  const filled: Bar[] = [];
+/** One slot per observed second. Preserve actual timestamps, even across a long pause. */
+export function liveBars(bars: readonly Bar[]): readonly Bar[] {
+  const traded: Bar[] = [];
   for (const bar of bars) {
-    const at = candleBucketStart(interval, bar.timestamp);
-    const previous = filled.at(-1);
+    const at = candleBucketStart("1s", bar.timestamp);
+    const previous = traded.at(-1);
     if (previous && at <= previous.timestamp) {
-      filled[filled.length - 1] = joinBars(previous, bar);
+      traded[traded.length - 1] = joinBars(previous, bar);
       continue;
     }
-    if (previous) for (let next = Math.max(previous.timestamp + step, from); next < at; next += step) filled.push(flatBar(next, previous.close));
-    const open = previous ? previous.close : bar.open;
-    filled.push({ ...bar, timestamp: at, open, high: Math.max(bar.high, open), low: Math.min(bar.low, open) });
+    // Only a close is known of an `unseen` bar: it takes no open from before it.
+    const open = previous && !bar.unseen && connects(previous, bar) ? previous.close : bar.open;
+    const span = { high: Math.max(bar.high, open), low: Math.min(bar.low, open) };
+    traded.push({ ...bar, timestamp: at, open, ...span, ...(bar.volume > 0 && insideOf(span, tradedSpan(bar))) });
   }
-  const last = filled.at(-1)!;
-  for (let next = Math.max(last.timestamp + step, from); next <= end; next += step) filled.push(flatBar(next, last.close));
-  return filled;
+  return traded;
 }
 
 /**
- * Decimals that keep four significant digits of the smallest price shown, from 2 (a
- * dollar coin) to 16 (a coin at 1e-12). The axis folds the leading zeros (0.0₉1234).
+ * Decimals for the smallest price shown. Seconds charts keep a fifth significant
+ * digit so the price tag can distinguish small moves without changing width on each trade.
  */
-export function pricePrecision(bars: readonly Bar[], floor = 2): number {
+export function pricePrecision(bars: readonly Bar[], floor = 2, significantDigits = 4): number {
   let smallest = Infinity;
   for (const bar of bars) if (bar.low > 0 && bar.low < smallest) smallest = bar.low;
   if (!Number.isFinite(smallest)) return floor;
-  return Math.min(16, Math.max(floor, 3 - Math.floor(Math.log10(smallest))));
+  return Math.min(16, Math.max(floor, significantDigits - 1 - Math.floor(Math.log10(smallest))));
 }
 
 /** A market cap, short: 84.2K, 1.25M; under a thousand, whole dollars. */
@@ -96,15 +101,21 @@ export function capTickLabels(values: readonly number[]): string[] {
 }
 
 
+/** Bars that left the series and may still stand on the plot. Past this it is drawn again from the series, once. */
+const PASSED_BARS = 900;
+/** The same while the viewer looks at older ones: a chart left there for hours keeps its place this long, and not every bar since. */
+export const INSPECTED_BARS = 5_000;
+
 /**
  * How the chart moves from `shown` to `next` without losing the viewer's zoom and scroll:
  * `update` when only the newest bars changed or were added (each is pushed in order; a
- * rolling window that dropped its oldest bars keeps them on screen), `reset` when history
+ * rolling window that dropped its oldest bars keeps them on screen, up to `PASSED_BARS`, or `INSPECTED_BARS`), `reset` when history
  * itself changed (another interval, another unit, or an older bar the server filled in).
  */
-export function barChanges(shown: readonly Bar[], next: readonly Bar[]): Readonly<{ kind: "reset" }> | Readonly<{ kind: "update"; bars: readonly Bar[]; kept: readonly Bar[] }> {
+export function barChanges(shown: readonly Bar[], next: readonly Bar[], inspecting = false): Readonly<{ kind: "reset" }> | Readonly<{ kind: "update"; bars: readonly Bar[]; kept: readonly Bar[] }> {
   const offset = next.length ? shown.findIndex((bar) => bar.timestamp === next[0]!.timestamp) : -1;
-  if (offset < 0) return { kind: "reset" };
+  // Compact on the first update back at Latest. During inspection the anchor can be in the expired prefix.
+  if (offset < 0 || offset > (inspecting ? INSPECTED_BARS : PASSED_BARS)) return { kind: "reset" };
   const overlap = shown.length - offset;
   if (next.length < overlap) return { kind: "reset" };
   for (let index = 0; index < overlap - 1; index++) {
@@ -118,7 +129,7 @@ export function barChanges(shown: readonly Bar[], next: readonly Bar[]): Readonl
 }
 
 function sameBar(a: Bar, b: Bar): boolean {
-  return a.timestamp === b.timestamp && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume && a.turnover === b.turnover && sameCount(a.bought, b.bought);
+  return a.unseen === b.unseen && a.breaks === b.breaks && a.starts === b.starts && a.timestamp === b.timestamp && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume && a.turnover === b.turnover && a.traded?.high === b.traded?.high && a.traded?.low === b.traded?.low && sameCount(a.bought, b.bought);
 }
 
 /** Coins summed here trade by trade differ from the server's sum in their last digits. That redraws nothing. */
@@ -126,23 +137,25 @@ function sameCount(a = 0, b = 0): boolean {
   return Math.abs(a - b) <= b * 1e-9;
 }
 
-/** A live trade in the quote coin, with the coin's USD rate as it arrived when that was known. */
-type FoldedTrade = Readonly<{ timestampMs: number; price: number; volume: number; bought?: number; rate?: number }>;
+/** A live trade in the quote coin, with the coin's USD rate as it arrived when that was known. Null: its price is not known. */
+export type FoldedTrade = Readonly<{ timestampMs: number; price: number | null; volume: number; bought?: number; rate?: number }>;
 
 /**
  * The open bar after one trade, built in the browser: the trade's bucket extends the newest
- * bar, or opens a new one at the previous close. A trade older than the newest bar is
+ * bar, or opens a new one at the previous close, unless that one does not connect to it. A trade older than the newest bar is
  * already in history and changes nothing.
  */
 export function foldTrade(bars: readonly Bar[], interval: CandleInterval, { timestampMs, price, volume, bought, rate }: FoldedTrade): Bar | null {
-  if (!(price > 0)) return null;
+  if (price !== null && !(price > 0)) return null;
   const start = candleBucketStart(interval, timestampMs);
   const last = bars.at(-1);
   if (last && start < last.timestamp) return null;
+  if (price === null) return last ? { ...last, breaks: true } : null;
   const told = { ...(bought !== undefined && { bought }), ...(rate && { rate, trades: 1, closing: rate }) };
   if (last && start === last.timestamp) return joinBars(last, { ...flatBar(start, price), volume, ...told });
-  const open = last?.close ?? price;
-  return { timestamp: start, open, high: Math.max(open, price), low: Math.min(open, price), close: price, volume, ...told };
+  const open = last && !last.breaks ? last.close : price;
+  const span = { high: Math.max(open, price), low: Math.min(open, price) };
+  return { timestamp: start, open, ...span, close: price, volume, ...insideOf(span, { high: price, low: price }), ...told };
 }
 
 /** History with every live trade it has not seen yet folded in, oldest trade first. */
@@ -206,7 +219,9 @@ const CHART_DATE_OPTIONS: Readonly<Record<string, Intl.DateTimeFormatOptions>> =
   "HH:mm": { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
   "HH:mm:ss": { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" },
   "MM-DD HH:mm": { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+  "MM-DD HH:mm:ss": { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" },
   "YYYY-MM-DD HH:mm": { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+  "YYYY-MM-DD HH:mm:ss": { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" },
 };
 const chartDateFormats = new Map<string, Intl.DateTimeFormat>();
 
@@ -239,19 +254,23 @@ export function graduationLabelX(x: number, width: number, ticks: readonly { coo
     && clearances.every(({ coord, gap }) => Math.abs(at - coord) >= gap)) ?? null;
 }
 
-/** The price axis spans at least this share of the price in view, so a flat line reads as flat. */
-export const MIN_AXIS_SHARE = .02;
+/** High and low marks need a move of at least this share of the price. */
+const MARKED_SHARE = .02;
+/** The price axis spans at least this share of the price in view, so a flat line reads as flat and a real move fills the plot. */
+export const MIN_AXIS_SHARE = .005;
+/** Fit a five basis point move on seconds charts before reserving room for trader markers. */
+export const LIVE_AXIS_SHARE = .0005;
 
 type AxisSpan = Readonly<{ from: number; to: number; range: number; realFrom: number; realTo: number; realRange: number; displayFrom: number; displayTo: number; displayRange: number }>;
 
 /**
- * The price axis over `range`, widened about its middle to `MIN_AXIS_SHARE` of the price when the prices in view
- * barely move: one flat bar at $10.97K reads $10.9K to $11.1K, not $10.970K to $10.979K. The bars keep their values.
+ * The price axis over `range`, widened about its middle to `share` of the price when the prices in view
+ * barely move: one flat bar at $10.97K reads $10.94K to $11K, not $10.970K to $10.979K. The bars keep their values.
  * The axis has no value transform, so its real and display values are its values.
  */
-export function steadyAxisRange<T extends AxisSpan>(range: T): T {
+export function steadyAxisRange<T extends AxisSpan>(range: T, share = MIN_AXIS_SHARE): T {
   const middle = (range.from + range.to) / 2;
-  const least = Math.abs(middle) * MIN_AXIS_SHARE;
+  const least = Math.abs(middle) * share;
   return !(least > 0) || range.range >= least ? range : spanFrom(range, middle - least / 2, middle + least / 2);
 }
 
@@ -273,34 +292,22 @@ export const onAxis = (range: Pick<AxisSpan, "from" | "to">, value: number) => v
  */
 export const FEW_BARS_SPACE = 48;
 
+/** Every size opens this close: about 130 candles, or fewer where each would be under 5 px. Older ones are a drag or a zoom away. */
+export const OPENING_BARS = 130;
+export const OPENING_SPACE = 5;
+
 /**
- * Bar spacing and right offset (px) that show `count` bars in a `plot` px wide price pane. Many bars fill it, newest
- * at the right with 12 px to spare. Phone and four-hour overviews can fit at 2 px per bar. Beyond that, start at 4 px on phones and 5 px on wider plots;
- * older bars remain available by scrolling or zooming out. A few bars widen up to
- * `FEW_BARS_SPACE` and sit in the middle, so two weekly candles do not hide against the axis.
+ * Bar spacing and right offset (px) that show `count` bars in a `plot` px wide price pane: at most `OPENING_BARS`, the
+ * newest at the right with 12 px to spare. A few bars widen up to `FEW_BARS_SPACE` and sit in the middle, so two weekly
+ * candles do not hide against the axis.
  */
-export function barFit(plot: number, count: number, fourHour = false): Readonly<{ space: number; offset: number }> {
-  const dense = plot <= 500 || fourHour;
-  const minimum = dense && count * 2 <= plot - 12 ? 2 : plot <= 500 ? 4 : 5;
-  const space = Math.max(minimum, Math.min(12, (plot - 12) / count));
-  if (space < 12) return { space, offset: 12 };
-  const wide = Math.min(FEW_BARS_SPACE, (plot - 12) / count);
-  return { space: wide, offset: Math.max(12, (plot - wide * count) / 2) };
+export function barFit(plot: number, count: number): Readonly<{ space: number; offset: number }> {
+  const space = Math.min(FEW_BARS_SPACE, Math.max(OPENING_SPACE, (plot - 12) / Math.min(count, OPENING_BARS)));
+  return { space, offset: Math.max(12, (plot - space * count) / 2) };
 }
 
-/** Keep the usual 12 px on each side unless the four-hour overview needs
- * the smaller gutters budgeted by overviewInterval (72 px axis plus 12 px total). */
-export function chartBarFit(width: number, scale: number, count: number, period?: Readonly<{ type: string; span: number }> | null) {
-  const fourHour = period?.type === "hour" && period.span === 4;
-  const plot = width - scale;
-  // Wide price labels can exceed the 72 px estimate. Spend a fraction of
-  // a pixel per bar before letting a selected overview lose half its history.
-  if (fourHour && count * 2 <= width - 84 && plot - count * 2 < 24) {
-    const space = Math.min(2, (plot - 12) / count);
-    if (space >= 1.5) return { space, offset: (plot - space * count) / 2 };
-  }
-  return barFit(plot - 12, count, fourHour);
-}
+/** `barFit` beside a price scale `scale` px wide, with 12 px free on each side. */
+export const chartBarFit = (width: number, scale: number, count: number) => barFit(width - scale - 12, count);
 
 /** Show the last trade when the normal window would contain only inactive buckets. */
 export function initialBarEnd(bars: readonly Readonly<{ volume?: number }>[], capacity: number): number {
@@ -335,14 +342,16 @@ export function priceMarks(visible: readonly Bar[], close: number | null, y: (va
     high = Math.max(high, bar.high);
     low = Math.min(low, bar.low);
   }
-  if (high - low < Math.abs(high + low) / 2 * MIN_AXIS_SHARE) return { high: false, low: false };
+  if (high - low < Math.abs(high + low) / 2 * MARKED_SHARE) return { high: false, low: false };
   const at = close === null ? null : y(close);
   const tag = at === null ? null : drawnTag(at, height);
   const near = (value: number) => {
     const at = y(value);
     return tag !== null && at !== null && Math.abs(at - tag) < PRICE_TAG_PX;
   };
-  return { high: !near(high), low: !near(low) };
+  // The library marks the bars' own extremes, so one that only a joined open reached goes unmarked.
+  const spans = visible.filter(({ volume }) => volume > 0).map(tradedSpan);
+  return { high: !near(high) && spans.some((span) => span.high >= high), low: !near(low) && spans.some((span) => span.low <= low) };
 }
 
 type AxisTick = Readonly<{ coord: number; value: number | string }>;
@@ -384,12 +393,14 @@ export function fewerTicks<T extends AxisTick>(ticks: readonly T[]): readonly T[
 
 /**
  * How a bar is coloured. A bar with no volume is a held bucket carrying the last price, never a trade: it is drawn
- * faint. A traded bar is up or down on its own open, or flat when it closed where it opened.
+ * faint. A traded bar takes its direction from its open, then the prior close when the two prices match.
  */
-export function barTone(bar: Readonly<{ open: number; close: number; volume?: number }> | null): "up" | "down" | "flat" | "held" {
+export function barTone(bar: Readonly<{ open: number; close: number; volume?: number }> | null, previousClose?: number): "up" | "down" | "flat" | "held" {
   if (!bar || !bar.volume) return "held";
-  if (bar.close > bar.open) return "up";
-  if (bar.close < bar.open) return "down";
+  // A single-price bar still has a direction relative to the preceding trade.
+  const base = bar.open === bar.close ? previousClose ?? bar.open : bar.open;
+  if (bar.close > base) return "up";
+  if (bar.close < base) return "down";
   return "flat";
 }
 

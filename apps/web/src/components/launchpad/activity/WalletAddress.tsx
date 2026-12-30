@@ -43,3 +43,11 @@ export function WalletAddress({ address, row, label, children, copyName, tagWord
   </CopyValue>;
   return labelNote ? <span className={styles.tradeWallet}>{copy}{labelNote}</span> : copy;
 }
+
+/** The phone grid places the address and settlement qualifier together in its identity cell. */
+export function HistoryWallet({ address, gross }: Readonly<{ address: string; gross: boolean }>) {
+  return <span className={styles.tradeWallet} data-wallet-only="">
+    <CopyAddress inline value={address} name={shortAddress(address)} copyLabel="Copy wallet address" className={styles.traderCopy} />
+    {gross && <small title="Swap amounts before wallet fees">Gross</small>}
+  </span>;
+}

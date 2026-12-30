@@ -24,31 +24,34 @@ export function formatPercentChange(change: number | null): string {
   return `${tenths > 0 ? "+" : tenths < 0 ? "−" : ""}${Math.abs(tenths).toFixed(1)}%`;
 }
 
-/**
- * Per character, the class that makes it roll in: a digit that differs from the character
- * in the same place, counted from the right, of the text shown before. The board's `rollDg`.
- */
-export function rollClasses(text: string, before: string | undefined, roll: string): string[] {
-  const chars = [...text];
-  const was = before === undefined ? null : [...before];
-  return chars.map((char, index) => {
-    if (was === null || !/\d/.test(char)) return "";
-    return char !== was[was.length - chars.length + index] ? roll : "";
-  });
+/** Compare the printed figures only within the same format. A new scale replaces the whole figure. */
+function figure(text: string) {
+  const match = /^([+−-]?)\$?([\d,]+(?:\.\d+)?)[^\d]*$/.exec(text);
+  if (!match) return;
+  const [, sign, digits = ""] = match;
+  const amount = Number(digits.replaceAll(",", "")) * (sign === "−" || sign === "-" ? -1 : 1);
+  // A new sign or leading digit must never appear beside the outgoing digits.
+  return { amount, format: text.replace(/\d/g, "#") };
 }
 
-/**
- * A live figure as one span per character (the board's digit list), so an update rolls in
- * only the digits that changed: `rl a` and `rl b` alternate with `tick` so each update replays.
- * Used inside `Delta` and for the rows' market cap (`lr-mc`).
- */
+/** Keep the actual text current. Only the outgoing face of a changed digit is decorative. */
 export function RollText({ text, before, tick = 0 }: Readonly<{ text: string; before?: string; tick?: number }>) {
-  const chars = [...text];
-  const rolls = rollClasses(text, before === text ? undefined : before, `rl ${tick % 2 ? "a" : "b"}`);
-  return chars.map((char, index) => (
-    // The board keys characters by place; a rolled digit replays because its class alternates.
-    <span className={rolls[index]} key={index}><span>{char}</span></span>
-  ));
+  const prior = before && before !== text ? figure(before) : undefined;
+  const current = prior && figure(text);
+  const roll = prior && current && prior.format === current.format && current.amount !== prior.amount;
+  const down = roll && current.amount < prior.amount;
+  return [...text].map((char, index) => {
+    const place = text.length - index;
+    const old = before?.at(-place);
+    // Keep the board's changed-place markers even when a new format needs an instant replacement.
+    const changed = before !== undefined && old !== char && /\d/.test(char);
+    const outgoing = changed && roll && old && /\d/.test(old) ? old : undefined;
+    return (
+      <span className={changed ? `rl ${tick % 2 ? "a" : "b"}` : ""} data-roll={outgoing ? (down ? "down" : "up") : undefined} key={place}>
+        <span key={char}>{char}{outgoing && <span aria-hidden="true" data-before={outgoing} />}</span>
+      </span>
+    );
+  });
 }
 
 export type DeltaProps = Readonly<{
@@ -64,7 +67,7 @@ export type DeltaProps = Readonly<{
   digits?: boolean;
   /** The text shown before this update; with `digits`, its changed digits roll in. */
   before?: string;
-  /** The update count; its parity alternates the `a` and `b` animations so each update replays. */
+  /** The update count, used to alternate the board’s flash classes. */
   tick?: number;
   /**
    * The desktop rich row's flash: the attribute is always present there, and an update that
@@ -93,7 +96,7 @@ export function Delta({ text, dir, period, digits, before, tick = 0, flash, labe
     <span aria-hidden={hidden || undefined} className={clsx("k-delta", num && "num", className)} data-dir={dir} {...fx}>
       {label === undefined ? body : (
         <>
-          <span aria-hidden="true">{text}</span>
+          <span aria-hidden="true">{body}</span>
           <span className="vh">{label}</span>
         </>
       )}

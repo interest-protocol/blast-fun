@@ -20,7 +20,7 @@ import { accountRoutes } from "./account-reads.ts";
 import { LANES, PRESALE, VIEWER, type Lane } from "./board.ts";
 import { advanceCurve } from "./chain.ts";
 import { Board } from "./home-read.ts";
-import { coinMarketRoutes, nextPoolTrade, setBusyChart } from "./coin-market.ts";
+import { coinMarketRoutes, nextPoolTrade, forgetSentTrades, setBusyChart } from "./coin-market.ts";
 import { coinPageRoutes } from "./coin-page.ts";
 import { createRoutes } from "./create.ts";
 import { launchRoutes, resetLaunch } from "./launch.ts";
@@ -310,6 +310,7 @@ async function control(request: Request, path: string): Promise<Response> {
       resetFullnode();
       setPortfolioEmpty(false);
       setBusyChart(null);
+      forgetSentTrades();
       return json({ ok: true });
     case "mode":
       if (body.mode !== undefined) board.freeze = body.mode === "freeze";
@@ -318,7 +319,7 @@ async function control(request: Request, path: string): Promise<Response> {
       return json({ mode: board.freeze ? "freeze" : "walk" });
     case "trade": return json({ activity_id: live.trade(body as never) });
     case "pool-trade": {
-      const { symbol, ...input } = body as { symbol: string; side: string; trader: string; volume_usd: string };
+      const { symbol, ...input } = body as { symbol: string; side: string; trader: string; volume_usd: string; move?: number };
       const now = Date.now(), trade = nextPoolTrade(board.bySymbol(symbol), now, input), { cursor, checkpoint: at, pool_key } = trade;
       receive({ type: "trade", cursor, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key, trade });
       return json({ ok: true });

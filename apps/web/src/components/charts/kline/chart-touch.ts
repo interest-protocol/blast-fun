@@ -9,6 +9,9 @@ type ChartTouchOptions = Readonly<{
   minSpacing?: () => number;
 }>;
 
+/** A finger that lands this near the screen's left edge, px, is on its way back to the last page. */
+const BACK_SWIPE = 20;
+
 /** Keep the library's single-touch controls and make two fingers pan and pinch on both axes. */
 export function bindChartTouch(
   chart: Chart,
@@ -52,6 +55,9 @@ export function bindChartTouch(
   };
   const beginPinch = (event: TouchEvent) => {
     if (!container) return;
+    const [finger] = event.touches;
+    // The browser's way back: the chart never hears of it.
+    if (event.touches.length === 1 && finger!.clientX < BACK_SWIPE) return event.stopPropagation();
     if (!pinching && event.touches.length < 2) return;
     const fingers = chartTouches(container, event.touches);
     if (!pinching && fingers.length < 2) return;

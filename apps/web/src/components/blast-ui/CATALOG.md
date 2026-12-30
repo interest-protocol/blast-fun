@@ -1357,7 +1357,7 @@ The chart's candle style, beside the candle sizes as on Pump.fun, Fomo and Hyper
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-chart-style-candles` | Chart style: candles (the default) | desktop |
+| `coin-chart-style-candles` | Chart style: candles (history default) | desktop |
 | `coin-chart-style-area` | Chart style: area | desktop |
 
 ### CheckVerdict

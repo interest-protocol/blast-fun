@@ -5,7 +5,7 @@ import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activit
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { MarketStreamHub, type MarketEventSource, type MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
-import { commonPoolCursor, throughPoolCursor, followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, withConfirmedPoolFees, type PoolTradesRead } from "./indexed-pool-live.ts";
+import { confirmedPoolSample, commonPoolCursor, throughPoolCursor, followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, withConfirmedPoolFees, type PoolTradesRead } from "./indexed-pool-live.ts";
 
 const FIRST = `cetus:0x${"22".repeat(32)}` as VenuePoolKey;
 const SECOND = `cetus:0x${"33".repeat(32)}` as VenuePoolKey;
@@ -59,6 +59,7 @@ function setup(answers: (pool: VenuePoolKey, at: number | null) => number | null
   const reads: [VenuePoolKey, number | null][] = [];
   const rows: ActivityRow[] = [];
   const states = new Map<VenuePoolKey, MarketStreamState>();
+  const fences = new Map<VenuePoolKey, number>();
   const stop = followPoolTrades({
     hub, client, poolKeys: [FIRST, SECOND],
     read: async (pool, _signal, at): Promise<PoolTradesRead> => {
@@ -67,6 +68,7 @@ function setup(answers: (pool: VenuePoolKey, at: number | null) => number | null
     },
     onRow: (row) => rows.push(row),
     onState: (pool, state) => states.set(pool, state),
+    onFence: (pool, at) => fences.set(pool, at),
     schedule, now: () => now, random: () => 0,
   });
   const settle = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
@@ -84,7 +86,7 @@ function setup(answers: (pool: VenuePoolKey, at: number | null) => number | null
     await settle();
   };
   const live = () => new Set([...states].filter(([, state]) => state === "live").map(([pool]) => pool));
-  return { client, reads, rows, states, stop, settle, advance, live, source: () => sources.at(-1)! };
+  return { client, reads, rows, states, fences, stop, settle, advance, live, source: () => sources.at(-1)! };
 }
 
 test("a cached read behind the fence is read again until it reaches the fence checkpoint", async () => {
@@ -94,6 +96,7 @@ test("a cached read behind the fence is read again until it reaches the fence ch
   s.source().emit("hint", { type: "hello", set: true, provenance: provenance(1) });
   await s.settle();
   s.source().fence(FIRST, 12);
+  assert.equal(s.fences.get(FIRST), 12, "hold the recovery checkpoint before the delayed read starts");
   await s.advance(5_000); // the frame-read floor
   assert.deepEqual(s.reads, [[FIRST, 12]]);
   assert.equal(s.client.getQueryData<PoolTradesRead>(poolTradesKey(FIRST))?.checkpoint, 8, "the behind answer shows meanwhile");
@@ -155,4 +158,12 @@ test("an alternate at a busy venue's page boundary still limits the recent ranki
   const rows = ["104:0:0:0", "102:2:0:0", "102:0:0:0", "99:0:0:0"].map(position => ({ position }));
   assert.deepEqual(throughPoolCursor(rows, cut), rows.slice(0, 2));
   assert.deepEqual(throughPoolCursor(rows, commonPoolCursor([{ next: null }])), rows);
+});
+
+
+test("before the first coin snapshot a recovering pool keeps streamed rows out of the confirmed sample", () => {
+  const rows = [{ checkpoint: 110 }, { checkpoint: 100 }, { checkpoint: 98 }];
+  assert.deepEqual(confirmedPoolSample(rows, 100, false), rows.slice(1));
+  assert.deepEqual(confirmedPoolSample(rows, 100, true), rows);
+  assert.deepEqual(confirmedPoolSample(rows, 110, false), rows);
 });

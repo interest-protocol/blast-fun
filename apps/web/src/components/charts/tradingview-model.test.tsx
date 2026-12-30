@@ -336,15 +336,15 @@ test("zoomed-in axis ticks gain digits until no two labels read the same (audit 
   assert.deepEqual(distinctTicks([1.01, 1.02], () => "1"), ["1", "1"]);
 });
 
-test("a plain vertical wheel scrolls the page, a sideways swipe pans the chart, Ctrl/⌘ zooms (audit F41)", () => {
+test("a vertical wheel zooms from the right, a sideways swipe pans, Ctrl/⌘ zooms at the pointer", () => {
   const wheel = (deltaX: number, deltaY: number, keys: Partial<{ ctrlKey: boolean; metaKey: boolean }> = {}) =>
     wheelAction({ ctrlKey: false, metaKey: false, deltaX, deltaY, ...keys });
-  assert.equal(wheel(0, 120), "page");
-  assert.equal(wheel(4, 120), "page");
+  assert.equal(wheel(0, 120), "zoom");
+  assert.equal(wheel(4, 120), "zoom");
   assert.equal(wheel(-60, 8), "pan");
   assert.equal(wheel(60, 0), "pan");
-  assert.equal(wheel(60, 0, { ctrlKey: true }), "zoom");
-  assert.equal(wheel(0, -120, { metaKey: true }), "zoom");
+  assert.equal(wheel(60, 0, { ctrlKey: true }), "pointerZoom");
+  assert.equal(wheel(0, -120, { metaKey: true }), "pointerZoom");
   // Swiping right by two bar widths shows two later bars; lines and pages scale to pixels.
   assert.equal(pannedPosition(3, 20, 10), 5);
   assert.equal(pannedPosition(3, -20, 10), 1);

@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { DEFAULT_CHART_CONTROLS, saleOpeningControls } from "#web/components/launchpad/chart/chart-model.ts";
+import { DEFAULT_CHART_CONTROLS, saleOpeningControls, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { savedPoolControls } from "#web/components/launchpad/chart/chart-preferences.ts";
 import { chartedPoolKey } from "#web/components/launchpad/coin/coin-chart-options.ts";
 import { coinMarketQuery } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
@@ -10,9 +10,16 @@ import { warmQuoteUsd } from "#web/components/social/prices/use-quote-usd.ts";
 import { warmPoolCandles } from "#web/components/social/coins/pool-candles.ts";
 import { heldSalePool, salePoolOf, type SalePool } from "#web/components/social/coins/sale-pool.ts";
 
+/** On a first visit the chart's newest trades choose between two sizes, so both reads start. */
+function warmOpening(client: QueryClient, poolKey: string, initial: ChartControls) {
+  const { controls, first } = savedPoolControls(poolKey, initial);
+  warmPoolCandles(client, poolKey, controls, true);
+  if (first) warmPoolCandles(client, poolKey, initial, true);
+}
+
 /** The chart waits for its dollar rate as much as for its candles, so both start. */
 function warmSale(client: QueryClient, { poolKey, launchedMs, quote }: Pick<SalePool, "poolKey" | "launchedMs"> & Readonly<{ quote: Pick<SalePool["quote"], "coinType"> }>) {
-  warmPoolCandles(client, poolKey, savedPoolControls(poolKey, saleOpeningControls(launchedMs, Date.now())).controls, true);
+  warmOpening(client, poolKey, saleOpeningControls(launchedMs, Date.now()));
   warmQuoteUsd(client, quote.coinType);
 }
 
@@ -24,7 +31,7 @@ export async function readPressedCandles(client: QueryClient, coinType: string, 
   if (!sale) {
     const pool = indexedPoolCoin(coinType);
     if (!pool) return;
-    warmPoolCandles(client, pool.poolKey, savedPoolControls(pool.poolKey, DEFAULT_CHART_CONTROLS).controls, true);
+    warmOpening(client, pool.poolKey, DEFAULT_CHART_CONTROLS);
     warmQuoteUsd(client, pool.quote.coinType);
     return;
   }

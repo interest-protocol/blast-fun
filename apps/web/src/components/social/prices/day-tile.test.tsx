@@ -230,11 +230,11 @@ for (const [name, venue] of PAGES) {
     await chart(120, "1.05");
     assert.equal(day(), "+5.00%");
     await noChart();
-    // It says there was no price a day ago, whatever else came with it: a young coin has no such tile.
+    // It says there was no price a day ago, whatever else came with it: the shortcut still works without a return.
     await tiles(110, "0.95", "1", "none");
     await aged(PAST_HEADER);
     assert.equal(day(), null, "an opening price that never was");
-    assert.equal(hasTile(), false);
+    assert.equal(hasTile(), true);
     for (const [step, read] of [
       ["no opening price", () => tiles(110, "0.95", null)], ["none in either place", () => tiles(110, "0.95", null, "without")], ["no price at all", () => tiles(110, null, null)],
     ] as const) {

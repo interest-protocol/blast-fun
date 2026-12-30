@@ -1,5 +1,7 @@
 "use client";
 
+import { TradeTools, useInspection } from "#web/components/launchpad/activity/TradeInspection.tsx";
+import { WalletHistoryRows } from "#web/components/launchpad/activity/WalletHistoryRows.tsx";
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { Activity, Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
@@ -21,9 +23,13 @@ import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBou
 import { Explained } from "./CoinHeaderParts.tsx";
 import { numberTiming, type NumberTiming } from "./number-timing.ts";
 export { ChartCard } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
-import { readableUsd } from "#web/lib/market-format.ts";
+import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
 import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import { rowFacts } from "./coin-market-facts.ts";
+import { bxAgo } from "@blast/core/lib/format.ts";
+import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
+import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
+import type { LastTrade, TradeCounts } from "./listed-pressure.ts";
 import { SERVICES_RULE, STAT_WORD, TOP10_NOTE, TOP10_SERVICES_WORD, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
@@ -110,8 +116,8 @@ export function MarketOverview({
   </section>;
 }
 
-/** The window's buying against its selling, as the board draws it under the plot. */
-export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; sellers: number; unpriced: number; window: string }>;
+/** The window's buying against its selling, as the board draws it under the plot. Wallets are null where nobody counted them. */
+export type Pressure = Readonly<{ bought: number; sold: number; buyers: number | null; sellers: number | null; unpriced: number; partial?: boolean; window: string; lastTrade?: LastTrade }>;
 
 /**
  * Which way the window leaned, in one line a trader can read without arithmetic.
@@ -132,12 +138,49 @@ export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; 
  * window that bought and sold the same did not lean, and a plus sign would say it leaned up.
  */
 function netText(pressure: Pressure): string {
-  const net = pressure.bought - pressure.sold;
-  const size = readableUsd(String(Math.abs(net)));
+  // Less than half a cent is what adding up leaves, not a lean.
+  const exact = pressure.bought - pressure.sold;
+  const net = Math.abs(exact) < 0.005 ? 0 : exact;
+  const size = readableUsd(numberDecimal(Math.abs(net)));
   return net === 0 ? `Net ${size}` : `Net ${net > 0 ? "+" : "\u2212"}${size}`;
 }
 
-export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }>) {
+/** Unknown is a blank that holds its line, never a zero. */
+const walletsText = (count: number | null) => count === null ? "\u00a0" : `${count.toLocaleString("en-US")} ${count === 1 ? "wallet" : "wallets"}`;
+
+const tradesText = (count: number, side: "buy" | "sell") => `${count.toLocaleString("en-US")} ${side}${count === 1 ? "" : "s"}`;
+
+/** A dollar split excludes unpriced swaps. The count split includes them. */
+function UnpricedTrades({ pressure }: Readonly<{ pressure: Pressure }>) {
+  if (pressure.partial) return <p className={styles.pressureNote}>Some trades left out: no price</p>;
+  const count = pressure.unpriced;
+  if (!count) return null;
+  return <p className={styles.pressureNote}>{count.toLocaleString("en-US")} {count === 1 ? "trade" : "trades"} left out: no price</p>;
+}
+
+function PressureAge({ at, live }: LastTrade) {
+  const now = useCommitClock(at !== null);
+  if (at === null) return <>Time unavailable</>;
+  const age = now ? bxAgo(at, now) : null;
+  const displayText = age === "now" ? "just now" : age ? `${age} ago` : "—";
+  return <>{live ? "Last trade" : "Last known trade"} <DateStamp at={at} label="last trade time" displayText={displayText} /></>;
+}
+
+/** The net and the period it covers stay independent of the selected chart range. */
+function PressureSummary({ pressure }: Readonly<{ pressure: Pressure | TradeCounts }>) {
+  const { lastTrade, window } = pressure;
+  const showWindow = !lastTrade || window !== "last trade" || lastTrade.at === null;
+  return <span className={styles.pressureNet}>
+    {"bought" in pressure && <span className={styles.pressureAmount}>{netText(pressure)}<span className={styles.pressureDivider}> · </span></span>}
+    <span className={styles.pressureWindow}>
+      {showWindow && window}
+      {showWindow && lastTrade && " · "}
+      {lastTrade && <PressureAge {...lastTrade} />}
+    </span>
+  </span>;
+}
+
+export function PressureBar({ pressure, listed = false }: Readonly<{ pressure: Pressure | TradeCounts | null; listed?: boolean }>) {
   // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
   // cannot read as "balanced") and a blank row of the same shape, so the two states measure alike
   // whatever the font does.
@@ -147,7 +190,7 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
   // filled row ran to two and the band grew by 17px when a late read landed. The cells are here and
   // the CSS lays the row out in a fixed number of lines at each width, so neither state can wrap
   // into a height the other does not have.
-  if (!pressure) return <div aria-hidden="true" className={styles.pressure} data-empty="">
+  if (!pressure) return <div aria-hidden="true" className={styles.pressure} data-listed={listed || undefined} data-empty="">
     <div className={styles.pressureTrack} />
     <p className={styles.pressureRow}>
       {/* Three cells, because the filled row has three and a band at two shapes is a band that
@@ -159,36 +202,34 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
       <span className={styles.pressureSellSide}>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
     </p>
   </div>;
-  const total = pressure.bought + pressure.sold;
-  const buyShare = Math.round((pressure.bought / total) * 100);
-  return <div className={styles.pressure}>
+  const counts = "buys" in pressure;
+  const buy = counts ? pressure.buys : pressure.bought;
+  const sell = counts ? pressure.sells : pressure.sold;
+  const bought = (buy / (buy + sell)) * 100;
+  const buyShare = Math.round(bought);
+  return <div className={styles.pressure} data-listed={listed || undefined}>
     {/*
       * Drawn as two rects on a 100-unit viewBox, not a styled span: the CSP drops a style attribute
       * in the server's HTML, so an inline width would leave the bar empty until hydration and then
       * snap. `width` on a rect is a real attribute and arrives with the first paint.
       */}
     <svg className={styles.pressureTrack} viewBox="0 0 100 1" preserveAspectRatio="none" role="img"
-      aria-label={`Buying ${buyShare}% of the window's dollars, selling ${100 - buyShare}%`}>
-      <rect className={styles.pressureBuy} x="0" y="0" width={buyShare} height="1" />
-      <rect className={styles.pressureSell} x={buyShare} y="0" width={100 - buyShare} height="1" />
+      aria-label={`Buying ${buyShare}% of ${counts ? "trades" : "the window's dollars"}, selling ${100 - buyShare}%`}>
+      <rect className={styles.pressureBuy} x="0" y="0" width={bought} height="1" />
+      <rect className={styles.pressureSell} x={bought} y="0" width={100 - bought} height="1" />
     </svg>
     <p className={styles.pressureRow}>
       <span className={styles.pressureBuySide}>
-        Buying <b>{readableUsd(String(pressure.bought))}</b><span className={styles.pressureWallets}>{pressure.buyers.toLocaleString("en-US")} {pressure.buyers === 1 ? "wallet" : "wallets"}</span>
+        {counts ? <b>{tradesText(buy, "buy")}</b> : <>Buying <b>{readableUsd(numberDecimal(buy))}</b></>}
+        <span className={styles.pressureWallets}>{walletsText(counts ? null : pressure.buyers)}</span>
       </span>
-      {/* The board's middle figure: which way the window leaned, in dollars, and which window it is.
-          The amounts either side say how the window split; this says how much it was, and a
-          window named here cannot be mistaken for the range the chart happens to be showing. */}
-      <span className={styles.pressureNet}>{netText(pressure)} · {pressure.window}</span>
+      <PressureSummary pressure={pressure} />
       <span className={styles.pressureSellSide}>
-        <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span><b>{readableUsd(String(pressure.sold))}</b> Selling
+        <span className={styles.pressureWallets}>{walletsText(counts ? null : pressure.sellers)}</span>
+        {counts ? <b>{tradesText(sell, "sell")}</b> : <><b>{readableUsd(numberDecimal(sell))}</b> Selling</>}
       </span>
     </p>
-    {/* A trade the read could not price is left out of the split rather than counted as nothing, and
-        the reader is told how many, so the percentages are a statement about a known sum. */}
-    {pressure.unpriced > 0
-      ? <p className={styles.pressureNote}>{pressure.unpriced.toLocaleString("en-US")} {pressure.unpriced === 1 ? "trade" : "trades"} left out: no price</p>
-      : null}
+    {!counts && <UnpricedTrades pressure={pressure} />}
   </div>;
 }
 
@@ -376,6 +417,9 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean;
 }>) {
   const [tab, setTab] = useState<ActivityTab>(defaultTab);
+  const inspection = useInspection();
+  const request = inspection?.request ?? 0;
+  const [handled, setHandled] = useState(0);
   const id = useId();
   const [visited, setVisited] = useState(() => new Set([defaultTab]));
   const location = useMapLocation();
@@ -396,6 +440,22 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
     if (holderMap) location.front(key === "holders");
     if (visitKey) saveListContent(visitKey, key);
   }
+  if (request !== handled) {
+    setHandled(request);
+    activate("trades");
+  }
+  const tradesPanel = useRef<HTMLDivElement>(null);
+  const inspected = inspection?.archive ? inspection.filters.address : null;
+  useLayoutEffect(() => {
+    if (inspected && tradesPanel.current) tradesPanel.current.scrollTop = 0;
+  }, [inspected]);
+  const lastJump = useRef(0);
+  useEffect(() => {
+    if (!request || lastJump.current === request) return;
+    lastJump.current = request;
+    if (holderMap) location.front(false);
+    if (visitKey) saveListContent(visitKey, "trades");
+  }, [request, visitKey, holderMap, location]);
   function showVestings() {
     select("vestings");
     document.getElementById(id + "-vestings")?.focus({ preventScroll: true });
@@ -403,7 +463,13 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   const panels = {
     holders: holderMap ? <HoldersWithMap {...holderMap} active={tab === "holders"} location={location}>{holders}</HoldersWithMap> : holders,
     posts, top, vestings,
-    trades: <TradeListRequested value={!coin || visited.has("trades")}>{trades}</TradeListRequested>,
+    trades: <>
+      <TradeListRequested value={!coin || visited.has("trades")}>
+        <div className={styles.liveTrades} hidden={inspection?.archive}>{trades}</div>
+      </TradeListRequested>
+      {inspection?.archive && inspection.coin && <WalletHistoryRows key={inspection.filters.address}
+        coin={inspection.coin} address={inspection.filters.address} />}
+    </>,
   };
   const tabs = ACTIVITY_TABS.filter(([key]) => key === "trades" || panels[key] != null);
   // The tab the address asked for is this visit's choice, saved before the last one or the route's default is put back.
@@ -415,10 +481,15 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
     if (tabs.some(([key]) => key === saved)) activate(saved);
   }, { visit });
   return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
+    <div className={styles.activityHead}>
+    <div className={styles.activityNavigation}>
     <UnderlineTabs<ActivityTab> label="Trading activity" className={clsx(styles.activityTabs, vestings && styles.vestingTabs)} instant panelGroup={id}
       tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES}
       shortNames={{ top: "Traders" }} tab={tab} onTab={select} />
-    {tabs.map(([key]) => <div className={styles.activityPanel} tabIndex={0} data-activity-panel={key} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
+    </div>
+    <TradeTools active={tab === "trades"} />
+    </div>
+    {tabs.map(([key]) => <div className={styles.activityPanel} ref={key === "trades" ? tradesPanel : undefined} tabIndex={0} data-activity-panel={key} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
       {tab === "trades" && key === "trades" && !holders && holderSummary?.(showVestings, null)}
       {((coin ? visited.has(key) : tab === key) || !(lazy || key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders"))) && <Activity mode={tab === key || key === "trades" || key === "holders" ? "visible" : "hidden"}><SectionBoundary subject={key}>
         {key === "holders" && holderSummary ? holderSummary(showVestings, panels.holders) : panels[key]}

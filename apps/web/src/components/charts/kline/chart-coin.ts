@@ -1,10 +1,15 @@
+import type { FloatState } from "./trade-floats.ts";
 import type { TradeLevel } from "./trade-levels.ts";
 import type { ChartIndicatorId, IndicatorSettings } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import type { ChartStyleId } from "#web/components/blast-ui/blocks/coin/chart-styles.ts";
 import type { ChartDrawing, DrawTool } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
 import type { ChangeDrawings } from "#web/components/launchpad/chart/coin-drawings.ts";
+import type { OlderCandles } from "#web/components/launchpad/chart/use-older-seconds.ts";
 import { createContext, type RefObject } from "react";
 import type { PersonTrade } from "./people-bubbles.ts";
+
+/** Live's floats, held above its chart: a coin's first trade is what draws the chart, and its row is there when it does. */
+export const LandedFloats = createContext<Readonly<{ state: FloatState; draws: (pools: readonly string[]) => void }> | null>(null);
 
 /** The coin the chart draws, for its floating trades; null draws none. */
 export const ChartCoin = createContext<string | null>(null);
@@ -19,6 +24,9 @@ export const CandlesOnly = createContext(false);
 
 /** Only the page's own historical choice may open on a closer look at recent activity. */
 export const AutomaticChartRange = createContext(false);
+
+/** Set while the coin has candles from before the ones drawn. */
+export const ChartOlder = createContext<OlderCandles | null>(null);
 
 /** Return the mounted plot to its opening scales without replacing the selected history. */
 export const ChartReset = createContext<RefObject<(() => void) | null> | null>(null);

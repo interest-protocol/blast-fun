@@ -8,7 +8,7 @@ import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser"
 import { useIntervalPrefetch } from "./interval-prefetch";
 import { ChartHistory } from "./chart-history.ts";
 import type { KnownChartPrice } from "./chart-live-price.ts";
-import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartsVenue, chartTailRequest, readChartPool, readChartSnapshot, readNewestTrade, type ChartSnapshot, type ChartSource } from "./chart-client";
+import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartsVenue, chartTailRequest, readChartPool, readChartSnapshot, readOlderCandles, readNewestTrade, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, sparseVenue, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { useChartOverview } from "./use-chart-overview.ts";
 import { AllTimeHigh, useAllTimeHigh } from "./use-all-time-high.ts";
@@ -112,9 +112,11 @@ export function CoinChart({
     contextRetry.cancel();
     pendingRange.current = null;
     densityChecked.current = true;
+    const next = commit(choice, true, displayed, exact);
+    // The size it already waits on: its stream goes on.
+    if (next === controls) return;
     stream.current?.stop();
     stream.current = null;
-    const next = commit(choice, true, displayed, exact);
     const now = Date.now();
     // Candles already read answer at once; the stream's fence then says whether trades landed since.
     const held = history.snapshot(next, poolsFor(next, now), now) ?? undefined;
@@ -287,6 +289,7 @@ export function CoinChart({
       onControls={change}
       onToggle={(name, shown) => setHidden((current) => (shown ? current.filter((item) => item !== name) : [...current, name]))}
       onRefresh={() => void refresh()}
+      readOlder={(pool, request) => readOlderCandles(pool, request, dependencies)}
     />
     </AllTimeHigh>
     </div>

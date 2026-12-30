@@ -4,6 +4,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { rules } from "../../../../test/fixtures/css-cascade.ts";
+import { HistoryWallet } from "./WalletAddress.tsx";
 import { CompactTradeRow } from "./CompactTradeList";
 
 const WALLET = `0x${"a".repeat(64)}`;
@@ -25,4 +26,14 @@ test("wherever a row drops the trader's face, the opened trade shows the link to
   assert.ok(dropped.length > 0);
   assert.deepEqual(where(/\.traderPage/, "flex"), dropped);
   assert.ok(sheet.some((rule) => !rule.media && /\.traderPage$/.test(rule.selector) && /display: none/.test(rule.body)), "a row that keeps the face shows no second link");
+});
+
+test("gross and settled history keep address and settlement in one trader cell", () => {
+  for (const gross of [false, true]) {
+    const cell = renderToStaticMarkup(<HistoryWallet address={WALLET} gross={gross} />);
+    assert.match(cell, /^<span[^>]*data-wallet-only/);
+    assert.match(cell, /Copy wallet address/);
+    assert.equal(cell.includes("Gross"), gross);
+    if (gross) assert.match(cell, /Gross<\/small><\/span>$/);
+  }
 });

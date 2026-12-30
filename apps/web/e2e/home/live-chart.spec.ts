@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import type { Page } from "playwright-core";
+
+import { COINS, openHome, stub, type Frame } from "../lib/home.ts";
+import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
+
+/*
+ * Live on a coin's page: every trade moves the newest candle, stands beside it as a buy or a sell and moves the buy
+ * pressure, and nothing moves without a trade (Jose, 2026-12-29).
+ */
+const path = `/coin/${encodeURIComponent(COINS.AUG!.coinType)}?range=live&interval=1s`;
+const wallet = (index: number) => `0x${(index + 1).toString(16).padStart(64, "0")}`;
+
+async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, animations = "Full" } = {}) {
+  const home = await openHome(t, { frame, path: "/", reducedMotion });
+  const { page } = home;
+  await page.evaluate((mode) => localStorage.setItem("blast.animations", JSON.stringify(mode)), animations);
+  // The stub's live line names another deployment than its coin page expects, and the page drops what a stranger sends.
+  let sockets = 0;
+  const fenced = new Set<string>(), traded = new Set<string>();
+  await page.routeWebSocket(/\/v1\/socket/, (socket) => {
+    sockets++;
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      if (typeof message === "string") {
+        const pool = /"pool_key":"([^"]+)"/.exec(message)?.[1];
+        if (pool && message.includes('"state":"live"')) fenced.add(pool);
+        if (pool && message.includes('"trade"')) traded.add(pool);
+      }
+      socket.send(typeof message === "string" ? message.replaceAll("a".repeat(64), FIXTURE_DEPLOYMENT) : message);
+    });
+  });
+  // Home follows no pool, so the one fenced from here on is this coin's.
+  fenced.clear();
+  await page.goto(path, { waitUntil: "load" });
+  await page.locator("[data-kline-plot][data-timing-state=settled] canvas").first().waitFor({ timeout: 30_000 });
+  // Its line opens a moment after the chart. From then on the very first trade shows.
+  for (let tries = 0; tries < 40 && !fenced.size; tries++) await page.waitForTimeout(250);
+  assert.ok(fenced.size, "the page follows the coin's pool");
+  await page.waitForTimeout(500);
+  await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "25", trader: wallet(1) });
+  await page.locator("[data-side][data-tier]").first().waitFor({ timeout: 5_000 });
+  assert.ok((await floats(page)).length, "a trade stands beside the candle");
+  assert.ok(traded.size && [...traded].every((pool) => fenced.has(pool)), "of the pool it follows");
+  return { ...home, sockets: () => sockets };
+}
+
+/** What stands beside the newest candle, and can be seen. */
+const floats = (page: Page) => page.locator("[data-side][data-tier]").evaluateAll((all) =>
+  all.filter((row) => row.checkVisibility({ visibilityProperty: true })).map((row) => ({ side: row.getAttribute("data-side"), text: row.textContent?.trim() ?? "", moving: getComputedStyle(row).animationName !== "none" })));
+
+const pressure = (page: Page) => page.locator("svg[aria-label^='Buying'] rect").first().getAttribute("width").then(Number);
+
+/** The plot's pixels, which hold its candles and no label. */
+const drawn = (page: Page) => page.locator("[data-kline-plot]").first().evaluate((plot) =>
+  [...plot.querySelectorAll("canvas")].map((canvas) => canvas.toDataURL()).join("|"));
+
+/** The page's big figure as written, and whether its digits are drawn to turn. */
+const figure = (page: Page) => page.locator("[data-rolling-figure]").first().evaluate((box) =>
+  ({ text: box.firstChild?.textContent ?? "", rolls: box.querySelector("number-flow-react") !== null }));
+// After a refresh the cap can be static. Read the headline independently of its animation.
+const reads = (page: Page, text: string) => page.locator("[data-no-price]").getByText(text, { exact: true })
+  .first().waitFor({ state: "visible", timeout: 5_000 });
+
+/** Labels that are shown and reach past the plot. */
+const outside = (page: Page) => page.evaluate(() => {
+  const plot = document.querySelector("[data-kline-plot]")!.getBoundingClientRect();
+  // The room Live keeps right of its newest candle (`LIVE_LANE`), before the price axis.
+  const lane = innerWidth < 768 ? 80 : 104;
+  return [...document.querySelectorAll("[data-side][data-tier]")].filter((row) => row.checkVisibility({ visibilityProperty: true })).filter((row) => {
+    const box = row.getBoundingClientRect();
+    return box.left < plot.left || box.right > Math.min(plot.right, row.parentElement!.getBoundingClientRect().left + lane) || box.top < plot.top || box.bottom > plot.bottom;
+  }).map((row) => row.textContent);
+});
+
+const turnTo = (page: Page, state: "hidden" | "visible") => page.evaluate((value) => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => value });
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => value === "hidden" });
+  document.dispatchEvent(new Event("visibilitychange"));
+}, state);
+
+/** The $50K fixture at `move` times its price. The header drops trailing zeroes. */
+const capAt = (move: number) => `$${Number((50 * move).toFixed(2))}K`;
+
+for (const frame of ["phone", "desktop"] as const) {
+  test(`${frame}: each trade moves Live's candle, its label and the buy pressure`, async (t) => {
+    const { page, sockets } = await openLive(t, frame);
+    const before = await pressure(page);
+    const candle = await drawn(page);
+    const lines = sockets();
+    await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "900", trader: wallet(2), move: 0.97 });
+    await page.waitForFunction(() => document.querySelector("[data-side=sell][data-tier]"));
+    assert.ok((await floats(page)).some(({ side, text }) => side === "sell" && text.includes("$900")));
+    await page.waitForTimeout(400);
+    assert.notEqual(await drawn(page), candle, "the candle went to the trade's price");
+    const sold = await pressure(page);
+    assert.ok(sold < before, `a sell lowers the buying side: ${before} to ${sold}`);
+    await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "2000", trader: wallet(3), move: 1.04 });
+    await page.waitForFunction((width) => Number(document.querySelector("svg[aria-label^='Buying'] rect")?.getAttribute("width")) > width, sold);
+    await reads(page, capAt(1.04));
+    const move = (value: string) => page.locator(`[data-kline-chart][data-price-move="${value}"]`).first().waitFor({ timeout: 5_000 });
+    await move("up");
+    await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "42", trader: wallet(4), move: 1.02 });
+    await move("down");
+    assert.ok((await floats(page)).some(({ side, text }) => side === "buy" && text.startsWith("B ")), "a buy can lower the price");
+    await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "18", trader: wallet(5), move: 1.02 });
+    await move("flat");
+    assert.equal(sockets(), lines, "all of it on the line the page has");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "nothing reaches past the window");
+  });
+}
+
+test("phone: trades that come fast stay inside the plot, and the market cap turns its digits only after a rest", async (t) => {
+  const { page } = await openLive(t, "phone");
+  let rolled = 0;
+  for (let index = 0; index < 20; index++) {
+    // Amounts as wide as they get, both ways.
+    await stub.emitPoolTrade({ symbol: "AUG", side: index % 2 ? "buy" : "sell", volume_usd: "12345", trader: wallet(index % 5), move: 1 + index / 100 });
+    await page.waitForTimeout(150);
+    assert.deepEqual(await outside(page), []);
+    if (index > 4 && (await figure(page)).rolls) rolled++;
+  }
+  assert.equal(rolled, 0, "plain text while it keeps changing");
+  await reads(page, capAt(1.19));
+  await page.waitForTimeout(1_500);
+  assert.deepEqual(await figure(page), { text: capAt(1.19), rolls: true });
+});
+
+test("phone: a tab that comes back shows the price now, with no trade to wait for", async (t) => {
+  const { page } = await openLive(t, "phone");
+  await turnTo(page, "hidden");
+  for (let index = 0; index < 8; index++) {
+    await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "40", trader: wallet(index), move: 1.1 + index / 100 });
+    await page.waitForTimeout(100);
+  }
+  await page.waitForTimeout(6_500);
+  await turnTo(page, "visible");
+  await reads(page, capAt(1.17));
+  assert.deepEqual(await floats(page), [], "trades that passed unseen do not pop up afterwards");
+  await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "800", trader: wallet(9), move: 1.12 });
+  await page.waitForFunction(() => document.querySelector("[data-side=sell][data-tier]"));
+});
+
+for (const [name, less] of [["the phone's setting", { reducedMotion: true }], ["Blast's own setting", { animations: "Off" }]] as const) {
+  test(`phone: with less motion by ${name} a trade shows at once and nothing travels`, async (t) => {
+    const { page } = await openLive(t, "phone", less);
+    await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "700", trader: wallet(4), move: 0.98 });
+    await page.waitForFunction(() => document.querySelector("[data-side=sell][data-tier]"));
+    const shown = await floats(page);
+    assert.ok(shown.some(({ side }) => side === "sell"), "it can be seen");
+    assert.ok(shown.every(({ moving }) => !moving));
+    await page.locator('[data-kline-chart][data-price-move="down"]').first().waitFor({ timeout: 5_000 });
+    assert.equal(await page.locator("number-flow-react").count(), 0);
+  });
+}
+
+test("desktop: going to another coin leaves the first coin's trades behind, and the new one moves", async (t) => {
+  const { page } = await openLive(t, "desktop");
+  const moon = `/coin/${encodeURIComponent(COINS.MOON!.coinType)}`;
+  const plotted = page.locator("[data-kline-plot][data-timing-state=settled] canvas").first();
+  await page.goto(`${moon}?range=live&interval=1s`, { waitUntil: "load" });
+  await plotted.waitFor({ timeout: 30_000 });
+  await page.goto(path, { waitUntil: "load" });
+  await plotted.waitFor({ timeout: 30_000 });
+  await page.waitForTimeout(2_000);
+  await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "640", trader: wallet(5) });
+  await page.waitForFunction(() => document.querySelector("[data-side=sell][data-tier]"));
+  // The coins seen last stand above the chart: this changes coin without a new page.
+  await page.evaluate(() => { (window as { samePage?: boolean }).samePage = true; });
+  await page.locator(`a[href^="${moon}"]`).first().click();
+  await page.waitForURL((url) => url.pathname === moon);
+  await plotted.waitFor({ timeout: 30_000 });
+  assert.equal(await page.evaluate(() => (window as { samePage?: boolean }).samePage), true);
+  assert.ok((await floats(page)).every(({ text }) => !text.includes("$640")), "no trade of the coin before");
+  await page.waitForTimeout(2_000);
+  await stub.emitPoolTrade({ symbol: "MOON", side: "buy", volume_usd: "77", trader: wallet(6) });
+  await page.waitForFunction(() => document.querySelector("[data-side=buy][data-tier]")?.textContent?.includes("$77"));
+});

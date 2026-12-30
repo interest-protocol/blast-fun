@@ -1,5 +1,6 @@
 "use client";
 
+import { WalletFilter } from "./WalletFilter.tsx";
 import { NEVER_BOUGHT } from "./holder-line.ts";
 import { IconButtonLink } from "../../kit/IconButton.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
@@ -273,6 +274,7 @@ function HolderName({ row }: Readonly<{ row: HolderRow }>) {
   return <>
     {href === null ? <span className={styles.holderName}>{name}</span>
       : <Link className={styles.holderName} href={href} title={row.path ? `@${row.key}` : address ?? undefined}>{name}</Link>}
+    <WalletFilter address={address} name={row.name} />
     {address && <CopyButton className={styles.holderCopy} label={`Copy wallet address for ${row.name}`} title="Copy wallet address"
       onCopy={async () => { await navigator.clipboard.writeText(address); return true; }} />}
   </>;

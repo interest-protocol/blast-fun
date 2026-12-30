@@ -53,6 +53,7 @@ export type PhoneCoin = Readonly<{
   presale?: SaleRaise;
   /** Market caps over the card's window, oldest first, the last one now. */
   spark?: readonly number[];
+  sparkSeries?: string;
   sparkPeriod?: DesktopCoin["sparkPeriod"];
   sparkSpan?: DesktopCoin["sparkSpan"];
   /** The line's colour: the change's when both cover one window, neutral over another window. */

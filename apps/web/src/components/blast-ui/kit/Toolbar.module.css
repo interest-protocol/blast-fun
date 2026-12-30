@@ -11,6 +11,22 @@
 [data-blast-ui] .control:global(.hm-view) > button > svg { width: 1rem; height: 1rem; }
 [data-blast-ui] .control.control > :global(.k-thumb) { transition: transform var(--toolbar-motion); }
 
+/* Secondary choices share a single edge. Keep the segment geometry and
+   keyboard focus of Seg and SegTabs, including their touch targets. */
+.choice { composes: control; }
+[data-blast-ui] .choice.control.control,
+[data-blast-ui] .choice.control.control:hover:not(:focus-within) {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+}
+[data-blast-ui] .choice.control.control > :global(.k-thumb) {
+  background: var(--toolbar-selected);
+  box-shadow: none;
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  [data-blast-ui] .choice.control { outline: 1px solid var(--muted); outline-offset: -1px; }
+}
+
 /* The kit's line and text variants can load last on a direct route visit.
    Keep the toolbar surface on enabled buttons and links in either order. */
 [data-blast-ui] .action:global(.k-btn):not(:disabled, [aria-disabled=true]),
@@ -67,7 +83,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  [data-blast-ui] :is(.action, .filter):not(:disabled, [aria-disabled=true]):not([aria-expanded=true]):not([aria-pressed=true]):hover {
+  [data-blast-ui] :is(.action, .filter):not(:disabled, [aria-disabled=true], .outline):not([aria-expanded=true]):not([aria-pressed=true]):hover {
     color: var(--ink);
     background: var(--toolbar-sheen) var(--toolbar-hover);
     box-shadow: var(--toolbar-edge, inset 0 1px 0 var(--white-11), 0 0 0 1px var(--board-tint-10),
@@ -100,8 +116,7 @@
   transform: var(--toolbar-press, none);
   transition-duration: var(--toolbar-press-time, 0s);
 }
-/* Phones: every filter, switch and quiet button rests on one flat fill and is chosen on one lighter fill, the
-   same two the floating bars use. A chosen filter stays level with the one beside it. */
+/* Default phone controls use the floating bar fills. Outlined choices and filters keep their neutral edge. */
 @media (max-width: 760px) {
   [data-blast-ui] .control.control,
   [data-blast-ui] .filter.filter,
@@ -151,4 +166,27 @@
   [data-blast-ui] .control.control:not(:focus-visible), [data-blast-ui] .action.action:not(:focus-visible),
   [data-blast-ui] .filter.filter:not(:focus-visible),
   [data-blast-ui] .control.control > :global(.k-thumb) { outline: 1px solid var(--muted); outline-offset: -1px; }
+}
+
+/* A secondary toggle or disclosure. Keep the target still while the edge
+   gives way to a fill. Keyboard focus remains a separate outline. */
+.outline { composes: filter; }
+[data-blast-ui] .outline.filter:is([aria-pressed], [aria-expanded]):enabled:not([aria-disabled=true]) {
+  border-radius: var(--rd-toolbar);
+  color: var(--muted);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+  transform: none;
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      color: var(--ink);
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--ink-tint-24);
+    }
+  }
+  &:is([aria-pressed=true], [aria-expanded=true], [data-active], :active) {
+    color: var(--ink);
+    background: var(--toolbar-selected);
+    box-shadow: none;
+  }
 }

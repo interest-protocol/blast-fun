@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import type { ReactNode } from "react";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { usdcPoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { ChartSource } from "#web/components/launchpad/chart/chart-client.ts";
@@ -20,12 +21,14 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartCoin } = await import("#web/components/charts/kline/chart-coin.ts");
 const { PoolChart } = await import("./PoolChart.tsx");
+const { FirstVisit } = await import("./FirstVisit.tsx");
 const { leavePool, poolCandlesQuery, warmPoolCandles } = await import("./pool-candles.ts");
 const { chartPriceRead } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
 const { earlyCandlesKey, edgeCheckpoint, readPoolCandles } = await import("./pool-candles.ts");
 
 const { CoinChart } = await import("#web/components/launchpad/chart/CoinChart.tsx");
+const { CoinPageRanges } = await import("#web/components/charts/kline/chart-coin.ts");
 
 const CANDLES = JSON.parse(readFileSync(
   new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-candles-cetus.json", import.meta.url),
@@ -37,7 +40,7 @@ const CONTROLS = { range: "24h", interval: "1m" } as const;
 
 type Price = ChartPriceUpdate | null;
 
-async function mount(t: test.TestContext, reply: (path: string, url: URL) => Response | Promise<Response>, { price, kind = "pool", wait = true, retry = shouldRetry, initialControls = CONTROLS, coinType, gcTime = 0, before, coinSource }: { coinSource?: Partial<ChartSource>; before?: (client: ReturnType<typeof createTestQueryClient>) => void | Promise<void>; gcTime?: number; initialControls?: ChartControls; price?: Price; kind?: "pool" | "coin" | "legacy"; wait?: boolean; retry?: typeof shouldRetry | false; coinType?: string } = {}) {
+async function mount(t: test.TestContext, reply: (path: string, url: URL) => Response | Promise<Response>, { price, kind = "pool", wait = true, retry = shouldRetry, initialControls = CONTROLS, coinType, gcTime = 0, before, coinSource, onCoinPage = false, tryLive }: { tryLive?: { launchedMs?: number }; onCoinPage?: boolean; coinSource?: Partial<ChartSource>; before?: (client: ReturnType<typeof createTestQueryClient>) => void | Promise<void>; gcTime?: number; initialControls?: ChartControls; price?: Price; kind?: "pool" | "coin" | "legacy"; wait?: boolean; retry?: typeof shouldRetry | false; coinType?: string } = {}) {
   t.mock.method(Date, "now", () => AT);
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
@@ -49,6 +52,7 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
   const client = createTestQueryClient({ queries: { retry, gcTime } });
   await before?.(client);
   const container = document.createElement("div");
+  if (onCoinPage) container.setAttribute("data-blast-ui", "");
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => {
@@ -59,10 +63,11 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
     client.clear();
     container.remove();
   });
+  const Visit = ({ children }: Readonly<{ children: ReactNode }>) => tryLive ? <FirstVisit {...tryLive}>{children}</FirstVisit> : children;
   const view = kind === "coin" ? <CoinChart
     source={{ curvePoolKey: CANDLES.migration.curve_pool_key, venuePoolKey: null, migration: null, expected: null, symbol: "KSTL", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9, ...coinSource }}
     initialControls={initialControls} compact livePreset coinType="test::coin::KSTL"
-  /> : <PoolChart
+  /> : <Visit><PoolChart
     poolKey={POOL_KEY}
     symbol="KSTL"
     decimals={9}
@@ -73,10 +78,10 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
     uncovered={<p>The earlier sale chart</p>}
     frame={(chart) => <div data-test-frame="">{chart}</div>}
     {...price === undefined ? {} : { price }}
-  />;
+  /></Visit>;
   let using = client, generation = 0;
   const render = (enabled = false) => act(async () => {
-    root.render(withQueryClient(using, <LiveScreen key={generation} enabled={enabled}>{kind === "legacy" ? <ChartCoin value="test::coin::KSTL">{view}</ChartCoin> : view}</LiveScreen>));
+    root.render(withQueryClient(using, <LiveScreen key={generation} enabled={enabled}>{kind === "legacy" ? <ChartCoin value="test::coin::KSTL">{onCoinPage ? <CoinPageRanges value={{}}>{view}</CoinPageRanges> : view}</ChartCoin> : view}</LiveScreen>));
   });
   await render();
   if (wait) await act(async () => settleQueries(client));
@@ -176,6 +181,47 @@ test("a pool chart reads again when live data returns, whatever its first read i
   assert.equal(reads(), 2);
   assert.equal(chart.client.isFetching(), 0);
   assert.match(chart.text(), /USDC/);
+});
+
+test("a listed 4h chart retains a spike and reversal in one batch before daily history, only from its pool", async t => {
+  const socket = installLiveSocket();
+  const gate = Promise.withResolvers<void>();
+  t.after(() => { gate.resolve(); socket.restore(); });
+  let request: MarketStreamRequest | undefined;
+  t.mock.method(MarketStreamHub.prototype, "subscribe", (next: MarketStreamRequest) => {
+    if (next.listener.fence) request = next;
+    return { state: () => "connecting", ready: () => false, stop: () => {} };
+  });
+  const chart = await mount(t, async (path, url) => {
+    if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+    const interval = url.searchParams.get("interval") as CandleInterval;
+    if (interval === "1d") await gate.promise;
+    return Response.json({ ...CANDLES, migration: null, interval,
+      provenance: { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 },
+      candles: [{ ...CANDLES.candles[0], open: "2", low: "2", high: "2", close: "2", volume_usd: null, bucket_start: candleBucketStart(interval, AT), interval }],
+    });
+  }, { kind: "legacy", initialControls: { range: "all", interval: "4h" }, wait: false });
+  await waitFor(() => request && chart.container.querySelector("[data-kline-plot]"), "4h pool chart", 5_000);
+  const { listener } = request!;
+  const { checkpoint } = CANDLES.provenance;
+  function send(poolKey: string, price: string, at: number) {
+    const cursor = String(at) + ":1:0:0";
+    const provenance = { source: "blast-infra", network: "mainnet", deployment: null, checkpoint: at, timestampMs: AT, observedAt: AT, lagMs: 0 };
+    const trade = { cursor, timestampMs: AT, digest: "1".repeat(32), poolKey, venue, trader: null, side: "buy", kind: "buy", quoteAmount: 5n, memeAmount: 3n, price, volumeUsd: null, venueSwap: null };
+    listener.frame!({ type: "trade", cursor, checkpoint: at, timestampMs: AT, poolKey, provenance, trade } as unknown as Parameters<NonNullable<typeof listener.frame>>[0], 1);
+  }
+  await act(async () => {
+    listener.pool!(POOL_KEY, "live");
+    listener.fence!(POOL_KEY, checkpoint, { lastEvent: checkpoint });
+    send("other", "9", checkpoint + 1);
+    send(POOL_KEY, "3", checkpoint + 2);
+    send(POOL_KEY, "2", checkpoint + 3);
+  });
+  const key = ["coin-all-time-high", "test::coin::KSTL"];
+  assert.equal(chart.client.getQueryData(key), undefined);
+  await act(async () => { gate.resolve(); await settleQueries(chart.client); });
+  await waitFor(() => chart.client.getQueryData<{ price: string }>(key)?.price === "3", "the batched trade high");
+  assert.equal(chart.client.getQueryData<{ usd: number }>(key)?.usd, 3 / 10 ** usdcPoolQuote().decimals);
 });
 
 // Fails if a candle size loaded before the last trade shows the price from before it, as nothing marks it old.
@@ -456,7 +502,8 @@ test("a legacy coin keeps the venue tail on an explicitly selected quiet range",
 });
 
 for (const [width, preference, expected] of [
-  [390, "auto", "4h"], [2012, "auto", "15m"], [390, "link", "15m"], [390, "saved", "15m"],
+  // 318 candles of 15 minutes are more than any width opens on.
+  [390, "auto", "4h"], [2012, "auto", "1h"], [390, "link", "15m"], [390, "saved", "15m"],
 ] as const) {
   test(`legacy chart opens at the expected candle size at ${width}px (${preference})`, async t => {
     const saved = window.location.href;
@@ -1338,4 +1385,112 @@ test("an answer the stream dropped with the tab hidden does not let the edge's c
   assert.equal(drawnRead(chart.container), 100, "the answer was dropped");
   await pass(2_000);
   assert.equal(drawnRead(chart.container), null);
+});
+
+// Listed coins had every live trade and no Live view.
+for (const kind of ["legacy", "pool"] as const) test(`a ${kind === "legacy" ? "listed coin" : "sale's pool"} chart has Live, drawn from the pool's own trades`, async (t) => {
+  const trades = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-trades-cetus.json", import.meta.url), "utf8"));
+  const provenance = (body: { provenance: object }) => ({ ...body.provenance, observed_ms: AT, lag_ms: 400 });
+  const asked: string[] = [];
+  const chart = await mount(t, (path, url) => path === CANDLE_PATH ? (asked.push(url.search), Response.json({ ...CANDLES, migration: null, provenance: provenance(CANDLES) }))
+    : path === CANDLE_PATH.replace("candles", "trades") ? Response.json({ ...trades, provenance: provenance(trades) })
+      : Response.json({}, { status: 404 }), { kind, initialControls: { range: "live", interval: "1s" } });
+  await waitFor(() => chart.container.querySelector("[data-kline-plot]") !== null, "Live's plot", 3_000);
+  assert.ok(chart.asked.includes(CANDLE_PATH.replace("candles", "trades")));
+  assert.ok(asked.every((search) => search.startsWith("?interval=1d&")), "no candle read beside it but the days behind the all-time high");
+  assert.match(chart.container.innerHTML, /Chart range: Live, the latest trades/);
+});
+
+// This fails if going back to Live reads the trades again while none landed.
+test("Live is read once for a chart that leaves it and comes back to it", async (t) => {
+  t.after(() => window.localStorage.removeItem("blast.coin-chart.controls"));
+  t.after(() => window.history.replaceState(null, "", window.location.pathname));
+  const trades = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-trades-cetus.json", import.meta.url), "utf8"));
+  const provenance = { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 };
+  const { checkpoint } = CANDLES.provenance;
+  const socket = installLiveSocket();
+  t.after(() => socket.restore());
+  t.mock.method(MarketStreamHub.prototype, "subscribe", ({ listener, pools }: MarketStreamRequest) => {
+    if (listener.frame) queueMicrotask(() => { for (const pool of pools) { listener.pool?.(pool, "live"); listener.fence?.(pool, checkpoint, { lastEvent: checkpoint }); } });
+    return { state: () => "live", ready: () => true, stop: () => {} };
+  });
+  // Live's own read is the longest list of trades; the others beside it look up the newest one.
+  let reads = 0;
+  const countLive = (url: URL) => { if (url.searchParams.get("limit") === "200") reads++; };
+  const chart = await mount(t, (path, url) => path === CANDLE_PATH ? Response.json({ ...CANDLES, interval: url.searchParams.get("interval"), migration: null, provenance })
+    : path.endsWith("/trades") ? (countLive(url), Response.json({ ...trades, provenance })) : Response.json({}, { status: 404 }), { kind: "legacy", onCoinPage: true, gcTime: 60_000 });
+  const press = async (name: string) => {
+    await act(async () => chart.container.querySelector<HTMLButtonElement>("[data-interval-menu]")!.click());
+    const button = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button"))
+      .find(one => one.textContent === (name === "Live" ? "1s" : name));
+    assert.ok(button, name);
+    await act(async () => button.click());
+    await waitFor(() => chart.container.querySelector("[data-kline-plot]"), `the plot after ${name}`, 3_000);
+    await act(async () => settleQueries(chart.client));
+  };
+  assert.equal(reads, 0, "a chart that opens on history has no use for them");
+  await press("Live");
+  assert.equal(reads, 1);
+  await press("5m");
+  await press("Live");
+  assert.equal(reads, 1);
+});
+
+const TRADES = JSON.parse(readFileSync(
+  new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-trades-cetus.json", import.meta.url), "utf8",
+)) as { provenance: object; trades: { venue_swap: object }[] };
+const FIRST_VISITS = {
+  "a busy pool stays on one-second candles": { count: 200, everyMs: 60_000, size: "second" },
+  "a quiet pool opens on its history": { count: 30, everyMs: 60_000, size: "minute" },
+  "a pool whose 200 newest trades took over a day opens on its history": { count: 200, everyMs: 450_000, size: "minute" },
+  "a pool launched today stays on one-second candles, quiet or not": { count: 3, everyMs: 60_000, size: "second", launchedMs: AT - 3_600_000 },
+  "a pool whose trades cannot be read opens on its history": { count: null, everyMs: 0, size: "minute" },
+  "the viewer's last pick wins over a busy pool": { count: 200, everyMs: 60_000, size: "minute", saved: "range=all" },
+} as const satisfies Record<string, { count: number | null; everyMs: number; size: string; launchedMs?: number; saved?: string }>;
+for (const [name, visit] of Object.entries(FIRST_VISITS)) test(`on a first visit ${name}`, async (t) => {
+  const { count, everyMs, size, launchedMs, saved }: { count: number | null; everyMs: number; size: string; launchedMs?: number; saved?: string } = visit;
+  if (saved) window.localStorage.setItem("blast.coin-chart.controls", saved);
+  t.after(() => window.localStorage.removeItem("blast.coin-chart.controls"));
+  const provenance = { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 };
+  const trades = Array.from({ length: count ?? 0 }, (_, index) => ({ ...TRADES.trades[0]!, cursor: `${30 - Math.floor(index / 100)}:${99 - index % 100}:0:0`, checkpoint: 30 - Math.floor(index / 100), timestamp_ms: AT - 1_000 - index * everyMs, pool_key: POOL_KEY }));
+  const interval = "15m", step = 900_000;
+  const history = { ...CANDLES, migration: null, interval, provenance, candles: Array.from({ length: 40 }, (_, index) => ({ ...CANDLES.candles[0], open: CANDLES.candles[0]!.close, interval, bucket_start: Math.floor(AT / step) * step - (39 - index) * step })) };
+  const sizes = new Set<string>();
+  const chart = await mount(t, (path, url) => {
+    if (path.endsWith("/trades")) return count === null ? Response.json({}, { status: 503 }) : Response.json({ provenance, trades });
+    if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+    return Response.json(url.searchParams.get("interval") === "1s" ? { ...history, interval: "1s", candles: [] } : history);
+  }, { initialControls: { range: "all", interval }, retry: false, tryLive: { launchedMs } });
+  const drawn = () => {
+    const plot = chart.container.querySelector<HTMLElement>("[data-kline-plot]");
+    const type = plot && init(plot)!.getDataList().length ? init(plot)!.getPeriod()!.type : null;
+    if (type) sizes.add(type);
+    return type;
+  };
+  await waitFor(() => drawn() === size, `${size} candles`, 8_000);
+  assert.deepEqual([...sizes], [size], "no other size was drawn first");
+  assert.equal(window.location.search, "", "an automatic size stays out of the link");
+  assert.equal(window.localStorage.getItem("blast.coin-chart.controls"), saved ?? null, "and is not remembered as the viewer's pick");
+});
+
+test("1 second candles pressed while the chart still decides are the viewer's pick, also on a quiet pool", async (t) => {
+  t.after(() => window.history.replaceState(null, "", window.location.pathname));
+  t.after(() => window.localStorage.removeItem("blast.coin-chart.controls"));
+  const provenance = { ...CANDLES.provenance, observed_ms: AT, lag_ms: 400 };
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  const chart = await mount(t, async (path, url) => {
+    if (path === CANDLE_PATH) return Response.json({ ...CANDLES, migration: null, interval: url.searchParams.get("interval"), provenance, candles: [] });
+    if (!path.endsWith("/trades")) return Response.json({}, { status: 404 });
+    await held;
+    return Response.json({ provenance, trades: [{ ...TRADES.trades[0]!, cursor: "30:1:0:0", checkpoint: 30, timestamp_ms: AT - 1_000, pool_key: POOL_KEY }] });
+  }, { initialControls: { range: "all", interval: "15m" }, wait: false, kind: "legacy", onCoinPage: true, tryLive: {} });
+  const second = () => [...document.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "1s")!;
+  await act(async () => chart.container.querySelector<HTMLButtonElement>("[data-interval-menu]")!.click());
+  await waitFor(second, "the sizes", 3_000);
+  await act(async () => second().click());
+  await act(async () => answer());
+  await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "the candles", 4_000);
+  assert.equal(init(chart.container.querySelector<HTMLElement>("[data-kline-plot]")!)!.getPeriod()!.type, "second");
+  assert.match(window.localStorage.getItem("blast.coin-chart.controls") ?? "", /seconds=1s/);
 });

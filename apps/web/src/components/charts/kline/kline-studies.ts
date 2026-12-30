@@ -2,6 +2,7 @@ import { BLAST_PRICE_NOW, KEY_CHIP_PAD, KEY_CHIP_TEXT, drawnNameBox, keyChipRows
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
+import { connects } from "./candle-bars.ts";
 import { capText, graduationLabelX, floorBarHeight, FLOOR_VOLUME_SHARE } from "./kline-model.ts";
 
 export const BLAST_CONTINUITY = "blastContinuity";
@@ -34,10 +35,12 @@ function keyLevelChip(chart: Chart, y: number, height: number, text: KeyLevelTex
   return keyLevelName(y, height, text, rows?.[text.index]);
 }
 
-/** The current price's colour: how it stands against the newest candle's open. */
-function priceNowColor(chart: Chart, now: number) {
+/** Live follows the last execution (`move`). Other intervals compare with the newest candle's own `open`, never an averaged one. */
+export type PriceNow = Readonly<{ move?: "up" | "down" | "flat" | null; open?: number }>;
+
+function priceNowColor(chart: Chart, now: number, { move, open = now }: PriceNow) {
   const { upColor, downColor, noChangeColor } = chart.getStyles().candle.priceMark.last;
-  const open = chart.getDataList().at(-1)?.open ?? now;
+  if (move !== undefined) return move === "up" ? upColor : move === "down" ? downColor : noChangeColor;
   if (now === open) return noChangeColor;
   return now > open ? upColor : downColor;
 }
@@ -66,19 +69,21 @@ export function registerStudies() {
       const { realFrom, realTo } = chart.getVisibleRange();
       const migration = indicator.extendData;
       ctx.save();
-      ctx.strokeStyle = chart.getStyles().yAxis.tickText.color;
-      ctx.globalAlpha = .65;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
+      const { upColor, downColor, noChangeColor } = chart.getStyles().candle.priceMark.last;
+      ctx.globalAlpha = .75;
+      ctx.lineWidth = chart.getBarSpace().bar >= 5 ? 1.5 : 1;
       for (let i = Math.max(1, realFrom); i < Math.min(realTo, bars.length); i++) {
         const before = bars[i - 1];
         const after = bars[i];
-        if (!before || !after || (migration !== undefined && before.timestamp < migration && after.timestamp >= migration)) continue;
+        if (!before || !after || before.timestamp === migration || !connects(before, after)) continue;
         if (before.high >= after.low && before.low <= after.high && before.high !== before.low && after.high !== after.low) continue;
+        if (!before.volume || !after.volume) continue;
+        ctx.strokeStyle = after.open > before.close ? upColor : after.open < before.close ? downColor : noChangeColor;
+        ctx.beginPath();
         ctx.moveTo(xAxis.convertToPixel(i - 1), yAxis.convertToPixel(before.close));
         ctx.lineTo(xAxis.convertToPixel(i), yAxis.convertToPixel(after.open));
+        ctx.stroke();
       }
-      ctx.stroke();
       ctx.restore();
       return true;
     },
@@ -124,7 +129,7 @@ export function registerStudies() {
 
   // The price now: the library's own last-price line and tag, but at the overlay's value. The library can only mark the
   // last candle's close, and a candle that closed days ago keeps what it traded at.
-  registerOverlay({
+  registerOverlay<PriceNow>({
     name: BLAST_PRICE_NOW,
     totalStep: 2,
     needDefaultPointFigure: false,
@@ -134,7 +139,12 @@ export function registerStudies() {
       const now = overlay.points[0]?.value;
       if (now === undefined || !yAxis) return [];
       const y = yAxis.convertToNicePixel(now);
-      return [{ type: "line", attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: { ...chart.getStyles().candle.priceMark.last.line, color: priceNowColor(chart, now) }, ignoreEvent: true }];
+      const { move } = overlay.extendData;
+      const color = priceNowColor(chart, now, overlay.extendData);
+      const line = { type: "line", attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: { ...chart.getStyles().candle.priceMark.last.line, color }, ignoreEvent: true };
+      if (move !== "up" && move !== "down") return [line];
+      return [line, { type: "text", attrs: { x: bounding.width - 2, y, text: move === "up" ? "▲" : "▼", align: "right", baseline: "middle" },
+        styles: { ...plainText(chart), color }, ignoreEvent: true }];
     },
     createYAxisFigures: ({ chart, overlay, bounding, yAxis }) => {
       const now = overlay.points[0]?.value;
@@ -142,7 +152,7 @@ export function registerStudies() {
       const text = chart.getDecimalFold().format(chart.getThousandsSeparator().format(yAxis.displayValueToText(now, chart.getSymbol()?.pricePrecision ?? 2)));
       const fromZero = yAxis.isFromZero();
       return [{ type: "text", attrs: { x: fromZero ? 0 : bounding.width, y: yAxis.convertToNicePixel(now), text, align: fromZero ? "left" : "right", baseline: "middle" },
-        styles: { ...chart.getStyles().candle.priceMark.last.text, backgroundColor: priceNowColor(chart, now) }, ignoreEvent: true }];
+        styles: { ...chart.getStyles().candle.priceMark.last.text, backgroundColor: priceNowColor(chart, now, overlay.extendData) }, ignoreEvent: true }];
     },
   });
 

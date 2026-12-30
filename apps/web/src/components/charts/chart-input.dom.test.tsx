@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "#web/test/fixtures/social/test-dom.ts";
 import { chartTimestamp } from "./tradingview-model.ts";
@@ -27,8 +28,8 @@ function mount(t: TestContext) {
 }
 
 async function candles(t: TestContext, peak = false, size = 80, {
-  memeDecimals = 9, automatic = true, high, named = true,
-}: { memeDecimals?: number | null; automatic?: boolean; high?: string; named?: boolean } = {}) {
+  memeDecimals = 9, automatic = true, high, named = true, interval = "15m",
+}: { memeDecimals?: number | null; automatic?: boolean; high?: string; named?: boolean; interval?: CandleInterval } = {}) {
   const { AutomaticChartRange, CoinPageRanges } = await import("./kline/chart-coin.ts");
   const { ChartTouchInspection, useChartInspection } = await import("./kline/chart-inspection.ts");
   let inspected: ReturnType<typeof useChartInspection>["inspectedRef"];
@@ -40,16 +41,16 @@ async function candles(t: TestContext, peak = false, size = 80, {
   const { KeyLevels, NameChartHigh } = await import("./kline/key-levels.ts");
   const { ChartMarketCapSupply } = await import("../launchpad/chart/chart-market-cap.ts");
   const { container, root } = mount(t);
-  const show = async (count: number, corrected = false, volumeUsd?: string) => {
+  const show = async (count: number, corrected = false, volumeUsd?: string, start = 0) => {
     const sources: DrawnSeries[] = [{ source: "venue", page: {
-      poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "15m", migration: null,
+      poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval, migration: null,
       candles: Array.from({ length: count }, (_, i) => ({
-        bucketStart: 1_795_000_500_000 + i * 900_000, open: "1010", close: "1050", low: "1000",
+        bucketStart: candleBucketStart(interval, 1_795_000_500_000) + (start + i) * candleIntervalMs(interval), open: "1010", close: "1050", low: "1000",
         high: peak && i === 4 ? "5800" : corrected && i === 9 ? "1065" : "1060", volumeQuote: 1_000_000_000n, volumeUsd, trades: 1,
       })),
     } }];
     await act(async () => root.render(<Page><NameChartHigh value={named}><KeyLevels value={high ? [{ id: "ath", price: high }] : []}><AutomaticChartRange value={automatic}><CoinPageRanges value={{}}><ChartMarketCapSupply value={{ atoms: 1n, decimals: 0 }}>
-      <KLineCoinChart sources={sources} interval="15m" memeDecimals={memeDecimals} quoteDecimals={9} quoteUsd={memeDecimals === null ? null : "1"} marketCap={memeDecimals !== null}
+      <KLineCoinChart sources={sources} interval={interval} memeDecimals={memeDecimals} quoteDecimals={9} quoteUsd={memeDecimals === null ? null : "1"} marketCap={memeDecimals !== null}
         quoteSymbol="SUI" latestAvailable label="test" traders={false} />
     </ChartMarketCapSupply></CoinPageRanges></AutomaticChartRange></KeyLevels></NameChartHigh></Page>));
     await act(frames);
@@ -454,7 +455,77 @@ for (const overlay of ["Whale", "last trade"]) test(`wheel and pinch over the ${
   assert.ok(Math.abs(chart.getBarSpace().bar / spaced - 1.2) < .001);
 });
 
-test("vertical wheel reaches the page, sideways pans by pixels, modified wheel zooms at the pointer", async t => {
+test("a plain wheel zooms from the latest bar without a prior hover and stays on the plot at full fit", async t => {
+  const { chart, plot, host, inspected } = await candles(t);
+  const space = () => chart.getBarSpace().bar;
+  const last = () => (chart.convertToPixel({ dataIndex: 79 }, pane) as { x: number }).x;
+  const start = space(), right = last();
+  const wheel = async (target: HTMLElement, deltaY: number) => {
+    const event = new dom.window.WheelEvent("wheel", { bubbles: true, cancelable: true, clientX: 50, deltaX: 4, deltaY });
+    await act(async () => { target.dispatchEvent(event); });
+    return event.defaultPrevented;
+  };
+  const control = host.parentElement!.appendChild(document.createElement("button"));
+  assert.equal(await wheel(control, -120), false, "other controls leave scrolling to the page");
+  assert.equal(await wheel(plot, 120), true);
+  assert.equal(space(), start);
+  assert.equal(inspected(), false, "a wheel at the limit leaves automatic history selection alone");
+  assert.equal(await wheel(plot, -120), true);
+  assert.ok(space() > start);
+  assert.ok(Math.abs(last() - right) <= 1);
+  assert.equal(inspected(), true);
+  control.dataset.chartLegend = "";
+  assert.equal(await wheel(control, 120), true, "scrolling over the legend zooms the same plot");
+  assert.ok(Math.abs(space() - start) < .001);
+});
+
+/** The time of the bar being inspected, in the row above the plot. With none inspected that row shows the newest bar. */
+const inspectedTime = (host: HTMLElement) => host.closest("[data-kline-chart]")?.querySelector<HTMLTimeElement>("[data-kline-readout] time");
+
+for (const interval of ["15m", "1s", "15s", "30s", "30m", "12h"] as const) test(`plain wheel at the latest bar keeps following through a history correction (${interval})`, async t => {
+  let now = 1_795_000_500_000 + 79_000;
+  if (interval === "1s") t.mock.method(Date, "now", () => now);
+  const { chart, plot, show, host } = await candles(t, false, 80, { interval });
+  const period = chart.getPeriod()!;
+  assert.equal(`${period.span}${period.type[0]}`, interval);
+  await zoom(plot, -110, 3, false);
+  const x = (dataIndex: number) => (chart.convertToPixel({ dataIndex }, pane) as { x: number }).x;
+  const right = x(79);
+  const zoomed = chart.getBarSpace().bar;
+  const start = interval === "1s" ? 4 : 0;
+  now += 4_000;
+  await show(84 - start, true, undefined, start);
+  const latest = chart.getDataList().length - 1;
+  const expected = candleBucketStart(interval, 1_795_000_500_000) + 83 * candleIntervalMs(interval);
+  assert.equal(chart.getDataList()[latest]?.timestamp, expected);
+  assert.equal(chart.getBarSpace().bar, zoomed);
+  assert.ok(Math.abs(x(latest) - right) <= 1, `newest bar moved from ${right} to ${x(latest)}`);
+  if (interval === "15s" || interval === "30s") {
+    await act(async () => { host.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "End" })); });
+    const time = inspectedTime(host)!;
+    assert.equal(time.dateTime, new Date(expected).toISOString());
+    assert.match(time.textContent ?? "", interval === "15s" ? /\d\d:\d\d:45/ : /\d\d:\d\d:30/);
+  }
+});
+
+test("KLine plain wheel keeps following new bars until the reader pans into history", async t => {
+  const { chart, plot, show } = await candles(t);
+  await zoom(plot, -110, 3, false);
+  const x = (dataIndex: number) => (chart.convertToPixel({ dataIndex }, pane) as { x: number }).x;
+  const right = x(79);
+  await show(81);
+  assert.ok(Math.abs(x(80) - right) <= 1);
+  await drag(plot, 180, 0);
+  const end = chart.getVisibleRange().realTo;
+  assert.ok(end < 80);
+  await zoom(plot, -110, 1, false);
+  assert.equal(chart.getVisibleRange().realTo, end);
+  const placed = x(50);
+  await show(82);
+  assert.ok(Math.abs(x(50) - placed) <= 1);
+});
+
+test("sideways pans by pixels, modified wheel zooms at the pointer", async t => {
   const { chart, plot, point, inspected } = await candles(t);
   mouse(chart.getDom()!, "mouseenter", 200, 80);
   const wheel = async (init: WheelEventInit) => {
@@ -464,10 +535,6 @@ test("vertical wheel reaches the page, sideways pans by pixels, modified wheel z
   };
   const space = () => chart.getBarSpace().bar;
   const start = space(), before = point();
-  assert.equal(await wheel({ deltaY: 120, deltaX: 4 }), false, "page owns vertical scroll");
-  assert.equal(space(), start);
-  assert.equal(inspected(), false, "scrolling the page leaves automatic history selection alone");
-  assert.deepEqual(point(), before);
   assert.equal(await wheel({ deltaX: -2, deltaMode: 1 }), true);
   assert.equal(point().x, before.x + 32);
   assert.equal(inspected(), true);
@@ -500,7 +567,7 @@ test("a narrow computer still accepts a mouse, but a touch double tap does not r
 test("the readout follows a stationary pointer on pan and the keyboard can still step", async t => {
   const { chart, plot, host, point } = await candles(t);
   const x = point().x;
-  const time = () => host.parentElement?.querySelector("time")?.dateTime;
+  const time = () => inspectedTime(host)?.dateTime;
   const at = (index: number) => new Date(chart.getDataList()[index]!.timestamp).toISOString();
   await act(async () => {
     mouse(chart.getDom()!, "mouseenter", x, 90);
@@ -651,14 +718,17 @@ test("a double click leaves the automatic close-up for the whole range", async t
 const everything = (chart: Awaited<ReturnType<typeof candles>>["chart"], top = 5800) =>
   chart.getVisibleRange().realFrom <= 0 && chart.getVisibleRange().realTo >= chart.getDataList().length && chart.getYAxes(pane)[0]!.getRange().to >= top;
 
-test("a chosen candle size opens on the whole range when its candles fit at one pixel each", async t => {
-  const { chart } = await candles(t, true, 300, { automatic: false });
-  assert.ok(everything(chart));
+for (const [size, automatic] of [[300, false], [2_000, false], [2_000, true]] as const) test(`${size} candles ${automatic ? "" : "of a chosen size "}open on the newest ones, and a double click shows them all`, async t => {
+  const { chart, plot } = await candles(t, false, size, { automatic });
+  const { realFrom, realTo } = chart.getVisibleRange();
+  assert.ok(chart.getBarSpace().bar >= 5 && realTo >= size && realTo - realFrom < 130, JSON.stringify(chart.getVisibleRange()));
+  await act(async () => { mouse(plot, "dblclick", 200, 80); await frames(); });
+  assert.ok(everything(chart, 1060), JSON.stringify(chart.getVisibleRange()));
 });
 
 type PlotChart = Awaited<ReturnType<typeof candles>>["chart"];
 
-test("a chart fitted before its price axis has a width still opens from its first candle", async t => {
+test("a chart fitted before its price axis has a width still opens on its newest candle", async t => {
   const library = Object.getPrototypeOf((await candles(t)).chart) as PlotChart;
   let measured = false;
   const { getSize, setBarSpace } = library;
@@ -673,11 +743,25 @@ test("a chart fitted before its price axis has a width still opens from its firs
   });
   const { chart } = await candles(t, true, 300, { automatic: false });
   assert.ok(measured);
-  assert.ok(everything(chart), JSON.stringify(chart.getVisibleRange()));
+  const newest = chart.convertToPixel({ dataIndex: 299 }, pane) as { x: number };
+  assert.ok(newest.x > 0 && newest.x <= chart.getSize("candle_pane", "main")!.width - 12, `the newest at ${newest.x}`);
 });
 
-test("a chosen candle size opens on the whole range when its candles are under a pixel each", async t => {
+for (const phone of [false, true]) test(`the visible move fills at least 70% of the ${phone ? "phone's " : ""}price area`, async t => {
+  if (phone) {
+    const media = window.matchMedia;
+    t.mock.method(window, "matchMedia", (query: string) => ({ ...media(query), matches: query.includes("coarse") || query.includes("760px") }));
+  }
+  const { chart } = await candles(t);
+  const y = (value: number) => (chart.convertToPixel({ value }, pane) as { y: number }).y;
+  const { height } = chart.getSize("candle_pane", "main")!;
+  assert.ok((y(1000) - y(1060)) / height >= .69, `${y(1000) - y(1060)} of ${height} px`);
+  assert.ok(y(1060) >= 12 && y(1000) <= height - 16, "and stays clear of both edges");
+});
+
+test("a double click shows a whole history whose candles are under a pixel each", async t => {
   const { chart, plot } = await candles(t, true, 2000, { automatic: false });
+  await act(async () => { mouse(plot, "dblclick", 200, 80); await frames(); });
   assert.ok(chart.getBarSpace().bar < 1);
   assert.ok(everything(chart), JSON.stringify(chart.getVisibleRange()));
   assert.equal(chart.getOverlays({ groupId: "key-levels" }).length, 0);
@@ -716,13 +800,16 @@ function sizedPlot(t: TestContext) {
   return { container, root };
 }
 
-async function tradingView(t: TestContext, liveViewport: boolean, size = 60) {
+async function tradingView(t: TestContext, liveViewport: boolean, size = 60, coinInterval?: CandleInterval) {
   const { container, root } = sizedPlot(t);
-  const data = Array.from({ length: size }, (_, i) => ({ time: chartTimestamp(1_795_000_000_000 + i * 60_000), value: i }));
+  if (!liveViewport) container.dataset.poolPlot = "";
+  const intervalMs = candleIntervalMs(coinInterval ?? "1m");
+  const start = coinInterval ? candleBucketStart(coinInterval, 1_795_000_000_000) : 1_795_000_000_000;
+  const data = Array.from({ length: size }, (_, i) => ({ time: chartTimestamp(start + i * intervalMs), value: i }));
   const series: ChartSeries[] = [{ type: "Line", data }];
   let handle: ChartHandle | undefined;
   const show = async (data: ChartSeries[], timeline?: number[]) => {
-    await act(async () => root.render(<TradingViewChart livePool liveViewport={liveViewport} series={data} timeline={timeline} onReady={next => { handle = next; }} />));
+    await act(async () => root.render(<TradingViewChart livePool liveViewport={liveViewport} coinAxes={!!coinInterval} intervalMs={intervalMs} series={data} timeline={timeline} onReady={next => { handle = next; }} />));
     await act(frames);
   };
   await show(series);
@@ -736,6 +823,24 @@ async function tradingView(t: TestContext, liveViewport: boolean, size = 60) {
   const prices = chart.priceScale("right");
   return { chart, plot, x, y, prices, show, data, handle: () => handle! };
 }
+
+for (const interval of ["15s", "30s", "30m", "12h"] as const) test(`TradingView separates ${interval} timestamps and zooms at the latest bar`, async t => {
+  const step = candleIntervalMs(interval);
+  const { chart, plot, data, show } = await tradingView(t, true, 80, interval);
+  const scale = chart.timeScale();
+  const { TickMarkType } = await import("lightweight-charts");
+  const options: import("lightweight-charts").TimeScaleOptions = chart.options().timeScale;
+  assert.equal(options.secondsVisible, interval.endsWith("s"));
+  const tick = options.tickMarkFormatter!(chartTimestamp(Date.UTC(2026, 10, 26, 12)), TickMarkType.Time, "en-GB");
+  assert.equal(tick, interval.endsWith("s") ? "12:00:00" : "12:00");
+  const spacing = scale.options().barSpacing;
+  await zoom(plot, -110, 3, false);
+  assert.ok(scale.options().barSpacing > spacing);
+  const right = scale.timeToCoordinate(data.at(-1)!.time)!;
+  const next = chartTimestamp(candleBucketStart(interval, 1_795_000_000_000) + data.length * step);
+  await show([{ type: "Line", data: [...data, { time: next, value: data.length }] }]);
+  assert.ok(Math.abs(scale.timeToCoordinate(next)! - right) <= 1);
+});
 
 for (const live of [true, false]) test(`TradingView liveViewport=${live} steps from the current time after earlier bars arrive mid-drag`, async t => {
   const { plot, x, data, show } = await tradingView(t, live);
@@ -969,10 +1074,56 @@ test("TradingView scales about the last price, then the grabbed price when brows
   assert.ok(Math.abs(Number(line.priceToCoordinate(grabbed)) - 120) <= 1);
 });
 
-async function zoom(plot: HTMLElement, deltaY: number, repeats = 1) {
+test("a pool wallet marker passes the wheel to its chart while other controls leave it to the page", async t => {
+  const { chart, plot } = await tradingView(t, false);
+  const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+  const { WalletChartMarkers } = await import("./WalletChartMarkers.tsx");
+  const { walletMarkerBadges } = await import("./wallet-markers.ts");
+  const badges = walletMarkerBadges([{
+    key: "buy", side: "buy", time: chartTimestamp(60_000), count: 1, labels: ["whale"], wallets: new Map([["0x1", 60_000]]),
+  }], 280, 140, 16, () => ({ x: 150, y: 65 }));
+  const layer = plot.closest("[data-pool-plot]")!.appendChild(document.createElement("div"));
+  const root = createRoot(layer);
+  t.after(async () => { await act(async () => root.unmount()); });
+  await act(async () => root.render(<AppRouterContext value={{} as never}><WalletChartMarkers badges={badges} /></AppRouterContext>));
+  const before = chart.timeScale().getVisibleLogicalRange()!;
+  const wheel = new dom.window.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -110 });
+  assert.equal(layer.dispatchEvent(wheel), true);
+  await zoom(layer.querySelector("button")!, -110, 1, false);
+  assert.ok(chart.timeScale().getVisibleLogicalRange()!.from > before.from);
+});
+
+test("TradingView plain wheel keeps the live gutter and stays in history after a pan", async t => {
+  const { chart, plot, data, handle, show } = await tradingView(t, true);
+  const scale = chart.timeScale();
+  const range = () => scale.getVisibleLogicalRange()!;
+  const button = () => handle().host.parentElement!.querySelector("button");
+  const start = range();
+  await zoom(plot, -110, 4, false);
+  assert.ok(range().from > start.from);
+  assert.equal(button(), null);
+  const right = scale.timeToCoordinate(data.at(-1)!.time);
+  assert.ok(right !== null && right >= 0 && right < scale.width());
+  const next = chartTimestamp(1_795_003_600_000);
+  await show([{ type: "Line", data: [...data, { time: next, value: 60 }] }]);
+  const updated = scale.timeToCoordinate(next);
+  assert.ok(updated !== null && updated >= 0 && updated < scale.width());
+  assert.ok(Math.abs(updated - right) <= 1);
+  await drag(plot, 180, 0);
+  assert.equal(button()?.textContent, "Back to live");
+  const history = range();
+  assert.ok(history.to < data.length - 1);
+  await zoom(plot, -110, 1, false);
+  assert.ok(range().from > history.from);
+  assert.ok(Math.abs(range().to - history.to) < .01);
+});
+
+async function zoom(plot: HTMLElement, deltaY: number, repeats = 1, ctrlKey = true) {
   await act(async () => {
     for (let i = 0; i < repeats; i++) {
-      plot.dispatchEvent(new dom.window.WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, clientX: 215, deltaY }));
+      const event = new dom.window.WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey, clientX: 215, deltaY });
+      plot.dispatchEvent(event);
+      if (!ctrlKey) assert.equal(event.defaultPrevented, true);
     }
     await frames();
   });
@@ -1034,6 +1185,7 @@ async function chartPage(t: TestContext, automatic = false) {
   const { CoinPageRanges } = await import("./kline/chart-coin.ts");
   await loadCoinRenderer();
   const { container, root } = mount(t);
+  container.setAttribute("data-blast-ui", "");
   const poolKey = "blast_curve:0x1";
   const controls = { range: "all", interval: "15m" } as const;
   const at = 1_795_000_500_000;
@@ -1060,11 +1212,19 @@ async function chartPage(t: TestContext, automatic = false) {
   return { container, chart, plot, change, refresh, inspect };
 }
 
+async function repick(control: HTMLButtonElement) {
+  await act(async () => { control.focus(); control.click(); await frames(); });
+  if (control.hasAttribute("data-interval-menu")) {
+    const item = document.querySelector<HTMLButtonElement>('[data-interval-choices] button[aria-pressed="true"]')!;
+    await act(async () => { item.click(); await frames(); });
+  }
+}
+
 test("choosing the active interval before moving the plot stops later automatic interval changes", async t => {
   const { container, change, refresh, inspect } = await chartPage(t);
-  const control = container.querySelector<HTMLButtonElement>('[aria-label="Candle interval"] button[aria-checked="true"]')!;
+  const control = container.querySelector<HTMLButtonElement>('[data-interval-menu]')!;
   assert.equal(inspect.mock.callCount(), 0);
-  await act(async () => { control.click(); await frames(); });
+  await repick(control);
   assert.equal(inspect.mock.callCount(), 1);
   assert.equal(change.mock.callCount(), 0);
   assert.equal(refresh.mock.callCount(), 0);
@@ -1073,7 +1233,7 @@ test("choosing the active interval before moving the plot stops later automatic 
 for (const button of ["range", "interval"]) test(`pressing the active ${button} resets the mounted chart without a request or navigation`, async t => {
   const { container, chart, plot, change, refresh } = await chartPage(t);
   const control = container.querySelector<HTMLButtonElement>(button === "range"
-    ? '[data-return-window][aria-pressed="true"]' : '[aria-label="Candle interval"] button[aria-checked="true"]')!;
+    ? '[data-return-window][aria-pressed="true"]' : '[data-interval-menu]')!;
   assert.ok(control);
   const view = () => [chart.getBarSpace().bar, chart.getVisibleRange(), chart.getYAxes(pane)[0]!.getRange()];
   const url = window.location.href;
@@ -1081,7 +1241,10 @@ for (const button of ["range", "interval"]) test(`pressing the active ${button} 
   await zoom(plot, -100);
   await drag(plot, 70, 40);
   assert.notDeepEqual(view(), initial);
-  await act(async () => { control.focus(); control.click(); await frames(); });
+  // The price axis holds a wider label's room for a moment so its digits cannot shake the plot. Reset once that has passed.
+  const clock = Date.now;
+  t.mock.method(Date, "now", () => clock() + 1_000);
+  await repick(control);
   assert.equal(change.mock.callCount(), 0);
   assert.equal(refresh.mock.callCount(), 0);
   assert.equal(window.location.href, url);
@@ -1140,12 +1303,20 @@ test("phone opening, one-finger pan, pinch and hold keep the original coordinate
   });
   const pinched = snapshot();
   await act(async () => { touch("touchstart", [220, 95]); });
-  const held = await waitFor(() => host.parentElement?.querySelector("time")?.dateTime, "held candle readout");
+  const held = await waitFor(() => inspectedTime(host)?.dateTime, "held candle readout");
   await act(async () => { touch("touchend", [220, 95]); await frames(); });
-  assert.deepEqual(start, [406, 179, 6.5125, 11345.454545454546]);
-  assert.deepEqual(moved, [446, 179, 6.5125, 11345.454545454546]);
-  assert.deepEqual(pinched, [569, 215, 9.76875, 8103.896103896104]);
+  assert.deepEqual(start, [406, 186, 6.5125, 6807.272727272727]);
+  assert.deepEqual(moved, [446, 186, 6.5125, 6807.272727272727]);
+  assert.deepEqual(pinched, [569, 225, 9.76875, 4862.337662337663]);
   assert.equal(held, "2026-11-18T17:15:00.000Z");
+  const before = snapshot();
+  await act(async () => {
+    touch("touchstart", [12, 90]);
+    touch("touchmove", [160, 90]);
+    touch("touchend", [160, 90]);
+    await frames();
+  });
+  assert.deepEqual(snapshot(), before, "a swipe from the screen's left edge goes back a page and leaves the chart alone");
 });
 
 test("KLine's keyboard and time axis respect the same zoom limit", async t => {
@@ -1230,9 +1401,9 @@ for (const button of ["range", "interval"]) test(`repeating the active ${button}
   const { container, chart, plot, change, refresh } = await chartPage(t, true);
   assert.ok(chart.getVisibleRange().realFrom > 4);
   const control = container.querySelector<HTMLButtonElement>(button === "range"
-    ? '[data-return-window][aria-pressed="true"]' : '[aria-label="Candle interval"] button[aria-checked="true"]')!;
+    ? '[data-return-window][aria-pressed="true"]' : '[data-interval-menu]')!;
   const url = window.location.href;
-  await act(async () => { control.click(); await frames(); });
+  await repick(control);
   const full = () => chart.getVisibleRange().realFrom <= 0 && chart.getYAxes(pane)[0]!.getRange().to >= 5800;
   assert.ok(full());
   await zoom(plot, -100);

@@ -5,14 +5,14 @@ import { canvasFile } from "#web/components/blast-ui/save-card.ts";
 
 import type { ChartControls } from "./chart-model.ts";
 
-type Pictured = Readonly<{ source: Readonly<{ symbol: string }>; marketCap: boolean; controls: ChartControls }>;
+type Pictured = Readonly<{ source: Readonly<{ symbol: string }>; marketCap: boolean; smoothed: boolean; controls: ChartControls }>;
 
 /** Room over the plot for the coin's name, CSS px. */
 const HEAD = 44;
 const PAD = 14;
 
 /** The plot under a line that says what it shows, so the picture still makes sense away from the page. */
-async function drawPicture(plot: string, { source, marketCap, controls }: Pictured): Promise<HTMLCanvasElement> {
+async function drawPicture(plot: string, { source, marketCap, controls, smoothed }: Pictured): Promise<HTMLCanvasElement> {
   const image = new Image();
   image.src = plot;
   await image.decode();
@@ -29,11 +29,14 @@ async function drawPicture(plot: string, { source, marketCap, controls }: Pictur
   context.textBaseline = "middle";
   context.fillStyle = css.color;
   context.font = `600 16px ${css.fontFamily}`;
-  context.fillText(source.symbol, PAD, HEAD / 2);
-  const after = PAD + context.measureText(source.symbol).width + 10;
+  const width = canvas.width / ratio;
+  const symbolWidth = Math.min(context.measureText(source.symbol).width, width * .3);
+  context.fillText(source.symbol, PAD, HEAD / 2, symbolWidth);
+  const after = PAD + symbolWidth + 10;
   context.font = `500 13px ${css.fontFamily}`;
   context.globalAlpha = .65;
-  context.fillText(`${marketCap ? "Market cap" : "Price"} · ${controls.interval}`, after, HEAD / 2);
+  const caption = `${marketCap ? "Market cap" : "Price"} · ${controls.interval}${smoothed ? " · Heikin Ashi" : ""}`;
+  context.fillText(caption, after, HEAD / 2, Math.max(1, width - PAD - after - context.measureText("blast.fun").width - 10));
   context.textAlign = "right";
   context.fillText("blast.fun", canvas.width / ratio - PAD, HEAD / 2);
   return canvas;

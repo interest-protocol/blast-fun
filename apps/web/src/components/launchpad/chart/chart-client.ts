@@ -1,12 +1,14 @@
-import { candleBucketStart, readMigratedChart, readPoolCandles, readPoolTrades, TRADE_PAGE, type ChartRoute, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { CANDLE_PAGE, candleBucketStart, candleIntervalMs, readMigratedChart, readPoolCandles, readPoolTrades, sourceCandleInterval, TRADE_PAGE, type CandleRequest, type ChartRoute, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { sectionFromRead, type Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
 import { responseError } from "#web/lib/errors.ts";
-import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartCandlePage, type ChartControls } from "./chart-model";
+import { afterChartSourceRead, chartKey, chartRequest, initialChart, type ChartCandlePage, type ChartControls, type ChartRequest } from "./chart-model";
+import { joinInterval } from "./chart-history.ts";
+import type { OlderPage } from "./older-seconds.ts";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
-import { candlesFromTrades, sameChartMigration } from "./chart-live-model";
+import { wholeSeconds, sameChartMigration } from "./chart-live-model";
 
 /**
  * Which pools the browser charts (through this app's `/api/launchpad/market`
@@ -120,12 +122,60 @@ export function chartTailRequest(controls: ChartControls, now: number) {
   return { interval, limit, capped };
 }
 
+/** At most one native page per pool. Only the HTTP read uses the finer interval. */
+function sourceRequest(request: ChartRequest) {
+  const interval = sourceCandleInterval(request.interval);
+  const parts = candleIntervalMs(request.interval) / candleIntervalMs(interval);
+  const wanted = (request.limit ?? CANDLE_PAGE.default) * parts;
+  return { ...request, interval, limit: Math.min(CANDLE_PAGE.max, wanted), capped: request.capped || wanted > CANDLE_PAGE.max };
+}
+
+/** A full page can start inside a displayed candle. Its earlier trades are unknown. */
+function displayPage(page: PoolCandlePage, request: ChartRequest): StreamChartPage {
+  const { interval, limit = CANDLE_PAGE.default } = request;
+  if (page.interval === interval) return page;
+  const source = sourceRequest(request);
+  const full = page.candles.length >= source.limit;
+  const first = page.candles[0];
+  const partial = full && first && first.bucketStart !== candleBucketStart(interval, first.bucketStart);
+  const joined = joinInterval(page.candles, interval);
+  if (partial) joined.shift();
+  // Cropping to an explicitly chosen time span isn't a missing piece of that span.
+  const truncated = source.capped && (full || joined.length > limit);
+  return { ...page, interval, candles: joined.slice(-limit), ...(truncated && { truncated: true }) };
+}
+
 export async function readChartPool(poolKey: string, controls: ChartControls, dependencies: MarketDataDependencies, now: number, migration: MigrationMarker | null = null): Promise<ChartPoolRead> {
   if (controls.range === "live") return readLiveTrades(poolKey, dependencies, migration);
-  const read = await readPoolCandles(poolKey, chartTailRequest(controls, now), dependencies);
+  const request = chartTailRequest(controls, now);
+  const read = await readPoolCandles(poolKey, sourceRequest(request), dependencies);
   if (read.status === "unavailable") return { section: sectionFromRead(read, () => false), page: null };
   if (read.data.kind === "refused") return { section: { state: "unavailable", reason: `refused:${read.data.error.code}`, provenance: read.provenance }, page: null };
-  return { section: sectionFromRead({ ...read, data: read.data.value }, (page) => page.candles.length === 0), page: read.data.value };
+  const page = displayPage(read.data.value, request);
+  return { section: sectionFromRead({ ...read, data: page }, (data) => data.candles.length === 0), page };
+}
+
+/** `dependencies` that remember the first refusal. A read keeps none of its headers, and a busy server's wait is one of them. */
+function hearRefusal(dependencies: MarketDataDependencies) {
+  let refusal: Response | undefined;
+  const fetch: typeof dependencies.fetch = async (input, init) => {
+    const response = await dependencies.fetch(input, init);
+    if (!response.ok) refusal ??= response;
+    return response;
+  };
+  return { dependencies: { ...dependencies, fetch }, refusal: () => refusal };
+}
+
+/** One-second candles from before `to`, for a live chart going further back. Null when the pool did not answer; throws a refusal, which can say how long to wait. */
+export async function readOlderCandles(poolKey: string, request: CandleRequest, dependencies: MarketDataDependencies): Promise<OlderPage | null> {
+  const heard = hearRefusal(dependencies);
+  const read = await readPoolCandles(poolKey, request, heard.dependencies);
+  if (read.status === "unavailable" || read.data.kind === "refused") {
+    const refusal = heard.refusal();
+    if (refusal) throw responseError(null, refusal);
+    return null;
+  }
+  return { candles: read.data.value.candles, through: read.provenance.timestampMs ?? 0 };
 }
 
 /** The bounded tape gives Live real timestamps and the last observed trade even after a quiet spell. */
@@ -135,11 +185,12 @@ async function readLiveTrades(poolKey: string, dependencies: MarketDataDependenc
   if (read.data.kind === "refused") return { section: { state: "unavailable", reason: `refused:${read.data.error.code}`, provenance: read.provenance }, page: null };
   const tape = read.data.value.trades;
   const liveTrades = tape.slice().reverse();
+  const truncated = tape.length === TRADE_PAGE.max;
   const venue = poolKey.split(":")[0] as PoolCandlePage["venue"];
   const page: StreamChartPage = {
     poolKey, venue, source: venue === "blast_curve" ? "curve" : "venue",
-    interval: "1s", migration, liveTrades, candles: candlesFromTrades(liveTrades),
-    truncated: tape.length === TRADE_PAGE.max,
+    interval: "1s", migration, liveTrades, truncated,
+    candles: wholeSeconds(liveTrades, truncated),
   };
   return { section: sectionFromRead({ ...read, data: page }, (page) => page.liveTrades?.length === 0), page };
 }
@@ -151,15 +202,12 @@ export type NewestTrade = Readonly<{ trade: Pick<PoolTrade, "cursor" | "price"> 
 const NEWEST_TRADES = 20;
 
 export async function readNewestTrade(poolKey: string, dependencies: MarketDataDependencies): Promise<NewestTrade> {
-  // The read keeps none of a refusal's headers, and a busy server's wait is one of them.
-  let refusal: Response | undefined;
-  const fetch: typeof dependencies.fetch = async (input, init) => {
-    const response = await dependencies.fetch(input, init);
-    if (!response.ok) refusal ??= response;
-    return response;
-  };
-  const read = await readPoolTrades(poolKey, { limit: NEWEST_TRADES }, { ...dependencies, fetch });
-  if (read.status === "unavailable" || read.data.kind === "refused" || read.provenance.checkpoint === null) throw refusal ? responseError(null, refusal) : new Error("The pool's newest trade is unavailable");
+  const heard = hearRefusal(dependencies);
+  const read = await readPoolTrades(poolKey, { limit: NEWEST_TRADES }, heard.dependencies);
+  if (read.status === "unavailable" || read.data.kind === "refused" || read.provenance.checkpoint === null) {
+    const refusal = heard.refusal();
+    throw refusal ? responseError(null, refusal) : new Error("The pool's newest trade is unavailable");
+  }
   return { trade: read.data.value.trades.find(({ kind }) => kind !== "opening_round_fill") ?? null, checkpoint: read.provenance.checkpoint };
 }
 
@@ -177,8 +225,11 @@ export async function readChart(
 ): Promise<MigratedChart> {
   const request = chartRequest(controls, now);
   const route = chartRoute(source, known);
-  const chart = await readMigratedChart(route, request, dependencies);
+  const native = sourceRequest(request);
+  let chart = await readMigratedChart(route, native, dependencies);
   const learned = chartRoute(source, chart.migration);
-  if (route.venuePoolKey !== null || learned.venuePoolKey === null) return chart;
-  return readMigratedChart(learned, request, dependencies);
+  if (route.venuePoolKey === null && learned.venuePoolKey !== null) chart = await readMigratedChart(learned, native, dependencies);
+  if (native.interval === request.interval) return chart;
+  const display = (section: Section<PoolCandlePage>) => "data" in section ? { ...section, data: displayPage(section.data, request) } : section;
+  return { ...chart, curve: display(chart.curve), venue: chart.venue && display(chart.venue) };
 }

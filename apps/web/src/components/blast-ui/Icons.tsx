@@ -14,7 +14,7 @@ import { VERIFIED_CHECK_PATH } from "./kit/verified-check.ts";
  *
  * What they mean: bolt = Quick Buy and Blast mode, coins = your coins and what a quick buy spends,
  * helmet = Blast, check = verified or done, megaphone = boosted, plus = launch or add,
- * sliders = filters and settings, tray = something to claim.
+ * funnel = filter rows, sliders = settings, tray = something to claim.
  */
 export type IconProps = Readonly<{ className?: string; size?: number; strokeWidth?: number | string }>;
 
@@ -460,6 +460,11 @@ export const GripIcon = (p: IconProps) => (
 );
 
 /** Filters, and the account's Settings. */
+/** Standard filter funnel. A filled funnel marks an active filter. */
+export const FunnelIcon = ({ active, ...p }: IconProps & { active?: boolean }) => (
+  <LineIcon {...p}><path d="M3 4h18l-7 9v7h-4v-7z" fill={active ? "currentColor" : "none"} /></LineIcon>
+);
+
 export const SlidersIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></LineIcon>
 );

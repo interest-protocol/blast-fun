@@ -452,7 +452,7 @@ test("a pending market holds the compact chart and waits to request history unti
 
 for (const sameSize of [true, false]) test(`on the coin page a pending market keeps the candles the press drew, as a picture, until the live chart takes them over${sameSize ? "" : " on another size, with no price from before them"}`, async (t) => {
   installNoopCanvas({ window: testWindow }, (text) => text.length * 8);
-  const { saleOpeningControls } = await import("#web/components/launchpad/chart/chart-model.ts");
+  const { LIVE_CHART_CONTROLS, saleOpeningControls } = await import("#web/components/launchpad/chart/chart-model.ts");
   const { poolCandlesKey, readPoolCandles } = await import("../social/coins/pool-candles.ts");
   const { chartPriceRead } = await import("#web/components/launchpad/chart/chart-live-price.ts");
   const { priceQuery } = await import("../social/prices/price-client.ts");
@@ -478,6 +478,8 @@ for (const sameSize of [true, false]) test(`on the coin page a pending market ke
     const { pathname, searchParams } = new URL(String(input), "https://blast.test");
     requests.push(pathname);
     if (pathname === "/api/social/home/market") return market.promise;
+    // A quiet pool: nobody traded it lately, so a first visit opens on its history.
+    if (pathname.endsWith("/trades")) return Response.json({ provenance: { ...answer.provenance, observed_ms: now, lag_ms: 400 }, trades: [] });
     if (sameSize || !pathname.endsWith("/candles") || searchParams.get("interval") !== "15m") return new Promise<Response>(() => {});
     asked.push(searchParams.get("at"));
     if (!searchParams.has("at")) return page("15m", seen - 5, "1");
@@ -490,6 +492,7 @@ for (const sameSize of [true, false]) test(`on the coin page a pending market ke
   const client = createTestQueryClient({ queries: { gcTime: 60_000, staleTime: 60_000 } });
   client.setQueryData(queryKeys.appHome("24h"), { as_of: { timestamp_ms: now }, columns: { new: [], graduating: [], graduated: [coin] } } as never);
   client.setQueryData(poolCandlesKey(poolKey, controls), await readPoolCandles(poolKey, controls, new AbortController().signal, null));
+  client.setQueryData(poolCandlesKey(poolKey, LIVE_CHART_CONTROLS), await readPoolCandles(poolKey, LIVE_CHART_CONTROLS, new AbortController().signal, null));
   client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(coin.quote.type), window: "1h" }).queryKey, { price_usd: "1", price_as_of_ms: now } as never);
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -504,6 +507,9 @@ for (const sameSize of [true, false]) test(`on the coin page a pending market ke
   assert.equal(container.querySelector('[aria-label="Loading price history"]'), null);
   assert.ok(requests.includes("/api/social/home/market"), "the market is still on its way");
   assert.ok(container.querySelector("[data-cap-label]"), "the header holds the market cap's place, which sets a phone's plot height");
+  assert.ok(container.querySelector("[data-cap-price]"), "the presale price keeps its own column");
+  assert.deepEqual([...container.querySelectorAll("[data-header-facts] dt")].map((cell) => cell.textContent),
+    ["24h volume", "Holders", "USD high"], "all three facts keep their places while the pool loads");
   assert.ok(!requests.some((path) => path.endsWith("/candles")), "the picture reads nothing");
   assert.ok(container.querySelector("[inert] [data-kline-plot]"));
   await act(async () => { market.resolve(Response.json(fixtureCoinMarket({ quote: coin.quote, pool: { id: poolKey.slice("cetus:".length), venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: now } }))); });
@@ -651,6 +657,9 @@ test("the live coin's FDV, holders and day's volume replace the last read's", ()
 
 test("a graduated pool waits for proof of its price and names its move as the last 24 hours", async (t) => {
   const { publishChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
+  // A chart of history, picked before: a first visit would try 1 second candles, which this test does not serve.
+  window.localStorage.setItem("blast.coin-chart.controls", "range=all");
+  t.after(() => window.localStorage.removeItem("blast.coin-chart.controls"));
   const client = createTestQueryClient();
   const detail = fixtureDetail("kstl");
   const pool = { id: `0x${"9".repeat(64)}`, venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
@@ -719,8 +728,8 @@ test("a graduated pool waits for proof of its price and names its move as the la
   await publish("0.000798", 7);
   await waitFor(() => /\+100\.00% 24h/.test(container.textContent ?? ""), "the move follows the next trade", 5_000);
   assert.equal(daily(), "1D+100%");
-  // Every period follows the same trade ($0.798), and a sale with no price a month back has no month to show.
-  assert.deepEqual([...container.querySelectorAll("[data-return-window]")].map((tile) => tile.textContent), ["1h+99.5%", "6h+149%", "1D+100%", "1W+698%", "All−50%"]);
+  // Every period follows the same trade ($0.798), and a sale without a month of prices keeps its shortcut.
+  assert.deepEqual([...container.querySelectorAll("[data-return-window]")].map((tile) => tile.textContent), ["1D+100%", "1W+698%", "1M", "3M—", "1Y—", "All−50%"]);
   // The price line in the quote coin: the move still follows the live price in dollars, as the market cap above it does.
   const currency = container.querySelector<HTMLSelectElement>('select[aria-label="Price currency"]');
   assert.ok(currency);

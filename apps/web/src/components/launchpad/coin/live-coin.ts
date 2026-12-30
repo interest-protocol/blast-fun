@@ -4,6 +4,7 @@ import { bpsOrNull } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
+import { exactAtoms } from "@blast/core/lib/exact-amount.ts";
 import { quoteValueUsd } from "@blast/core/modules/launchpad-contract/market-cap-usd.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 
@@ -20,6 +21,9 @@ export type LiveWindow = Readonly<{
   sells: number | null;
   trades: number | null;
   volumeUsd: string | null;
+  /** What wallets paid in and took out, in dollars of the quote coin's price now. */
+  boughtUsd: string | null;
+  soldUsd: string | null;
   /** The move over the window in basis points. */
   changeBps: number | null;
 }>;
@@ -106,6 +110,8 @@ export type LiveCoinStats = Readonly<{
  */
 export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
   /** The frame's own window type, so a field the reader adds needs no second declaration here. */
+  const quoteDecimals = frame.quote_decimals == null ? null : Number(frame.quote_decimals);
+  const inUsd = (atoms: string | null | undefined) => quoteValueUsd(exactAtoms(atoms, quoteDecimals), frame.quote_usd);
   const windowOf = (window: NonNullable<CoinStatsFrame["windows"]>["5m"]): LiveWindow => ({
     buyers: window?.buyers ?? null,
     sellers: window?.sellers ?? null,
@@ -113,6 +119,8 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
     sells: window?.sells ?? null,
     trades: window?.trades ?? null,
     volumeUsd: window?.volume_usd ?? null,
+    boughtUsd: inUsd(window?.buy_quote),
+    soldUsd: inUsd(window?.sell_quote),
     changeBps: bpsOrNull(window?.change_bps),
   });
   const windows = frame.windows ?? null;
