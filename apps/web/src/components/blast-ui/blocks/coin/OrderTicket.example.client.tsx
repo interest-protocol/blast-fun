@@ -193,6 +193,7 @@ export function OrderTicketExample({ story }: Readonly<{ story: Story }>) {
     fees={amount ? feesOf(read(amount) * 0.56 / (sells(kind) ? JOEY_PER_SUI : 1), story === "limit-swap", isDca ? 0.28 : 0.08) : null}
     failure={story === "failure" ? "The order could not be placed. Nothing was sent. Try again." : null}
     action={{
+      terms: amount,
       verb: VERBS[kind],
       signIn: story === "signed-out" ? { href: "/sign-in", onClick: (event) => event.preventDefault() } : null,
       waiting: false,

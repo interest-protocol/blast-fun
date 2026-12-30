@@ -71,9 +71,7 @@ function PhoneTicket({ side, pay, get, trigger, settings, facts, costs, details 
   const locked = form.locked ?? ("working" in action && Boolean(action.working));
   const coin = side === "buy" ? pay.coin : get?.coin;
   const held = useHeldAction(root);
-  // An order goes as it was when the press began (`asPressed`); a trade goes only if nothing it says has changed since.
-  const terms = order ? undefined : [side, pay.value, pay.symbol, get.symbol].join(" ");
-  const button = "link" in action ? action : { ...action, terms, "aria-describedby": clsx(action["aria-describedby"], status, list) };
+  const button = "link" in action ? action : { ...action, "aria-describedby": clsx(action["aria-describedby"], status, list) };
 
   // A press on the amount asks for the keys.
   function onFocus({ target }: FocusEvent) {

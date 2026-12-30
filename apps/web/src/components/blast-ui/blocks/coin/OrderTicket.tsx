@@ -73,6 +73,8 @@ export type OrderTicketAction = Readonly<{
   /** Why it cannot go, on the action itself. A press goes to its `field` (`${id}-order-${field}`), or runs `fix`, which `reason` then names. */
   block: Readonly<{ reason: string; field: string; wrong?: boolean; short?: true; fix?: () => void }> | null;
   onPress: () => void;
+  /** Everything the order is made of but the live price. A press that began on another order sends nothing. */
+  terms: string;
 }>;
 
 /**
@@ -114,7 +116,7 @@ export function OrderTicket({ id, side, amount, limit, dca, facts, costs, fees, 
   />;
 }
 
-function orderAction(id: string, { signIn, verb, waiting, working, block, onPress }: OrderTicketAction): MainActionProps | Readonly<{ link: ReactNode }> {
+function orderAction(id: string, { signIn, verb, waiting, working, block, onPress, terms }: OrderTicketAction): MainActionProps | Readonly<{ link: ReactNode }> {
   if (signIn) return { link: <KitButtonLink href={signIn.href} onClick={signIn.onClick} prefetch={false} variant="primary" size="xl" block>Sign in</KitButtonLink> };
   const goTo = (field: string) => {
     const found = document.getElementById(`${id}-order-${field}`);
@@ -123,7 +125,7 @@ function orderAction(id: string, { signIn, verb, waiting, working, block, onPres
     else found?.focus();
   };
   return {
-    asPressed: true, verb, waiting, working, onPress,
+    asPressed: true, terms, verb, waiting, working, onPress,
     block: block && { reason: block.reason, tone: block.wrong ? "wrong" : "fill", fix: block.fix, goTo: () => goTo(block.field) },
   };
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ORDER_CALLS, unexpectedCommand } from "./aftermath-orders.ts";
-import { capAt, capAway, capTexts, dcaBlock, dcaFunded, dcaMost, dcaRequest, keeperSui, limitBlock, limitFunded, limitReceive, limitRequest, minimumPay, orderPayChoice, orderSpendable, parseCap, percentAway, placedSub, rateAt, swapEstimate, swapFloor, swappedOrderAmount, swappedSpend, swapShortBlock, typedAmountBlock, wholeNumber, type OrderFunds, type OrderMarket } from "./order-math.ts";
+import { capAt, capAway, capTexts, dcaBlock, dcaFunded, dcaMost, dcaRequest, keeperSui, limitBlock, limitFunded, limitReceive, limitRequest, minimumPay, orderNetworkFee, orderPayChoice, orderSpendable, parseCap, percentAway, placedSub, rateAt, swapEstimate, swapFloor, swappedOrderAmount, swappedSpend, swapShortBlock, typedAmountBlock, wholeNumber, type OrderFunds, type OrderMarket } from "./order-math.ts";
 import { parseTradeAmount } from "../amount.ts";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { amountWithSymbol, routedPaidText } from "#web/components/social/coins/pay-route.ts";
@@ -395,4 +395,14 @@ test("a DCA sends each trade to the chosen Sui address, otherwise uses Aftermath
     const block = dcaBlock(market, { ...draft, customRecipient: bad }, funds(null));
     assert.deepEqual([block?.field, block?.reason], ["recipient", reason], bad);
   }
+});
+
+// Astra, 2026-12-30: a limit order that swapped into SUI first said 0.08 SUI and kept 0.1 back.
+test("what the ticket calls the network fee is what an order that swaps into SUI keeps back", () => {
+  for (const keeper of [keeperSui(1), keeperSui(5)]) {
+    const paid = funds(null, { pay: { symbol: "USDC", decimals: 6, price: 1 }, swapping: true, balance: 90_000_000n, spendable: 90_000_000n, keeper, feeBps: 0 });
+    const brings = swapEstimate(20_000_000n, paid.pay, market)!;
+    assert.equal(brings - swappedSpend(market, 20_000_000n, paid)!, keeper + orderNetworkFee(market, true));
+  }
+  assert.deepEqual([orderNetworkFee(market, true), orderNetworkFee(market, false), orderNetworkFee(usdcMarket, true)], [50_000_000n, 30_000_000n, 30_000_000n]);
 });

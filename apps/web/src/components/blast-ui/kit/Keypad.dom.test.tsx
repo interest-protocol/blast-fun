@@ -71,6 +71,22 @@ test("two thumbs down at once both count, and a finger that slides pulls the she
   assert.equal(field.value, "50123");
 });
 
+// Astra, 2026-12-30: keys typed as they lifted, so 1 then 2 pressed over each other came out as 21.
+test("keys pressed over each other type in the order they went down, once each", async (t) => {
+  const { field, point, click } = await pad(t);
+  await point("1", "pointerdown", { pointerId: 1 });
+  await point("2", "pointerdown", { pointerId: 2 });
+  assert.equal(field.value, "501", "the next key ends the one before it");
+  await point("2", "pointerup", { pointerId: 2 });
+  await point("1", "pointerup", { pointerId: 1 });
+  await click("1", 1);
+  assert.equal(field.value, "5012");
+  await point("Delete", "pointerdown", { pointerId: 1 });
+  await point("7", "pointerdown", { pointerId: 2 });
+  await point("7", "pointerup", { pointerId: 2 });
+  assert.equal(field.value, "5017");
+});
+
 test("a keyboard and a screen reader press keys by a click", async (t) => {
   const { field, click } = await pad(t);
   await click("4");

@@ -235,6 +235,42 @@ test("on a phone, a network fee the wallet is asked for stands under the amount 
   assert.deepEqual(asks, [null, "2350349"], "only the second press agrees, to the fee it showed");
 });
 
+/** A Market buy of 5 whose price is whatever `price` says when it is asked for. */
+async function marketBuy(t: test.TestContext, price: { out: bigint }) {
+  const sent: string[] = [];
+  let asked = 0;
+  const view = await openTicket(t, { tab: "Limit", side: "buy", phone: true, market: {
+    amount: "5",
+    requestQuote: async (body) => {
+      asked += 1;
+      const quote = fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
+      return { status: "ok", body: { ...quote, amount_out: String(price.out), min_out: String(price.out * 99n / 100n) }, httpStatus: 200 };
+    },
+    trade: async ({ quote }) => { sent.push(quote.min_out!); return { status: "failed", code: "rejected", message: "No" }; },
+  } });
+  await view.choose("Market");
+  const button = () => view.tabOf("Market").closest("[data-blast-ui]")!.querySelector<HTMLButtonElement>("[data-trade]")!;
+  await waitFor(() => button().getAttribute("aria-disabled") !== "true", "a price for the amount", 3_000);
+  const events = (...all: Event[]) => act(async () => { for (const event of all) button().dispatchEvent(event); });
+  return { ...view, button, events, sent, asked: () => asked };
+}
+
+test("a Market price that falls while the button is held is asked about, never sent", async (t) => {
+  const price = { out: 1_000_000_000_000n };
+  const { button, events, sent, asked } = await marketBuy(t, price);
+  await events(DOWN());
+  price.out = 900_000_000_000n;
+  const before = asked();
+  await events(...UP());
+  await waitFor(() => asked() > before, "the press asks for its own price", 3_000);
+  await waitFor(() => /Price changed/.test(button().textContent!), "a second look", 3_000);
+  assert.match(button().textContent!, /^Price changed\. Buy \$5 of /, "it says again what leaves the wallet");
+  assert.deepEqual(sent, []);
+  await events(DOWN(), ...UP());
+  await waitFor(() => sent.length === 1, "the confirmed press", 3_000);
+  assert.deepEqual(sent, ["891000000000"]);
+});
+
 test("a limit's market cap and percent write each other, and a percent follows the live cap", async (t) => {
   const { field, type, row } = await openTicket(t, { tab: "Limit", side: "buy" });
   assert.deepEqual([field("target").value, field(PERCENT).value], ["1,200,000", "25"]);
@@ -977,17 +1013,16 @@ test("a refused swap is held against that amount only until the trader changes i
   assert.equal(view.text("[data-trade]"), "Place limit buy", "a new press asks for a new price");
 });
 
-// Astra, 2026-12-23: 25% was picked while the button was held, so 10 SUI was asked for with 99.98 SUI on the ticket.
-test("the ticket goes back to the amount its press ordered, whatever was picked while the button was down", async (t) => {
-  const { quoted, signed, view, alert } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
+// Astra, 2026-12-30: the earlier, larger amount went out after it was changed under the held button. Now neither goes.
+for (const tab of ["Limit", "DCA"] as const) test(`a ${tab} order that was changed while the button was down is not sent, and the ticket keeps the change`, async (t) => {
+  const { quoted, signed, view } = await routed(t, tab, "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
     await ticket.send(DOWN());
     await act(async () => [...ticket.ticket.querySelectorAll("button")].find((button) => button.textContent === "25%")!.click());
-    assert.equal(ticket.field("amount").value, "99.98");
     await ticket.send(...UP());
   });
-  assert.deepEqual([quoted, signed.length], [TEN_SUI, 0]);
-  assert.deepEqual([view.field("amount").value, view.text("[data-trade]")], ["10", "Use 10.4\u00a0SUI ($5 minimum)"]);
-  assert.match(alert, /too little for this order. Nothing was sent/);
+  assert.deepEqual([quoted.length, signed.length], [0, 0]);
+  assert.equal(view.field("amount").value, tab === "Limit" ? "99.98" : "99.93");
+  assert.equal(view.text('[role="alert"]'), null);
 });
 
 // Astra, 2026-12-23: the next wallet had the order's own coin, and was held to the last one's swap.

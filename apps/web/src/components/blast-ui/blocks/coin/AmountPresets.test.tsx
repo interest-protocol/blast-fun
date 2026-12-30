@@ -6,11 +6,13 @@ import type { ReactNode } from "react";
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
 import { amountPicks, parsePresetPrefs, PRESET_DEFAULT_PREFS, PRESET_PREFS_COOKIE, presetPrefsCookieLine, type AmountPick, type QuickPercents } from "../../preset-prefs.ts";
 
-installTestDom();
+Object.assign(globalThis, { InputEvent: installTestDom().window.InputEvent });
 const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { PresetPrefsProvider } = await import("../../use-preset-prefs.tsx");
 const { AmountPresets } = await import("./AmountPresets.tsx");
+const { Keypad } = await import("../../kit/Keypad.tsx");
+const { KeypadContext } = await import("../../kit/keypad-field.ts");
 
 const shareOf = (pick: AmountPick) => (pick === "max" ? 1_000 : Number(pick) * 10);
 /** A trade form whose amount follows the picks, over a balance of 1,000. */
@@ -70,6 +72,20 @@ test("a typed percent fills the amount at once, then stays as a pick on every tr
   await form.press("33%");
   await form.press("Max");
   assert.deepEqual(form.picked, ["33", "33", "max"]);
+});
+
+// Astra, 2026-12-30: the pad left the decimal mark out, so 1.5 read as 15 and filled ten times the amount.
+test("on a phone's own number pad, 1.5 stays 1.5 and fills nothing", async (t) => {
+  const form = await page(t, (onPick) => <KeypadContext value><div data-ticket><Form onPick={onPick} /><Keypad form={() => document.querySelector("[data-ticket]")} /></div></KeypadContext>);
+  const tap = async (key: string) => act(async () => [...form.mount.querySelectorAll<HTMLButtonElement>("[data-keypad-keys] button")].find((one) => one.textContent === key)!.click());
+  await act(async () => form.mount.querySelector<HTMLButtonElement>('[aria-label="Edit percents"]')!.click());
+  await tap("1");
+  assert.deepEqual(form.picked.splice(0), ["1"]);
+  await tap(".");
+  await tap("5");
+  assert.equal(form.field("First").value, "1.5");
+  assert.deepEqual([form.picked, form.red()], [[], ["First percent"]]);
+  assert.match(form.mount.querySelector('[role="alert"]')!.textContent!, /Use a whole number, 1 to 100/);
 });
 
 test("Enter and a press elsewhere keep the percents like Done; moving between the fields does not close them", async (t) => {

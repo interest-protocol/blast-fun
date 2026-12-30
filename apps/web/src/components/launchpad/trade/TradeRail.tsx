@@ -241,6 +241,7 @@ export function TradeRail<Input extends TradeInput>({
     side: direction, unresolved, lastTrade: session.lastTrade ?? null,
     conditions: { reading, problem, open: ready, payment: payment.block, amount, unpriced: payable && !tradable },
     paths: { toAmount: () => amountRef.current?.focus(), refresh: session.refresh, rereadBalances: () => { session.rereadBalances(); payment.reread?.(); } },
+    coins: [asset?.coinType, amountAsset?.quote.coinType],
     label: railLabel(phone, { direction, amount: state.input.amount, amountAsset, asset, received, symbol: traded?.symbol }),
     ready: tradable, waitsFor: waitsFor(reading, payment), minimumOut: preview?.minimumAtomic,
   });
@@ -462,10 +463,12 @@ function waitsFor(reading: boolean, { payBalance }: CurvePayment): string {
 }
 
 /** The one button of a curve trade: it stays in place through every step. */
-function useCurveAction<Input extends TradeInput>({ state, controller, side, unresolved, lastTrade, conditions, paths, label, ready, waitsFor, minimumOut }: Readonly<{
+function useCurveAction<Input extends TradeInput>({ state, controller, side, coins, unresolved, lastTrade, conditions, paths, label, ready, waitsFor, minimumOut }: Readonly<{
   state: ActionState<Input>;
   controller: ActionController<Input>;
   side: TradeDirection;
+  /** The coin traded and the coin paid with. */
+  coins: readonly (string | undefined)[];
   /** The side of a sent trade with no known result yet. */
   unresolved: TradeDirection | null;
   lastTrade: LastTrade | null;
@@ -491,11 +494,13 @@ function useCurveAction<Input extends TradeInput>({ state, controller, side, unr
     controller.edit({ ...state.input, minimumOut, walletPaysFee: asksWalletFee(state) });
     controller.submit({ confirmInWallet: true });
   };
+  // What a press sends, but for the live price: that goes as it was on screen when the press began (`asPressed`).
+  const terms = [side, ...coins, state.input.amount, state.input.slippageBps, wallet?.identity, asksWalletFee(state), reviewing && state.review.id].join(" ");
   const visitor = wallet !== null && !wallet.signedIn && !wallet.pending;
   const verb = reviewing ? `Trade updated. Confirm ${side}` : repeated.question ?? label;
   return {
     action: {
-      verb: visitor ? "Sign in" : verb, onPress: visitor ? openSignIn : trade, buys: !visitor && side === "buy",
+      asPressed: true, terms, verb: visitor ? "Sign in" : verb, onPress: visitor ? openSignIn : trade, buys: !visitor && side === "buy",
       block: stepBlock(state, conditions.amount.unit, controller, paths) ?? curveBlock({ ...conditions, wallet }, paths),
       waiting: wallet?.pending ? WAITING.session : !ready && !visitor && waitsFor,
       working: workingWords(state, side, unresolved),

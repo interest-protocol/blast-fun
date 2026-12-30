@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useEffect, useRef, type PointerEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, type PointerEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 
 import { ButtonBase } from "../ButtonBase.tsx";
 import { BackspaceIcon } from "../Icons.tsx";
@@ -30,33 +30,46 @@ export function Keypad({ form, disabled = false, className }: Readonly<{
     if (field) act(field);
   };
   const ready = () => form() !== null;
+  const down = useRef<Down | null>(null);
   // The keys leave the focus, and so the caret, in the field.
   return <div aria-label="Number pad" className={clsx(styles.keypad, className)} data-keypad-keys="" onMouseDown={(event) => event.preventDefault()} role="group">
-    {KEYS.map((key) => <Key disabled={disabled} key={key} ready={ready} label={key === "." ? "Decimal point" : undefined} onPress={() => type((field) => typeKey(field, key))}>{key}</Key>)}
-    <Key disabled={disabled} ready={ready} label="Delete" onHold={() => type(clearField)} onPress={() => type(eraseKey)}><BackspaceIcon /></Key>
+    {KEYS.map((key) => <Key disabled={disabled} down={down} key={key} ready={ready} label={key === "." ? "Decimal point" : undefined} onPress={() => type((field) => typeKey(field, key))}>{key}</Key>)}
+    <Key disabled={disabled} down={down} ready={ready} label="Delete" onHold={() => type(clearField)} onPress={() => type(eraseKey)}><BackspaceIcon /></Key>
   </div>;
 }
 
+/** The key a finger is on, and what types it. */
+type Down = Readonly<{ id: number; type: () => void }>;
+
 /**
  * One key. Two thumbs can be down at once, and the browser only clicks for the first, so a key answers its own
- * finger as it lifts. A click counts where no finger was seen: a keyboard's or a screen reader's.
+ * finger as it lifts, or as the next finger lands (`down`): digits come in the order they were pressed. A click
+ * counts where no finger was seen: a keyboard's or a screen reader's.
  */
-function Key({ label, disabled, ready, onPress, onHold, children }: Readonly<{ label?: string; disabled: boolean; ready: () => boolean; onPress: () => void; onHold?: () => void; children: ReactNode }>) {
+function Key({ label, disabled, down, ready, onPress, onHold, children }: Readonly<{ label?: string; disabled: boolean; down: RefObject<Down | null>; ready: () => boolean; onPress: () => void; onHold?: () => void; children: ReactNode }>) {
   const press = useRef<Readonly<{ id: number; x: number; y: number }> | null>(null);
   const hold = useRef<ReturnType<typeof setTimeout>>(undefined);
   const answered = useRef(false);
   const end = () => {
+    if (press.current !== null && down.current?.id === press.current.id) down.current = null;
     press.current = null;
     clearTimeout(hold.current);
   };
   useEffect(() => () => clearTimeout(hold.current), []);
 
+  function finish() {
+    end();
+    answered.current = true;
+    onPress();
+  }
   function onPointerDown({ pointerId, button, clientX, clientY }: PointerEvent) {
     if (disabled || button !== 0) return;
     clearTimeout(hold.current);
     answered.current = !ready();
     if (answered.current) return;
+    down.current?.type();
     press.current = { id: pointerId, x: clientX, y: clientY };
+    down.current = { id: pointerId, type: finish };
     if (onHold) hold.current = setTimeout(() => {
       if (press.current === null) return;
       end();
@@ -71,10 +84,7 @@ function Key({ label, disabled, ready, onPress, onHold, children }: Readonly<{ l
     answered.current = true;
   }
   function onPointerUp({ pointerId }: PointerEvent) {
-    if (press.current?.id !== pointerId) return;
-    end();
-    answered.current = true;
-    onPress();
+    if (press.current?.id === pointerId) finish();
   }
   function onClick({ detail }: MouseEvent) {
     const done = detail > 0 && answered.current;

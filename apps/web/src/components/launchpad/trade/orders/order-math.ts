@@ -224,11 +224,19 @@ export type OrderFunds = Readonly<{
   feeBps: number;
 }>;
 
+/**
+ * The network fees the ticket names and keeps back, one figure for both: two transactions' for an order that swaps into
+ * SUI first, since that swap pays its own out of what it brings. It is kept, not a ceiling: what the network does not
+ * take stays in the wallet. The keeper's gas comes on top.
+ */
+export const orderNetworkFee = (market: Pick<OrderMarket, "quoteType">, swapping: boolean) =>
+  ORDER_NETWORK_FEE_ATOMS + (swapping && paysSui(market) ? SUI_FEE_RESERVE_ATOMS : 0n);
+
 /** SUI the wallet itself must hold: the order's gas, or only the swap's own fee when the SUI that swap brings pays the order's. */
 const walletGas = (market: OrderMarket, { swapping, keeper }: OrderFunds) => (swapping && paysSui(market) ? SUI_FEE_RESERVE_ATOMS : orderGas(keeper));
 
-/** What a swap is about to leave in the wallet: one into SUI also pays its own network fee, taken as one transaction's. */
-const arriving = (market: OrderMarket, brought: bigint) => (paysSui(market) ? brought - SUI_FEE_RESERVE_ATOMS : brought);
+/** What a swap is about to leave in the wallet: one into SUI also pays its own network fee (`orderNetworkFee`). */
+const arriving = (market: OrderMarket, brought: bigint) => brought - (orderNetworkFee(market, true) - ORDER_NETWORK_FEE_ATOMS);
 
 /** What reaches a swapped order at the least: `swapFloor`, less the gas SUI proceeds also pay. */
 function swappedFloor(market: OrderMarket, amount: bigint, funds: OrderFunds): bigint | null {
@@ -248,7 +256,7 @@ export function minimumPay(market: OrderMarket, side: OrderSide, funds: OrderFun
   if (market.quoteUsd === null || spentUsd === null) return null;
   if (!funds.swapping) return neatAtoms(MINIMUM_TARGET_USD / spentUsd, funds.pay.decimals);
   if (!funds.pay.price) return null;
-  const gasUsd = paysSui(market) ? human(SUI_FEE_RESERVE_ATOMS + orderGas(funds.keeper), market.quoteDecimals) * market.quoteUsd : 0;
+  const gasUsd = paysSui(market) ? human(funds.keeper + orderNetworkFee(market, true), market.quoteDecimals) * market.quoteUsd : 0;
   const kept = 1 - (SWAP_SLIPPAGE_BPS + funds.feeBps) / 10_000;
   return neatAtoms((MINIMUM_TARGET_USD + gasUsd) / kept / funds.pay.price, funds.pay.decimals);
 }

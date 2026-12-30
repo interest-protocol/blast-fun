@@ -47,8 +47,7 @@ import {
   orderPayChoice,
   orderSpendable,
   parseCap,
-  orderGas,
-  ORDER_NETWORK_FEE_ATOMS,
+  orderNetworkFee,
   percentAway,
   spentCoinUsd,
   placedSub,
@@ -171,12 +170,7 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const block = typedAmountBlock(amount, parsed, pay.decimals) ?? orderBlock(mode, market, { limitDraft, dcaDraft }, funds);
   // The swap is sized against the paid coin's own balance: until it is read, nothing goes.
   const unread = block === null && swapping && balance === null;
-  const asPressed = () => {
-    setAmount(amount);
-    setLimit(limit);
-    setDca(dca);
-  };
-  return { amount, setAmount, payer: `${dca.owner} ${pay.type}`, asPressed, limit, setLimit, dca, setDca, reserve, limitDraft, dcaDraft, funds, block, unread, rereadBalance: payBalance.retry };
+  return { amount, setAmount, payer: `${dca.owner} ${pay.type}`, limit, setLimit, dca, setDca, reserve, limitDraft, dcaDraft, funds, block, unread, rereadBalance: payBalance.retry };
 }
 
 function limitDraftOf(limit: LimitState, side: OrderSide, market: OrderMarket, amount: bigint): LimitDraft {
@@ -265,10 +259,10 @@ async function connectWallet(signers: SignerSource, checkWallet: CheckWallet): P
 
 /**
  * One press: the wallet signs (and, the first time, signs Aftermath's terms), then the order shows under Your
- * orders. The button runs `submit` as it was when the press began: the figures and the wallet then on screen.
- * `showPressed`: puts those back on the ticket, over anything picked while the button was down.
+ * orders. The button runs `submit` as it was when the press began, at the price then on screen, and not at all once
+ * the order is another one (`terms`).
  */
-function useSubmitOrder({ phase, showPressed, ...order }: Readonly<{ phase: Phase; showPressed: () => void }> & Pick<SubmitOrder, "mode" | "side" | "market" | "form" | "pay" | "onSwapped" | "placing" | "setPhase" | "clearAmount">) {
+function useSubmitOrder({ phase, ...order }: Readonly<{ phase: Phase }> & Pick<SubmitOrder, "mode" | "side" | "market" | "form" | "pay" | "onSwapped" | "placing" | "setPhase" | "clearAmount">) {
   const { form } = order;
   const freshBalance = useFreshPayBalance();
   const signers = useLaunchpadSigners();
@@ -288,7 +282,6 @@ function useSubmitOrder({ phase, showPressed, ...order }: Readonly<{ phase: Phas
       if (owner) void refreshOrders(owner);
       void invalidateAfter(queries, { kind: "balances" });
     };
-    showPressed();
     await submitOrder({ ...order, signers, freshBalance, toast, reread, checkWallet });
   };
 }
@@ -443,13 +436,11 @@ export function useOrderTicket({ id, mode, side, market, placing, balances: list
   const form = useOrderForm(mode, side, market, balances, pay, payChoice.balance, [typed, setAmount]);
   // Another wallet was never refused, nor this one paying with another coin: its own default may change when the wallet is read again.
   const phase = last.kind === "failed" && last.short && last.short.payer !== form.payer ? IDLE : last;
-  const showPressed = () => {
-    payChoice.asPressed();
-    form.asPressed();
-  };
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it.
-  const submit = useSubmitOrder({ phase, mode, side, market, form, pay, placing, setPhase, onSwapped: payChoice.reset, clearAmount: () => setTyped(""), showPressed });
-  const action = useOrderAction(actionVerb(mode, side), form, pay, phase, workingText(phase, mode, pay.symbol, market.quoteSymbol), () => void submit());
+  const submit = useSubmitOrder({ phase, mode, side, market, form, pay, placing, setPhase, onSwapped: payChoice.reset, clearAmount: () => setTyped("") });
+  // Everything the order is made of but the live price. Another wallet is refused by the press itself, which says so (`walletProblem`).
+  const terms = JSON.stringify([mode, side, market.coinType, market.quoteType, pay.type, typed, form.limit, { ...form.dca, owner: undefined }, form.funds.feeBps]);
+  const action = useOrderAction(actionVerb(mode, side), form, pay, phase, workingText(phase, mode, pay.symbol, market.quoteSymbol), () => void submit(), terms);
   const signing = phase.kind === "signing";
   const refused = action.block?.field === "amount" && action.block.wrong === true;
   // Dollars per paid coin, for the dollar line and the fees; null leaves both without.
@@ -477,10 +468,11 @@ const suiFigure = (atoms: bigint) => Number(atoms) / 1e9;
 /** What it costs, Market's own rows. */
 function orderCosts(mode: OrderMode, market: OrderMarket, { funds }: OrderForm, pay: PayCoin): FormFact[] {
   const sui = (amount: string) => <CoinAmount named amount={amount} symbol="SUI" coinType={SUI_TYPE} />;
+  const kept = orderNetworkFee(market, funds.swapping);
   // A DCA puts 0.05 SUI aside per trade, of which its keeper uses about a hundredth: the rest comes back when the order ends.
   const network = mode === "dca"
-    ? [{ label: "Network fee", value: sui(`≈ ${suiFigure(ORDER_NETWORK_FEE_ATOMS)}`) }, { label: "Refundable gas", value: sui(`≈ ${suiFigure(funds.keeper)}`) }]
-    : [{ label: "Network fee", value: sui(`≈ ${suiFigure(orderGas(funds.keeper))}`) }];
+    ? [{ label: "Network fee", value: sui(`≈ ${suiFigure(kept)}`) }, { label: "Refundable gas", value: sui(`≈ ${suiFigure(funds.keeper)}`) }]
+    : [{ label: "Network fee", value: sui(`≈ ${suiFigure(kept + funds.keeper)}`) }];
   const fee = funds.feeBps > 0 ? bpsPercent(funds.feeBps) : null;
   if (!funds.swapping) return [...(fee ? [{ label: "Blast fee", value: fee }] : []), ...network];
   // Said before the press: a cancelled order gives the quote coin back, not the coin it was paid with. Each step has its own fee.
@@ -488,6 +480,8 @@ function orderCosts(mode: OrderMode, market: OrderMarket, { funds }: OrderForm, 
     { label: "Swap first", value: <SwapPair pay={pay} market={market} /> },
     ...(fee ? [{ label: "Swap fee", value: fee }, { label: "Order fee", value: fee }] : []),
     ...network,
+    // Two transactions keep more back than they use.
+    { label: "Unused network fee", value: "Stays in your wallet" },
   ];
 }
 
@@ -496,7 +490,7 @@ function orderFees(mode: OrderMode, market: OrderMarket, { funds, limitDraft }: 
   if (limitDraft.amount <= 0n) return null;
   const spent = usdEach === null ? null : Number(limitDraft.amount) / 10 ** pay.decimals * usdEach;
   const share = (label: string): TicketFee => ({ label, said: bpsPercent(funds.feeBps), usd: spent === null ? null : spent * funds.feeBps / 10_000 });
-  const sui = suiFigure(mode === "dca" ? ORDER_NETWORK_FEE_ATOMS : orderGas(funds.keeper));
+  const sui = suiFigure(orderNetworkFee(market, funds.swapping) + (mode === "dca" ? 0n : funds.keeper));
   const suiUsd = sameCoin(market.quoteType, SUI_TYPE) ? market.quoteUsd : sameCoin(pay.type, SUI_TYPE) ? pay.price ?? null : null;
   return [
     ...(funds.feeBps > 0 ? (funds.swapping ? ["Swap fee", "Order fee"] : ["Blast fee"]).map(share) : []),
@@ -596,7 +590,7 @@ function SwapPair({ pay, market }: Readonly<{ pay: PayCoin; market: OrderMarket 
 }
 
 /** The action's state: sign in, still reading, the step under way, or the one reason it cannot go with its fix. */
-function useOrderAction(verb: string, form: OrderForm, pay: PayCoin, phase: Phase, working: string | null, onPress: () => void): OrderTicketAction {
+function useOrderAction(verb: string, form: OrderForm, pay: PayCoin, phase: Phase, working: string | null, onPress: () => void, terms: string): OrderTicketAction {
   const wallet = useCoinTradeWallet();
   const gate = useSignInGate();
   const lost = useLostWallet();
@@ -609,6 +603,7 @@ function useOrderAction(verb: string, form: OrderForm, pay: PayCoin, phase: Phas
     working,
     block: pending ? null : lostBlock(lost) ?? actionBlock(form, pay, phase),
     onPress,
+    terms,
   };
 }
 
@@ -744,7 +739,7 @@ function usePayChoice(market: OrderMarket, side: OrderSide, balances: Balances, 
   const balance = usePayBalance(coin.type);
   const picker = side === "buy" ? { selected: chosen ?? payView(own), accepted: payView(own), onPick: (next: WalletCoinView) => setPicked(next) } : null;
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it, as if picked.
-  return { coin, balance, picker, reset: () => setPicked(payView(own)), asPressed: () => setPicked(picked) };
+  return { coin, balance, picker, reset: () => setPicked(payView(own)) };
 }
 
 /** Reads a coin's balance as the wallet holds it now, never a kept answer, for the check right before a swap. */

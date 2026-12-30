@@ -643,6 +643,9 @@ test("a small trade's fees are worked out from the coin's price: dollars written
   const prices = { in: { ...SUI, usdPrice: "3.5" }, out: { ...USDC, usdPrice: "1" } };
   assert.deepEqual(coinQuoteFees(quote, SUI, USDC, "wallet", prices)!.map(({ label, usd }) => [label, Number(usd!.toFixed(8))]), [["Blast fee", 0.000035], ["Pool fee", 0.00000875], ["Network fee", 0.014]]);
   assert.deepEqual(coinQuoteFees(quote, SUI, USDC, "wallet")!.map(({ usd, said }) => [usd, said]), [[null, "1%"], [null, "0.25%"], [null, "0.004\u00a0SUI"]], "without a price each keeps its words, never $0");
+  // 0.02 SUI beside a coin whose side the quote rounds to $0.01: scaled up, its rounding would say $0.05 for a $0.07 fee.
+  const rounded = { ...quote, amount_in_usd: "0.01", amount_out_usd: "0.01", network_fee: { ...quote.network_fee!, estimate_mist: "20000000" } };
+  assert.deepEqual(coinQuoteFees(rounded, SUI, USDC, "wallet")!.map(({ usd }) => usd), [null, null, null]);
 });
 
 test("the button's amount is every digit that leaves the wallet", () => {

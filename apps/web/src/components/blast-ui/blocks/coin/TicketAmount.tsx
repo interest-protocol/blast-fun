@@ -30,6 +30,7 @@ export function TicketAmount({ id, pay, get, waiting, alerts, error, notice }: R
     </AmountFit>
     {get ? <GetLine {...get} typed={value !== ""} waiting={waiting} /> : <p className={styles.brings}>{pay.label}</p>}
     <div className={styles.status} id={id}><Status alerts={alerts} error={error} notice={notice} pay={pay} /></div>
+    <Unseen alerts={alerts} error={error} notice={notice} pay={pay} />
   </div>;
 }
 
@@ -40,6 +41,12 @@ function GetLine({ value, symbol, muted = false, pending, usd, typed, waiting }:
     <span>You get about <b className="num" data-out="">{figure}</b> <span className="ticker">{symbol}</span></span>
     {!muted && usd ? <span className={styles.worth}>{usd}</span> : null}
   </p>;
+}
+
+/** What the line has no room for: the amount's field names both as its description, which reads them where nobody sees them too. */
+function Unseen({ pay, alerts, error, notice }: Parameters<typeof Status>[0]) {
+  if (error !== null || notice || alerts.length > 0) return <div hidden>{pay.usd}{pay.balance}</div>;
+  return pay.dollar && pay.usd ? <div hidden>{pay.usd}</div> : null;
 }
 
 /** The last press's failure first, then the terms that turned against the trader, else what is held. */

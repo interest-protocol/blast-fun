@@ -272,12 +272,13 @@ function usePayoutWarning(seal: Seal | null, answered: boolean, quote: SocialTra
 }
 
 /** The second look a press asks for when the sealed quote is worse than the one pressed on, in the button's words. */
-function swapReview(seal: Seal | null, quote: SocialTradeQuote | null, cta: ReturnType<typeof swapCta>, asked: string | null, side: ReturnType<typeof tradeAction>): Review | null {
+function swapReview(seal: Seal | null, quote: SocialTradeQuote | null, cta: ReturnType<typeof swapCta>, asked: string | null, side: ReturnType<typeof tradeAction>): (Review & Readonly<{ why: string }>) | null {
   const confirm = `Confirm ${side === "trade" ? "swap" : side}`;
   if (seal === null || quote?.min_out == null || !cta.enabled || cta.action !== "trade") return null;
-  if (BigInt(quote.min_out) < seal.minOut) return { verb: `Price changed. ${confirm}`, priceChanged: true, sealed: true };
+  if (BigInt(quote.min_out) < seal.minOut) return { why: "Price changed", verb: `Price changed. ${confirm}`, priceChanged: true, sealed: true };
   if (asked === null) return null;
-  return { verb: `${asked === HIGH_IMPACT ? HIGH_IMPACT : "Low payout"}. ${confirm}`, priceChanged: false, sealed: true };
+  const why = asked === HIGH_IMPACT ? HIGH_IMPACT : "Low payout";
+  return { why, verb: `${why}. ${confirm}`, priceChanged: false, sealed: true };
 }
 
 /** What a side's balance line shows: the coin with its number, if there is one to show. Display only; spending reads `useSwapInputBalance`. */
@@ -655,7 +656,9 @@ export function useSwapFormControls({
   };
   // The button already says the coin is short: the price server's own words about that amount add nothing.
   const payShort = isPayShort(action, funding);
-  return { inCoin, outCoin, prices: { in: inPrice, out: outPrice }, forget: () => setPressed(null), field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, quote, rows, reading: quote === null && snapshot.loading, rateState, hasQuote: quote?.amount_out != null, routeError, warning, review, cta: action, payShort, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? (payShort ? null : quoteError), cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, waitingFor: waitWords(trading.sessionPending, balancePending), balanceKnown, balancePending, inBalanceShown: balance.line.known, shownCoin: balance.line.coin, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
+  // What a press sends, but for the live price: the wallet, the coins, the amount and slippage, and a network fee it was asked for.
+  const terms = [key, fee?.key === key ? fee.mist : null, walletFee].join(" ");
+  return { terms, inCoin, outCoin, prices: { in: inPrice, out: outPrice }, forget: () => setPressed(null), field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, quote, rows, reading: quote === null && snapshot.loading, rateState, hasQuote: quote?.amount_out != null, routeError, warning, review, cta: action, payShort, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? (payShort ? null : quoteError), cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, waitingFor: waitWords(trading.sessionPending, balancePending), balanceKnown, balancePending, inBalanceShown: balance.line.known, shownCoin: balance.line.coin, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
 }
 
 type SwapFormProps = Parameters<typeof useSwapFormControls>[0];
@@ -700,7 +703,7 @@ export function SwapForm(props: SwapFormProps) {
   const slippage = onSlippage && <SlippageChoices bps={quote?.slippage_bps ?? props.slippageBps ?? SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS} disabled={locked} onChange={onSlippage} />;
   const form = {
     "aria-label": tradeTitle(inCoin, outCoin, props.focus ?? null), ...quoteRows(rows, slippage), detailsOpen: detail, onDetailsOpen: onDetail,
-    waiting: reading, locked, ...swapMessage(controls), action: funding.action ?? swapAction(controls, phone && direction === "buy"),
+    waiting: reading, locked, ...swapMessage(controls), action: funding.action ?? swapAction(controls, phone ? direction : null),
   };
   if (direction !== null) {
     // A coin page's ticket: the same card as every other coin page (CoinTradeCard), side, then order type.
@@ -880,8 +883,9 @@ function UsdFigure({ text }: Readonly<{ text: string }>) {
   return text === NO_VALUE ? <span aria-hidden>{"\u00a0"}</span> : text;
 }
 
-function spendLabel({ field, inCoin, outCoin }: SwapControls): string {
+function spendLabel({ field, inCoin, outCoin }: SwapControls, side: "buy" | "sell"): string {
   const atoms = tokenAmountAtoms(field, inCoin);
+  if (side === "sell") return atoms ? `Sell ${spentText(atoms, inCoin)}` : `Sell ${inCoin.symbol}`;
   return atoms ? `Buy ${spentText(atoms, inCoin)} of ${outCoin.symbol}` : `Buy ${outCoin.symbol}`;
 }
 
@@ -900,11 +904,13 @@ function swapBlock({ cta, retryBalance, inputRef, scope, onPick }: SwapControls)
 }
 
 /** `spends`: a ready buy names what it spends ("Buy $50 of JOEY"), where the amount it brings stands elsewhere. */
-function swapAction(controls: SwapControls, spends = false): MainActionProps {
+/** `spends`: a phone's ticket, whose button names what leaves the wallet to its last digit, a second look included. */
+function swapAction(controls: SwapControls, spends: "buy" | "sell" | null = null): MainActionProps {
   const { id, cta, verb, successful, pending, waiting, waitingFor, balancePending, press } = controls;
   const running = cta.busy || pending || waiting;
+  const spending = spends && cta.action === "trade" && !cta.block ? spendLabel(controls, spends) : null;
   return {
-    "aria-describedby": balancePending ? `${id}-balance` : undefined, onPress: press, verb: spends && cta.action === "trade" && !controls.review && !cta.block ? spendLabel(controls) : cta.label, buys: cta.action === "trade" && verb === "Buying", block: swapBlock(controls),
+    "aria-describedby": balancePending ? `${id}-balance` : undefined, asPressed: true, terms: controls.terms, onPress: press, verb: spending === null ? cta.label : [controls.review?.why, spending].filter(Boolean).join(". "), buys: cta.action === "trade" && verb === "Buying", block: swapBlock(controls),
     waiting: !cta.enabled && waitingFor, working: running ? `${verb}…` : undefined, done: successful ? "Successful" : undefined,
   };
 }

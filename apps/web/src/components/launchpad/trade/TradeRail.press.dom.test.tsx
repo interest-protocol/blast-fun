@@ -43,9 +43,9 @@ async function panel(t: TestContext, direction: Side) {
   const root = createRoot(host);
   t.after(async () => { await act(async () => root.unmount()); host.remove(); });
   const page = (rail: ReactNode) => <AppRouterContext value={{} as never}><LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => undefined}>{rail}</LaunchpadSignerProvider></AppRouterContext>;
-  const show = (balances: typeof FULL, payment: Partial<CurvePayment> = {}, lastTrade: LastTrade | null = null) => act(async () => root.render(page(
+  const show = (balances: typeof FULL, payment: Partial<CurvePayment> = {}, lastTrade: LastTrade | null = null, minimumAtomic = MINIMUM) => act(async () => root.render(page(
     <TradeRail asset={asset} ready reading={false} problem={null} payment={{ ...NO_PAYMENT, ...payment }}
-      estimate={() => ({ receive: "1", minimum: "1", minimumAtomic: MINIMUM })}
+      estimate={() => ({ receive: "1", minimum: "1", minimumAtomic })}
       session={{ controllers, direction, balances, lastTrade, setDirection: log("setDirection"), refresh: log("refresh"), rereadBalances: log("rereadBalances") }} />,
   )));
   const button = () => host.querySelector<HTMLButtonElement>("button[data-trade]")!;
@@ -104,6 +104,28 @@ test("a press on a phone sends nothing once the amount is another one, however i
   await rail.set("buy", typed("buy", "50"));
   await rail.send(["pointerup", { pointerId: 1 }], ["click", { pointerId: 1, detail: 1 }]);
   assert.deepEqual(rail.calls(), []);
+});
+
+// Astra, 2026-12-30: a lower minimum could slip in while Buy was held, and the release agreed to it.
+test("a held button sends the price it was pressed at, and nothing once the slippage or the coin that pays is another", async (t) => {
+  const lift = (rail: Awaited<ReturnType<typeof panel>>) => rail.send(["pointerup", { pointerId: 1 }], ["click", { pointerId: 1, detail: 1 }]);
+  for (const direction of ["buy", "sell"] as const) for (const open of [panel, phonePanel]) {
+    const rail = await open(t, direction);
+    await rail.show(FULL);
+    await rail.send(["pointerdown", { pointerId: 1 }]);
+    await rail.show(FULL, {}, null, MINIMUM / 2n);
+    await lift(rail);
+    assert.deepEqual(rail.calls(), traded(direction), "the minimum that was on screen");
+    await rail.send(["pointerdown", { pointerId: 1 }]);
+    await rail.set(direction, { ...editing(direction), input: { ...inputOf(direction), slippageBps: 1_000n } } as State);
+    await lift(rail);
+    assert.deepEqual(rail.calls(), []);
+  }
+  const rail = await phonePanel(t, "buy");
+  await rail.send(["pointerdown", { pointerId: 1 }]);
+  await rail.show(FULL, { payAsset: { ...asset, quote: { ...asset.quote, coinType: "0x2::other::SUI" } } } as Partial<CurvePayment>);
+  await lift(rail);
+  assert.deepEqual(rail.calls(), [], "a coin of the same name");
 });
 
 test("a phone's button names what leaves the wallet to the last digit", async (t) => {

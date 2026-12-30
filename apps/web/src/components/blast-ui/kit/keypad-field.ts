@@ -32,13 +32,16 @@ function caret(field: HTMLInputElement): readonly [number, number] {
   return [field.selectionStart ?? end, field.selectionEnd ?? end];
 }
 
-/** Types one key. A second decimal mark, and a digit past the field's own length, do nothing. */
+/**
+ * Types one key. A second decimal mark, and a digit past the field's own length, do nothing. A whole number's field
+ * gets its decimal mark too and says what is wrong with it: left out here, "1.5" would read, and trade, as 15.
+ */
 export function typeKey(field: HTMLInputElement, key: KeypadKey): void {
   const [start, end] = caret(field);
   const before = field.value.slice(0, start);
   const after = field.value.slice(end);
   if (key === ".") {
-    if (field.dataset.keypad === "numeric" || before.includes(".") || after.includes(".")) return;
+    if (before.includes(".") || after.includes(".")) return;
     write(field, before === "" ? "0." : ".", start, end, "insertText");
     return;
   }

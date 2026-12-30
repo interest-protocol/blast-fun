@@ -287,13 +287,13 @@ function networkFee(quote: SocialTradeQuote | null, walletFee: SwapWalletFee): R
 
 /**
  * Dollars of one side, to work a fee out from. A quote's own are written to the cent, so a small trade's come from the
- * coin's price instead; one worth less than a cent without a price has none, and its fees keep their words.
+ * coin's price instead; one under a dollar without a price has none, and its fees keep their words.
  */
 function sideUsd(atoms: string | null, usd: string | null, side: PricedSide | undefined): number | null {
   const served = usd === null ? null : Number(usd);
   if (served !== null && served >= 1) return served;
   if (atoms !== null && side?.usdPrice) return Number(atoms) / 10 ** side.decimals * Number(side.usdPrice);
-  return served || null;
+  return null;
 }
 
 /** The screen's price of each side of a quote. */
