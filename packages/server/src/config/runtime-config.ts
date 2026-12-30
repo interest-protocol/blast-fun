@@ -123,7 +123,7 @@ export type RuntimeConfig = Readonly<{
   tradeBatchConcurrency: number;
   /** `BLAST_INFRA_ORIGIN` and `BLAST_INFRA_API_KEY` (required), `BLAST_INFRA_READ_MODE`/`_ORIGIN` (optional). */
   infra: BlastInfraSettings & Readonly<{ apiKey: string }>;
-  /** `BLAST_MAYAN_BRIDGE_OUT_DEV=1` permits reverse Bridge on dev's verified relay. */
+  /** `BLAST_MAYAN_BRIDGE_OUT_DEV=1` permits Bridge from Sui on the verified relays of blast.fun and dev; its name predates production. */
   mayanBridgeOutDev: boolean;
   /** `BLAST_APP_PERPS_READS=1`: the iPhone app may look at the perps markets. It trades none of them. */
   appPerpsReads: boolean;
