@@ -2,7 +2,8 @@
 
 import { useContext, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { FilterChoices, FilterRow, FilterRule, FindPerson, PickMenu } from "#web/components/blast-ui/blocks/coin/FilterRow.tsx";
+import { FilterChoices, FilterRow, FilterRule, FindPerson, PickMenu, RemoveFilter } from "#web/components/blast-ui/blocks/coin/FilterRow.tsx";
+import { FilterSheet, SheetChoices, SheetFind } from "#web/components/blast-ui/blocks/coin/FilterSheet.tsx";
 import { HistoryMore } from "#web/components/blast-ui/blocks/coin/HistoryMore.tsx";
 import { HoldersTools } from "#web/components/blast-ui/blocks/coin/holders-tools.ts";
 import { COUNTING_HOLDERS } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
@@ -17,19 +18,23 @@ import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { useCommitMinute } from "#web/components/social/commit/commit-clock.ts";
 import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
-import { LAUNCH_FACTS, type HolderPnl, type PeopleSorting, type TraderPeriod } from "./coin-people.ts";
-import { EVERYBODY, orderOf, useHolderRows, useNarrowed, useOwnTrader, usePeople, useTraderRows, type Narrowing, type PeopleCoin, type Who } from "./use-coin-people.ts";
+import { LAUNCH_FACTS, type HolderPnl, type HolderTrend, type PeopleSorting, type TraderPeriod } from "./coin-people.ts";
+import { EVERYBODY, orderOf, useHolderRows, useNarrowed, useOwners, useOwnTrader, usePeople, useTraderRows, type Narrowing, type PeopleCoin, type Who } from "./use-coin-people.ts";
 
 const PNL: readonly Readonly<{ value: HolderPnl; label: string }>[] = [{ value: "all", label: "All" }, { value: "profit", label: "In profit" }, { value: "loss", label: "At a loss" }];
 const PERIODS: readonly Readonly<{ value: TraderPeriod; label: string }>[] = [{ value: "24h", label: "24h" }, { value: "7d", label: "7d" }, { value: "30d", label: "30d" }, { value: "all", label: "All time" }];
 const WHO: Readonly<Record<Exclude<Who, "all">, Readonly<{ label: string; explain: string }>>> = {
   following: { label: "Following", explain: "Only people you follow who share their portfolio" },
   smart: { label: "Smart Money", explain: "Only wallets with the best results on Blast" },
+  sniper: { label: "Snipers", explain: "Only wallets that bought in the coin’s first minute" },
+  linked: { label: "Likely same owner", explain: "Only wallets that keep sending to each other, so one person may have them all" },
 };
+const TRENDS: readonly Readonly<{ value: HolderTrend; label: string }>[] = [{ value: "any", label: "Any" }, { value: "buying", label: "Buying more" }, { value: "selling", label: "Selling" }, { value: "holding", label: "Not trading" }];
+const DO_NOBODY: Readonly<Record<HolderTrend, string | null>> = { any: null, buying: "Nobody bought more in the last 7 days", selling: "Nobody sold more than they bought in the last 7 days", holding: "Everybody traded in the last 7 days" };
 /** Why nobody is left, when the list is narrowed to some. */
 function nobody({ who, find }: Narrowing, did: string): string | null {
   if (find) return `Nobody found for “${find}”`;
-  return who === "following" ? `Nobody you follow ${did} this coin` : who === "smart" ? `No Smart Money ${did} this coin` : null;
+  return who === "all" ? null : { following: `Nobody you follow ${did} this coin`, smart: `No Smart Money ${did} this coin`, sniper: `No sniper ${did} this coin`, linked: "No wallets with a likely same owner" }[who];
 }
 const HOLDS_NOBODY: Readonly<Record<HolderPnl, string>> = { all: "No holders yet", profit: "Nobody is in profit", loss: "Nobody is at a loss" };
 const LARGEST: PeopleSorting = { by: "value", order: "desc" };
@@ -42,27 +47,31 @@ function useKept<View>(list: string, coin: PeopleCoin, usual: View) {
   return [view, (next: Partial<View>) => setView(held => ({ ...held, ...next }))] as const;
 }
 
-const ALL_HOLDERS = { sorting: LARGEST, pnl: "all" as HolderPnl, narrowing: EVERYBODY };
+const ALL_HOLDERS = { sorting: LARGEST, pnl: "all" as HolderPnl, trend: "any" as HolderTrend, narrowing: EVERYBODY };
 const ALL_TRADERS = { sorting: BEST, period: "all" as TraderPeriod, narrowing: EVERYBODY };
 
 /** Everybody who holds the coin, largest first until another order is asked for. */
 export function CoinHolders({ coin }: Readonly<{ coin: PeopleCoin }>) {
-  const [{ sorting, pnl, narrowing }, change] = useKept("holders", coin, ALL_HOLDERS);
+  const [{ sorting, pnl, trend, narrowing }, change] = useKept("holders", coin, ALL_HOLDERS);
   const [visible, observe] = useRowsInView(true);
   const supply = useContext(ChartMarketCapSupply);
-  const everybody = useHolderRows(coin, sorting, pnl, supply, visible === null || visible.size > 0, narrowing.who === "following");
+  const everybody = useHolderRows(coin, sorting, { pnl, trend, snipers: narrowing.who === "sniper" }, supply, visible === null || visible.size > 0, narrowing.who === "following");
   const list = useNarrowed("holders", coin, everybody, narrowing, sorting);
-  const rows = usePeople(list.rows, visible);
+  const linked = narrowing.who === "linked" && !narrowing.find;
+  const owners = useOwners(list.rows, visible, coin, linked);
   const order = orderOf(sorting, list.sortable, sorting => change({ sorting }));
   const place = useContext(HoldersTools);
   // Only a launch's holders can be told apart by profit; nothing is offered that would answer nothing.
-  const tools = list.whole && <PeopleTools label="Filter holders" order={order} narrowing={narrowing} narrow={narrowing => change({ narrowing })}>
+  const tools = list.whole && <PeopleTools label="Filter holders" order={order} narrowing={narrowing} narrow={narrowing => change({ narrowing })} offered={{ sniper: true, linked: owners.any }}
+    on={pnl !== "all" || trend !== "any"} clear={() => change({ pnl: "all", trend: "any", narrowing: EVERYBODY })}
+    sheet={<><SheetChoices label="Profit" options={PNL} value={pnl} onPick={pnl => change({ pnl })} /><SheetChoices label="What they did in the last 7 days" options={TRENDS} value={trend} onPick={trend => change({ trend })} /></>}
+    removes={trend !== "any" && <RemoveFilter onRemove={() => change({ trend: "any" })}>{TRENDS.find(({ value }) => value === trend)!.label}</RemoveFilter>}>
     <FilterChoices label="Profit or loss" options={PNL} value={pnl} onPick={pnl => change({ pnl })} />
   </PeopleTools>;
   return <>
     {place ? createPortal(tools, place) : tools}
-    <PeopleList {...list} kind="holders" label="Holders" rows={rows} order={order} observe={observe} facts={list.whole ? LAUNCH_FACTS : undefined}
-      empty={nobody(narrowing, "holds") ?? HOLDS_NOBODY[pnl]} waiting={list.counting ? COUNTING_HOLDERS + "." : undefined} />
+    <PeopleList {...list} {...(linked && { more: undefined })} kind="holders" label="Holders" rows={owners.rows} openGroups={linked} order={order} observe={observe} facts={list.whole ? LAUNCH_FACTS : undefined}
+      empty={nobody(narrowing, "holds") ?? DO_NOBODY[trend] ?? HOLDS_NOBODY[pnl]} waiting={list.counting ? COUNTING_HOLDERS + "." : undefined} />
   </>;
 }
 
@@ -84,25 +93,41 @@ export function CoinTraders({ coin }: Readonly<{ coin: PeopleCoin & Readonly<{ l
   </>;
 }
 
-/** What is shown and whom, and on a narrow list, which has no column names to press, its order. A choice with nobody behind it is not offered. */
-function PeopleTools({ label, order, usual = "value", narrowing, narrow, children }: Readonly<{
-  label: string; order: PeopleOrder; usual?: PeopleSort; narrowing: Narrowing; narrow: (next: Narrowing) => void; children: ReactNode;
+/**
+ * What is shown and whom, and on a narrow list, which has no column names to press, its order. A choice with nobody
+ * behind it is not offered. A list with more to ask (`sheet`) keeps every choice behind the funnel too.
+ */
+function PeopleTools({ label, order, usual = "value", narrowing, narrow, offered = {}, on = false, clear, sheet, removes, children }: Readonly<{
+  label: string; order: PeopleOrder; usual?: PeopleSort; narrowing: Narrowing; narrow: (next: Narrowing) => void; offered?: Readonly<Partial<Record<Who, boolean>>>;
+  /** Something in the sheet is not the usual one. */ on?: boolean; clear?: () => void; sheet?: ReactNode; removes?: ReactNode; children: ReactNode;
 }>) {
   const phone = usePhoneLayout();
   const audience = useInspection()?.audience;
-  const offered = (["following", "smart"] as const).filter(who => narrowing.who === who || !!audience?.[who].size);
+  const { who: chosen, find } = narrowing;
+  const known: Readonly<Partial<Record<Who, boolean>>> = { following: !!audience?.following.size, smart: !!audience?.smart.size, ...offered };
+  const people = (Object.keys(WHO) as (keyof typeof WHO)[]).filter(who => chosen === who || known[who]);
   const options = [...order.can].filter(by => by !== "share").map(by => ({ value: by, label: SORT_WORDS[by] }));
-  return <FilterRow label={label} narrow={phone} tools={<>{phone && options.length > 1 && <PickMenu label="Sort by" options={options} value={order.by} on={order.by !== usual} onPick={by => { if (by !== order.by) order.change(by); }} />}
-    <FindPerson label="Find a wallet" find={narrowing.find} onFind={find => narrow({ ...narrowing, find })} /></>}>
+  const look = (find: string) => narrow({ ...narrowing, find });
+  return <FilterRow label={label} narrow={phone} tools={<>
+    {phone && options.length > 1 && <PickMenu label="Sort by" options={options} value={order.by} on={order.by !== usual} onPick={by => { if (by !== order.by) order.change(by); }} />}
+    {!(phone && sheet) && <FindPerson label="Find a wallet" find={find} onFind={look} />}
+    {sheet && <FilterSheet title={label} done="Show holders" on={on || chosen !== "all" || find !== ""} onClear={() => clear?.()}>{() => <>
+      {phone && <SheetFind label="Wallet" name="Find a wallet" find={find} onFind={look} />}
+      {people.length > 0 && <SheetChoices<Who> label="Who" value={chosen} onPick={who => narrow({ ...narrowing, who })} options={[{ value: "all", label: "Everyone" }, ...people.map(who => ({ value: who, label: WHO[who].label }))]} />}
+      {sheet}
+    </>}</FilterSheet>}
+  </>}>
     {children}
-    {offered.length > 0 && <FilterRule />}
-    {offered.map(who => <Chip key={who} pressed={narrowing.who === who} title={WHO[who].explain}
-      onClick={() => narrow({ ...narrowing, who: narrowing.who === who ? "all" : who })}>{WHO[who].label}</Chip>)}
+    {people.length > 0 && <FilterRule />}
+    {people.map(who => <Chip key={who} pressed={chosen === who} title={WHO[who].explain}
+      onClick={() => narrow({ ...narrowing, who: chosen === who ? "all" : who })}>{WHO[who].label}</Chip>)}
+    {removes}
+    {phone && sheet && find && <RemoveFilter onRemove={() => look("")}>{find}</RemoveFilter>}
   </FilterRow>;
 }
 
 type ListProps = Readonly<{
-  kind: PeopleKind; label: string; rows: readonly PersonRow[]; own?: PersonRow | null; order: PeopleOrder; facts?: PeopleFacts; empty: string;
+  kind: PeopleKind; label: string; rows: readonly PersonRow[]; own?: PersonRow | null; order: PeopleOrder; facts?: PeopleFacts; empty: string; openGroups?: boolean;
   /** Why there is nobody yet, though there will be. */
   waiting?: string;
   pending: boolean; failed: boolean; /** Another order or filter is on its way: the last answer stays until it lands. */ changing: boolean;
@@ -112,7 +137,7 @@ type ListProps = Readonly<{
 
 const NAMES: Readonly<Record<PeopleKind, string>> = { holders: "Holders", traders: "Top traders" };
 
-function PeopleList({ kind, label, rows, own, order, facts, empty, waiting, pending, failed, changing, loadingMore, moreFailed, more, retry, observe }: ListProps) {
+function PeopleList({ kind, label, rows, own, order, facts, openGroups, empty, waiting, pending, failed, changing, loadingMore, moreFailed, more, retry, observe }: ListProps) {
   const now = useCommitMinute();
   if (pending) return <PeopleSkeleton kind={kind} facts={facts} />;
   const recovery = <KitButton variant="text" onClick={retry}>Retry</KitButton>;
@@ -120,7 +145,7 @@ function PeopleList({ kind, label, rows, own, order, facts, empty, waiting, pend
   if (waiting) return <EmptyState title={waiting} />;
   if (!rows.length) return <EmptyState title={empty} />;
   return <>
-    <PeopleTable kind={kind} label={label} rows={rows} own={own} order={order} now={now} observe={observe} facts={facts} stale={changing || (failed && !moreFailed)} />
+    <PeopleTable kind={kind} label={label} rows={rows} own={own} order={order} now={now} observe={observe} facts={facts} openGroups={openGroups} stale={changing || (failed && !moreFailed)} />
     {failed
       ? <p role="status">{moreFailed ? "More could not load." : "Delayed. Showing the last update."} {recovery}</p>
       : <HistoryMore load={more} loading={loadingMore} label={kind === "holders" ? "Loading more holders" : "Loading more traders"} />}

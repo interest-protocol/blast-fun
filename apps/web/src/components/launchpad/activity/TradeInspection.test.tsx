@@ -13,7 +13,7 @@ const { TradeRow } = await import("./TradeRow.tsx");
 const { useFillFilter, usePublishTrades } = await import("./trade-view.ts");
 const { CompactTradeList, useTradeVisibility } = await import("./CompactTradeList.tsx");
 const { CoinSidePanel } = await import("#web/components/blast-ui/blocks/coin/side-panel.ts");
-const { ChartMoment, ChartTrader } = await import("../chart/chart-focus.ts");
+const { ChartCandles, ChartMoment, ChartTrader } = await import("../chart/chart-focus.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 
 const wallet = "0x" + "1".repeat(64), other = "0x" + "2".repeat(64);
@@ -55,8 +55,8 @@ async function page(t: TestContext, { box = false }: { box?: boolean } = {}) {
   const client = createTestQueryClient();
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  const render = (rows: readonly Row[]) => act(async () => root.render(withQueryClient(client, <TradeInspection coin={null} dev={wallet}>
-    <Chart /><TradeFilters active /><div data-activity-panel="trades" tabIndex={0}><Tape rows={rows} /></div>{box && <TradeBox />}
+  const render = (rows: readonly Row[], extra: React.ReactNode = null) => act(async () => root.render(withQueryClient(client, <TradeInspection coin={null} dev={wallet}>
+    <Chart /><TradeFilters active /><div data-activity-panel="trades" tabIndex={0}><Tape rows={rows} /></div>{box && <TradeBox />}{extra}
   </TradeInspection>)));
   const button = (label: string, inside: ParentNode = dom.document) => {
     const found = [...inside.querySelectorAll<HTMLButtonElement>("button, [role=radio]")].find(node => (node.getAttribute("aria-label") ?? node.textContent) === label);
@@ -168,4 +168,29 @@ test("pressing the rest of a row asks the chart for that trade, again on a secon
   const spot = container.querySelector<HTMLButtonElement>('li[data-stat="2"] button[aria-label$="Show on chart"]')!;
   await press(spot);
   assert.equal(chart()[0], "2");
+});
+
+test("one candle's trades: offered only by a chart that can answer, and off again in one press", async t => {
+  const { container, render, press, button, ids } = await page(t);
+  let candles: React.ContextType<typeof ChartCandles> = null;
+  function CandleChart() {
+    candles = useContext(ChartCandles);
+    const offer = candles?.offer;
+    useEffect(() => offer?.(), [offer]);
+    return null;
+  }
+  await render(rows);
+  await press(button("Filters"));
+  assert.throws(() => button("One candle on the chart"));
+  await press(button("Show trades"));
+  await render(rows, <CandleChart />);
+  await press(button("Filters"));
+  await press(button("One candle on the chart"));
+  assert.equal(candles!.asked, true);
+  await act(async () => candles!.show(200, 60_199));
+  assert.equal(candles!.asked, false);
+  assert.deepEqual(ids(), [], "every trade here is older than that candle");
+  const chip = [...container.querySelectorAll("button")].find(node => /^Candle /.test(node.textContent ?? ""))!;
+  await press(chip);
+  assert.deepEqual(ids(), ["3", "2"]);
 });

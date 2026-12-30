@@ -21,7 +21,7 @@ const HOLDERS: readonly PersonRow[] = [
   row(1, { service: { kind: "service", name: "Burn address" }, valueUsd: "96400", shareBps: 2070 }),
   row(2, { callsign: "nova", tags: ["deployer", "smart-money"], valueUsd: "45210.40", shareBps: 971, profitUsd: "33110", profitBps: 27_400, buyCapUsd: "1210000", heldSinceMs: NOW - 240 * DAY, action: "sell_part", actionMs: NOW - 5 * HOUR }),
   row(3, { callsign: "longest_name_1234567", tags: ["whale"], valueUsd: "22480", shareBps: 483, profitUsd: "9810", profitBps: 7_800, buyCapUsd: "2610000", heldSinceMs: NOW - 61 * DAY, action: "buy_more", actionMs: NOW - 9 * 60_000 }),
-  row(4, { valueUsd: "12100", shareBps: 260, profitUsd: "-2140", profitBps: -1_510, buyCapUsd: "5480000", heldSinceMs: NOW - 6 * DAY, action: "first_buy", actionMs: NOW - 6 * DAY }),
+  row(4, { group: { shareBps: 611, others: [row(9, { valueUsd: "11400", shareBps: 245, profitUsd: "310", profitBps: 280, buyCapUsd: "4410000", heldSinceMs: NOW - 6 * DAY }), row(31, { callsign: "sol_side", valueUsd: "4930", shareBps: 106 })] }, valueUsd: "12100", shareBps: 260, profitUsd: "-2140", profitBps: -1_510, buyCapUsd: "5480000", heldSinceMs: NOW - 6 * DAY, action: "first_buy", actionMs: NOW - 6 * DAY }),
   row(5, { name: "luna.sui", tags: ["sniper"], valueUsd: "9120", shareBps: 196, profitUsd: "1204110", profitBps: 8_230_451_100, buyCapUsd: "41000", heldSinceMs: NOW - 400 * DAY, action: "buy_more", actionMs: NOW - 95 * DAY }),
   row(6, { tags: ["vested"], valueUsd: "7400", shareBps: 159, received: true, heldSinceMs: NOW - 31 * DAY }),
   row(7, { valueUsd: "0.001", shareBps: 0, partial: true, profitUsd: "12.40", profitBps: 4, buyCapUsd: "3100000", heldSinceMs: NOW - 2 * HOUR, action: "buy_back", actionMs: NOW - 2 * HOUR }),

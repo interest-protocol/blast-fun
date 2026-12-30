@@ -3,17 +3,21 @@ import test from "node:test";
 import { padHolderSchema, padTraderSchema } from "@blast/core/modules/launchpad-contract/pad-people.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import { padHoldersPath, padTradersPath } from "@blast/core/modules/launchpad-contract/pads.ts";
-import { askAgain, countedHolderRow, HOLDER_SORTABLE, holdersPath, padHolderRow, padTraderRow, rankedTraderRow, readHolders, TRADER_SORTABLE, tradersPath } from "./coin-people.ts";
+import { askAgain, countedHolderRow, HOLDER_SORTABLE, holdersPath, mappedHolderRow, padHolderRow, padTraderRow, rankedTraderRow, readHolders, TRADER_SORTABLE, tradersPath } from "./coin-people.ts";
 
 const LAUNCH = "0x" + "1".repeat(64), WALLET = "0x" + "a".repeat(64);
 const units = { symbol: "NOGAS", decimals: 6 };
+const ANY = { pnl: "all", trend: "any" } as const;
 const base = { address: WALLET, balance: "1500000" };
 
 // Fails if the page asks for an order or a filter the relay refuses.
 test("every choice the table offers is one the server's own route accepts", () => {
   const asked = (path: string) => new Map(new URL(path, "https://blast.test").searchParams);
   for (const by of HOLDER_SORTABLE) for (const order of ["desc", "asc"] as const) for (const pnl of ["all", "profit", "loss"] as const) {
-    assert.match(padHoldersPath(LAUNCH, asked(holdersPath(LAUNCH, { by, order }, pnl, 50, 50))), /sort=/);
+    assert.match(padHoldersPath(LAUNCH, asked(holdersPath(LAUNCH, { by, order }, { pnl, trend: "any" }, 50, 50))), /sort=/);
+  }
+  for (const trend of ["buying", "selling", "holding"] as const) {
+    assert.match(padHoldersPath(LAUNCH, asked(holdersPath(LAUNCH, { by: "value", order: "desc" }, { pnl: "all", trend, snipers: true }, 0, 50))), new RegExp(`(?=.*trend=${trend})(?=.*label=sniper)`));
   }
   for (const by of TRADER_SORTABLE) for (const period of ["24h", "7d", "30d", "all"] as const) {
     assert.match(padTradersPath(LAUNCH, asked(tradersPath(LAUNCH, { by, order: "asc" }, period, 0, 50, WALLET))), /period=/);
@@ -21,9 +25,9 @@ test("every choice the table offers is one the server's own route accepts", () =
 });
 
 test("the longest held come first, which is the earliest start", () => {
-  assert.match(holdersPath(LAUNCH, { by: "held", order: "desc" }, "all", 0, 50), /sort=held_since&order=asc/);
-  assert.doesNotMatch(holdersPath(LAUNCH, { by: "held", order: "asc" }, "all", 0, 50), /order=/);
-  assert.equal(holdersPath(LAUNCH, { by: "value", order: "desc" }, "all", 0, 50), `/api/launchpad/market/pads/coins/${LAUNCH}/holders?sort=value&limit=50`);
+  assert.match(holdersPath(LAUNCH, { by: "held", order: "desc" }, ANY, 0, 50), /sort=held_since&order=asc/);
+  assert.doesNotMatch(holdersPath(LAUNCH, { by: "held", order: "asc" }, ANY, 0, 50), /order=/);
+  assert.equal(holdersPath(LAUNCH, { by: "value", order: "desc" }, ANY, 0, 50), `/api/launchpad/market/pads/coins/${LAUNCH}/holders?sort=value&limit=50`);
 });
 
 test("a holder keeps unknown figures unknown, and is only called sent when its whole history says so", () => {
@@ -85,4 +89,11 @@ test("a server that cannot sort yet is told apart from one that failed, and is l
   askAgain();
   assert.equal(await read(answer(() => new Response(null, { status: 404 }))), null);
   askAgain();
+});
+
+test("a wallet known only from the map has a worth, a share and an amount, and no invented history", () => {
+  const known = { address: WALLET, balance: 25_000_000n, shareBps: 250 };
+  const row = mappedHolderRow(known, 1_000_000_000n, 48_000, units);
+  assert.deepEqual([Number(row.valueUsd), row.shareBps, row.amount, row.rank, row.profitUsd, row.received], [1_200, 250, "25 NOGAS", null, null, false]);
+  assert.equal(mappedHolderRow(known, 1_000_000_000n, undefined, units).valueUsd, null, "no market cap, no worth");
 });

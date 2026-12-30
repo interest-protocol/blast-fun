@@ -14,8 +14,8 @@ export type Filters = Readonly<{
   /** Part of a trader's name or wallet address. */
   find: string;
   cohort: Cohort; side: "both" | "buy" | "sell";
-  /** A named time. `today` keeps its start in `since`; exact times have no name. */
-  period?: "hour" | "today"; since?: number; until?: number;
+  /** A named time. `today` keeps its start in `since`, and one candle of the chart both its ends; exact times have no name. */
+  period?: "hour" | "today" | "candle"; since?: number; until?: number;
   minUsd?: string; maxUsd?: string; minTokens?: string; maxTokens?: string; minCap?: string; maxCap?: string;
 }>;
 export const CLEAR: Filters = { find: "", cohort: "all", side: "both" };

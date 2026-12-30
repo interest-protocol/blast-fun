@@ -36,6 +36,8 @@ export type PersonRow = Person & Readonly<{
   heldBps: number | null;
   action: PersonAction | null;
   actionMs: number | null;
+  /** Wallets likely of the same owner, folded behind this one, and what they all hold together. */
+  group?: Readonly<{ shareBps: number | null; others: readonly PersonRow[] }>;
 }>;
 
 export type PeopleSort = "value" | "share" | "profit" | "buy" | "held" | "lately" | "bought" | "sold";

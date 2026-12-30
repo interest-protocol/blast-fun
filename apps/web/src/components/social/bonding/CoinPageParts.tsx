@@ -15,7 +15,8 @@ import { CoinTableDock } from "#web/components/blast-ui/blocks/coin/table-dock.t
 import { CoinTradesSide } from "#web/components/blast-ui/blocks/coin/trades-side.ts";
 import { previewTableSize, setShellPref, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
-import { Activity, Fragment, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { Activity, Fragment, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { HolderGroups, holderGroups } from "#web/components/blast-ui/blocks/coin/holder-groups.ts";
 import { WHOLE_MAP } from "#web/components/blast-ui/blocks/coin/map-view.ts";
 import { useMapLocation } from "./map-location.ts";
 import { GroupVisits } from "./GroupVisits.tsx";
@@ -266,7 +267,9 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
   const own = chosen?.visit === arrival.id ? chosen.view : null;
   const view = own ?? (arrival.view ? "map" : "list");
   const shown = active && view === "map";
-  const read = useCoinLinks(coinType, expected, shown, dev, shown);
+  // The list groups its wallets by the answer the Bundle check has already asked for. Only an open map keeps asking.
+  const read = useCoinLinks(coinType, expected, active, dev, shown, shown);
+  const groups = useMemo(() => holderGroups(read.links), [read.links]);
   const counting = useCountingHolders(coinType, shown && !read.links && (!read.pending || read.retrying === true));
   // A shared map sits under the chart, so its link goes to it once. After List or Map is pressed the page is the reader's.
   const top = useRef<HTMLDivElement>(null);
@@ -278,7 +281,7 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
   return <HoldersMapSwitch ref={top} view={view} onView={choose} read={read} units={units} counting={counting} arrival={own ? { id: arrival.id, view: null } : arrival} onShown={show}
     activity={shown && expected && read.links?.coin === coinType && read.links.balanceHistory !== "snapshot" && !read.failed
       ? <GroupVisits links={read.links} expected={expected} units={units} /> : null}
-    balances={shown ? <CurrentMap key={coinType} coinType={coinType} units={units} /> : null}>{children}</HoldersMapSwitch>;
+    balances={shown ? <CurrentMap key={coinType} coinType={coinType} units={units} /> : null}><HolderGroups value={groups}>{children}</HolderGroups></HoldersMapSwitch>;
 }
 
 /** The lists that ask for their data only once their tab is opened. */

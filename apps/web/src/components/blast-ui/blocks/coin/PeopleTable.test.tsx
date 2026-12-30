@@ -64,3 +64,14 @@ test("a column no holder can answer is not drawn, and every row leaves it out", 
   const rows = ["a", "b"].map(digit => person(digit, { heldSinceMs: null, action: null, actionMs: null }));
   assert.doesNotMatch(draw({ rows }).body.textContent ?? "", /Held for|Lately/);
 });
+
+test("a likely owner is one row that says how many wallets and what they hold together, with the others behind it", () => {
+  const rows = [person("a", { group: { shareBps: 611, others: [person("b", { shareBps: 245 })] } }), person("c")];
+  const [first, member, last] = draw({ rows }).querySelectorAll<HTMLElement>("li");
+  const button = first!.querySelector("button[aria-expanded]");
+  assert.match(said(button), /^\+1 wallet · 6\.1% together/);
+  assert.deepEqual([button!.getAttribute("aria-expanded"), button!.getAttribute("aria-controls"), member!.hidden, last!.hidden], ["false", member!.id, true, false]);
+  assert.match(said(first), /Supply 4\.8%/, "its own share stays its own");
+  assert.match(said(member), /Likely same owner/);
+  assert.equal(draw({ rows, openGroups: true }).querySelectorAll("li[hidden]").length, 0);
+});

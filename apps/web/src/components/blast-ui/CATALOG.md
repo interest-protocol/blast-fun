@@ -1731,6 +1731,16 @@ The one row over a coin's list: what is shown, on the left, and how to change it
 | --- | --- | --- |
 | `coin-filter-row` | Choices, an order and a search | both |
 
+### FilterSheet
+
+[blocks/coin/FilterSheet.tsx](blocks/coin/FilterSheet.tsx) · examples [blocks/coin/FilterSheet.example.tsx](blocks/coin/FilterSheet.example.tsx) · `/dev/ui#blocks/coin/FilterSheet`
+
+The funnel at the end of a list's filters, and every choice behind it.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-filter-sheet` | Every choice of a list, behind its funnel | both |
+
 ### HeaderFacts
 
 [blocks/coin/HeaderFacts.tsx](blocks/coin/HeaderFacts.tsx) · examples [blocks/coin/HeaderFacts.example.tsx](blocks/coin/HeaderFacts.example.tsx) · `/dev/ui#blocks/coin/HeaderFacts`
@@ -1909,7 +1919,7 @@ Everybody in one coin: its holders, or its traders by profit.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-people-holders` | Holders: worth, share, profit, entry, how long and what they did lately | both |
+| `coin-people-holders` | Holders: worth, share, profit, entry, how long, what they did lately, and wallets likely of one owner | both |
 | `coin-people-traders` | Top traders, the viewer’s own place on top | both |
 | `coin-people-counted` | Holders of a coin launched elsewhere: only what is known | both |
 | `coin-people-stale` | Another order on its way | both |

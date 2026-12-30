@@ -1,5 +1,4 @@
 /** What the pages of one wallet, sale, schedule and coin read, and the lists a trader keeps: watchlist, drafts and payouts. */
-import { readFileSync } from "node:fs";
 
 import { COIN_NAME_READ_PATH, coinNameRead } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { createDraftPageSchema, SOCIAL_CREATE_DRAFTS_PATH } from "@blast/core/modules/social/contracts/create.ts";
@@ -19,7 +18,6 @@ import { publicVestingSchema, walletVestingSchedulesSchema } from "@blast/core/m
 
 import { FIXTURE_NOW, FIXTURE_SALE_KEYS, fixtureDetail } from "../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { COINS, VIEWER } from "./board.ts";
-import { rewrite } from "./coin-fixtures.ts";
 import { checked } from "./reads.ts";
 import { json, sessionOf, unauthorized, type Route, type RouteRequest } from "./route.ts";
 
@@ -67,8 +65,6 @@ function today(value: unknown): unknown {
 const SALES = new Map(FIXTURE_SALE_KEYS.map((key) => { const detail = fixtureDetail(key); return [detail.presale.presale_id, detail]; }));
 /** The first sale that takes money now. */
 export const OPEN_SALE_ID = [...SALES.values()].find(({ presale }) => presale.phase === "open")!.presale.presale_id;
-
-const LINKS = JSON.parse(readFileSync(new URL("../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/links.fixture.json", import.meta.url), "utf8")) as { coin: string };
 
 const PNL = {
   scope: "indexed_sale_coins", period: "since_launch", totals: { realized_usd: "12.40", unrealized_usd: "-3.10", total_usd: "9.30" }, assets: [],
@@ -122,7 +118,6 @@ export const pageRoutes: Route[] = [
   { method: "GET", path: COIN_NAME_READ_PATH, handle: () => json(checked(coinNameRead, { sale: null, offer: null, name: null })) },
   { method: "GET", path: PROMOTIONS_PATH, handle: () => json(checked(promotionsList, { promotions: [], offer: null })) },
   { method: "GET", path: PROMOTION_READ_PATH, handle: () => json(checked(promotionRead, { ends_at_ms: null, offer: null })) },
-  { method: "GET", path: "/internal/public-read/api/v1/market/coins/:coinType/links", handle: ({ params }) => json(rewrite(LINKS, [[LINKS.coin, params.coinType!]])) },
   {
     method: "GET", path: "/api/social/wallets/:address",
     handle: ({ params }) => json(checked(socialWalletPageSchema, { address: params.address, callsign: null, ...(params.address === VIEWER.address ? ownCoin() : { pnl: checked(socialPnlSchema, PNL), coins: [] }) })),

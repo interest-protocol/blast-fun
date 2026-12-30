@@ -28,18 +28,29 @@ export function localTime(ms?: number) {
   return new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
+const DAY_MS = 86_400_000;
+const at = (ms: number, parts: Intl.DateTimeFormatOptions) => new Date(ms).toLocaleString("en-GB", parts);
+
+/** `Candle 14:05`, with seconds for a shorter one, its day unless that is today, and only its day when it lasts one. */
+export function candleWords(since: number, until: number, now = Date.now()): string {
+  const lasts = until - since, day = at(since, { day: "numeric", month: "short" });
+  if (lasts >= DAY_MS - 1) return "Candle " + day;
+  const time = at(since, { hour: "2-digit", minute: "2-digit", ...(lasts < 59_999 && { second: "2-digit" }) });
+  return "Candle " + (day === at(now, { day: "numeric", month: "short" }) ? "" : day + ", ") + time;
+}
+
 export type ActiveFilter = Readonly<{ key: string; words: string; clear: Partial<Filters> }>;
 
 /** The filters with no button of their own on screen, each in its own words and with what takes it off. */
 export function activeFilters(filters: Filters): ActiveFilter[] {
   const active: ActiveFilter[] = [];
-  if (filters.period) active.push({ key: "period", words: PERIODS[filters.period], clear: { period: undefined, since: undefined } });
+  if (filters.period) active.push({ key: "period", words: filters.period === "candle" ? candleWords(filters.since!, filters.until!) : PERIODS[filters.period], clear: periodFilter("any") });
   for (const [key, name, sign] of RANGES) {
     const min = filters[`min${key}`], max = filters[`max${key}`];
     if (min || max) active.push({ key, words: name + " " + rangeWords(sign, min, max), clear: { [`min${key}`]: undefined, [`max${key}`]: undefined } });
   }
   if (!filters.period && filters.since !== undefined) active.push({ key: "since", words: "From " + localTime(filters.since).replace("T", " "), clear: { since: undefined } });
-  if (filters.until !== undefined) active.push({ key: "until", words: "Until " + localTime(filters.until).replace("T", " "), clear: { until: undefined } });
+  if (!filters.period && filters.until !== undefined) active.push({ key: "until", words: "Until " + localTime(filters.until).replace("T", " "), clear: { until: undefined } });
   return active;
 }
 

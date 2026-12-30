@@ -1,14 +1,6 @@
-.sheet { display: grid; gap: 1rem; min-block-size: 0; overflow: auto; padding: .5rem 1rem 1rem; }
-.choice { display: grid; gap: .5rem; font-size: .8125rem; color: var(--ink-2); }
-.chips { display: flex; flex-wrap: wrap; gap: .5rem; }
 .exact { display: grid; gap: 1rem; padding-block: .75rem; }
 .exact label, .exact fieldset { display: grid; gap: .5rem; min-inline-size: 0; font-size: .8125rem; }
 .exact fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; border: 0; padding: 0; }
 .exact legend { padding: 0 0 .5rem; }
 .exact input { min-inline-size: 0; max-inline-size: 100%; }
 .exact [role="alert"] { color: var(--down); }
-.actions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
-
-@media (max-width: 760px), (pointer: coarse) {
-  .sheet :is(button, input) { min-block-size: 44px; }
-}

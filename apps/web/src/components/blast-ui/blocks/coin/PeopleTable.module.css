@@ -44,6 +44,31 @@
 .quiet, .at, .held { color: var(--muted); }
 .over { margin-inline-start: .125rem; }
 
+/* Another wallet of the same likely owner stands in from the first. */
+.row[hidden] { display: none; }
+.group {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  min-block-size: 1.75rem;
+  padding: 0 .5rem;
+  border: 0;
+  border-radius: var(--rd-m);
+  background: var(--chip);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: .75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.group:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
+/* A finger's worth of height around a small button. */
+@media (pointer: coarse) { .group::before { position: absolute; inset: -.75rem 0; content: ""; } }
+
 .head { display: none; }
 
 /* --- Columns --- */
@@ -81,6 +106,10 @@
   .end { justify-self: end; text-align: end; }
   .row > * { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
   .row > .who { overflow: visible; }
+  .row[data-member] .who { padding-inline-start: 1.5rem; }
+  /* Under the name, which needs the column's whole width. */
+  .who:has(.group) { flex-direction: column; align-items: flex-start; gap: 0; }
+  .group { min-block-size: 1rem; margin: -.5rem 0 0 2rem; padding: 0; background: none; line-height: 1rem; }
   .line { display: none; }
   .lately, .now { padding-inline-start: .75rem; }
 }
@@ -101,7 +130,9 @@
     min-block-size: 3.75rem;
     padding-inline-start: 3.25rem;
   }
+  .row[data-member] { margin-inline-start: 1.5rem; }
   .who { grid-area: who; }
+  .group { min-block-size: 1.25rem; }
   .line { grid-area: line; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .8125rem; line-height: 1.125rem; }
   .row > :is(.rank, .share, .buy, .held, .lately, .bought, .sold, .now) { display: none; }
   .row > .value { grid-area: first; justify-self: end; font-size: .9375rem; line-height: 1.25rem; }

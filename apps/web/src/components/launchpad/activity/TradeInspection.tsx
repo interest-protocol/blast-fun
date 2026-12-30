@@ -9,7 +9,7 @@ import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindo
 import { useOwnTrader } from "#web/components/charts/kline/own-chart-trades.ts";
 import { useFollowedTraders } from "#web/components/charts/kline/followed-traders.ts";
 import { useSmartMoney } from "#web/components/social/bonding/use-smart-money.ts";
-import { ChartMoment, ChartTrader, type ChartMomentRequest, type ChartTraderMarks } from "../chart/chart-focus.ts";
+import { ChartCandles, ChartMoment, ChartTrader, type ChartCandlesView, type ChartMomentRequest, type ChartTraderMarks } from "../chart/chart-focus.ts";
 import { CLEAR, normalized, type Filters } from "./inspection.ts";
 import { DEFAULT_TRADE_SIZE, type TradeSize } from "./trade-size.ts";
 import { ShowOnChart } from "./TradeRow.tsx";
@@ -71,13 +71,32 @@ function useOpenTrader() {
   return { trader, loaded, publishLoaded, closeTrader, select };
 }
 
+const chartInView = () => document.querySelector("[data-coin-chart]")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+
+/** One candle's trades: asked for from the filters, answered by a tap on the chart. */
+function useChartCandles(apply: TradeView["apply"], raise: (raised: boolean) => void): ChartCandlesView {
+  const [charts, setCharts] = useState(0);
+  const [asked, setAsked] = useState(false);
+  const offer = useCallback(() => {
+    setCharts(count => count + 1);
+    return () => { setCharts(count => count - 1); setAsked(false); };
+  }, []);
+  const ask = useCallback(() => { setAsked(true); raise(false); chartInView(); }, [raise]);
+  const cancel = useCallback(() => setAsked(false), []);
+  const show = useCallback((since: number, until: number) => {
+    setAsked(false);
+    apply({ ...CLEAR, period: "candle", since, until }, true);
+  }, [apply]);
+  return useMemo(() => ({ offered: charts > 0, asked, offer, ask, cancel, show }), [charts, asked, offer, ask, cancel, show]);
+}
+
 /** Brings the chart into view, from under a phone's open table too, and asks it for the trade's candle. */
 function useChartMoment(raise: (raised: boolean) => void) {
   const [moment, setMoment] = useState<ChartMomentRequest | null>(null);
   const show = useCallback((trade: Omit<ChartMomentRequest, "request">) => {
     setMoment(previous => ({ ...trade, request: (previous?.request ?? 0) + 1 }));
     raise(false);
-    document.querySelector("[data-coin-chart]")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    chartInView();
   }, [raise]);
   return [moment, show] as const;
 }
@@ -95,6 +114,7 @@ export function TradeInspection({ coin, launch = null, dev, children }: Readonly
   const [marks, mark] = useState<ChartTraderMarks | null>(null);
   const table = useTableDock();
   const [moment, show] = useChartMoment(table.raise);
+  const candles = useChartCandles(filters.apply, table.raise);
   const [beside, place] = useState(false);
   const { wallets, profile } = useOwnTrader();
   const following = useFollowedTraders();
@@ -110,10 +130,10 @@ export function TradeInspection({ coin, launch = null, dev, children }: Readonly
     panel: trader ? <TraderSidePanel key={trader.address} trader={trader} /> : null, place,
   }), [trader]);
   return <InspectWallet value={inspect}><TradeViewContext value={view}><ShowOnChart value={show}>
-    <ChartMoment value={moment}><ChartTrader value={trader ? marks : null}><CoinSidePanel value={side}>
+    <ChartCandles value={candles}><ChartMoment value={moment}><ChartTrader value={trader ? marks : null}><CoinSidePanel value={side}>
       <CoinTableDock value={table}>{children}</CoinTableDock>
       <TraderWindow trader={beside ? null : trader} close={closeTrader} />
-    </CoinSidePanel></ChartTrader></ChartMoment>
+    </CoinSidePanel></ChartTrader></ChartMoment></ChartCandles>
   </ShowOnChart></TradeViewContext></InspectWallet>;
 }
 

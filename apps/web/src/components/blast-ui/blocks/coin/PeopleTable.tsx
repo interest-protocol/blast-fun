@@ -1,10 +1,11 @@
 "use client";
 
 import clsx from "clsx";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { ButtonBase } from "../../ButtonBase.tsx";
 import { ArrowDownIcon, ArrowUpIcon } from "../../Icons.tsx";
+import { ControlChevron } from "../../ControlChevron.tsx";
 import { SkeletonRows, SkeletonText } from "../../Skeleton.tsx";
 import { useShellPrefs } from "../../use-shell-prefs.ts";
 import { HIGH_HOLDER_BPS } from "./coin-risk-card.ts";
@@ -46,7 +47,7 @@ const dash = <><span aria-hidden="true">—</span><span className="sr-only">Not 
  * question. Wide lists line the figures up and sort by a press on a column's name; under 44rem the same facts fold into
  * two lines. Pressing a row opens that trader.
  */
-export function PeopleTable({ kind, label, rows, own = null, order, now, observe, stale = false, facts: known }: Readonly<{
+export function PeopleTable({ kind, label, rows, own = null, order, now, observe, stale = false, facts: known, openGroups = false }: Readonly<{
   kind: PeopleKind; label: string; rows: readonly PersonRow[];
   /** The viewer's own row, kept over the list with its place in it. */
   own?: PersonRow | null;
@@ -58,6 +59,8 @@ export function PeopleTable({ kind, label, rows, own = null, order, now, observe
   stale?: boolean;
   /** Which figures the source always answers. Left out: whatever some row has. */
   facts?: PeopleFacts;
+  /** Shows every wallet of each group from the start. */
+  openGroups?: boolean;
 }>) {
   const answered = known ?? factsOf(rows);
   const [settled, setSettled] = useState(answered);
@@ -69,7 +72,9 @@ export function PeopleTable({ kind, label, rows, own = null, order, now, observe
     <Head kind={kind} columns={columns} order={order} />
     {own && <div className={styles.list}><Row as="div" kind={kind} row={own} columns={columns} now={now} pinned /></div>}
     <ol className={styles.list} aria-label={label}>
-      {rows.map(row => <Row as="li" key={row.key} kind={kind} row={row} columns={columns} now={now} observe={observe} />)}
+      {rows.map(row => row.group
+        ? <OwnerRows key={row.key + openGroups} {...row.group} from={openGroups} kind={kind} row={row} columns={columns} now={now} observe={observe} />
+        : <Row as="li" key={row.key} kind={kind} row={row} columns={columns} now={now} observe={observe} />)}
     </ol>
   </div>;
 }
@@ -91,20 +96,35 @@ function SortName({ column: { key, label }, order }: Readonly<{ column: Column; 
   </ButtonBase>;
 }
 
-type RowProps = Readonly<{ as: "li" | "div"; kind: PeopleKind; row: PersonRow; columns: readonly Column[]; now: number; pinned?: boolean; observe?: (row: HTMLElement | null) => (() => void) | undefined }>;
+type RowProps = Readonly<{ as: "li" | "div"; kind: PeopleKind; row: PersonRow; columns: readonly Column[]; now: number; pinned?: boolean; /** A likely owner's other wallet, under their first. */ member?: boolean; group?: ReactNode; id?: string; hidden?: boolean; observe?: (row: HTMLElement | null) => (() => void) | undefined }>;
 
-function Row({ as: Tag, kind, row, columns, now, pinned = false, observe }: RowProps) {
+/** One likely owner on one row, their other wallets behind it until asked for. */
+function OwnerRows({ shareBps, others, from, ...line }: NonNullable<PersonRow["group"]> & Omit<RowProps, "as" | "pinned" | "member" | "group"> & Readonly<{ from: boolean }>) {
+  const [open, setOpen] = useState(from);
+  const id = useId(), share = supplyText({ shareBps }), words = `+${others.length} ${others.length === 1 ? "wallet" : "wallets"}`;
+  return <>
+    <Row as="li" {...line} group={<ButtonBase className={styles.group} aria-expanded={open} aria-controls={others.map((_, i) => id + i).join(" ")} onClick={() => setOpen(!open)}
+      title={`Likely the same owner: ${others.length + 1} wallets${share ? ` that hold ${share} together` : ""}`}>
+      {words}{share && <span> · {share}<span className="sr-only"> together</span></span>}<ControlChevron />
+    </ButtonBase>} />
+    {others.map((row, i) => <Row as="li" key={row.key} id={id + i} hidden={!open} member {...line} row={row} />)}
+  </>;
+}
+
+function Row({ as: Tag, kind, row, columns, now, pinned = false, member = false, group, id, hidden: folded, observe }: RowProps) {
   const { amountsHidden } = useShellPrefs();
   const hidden = amountsHidden && row.own === true;
-  return <Tag ref={observe} className={styles.row} data-stat={row.key} data-own={pinned || undefined}>
+  return <Tag ref={observe} id={id} hidden={folded} className={styles.row} data-stat={row.key} data-own={pinned || undefined} data-member={member || undefined}>
     <span className={styles.rank}><span className="sr-only">{row.rank === null ? "Not ranked" : "Place "}</span>{row.rank?.toLocaleString("en-US") ?? <span aria-hidden="true">—</span>}</span>
-    <span className={styles.who}><PersonCell whole wallet={row.wallet} profile={row.profile} name={pinned ? "You" : row.name} tags={row.tags} tagged={row.tagged} /><ServiceTag service={row.service} /></span>
+    <span className={styles.who}><PersonCell whole wallet={row.wallet} profile={row.profile} name={pinned ? "You" : row.name} tags={row.tags} tagged={row.tagged} /><ServiceTag service={row.service} />{group}</span>
     {columns.map(({ key, label, start }) => <span key={key} className={clsx(styles[key], !start && styles.end)}>
-      <span className="sr-only">{label} </span>{hidden ? HIDDEN_AMOUNT : <Cell of={key} row={row} now={now} />}
+      <span className="sr-only">{label} </span>{hidden ? HIDDEN_AMOUNT : member && key === "lately" ? <span className={styles.quiet}>{SAME_OWNER}</span> : <Cell of={key} row={row} now={now} />}
     </span>)}
-    {!hidden && <span className={styles.line} aria-hidden="true">{pinned && row.rank !== null && `#${row.rank.toLocaleString("en-US")} · `}{lineOf(kind, row, now)}</span>}
+    {!hidden && <span className={styles.line} aria-hidden="true">{pinned && row.rank !== null && `#${row.rank.toLocaleString("en-US")} · `}{member ? [supplyText(row), SAME_OWNER].filter(Boolean).join(" · ") : lineOf(kind, row, now)}</span>}
   </Tag>;
 }
+
+const SAME_OWNER = "Likely same owner";
 
 /** The quieter second line of a narrow row: what the columns it has no room for say. */
 function lineOf(kind: PeopleKind, row: PersonRow, now: number): string {

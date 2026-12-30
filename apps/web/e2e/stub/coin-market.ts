@@ -11,6 +11,7 @@
  * Every body comes from the fixtures the unit tests read, with the fixture's own identifiers
  * rewritten to this coin's, so a row on Home opens a page whose plot and trades are its own.
  */
+import { readFileSync } from "node:fs";
 import { HOME_HOLDERS_DEFAULT, type HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { parseTraderProfilesRequest, traderProfileKey, TRADER_PROFILES_PATH, type TraderProfilesWithReturns } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { activityCursor } from "../../../../packages/core/src/modules/launchpad-contract/activity.ts";
@@ -335,7 +336,8 @@ function padPeople(coin: BoardCoin, count: number, cap: number, now: number) {
     return {
       ...padTraded(kind, at, value, cap, now), address: BUSY_PEOPLE.has(busyWallet(at)) ? busyWallet(at) : "0x" + (coin.n * 1000 + at).toString(16).padStart(8, "9") + "c4".repeat(28),
       balance: String(held * 100_000_000_000), share_bps: String(held), value_usd: (cap * held / 10_000).toFixed(2), held_bps: String(PAD_HELD[kind]),
-      held_since_ms: now - (at % 11) * 24 * HOUR - at * 60_000, labels: PAD_LABELS[at] ? [PAD_LABELS[at]] : [], history_known: at % 13 !== 0, trend: "holding", service: null,
+      held_since_ms: now - (at % 11) * 24 * HOUR - at * 60_000, labels: PAD_LABELS[at] ? [PAD_LABELS[at]] : [], history_known: at % 13 !== 0, service: null,
+      trend: kind === "sold" || kind === "gone" ? "selling" : at % 3 ? "holding" : "buying",
     };
   });
 }
@@ -352,6 +354,7 @@ function padList(list: "holders" | "traders", only?: ReadonlySet<string>) {
     const rows = padPeople(coin, Math.min(stats.holders, 400), stats.cap, now)
       .filter(row => list === "traders" ? Number(row.bought) > 0 : row.balance !== "0")
       .filter(row => !pnl || (row.profit_bps !== null && (pnl === "profit" ? Number(row.profit_usd) > 0 : Number(row.profit_usd) < 0)))
+      .filter(row => !asked.has("trend") || row.trend === asked.get("trend"))
       .map(row => ({ row, figure: (row as unknown as Record<string, string | number | null>)[by] }))
       .sort((a, b) => a.figure === null || b.figure === null ? Number(a.figure === null) - Number(b.figure === null) : (Number(a.figure) - Number(b.figure)) * way)
       .map(({ row }, index) => list === "traders" ? { ...row, rank: index + 1 } : row)
@@ -360,6 +363,28 @@ function padList(list: "holders" | "traders", only?: ReadonlySet<string>) {
     return json({ ...stamped({}), total: rows.length, next_offset: offset + limit < rows.length ? offset + limit : null, [list]: rows.slice(offset, offset + limit),
       ...(list === "traders" && { wallet: rows.find(row => row.address === wallet) ?? null }) });
   };
+}
+
+const LINKS = JSON.parse(readFileSync(new URL("../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/links.fixture.json", import.meta.url), "utf8")) as Record<string, unknown>;
+/** Holders who keep sending to each other, by their places: the first group reaches past the list's first page. */
+const PAD_OWNERS = [[3, 10, 24, 80], [6, 11]] as const;
+
+/** The coin's wallet map, over the same people as its list of holders. */
+function coinLinks(request: RouteRequest): Response {
+  const coin = [...request.live.board.coins.values()].find(({ coinType }) => coinType === request.params.coinType);
+  if (!coin) return json({ error: { code: "not_found", message: "Unknown coin" } }, 404);
+  const { holders: count, cap } = request.live.board.stats.get(coin.n)!, people = padPeople(coin, Math.min(count, 400), cap, Date.now());
+  const groups = PAD_OWNERS.map(group => group.flatMap(at => people[at - 1] ?? [])).filter(group => group.length > 1);
+  const total = (group: typeof people) => { const share = group.reduce((sum, row) => sum + Number(row.share_bps), 0); return { balance: String(share * 100_000_000_000), share_bps: String(share) }; };
+  const held = people.filter(row => row.balance !== "0").slice(0, 200);
+  const proof = { digest: null, checkpoint: 326100050, tx_slot: 7 };
+  return json({
+    ...LINKS, coin: coin.coinType, live_supply: "1000000000000000", linked_share_bps: total(groups.flat()).share_bps, linked_clusters: groups.length,
+    coverage: { holders: held.length, changes_per_holder: 2_000, dust_floor: "1000000000" },
+    holders: held.map(row => { const cluster = groups.findIndex(group => group.includes(row)); return { address: row.address, balance: row.balance, share_bps: row.share_bps, cluster: cluster < 0 ? null : cluster, bundled: false }; }),
+    clusters: groups.map((group, id) => ({ id, members: group.map(({ address }) => address), ...total(group), grade: "strong", bought_meme: "400000000000000", bought_quote: "2100000000000", sold_meme: "76000000000000", sold_bps: "1900" })),
+    links: groups.flatMap(([first, ...others]) => others.map(({ address }) => ({ kind: "transfer", from: first!.address, to: address, count: 3, amount: "120000000000000", first: proof, last: { ...proof, checkpoint: 326100410 } }))),
+  });
 }
 
 function padWallet(request: RouteRequest): Response {
@@ -412,6 +437,7 @@ export function coinMarketRoutes(): Route[] {
     { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool/trades", handle: poolTrades },
     { method: "GET", path: "/internal/public-read/api/v1/market/coins/:coinType/candles", handle: coinCandles },
     { method: "GET", path: "/internal/public-read/api/v1/market/coins/:coinType/trades", handle: poolTrades },
+    { method: "GET", path: "/internal/public-read/api/v1/market/coins/:coinType/links", handle: coinLinks },
     { method: "GET", path: "/internal/public-read/api/v1/market/launches/:launchId/rewards", handle: launchRewards },
     { method: "GET", path: "/internal/public-read/api/v1/market/launches/:launchId/activity", handle: launchActivity },
   ];

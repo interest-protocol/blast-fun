@@ -73,7 +73,7 @@ export function groupWays(group: HolderCluster | MediumGroup, evidence: readonly
 }
 
 /** Wallets joined by repeated or coordinated payments, and what they hold together. */
-type Bundle = Readonly<{ wallets: number; balance: bigint }>;
+type Bundle = Readonly<{ wallets: number; members: readonly string[]; balance: bigint }>;
 
 // Keep the map's full connected balances. For Bundle, walk only repeated
 // or coordinated pairs. One weak bridge must never join two such sets.
@@ -87,7 +87,7 @@ function components(rows: readonly Receipt[], balances: Map<string, bigint>): Bu
     const joined = new Set([...left, ...right]);
     for (const member of joined) sets.set(member, joined);
   }
-  return [...new Set(sets.values())].map(set => ({ wallets: set.size, balance: [...set].reduce((sum, address) => sum + balances.get(address)!, 0n) }));
+  return [...new Set(sets.values())].map(set => ({ wallets: set.size, members: [...set], balance: [...set].reduce((sum, address) => sum + balances.get(address)!, 0n) }));
 }
 
 /** The bundles found, the largest first. Only links the engine grades as one group count. Anyone can send to two

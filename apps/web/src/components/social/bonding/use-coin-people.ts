@@ -6,6 +6,7 @@ import { countsHolders } from "@blast/core/modules/social/coins/coin-catalog.ts"
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import type { PeopleOrder } from "#web/components/blast-ui/blocks/coin/PeopleTable.tsx";
+import { grouped, HolderGroups, type GroupedWallet } from "#web/components/blast-ui/blocks/coin/holder-groups.ts";
 import { mayBeOwn, ownKeys, type MarketCapSupply } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { PeopleSort, PersonRow } from "#web/components/blast-ui/blocks/coin/people.ts";
 import { inOrder } from "#web/components/blast-ui/blocks/coin/person-tags.ts";
@@ -17,6 +18,7 @@ import { useFoundWallets } from "#web/components/launchpad/activity/found-wallet
 import { findsTrader } from "#web/components/launchpad/activity/inspection.ts";
 import { useInspection } from "#web/components/launchpad/activity/trade-view.ts";
 import { usePersonProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
+import { useMarketFigures } from "#web/components/launchpad/trade/orders/order-store.ts";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
@@ -24,7 +26,7 @@ import { SocialAccountContext } from "#web/components/social/use-social-account.
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { HOLDER_SORTABLE, countedHolderRow, holdersPath, padHolderRow, padTraderRow, rankedTraderRow, readFollowedHolders, readFollowedTraders, readHolder, readHolders, readTraders, TRADER_SORTABLE, tradersPath, type HolderPnl, type PeopleSorting, type TraderPeriod } from "./coin-people.ts";
+import { HOLDER_SORTABLE, countedHolderRow, holdersPath, mappedHolderRow, padHolderRow, padTraderRow, rankedTraderRow, readFollowedHolders, readFollowedTraders, readHolder, readHolders, readTraders, TRADER_SORTABLE, tradersPath, type HolderFilter, type PeopleSorting, type TraderPeriod } from "./coin-people.ts";
 import { currentAccountRows } from "./holder-pages.ts";
 import { useSuiNames } from "./use-sui-names.ts";
 
@@ -67,20 +69,20 @@ function once(rows: readonly PersonRow[]): readonly PersonRow[] {
   return rows.filter(({ key }) => !seen.has(key) && seen.add(key));
 }
 
-export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, pnl: HolderPnl, supply: MarketCapSupply | null | undefined, seen: boolean, following = false) {
+export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: HolderFilter, supply: MarketCapSupply | null | undefined, seen: boolean, following = false) {
   const { coinType, launchId, symbol, decimals } = coin;
   const listening = useLiveListening();
   const { getAccessToken, sessionIdentity } = useSocialViewer();
   const read = useInfiniteQuery({
-    queryKey: [...queryKeys.home.all, "coin-people", coinType, "holders", launchId, sorting, pnl, following && sessionIdentity],
+    queryKey: [...queryKeys.home.all, "coin-people", coinType, "holders", launchId, sorting, filter, following && sessionIdentity],
     initialPageParam: { offset: 0, counted: launchId === null },
     queryFn: async ({ pageParam: { offset, counted }, signal }): Promise<HolderPage> => {
       if (launchId === null || counted) return countedPage(coinType, offset, signal);
       if (following) {
-        const page = await readFollowedHolders(holdersPath(launchId, sorting, pnl, offset, PAGE, { following }), signal, getAccessToken!);
+        const page = await readFollowedHolders(holdersPath(launchId, sorting, filter, offset, PAGE, { following }), signal, getAccessToken!);
         return { rows: page.holders.map((row, i) => padHolderRow(row, offset + i + 1, { symbol, decimals })), next: page.next_offset, total: page.total, at: Date.now() };
       }
-      const page = await readHolders(holdersPath(launchId, sorting, pnl, offset, PAGE), signal);
+      const page = await readHolders(holdersPath(launchId, sorting, filter, offset, PAGE), signal);
       if (!page) return countedPage(coinType, 0, signal);
       return { rows: page.holders.map((row, i) => padHolderRow(row, offset + i + 1, { symbol, decimals })), next: page.next_offset, total: page.total, at: Date.now() };
     },
@@ -157,7 +159,7 @@ export function useOwnTrader({ coinType, launchId, symbol, decimals }: PeopleCoi
   return placed.sort((a, b) => a.rank! - b.rank!)[0] ?? null;
 }
 
-export type Who = "all" | "following" | "smart";
+export type Who = "all" | "following" | "smart" | "sniper" | "linked";
 /** Whom a list of people is narrowed to: some of them, or whoever was looked for. */
 export type Narrowing = Readonly<{ who: Who; find: string }>;
 export const EVERYBODY: Narrowing = { who: "all", find: "" };
@@ -193,12 +195,12 @@ function useNamed(kind: "holders" | "traders", { coinType, launchId, symbol, dec
  * address are picked out of the list, which reads on by itself until the first rows are full.
  */
 export function useNarrowed<L extends List>(kind: "holders" | "traders", coin: PeopleCoin, list: L, { who, find }: Narrowing, sorting: PeopleSorting, period: TraderPeriod = "all"): L {
-  const audience = useInspection()?.audience;
+  const smart = useInspection()?.audience.smart;
   const found = useFoundWallets(list.whole ? find : "");
   const named = useNamed(kind, coin, sorting, period, found.wallets);
   const looks = find !== "" && (found.wallets.length > 0 || found.pending || found.nobody || found.failed);
-  // The people followed are the server's own answer, unless somebody is looked for.
-  const among = who === "all" || (who === "following" && !looks) ? null : audience?.[who];
+  // The people followed and the snipers are the server's own answer.
+  const among = who === "smart" ? smart : null;
   const rows = (looks ? named.rows : list.rows).filter(({ wallet }) => (!among || (!!wallet && among.has(wallet))) && (looks || findsTrader(find, wallet)));
   const picks = !looks && (find !== "" || who === "smart");
   const { more, loadingMore, moreFailed } = list;
@@ -233,6 +235,24 @@ export function usePeople(rows: readonly PersonRow[], visible: ReadonlySet<strin
     if (wallet && vested.has(wallet)) tags.add("vested");
     return { ...row, profile: profile || null, name: profile ? null : wallet && suiNames.get(wallet), tags: inOrder(tags), own: mayBeOwn(own, wallet ?? row.key) };
   });
+}
+
+/**
+ * The holders with every likely owner's wallets on one row. `only`: nobody but them, whom the coin's wallet map knows
+ * whether or not the list has come to them.
+ */
+export function useOwners(rows: readonly PersonRow[], visible: ReadonlySet<string> | null, { coinType, symbol, decimals }: PeopleCoin, only: boolean) {
+  const { groups, supply } = useContext(HolderGroups);
+  const cap = useMarketFigures(coinType)?.cap;
+  const named = useMemo(() => {
+    const loaded = new Map(rows.map(row => [row.wallet, row])), row = (wallet: GroupedWallet) => loaded.get(wallet.address) ?? mappedHolderRow(wallet, supply, cap, { symbol, decimals });
+    const members = groups.filter(group => only || group.wallets.some(({ address }) => loaded.has(address))).flatMap(group => group.wallets.map(row));
+    return only ? members : [...rows, ...members.filter(({ wallet }) => !loaded.has(wallet))];
+  }, [rows, groups, supply, cap, symbol, decimals, only]);
+  const people = usePeople(named, visible);
+  const shown = only ? people : people.slice(0, rows.length);
+  const behind = new Map(people.map(person => [person.wallet, person]));
+  return { any: groups.length > 0, rows: grouped(shown, groups, ({ address }) => behind.get(address)!) };
 }
 
 export const orderOf = (sorting: PeopleSorting, can: ReadonlySet<PeopleSort>, set: (next: PeopleSorting) => void): PeopleOrder => ({

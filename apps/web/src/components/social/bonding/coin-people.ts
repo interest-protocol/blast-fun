@@ -1,8 +1,10 @@
+import { divideExact, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
 import type { z } from "@blast/core/lib/zod.ts";
 import { padHoldersSchema, padTradersSchema, padWalletSchema, type PadHolder, type PadTrader } from "@blast/core/modules/launchpad-contract/pad-people.ts";
 import { walletTags } from "#web/components/blast-ui/blocks/coin/person-tags.ts";
 import type { PeopleFacts, PeopleSort, PersonRow, SortOrder } from "#web/components/blast-ui/blocks/coin/people.ts";
+import type { GroupedWallet } from "#web/components/blast-ui/blocks/coin/holder-groups.ts";
 import type { MarketCapSupply } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { MARKET_ROUTE_PREFIX } from "#web/components/launchpad/blast-infra-browser.ts";
 import { FOLLOWING_PAD_PATHS } from "@blast/core/modules/social/contracts/following-pads.ts";
@@ -12,6 +14,9 @@ import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
 import type { HomeHoldersPage, HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
 export type HolderPnl = "all" | "profit" | "loss";
+/** What a holder did over the last seven days: bought more than it sold, sold more, or neither. */
+export type HolderTrend = "any" | "buying" | "selling" | "holding";
+export type HolderFilter = Readonly<{ pnl: HolderPnl; trend: HolderTrend; /** Only wallets that bought in the coin's first minute. */ snipers?: boolean }>;
 export type TraderPeriod = "24h" | "7d" | "30d" | "all";
 export type PeopleSorting = Readonly<{ by: PeopleSort; order: SortOrder }>;
 
@@ -35,8 +40,9 @@ function peoplePath(launchId: string, list: "holders" | "traders", asked: Readon
 }
 
 /** The address leaves out every choice that is the usual one, so all tabs that look at the same page share its answer. */
-export function holdersPath(launchId: string, { by, order }: PeopleSorting, pnl: HolderPnl, offset: number, limit: number, among: Among = {}): string {
+export function holdersPath(launchId: string, { by, order }: PeopleSorting, { pnl, trend, snipers }: HolderFilter, offset: number, limit: number, among: Among = {}): string {
   return peoplePath(launchId, "holders", {
+    trend: trend === "any" ? undefined : trend, label: snipers ? "sniper" : undefined,
     sort: HOLDER_SORTS[by] ?? "value", order: flipped(by, order) === "asc" ? "asc" : undefined, pnl: pnl === "all" ? undefined : pnl,
     limit: String(limit), offset: offset ? String(offset) : undefined,
   }, among);
@@ -120,6 +126,12 @@ export const UNKNOWN_PERSON = {
   service: null, amount: null, valueUsd: null, shareBps: null, profitUsd: null, profitBps: null, received: false, partial: false, boughtUsd: null,
   soldUsd: null, buyCapUsd: null, sellCapUsd: null, heldSinceMs: null, heldBps: null, action: null, actionMs: null,
 } as const;
+
+/** A holder known only from the coin's wallet map: how much it holds, at the page's market cap. */
+export function mappedHolderRow({ address, balance, shareBps }: GroupedWallet, supply: bigint, cap: number | undefined, units: Units): PersonRow {
+  const worth = cap && supply > 0n ? divideExact(multiplyExact(exactDecimal(String(cap))!, { n: balance, scale: 0 }), { n: supply, scale: 0 }) : null;
+  return { ...UNKNOWN_PERSON, key: address, wallet: address, profile: null, rank: null, shareBps, valueUsd: worth && exactText(worth), amount: amountText(String(balance), units) };
+}
 
 /** An account that shows its portfolio, by name; anybody else by wallet. */
 function actorOf(actor: HomeHolderPosition["actor"], wallet: string | null) {

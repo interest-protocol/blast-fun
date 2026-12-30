@@ -17,3 +17,16 @@ export type ChartTraderMarks = Readonly<{
   averageBuyUsd: string | null;
 }>;
 export const ChartTrader = createContext<ChartTraderMarks | null>(null);
+
+/**
+ * One candle's trades. The chart says while a tap on a candle can answer (`offer`, undone by what it returns), marks
+ * its candles as tappable while `asked`, and gives the one that was tapped to `show`, from its first to its last
+ * millisecond. A candle's own card may call `show` at any time.
+ */
+export type ChartCandlesView = Readonly<{
+  offered: boolean; asked: boolean;
+  offer: () => () => void;
+  ask: () => void; cancel: () => void;
+  show: (fromMs: number, toMs: number) => void;
+}>;
+export const ChartCandles = createContext<ChartCandlesView | null>(null);
