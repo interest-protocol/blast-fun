@@ -3,7 +3,7 @@
  * price stream follows, and what a sell from the sheet takes and says. The hook (`use-portfolio.tsx`)
  * wires these to the read, the stream and the trade paths.
  */
-import { exactAtoms, exactNumber, exactText, fixedExact, multiplyExact } from "@blast/core/lib/exact-amount.ts";
+import { addExact, exactAtoms, exactDecimal, exactNumber, exactText, fixedExact, multiplyExact, ZERO_EXACT } from "@blast/core/lib/exact-amount.ts";
 import { cents, HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -353,9 +353,9 @@ export function presaleFundsNote(state: PortfolioSummaryState, hidden: boolean):
   return `Includes ${parts.join(" and ")} in presales, not listed below.`;
 }
 
-/** A holding's dollars; a value served as a sub-cent zero keeps its exact figure. */
+/** A holding's dollars, from its exact figure when it has one: the cents alone call $0.004 nothing and $0.096 ten cents. */
 export function heldUsd(coin: PortfolioCoin): number | null {
-  return coin.value_usd === null ? null : Number(coin.value_usd) || Number(coin.value_usd_exact ?? 0);
+  return coin.value_usd === null ? null : Number(coin.value_usd_exact ?? coin.value_usd);
 }
 
 /** A coin only in the way: worth something, but less than the ten cents Sell all clears it at. An unknown worth is never small. */
@@ -368,7 +368,11 @@ export function smallHolding(coin: PortfolioCoin): boolean {
 export function smallTotal(coins: readonly PortfolioCoin[] | null, hidden: boolean): string | undefined {
   const small = coins?.filter(smallHolding) ?? [];
   if (small.length === 0) return undefined;
-  return hidden ? HIDDEN_AMOUNT : cents(small.reduce((sum, coin) => sum + Number(coin.value_usd_exact ?? coin.value_usd), 0));
+  if (hidden) return HIDDEN_AMOUNT;
+  const total = small.reduce((sum, coin) => addExact(sum, exactDecimal(coin.value_usd_exact ?? coin.value_usd) ?? ZERO_EXACT), ZERO_EXACT);
+  const rounded = Number(fixedExact(total, 2));
+  // Under half a cent rounds to nothing, which `cents` writes as "<$0.01".
+  return cents(rounded || Number(exactText(total)));
 }
 
 /** One held coin as a wallet line; without its decimals the amount is unknown, so it shows nothing (never a dash). */

@@ -99,7 +99,7 @@ function sliceLeftSince(buckets: LiveWindow["buckets"], countedAtMs: number | un
 }
 
 /** The read's side of a row's trader stats (`trader_stats`), and what it needs to place them. */
-export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & Partial<Pick<AppHomeCoin, "launch_id" | "presale_id" | "coin_type">> & HeldTraderStats & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
+export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & Partial<Pick<AppHomeCoin, "launch_id" | "presale_id" | "coin_type" | "curve_liquidity">> & HeldTraderStats & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
 
 /**
  * The read's stats as shown now: held ones (`keepTraderStats`) only while they are at most `TRADER_STATS_HOLD_MS`
@@ -169,10 +169,12 @@ function merged(...parts: readonly TraderHealth[]): TraderHealth {
 
 /**
  * The money in the curve as the feed has it. It leaves with graduation, which the feed says before the row's next
- * read: null then, so the read's older figure never stands in. Absent while the feed does not know it.
+ * read: null then, so the read's older figure never stands in. Absent while the feed does not know it, and once a
+ * later read has its own figure.
  */
-function curveMoney(stat: LiveStat): Pick<TraderHealth, "liquidityUsd"> {
+function curveMoney(stat: LiveStat, row: ReadTraderStats | undefined): Pick<TraderHealth, "liquidityUsd"> {
   if (stat.lifecycle === "migrated") return { liquidityUsd: null };
+  if (row?.curve_liquidity && stat.liquidityAtMs !== undefined && row.activity.to_ms > stat.liquidityAtMs) return {};
   const liquidityUsd = usd(stat.liquidityUsd);
   return liquidityUsd === null ? {} : { liquidityUsd };
 }
@@ -201,7 +203,7 @@ export function traderHealthOf(stat: LiveStat | undefined, window: HomeTrendingW
     ...(stat.insiderBps !== undefined && { insiderBps: stat.insiderBps }),
     ...(stat.bundledBps !== undefined && { bundledBps: stat.bundledBps }),
     feesUsd: usd(stat.feesUsd),
-    ...curveMoney(stat),
+    ...curveMoney(stat, held),
     ...(old && { old: true }),
   });
 }

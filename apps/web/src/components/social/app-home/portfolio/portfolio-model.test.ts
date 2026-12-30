@@ -405,4 +405,8 @@ test("coins worth less than ten cents fold into one line with their total; an un
   assert.deepEqual([smallTotal(coins, false), smallTotal(coins, true)], ["$0.09", HIDDEN_AMOUNT]);
   assert.equal(smallTotal([worth("0.10"), worth(null)], false), undefined);
   assert.equal(smallTotal(Array.from({ length: 10 }, () => worth("0.01", "0.014")), false), "$0.14", "added up before they are rounded");
+  assert.equal(smallTotal([worth("0.01", "0.005"), worth("0.03", "0.03")], false), "$0.04", "added up as decimals: 0.005 + 0.03 is 0.035, never a hair less");
+  assert.equal(smallTotal([worth("0.00", "0.0001"), worth("0.00", "0.0002")], false), "<$0.01");
+  assert.equal(smallTotal([worth("0.10", "0.096"), worth("0.10", "0.1")], false), "$0.10", "9.6 cents folds, ten cents does not");
+  assert.equal(smallTotal([worth("0.10", "0.1")], false), undefined);
 });

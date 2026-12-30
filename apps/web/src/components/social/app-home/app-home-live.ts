@@ -152,25 +152,27 @@ export type LiveTrader = Readonly<{
   insiderBps?: number | null;
   bundledBps?: number | null;
   liquidityUsd?: string | null;
+  /** When `liquidityUsd` was observed, so a newer read can replace it. */
+  liquidityAtMs?: number;
   feesUsd?: string | null;
   flow?: Readonly<Partial<Record<HomeTrendingWindow, LiveFlow>>>;
   flowAtMs?: number;
 }>;
 
 /** The trader stats a lane stat carries, each only when its key is present. */
-export function laneTrader(stat: Pick<HomeLaneStat, "t10" | "sn" | "ib" | "bb" | "lq" | "fe" | "fl" | "flt">): LiveTrader {
+export function laneTrader(stat: Pick<HomeLaneStat, "t" | "t10" | "sn" | "ib" | "bb" | "lq" | "fe" | "fl" | "flt">): LiveTrader {
   return {
     ...(stat.t10 !== undefined && { top10Bps: stat.t10 }),
     ...(stat.sn !== undefined && { sniperBps: stat.sn }),
     ...(stat.ib !== undefined && { insiderBps: stat.ib }),
     ...(stat.bb !== undefined && { bundledBps: stat.bb }),
-    ...(stat.lq !== undefined && { liquidityUsd: stat.lq }),
+    ...(stat.lq !== undefined && { liquidityUsd: stat.lq, liquidityAtMs: stat.t }),
     ...(stat.fe !== undefined && { feesUsd: stat.fe }),
     ...(stat.fl !== undefined && { flow: stat.fl, ...(stat.flt !== undefined && { flowAtMs: stat.flt }) }),
   };
 }
 
-const TRADER_FIELDS = ["top10Bps", "sniperBps", "insiderBps", "bundledBps", "liquidityUsd", "feesUsd", "flow", "flowAtMs"] as const;
+const TRADER_FIELDS = ["top10Bps", "sniperBps", "insiderBps", "bundledBps", "liquidityUsd", "liquidityAtMs", "feesUsd", "flow", "flowAtMs"] as const;
 
 /** The trader stats `stat` holds, to carry forward under a frame that lacks them. */
 function heldTrader(stat: LiveTrader | undefined): LiveTrader {

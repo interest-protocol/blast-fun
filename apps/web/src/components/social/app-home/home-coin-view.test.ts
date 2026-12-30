@@ -945,3 +945,15 @@ test("a market cap stays marked when its last money leaves, and never with money
   const pool = { venue: "cetus", lifecycle: "migrated", curve: null, pool_key: "cetus:1", pool_liquidity: { pool_key: "cetus:1", usd: "0.00" } };
   assert.equal(viewOf(quietCurve({ ...pool, market_cap_usd: "3040000.00", curve_liquidity: { usd: "77.90" } }), "graduated").thinCap, none);
 });
+
+test("a later read's money replaces what the feed last saw in the curve, and an earlier read's never does", () => {
+  const base = quietCurve({ quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 } });
+  const seen = laneStat({ ...homeLaneCoinOf(base, 0, "24h", NOW).s!, l: "live", k: 5, t: NOW - 60_000, m: null, lq: "0" });
+  const marked = (to_ms: number, usd: string) => {
+    const row = quietCurve({ market_cap_usd: "3040000.00", curve_liquidity: { usd } });
+    const read = { ...row, activity: { ...row.activity, to_ms } } as AppHomeCoin;
+    return homeCoinView(read, liveFigures(read, { stat: seen! }), { column: "new", hot: false, nowMs: NOW }).thinCap;
+  };
+  assert.equal(marked(NOW, "5000.00"), undefined, "money came in after the feed's zero");
+  assert.equal(marked(NOW - 120_000, "5000.00"), "Almost no money is behind this market cap", "the feed saw it leave after the read");
+});
