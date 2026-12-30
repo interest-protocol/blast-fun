@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { contractObject, contractValue, recordSchema, ContractViolation, parseCount } from "@blast/core/modules/launchpad-contract/decimal.ts";
+import { contractValue, recordSchema, ContractViolation, parseCount } from "@blast/core/modules/launchpad-contract/decimal.ts";
 import type { Provenance, RoutedRead } from "@blast/core/modules/launchpad-contract/read.ts";
 import { NETWORK_NAME } from "@blast/core/modules/launchpad-contract/read.ts";
 
@@ -37,7 +37,8 @@ export function sectionFromRead<T>(read: RoutedRead<T>, isEmpty: (data: T) => bo
 }
 
 const SOURCES = ["replica", "primary", "blast-infra"] as const;
-const PROVENANCE_KEYS = ["source", "network", "deployment", "checkpoint", "timestampMs", "observedAt", "lagMs", "reason"];
+/** What the states carry between them. A section with another state's field contradicts itself; any other field is news. */
+const STATE_KEYS = ["data", "provenance", "reason", "retryAfterSeconds"];
 
 function nullable<T>(value: unknown, parse: (value: unknown) => T): T | null {
   return value === null ? null : parse(value);
@@ -50,7 +51,6 @@ function text(value: unknown, field: string): string {
 /** A section's provenance as served. */
 export function parseProvenance(value: unknown, field = "provenance"): Provenance {
   const record = object(value, field);
-  only(record, PROVENANCE_KEYS, field);
   const source = contractValue(z.enum(SOURCES), record.source, `${field}.source`, "is unknown");
   return {
     source,
@@ -71,24 +71,20 @@ function object(value: unknown, field: string): Record<string, unknown> {
 }
 
 function only(record: Record<string, unknown>, keys: readonly string[], field: string): void {
-  try {
-    contractObject(record, field, keys, keys);
-  } catch (error) {
-    if (error instanceof ContractViolation) throw new ContractViolation(error.field, "is not allowed here");
-    throw error;
-  }
+  const other = STATE_KEYS.find((key) => !keys.includes(key) && Object.hasOwn(record, key));
+  if (other) throw new ContractViolation(`${field}.${other}`, "is not allowed here");
 }
 
-/** A served section, strictly in its state's shape; `parseData` validates the data. */
+/** A served section, with its state's own fields; `parseData` validates the data. */
 export function parseSection<T>(value: unknown, parseData: (data: unknown) => T, field = "section"): Section<T> {
   const record = object(value, field);
   switch (record.state) {
     case "available":
-      only(record, ["state", "data", "provenance"], field);
+      only(record, ["data", "provenance"], field);
       if (!("data" in record)) throw new ContractViolation(`${field}.data`, "is required");
       return { state: "available", data: parseData(record.data), provenance: parseProvenance(record.provenance) };
     case "stale":
-      only(record, ["state", "data", "provenance", "reason"], field);
+      only(record, ["data", "provenance", "reason"], field);
       if (!("data" in record)) throw new ContractViolation(`${field}.data`, "is required");
       return {
         state: "stale",
@@ -97,10 +93,10 @@ export function parseSection<T>(value: unknown, parseData: (data: unknown) => T,
         reason: text(record.reason, `${field}.reason`),
       };
     case "empty":
-      only(record, ["state", "provenance"], field);
+      only(record, ["provenance"], field);
       return { state: "empty", provenance: parseProvenance(record.provenance) };
     case "unavailable":
-      only(record, ["state", "reason", "retryAfterSeconds", "provenance"], field);
+      only(record, ["reason", "retryAfterSeconds", "provenance"], field);
       return {
         state: "unavailable",
         reason: text(record.reason, `${field}.reason`),
