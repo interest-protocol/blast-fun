@@ -71,7 +71,7 @@ function world() {
     list, heldList: async () => null,
     lines: async () => { if (state.linesAway) throw new Error("away"); return { from_ms: NOW, step_ms: 900_000, lines: [{ market_id: perpId(902), prices_usd: Array.from({ length: APP_PERP_LINE_POINTS }, (_, point) => (point < 3 ? null : String(point))) }] }; },
   };
-  const server = (stored = true, read = readCoins, shared: SharedPublicRead = (_key, load) => load(), venues = perps) => {
+  const server = (stored = true, read = readCoins, shared: SharedPublicRead = (_key, load) => load(), venues: ReturnType<TrendingListsDependencies["perps"]> = perps) => {
     const lists = createTrendingLists({ firstTypes, readCoins: read, readListed, perps: () => venues, store: stored ? { redis, namespace: "t" } : null, signingKey: "k", shared, now: () => ms });
     const route = createTrendingRoute({ kit, lists: () => lists }) as unknown as (request: Request) => Promise<Response>;
     return async (query = ""): Promise<AppTrending> => appTrendingSchema.parse(await (await route(new Request(`https://blast.fun/api/social/app/trending${query}`))).json());
@@ -235,6 +235,35 @@ test("the perps show when the coins' rows can't be read, in a list that goes on"
   state.rowsAway = false;
   assert.equal(names(await server()(`?cursor=${whole.next_cursor}`))[0], "C21", "the whole one is as it was");
   assert.equal((await server()()).cursor, whole.cursor);
+});
+
+test("with perps off a cold page can show ranked coins while their lines are still loading", async () => {
+  const { state, server, readCoins, asked } = world();
+  state.coins = Array.from({ length: 25 }, (_, i) => coin(i + 1, 50 - i, "5"));
+  const slow = async (path: string) => {
+    const rows = path.includes("coin_types=");
+    await delay(rows ? 1_278 : 1_032);
+    const text = await readCoins(path);
+    if (!rows) return text;
+    return JSON.stringify({ coins: JSON.parse(text).coins.map((row: Coin) => ({ ...row, price_usd_line: ["1"] })) });
+  };
+  const first = server(true, slow, undefined, null);
+  const page = await first();
+  assert.equal(page.items.length, 20);
+  assert.deepEqual(page.missing, ["perps"]);
+  assert.equal(names(page)[0], "C1");
+  assert.ok(page.next_cursor);
+  const other = server(true, slow, undefined, null);
+  const next = await other(`?cursor=${page.next_cursor}`);
+  assert.equal(names(next)[0], "C21");
+  assert.deepEqual(next.missing, ["perps"]);
+  const warm = await first();
+  assert.equal(warm.cursor, page.cursor);
+  const row = warm.items[0];
+  assert.ok(row?.kind === "coin");
+  assert.deepEqual(row["price_usd_line"], ["1"]);
+  assert.equal(asked.length, 3);
+  assert.equal(asked.filter(path => !path.includes("coin_types=")).length, 1);
 });
 
 test("a slow blast-infra leaves time for the perps", async () => {

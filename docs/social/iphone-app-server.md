@@ -58,6 +58,7 @@ signed in.
   cache's Redis. `next_cursor` stays in it, so no page repeats a row or leaves one out. `cursor` brings the same page again with
   new figures. After 15 minutes the answer is 409 `list_expired`: begin again without a cursor. While that Redis is away, a server
   only knows the lists that it made itself, and answers 503 for another one's: ask again.
+- With perps off, the first read can use the ranking's coin rows while their price lines load. The next read picks up the lines. A cold read can wait up to 1.8 seconds for coins within the same overall deadline.
 - **Half a list** says so in `missing` and `missing_venues`, and the servers try again after 20 seconds. The whole order of the
   minute before is better than half a new one. While the coins' rows can't be read, their last
   figures serve for up to a minute. After that a new list has only the perps and the large

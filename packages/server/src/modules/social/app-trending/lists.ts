@@ -53,6 +53,8 @@ const ORDER_WAIT_MS = 700;
 const ROWS_WAIT_MS = 500;
 /** What is left of this after a page without its coins is for reading it once more without them. */
 const ANSWER_MS = 2_500;
+/** With no perps there is no other market to show. Allow a cold coin read more of the same request budget. */
+const COINS_ONLY_WAIT_MS = 1_800;
 /** While new figures of the coins are read, the ones before serve this much longer, so nobody waits on a page that people look at. */
 const ROWS_STALE_MS = 10 * SECOND;
 /** When new figures of the coins are late or can't be read, the last ones that this process saw serve this long. */
@@ -222,7 +224,14 @@ export function createTrendingLists({ readCoins, readListed, firstTypes, perps, 
   function rankedCoins(name: string): Promise<readonly RankedCoin[]> {
     const ungraduated = padsOf(name);
     const path = padCoinsPath(new Map(Object.entries({ sort: "volume", ...(ungraduated === null ? {} : { ungraduated }), limit: String(COINS_PAGE) })));
-    return ranks.read(name, coinsRead(`app_trending.coins:${name}`, SHARED_READ_TTL_MS, async () => rankedCoinsSchema.parse(JSON.parse(await readCoins(path))).coins));
+    return ranks.read(name, coinsRead(`app_trending.coins:${name}`, SHARED_READ_TTL_MS, async () => {
+      const started = now();
+      const page: unknown = JSON.parse(await readCoins(path));
+      const { coins } = rankedCoinsSchema.parse(page);
+      // The ranking already has the public rows, without the price lines. Keep their original age while the lines load.
+      if (!perps()) rememberCoins(coinRowsSchema.parse(page).coins, started);
+      return coins;
+    }));
   }
   /** The last ones serve for a minute while new ones are read, so nobody waits for them on a page that people look at. */
   const listedRows = () => listed.read("all", sharedVenueRead({ rest, shared, key: "app_trending.listed", ttlMs: LISTED_MS, now, load: () => outlivingRequest(readListed) }));
@@ -239,7 +248,7 @@ export function createTrendingLists({ readCoins, readListed, firstTypes, perps, 
   }
   async function make(name: string): Promise<Order> {
     const [coins, { markets, missing: venues }, large] = await Promise.all([
-      within(ORDER_WAIT_MS, rankedCoins(name)).catch((error: unknown) => { observeMetric("app_trending.coins", { step: "order", cause: errorLabel(error) }); return null; }),
+      within(perps() ? ORDER_WAIT_MS : COINS_ONLY_WAIT_MS, rankedCoins(name)).catch((error: unknown) => { observeMetric("app_trending.coins", { step: "order", cause: errorLabel(error) }); return null; }),
       allPerps(),
       listedCoins(ORDER_WAIT_MS),
     ]);
@@ -349,6 +358,7 @@ export function createTrendingLists({ readCoins, readListed, firstTypes, perps, 
   async function firstPage(named: Named, waitMs: number, startedMs = 0) {
     const shown = await page(named, 0, waitMs);
     const lacksCoins = named.order.places.slice(0, APP_TRENDING_ROWS).some((place) => "coin" in place) && !shown.items.some(({ kind }) => kind === "coin");
+    if (lacksCoins && !perps()) throw new Error("No ranked coins are ready.");
     const without = !lacksCoins ? null : waitMs === 0 ? coinlessNow(named) : await coinlessOf(named);
     if (lacksCoins && !without) throw new Error("The list without its coins isn't ready.");
     const chosen = without ? await page(without, 0, Math.min(waitMs, Math.max(0, ANSWER_MS - (performance.now() - startedMs)))) : shown;
@@ -370,10 +380,12 @@ export function createTrendingLists({ readCoins, readListed, firstTypes, perps, 
       const name = nameOf(pads);
       const named = await orders.read(name, () => outlivingRequest(() => rest(`order:${name}`, () => newest(name))()));
       lastOrders.set(name, named);
-      return firstPage(named, ROWS_WAIT_MS, startedMs);
+      const cold = !perps() && knownCoins(named.order.places.slice(0, APP_TRENDING_ROWS)).length === 0;
+      const left = Math.max(0, ANSWER_MS - (performance.now() - startedMs));
+      return firstPage(named, Math.min(cold ? COINS_ONLY_WAIT_MS : ROWS_WAIT_MS, left), startedMs);
     },
     /** The page that a cursor names, or null when its list is gone. */
-    at: (cursor: string) => pageAt(cursor, ROWS_WAIT_MS),
+    at: (cursor: string) => pageAt(cursor, perps() ? ROWS_WAIT_MS : COINS_ONLY_WAIT_MS),
     /** The same two for when nobody else may wait: what is here already. Null when that is nothing. */
     async firstNow(pads: Pads | null) {
       const named = lastOrders.get(nameOf(pads));
