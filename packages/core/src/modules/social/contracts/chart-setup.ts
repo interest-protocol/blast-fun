@@ -11,27 +11,26 @@ import { socialCountSchema, socialRequestIdSchema, socialUuidSchema } from "./pr
  * - `GET CHART_SETUP_PATH` answers all of it, with one coin's drawings when `?coin=` names the coin.
  * - `PUT CHART_SETUP_PATH` names the layout the chart is on (null: none), turns it on, and saves the settings that changed
  *   into it.
- * - `PUT CHART_LAYOUT_PATH` with `settings` saves a new layout and turns it on; without, it renames one.
- * - `DELETE CHART_LAYOUT_PATH` removes one. The chart then has no named layout on.
+ * - `PUT CHART_LAYOUT_PATH` with `settings` saves a layout and turns it on; without, it renames one.
+ * - `DELETE CHART_LAYOUT_PATH` removes one. The chart then has no named layout on, if it was that one.
  * - `PUT CHART_DRAWINGS_PATH` adds, replaces and removes single drawings of one coin. Drawings belong to the coin, not to
  *   a layout.
  *
- * Every write answers 204 and may be repeated, or arrive late or out of order, on any number of devices:
+ * The server numbers the writes. `revision` counts the accepted ones, over everything the account keeps here, and a write
+ * names the revision it follows: 0 before the first. An accepted write answers 204 and the revision is one higher. Any
+ * other number is refused with `chart_setup_changed`, and a refused write saved nothing. So a write takes effect at most
+ * once, however often or late its copies arrive, and never on top of a change the page has not seen.
  *
- * - `at` is when the reader made the change, and a repeat keeps it. For each setting, name and drawing, and for the layout
- *   that is on, the newest change wins and an older one changes nothing.
- * - Removing is final. A removed drawing or layout never comes back under its id: a later change to the drawing is left
- *   out, one to the layout answers `not_found`. Undoing a removal makes a copy with a new id.
- * - `owner` is the account the page saves for. A write that waited through a change of account is refused with
- *   `invalid_request`, and one made before the account was erased with `chart_time_invalid`.
- * - A new layout has to be answered before another write names it: until then that is `not_found`.
- * - A refused write saved nothing. The page drops it and reads the setup again.
- *
- * `at` is the server's time, so that a device with a wrong clock does not win or lose every time: the page adds the
- * difference it saw with `now_ms`, and gives each change a later `at` than the one before. More than `CHART_CLOCK_AHEAD_MS`
- * ahead is refused with `chart_time_invalid`.
- *
- * The page hands up only what was set up while signed out. Its copy of an account's setup is never handed up as new.
+ * - The page sends one write at a time, and repeats it as it was until it is answered.
+ * - On `chart_setup_changed` it reads the setup again. If that was the answer to every copy it sent, the change was not
+ *   saved, and the page may make it again on what it read. It never puts back a drawing or layout removed meanwhile.
+ * - If an earlier copy got no answer and the change is not in what it read, the page drops the change. It was never saved,
+ *   or it was saved and another device undid it, and nothing tells which. The harm is small: when an answer was lost and
+ *   another device saved in between, the reader may see one change gone and make it again. The other guess would bring
+ *   back what they had deleted.
+ * - `generation` changes when the account is erased. If the person signs up again it has the same `owner`, so a page that
+ *   reads another `owner` or `generation` drops its copy and everything it had waiting.
+ * - The page hands up only what was set up while signed out, and its settings only to an account with none and no layouts.
  *
  * The server does not know the settings or the drawing tools, so the page can add either without a release here. The page
  * leaves out what it cannot read, and never sends it back changed.
@@ -41,15 +40,10 @@ export const CHART_DRAWINGS_PATH = "/api/social/me/chart-setup/drawings";
 export const CHART_LAYOUT_PREFIX = "/api/social/me/chart-setup/layouts/";
 export const CHART_LAYOUT_PATH = "/api/social/me/chart-setup/layouts/:layout_id";
 
-/** Forgotten settings count too: the server remembers that they were forgotten. */
 export const CHART_SETTINGS_MAX = 64;
 export const CHART_LAYOUTS_MAX = 20;
 export const CHART_LAYOUT_NAME_CHARS = 40;
 export const CHART_DRAWINGS_PER_COIN = 100;
-/** Rows an account may ever make, removed ones included, because their ids are kept. Nobody drawing by hand gets there. */
-export const CHART_LAYOUTS_EVER = 1_000;
-export const CHART_DRAWINGS_EVER = 50_000;
-export const CHART_CLOCK_AHEAD_MS = 5 * 60_000;
 /**
  * Bytes of JSON in UTF-8: one set of settings, one drawing, one coin's drawings, and all of an account's drawings. The last
  * two are counted as PostgreSQL writes JSON, with a space after each colon and comma.
@@ -67,6 +61,8 @@ const fits = (value: unknown, bytes: number) => new TextEncoder().encode(JSON.st
 const storable = (text: string) => !text.includes("\0") && text.isWellFormed();
 const storableDeep = (value: unknown, depth = 0): boolean => {
   if (typeof value === "string") return storable(value);
+  // 1e400 is read as Infinity and would be kept as null.
+  if (typeof value === "number") return Number.isFinite(value);
   if (typeof value !== "object" || value === null) return true;
   return depth < 16 && Object.entries(value).every(([key, child]) => key !== "__proto__" && storable(key) && storableDeep(child, depth + 1));
 };
@@ -83,7 +79,7 @@ export type ChartSettings = Readonly<z.infer<typeof chartSettingsSchema>>;
 const settingChangesSchema = storableInput.pipe(z.record(settingNameSchema, z.string().nullable()).refine(settingsFit));
 export type ChartSettingChanges = Readonly<z.infer<typeof settingChangesSchema>>;
 
-/** The coin's type in any spelling; its drawings are kept under the full one. The pattern alone takes anything as a type argument. */
+/** The coin's type in any spelling; its drawings are kept under the full one. Like any coin that does not exist, a made-up type argument is only a key. */
 export const chartCoinSchema = z.string().max(512).transform((coin, context) => {
   try {
     return normalizeStructTag(coin);
@@ -100,7 +96,8 @@ export type StoredChartDrawing = Readonly<z.infer<typeof drawingSchema>>;
 
 const writeSchema = z.strictObject({
   owner: socialUuidSchema,
-  at: socialCountSchema,
+  generation: socialCountSchema,
+  revision: socialCountSchema,
 });
 export type ChartWrite = Readonly<z.infer<typeof writeSchema>>;
 
@@ -135,10 +132,8 @@ export type ChartDrawingsWrite = Readonly<z.infer<typeof chartDrawingsWriteSchem
 
 export const chartSetupSchema = z.object({
   owner: socialUuidSchema,
-  /** The server's clock. */
-  now_ms: socialCountSchema,
-  /** False until the account saves a setting or a layout: the page may then hand up what was set up here while signed out. */
-  saved: z.boolean(),
+  generation: socialCountSchema,
+  revision: socialCountSchema,
   /** The named layout that is on, or null. */
   layout_id: socialRequestIdSchema.nullable(),
   /** The settings while no named layout is on. */

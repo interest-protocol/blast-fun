@@ -243,11 +243,12 @@ test(
       assert.deepEqual((await keys.json()).keys, [presaleId]);
       assert.equal((await call(`me/watchlist/${presaleId}`, "DELETE")).status, 204);
       const layoutId = randomUUID();
+      let { revision } = await (await call("me/chart-setup")).json();
       const chart = (path: string, method: string, more: object) =>
         call(
           `me/chart-setup${path}`,
           method,
-          JSON.stringify({ owner: accountId, at: Date.now(), ...more }),
+          JSON.stringify({ owner: accountId, generation: 0, revision: revision++, ...more }),
         );
       const layout = { name: "Swing", settings: { style: "字".repeat(5_000) } };
       const drawings = [{ id: "d1", tool: "line", points: [] }];

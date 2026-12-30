@@ -182,9 +182,9 @@ test("an erasure leaves nothing personal, keeps money records, and the same sign
     ($1::uuid, 'account', $2::uuid::text, 'user'), ($2::uuid, 'account', $1::uuid::text, 'user')`, [ada, friend]);
   await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2), ($2, $1)", [ada, friend]);
   await admin.query("INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $2)", [ada, hex("1")]);
-  await admin.query("INSERT INTO social_chart_layouts (account_id, layout_id, name, settings, named_at_ms) VALUES ($1, $2, $3, '{}', 1), ($4, $2, 'Swing', '{}', 1)", [ada, reported, MARK, friend]);
-  await admin.query("INSERT INTO social_chart_setups (account_id, settings, layout_id, layout_at_ms) VALUES ($1, jsonb_build_object('style', $3::text), $2, 1)", [ada, reported, MARK]);
-  await admin.query("INSERT INTO social_chart_drawings (account_id, coin_key, drawing_id, drawing, drawing_at_ms) VALUES ($1, 'coin', 'd1', jsonb_build_object('text', $2::text), 1)", [ada, MARK]);
+  await admin.query("INSERT INTO social_chart_layouts (account_id, layout_id, name, settings) VALUES ($1, $2, $3, '{}'), ($4, $2, 'Swing', '{}')", [ada, reported, MARK, friend]);
+  await admin.query("INSERT INTO social_chart_setups (account_id, revision, settings, layout_id) VALUES ($1, 3, jsonb_build_object('style', $3::text), $2)", [ada, reported, MARK]);
+  await admin.query("INSERT INTO social_chart_drawings (account_id, coin_key, drawing_id, drawing) VALUES ($1, 'coin', 'd1', jsonb_build_object('text', $2::text))", [ada, MARK]);
   await admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($2, $1, 'slush', now())", [ada, hex("51")]);
   await admin.query("INSERT INTO social_creator_commitments (account_id, commitment) VALUES ($1, decode(repeat('ab', 32), 'hex'))", [ada]);
   await admin.query(`INSERT INTO social_transactions (tx_id, account_id, kind, state, digest, idempotency_key, created_at_ms, settled_at_ms)
@@ -201,9 +201,9 @@ test("an erasure leaves nothing personal, keeps money records, and the same sign
   assert.equal(await count("SELECT 1 FROM social_follows"), 0);
   assert.equal(await count("SELECT 1 FROM social_watchlist"), 0);
   assert.equal(await count("SELECT 1 FROM social_account_wallets"), 0);
-  // Only when it was erased, so that a save from before is refused if the person comes back.
-  assert.deepEqual((await admin.query(`SELECT account_id, settings, layout_id, layout_at_ms, erased_at_ms > 1 AS erased FROM social_chart_setups`)).rows,
-    [{ account_id: ada, settings: {}, layout_id: null, layout_at_ms: null, erased: true }]);
+  // Only that it was erased, so that a save from before is refused if the person comes back.
+  assert.deepEqual((await admin.query("SELECT * FROM social_chart_setups")).rows,
+    [{ account_id: ada, generation: 1, revision: 0, settings: {}, layout_id: null }]);
   assert.equal(await count("SELECT 1 FROM social_chart_drawings"), 0);
   assert.deepEqual((await admin.query("SELECT account_id FROM social_chart_layouts")).rows, [{ account_id: friend }]);
   assert.deepEqual((await admin.query("SELECT blocker_account_id FROM social_account_blocks")).rows, [{ blocker_account_id: friend }]);

@@ -85,7 +85,7 @@ export const SOCIAL_ERRORS = {
   // The coin chart: named layouts, and drawings on one coin or on all of them.
   chart_layout_limit: { status: 409, retryAfter: false },
   chart_drawing_limit: { status: 409, retryAfter: false },
-  chart_time_invalid: { status: 409, retryAfter: false },
+  chart_setup_changed: { status: 409, retryAfter: false },
   // Whys (T-021): the text rules, the author and window checks, the per-item limits.
   why_empty: { status: 422, retryAfter: false },
   why_too_long: { status: 422, retryAfter: false },
@@ -233,7 +233,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   message_limit: "That’s all the messages you can send for now. Try again tomorrow.",
   chart_layout_limit: "You have saved the most layouts you can. Delete one first.",
   chart_drawing_limit: "This chart has all the drawings it can keep. Delete one first.",
-  chart_time_invalid: "This change could not be saved. Open the chart again.",
+  chart_setup_changed: "Your chart setup changed on another device. Try again.",
   why_empty: "Write your why first.",
   why_too_long: "Keep it to 280 characters.",
   why_invalid: "Keep your why to one line.",

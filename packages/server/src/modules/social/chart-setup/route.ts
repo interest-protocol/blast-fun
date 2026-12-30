@@ -51,7 +51,7 @@ export function createChartSetupRoutes({ kit, database }: Readonly<{ kit: Social
     saveLayout: write(`PUT ${CHART_LAYOUT_PATH}`, chartLayoutWriteSchema,
       (social, accountId, body, request) => saveChartLayout(social, accountId, layoutIdOf(request), body)),
     removeLayout: write(`DELETE ${CHART_LAYOUT_PATH}`, chartLayoutRemoveSchema,
-      (social, accountId, { at }, request) => removeChartLayout(social, accountId, layoutIdOf(request), at)),
+      (social, accountId, _, request) => removeChartLayout(social, accountId, layoutIdOf(request))),
     saveDrawings: write(`PUT ${CHART_DRAWINGS_PATH}`, chartDrawingsWriteSchema, saveChartDrawings),
   });
 }
