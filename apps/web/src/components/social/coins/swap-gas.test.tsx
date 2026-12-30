@@ -64,3 +64,19 @@ test("paying an affordable fee requires a second press with the same attempt key
   assert.equal(asks[1]?.maxFeeMist, "2820419");
   assert.equal(asks[1]?.idempotencyKey, asks[0]?.idempotencyKey);
 });
+
+test("a yes to the network fee is for one amount and one attempt", async (t) => {
+  const asks: Parameters<CoinSheetTrading["trade"]>[0][] = [];
+  const ends: Awaited<ReturnType<CoinSheetTrading["trade"]>>[] = [{ status: "fee_required", feeMist: "2350349" }, { status: "fee_required", feeMist: "2350349" }, { status: "failed", code: "rejected", message: "No transaction was made." }];
+  const screen = await mountSwap(t, trading(async (ask) => { asks.push(ask); return ends[asks.length - 1] ?? { status: "traded" }; }), { inCoin: TSUI });
+  const enter = async (amount: string) => { await screen.type(amount); await screen.settle(); };
+  await enter("100000");
+  await screen.press();
+  await enter("100001");
+  await enter("100000");
+  assert.doesNotMatch(screen.container.textContent!, /Up to 0\.002820419/, "back at the first amount, the yes is gone");
+  await screen.press();
+  await screen.press();
+  await screen.press();
+  assert.deepEqual(asks.map(({ maxFeeMist }) => maxFeeMist), [null, null, "2820419", null], "a no in the wallet spends the yes");
+});

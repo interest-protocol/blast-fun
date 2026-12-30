@@ -402,6 +402,9 @@ test("while the last buy on a curve may still go through, the first press asks a
   await swap.press("Buy TOAD");
   assert.equal(signed.length, 0);
   Object.assign(chain.state, { confirmation: "checkpointed" });
+  assert.equal(swap.pressable("You may buy twice. Confirm buy"), true);
+  await swap.trade("3", "Buy TOAD");
+  assert.equal(signed.length, 0, "another slippage is asked about too");
   await swap.press("You may buy twice. Confirm buy");
   await waitFor(() => signed.length, "the confirmed buy", 5_000);
   assert.deepEqual([signed.length, curveCall(signed[0]!).numbers[1]], [1, 3_000_000_000n]);

@@ -20,7 +20,7 @@ const { createRoot } = await import("react-dom/client");
 const { createCurveTradeControllers, followPendingTrade, leaveTrades } = await import("./curve-trade-provider-model");
 const { switchAccountSession } = await import("#web/components/social/account-selection.ts");
 const { dropOpenTrade, keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } = await import("./open-trade");
-const { useOpenTrade } = await import("./use-open-trade");
+const { useOpenTrade, useTradeQuestions } = await import("./use-open-trade");
 const { readTradeSettlement } = await import("#web/components/social/trade/trade-settlement.ts");
 type LastTrade = import("./use-open-trade").LastTrade;
 
@@ -241,13 +241,13 @@ test("a later trade of the coin does not hide an open one: each is told, and the
   await wait(1_000);
   assert.deepEqual(page.last(), { side: "sell", now: "checking" });
   await wait(35_000);
-  assert.deepEqual(page.last(), { side: "buy", now: "unsure", both: true }, "the oldest one");
+  assert.deepEqual(page.last(), { side: "buy", now: "unsure", digests: ["older", "newer"], both: true }, "the oldest one");
   keepOpenTrade(place, { digest: "newest", side: "sell", sponsored: true });
   assert.equal(dropOpenTrade(place, "newest"), true);
   assert.equal(leftOpen(place).length, 2);
   landed.add("older");
   await wait(60_000);
-  assert.deepEqual([page.ends, page.last()], [["buy confirmed"], { side: "sell", now: "unsure" }]);
+  assert.deepEqual([page.ends, page.last()], [["buy confirmed"], { side: "sell", now: "unsure", digests: ["newer"] }]);
   landed.add("newer");
   await wait(120_000);
   assert.deepEqual([page.ends, page.last()], [["buy confirmed", "sell confirmed"], null]);
@@ -262,4 +262,88 @@ test("a one-tap trade is told by its own coin only, and a clock that was set bac
   end = "confirmed";
   await wait(60_000);
   assert.deepEqual([page.ends, page.last(), leftOpen(place)], [[], null, []]);
+});
+
+type Questions = Parameters<typeof useTradeQuestions>[0];
+const UNSURE = { side: "buy", now: "unsure", digests: ["one"] } as const;
+
+/** A form's questions, over a buy that can be changed one part at a time. */
+async function questions(t: TestContext, first: Partial<Questions> = {}) {
+  let trade: Questions = { last: null, side: "buy", terms: ["wallet-1", "market", "SUI", "TOAD", "10", "100"], fee: undefined, forgetFee: () => { forgotten += 1; }, ...first };
+  let forgotten = 0;
+  let form!: ReturnType<typeof useTradeQuestions>;
+  function Form() {
+    form = useTradeQuestions(trade);
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  t.after(() => act(async () => root.unmount()));
+  const change = (next: Partial<Questions>) => act(async () => { trade = { ...trade, ...next }; root.render(<Form />); });
+  await change({});
+  const press = async (minimumOut = 100n) => {
+    let agreed!: ReturnType<typeof form.press>;
+    await act(async () => { agreed = form.press(minimumOut); });
+    return agreed;
+  };
+  return { change, press, question: () => form.question, forgotten: () => forgotten };
+}
+
+/** Everything that makes it another trade, one at a time. */
+const CHANGES: readonly (readonly [string, Partial<Questions>])[] = [
+  ["wallet", { terms: ["wallet-2", "market", "SUI", "TOAD", "10", "100"] }],
+  ["order type", { terms: ["wallet-1", "limit", "SUI", "TOAD", "10", "100"] }],
+  ["coin that pays", { terms: ["wallet-1", "market", "USDC", "TOAD", "10", "100"] }],
+  ["coin that is bought", { terms: ["wallet-1", "market", "SUI", "FROG", "10", "100"] }],
+  ["amount", { terms: ["wallet-1", "market", "SUI", "TOAD", "11", "100"] }],
+  ["slippage", { terms: ["wallet-1", "market", "SUI", "TOAD", "10", "500"] }],
+  ["side", { side: "sell", last: { ...UNSURE, both: true } }],
+  ["list of open trades", { last: { ...UNSURE, digests: ["one", "two"] } }],
+];
+
+for (const [name, change] of CHANGES) {
+  test(`another ${name} drops a yes, and coming back to the first does not bring it back`, async (t) => {
+    const first = { side: "buy", last: UNSURE, terms: ["wallet-1", "market", "SUI", "TOAD", "10", "100"] } as const;
+    const twice = await questions(t, first);
+    assert.equal(await twice.press(), null, "the first press only asks");
+    assert.equal(twice.question(), "You may buy twice. Confirm buy");
+    await twice.change(change);
+    assert.equal(twice.question(), null);
+    await twice.change(first);
+    assert.equal(twice.question(), null);
+    assert.equal(await twice.press(), null, "it is asked about anew");
+
+    const fee = await questions(t, { ...first, last: null });
+    assert.deepEqual(await fee.press(), { minimumOut: 100n, maxFeeMist: undefined });
+    await fee.change({ fee: 5n });
+    assert.equal(fee.forgotten(), 0);
+    await fee.change(change);
+    assert.equal(fee.forgotten(), 1, "the form takes the fee question back");
+    await fee.change({ ...first, last: null });
+    assert.deepEqual(await fee.press(), { minimumOut: 100n, maxFeeMist: undefined }, "no yes is left for the fee");
+  });
+}
+
+test("a yes covers the fee on screen and never brings less than what it was asked at, while a shown change starts from its own price", async (t) => {
+  const form = await questions(t);
+  await form.press(100n);
+  await form.change({ fee: 5n });
+  assert.deepEqual(await form.press(90n), { minimumOut: 100n, maxFeeMist: 5n }, "the price fell while it was asked");
+  await form.change({ fee: 8n });
+  assert.deepEqual(await form.press(120n), { minimumOut: 120n, maxFeeMist: 8n }, "a higher fee is a new question, and its own yes");
+  await form.change({ fee: undefined, last: UNSURE });
+  assert.equal(await form.press(120n), null);
+  assert.deepEqual(await form.press(80n), { minimumOut: 120n, maxFeeMist: undefined });
+  await form.change({ changed: true });
+  assert.equal(form.question(), "You may buy twice. Confirm buy");
+  assert.deepEqual(await form.press(80n), { minimumOut: 80n, maxFeeMist: undefined }, "nobody is locked out by a price that moved");
+});
+
+test("with the last buy unsure and a network fee to agree to, three presses buy: one answers both questions", async (t) => {
+  const form = await questions(t, { last: UNSURE });
+  assert.equal(await form.press(), null);
+  assert.deepEqual(await form.press(), { minimumOut: 100n, maxFeeMist: undefined });
+  assert.equal(form.question(), null);
+  await form.change({ fee: 5n });
+  assert.equal(form.question(), "You may buy twice. Confirm buy");
+  assert.deepEqual(await form.press(), { minimumOut: 100n, maxFeeMist: 5n });
 });

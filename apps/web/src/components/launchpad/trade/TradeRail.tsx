@@ -37,7 +37,7 @@ import { parseFormattedAtomic, parseTradeAmount } from "./amount";
 import type { TradeDirection } from "./curve-adapter";
 import { unresolvedTrade } from "./curve-trade-provider-model";
 import { openSide } from "./open-trade";
-import { useRepeatedTrade, type LastTrade } from "./use-open-trade";
+import { useTradeQuestions, type LastTrade } from "./use-open-trade";
 import { useConfirmedBondPreview, usePublishBondPreview } from "./BondPreview.tsx";
 import type { IndicativeEstimate } from "./curve-trade-rail-model";
 import type { QuoteAsset } from "./quote-asset";
@@ -241,9 +241,8 @@ export function TradeRail<Input extends TradeInput>({
     side: direction, unresolved, lastTrade: session.lastTrade ?? null,
     conditions: { reading, problem, open: ready, payment: payment.block, amount, unpriced: payable && !tradable },
     paths: { toAmount: () => amountRef.current?.focus(), refresh: session.refresh, rereadBalances: () => { session.rereadBalances(); payment.reread?.(); } },
-    coins: [asset?.coinType, amountAsset?.quote.coinType],
     label: railLabel(phone, { direction, amount: state.input.amount, amountAsset, asset, received, symbol: traded?.symbol }),
-    ready: tradable, waitsFor: waitsFor(reading, payment), minimumOut: preview?.minimumAtomic,
+    ready: tradable, waitsFor: waitsFor(reading, payment), minimumOut: preview?.minimumAtomic, terms: [orders.mode, asset?.coinType, amountAsset?.quote.coinType],
   });
   const rows = curveQuoteRows({
     estimate: shownEstimate, asset, direction, rate, slippageBps: state.input.slippageBps, signers: useLaunchpadSigners(), maxFeeMist: walletMaxFee(state),
@@ -462,13 +461,13 @@ function waitsFor(reading: boolean, { payBalance }: CurvePayment): string {
   return payBalance?.status === "loading" ? WAITING.balance : WAITING.price;
 }
 
+const isVisitor = (wallet: ReturnType<typeof useCoinTradeWallet>) => wallet !== null && !wallet.signedIn && !wallet.pending;
+
 /** The one button of a curve trade: it stays in place through every step. */
-function useCurveAction<Input extends TradeInput>({ state, controller, side, coins, unresolved, lastTrade, conditions, paths, label, ready, waitsFor, minimumOut }: Readonly<{
+function useCurveAction<Input extends TradeInput>({ state, controller, side, unresolved, lastTrade, conditions, paths, label, ready, waitsFor, minimumOut, terms }: Readonly<{
   state: ActionState<Input>;
   controller: ActionController<Input>;
   side: TradeDirection;
-  /** The coin traded and the coin paid with. */
-  coins: readonly (string | undefined)[];
   /** The side of a sent trade with no known result yet. */
   unresolved: TradeDirection | null;
   lastTrade: LastTrade | null;
@@ -480,29 +479,37 @@ function useCurveAction<Input extends TradeInput>({ state, controller, side, coi
   /** What it waits for until then, read out. */
   waitsFor: string;
   minimumOut?: bigint;
+  /** The order type, the coin traded and the coin that pays. */
+  terms: readonly (string | undefined)[];
 }>): Readonly<{ action: MainActionProps | Readonly<{ link: ReactNode }>; second?: ReactNode }> {
   const wallet = useCoinTradeWallet();
   const openSignIn = useOpenSignIn();
-  const repeated = useRepeatedTrade(lastTrade, side, state.input.amount);
+  const fee = askedMaxFee(state);
+  const tradeTerms = [wallet?.identity, ...terms, state.input.amount, state.input.slippageBps.toString()];
+  const questions = useTradeQuestions({
+    last: lastTrade, side, changed: state.phase === "review", fee, forgetFee: () => controller.edit({ ...state.input, minimumOut: undefined, maxFeeMist: undefined }),
+    terms: tradeTerms,
+  });
   const choosing = state.phase === "choosing-signer";
   // A sent trade with no known result stops both sides, so the button that says so takes the place of the wallets.
   if (choosing && unresolved === null) return { action: { link: <SignerChoice controller={controller} /> } };
   const reviewing = state.phase === "review";
   const trade = () => {
+    const agreed = questions.press(minimumOut);
+    if (agreed === null) return;
     if (state.phase === "review") return controller.approve(state.review.id);
-    if (repeated.asks()) return;
-    controller.edit({ ...state.input, minimumOut, maxFeeMist: askedMaxFee(state) });
+    controller.edit({ ...state.input, ...agreed });
     controller.submit({ confirmInWallet: true });
   };
-  // What a press sends, but for the live price: that goes as it was on screen when the press began (`asPressed`).
-  const terms = [side, ...coins, state.input.amount, state.input.slippageBps, wallet?.identity, askedMaxFee(state), reviewing && state.review.id].join(" ");
-  const visitor = wallet !== null && !wallet.signedIn && !wallet.pending;
-  const verb = reviewing ? `Trade updated. Confirm ${side}` : repeated.question ?? label;
+  const press = isVisitor(wallet)
+    ? { verb: "Sign in", onPress: openSignIn, buys: false, waiting: false }
+    : { verb: questions.question ?? (reviewing ? `Trade updated. Confirm ${side}` : label), onPress: trade, buys: side === "buy", waiting: !ready && waitsFor };
   return {
     action: {
-      asPressed: true, terms, verb: visitor ? "Sign in" : verb, onPress: visitor ? openSignIn : trade, buys: !visitor && side === "buy",
+      ...press, waiting: wallet?.pending ? WAITING.session : press.waiting,
+      // What a press sends, but for the live price: that goes as it was on screen when the press began.
+      asPressed: true, terms: JSON.stringify([side, tradeTerms, lastTrade, fee?.toString(), reviewing && state.review.id]),
       block: stepBlock(state, conditions.amount.unit, controller, paths) ?? curveBlock({ ...conditions, wallet }, paths),
-      waiting: wallet?.pending ? WAITING.session : !ready && !visitor && waitsFor,
       working: workingWords(state, side, unresolved),
     },
     second: choosing || reviewing ? <KitButton variant="text" onClick={controller.cancel}>Cancel</KitButton> : null,

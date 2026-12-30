@@ -1,7 +1,7 @@
 import { shortAddress } from "@blast/core/lib/format.ts";
 import { safeErrorCode, diagnosticMessage } from "#web/lib/errors.ts";
 import { walletFeeAsk } from "#web/components/social/trade/trade-settlement.ts";
-import { gasBudgetOf, isGasBalanceError } from "#web/lib/sui-signing.ts";
+import { gasOf, isGasBalanceError } from "#web/lib/sui-signing.ts";
 import {
   defineBlastDeployment,
   evaluateProtocolAccess,
@@ -322,7 +322,7 @@ export async function runFreshPreflight<Input, Fresh>({
     const prepared: PreparedTransaction = await guarded("simulation", "simulation-unavailable", "Blast could not prepare gas sponsorship. Nothing was signed. Try again shortly.",
       () => adapter.prepare?.(transaction, value, context) ?? { transaction });
     const { bytes: transactionBytes, simulated } = await simulate(chain.client, prepared.transaction, signer.address, deployment);
-    const budget = gasBudgetOf(transactionBytes);
+    const { budget } = gasOf(transactionBytes);
     if (prepared.maxFeeMist !== undefined && budget > prepared.maxFeeMist) {
       const { block } = new Blocked("simulation", "wallet-pays-fee", walletFeeAsk(budget.toString()));
       return { deployment, completion: null, outcome: { status: "blocked", block: { ...block, maxFeeMist: budget } } };

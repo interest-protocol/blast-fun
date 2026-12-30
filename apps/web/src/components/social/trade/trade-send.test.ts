@@ -186,7 +186,7 @@ test("R3-55-AC-11: a wallet session the server answers wallet-pays pays its own 
   assert.equal(quote.network_fee?.label, "Paid from your SUI");
   const bytes = bytesFor(ADDRESS, ADDRESS);
   const h = setup({ fee: "wallet", create: () => ({ status: 201, body: built(quote, "wallet", bytes) }) });
-  const result = await sendTrade(h.deps, { quote, coins: COINS_BUY });
+  const result = await sendTrade(h.deps, { quote, coins: COINS_BUY, maxFeeMist: "3120000" });
   assert.equal(result.status, "traded");
   assert.equal(h.calls.some((call) => call.url.includes("/api/presale/sponsor")), false, "the sponsor is never called");
   assert.equal(h.executed.length, 1);

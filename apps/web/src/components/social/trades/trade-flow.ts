@@ -1,7 +1,7 @@
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { accountSwitchPending } from "../account-selection.ts";
 import { diagnosticMessage, publicErrorMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
-import { gasBudgetOf } from "#web/lib/sui-signing.ts";
+import { gasOf } from "#web/lib/sui-signing.ts";
 import { bcs } from "@mysten/sui/bcs";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
@@ -79,6 +79,7 @@ export type TradeResult =
 /** The gate's failure words (§14.1): `Not enough ${symbol}` and `That didn’t go through`. */
 export const TRADE_FAILED = "That didn’t go through";
 const SENT_UNCONFIRMED = "Sui has not confirmed this trade yet. Check your activity before trying again.";
+const FEE_NOT_TAKEN = "Your wallet can’t pay the network fee right now. Nothing was sent. Try again in a few minutes.";
 export const TRADE_NOT_SIGNED = "You didn’t confirm it. Nothing was sent.";
 export const TRADE_BYTES_CHANGED = "Your wallet signed a different transaction. Nothing was sent.";
 export const TRADE_BYTES_UNEXPECTED = "Blast returned a different transaction. Nothing was signed.";
@@ -113,11 +114,10 @@ export function readBuiltBytes(encoded: string, trade: Pick<SocialTrade, "digest
   }
 }
 
-/** The server keeps to `max_fee_mist`. The bytes say so too: a gas budget above it is asked about, never signed. */
-function feeAbove(maxFeeMist: string | null | undefined, trade: SocialTrade, bytes: Uint8Array): TradeFeeRequired | null {
-  if (!maxFeeMist || trade.network_fee?.payer !== "wallet") return null;
-  const budget = gasBudgetOf(bytes);
-  if (budget <= BigInt(maxFeeMist)) return null;
+/** The server keeps to `max_fee_mist`. The bytes, which name who pays, say so too: a gas budget above it is asked about, never signed. */
+function feeAbove(maxFeeMist: string | null | undefined, sender: string, bytes: Uint8Array): TradeFeeRequired | null {
+  const { owner, budget } = gasOf(bytes);
+  if (normalizeSuiAddress(owner) !== normalizeSuiAddress(sender) || budget <= BigInt(maxFeeMist ?? 0)) return null;
   // The budget is the fee and a fifth (`walletTradeGasBudget`).
   return { status: "fee_required", feeMist: (budget * 5n / 6n).toString(), requiredMist: budget.toString() };
 }
@@ -174,19 +174,19 @@ function changedAccount(trade: SocialTrade | null): TradeResult {
 export async function runTrade(deps: TradeDependencies, request: TradeRequest): Promise<TradeResult> {
   if (!canSend(deps)) return changedAccount(null);
   deps.onPhase?.("preparing");
-  const body = {
+  const created = await createTrade(deps.api, {
     quote_id: request.quoteId,
     amount_in: request.amountIn,
     min_out: request.minOut,
     idempotency_key: request.idempotencyKey,
-    ...(request.maxFeeMist ? { accept_fee: true } : {}),
-  };
-  let created = await createTrade(deps.api, request.maxFeeMist ? { ...body, max_fee_mist: request.maxFeeMist } : body);
-  // The website can be released minutes before the backend, which until then refuses the new field and records nothing.
-  // `feeAbove` holds the maximum either way. Delete this once the backend that knows `max_fee_mist` is live.
-  if (request.maxFeeMist && created.status === "refused" && created.code === "invalid_request") created = await createTrade(deps.api, body);
+    ...(request.maxFeeMist ? { accept_fee: true, max_fee_mist: request.maxFeeMist } : {}),
+  });
   if (created.status === "fee_required") return created;
   if (created.status === "error") return failure(created.code ?? "network_unavailable", request.inSymbol, null, created);
+  // A server from before the maximum. It is never asked without one: it could record a trade at a fee nobody agreed to.
+  if (request.maxFeeMist && created.status === "refused" && created.code === "invalid_request") {
+    return { status: "failed", message: diagnosticMessage(FEE_NOT_TAKEN, { code: "not_sent" }), code: "not_sent", trade: null };
+  }
   if (created.status === "refused") return failure(created.code, request.inSymbol, null, created);
   const { trade } = created;
   // A replay of a trade already sent: settle it, never sign it again.
@@ -199,7 +199,7 @@ async function executeBuiltTrade(deps: TradeDependencies, request: TradeRequest,
   const bytes = readBuiltBytes(transactionBytes, trade, deps.signer.address);
   if (bytes === null) return { status: "failed", message: diagnosticMessage(TRADE_BYTES_UNEXPECTED, { code: "invalid_response" }), code: null, trade };
 
-  const higherFee = feeAbove(request.maxFeeMist, trade, bytes);
+  const higherFee = feeAbove(request.maxFeeMist, deps.signer.address, bytes);
   if (higherFee) return higherFee;
   if (!canSend(deps)) return changedAccount(trade);
   if (!await beforeTransaction("Swap", deps.api.signal)) return unsignedFailure({ status: "unsigned", reason: "rejected" }, trade);
