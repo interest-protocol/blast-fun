@@ -74,7 +74,10 @@ const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ t
 
 export type AppHomePrefs = Readonly<{
   focus?: boolean;
+  /** The Top 10 strip. Open until the reader closes it, so only a close is kept. */
   top?: boolean;
+  /** The desktop's Your coins and Live panels. Shown until the reader hides them. */
+  side?: boolean;
   view: AppHomeView;
   /** The tab Home opens on. */
   tab: AppHomeTab;
@@ -238,7 +241,8 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
   const prefs = raw as Record<string, unknown>;
   return {
     ...(prefs.focus === true && { focus: true }),
-    ...(prefs.top === true && { top: true }),
+    ...(prefs.top === false && { top: false }),
+    ...(prefs.side === false && { side: false }),
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
     // The Following tab (before 2026-12-09) is Trending with its Following chip on.
     tab: prefs.tab === "following" ? "trending" : pick(prefs.tab, APP_HOME_TABS, "launches"),
@@ -295,7 +299,8 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
   }));
   return encodeURIComponent(JSON.stringify({
     ...(prefs.focus && { focus: true }),
-    ...(prefs.top && { top: true }),
+    ...(prefs.top === false && { top: false }),
+    ...(prefs.side === false && { side: false }),
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
     ...(prefs.following ? { following: true } : prefs.myCoins ? { myCoins: true } : {}),

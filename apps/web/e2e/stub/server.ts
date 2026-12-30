@@ -146,6 +146,7 @@ const live: StubLive = {
     const coin = board.bySymbol(symbol);
     checkpoint++;
     const id = activityId ?? `${checkpoint}:0:${coin.n}:0`;
+    board.trades.unshift({ id, n: coin.n, side, sui, usd: usd ?? sui * 3.2, actor, atMs: Date.now() });
     receive({ type: "activity", activity_id: id, kind: side === "buy" ? "trade_buy" : "trade_sell", coin_type: coin.coinType, actor, timestamp_ms: Date.now(), quote_atoms: String(Math.round(sui * 1e9)), quote_type: SUI, usd: (usd ?? sui * 3.2).toFixed(2), fees });
     return id;
   },

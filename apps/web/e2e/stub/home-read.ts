@@ -73,6 +73,8 @@ function seedStats(coin: BoardCoin, i: number): Stats {
   };
 }
 
+/** A trade the stub sent, as the indexer's own list has it a moment later. */
+export type SentTrade = Readonly<{ id: string; n: number; side: "buy" | "sell"; sui: number; usd: number; actor: string; atMs: number }>;
 export type QuietCoin = Readonly<{ side: "buy" | "sell"; usd: string; agoMs: number; moneyUsd?: string }>;
 
 /** What a read says of a coin nobody traded for a day. */
@@ -99,12 +101,14 @@ export class Board {
   readonly boosts = new Map<number, number>();
   /** Coins nobody traded for a day: their last trade, and the money left behind them. */
   readonly quiet = new Map<number, QuietCoin>();
+  /** Every trade sent since the reset, newest first. */
+  readonly trades: SentTrade[] = [];
   #added = 0;
 
   constructor() { this.reset(); }
 
   reset(): void {
-    this.stats.clear(); this.coins.clear(); this.born.clear(); this.holdersUnavailable.clear(); this.boosts.clear(); this.quiet.clear(); this.#added = 0;
+    this.stats.clear(); this.coins.clear(); this.born.clear(); this.holdersUnavailable.clear(); this.boosts.clear(); this.quiet.clear(); this.trades.length = 0; this.#added = 0;
     const now = Date.now();
     for (const lane of LANES) {
       this.lanes[lane] = [];

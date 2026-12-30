@@ -55,6 +55,7 @@ import { AddThesis } from "../../theses/AddThesis.tsx";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory } from "../use-home-board";
 import { useAnnounceTickerHint, useTickerHint } from "../use-ticker-hint.ts";
 import type { HomeController } from "../use-home-controller";
+import { useSideRoom } from "../use-side-room.ts";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
 import { useHomeWalletIdentity } from "../use-trading-portfolio";
@@ -64,6 +65,7 @@ import { useAmountDraft } from "../buy-mode/use-amount-draft.ts";
 import { useBuyMode } from "../buy-mode/use-buy-mode.ts";
 import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
 import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
+import { DesktopSide } from "./DesktopSide.tsx";
 import { LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
 import styles from "./DesktopHome.module.css";
 
@@ -154,6 +156,9 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   const markets = useCallback(() => boardCoins(board, figuresOf, nowMs).markets, [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
   const display = useContext(HomeDisplay);
+  // Your coins and Live stand beside the lanes, on Launches and while there is room.
+  const sided = launches && display?.side === true;
+  const sideRoom = useSideRoom();
   const openDisplay = () => display?.setOpen(true);
   const openHotkeys = () => setHotkeysOpen(true);
   // Posts holds no coin lists, so the mode has no place there.
@@ -259,6 +264,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
             {launches && <TopCoins>
               <HomeStrip ctx={ctx} topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
             </TopCoins>}
+            <div className={styles.beside} data-side={sided || undefined}>
             <div className={styles.body}>
               <span className="vh" ref={announcement} role="status" />
               {tab === "posts"
@@ -276,6 +282,11 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
                       onWindow={pickTimeframe} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
                   </div>
                 </div>}
+            </div>
+            {sided && <div className={styles.side}>
+              <DesktopSide board={board} figuresOf={figuresOf} guest={guest} latest={trades.latestTrade} nowMs={nowMs} on={streaming && sideRoom}
+                onHide={() => display.setSide(false)} portfolio={portfolio} signIn={signIn} />
+            </div>}
             </div>
           </BuyModeFaces>
         </section>

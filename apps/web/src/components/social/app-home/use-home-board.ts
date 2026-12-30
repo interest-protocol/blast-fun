@@ -89,6 +89,8 @@ export type HomeTickerTrade = Readonly<{
   actor: string | null;
   amount: number;
   pay: string;
+  /** What it was worth in dollars, when the trade's own report says. */
+  usd?: string | null;
   big: boolean;
   expiresAt: number;
 }>;
@@ -491,7 +493,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     const position = physical && indexed ? cursor : undefined;
     const tickerTrade: HomeTickerTrade | null = !actorOnly && quote && amount > 0 && Number.isFinite(amount)
       ? {
-        id, position, coin: row, actor: trader, side, atMs, venue: tradeVenue, amount, pay: quote.symbol, big: solidLarge(usd),
+        id, position, coin: row, actor: trader, side, atMs, venue: tradeVenue, amount, pay: quote.symbol, usd, big: solidLarge(usd),
         expiresAt: Date.now() + BUY_TICKER_MS,
         ...(fees && { fees: { ...fees, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol } }),
       }
