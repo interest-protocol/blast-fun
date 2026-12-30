@@ -4,6 +4,8 @@ import clsx from "clsx";
 import { Suspense, useState, type ReactNode } from "react";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
+import { CoinFlowSkeleton } from "./CoinFlow.tsx";
+import { CoinBack } from "./CoinScrollHeader.tsx";
 import { HeaderFacts } from "./HeaderFacts.tsx";
 import { PlotSkeleton } from "./PlotSkeleton.tsx";
 import { WaitingFigure } from "./WaitingFigure.tsx";
@@ -26,11 +28,13 @@ export function CoinLoading({ identity, price, chart, cover = false }: Readonly<
             <div className={styles.marketChart}>
               <div className={styles.terminalHeader} data-unit-shown={price ? "" : undefined}>
                 <div data-recent-coins="" className={pending.history}><SkeletonBox /></div>
+                <CoinBack />
                 {identity ? <div className={styles.headerIdentity}>{identity}</div> : <>
                   <SkeletonBox className={pending.logo} round />
                   <SkeletonBox className={pending.name} />
                 </>}
                 <SkeletonBox className={pending.metadata} />
+                <SkeletonBox className={pending.actions} />
                 <div className={styles.headerPrice}>{price ?? <FiguresLoading />}</div>
               </div>
               {chart ? chart(plot) : plot}
@@ -39,6 +43,7 @@ export function CoinLoading({ identity, price, chart, cover = false }: Readonly<
           </div>
           <div className={styles.aside}>
             <div className={styles.pinZone}>
+              <div className={styles.flowSlot}><CoinFlowSkeleton /></div>
               <div className={styles.card}><TradeLoading /></div>
               {identity && <ChecksLoading />}
             </div>
@@ -56,11 +61,7 @@ function FiguresLoading() {
   return <div className={styles.marketPrice} aria-hidden="true">
     <div className={styles.quote}><div className={styles.quoteLead}><span className={styles.quoteLabel} data-cap-label="" />{figure}</div></div>
     <span className={styles.capPrice}><span>Price </span>{figure}</span>
-    <HeaderFacts waiting facts={[
-      { label: "24h volume", value: undefined },
-      { label: "Holders", value: undefined },
-      { label: "USD high", value: undefined },
-    ]} />
+    <HeaderFacts waiting facts={["24h volume", "Liquidity", "Holders", "ATH", "Supply"].map((label) => ({ label, value: undefined }))} />
   </div>;
 }
 
@@ -84,7 +85,7 @@ export function TradeBoundary({ children, fallback }: Readonly<{ children: React
 
 export function TradeDockLoading({ checks }: Readonly<{ checks: boolean }>) {
   return <div className={clsx(styles.tradeDock, pending.phoneDock)} data-trade-placeholder="" aria-hidden="true">
-    {checks && <span className={styles.dockVerdict} />}
+    <span className={clsx(styles.dockVerdict, !checks && pending.phoneOnly)} />
     <SkeletonBox className={pending.action} />
     <SkeletonBox className={pending.action} />
   </div>;

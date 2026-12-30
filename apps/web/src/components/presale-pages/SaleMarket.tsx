@@ -54,11 +54,15 @@ import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { ServiceTag } from "#web/components/blast-ui/blocks/coin/ServiceTag.tsx";
 import { HolderLine } from "#web/components/social/bonding/HolderLine.tsx";
 import { CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
+import { CoinFlow } from "#web/components/blast-ui/blocks/coin/CoinFlow.tsx";
+import type { CoinHeaderMeta } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
+import type { CoinReturns } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
+import { useCoinFlow } from "#web/components/social/bonding/use-coin-flow.ts";
 import { CoinPositionSlot, useHasOrdersPlace } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { useCoinOrdersLink } from "#web/components/launchpad/trade/orders/coin-orders.tsx";
 import { coinMarketFacts } from "#web/components/social/bonding/coin-market-facts.ts";
 import { useLivePressure } from "#web/components/social/bonding/use-live-pressure.ts";
-import { PressureBar, ChartCard, MarketOverview, type MarketFact } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { ChartCard, MarketOverview, type MarketFact } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { CoinCapFigure, CoinPriceFigure, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "#web/components/social/bonding/CoinHeaderParts.tsx";
 import { CoinHeaderFactRow } from "#web/components/social/bonding/coin-header-facts.tsx";
 import { priceCoversHeader, priceInView, useChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
@@ -336,21 +340,33 @@ function PoolOverview({ claim, coinType, coin, stats, covered, facts, inHeader, 
   claim: ReactNode; covered: number | undefined; coinType: string | null; coin: HomeCoin | null; stats: LiveCoinStats | null; facts: readonly MarketFact[]; inHeader: boolean; timing: ReturnType<typeof overviewTiming>; tradeId: string | null;
 }>) {
   const phone = usePhoneLayout();
-  const { pressure, buyers } = useLivePressure({ coinType, coin, stats, covered });
+  const { buyers } = useLivePressure({ coinType, coin, stats, covered });
   const current = coin && buyers === null ? facts.map(fact => fact.label === "Buyers" ? { ...fact, value: undefined } : fact) : facts;
   return <>
     <MarketOverview timing={timing} tradeId={tradeId} facts={current} inHeader={inHeader} />
     {claim}
     {phone && <CoinPositionSlot />}
-    <PressureBar pressure={pressure} />
   </>;
 }
 
+type FlowInput = Parameters<typeof useCoinFlow>[0];
+
+/** The pool's moves and trades by window. `charted`: only a pool Blast tracks has trades to count. */
+function SaleFlow({ coinType, coin, stats, covered, charted, returns, price }: Readonly<{
+  coinType: string | null; coin: HomeCoin | null; stats: LiveCoinStats | null; covered: number | undefined; charted: boolean;
+}> & Pick<FlowInput, "returns" | "price">) {
+  const { pressure } = useLivePressure({ coinType, coin, stats, covered });
+  return <CoinFlow model={useCoinFlow({ coinType: charted ? coinType : null, whole: true, returns, price, pressure, stats })} />;
+}
+
+/** No pool to read: every move is known to be missing, so nothing in the block waits. */
+const NO_RETURNS: CoinReturns = { "1h": null, "6h": null, "24h": null };
+
 /** `claim`: what the sale owes the viewer, under the facts where no trade column stands beside the chart. */
-type CoinHeader = Readonly<{ identity: ReactNode; metadata: ReactNode; recentCoins?: ReactNode; claim?: ReactNode }>;
-/** `facts` are the pool's market facts, so the header can show the coin page's volume, holders and USD high. */
+type CoinHeader = Readonly<{ coin: Parameters<typeof CoinTerminal>[0]["coin"]; identity: ReactNode; meta: CoinHeaderMeta; recentCoins?: ReactNode; claim?: ReactNode }>;
+/** `facts` are the pool's market facts, so the header can show the coin page's volume, liquidity, holders and high. `flow` draws the block above Buy and Sell. */
 type TerminalContent = CoinHeader & Readonly<{
-  overview: ReactNode; activity: ReactNode;
+  overview: ReactNode; activity: ReactNode; flow: (reading: Pick<FlowInput, "returns" | "price">) => ReactNode;
   facts: readonly MarketFact[]; tradeId: string | null; recordedHigh?: HomeCoin["recorded_high"];
 }>;
 
@@ -429,13 +445,15 @@ export function SaleMarketView({
   const poolFacts = poolMarketFacts({ coin, market, live, holders: holderCount, volume: volumeFigure(coin, live, volume, loading), loading, marketLoading });
   // As on a coin page, where there is a terminal header.
   const inHeader = Boolean(header && chart);
-  const overview = header ? <PoolOverview claim={header.claim} covered={asOf?.checkpoint} coinType={coin?.coin_type ?? market?.coin_type ?? liquidity?.coin_type ?? null} coin={coin} stats={latest} facts={poolFacts} inHeader={inHeader} timing={timing} tradeId={tradeId} />
+  const pooled = { covered: asOf?.checkpoint, coinType: coin?.coin_type ?? market?.coin_type ?? liquidity?.coin_type ?? null, coin, stats: latest };
+  const overview = header ? <PoolOverview {...pooled} claim={header.claim} facts={poolFacts} inHeader={inHeader} timing={timing} tradeId={tradeId} />
     : <SaleOverview coin={coin} holders={holderCount} market={market} marketLoading={marketLoading} live={live} loading={loading} volume={volume} venue={venue} timing={timing} tradeId={tradeId} />;
   const poolLiquidity = market?.liquidity_usd == null ? null
     : <PoolLiquidity usd={market.liquidity_usd} market={market} symbol={coin?.symbol ?? null} />;
   const note = delayNote(coin, failed, asOf, nowMs, listening);
   const holders = <SaleHolders coin={coin} liquidity={liquidity} loading={loading} failed={failed} summary={!!activity} onRetry={onRetry} />;
-  if (header && chart) return chart({ note, move: dayMove(market) }, { ...header, overview, activity: activity?.(holders), facts: poolFacts, recordedHigh: coin?.recorded_high, tradeId });
+  if (header && chart) return chart({ note, move: dayMove(market) }, { ...header, overview, activity: activity?.(holders), facts: poolFacts,
+    flow: (reading) => <SaleFlow {...pooled} {...reading} charted={chartedPoolKey(market?.pool) !== null} />, recordedHigh: coin?.recorded_high, tradeId });
   return (
     <>
       {chart ? chart({ note, move: dayMove(market) }) : note}
@@ -602,7 +620,10 @@ export function SaleMarket({
         const loading = <CompactChartLoading controls={opening} />;
         const chart = pending ? content ? <OpeningPoolChart coinType={sale.sale_token} presaleId={sale.presale_id} waiting={loading} /> : loading
           : <SalePriceChart embedded={!!content} sale={sale} trade={null} enabled={!marketReading} windows={windows} note={extras.note} />;
-        if (content) return <CoinTerminal {...content} price={price} foot={null} chart={chart} returns={{}} />;
+        const returns = pending ? {} : NO_RETURNS;
+        if (content) return <ChartMarketCapSupply value={pending ? undefined : null}>
+          <CoinTerminal {...content} price={price} foot={null} chart={chart} returns={returns} flow={content.flow({ returns, price: null })} />
+        </ChartMarketCapSupply>;
         return pending ? <div className={coinStyles.market} data-sale-market=""><ChartCard head={price}>{chart}</ChartCard></div> : chart;
       }}
     >
@@ -731,7 +752,7 @@ function SaleChartCard({ market, readAt, launchedMs, symbol, move, activity, sho
   const price = <PresaleMarketPrice coinHeader={!!content} market={market} symbol={symbol} headline={headline} activity={activity} showCurrency={showCurrency}
     facts={content && <SaleHeaderFacts content={content} market={market} price={priceInView(headline.live)} charted={!showCurrency} />} />;
   const foot = <PresaleMarketMove market={market} headline={headline} />;
-  if (content) return <CoinTerminal {...content} price={price} foot={foot} returns={returns} chart={children} />;
+  if (content) return <CoinTerminal {...content} price={price} foot={foot} returns={returns} chart={children} flow={content.flow({ returns, price: headline.live?.price ?? null })} />;
   return <div className={coinStyles.market} data-sale-market="">
     <ChartCard head={price} foot={foot}>
       <CoinPageRanges value={returns}>{children}</CoinPageRanges>
@@ -739,7 +760,7 @@ function SaleChartCard({ market, readAt, launchedMs, symbol, move, activity, sho
   </div>;
 }
 
-/** The coin page's header facts on a graduated presale's header: the day's volume, the holders and the USD high. */
+/** The coin page's header facts on a graduated presale's header: the day's volume, liquidity, the holders, the high and the supply. */
 function SaleHeaderFacts({ content, market, price, charted }: Readonly<{ content: TerminalContent; market: HomeCoinMarket | null; price: string | null; charted: boolean }>) {
   // A pool without a chart has no lifetime read to wait for.
   return <CoinHeaderFactRow facts={content.facts} coinType={charted && market ? market.coin_type : null} price={price} high={content.recordedHigh} tradeId={content.tradeId} />;

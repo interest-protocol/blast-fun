@@ -1410,6 +1410,32 @@ The risk level beside Buy: "Risk" over Low, Medium or High, in the Checks card's
 | `coin-edit-check` | Previous transaction | both |
 | `coin-edit-failed` | Retry changes | both |
 
+### CoinFlow
+
+[blocks/coin/CoinFlow.tsx](blocks/coin/CoinFlow.tsx) · examples [blocks/coin/CoinFlow.example.tsx](blocks/coin/CoinFlow.example.tsx) · `/dev/ui#blocks/coin/CoinFlow`
+
+How the coin moved over 5 minutes, an hour, 6 and 24 hours, and the picked window's buys against its sells.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-flow` | Moves, with buys against sells in dollars | both |
+| `coin-flow-counted` | A listed coin: nobody splits its dollars, so the bar weighs trades | both |
+| `coin-flow-quiet` | No trades in the window | both |
+| `coin-flow-unknown` | Nothing known: dashes hold every place | both |
+| `coin-flow-waiting` | Still reading | both |
+
+### CoinHeaderChips
+
+[blocks/coin/CoinHeaderChips.tsx](blocks/coin/CoinHeaderChips.tsx) · examples [blocks/coin/CoinHeaderChips.example.tsx](blocks/coin/CoinHeaderChips.example.tsx) · `/dev/ui#blocks/coin/CoinHeaderChips`
+
+The coin header's line under the name: how old the coin is, where it trades, its checks (`children`, a `CheckVerdict` in the header) and then its links.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-header-chips` | Age, venue and links | both |
+| `coin-header-chips-checks` | The checks on their way | both |
+| `coin-header-chips-ageless` | Nobody knows its age | both |
+
 ### CoinHistoryEmpty
 
 [blocks/coin/CoinHistoryEmpty.tsx](blocks/coin/CoinHistoryEmpty.tsx) · examples [blocks/coin/CoinHistoryEmpty.example.tsx](blocks/coin/CoinHistoryEmpty.example.tsx) · `/dev/ui#blocks/coin/CoinHistoryEmpty`
@@ -1453,12 +1479,13 @@ Reserve the market and execution columns without a quote, account or action.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-details` | Token details | both |
-| `coin-project-links` | Project links | both |
-| `coin-project-links-share` | Project links with share card and short link | both |
-| `coin-project-links-followed` | Project links, coin followed | both |
-| `coin-project-links-follow-retry` | Project links, followed coins failed to load | both |
-| `coin-follow-alone` | Follow on a coin with no share card or links | both |
+| `coin-project-links` | Every kind of project link, then the explorer | both |
+| `coin-project-links-none` | A coin that names no links keeps its explorer | both |
+| `coin-actions` | Header actions: follow, share and a small window | both |
+| `coin-actions-followed` | Header actions, coin followed | both |
+| `coin-actions-waiting` | Header actions while the card waits for a price | both |
+| `coin-actions-follow-retry` | Header actions, followed coins failed to load | both |
+| `coin-details` | What a narrow screen keeps in Coin details | both |
 
 ### CoinNameForm
 
@@ -1578,8 +1605,8 @@ Give the plot and trade controls the same space regardless of the coin's data so
 | `coin-price-chart` | Price history pending | both |
 | `coin-terminal` | Listed coin with responsive trade ticket | both |
 | `coin-terminal-verdict` | Docked trade bar with the risk level beside Buy | both |
-| `coin-terminal-compact-header` | Coin page header: one band, figures beside the name (desktop); stacked when narrow | both |
-| `coin-terminal-compact-header-graduated` | Graduated coin header: six figures, stage and links; links wrap rather than cut an address | both |
+| `coin-terminal-compact-header` | Coin page header: who the coin is, then its figures | both |
+| `coin-terminal-compact-header-graduated` | Graduated coin header: its venue and links | both |
 | `coin-terminal-compact-header-waiting` | Coin page header while figures arrive: each keeps its place | both |
 
 ### CoinTradeCard
@@ -1658,10 +1685,9 @@ A coin header's market facts, beside the cap and the price: a short muted label 
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `header-facts-graduated` | Every figure: volume, holders and the high | both |
-| `header-facts-bonding` | On the curve | both |
-| `header-facts-no-high` | A listed coin: its chart starts late, so no high | both |
-| `header-facts-missing` | No figure for the volume: its place and label stay | both |
+| `header-facts-graduated` | Every figure | both |
+| `header-facts-missing` | A figure its read did not bring: a dash holds the place | both |
+| `header-facts-uncounted` | A coin whose holders nobody counts has no place for them | both |
 | `header-facts-waiting` | Figures still arriving | both |
 
 ### HistoryMore
@@ -1943,11 +1969,11 @@ The market cap stays in USD.
 
 [blocks/coin/PromoteLink.tsx](blocks/coin/PromoteLink.tsx) · examples [blocks/coin/PromoteLink.example.tsx](blocks/coin/PromoteLink.example.tsx) · `/dev/ui#blocks/coin/PromoteLink`
 
-In a coin's header: the way down to the page's Promote card (`CoinPromotions`), and the coin's own short link, copied in one press.
+In a coin's header: the way down to the page's Promote card (`CoinPromotions`).
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `promote-link` | Coin without a name | both |
+| `promote-link` | The way to the Promote card | both |
 | `promote-link-named` | Coin with a name: copy its link | both |
 | `promote-link-long` | Coin whose shortest name is the longest allowed | both |
 

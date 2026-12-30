@@ -73,9 +73,10 @@ export function PhoneHeader({ homeHref, barRef, lead, ticker, status, ...account
   </>;
 }
 
-type HeaderAccountProps = Pick<PhoneHeaderProps, "accountState" | "wallet" | "switchingWallet" | "walletOpen" | "onWallet" | "onSignIn" | "onRetryAccount">;
+export type HeaderAccountProps = Pick<PhoneHeaderProps, "accountState" | "wallet" | "switchingWallet" | "walletOpen" | "onWallet" | "onSignIn" | "onRetryAccount">;
 
-function HeaderAccount({ wallet, accountState, switchingWallet, walletOpen = false, onWallet, onSignIn, onRetryAccount }: HeaderAccountProps) {
+/** The balance, Sign in or their wait, in one slot: the header's, and a coin page's Menu. */
+export function HeaderAccount({ wallet, accountState, switchingWallet, walletOpen = false, onWallet, onSignIn, onRetryAccount }: HeaderAccountProps) {
   if (onRetryAccount && !switchingWallet) {
     return <BoardAction surface="account" {...touchPress} aria-label="Retry loading account" onClick={onRetryAccount}>
       <span className="mp-v">Retry account</span>

@@ -2,6 +2,7 @@
 
 import { useRecordVisit } from "#web/components/social/history/visits.ts";
 import { type RefObject, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { signPct } from "@blast/core/web/format.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { RouteLink } from "#web/components/blast-ui/NavigationLink.tsx";
@@ -16,6 +17,7 @@ import { SocialAccountContext } from "../use-social-account.ts";
 import { useSocialViewer } from "../SignInGate.tsx";
 import { historyKey, recentCoin, recentPath, type CoinVisit, type RecentCoin, type Recents } from "./recent-coins.ts";
 import { recentStore } from "./recent-store.ts";
+import { useRecentsPlace } from "./recents-place.ts";
 import { useRecentMoves, type RecentMove } from "./use-recent-moves.ts";
 import styles from "./RecentCoins.module.css";
 
@@ -152,11 +154,14 @@ function PendingRow() {
 
 function SavedCoins({ scope, coin }: Readonly<{ scope: string; coin: RecentCoin }>) {
   const phone = usePhoneLayout();
+  const menu = useRecentsPlace();
   const [store] = useState(() => recentStore(scope, coin));
   const history = useSyncExternalStore(store.subscribe, store.snapshot, () => null);
+  // On a phone the visit is saved here all the same, and the row waits for the Menu, its moves unread until then.
+  if (phone) return menu && history?.coins.length ? createPortal(<div className={styles.recent}><CoinRail coin={coin} history={history} store={store} compact /></div>, menu) : null;
   if (!history) return <PendingRow />;
   if (!history.coins.length) return null;
-  return <CoinRail coin={coin} history={history} store={store} compact={phone} />;
+  return <CoinRail coin={coin} history={history} store={store} compact={false} />;
 }
 
 export function RecentCoins({ raising = false, ...props }: CoinVisit & { raising?: boolean }) {

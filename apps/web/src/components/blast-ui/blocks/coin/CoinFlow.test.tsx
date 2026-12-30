@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { JSDOM } from "jsdom";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { CoinFlow, CoinFlowSkeleton, type CoinFlowModel, type FlowReading } from "./CoinFlow.tsx";
+
+const UNKNOWN: FlowReading = { move: null, trades: null };
+const paint = (day: FlowReading, rest: FlowReading = UNKNOWN) => {
+  const model: CoinFlowModel = { "5m": rest, "1h": rest, "6h": rest, "24h": day };
+  const block = JSDOM.fragment(renderToStaticMarkup(<CoinFlow model={model} />)).querySelector("[data-coin-flow]")!;
+  const rects = [...block.querySelectorAll("[data-flow-bar] rect")].map((rect) => Number(rect.getAttribute("width")));
+  const sides = block.querySelector("button[aria-label*='uys']")!;
+  return { block, rects, sides, said: sides.getAttribute("aria-label") };
+};
+
+test("the block opens on the day, with every window's move in reach", () => {
+  const { block } = paint({ move: 35, trades: { buys: 456, sells: 727 } }, { move: -138, trades: { buys: 7, sells: 10 } });
+  const windows = [...block.querySelectorAll('[role="group"] button')];
+  assert.deepEqual(windows.map((one) => one.textContent), ["5m−1.38%", "1h−1.38%", "6h−1.38%", "24h+0.35%"]);
+  assert.deepEqual(windows.map((one) => one.getAttribute("aria-pressed")), ["false", "false", "false", "true"]);
+  assert.deepEqual([...block.querySelectorAll("[data-direction]")].map((one) => one.getAttribute("data-direction")), ["down", "down", "down", "up"]);
+});
+
+test("the bar weighs trades until the page knows their dollars, and the words say the same two sides", () => {
+  const trades = paint({ move: 0, trades: { buys: 30, sells: 10 } });
+  assert.deepEqual(trades.rects, [75, 25]);
+  assert.equal(trades.said, "Last 24 hours: 30 buys, 10 sells");
+  const dollars = paint({ move: 0, trades: { buys: 30, sells: 10 }, dollars: { bought: 100, sold: 300, boughtText: "$100", soldText: "$300" } });
+  assert.deepEqual(dollars.rects, [25, 75]);
+  assert.equal(dollars.said, "Last 24 hours: 30 buys, $100, 10 sells, $300");
+  assert.equal(dollars.sides.textContent, "Buys 30 / $100Sells 10 / $300");
+});
+
+test("no answer is a dash, no trades is a zero, and neither draws a side of the bar", () => {
+  const unknown = paint(UNKNOWN);
+  assert.equal(unknown.sides.textContent, "Buys —Sells —");
+  assert.equal(unknown.said, "Buys and sells not known");
+  assert.deepEqual(unknown.rects, []);
+  const none = paint({ move: 0, trades: { buys: 0, sells: 0 } });
+  assert.equal(none.sides.textContent, "Buys 0Sells 0");
+  assert.deepEqual(none.rects, []);
+  // The bar's own box stays in both, so the block keeps its height.
+  assert.ok(unknown.block.querySelector("[data-flow-bar]") && none.block.querySelector("[data-flow-bar]"));
+});
+
+test("a long count is shortened in sight and whole in words", () => {
+  const { sides, said } = paint({ move: 0, trades: { buys: 123_456, sells: 9_999 } });
+  assert.equal(sides.textContent, "Buys 123KSells 9,999");
+  assert.equal(said, "Last 24 hours: 123,456 buys, 9,999 sells");
+});
+
+test("while the page wakes the block keeps its place and cannot be reached", () => {
+  const html = JSDOM.fragment(renderToStaticMarkup(<CoinFlowSkeleton />)).firstElementChild!;
+  assert.ok(html.matches("[aria-hidden][inert]"));
+  assert.equal(html.querySelectorAll('[role="group"] button').length, 4);
+  assert.doesNotMatch(html.textContent!, /—/);
+});

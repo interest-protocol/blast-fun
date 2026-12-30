@@ -23,13 +23,15 @@ export type PhoneTabBarProps = Readonly<{
   swapOpen?: boolean;
   /** The last slot: `PhoneProfileMenu`, the profile ball with its menu. */
   profile: ReactNode;
+  /** In a coin page's Menu: the same bar as the sheet's last row, where every other page has it. */
+  inSheet?: boolean;
 }>;
 
 /** The floating five-icon navigation bar, on the same fill as the phone's other controls. Each icon has a touch target at least 48 px tall. */
-export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHref, onSwap, swapOpen = false, profile }: PhoneTabBarProps) {
+export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHref, onSwap, swapOpen = false, profile, inSheet = false }: PhoneTabBarProps) {
   const prefetchLaunch = useIdlePreparation();
   return (
-    <nav data-shell-tabbar="" aria-label="Main" className={styles.bar}>
+    <nav data-shell-tabbar={inSheet ? undefined : ""} aria-label="Main" className={clsx(styles.bar, inSheet && styles.inSheet)}>
       <Link aria-current={current === "home" ? "page" : undefined} aria-label="Home" className={clsx(kitSlots.tab, styles.tab)} href={homeHref}>
         <HomeIcon size={24} />
       </Link>

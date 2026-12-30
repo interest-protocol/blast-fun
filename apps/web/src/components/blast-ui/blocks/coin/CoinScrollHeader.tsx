@@ -1,0 +1,65 @@
+"use client";
+
+import clsx from "clsx";
+import { createContext, use, useCallback, useState, type ReactNode, type RefCallback } from "react";
+import { createPortal } from "react-dom";
+
+import { CoinMark } from "../../CoinMark.tsx";
+import { HOME_PATH } from "../../nav.ts";
+import { PageBack } from "../../PageBack.tsx";
+import styles from "./CoinScrollHeader.module.css";
+
+/** Where the header's own market cap is drawn a second time, small, once the header has left the screen. */
+const HeadlineHost = createContext<HTMLElement | null>(null);
+
+/** The coin header's lead figure and its move, for the small header too: one reading, so the two can never disagree. */
+export function CoinHeadline({ children }: Readonly<{ children: ReactNode }>) {
+  const host = use(HeadlineHost);
+  return host && createPortal(children, host);
+}
+
+/** A phone's way back at the start of the coin's own header, which stands where the app's top bar is on other pages. */
+export function CoinBack({ ref }: Readonly<{ ref?: RefCallback<HTMLElement> }>) {
+  return <span className={styles.back} data-coin-back="" ref={ref}><PageBack arrow parent={{ href: HOME_PATH, label: "Home" }} /></span>;
+}
+
+/** The page that holds the header, and whether its first row has gone up out of sight. */
+function useScrolledPast() {
+  const [page, setPage] = useState<HTMLElement | null>(null);
+  const [past, setPast] = useState(false);
+  const watch = useCallback<RefCallback<HTMLElement>>((row) => {
+    if (!row) return;
+    setPage(row.closest<HTMLElement>("[data-coin-page]"));
+    if (typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([seen]) => {
+      if (seen) setPast(!seen.isIntersecting && seen.boundingClientRect.top < 0);
+    });
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
+  return { page, past, watch };
+}
+
+/**
+ * The small header a phone keeps in reach while the page is scrolled: the way back, the coin and its market cap. It
+ * comes in over the page once the header's own first row is gone, so nothing under it moves. Its height is
+ * `--coin-bar-height` on the page, for whatever sticks or slides under it. `header` draws the full header.
+ */
+export function CoinScrollHeader({ coin, phone, children }: Readonly<{
+  coin: Parameters<typeof CoinMark>[0]["coin"];
+  phone: boolean;
+  children: (back: ReactNode) => ReactNode;
+}>) {
+  const { page, past, watch } = useScrolledPast();
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const symbol = coin.symbol?.replace(/^\$/, "");
+  return <HeadlineHost value={phone ? host : null}>
+    {children(<CoinBack ref={watch} />)}
+    {phone && page && createPortal(<div className={clsx(styles.bar, past && styles.shown)} data-coin-bar={past ? "shown" : ""} inert={!past}>
+      <CoinBack />
+      <CoinMark coin={coin} size={28} />
+      <b className={styles.name}>${symbol}</b>
+      <span className={styles.figures} ref={setHost} />
+    </div>, page)}
+  </HeadlineHost>;
+}

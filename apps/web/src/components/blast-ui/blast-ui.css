@@ -609,7 +609,9 @@ body[data-sheet-open] { overflow: hidden; }
 }
 @media (max-width: 760px) {
   /* A second bar over the tab bar: Home's lanes, a profile's sections, a coin's trade bar. */
-  html:has([data-second-bar], [data-coin-trade-dock]) { --toast-foot: 8rem; }
+  html:has([data-second-bar]) { --toast-foot: 8rem; }
+  /* A coin's trade bar stands at the screen's own foot. */
+  html:has([data-coin-trade-dock]) { --toast-foot: 4.5rem; }
   /* What a phone list keeps back floats there too (HeldNews): the toast stands over it, so both can be pressed. */
   html:has([data-held-news]) { --toast-foot: 7rem; }
   html:has([data-second-bar]):has([data-held-news]) { --toast-foot: 10.25rem; }

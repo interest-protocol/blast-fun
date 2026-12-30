@@ -20,6 +20,7 @@
   padding-inline: var(--home-gutter-left) var(--home-gutter-right);
 }
 @media (max-width: 760px) {
-  .cover { inset: calc(env(safe-area-inset-top, 0px) + var(--shell-header-height, 3rem)) 0 0; }
+  /* The page it stands for has the whole screen, so it covers the bars too: they neither jump nor flash when it arrives. */
+  .cover { --shell-header-height: 0rem; --shell-phone-nav-height: env(safe-area-inset-bottom, 0px); z-index: 41; inset: 0; padding-block-start: env(safe-area-inset-top, 0px); }
   .column { padding-inline: max(var(--page-gutter), env(safe-area-inset-left, 0px)) max(var(--page-gutter), env(safe-area-inset-right, 0px)); }
 }

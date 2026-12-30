@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { useRef, useState } from "react";
 
-import { ChevronIcon } from "../../Icons.tsx";
+import { BundleIcon, ChevronIcon, DevIcon, PeopleIcon } from "../../Icons.tsx";
 import { BoardAction } from "../../kit/BoardAction.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { SkeletonBox, SkeletonText } from "../../Skeleton.tsx";
@@ -32,21 +32,38 @@ const levelSaid = ({ state }: CoinRiskFact) => (state ? `, ${RISK_WORD[state].to
 /** One check as it is spoken: "Bundle Yes, 5.7%, medium". */
 const factSaid = (fact: CoinRiskFact) => `${fact.label} ${fact.value.replace(" · ", ", ")}${levelSaid(fact)}`;
 
+/** The checks a trader asks first, short enough for the coin header's first row, in one order on every coin. */
+const HEADER_CHECKS = [{ label: "Dev", Icon: DevIcon }, { label: "Top 10", Icon: PeopleIcon }, { label: "Bundle", Icon: BundleIcon }] as const;
+
+/** A check's share alone: "Holds 34.8% · sold 56% of buy" is 34.8% here, and "None found" stays in words. */
+const shareOnly = (value: string) => /[<\d][\d.,]*%/.exec(value)?.[0] ?? value;
+
+/** Those of the three the coin has an answer for; one it cannot have is left out, as in the Checks card. */
+function HeaderChecks({ facts, waiting }: Readonly<{ facts: readonly CoinRiskFact[]; waiting: boolean }>) {
+  return HEADER_CHECKS.map(({ label, Icon }) => {
+    const fact = facts.find((candidate) => candidate.label === label);
+    if (!fact && !waiting) return null;
+    return <span key={label} className={styles.headerCheck} data-state={fact?.state ?? "none"}><Icon />{label} <b>{fact ? shareOnly(fact.value) : <SkeletonText>00%</SkeletonText>}</b></span>;
+  });
+}
+
 /**
  * The risk level beside Buy: "Risk" over Low, Medium or High, in the Checks card's own badge
  * (`.verdict`). A tap lists each check with its figure in that check's colour; Bundle
  * opens the map. While the first reads are under way a skeleton holds its room. While the level is read,
  * "Risk" stands over a skeleton word and a tap lists the checks it has. With no level it says "Unrated" and
  * a tap gives the reason: an empty box beside Buy read as a button that did nothing.
+ * `inHeader`: the coin header's first row, which names Dev, Top 10 and Bundle instead of the level and opens the same list.
  */
-export function CheckVerdict({ verdict, linked }: Readonly<{
+export function CheckVerdict({ verdict, linked, inHeader = false }: Readonly<{
   verdict: CheckVerdictView | "pending";
   linked?: CheckVerdictLinked;
+  inHeader?: boolean;
 }>) {
   const [open, setOpen] = useState(false);
   const chip = useRef<HTMLButtonElement>(null);
   // The read is under way: hold the chip's room, empty and unboxed, so nothing reads as a button.
-  if (verdict === "pending") return (
+  if (verdict === "pending") return inHeader ? <span className={styles.headerChecks} aria-hidden="true"><HeaderChecks facts={[]} waiting /></span> : (
     <span className={styles.dockVerdict} data-check-verdict="pending" aria-hidden="true">
       <SkeletonBox className={styles.dockSkeleton} />
     </span>
@@ -57,15 +74,16 @@ export function CheckVerdict({ verdict, linked }: Readonly<{
   const facts = [...verdict.checks, ...(bundle ? [bundle] : [])].sort(worstFirst);
   const said = [`Risk ${word.toLowerCase()}`, ...(why ? [why.slice(0, -1)] : []), ...facts.map(factSaid)].join(". ") + ".";
   const checking = verdict.state === "checking";
+  if (inHeader && !checking && !facts.some((fact) => HEADER_CHECKS.some(({ label }) => label === fact.label))) return null;
   const shown = checking ? <SkeletonText>Medium</SkeletonText> : word;
   // The map outlives the popover it is opened from, so it sits beside it.
   const openMap = () => { setOpen(false); linked?.onOpenChange(true); };
   return <>
     <KitPopover open={open} onOpenChange={setOpen}>
-      <KitPopoverTrigger ref={chip} className={clsx(styles.verdict, styles.dockVerdict)} data-state={verdict.state} data-check-verdict="" aria-label={said}>
-        <span className={styles.dockLabel}>Risk</span><span>{shown}</span>
+      <KitPopoverTrigger ref={chip} className={inHeader ? styles.headerChecks : clsx(styles.verdict, styles.dockVerdict)} data-state={verdict.state} data-check-verdict={inHeader ? "header" : ""} aria-label={said}>
+        {inHeader ? <HeaderChecks facts={facts} waiting={checking} /> : <><span className={styles.dockLabel}>Risk</span><span>{shown}</span></>}
       </KitPopoverTrigger>
-      <KitPopoverNote side="top" align="start" label={said}>
+      <KitPopoverNote side={inHeader ? "bottom" : "top"} align="start" label={said}>
         <div className={styles.riskHead} data-state={verdict.state}><span>Risk</span><span>{shown}</span></div>
         {why && !checking && <p className={styles.riskWhy}>{why}</p>}
         <dl className={styles.riskRows}>

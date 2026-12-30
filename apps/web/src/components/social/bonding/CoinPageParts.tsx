@@ -29,7 +29,6 @@ import { rowFacts } from "./coin-market-facts.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
-import type { LastTrade, TradeCounts } from "./listed-pressure.ts";
 import { SERVICES_RULE, STAT_WORD, TOP10_NOTE, TOP10_SERVICES_WORD, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
@@ -116,122 +115,8 @@ export function MarketOverview({
   </section>;
 }
 
-/** The window's buying against its selling, as the board draws it under the plot. Wallets are null where nobody counted them. */
-export type Pressure = Readonly<{ bought: number; sold: number; buyers: number | null; sellers: number | null; unpriced: number; partial?: boolean; window: string; lastTrade?: LastTrade }>;
-
-/**
- * Which way the window leaned, in one line a trader can read without arithmetic.
- *
- * The bar is dollars, the counts beside it are wallets: a window can be bought by one wallet and
- * sold by forty and still lean green, and that is the thing worth seeing, so both are on the screen
- * rather than one standing in for the other.
- *
- * A window with no priced trade draws no bar, because an empty bar reads as "balanced" when the
- * truth is "not known" -- but it keeps the band's height, so the chart above does not drop 30px
- * when a late read lands. Reserved and empty, never collapsed.
- */
-/**
- * Dollars bought less dollars sold, with its own sign: "Net +$4.1K", "Net \u2212$920".
- *
- * A true minus sign, not a hyphen, because this sits beside percentages in the same line and a
- * hyphen reads as a dash between two figures. A net of nothing is "Net $0", not "Net +$0": a
- * window that bought and sold the same did not lean, and a plus sign would say it leaned up.
- */
-function netText(pressure: Pressure): string {
-  // Less than half a cent is what adding up leaves, not a lean.
-  const exact = pressure.bought - pressure.sold;
-  const net = Math.abs(exact) < 0.005 ? 0 : exact;
-  const size = readableUsd(numberDecimal(Math.abs(net)));
-  return net === 0 ? `Net ${size}` : `Net ${net > 0 ? "+" : "\u2212"}${size}`;
-}
-
-/** Unknown is a blank that holds its line, never a zero. */
-const walletsText = (count: number | null) => count === null ? "\u00a0" : `${count.toLocaleString("en-US")} ${count === 1 ? "wallet" : "wallets"}`;
-
-const tradesText = (count: number, side: "buy" | "sell") => `${count.toLocaleString("en-US")} ${side}${count === 1 ? "" : "s"}`;
-
-/** A dollar split excludes unpriced swaps. The count split includes them. */
-function UnpricedTrades({ pressure }: Readonly<{ pressure: Pressure }>) {
-  if (pressure.partial) return <p className={styles.pressureNote}>Some trades left out: no price</p>;
-  const count = pressure.unpriced;
-  if (!count) return null;
-  return <p className={styles.pressureNote}>{count.toLocaleString("en-US")} {count === 1 ? "trade" : "trades"} left out: no price</p>;
-}
-
-function PressureAge({ at, live }: LastTrade) {
-  const now = useCommitClock(at !== null);
-  if (at === null) return <>Time unavailable</>;
-  const age = now ? bxAgo(at, now) : null;
-  const displayText = age === "now" ? "just now" : age ? `${age} ago` : "—";
-  return <>{live ? "Last trade" : "Last known trade"} <DateStamp at={at} label="last trade time" displayText={displayText} /></>;
-}
-
-/** The net and the period it covers stay independent of the selected chart range. */
-function PressureSummary({ pressure }: Readonly<{ pressure: Pressure | TradeCounts }>) {
-  const { lastTrade, window } = pressure;
-  const showWindow = !lastTrade || window !== "last trade" || lastTrade.at === null;
-  return <span className={styles.pressureNet}>
-    {"bought" in pressure && <span className={styles.pressureAmount}>{netText(pressure)}<span className={styles.pressureDivider}> · </span></span>}
-    <span className={styles.pressureWindow}>
-      {showWindow && window}
-      {showWindow && lastTrade && " · "}
-      {lastTrade && <PressureAge {...lastTrade} />}
-    </span>
-  </span>;
-}
-
-export function PressureBar({ pressure, listed = false }: Readonly<{ pressure: Pressure | TradeCounts | null; listed?: boolean }>) {
-  // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
-  // cannot read as "balanced") and a blank row of the same shape, so the two states measure alike
-  // whatever the font does.
-  //
-  // The same shape means all three cells, not one blank span. With one, the filled row and the
-  // reserved row agreed only as long as the filled one stayed a single line; measured at 390px the
-  // filled row ran to two and the band grew by 17px when a late read landed. The cells are here and
-  // the CSS lays the row out in a fixed number of lines at each width, so neither state can wrap
-  // into a height the other does not have.
-  if (!pressure) return <div aria-hidden="true" className={styles.pressure} data-listed={listed || undefined} data-empty="">
-    <div className={styles.pressureTrack} />
-    <p className={styles.pressureRow}>
-      {/* Three cells, because the filled row has three and a band at two shapes is a band that
-          moves. `pressureReserve` is `dev`'s: under 21rem each side's wallet count wraps to a line
-          of its own, so the empty state has to reserve that line on each side or the card is one
-          line shorter before its figures land than after. */}
-      <span className={styles.pressureBuySide}>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
-      <span className={styles.pressureNet}>&nbsp;</span>
-      <span className={styles.pressureSellSide}>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
-    </p>
-  </div>;
-  const counts = "buys" in pressure;
-  const buy = counts ? pressure.buys : pressure.bought;
-  const sell = counts ? pressure.sells : pressure.sold;
-  const bought = (buy / (buy + sell)) * 100;
-  const buyShare = Math.round(bought);
-  return <div className={styles.pressure} data-listed={listed || undefined}>
-    {/*
-      * Drawn as two rects on a 100-unit viewBox, not a styled span: the CSP drops a style attribute
-      * in the server's HTML, so an inline width would leave the bar empty until hydration and then
-      * snap. `width` on a rect is a real attribute and arrives with the first paint.
-      */}
-    <svg className={styles.pressureTrack} viewBox="0 0 100 1" preserveAspectRatio="none" role="img"
-      aria-label={`Buying ${buyShare}% of ${counts ? "trades" : "the window's dollars"}, selling ${100 - buyShare}%`}>
-      <rect className={styles.pressureBuy} x="0" y="0" width={bought} height="1" />
-      <rect className={styles.pressureSell} x={bought} y="0" width={100 - bought} height="1" />
-    </svg>
-    <p className={styles.pressureRow}>
-      <span className={styles.pressureBuySide}>
-        {counts ? <b>{tradesText(buy, "buy")}</b> : <>Buying <b>{readableUsd(numberDecimal(buy))}</b></>}
-        <span className={styles.pressureWallets}>{walletsText(counts ? null : pressure.buyers)}</span>
-      </span>
-      <PressureSummary pressure={pressure} />
-      <span className={styles.pressureSellSide}>
-        <span className={styles.pressureWallets}>{walletsText(counts ? null : pressure.sellers)}</span>
-        {counts ? <b>{tradesText(sell, "sell")}</b> : <><b>{readableUsd(numberDecimal(sell))}</b> Selling</>}
-      </span>
-    </p>
-    {!counts && <UnpricedTrades pressure={pressure} />}
-  </div>;
-}
+/** The window's buying against its selling, for `CoinFlow`'s dollars. Wallets are null where nobody counted them. */
+export type Pressure = Readonly<{ bought: number; sold: number; buyers: number | null; sellers: number | null; unpriced: number; partial?: boolean; window: string }>;
 
 import { RISK_WORD, type RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 

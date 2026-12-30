@@ -19,6 +19,8 @@
   align-items: center;
 }
 
+[data-blast-ui] .bar.bar.inSheet { position: static; }
+
 /* The Launch link is as tall as the tabs beside it, so all five stand on one line. */
 [data-blast-ui] .bar.bar :global(.tab-ln) { height: 2.75rem; }
 [data-blast-ui] .bar.bar :global(.tab-ln-c) { inline-size: 2.75rem; block-size: 2.75rem; border-radius: var(--rd-toolbar); }

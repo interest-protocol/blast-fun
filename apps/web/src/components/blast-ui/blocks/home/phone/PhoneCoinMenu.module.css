@@ -1,0 +1,12 @@
+.rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.portfolio {
+  --header-action-height: max(44px, 2.75rem);
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  min-block-size: var(--header-action-height);
+  font-size: 1.0625rem; line-height: 1.5rem; font-weight: 600;
+}
+/* Both strips keep their row from the first frame, so nothing under a finger moves when a read lands. */
+.strip { min-block-size: 44px; margin-inline: calc(-1 * var(--page-gutter)); }
+.recent { min-block-size: 44px; }
+/* The last tab, as wide and as high as the four beside it. */
+[data-blast-ui] .profile.profile { display: flex; align-items: center; justify-content: center; inline-size: 100%; block-size: 2.75rem; border-radius: var(--rd-s); color: var(--board-ink-soft); }

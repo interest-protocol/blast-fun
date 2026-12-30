@@ -8,6 +8,7 @@ import { Publish } from "#web/components/blast-ui/service-notices.ts";
 import { PRICE_DELAY_NOTICE } from "#web/components/launchpad/coin/price-delay.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { CoinOpening } from "./CoinOpening.tsx";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { coinFrame, warmCoinPage } from "./coin-frame-code.ts";
 import { OpenedCoinLoading, PressedCoin } from "./coin-opening.tsx";
 
@@ -21,7 +22,14 @@ const text = (coin: OpeningCoin) => renderToStaticMarkup(<CoinOpening coin={coin
 test("the frame shows the row's own figures under the coin page's labels, and a skeleton for one the row does not know", () => {
   const shown = text(MOON);
   assert.match(shown, /Moonshot \$MOON \$MOON/);
-  assert.match(shown, /Market cap \$9\.4K Price \$0\.0₅94 \+5% 24h 24h volume \$900 Holders 1,234 USD high 00\.0K /);
+  assert.match(shown, /Market cap \$9\.4K Price \$0\.0₅94 \+5% 24h 24h volume \$900 Liquidity 00\.0K Holders 1,234 ATH 00\.0K Supply 00\.0K /);
+});
+
+/** Jose, 2026-12-30: an old listed coin has no holder count, and never will, so the frame keeps no place for one. */
+test("the frame of a coin whose holders nobody counts has no place for them", () => {
+  const uncounted = { ...MOON, holders: null, address: listedType("HARBOR") };
+  assert.match(text(uncounted), /Liquidity 00\.0K ATH 00\.0K/);
+  assert.match(text({ ...uncounted, address: listedType("BELL") }), /Holders 00\.0K/, "one still being counted waits for it");
 });
 
 test("a row on another window never lends its volume or its move to the day's figures", () => {

@@ -45,7 +45,7 @@ function PhoneControls({ current, trading, strip }: Readonly<{ current: "launch"
   const { tap } = useQuickBuy(quickBuys);
   const portfolio = usePortfolio({ quick, quickBuys, tap, balances, board: null, trading });
   return <>
-    <PhoneFrame current={current} ticker={strip && <ShellTicker />} onSwap={() => run("openHomeSwap")} portfolio={portfolio.state} />
+    <PhoneFrame current={current} ticker={strip && <ShellTicker />} menuTicker={<ShellTicker />} onSwap={() => run("openHomeSwap")} portfolio={portfolio.state} />
     <QuickBuySheet />
     <WalletHost frame="phone" portfolio={portfolio.phone} sellAll={portfolio.sellAll} />
   </>;

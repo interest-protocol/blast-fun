@@ -1,14 +1,11 @@
-.logo { grid-area: mark; inline-size: 2.5rem; block-size: 2.5rem; }
+.logo { grid-area: mark; align-self: center; inline-size: 2.5rem; block-size: 2.5rem; }
 .history { display: none; }
 .name { grid-area: name; inline-size: min(75%, 12rem); block-size: 1.5rem; }
-.metadata { grid-area: metadata; inline-size: min(100%, 19rem); block-size: 1rem; }
-@media (max-width: 1024px) {
-  .metadata { display: none; }
-}
+.metadata { grid-area: chips; inline-size: min(100%, 24rem); block-size: 1rem; align-self: center; }
+.actions { grid-area: actions; inline-size: 7rem; block-size: 1.5rem; align-self: center; }
 @media (max-width: 760px) {
-  .history { grid-area: history; display: grid; block-size: 44px; }
-  .logo { grid-area: identity; }
-  .name { grid-area: identity; margin-inline-start: 3rem; inline-size: min(50%, 8rem); }
+  .name { align-self: center; inline-size: min(75%, 8rem); }
+  .actions { inline-size: 5rem; }
 }
 .chart, .activity { inline-size: 100%; }
 @media (width > 1024px) {
@@ -36,6 +33,9 @@
 .action { block-size: 2.75rem; }
 @media (width >= 80rem) {
   .phoneDock { display: none; }
+}
+@media not all and (max-width: 760px) {
+  .phoneOnly { display: none; }
 }
 .checks { inline-size: 100%; block-size: 14.75rem; }
 @media (max-width: 760px) {

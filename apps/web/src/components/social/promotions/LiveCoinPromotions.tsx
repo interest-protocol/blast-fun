@@ -7,7 +7,7 @@ import { BoostForm } from "#web/components/blast-ui/blocks/coin/BoostForm.tsx";
 import { CoinNameForm } from "#web/components/blast-ui/blocks/coin/CoinNameForm.tsx";
 import { CoinPromotions, type BoostStatus, type CoinNameStatus } from "#web/components/blast-ui/blocks/coin/CoinPromotions.tsx";
 import type { CoinPriceValue } from "#web/components/blast-ui/blocks/coin/CoinPrice.tsx";
-import { PromoteLink } from "#web/components/blast-ui/blocks/coin/PromoteLink.tsx";
+import { CoinNameLink, PromoteLink } from "#web/components/blast-ui/blocks/coin/PromoteLink.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { PrivyCoinSignerBridge } from "#web/components/social/coins/signers.tsx";
 import { coinNameUrl } from "#web/lib/coin-link.ts";
@@ -43,14 +43,20 @@ function OwnedPromotions({ coin }: Readonly<{ coin: PromotedCoin }>) {
   return <CoinPromotions symbol={coin.symbol} boost={boost} name={name} />;
 }
 
-/** The header's Promote link and the coin's short link. Nothing while the page has no Promote card. */
+/** The header's Promote button. It holds its place while the page does not know yet, and is nothing on a page with no Promote card. */
 export function CoinPromoteLink({ coin }: Readonly<{ coin: PromotedCoin }>) {
   const keys = promotionKeys(coin);
-  const { until, onSale, opensAt } = usePromotion(keys.boost);
+  const { until, onSale, opensAt, pending: boostPending } = usePromotion(keys.boost);
   const { live, offer, pending } = useCoinNameRead(keys.name);
   const boost = until !== null || onSale || opensAt !== null;
-  if (!boost && !live && !offer && !pending) return null;
-  return <PromoteLink name={live && { name: live.name, url: coinNameUrl(live.name) }} />;
+  if (boost || live || offer || pending) return <PromoteLink />;
+  return boostPending ? <PromoteLink held /> : null;
+}
+
+/** The coin's bought name beside its address, while it is paid for. */
+export function LiveCoinName({ coin }: Readonly<{ coin: PromotedCoin }>) {
+  const { live } = useCoinNameRead(promotionKeys(coin).name);
+  return live ? <CoinNameLink name={live.name} url={coinNameUrl(live.name)} /> : null;
 }
 
 /**

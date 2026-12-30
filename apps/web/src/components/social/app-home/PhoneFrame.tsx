@@ -12,6 +12,8 @@ import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHea
 import { PhoneProfileMenu, type PhoneProfileActions } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
 import { useViewerAvatar } from "./use-viewer-avatar.ts";
 import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
+import { PhoneCoinMenu } from "#web/components/blast-ui/blocks/home/phone/PhoneCoinMenu.tsx";
+import { placeRecents } from "../recent-coins/recents-place.ts";
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
 import { isQuickAmount } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
 import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath } from "#web/components/blast-ui/nav.ts";
@@ -47,13 +49,15 @@ function usePendingWallet(portfolio: PortfolioSummaryState, loading: boolean, ac
 }
 
 /** Home lends its live figures and lane pill. All pages use the same controls. */
-export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pill, children }: Readonly<{
+export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pill, menuTicker, children }: Readonly<{
   current: "home" | "launch" | null;
   ticker: ReactNode;
   priceStatus?: PriceStatus;
   onSwap: () => void;
   portfolio: PortfolioSummaryState;
   pill?: ReactNode;
+  /** The live strip for a coin page's Menu, which stands in for this frame there. */
+  menuTicker?: ReactNode;
   children?: ReactNode;
 }>) {
   const { lead } = useHeaderExtras();
@@ -75,23 +79,29 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
   const pendingWallet = usePendingWallet(portfolio, accountState === "loading", activeWallet?.address, showWallet);
   const unread = useUnreadNotifications().count > 0;
   const signIn = useOpenSignIn();
+  const [menuOpen, setMenuOpen] = useState(false);
+  useShellAction("openCoinMenu", () => { setMenuOpen(true); warmProfile(); });
+  const account = {
+    accountState, switchingWallet, onRetryAccount: retry, onSignIn: signIn, onWallet: pendingWallet.onWallet,
+    wallet: pendingWallet.wallet ?? wallet, walletOpen,
+  } as const;
+  const tabs = { current, homeHref: HOME_PATH, launchHref: LAUNCH_PATH, searchHref: HOME_PATH, onSearch: () => run("openSearch"), onSwap };
   return <>
     <PhoneHeader
       lead={lead} ticker={ticker}
-      onRetryAccount={retry}
       barRef={bar}
       // The warning leaves the bar once it clears, so focus moves to the bar's first link: the helmet.
       status={<ServiceStatusButton mobile status={service}
         finalFocus={service.pending || service.tone === "healthy" ? () => bar.current?.querySelector("a") : undefined} />}
-      homeHref={HOME_PATH} onSignIn={signIn} onWallet={pendingWallet.onWallet}
-      accountState={accountState} switchingWallet={switchingWallet}
-      wallet={pendingWallet.wallet ?? wallet} walletOpen={walletOpen}
+      homeHref={HOME_PATH} {...account}
     />
     {children}
+    {menuTicker && <PhoneCoinMenu open={menuOpen} onOpenChange={setMenuOpen} account={account} topTen={menuTicker} recentRef={placeRecents} tabs={tabs}
+      onProfile={() => run("openProfileMenu")} />}
     <div className={styles.over}>
       {pill}
       <PhoneTabBar
-        current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
+        {...tabs}
         profile={<PhoneProfileMenu
           service={service}
           actionsRef={profile}
