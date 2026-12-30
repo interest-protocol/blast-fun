@@ -31,7 +31,7 @@ import {
   type HomeReadContext,
 } from "./coins.ts";
 import { heatOf, isHot, readAppHomeHeat, type HeatCounts } from "./heat.ts";
-import { visibleKinds } from "./sql.ts";
+import { ROW_ORDER, visibleKinds } from "./sql.ts";
 import { creatorLineOf, readAppHomeCreators, readAppHomeMadeFor } from "./creator-facts.ts";
 import { readProTraders } from "./pro-traders.ts";
 import { readAppHomeMetrics } from "./app-home-metrics.ts";
@@ -89,7 +89,8 @@ type ReplicaDetailsRow = LinkFields & {
   launch_id: string | null;
   description: string | null;
 } & NewestTrade;
-type NewestTrade = Readonly<{ trade: NonNullable<AppHomeCoin["last_trade"]> | null; hidden: boolean }>;
+/** `place`: the trade's checkpoint, transaction and event, which order trades of one millisecond. */
+type NewestTrade = Readonly<{ trade: NonNullable<AppHomeCoin["last_trade"]> | null; place: readonly number[] | null; hidden: boolean }>;
 type DraftRow = LinkFields & { launch_id: string };
 
 /**
@@ -124,28 +125,29 @@ export const APP_HOME_LAST_TRADE_SCAN = 50;
  * are all tiny never walks its history. `hidden` when all of those are tiny and there may be older ones: the coin's
  * last real trade is then unknown. No row without a trade.
  */
-const newestTradeSql = (recent: string, { side, usd, tiny }: Readonly<{ side: string; usd: string; tiny: string }>) => `LEFT JOIN LATERAL (
-      SELECT scanned.at_ms, scanned.tiny, jsonb_build_object('side', scanned.side, 'usd', scanned.usd, 'at_ms', scanned.at_ms) AS trade,
+const newestTradeSql = (rows: string, { side, usd, tiny }: Readonly<{ side: string; usd: string; tiny: string }>) => `LEFT JOIN LATERAL (
+      SELECT scanned.tiny, scanned.place, jsonb_build_object('side', scanned.side, 'usd', scanned.usd, 'at_ms', scanned.at_ms) AS trade,
              scanned.tiny AND scanned.trades = ${APP_HOME_LAST_TRADE_SCAN} AS hidden
       FROM (
-        SELECT recent.timestamp_ms AS at_ms, ${side} AS side, round(${usd}, 2)::text AS usd, ${tiny} AS tiny, count(*) OVER () AS trades
-        FROM (${recent} LIMIT ${APP_HOME_LAST_TRADE_SCAN}) recent
+        SELECT recent.timestamp_ms AS at_ms, ${side} AS side, round(${usd}, 2)::text AS usd, ${tiny} AS tiny, count(*) OVER () AS trades,
+               jsonb_build_array(recent.checkpoint, recent.tx_slot, recent.event_slot) AS place
+        FROM (${rows} LIMIT ${APP_HOME_LAST_TRADE_SCAN}) recent
       ) scanned
-      ORDER BY scanned.tiny, scanned.at_ms DESC LIMIT 1
+      ORDER BY scanned.tiny, scanned.at_ms DESC, scanned.place DESC LIMIT 1
     ) newest ON TRUE`;
 
-const NEWEST_TRADE = "CASE WHEN NOT newest.tiny THEN newest.trade END AS trade, coalesce(newest.hidden, false) AS hidden";
+const NEWEST_TRADE = "CASE WHEN NOT newest.tiny THEN newest.trade END AS trade, newest.place, coalesce(newest.hidden, false) AS hidden";
 
 /** The replica's half of the details read. With no visible trade kind the latest-trade probe is left out. */
 const detailsSql = (withTrades: boolean) => `
     SELECT requested.coin_type, requested.launch_id, sale.site, sale.x_handle, sale.telegram, meta.description,
-           ${withTrades ? NEWEST_TRADE : "NULL::jsonb AS trade, false AS hidden"}
+           ${withTrades ? NEWEST_TRADE : "NULL::jsonb AS trade, NULL::jsonb AS place, false AS hidden"}
     FROM unnest($1::text[], $2::text[], $3::text[]) AS requested(coin_type, launch_id, presale_id)
     LEFT JOIN social_sale_metadata sale ON sale.presale_id = requested.presale_id
     LEFT JOIN chain_read_v1.coin_metadata meta ON meta.coin_type = requested.coin_type${withTrades ? `
     ${newestTradeSql(`SELECT a.* FROM chain_read_v1.activity a
         WHERE a.coin_type = requested.coin_type AND a.kind = ANY($4::text[]) AND a.checkpoint <= $5::bigint
-        ORDER BY a.timestamp_ms DESC`, {
+        ORDER BY ${ROW_ORDER("a")}`, {
       side: "CASE recent.kind WHEN 'trade_buy' THEN 'buy' ELSE 'sell' END", usd: tradeUsdSql("recent"), tiny: tinyTradeSql("recent"),
     })}` : ""}`;
 const DETAILS_SQL = detailsSql(true);
@@ -157,7 +159,7 @@ const lastSwapsSql = (sided: boolean) => `
     FROM unnest($1::text[]) AS requested(coin_type)
     ${newestTradeSql(`SELECT s.* FROM chain_read_v1.dex_swap_volume s
         WHERE s.coin_type = requested.coin_type AND s.checkpoint <= $2::bigint AND s.venue IN ('cetus', 'bluefin')
-        ORDER BY s.timestamp_ms DESC`, {
+        ORDER BY s.timestamp_ms DESC, s.checkpoint DESC, s.tx_slot DESC, s.event_slot DESC`, {
       side: sided ? "CASE WHEN recent.trade_side IN ('buy', 'sell') THEN recent.trade_side END" : "NULL::text",
       usd: "recent.usd_value", tiny: `coalesce(recent.usd_value < ${TINY_TRADE_USD}, false)`,
     })}`;
@@ -167,8 +169,11 @@ const LAST_SWAPS_SQL = { sided: lastSwapsSql(true), unsided: lastSwapsSql(false)
 /** The later of the tape's trade and the pools' swap; none when a newer real one may stand behind tiny ones. */
 function newestTrade(...found: readonly (NewestTrade | undefined)[]): AppHomeCoin["last_trade"] {
   if (found.some((one) => one?.hidden)) return undefined;
-  return found.flatMap((one) => one?.trade ?? []).toSorted((a, b) => b.at_ms - a.at_ms)[0];
+  return found.flatMap((one) => one?.trade ? [{ trade: one.trade, at: [one.trade.at_ms, ...one.place ?? []] }] : []).toSorted((a, b) => later(b.at, a.at))[0]?.trade;
 }
+
+/** Which of two trades is later, by time and then by place on the chain. */
+const later = (a: readonly number[], b: readonly number[]) => a.map((part, index) => part - (b[index] ?? 0)).find((gap) => gap !== 0) ?? 0;
 
 /** `swaps`: whether the DEX swaps can be read, and whether they carry their side. */
 type AppHomeDetailsRead = Readonly<{ kinds: readonly string[]; marketCheckpoint: number; swaps?: "sided" | "unsided" }>;

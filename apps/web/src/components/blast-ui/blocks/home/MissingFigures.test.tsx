@@ -1688,8 +1688,10 @@ test("a coin nobody traded for a day says its last trade first, wherever its vol
   const parts = (markup: string) => [...drawn(markup).querySelectorAll("[data-part]")].map((node) => node.getAttribute("data-part")).filter((key) => key !== "lead" && key !== "trail");
   const buy = { quickBuy: null, onQuickBuy: () => {} };
   // The first part to go on a narrow line is the last, so the holders give way and the trade stays.
-  assert.deepEqual(parts(renderToStaticMarkup(<PhoneCoinRow coin={phone} lane="new" {...buy} />)), ["age", "last", "holders"]);
-  assert.deepEqual(parts(renderToStaticMarkup(<DesktopCoinRow coin={desktop} lane="new" {...buy} />)), ["age", "last", "holders"]);
+  assert.deepEqual(parts(renderToStaticMarkup(<DesktopCoinRow coin={desktop} lane="new" {...buy} />)), ["age", "volume", "holders"]);
+  // A phone row shows it on the volume's turn.
+  const turning = drawn(renderToStaticMarkup(<PhoneCoinRow coin={phone} lane="new" {...buy} />)).querySelector("[data-on]");
+  assert.match(turning?.textContent ?? "", /^Buy \$12\.40 3d/);
   // A card's word names the side, so its figure is the size and the time.
   for (const markup of [renderToStaticMarkup(<PhoneCoinCard coin={phone} expanded {...buy} />), renderToStaticMarkup(<DesktopCoinCard coin={desktop} {...buy} />)]) {
     const text = drawn(markup).textContent ?? "";

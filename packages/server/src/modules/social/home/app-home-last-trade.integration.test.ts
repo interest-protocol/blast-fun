@@ -70,6 +70,19 @@ test("each coin's last real trade: its side, dollars and time, on the curve or i
   const without = await read(failing, "unsided");
   assert.deepEqual([without?.lastTrade, without?.lastTradeMs], [undefined, AT - 80 * HOUR], "a failed swap read costs that figure, never the board");
 
+  // One millisecond holds both trades of each pair, and the rows go in with the later one first.
+  const [curve, pool, mixed, swapFirst] = ["1", "3", "4", "5"].map(coinType) as [string, string, string, string];
+  await seedChainRead(admin, { activity: [
+    { ...trade(curve, "trade_sell", "2", HOUR), tx_slot: 902 }, { ...trade(curve, "trade_buy", "1", HOUR), tx_slot: 901 },
+    { ...trade(mixed, "trade_buy", "3", HOUR), tx_slot: 903 }, { ...trade(swapFirst, "trade_buy", "6", HOUR), tx_slot: 906 },
+  ] });
+  await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume VALUES
+    (8000, 904, 2, $5, 'cetus', '0x3', $1, $4, 1, 4), (8000, 904, 1, $5, 'cetus', '0x3', $1, $4, 1, 5),
+    (8000, 904, 3, $5, 'cetus', '0x4', $2, $4, 1, 7), (8000, 905, 0, $5, 'cetus', '0x5', $3, $4, 1, 8)`, [pool, mixed, swapFirst, SUI, AT - HOUR]);
+  const tied = await readAppHomeDetails({ replica: db, primary: db }, [curve, pool, mixed, swapFirst].map((coin_type) => ({ coin_type, launch_id: null, presale_id: null })), { kinds: both, marketCheckpoint: CHECKPOINT, swaps: "unsided" });
+  assert.deepEqual([curve, pool, mixed, swapFirst].map((coin) => tied.get(coin)?.lastTrade?.usd), ["2.00", "4.00", "7.00", "6.00"], "trades of one millisecond go by their place on the chain, on the curve, in a pool and between the two");
+  assert.deepEqual(Object.keys(tied.get(curve)!.lastTrade!).toSorted(), ["at_ms", "side", "usd"]);
+
   await admin.query(`ALTER TABLE blast_infra_fixture.dex_swap_volume ADD COLUMN trade_side text;
     CREATE OR REPLACE VIEW chain_read_v1.dex_swap_volume AS SELECT * FROM blast_infra_fixture.dex_swap_volume;
     UPDATE blast_infra_fixture.dex_swap_volume SET trade_side = 'sell'`);
