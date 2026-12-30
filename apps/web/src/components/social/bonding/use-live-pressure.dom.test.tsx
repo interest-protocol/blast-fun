@@ -159,6 +159,32 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
   assert.equal(share(), "75");
   assert.equal(wallets()[0], "3 wallets");
   assert.equal(buyerCell(), "3");
+  const checkRollingDay = async (retained: LiveCoinStats | undefined, through?: number) => {
+    const coin = `roll-${retained?.checkpoint}-${through}`;
+    await show(coin, waiting, retained, { covered: 700 });
+    await land(coin, "C", later + 1, "buy", "100", 701);
+    await land(coin, "A", later + 2, "buy", "100", 702);
+    await land(coin, "sale", later + 11, "sell", "250", 703);
+    const refreshed = { ...caughtUp, sold: [], sellers: 0 };
+    await show(coin, refreshed, retained, { covered: 702, through });
+    await land(coin, "sale", later + 11, "sell", "250", 703);
+    assert.match(container.textContent ?? "", /Buying \$300/);
+    assert.match(container.textContent ?? "", /\$250 Selling/, "the older sale rolled out before the newer sale arrived");
+    assert.equal(Math.round(Number(share())), 55);
+    assert.equal(buyerCell(), "3", "a sale after the cutoff cannot delay confirmed buyer counts");
+    await land(coin, "late buy", later + 12, "buy", "200", 704);
+    assert.equal(buyerCell(), "waiting", "the later buyer is not yet confirmed");
+    assert.match(container.textContent ?? "", /Buying \$500/);
+    assert.match(container.textContent ?? "", /\$250 Selling/, "a later buy must not restore the retired sale");
+    assert.equal(Math.round(Number(share())), 67);
+  };
+  const checkRollingFrames = async () => {
+    for (const retained of [undefined, migrated, current]) {
+      await checkRollingDay(retained);
+      await checkRollingDay(retained, 702);
+    }
+  };
+  await checkRollingFrames();
   const listedId = "0x1::listed::L";
   const unsplit = { ...read, to_ms: later, bought: [], sold: [], buyers: 0, sellers: 0 };
   await show(listedId, unsplit, undefined, { listed: true });
