@@ -44,19 +44,23 @@ test("the pressure bar moves with each trade the stream brings, and opens no str
   const tell = (coin: string, cursor: string, timestampMs: number, side: "buy" | "sell", volumeUsd: string | null, checkpoint = 1, kind = "buy") =>
     observed.get(coin)!.trade({ poolKey: "p", checkpoint, summary: null, trade: { kind, cursor, timestampMs, side, volumeUsd, trader: "0x1" } } as unknown as MarketTrade);
   const land = (...trade: Parameters<typeof tell>) => act(async () => { tell(...trade); await nextFrame(); });
+  const wallets = () => [...container.querySelectorAll('[class*="pressureWallets"]')].map(node => node.textContent?.trim());
   const share = () => container.querySelector("rect")!.getAttribute("width");
 
   await show("0x1::a::A", activity(100, "50", "50"));
   assert.equal(share(), "50");
   await land("0x1::a::A", "1", 110, "buy", "100");
   assert.equal(share(), "75");
+  assert.deepEqual(wallets(), ["", "2 wallets"], "only the newly active side waits for its wallet count");
   await land("0x1::a::A", "1", 110, "buy", "100");
   assert.equal(share(), "75", "a trade told twice counts once");
+  assert.deepEqual(wallets(), ["", "2 wallets"]);
   await land("0x1::a::A", "2", 120, "sell", null);
   assert.equal(share(), "75", "a trade without a price adds none");
   await land("0x1::a::A", "3", 130, "sell", "100");
   assert.equal(share(), "50");
   await show("0x1::a::A", activity(130, "150", "150"));
+  assert.deepEqual(wallets(), ["3 wallets", "2 wallets"], "a fresh snapshot restores both counts");
   assert.match(container.textContent ?? "", /Buying \$150/, "the next read holds those trades already");
   await land("0x1::a::A", "4", 125, "buy", "300", 101);
   assert.equal(share(), "50", "one from before the read's clock may be in it already");

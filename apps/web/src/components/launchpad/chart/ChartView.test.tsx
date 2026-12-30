@@ -406,3 +406,30 @@ test("candles retain opening and closing prices more precise than their extrema"
   const words = text(render(state, ["venue"]));
   assert.match(words, /0\.001123456 SUI 0\.002 SUI 0\.001 SUI 0\.001567891 SUI/);
 });
+
+test("Live keeps a known launch price on the first traded second, but never invents it on a cut tape", () => {
+  const live = { interval: "1s", range: "live" } as const;
+  const source = { ...SOURCE, venuePoolKey: null, migration: null, opening: { timestampMs: T0, price: "0.002" } };
+  const show = (delay: number, truncated: boolean) => {
+    const first = { ...candle(0, "0.003", "0.003"), bucketStart: T0 + delay };
+    const curve = { ...CURVE_PAGE, interval: live.interval, candles: [first], migration: null, truncated };
+    return text(render({ key: chartKey(live), migration: null, venue: null, curve: ready(curve) }, [], source, live));
+  };
+  const movement = /0\.000002 SUI 0\.000003 SUI 0\.000002 SUI 0\.000003 SUI Up 2 SUI/;
+  assert.match(show(0, false), movement);
+  assert.match(show(10_000, false), /12:00:10 0\.000002 SUI/);
+  assert.match(show(10_000, false), movement);
+  assert.doesNotMatch(show(10_000, true), movement);
+});
+
+test("a hidden venue reaching sixty traded seconds never replaces the selected curve", () => {
+  const live = { interval: "1s", range: "live" } as const;
+  const curve = ready({ ...CURVE_PAGE, interval: live.interval });
+  for (const length of [59, 60, 61]) {
+    const candles = Array.from({ length }, (_, i) => ({ ...candle(10, "0.015", "0.016"), bucketStart: T0 + 10 * MINUTE + i * 1_000 }));
+    const venue = ready({ ...VENUE_PAGE, interval: live.interval, candles });
+    const output = text(render({ ...MIGRATED, key: chartKey(live), curve, venue }, ["venue"], SOURCE, live));
+    assert.match(output, /Last 0\.000005 SUI/);
+    assert.doesNotMatch(output, /Last 0\.000016 SUI/);
+  }
+});

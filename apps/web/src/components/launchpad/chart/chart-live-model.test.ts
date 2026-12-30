@@ -5,7 +5,7 @@ import type { PoolTrade } from "@blast/core/modules/launchpad-contract/venue-his
 
 import { parsePoolCandlePage, type Candle, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { StreamChartPage } from "./chart-client.ts";
-import { applyChartFrame, candlesFromTrades, ChartBackfillRequired, continueLive, liveTrace, parseChartFrame, wholeSeconds, type ChartFrame } from "./chart-live-model.ts";
+import { applyChartFrame, candlesFromTrades, ChartBackfillRequired, continueLive, livePriceMove, liveTrace, parseChartFrame, wholeSeconds, type ChartFrame } from "./chart-live-model.ts";
 import { chartRequest, parseChartControls, parseLiveChartControls, type ChartCandle } from "./chart-model.ts";
 
 const POOL = `blast_curve:0x${"11".repeat(32)}`;
@@ -222,4 +222,16 @@ test("a new read of Live goes on from the candles it meets, and stands alone whe
   const read = page(1, 5, true);
   assert.equal(continueLive(other, read), read, "the page had missed a trade the read has");
   assert.equal(continueLive(null, read), read);
+});
+
+test("Live compares consecutive execution prices, even for buys in the same candle", () => {
+  const buy = (price: string | null) => ({ kind: "buy", price } as const);
+  const rising = [buy("100"), buy("110")];
+  assert.equal(livePriceMove(rising), "up");
+  assert.equal(livePriceMove([...rising, buy("105")]), "down");
+  assert.equal(livePriceMove([...rising, buy("110.00")]), "flat");
+  assert.equal(livePriceMove([...rising, { kind: "opening_round_fill", price: "99" }]), "up");
+  assert.equal(livePriceMove([...rising, buy(null), buy("105")]), null);
+  assert.equal(livePriceMove([buy("105")]), null, "another pool starts with no comparison");
+  assert.equal(livePriceMove(undefined), null);
 });

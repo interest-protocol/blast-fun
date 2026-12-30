@@ -102,7 +102,7 @@ test("a coin's first trade has its row once the chart it draws is there", async 
   assert.equal(page.textContent, "", "the chart still draws the pool from before");
   drawn = ["cetus:0x1"];
   await show(true);
-  assert.match(page.textContent, /▲ \$25$/);
+  assert.match(page.textContent, /B \$25$/);
   for (const cursor of ["11:0:1:0", "11:0:2:0"]) await act(async () => listener!.trade!({ poolKey: "cetus:0x1", trade: { cursor, trader: null, volumeUsd: "6200", side: "sell", price: "1", timestampMs: Date.now() } } as MarketTrade));
-  assert.match(page.textContent, /▼ \$12K ×2$/, "a sum says that it is one");
+  assert.match(page.textContent, /S \$12K ×2$/, "a sum says that it is one");
 });

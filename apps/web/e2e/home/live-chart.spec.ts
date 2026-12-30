@@ -99,6 +99,13 @@ for (const frame of ["phone", "desktop"] as const) {
     await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "2000", trader: wallet(3), move: 1.04 });
     await page.waitForFunction((width) => Number(document.querySelector("svg[aria-label^='Buying'] rect")?.getAttribute("width")) > width, sold);
     await reads(page, capAt(1.04));
+    const move = (value: string) => page.locator(`[data-kline-chart][data-price-move="${value}"]`).first().waitFor({ timeout: 5_000 });
+    await move("up");
+    await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "42", trader: wallet(4), move: 1.02 });
+    await move("down");
+    assert.ok((await floats(page)).some(({ side, text }) => side === "buy" && text.startsWith("B ")), "a buy can lower the price");
+    await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "18", trader: wallet(5), move: 1.02 });
+    await move("flat");
     assert.equal(sockets(), lines, "all of it on the line the page has");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "nothing reaches past the window");
   });
@@ -143,6 +150,7 @@ for (const [name, less] of [["the phone's setting", { reducedMotion: true }], ["
     const shown = await floats(page);
     assert.ok(shown.some(({ side }) => side === "sell"), "it can be seen");
     assert.ok(shown.every(({ moving }) => !moving));
+    await page.locator('[data-kline-chart][data-price-move="down"]').first().waitFor({ timeout: 5_000 });
     assert.equal(await page.locator("number-flow-react").count(), 0);
   });
 }

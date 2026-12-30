@@ -118,6 +118,23 @@ function tradedCandle(previous: Candle | undefined, trade: PoolTrade & { price: 
 /** An opening round's fill hands out what the round bought: the round itself is the trade, so a fill is counted nowhere. */
 export const isExecution = ({ kind }: Pick<PoolTrade, "kind">) => kind !== "opening_round_fill";
 
+/** Last price movement within one pool's contiguous tape. A trade's side does not predict its price. */
+export function livePriceMove(tape: readonly Pick<PoolTrade, "kind" | "price">[] | undefined): "up" | "down" | "flat" | null {
+  if (!tape) return null;
+  let latest: string | undefined;
+  for (let i = tape.length - 1; i >= 0; i--) {
+    const trade = tape[i]!;
+    if (!isExecution(trade)) continue;
+    if (trade.price === null) return null;
+    if (latest !== undefined) {
+      const change = comparePrices(latest, trade.price);
+      return change > 0 ? "up" : change < 0 ? "down" : "flat";
+    }
+    latest = trade.price;
+  }
+  return null;
+}
+
 /** A second with trades nobody here has seen: its price is known, and its open, high, low and volume are not. */
 const priceOnly = (candle: Candle, price: string): ChartCandle & Candle =>
   ({ ...candle, open: price, high: price, low: price, close: price, volumeQuote: 0n, volumeMeme: 0n, volumeUsd: null, buys: 0, sells: 0, trades: 0, unseen: true });

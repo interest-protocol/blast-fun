@@ -39,7 +39,7 @@ const home = (bought: string | null, sold: string | null, since = NOTHING_LANDED
 
 test("trades since Home's read are added to it, and only those surely not in it", () => {
   const now = home("200", "100", landed(120, { usd: 50, priced: 1, wallets: 1 }, { usd: 30, priced: 1, wallets: 3 }));
-  assert.deepEqual(now && [now.bought, now.sold, now.buyers, now.sellers], [250, 130, 2, 3]);
+  assert.deepEqual(now && [now.bought, now.sold, now.buyers, now.sellers], [250, 130, null, null]);
   assert.equal(home("200", null), null, "a side without a price draws no split");
   const { missed } = homePressure(activity(100, "1", "1"))!;
   assert.deepEqual([99, 100, 101].map(timestampMs => missed({ checkpoint: 9, timestampMs })), [false, false, true]);

@@ -106,9 +106,10 @@ const PASSED_BARS = 900;
  * rolling window that dropped its oldest bars keeps them on screen, up to `PASSED_BARS`), `reset` when history
  * itself changed (another interval, another unit, or an older bar the server filled in).
  */
-export function barChanges(shown: readonly Bar[], next: readonly Bar[]): Readonly<{ kind: "reset" }> | Readonly<{ kind: "update"; bars: readonly Bar[]; kept: readonly Bar[] }> {
+export function barChanges(shown: readonly Bar[], next: readonly Bar[], inspecting = false): Readonly<{ kind: "reset" }> | Readonly<{ kind: "update"; bars: readonly Bar[]; kept: readonly Bar[] }> {
   const offset = next.length ? shown.findIndex((bar) => bar.timestamp === next[0]!.timestamp) : -1;
-  if (offset < 0 || offset > PASSED_BARS) return { kind: "reset" };
+  // Compact on the first update back at Latest. During inspection the anchor can be in the expired prefix.
+  if (offset < 0 || (!inspecting && offset > PASSED_BARS)) return { kind: "reset" };
   const overlap = shown.length - offset;
   if (next.length < overlap) return { kind: "reset" };
   for (let index = 0; index < overlap - 1; index++) {

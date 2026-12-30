@@ -5,7 +5,7 @@ import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts"
 import type { MarketFact, Pressure } from "./CoinPageParts.tsx";
 
 /** One trade as the pressure bar weighs it. `usd` is null when it could not be priced. */
-export type PressureTrade = Readonly<{ checkpoint: number; timestampMs: number; side: "buy" | "sell"; usd: number | null; trader: string | null }>;
+export type PressureTrade = Readonly<{ checkpoint: number; timestampMs: number; side: "buy" | "sell"; usd: number | null }>;
 export type PressureWindow = Pick<HomeCoin["activity"], "bought" | "sold" | "buyers" | "sellers" | "window" | "to_ms">;
 
 /** A figure this old no longer stands, whether trades followed it or the page was away: what left its window since is not known. */
@@ -116,8 +116,8 @@ export function pressureSince(base: PressureBase | null, landed: Landed, now: nu
   if (!base?.serves(now) || !base.serves(landed.newestMs) || (base.complete && landed.buy.unpriced + landed.sell.unpriced > 0)) return null;
   const side = (counted: Side, since: Side): Side => ({
     usd: counted.usd + since.usd, priced: counted.priced + since.priced, unpriced: counted.unpriced + since.unpriced,
-    // A wallet that traded since may be counted already, so the base's count stands unless more than that traded since.
-    wallets: counted.wallets === null ? null : Math.max(counted.wallets, since.wallets ?? 0),
+    // A snapshot names no wallets. Until it catches up, a new trader and a returning one look identical.
+    wallets: since.priced || since.unpriced ? null : counted.wallets,
   });
   return pressureOf(side(base.buy, landed.buy), side(base.sell, landed.sell), base.window, base.partial);
 }

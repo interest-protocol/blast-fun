@@ -17,10 +17,7 @@ function landedTrades() {
   const held = new Map<string, PressureTrade>();
   let base: PressureBase | null = null;
   let landed = NOTHING_LANDED;
-  let buyers = new Set<string>(), sellers = new Set<string>();
   const count = (trade: PressureTrade) => {
-    const wallets = trade.side === "buy" ? buyers : sellers;
-    if (trade.trader !== null) wallets.add(trade.trader);
     const side = landed[trade.side];
     landed = {
       ...landed,
@@ -29,15 +26,13 @@ function landedTrades() {
         usd: side.usd + (trade.usd ?? 0),
         priced: side.priced + (trade.usd === null ? 0 : 1),
         unpriced: side.unpriced + (trade.usd === null ? 1 : 0),
-        wallets: wallets.size,
+        wallets: null,
       },
     };
   };
   const recount = (next: PressureBase | null) => {
     base = next;
     landed = NOTHING_LANDED;
-    buyers = new Set();
-    sellers = new Set();
     if (next) for (const trade of held.values()) if (next.missed(trade)) count(trade);
   };
   return {
@@ -82,9 +77,9 @@ function useLandedTrades(coinType: string | null) {
     const stop = hub.observe(coinType, {
       live: () => {},
       trade: ({ checkpoint, trade }) => {
-        const { cursor, timestampMs, side, volumeUsd, trader } = trade;
+        const { cursor, timestampMs, side, volumeUsd } = trade;
         if (!isExecution(trade)) return;
-        const isNew = trades.add(cursor, { checkpoint, timestampMs, side, usd: volumeUsd === null ? null : Number(volumeUsd), trader });
+        const isNew = trades.add(cursor, { checkpoint, timestampMs, side, usd: volumeUsd === null ? null : Number(volumeUsd) });
         // However many trades land, the bar is drawn once a frame.
         if (isNew && !atBatchEnd(changed) && !frame) frame = requestAnimationFrame(changed);
       },

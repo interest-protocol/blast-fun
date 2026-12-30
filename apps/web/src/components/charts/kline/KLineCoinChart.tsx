@@ -11,6 +11,7 @@ import { MINUS } from "@blast/core/web/format.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
+import { livePriceMove } from "#web/components/launchpad/chart/chart-live-model.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { desktopChartInput, useMobileChartLayout } from "../use-mobile-chart-layout.ts";
@@ -271,6 +272,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
 
   // The price now, where the current-price line and tag sit. The newest candle can be days old and close elsewhere.
   const tagAt = latestAvailable ? priceNow : null;
+  const priceMove = interval === "1s" && latestAvailable ? livePriceMove(sources.at(-1)?.page.liveTrades) : undefined;
   const tag = useRef(tagAt);
   // High and low marks only where they say something: not on one flat price, not under the current-price tag.
   // They mark the bars in view, where the axis draws them, so they are read from the chart once it lays out.
@@ -492,7 +494,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const period = PERIODS[interval];
     const symbolChanged = current.getSymbol()?.pricePrecision !== precision;
     const periodChanged = current.getPeriod()?.type !== period.type || current.getPeriod()?.span !== period.span;
-    const changes = symbolChanged || periodChanged ? null : barChanges(stillPlotted(shown.current, drawnFrom.current, from), bars);
+    const inspecting = interval === "1s" && moved.current && !newestInView(current)
+      && !periodChanged && drawnFrom.current === from;
+    const changes = symbolChanged || periodChanged ? null : barChanges(stillPlotted(shown.current, drawnFrom.current, from), bars, inspecting);
     const joined = from.length > drawnFrom.current.length;
     drawnFrom.current = from;
     if (changes?.kind === "update" && push.current) {
@@ -526,8 +530,12 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     fitted.current = false;
     const { anchor, anchorX } = visibleAnchor(current, preserve || keepFit);
     const spacing = current.getBarSpace().bar;
-    shown.current = bars;
-    view.passed.set([]);
+    // A correction to the new first bar can also cause a reset before compaction. Keep the inspected
+    // history in that case, too. The next update following Latest can discard it normally.
+    const cut = inspecting && bars.length ? shown.current.findIndex(bar => bar.timestamp === bars[0]!.timestamp) : -1;
+    const passed = cut > 0 ? shown.current.slice(0, cut) : [];
+    shown.current = passed.length ? [...passed, ...bars] : bars;
+    view.passed.set(passed);
     if (symbolChanged) current.setSymbol({ ticker: "coin", pricePrecision: precision, volumePrecision: 2 });
     if (periodChanged) {
       // The zone goes with the period (set here on the first load too): see `chartZone`.
@@ -667,8 +675,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     if (!current) return;
     current.removeOverlay({ id: BLAST_PRICE_NOW });
     // Under the key levels, whose names keep clear of the tag.
-    if (tagAt !== null && anchor !== undefined) current.createOverlay({ name: BLAST_PRICE_NOW, id: BLAST_PRICE_NOW, zLevel: -1, lock: true, points: [{ timestamp: anchor, value: tagAt }] });
-  }, [tagAt, anchor, theme]);
+    if (tagAt !== null && anchor !== undefined) current.createOverlay({ name: BLAST_PRICE_NOW, id: BLAST_PRICE_NOW, extendData: priceMove, zLevel: -1, lock: true, points: [{ timestamp: anchor, value: tagAt }] });
+  }, [tagAt, anchor, theme, priceMove]);
 
   useLayoutEffect(() => {
     const current = chart.current;
@@ -736,7 +744,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const note = marksNote({ hidden: hiddenPeople || hidden, unsized }, minTrade.value, marksSince(sinceMs, bars, interval));
   return (
     <MarkerUnitsContext value={units}>
-    <div className={styles.chart} data-kline-chart="">
+    <div className={styles.chart} data-kline-chart="" data-price-move={priceMove ?? undefined}>
       <BubbleStage>
         <Readout passed={view.passed} newest={bars} hovered={view.hovered} interval={interval} precision={precision} capPlaces={view.capPlaces} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
         <ChartTradeLabels live={live} phone={phone} sources={sources} view={view} />

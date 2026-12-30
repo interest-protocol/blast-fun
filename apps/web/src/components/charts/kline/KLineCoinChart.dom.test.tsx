@@ -671,3 +671,36 @@ test("a theme switch leaves the panes at the heights a reader dragged them to", 
     assert.deepEqual(heights(), dragged, name);
   }
 });
+
+test("an inspected candle stays in place past 900 expired seconds until the viewer returns to Latest", async (t) => {
+  t.mock.method(Date, "now", () => NOW);
+  for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 840);
+  for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const page = history()[0]!.page;
+  const candles = Array.from({ length: 1_201 }, (_, i) => ({ ...page.candles[0]!, bucketStart: NOW - (1_200 - i) * 1_000 }));
+  const show = (from: number) => act(async () => root.render(
+    <KLineCoinChart sources={[{ source: "venue", page: { ...page, interval: "1s", candles: candles.slice(from) } }]}
+      interval="1s" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />,
+  ));
+  await show(0);
+  const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  await waitFor(() => chart.getDataList().length === candles.length, "history", 2_000);
+  await act(async () => { chart.setBarSpace(18); chart.scrollToDataIndex(240); });
+  const bar = { ...chart.getDataList()[220]! };
+  const x = () => (chart.convertToPixel({ timestamp: bar.timestamp }, { paneId: "candle_pane" }) as { x: number }).x;
+  const before = x();
+  for (const from of [900, 901]) {
+    await show(from);
+    assert.deepEqual(chart.getDataList().find(item => item.timestamp === bar.timestamp), bar);
+    assert.ok(Math.abs(x() - before) <= 1);
+    assert.equal(chart.getBarSpace().bar, 18);
+  }
+  await act(async () => chart.scrollToRealTime());
+  await show(902);
+  assert.equal(chart.getDataList().length, candles.length - 902);
+  assert.equal(chart.getDataList().at(-1)?.timestamp, NOW);
+  assert.ok(chart.getVisibleRange().to >= chart.getDataList().length - 1);
+});

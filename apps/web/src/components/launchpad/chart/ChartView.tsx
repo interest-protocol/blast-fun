@@ -333,7 +333,10 @@ function chartDrawing({ keepContext, state, source, omitCurve, historyRequest, h
   const migration = state.migration;
   const venuePoolKey = source.venuePoolKey ?? migration?.venuePoolKey ?? null;
   const reads = chartSources(state).filter(({ name }) => name !== "curve" || (!omitCurve && source.curvePoolKey !== null));
-  const { liveEnd, liveStart, quietLive } = live ? liveWindow(reads, Math.max(now ?? 0, chainTime)) : NOT_LIVE;
+  // A hidden pool cannot roll the selected pool out of Live. Fall back only if the selection has no history.
+  const selected = reads.filter(({ name }) => !hidden.includes(name));
+  const windowReads = selected.some(({ section }) => hasData(section) && section.data.candles.length) ? selected : reads;
+  const { liveEnd, liveStart, quietLive } = live ? liveWindow(windowReads, Math.max(now ?? 0, chainTime)) : NOT_LIVE;
   const request = liveStart === null ? historyRequest : { ...historyRequest, from: liveStart };
   const holdCurveAfterMigration = live && migration !== null && state.venue?.state === "empty";
   // Whether the reads, before they are cut to the range, hold a trade older than it.
@@ -400,7 +403,9 @@ function priceSource(
   if (!candles.length && !carriedClose && read.state === "available") {
     return { name, section: { ...read, state: "empty" as const, data: page }, opening: undefined };
   }
-  const opening = chartOpening(page, request, launch);
+  // Live crops to traded seconds after reading the tape. Its first visible trade can still be the launch trade.
+  const wholeStart = liveStart !== null && candles[0] === read.data.candles[0] && read.data.truncated === false;
+  const opening = chartOpening(page, wholeStart ? { ...request, from: undefined } : request, launch);
   const first = candles[0];
   if (!opening || !first) return { name, section: { ...read, data: page }, opening, carriedClose };
 

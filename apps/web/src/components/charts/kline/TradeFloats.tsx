@@ -101,7 +101,7 @@ export function FloatRows({ state, hidden, beside, pools }: Readonly<{ state: Fl
       {...(beside && dyn({ transform: `translate(${beside.x}px, ${beside.y}px)` }))}>
       {floats.map((row, index) => (
         <span key={row.key} className={styles.float} data-side={row.side} data-tier={row.tier} data-slot={slots[index]}>
-          {row.side === "buy" ? "▲" : "▼"} {amount(row, beside !== undefined)}{row.count > 1 ? <small> ×{row.count}</small> : null}
+          {beside ? (row.side === "buy" ? "B" : "S") : (row.side === "buy" ? "▲" : "▼")} {amount(row, beside !== undefined)}{row.count > 1 ? <small> ×{row.count}</small> : null}
         </span>
       ))}
     </div>
