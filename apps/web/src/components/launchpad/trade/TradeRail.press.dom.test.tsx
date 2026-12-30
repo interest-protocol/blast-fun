@@ -261,6 +261,18 @@ test("when Blast cannot pay the network fee, the form says so and only the next 
   assert.deepEqual(rail.calls()[0], ["edit", { ...inputOf("buy"), amount: "20", minimumOut: MINIMUM, walletPaysFee: false }], "the yes was for that trade only");
 });
 
+test("on a phone, a network fee that Blast cannot pay stands under the amount and in the total before it is paid", async (t) => {
+  const rail = await phonePanel(t, "buy");
+  const total = () => rail.host.querySelector("button[aria-expanded] b")?.textContent ?? "";
+  const message = "Blast can’t pay this trade’s network fee right now.";
+  await rail.set("buy", { phase: "blocked", input: inputOf("buy"), attempt: 1, block: { code: "wallet-pays-fee", stage: "simulation", message, details: [] } } as State);
+  assert.equal(rail.host.querySelector('[data-trade-panel="pay"] [role="status"]')!.textContent, message);
+  assert.match(total(), /network fee/);
+  assert.deepEqual(rail.calls(), []);
+  await rail.press();
+  assert.deepEqual(rail.calls(), traded("buy", true));
+});
+
 test("the wait for the coin that pays is read out as its balance, not as the price", async (t) => {
   const rail = await panel(t, "buy");
   await rail.show(FULL, { ready: false, payBalance: { status: "loading" } });

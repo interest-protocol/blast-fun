@@ -33,6 +33,8 @@
 .brings[data-empty] b { color: inherit; font-weight: inherit; }
 .worth { color: var(--muted); }
 .status { min-block-size: 1.25rem; overflow-wrap: anywhere; }
+/* Two lines of a message fit in the height the amount always has, so the shares under it stay whole. */
+.status > :is([role="alert"], [role="status"]) { line-height: 1rem; }
 .held { display: flex; flex-wrap: wrap; justify-content: center; column-gap: .75rem; }
 .alerts { display: flex; flex-wrap: wrap; justify-content: center; column-gap: .75rem; }
 .alerts b { font-weight: 600; }

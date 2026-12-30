@@ -211,6 +211,30 @@ for (const tab of ["Limit", "DCA"] as const) test(`a Market buy that still waits
   assert.match(button().textContent!, /^Buy/, "Market is ready for a new press");
 });
 
+test("on a phone, a network fee the wallet is asked for stands under the amount and in the total before it is paid", async (t) => {
+  const asks: (string | null)[] = [];
+  const view = await openTicket(t, { tab: "Limit", side: "buy", phone: true, market: {
+    amount: "5",
+    requestQuote: async (body) => ({ status: "ok", body: fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()), httpStatus: 200 }),
+    trade: async (ask) => { asks.push(ask.agreedFeeMist); return asks.length === 1 ? { status: "fee_required", feeMist: "2350349" } : { status: "failed", code: "rejected", message: "No" }; },
+  } });
+  await view.choose("Market");
+  const form = view.tabOf("Market").closest("[data-blast-ui]")!;
+  const button = () => form.querySelector<HTMLButtonElement>("[data-trade]")!;
+  const fees = () => form.querySelector("[data-sheet-dock] button[aria-expanded]")!.textContent;
+  await waitFor(() => button().getAttribute("aria-disabled") !== "true", "a price for the amount", 3_000);
+  const before = fees();
+  await act(async () => button().click());
+  await waitFor(() => asks.length === 1, "the first press", 3_000);
+  await view.settle();
+  assert.match(form.querySelector('[data-trade-panel="pay"] [role="status"]')!.textContent!, /Press again to pay ≈ 0\.00235\u00a0SUI/);
+  assert.notEqual(fees(), before, "the total counts it");
+  assert.match(form.querySelector("[data-sheet-dock]")!.textContent!, /Network fee.{0,3}0\.00235\u00a0SUI/);
+  await act(async () => button().click());
+  await waitFor(() => asks.length === 2, "the second press", 3_000);
+  assert.deepEqual(asks, [null, "2350349"], "only the second press agrees, to the fee it showed");
+});
+
 test("a limit's market cap and percent write each other, and a percent follows the live cap", async (t) => {
   const { field, type, row } = await openTicket(t, { tab: "Limit", side: "buy" });
   assert.deepEqual([field("target").value, field(PERCENT).value], ["1,200,000", "25"]);

@@ -5,10 +5,19 @@ import type { Locator } from "playwright-core";
 import { COINS, openHome } from "../lib/home.ts";
 
 /** The coin's page on a phone, its trade sheet opened by Buy. No wallet signs anything here. */
-async function openSheet(t: TestContext, coin: "AUG" | "MOON", { width = 390, height = 659, reducedMotion = true } = {}) {
+async function openSheet(t: TestContext, coin: "AUG" | "MOON", { width = 390, height = 659, reducedMotion = true, openBuy = false } = {}) {
   const home = await openHome(t, { frame: "phone", path: `/coin/${encodeURIComponent(COINS[coin]!.coinType)}`, signedIn: true, reducedMotion });
   const { page } = home;
   await page.setViewportSize({ width, height });
+  // A buy signed ten minutes ago whose end nobody has said yet (open-trade.ts), whatever wallet asks.
+  if (openBuy) {
+    await page.addInitScript((atMs) => {
+      const read = Storage.prototype.getItem;
+      const open = JSON.stringify([{ digest: "9".repeat(44), side: "buy", atMs, untilMs: atMs + 3_600_000 }]);
+      Storage.prototype.getItem = function (key) { return key.startsWith("blast:open-trade:v1:") ? open : read.call(this, key); };
+    }, Date.now() - 600_000);
+    await page.reload();
+  }
   const plot = page.locator("[data-kline-plot][data-timing-state=settled]").first();
   await plot.waitFor({ timeout: 60_000 });
   const buy = page.locator("[data-coin-trade-dock]").getByRole("button", { name: "Buy", exact: true });
@@ -167,6 +176,20 @@ test("an order's keys come with the field that is pressed, wherever the finger l
   assert.equal((await target.inputValue()).replace(",", ""), "20000");
   await sheet.getByRole("radio", { name: "day" }).or(sheet.getByRole("button", { name: "day" })).first().tap();
   await keys.waitFor({ state: "detached" });
+});
+
+test("while the last buy may still go through, the first press only asks, and nothing moves or is cut", async (t) => {
+  const { page, sheet, type } = await openSheet(t, "MOON", { width: 375, height: 553, openBuy: true });
+  const zero = sheet.getByRole("button", { name: "0", exact: true });
+  await type("5");
+  const buy = sheet.locator("[data-trade]");
+  const still = [await top(zero), await top(buy)];
+  await sheet.getByText("Your last buy may still go through").waitFor({ timeout: 45_000 });
+  await buy.tap();
+  await sheet.getByRole("button", { name: "You may buy twice. Confirm buy" }).waitFor();
+  assert.deepEqual([await top(zero), await top(buy)], still);
+  assert.equal(await sheet.locator("[data-transaction-form]").evaluate((form) => form.scrollHeight - form.clientHeight), 0, "the message has room");
+  assert.equal(await page.getByRole("dialog").count(), 1, "no wallet was asked");
 });
 
 for (const [width, height] of [[320, 553], [320, 568], [375, 553], [390, 659], [430, 932], [760, 1024]] as const) test(`the whole trade fits ${width} by ${height}: no part is cut, hidden or too small to press`, async (t) => {
