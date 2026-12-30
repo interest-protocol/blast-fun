@@ -11,6 +11,8 @@ import { NO_PAYMENT } from "../../../../test/fixtures/launchpad/trade/no-payment
 import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
+import type { LastTrade } from "#web/components/launchpad/trade/use-open-trade.ts";
+import type { CoinSheetTrading, TradeAsk } from "./SwapForm";
 import type { TradeSideRequest } from "./coin-trade-visibility.ts";
 import type { SignerSource } from "#web/components/launchpad/transaction/controller.ts";
 import type { LaunchpadSigner } from "#web/components/launchpad/transaction/signer.ts";
@@ -77,35 +79,37 @@ type Ticket = Readonly<{ tab: "Limit" | "DCA"; side: "buy" | "sell"; phone?: boo
   outside?: boolean;
   /** Its pool trades against SUI, which the page's list names with no balance: it asked for the wallet, not for its coins. */
   suiPool?: boolean;
+  /** The Market side's own trade, for a test about the way back to it. */
+  market?: Readonly<{ controllers?: typeof railControllers; lastTrade?: LastTrade; trade?: CoinSheetTrading["trade"]; amount?: string }>;
   /** The wallet the account menu answers with. */
   account?: () => string | null }>;
 
 /** A Market side that stands still: these tests are about the tickets beside it. */
 function stillController(direction: "buy" | "sell") {
   const state = { phase: "editing" as const, input: { launchId: "0x1", direction, amount: "", slippageBps: 100n }, attempt: 0, notice: null };
-  return { getState: () => state, subscribe: () => () => {}, onInvalidate: () => () => {}, edit() {}, submit: () => assert.fail("an order must never trade at market"), chooseSigner() {}, cancel() {}, approve: () => assert.fail("an order must never approve a trade at market"), recheck() {}, acknowledge() {} };
+  return { getState: () => state, subscribe: () => () => {}, onInvalidate: () => () => {}, edit() {}, submit: (): void => assert.fail("an order must never trade at market"), chooseSigner() {}, cancel() {}, approve: () => assert.fail("an order must never approve a trade at market"), recheck() {}, acknowledge() {} };
 }
 const railControllers = { buy: stillController("buy"), sell: stillController("sell") };
 const railAsset = { coinType: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, quote: { coinType: usd.coinType, symbol: usd.symbol, decimals: usd.decimals, iconUrl: null } };
 const PLENTY = 10n ** 18n;
 
 /** The coin page's own rail, the ticket's other host. */
-function Rail({ first, quote }: Readonly<{ first: "buy" | "sell"; quote: bigint }>) {
+function Rail({ first, quote, market }: Readonly<{ first: "buy" | "sell"; quote: bigint; market?: Ticket["market"] }>) {
   const [direction, setDirection] = useState(first);
-  return <AppRouterContext value={{} as never}><TradeRail session={{ controllers: railControllers, direction, setDirection, balances: { quote, meme: PLENTY }, refresh() {}, rereadBalances() {} }} asset={railAsset}
-    ready reading={false} problem={null} payment={NO_PAYMENT} estimate={() => null} /></AppRouterContext>;
+  return <AppRouterContext value={{} as never}><TradeRail session={{ controllers: market?.controllers ?? railControllers, lastTrade: market?.lastTrade, direction, setDirection, balances: { quote, meme: PLENTY }, refresh() {}, rereadBalances() {} }} asset={railAsset}
+    ready reading={false} problem={null} payment={NO_PAYMENT} estimate={() => market ? { receive: "1", minimum: "1", minimumAtomic: 1n } : null} /></AppRouterContext>;
 }
 
 /** The pooled coin's page, whose Buy and Sell turn. */
-function Swap({ first, listed, outside, quote }: Readonly<{ first: "buy" | "sell"; listed: bigint; outside: boolean; quote: typeof usd }>) {
+function Swap({ first, listed, outside, quote, market }: Readonly<{ first: "buy" | "sell"; listed: bigint; outside: boolean; quote: typeof usd; market?: Ticket["market"] }>) {
   const [side, setSide] = useState(first);
   const traded = { ...coin, atoms: listed, ...(outside ? { key: coin.coinType, presale: null } : {}) };
   const [inCoin, outCoin] = side === "buy" ? [quote, traded] : [traded, quote];
-  return <SwapForm active persistent focus={traded.key} inCoin={inCoin} outCoin={outCoin} field={typedAmount("", inCoin.decimals)} onField={() => undefined}
+  return <SwapForm active persistent focus={traded.key} inCoin={inCoin} outCoin={outCoin} field={typedAmount(market?.amount ?? "", inCoin.decimals)} onField={() => undefined}
     detail={false} onDetail={() => undefined} onFlip={() => setSide((now) => now === "buy" ? "sell" : "buy")} onPick={() => undefined} hidden={false} walletFee="sponsored"
     trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [],
       requestQuote: async (body) => ({ status: "ok", body: fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()), httpStatus: 200 }),
-      trade: async () => assert.fail("an order must never trade at market") }} />;
+      trade: market?.trade ?? (async () => assert.fail("an order must never trade at market")) }} />;
 }
 
 /** What signs around `form`: `signers`, the coin page's own wallet, or none that a test needs. */
@@ -116,7 +120,7 @@ function signedBy(form: ReactNode, signers: SignerSource | undefined, coinPage: 
 }
 
 /** The real ticket on a coin worth $1.6M, open on `tab`, with what a person can do to it. */
-async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], tones = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms, outside = false, suiPool = false, account = () => ME }: Ticket) {
+async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], tones = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms, outside = false, suiPool = false, account = () => ME, market }: Ticket) {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: phone && query.includes("760px") }));
   marketAt(1_600_000, suiPool ? sui : usd);
@@ -137,7 +141,7 @@ async function openTicket(t: test.TestContext, { tab, side, phone = false, signe
     container.remove();
   };
   t.after(close);
-  const form = host === "rail" ? <Rail first={side} quote={quote} /> : <Swap first={side} listed={listed} outside={outside} quote={suiPool ? { ...sui, atoms: 0n } : usd} />;
+  const form = host === "rail" ? <Rail first={side} quote={quote} market={market} /> : <Swap first={side} listed={listed} outside={outside} quote={suiPool ? { ...sui, atoms: 0n } : usd} market={market} />;
   await act(async () => root.render(withQueryClient(client, <ToastRoute show={(title, options) => { toasts.push(title); tones.push(options?.tone); }}><SocialViewerProvider signedIn getAccessToken={async () => null}>{signedBy(form, signers, coinPage)}</SocialViewerProvider></ToastRoute>)));
   const tabOf = (name: string) => container.querySelector<HTMLElement>(`[role="tab"]:is([aria-label^="${name}"], [id$="-tab-${name}"])`)!;
   const choose = (name: string) => act(async () => tabOf(name).click());
@@ -152,6 +156,7 @@ async function openTicket(t: test.TestContext, { tab, side, phone = false, signe
     close,
     choose,
     tabOf,
+    container,
     shown: () => container.querySelector("[data-order-mode]"),
     /** What a mouse or a key sends the button. */
     send: (...events: Event[]) => act(async () => { for (const event of events) ticket.querySelector("[data-trade]")!.dispatchEvent(event); }),
@@ -1155,3 +1160,45 @@ for (const tab of ["Limit", "DCA"] as const) for (const side of ["buy", "sell"] 
     assert.equal(desktop.docked, null);
   });
 }
+
+test("Limit and back forgets that the last buy was asked about: a curve asks again", async (t) => {
+  let submitted = 0;
+  const state = { phase: "editing" as const, input: { launchId: "0x1", direction: "buy" as const, amount: "10", slippageBps: 100n }, attempt: 0, notice: null };
+  const controllers = { ...railControllers, buy: { ...railControllers.buy, getState: () => state as never, submit: () => { submitted += 1; } } };
+  const { choose, container } = await openTicket(t, { tab: "Limit", side: "buy", host: "rail", market: { controllers, lastTrade: { side: "buy", now: "unsure", digests: ["one"] } } });
+  const button = () => container.querySelector<HTMLButtonElement>("[data-trade]")!;
+  const press = () => act(async () => button().click());
+  await choose("Market");
+  await press();
+  assert.equal(button().textContent, "You may buy twice. Confirm buy");
+  await choose("Limit");
+  await choose("Market");
+  assert.doesNotMatch(button().textContent!, /twice/);
+  await press();
+  assert.equal(submitted, 0);
+  await press();
+  assert.equal(submitted, 1);
+});
+
+test("Limit and back takes back the network fee a pool trade asked about", async (t) => {
+  const asks: TradeAsk[] = [];
+  const { choose, container, settle } = await openTicket(t, { tab: "Limit", side: "buy", market: { amount: "10", trade: async (ask) => { asks.push(ask); return { status: "fee_required", feeMist: "2350349" }; } } });
+  const button = () => container.querySelector<HTMLButtonElement>("[data-trade]")!;
+  const press = async () => {
+    await waitFor(() => button().getAttribute("aria-disabled") !== "true", "Buy", 5_000);
+    await act(async () => button().click());
+    await settle();
+  };
+  await choose("Market");
+  await press();
+  await waitFor(() => /Press again to pay/.test(container.textContent!), "the question", 5_000);
+  await choose("Limit");
+  await choose("Market");
+  assert.doesNotMatch(container.textContent!, /Press again to pay|Up to 0\.0028/);
+  await press();
+  await waitFor(() => asks.length === 2, "the next press", 5_000);
+  assert.deepEqual(asks.map(({ maxFeeMist }) => maxFeeMist), [null, null]);
+  await press();
+  await waitFor(() => asks.length === 3, "the yes", 5_000);
+  assert.equal(asks[2]!.maxFeeMist, "2820419");
+});

@@ -185,7 +185,16 @@ test("a yes to one network fee never pays a higher one: the new fee is asked abo
   assert.deepEqual([(await run(3_000_000n, "3000000")).sent, (await run(12_000_000n, "12000000")).sent], [1, 1], "the agreed fee is paid, and so is the new one once it is agreed to");
 });
 
-test("the agreed maximum goes to the server, and a server that does not know it yet is asked without it", async () => {
+test("the bytes say who pays: a wallet asked for the fee without a yes is asked first, also when the answer names no payer", async () => {
+  const bytes = bytesFor(WALLET, WALLET, 3_000_000n);
+  const own = trade({ network_fee: null, reservation_id: null, transaction_bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes) });
+  const wallet = signer();
+  assert.equal((await runTrade({ api: api({ status: 201, body: own }), client: fullnode(), signer: wallet }, request)).status, "fee_required");
+  assert.equal((await runTrade({ api: api({ status: 201, body: own }), client: fullnode(), signer: wallet }, { ...request, maxFeeMist: "2999999" })).status, "fee_required");
+  assert.deepEqual(wallet.signed, []);
+});
+
+test("the agreed maximum goes to the server, and one that does not know it is never asked without it", async () => {
   const own = trade({ network_fee: { payer: "wallet", label: "Paid from your SUI" }, reservation_id: null });
   const calls: Call[] = [];
   const knows = api({ status: 201, body: own }, [{ ...own, status: "confirmed", amount_out_filled: own.amount_out, transaction_bytes: null }], calls);
@@ -194,10 +203,10 @@ test("the agreed maximum goes to the server, and a server that does not know it 
   assert.equal((await runTrade({ api: knows, client: fullnode(), signer: signer() }, { ...request, maxFeeMist: "2000000" })).status, "traded");
   assert.deepEqual([(calls[0]!.body as { max_fee_mist?: string }).max_fee_mist, calls.filter(({ url }) => url === SOCIAL_TRADES_PATH).length], ["2000000", 1]);
   calls.length = 0;
-  assert.equal((await runTrade({ api: old, client: fullnode(), signer: signer() }, { ...request, maxFeeMist: "2000000" })).status, "traded");
-  const [refused, retried] = calls.filter(({ url }) => url === SOCIAL_TRADES_PATH);
-  assert.equal(refused!.body, "refused");
-  assert.deepEqual([(retried!.body as { accept_fee?: boolean }).accept_fee, "max_fee_mist" in (retried!.body as object)], [true, false]);
+  const wallet = signer();
+  const refused = await runTrade({ api: old, client: fullnode(), signer: wallet }, { ...request, maxFeeMist: "2000000" });
+  assert.deepEqual(refused, { status: "failed", message: "Your wallet can’t pay the network fee right now. Nothing was sent. Try again in a few minutes. Code: not_sent.", code: "not_sent", trade: null });
+  assert.deepEqual([calls.map(({ body }) => body), wallet.signed], [["refused"], []], "one request, and nothing to sign");
 });
 
 test("nothing is executed unsigned, nothing signed that the server did not build, nothing sent that the wallet rebuilt (R3-31-AC-7)", async () => {

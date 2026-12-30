@@ -156,7 +156,7 @@ export type CurveControlsInput = Readonly<{
   state: ActionState<unknown>;
   /** The wallet's last trade of this coin, while its end is not known. */
   lastTrade: LastTrade | null;
-  /** What the button asks before a second trade while the last one may still go through (`useRepeatedTrade`). */
+  /** What the button asks before a second trade while the last one may still go through (`useTradeQuestions`). */
   repeatQuestion: string | null;
   /** The curve stopped the last press before signing, because its price had moved; the figures are the new ones. */
   moved: boolean;

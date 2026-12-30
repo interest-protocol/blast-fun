@@ -3,28 +3,54 @@ import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react
 import type { TradeDirection } from "./curve-adapter";
 import { leftOpen, lookIsUnsure, mayRepeat, onOpenTrade, type OpenTrade } from "./open-trade";
 
-/** The wallet's last trade of this coin, while its end is not known. `checking`: Sui is asked, and the form waits. `unsure`: it may still go through. `both`: a buy and a sell may. */
-export type LastTrade = Readonly<{ side: TradeDirection; now: "checking" | "unsure"; both?: true }>;
+/** The wallet's last trade of this coin, while its end is not known. `checking`: Sui is asked, and the form waits. `unsure`: it may still go through. `both`: a buy and a sell may. `digests`: every open one. */
+export type LastTrade = Readonly<{ side: TradeDirection; now: "checking" | "unsure"; both?: true; digests?: readonly string[] }>;
+
+/** What a press agreed to: the exact trade, and the least it was to bring. `asks`: it only brought up the question. */
+type Asked = Readonly<{ trade: string; minimumOut: bigint | undefined; asks: boolean }>;
 
 /**
- * While the last buy may still go through, a second one could pay twice: the first press only asks, on the button, and
- * the next one buys. Another amount or side forgets the question, also when the trader comes back to the first. The same
- * for a sell.
+ * What a form asks before it trades. While the last buy may still go through, a second one could pay twice; and when
+ * Blast cannot pay the network fee, the wallet pays only after a yes to `fee`, the most it can cost. A yes is for the
+ * one trade on screen: `terms`, its side and the open trades. Any change forgets it, also when the trader comes back to
+ * the first. A price moves by itself, so it forgets nothing: the trade then brings no less than what was agreed to,
+ * unless the form shows the change.
+ * One press answers both questions.
  */
-export function useRepeatedTrade(last: LastTrade | null, side: TradeDirection, amount: string) {
-  const [asked, setAsked] = useState<string | null>(null);
-  const terms = `${side} ${amount}`;
+export function useTradeQuestions({ last, side, terms, fee, forgetFee, changed = false }: Readonly<{
+  last: LastTrade | null;
+  side: TradeDirection;
+  /** All that makes this trade another one: wallet, order type, coins, amount, slippage. */
+  terms: readonly (string | null | undefined)[];
+  /** What the last press stopped at (`askedMaxFee`). */
+  fee: bigint | undefined;
+  /** Takes that question back, once it is about another trade. */
+  forgetFee: () => void;
+  /** The last press stopped because the trade changed, and the form shows how. */
+  changed?: boolean;
+}>) {
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const trade = JSON.stringify([side, terms, last?.digests]);
+  const here = asked?.trade === trade ? asked : null;
+  if (asked !== null && here === null) setAsked(null);
+  const maxFeeMist = here ? fee : undefined;
   const open = mayRepeat(last, side);
-  const asking = open && asked === terms;
-  if (asked !== null && !asking) setAsked(null);
+  const asking = open && here !== null && (here.asks || changed || maxFeeMist !== undefined);
+  const stale = fee !== undefined && here === null;
+  const forget = useEffectEvent(forgetFee);
+  useEffect(() => {
+    if (stale) forget();
+  }, [stale]);
   return {
     /** What the button asks, or null. */
     question: asking ? `You may ${side} twice. Confirm ${side}` : null,
-    /** Whether this press only asks. */
-    asks: () => {
+    /** What this press agrees to, or null when it only asks. */
+    press: (minimumOut: bigint | undefined) => {
+      const agreed = !changed && (asking || maxFeeMist !== undefined) && here?.minimumOut !== undefined ? here.minimumOut : 0n;
+      const least = minimumOut !== undefined && agreed > minimumOut ? agreed : minimumOut;
       const asks = open && !asking;
-      setAsked(asks ? terms : null);
-      return asks;
+      setAsked({ trade, minimumOut: least, asks });
+      return asks ? null : { minimumOut: least, maxFeeMist };
     },
   };
 }
@@ -59,5 +85,5 @@ export function useOpenTrade({ launchId, wallet, here, look, onOver }: Readonly<
   if (checking) return { side: checking, now: "checking" };
   if (!trades[0]) return null;
   const { side } = trades[0];
-  return { side, now: "unsure", ...(trades.some((trade) => trade.side !== side) ? { both: true } : {}) };
+  return { side, now: "unsure", digests: trades.map(({ digest }) => digest), ...(trades.some((trade) => trade.side !== side) ? { both: true } : {}) };
 }
