@@ -27,9 +27,13 @@ function buyShare({ trades, dollars }: FlowReading): number | null {
   return buy + sell > 0 ? (buy / (buy + sell)) * 100 : null;
 }
 
+/** The two sides mirror each other: each label stands at its own edge, and what is known of it is added toward the middle. */
 function Side({ label, trades, dollars, side }: Readonly<{ label: string; trades: number | null | undefined; dollars?: string; side: "up" | "down" }>) {
-  return <span className={styles.side} data-side={side}>{label} {trades === undefined ? <SkeletonText>000</SkeletonText>
-    : <b>{trades === null ? NO_VALUE : count(trades)}{dollars && ` / ${dollars}`}</b>}</span>;
+  return <span className={styles.side} data-side={side}>
+    <span>{label}</span>
+    {trades === undefined ? <SkeletonText>000</SkeletonText> : <b>{trades === null ? NO_VALUE : count(trades)}</b>}
+    {dollars && <span>{dollars}</span>}
+  </span>;
 }
 
 /** What the line counts, in a sentence each. */
@@ -71,8 +75,8 @@ export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowM
     <KitPopover>
       <KitPopoverTrigger className={styles.sides} openOnHover aria-label={sides ? `Last ${WINDOW_WORDS[picked]}: ${sides.join(", ")}` : trades === undefined ? "Reading buys and sells" : "Buys and sells not known"}>
         <Side label="Buys" side="up" trades={trades && trades.buys} dollars={dollars?.boughtText} />
-        <Bar share={share} />
         <Side label="Sells" side="down" trades={trades && trades.sells} dollars={dollars?.soldText} />
+        <Bar share={share} />
       </KitPopoverTrigger>
       <KitPopoverNote side="bottom">{flowNote(picked, reading, tracked)}</KitPopoverNote>
     </KitPopover>

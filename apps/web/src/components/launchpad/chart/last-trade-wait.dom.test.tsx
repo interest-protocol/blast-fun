@@ -11,7 +11,7 @@ const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { LAST_TRADE_WAIT_MS, useLastTradeWait } = await import("./last-trade-wait.ts");
 const { CandlesOnly } = await import("#web/components/charts/kline/chart-coin.ts");
-const { usePublishWalletTrades, WalletTradesProvider } = await import("../activity/wallet-trades.tsx");
+const { usePublishWalletTrades, WalletTrades, WalletTradesProvider } = await import("../activity/wallet-trades.tsx");
 const { ChartView } = await import("./ChartView.tsx");
 const { chartRequest } = await import("./chart-model.ts");
 
@@ -164,4 +164,25 @@ test("a coin page keeps the chart's own loading state until the list or the limi
   assert.ok([...container.querySelectorAll('figure [data-timing-state="pending"]')].some((one) => /Loading price history/.test(one.innerHTML)), "the chart's own loading state");
   assert.equal(container.querySelector("[data-kline-plot]"), null);
   await waitFor(() => container.querySelector("[data-kline-plot]"), "the plot after the limit", 5_000);
+});
+
+test("a chart that hydrates after the trade list repeats the server's draw first", async (t) => {
+  const { renderToString } = await import("react-dom/server");
+  const { hydrateRoot } = await import("react-dom/client");
+  const seen: boolean[] = [];
+  function Probe() {
+    const waits = useLastTradeWait({ coin: "late", interval: "1d", drawn: SEVERAL, quoteUsd: "1", listed: true });
+    seen.push(waits);
+    return <p>{waits ? "waits" : "draws"}</p>;
+  }
+  const container = document.body.appendChild(document.createElement("div"));
+  container.innerHTML = renderToString(<WalletTrades.Provider value={NONE}><Probe /></WalletTrades.Provider>);
+  assert.equal(container.textContent, "waits");
+  seen.length = 0;
+  const errors: unknown[] = [];
+  const root = await act(async () => hydrateRoot(container, <WalletTrades.Provider value={ROWS}><Probe /></WalletTrades.Provider>, { onRecoverableError: (error) => errors.push(error) }));
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  assert.deepEqual(errors, [], "the server's HTML is kept");
+  assert.equal(seen[0], true);
+  assert.equal(container.textContent, "draws", "then the list that is there already is used");
 });
