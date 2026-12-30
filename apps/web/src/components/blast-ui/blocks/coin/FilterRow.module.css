@@ -13,6 +13,8 @@
 [data-blast-ui] .row :global(.k-chip) { flex: none; gap: .25rem; block-size: 2rem; border-radius: var(--rd-m); font-size: .8125rem; }
 [data-blast-ui] .row :global(.k-chip):not([aria-pressed="true"], [aria-checked="true"]) { background: transparent; box-shadow: none; }
 [data-blast-ui] .row :global(.k-chip):is([aria-pressed="true"], [aria-checked="true"]) { background: var(--toolbar-selected); box-shadow: none; color: var(--ink); }
+/* Inside the word's own edge: the strip clips what is outside it. */
+[data-blast-ui] .row :global(.k-chip):focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
 
 @media (max-width: 760px), (pointer: coarse) {
   [data-blast-ui] .row :global(.k-chip) { min-block-size: 44px; }
