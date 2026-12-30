@@ -24,6 +24,8 @@ export type PressureBase = Readonly<{
   /** Its sums hold every trade, priced or not, so one without a price is only a moment from being in the next. */
   complete?: boolean;
   missed: (trade: Pick<PressureTrade, "checkpoint" | "timestampMs"> & Partial<Pick<PressureTrade, "usd">>) => boolean;
+  /** When it was counted, and the checkpoint through which it holds every trade; absent where the read does not say. */
+  asOfMs: number; through?: number;
   /** Whether it still stands at `now`; null before the page has a clock. */
   serves: (now: number | null) => boolean;
 }>;
@@ -69,7 +71,7 @@ export function tapePressure(swaps: readonly Swap[], window: string): Pressure |
  * The window clock can run ahead of the market index. Check market coverage even for a trade
  * before that clock. Tiny trades affect volume but need not advance the last counted trade.
  */
-export function homePressure(activity: PressureWindow | null, marketCheckpoint?: number): PressureBase | null {
+export function homePressure(activity: PressureWindow | null, marketCheckpoint?: number, covered?: number): PressureBase | null {
   if (!activity) return null;
   const side = (rows: PressureWindow["bought"], wallets: number): Side => {
     const priced = rows.filter((row) => row.usd !== null);
@@ -87,7 +89,7 @@ export function homePressure(activity: PressureWindow | null, marketCheckpoint?:
       || (marketCheckpoint !== undefined && checkpoint > marketCheckpoint)
       || (activity.latest_ms !== undefined && timestampMs > (activity.latest_ms ?? 0)
         && (usd == null || usd >= Number(TINY_TRADE_USD))),
-    serves: servedFrom(activity.to_ms),
+    asOfMs: activity.to_ms, through: marketCheckpoint ?? covered, serves: servedFrom(activity.to_ms),
   };
 }
 
@@ -106,7 +108,7 @@ export function framePressure(stats: LiveCoinStats | null, activity: PressureWin
   const side = (usd: string, count: number | null): Side => ({ usd: Number(usd), priced: Number(usd) > 0 ? 1 : 0, unpriced: 0, wallets: count });
   return {
     buy: side(day.boughtUsd, wallets?.buyers ?? null), sell: side(day.soldUsd, wallets?.sellers ?? null), window: "24h", complete: true,
-    missed: ({ checkpoint }) => checkpoint > stats.checkpoint, serves,
+    missed: ({ checkpoint }) => checkpoint > stats.checkpoint, asOfMs: stats.asOfMs, through: stats.checkpoint, serves,
   };
 }
 

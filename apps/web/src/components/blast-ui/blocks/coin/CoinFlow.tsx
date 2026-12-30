@@ -38,11 +38,13 @@ function Side({ label, trades, dollars, side }: Readonly<{ label: string; trades
 const span = (window: FlowWindow, lastTrades?: number) => lastTrades === undefined ? `Last ${WINDOW_WORDS[window]}` : lastTrades === 1 ? "Last trade" : `Last ${qty(lastTrades)} trades`;
 
 /** What the line counts, in a sentence each. */
-function flowNote(window: FlowWindow, { trades, dollars, lastTrades }: FlowReading, tracked: boolean): string {
-  if (!trades && !dollars) return `Buys and sells over the last ${WINDOW_WORDS[window]} are not known right now.`;
+function flowNote(window: FlowWindow, { trades, dollars, lastTrades, upTo }: FlowReading, tracked: boolean): string {
+  if (trades === undefined && !dollars) return "Reading buys and sells.";
+  if (!trades && !dollars) return `Blast does not have every trade of the last ${WINDOW_WORDS[window]} right now, so buys and sells are not shown.`;
   const share = dollars ? "The bar compares dollars bought with dollars sold." : "The bar compares the number of trades.";
   if (lastTrades !== undefined) return `${span(window, lastTrades)}. Nobody has counted this coin's last ${WINDOW_WORDS[window]}. ${share}`;
-  return `Buys and sells over the last ${WINDOW_WORDS[window]}${tracked ? " in the pools Blast tracks" : ""}. ${share}${trades ? "" : " How many trades they were is not known right now."}`;
+  const over = upTo === undefined ? `the last ${WINDOW_WORDS[window]}` : `the ${WINDOW_WORDS[window]} up to ${upTo}, as later trades may be missing`;
+  return `Buys and sells over ${over}${tracked ? `${upTo === undefined ? "" : ","} in the pools Blast tracks` : ""}. ${share}${trades ? "" : " How many trades they were is not known right now."}`;
 }
 
 const wallets = (count: number, did: string) => `${qty(count)} ${count === 1 ? "wallet" : "wallets"} ${did}`;
@@ -75,8 +77,9 @@ function Bar({ share }: Readonly<{ share: number | null }>) {
 export function CoinFlow({ model, tracked = false, lastTrade }: Readonly<{ model: CoinFlowModel; tracked?: boolean; lastTrade?: ReactNode }>) {
   const [picked, pick] = useState<FlowWindow>("24h");
   const reading = model[picked];
-  const { trades, dollars, lastTrades } = reading;
+  const { trades, dollars, lastTrades, upTo } = reading;
   const share = buyShare(reading);
+  const named = upTo === undefined ? span(picked, lastTrades) : `${span(picked)} up to ${upTo}`;
   const said = (["buys", "sells"] as const).flatMap((side) => {
     const text = side === "buys" ? dollars?.boughtText : dollars?.soldText;
     const counted = trades ? `${qty(trades[side])} ${side}` : text && side;
@@ -87,9 +90,11 @@ export function CoinFlow({ model, tracked = false, lastTrade }: Readonly<{ model
       {FLOW_WINDOWS.map((window) => <MetricButton key={window} label={model[window].moveIn ? `${window} in ${model[window].moveIn}` : window} aria-pressed={window === picked} onClick={() => pick(window)}><Move move={model[window].move} /></MetricButton>)}
     </div>
     <KitPopover>
-      <KitPopoverTrigger className={styles.sides} openOnHover aria-label={said.length ? `${span(picked, lastTrades)}: ${[...said, ...dollars ? [dollars.netText] : []].join(", ")}` : trades === undefined ? "Reading buys and sells" : "Buys and sells not known"}>
+      <KitPopoverTrigger className={styles.sides} openOnHover aria-label={said.length ? `${named}: ${[...said, ...dollars ? [dollars.netText] : []].join(", ")}` : trades === undefined ? "Reading buys and sells" : "Buys and sells not known"}>
         <Side label="Buys" side="up" trades={trades && trades.buys} dollars={dollars?.boughtText} />
-        {lastTrades === undefined ? <span className={styles.net}>{dollars?.netText}</span> : <span className={styles.last}>{span(picked, lastTrades)}</span>}
+        {lastTrades !== undefined ? <span className={styles.last}>{span(picked, lastTrades)}</span>
+          : upTo !== undefined ? <span className={styles.last}>Up to {upTo}</span>
+          : <span className={styles.net}>{dollars?.netText}</span>}
         <Side label="Sells" side="down" trades={trades && trades.sells} dollars={dollars?.soldText} />
         <Bar share={share} />
       </KitPopoverTrigger>

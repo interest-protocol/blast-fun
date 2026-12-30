@@ -15,7 +15,7 @@ import sourceStyles from "./DistributionMap.module.css";
 import { share } from "./distribution-model.ts";
 import { HoldersTools } from "./holders-tools.ts";
 import { LinkedHolders } from "./LinkedHolders.tsx";
-import { bundleAnswered, bundleShown, linkedDetail, linkedFigure, linkedState, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
+import { bundleAnswered, bundleShown, lapsed, linkedDetail, linkedFigure, linkedState, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
 import type { MapView } from "./map-view.ts";
 import { MapWell, useMapShape } from "./MapStage.tsx";
 import { SupplySplit, type SupplyPart } from "./SupplySplit.tsx";
@@ -142,12 +142,12 @@ export function LinkedWalletsOverlay({ read, units, trigger, open: held, onOpenC
 }
 
 /** The Checks row's value: the figure in its band colour, what it is, and a chevron to the map. */
-function CheckValue({ links }: Readonly<{ links: CoinLinks }>) {
+function CheckValue({ links, takenBack }: Readonly<{ links: CoinLinks; takenBack: boolean }>) {
   return <>
-    <span className={styles.checkFigure}>{linkedFigure(links)}</span>
+    <span className={styles.checkFigure}>{linkedFigure(links, takenBack)}</span>
     {/* What it is and the chevron move under the figure together when the tile is narrow. */}
     <span className={styles.checkMore}>
-      <span className={styles.checkDetail}>{linkedDetail(links)}</span>
+      <span className={styles.checkDetail}>{linkedDetail(links, takenBack)}</span>
       <ChevronIcon className={styles.checkChevron} aria-hidden="true" />
     </span>
   </>;
@@ -164,12 +164,15 @@ export function LinkedCheckRow({ read, units, rowRef, open, onOpenChange }: Read
   const links = read.links;
   // A check with nothing to judge is not shown: a coin the read does not cover, a read that failed, and a
   // coin with few or no holders to link draw no row rather than "Not available" or "Retry". An answer that
-  // read only part of the history keeps its row, says how far it got, and takes no band.
+  // read only part of the history keeps its row, says how far it got, and takes no band. So does one that is
+  // too old to say that there is none.
   if (read.uncovered || (!links && read.failed) || (links && !bundleShown(read))) return null;
+  const takenBack = lapsed(read);
+  const figure = links && linkedFigure(links, takenBack);
   return <div ref={rowRef} data-state={links && bundleAnswered(read) ? linkedState(links) : "none"}>
     <dt>Bundle</dt>
     <dd>{links
-      ? <LinkedWalletsOverlay read={read} units={units} open={open} onOpenChange={onOpenChange} trigger={<KitWindowTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${linkedFigure(links) === NO_VALUE ? "No answer yet" : linkedFigure(links)}. ${linkedDetail(links)}. Open the map`} />}><CheckValue links={links} /></KitWindowTrigger>} />
+      ? <LinkedWalletsOverlay read={read} units={units} open={open} onOpenChange={onOpenChange} trigger={<KitWindowTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${figure === NO_VALUE ? "No answer yet" : figure}. ${linkedDetail(links, takenBack)}. Open the map`} />}><CheckValue links={links} takenBack={takenBack} /></KitWindowTrigger>} />
         : <SkeletonLine label="Loading" />}</dd>
   </div>;
 }

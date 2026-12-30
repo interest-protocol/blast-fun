@@ -357,7 +357,7 @@ function SaleFlow({ coinType, coin, stats, covered, charted, returns, read }: Re
   coinType: string | null; coin: HomeCoin | null; stats: LiveCoinStats | null; covered: number | undefined; charted: boolean;
 }> & Pick<FlowInput, "returns" | "read">) {
   const { pressure } = useLivePressure({ coinType, coin, stats, covered });
-  return <CoinFlow model={useCoinFlow({ coinType: charted ? coinType : null, whole: true, returns, read, pressure, stats })} />;
+  return <CoinFlow model={useCoinFlow({ coinType: charted ? coinType : null, pools: null, returns, read, pressure, stats })} />;
 }
 
 /** No pool to read: every move is known to be missing, so nothing in the block waits. */
