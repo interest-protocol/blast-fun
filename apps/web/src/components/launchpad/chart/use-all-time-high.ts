@@ -375,14 +375,25 @@ export function useRaiseDollarHigh(coinType: string | null, drawn: readonly Draw
   }, [client, coinType, drawn, known, listed]);
 }
 
+/** Neighboring rates can fill gaps for drawing, but cannot prove a high. A wide candle
+ * only adds evidence if its own wick exceeds the quote high already read more precisely. */
+function candidatePeak(bars: readonly Bar[], opening: boolean, above: number): DollarPeak {
+  const highs = dollarHighs(bars, opening);
+  let peak: DollarPeak = { usd: 0 };
+  for (const [index, bar] of bars.entries()) {
+    if (!bar.rate || bar.high <= above) continue;
+    const usd = highs[index] ?? 0;
+    if (usd > peak.usd) peak = { usd, at: bar.timestamp };
+  }
+  return peak;
+}
+
 function fromDrawnHigh(high: LifetimeHigh, drawn: readonly DrawnSeries[], listed: boolean) {
   const precise = drawn.every(({ page }) => preciseDollars(page.interval));
   if (!precise && !listed) return undefined;
   const bars = readAtoms(drawn);
-  // A new quote high in a wider listed candle can predate this visit. A known high
-  // already has a better conversion from the lifetime read or an actual trade.
-  if (!precise && !bars.some(bar => bar.high > Number(high.price))) return undefined;
-  const raised = reaching(high, dollarPeak(barsAtPar(bars, high.par), opensAtTrade(drawn)) ?? { usd: 0 });
+  const above = precise ? 0 : Number(high.price);
+  const raised = reaching(high, candidatePeak(barsAtPar(bars, high.par), opensAtTrade(drawn), above));
   const { par, ...atRates } = raised;
   // A recorded price ends the count at par, so a later range without dollars cannot pass it.
   if (par && bars.some((bar) => bar.rate)) return atRates;

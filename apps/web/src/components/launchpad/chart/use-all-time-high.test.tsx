@@ -394,6 +394,22 @@ test("a better hourly read replaces a preliminary daily estimate without discard
   } finally { await unmount(); client.clear(); }
 });
 
+test("a new listed wick does not restore an older broad candle’s corrected dollar estimate", async () => {
+  const client = new QueryClient();
+  const { render, unmount } = await mount(client);
+  const candles = [candle(1, "10", "2000"), candle(2, "11", "1300")].map(bar => ({ ...bar, open: "2", low: "2", close: "2" }));
+  const drawn = [{ source: "venue", page: { source: "venue", interval: "4h", candles } }] as unknown as DrawnSeries[];
+  function Chart() {
+    useRaiseDollarHigh("0x1::a::A", drawn, 15, true);
+    return null;
+  }
+  try {
+    client.setQueryData(key, { price: "10", usd: 15 });
+    await render(<Chart />);
+    assert.equal(client.getQueryData<LifetimeHigh>(key)?.usd, 15);
+  } finally { await unmount(); client.clear(); }
+});
+
 test("a listed pool keeps a new 4h wick and does not reprice a confirmed trade at par after reversal", async () => {
   const client = new QueryClient();
   const { act, render, unmount } = await mount(client);
@@ -402,7 +418,7 @@ test("a listed pool keeps a new 4h wick and does not reprice a confirmed trade a
     const trade = { trade: { price: "100", cursor: "1", timestampMs: 2 * DAY } } as unknown as CandleTrade;
     useRaiseHighByTrade("0x1::a::A", minute ? trade : null, "0.98", 0, !!data);
     const wick = { ...candle(minute ? 2 : 1, minute ? "100" : "3", null), open: "2", low: "2", close: "2" };
-    const drawn = [{ source: "venue", page: { source: "venue", interval: minute ? "1m" : "4h", candles: [wick] } }] as unknown as DrawnSeries[];
+    const drawn = [{ source: "venue", page: { source: "venue", interval: minute ? "1m" : "4h", candles: minute ? [candle(1, "2", "1000"), wick] : [wick] } }] as unknown as DrawnSeries[];
     useRaiseDollarHigh("0x1::a::A", drawn, data?.usd ?? null, true);
     return null;
   }
