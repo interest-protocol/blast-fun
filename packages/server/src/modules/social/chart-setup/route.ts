@@ -19,7 +19,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { followPathParameter, noContent } from "../follows/route.ts";
 import { readSocialJsonWithSchema, type SocialRouteKit } from "../route-kit/route.ts";
 import { socialParameter, socialSingle } from "../route-kit/validation.ts";
-import { readChartSetup, removeChartLayout, saveChartDrawings, saveChartLayout, saveChartSetup, takeChartWrite } from "./store.ts";
+import { readChartSetup, removeChartLayout, saveChartDrawings, saveChartLayout, saveChartSetup, startChartWrite } from "./store.ts";
 
 const layoutIdOf = (request: Request) => followPathParameter(request, CHART_LAYOUT_PREFIX, SOCIAL_REQUEST_ID_PATTERN, "layout_id");
 
@@ -36,7 +36,8 @@ export function createChartSetupRoutes({ kit, database }: Readonly<{ kit: Social
     const accountId = context.account!.account_id;
     if (body.owner !== accountId) throw new SocialRouteError("invalid_request");
     await context.transaction(async (social) => {
-      if (await takeChartWrite(social, accountId, body)) await save(social, accountId, body, context.request);
+      await startChartWrite(social, accountId, body);
+      await save(social, accountId, body, context.request);
     }, { label: "social.chart_setup" });
     return noContent(context);
   });
@@ -50,7 +51,7 @@ export function createChartSetupRoutes({ kit, database }: Readonly<{ kit: Social
     saveLayout: write(`PUT ${CHART_LAYOUT_PATH}`, chartLayoutWriteSchema,
       (social, accountId, body, request) => saveChartLayout(social, accountId, layoutIdOf(request), body)),
     removeLayout: write(`DELETE ${CHART_LAYOUT_PATH}`, chartLayoutRemoveSchema,
-      (social, accountId, _, request) => removeChartLayout(social, accountId, layoutIdOf(request))),
+      (social, accountId, { at }, request) => removeChartLayout(social, accountId, layoutIdOf(request), at)),
     saveDrawings: write(`PUT ${CHART_DRAWINGS_PATH}`, chartDrawingsWriteSchema, saveChartDrawings),
   });
 }
