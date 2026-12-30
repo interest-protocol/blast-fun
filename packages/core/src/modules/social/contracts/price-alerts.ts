@@ -6,9 +6,13 @@ import { socialCoinTypeSchema, socialCountSchema, socialRequestIdSchema } from "
 /**
  * Price alerts: a line on a coin's chart that tells its owner when the price reaches it, inside Blast only (Jose, 2026-12-30).
  *
- * The API reads the trades of every coin with a waiting alert every few seconds, whether Blast is open or not. A single
+ * An alert goes off on a trade, at that trade's price and its own dollar rate. When a level in dollars is passed only because
+ * the quote coin's dollar price moved, the alert waits for the next trade: its line can sit on the other side of the price
+ * for a while, and a page must not call it reached before `reached_ms` says so.
+ *
+ * The API reads the trades of a coin with a waiting alert within seconds of them, whether Blast is open or not. A single
  * trade that touched the level counts, and one from while Blast was closed is in the list on the next visit. A page reads
- * once on load and on return, then every 30 s while it is visible and an alert waits. When its own chart sees the price
+ * once on load and on return, then every 30 s while it is visible and an alert waits. When its own chart sees a trade
  * cross a line it reads again some 6 s later.
  *
  * The page makes the id, so `PUT` both creates and moves: other values restart the check from now, also for an alert
@@ -57,7 +61,7 @@ export const priceAlertSchema = z.object({
   level: priceAlertLevelSchema,
   /** When it was set or last moved. Only prices from then on count. */
   armed_ms: socialCountSchema,
-  /** When the price first reached the level; null while it waits. */
+  /** The time of the first trade that reached the level; null while it waits. */
   reached_ms: socialCountSchema.nullable(),
   /** A page showed that it was reached (`PRICE_ALERTS_SEEN_PATH`), so no other tab or device announces it again. */
   seen: z.boolean(),

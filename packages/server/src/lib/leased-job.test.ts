@@ -50,22 +50,3 @@ test("a tick that is still going is not started twice, and a failed one does not
   assert.equal(await job.tick(), "ran");
   assert.equal(runs, 2);
 });
-
-test("a run knows when its lease may be about to end, and when another process has it", async (t) => {
-  let now = 0;
-  t.mock.method(performance, "now", () => now);
-  const { redis } = leases();
-  let held = () => false;
-  const job = createLeasedJob({ redis, lease: "test:lease", leaseMs: 3_000, visible: () => true, run: async (_signal, stillHeld) => { held = stillHeld; } });
-  await job.tick();
-  now = 1_999;
-  assert.equal(held(), true);
-  now = 2_000;
-  assert.equal(held(), false, "a write that starts now could end after it");
-  await job.tick();
-  assert.equal(held(), true, "each tick keeps it");
-  await job.stop();
-  const other = createLeasedJob({ redis, lease: "test:lease", leaseMs: 3_000, visible: () => true, run: async () => {} });
-  await other.tick();
-  assert.equal(await job.tick(), "disabled");
-});

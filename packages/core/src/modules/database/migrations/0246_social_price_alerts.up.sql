@@ -23,6 +23,8 @@ CREATE TABLE social_price_alerts (
   CHECK (seen_ms IS NULL OR reached_ms IS NOT NULL)
 );
 CREATE INDEX social_price_alerts_account_idx ON social_price_alerts (account_id);
+-- The watch asks for the coins that alerts wait on, and for the alerts of some coins, every few seconds.
+CREATE INDEX social_price_alerts_waiting_idx ON social_price_alerts (coin_type) WHERE reached_ms IS NULL;
 
 REVOKE ALL ON social_price_alerts FROM PUBLIC;
 GRANT SELECT, INSERT, UPDATE, DELETE ON social_price_alerts TO blast_web;

@@ -19,8 +19,8 @@ type ThesisCoinRow = Readonly<{
   venue: string; pool_id: string | null; quote_type: string; quote_decimals: number;
 }>;
 
-/** A listed coin as a card shows it, and what its candles need: the pool it trades in, its quote and the coins in circulation. */
-export type ListedCoinMarket = Readonly<{ card: ThesisCoin; circulating: string | null; venue: string; poolId: string | null; quote: Readonly<{ coinType: string; decimals: number }> }>;
+/** A listed coin as a card shows it, and what its candles need: whether Blast launched it, the pool it trades in, its quote and the coins in circulation. */
+export type ListedCoinMarket = Readonly<{ card: ThesisCoin; launched: boolean; circulating: string | null; venue: string; poolId: string | null; quote: Readonly<{ coinType: string; decimals: number }> }>;
 
 /** $1 coin types: the ones with a market (`readListedCoinRow`'s rule), with what a card shows of each. */
 export const thesisCoinsSql = fromCatalog(() => throughViews(`SELECT c.sale_token AS coin_type, c.presale_id, c.sale_symbol AS symbol, c.sale_name AS name,
@@ -72,6 +72,6 @@ export async function readListedCoinMarkets(
       price_usd: price,
       market_cap_usd: fdvOf(price, supply, row.decimals),
     };
-    return [row.coin_type, { card, circulating: supply, venue: row.venue, poolId: row.pool_id, quote: { coinType: row.quote_type, decimals: row.quote_decimals } }];
+    return [row.coin_type, { card, launched: row.presale_id === null && !row.tracked_pool_only, circulating: supply, venue: row.venue, poolId: row.pool_id, quote: { coinType: row.quote_type, decimals: row.quote_decimals } }];
   }));
 }

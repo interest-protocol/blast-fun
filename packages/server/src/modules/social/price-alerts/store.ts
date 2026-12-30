@@ -25,10 +25,14 @@ const LISTED = `SELECT listed.alert_id FROM social_price_alerts listed
   WHERE listed.account_id = $1 AND listed.reached_ms IS NOT NULL AND (listed.seen_ms IS NULL OR listed.reached_ms > $2)
   ORDER BY listed.reached_ms DESC, listed.alert_id LIMIT ${PRICE_ALERT_REACHED_MAX}`;
 
-/** Everyone's waiting alerts, for the watch. */
-export async function readWaitingAlerts(db: ReadableDatabase): Promise<StoredAlert[]> {
-  // The whole table, in a few milliseconds: it holds a hundred short rows per account at most.
-  return (await db.read<AlertRow>(`SELECT ${COLUMNS} FROM social_price_alerts WHERE reached_ms IS NULL`)).rows.map(alertOf);
+/** The coins that anyone's alert waits on, for the watch. */
+export async function readWaitingCoins(db: ReadableDatabase): Promise<string[]> {
+  return (await db.read<{ coin_type: string }>("SELECT DISTINCT coin_type FROM social_price_alerts WHERE reached_ms IS NULL")).rows.map(({ coin_type }) => coin_type);
+}
+
+/** Everyone's waiting alerts on some coins, for the watch. */
+export async function readWaitingAlerts(db: ReadableDatabase, coinTypes: readonly string[]): Promise<StoredAlert[]> {
+  return (await db.read<AlertRow>(`SELECT ${COLUMNS} FROM social_price_alerts WHERE reached_ms IS NULL AND coin_type = ANY($1::text[])`, [coinTypes])).rows.map(alertOf);
 }
 
 /** Every waiting alert, and the newest reached ones. */
@@ -91,20 +95,24 @@ export async function markAlertsSeen(social: Social, accountId: string, shown: P
 
 export type CheckedAlert = Judged<StoredAlert>;
 
+/** All that a check began from. */
+const BEGAN = ["alertId", "coin_type", "unit", "direction", "level", "armedMs", "checkedMs"] as const satisfies readonly (keyof StoredAlert)[];
+
 /**
- * Saves how far alerts were checked, and which were reached. One that was moved, removed or already reached meanwhile keeps
- * what it has: it is known by all it asks for, because it can be moved within the millisecond it was set in. Rows are locked in one order, so two processes never wait on each other.
+ * Saves how far alerts were checked, and which were reached. Only an alert that still stands exactly where its check began
+ * takes the result: one that was moved, removed, set again, reached or checked further by another process meanwhile keeps what
+ * it has, however late this comes. Rows are locked in one order, so two processes never wait on each other.
  */
 export async function saveChecks(social: Social, checks: readonly CheckedAlert[]): Promise<void> {
   await social.write("social_price_alerts",
-    `UPDATE social_price_alerts a SET checked_ms = greatest(a.checked_ms, held.checked_ms), reached_ms = held.reached_ms
+    `UPDATE social_price_alerts a SET checked_ms = held.through_ms, reached_ms = held.found_ms
      FROM (
-       SELECT w.alert_id, c.checked_ms, c.reached_ms FROM social_price_alerts w
-       JOIN unnest($1::uuid[], $2::bigint[], $3::text[], $4::text[], $5::numeric[], $6::bigint[], $7::bigint[])
-         AS c(alert_id, armed_ms, unit, direction, level, checked_ms, reached_ms) USING (alert_id, armed_ms, unit, direction, level)
+       SELECT w.alert_id, c.through_ms, c.found_ms FROM social_price_alerts w
+       JOIN unnest($1::uuid[], $2::text[], $3::text[], $4::text[], $5::numeric[], $6::bigint[], $7::bigint[], $8::bigint[], $9::bigint[])
+         AS c(alert_id, coin_type, unit, direction, level, armed_ms, checked_ms, through_ms, found_ms)
+         USING (alert_id, coin_type, unit, direction, level, armed_ms, checked_ms)
        WHERE w.reached_ms IS NULL ORDER BY w.alert_id FOR UPDATE OF w
      ) held
      WHERE a.alert_id = held.alert_id`,
-    [...(["alertId", "armedMs", "unit", "direction", "level"] as const).map((column) => checks.map(({ alert }) => alert[column])),
-      checks.map(({ checkedMs }) => checkedMs), checks.map(({ reachedMs }) => reachedMs)]);
+    [...BEGAN.map((column) => checks.map(({ alert }) => alert[column])), checks.map(({ checkedMs }) => checkedMs), checks.map(({ reachedMs }) => reachedMs)]);
 }

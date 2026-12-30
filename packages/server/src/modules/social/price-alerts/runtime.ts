@@ -10,7 +10,7 @@ import { readListedCoinMarkets, type ListedCoinMarket } from "../coin-theses/coi
 import { socialFeedDatabase } from "../feed/runtime.ts";
 import { sharedSocialRouteKit } from "../route-kit/shared-runtime.ts";
 import { createPriceAlertRoutes } from "./route.ts";
-import { readWaitingAlerts, saveChecks } from "./store.ts";
+import { readWaitingAlerts, readWaitingCoins, saveChecks } from "./store.ts";
 import { createPriceAlertWatch, PRICE_ALERT_TICK_MS } from "./watch.ts";
 
 const COIN_SHARED_MS = 10_000;
@@ -18,12 +18,11 @@ const COIN_SHARED_MS = 10_000;
 /** Coins one request looks up at a time. */
 const COINS_AT_ONCE = 6;
 
-const readCoins = (coinTypes: readonly string[]) =>
-  readListedCoinMarkets(socialFeedDatabase(), coinTypes, { nowMs: Date.now(), trackedPoolMarket: readTrackedPoolMarket });
+const readCoin = async (coinType: string) =>
+  (await readListedCoinMarkets(socialFeedDatabase(), [coinType], { nowMs: Date.now(), trackedPoolMarket: readTrackedPoolMarket })).get(coinType) ?? null;
 
 /** Each coin is its own shared read, so accounts that watch the same coin share it whatever else they watch. */
-const coinOf = (coinType: string) => publicReadCache("market")(`price-alerts.coin:${coinType}`, async () =>
-  (await readCoins([coinType])).get(coinType) ?? null, COIN_SHARED_MS);
+const coinOf = (coinType: string) => publicReadCache("market")(`price-alerts.coin:${coinType}`, () => readCoin(coinType), COIN_SHARED_MS);
 
 async function coinsOf(coinTypes: readonly string[]): Promise<ReadonlyMap<string, ListedCoinMarket>> {
   const coins = new Map<string, ListedCoinMarket>();
@@ -49,8 +48,9 @@ export function createPriceAlertJob({ redis, namespace, visible, coinsAtOnce }: 
   coinsAtOnce: number;
 }>) {
   const watch = createPriceAlertWatch({
-    waiting: () => readWaitingAlerts(database()),
-    coinsOf: readCoins,
+    waitingCoins: () => readWaitingCoins(database()),
+    waitingAlerts: (coinTypes) => readWaitingAlerts(database(), coinTypes),
+    coinOf: readCoin,
     replica: socialFeedDatabase,
     market: defaultMarketDataDependencies,
     save: (checks) => withTransaction(primaryPool(), (transaction) => saveChecks(transaction.forModule("social"), checks), { label: "social.price_alert_check" }),
