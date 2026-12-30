@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 
-import { MAYAN_BRIDGE_OUT_DEV_ORIGIN } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
+import { isMayanBridgeOutOrigin } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 
 import { WalletTabs } from "#web/components/blast-ui/blocks/home/wallet/wallet-tab.ts";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
@@ -24,13 +24,13 @@ export function BridgeProvider({ enabled, reverseEnabled = false, children }: Re
 
 const subscribeOrigin = () => () => undefined;
 const noReverse = () => false;
-const devOrigin = () => window.location.origin === MAYAN_BRIDGE_OUT_DEV_ORIGIN;
+const bridgeOutOrigin = () => isMayanBridgeOutOrigin(window.location.origin);
 
 /** Whether Bridge can turn around and send from Sui, so the card and its loading form agree on the arrow. */
 export function useBridgeReverse(reverseEnabled?: boolean): boolean {
-  const dev = useSyncExternalStore(subscribeOrigin, devOrigin, noReverse);
+  const allowed = useSyncExternalStore(subscribeOrigin, bridgeOutOrigin, noReverse);
   const configured = useContext(BridgeOutContext);
-  return (configured && dev) || reverseEnabled === true;
+  return (configured && allowed) || reverseEnabled === true;
 }
 
 /**
