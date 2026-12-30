@@ -23,7 +23,7 @@ import {
   axisWith, heikinAshi, barChanges, chartBarFit, initialBarEnd, recentBarCount, barTone, shownTicks, capDecimals, capLabels, capTickLabels, chartDate, fewerTicks, liveBars, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, LIVE_AXIS_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar, type FoldedTrade,
 } from "./kline-model.ts";
-import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, preciseDollars, provenHigh, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
+import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, preciseDollars, provenHigh, tradedSpan, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, longCapText, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PHONE_BUBBLE_SIZE, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
@@ -79,6 +79,10 @@ const VOLUME_PANE = "pane_VOL";
 const FLOOR_VOLUME = "FLOOR_VOLUME";
 /** Px between the tallest floor volume bar and the lowest candle. */
 const FLOOR_CLEARANCE = 8;
+/** Px always free over the highest price. */
+const EDGE = 12;
+/** The least share of the price pane the visible prices fill (Jose, 2026-12-30). */
+const PRICE_SHARE = .7;
 
 /** Px kept free between Live's newest candle and the price axis, where each buy and sell shows beside it. */
 const LIVE_LANE = { phone: 80, desktop: 104 } as const;
@@ -201,12 +205,15 @@ function chartSpacing({ phone, touch, volumePane, priceHeight, showPrint }: Read
   // A phone's floor volume bars keep their own room under the lowest price, and its buys stand in it.
   const floor = volumePane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
   // OHLC has its own row outside the canvas. Only the last trade and graduation sit over the plot.
-  const bubbleInset = showPrint ? 56 : 0;
-  const top = Math.max(12, bubbleInset);
   const face = phone ? PHONE_BUBBLE_SIZE : BUBBLE_SIZE;
-  const traderRoom = bubbleHeadroom(face, touch ? 44 : face);
-  const under = phone ? Math.max(floor + 10, bubbleFootroom(face, touch ? 44 : face)) : floor + traderRoom;
-  return { floor, under, top, bubbleInset, traderRoom };
+  const room = bubbleHeadroom(face, touch ? 44 : face);
+  const foot = phone ? Math.max(10, bubbleFootroom(face, touch ? 44 : face) - floor) : room;
+  const print = showPrint ? 56 : 0;
+  // The candles come first: together these leave them `PRICE_SHARE` of the pane, and each gives way by the same share.
+  const spare = Math.max(0, priceHeight * (1 - PRICE_SHARE) - EDGE - floor);
+  const given = Math.min(1, spare / (Math.max(0, print - EDGE) + room + foot));
+  const bubbleInset = Math.floor(print * given);
+  return { floor, under: floor + Math.floor(foot * given), top: Math.max(EDGE, bubbleInset), bubbleInset, traderRoom: Math.floor(room * given) };
 }
 
 /** Where the last trade's chip points: the newest traded bar in view. A flat gap candle has no execution. */
@@ -346,9 +353,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const lane = useRef(0);
   const live = interval === "1s";
   useLayoutEffect(() => {
-    opens.current = live ? "readable" : automatic ? "recent" : "whole";
+    opens.current = automatic && !live ? "recent" : "readable";
     lane.current = live ? LIVE_LANE[phone ? "phone" : "desktop"] : 0;
-  }, [automatic, live, phone]);
+  }, [automatic, live, phone, interval]);
   const [marks, setMarks] = useState({ high: false, low: false, outsideHigh: null as number | null });
   // The key names change with each new high: what keeps clear of them reads them here rather than being rebuilt.
   const keyNamesRef = useRef<readonly KeyName[]>([]);
@@ -474,7 +481,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       if (!count || !opening.current) return MIN_BAR_SPACE;
       const { scale } = opening.current;
       const width = element.clientWidth;
-      const { space, offset } = chartBarFit(width, scale, count, created.getPeriod());
+      const { space, offset } = chartBarFit(width, scale, count);
       // A sparse chart already fits at its chosen spacing. Dense charts can zoom out to the full history.
       // The axis can be wider than at the opening, which leaves the whole range on thinner candles than this fit.
       return Math.max(MIN_BAR_SPACE, Math.min(space, (width - scale - 2 * offset) / count, created.getBarSpace().bar));
@@ -1210,7 +1217,10 @@ const direction = (delta: number) => delta > 0 ? "up" : delta < 0 ? "down" : und
 function ReadoutPrices({ bar, previous, precision, capPlaces, marketCap, dollar }: Readonly<{ bar: Bar; previous: number | undefined; precision: number; capPlaces: number; marketCap: boolean; dollar: boolean }>) {
   // A candle's four market caps take the axis's decimals, or more where they need them to read apart: $1.25M to $1.251M
   // is not $1.3M twice, and a candle at $1.2298K is not $1.2K beside an axis that says 1.2298K.
-  const caps = capLabels([bar.open, bar.high, bar.low, bar.close], capPlaces);
+  // The high and low are its trades' own: an open joined to the candle before can stand past both.
+  const { high, low } = tradedSpan(bar);
+  const values = { O: bar.open, H: high, L: low, C: bar.close };
+  const caps = capLabels(Object.values(values), capPlaces);
   // One very low candle gives the whole axis its decimals. A price needs no more than five digits of its own, which fit a phone.
   // A candle held after it left the range can be far under what the axis was made for: it keeps three digits.
   const digits = (value: number, count: number) => pricePrecision([{ ...bar, low: value }], 2, count);
@@ -1218,7 +1228,7 @@ function ReadoutPrices({ bar, previous, precision, capPlaces, marketCap, dollar 
   return <span className={styles.readoutPrices} data-side={barTone(bar, previous)}>
     {(["O", "H", "L", "C"] as const).map((key, index) => {
       if (bar.unseen && key !== "C") return null;
-      const value = bar[({ O: "open", H: "high", L: "low", C: "close" } as const)[key]];
+      const value = values[key];
       return <span key={key}>
         <abbr title={{ O: "Open", H: "High", L: "Low", C: "Close" }[key]}>{key}</abbr>{" "}
         {marketCap ? <span className={styles.price}>${caps[index]}</span> : <PriceText value={value} precision={places(value)} prefix={dollar ? "$" : ""} />}
@@ -1329,7 +1339,7 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
   if (keeps !== kept) setKept(keeps);
   const revalue = useCallback((input: readonly Bar[]) => {
     if (now === null) return input;
-    return atPeaks(dollarBars(input, now, coins, interval), interval, plotPeaks(allTimeHigh, memeDecimals, coins));
+    return atPeaks(dollarBars(input, now, coins), interval, plotPeaks(allTimeHigh, memeDecimals, coins));
   }, [memeDecimals, now, coins, interval, allTimeHigh]);
   const plotted = useMemo(() => {
     const paid = bars.at(-1)?.close ?? null;
@@ -1343,7 +1353,7 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
     // What `withClosings` takes from the rate now, for a trade without dollars, says nothing about that trade.
     if (!shown || !(kept.size || bars.some(({ rate, closing }) => rate || closing))) return undefined;
     const quote = now ? closed : withClosings(bars, kept, { trades, interval, quoteDecimals, now: rate, running: bucket });
-    const dollars = atPeaks(dollarBars(quote, rate, 1, interval), interval, plotPeaks(allTimeHigh, memeDecimals, 1));
+    const dollars = atPeaks(dollarBars(quote, rate, 1), interval, plotPeaks(allTimeHigh, memeDecimals, 1));
     const near = (["close", "high", "low", "open"] as const).reduce((best, key) => Math.abs(shown[key] - value) < Math.abs(shown[best] - value) ? key : best);
     return dollars[index]![near] / quote[index]![near] || undefined;
   };
@@ -1384,7 +1394,7 @@ const MIN_BAR_SPACE = .1;
 
 /**
  * What a chart opens on. `readable`: the newest candles at a readable width. `recent`: the same, closer when an old peak
- * flattens them. `whole`: every candle, however thin: what a range or candle size the person chose shows.
+ * flattens them. `whole`: every candle, however thin: only what a person asks for with a double click or reset.
  */
 type OpeningView = "readable" | "recent" | "whole";
 
@@ -1394,12 +1404,12 @@ function fitBars(chart: Chart, { width, scale }: { width: number; scale: number 
   const count = bars.length;
   const period = chart.getPeriod();
   const inset = period?.type === "second" && period.span === 1 ? Math.max(0, lane - 12) : 0;
-  const normal = chartBarFit(width, scale + inset, count, period);
+  const normal = chartBarFit(width, scale + inset, count);
   const plot = width - (chart.getSize("candle_pane", "yAxis")?.width ?? 72);
   const capacity = Math.max(1, Math.floor((plot - Math.max(lane, normal.offset)) / normal.space));
   const recent = opens === "recent" ? recentBarCount(bars, capacity, now) : null;
   const thin = count > capacity && opens === "whole";
-  const { space, offset } = recent ? chartBarFit(width, scale, recent, period)
+  const { space, offset } = recent ? chartBarFit(width, scale, recent)
     : thin ? { space: Math.max(MIN_BAR_SPACE, (plot - 2 * normal.offset) / count), offset: normal.offset } : normal;
   chart.setBarSpace(space);
   chart.setOffsetRightDistance(Math.max(lane, offset));

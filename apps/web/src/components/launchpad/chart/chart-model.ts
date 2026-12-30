@@ -327,10 +327,11 @@ export function candleGaps(page: ChartCandlePage): CandleGap[] {
 /**
  * The chart can render venue candles whose read only supplies total trade counts. `lastTrade` is the trade the candle
  * closed at, when it came live. `unseen`: some of its trades were never here, so only its close is known. `breaks`: a trade
- * without a known price came after its close, so the next candle does not start from it.
+ * without a known price came after its close, so the next candle does not start from it. `traded`: what its trades reached,
+ * when only the open it took from the candle before is beyond them.
  */
 export type ChartCandle = Pick<Candle, "bucketStart" | "open" | "high" | "low" | "close" | "volumeQuote" | "trades"> &
-  Partial<Pick<Candle, "buys" | "sells" | "volumeUsd" | "volumeMeme">> & Readonly<{ lastTrade?: Pick<PoolTrade, "volumeUsd" | "quoteAmount">; unseen?: true; breaks?: true }>;
+  Partial<Pick<Candle, "buys" | "sells" | "volumeUsd" | "volumeMeme">> & Readonly<{ lastTrade?: Pick<PoolTrade, "volumeUsd" | "quoteAmount">; unseen?: true; breaks?: true; traded?: Readonly<{ high: string; low: string }> }>;
 export type ChartCandlePage = Omit<PoolCandlePage, "candles" | "venue"> & Readonly<{ venue: string; candles: readonly ChartCandle[]; truncated?: boolean; liveTrades?: readonly PoolTrade[] }>;
 
 /** One source's chart: blast-infra's section, or loading before its first answer. */

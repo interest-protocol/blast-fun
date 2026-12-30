@@ -97,14 +97,20 @@ function closeCandle(candles: Candle[], candle: Candle, request: ChartRequest): 
   else if (request.from === undefined || candle.bucketStart >= request.from) throw new ChartBackfillRequired("closed candle is missing from the loaded history");
 }
 
-function tradedCandle(previous: ChartCandle & Candle | undefined, trade: PoolTrade & { price: string }, bucketStart: number): Candle & Pick<ChartCandle, "lastTrade"> {
+const higher = (a: string, b: string) => comparePrices(a, b) > 0 ? a : b;
+const lower = (a: string, b: string) => comparePrices(a, b) < 0 ? a : b;
+
+function tradedCandle(previous: ChartCandle & Candle | undefined, trade: PoolTrade & { price: string }, bucketStart: number): Candle & Pick<ChartCandle, "lastTrade" | "traded"> {
   const active = previous?.bucketStart === bucketStart ? previous : null;
   const open = active?.open ?? (previous?.breaks ? undefined : previous?.close) ?? trade.price;
-  const base = active ?? { bucketStart, open, high: open, low: open, close: open, volumeQuote: 0n, volumeMeme: 0n, volumeUsd: null, buys: 0, sells: 0, trades: 0 };
+  const { traded: told, ...base }: ChartCandle & Candle = active ?? { bucketStart, open, high: open, low: open, close: open, volumeQuote: 0n, volumeMeme: 0n, volumeUsd: null, buys: 0, sells: 0, trades: 0 };
+  // What its trades reached, apart from the open it took from before.
+  const known = told ?? (base.trades === 1 ? { high: base.close, low: base.close } : base);
+  const traded = active ? { high: higher(known.high, trade.price), low: lower(known.low, trade.price) } : { high: trade.price, low: trade.price };
+  const high = higher(base.high, trade.price), low = lower(base.low, trade.price);
   return {
-    ...base, close: trade.price,
-    high: comparePrices(trade.price, base.high) > 0 ? trade.price : base.high,
-    low: comparePrices(trade.price, base.low) < 0 ? trade.price : base.low,
+    ...base, close: trade.price, high, low,
+    ...((traded.high !== high || traded.low !== low) && { traded }),
     volumeQuote: base.volumeQuote + trade.quoteAmount,
     volumeMeme: base.volumeMeme + trade.memeAmount,
     volumeUsd: active ? sumUsd(active.volumeUsd, trade.volumeUsd) : trade.volumeUsd,

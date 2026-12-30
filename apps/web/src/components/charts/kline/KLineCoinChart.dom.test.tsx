@@ -109,22 +109,22 @@ test("one-second candles connect across quiet time without changing either trade
   const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
   await waitFor(() => chart.getDataList().length === 2, "two traded seconds", 2_000);
   assert.deepEqual(chart.getDataList().map(({ timestamp, open, close, volume }) => [timestamp, open, close, volume]),
-    [[NOW - 60_000, 1, 1, 1], [NOW, 1.25, 1.25, 1]]);
+    [[NOW - 60_000, 1, 1, 1], [NOW, 1, 1.25, 1]]);
   assert.equal(chart.getIndicators({ name: BLAST_CONTINUITY }).length, 1);
   const latest = () => container.querySelector("[data-latest-bar]")?.textContent ?? "";
   assert.match(latest(), /O.*H.*L.*C.*[+]25.*%.*Vol.*SUI/);
   await render("heikin-ashi");
   assert.match(latest(), /Heikin Ashi/);
   assert.equal(chart.getDataList().at(-1)?.open, 1);
-  assert.equal(chart.getDataList().at(-1)?.close, 1.25);
+  assert.equal(chart.getDataList().at(-1)?.close, (1 + 1.25 + 1 + 1.25) / 4);
   const updated = [candles[0]!, { ...candles[1]!, high: "1.4", close: "1.4" }];
   await render("heikin-ashi", updated);
-  await waitFor(() => chart.getDataList().at(-1)?.close === 1.5, "the current average updates", 2_000);
+  await waitFor(() => chart.getDataList().at(-1)?.close === (1 + 1.75 + 1 + 1.75) / 4, "the current average updates", 2_000);
   assert.equal(chart.getOverlays({ name: "blastPriceNow" })[0]?.points[0]?.value, 1.75, "the price line stays at the actual close");
-  assert.match(latest(), /C.*1\.5/);
+  assert.match(latest(), /C.*1\.375/);
   await render("candles");
   assert.doesNotMatch(latest(), /Heikin Ashi/);
-  assert.equal(chart.getDataList().at(-1)?.open, 1.25);
+  assert.equal(chart.getDataList().at(-1)?.open, 1);
   const { ChartMarketCapSupply } = await import("#web/components/launchpad/chart/chart-market-cap.ts");
   await act(async () => root.render(
     <ChartMarketCapSupply value={{ atoms: "1000000000000000", decimals: 9 }}>
@@ -135,7 +135,7 @@ test("one-second candles connect across quiet time without changing either trade
     </ChartMarketCapSupply>,
   ));
   const cap = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
-  await waitFor(() => cap.getDataList().at(-1)?.close === 1_500_000, "smoothed market cap", 2_000);
+  await waitFor(() => cap.getDataList().at(-1)?.close === 1_375_000, "smoothed market cap", 2_000);
   assert.equal(cap.getOverlays({ name: "blastPriceNow" })[0]?.points[0]?.value, 1_750_000);
   assert.equal(cap.getIndicators({ name: BLAST_CONTINUITY }).length, 0);
 });
@@ -203,7 +203,7 @@ test("quiet history opens on actual activity and corrections preserve an inspect
   assert.notEqual(chart.getBarSpace().bar, 18, "an explicit interval change refits");
 });
 
-for (const touched of [null, "time", "price"] as const) test(`a pool that answers after its curve ${touched ? `leaves the ${touched} scale the person moved` : "opens the whole range"}`, async (t) => {
+for (const touched of [null, "time", "price"] as const) test(`a pool that answers after its curve ${touched ? `leaves the ${touched} scale the person moved` : "opens on its newest candles"}`, async (t) => {
   for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 840);
   for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
   const container = dom.document.body.appendChild(dom.document.createElement("div"));
@@ -228,7 +228,7 @@ for (const touched of [null, "time", "price"] as const) test(`a pool that answer
   await waitFor(() => chart.getDataList().length === 299, "the pool", 2_000);
   const { realFrom, realTo } = chart.getVisibleRange();
   if (touched) return assert.equal(chart.getBarSpace().bar, kept);
-  assert.ok(realFrom <= 0 && realTo >= 299, `${realFrom} to ${realTo}`);
+  assert.ok(realTo >= 299 && realTo - realFrom >= 125 && realTo - realFrom <= 140, `${realFrom} to ${realTo}`);
   await act(async () => { chart.setBarSpace(18); chart.scrollToDataIndex(200); });
   await show([curve, part("venue", 45, 300)]);
   assert.equal(chart.getBarSpace().bar, 18, "a new candle fits nothing again");
@@ -348,7 +348,7 @@ test("a live trade on the curve opens at the curve's last price, and the pool's 
   await draws([part("curve", NOW - 5_000, "5"), part("venue", NOW, "8")], [[5, 5, 5, 5], [8, 8, 8, 8]]);
 });
 
-test("a live trade on a coin quiet for weeks opens its candle at today's dollars at once, as a reload does, and moves no line", async t => {
+test("a live trade on a coin quiet for weeks closes its candle at today's dollars at once, from the last close, as a reload does, and moves no line", async t => {
   const { KeyLevels, entryPrice } = await import("./key-levels.ts");
   const HOUR = 3_600_000;
   const now = NOW - NOW % HOUR + 60_000;
@@ -378,7 +378,7 @@ test("a live trade on a coin quiet for weeks opens its candle at today's dollars
   const lines = [1.5, 1.1], bought = [1.2, 1.2, 1.2, 1.2];
   assert.deepEqual(await show([old], null), { candles: [bought], tag: .9, lines });
   const live = await show([old], trade);
-  assert.deepEqual(live, { candles: [bought, [.9, .945, .9, .945]], tag: .945, lines }, "no reload, no fall from $1.20");
+  assert.deepEqual(live, { candles: [bought, [1.2, 1.2, .945, .945]], tag: .945, lines }, "no reload, and no gap from $1.20");
   assert.deepEqual(await show([old, small], null), live);
   assert.deepEqual(await show([old, small], null, "0.8"), { ...live, tag: .84 }, "a tick of the quote coin moves the tag, and no candle");
 });

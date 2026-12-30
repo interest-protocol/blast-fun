@@ -436,7 +436,7 @@ test("a listed pool keeps a new 4h wick and does not reprice a confirmed trade a
     const { data } = useQuery<LifetimeHigh>({ queryKey: key, queryFn: skipToken });
     const trade = { trade: { price: "100", cursor: "1", timestampMs: 2 * DAY } } as unknown as CandleTrade;
     useRaiseHighByTrade("0x1::a::A", minute ? trade : null, "0.98", 0, !!data);
-    const wick = { ...candle(minute ? 2 : 1, minute ? "100" : "3", null), open: "2", low: "2", close: "2" };
+    const wick = { ...candle(minute ? 2 : 1, minute ? "100" : "3", null), open: "2", low: "2", close: "2", trades: 2 };
     const drawn = [{ source: "venue", page: { source: "venue", interval: minute ? "1m" : "4h", candles: minute ? [candle(1, "2", "1000"), wick] : [wick] } }] as unknown as DrawnSeries[];
     useRaiseDollarHigh("0x1::a::A", drawn, data?.usd ?? null, true);
     return null;
@@ -476,7 +476,7 @@ test("a new dollar high in the chart's candles stays after its candle leaves the
   assert.deepEqual(await after(candle(4, "9", "2")), { price: "10", usd: 9 * .002, usdAt: 4 * DAY }, "a recorded price, even an equal one, ends the count at par");
   assert.deepEqual(await after(candle(4, "20", null)), { price: "10", usd: 9 * .002, usdAt: 4 * DAY });
   client.setQueryData(key, { price: "10", usd: .016 });
-  const fell = { ...candle(5, "9", "3"), low: "6", close: "6" };
+  const fell = { ...candle(5, "9", "3"), low: "6", close: "6", trades: 2 };
   assert.deepEqual(await draw("1s", { timestampMs: fell.bucketStart, price: "9" }, [fell]), { price: "10", usd: 6 * .003, usdAt: 5 * DAY }, "Live opened at a close carried in from before");
   assert.deepEqual(await draw("1s", undefined, [fell]), { price: "10", usd: 9 * .003, usdAt: 5 * DAY }, "Live's whole tape opens at a trade");
   assert.deepEqual(await draw("1m", undefined, [candle(6, "8", "2")], .01), { price: "10", usd: 9 * .003, usdAt: 5 * DAY }, "a higher one was saved after this chart rendered");

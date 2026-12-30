@@ -718,14 +718,17 @@ test("a double click leaves the automatic close-up for the whole range", async t
 const everything = (chart: Awaited<ReturnType<typeof candles>>["chart"], top = 5800) =>
   chart.getVisibleRange().realFrom <= 0 && chart.getVisibleRange().realTo >= chart.getDataList().length && chart.getYAxes(pane)[0]!.getRange().to >= top;
 
-test("a chosen candle size opens on the whole range when its candles fit at one pixel each", async t => {
-  const { chart } = await candles(t, true, 300, { automatic: false });
-  assert.ok(everything(chart));
+for (const [size, automatic] of [[300, false], [2_000, false], [2_000, true]] as const) test(`${size} candles ${automatic ? "" : "of a chosen size "}open on the newest ones, and a double click shows them all`, async t => {
+  const { chart, plot } = await candles(t, false, size, { automatic });
+  const { realFrom, realTo } = chart.getVisibleRange();
+  assert.ok(chart.getBarSpace().bar >= 5 && realTo >= size && realTo - realFrom < 130, JSON.stringify(chart.getVisibleRange()));
+  await act(async () => { mouse(plot, "dblclick", 200, 80); await frames(); });
+  assert.ok(everything(chart, 1060), JSON.stringify(chart.getVisibleRange()));
 });
 
 type PlotChart = Awaited<ReturnType<typeof candles>>["chart"];
 
-test("a chart fitted before its price axis has a width still opens from its first candle", async t => {
+test("a chart fitted before its price axis has a width still opens on its newest candle", async t => {
   const library = Object.getPrototypeOf((await candles(t)).chart) as PlotChart;
   let measured = false;
   const { getSize, setBarSpace } = library;
@@ -740,11 +743,25 @@ test("a chart fitted before its price axis has a width still opens from its firs
   });
   const { chart } = await candles(t, true, 300, { automatic: false });
   assert.ok(measured);
-  assert.ok(everything(chart), JSON.stringify(chart.getVisibleRange()));
+  const newest = chart.convertToPixel({ dataIndex: 299 }, pane) as { x: number };
+  assert.ok(newest.x > 0 && newest.x <= chart.getSize("candle_pane", "main")!.width - 12, `the newest at ${newest.x}`);
 });
 
-test("a chosen candle size opens on the whole range when its candles are under a pixel each", async t => {
+for (const phone of [false, true]) test(`the visible move fills at least 70% of the ${phone ? "phone's " : ""}price area`, async t => {
+  if (phone) {
+    const media = window.matchMedia;
+    t.mock.method(window, "matchMedia", (query: string) => ({ ...media(query), matches: query.includes("coarse") || query.includes("760px") }));
+  }
+  const { chart } = await candles(t);
+  const y = (value: number) => (chart.convertToPixel({ value }, pane) as { y: number }).y;
+  const { height } = chart.getSize("candle_pane", "main")!;
+  assert.ok((y(1000) - y(1060)) / height >= .69, `${y(1000) - y(1060)} of ${height} px`);
+  assert.ok(y(1060) >= 12 && y(1000) <= height - 16, "and stays clear of both edges");
+});
+
+test("a double click shows a whole history whose candles are under a pixel each", async t => {
   const { chart, plot } = await candles(t, true, 2000, { automatic: false });
+  await act(async () => { mouse(plot, "dblclick", 200, 80); await frames(); });
   assert.ok(chart.getBarSpace().bar < 1);
   assert.ok(everything(chart), JSON.stringify(chart.getVisibleRange()));
   assert.equal(chart.getOverlays({ groupId: "key-levels" }).length, 0);
@@ -1288,9 +1305,9 @@ test("phone opening, one-finger pan, pinch and hold keep the original coordinate
   await act(async () => { touch("touchstart", [220, 95]); });
   const held = await waitFor(() => inspectedTime(host)?.dateTime, "held candle readout");
   await act(async () => { touch("touchend", [220, 95]); await frames(); });
-  assert.deepEqual(start, [406, 179, 6.5125, 9438.655462184874]);
-  assert.deepEqual(moved, [446, 179, 6.5125, 9438.655462184874]);
-  assert.deepEqual(pinched, [569, 214, 9.76875, 6741.896758703481]);
+  assert.deepEqual(start, [406, 186, 6.5125, 6807.272727272727]);
+  assert.deepEqual(moved, [446, 186, 6.5125, 6807.272727272727]);
+  assert.deepEqual(pinched, [569, 225, 9.76875, 4862.337662337663]);
   assert.equal(held, "2026-11-18T17:15:00.000Z");
 });
 
