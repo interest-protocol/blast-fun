@@ -160,6 +160,7 @@ function useHistoricalPoolTrades({ client, poolKeys, chartPoolKey, sharedLive, l
       return {
         boundary: commonPoolCursor(reads),
         through: Math.min(...reads.map(read => read.checkpoint ?? -1)),
+        allLive: poolKeys.every(key => live.has(key)),
         chartRows: results[chartPoolIndex]?.data?.rows ?? NO_TRADES,
         isPending: results.some((result) => result.isPending),
         unavailable: failed !== undefined,
@@ -182,12 +183,20 @@ function missingHistoryThrough(tape: SharedCoinTape): number | null {
 /** A shorter shared snapshot may need a pinned page from every pool.
  * A poll from before the gap cannot prove that the older trades are consecutive. */
 function pressureHistory(
-  rows: readonly ActivityRow[], rankable: readonly ActivityRow[], through: number | null, sharedLive: boolean,
+  tape: SharedCoinTape, rankable: readonly ActivityRow[], through: number | null,
   query: ReturnType<typeof useHistoricalPoolTrades>, history: ReturnType<typeof useSharedHistoryBackfill>,
 ) {
-  if (!sharedLive && !query.isPending && !query.unavailable && (through === null || query.through >= through)) return rankable;
-  if (through === null || history.pending || history.unavailable) return null;
-  return throughPoolCursor(rows, history.boundary);
+  if (!tape.live && !query.isPending && !query.unavailable) {
+    // All pools must have caught up to the newest polled trade. Once every
+    // stream is live its next fills can advance beyond the last poll.
+    const head = query.allLive ? query.rows[0] : rankable[0];
+    const required = Math.max(through ?? -1, head?.checkpoint ?? -1);
+    if (!tape.data || query.through >= required) return rankable;
+  }
+  if (!tape.data || through === null || history.pending || history.unavailable) return null;
+  // Until then use just the confirmed coin snapshot and its pinned history.
+  const prior = outsideSharedTape(history.rows, tape.data, true);
+  return throughPoolCursor(withLiveRows(tape.data.swaps.map(coinSwapRow), prior), history.boundary);
 }
 
 export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], chartPoolKey: VenuePoolKey, tape: SharedCoinTape) {
@@ -226,7 +235,7 @@ export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], chart
     recent,
     poolKeys,
     rankable,
-    pressureRows: pressureHistory(recent.rows, rankable, through, sharedLive, query, history),
+    pressureRows: pressureHistory(tape, rankable, through, query, history),
     full: recent.rows.length >= POOL_TRADES_LOOKBACK || !!boundary,
     chartRows,
     historyHead: pinned[0] ?? null,

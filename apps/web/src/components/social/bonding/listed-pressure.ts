@@ -12,7 +12,7 @@ const fresh = (at: number, now: number | null) => now === null || now - at <= PR
 export function poolPressureSwaps(rows: readonly Pick<ActivityRow, "kind" | "timestampMs" | "actor" | "volumeUsd" | "checkpoint">[]): readonly Swap[] {
   const swaps: Swap[] = [];
   for (const row of rows) {
-    if (!row.actor || (row.kind !== "venue_buy" && row.kind !== "venue_sell")) return [];
+    if (row.kind !== "venue_buy" && row.kind !== "venue_sell") return [];
     swaps.push({ checkpoint: row.checkpoint, side: row.kind === "venue_buy" ? "buy" : "sell", sender: row.actor, timestamp_ms: row.timestampMs, usd_value: row.volumeUsd ?? null });
   }
   return swaps;

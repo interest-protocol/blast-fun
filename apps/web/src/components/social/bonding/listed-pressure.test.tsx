@@ -80,3 +80,13 @@ test("a missing trade time never borrows the age of an older trade", () => {
     assert.match(doc.body.textContent ?? "", /last 2 trades.*time unavailable/i);
   }
 });
+
+test("an anonymous pool trade keeps its classified amount without inventing wallets", () => {
+  const rows = poolPressureSwaps([
+    { kind: "venue_buy", actor: "0x1", checkpoint: 2, timestampMs: 120, volumeUsd: "30" },
+    { kind: "venue_sell", actor: null, checkpoint: 1, timestampMs: 110, volumeUsd: "10" },
+  ]);
+  assert.deepEqual(listedPressure(undefined, rows, false, 130), {
+    bought: 30, sold: 10, buyers: 1, sellers: null, unpriced: 0, window: "last 2 trades", lastTrade: { at: 120, live: false },
+  });
+});

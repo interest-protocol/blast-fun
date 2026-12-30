@@ -45,7 +45,7 @@ function pressureOf(bought: Side, sold: Side, window: string, partial = false): 
   return { bought: bought.usd, sold: sold.usd, buyers: bought.wallets, sellers: sold.wallets, unpriced: bought.unpriced + sold.unpriced, window, ...(partial && { partial }) };
 }
 
-type Swap = Readonly<{ side: "buy" | "sell"; usd_value: string | null; sender: string; timestamp_ms: number }>;
+type Swap = Readonly<{ side: "buy" | "sell"; usd_value: string | null; sender: string | null; timestamp_ms: number }>;
 
 /** A fixed sample keeps its value as it ages. Its newest trade dates the result. */
 export function tapePressure(swaps: readonly Swap[], window: string): Pressure | null {
@@ -54,7 +54,7 @@ export function tapePressure(swaps: readonly Swap[], window: string): Pressure |
     const priced = traded.filter(({ usd_value }) => usd_value !== null);
     return {
       usd: priced.reduce((sum, { usd_value }) => sum + Number(usd_value), 0), priced: priced.length, unpriced: traded.length - priced.length,
-      wallets: new Set(traded.map(({ sender }) => sender)).size,
+      wallets: traded.some(({ sender }) => !sender) ? null : new Set(traded.map(({ sender }) => sender)).size,
     };
   };
   return pressureOf(side("buy"), side("sell"), window);

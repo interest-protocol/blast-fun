@@ -866,6 +866,20 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   window.reducedMotion = true;
   await emit({ kind: "swap", swap: shared(56, "4000000") });
   assert.equal(highlighted().length, count + 1, "reduced motion skips the tint");
+
+  await emit({ kind: "unavailable", coin: bell.coinType });
+  const recovering = new Date(Date.now() + 1000);
+  const primaryBuy = { ...cached.rows[0]!, checkpoint: 66, position: "66:1:0:0", timestampMs: recovering.getTime() };
+  const secondarySell = { ...primaryBuy, kind: "venue_sell" as const, checkpoint: 61, position: "61:1:0:0", volumeUsd: "50" };
+  const recover = (pool: typeof primary, row: typeof primaryBuy) => act(async () => {
+    client.setQueryData(poolTradesKey(pool), { ...cached, rows: [row], checkpoint: 66 });
+    await settleQueries(client);
+  });
+  await recover(primary, primaryBuy);
+  assert.match(pressure(), /Net −\$240 · last 20 trades/, "one pool cannot advance the confirmed sample across a reconnect gap");
+  await recover(secondary, secondarySell);
+  assert.match(pressure(), /Net −\$254 · last 20 trades/, "the recovered buy and the missed sell arrive together");
+  assert.equal(newestTime(), recovering.toISOString());
 });
 
 test("an ecosystem coin shows Home's 24h volume and FDV on first load, before any stats frame, and no holder count Home does not know", async (t) => {
