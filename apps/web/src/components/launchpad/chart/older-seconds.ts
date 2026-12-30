@@ -20,12 +20,11 @@ const ROLLED_SECONDS = 2_000;
 
 /**
  * Both, once each. A live page cut inside its first second knows only that second's last price. `older` can hold it whole,
- * read once it was over, and then stands for it. Once Live tells it whole, Live's word is the newer one.
+ * read once it was over, and then stands for it.
  */
 function joined({ older, live }: Pick<HeldSeconds, "older" | "live">): readonly ChartCandle[] {
   if (!older.length) return live;
-  if (older.at(-1)!.bucketStart !== live[0]?.bucketStart) return [...older, ...live];
-  return live[0].unseen ? [...older, ...live.slice(1)] : [...older.slice(0, -1), ...live];
+  return [...older, ...(older.at(-1)!.bucketStart === live[0]?.bucketStart ? live.slice(1) : live)];
 }
 
 /** Where what is held begins: everything before it can still be read. */
@@ -49,7 +48,12 @@ export function followLive(held: HeldSeconds | undefined, page: Pick<ChartCandle
   if (!held || first === undefined) return held ?? { live, older: [], complete: whole, began: first };
   // It holds every trade there is, also where it corrects what was held.
   if (whole) return live === held.live && held.complete && !held.older.length ? held : { ...held, live, older: [], complete: true };
-  if (first === held.live[0]?.bucketStart) return live === held.live ? held : { ...held, live };
+  if (first === held.live[0]?.bucketStart) {
+    if (live === held.live) return held;
+    // Once Live tells its first second whole, that is the newer word: what was read for it goes.
+    const read = !live[0]!.unseen && held.older.at(-1)?.bucketStart === first;
+    return { ...held, live, older: read ? held.older.slice(0, -1) : held.older };
+  }
   const known = joined(held);
   const last = known.at(-1);
   // The page starts after everything held: trades between the two were never read.
@@ -89,17 +93,18 @@ export function addOlder(held: HeldSeconds, request: Pick<SecondsRequest, "to" |
   return { ...held, older, complete: page.candles.length < request.limit, room: older.length + ROLLED_SECONDS };
 }
 
-/** `held` with one second from `page` in the place of its last price, if that is still all it has. Null when the page has it not, or not yet whole. */
+/**
+ * `held` with the seconds from `page` in the place of those it has only the last price of. Null when `second`, the one the
+ * page was read for, is not on it or was not over yet.
+ */
 export function addSecond(held: HeldSeconds, second: number, page: OlderPage): HeldSeconds | null {
-  const whole = page.candles.find(({ bucketStart }) => bucketStart === second);
-  if (!whole || page.through < second + 1_000) return null;
+  const read = new Map(page.candles.filter(({ bucketStart }) => page.through >= bucketStart + 1_000).map((candle) => [candle.bucketStart, candle]));
+  if (!read.has(second)) return null;
   // Live can have told it whole while the page was on its way.
-  if (!missingSeconds(held).includes(second)) return held;
-  const older = held.older.filter(({ bucketStart }) => bucketStart < second);
-  const filled = { ...held, older: [...older, whole, ...held.older.slice(older.length + 1)] };
-  // Another one lost in the same minute is on this page too, and needs no read of its own.
-  const next = missingSeconds(filled).find((other) => page.candles.some(({ bucketStart }) => bucketStart === other));
-  return next === undefined ? filled : addSecond(filled, next, page) ?? filled;
+  const found = missingSeconds(held).flatMap((at) => read.get(at) ?? []);
+  if (!found.length) return held;
+  const kept = held.older.filter(({ unseen, bucketStart }) => !unseen || !read.has(bucketStart));
+  return { ...held, older: [...kept, ...found].toSorted((a, b) => a.bucketStart - b.bucketStart) };
 }
 
 /** The live page with everything held before it. */

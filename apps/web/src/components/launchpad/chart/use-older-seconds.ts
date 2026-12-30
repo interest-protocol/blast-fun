@@ -117,7 +117,8 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
   const dropped = useEffectEvent(() => { if (busy.current && !held.has(busy.current.poolKey)) stop(); });
   const pools = [...held.keys()].join();
   const targets = missing.map(({ target }) => target).join();
-  useEffect(() => stop, [on]);
+  // Leaving Live lets a read or the wait after it run on: coming back is no reason to ask sooner.
+  useEffect(() => stop, []);
   useEffect(() => dropped(), [pools]);
   // react-doctor-disable-next-line react-doctor/no-pass-live-state-to-parent -- It starts a network read. No parent keeps any of this state.
   useEffect(() => fill(), [targets, tries, pools]);

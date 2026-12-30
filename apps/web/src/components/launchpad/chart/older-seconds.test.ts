@@ -129,9 +129,15 @@ test("a second the connection was lost in is read by itself, and nothing else th
   const corrected = followLive(read, page([{ ...candle(120), close: "7", trades: 9 }, candle(121)]));
   assert.deepEqual(whole(corrected).candles.map(({ close }) => close).slice(-2), ["7", candle(121).close]);
   assert.equal(followLive(corrected, page(candles(121, 123))).older.at(-1)!.close, "7");
-  // Two lost in one minute take one read.
-  const two = { ...held, older: held.older.map((each) => each.bucketStart === 119_000 ? { ...each, unseen: true as const } : each) };
-  assert.deepEqual(missingSeconds(two), [119_000, 120_000]);
-  assert.deepEqual(missingSeconds(addSecond(two, 119_000, answer([candle(119), full], 121))!), []);
+  // What was read before is gone for good: a second cut again is read again.
+  assert.deepEqual(missingSeconds(followLive(corrected, page([{ ...cut, close: "7" }, candle(121)]))), [120_000]);
+  // Two lost in one minute take one read, also when Live tells one of them first.
+  const lost = (at: number) => ({ ...candle(at), volumeQuote: 0n, trades: 0, unseen: true as const });
+  const two = followLive({ ...followLive(undefined, page(candles(128, 131), false)), older: [lost(127)] }, page([lost(130)]));
+  assert.deepEqual(missingSeconds(two), [127_000, 130_000]);
+  const minute = answer([candle(127), candle(130)], 131);
+  assert.deepEqual(missingSeconds(addSecond(two, 127_000, minute)!), []);
+  assert.deepEqual(missingSeconds(addSecond(followLive(two, page([candle(130), candle(131)])), 130_000, minute)!), []);
+  assert.deepEqual(whole(addSecond(two, 130_000, minute)!).candles.map(({ bucketStart }) => bucketStart / 1_000), [127, 128, 129, 130]);
   assert.deepEqual(whole(addSecond(later, 120_000, answer([full], 123))!).candles.map(({ bucketStart, trades }) => [bucketStart / 1_000, trades > 1]), [[118, false], [119, false], [120, true], [121, false], [122, false]]);
 });

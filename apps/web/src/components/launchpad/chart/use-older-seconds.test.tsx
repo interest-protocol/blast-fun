@@ -111,3 +111,14 @@ test("a second given up on stays so while others come and go, and none of them w
   await act(async () => { t.mock.timers.tick(5_000); });
   assert.deepEqual(requests.slice(6), [420_000, 480_000], "the second lost after it does not wait for all of its tries");
 });
+
+test("leaving Live and coming back does not cut the wait after a read that brought nothing", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { requests, lose, render } = await losing(t, () => [second(119)]);
+  await lose(120);
+  await render([{ ...second(120, 0), unseen: true }], false);
+  await render([{ ...second(120, 0), unseen: true }]);
+  assert.equal(requests.length, 1);
+  await act(async () => { t.mock.timers.tick(5_000); });
+  assert.equal(requests.length, 2);
+});
