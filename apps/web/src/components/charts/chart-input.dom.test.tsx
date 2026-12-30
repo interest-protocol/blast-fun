@@ -479,6 +479,9 @@ test("a plain wheel zooms from the latest bar without a prior hover and stays on
   assert.ok(Math.abs(space() - start) < .001);
 });
 
+/** The time of the bar being inspected, in the row above the plot. With none inspected that row shows the newest bar. */
+const inspectedTime = (host: HTMLElement) => host.closest("[data-kline-chart]")?.querySelector<HTMLTimeElement>("[data-kline-readout] time");
+
 for (const interval of ["15m", "1s", "15s", "30s", "30m", "12h"] as const) test(`plain wheel at the latest bar keeps following through a history correction (${interval})`, async t => {
   let now = 1_795_000_500_000 + 79_000;
   if (interval === "1s") t.mock.method(Date, "now", () => now);
@@ -499,7 +502,7 @@ for (const interval of ["15m", "1s", "15s", "30s", "30m", "12h"] as const) test(
   assert.ok(Math.abs(x(latest) - right) <= 1, `newest bar moved from ${right} to ${x(latest)}`);
   if (interval === "15s" || interval === "30s") {
     await act(async () => { host.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "End" })); });
-    const time = host.parentElement!.querySelector("time")!;
+    const time = inspectedTime(host)!;
     assert.equal(time.dateTime, new Date(expected).toISOString());
     assert.match(time.textContent ?? "", interval === "15s" ? /\d\d:\d\d:45/ : /\d\d:\d\d:30/);
   }
@@ -564,7 +567,7 @@ test("a narrow computer still accepts a mouse, but a touch double tap does not r
 test("the readout follows a stationary pointer on pan and the keyboard can still step", async t => {
   const { chart, plot, host, point } = await candles(t);
   const x = point().x;
-  const time = () => host.parentElement?.querySelector("time")?.dateTime;
+  const time = () => inspectedTime(host)?.dateTime;
   const at = (index: number) => new Date(chart.getDataList()[index]!.timestamp).toISOString();
   await act(async () => {
     mouse(chart.getDom()!, "mouseenter", x, 90);
@@ -1221,6 +1224,9 @@ for (const button of ["range", "interval"]) test(`pressing the active ${button} 
   await zoom(plot, -100);
   await drag(plot, 70, 40);
   assert.notDeepEqual(view(), initial);
+  // The price axis holds a wider label's room for a moment so its digits cannot shake the plot. Reset once that has passed.
+  const clock = Date.now;
+  t.mock.method(Date, "now", () => clock() + 1_000);
   await repick(control);
   assert.equal(change.mock.callCount(), 0);
   assert.equal(refresh.mock.callCount(), 0);
@@ -1280,11 +1286,11 @@ test("phone opening, one-finger pan, pinch and hold keep the original coordinate
   });
   const pinched = snapshot();
   await act(async () => { touch("touchstart", [220, 95]); });
-  const held = await waitFor(() => host.parentElement?.querySelector("time")?.dateTime, "held candle readout");
+  const held = await waitFor(() => inspectedTime(host)?.dateTime, "held candle readout");
   await act(async () => { touch("touchend", [220, 95]); await frames(); });
-  assert.deepEqual(start, [406, 179, 6.5125, 11345.454545454546]);
-  assert.deepEqual(moved, [446, 179, 6.5125, 11345.454545454546]);
-  assert.deepEqual(pinched, [569, 215, 9.76875, 8103.896103896104]);
+  assert.deepEqual(start, [406, 179, 6.5125, 9438.655462184874]);
+  assert.deepEqual(moved, [446, 179, 6.5125, 9438.655462184874]);
+  assert.deepEqual(pinched, [569, 214, 9.76875, 6741.896758703481]);
   assert.equal(held, "2026-11-18T17:15:00.000Z");
 });
 

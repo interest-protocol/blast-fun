@@ -106,7 +106,12 @@ test("a pressed coin's 1D tile keeps the tiles' newer day until a newer price is
   await act(async () => root.render(withQueryClient(client, <OpeningPoolChart coinType={coin.coinType} waiting={<p>waiting</p>} />)));
   await waitFor(plot, "the frame's candles", 3_000);
   assert.equal(chartPriceRead(coin.poolKey), null, "the frame names no price");
-  assert.doesNotMatch(container.textContent, /\d%/, "nor a move");
+  // The row above the plot gives the last candle's own change, which is no claim about the day.
+  const besideCandle = container.cloneNode(true) as HTMLElement;
+  const candle = besideCandle.querySelector("[data-last-known]");
+  assert.ok(candle, "the last candle is marked as last known");
+  candle.remove();
+  assert.doesNotMatch(besideCandle.textContent, /\d%/, "nor a move");
 
   await open();
   assert.deepEqual(await says(() => /\d%/.test(tile() ?? ""), "the page's day"), ["1D−5.00%"]);

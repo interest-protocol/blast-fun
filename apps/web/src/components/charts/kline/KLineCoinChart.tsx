@@ -1175,8 +1175,9 @@ function CandleReadout({ bar, interval, previous, inspecting, latestAvailable, s
     </span>
     <span className={styles.readoutMeta}>
       {smoothed && <span data-heikin-ashi="" title="Averaged candles. The price line uses the latest trade.">Heikin Ashi</span>}
-      {stale && <span>Last known</span>}
       <time dateTime={new Date(bar.timestamp).toISOString()}>{dateTime.format(bar.timestamp)}</time>
+      {/* Last, so the time stays where it is when live data arrives. */}
+      {stale && <span>Last known</span>}
     </span>
     <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {dollar ? "USD" : quoteSymbol}.</span>
   </p>;

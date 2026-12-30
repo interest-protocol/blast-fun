@@ -17,6 +17,9 @@ function visit(interval: Interval, coins: number | null = 1) {
   };
 }
 
+/** Each bar's colour as the chart picks it, with the close before it. */
+const tones = (bars: readonly Bar[]) => bars.map((bar, index) => barTone(bar, bars[index - 1]?.close));
+
 /** The bars side by side, the newest still open. */
 function openBars(bars: readonly Bar[], now: number, coins: number | null = 1) {
   return visit("1s", coins)(bars, now);
@@ -41,7 +44,7 @@ test("each bar is worth what the quote coin was worth then, the newest too", () 
   const drawn = openBars(history, .6);
   assert.deepEqual(drawn.map(({ close }) => Number(close.toFixed(4))), [.5, .539, .6032]);
   assert.deepEqual(drawn.slice(1).map(({ open }, index) => open === drawn[index]!.close), [true, true], "a bar opens where the last one closed, in dollars");
-  assert.deepEqual(drawn.map(barTone), ["flat", "up", "up"]);
+  assert.deepEqual(tones(drawn), ["flat", "up", "up"]);
   // A tick of the quote coin is on the price tag, and moves no bar.
   assert.deepEqual(openBars(history, .61), drawn);
   // A market cap counts the coins in circulation; without them every bar uses the rate now.
@@ -180,7 +183,7 @@ test("a coin paid in dollars is drawn as it traded, quiet days or not", () => {
 });
 
 test("rounding is no move", () => {
-  assert.deepEqual(openBars([priced(0, 1, .3 / .1), priced(1, 1)], 3).map(barTone), ["flat", "flat"]);
+  assert.deepEqual(tones(openBars([priced(0, 1, .3 / .1), priced(1, 1)], 3)), ["flat", "flat"]);
 });
 
 test("the dollar high counts each bar's trades at its own rate, never an open carried in from before", () => {
