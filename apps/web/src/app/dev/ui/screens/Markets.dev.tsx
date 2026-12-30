@@ -18,8 +18,7 @@ import { checkThesis, postLabel } from "#web/components/social/post/thesis-check
 import { ThesisCard, ThesisCardTitle, ThesisField } from "#web/components/social/post/ThesisBox.tsx";
 import { WhyComposer } from "#web/components/social/post/WhyComposer.tsx";
 import type { PublicPost } from "@blast/core/modules/launchpad-social/post-contract.ts";
-import { MarketOverview } from "#web/components/social/bonding/CoinPageParts.tsx";
-import { CoinCapFigure, CoinPriceFigure, MarketPriceRow } from "#web/components/social/bonding/CoinHeaderParts.tsx";
+import { CoinPriceFigure, MarketPriceRow } from "#web/components/social/bonding/CoinHeaderParts.tsx";
 
 import { capturedLanes } from "./home-snapshot.dev.tsx";
 import styles from "./screens.module.css";
@@ -122,28 +121,6 @@ export function MarketsUntradedRow() {
 
 export function MarketsHomePhone() {
   return <LaunchesScreenExample />;
-}
-
-export function MarketsCoin() {
-  const cap = "16000";
-  return (
-    <div className={styles.coin}>
-      <div className={layout.terminalHeader}>
-        <div className={layout.headerPrice}>
-          <MarketPriceRow cap={{ figure: <CoinCapFigure cap={cap} tradeId={null} /> }}
-            change={{ direction: "up", value: <>+0.83% <span>24h price</span></> }}
-            coinHeader price={<CoinPriceFigure price="0.0000263" tradeId={null} />} showCurrency={false} />
-        </div>
-        <div className={layout.headerStats}>
-          <MarketOverview facts={[
-            { label: "Liquidity", value: undefined }, { label: "24h volume", value: "$439" },
-            { label: "Buyers", value: 14 }, { label: "Holders", value: 296 },
-            { label: "Top 10", value: "30%" }, { label: "FDV", value: <CoinCapFigure cap={cap} tradeId={null} /> },
-          ]} />
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export function MarketsCoinPrice({ state }: Readonly<{ state: "refreshing" | "delayed" | "ready" }>) {
