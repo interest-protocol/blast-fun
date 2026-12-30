@@ -5,7 +5,7 @@
 // stay missing, and the raw OHLC and volume are the engine's.
 
 import { CANDLE_PAGE, sourceCandleInterval, candleBucketStart, candleIntervalMs, type Candle, type CandleInterval, type CandleRequest, type MigratedChart, type MigrationMarker, type PoolCandlePage, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { CHART_PERIODS } from "../../blast-ui/blocks/coin/chart-periods.ts";
+import { CHART_PERIODS_BY_RANGE } from "../../blast-ui/blocks/coin/chart-periods.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
 /** History-only controls retained for existing callers; streaming controls also expose 1s. */
@@ -32,7 +32,7 @@ const MIN_RANGE_BUCKETS = 12;
 
 export function rangeInterval(range: ChartRange): ChartInterval {
   if (range === "live" || range === "all" || range === "1h" || range === "6h") return OTHER_INTERVALS[range];
-  return CHART_PERIODS.find(period => period.range === range)!.interval;
+  return CHART_PERIODS_BY_RANGE[range].interval;
 }
 
 /**

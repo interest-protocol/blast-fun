@@ -23,16 +23,17 @@ export function CoinReturnStrip({ active, interval, onRange, onRepick, external 
 }>) {
   const returns = useContext(CoinPageRanges);
   if (!returns) return null;
+  const before = returns.before && new Set(returns.before);
   const intraday = (["1h", "6h"] as const).flatMap(window => {
     const move = returns[window];
-    return move == null || returns.before?.includes(window) ? [] : [window + " " + formatChange(move)];
+    return move == null || before?.has(window) ? [] : [window + " " + formatChange(move)];
   });
   const periods = [...CHART_PERIODS, { range: "all", label: external ? "All" : "Launch" } as const];
   return <div role="group" aria-label="Chart history" data-coin-returns="" data-layout-inset="" className={styles.returns}>
     {periods.map(period => {
       const { range, label } = period;
       // Navigation stays available before a coin has a full period of prices.
-      const bps = range === "90d" || range === "365d" || returns.before?.includes(range) ? undefined : returns[range];
+      const bps = range === "90d" || range === "365d" || before?.has(range) ? undefined : returns[range];
       const full = bps == null ? NO_VALUE : formatChange(bps);
       const selected = active === range && !interval?.endsWith("s");
       const reset = selected && (!("interval" in period) || !interval || interval === period.interval);
