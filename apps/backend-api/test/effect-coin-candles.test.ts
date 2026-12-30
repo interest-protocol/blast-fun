@@ -318,7 +318,7 @@ const MARKET_READS = [
   ],
   [
     `pads/coins/${CURVE.id}/traders?period=7d&sort=bought`,
-    `pads/coins/${CURVE.id}/traders?period=7d&sort=bought`,
+    `pads/coins/${CURVE.id}/traders?period=7d&sort=bought&pad=blast`,
     "launchpad_market_holders",
     MARKET_CACHE_CONTROL,
   ],

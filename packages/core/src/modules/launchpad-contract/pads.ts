@@ -82,6 +82,12 @@ const TRADERS = {
 } as const;
 export const PAD_TRADERS_QUERY = Object.keys(TRADERS) as readonly (keyof typeof TRADERS)[];
 
+/**
+ * The only launchpad whose coins the coin page's own reads answer for: top traders, one wallet, and the lists of who you follow. The
+ * others get their own release (Jose, 2026-12-30), and until then blast-infra answers 404 for their coins here.
+ */
+const SHOWN = { pad: "blast" } as const;
+
 function checked(values: ReadonlyMap<string, string>, shapes: Readonly<Record<string, z.ZodType>>): [string, string][] {
   return Object.entries(shapes).flatMap(([name, shape]): [string, string][] => {
     const value = values.get(name);
@@ -117,13 +123,13 @@ export function padHoldersPath(launchId: string, values: ReadonlyMap<string, str
 
 /** Who made the most of a coin in a period. */
 export function padTradersPath(launchId: string, values: ReadonlyMap<string, string>): string {
-  return queryPath(`${padCoinPath(launchId)}/traders`, values, TRADERS);
+  return `${padCoinPath(launchId)}/traders?${new URLSearchParams([...checked(values, TRADERS), ...Object.entries(SHOWN)])}`;
 }
 
 /** One wallet in one coin, for all time. */
 export function padWalletPath(launchId: string, address: string): string {
   if (!SUI_OBJECT_ID_PATTERN.test(address)) throw new CursorError("address must be a canonical address");
-  return `${padCoinPath(launchId)}/wallets/${address}`;
+  return `${padCoinPath(launchId)}/wallets/${address}?${new URLSearchParams(SHOWN)}`;
 }
 
 export function padCandlesPath(launchId: string, request: CandleRequest): string {
@@ -153,8 +159,8 @@ export function padAmongRead(list: PadAmong, launchId: string, wallets: readonly
   const coin = padCoinPath(launchId);
   const asked = Object.fromEntries(checked(values, PAD_AMONG[list]).map(([name, value]) => [name, NUMBERS.has(name) ? Number(value) : value]));
   return list === "trades"
-    ? { path: PAD_WALLET_TRADES_PATH, body: JSON.stringify({ ...asked, wallets, launch_ids: [launchId] }) }
-    : { path: `${coin}/${list}`, body: JSON.stringify({ ...asked, wallets }) };
+    ? { path: PAD_WALLET_TRADES_PATH, body: JSON.stringify({ ...asked, ...SHOWN, wallets, launch_ids: [launchId] }) }
+    : { path: `${coin}/${list}`, body: JSON.stringify({ ...asked, ...SHOWN, wallets }) };
 }
 
 const dollarsSchema = z.string().regex(/^[0-9]+(\.[0-9]+)?$/).nullable();

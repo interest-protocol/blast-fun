@@ -43,9 +43,9 @@ test("each list asks blast-infra for the followed wallets alone, with the public
   await get("holders", "?sort=profit&trend=buying&limit=50&offset=100");
   await get("traders", `?period=7d&wallet=${OTHER}`);
   assert.deepEqual(sent, [
-    { path: "/v1/pads/trades", body: { wallets: [FRIEND], launch_ids: [LAUNCH], side: "buy", min_usd: "100", from: 5, to: 9, label: "whale", before: "9-1-2", limit: 200 } },
-    { path: `/v1/pads/coins/${LAUNCH}/holders`, body: { wallets: [FRIEND], sort: "profit", trend: "buying", limit: 50, offset: 100 } },
-    { path: `/v1/pads/coins/${LAUNCH}/traders`, body: { wallets: [FRIEND], period: "7d", wallet: OTHER } },
+    { path: "/v1/pads/trades", body: { pad: "blast", wallets: [FRIEND], launch_ids: [LAUNCH], side: "buy", min_usd: "100", from: 5, to: 9, label: "whale", before: "9-1-2", limit: 200 } },
+    { path: `/v1/pads/coins/${LAUNCH}/holders`, body: { pad: "blast", wallets: [FRIEND], sort: "profit", trend: "buying", limit: 50, offset: 100 } },
+    { path: `/v1/pads/coins/${LAUNCH}/traders`, body: { pad: "blast", wallets: [FRIEND], period: "7d", wallet: OTHER } },
   ]);
 });
 
@@ -58,7 +58,7 @@ test("a trade from before its wallet was linked is left out, and the page keeps 
 test("someone who follows nobody gets the empty list blast-infra answers", async () => {
   const { get, sent } = world({ follows: [], answer: () => Response.json({ total: 0, holders: [] }) });
   assert.deepEqual(await (await get("holders")).json(), { total: 0, holders: [] });
-  assert.deepEqual(sent[0]!.body, { wallets: [] });
+  assert.deepEqual(sent[0]!.body, { pad: "blast", wallets: [] });
 });
 
 test("a wrong query never reaches blast-infra, and each failure has its own answer", async () => {

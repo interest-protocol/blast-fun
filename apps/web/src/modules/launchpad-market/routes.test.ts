@@ -114,7 +114,7 @@ const ROUTES: readonly [MarketRouteName, string, string][] = [
   ["coin", `/pads/coins?creator=${WALLET}&pad=blast`, `/v1/pads/coins?pad=blast&creator=${WALLET}`],
   ["trades", `/pads/coins/${LAUNCH}/trades?limit=200&min_usd=250&side=sell&label=dev&from=1&to=2`, `/v1/pads/coins/${LAUNCH}/trades?limit=200&side=sell&min_usd=250&from=1&to=2&label=dev`],
   ["holders", `/pads/coins/${LAUNCH}/holders?trend=buying&pnl=loss&order=asc&sort=held_since&label=sniper&offset=100`, `/v1/pads/coins/${LAUNCH}/holders?sort=held_since&order=asc&pnl=loss&trend=buying&label=sniper&offset=100`],
-  ["holders", `/pads/coins/${LAUNCH}/traders?sort=realized&period=24h&order=asc&limit=50&offset=50`, `/v1/pads/coins/${LAUNCH}/traders?period=24h&sort=realized&order=asc&limit=50&offset=50`],
+  ["holders", `/pads/coins/${LAUNCH}/traders?sort=realized&period=24h&order=asc&limit=50&offset=50`, `/v1/pads/coins/${LAUNCH}/traders?period=24h&sort=realized&order=asc&limit=50&offset=50&pad=blast`],
 ];
 
 test("each route relays exactly its /v1 read with the key, counts in its own bucket per client IP, and is public on the CDN briefly unless it is a wallet's", async () => {
@@ -135,18 +135,18 @@ test("each route relays exactly its /v1 read with the key, counts in its own buc
 });
 
 test("one wallet's part in a coin is read for its viewer alone", async () => {
-  for (const [bucket, path] of [
+  for (const [bucket, path, pad = ""] of [
     ["launchpad_market_trades", `/pads/coins/${LAUNCH}/trades?trader=${WALLET}`],
-    ["launchpad_market_holders", `/pads/coins/${LAUNCH}/traders?wallet=${WALLET}`],
-    ["launchpad_market_holders", `/pads/coins/${LAUNCH}/wallets/${WALLET}`],
-  ]) {
+    ["launchpad_market_holders", `/pads/coins/${LAUNCH}/traders?wallet=${WALLET}`, "&pad=blast"],
+    ["launchpad_market_holders", `/pads/coins/${LAUNCH}/wallets/${WALLET}`, "?pad=blast"],
+  ] as const) {
     const blast = infra();
     const counts = limiter();
     const response = await testMarketRoutes(INFRA, { fetch: blast.fetcher, limiter: counts.port }).handle(get(path), testClient());
     assert.equal(response.status, 200, path);
     assert.equal(response.headers.get("Cache-Control"), PRIVATE, path);
     assert.deepEqual(counts.counted, [{ bucket, ip: "203.0.113.7" }], path);
-    assert.deepEqual(blast.seen, [{ path: `/v1${path}`, key: TEST_BLAST_INFRA_KEY }], path);
+    assert.deepEqual(blast.seen, [{ path: `/v1${path}${pad}`, key: TEST_BLAST_INFRA_KEY }], path);
   }
 });
 
@@ -223,6 +223,9 @@ test("parameters are strict: only the page's query keys, once each, canonical ID
     `/pads/coins/${LAUNCH}/holders?label=whale`,
     `/pads/coins/${LAUNCH}/holders?wallets=${WALLET}`,
     `/pads/coins/${LAUNCH}/traders?period=1h`,
+    // Another launchpad's coins have no answer here until their own release.
+    `/pads/coins/${LAUNCH}/traders?pad=suipump`,
+    `/pads/coins/${LAUNCH}/wallets/${WALLET}?pad=suipump`,
     `/pads/coins/${LAUNCH}/wallets/0x1`,
     `/pads/coins/${LAUNCH}/wallets/${WALLET}?period=7d`,
     // Only the chart menu's sizes, each in one spelling and with one limit: any other would be a cache key of its own.
