@@ -73,7 +73,6 @@ const LINE_EVERY = 3;
 const orderSchema = z.object({ missing: z.array(z.enum(["coins", "perps"])).max(2), missing_venues: z.array(z.enum(APP_PERP_VENUES)).max(APP_PERP_VENUES.length), places: z.array(placeSchema).max(MOST_PLACES) });
 type Order = Readonly<z.infer<typeof orderSchema>>;
 type Named = Readonly<{ id: string; order: Order }>;
-const isWhole = ({ missing, missing_venues: venues }: Order) => missing.length === 0 && venues.length === 0;
 /** What an order's name ends with. */
 const SIGNATURE = /^\.[0-9a-f]{24}$/;
 /** Nobody has this list any more. */
@@ -142,7 +141,10 @@ export function createTrendingLists({ readCoins, readListed, firstTypes, perps, 
   /** `list`: the minute and the launchpads. */
   const nameOfOrder = (list: string, order: Order) => `${list}.${createHmac("sha256", macKey).update(`${list}\0${JSON.stringify(order)}`).digest("hex").slice(0, 24)}`;
   const minuteOf = (id: string) => Number(id.split(".")[0]) * ORDER_MS;
-  const keyOf = (what: "order" | "minute" | "part", name: string) => `${store?.namespace}:app-trending:v1:${what}:${name}`;
+  // Keep the public missing flags honest. Only enabled sources count toward a complete order.
+  const isWhole = ({ missing, missing_venues: venues }: Order) => perps() ? missing.length === 0 && venues.length === 0 : !missing.includes("coins");
+  // Only the minute pointers depend on enabled markets. A cursor must still resolve across deployments.
+  const keyOf = (what: "order" | "minute" | "part", name: string) => `${store?.namespace}:app-trending:v1:${what}:${what !== "order" && !perps() ? "coins:" : ""}${name}`;
   const failed = (step: string, error: unknown) => observeMetric("app_trending.store", { step, cause: errorLabel(error) });
 
   /** Throws `ListGone` when it is too old or nobody made it, and another error when Redis can't say. */
@@ -224,6 +226,20 @@ export function createTrendingLists({ readCoins, readListed, firstTypes, perps, 
   function rankedCoins(name: string): Promise<readonly RankedCoin[]> {
     const ungraduated = padsOf(name);
     const path = padCoinsPath(new Map(Object.entries({ sort: "volume", ...(ungraduated === null ? {} : { ungraduated }), limit: String(COINS_PAGE) })));
+    if (name === "all" && !perps()) {
+      // The shared answer includes public rows so followers can also serve a page while its lines load.
+      const read = coinsRead("app_trending.ranked_rows", SHARED_READ_TTL_MS, async () => {
+        const page = coinRowsSchema.parse(JSON.parse(await readCoins(path)));
+        rankedCoinsSchema.parse(page);
+        return page;
+      });
+      return ranks.read(name, async (readAt) => {
+        let started = now();
+        const page = await read((ms) => { started = Math.min(started, ms); readAt(started); });
+        rememberCoins(page.coins, started);
+        return rankedCoinsSchema.parse(page).coins;
+      });
+    }
     return ranks.read(name, coinsRead(`app_trending.coins:${name}`, SHARED_READ_TTL_MS, async () => {
       const started = now();
       const page: unknown = JSON.parse(await readCoins(path));
@@ -374,6 +390,13 @@ export function createTrendingLists({ readCoins, readListed, firstTypes, perps, 
     return order && Number(place) < order.places.length ? page({ id, order }, Number(place), waitMs) : null;
   }
   return Object.freeze({
+    /** The existing shared ten-second cache coalesces these reads with ordinary requests. */
+    async keepReady(): Promise<void> {
+      if (!store || perps()) return;
+      await rankedCoins("all").catch((error: unknown) => {
+        if (!isResting(error)) observeMetric("app_trending.coins", { step: "preload", cause: errorLabel(error) });
+      });
+    },
     /** The first page of the newest order. */
     async first(pads: Pads | null) {
       const startedMs = performance.now();
