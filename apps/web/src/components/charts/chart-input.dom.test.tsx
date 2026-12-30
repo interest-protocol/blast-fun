@@ -454,7 +454,48 @@ for (const overlay of ["Whale", "last trade"]) test(`wheel and pinch over the ${
   assert.ok(Math.abs(chart.getBarSpace().bar / spaced - 1.2) < .001);
 });
 
-test("vertical wheel reaches the page, sideways pans by pixels, modified wheel zooms at the pointer", async t => {
+test("a plain wheel zooms from the latest bar without a prior hover and stays on the plot at full fit", async t => {
+  const { chart, plot, host, inspected } = await candles(t);
+  const space = () => chart.getBarSpace().bar;
+  const last = () => (chart.convertToPixel({ dataIndex: 79 }, pane) as { x: number }).x;
+  const start = space(), right = last();
+  const wheel = async (target: HTMLElement, deltaY: number) => {
+    const event = new dom.window.WheelEvent("wheel", { bubbles: true, cancelable: true, clientX: 50, deltaX: 4, deltaY });
+    await act(async () => { target.dispatchEvent(event); });
+    return event.defaultPrevented;
+  };
+  const control = host.parentElement!.appendChild(document.createElement("button"));
+  assert.equal(await wheel(control, -120), false, "other controls leave scrolling to the page");
+  assert.equal(await wheel(plot, 120), true);
+  assert.equal(space(), start);
+  assert.equal(inspected(), false, "a wheel at the limit leaves automatic history selection alone");
+  assert.equal(await wheel(plot, -120), true);
+  assert.ok(space() > start);
+  assert.ok(Math.abs(last() - right) <= 1);
+  assert.equal(inspected(), true);
+  control.dataset.chartLegend = "";
+  assert.equal(await wheel(control, 120), true, "scrolling over the legend zooms the same plot");
+  assert.ok(Math.abs(space() - start) < .001);
+});
+
+test("KLine plain wheel keeps following new bars until the reader pans into history", async t => {
+  const { chart, plot, show } = await candles(t);
+  await zoom(plot, -110, 3, false);
+  const x = (dataIndex: number) => (chart.convertToPixel({ dataIndex }, pane) as { x: number }).x;
+  const right = x(79);
+  await show(81);
+  assert.ok(Math.abs(x(80) - right) <= 1);
+  await drag(plot, 180, 0);
+  const end = chart.getVisibleRange().realTo;
+  assert.ok(end < 80);
+  await zoom(plot, -110, 1, false);
+  assert.equal(chart.getVisibleRange().realTo, end);
+  const placed = x(50);
+  await show(82);
+  assert.ok(Math.abs(x(50) - placed) <= 1);
+});
+
+test("sideways pans by pixels, modified wheel zooms at the pointer", async t => {
   const { chart, plot, point, inspected } = await candles(t);
   mouse(chart.getDom()!, "mouseenter", 200, 80);
   const wheel = async (init: WheelEventInit) => {
@@ -464,10 +505,6 @@ test("vertical wheel reaches the page, sideways pans by pixels, modified wheel z
   };
   const space = () => chart.getBarSpace().bar;
   const start = space(), before = point();
-  assert.equal(await wheel({ deltaY: 120, deltaX: 4 }), false, "page owns vertical scroll");
-  assert.equal(space(), start);
-  assert.equal(inspected(), false, "scrolling the page leaves automatic history selection alone");
-  assert.deepEqual(point(), before);
   assert.equal(await wheel({ deltaX: -2, deltaMode: 1 }), true);
   assert.equal(point().x, before.x + 32);
   assert.equal(inspected(), true);
@@ -718,6 +755,7 @@ function sizedPlot(t: TestContext) {
 
 async function tradingView(t: TestContext, liveViewport: boolean, size = 60) {
   const { container, root } = sizedPlot(t);
+  if (!liveViewport) container.dataset.poolPlot = "";
   const data = Array.from({ length: size }, (_, i) => ({ time: chartTimestamp(1_795_000_000_000 + i * 60_000), value: i }));
   const series: ChartSeries[] = [{ type: "Line", data }];
   let handle: ChartHandle | undefined;
@@ -969,10 +1007,56 @@ test("TradingView scales about the last price, then the grabbed price when brows
   assert.ok(Math.abs(Number(line.priceToCoordinate(grabbed)) - 120) <= 1);
 });
 
-async function zoom(plot: HTMLElement, deltaY: number, repeats = 1) {
+test("a pool wallet marker passes the wheel to its chart while other controls leave it to the page", async t => {
+  const { chart, plot } = await tradingView(t, false);
+  const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+  const { WalletChartMarkers } = await import("./WalletChartMarkers.tsx");
+  const { walletMarkerBadges } = await import("./wallet-markers.ts");
+  const badges = walletMarkerBadges([{
+    key: "buy", side: "buy", time: chartTimestamp(60_000), count: 1, labels: ["whale"], wallets: new Map([["0x1", 60_000]]),
+  }], 280, 140, 16, () => ({ x: 150, y: 65 }));
+  const layer = plot.closest("[data-pool-plot]")!.appendChild(document.createElement("div"));
+  const root = createRoot(layer);
+  t.after(async () => { await act(async () => root.unmount()); });
+  await act(async () => root.render(<AppRouterContext value={{} as never}><WalletChartMarkers badges={badges} /></AppRouterContext>));
+  const before = chart.timeScale().getVisibleLogicalRange()!;
+  const wheel = new dom.window.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -110 });
+  assert.equal(layer.dispatchEvent(wheel), true);
+  await zoom(layer.querySelector("button")!, -110, 1, false);
+  assert.ok(chart.timeScale().getVisibleLogicalRange()!.from > before.from);
+});
+
+test("TradingView plain wheel keeps the live gutter and stays in history after a pan", async t => {
+  const { chart, plot, data, handle, show } = await tradingView(t, true);
+  const scale = chart.timeScale();
+  const range = () => scale.getVisibleLogicalRange()!;
+  const button = () => handle().host.parentElement!.querySelector("button");
+  const start = range();
+  await zoom(plot, -110, 4, false);
+  assert.ok(range().from > start.from);
+  assert.equal(button(), null);
+  const right = scale.timeToCoordinate(data.at(-1)!.time);
+  assert.ok(right !== null && right >= 0 && right < scale.width());
+  const next = chartTimestamp(1_795_003_600_000);
+  await show([{ type: "Line", data: [...data, { time: next, value: 60 }] }]);
+  const updated = scale.timeToCoordinate(next);
+  assert.ok(updated !== null && updated >= 0 && updated < scale.width());
+  assert.ok(Math.abs(updated - right) <= 1);
+  await drag(plot, 180, 0);
+  assert.equal(button()?.textContent, "Back to live");
+  const history = range();
+  assert.ok(history.to < data.length - 1);
+  await zoom(plot, -110, 1, false);
+  assert.ok(range().from > history.from);
+  assert.ok(Math.abs(range().to - history.to) < .01);
+});
+
+async function zoom(plot: HTMLElement, deltaY: number, repeats = 1, ctrlKey = true) {
   await act(async () => {
     for (let i = 0; i < repeats; i++) {
-      plot.dispatchEvent(new dom.window.WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, clientX: 215, deltaY }));
+      const event = new dom.window.WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey, clientX: 215, deltaY });
+      plot.dispatchEvent(event);
+      if (!ctrlKey) assert.equal(event.defaultPrevented, true);
     }
     await frames();
   });

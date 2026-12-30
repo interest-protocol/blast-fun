@@ -164,7 +164,7 @@ export function PoolCandleChart({
       <PoolChartControls compact={compact} showVolume={showVolume} onToggleVolume={() => setShowVolume((value) => !value)} />
       <div data-chart-stage="">
         <PoolReadout {...readout} mode="line" preview={preview} />
-        <div className={styles.plot} data-coin-plot={compact || undefined}>
+        <div className={styles.plot} data-pool-plot="" data-coin-plot={compact || undefined}>
           <TradingViewChart
             coinAxes={compact}
             latestPrice={latestAvailable ? model.latestTag : undefined}

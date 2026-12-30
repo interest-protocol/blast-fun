@@ -29,22 +29,27 @@ type MouseControls = {
   price: (range: AxisRange | null) => void;
   reset: () => void;
   navigated: () => void;
+  zoomedAtRight: () => void;
 };
 
 function markAt(event: Event) {
   return event.target instanceof Element && event.target.closest('[data-traders], [data-chart-signal], [data-chart-last-trade="candle"]');
 }
 
-export function bindKLineMouse(chart: Chart, host: HTMLElement, { drawing, currentPrice, minSpacing, price, reset, navigated }: MouseControls) {
+export function bindKLineMouse(chart: Chart, host: HTMLElement, { drawing, currentPrice, minSpacing, price, reset, navigated, zoomedAtRight }: MouseControls) {
   const plot = chart.getDom("candle_pane", "main")!;
   const stage = host.parentElement!;
   const { min, max } = chart.getLayoutOptions().barSpaceLimit;
   const unbindWheel = bindChartWheel(stage, {
     capture: true,
-    accepts: event => host.contains(event.target as Node) || !!markAt(event),
+    accepts: event => host.contains(event.target as Node) || !!markAt(event)
+      || (event.target instanceof Element && !!event.target.closest("[data-chart-legend]")),
     pan(pixels) { chart.scrollByDistance(-pixels); navigated(); },
     zoom(pixels, clientX) {
-      const x = pointerX(clientX, plot.getBoundingClientRect().left) ?? plot.clientWidth / 2;
+      // Keep the live gutter fixed. In history the right offset is zero.
+      const x = clientX === null
+        ? (chart.getSize("candle_pane", "main")?.width ?? plot.clientWidth) - chart.getOffsetRightDistance()
+        : pointerX(clientX, plot.getBoundingClientRect().left) ?? plot.clientWidth / 2;
       const before = chart.getBarSpace().bar;
       const factor = zoomFactor(pixels, before / minSpacing());
       const margin = 1e-10;
@@ -58,7 +63,9 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { drawing, curre
         const inside = factor < 1 ? max - margin : min + margin;
         chart.zoomAtCoordinate(inside / before, anchor);
       }
-      if (chart.getBarSpace().bar !== before) navigated();
+      if (chart.getBarSpace().bar === before) return;
+      if (clientX === null) zoomedAtRight();
+      else navigated();
     },
   });
   // Only count native zoom/scroll actions during a gesture. A data write can emit them too.

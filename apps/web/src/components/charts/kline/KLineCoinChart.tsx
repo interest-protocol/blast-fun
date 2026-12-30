@@ -402,6 +402,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       price: setPriceRange,
       reset: () => reset(),
       navigated: byHand,
+      // onZoom records the new spacing. Leave live following or an existing historical anchor intact.
+      zoomedAtRight: () => inspect(),
     });
     const unbindTouch = bindChartTouch(created, element, {
       ...(unbindMouse && { minSpacing }),
