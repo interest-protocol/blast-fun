@@ -74,17 +74,17 @@
 /* --- Columns --- */
 @container coin-list (min-width: 44rem) {
   .row, .head {
-    --profit: ;
-    --buy: ;
-    --held: ;
-    --lately: ;
+    --t-profit: ;
+    --t-buy: ;
+    --t-held: ;
+    --t-lately: ;
     min-block-size: 2.75rem;
   }
-  .people[data-profit] :is(.row, .head) { --profit: minmax(7.5rem, 1fr); }
-  .people[data-buy] :is(.row, .head) { --buy: minmax(5.25rem, .8fr); }
-  .people[data-lately] :is(.row, .head) { --lately: minmax(10.75rem, 1.1fr); }
+  .people[data-profit] :is(.row, .head) { --t-profit: minmax(7.5rem, 1fr); }
+  .people[data-buy] :is(.row, .head) { --t-buy: minmax(5.25rem, .8fr); }
+  .people[data-lately] :is(.row, .head) { --t-lately: minmax(10.75rem, 1.1fr); }
   .people[data-kind="holders"] :is(.row, .head) {
-    grid-template-columns: 1.75rem minmax(8rem, 1.7fr) minmax(4rem, .6fr) minmax(3.5rem, .5fr) var(--profit) var(--buy) var(--held) var(--lately);
+    grid-template-columns: 1.75rem minmax(8rem, 1.7fr) minmax(4rem, .6fr) minmax(3.5rem, .5fr) var(--t-profit) var(--t-buy) var(--t-held) var(--t-lately);
   }
   .people[data-kind="traders"] :is(.row, .head) {
     grid-template-columns: 2.25rem minmax(8rem, 1.3fr) minmax(7.5rem, 1.1fr) minmax(5rem, 1.1fr) minmax(5rem, 1.1fr) minmax(5.5rem, .8fr);
@@ -118,7 +118,7 @@
   .held, .people[data-kind="traders"] .at { display: none; }
 }
 @container coin-list (min-width: 53rem) {
-  .people[data-held] :is(.row, .head) { --held: minmax(3.75rem, .5fr); }
+  .people[data-held] :is(.row, .head) { --t-held: minmax(3.75rem, .5fr); }
 }
 
 /* --- Two lines --- */
@@ -128,19 +128,19 @@
     gap: .25rem .5rem;
     align-content: center;
     min-block-size: 3.75rem;
-    padding-inline-start: 3.25rem;
+    padding-inline-start: 3.5rem;
   }
   .row[data-member] { margin-inline-start: 1.5rem; }
   .who { grid-area: who; }
   .group { min-block-size: 1.25rem; }
-  .line { grid-area: line; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .8125rem; line-height: 1.125rem; }
+  .line { grid-area: line; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .8125rem; line-height: 1rem; }
   .row > :is(.rank, .share, .buy, .held, .lately, .bought, .sold, .now) { display: none; }
   .row > .value { grid-area: first; justify-self: end; font-size: .9375rem; line-height: 1.25rem; }
-  .row > .profit { grid-area: second; justify-self: end; font-size: .8125rem; line-height: 1.125rem; }
+  .row > .profit { grid-area: second; justify-self: end; font-size: .8125rem; line-height: 1rem; }
   .people[data-kind="traders"] .row > .profit { display: contents; }
   .people[data-kind="traders"] .profit > :last-child { display: contents; }
   .people[data-kind="traders"] .profit b { grid-area: first; justify-self: end; font-size: .9375rem; line-height: 1.25rem; }
-  .people[data-kind="traders"] .profit b + span { grid-area: second; justify-self: end; font-size: .8125rem; line-height: 1.125rem; }
+  .people[data-kind="traders"] .profit b + span { grid-area: second; justify-self: end; font-size: .8125rem; line-height: 1rem; }
   .profit .none { display: none; }
 }
 

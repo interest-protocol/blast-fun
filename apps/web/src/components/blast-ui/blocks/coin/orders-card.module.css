@@ -2,7 +2,7 @@
 .orders { container-type: inline-size; display: grid; min-inline-size: 0; font-variant-numeric: tabular-nums; }
 .head { min-block-size: 2.25rem; display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
 .head h3 { margin: 0; color: var(--ink-2); font-size: .875rem; font-weight: 600; }
-.count { margin-inline-start: .375rem; color: var(--muted); font-weight: 500; }
+.count { margin-inline-start: .5rem; color: var(--muted); font-weight: 500; }
 /* The button's own padding hangs past the edge, so its word ends where the rows end. */
 .history { margin-inline: auto -.75rem; }
 
@@ -17,7 +17,7 @@
   gap: .125rem .5rem;
   align-items: baseline;
   min-block-size: 44px;
-  padding-block: .375rem;
+  padding-block: .5rem;
   font-size: .875rem;
   line-height: 1.25rem;
   cursor: pointer;
@@ -34,13 +34,15 @@
 .status { grid-area: status; color: var(--muted); font-size: .8125rem; text-align: end; }
 @media (hover: hover) { .row summary:hover .title { color: var(--ink); } }
 
-.row dl { display: grid; gap: .375rem; max-inline-size: 26rem; margin: 0; padding-block: .25rem .75rem; }
+.row dl { display: grid; gap: .5rem; max-inline-size: 26rem; margin: 0; padding-block: .25rem .75rem; }
 .row dl > div { display: flex; justify-content: space-between; gap: 1rem; font-size: .8125rem; line-height: 1.25rem; }
 .row dt { color: var(--muted); }
 .row dd { margin: 0; color: var(--ink); font-weight: 600; text-align: end; }
 .confirm { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; padding-block: .25rem .75rem; }
 .confirm p { flex: 1 1 100%; margin: 0; color: var(--ink-2); font-size: .8125rem; line-height: 1.25rem; }
-.note, .empty { margin: 0; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
+.note, .empty { display: flex; flex-wrap: wrap; align-items: center; column-gap: 1.5rem; margin: 0; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
+/* Its word, not its padding, starts where the sentence does when it wraps. */
+.note > button, .empty > button { margin-inline-start: -.75rem; }
 
 @container (min-width: 40rem) {
   .row summary { grid-template: "side kind title amount status" auto / 3.5rem 4rem minmax(0, 1fr) 9rem 11rem; align-items: center; column-gap: 1rem; padding-block: 0; }

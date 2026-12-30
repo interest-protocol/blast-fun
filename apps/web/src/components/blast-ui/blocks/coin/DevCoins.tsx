@@ -37,7 +37,7 @@ function Row({ coin, now }: Readonly<{ coin: DevCoin; now: number }>) {
   const bag = bagText(coin), high = dollars(coin.highUsd);
   const ticker = "$" + coin.symbol.replace(/^\$/, "");
   return <li className={clsx(table.row, styles.row)} data-stat={coin.coinType}>
-    <span className={table.who}><CoinMark lazy size={28} coin={{ key: coin.coinType, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.iconUrl }} /><b className={styles.ticker}>{ticker}</b></span>
+    <span className={table.who}><CoinMark lazy size={32} coin={{ key: coin.coinType, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.iconUrl }} /><b className={styles.ticker}>{ticker}</b></span>
     <span className={cell("age")}><span className="sr-only">Age </span>{coin.launchedMs === null ? none : <time dateTime={new Date(coin.launchedMs).toISOString()}>{age}</time>}</span>
     <span className={cell("graduated")} data-yes={coin.graduated || undefined}><span className="sr-only">Graduated </span>{coin.graduated ? "Yes" : "No"}</span>
     <span className={cell("value")}><span className="sr-only">Market cap now </span><b>{dollars(coin.capUsd) ?? none}</b></span>

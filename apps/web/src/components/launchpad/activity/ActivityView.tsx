@@ -24,7 +24,9 @@ import { executionUsd, recordedTradeUsd } from "../chart/last-trade-usd";
 import { TradeListRequested } from "./trade-list-requested";
 import { useLaunchWallet, usePublishWalletSellReturns } from "./wallet-trades";
 import { tradeWalletLabels } from "./wallet-labels";
+import { inOrder } from "#web/components/blast-ui/blocks/coin/person-tags.ts";
 import { tagSentence } from "#web/components/blast-ui/blocks/coin/wallet-tags.ts";
+import { useSettledSuiName } from "./settled-sui-name.ts";
 import { useTraderProfile, useTraderProfiles } from "./trader-profiles";
 import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
 import { exactAtoms, exactDecimal } from "@blast/core/web/exact-amount.ts";
@@ -614,7 +616,7 @@ function tradeFacts(row: ActivityRow, { units, supply, deployer, smart, explorer
   const paid = exactAtoms(row.amounts.quote, units.quoteDecimals), coins = exactAtoms(row.amounts.meme, units.memeDecimals);
   const usd = tradeUsd(row, units), dollars = exactDecimal(usd);
   const labels = tradeWalletLabels(row, deployer);
-  const tags = row.actor && smart.has(row.actor.toLowerCase()) ? [...labels, "smart-money" as const] : labels;
+  const tags = row.actor && smart.has(row.actor.toLowerCase()) ? inOrder([...labels, "smart-money"]) : labels;
   return {
     position: row.position, side: tradeSide(row), timestampMs: row.timestampMs, digest: row.digest, explorer,
     value: usd ? readableUsd(usd) : paid ? compactTradeValue(paid, units.quoteSymbol) : "—", usd,
@@ -643,6 +645,8 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, explorer, prof
   const asked = useTraderProfile(row, seen && given === undefined);
   const supply = useContext(ChartMarketCapSupply);
   const deployer = useLaunchWallet(), smart = useSmartWallets();
-  return <TradeRow {...state} observe={observe}
-    {...tradeFacts(row, { units, supply, deployer, smart, explorer, profile: given === undefined ? asked ?? null : given, facts, sellReturn })} />;
+  const profile = given === undefined ? asked : given;
+  const name = useSettledSuiName(row.actor, row.timestampMs, seen && profile === null);
+  return <TradeRow {...state} observe={observe} name={name}
+    {...tradeFacts(row, { units, supply, deployer, smart, explorer, profile: profile ?? null, facts, sellReturn })} />;
 });

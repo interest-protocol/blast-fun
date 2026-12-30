@@ -1,6 +1,6 @@
 .you { container-type: inline-size; display: grid; gap: 1rem; min-inline-size: 0; padding-block-end: 1rem; }
 .heading { display: flex; align-items: center; min-block-size: 2.25rem; margin: 0; color: var(--ink-2); font-size: .875rem; font-weight: 600; }
-.heading span { margin-inline-start: .375rem; color: var(--muted); font-weight: 500; }
+.heading span { margin-inline-start: .5rem; color: var(--muted); font-weight: 500; }
 /* The names scroll with this list: it starts halfway down the tab, where the card has no single fill to sit on. */
 .trades { --trade-names-position: static; --trade-names-fill: none; }
 .note { margin: 0; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }

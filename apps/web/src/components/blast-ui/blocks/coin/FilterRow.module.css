@@ -10,7 +10,7 @@
 [data-blast-ui] .find input::-webkit-search-cancel-button { display: none; }
 
 /* A choice that is off is only its word. */
-[data-blast-ui] .row :global(.k-chip) { flex: none; gap: .375rem; block-size: 2rem; border-radius: var(--rd-m); font-size: .8125rem; }
+[data-blast-ui] .row :global(.k-chip) { flex: none; gap: .25rem; block-size: 2rem; border-radius: var(--rd-m); font-size: .8125rem; }
 [data-blast-ui] .row :global(.k-chip):not([aria-pressed="true"], [aria-checked="true"]) { background: transparent; box-shadow: none; }
 [data-blast-ui] .row :global(.k-chip):is([aria-pressed="true"], [aria-checked="true"]) { background: var(--toolbar-selected); box-shadow: none; color: var(--ink); }
 

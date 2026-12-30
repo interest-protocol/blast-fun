@@ -15,7 +15,7 @@ svg.bar { inline-size: 100%; block-size: .375rem; border-radius: var(--rd-s); }
 }
 @container coin-list (width < 44rem) {
   .row > :is(.released, .ends) { display: none; }
-  .row > .share { grid-area: second; justify-self: end; color: var(--muted); font-size: .8125rem; line-height: 1.125rem; }
+  .row > .share { grid-area: second; justify-self: end; color: var(--muted); font-size: .8125rem; line-height: 1rem; }
   .row > .next { display: none; }
   .row > .next:has(.claim) { display: block; grid-area: second; justify-self: end; }
   .row:has(.claim) > .share { display: none; }

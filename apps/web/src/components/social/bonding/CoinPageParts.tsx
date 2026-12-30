@@ -284,6 +284,8 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
     balances={shown ? <CurrentMap key={coinType} coinType={coinType} units={units} /> : null}><HolderGroups value={groups}>{children}</HolderGroups></HoldersMapSwitch>;
 }
 
+const USUAL_COUNTS = { holders: "000", posts: "0", vestings: "0" };
+
 /** The lists that ask for their data only once their tab is opened. */
 const opensOnRequest = (key: ActivityTab, coin: boolean) => key === "vestings" || key === "posts" || key === "top" || key === "dev" || key === "you" || (coin && key === "holders");
 
@@ -311,7 +313,7 @@ function usePhoneTable(visitKey: string | null, map: object | null) {
   }, [show, key]);
   useEffect(() => { if (map) show?.(true); }, [map, show]);
   useListContent(key, up, saved => show?.(saved), { restoreOnMount: true });
-  return { place: dock?.place ?? null, up, raise };
+  return { docks: dock !== null, place: dock?.place ?? null, up, raise };
 }
 
 /**
@@ -359,7 +361,7 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
     if (holderMap) location.front(key === "holders");
     if (visitKey) saveListContent(visitKey, key);
   }
-  const { place, up, raise } = usePhoneTable(visitKey, mapNamed ? arrival : null);
+  const { docks, place, up, raise } = usePhoneTable(visitKey, mapNamed ? arrival : null);
   // Beside the chart the trades are always in view, so the table keeps its own tab.
   const side = useContext(CoinTradesSide);
   const beside = side?.beside === true && side.slot !== null;
@@ -386,7 +388,7 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   }, { visit });
   const mounted = (key: ActivityTab) => open === key || (coin && visited.has(key)) || !(lazy || opensOnRequest(key, coin));
   const tabRow = <UnderlineTabs<ActivityTab> label="Trading activity" className={clsx(styles.activityTabs, vestings && styles.vestingTabs)} instant panelGroup={id}
-    tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES} tab={place && !up ? null : open ?? null} counts={counts} onTab={select} />;
+    tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES} tab={place && !up ? null : open ?? null} counts={counts} usual={counted && USUAL_COUNTS} onTab={select} />;
   const lists = <>
     <TradeFilters active={open === "trades"} />
     {tabs.map(([key]) => <ActivityPanel key={key} name={key} group={id} open={open === key}>
@@ -399,12 +401,12 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   }}>{lists}</PhoneTable>, place);
   return <>
     {beside && createPortal(<TradesBeside>{panels.trades}</TradesBeside>, side.slot!)}
-    {open && <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
+    {open && <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined} data-docks={docks || undefined}>
       <div className={styles.activityHead}>
         <div className={styles.activityNavigation}>{tabRow}</div>
         {open === "trades" && <MoveTrades />}
       </div>
-      {lists}
+      <div className={styles.activityLists} data-activity-lists="">{lists}</div>
       {coin && <TableEdge />}
     </section>}
   </>;
@@ -426,7 +428,7 @@ function PhoneTable({ tabs, up, close, children }: Readonly<{ tabs: ReactNode; u
     close();
   }}>
     <div className={styles.dockTabs}>{tabs}</div>
-    <div className={styles.phoneTable} data-up={up || undefined} inert={!up}>
+    <div className={styles.phoneTable} data-coin-table="" data-up={up || undefined} inert={!up}>
       {children}
       <KitButton className={styles.backToChart} size="sm" onClick={close}><ChartCandlesIcon size={16} />Chart</KitButton>
     </div>
@@ -437,7 +439,7 @@ function PhoneTable({ tabs, up, close, children }: Readonly<{ tabs: ReactNode; u
 function TableEdge() {
   const { tableHeight } = useShellPrefs();
   return <ResizeEdge className={styles.tableEdge} label="Resize the table" edge="bottom" size={tableHeight} limits={TABLE_LIMITS.tableHeight}
-    panel={() => document.querySelector("[data-activity-panel]:not([hidden], [data-beside])")}
+    panel={() => document.querySelector("[data-activity-lists]")}
     onDrag={size => previewTableSize("tableHeight", size)} onSize={size => setShellPref("tableHeight", size)} />;
 }
 

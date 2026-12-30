@@ -173,14 +173,14 @@ function useMayAsk(trade: TradeOfTrader, seen: boolean): boolean {
  * the trade's own time, so it stands for the visit. The chart reads it too (`TRADER_PROFILES_QUERY`), so a wallet has
  * one name in both places.
  */
-export function useTraderProfile(row: TradeOfTrader, seen: boolean): TraderProfile | null {
+export function useTraderProfile(row: TradeOfTrader, seen: boolean): TraderProfile | null | undefined {
   const trader = traderOf(row);
   const mayAsk = useMayAsk(row, seen);
   const { data } = useQuery({
     queryKey: traderQueryKey(trader), queryFn: () => loadTraderOfTrade(row),
     enabled: mayAsk && row.actor !== null, staleTime: Infinity, retry: false,
   }, useAppQueryClient());
-  return data?.[traderProfileKey(trader)] ?? null;
+  return data && (data[traderProfileKey(trader)] ?? null);
 }
 
 /** One bounded read for names and sell results. An older API rejects the optional cursor. */

@@ -177,19 +177,19 @@
 /* The trades beside the chart are as tall as it is, and scroll on their own. */
 .plotRow { display: grid; grid-template-columns: minmax(0, 1fr); }
 @media (width >= 80rem) {
-  :global([data-trades-beside]) .plotRow { grid-template-columns: minmax(0, 1fr) clamp(16rem, var(--trades-width, 18rem), 50%); column-gap: 1.25rem; }
+  :global([data-trades-beside]) .plotRow { grid-template-columns: minmax(0, 1fr) clamp(16rem, var(--trades-width, 18rem), 50%); column-gap: 1.5rem; }
   .tradesSlot { position: relative; min-inline-size: 0; }
 }
 .tradesSide { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .tradesSideHead { display: flex; align-items: center; justify-content: space-between; min-block-size: 2.25rem; }
 .tradesSideHead > h2 { margin: 0; font-size: .9375rem; font-weight: 600; }
-.tradesSide > .activityPanel.activityPanel { flex: 1; min-block-size: 0; max-block-size: none; margin-block-start: 0; }
+.tradesSide > .activityPanel { flex: 1; min-block-size: 0; }
 .tableEdge { display: none; }
 @media (width > 760px) {
-  .card[data-coin-surface]:has(> .activityPanel) { position: relative; }
+  .card[data-coin-surface]:has(> .activityLists) { position: relative; }
   .tableEdge { display: block; }
   /* The Holders map is as tall as it needs. */
-  .card:has(> .activityPanel:not([hidden]) [data-holders-map]) > .tableEdge { display: none; }
+  .card:has(.activityPanel:not([hidden]) [data-holders-map]) > .tableEdge { display: none; }
 }
 /*
  * A phone's tabs stand on the dock's first row and scroll sideways to the page's edges. The open list fills what is
@@ -232,8 +232,6 @@
   .page[data-coin-page] .phoneTable > .activityPanel.activityPanel {
     flex: 1;
     min-block-size: 0;
-    max-block-size: none;
-    margin-block-start: 0;
     padding-block-end: 4rem;
     overscroll-behavior: contain;
   }
@@ -252,26 +250,29 @@
   @media (prefers-reduced-motion: reduce) { .phoneTable { transition: none; } }
 }
 /* The fade should not shorten when the active list has fewer rows. */
-.card[data-coin-surface]:has(> .activityPanel) { --fade-end: 35rem; }
+.card[data-coin-surface]:has(> .activityLists) { --fade-end: 35rem; }
+/*
+ * A coin's tabs share one height, their filters included, so a tab that is loading, short or empty never moves what sits
+ * below it. The Holders map alone takes the page's scroll: its headline must not scroll away inside the card.
+ */
+.activityLists { display: flex; flex-direction: column; margin-block-start: .5rem; --activity-block: var(--table-height, min(30rem, 65svh)); max-block-size: var(--activity-block); }
+.card[data-coin-surface] > .activityLists { block-size: var(--activity-block); }
+.card > .activityLists.activityLists:has(> .activityPanel:not([hidden]) [data-holders-map]) { block-size: auto; max-block-size: none; }
+.activityLists > .activityPanel { flex: 1 1 auto; min-block-size: 0; }
+.activityLists > .activityPanel > [data-empty-state]:only-child { box-sizing: border-box; min-block-size: 100%; }
 .activityPanel {
   /* Keep absolutely positioned row content inside this scrollport. */
   position: relative;
   container: coin-activity / inline-size;
-  margin-top: .5rem;
   /* Lists bleed .5rem into the gutter for row hovers; the scrollport bleeds with them so it never scrolls sideways. */
   margin-inline: -.5rem;
   padding-inline: .5rem;
-  --activity-block: var(--table-height, min(30rem, 65svh));
-  max-block-size: var(--activity-block);
   overflow-y: auto;
   overflow-anchor: none;
   scrollbar-width: thin;
   scroll-padding-block-start: 3rem;
   scroll-padding-block-end: 3rem;
 }
-/* A coin's tabs share one height, so a tab that is loading, short or empty never moves what sits below it. */
-.card[data-coin-surface] > .activityPanel { min-block-size: var(--activity-block); }
-.card[data-coin-surface] > .activityPanel > [data-empty-state]:only-child { box-sizing: border-box; min-block-size: var(--activity-block); }
 /* Only an overflowing feed fades, and its final disclosure is fully visible at the end. */
 @supports (animation-timeline: scroll(self)) {
   .activityPanel[data-activity-panel="posts"]:has(article) {
@@ -285,11 +286,11 @@
     100% { mask-position: top; }
   }
 }
-/* The Holders map takes the page's scroll: its headline must not scroll away inside the card. */
-.page[data-coin-page] .activityPanel:has([data-holders-map]) { max-block-size: none; overflow: visible; }
+.page[data-coin-page] .activityPanel:has([data-holders-map]) { overflow: visible; }
 .activityPanel:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
 @media (max-width: 760px) {
-  .activityPanel { --activity-block: min(50svh, 30rem); }
+  /* The same tabs stand in the dock here once the page answers. Until then their row over Buy and Sell is kept empty. */
+  .card[data-docks]:has(> .activityLists) { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .activityPanel:not([hidden], [data-activity-panel="posts"]) { animation: revealPanel var(--t1) ease-out; }
@@ -879,17 +880,14 @@
 
 @media (max-width: 760px) {
   /* The side padding holds the panels' .5rem bleed, so the clipping card never cuts it off. */
-  .page[data-coin-page] .card:has(> .activityPanel) {
+  .page[data-coin-page] .card:has(> .activityLists) {
     margin-inline: -.5rem;
     padding: 0 .5rem 1rem;
     background: transparent;
     border-radius: 0;
     box-shadow: none;
   }
-  .page[data-coin-page] .activityPanel {
-    --activity-block: min(30rem, 61svh);
-    margin-block-start: .25rem;
-  }
+  .page[data-coin-page] .activityLists { --activity-block: min(30rem, 61svh); margin-block-start: .25rem; }
   /* The page's own tabs. A switch inside a panel, such as the map's Groups and Wallets, keeps the kit's size. */
   .page[data-coin-page] .activityTabs.activityTabs[role="tablist"] {
     min-block-size: 3.25rem;

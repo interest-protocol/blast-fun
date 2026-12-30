@@ -1,7 +1,7 @@
 /* One coin a dev made: a row of the coin's table, wholly a link to that coin. */
 /* The names scroll with this list: it starts halfway down the tab, where the card has no single fill to sit on. */
 .coins .head { position: static; background: none; }
-.mark { inline-size: 1.75rem; block-size: 1.75rem; border-radius: var(--rd-m); }
+.mark { inline-size: 2rem; block-size: 2rem; border-radius: var(--rd-m); }
 .ticker { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .open { position: absolute; inset: 0; border-radius: var(--rd-m); }
 .open:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
@@ -15,8 +15,8 @@
 }
 @container coin-list (width < 44rem) {
   .coins .row { padding-inline-start: .5rem; }
-  .coins .line { margin-inline-start: 2.25rem; }
+  .coins .line { margin-inline-start: 2.5rem; }
   .row > :is(.age, .graduated, .high) { display: none; }
-  .row > .bag { grid-area: second; justify-self: end; font-size: .8125rem; line-height: 1.125rem; }
+  .row > .bag { grid-area: second; justify-self: end; font-size: .8125rem; line-height: 1rem; }
   .row > .bag:not([data-left]) { color: var(--muted); }
 }

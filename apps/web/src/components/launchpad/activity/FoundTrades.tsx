@@ -20,6 +20,7 @@ import { tradeDid } from "./trade-did.ts";
 import { useInspection, usePublishTrades, useSmartWallets, type TradeView } from "./trade-view.ts";
 import { TradeListSkeleton, TradeRow, type TradeExplorer, type TradeRowFacts, type TradeRowState } from "./TradeRow.tsx";
 import { tradeWorth, filledAt } from "./trade-worth.ts";
+import { useSettledSuiName } from "./settled-sui-name.ts";
 import { useTraderProfile } from "./trader-profiles.ts";
 import { TRADES_PAGE, useKeepsTrades, useTradePages } from "./use-pad-trades.ts";
 
@@ -122,5 +123,6 @@ const FoundRow = memo(function FoundRow({ row, units, explorer, observe, seen, .
   const supply = useContext(ChartMarketCapSupply), smart = useSmartWallets();
   const { position, trader, timestamp_ms: timestampMs, venue, side } = row;
   const profile = useTraderProfile({ actor: trader, timestampMs, position, kind: `${venue === "curve" ? "curve" : "venue"}_${side}` }, seen);
-  return <TradeRow {...state} observe={observe} {...foundFacts(row, { units, supply, smart, explorer, profile })} />;
+  const name = useSettledSuiName(trader, timestampMs, seen && profile === null);
+  return <TradeRow {...state} observe={observe} name={name} {...foundFacts(row, { units, supply, smart, explorer, profile: profile ?? null })} />;
 });

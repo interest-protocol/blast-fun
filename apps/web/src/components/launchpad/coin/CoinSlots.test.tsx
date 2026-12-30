@@ -175,12 +175,12 @@ test("the Holders destination reads the social holders tape, which needs no blas
   const holders = (shown: CoinPage, market?: Parameters<typeof coinSlots>[2]) => text(markup(shown, market));
 
   const reading = markup(page, { expected: null });
-  assert.match(reading, /aria-busy="true" aria-label="Holders are loading"/);
+  assert.match(reading, /aria-busy="true" aria-label="Loading holders"/);
   assert.doesNotMatch(text(reading), /not connected yet/);
 
   // The tape reads this app's own social holders route, so a page with no blast-infra origin waits
   // on the same read rather than reading Unavailable. That is the point of leaving the native snapshot.
-  assert.match(markup(page), /aria-busy="true" aria-label="Holders are loading"/);
+  assert.match(markup(page), /aria-busy="true" aria-label="Loading holders"/);
 
   // Before the coin type is known, or on a launch nothing confirms, holders are Unavailable, never zero.
   const unknown: CoinPage = { ...page, curve: { state: "unavailable", reason: "unreachable" }, fresh: { status: "unavailable", reason: "down" } };

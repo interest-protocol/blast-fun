@@ -22,12 +22,11 @@ export type OlderTheses = Readonly<{ launch: string } | { presale: string } | { 
 
 type Page = Readonly<{ items: number; more: boolean }>;
 
-/** `3`, `2,031`, `14.2K`, and `20+` while there are more than were read. Nothing at all is no number. */
+/** `3`, `2,031`, `14.2K`, and `20+` while there are more than were read. Not every page known is no number. */
 export function countText(pages: readonly (Page | null)[]): string | undefined {
   if (pages.some(page => page === null)) return undefined;
   const known = pages as readonly Page[];
   const total = known.reduce((sum, page) => sum + page.items, 0);
-  if (!total) return undefined;
   const text = total < 10_000 ? total.toLocaleString("en-US") : numShortExact({ n: BigInt(total), scale: 0 });
   return known.some(page => page.more) ? text + "+" : text;
 }
@@ -73,8 +72,9 @@ export function useActivityCounts(coinType: string | null, older: OlderTheses | 
   const before = useOlderTheses(older, enabled);
   const orders = useOpenOrders(coinType);
   return {
-    you: countText([orders]),
-    holders: countText([{ items: holders ?? 0, more: false }]),
+    // None is no number here: the tab is the viewer's own, open orders or not.
+    you: orders?.items || orders?.more ? countText([orders]) : undefined,
+    holders: countText([holders === null ? null : { items: holders, more: false }]),
     posts: countText([theses ? { items: theses.length, more: read.hasNextPage } : null, before]),
     vestings: countText([vestings.data ? { items: vestings.data.pages.flatMap(page => page.schedules).length, more: vestings.hasNextPage } : null]),
   };

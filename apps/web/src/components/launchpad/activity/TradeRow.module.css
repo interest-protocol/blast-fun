@@ -95,12 +95,12 @@ a.age:focus-visible { outline: .125rem solid var(--focus-color); outline-offset:
 /* --- Columns --- */
 @container coin-list (min-width: 44rem) {
   .row, .names {
-    --did: ;
-    --who: minmax(8rem, 1.4fr);
-    grid-template-columns: var(--who) 2.25rem minmax(4.5rem, .7fr) var(--did) minmax(4rem, .8fr) minmax(4.75rem, .9fr) minmax(2.75rem, .4fr);
+    --t-did: ;
+    --t-who: minmax(8rem, 1.4fr);
+    grid-template-columns: var(--t-who) 2.25rem minmax(4.5rem, .7fr) var(--t-did) minmax(4rem, .8fr) minmax(4.75rem, .9fr) minmax(2.75rem, .4fr);
     min-block-size: 2.75rem;
   }
-  [data-did] > .list > .row, .names[data-did] { --did: minmax(8rem, 1.7fr); }
+  [data-did] > .list > .row, .names[data-did] { --t-did: minmax(8rem, 1.7fr); }
   .names {
     display: grid;
     align-items: center;
@@ -123,18 +123,18 @@ a.age:focus-visible { outline: .125rem solid var(--focus-color); outline-offset:
     gap: .25rem .5rem;
     align-content: center;
     min-block-size: 3.75rem;
-    padding-inline-start: 3.25rem;
+    padding-inline-start: 3.5rem;
   }
   /* The face takes both lines and widens the trader's own target to them. */
   .row > .trader { grid-area: who; position: static; }
   .trader > * > :not(:first-child) { position: relative; }
-  .trader > ::before { position: absolute; inset: 0 auto 0 0; inline-size: 3.25rem; content: ""; }
+  .trader > ::before { position: absolute; inset: 0 auto 0 0; inline-size: 3.5rem; content: ""; }
   .value { font-size: .9375rem; line-height: 1.25rem; }
   .value { grid-area: value; justify-self: end; }
   .type, .did { grid-area: did; justify-self: start; max-inline-size: 100%; }
   .type[data-folded], .amount { display: none; }
   .row .did b { color: var(--side); font-weight: 500; }
-  .type, .did, .worth, .age { font-size: .8125rem; line-height: 1.125rem; }
+  .type, .did, .worth, .age { font-size: .8125rem; line-height: 1rem; }
   .row .type { font-weight: 500; }
   .worth { grid-area: worth; color: var(--ink-2); }
   .age { grid-area: age; justify-self: end; min-inline-size: 1.75rem; text-align: end; pointer-events: none; }

@@ -208,7 +208,7 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
     {docked && (
       <>
         <div ref={prepareTicket} className={styles.tradeDock} data-coin-trade-dock="">
-          {phone && holdTable && <div ref={holdTable} className={styles.dockTable} />}
+          {phone && holdTable && <div ref={holdTable} className={styles.dockTable} data-coin-table-tabs="" />}
           {!phone && verdict}<DockButton side="buy" onPress={trade} /><DockButton side="sell" onPress={trade} />
         </div>
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => { setOpen(false); setRequest(null); }}>

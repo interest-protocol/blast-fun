@@ -146,8 +146,9 @@ function PeopleList({ kind, label, rows, own, order, facts, openGroups, empty, w
   if (!rows.length) return <EmptyState title={empty} />;
   return <>
     <PeopleTable kind={kind} label={label} rows={rows} own={own} order={order} now={now} observe={observe} facts={facts} openGroups={openGroups} stale={changing || (failed && !moreFailed)} />
-    {failed
-      ? <p role="status">{moreFailed ? "More could not load." : "Delayed. Showing the last update."} {recovery}</p>
+    {failed && !moreFailed
+      ? <p role="status">Delayed. Showing the last update. {recovery}</p>
+      : moreFailed ? <HistoryMore load={retry} label="Loading more" retry="More could not load. Retry" />
       : <HistoryMore load={more} loading={loadingMore} label={kind === "holders" ? "Loading more holders" : "Loading more traders"} />}
   </>;
 }

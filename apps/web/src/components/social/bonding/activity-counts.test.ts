@@ -12,6 +12,6 @@ test("a tab's number is what its list holds, and says when there are more", () =
 });
 
 test("no number is shown for nothing, or while one part is not known", () => {
-  assert.equal(countText([page(0), page(0)]), undefined);
+  assert.equal(countText([page(0), page(0)]), "0");
   assert.equal(countText([page(5), null]), undefined);
 });
