@@ -344,11 +344,12 @@ test("every chart shortcut selects the advertised candles and fits a single sour
     assert.deepEqual(parseChartControls(Object.fromEntries(new URLSearchParams(chartSearch(controls)))), controls);
     assert.ok(rangeIntervals(range).includes(interval));
     assert.equal(chartRequest(controls, NOW).capped, false);
-    assert.deepEqual(chooseCandle(controls, "1s"), LIVE_CHART_CONTROLS);
-    assert.deepEqual(chooseCandle(controls, "15s"), { interval: "15s", range: "all" });
   }
-  assert.deepEqual(chooseCandle(LIVE_CHART_CONTROLS, "30s"), { interval: "30s", range: "all" });
-  assert.deepEqual(chooseCandle({ range: "24h", interval: "5m" }, "1m"), { range: "24h", interval: "1m" });
+  assert.deepEqual(chooseCandle("1s"), LIVE_CHART_CONTROLS);
+  assert.deepEqual(chooseCandle("1h"), { interval: "1h", range: "all" }, "a picked size lets go of the period");
+  const linked = (search: string) => preferredChartControls("range=24h", search, parseChartControls({}), "pool", false, true);
+  assert.deepEqual(linked("?interval=1h"), { interval: "1h", range: "all" }, "and so does a linked one");
+  assert.deepEqual(linked("?interval=1h&range=24h"), { interval: "1h", range: "24h" }, "unless the link names both");
   assert.deepEqual(preferredChartControls("range=7d", "?interval=1s", parseChartControls({}), "pool", false, true), LIVE_CHART_CONTROLS);
 });
 

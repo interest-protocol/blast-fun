@@ -156,10 +156,9 @@ export function linkedInterval(search: string): ChartInterval | undefined {
 
 export const LIVE_CHART_CONTROLS = { interval: "1s", range: "live" } as const satisfies ChartControls;
 
-/** An explicit candle choice always wins. Release a preset that cannot show it. */
-export function chooseCandle(current: ChartControls, interval: ChartInterval): ChartControls {
-  if (interval === "1s") return LIVE_CHART_CONTROLS;
-  return { interval, range: rangeIntervals(current.range).includes(interval) ? current.range : "all" };
+/** A picked size opens on its newest candles, as close as every other: it lets go of the period that was on. */
+export function chooseCandle(interval: ChartInterval): ChartControls {
+  return interval === "1s" ? LIVE_CHART_CONTROLS : { interval, range: "all" };
 }
 
 export const CHART_CONTROLS_COOKIE = "blast-chart-controls";
@@ -260,7 +259,7 @@ export function preferredChartControls(saved: string, search: string, initial: C
   const savedRange = own?.range ?? parse({ range: stored("range") }, initial).range;
   const range = parse({ range: url("range") }, { ...initial, range: savedRange }).range;
   const direct = linkedInterval(search);
-  if (direct && direct !== "1s" && !linkedRange(search)) return chooseCandle({ ...initial, range }, direct);
+  if (direct && direct !== "1s" && !linkedRange(search)) return chooseCandle(direct);
   const options = [url("interval"), own?.range === range ? own.interval : undefined];
   // All history's candle size follows each coin's age, so another coin's never carries over.
   if (range !== "all") options.push(stored(`interval.${range}`), range === stored("range") ? stored("interval") : undefined);

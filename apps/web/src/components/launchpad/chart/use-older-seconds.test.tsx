@@ -50,9 +50,9 @@ const second = (at: number, trades = 1) => ({ bucketStart: at * 1_000, open: "1"
 const chart = (candles: readonly object[], truncated: boolean) => ({ key: "1s|live", curve: { state: "loading" }, migration: null, venue: { state: "available", provenance: {}, data: { poolKey: "cetus:0x1", interval: "1s", candles, truncated } } }) as never;
 
 /** A chart whose connection was lost: `lose` a second, and see what it asked for. */
-async function losing(t: import("node:test").TestContext, answer: () => readonly object[]) {
+async function losing(t: import("node:test").TestContext, answer: () => readonly object[] | Promise<readonly object[]>) {
   const requests: number[] = [];
-  const read = async (_pool: string, request: { to: number }) => { requests.push(request.to); return { candles: answer() as never, through: 1_000_000 }; };
+  const read = async (_pool: string, request: { to: number }) => { requests.push(request.to); return { candles: await answer() as never, through: 1_000_000 }; };
   let shown: ReturnType<typeof useOlderSeconds> | null = null;
   function Chart({ state, live = true }: { state: never; live?: boolean }) {
     shown = useOlderSeconds(state, live, read);
@@ -76,6 +76,17 @@ test("a second the connection was lost in is asked for wherever the viewer is, o
   await lose(120);
   assert.deepEqual(requests, [180_000]);
   assert.deepEqual(trades(), [1, 201]);
+});
+
+test("an answer from before Live corrected a second and lost it again is asked for once more", async (t) => {
+  const early = Promise.withResolvers<readonly object[]>();
+  const answers = [early.promise, [second(120, 7)]];
+  const { requests, lose, render, trades } = await losing(t, () => answers.shift()!);
+  await lose(120);
+  await render([second(120, 7), second(121)]);
+  await render([{ ...second(120, 0), unseen: true }, second(121)]);
+  await act(async () => early.resolve([second(120, 5)]));
+  assert.deepEqual([requests.length, trades()], [2, [1, 7, 1]]);
 });
 
 test("a second that never comes is asked for five times, and the next one lost gets its own", async (t) => {

@@ -13,6 +13,8 @@ export type HeldSeconds = Readonly<{
   complete: boolean;
   /** How many of `older` it keeps, once some were read: those and what rolls on after them. */
   room?: number;
+  /** How often Live began inside a second. A read asked for before the last time can be older than what Live told since. */
+  lost?: number;
 }>;
 
 /** How many seconds a chart keeps of those its live page rolled past, beside the ones it went back for. Then the oldest go. */
@@ -42,6 +44,15 @@ export function missingSeconds({ older, live, complete }: HeldSeconds): readonly
 
 /** `held` once the live page is `page`. The same object when nothing changed. */
 export function followLive(held: HeldSeconds | undefined, page: Pick<ChartCandlePage, "candles" | "truncated">): HeldSeconds {
+  const next = rolled(held, page);
+  if (!held || next === held) return next;
+  const [first] = next.live;
+  const [before] = held.live;
+  const again = first?.unseen && !(before?.unseen && before.bucketStart === first.bucketStart);
+  return { ...next, lost: (held.lost ?? 0) + (again ? 1 : 0) };
+}
+
+function rolled(held: HeldSeconds | undefined, page: Pick<ChartCandlePage, "candles" | "truncated">): HeldSeconds {
   const live = page.candles;
   const whole = page.truncated === false;
   const first = live[0]?.bucketStart;
@@ -93,14 +104,10 @@ export function addOlder(held: HeldSeconds, request: Pick<SecondsRequest, "to" |
   return { ...held, older, complete: page.candles.length < request.limit, room: older.length + ROLLED_SECONDS };
 }
 
-/**
- * `held` with the seconds from `page` in the place of those it has only the last price of. Null when `second`, the one the
- * page was read for, is not on it or was not over yet.
- */
-export function addSecond(held: HeldSeconds, second: number, page: OlderPage): HeldSeconds | null {
+/** `held` with every second that was over by the time `page` was read in the place of its last price alone. */
+export function addSeconds(held: HeldSeconds, page: OlderPage): HeldSeconds {
   const read = new Map(page.candles.filter(({ bucketStart }) => page.through >= bucketStart + 1_000).map((candle) => [candle.bucketStart, candle]));
-  if (!read.has(second)) return null;
-  // Live can have told it whole while the page was on its way.
+  // Live can have told one whole while the page was on its way.
   const found = missingSeconds(held).flatMap((at) => read.get(at) ?? []);
   if (!found.length) return held;
   const kept = held.older.filter(({ unseen, bucketStart }) => !unseen || !read.has(bucketStart));

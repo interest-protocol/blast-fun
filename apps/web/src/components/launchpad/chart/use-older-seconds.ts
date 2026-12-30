@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { PublicError } from "#web/lib/errors.ts";
 import type { ChartCandlePage, ChartState, SourceState } from "./chart-model.ts";
-import { addOlder, addSecond, followLive, missingSeconds, olderRequest, secondRequest, wholePage, type HeldSeconds, type OlderPage, type SecondsRequest } from "./older-seconds.ts";
+import { addOlder, addSeconds, followLive, missingSeconds, olderRequest, secondRequest, wholePage, type HeldSeconds, type OlderPage, type SecondsRequest } from "./older-seconds.ts";
 
 export type ReadOlder = (poolKey: string, request: SecondsRequest, signal: AbortSignal) => Promise<OlderPage | null>;
 
@@ -66,7 +66,7 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
   const filling = useRef<ReadonlyMap<string, Tries>>(new Map());
 
   // One read at a time. After one that brought nothing, `busy` also holds the wait before the next.
-  const load = async (poolKey: string, request: SecondsRequest, count: Tries, place: (seconds: HeldSeconds, page: OlderPage) => HeldSeconds | null) => {
+  const load = async (poolKey: string, request: SecondsRequest, count: Tries, place: (seconds: HeldSeconds, page: OlderPage) => HeldSeconds | null, done: (seconds: HeldSeconds) => boolean = () => true) => {
     const seconds = held.get(poolKey);
     if (!seconds || !read) return;
     const controller = new AbortController();
@@ -79,10 +79,12 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
     if (controller.signal.aborted) return;
     setKept((now) => {
       const before = now.get(poolKey);
-      const after = answer && before && place(before, answer);
-      return after ? new Map(now).set(poolKey, after) : now;
+      // Live lost a second since this was asked for: it is asked for again.
+      const after = answer && before?.lost === seconds.lost ? place(before!, answer) : null;
+      return after && after !== before ? new Map(now).set(poolKey, after) : now;
     });
-    if (answer && place(seconds, answer)) count.missed = 0;
+    const brought = answer && place(seconds, answer);
+    if (brought && done(brought)) count.missed = 0;
     else await new Promise((resolve) => setTimeout(resolve, Math.max(waitMs, RETRY_MS * 2 ** Math.min(count.missed++, 4))));
     if (busy.current !== mine) return;
     busy.current = null;
@@ -111,7 +113,7 @@ export function useOlderSeconds(state: ChartState, live: boolean, read?: ReadOld
     const next = missing.toSorted((a, b) => counts.get(a.target)!.missed - counts.get(b.target)!.missed)[0];
     if (busy.current || !next) return;
     const count = counts.get(next.target)!;
-    if (count.missed < GIVE_UP) void load(next.poolKey, secondRequest(next.second), count, (before, page) => addSecond(before, next.second, page));
+    if (count.missed < GIVE_UP) void load(next.poolKey, secondRequest(next.second), count, addSeconds, (after) => !missingSeconds(after).includes(next.second));
   });
   const stop = () => { busy.current?.controller.abort(); busy.current = null; };
   const dropped = useEffectEvent(() => { if (busy.current && !held.has(busy.current.poolKey)) stop(); });

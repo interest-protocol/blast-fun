@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { ChartCandle, ChartCandlePage } from "./chart-model.ts";
-import { addOlder, addSecond, followLive, missingSeconds, olderRequest, secondRequest, wholePage, type HeldSeconds, type OlderPage } from "./older-seconds.ts";
+import { addOlder, addSeconds, followLive, missingSeconds, olderRequest, secondRequest, wholePage, type HeldSeconds, type OlderPage } from "./older-seconds.ts";
 
 const LIMIT = 40;
 const TRADES = 160;
@@ -26,7 +26,7 @@ class History {
   #first: number;
   #last: number;
   /** Reads on their way, with what the server knew when each was asked for. */
-  #waiting: { corrections: number; place: (now: HeldSeconds) => HeldSeconds | null }[] = [];
+  #waiting: { lost: number | undefined; place: (now: HeldSeconds) => HeldSeconds | null }[] = [];
   #corrections = 0;
   held: HeldSeconds;
 
@@ -88,23 +88,23 @@ class History {
   }
 
   #ask() {
-    const corrections = this.#corrections;
+    const { lost } = this.held;
     const [missing] = missingSeconds(this.held);
     if (missing !== undefined && this.#dice.chance(0.7)) {
       const { to, limit } = secondRequest(missing);
       const page = this.#answer(to, limit);
-      this.#waiting.push({ corrections, place: (now) => addSecond(now, missing, page) });
+      this.#waiting.push({ lost, place: (now) => addSeconds(now, page) });
       return;
     }
     const older = olderRequest(this.held, 1);
     if (!older) return;
     const page = this.#answer(older.to, LIMIT);
-    this.#waiting.push({ corrections, place: (now) => addOlder(now, { to: older.to, limit: LIMIT }, page) });
+    this.#waiting.push({ lost, place: (now) => addOlder(now, { to: older.to, limit: LIMIT }, page) });
   }
 
   #hear() {
     const [read] = this.#waiting.splice(this.#dice.upTo(this.#waiting.length - 1), 1);
-    this.held = read?.place(this.held) ?? this.held;
+    if (read?.lost === this.held.lost) this.held = read?.place(this.held) ?? this.held;
   }
 
   step() {
@@ -114,8 +114,6 @@ class History {
     else if (chance(0.2)) this.#correct();
     else if (chance(0.5)) this.#ask();
     else if (this.#waiting.length) this.#hear();
-    // Left out: a second Live corrected and then lost again, with an answer from before that still on its way.
-    if (this.#cut()) this.#waiting = this.#waiting.filter(({ corrections }) => corrections === this.#corrections);
     this.held = followLive(this.held, this.#live());
   }
 
@@ -123,7 +121,7 @@ class History {
   settle() {
     for (const second of missingSeconds(this.held)) {
       const { to, limit } = secondRequest(second);
-      this.held = addSecond(this.held, second, this.#answer(to, limit, Infinity)) ?? this.held;
+      this.held = addSeconds(this.held, this.#answer(to, limit, Infinity));
     }
   }
 }

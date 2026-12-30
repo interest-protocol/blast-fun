@@ -1319,11 +1319,11 @@ function CompactPlotLoading() {
 function IntervalButtons({ controls, onControls }: Readonly<{ controls: ChartControls; onControls?: (next: ChartControls, exact?: boolean) => void }>) {
   const offered = rangeIntervals(controls.range);
   const items = offered.map(value => ({ value, label: value }));
-  return <span className={styles.intervalPicker} data-interval-choices=""
+  return <span className={styles.intervalPicker} data-interval-choices="period"
     data-unset={!items.some(item => item.value === controls.interval) || undefined}>
     <Seg aria-label="Candle interval" size="md" items={items} value={controls.interval}
       onRepick={() => onControls?.(controls)}
-      onValueChange={(interval) => onControls?.(chooseCandle(controls, interval), true)} disabled={!onControls} />
+      onValueChange={(interval) => onControls?.(interval === "1s" ? LIVE_CHART_CONTROLS : { ...controls, interval }, true)} disabled={!onControls} />
   </span>;
 }
 
@@ -1339,7 +1339,7 @@ function IntervalChoices({ controls, onControls, livePreset, phone, current }: I
   return <div className={styles.choices} data-interval-choices="">
     {sizes.map(choice => <KitButton key={choice} ref={choice === controls.interval ? current : undefined} size={phone ? "lg" : "sm"} className={toolbar.filter}
       aria-pressed={controls.interval === choice}
-      onClick={() => onControls?.(choice === controls.interval ? controls : chooseCandle(controls, choice), true)}>{choice}</KitButton>)}
+      onClick={() => onControls?.(choice === controls.interval ? controls : chooseCandle(choice), true)}>{choice}</KitButton>)}
   </div>;
 }
 
