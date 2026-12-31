@@ -95,7 +95,7 @@ const VERB = { buy: "bought", sell: "sold", join: "backed" } as const;
 export function lastTickerTrade(trade: LiveTrade | null, names: TapeNames): PhoneTickerBuy | null {
   if (!trade) return null;
   const { atMs, coin, id, side } = trade;
-  const who = whoOf({ ...trade, account: undefined }, names);
+  const who = whoOf({ ...trade, account: undefined }, names, 0);
   return {
     id, atMs, big: false, verb: VERB[side], worth: worthOf(trade) ?? undefined, details: utc(atMs),
     who: { name: who?.name ?? "A trader", avatar: who?.src ?? null, tone: buyerTone(who?.toneKey ?? "a trader") },

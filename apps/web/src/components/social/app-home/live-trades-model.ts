@@ -13,7 +13,7 @@ import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { numberDecimal, readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
 import { isTestQuoteType } from "#web/lib/test-launches.ts";
 
-import type { TapeNames } from "../buy-alerts/tape-names.ts";
+import { ANSWER_TTL_MS, type TapeNames } from "../buy-alerts/tape-names.ts";
 import { amountText, homeCoinHref } from "../coin-home/home-model.ts";
 import { statKey } from "./app-home-live.ts";
 import type { HomeTickerTrade } from "./use-home-board.ts";
@@ -31,8 +31,11 @@ export type LiveTrade = Readonly<{
   side: "buy" | "sell" | "join";
   /** Its parts, each once however many feeds report it: by the indexer's row, or by `tickerFill` until that row is known. */
   fills: ReadonlyMap<string, Fill>;
-  /** The trader's public account, or the wallet when no account names it; neither on a trade nobody reported a trader for. */
-  account?: Readonly<{ callsign: string; avatar: string | null }>;
+  /**
+   * The trader's public account, or the wallet when no account names it; neither on a trade nobody reported a trader for.
+   * `readAtMs`: when the server said so. The account may go private after that, so its name lapses as one on the tape does.
+   */
+  account?: Readonly<{ callsign: string; avatar: string | null; readAtMs: number }>;
   wallet?: string;
   /** The viewer's own Following read has it. */
   followed?: true;
@@ -51,7 +54,7 @@ export const LIVE_SHOWN = 40;
 /** A row of either read: everyone's newest trades, or the ones by people the viewer follows. */
 export type ReadEvent = HomeActivityStreamEvent | Extract<HomeFollowingResponse, { mode: "tape" }>["events"][number];
 /** One answer of the server, newest first. `more`: it stopped at its limit, with older rows left out. `followed`: it is the viewer's own Following read. */
-export type ReadPage = Readonly<{ events: readonly ReadEvent[]; more: boolean; followed?: true }>;
+export type ReadPage = Readonly<{ events: readonly ReadEvent[]; readAtMs: number; more: boolean; followed?: true }>;
 const SIDES = { trade_buy: "buy", trade_sell: "sell", presale_commit: "join" } as const;
 
 /** `checkpoint:slot` of an event cursor: its transaction. */
@@ -86,10 +89,18 @@ function cutTransactions(pages: readonly ReadPage[]): ReadonlySet<string> {
   return new Set(ends.flatMap((end) => end === null || passed(end) ? [] : [end]));
 }
 
+/** Who made each row, by the page that was read last: an account that went private since the other page is not named again. */
+function traders(pages: readonly ReadPage[]): ReadonlyMap<string, Pick<LiveTrade, "account" | "wallet">> {
+  return new Map(pages.toSorted((a, b) => a.readAtMs - b.readAtMs).flatMap(({ events, readAtMs }) => events.map(({ activity_id, actor }) => [
+    activity_id, actor.type === "account" ? { account: { callsign: actor.callsign, avatar: actor.avatar_url, readAtMs } } : { wallet: actor.address },
+  ] as const)));
+}
+
 /** The server's trades: each transaction once, with each of its parts once. */
 export function readTrades(...pages: readonly ReadPage[]): readonly LiveTrade[] {
   const trades = new Map<string, LiveTrade>();
   const cut = cutTransactions(pages);
+  const who = traders(pages);
   const mine = new Set(pages.flatMap(({ events, followed }) => followed ? events.map(({ activity_id }) => activity_id) : []));
   for (const event of distinctRows(pages.flatMap(({ events }) => events))) {
     if (event.kind === "presale_claim" || !listed(event.coin, event.quote?.quote_type)) continue;
@@ -99,8 +110,7 @@ export function readTrades(...pages: readonly ReadPage[]): readonly LiveTrade[] 
     const last = trades.get(id) ?? {
       id, side, atMs: event.occurred_at_ms, position: event.activity_id, fills: new Map(), coin: event.coin, capUsd: capOf(event),
       ...(cut.has(transactionOf(event.activity_id)) && { cut: true }),
-      ...(event.actor.type === "account"
-        ? { account: { callsign: event.actor.callsign, avatar: event.actor.avatar_url } } : { wallet: event.actor.address }),
+      ...who.get(event.activity_id),
     };
     trades.set(id, { ...last, ...(mine.has(event.activity_id) && { followed: true }), fills: new Map([...last.fills, ...fillsOf(event)]) });
   }
@@ -161,6 +171,12 @@ export function keepParts(before: readonly LiveTrade[], now: readonly LiveTrade[
     const whole = trade.cut && known.get(trade.id);
     return whole ? { ...trade, fills: serverFills(whole.fills, trade), cut: whole.cut } : trade;
   });
+}
+
+/** The rows the reader holds in place, each as the panel knows it now: a name that is gone or a corrected amount shows there too. */
+export function heldTrades(held: readonly LiveTrade[], now: readonly LiveTrade[]): readonly LiveTrade[] {
+  const known = new Map(now.map((trade) => [trade.id, trade]));
+  return held.map((trade) => known.get(trade.id) ?? trade);
 }
 
 /** A new trade at the front of what has landed. A later report of the same trade can only add a part or its trader. */
@@ -229,10 +245,30 @@ export function followedTrades(trades: readonly LiveTrade[], { people, coins }: 
     || keys.has(statKey(coin.coin_type)) || (coin.presale_id !== null && keys.has(statKey(coin.presale_id))));
 }
 
-/** Named by the server's answer for this trade alone, and by nobody while the device's "Show trader names" is off. Who a followed wallet is today says nothing about a trade made before they shared it. */
-export function whoOf(trade: LiveTrade, names: TapeNames): SideTrade["who"] {
+/** The names a read brought stand this long, as one on the tape does. */
+const lapseOf = ({ readAtMs }: NonNullable<LiveTrade["account"]>) => readAtMs + ANSWER_TTL_MS;
+
+/** When a name last lapsed on these trades (0: none has), and when the next one does (null: none is left). */
+export function nameLapses(trades: readonly LiveTrade[], nowMs: number): Readonly<{ last: number; next: number | null }> {
+  let last = 0;
+  let next: number | null = null;
+  for (const { account } of trades) {
+    if (!account) continue;
+    const at = lapseOf(account);
+    if (at <= nowMs) last = Math.max(last, at);
+    else next = Math.min(next ?? at, at);
+  }
+  return { last, next };
+}
+
+/**
+ * Named by the server's answer for this trade alone while it stands, then by the tape's, and by nobody while the device's
+ * "Show trader names" is off. Who a followed wallet is today says nothing about a trade made before they shared it.
+ */
+export function whoOf(trade: LiveTrade, names: TapeNames, namedAtMs: number): SideTrade["who"] {
   if (trade.account && !names.naming) return null;
-  const named = trade.account ?? (trade.position === undefined ? undefined : names.trades.get(trade.position));
+  const read = trade.account && namedAtMs < lapseOf(trade.account) ? trade.account : undefined;
+  const named = read ?? (trade.position === undefined ? undefined : names.trades.get(trade.position));
   if (named) return { name: named.callsign, src: named.avatar, toneKey: named.callsign, href: profilePath(named.callsign) };
   return trade.wallet === undefined ? null : { name: shortAddress(trade.wallet, 4, 4), toneKey: trade.wallet, href: `/wallet/${trade.wallet}` };
 }
@@ -250,9 +286,12 @@ export function worthOf({ fills }: Pick<LiveTrade, "fills">): string | null {
   return amountText({ ...first, atoms: String(quotes.reduce((sum, { atoms }) => sum + BigInt(atoms), 0n)) });
 }
 
-/** A row as the panel draws it. `hides`: the viewer hides their amounts, and this trade is or may be theirs. */
-export function sideTrade(trade: LiveTrade, names: TapeNames, nowMs: number, hides: (who: string | null) => boolean): SideTrade {
-  const who = whoOf(trade, names);
+/**
+ * A row as the panel draws it. `namedAtMs`: when a name last lapsed, on this device's clock like the reads; `nowMs` is the server's.
+ * `hides`: the viewer hides their amounts, and this trade is or may be theirs.
+ */
+export function sideTrade(trade: LiveTrade, names: TapeNames, { nowMs, namedAtMs }: Readonly<{ nowMs: number; namedAtMs: number }>, hides: (who: string | null) => boolean): SideTrade {
+  const who = whoOf(trade, names, namedAtMs);
   const amount = hides(trade.account?.callsign ?? trade.wallet ?? null) ? null : worthOf(trade);
   const cap = trade.capUsd === null ? null : readableUsdWhole(numberDecimal(trade.capUsd));
   const { coin } = trade;

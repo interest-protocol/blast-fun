@@ -10,7 +10,7 @@ import { recheckFailed } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { useTapeNames } from "../buy-alerts/tape-names.ts";
+import { ANSWER_TTL_MS, useTapeNames } from "../buy-alerts/tape-names.ts";
 import { followingTapeQuery, readHomeJson } from "../coin-home/home-client.ts";
 import { tabActivityHints } from "../home/activity-hints.ts";
 import type { FreshnessHint } from "../home/feed-freshness.ts";
@@ -23,13 +23,20 @@ import type { HomeTickerTrade } from "./use-home-board.ts";
 /** The first page of the day's trades: more than the panel lists, since a transaction can fill several rows. */
 const LIVE_PAGE = `${SOCIAL_HOME_ACTIVITY_STREAM_PATH}?window=24h&limit=50`;
 /**
- * After a trade lands, the server's list is read again no sooner than this: it names the trader and carries any coin the
- * board does not show. Every trade on the board is in the panel before that, from the hint alone. A tab where nothing
- * trades reads it once. A read that failed counts too. The answer is shared at the edge for ten seconds.
+ * After a trade lands, the server's list is read again, no sooner than this after the last time a trade asked for it: it
+ * names the trader and carries any coin the board does not show. Every trade on the board is in the panel before that,
+ * from the hint alone. A read that failed counts too.
  */
 export const NAMES_EVERY_MS = 60_000;
 /** Tabs hear of one trade together, so each waits a little longer than the last. */
 const SPREAD_MS = 5_000;
+/**
+ * A panel on screen reads the list again before the names it brought lapse (`whoOf`), so a market where nothing trades
+ * keeps them, and an account that went private loses its own.
+ */
+const RENEW_MS = ANSWER_TTL_MS - SPREAD_MS;
+/** The answer is shared at the edge for this long, so nothing is newer before. */
+export const SHARED_MS = 10_000;
 /** A report of an older trade is a catch-up. The next read has it in its place. */
 const FRESH_MS = 60_000;
 
@@ -40,6 +47,12 @@ export const liveTradesQuery = () => queryOptions({
 });
 
 const noToken = async () => null;
+
+/** A list with names on it is read again while it is on screen, and when the tab comes back to it. A failed read waits as every other does. */
+const RENEWED = {
+  refetchInterval: (query: Parameters<typeof recheckFailed>[0]) => query.state.status === "error" ? recheckFailed(query) : RENEW_MS,
+  refetchOnWindowFocus: true,
+} as const;
 
 export function rowsOf(board: Board | null): readonly AppHomeCoin[] {
   return board ? APP_HOME_COLUMNS.flatMap((column) => board[column]) : [];
@@ -95,14 +108,17 @@ function useLandedTrades(rows: readonly AppHomeCoin[], latest: HomeTickerTrade |
 }
 
 /** The day's newest trades, as one page of the server's. */
-export const everyonesPage = (page: HomeActivityStreamPage | undefined): ReadPage => ({ events: page?.events ?? [], more: page?.next_cursor != null });
+export const everyonesPage = (page: HomeActivityStreamPage | undefined, readAtMs: number): ReadPage => ({ events: page?.events ?? [], readAtMs, more: page?.next_cursor != null });
+
+type Answer<T> = Readonly<{ data: T | undefined; dataUpdatedAt: number }>;
+const NO_ANSWER = { data: undefined, dataUpdatedAt: 0 };
 
 /** The server's trades. An answer that stops in the middle of a transaction keeps the parts the last one had. */
-function useReadTrades(everyone: HomeActivityStreamPage | undefined, followed: ReadPage["events"] | undefined): readonly LiveTrade[] {
+function useReadTrades(everyone: Answer<HomeActivityStreamPage>, followed: Answer<Readonly<{ events: ReadPage["events"] }>>): readonly LiveTrade[] {
   const answer = useMemo(() => readTrades(
-    everyonesPage(everyone),
-    { events: followed ?? [], more: followed?.length === HOME_TAPE_LIMIT, followed: true },
-  ), [everyone, followed]);
+    everyonesPage(everyone.data, everyone.dataUpdatedAt),
+    { events: followed.data?.events ?? [], readAtMs: followed.dataUpdatedAt, more: followed.data?.events.length === HOME_TAPE_LIMIT, followed: true },
+  ), [everyone.data, everyone.dataUpdatedAt, followed.data, followed.dataUpdatedAt]);
   const [known, setKnown] = useState({ answer, trades: answer });
   if (known.answer === answer) return known.trades;
   const trades = keepParts(known.trades, answer);
@@ -112,30 +128,38 @@ function useReadTrades(everyone: HomeActivityStreamPage | undefined, followed: R
 
 type LiveRead = Readonly<{ state: Pick<QueryState, "status" | "error" | "dataUpdatedAt" | "errorUpdatedAt" | "errorUpdateCount"> }>;
 
-/** How long until the server's list may be read again: a while after the last answer or failure, and never inside the wait a refusal asked for. */
-export function readAgainInMs(query: LiveRead | undefined, nowMs: number): number {
+/** How long until a trade may have the server's list read again: a while after the last one that did (`askedAtMs`) or a failure, and never inside the wait a refusal asked for. */
+export function readAgainInMs(query: LiveRead | undefined, askedAtMs: number, nowMs: number): number {
   if (!query) return 0;
   const { dataUpdatedAt, errorUpdatedAt } = query.state;
   const refused = recheckFailed(query) || 0;
-  return Math.max(0, Math.max(dataUpdatedAt, errorUpdatedAt) + NAMES_EVERY_MS - nowMs, errorUpdatedAt + refused - nowMs);
+  return Math.max(0, Math.max(askedAtMs, errorUpdatedAt) + NAMES_EVERY_MS - nowMs, dataUpdatedAt + SHARED_MS - nowMs, errorUpdatedAt + refused - nowMs);
 }
 
 /** Asks for the server's list again, once however many trades landed meanwhile, and not at all once the panel is gone. */
 function useReadAgain(on: boolean): () => void {
   const client = useAppQueryClient();
   const timer = useRef<number | undefined>(undefined);
+  const askedAt = useRef(0);
   useEffect(() => {
     if (on) return () => { window.clearTimeout(timer.current); timer.current = undefined; };
   }, [on]);
   return () => {
     if (timer.current !== undefined) return;
     const { queryKey } = liveTradesQuery();
-    const waitMs = () => readAgainInMs(client.getQueryCache().find({ queryKey, exact: true }), Date.now());
+    const landedAt = Date.now();
+    const known = () => client.getQueryCache().find({ queryKey, exact: true });
+    const waitMs = () => readAgainInMs(known(), askedAt.current, Date.now());
     const read = () => {
+      timer.current = undefined;
+      // Another read answered while this one waited, so it has the trade.
+      const answeredAt = known()?.state.dataUpdatedAt ?? 0;
+      if (answeredAt >= landedAt) { askedAt.current = answeredAt; return; }
+      // Or it was refused.
       const left = waitMs();
-      // Another read answered or was refused while this one waited.
-      timer.current = left > 0 ? window.setTimeout(read, left) : undefined;
-      if (left === 0) void client.refetchQueries({ queryKey, exact: true, type: "active" }, { cancelRefetch: false });
+      if (left > 0) { timer.current = window.setTimeout(read, left); return; }
+      askedAt.current = Date.now();
+      void client.refetchQueries({ queryKey, exact: true, type: "active" }, { cancelRefetch: false });
     };
     timer.current = window.setTimeout(read, waitMs() + Math.random() * SPREAD_MS);
   };
@@ -155,14 +179,14 @@ export function useLiveTrades({ board, latest, on, following }: Readonly<{
   const client = useAppQueryClient();
   const viewer = useSocialViewer();
   const names = useTapeNames();
-  const read = useQuery({ ...liveTradesQuery(), enabled: on }, client);
+  const read = useQuery({ ...liveTradesQuery(), enabled: on, ...RENEWED }, client);
   const mine = following && viewer.signedIn && viewer.getAccessToken !== undefined;
-  const tape = useQuery({ ...followingTapeQuery(viewer.getAccessToken ?? noToken, viewer.callsign ?? "", "24h"), enabled: on && mine }, client);
+  const tape = useQuery({ ...followingTapeQuery(viewer.getAccessToken ?? noToken, viewer.callsign ?? "", "24h"), enabled: on && mine, ...RENEWED }, client);
   const { ids } = useWatchlistSnapshot(mine);
 
   const rows = useMemo(() => rowsOf(board), [board]);
   const landed = useLandedTrades(rows, latest, on, useReadAgain(on));
-  const answered = useReadTrades(read.data, mine ? tape.data?.events : undefined);
+  const answered = useReadTrades(read, mine ? tape : NO_ANSWER);
   const trades = useMemo(() => {
     const all = mergeTrades(answered, landed, boardTrades(rows));
     return (mine ? followedTrades(all, { people: names.people, coins: ids }) : all).slice(0, LIVE_SHOWN);

@@ -59,7 +59,7 @@ function useNamed(trade: LiveTrade | null, readAtMs: number): void {
 export function useLastTrade(initial: AppHome | null, on: boolean, ticker: HomeTickerTrade | null): LiveTrade | null {
   const { data, dataUpdatedAt } = useOneRead(on && !ticker);
   const board = useMemo(() => boardTrades(rowsOf(initial?.columns ?? null)), [initial]);
-  const trades = useMemo(() => mergeTrades(readTrades(everyonesPage(data)), [], board), [data, board]);
+  const trades = useMemo(() => mergeTrades(readTrades(everyonesPage(data, dataUpdatedAt)), [], board), [data, dataUpdatedAt, board]);
   const own = ownKeys(useContext(SocialAccountContext));
   const hides = useHidesOwn();
   const newest = trades.find(({ account, wallet }) => {
