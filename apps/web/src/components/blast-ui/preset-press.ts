@@ -4,12 +4,13 @@
 // | ------------------------------------------ | -------------------------- | ------- | -------------------------------------------- |
 // | Seen, on this button and coin              | Buys                       | Nothing | Buys what was pressed; nothing if a tab did it |
 // | Seen, on another button or coin            | Nothing                    | Nothing | Nothing                                      |
+// | Unclear: names no pointer, several let go  | Each buys                  | None buys, whichever comes first | Each buys what was pressed; none if a tab did it |
 // | Began before the page watched              | Nothing, however often     | Nothing | Nothing                                      |
 // | None, and clicked as a pointer does        | Nothing, then the same one a second later buys | Starts over | Starts over          |
 // | None, clicked by a tool without a pointer  | Buys what it shows         | Buys what it shows, a second after another tab changed it | Same |
 //
 // A click that names no pointer, in a browser that never does, may belong to any press just let go. It buys only if none of
-// them is an old one and one of them was on this button.
+// them is an old one and one of them was on this button. If one is, none of their clicks buys, whichever comes first.
 
 /** Less than this between a new amount and a press on it: the trader pressed for the one before. */
 const READ_MS = 1_000;
@@ -71,8 +72,10 @@ function pressOf(click: MouseEvent): Press | null | undefined {
   const all = [...released];
   const newest = all.at(-1)?.[1].at ?? 0;
   const possible = all.filter(([, { at }]) => newest - at < CLICK_MS);
-  const its = possible.find(([, { press }]) => !press || outdated(press))
-    ?? possible.findLast(([, { press }]) => press?.button === buttonOf(click.target)) ?? possible.at(-1);
+  const old = possible.find(([, { press }]) => !press || outdated(press));
+  // Nobody can tell which click is the old one's, now or at the next click: none of them buys.
+  if (old) for (const [id, { at }] of possible) released.set(id, { at, press: null });
+  const its = old ?? possible.findLast(([, { press }]) => press?.button === buttonOf(click.target)) ?? possible.at(-1);
   if (!its) return undefined;
   released.delete(its[0]);
   return its[1].press;

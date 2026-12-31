@@ -34,7 +34,7 @@ const plain = () => on("a").click();
 const wait = (ms: number) => { now += ms; };
 
 /** Every kind of click: `steps` makes it, with `change` where the amount can change. It buys after the changes in `buys`, else nothing. */
-const ROWS: readonly Readonly<{ press: string; buys: readonly Change[]; steps: (change: () => void) => void }>[] = [
+const ROWS: readonly Readonly<{ press: string; buys: readonly Change[]; times?: number; steps: (change: () => void) => void }>[] = [
   // The trader saw it: pressed on this button.
   { press: "seen, held", buys: ["unchanged", "changed back"], steps: (change) => { down(); change(); up(); click(); } },
   { press: "seen, held for long", buys: ["unchanged", "changed back"], steps: (change) => { down(); change(); wait(9_000); up(); click(); } },
@@ -57,6 +57,8 @@ const ROWS: readonly Readonly<{ press: string; buys: readonly Change[]; steps: (
   { press: "seen, the button became another coin's", buys: [], steps: (change) => { down(); change(); on("a").setAttribute("aria-label", "Quick buy of c"); up(); click(); on("a").setAttribute("aria-label", "Quick buy of a"); } },
   { press: "a click doesn't take another pointer's release", buys: [], steps: (change) => { change(); wait(1_000); down("a", 2); up("a", 2); click(1); } },
   { press: "a click without a pointer, when an old press may be its own", buys: ["unchanged", "changed back"], steps: (change) => { down("a", 1); up("a", 1); change(); down("a", 2); up("a", 2); click(null); } },
+  { press: "two clicks without a pointer, an old press's and a new one's, whichever comes first", buys: ["unchanged", "changed back"], times: 2, steps: (change) => { down("a", 1); up("a", 1); change(); down("a", 2); up("a", 2); click(null); click(null); } },
+  { press: "seen, a second after two such clicks", buys: ALL, steps: (change) => { down("b", 1); up("b", 1); change(); down("b", 2); up("b", 2); click(null, "b"); click(null, "b"); wait(1_000); bought = []; down("a", 3); up("a", 3); click(null); } },
   { press: "a canceled one", buys: [], steps: (change) => { down(); change(); point("pointercancel", "a", 1); click(); } },
   // Begun before the page watched: never, however often.
   { press: "begun too early", buys: [], steps: (change) => { change(); wait(1_000); up(); click(); wait(1_000); up("a", 2); click(2); wait(1_000); up("a", 3); click(3); } },
@@ -77,13 +79,13 @@ const ROWS: readonly Readonly<{ press: string; buys: readonly Change[]; steps: (
 
 test("every kind of click buys only an amount its trader saw", async (t) => {
   t.mock.method(performance, "now", () => now);
-  for (const { press, buys, steps } of ROWS) for (const change of ALL) {
+  for (const { press, buys, times = 1, steps } of ROWS) for (const change of ALL) {
     now += 100_000;
     presetSpends("old");
     const stop = watchPresses();
     bought = [];
     steps(CHANGES[change]);
-    assert.deepEqual(bought, buys.includes(change) ? ["a"] : [], `press: ${press}; amount: ${change}`);
+    assert.deepEqual(bought, buys.includes(change) ? Array(times).fill("a") : [], `press: ${press}; amount: ${change}`);
     stop();
     // A key's click comes in the turn of its key.
     await new Promise((done) => setTimeout(done));
