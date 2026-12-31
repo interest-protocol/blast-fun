@@ -395,7 +395,7 @@ test("regression: letting go of a Buy buys only the coin and amount that were on
   await down();
   await key("keydown", "u");
   await key("keydown", "u");
-  await buys(up, "the currency is back to what it was");
+  await stopped(up, "the currency changed and is back to what it was");
 
   await down();
   await stopped(() => up(1, "next"), "let go on the button of another coin");
