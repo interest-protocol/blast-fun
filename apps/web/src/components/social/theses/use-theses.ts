@@ -7,7 +7,8 @@ import { askNameAgain, useSure } from "#web/components/launchpad/activity/name-a
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { healsByItself, QueryRefusal } from "#web/lib/query/client.ts";
+import { PublicError } from "#web/lib/errors.ts";
+import { healsByItself } from "#web/lib/query/client.ts";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
@@ -133,7 +134,8 @@ export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedA
         if (posted && answer?.positions?.[posted]) dropPostedPosition(client, scope);
         return { answer, asked: new Set(ids), atMs: Date.now() };
       } catch (error) {
-        if (error instanceof QueryRefusal && error.httpStatus === 401) {
+        // Whatever its body said, or could not say.
+        if (error instanceof PublicError && error.httpStatus === 401) {
           client.setQueryData<Told>(queryKey, (told) => told && NOTHING_TOLD);
           dropPostedPosition(client, scope);
         }
