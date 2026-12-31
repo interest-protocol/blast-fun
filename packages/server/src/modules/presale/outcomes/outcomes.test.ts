@@ -33,6 +33,7 @@ import type {
   PresaleCommitment,
   PresaleOutcomeRecord,
 } from "./store.ts";
+import { runAsOwnWork, trackRequestWork } from "@blast/server/lib/request-work.ts";
 import { createPresaleOutcomeRecorder } from "./recorder.ts";
 import { createPresaleOutcomeRoutes, parsePresaleOutcomeRequest } from "./routes.ts";
 import { createPresaleVisitorRouteHandler } from "./visitor.ts";
@@ -763,6 +764,21 @@ test("AC-4: the recorder links a sponsored commit's Privy account to its outcome
       [digests.commit, senders.committer, null, null],
     ],
   );
+});
+
+test("regression: a buy recorded outside a request never takes one of the node's places for good, and its job records it", async () => {
+  const node = createPresaleOutcomeFixtureNode();
+  const store = new MemoryStore();
+  const verify = createPresaleOutcomeVerifier(async () => node.source, { trackWork: trackRequestWork, maxConcurrent: 2 });
+  const recorder = createPresaleOutcomeRecorder({
+    store, verify, embeddedWallet: (did) => trackRequestWork(Promise.resolve(did === DID_EMBEDDED ? senders.embedded : null)), pendingRetryDelaysMs: [0, 0, 0],
+  });
+  const buy = { presaleId, txDigest: digests.sponsored, privyDid: DID_EMBEDDED };
+  assert.deepEqual(await recorder.recordSponsoredCommit(buy), { status: "unavailable", reason: "node-unavailable" });
+  assert.deepEqual(await recorder.recordSponsoredCommit(buy), { status: "unavailable", reason: "node-unavailable" });
+  assert.deepEqual(await runAsOwnWork(() => recorder.recordSponsoredCommit(buy)), { status: "recorded" }, "its places came back");
+  assert.equal(store.outcomes.length, 1);
+  assert.equal(store.outcomes[0]!.privyDid, DID_EMBEDDED);
 });
 
 test("the sponsored recorder waits out a pending transaction within its retries, never throws, and counts a buy it could not record", async (t) => {

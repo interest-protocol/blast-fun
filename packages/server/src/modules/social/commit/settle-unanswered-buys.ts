@@ -4,6 +4,7 @@ import { MISSING_PROVES_UNSENT_FOR_MS } from "@blast/core/lib/sui/sent-transacti
 import { autocommitRead } from "@blast/core/modules/database/transaction.ts";
 import { recordPresaleMetric } from "@blast/core/modules/presale/redaction/redaction.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
+import { runAsOwnWork } from "@blast/server/lib/request-work.ts";
 import type { PresaleOutcomeRecorder } from "@blast/server/modules/presale/outcomes/recorder.ts";
 import { presaleOutcomeRecorder } from "@blast/server/modules/presale/outcomes/runtime.ts";
 import { chainPayment } from "@blast/server/modules/social/promotions/chain-payment.ts";
@@ -37,17 +38,20 @@ async function readUnanswered(pool: Pool, now: Date): Promise<readonly Unanswere
  * One pass, every minute on each API server: asks Sui about each presale buy that was sent and never got its answer
  * (the tab closed, the node was slow) and writes what it says. So the buy counts for its account without the buyer
  * coming back, and one that never reached Sui stops holding back the next. Every write is guarded by the row's state
- * and the outcome is recorded once per event, so two servers settling one buy change it once.
+ * and the outcome is recorded once per event, so two servers settling one buy change it once. No request started it, so
+ * what it asks the node and Privy is its own work.
  */
 export async function settleUnansweredBuys(
   { pool = databaseFor("write"), clock = () => new Date(), ask = chainPayment, record = (buy) => presaleOutcomeRecorder().recordSponsoredCommit(buy) }: Readonly<{
     pool?: Pool; clock?: () => Date; ask?: typeof chainPayment; record?: PresaleOutcomeRecorder["recordSponsoredCommit"];
   }> = {},
 ): Promise<void> {
-  const store = new PostgresSponsorExecutions(pool);
-  for (const buy of await readUnanswered(pool, clock())) {
-    const outcome = await ask({ signal: AbortSignal.timeout(5_000), store, reservation: buy });
-    if (outcome === "paid") await record({ presaleId: buy.presaleId, txDigest: buy.digest, privyDid: privyAccountOf(buy.accountKey) });
-    recordPresaleMetric("presale.sponsor_execute", { outcome: `unanswered_${outcome}`, intent: "commit" });
-  }
+  await runAsOwnWork(async () => {
+    const store = new PostgresSponsorExecutions(pool);
+    for (const buy of await readUnanswered(pool, clock())) {
+      const outcome = await ask({ signal: AbortSignal.timeout(5_000), store, reservation: buy });
+      if (outcome === "paid") await record({ presaleId: buy.presaleId, txDigest: buy.digest, privyDid: privyAccountOf(buy.accountKey) });
+      recordPresaleMetric("presale.sponsor_execute", { outcome: `unanswered_${outcome}`, intent: "commit" });
+    }
+  });
 }

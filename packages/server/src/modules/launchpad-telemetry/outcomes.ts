@@ -267,13 +267,11 @@ export function createCompletedEventVerifier<
       }, timeoutMs);
     });
     try {
-      const reading = (input.trackWork ?? ((promise) => promise))(
-        Promise.resolve().then(() => read(configured, report, controller.signal)),
-      );
+      const reading = Promise.resolve().then(() => read(configured, report, controller.signal));
+      // Before `trackWork`, which throws outside a request: the slot comes back all the same.
       // A visible timeout cannot free the actual provider concurrency slot.
       void reading.then(() => { inFlight -= 1; }, () => { inFlight -= 1; });
-      reading.catch(() => undefined);
-      return await Promise.race([reading, deadline]);
+      return await Promise.race([(input.trackWork ?? ((promise) => promise))(reading), deadline]);
     } catch {
       return { status: "unavailable", reason: "node-unavailable" };
     } finally {
