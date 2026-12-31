@@ -20,21 +20,17 @@ function Move({ move }: Pick<FlowReading, "move">) {
   return <span className={styles.move} data-direction={move === null ? undefined : priceDirection(move)}>{move === null ? NO_VALUE : shortChange(move)}</span>;
 }
 
-/** The dollars that weigh the bar: only with a price on every trade. $100 bought and $1 sold is not 99% buying when another sell has none. */
-const weighedDollars = ({ dollars, unpriced }: FlowReading) => dollars && !unpriced ? dollars : null;
-
-/** Buys' share of the window: of its dollars when every trade has them, of its trades otherwise. Null with nothing to weigh. */
-function buyShare(reading: FlowReading): number | null {
-  const dollars = weighedDollars(reading);
-  const [buy, sell] = dollars ? [dollars.bought, dollars.sold] : [reading.trades?.buys ?? 0, reading.trades?.sells ?? 0];
+/** Buys' share of the window: of its dollars when both sides have them, of its trades otherwise. Null with nothing to weigh. */
+function buyShare({ dollars, trades }: FlowReading): number | null {
+  const [buy, sell] = dollars?.net ? [dollars.net.bought, dollars.net.sold] : [trades?.buys ?? 0, trades?.sells ?? 0];
   return buy + sell > 0 ? (buy / (buy + sell)) * 100 : null;
 }
 
-/** The two sides mirror each other: each label at its own edge with its trades, and their dollars under them. */
-function Side({ label, trades, dollars, side }: Readonly<{ label: string; trades: number | null | undefined; dollars?: string; side: "up" | "down" }>) {
+/** The two sides mirror each other: each label at its own edge with its trades, and their dollars under them. A dash is the side that lacks them beside one that does not. */
+function Side({ label, trades, dollars, side }: Readonly<{ label: string; trades: number | null | undefined; dollars?: string | null; side: "up" | "down" }>) {
   return <span className={styles.side} data-side={side}>
     <span>{label} {trades === undefined ? <SkeletonText>000</SkeletonText> : <b>{trades === null ? NO_VALUE : count(trades)}</b>}</span>
-    <span>{dollars}</span>
+    <span>{dollars === null ? NO_VALUE : dollars}</span>
   </span>;
 }
 
@@ -47,9 +43,9 @@ function flowNote(window: FlowWindow, reading: FlowReading, tracked: boolean): r
   if (!trades.buys && !trades.sells) return [over, "There were none."];
   return [
     over,
-    weighedDollars(reading) ? "The bar compares dollars bought with dollars sold."
-      : `${unpriced ? `${qty(unpriced)} ${unpriced === 1 ? "trade has" : "trades have"} no price` : "The dollars on each side are not known"}, so the bar compares the number of trades.`,
-    ...dollars ? dollarFacts(dollars, Boolean(unpriced), asOf) : [],
+    dollars?.net ? "The bar compares dollars bought with dollars sold."
+      : `${unpriced ? `${qty(unpriced)} ${unpriced === 1 ? "trade has" : "trades have"} no price` : "Blast does not have the dollars of both sides"}, so the bar compares the number of trades.`,
+    ...dollars ? dollarFacts(dollars, asOf) : [],
   ];
 }
 
@@ -60,10 +56,10 @@ function counted({ asOf }: FlowReading, dollars: FlowDollars | null | undefined)
   return asOf && (dollars?.pricedIn ? `at the ${asOf} ${dollars.pricedIn} price` : `as of ${asOf}`);
 }
 
-/** What stands behind the dollars: their net or, when some trades have none, what the others come to; the price they use, and the wallets on each side. */
-function dollarFacts({ netText, boughtText, soldText, buyers, sellers, pricedIn }: FlowDollars, some: boolean, asOf = ""): readonly string[] {
+/** What stands behind the dollars: their net, the price they use, and the wallets on each side. */
+function dollarFacts({ net, buyers, sellers, pricedIn }: FlowDollars, asOf = ""): readonly string[] {
   return [
-    some ? `The other trades: ${boughtText} bought, ${soldText} sold` : netText,
+    net?.text ?? "",
     pricedIn ? `Every trade is in dollars at the ${asOf} ${pricedIn} price, not at the price when it was made.` : "",
     [buyers !== null && wallets(buyers, "bought"), sellers !== null && wallets(sellers, "sold")].filter(Boolean).join(", "),
   ].filter(Boolean);
@@ -79,13 +75,14 @@ function Bar({ share }: Readonly<{ share: number | null }>) {
   </svg>;
 }
 
+const spokenDollars = (text: string | null | undefined) => text === null ? "dollars not known" : text;
+
 /** The line as it is read out. */
 function spoken(window: FlowWindow, reading: FlowReading): string {
-  const { trades } = reading;
-  const dollars = weighedDollars(reading);
+  const { trades, dollars } = reading;
   const time = reading.asOf && `as of ${reading.asOf}${dollars?.pricedIn ? `, in dollars ${counted(reading, dollars)}` : ""}`;
   if (!trades) return trades === undefined ? "Reading buys and sells" : `Buys and sells not known${time ? `, ${time}` : ""}`;
-  const sides = [`${qty(trades.buys)} buys`, dollars?.boughtText, `${qty(trades.sells)} sells`, dollars?.soldText, dollars ? dollars.netText : buyShare(reading) !== null && "by trades"];
+  const sides = [`${qty(trades.buys)} buys`, spokenDollars(dollars?.boughtText), `${qty(trades.sells)} sells`, spokenDollars(dollars?.soldText), dollars?.net ? dollars.net.text : buyShare(reading) !== null && "by trades"];
   return `Last ${WINDOW_WORDS[window]}${time ? `, ${time}` : ""}: ${sides.filter(Boolean).join(", ")}`;
 }
 
@@ -101,8 +98,7 @@ export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowM
   const picked = model[chosen] ? chosen : windows.at(-1);
   const reading = picked && model[picked];
   if (!reading) return null;
-  const { trades } = reading;
-  const dollars = weighedDollars(reading);
+  const { trades, dollars } = reading;
   const time = counted(reading, dollars);
   const share = buyShare(reading);
   const note = flowNote(picked, reading, tracked);
@@ -114,7 +110,7 @@ export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowM
       <KitPopoverTrigger className={styles.sides} openOnHover aria-label={spoken(picked, reading)}>
         <Side label="Buys" side="up" trades={trades && trades.buys} dollars={dollars?.boughtText} />
         <span className={styles.middle}>
-          <span>{dollars ? dollars.netText : share !== null && "By trades"}</span>
+          <span>{dollars?.net ? dollars.net.text : share !== null && "By trades"}</span>
           <span>{windows.length > 1 && time}</span>
         </span>
         <Side label="Sells" side="down" trades={trades && trades.sells} dollars={dollars?.soldText} />

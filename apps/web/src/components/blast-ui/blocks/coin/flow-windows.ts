@@ -2,11 +2,11 @@
 export const FLOW_WINDOWS = ["5m", "1h", "6h", "24h"] as const;
 export type FlowWindow = (typeof FLOW_WINDOWS)[number];
 
-/** Dollars on each side, where the page knows them: as they are written, and as they size the bar. */
+/** Dollars on each side, as they are written. Null on a side with a trade nobody priced: a sum of the others is not that side. */
 export type FlowDollars = Readonly<{
-  bought: number; sold: number; boughtText: string; soldText: string;
-  /** Bought less sold, with its own sign: "Net +$4.1K". */
-  netText: string;
+  boughtText: string | null; soldText: string | null;
+  /** Both sides against each other, as they size the bar, and bought less sold with its own sign: "Net +$4.1K". Null unless both are known. */
+  net: Readonly<{ bought: number; sold: number; text: string }> | null;
   /** The wallets behind them; null where nobody counted them. */
   buyers: number | null; sellers: number | null;
   /** The coin whose one price, at the time of the count (`asOf`), turns every trade into dollars: "SUI". Null where each trade has the price of its own time. */
@@ -18,7 +18,7 @@ export type FlowReading = Readonly<{
   move?: number | null;
   trades: Readonly<{ buys: number; sells: number }> | null | undefined;
   dollars?: FlowDollars | null;
-  /** How many of the trades nobody priced: the dollars are without them, so they do not weigh the bar. */
+  /** How many of the trades nobody priced: a side with one of them has no dollars. */
   unpriced?: number;
   /** When the server counted, "09:05", or "30 Dec" once that is not today. The figures always come with it, and it stays when they have outlived the window. */
   asOf?: string;

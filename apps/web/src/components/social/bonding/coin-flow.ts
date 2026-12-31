@@ -36,13 +36,21 @@ function netText(bought: number, sold: number): string {
   return net === 0 ? `Net ${size}` : `Net ${net > 0 ? "+" : "\u2212"}${size}`;
 }
 
-/** Both sides' dollars. Null unless every side that traded has a price: a side recorded with $0 has none. */
-function dollarsOf({ buys, sells, boughtUsd, soldUsd, buyers, sellers, ownRates }: LiveCoinStats["windows"][FlowWindow], onCurve: boolean, quote: string): FlowDollars | null {
-  if (boughtUsd === null || soldUsd === null) return null;
-  const [bought, sold] = [Number(boughtUsd), Number(soldUsd)];
-  if ((buys! > 0) !== (bought > 0) || (sells! > 0) !== (sold > 0)) return null;
+/** One side's dollars. The server leaves out a side with a trade nobody priced, and trades recorded with $0 have no price either. */
+function sideDollars(trades: number | null, usd: string | null): number | null {
+  const dollars = usd === null ? null : Number(usd);
+  return dollars !== null && trades! > 0 === dollars > 0 ? dollars : null;
+}
+
+/** Each side's dollars where it has them, and their net where both do. */
+function dollarsOf({ buys, sells, boughtUsd, soldUsd, buyers, sellers, ownRates, unpriced }: LiveCoinStats["windows"][FlowWindow], onCurve: boolean, quote: string): FlowDollars | null {
+  const [bought, sold] = [sideDollars(buys, boughtUsd), sideDollars(sells, soldUsd)];
+  if (bought === null && sold === null) return null;
+  // A trade without a price takes its side's dollars away: with both there, nobody can say which of them is short.
+  if (bought !== null && sold !== null && unpriced) return null;
+  const text = (dollars: number | null) => dollars === null ? null : readableUsd(numberDecimal(dollars));
   return {
-    bought, sold, boughtText: readableUsd(numberDecimal(bought)), soldText: readableUsd(numberDecimal(sold)), netText: netText(bought, sold),
+    boughtText: text(bought), soldText: text(sold), net: bought === null || sold === null ? null : { bought, sold, text: netText(bought, sold) },
     // They are the curve's own wallets, so after graduation they are not the coin's.
     buyers: onCurve ? buyers : null, sellers: onCurve ? sellers : null, pricedIn: ownRates ? null : quote,
   };
@@ -88,7 +96,7 @@ type Known = Readonly<{
   stats: LiveCoinStats | null;
   /** The symbol of the coin it is priced in. */
   quote: string;
-  /** The DEXes' own count of a listed coin's day: it stands alone until the message has windows. */
+  /** The DEXes' own count of a listed coin's day: it stands alone, and only while no message has windows. */
   day?: HomeCoin["dex_swaps"];
   /** A launch's own answer that its last day had no trade. */
   quiet?: QuietDay | null;
@@ -100,9 +108,8 @@ type Known = Readonly<{
 export function flowOf({ stats, quote, day, quiet, waiting = false, now }: Known & Readonly<{ now: number | null }>): CoinFlowModel {
   const counted = newestWindows({ stats, quiet });
   if (counted && now !== null) {
-    const windows = Object.fromEntries(FLOW_WINDOWS.map((window) => [window, streamedWindow(window, counted, now, quote)]));
-    // A day the message lacks, or has outlived, is the DEXes' own where they count one, with its own time.
-    return day?.sides && !windows["24h"]!.trades ? { ...windows, "24h": { move: null, ...countedDay(day, now) } } : windows;
+    // All four are of this one answer, also a day it lacks: beside a count of another time, 24 hours could hold fewer trades than 6.
+    return Object.fromEntries(FLOW_WINDOWS.map((window) => [window, streamedWindow(window, counted, now, quote)]));
   }
   if (day?.sides && now !== null) return { "24h": countedDay(day, now) };
   const reading = now === null || waiting;
@@ -112,10 +119,10 @@ export function flowOf({ stats, quote, day, quiet, waiting = false, now }: Known
 /**
  * Whether the block has a place at all. A server that sends the windows sends them as the page joins its stream, and one
  * that does not would leave dashes over the ticket. So the first answer of this visit decides for the next: the block
- * never comes or goes over a ticket someone is reading. Null decides nothing: a launch without a trade has its zeros from
- * every server. Every server sending the windows makes `coinFlow` true from the start.
+ * never comes or goes over a ticket someone is reading. A launch's empty day is an answer like any other.
+ * Every server sending the windows makes `coinFlow` true from the start.
  */
-function useFlowPlace(known: boolean | null) {
+function useFlowPlace(known: boolean) {
   const seen = useEffectEvent(() => known);
   useLayoutEffect(() => {
     let decided: boolean | null = null;
@@ -123,7 +130,7 @@ function useFlowPlace(known: boolean | null) {
       // A page nobody looks at has not joined.
       if (document.visibilityState === "hidden") return;
       decided = seen();
-      if (decided !== null) rememberShellPref("coinFlow", decided);
+      rememberShellPref("coinFlow", decided);
     }, JOIN_HOLD_MS);
     return () => {
       window.clearTimeout(timer);
@@ -136,6 +143,6 @@ function useFlowPlace(known: boolean | null) {
 /** What `CoinFlow` draws, from what the page already hears and reads. */
 export function useCoinFlow(known: Known): CoinFlowModel {
   const model = flowOf({ ...known, now: useServingClock(true) });
-  useFlowPlace(known.quiet && !hasWindows(known.stats) ? null : FLOW_WINDOWS.some((window) => model[window]?.trades));
+  useFlowPlace(FLOW_WINDOWS.some((window) => model[window]?.trades));
   return model;
 }

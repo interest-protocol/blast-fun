@@ -7,7 +7,7 @@ import { CoinFlow, CoinFlowSkeleton } from "./CoinFlow.tsx";
 import type { CoinFlowModel, FlowDollars, FlowReading } from "./flow-windows.ts";
 
 const UNKNOWN: FlowReading = { move: null, trades: null };
-const DOLLARS: FlowDollars = { bought: 100, sold: 300, boughtText: "$100", soldText: "$300", netText: "Net −$200", buyers: 4, sellers: 1, pricedIn: "SUI" };
+const DOLLARS: FlowDollars = { boughtText: "$100", soldText: "$300", net: { bought: 100, sold: 300, text: "Net −$200" }, buyers: 4, sellers: 1, pricedIn: "SUI" };
 const paint = (day: FlowReading, rest: FlowReading = UNKNOWN) => {
   const model: CoinFlowModel = { "5m": rest, "1h": rest, "6h": rest, "24h": day };
   const block = JSDOM.fragment(renderToStaticMarkup(<CoinFlow model={model} />)).querySelector("[data-coin-flow]")!;
@@ -35,12 +35,13 @@ test("the bar weighs dollars when every trade has them, and trades otherwise, an
   assert.equal(dollars.sides.textContent, "Buys 30$100Net −$200Sells 10$300");
 });
 
-test("one sell without a price: $100 against $1 never reads 99% buying", () => {
+test("one sell without a price: the buys keep their dollars, and the bar weighs trades", () => {
   // Reviewed at 662b51ae5.
-  const day: FlowReading = { move: 0, trades: { buys: 1, sells: 2 }, unpriced: 1, dollars: { ...DOLLARS, bought: 100, sold: 1, boughtText: "$100", soldText: "$1", netText: "Net +$99" } };
-  const { rects, sides } = paint(day);
+  const day: FlowReading = { move: 0, trades: { buys: 1, sells: 2 }, unpriced: 1, dollars: { ...DOLLARS, pricedIn: null, boughtText: "$100", soldText: null, net: null } };
+  const { rects, sides, said } = paint(day);
   assert.deepEqual(rects.map(Math.round), [33, 67]);
-  assert.equal(sides.textContent, "Buys 1By tradesSells 2");
+  assert.equal(sides.textContent, "Buys 1$100By tradesSells 2—");
+  assert.equal(said, "Last 24 hours: 1 buys, $100, 2 sells, dollars not known, by trades");
 });
 
 test("an answer says its time in the line and in words, and beside dollars at one rate that they are", () => {
